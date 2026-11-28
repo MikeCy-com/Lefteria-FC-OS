@@ -89,6 +89,8 @@ test('Pages menu links to separate scoped pages and old anchors remain resolvabl
   assert.doesNotMatch(shell,/\{#each embeddedSections|WebsitePageBlocks blocks=\{section.page.blocks\}/);
   const resolve=(org,path)=>legacyWebsiteAnchorDestination(rows,org,new URL(path,'https://example.test'));
   assert.equal(resolve(team,'/team#website-section-first-roster'),'/pages/first-roster');
+  const readonlyLocation=Object.freeze({pathname:'/team',hash:'#website-section-first-roster',searchParams:Object.freeze({toString:()=>''})});
+  assert.equal(legacyWebsiteAnchorDestination(rows,team,readonlyLocation),'/pages/first-roster');
   assert.equal(resolve(academy,'/academy#website-section-kids-schedule'),'/pages/kids-schedule?organization_id=lefteria_fc_academy');
   assert.equal(resolve(team,'/team#website-section-kids-schedule'),null);
   assert.equal(resolve(academy,'/academy#website-section-first-roster'),null);
