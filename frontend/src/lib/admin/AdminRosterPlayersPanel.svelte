@@ -4,6 +4,7 @@
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
   import AdminPlayerPrivateProfilePanel from './AdminPlayerPrivateProfilePanel.svelte';
   import AdminGroupAttendancePanel from './AdminGroupAttendancePanel.svelte';
+  import {assignmentDelta,readGroupPlacements,assignmentReviewKey,type GroupPlacement} from './player-transfer-review.ts';
 
   type Owner = 'lefteria_fc' | 'lefteria_fc_academy';
   type Audience = {id: string;name: string;kind: 'team'|'academy_group';active_players: number};
@@ -50,6 +51,41 @@
   let failed = $state(false);
   let editing = $state<string|null>(null);
   let selectedGroups = $state<string[]>([]);
+  let transferSearch=$state(''),transferConfirmed=$state('');
+  let placements=$state<Record<string,GroupPlacement>>({});
+  let placementLoading=$state(false),placementReady=$state(false);
+  const editingPlayer=$derived(page?.players.find(p=>p.id===editing)??null);
+  const transferDelta=$derived(assignmentDelta(editingPlayer?currentGroups(editingPlayer):[],selectedGroups));
+  const transferKey=$derived(assignmentReviewKey(owner,actorId,editing??'',transferDelta));
+  const assignmentChanged=$derived(transferDelta.added.length>0||transferDelta.removed.length>0);
+  const candidateGroups=$derived(groups.filter(g=>selectedGroups.includes(g.id)||!transferSearch.trim()||
+    (g.name+' '+(placements[g.id]?.cityName??'')+' '+(placements[g.id]?.locationName??'')).toLocaleLowerCase('el-CY').includes(transferSearch.trim().toLocaleLowerCase('el-CY'))));
+  function describeGroup(id:string){
+    const group=groups.find(g=>g.id===id),place=placements[id];
+    return (group?.name??'Μη διαθέσιμο τμήμα')+(place?' · '+place.cityName+' / '+place.locationName:' · Μη επαληθευμένη τοποθεσία');
+  }
+  $effect(()=>{
+    const target=editing,actor=actorId,currentOwner=owner,visible=groups.map(g=>g.id);
+    placements={};placementLoading=false;placementReady=false;
+    if(!browser||!target||currentOwner!=='lefteria_fc_academy')return;
+    const controller=new AbortController();placementLoading=true;
+    void(async()=>{
+      try{
+        const response=await fetch('/api/admin/football/territories?organization_id=lefteria_fc_academy',{
+          credentials:'same-origin',cache:'no-store',signal:controller.signal});
+        if(controller.signal.aborted||actorId!==actor||owner!==currentOwner||editing!==target)return;
+        if(response.status===401){onExpired();return;}
+        if(response.status===403){onRevoked();return;}
+        if(!response.ok)return;
+        const raw:unknown=await response.json();
+        if(controller.signal.aborted||actorId!==actor||owner!==currentOwner||editing!==target)return;
+        const verified=readGroupPlacements(raw,visible);
+        if(verified){placements=verified;placementReady=true;}
+      }catch{/* Unknown territory is displayed as unknown, never guessed. */}
+      finally{if(!controller.signal.aborted&&actorId===actor&&owner===currentOwner&&editing===target)placementLoading=false;}
+    })();
+    return()=>controller.abort();
+  });
   let inspectedPlayer = $state<string|null>(null);
   let inspectedGoals = $state<string|null>(null);
   let inspectedProfile = $state<string|null>(null);
@@ -88,19 +124,21 @@
     closePlayer360();
     editing=player.id;
     selectedGroups=currentGroups(player);
+    transferSearch='';transferConfirmed='';
     saveError=null;
     saveSuccess=null;
   }
   function cancelEditing() {
     if (saving) return;
     editing=null;
-    selectedGroups=[];
+    selectedGroups=[];transferConfirmed='';transferSearch='';
     saveError=null;
   }
   function toggleGroup(id:string,checked:boolean) {
     if(saving) return;
+    transferConfirmed='';
     selectedGroups=checked
-      ? [...selectedGroups,id].sort()
+      ? [...new Set([...selectedGroups,id])].sort()
       : selectedGroups.filter(group=>group!==id);
   }
   async function saveAssignment(player:Player) {
@@ -109,6 +147,9 @@
     const selectedActor=actorId;
     const previous=currentGroups(player);
     const desired=selectedGroups.slice().sort();
+    const submittedDelta=assignmentDelta(previous,desired);
+    if(!submittedDelta.added.length&&!submittedDelta.removed.length)return;
+    if(selectedOwner==='lefteria_fc_academy'&&(placementLoading||transferConfirmed!==assignmentReviewKey(selectedOwner,selectedActor,player.id,submittedDelta)))return;
     if(desired.length>20 || (selectedOwner==='lefteria_fc' && desired.length>1) ||
       desired.some(id=>!groups.some(g=>g.id===id))) {
       saveError='Μη έγκυρη επιλογή τμήματος.';
@@ -135,6 +176,7 @@
       }
       if(!response.ok)throw new Error('Η ανάθεση δεν αποθηκεύτηκε.');
       const raw:unknown=await response.json();
+      if(owner!==selectedOwner||actorId!==selectedActor||editing!==player.id)return;
       if(!raw || typeof raw!=='object' || Array.isArray(raw))
         throw new Error('Μη επαληθευμένη απάντηση.');
       const saved=raw as Record<string,unknown>;
@@ -150,6 +192,7 @@
         throw new Error('Μη επαληθευμένη ανάθεση.');
       editing=null;
       selectedGroups=[];
+      transferConfirmed='';transferSearch='';
       saveSuccess='Η ανάθεση αποθηκεύτηκε. Ο κατάλογος ανανεώνεται.';
       refresh++;
       onChanged();
@@ -205,7 +248,7 @@
     void actor;void generation;
 
     page=null;loading=false;failed=false;editing=null;closePlayer360();
-    selectedGroups=[];saveError=null;
+    selectedGroups=[];transferConfirmed='';transferSearch='';saveError=null;
     if(!browser)return;
     const controller=new AbortController();
     loading=true;
@@ -365,20 +408,37 @@
                       {/each}
                     </select>
                   {:else}
+                    <label>Αναζήτηση τμήματος / πόλης / εγκατάστασης
+                      <input type="search" bind:value={transferSearch} maxlength="100" disabled={saving}/>
+                    </label>
+                    {#if placementLoading}<p role="status">Έλεγχος τοποθεσιών…</p>
+                    {:else if !placementReady}<p class="admin-muted">Οι τοποθεσίες δεν επαληθεύτηκαν. Εμφανίζονται μόνο τα εξουσιοδοτημένα τμήματα.</p>{/if}
                     <fieldset disabled={saving}>
                       <legend>Τμήματα Ακαδημίας (έως 20)</legend>
-                      {#each groups as group (group.id)}
+                      {#each candidateGroups as group (group.id)}
                         <label class="admin-player-group-choice">
                           <input type="checkbox" checked={selectedGroups.includes(group.id)}
                             disabled={saving || (!selectedGroups.includes(group.id) && selectedGroups.length>=20)}
                             onchange={event=>toggleGroup(group.id,event.currentTarget.checked)} />
-                          {group.name}
+                          {describeGroup(group.id)}
                         </label>
                       {/each}
                     </fieldset>
+                    {#if assignmentChanged}
+                      <div class="admin-player-transfer-review" data-testid="admin-player-transfer-review">
+                        <strong>Έλεγχος αλλαγής τμήματος · {player.name}</strong>
+                        {#each [{label:'Αφαιρούνται',ids:transferDelta.removed},{label:'Παραμένουν',ids:transferDelta.retained},{label:'Προστίθενται',ids:transferDelta.added}] as item (item.label)}
+                          <div><small>{item.label}</small><p>{item.ids.map(describeGroup).join(' · ')||'—'}</p></div>
+                        {/each}
+                        {#if !selectedGroups.length}<p role="alert">Ο αθλητής θα μείνει χωρίς ανάθεση τμήματος.</p>{/if}
+                        <p class="admin-muted">Αλλάζουν μόνο οι αναθέσεις. Δεν διαγράφονται οικονομικά ή ιστορικά στοιχεία. Η πρόσβαση προσωπικού ακολουθεί τις νέες αναθέσεις.</p>
+                        <label class="admin-player-group-choice"><input type="checkbox" checked={transferConfirmed===transferKey} disabled={saving||placementLoading}
+                          onchange={event=>transferConfirmed=event.currentTarget.checked?transferKey:''}/> Επιβεβαιώνω τις παραπάνω αλλαγές για τον συγκεκριμένο αθλητή.</label>
+                      </div>
+                    {/if}
                   {/if}
                   <div class="admin-player-editor-buttons">
-                    <button type="button" class="admin-secondary" disabled={saving}
+                    <button type="button" class="admin-secondary" disabled={saving||!assignmentChanged||(owner==='lefteria_fc_academy'&&(placementLoading||transferConfirmed!==transferKey))}
                       onclick={()=>void saveAssignment(player)}>{saving?'Αποθήκευση…':'Αποθήκευση'}</button>
                     <button type="button" class="admin-secondary" disabled={saving} onclick={cancelEditing}>Ακύρωση</button>
                   </div>
@@ -434,6 +494,13 @@
                     </div>
                     <div><span>Εγγραφή ρόστερ</span><strong>Ενεργός παίκτης</strong></div>
                   </div>
+                  {#if owner==='lefteria_fc_academy'&&allowAssignments&&!currentGroup&&requestedPlayerId===null&&groups.length}
+                    <div class="admin-player-departure-link">
+                      <strong>Αλλαγή τμήματος / μετακίνηση</strong>
+                      <p class="admin-muted">Επιλέξτε τα τμήματα προορισμού και ελέγξτε ποιες αναθέσεις θα διατηρηθούν.</p>
+                      <button type="button" class="admin-secondary" data-testid="admin-player360-transfer" disabled={saving||loading} onclick={()=>startEditing(player)}>Αλλαγή ανάθεσης ›</button>
+                    </div>
+                  {/if}
                   {#if allowFinance&&owner==='lefteria_fc_academy'}
                     <div class="admin-player-departure-link">
                       <strong>Αποχώρηση / αλλαγή κατάστασης</strong>
@@ -572,4 +639,6 @@
   .roster-search-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
   .admin-player-departure-link{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-line);border-radius:8px}
   .admin-player-departure-link a{justify-self:start}
+  .admin-player-transfer-review{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-line);border-radius:8px}
+  .admin-player-transfer-review p{margin:0;overflow-wrap:anywhere}
 </style>
