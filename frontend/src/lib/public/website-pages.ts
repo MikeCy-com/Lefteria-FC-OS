@@ -224,14 +224,14 @@ export function embeddedWebsiteSections(
 /** Resolve only existing, visible, same-organization legacy bookmarks.
  * No arbitrary redirects, hidden design configuration or foreign page lookup. */
 export function legacyWebsiteAnchorDestination(
-  pages:readonly PublishedWebsitePage[],org:PublicOrganization,url:URL
+  pages:readonly PublishedWebsitePage[],org:PublicOrganization,url:Pick<URL,'hash'|'pathname'> & { searchParams: { toString(): string } }
 ):string|null {
   if(!url.hash.startsWith('#website-section-'))return null;
   const slug=url.hash.slice('#website-section-'.length);
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return null;
   // Old Academy root URLs omitted the owner query; the Academy path itself
   // is the verified owner context in this one case.
-  const scope=new URLSearchParams(url.searchParams);
+  const scope=new URLSearchParams(url.searchParams.toString());
   if(org==='lefteria_fc_academy'&&url.pathname==='/academy'&&!scope.has('organization_id'))
     scope.set('organization_id',org);
   const match=embeddedWebsiteSections(pages,org,url.pathname,scope).find(row=>row.slug===slug);
