@@ -92,7 +92,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,27);
+  assert.equal(reviewedHiddenAdminEntries.length,71);
 });
 test('new shift-stock GET is reviewed by exact path, verb and current WebAdmin session',()=>{
   const path='/api/admin/pos/cashier/registers/{registerId}/sellable-stock';
@@ -173,4 +173,23 @@ test('canonical group rename permits only reviewed PUT and enforces WebAdmin sou
   const source=await repoFile('backend/src/LefteriaFc.Api/Audiences/AdminGroupRenameEndpoints.cs');
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/ExcludeFromDescription\(\)/);
+});
+
+test('previously missing private workspace routes are explicitly reviewed and reject unlisted verbs',async()=>{
+ const groups=[["WebAdmin/AdminPlayerProfileEndpoints.cs",["get /api/admin/football/players/archived","get /api/admin/football/players/{playerId}/private-profile","put /api/admin/football/players/{playerId}/private-profile","get /api/admin/football/players/{playerId}/private-profile/lifecycle","post /api/admin/football/players/{playerId}/private-profile/lifecycle","get /api/admin/football/players/{playerId}/private-profile/photo","post /api/admin/football/players/{playerId}/private-profile/photo","delete /api/admin/football/players/{playerId}/private-profile/photo"]],["WebAdmin/AdminProfilePhotoEndpoints.cs",["get /api/admin/auth/profile/photo","post /api/admin/auth/profile/photo","delete /api/admin/auth/profile/photo"]],["WebAdmin/AdminProviderSettingsEndpoints.cs",["get /api/admin/settings/providers/twilio"]],["Finance/FinanceSupplierPaymentEndpoints.cs",["get /api/admin/finance/supplier-payments","post /api/admin/finance/supplier-payments","post /api/admin/finance/supplier-payments/{requestId}/review"]],["Football/AdminAcademyLocationFinanceEndpoints.cs",["get /api/admin/football/territories/finance","get /api/admin/football/territories/finance/unallocated","post /api/admin/football/territories/finance/allocate"]],["Finance/FinanceSupplierReversalEndpoints.cs",["post /api/admin/finance/supplier-reversals","post /api/admin/finance/supplier-reversals/{reversalId}/review"]],["Finance/FinanceSupplierCreditEndpoints.cs",["post /api/admin/finance/supplier-credits","post /api/admin/finance/supplier-credits/{requestId}/review"]],["Finance/FinanceSupplierBillEndpoints.cs",["get /api/admin/finance/supplier-bills","post /api/admin/finance/supplier-bills","get /api/admin/football/territories/finance/supplier-bills","get /api/admin/football/territories/finance/supplier-payables"]],["Finance/FinanceOverviewEndpoints.cs",["get /api/admin/finance/overview"]],["Pos/AdminPosSiteEndpoints.cs",["get /api/admin/pos/sites","get /api/admin/pos/sites/{locationId}/finance","get /api/admin/pos/sites/{locationId}/sales","post /api/admin/pos/sites/academy-locations","get /api/admin/pos/sites/terminal-setup","post /api/admin/pos/sites/terminals","put /api/admin/pos/sites/terminals/{registerId}/operators","post /api/admin/pos/sites/shifts/{shiftId}/recover-close","get /api/admin/pos/sites/recovery-review-queue","post /api/admin/pos/sites/shifts/{shiftId}/independent-count"]],["Pos/AdminPosVatSettingsEndpoints.cs",["get /api/admin/finance/pos-vat","get /api/admin/finance/pos-vat/assignments","post /api/admin/finance/pos-vat/proposals","get /api/admin/finance/pos-vat/reviews","post /api/admin/finance/pos-vat/proposals/{proposalId}/review"]],["Payabl/AcademyFeeEndpoints.cs",["post /api/admin/finance/payabl/training-fees/{feeId}/cancel","post /api/admin/finance/payabl/training-fees/cancel-player-future"]]];
+ const known=new Set(reviewedHiddenAdminEntries.map(([method,path])=>method+' '+path));
+ for(const [file,operations] of groups){
+   const source=await repoFile('backend/src/LefteriaFc.Api/'+file);
+   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
+   assert.match(source,/ExcludeFromDescription\(\)/);
+   for(const operation of operations){
+     assert.ok(known.has(operation),operation);
+     const [method,route]=operation.split(' ');
+     const sample=route.replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555');
+     assert.equal(permitted(method.toUpperCase(),sample),true,operation);
+     assert.equal(permitted('OPTIONS',sample),false);
+     assert.equal(permitted('PATCH',sample),false);
+     assert.equal(permitted(method.toUpperCase(),sample+'/unlisted'),false);
+   }
+ }
 });

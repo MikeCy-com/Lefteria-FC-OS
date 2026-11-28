@@ -50,6 +50,7 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
   const store = writable(state);
   let revision = 0;
   let disposed = false;
+  let checking = false;
 
   function update(patch: Partial<AdminAuthState>) {
     if (disposed) return;
@@ -63,20 +64,31 @@ export function createAdminAuthController(options: { baseUrl: string; fetch?: ty
   }
 
   async function bootstrap() {
-    if (disposed || state.busy) return false;
+    if (disposed || state.busy || checking) return false;
     const current = ++revision;
-    update({ status: 'initializing', session: null, busy: true, error: null });
+    const background = state.status === 'authenticated' && state.session !== null;
+    checking = true;
+    // Rechecking a current session must not unmount the workspace. A child
+    // receiving 403 would otherwise remount and repeat the same denied read.
+    // Initial bootstrap still blocks rendering; any failed recheck clears
+    // private data, and every protected API independently authorizes access.
+    if (!background) update({ status: 'initializing', session: null, busy: true, error: null });
     try {
       const result = await api.GET('/api/admin/auth/me', { credentials: 'same-origin' });
       if (current !== revision || disposed) return false;
-      accept(sessionData(result));
+      const session = sessionData(result);
+      if (Date.parse(session.expires_at) <= now()) throw new AdminApiFailure(401, 'session_expired');
+      if (!background || JSON.stringify(state.session) !== JSON.stringify(session)) accept(session);
       return true;
     } catch (error) {
       if (current !== revision || disposed) return false;
       update({ status: error instanceof AdminApiFailure && error.status === 401 ? 'anonymous' : 'unavailable', session: null,
         error: error instanceof AdminApiFailure && error.status === 401 ? null : UNAVAILABLE });
       return false;
-    } finally { if (current === revision) update({ busy: false }); }
+    } finally {
+      checking = false;
+      if (current === revision && !background) update({ busy: false });
+    }
   }
 
   async function login(username: string, password: string, rememberDays: AdminRememberDays) {
