@@ -1,7 +1,7 @@
 <script lang="ts">
   import type {WebAdminSession} from './controller.ts';
   import {ADMIN_ROLE_NAMES,isAdminRole} from './permissions.ts';
-  import {adminRoleActions,adminRoleIntro} from './admin-role-workflows.ts';
+  import {adminRoleActions} from './admin-role-workflows.ts';
 
   let {user}:{user:WebAdminSession['user']}=$props();
   const role=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'Προσωπικό');
@@ -15,8 +15,7 @@
   <header class="admin-workboard-header">
     <div>
       <p class="admin-eyebrow">ΚΕΝΤΡΟ ΕΡΓΑΣΙΩΝ · {role}</p>
-      <h2>Τι χρειάζεται να κάνεις</h2>
-      <p class="admin-muted">{adminRoleIntro(user.role)}</p>
+      <h2>Γρήγορες ενέργειες</h2>
     </div>
     <a href="/admin/profile#access" data-testid="admin-workboard-access">
       Οι αναθέσεις μου
@@ -44,16 +43,10 @@
              action.area==='team'?'ΑΓΩΝΙΣΤΙΚΟ':'ΛΕΙΤΟΥΡΓΙΕΣ'}
           </span>
           <strong>{action.title}</strong>
-          <span class="admin-workboard-description">{action.description}</span>
           <span class="admin-workboard-open">Άνοιγμα <span aria-hidden="true">›</span></span>
         </a>
       {/each}
     </div>
-    <p class="admin-workboard-footnote">
-      Εμφανίζονται μόνο ενεργά εργαλεία σύμφωνα με τον ρόλο και τους οργανισμούς
-      της τρέχουσας συνεδρίας. Κάθε ενέργεια επανελέγχεται στον διακομιστή.
-      Δεν εμφανίζονται υποθετικά υπόλοιπα, αιτήσεις ή ειδοποιήσεις.
-    </p>
   {:else}
     <div class="admin-workboard-notice" role="status" data-testid="admin-role-no-assigned-actions">
       Δεν υπάρχουν ακόμη ενεργές λειτουργίες για αυτόν τον συνδυασμό ρόλου και δικαιωμάτων.
@@ -74,9 +67,9 @@
     border-radius:8px;text-decoration:none;color:var(--admin-gold,#f6bb38)}
   .admin-workboard-scopes{margin:0;font-size:12px;color:var(--admin-muted,#b4bab3)}
   .admin-workboard-scopes strong{color:inherit;font-weight:750}
-  .admin-workboard-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
-  .admin-workboard-action{display:flex;flex-direction:column;gap:7px;min-height:168px;
-    padding:17px;border:1px solid var(--admin-border,#3c3a33);border-radius:12px;
+  .admin-workboard-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+  .admin-workboard-action{display:flex;flex-direction:column;gap:7px;min-height:88px;
+    padding:12px;border:1px solid var(--admin-border,#3c3a33);border-radius:12px;
     color:inherit!important;text-decoration:none!important;background:var(--admin-surface,#151515);
     transition:border-color .16s,transform .16s}
   .admin-workboard-action:hover,.admin-workboard-action:focus-visible{border-color:var(--admin-gold,#f6bb38)}
@@ -94,5 +87,5 @@
   .admin-workboard-notice{padding:16px;border:1px dashed var(--admin-border,#555);
     color:var(--admin-muted,#b4bab3);border-radius:9px;font-size:13px}
   @media(max-width:640px){.admin-workboard-actions{grid-template-columns:1fr}
-    .admin-workboard-action{min-height:146px}}
+    .admin-workboard-action{min-height:76px}}
 </style>
