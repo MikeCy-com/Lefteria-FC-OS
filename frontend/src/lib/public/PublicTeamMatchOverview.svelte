@@ -29,7 +29,7 @@
   const moreHref=$derived(teamId?
     '/team?tab=schedule&team_id='+encodeURIComponent(teamId):'/team?tab=schedule');
   const standingsHref=$derived(teamId?
-    '/team?team_id='+encodeURIComponent(teamId)+'#standings':'/team#standings');
+    '/team/standings?team_id='+encodeURIComponent(teamId):'/team/standings');
 </script>
 
 <section class="match-overview" aria-labelledby="match-overview-title"

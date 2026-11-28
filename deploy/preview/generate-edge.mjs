@@ -285,7 +285,7 @@ function entryPattern(path,operation) {
 }
 
 
-export const publicWebExpression = '^/(?:$|__data[.]json$|(?:team|about|contact|privacy|terms|fixtures|calendar|venues)(?:/__data[.]json)?$|(?:news|academy|match|player|staff|events|partners|sponsors|seasons|pages)(?:/[^/]+)?(?:/__data[.]json)?$|(?:_app|club|mobile)/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$|favicon[.]ico$|robots[.]txt$)';
+export const publicWebExpression = '^/(?:$|__data[.]json$|(?:team(?:/standings)?|about|contact|privacy|terms|fixtures|calendar|venues)(?:/__data[.]json)?$|(?:academy/[^/]+/(?:training|matches|results|statistics|gallery|roster))(?:/__data[.]json)?$|(?:news|academy|match|player|staff|events|partners|sponsors|seasons|pages)(?:/[^/]+)?(?:/__data[.]json)?$|(?:_app|club|mobile)/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$|favicon[.]ico$|robots[.]txt$)';
 export const publicApiExpression = '^/api/public/(?:site|sections|news(?:/[^/]+)?|website/pages)$';
 
 export function reviewedPublicReads(document) {

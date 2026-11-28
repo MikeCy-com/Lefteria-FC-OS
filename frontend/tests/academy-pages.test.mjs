@@ -117,10 +117,18 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     const path=academyGroupLink(group);
     const detail=await detailLoad({url:new URL('https://fixture.test'+path),params:{slug:decodeURIComponent(path.slice('/academy/'.length))}});
     assert.equal(detail.group.id,group.id);
-    assert.deepEqual(detail.groupFixtures.map(item=>item.id),['completed','earlier','match']);
+    assert.deepEqual(detail.groupFixtures,[]);
+    const {groupPagePath}=await import('../src/lib/public/group-pages.ts');
+    const loadSection=section=>detailLoad({url:new URL('https://fixture.test'+groupPagePath(group,section)),params:{slug:decodeURIComponent(path.slice('/academy/'.length)),section}});
+    const [training,matches,results,statistics,gallery]=await Promise.all(['training','matches','results','statistics','gallery'].map(loadSection));
+    assert.deepEqual(matches.groupFixtures.map(item=>item.id),['completed','earlier','match']);
+    assert.deepEqual(results.groupFixtures.map(item=>item.id),['completed','earlier','match']);
+    assert.deepEqual(statistics.groupPlayers.map(item=>item.id),['academy-public-player']);
+    assert.deepEqual(matches.groupPlayers,[]);
     assert.equal(detail.groupSectionsAvailable,true);
     assert.deepEqual(detail.groupPlayers.map(item=>item.id),['academy-public-player']);
-    assert.deepEqual(detail.groupGallery.map(item=>item.id),['group-gallery']);
+    assert.deepEqual(detail.groupGallery,[]);
+    assert.deepEqual(gallery.groupGallery.map(item=>item.id),['group-gallery']);
     assert.deepEqual(detail.groupCoaches.map(item=>item.id),['academy-coach']);
     await assert.rejects(
       detailLoad({url:new URL('https://fixture.test/academy/'+group.id),params:{slug:group.id}}),
@@ -128,12 +136,15 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
       'Original opaque-ID links must redirect permanently to the verified readable group URL.');
     const {default:DetailPage}=await import('../src/routes/academy/[slug]/+page.svelte');
     const detailHtml=render(DetailPage,{props:{data:detail}}).body;
-    for(const actual of ['Δευτέρα 17:00–18:00','Πέμπτη 17:00–18:00','Καταχωρισμένο γήπεδο','Πραγματικός αντίπαλος','2 : 1','10–12 ετών']) assert.ok(detailHtml.includes(actual),actual);
-    assert.doesNotMatch(detailHtml,/sentinel-private|Other group sentinel|Unassigned fixture sentinel|First-team fixture sentinel|<script>unsafe/);
+    const sectionHtml=[training,matches,results,statistics,gallery].map(data=>render(DetailPage,{props:{data}}).body);
+    const allHtml=[detailHtml,...sectionHtml].join('\n');
+    assert.doesNotMatch(detailHtml,/Πραγματικός αντίπαλος|Επιβεβαιωμένη φωτογραφία/);
+    for(const actual of ['Δευτέρα 17:00–18:00','Πέμπτη 17:00–18:00','Καταχωρισμένο γήπεδο','Πραγματικός αντίπαλος','2 : 1','10–12 ετών']) assert.ok(allHtml.includes(actual),actual);
+    assert.doesNotMatch(allHtml,/sentinel-private|Other group sentinel|Unassigned fixture sentinel|First-team fixture sentinel|<script>unsafe/);
     assert.match(detailHtml,/&lt;script>unsafe/);
     for(const actual of ['Ανδρέας Πα.','Verified Academy Coach','Επιβεβαιωμένη φωτογραφία','ΡΟΣΤΕΡ','ΣΤΑΤΙΣΤΙΚΑ','ΓΚΑΛΕΡΙ'])
-      assert.ok(detailHtml.includes(actual),actual);
-    assert.doesNotMatch(detailHtml,/Different group sentinel|Club player sentinel|Unrelated photo sentinel|sentinel-private/);
+      assert.ok(allHtml.includes(actual),actual);
+    assert.doesNotMatch(allHtml,/Different group sentinel|Club player sentinel|Unrelated photo sentinel|sentinel-private/);
     for(const slug of ['missing','group--legacy','u12--group--legacy'])
       await assert.rejects(detailLoad({url:new URL('https://fixture.test/academy/'+slug),params:{slug}}),error=>error.status===404);
     const {default:Landing}=await import('../src/routes/academy/+page.svelte');
