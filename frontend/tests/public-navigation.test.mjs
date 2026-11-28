@@ -48,7 +48,7 @@ test('rail and public mobile menu have one URL-aware owner across hubs, detail p
   const cases = [
     ['/', 'home'], ['/team', 'team'], ['/team?tab=overview', 'team'], ['/team?tab=roster', 'team'],
     ['/team?tab=staff', 'team'], ['/team?tab=statistics', 'team'], ['/team?tab=venues', 'team'], ['/team?tab=gallery', 'team'],
-    ['/team?tab=schedule', 'matches'], ['/team?tab=results', 'matches'], ['/team?tab=overview#standings', 'matches'],
+    ['/team?tab=schedule', 'matches'], ['/team?tab=results', 'matches'], ['/team?tab=overview#standings', 'matches'], ['/team/standings','matches'],
     ['/team?tab=roster#standings', 'team'], ['/team?tab=unrecognized', 'team'], ['/player/Case-ID', 'team'], ['/staff/coach', 'team'], ['/match/match-id', 'matches'],
     ['/academy/u12--group', 'academy'], ['/academy/groups', 'academy'], ['/academy/philosophy', 'academy'],
     ['/partners', 'club'], ['/partners?scope=all', 'club'], ['/partners?scope=first_team', 'team'], ['/partners?scope=academy', 'academy'],

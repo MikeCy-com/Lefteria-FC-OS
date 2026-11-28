@@ -16,12 +16,12 @@ export async function loadSectionPage(url: URL, organization: PublicOrganization
   return { ...site, sections: sections.value, sectionsAvailable: sections.status === 200 && sections.value !== null };
 }
 
-const tabs: readonly TeamTab[] = ['overview', 'roster', 'staff', 'schedule', 'results', 'gallery', 'venues', 'statistics'];
+const tabs: readonly TeamTab[] = ['overview', 'roster', 'staff', 'schedule', 'results', 'gallery', 'venues', 'statistics', 'standings'];
 export async function loadTeamPage(url: URL): Promise<TeamPageData> {
-  const requested = url.searchParams.get('tab');
+  const requested = url.pathname==='/team/standings'?'standings':url.searchParams.get('tab');
   const tab = tabs.find(item => item === requested) ?? 'overview';
   const data = await loadSectionPage(url, 'lefteria_fc');
-  if (['roster', 'staff', 'gallery', 'venues', 'statistics'].includes(tab) && !data.sectionsAvailable)
+  if (['roster', 'staff', 'gallery', 'venues', 'statistics', 'standings'].includes(tab) && !data.sectionsAvailable)
     error(503, 'Το περιεχόμενο της ομάδας δεν είναι προσωρινά διαθέσιμο.');
   const requestedTeam = url.searchParams.get('team_id');
   // A team selector is a published club ID, never a free-form client scope.

@@ -1,7 +1,7 @@
 <script lang="ts">
   import PublicShell from '../../lib/public/PublicShell.svelte';
+  import {onMount} from 'svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
-  import Fixtures from '../../lib/public/Fixtures.svelte';
   import PublicTeamMatchOverview from '../../lib/public/PublicTeamMatchOverview.svelte';
   import PublicMatchScheduleTable from '../../lib/public/PublicMatchScheduleTable.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
@@ -16,7 +16,7 @@
   import type {WebsiteBlock,WebsitePageLayout} from '../../lib/public/website-pages';
   let { data }: { data: TeamPageData & {editorialBlocks:WebsiteBlock[];editorialLayout:WebsitePageLayout|null} } = $props();
   let search = $state(''); let position = $state(''); let cupOnly = $state(false);
-  const navigation: [TeamTab, string][] = [['overview','Η ΟΜΑΔΑ'],['roster','ΡΟΣΤΕΡ'],['staff','ΕΠΙΤΕΛΕΙΟ'],['schedule','ΠΡΟΓΡΑΜΜΑ'],['results','ΑΠΟΤΕΛΕΣΜΑΤΑ'],['statistics','ΣΤΑΤΙΣΤΙΚΑ'],['gallery','ΓΚΑΛΕΡΙ'],['venues','ΓΗΠΕΔΑ']];
+  const navigation: [TeamTab, string][] = [['overview','Η ΟΜΑΔΑ'],['roster','ΡΟΣΤΕΡ'],['staff','ΕΠΙΤΕΛΕΙΟ'],['schedule','ΠΡΟΓΡΑΜΜΑ'],['results','ΑΠΟΤΕΛΕΣΜΑΤΑ'],['statistics','ΣΤΑΤΙΣΤΙΚΑ'],['gallery','ΓΚΑΛΕΡΙ'],['venues','ΓΗΠΕΔΑ'],['standings','ΒΑΘΜΟΛΟΓΙΑ']];
   const title = $derived(navigation.find(([id]) => id === data.tab)?.[1] ?? 'Η ΟΜΑΔΑ');
   const selectedTeam = $derived((data.site?.teams ?? []).find(team => team.id === data.selectedTeamId));
   // Only a verified club team may contribute its own public hero image.
@@ -36,6 +36,8 @@
     : []);
   const withTeam = (path: string, id: string | null = data.selectedTeamId) =>
     id ? path + (path.includes('?') ? '&' : '?') + 'team_id=' + encodeURIComponent(id) : path;
+  const tabPath=(tab:TeamTab)=>tab==='overview'?'/team':tab==='standings'?'/team/standings':'/team?tab='+tab;
+  onMount(()=>{const followOldStandings=()=>{if(data.tab==='overview'&&window.location.hash==='#standings')window.location.replace(withTeam('/team/standings'));};followOldStandings();window.addEventListener('hashchange',followOldStandings);return()=>window.removeEventListener('hashchange',followOldStandings);});
   const matchesTeam = (teamId: string | null) => !data.selectedTeamId ||
     teamId === data.selectedTeamId || (teamsCount <= 1 && teamId === null);
   const fixtures = $derived((data.site?.fixtures ?? []).filter(item =>
@@ -62,7 +64,7 @@
   const competitions = $derived([...new Set(firstTeamStandings.map(row => row.competition))]);
 </script>
 <svelte:head><title>{title} · {selectedTeam?.name ?? 'ΠΡΩΤΗ ΟΜΑΔΑ'} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={`${selectedTeam?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} · Παίκτες, τεχνικό επιτελείο, πραγματικά στατιστικά, αγώνες και αποτελέσματα.`} /></svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}>
+<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups} canonicalPath={data.tab==='standings'?'/team/standings':undefined}>
   <section class="public-page-heading team-heading" class:matches-reference-heading={data.tab === 'schedule' || data.tab === 'results'}>
     {#if data.tab === 'schedule' || data.tab === 'results'}
       <div class="matches-reference-banner" style:background-image={`linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#060808) 94.902%,transparent),color-mix(in srgb,var(--lf-color-bg,#060808) 61.176%,transparent) 42%,color-mix(in srgb,var(--lf-color-bg,#070808) 14.118%,transparent) 80%),url("${publicImages.pitch}")`}>
@@ -73,13 +75,13 @@
       <nav class="matches-reference-tabs" aria-label="Ενότητες αγώνων">
         <a href={withTeam('/team?tab=schedule')} aria-current={data.tab === 'schedule' && !cupOnly ? 'page' : undefined}><PublicIcon name="calendar" size={19}/> ΠΡΟΓΡΑΜΜΑΤΙΣΜΕΝΟΙ</a>
         <a href={withTeam('/team?tab=results')} aria-current={data.tab === 'results' && !cupOnly ? 'page' : undefined}><PublicIcon name="trophy" size={19}/> ΑΠΟΤΕΛΕΣΜΑΤΑ</a>
-        <a href={data.selectedTeamId ? '/team?team_id='+encodeURIComponent(data.selectedTeamId)+'#standings' : '/team#standings'}><PublicIcon name="trophy" size={19}/> ΒΑΘΜΟΛΟΓΙΑ</a>
+        <a href={withTeam('/team/standings')}><PublicIcon name="trophy" size={19}/> ΒΑΘΜΟΛΟΓΙΑ</a>
         <button type="button" aria-pressed={cupOnly} onclick={() => cupOnly = !cupOnly} data-testid="match-cup-filter"><PublicIcon name="trophy" size={19}/> ΚΥΠΕΛΛΟ</button>
       </nav>
           {#if teamsCount > 1}
       <nav class="public-team-selector" aria-label="Επίλεξε ομάδα" data-testid="public-team-selector">
         {#each (data.site?.teams ?? []).filter(team => team.organization_id === 'lefteria_fc') as team (team.id)}
-          <a href={withTeam('/team?tab='+data.tab, team.id)}
+          <a href={withTeam(tabPath(data.tab), team.id)}
             aria-current={team.id === data.selectedTeamId ? 'page' : undefined}
             data-testid="public-team-select">{team.name}</a>
         {/each}
@@ -87,24 +89,24 @@
     {/if}
       <details class="matches-extra-navigation">
         <summary>ΟΛΕΣ ΟΙ ΕΝΟΤΗΤΕΣ ΟΜΑΔΑΣ</summary>
-            <nav class="public-subnav team-tabs" aria-label="Ενότητες ομάδας">{#each navigation as [id,label]}<a href={withTeam(id === 'overview' ? '/team' : '/team?tab='+id)} aria-current={data.tab === id ? 'page' : undefined}>{label}</a>{/each}</nav>
+            <nav class="public-subnav team-tabs" aria-label="Ενότητες ομάδας">{#each navigation as [id,label]}<a href={withTeam(tabPath(id))} aria-current={data.tab === id ? 'page' : undefined}>{label}</a>{/each}</nav>
       </details>
     {:else}
       <div class="team-heading-photo" aria-hidden="true" data-testid="team-heading-photo">
         <PublicImage src={teamHeadingPhoto} alt="" eager />
       </div>
       <p class="public-eyebrow">ΛΕΥΤΕΡΙΑ FC · {selectedTeam?.level ?? 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p>
-      <h1>{#if isSelectedFirstTeam || !selectedTeam}ΠΡΩΤΗ <span class="team-title-gold">ΟΜΑΔΑ</span>{:else}{selectedTeam.name}{/if}</h1>
+      <h1>{#if data.tab==='standings'}ΒΑΘΜΟΛΟΓΙΑ{:else if isSelectedFirstTeam || !selectedTeam}ΠΡΩΤΗ <span class="team-title-gold">ΟΜΑΔΑ</span>{:else}{selectedTeam.name}{/if}</h1>
           {#if teamsCount > 1}
       <nav class="public-team-selector" aria-label="Επίλεξε ομάδα" data-testid="public-team-selector">
         {#each (data.site?.teams ?? []).filter(team => team.organization_id === 'lefteria_fc') as team (team.id)}
-          <a href={withTeam(data.tab === 'overview' ? '/team' : '/team?tab='+data.tab, team.id)}
+          <a href={withTeam(tabPath(data.tab), team.id)}
             aria-current={team.id === data.selectedTeamId ? 'page' : undefined}
             data-testid="public-team-select">{team.name}</a>
         {/each}
       </nav>
     {/if}
-          <nav class="public-subnav team-tabs" aria-label="Ενότητες ομάδας">{#each navigation as [id,label]}<a href={withTeam(id === 'overview' ? '/team' : '/team?tab='+id)} aria-current={data.tab === id ? 'page' : undefined}>{label}</a>{/each}</nav>
+          <nav class="public-subnav team-tabs" aria-label="Ενότητες ομάδας">{#each navigation as [id,label]}<a href={withTeam(tabPath(id))} aria-current={data.tab === id ? 'page' : undefined}>{label}</a>{/each}</nav>
     {/if}
   </section>
   {#if data.editorialBlocks?.length}
@@ -115,6 +117,7 @@
   {#if !data.available}<Unavailable />{:else}<section class="public-section team-section">
     {#if data.tab === 'overview'}
       {#each (data.site?.teams ?? []).filter(team => team.id === data.selectedTeamId) as team (team.id)}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><p class="public-eyebrow">{team.level || 'ΛΕΥΤΕΡΙΑ FC'}</p><h2>{team.name}</h2>{#if team.description}<p class="preserve-lines">{team.description}</p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/each}
+    {:else if data.tab === 'standings'}
       <div id="standings" class="standings-anchor" data-testid="team-scoped-standings">
         {#if firstTeamStandings.length}
           {#each competitions as competition}
@@ -132,7 +135,7 @@
         {/if}
       </div>
     {/if}
-    {#if data.tab === 'overview' || data.tab === 'schedule' || data.tab === 'results'}
+    {#if data.tab === 'schedule' || data.tab === 'results'}
       {#if data.tab === 'schedule'}
         <PublicTeamMatchOverview {fixtures} standings={firstTeamStandings}
           teamId={data.selectedTeamId} clubName={data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
@@ -141,9 +144,6 @@
       {#if data.tab === 'schedule' || data.tab === 'results'}
         <PublicMatchScheduleTable {fixtures} clubName={selectedTeam?.name ?? data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
           clubLogo={data.site?.club?.logo_url ?? null} />
-      {:else}
-        <div class="section-heading"><h2>ΑΓΩΝΕΣ & ΠΡΟΓΡΑΜΜΑ</h2></div>
-        {#if fixtures.length}<Fixtures {fixtures} />{:else}<p class="public-empty">Δεν έχουν καταχωριστεί αγώνες σε αυτή την ενότητα.</p>{/if}
       {/if}
     {:else if data.tab === 'roster'}
       <div class="roster-intro"><div><p class="public-eyebrow">ΟΙ ΑΝΘΡΩΠΟΙ ΠΙΣΩ ΑΠΟ ΤΗ ΦΑΝΕΛΑ</p><h2>ΤΟ ΡΟΣΤΕΡ ΜΑΣ</h2></div><span>{players.length} ΠΑΙΚΤΕΣ</span></div>

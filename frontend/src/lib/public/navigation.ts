@@ -26,7 +26,7 @@ export const publicNavigation: readonly PublicNavigationItem[] = [
   ] },
   { id: "matches", label: "ΑΓΩΝΕΣ", icon: 'calendar', items: [
     ["schedule", "Πρόγραμμα αγώνων", "/team?tab=schedule"], ["results", "Αποτελέσματα", "/team?tab=results"],
-    ["standings", "Βαθμολογία", "/team?tab=overview#standings"], ["vote", "Παίκτης του μήνα", "/vote"], ["tickets", "Προϊόντα συλλόγου", "/shop"],
+    ["standings", "Βαθμολογία", "/team/standings"], ["vote", "Παίκτης του μήνα", "/vote"], ["tickets", "Προϊόντα συλλόγου", "/shop"],
   ] },
   { id: "news", label: "ΝΕΑ", path: "/news", icon: 'news' },
   { id: "events", label: "ΕΚΔΗΛΩΣΕΙΣ", path: "/events", icon: 'event' },
@@ -52,7 +52,7 @@ function navigationLocation(location: NavigationLocation): URL {
 const within = (pathname: string, parent: string) => pathname === parent || pathname.startsWith(parent + '/');
 function teamTab(url: URL): string {
   const value = url.searchParams.get('tab') ?? 'overview';
-  return ['overview', 'roster', 'staff', 'schedule', 'results', 'statistics', 'gallery', 'venues'].includes(value) ? value : 'overview';
+  return ['overview', 'roster', 'staff', 'schedule', 'results', 'statistics', 'gallery', 'venues', 'standings'].includes(value) ? value : 'overview';
 }
 function scopedOwner(url: URL): 'academy' | 'team' | 'club' {
   // Fixed sponsor-directory routes outrank a conflicting caller query, just as
@@ -65,7 +65,8 @@ export function navigationOwner(location: NavigationLocation, organization: Publ
   const url = navigationLocation(location); const path = url.pathname;
   if (path === '/') return 'home';
   if (within(path, '/academy')) return 'academy';
-  if (path === '/team') return ['schedule', 'results'].includes(teamTab(url)) || (teamTab(url) === 'overview' && url.hash === '#standings') ? 'matches' : 'team';
+  if(path==='/team/standings')return 'matches';
+  if (path === '/team') return ['schedule', 'results', 'standings'].includes(teamTab(url)) || (teamTab(url) === 'overview' && url.hash === '#standings') ? 'matches' : 'team';
   if (within(path, '/player')) return organization === 'lefteria_fc_academy' ? 'academy' : 'team';
   if (within(path, '/staff') || path === '/trials') return 'team';
   if (within(path, '/match') || path === '/vote') return 'matches';
