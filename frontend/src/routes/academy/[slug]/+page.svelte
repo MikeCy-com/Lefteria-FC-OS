@@ -3,37 +3,41 @@
   import PublicImage from '../../../lib/public/PublicImage.svelte';
   import Fixtures from '../../../lib/public/Fixtures.svelte';
   import { personPublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
-  import { academyGroupLink } from '../../../lib/public/navigation';
+  import { onMount } from 'svelte';
+  import { GROUP_PAGES,groupPagePath,legacyGroupSection,type GroupPage } from '../../../lib/public/group-pages';
   import type { PublicPageData, PublicGroup, PublicFixture } from '../../../lib/public/types';
   import type { SectionPlayer, SectionStaff, PublicSections } from '../../../lib/public/sections-types';
-  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean } } = $props();
+  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; section:GroupPage; canonicalPath:string } } = $props();
   const group = $derived(data.group);
-  const canonical = $derived(publicCanonicalHref(academyGroupLink(group)));
+  const canonical = $derived(publicCanonicalHref(data.canonicalPath));
+  const pageTitle=$derived(GROUP_PAGES.find(([key])=>key===data.section)?.[1]??'ΡΟΣΤΕΡ');
+  onMount(()=>{const redirectLegacy=()=>{const old=legacyGroupSection(window.location.hash);if(old&&old!==data.section)window.location.replace(groupPagePath(group,old));};redirectLegacy();window.addEventListener('hashchange',redirectLegacy);return()=>window.removeEventListener('hashchange',redirectLegacy);});
   const socialImage = $derived(publicSocialImage(group.banner_url));
   const upcoming = $derived(data.groupFixtures.filter(fixture => fixture.status !== 'Completed'));
   const results = $derived(data.groupFixtures.filter(fixture => fixture.status === 'Completed').reverse());
 </script>
 
 <svelte:head>
-  <title>{group.name} | ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC</title>
+  <title>{group.name} · {pageTitle} | ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC</title>
   <meta name="description" content={group.description || `Πληροφορίες, προπονήσεις και αγώνες του τμήματος ${group.name} της ακαδημίας Λευτεριά FC.`} />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content={group.name+' | ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC'} />
+  <meta property="og:title" content={group.name+' · '+pageTitle+' | ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC'} />
   <meta property="og:description" content={group.description || 'Επίσημο ηλικιακό τμήμα της Ακαδημίας Λευτεριά FC.'} />
   <meta property="og:url" content={canonical} />
   <meta name="twitter:card" content={socialImage ? 'summary_large_image' : 'summary'} />
   {#if socialImage}<meta property="og:image" content={socialImage} />{/if}
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
+<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups} canonicalPath={data.canonicalPath}>
   <section class="group-hero">
     {#if group.banner_url}<div class="group-hero-image"><PublicImage src={group.banner_url} alt="" eager /></div>{/if}
-    <div class="group-hero-copy"><p class="public-eyebrow">ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC{group.season ? ` · ${group.season}` : ''}</p><h1>{group.name}</h1>
+    <div class="group-hero-copy"><p class="public-eyebrow">ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC{group.season ? ` · ${group.season}` : ''}</p><h1>{group.name} · {pageTitle}</h1>
       {#if group.age_range}<p class="group-age">{group.age_range}</p>{/if}
       {#if group.description}<p class="group-description">{group.description}</p>{/if}
       <a class="back-groups" href="/academy/groups">← ΟΛΑ ΤΑ ΤΜΗΜΑΤΑ</a>
     </div>
   </section>
-  <nav class="group-tabs" aria-label="Πληροφορίες τμήματος"><a href="#roster">ΡΟΣΤΕΡ</a><a href="#training">ΠΡΟΠΟΝΗΣΕΙΣ</a><a href="#matches">ΑΓΩΝΕΣ</a><a href="#results">ΑΠΟΤΕΛΕΣΜΑΤΑ</a><a href="#statistics">ΣΤΑΤΙΣΤΙΚΑ</a><a href="#gallery">ΓΚΑΛΕΡΙ</a></nav>
+  <nav class="group-tabs" aria-label="Σελίδες τμήματος" data-testid="group-page-navigation">{#each GROUP_PAGES as [section,label]}<a href={groupPagePath(group,section)} aria-current={data.section===section?'page':undefined}>{label}</a>{/each}</nav>
+  {#if data.section==='roster'}
   <section class="academy-group-roster public-section" id="roster" aria-labelledby="roster-heading" data-testid="group-roster-section">
     <p class="public-eyebrow">ΑΚΑΔΗΜΙΑ · {group.name}</p>
     <h2 id="roster-heading">ΤΟ ΡΟΣΤΕΡ ΜΑΣ</h2>
@@ -48,6 +52,7 @@
       {:else}<p class="empty-group">Δεν έχουν δημοσιευτεί αθλητές για αυτό το τμήμα.</p>{/if}
     {:else}<p class="empty-group" role="status">Το δημοσιευμένο ρόστερ δεν είναι προσωρινά διαθέσιμο.</p>{/if}
   </section>
+  {:else if data.section==='training'}
   <section class="group-information" id="training" aria-labelledby="training-heading">
     <div><p class="public-eyebrow">ΤΟ ΤΜΗΜΑ ΜΑΣ</p><h2 id="training-heading">ΜΑΖΙ ΣΤΟ ΓΗΠΕΔΟ.</h2><p class="information-copy">Το καταχωρισμένο πρόγραμμα και ο χώρος προπονήσεων για το τμήμα {group.name}.</p></div>
     <div class="training-panel"><h3>ΠΡΟΓΡΑΜΜΑ ΠΡΟΠΟΝΗΣΕΩΝ</h3><p class="training-schedule">{group.training_schedule || 'Δεν έχει καταχωριστεί πρόγραμμα προπονήσεων.'}</p>
@@ -55,12 +60,15 @@
       <a href="/contact">Επικοινωνία με τον σύλλογο <span aria-hidden="true">↗</span></a>
     </div>
   </section>
+  {:else if data.section==='matches'}
   <section class="group-matches" id="matches" aria-labelledby="matches-heading"><p class="public-eyebrow">ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</p><h2 id="matches-heading">ΑΓΩΝΕΣ ΤΜΗΜΑΤΟΣ</h2>
     {#if upcoming.length}<Fixtures fixtures={upcoming} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί προσεχείς αγώνες για αυτό το τμήμα.</p>{/if}
   </section>
+  {:else if data.section==='results'}
   <section class="group-matches group-results" id="results" aria-labelledby="results-heading"><h2 id="results-heading">ΑΠΟΤΕΛΕΣΜΑΤΑ</h2>
     {#if results.length}<Fixtures fixtures={results} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί αποτελέσματα για αυτό το τμήμα.</p>{/if}
   </section>
+  {:else if data.section==='statistics'}
   <section class="academy-group-statistics public-section" id="statistics" aria-labelledby="stats-heading" data-testid="group-stats-section">
     <p class="public-eyebrow">ΣΤΑΤΙΣΤΙΚΑ ΠΟΥ ΕΧΟΥΝ ΔΗΜΟΣΙΕΥΤΕΙ</p><h2 id="stats-heading">ΣΤΑΤΙΣΤΙΚΑ ΑΘΛΗΤΩΝ</h2>
     <p class="group-stats-description">Ατομικά δημοσιευμένα στατιστικά αθλητών του τμήματος, όταν υπάρχουν. Δεν υπολογίζονται αυθαίρετα αποτελέσματα αγώνων.</p>
@@ -74,6 +82,7 @@
       </div>
     {:else}<p class="empty-group">Δεν έχουν δημοσιευτεί ατομικά στατιστικά για αυτό το τμήμα.</p>{/if}
   </section>
+  {:else if data.section==='gallery'}
   <section class="academy-group-gallery public-section" id="gallery" aria-labelledby="gallery-heading" data-testid="group-gallery-section">
     <p class="public-eyebrow">ΣΤΙΓΜΕΣ ΤΟΥ ΤΜΗΜΑΤΟΣ</p><h2 id="gallery-heading">ΦΩΤΟΓΡΑΦΙΕΣ</h2>
     {#if !data.groupSectionsAvailable}<p class="empty-group" role="status">Η δημοσιευμένη γκαλερί δεν είναι προσωρινά διαθέσιμη.</p>
@@ -84,6 +93,7 @@
       </figure>{/each}</div>
     {:else}<p class="empty-group">Δεν έχουν δημοσιευτεί φωτογραφίες για αυτό το τμήμα.</p>{/if}
   </section>
+  {/if}
 </PublicShell>
 
 

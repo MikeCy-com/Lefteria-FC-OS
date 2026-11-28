@@ -98,7 +98,7 @@ export function navigationActive(item: PublicNavigationItem, location: Navigatio
 function academyIdentity(pathname: string, groups: readonly PublicGroup[]): string | null {
   if (!pathname.startsWith('/academy/')) return null;
   let value: string;
-  try { value = decodeURIComponent(pathname.slice('/academy/'.length)); } catch { return null; }
+  try { value = decodeURIComponent(pathname.slice('/academy/'.length).split('/')[0]); } catch { return null; }
   if (groups.some(group => group.id === value)) return value;
   const separator = value.indexOf('--');
   const suffix = separator > 0 ? value.slice(separator + 2) : null;
