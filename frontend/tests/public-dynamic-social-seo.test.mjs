@@ -19,7 +19,7 @@ test('All dynamic public details declare honest per-record social metadata witho
   const routes=[
     ['routes/player/[id]/+page.svelte','personPublicLink'],
     ['routes/staff/[id]/+page.svelte','personPublicLink'],
-    ['routes/academy/[slug]/+page.svelte','academyGroupLink'],
+    ['routes/academy/[slug]/+page.svelte','groupPagePath'],
     ['routes/match/[id]/+page.svelte','fixturePublicLink'],
     ['lib/public/PublicCatalogDetail.svelte','catalogCanonicalDetailLink']
   ];
