@@ -234,14 +234,35 @@
           </nav>
         {/if}
       </section>
-      {#if orgWideAccess}
-        <AdminFinanceOverview {owner} sessionId={$auth.session.user.id}/>
-        <AdminSupplierBills {owner} sessionId={$auth.session.user.id}
-          canWrite={hasAdminPermission($auth.session.user.permissions, 'finance:write')}/>
-        <AdminSupplierPaymentReview {owner} sessionId={$auth.session.user.id}
+      {#if orgWideAccess&&owner}
+        <nav class="finance-organization-tabs" aria-label="Εργασίες οικονομικών" data-testid="finance-workspace-navigation">
+          {#if providerAccess&&owner==='lefteria_fc_academy'}<a href="#academy-fees">Χρεώσεις αθλητών & παραστατικά</a>{/if}
+          <a href="#finance-overview">Οικονομική επισκόπηση</a>
+          <a href="#finance-supplier-bills">Τιμολόγια προμηθευτών</a>
+          <a href="#finance-supplier-payments">Εξοφλήσεις & έλεγχος</a>
+          <a href="/admin/settings/pos-vat">ΦΠΑ</a>
+          {#if providerAccess}<a href="#finance-provider">Payabl · sandbox</a>{/if}
+        </nav>
+        {#if providerAccess&&owner==='lefteria_fc_academy'}
+          <div id="academy-fees" data-testid="academy-core-finance">
+            {#if canWrite&&page.url.searchParams.get('player_id')}
+              {#key page.url.searchParams.get('player_id')+'|'+$auth.session.user.id}
+                <AdminPlayerLifecyclePanel playerId={page.url.searchParams.get('player_id')??''} actorId={$auth.session.user.id}/>
+              {/key}
+            {/if}
+            <AdminTrainingFees {owner} configured={status?.configured===true&&status.payment_links===true}
+              canWrite={!!canWrite} sessionId={$auth.session.user.id}
+              focusPlayerId={page.url.searchParams.get('player_id') ?? ''} />
+          </div>
+        {/if}
+        <div id="finance-overview"><AdminFinanceOverview {owner} sessionId={$auth.session.user.id}/></div>
+        <div id="finance-supplier-bills"><AdminSupplierBills {owner} sessionId={$auth.session.user.id}
+          canWrite={hasAdminPermission($auth.session.user.permissions, 'finance:write')}/></div>
+        <div id="finance-supplier-payments"><AdminSupplierPaymentReview {owner} sessionId={$auth.session.user.id}
           canWrite={hasAdminPermission($auth.session.user.permissions, 'finance:write')}
-          canReview={$auth.session.user.role === 'super_admin'}/>
+          canReview={$auth.session.user.role === 'super_admin'}/></div>
       {/if}
+      <div id="finance-provider">
       {#if !providerAccess}
         <section class="admin-panel" data-testid="finance-scoped-access">
           {#if $auth.session.user.role === 'accountant'}
@@ -295,16 +316,6 @@
               <a href={lastLink} rel="noreferrer noopener" target="_blank">Άνοιγμα δοκιμαστικού checkout</a></p>{/if}
           </section>
         {/if}
-        {#if owner === 'lefteria_fc_academy'}
-          {#if canWrite&&page.url.searchParams.get('player_id')}
-            {#key page.url.searchParams.get('player_id')+'|'+$auth.session.user.id}
-              <AdminPlayerLifecyclePanel playerId={page.url.searchParams.get('player_id')??''} actorId={$auth.session.user.id}/>
-            {/key}
-          {/if}
-          <AdminTrainingFees {owner} configured={status.configured}
-            canWrite={!!canWrite} sessionId={$auth.session.user.id}
-            focusPlayerId={page.url.searchParams.get('player_id') ?? ''} />
-        {/if}
         <section class="admin-panel" data-testid="payabl-payment-ledger">
           <h2>Ιστορικό αιτημάτων · {owner}</h2>
           {#if payments.length === 0}
@@ -342,6 +353,7 @@
           <button type="button" class="admin-secondary" onclick={() => reload++}>Επαλήθευση εκ νέου</button>
         </section>
       {/if}
+      </div>
     {:else}
       <section class="admin-panel" role="alert">Δεν υπάρχει δικαίωμα ανάγνωσης οικονομικών για ενεργό οργανισμό.</section>
     {/if}
@@ -349,6 +361,7 @@
 {/if}
 
 <style>
+  #academy-fees,#finance-overview,#finance-supplier-bills,#finance-supplier-payments,#finance-provider{scroll-margin-top:96px}
   .finance-organization-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
   .finance-organization-tabs a{padding:.6rem .9rem;border:1px solid var(--border-color,#9ca3af);border-radius:.55rem;text-decoration:none;color:inherit}
   .finance-organization-tabs a[aria-current="page"]{font-weight:700;outline:2px solid currentColor;outline-offset:2px}

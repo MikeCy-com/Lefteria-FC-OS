@@ -1,0 +1,62 @@
+import type {WebAdminSession} from './controller.ts';
+import {adminSectionsFor} from './module-catalog.ts';
+import {hasAdminPermission} from './permissions.ts';
+import {footballNavigationFor} from './football-navigation.ts';
+type User=WebAdminSession['user'];
+type Link={id:string;name:string;href:string};
+type Area={id:string;name:string;links:Link[]};
+export function workspaceDirectoryFor(user:User):Area[]{
+  const catalog=adminSectionsFor(user);
+  const links=new Map(catalog.flatMap(s=>s.modules).filter(m=>m.status==='live'&&m.href).map(m=>[m.id,m]));
+  const has=(p:string)=>hasAdminPermission(user.permissions,p);
+  const academy=user.organizations.some(o=>o.id==='lefteria_fc_academy');
+  const football=footballNavigationFor(user);
+  const admin=user.role==='super_admin';
+  const manager=user.role==='manager'||admin;
+  const finance=links.has('payabl');
+  const shop=links.has('registers')||links.has('products');
+  const areas:Area[]=[];
+  const section=(id:string,name:string,entries:(Link|null)[])=>{
+    const visible=entries.filter((l):l is Link=>l!==null);
+    if(visible.length)areas.push({id,name,links:visible});
+  };
+  const entry=(id:string,name?:string,href?:string):Link|null=>{
+    const module=links.get(id);return module&&module.href?{id,name:name??module.name,href:href??module.href}:null;
+  };
+  const custom=(allowed:boolean,id:string,name:string,href:string):Link|null=>allowed?{id,name,href}:null;
+  section('crm','Players CRM & εγγραφές',[
+    custom(football.academyGroups&&has('academy:write'),'academy-players','Παίκτες Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy&view=players'),
+    custom(football.firstTeamGroups&&admin&&has('teams:write'),'first-team-players','Παίκτες Πρώτης Ομάδας','/admin/groups?organization_id=lefteria_fc&view=players'),
+    entry('registrations'),entry('leads'),
+    custom(football.academyGroups&&has('academy:write')&&admin&&has('finance:read'),'archive','Αρχείο & επανενεργοποίηση αθλητών','/admin/groups?organization_id=lefteria_fc_academy&view=players#archived-players')
+  ]);
+  section('football','Ομάδες & Ακαδημία',[
+    custom(football.firstTeamGroups,'first-team','Πρώτη ομάδα','/admin/groups?organization_id=lefteria_fc'),
+    custom(football.academyGroups,'academy','Τμήματα Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy'),
+    custom(football.firstTeamGroups,'first-team-venues','Αντίπαλοι & γήπεδα πρώτης ομάδας','/admin/territories?organization_id=lefteria_fc'),
+    custom(football.academyGroups,'academy-venues','Πόλεις, τοποθεσίες & γήπεδα','/admin/territories?organization_id=lefteria_fc_academy'),
+    entry('trials'),entry('assigned_groups'),custom(football.academyCoachTools,'attendance','Παρουσίες τμημάτων','/admin/attendance'),entry('drills')
+  ]);
+  section('finance','Οικονομικά',[
+    custom(finance,'finance-overview','Οικονομική επισκόπηση','/admin/finance#finance-overview'),
+    custom(finance&&admin&&academy,'academy-fees','Χρεώσεις, PDF & πληρωμές αθλητών','/admin/finance?organization_id=lefteria_fc_academy#academy-fees'),
+    custom(finance,'supplier-bills','Τιμολόγια προμηθευτών','/admin/finance#finance-supplier-bills'),
+    custom(finance,'supplier-payments','Εξοφλήσεις & ανεξάρτητος έλεγχος','/admin/finance#finance-supplier-payments'),
+    custom(finance,'vat','ΦΠΑ προϊόντων','/admin/settings/pos-vat'),
+    custom(finance&&admin,'provider','Payabl · sandbox','/admin/finance#finance-provider'),
+    custom(football.academyGroups&&user.role==='manager'&&has('finance:read'),'site-finance','Οικονομικά τοποθεσίας','/admin/territories?organization_id=lefteria_fc_academy')
+  ]);
+  section('pos','POS & Κατάστημα',[
+    custom(shop,'pos',user.role==='cashier'?'Το ταμείο μου':'POS','/admin/pos'),
+    custom(shop&&(admin||user.role==='cashier'),'pos-install','Εγκατάσταση εφαρμογής POS','/admin/pos/terminal'),
+    custom(shop&&manager,'pos-catalog','Κατηγορίες & προϊόντα','/admin/pos#pos-products-heading'),
+    custom(shop&&manager&&has('finance:read'),'pos-sites','Σημεία πώλησης & ταμεία','/admin/pos#pos-sites'),
+    custom(shop&&manager&&has('shop:write'),'pos-shifts','Βάρδιες ταμείων','/admin/pos#pos-shifts'),
+    custom(shop&&admin,'pos-stock','Απόθεμα ανά τοποθεσία','/admin/pos#pos-stock')
+  ]);
+  section('website','Web & περιεχόμενο',[entry('pages'),entry('news'),entry('media'),entry('sponsors')]);
+  section('app','App & HUB',[entry('communications'),entry('announcements'),entry('hub_editorial'),entry('hub_subscriptions')]);
+  section('management','Διαχείριση & ρυθμίσεις',[entry('staff'),entry('users'),entry('club'),
+    custom(admin&&user.organizations.length>0,'providers','SMS / OTP & πάροχοι','/admin/settings/providers'),entry('onboarding')]);
+  return areas;
+}

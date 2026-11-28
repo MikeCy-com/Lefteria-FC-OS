@@ -34,7 +34,7 @@
   });
   function submit(e:SubmitEvent){e.preventDefault();applied=search.trim().slice(0,100);offset=0;revision++;}
 </script>
-<section class="admin-panel archive-directory" data-testid="admin-archived-player-directory">
+<section id="archived-players" class="admin-panel archive-directory" data-testid="admin-archived-player-directory">
   <h2>Αρχείο αθλητών Ακαδημίας</h2>
   <p>Αναζητήστε υπάρχοντα μη ενεργό αθλητή πριν δημιουργήσετε νέα εγγραφή. Το αρχείο δεν εμφανίζεται στο ενεργό ρόστερ.</p>
   <button type="button" class="admin-secondary" aria-expanded={open} onclick={()=>open=!open}>{open?'Κλείσιμο αρχείου':'Άνοιγμα αρχείου'}</button>

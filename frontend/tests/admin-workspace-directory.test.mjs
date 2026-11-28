@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {compile} from 'svelte/compiler';
+import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const user=(role,permissions,ids=['lefteria_fc_academy'])=>({id:'ci',username:'ci',name:'CI',role,permissions,organizations:ids.map(id=>({id,name:id}))});
+const links=u=>workspaceDirectoryFor(u).flatMap(a=>a.links);
+test('dashboard exposes real existing workflows without escalating role or organization',()=>{
+ const admin=links(user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']));
+ for(const id of ['academy-players','archive','academy-fees','supplier-bills','supplier-payments','vat','pos-install','pos-stock','providers','staff'])assert.ok(admin.some(x=>x.id===id),id);
+ const cashier=links(user('cashier',['shop:operate','shop:read']));
+ assert.deepEqual(cashier.map(l=>l.id),['pos','pos-install']);
+ const accountant=links(user('accountant',['finance:read']));
+ assert.ok(accountant.some(x=>x.id==='supplier-bills'));assert.ok(!accountant.some(x=>['archive','academy-fees','provider','pos-install'].includes(x.id)));
+ assert.ok(!links(user('manager',['academy:read','academy:write','finance:read'])).some(x=>['academy-fees','archive','finance-overview','provider'].includes(x.id)));
+ assert.ok(!links(user('super_admin',['*:*'],['lefteria_fc'])).some(x=>x.id==='academy-fees'||x.id==='archive'));
+ assert.equal(links(user('super_admin',['*:*'],[])).length,0);
+});
+test('core academy finance is independent of payment provider availability',()=>{
+ const finance=read('src/routes/admin/finance/+page.svelte');
+ assert.doesNotThrow(()=>compile(finance,{filename:'finance/+page.svelte',generate:'server'}));
+ const core=finance.indexOf('data-testid="academy-core-finance"');
+ const provider=finance.indexOf('id="finance-provider"');
+ assert.ok(core>=0&&core<provider);
+ assert.ok(finance.indexOf('<AdminTrainingFees')<provider);
+ assert.ok(finance.indexOf('<AdminPlayerLifecyclePanel')<provider);
+ assert.match(finance,/configured=\{status\?\.configured===true&&status\.payment_links===true\}/);
+ assert.doesNotMatch(read('src/lib/admin/AdminTrainingFees.svelte'),/training-fees\/\?/);
+ assert.doesNotThrow(()=>compile(read('src/lib/admin/AdminWorkspaceDirectory.svelte'),{filename:'AdminWorkspaceDirectory.svelte',generate:'server'}));
+ assert.match(read('src/lib/admin/AdminWorkspace.svelte'),/<AdminWorkspaceDirectory \{user\}\/>/);
+});
