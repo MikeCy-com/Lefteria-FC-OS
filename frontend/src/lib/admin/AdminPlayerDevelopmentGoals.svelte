@@ -75,7 +75,7 @@
     });
   }
   const path=()=>'/api/admin/club/players/'+encodeURIComponent(playerId)+
-    '/development-goals/';
+    '/development-goals';
   const scope=()=>new URLSearchParams({organization_id:owner}).toString();
   function resetCreateRequest(){createRequest='';error='';notice='';}
   function resetEditRequest(){editRequest='';error='';notice='';}
@@ -160,7 +160,7 @@
     const requestId=editRequest;
     saving=true;error='';notice='';
     try{
-      const response=await fetch(path()+encodeURIComponent(goal.id)+'?'+scope(),{
+      const response=await fetch(path()+'/'+encodeURIComponent(goal.id)+'?'+scope(),{
         method:'PATCH',credentials:'same-origin',cache:'no-store',
         headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify({request_id:requestId,expected_version:goal.version,

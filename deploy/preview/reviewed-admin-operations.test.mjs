@@ -92,7 +92,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,71);
+  assert.equal(reviewedHiddenAdminEntries.length,74);
 });
 test('new shift-stock GET is reviewed by exact path, verb and current WebAdmin session',()=>{
   const path='/api/admin/pos/cashier/registers/{registerId}/sellable-stock';
@@ -192,4 +192,22 @@ test('previously missing private workspace routes are explicitly reviewed and re
      assert.equal(permitted(method.toUpperCase(),sample+'/unlisted'),false);
    }
  }
+});
+
+test('private development goals route exact reads, creation and updates without broadening access',async()=>{
+  const base='/api/admin/club/players/ci-child/development-goals';
+  const exact=base+'/11111111-2222-4333-8444-555555555555';
+  assert.equal(permitted('GET',base),true);
+  assert.equal(permitted('POST',base),true);
+  assert.equal(permitted('PATCH',exact),true);
+  for(const method of ['GET','POST','PUT','PATCH','DELETE','OPTIONS']){
+    assert.equal(permitted(method,base+'/extra/path'),false);
+    assert.equal(permitted(method,base+'/'),false);
+    if(!['GET','POST'].includes(method))assert.equal(permitted(method,base),false);
+    if(method!=='PATCH')assert.equal(permitted(method,exact),false);
+  }
+  const source=await repoFile('backend/src/LefteriaFc.Api/Evaluations/AdminPlayerDevelopmentGoalsEndpoints.cs');
+  assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
+  assert.match(source,/VerifyAsync\(playerId, organization_id, true,/);
+  assert.match(source,/read_admin_player_development_goals_manager/);
 });

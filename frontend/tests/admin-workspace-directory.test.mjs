@@ -30,3 +30,19 @@ test('core academy finance is independent of payment provider availability',()=>
  assert.doesNotThrow(()=>compile(read('src/lib/admin/AdminWorkspaceDirectory.svelte'),{filename:'AdminWorkspaceDirectory.svelte',generate:'server'}));
  assert.match(read('src/lib/admin/AdminWorkspace.svelte'),/<AdminWorkspaceDirectory \{user\}\/>/);
 });
+
+test('existing weekly quiz workspace is discoverable only with its current role and read grant',()=>{
+  const quiz=u=>links(u).some(l=>l.id==='hub-quizzes'&&l.href==='/admin/hub/player-quizzes');
+  assert.equal(quiz(user('super_admin',['*:*'])),true);
+  assert.equal(quiz(user('editor',['news:read'])),true);
+  assert.equal(quiz(user('manager',['academy:read'])),false);
+  assert.equal(quiz(user('marketing',['news:read'])),false);
+  assert.equal(quiz(user('editor',['news:read'],[])),false);
+});
+test('development goals frontend uses canonical reviewed routes for exact child and goal',()=>{
+  const source=read('src/lib/admin/AdminPlayerDevelopmentGoals.svelte');
+  assert.match(source,/\/development-goals';/);
+  assert.ok(source.includes("fetch(path()+'/'+encodeURIComponent(goal.id)+'?'+scope()"));
+  assert.doesNotMatch(source,/\/development-goals\/'/);
+  assert.doesNotThrow(()=>compile(source,{filename:'AdminPlayerDevelopmentGoals.svelte',generate:'server'}));
+});
