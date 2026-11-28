@@ -20,6 +20,8 @@
      hasAdminPermission($auth.session.user.permissions,'teams:write') && granted.some(x=>x.id==='lefteria_fc'))));
   const canUsers=$derived($auth.session?.user.role==='super_admin' &&
     hasAdminPermission($auth.session.user.permissions,'users:read'));
+  const canPages=$derived(Boolean($auth.session && adminSectionsFor($auth.session.user)
+    .some(section=>section.modules.some(module=>module.id==='pages'&&module.status==='live'))));
   const canOnboard=$derived(Boolean($auth.session && adminSectionsFor($auth.session.user)
     .some(section=>section.modules.some(module=>module.id==='onboarding'&&module.status==='live'))));
 </script>
@@ -50,8 +52,8 @@
             <h2>Ταυτότητα & στοιχεία οργανισμών</h2>
             <a class="admin-settings-link" href="/admin/club" data-testid="admin-settings-club">
               Επεξεργασία λογότυπου & επαφών <span aria-hidden="true">↗</span></a>
-            <a class="admin-settings-link" href="/admin/website-pages">
-              Δημόσιες σελίδες & παρουσίαση <span aria-hidden="true">↗</span></a>
+            {#if canPages}<a class="admin-settings-link" href="/admin/website-pages">
+              Δημόσιες σελίδες & παρουσίαση <span aria-hidden="true">↗</span></a>{/if}
           </section>
         {/if}
         {#if canTerritories}
