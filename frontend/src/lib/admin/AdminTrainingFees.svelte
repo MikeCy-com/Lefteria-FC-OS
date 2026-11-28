@@ -145,7 +145,7 @@
     status='loading';
     untrack(()=>{void(async()=>{
       try{
-        const response=await fetch('/api/admin/finance/payabl/training-fees/?'+new URLSearchParams({organization_id:selected,...(target?{player_id:target}:{})}).toString(),{
+        const response=await fetch('/api/admin/finance/payabl/training-fees?'+new URLSearchParams({organization_id:selected,...(target?{player_id:target}:{})}).toString(),{
           cache:'no-store',credentials:'same-origin'
         });
         if(!response.ok)throw new Error('Δεν είναι διαθέσιμος ο κατάλογος μηνών.');
@@ -236,7 +236,7 @@
     issuingId??=crypto.randomUUID();
     pending=true;message='';
     try{
-      const result=await post('/api/admin/finance/payabl/training-fees/?organization_id='+owner,{
+      const result=await post('/api/admin/finance/payabl/training-fees?organization_id='+owner,{
         client_request_id:issuingId,player_id:playerId,fee_month:month,
         amount_cents:total,payer_email:email,payer_first_name:first,payer_last_name:last
       });
