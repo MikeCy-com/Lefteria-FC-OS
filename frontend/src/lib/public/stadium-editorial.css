@@ -1,0 +1,147 @@
+/*
+ * STADIUM / Editorial football experience.
+ * One scoped public visual direction; existing layout and navigation contracts
+ * remain intact. Approved global design variables always take precedence.
+ * No private workspace or member application selectors, no fabricated data.
+ */
+.public-site[data-experience="stadium"] {
+  --stadium-bg:var(--lf-color-bg,#080808);
+  --stadium-surface:var(--lf-color-surface,#171717);
+  --stadium-ink:var(--lf-color-text,#ffffff);
+  --stadium-muted:var(--lf-color-muted,#bdbdbd);
+  --stadium-gold:var(--lf-color-accent,#f6bb38);
+  --stadium-edge:var(--lf-color-border,#494949);
+  --stadium-gutter:var(--lf-layout-gutter,28px);
+  --stadium-gap:var(--lf-layout-section-gap,32px);
+  --stadium-radius:var(--lf-layout-card-radius,4px);
+  --stadium-display:var(--lf-h1-family,'Fira Sans Extra Condensed',sans-serif);
+}
+.public-site[data-experience="stadium"] .public-header {
+  background:var(--stadium-bg);
+  border-bottom:1px solid var(--stadium-edge);
+  box-shadow:none;
+}
+.public-site[data-experience="stadium"] .public-rail {
+  background:var(--stadium-bg);
+  border-right:1px solid var(--stadium-edge);
+}
+.public-site[data-experience="stadium"] .public-rail nav :is(a,button) {
+  letter-spacing:.035em;
+}
+.public-site[data-experience="stadium"] .public-rail nav .is-current {
+  box-shadow:inset 3px 0 var(--stadium-gold);
+  background:color-mix(in srgb,var(--stadium-gold) 9%,var(--stadium-bg));
+}
+.stadium-header-edition,.stadium-join-link {display:none}
+@media(min-width:1440px){
+  .public-site[data-experience="stadium"] .stadium-header-edition{
+    display:grid;gap:3px;padding-left:22px;border-left:1px solid var(--stadium-edge);
+    font-size:11px;font-weight:700;letter-spacing:.09em;color:var(--stadium-ink)
+  }
+  .stadium-header-edition small{font-size:10px;font-weight:500;letter-spacing:.12em;color:var(--stadium-muted)}
+  .public-site[data-experience="stadium"] .stadium-join-link{display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--stadium-gold);font-size:13px;font-weight:700;text-decoration:none}
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage{
+  min-height:clamp(590px,47vw,780px);height:auto;padding:clamp(36px,5vw,82px) max(var(--stadium-gutter),4.3vw) 86px;
+  align-items:center;gap:clamp(18px,3vw,52px);overflow:hidden;
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage::before{
+  background:linear-gradient(90deg,color-mix(in srgb,var(--stadium-bg) 92%,transparent),color-mix(in srgb,var(--stadium-bg) 54%,transparent) 34%,transparent 65%,color-mix(in srgb,var(--stadium-bg) 58%,transparent)),linear-gradient(0deg,var(--stadium-bg),transparent 30%);
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage::after{
+  content:"";position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(90deg,var(--stadium-gold) 0 18%,transparent 18% 100%);pointer-events:none;
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-visual{
+  background-position:center 36%;transition:opacity .75s ease,transform 7s ease-out;transform:scale(1.035);
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-visual.is-active{transform:scale(1)}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy{
+  width:auto;flex:1 1 0;min-width:0;max-width:720px;margin:0;
+}
+.stadium-hero-index{display:flex;align-items:center;gap:12px;max-width:350px;margin:0 0 20px;font-size:11px;letter-spacing:.12em;font-weight:700;color:var(--stadium-gold)}
+.stadium-hero-index-line{height:1px;flex:1;background:currentColor;opacity:.7}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy h1{
+  font-family:var(--stadium-display);font-size:clamp(55px,5.6vw,104px);font-weight:800;font-style:normal;line-height:.96;letter-spacing:-.025em;max-width:100%;text-wrap:balance;overflow-wrap:anywhere;margin:0 0 22px;
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy .public-eyebrow{font-size:clamp(15px,1.2vw,20px);font-weight:700;letter-spacing:.1em;margin-bottom:12px}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-description{font-size:clamp(15px,1.2vw,19px);max-width:45ch;line-height:1.55}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-fixture{
+  position:relative;flex:0 0 clamp(300px,27vw,400px);width:clamp(300px,27vw,400px);max-width:400px;margin:0 0 0 auto;align-self:center;clip-path:none;border-radius:var(--stadium-radius);
+  background:color-mix(in srgb,var(--stadium-bg) 90%,var(--stadium-surface));border:1px solid var(--stadium-edge);border-top:3px solid var(--stadium-gold);padding:22px;
+  box-shadow:0 24px 64px color-mix(in srgb,var(--stadium-bg) 60%,transparent);
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-fixture::before{display:none}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-countdown>div{border:0;border-bottom:2px solid var(--stadium-gold);border-radius:0;background:var(--stadium-surface)}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-bottom{left:max(var(--stadium-gutter),4.3vw);right:max(var(--stadium-gutter),4.3vw);bottom:24px;justify-content:space-between}
+.stadium-hero-chapter{font-size:12px;letter-spacing:.14em;color:var(--stadium-gold);font-weight:700}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-controls button{min-width:40px;height:40px;border-radius:0}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destinations{padding:var(--stadium-gutter);gap:var(--lf-layout-card-gap,16px)}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination{
+  height:clamp(190px,17vw,270px);min-height:190px;aspect-ratio:auto;clip-path:none;display:flex;align-items:flex-end;justify-content:flex-start;padding:20px;isolation:isolate;border-radius:var(--stadium-radius);border:1px solid var(--stadium-edge);filter:none;box-shadow:none;
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination img{width:100%;height:100%;inset:0;object-fit:cover;filter:none}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination::before{background:linear-gradient(0deg,var(--stadium-bg),color-mix(in srgb,var(--stadium-bg) 70%,transparent) 34%,transparent 88%)}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination::after{inset:auto 0 0;width:100%;height:3px;transform:scaleX(0);transform-origin:left;background:var(--stadium-gold);transition:transform .25s ease}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination:is(:hover,:focus-visible)::after{transform:scaleX(1)}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination h2{font-size:clamp(22px,2.1vw,36px);line-height:1.08;font-style:normal;text-align:left;overflow-wrap:anywhere;max-width:100%}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination p{font-size:13px;line-height:1.35}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination>svg{top:14px;right:14px;transform:none;width:30px;height:30px;padding:6px;border:1px solid var(--stadium-gold);background:var(--stadium-bg)}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .destination-category-icon{display:none}
+.stadium-destination-number{position:absolute;top:16px;left:16px;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--stadium-gold);background:var(--stadium-bg);padding:4px 8px}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .home-brand-interval{
+  min-height:var(--lf-layout-motto-height,120px);height:auto;padding:var(--stadium-gap) var(--stadium-gutter);gap:24px;justify-content:center;background:var(--stadium-bg)
+}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .home-brand-interval::before,.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .home-brand-interval::after{display:none}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .home-brand-motto{font-size:clamp(28px,4vw,60px);font-family:var(--lf-h2-family,'Fira Sans Extra Condensed',sans-serif);font-weight:var(--lf-h2-weight,800);letter-spacing:-.02em}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .sideline-banner{width:calc(100% - 2 * var(--stadium-gutter));max-width:var(--lf-layout-page-max-width,1280px);margin:var(--stadium-gap) auto}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] :is(.public-section-heading,.public-news-section .public-section-heading) h2{font-size:clamp(30px,3vw,50px);font-style:normal;font-weight:800;letter-spacing:-.015em}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] [data-testid="public-home-news"] .public-news-card:first-child{min-height:clamp(360px,36vw,540px)}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] [data-testid="public-home-news"] .public-news-card:first-child h3{font-size:clamp(25px,2.8vw,42px);line-height:1.1;font-family:var(--lf-h3-family,'Fira Sans Extra Condensed',sans-serif);font-weight:800}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] [data-testid="public-home-news"] .public-news-card:not(:first-child) h3{font-size:clamp(18px,1.6vw,24px);line-height:1.2}
+.public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .home-matches-section{margin-block:var(--stadium-gap)}
+/* Native page headings, content cards, forms and footer share one editorial system. */
+.public-site[data-experience="stadium"] .public-page-heading:not(.academy-intro):not(.team-heading){
+  border-bottom:1px solid var(--stadium-edge);box-shadow:inset 0 -3px var(--stadium-gold);
+  background:linear-gradient(115deg,var(--stadium-surface),var(--stadium-bg));
+}
+.public-site[data-experience="stadium"] :is(.public-section-heading,.section-heading){border-bottom:1px solid var(--stadium-edge);box-shadow:none}
+.public-site[data-experience="stadium"]:not([data-global-design="true"]) :is(.public-section-heading,.section-heading) h2{font-family:'Fira Sans Extra Condensed',sans-serif;font-weight:800;letter-spacing:-.015em}
+.public-site[data-experience="stadium"] :is(.public-news-card,.catalog-card,.person-card,.venue-card,.academy-destination,.academy-age-card,.shop-product,.shop-ticket,.contact-info-card){
+  border-radius:var(--stadium-radius);box-shadow:none;transition:border-color .2s ease,transform .2s ease;
+}
+.public-site[data-experience="stadium"] :is(.public-news-card,.catalog-card,.person-card,.venue-card,.academy-destination,.academy-age-card,.shop-product,.shop-ticket):is(:hover,:focus-within){border-color:var(--stadium-gold);box-shadow:none}
+.public-site[data-experience="stadium"] .public-button{box-shadow:none;min-height:44px}
+.public-site[data-experience="stadium"] .public-button:not(.public-button-outline){background:var(--stadium-gold);border-color:var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-footer{border-top:3px solid var(--stadium-gold);box-shadow:none}
+.public-site[data-experience="stadium"] .public-city-banner{min-height:clamp(200px,23vw,370px)}
+.public-site[data-experience="stadium"] .public-footer-grid{gap:var(--stadium-gap)}
+.public-site[data-experience="stadium"] :is(a,button,input,select,textarea):focus-visible{outline:2px solid var(--stadium-gold);outline-offset:3px}
+@media(min-width:768px) and (max-width:1199px){
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage{min-height:570px;padding:36px 24px 74px;gap:16px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy h1{font-size:clamp(42px,5vw,66px)}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-fixture{width: min(42%,290px);flex-basis:min(42%,290px);padding:14px}
+}
+@media(max-width:767px){
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage{display:flex;flex-direction:column;align-items:stretch;min-height:0;padding:32px 16px 20px;gap:20px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-visual{background-position:58% top;background-size:auto 540px;background-repeat:no-repeat}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage::before{background:linear-gradient(90deg,color-mix(in srgb,var(--stadium-bg) 76%,transparent),color-mix(in srgb,var(--stadium-bg) 35%,transparent)),linear-gradient(0deg,var(--stadium-bg) 35%,transparent 85%)}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy{width:100%;max-width:100%;flex:none}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy h1{font-size:clamp(42px,10.5vw,60px);line-height:1.02}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-fixture{width:100%;max-width:100%;flex:none;align-self:stretch;margin:0;padding:14px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-bottom{position:static;margin:0;gap:8px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-controls button{min-width:32px;height:40px}
+  .stadium-hero-chapter{font-size:10px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destinations{padding:16px;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination{height:180px;min-height:180px;padding:12px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-destination h2{font-size:clamp(18px,5vw,25px)}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .home-brand-interval{padding:24px 16px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .home-brand-motto{font-size:clamp(21px,6.1vw,30px)}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .home-brand-stripe{min-width:0}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .sideline-banner{width:calc(100% - 32px);margin:24px auto}
+}
+@media(prefers-reduced-motion:reduce){
+  .public-site[data-experience="stadium"] .public-hero-visual,
+  .public-site[data-experience="stadium"] .public-destination img,
+  .public-site[data-experience="stadium"] .public-destination::after,
+  .public-site[data-experience="stadium"] :is(.public-news-card,.catalog-card,.person-card,.venue-card){transition:none;animation:none;transform:none}
+}

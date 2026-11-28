@@ -715,17 +715,16 @@ try {
               failures.push('home: club rail should be 154px wide (actual '+rail.width+')');
             if(top.height<60||top.height>68)
               failures.push('home: reference topbar should be 64px tall (actual '+top.height+')');
-            if(hero.y<59||hero.y>70||hero.height<540||hero.height>640)
-              failures.push('home: cinematic banner is outside the taller 560px target region '+JSON.stringify(hero));
-            if(tiles.y<hero.bottom-2||tiles.y>hero.bottom+12||tiles.height<100||tiles.height>115)
-              failures.push('home: four photo tiles should follow the hero within 105px '+JSON.stringify(tiles));
-            if(!fixture || !copy || fixture.width<290 || fixture.width>335 ||
-               fixture.height<200 || fixture.x < hero.x+hero.width*.65 ||
-               fixture.right < hero.right-100 || fixture.right > hero.right+2 ||
+            if(hero.y<59||hero.y>70||hero.height<590||hero.height>950)
+              failures.push('home: Stadium editorial hero must be spacious, responsive and contained '+JSON.stringify(hero));
+            if(tiles.y<hero.bottom-2||tiles.y>hero.bottom+12||tiles.height<210||tiles.height>380)
+              failures.push('home: immersive photo destinations should follow the hero '+JSON.stringify(tiles));
+            if(!fixture || !copy || fixture.width<290 || fixture.width>410 ||
+               fixture.height<200 || fixture.right > hero.right+2 ||
                fixture.x < copy.right+12)
-              failures.push('home: compact next-match must remain on the right, without covering the headline or hero picture '+JSON.stringify({fixture,hero,copy}));
-            if(motto.y<tiles.bottom-2 || motto.y>tiles.bottom+4 || motto.height<85 || motto.height>140)
-              failures.push('home: compact club identity band must follow four photo tiles before news '+JSON.stringify(motto));
+              failures.push('home: next-match must not overlap the editorial headline '+JSON.stringify({fixture,hero,copy}));
+            if(motto.y<tiles.bottom-2 || motto.y>tiles.bottom+4 || motto.height<120 || motto.height>400)
+              failures.push('home: club identity and live-data pulse must follow destinations '+JSON.stringify(motto));
             if(supporter.y<motto.bottom-2||supporter.y>motto.bottom+100||supporter.height<120)
               failures.push('home: original supporter artwork must follow the retained identity band '+JSON.stringify({supporter,motto}));
             if(news.y<supporter.bottom-2||news.y>supporter.bottom+100)
