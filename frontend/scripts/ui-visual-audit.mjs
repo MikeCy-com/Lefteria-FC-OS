@@ -594,6 +594,8 @@ try {
         } : null;
       });
       if(publicFont) {
+        if(await page.getByTestId('public-site').getAttribute('data-experience')!=='stadium')
+          failures.push(route.path+' '+viewport.name+': public page missing Stadium experience');
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {

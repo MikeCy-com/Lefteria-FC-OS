@@ -28,3 +28,11 @@ test('entire public route family has the editorial treatment',()=>{
  assert.match(css,/font-size:clamp\(55px,5\.6vw,80px\)/);
  assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,clamp\(300px,27vw,400px\)\)/);
 });
+
+test('site-wide controls use a readable accent foreground and preserve photographic team containment',()=>{
+  const css=read('src/lib/public/stadium-editorial.css');
+  assert.match(css,/\.team-heading\{\s*border-bottom:0;box-shadow:inset 0 -3px var\(--stadium-gold\)/);
+  assert.match(css,/font-size:clamp\(38px,4\.4vw,68px\)/);
+  assert.match(css,/color:var\(--lf-color-on-accent\)/);
+  assert.match(read('scripts/ui-visual-audit.mjs'),/public page missing Stadium experience/);
+});

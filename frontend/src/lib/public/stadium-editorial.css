@@ -111,7 +111,7 @@
 }
 .public-site[data-experience="stadium"] :is(.public-news-card,.catalog-card,.person-card,.venue-card,.academy-destination,.academy-age-card,.shop-product,.shop-ticket):is(:hover,:focus-within){border-color:var(--stadium-gold);box-shadow:none}
 .public-site[data-experience="stadium"] .public-button{box-shadow:none;min-height:44px}
-.public-site[data-experience="stadium"] .public-button:not(.public-button-outline){background:var(--stadium-gold);border-color:var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-button:not(.public-button-outline){background:var(--stadium-gold);border-color:var(--stadium-gold);color:var(--lf-color-on-accent,#090909)}
 .public-site[data-experience="stadium"] .public-footer{border-top:3px solid var(--stadium-gold);box-shadow:none}
 .public-site[data-experience="stadium"] .public-city-banner{min-height:clamp(200px,23vw,370px)}
 .public-site[data-experience="stadium"] .public-footer-grid{gap:var(--stadium-gap)}
@@ -151,8 +151,16 @@
 .public-site[data-experience="stadium"] .public-main :is(.public-page-heading,.catalog-heading,.shop-intro,.group-hero,.person-hero,.registration-heading){
   border-bottom:3px solid var(--stadium-gold);box-sizing:border-box;
 }
+/* The team photo and tabs fill their original containing block. Draw the
+   accent inside that block rather than creating a detached 3px border. */
+.public-site[data-experience="stadium"] .public-main .team-heading{
+  border-bottom:0;box-shadow:inset 0 -3px var(--stadium-gold);
+}
+.public-site[data-experience="stadium"]:not([data-global-design="true"]) .public-main .matches-reference-banner h1{
+  font-size:clamp(38px,4.4vw,68px);
+}
 .public-site[data-experience="stadium"]:not([data-global-design="true"]) .public-main :is(.public-page-heading,.catalog-heading,.shop-intro,.registration-heading) h1{
-  font-family:var(--stadium-display);font-size:clamp(38px,4.4vw,72px);line-height:1.04;font-weight:800;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere;
+  font-family:var(--stadium-display);font-size:clamp(38px,4.4vw,68px);line-height:1.04;font-weight:800;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere;
 }
 .public-site[data-experience="stadium"] .public-main :is(.public-page-heading .public-eyebrow,.catalog-heading .public-eyebrow,.registration-badge){
   letter-spacing:.12em;text-transform:uppercase;
@@ -212,3 +220,6 @@
 @media(prefers-reduced-motion:reduce){
   .public-site[data-experience="stadium"] .public-main :is(.person-card,.catalog-card) img{transition:none;transform:none}
 }
+
+/* High-specificity match for the prior published-theme button rule. */
+.public-site[data-experience="stadium"][data-global-design="true"] .public-button:not(.public-button-outline){color:var(--lf-color-on-accent)}
