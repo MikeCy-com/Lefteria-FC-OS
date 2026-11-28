@@ -223,3 +223,45 @@
 
 /* High-specificity match for the prior published-theme button rule. */
 .public-site[data-experience="stadium"][data-global-design="true"] .public-button:not(.public-button-outline){color:var(--lf-color-on-accent)}
+
+/* Shared navigation and footer are part of the editorial design, not
+   separate hard-coded mini themes. Menu functionality stays unchanged. */
+.public-site[data-experience="stadium"] .public-menu-dialog{
+  background:var(--stadium-bg);border-inline-end:1px solid var(--stadium-edge);box-shadow:none;
+}
+.public-site[data-experience="stadium"] .public-menu-title{padding-bottom:16px;margin-bottom:8px;border-color:var(--stadium-edge)}
+.public-site[data-experience="stadium"] .stadium-menu-edition{
+  font-family:var(--lf-caption-family,'Fira Sans',sans-serif);font-size:var(--lf-caption-desktop,12px);font-weight:var(--lf-caption-weight,700);line-height:var(--lf-caption-line,1.3);
+  color:var(--stadium-muted);letter-spacing:.08em;padding-bottom:18px;border-bottom:1px solid var(--stadium-edge);margin:0 0 12px;
+}
+.public-site[data-experience="stadium"] .stadium-menu-edition span,.public-site[data-experience="stadium"] .stadium-footer-signature strong span{color:var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-menu-row{
+  min-height:50px;padding:12px 8px;border-bottom:1px solid var(--stadium-edge);border-radius:0;box-sizing:border-box;
+}
+.public-site[data-experience="stadium"] .public-menu-row svg{flex-shrink:0}
+.public-site[data-experience="stadium"] .public-menu-row span{min-width:0;overflow-wrap:anywhere}
+.public-site[data-experience="stadium"] .public-submenu a{min-height:44px;padding:12px 8px;box-sizing:border-box}
+.public-site[data-experience="stadium"] .public-submenu a svg{flex-shrink:0}
+.public-site[data-experience="stadium"] .public-menu-account{gap:4px;padding-top:16px}
+.public-site[data-experience="stadium"] .public-menu-account a{min-height:44px;padding:8px 0}
+.public-site[data-experience="stadium"] .stadium-menu-account-label{font-size:var(--lf-caption-desktop,11px);font-weight:var(--lf-caption-weight,700);color:var(--stadium-muted);letter-spacing:.08em;margin:0 0 6px}
+.public-site[data-experience="stadium"] .stadium-footer-signature{
+  display:grid;grid-template-columns:1fr minmax(0,3fr) 1fr;align-items:center;gap:12px;
+  padding:var(--stadium-gap) var(--stadium-gutter);border-block:1px solid var(--stadium-edge);
+  text-align:center;background:var(--stadium-bg);color:var(--stadium-muted);
+}
+.public-site[data-experience="stadium"] .stadium-footer-signature>span{
+  font-size:var(--lf-caption-desktop,12px);font-weight:var(--lf-caption-weight,700);letter-spacing:.06em;overflow-wrap:anywhere
+}
+.public-site[data-experience="stadium"] .stadium-footer-signature strong{
+  font-family:var(--lf-h2-family,'Fira Sans Extra Condensed',sans-serif);font-size:var(--lf-h2-desktop,clamp(24px,3vw,42px));font-weight:var(--lf-h2-weight,800);line-height:var(--lf-h2-line,1.1);color:var(--stadium-ink);
+}
+.public-site[data-experience="stadium"] :is(.public-footer-grid,.public-footer-app) a:focus-visible{outline-offset:3px}
+.public-site[data-experience="stadium"] .public-footer-links a{min-height:28px;display:flex;align-items:center}
+.public-site[data-experience="stadium"] .public-footer-account a{min-height:32px}
+@media(max-width:767px){
+  .public-site[data-experience="stadium"] .stadium-menu-edition,.public-site[data-experience="stadium"] .stadium-menu-account-label{font-size:var(--lf-caption-mobile,12px)}
+  .public-site[data-experience="stadium"] .stadium-footer-signature{grid-template-columns:minmax(0,1fr);padding:24px 16px;gap:8px}
+  .public-site[data-experience="stadium"] .stadium-footer-signature strong{font-size:var(--lf-h2-mobile,clamp(22px,6vw,32px))}
+  .public-site[data-experience="stadium"] .stadium-footer-signature>span{font-size:var(--lf-caption-mobile,11px)}
+}

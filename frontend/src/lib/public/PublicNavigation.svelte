@@ -76,6 +76,7 @@
 </header>
 <dialog bind:this={menu} class="public-dialog public-menu-dialog" aria-labelledby="public-menu-heading" aria-describedby="public-menu-description" onclose={() => { menuOpen = false; releaseScroll(); restoreFocus(); }} onclick={backdrop} data-testid="public-menu-drawer">
   <h2 bind:this={title} tabindex="-1" class="public-menu-title" id="public-menu-heading" data-testid="public-menu-heading"><PublicImage src={club?.logo_url} alt="" />{category?.label || 'ΛΕΥΤΕΡΙΑ FC'}</h2>
+  <p class="stadium-menu-edition" aria-hidden="true">ONE TEAM <span>●</span> ONE DREAM</p>
   <p class="sr-only" id="public-menu-description">{category ? `Σύνδεσμοι ενότητας ${category.label}` : 'Πλοήγηση σε όλες τις σελίδες του συλλόγου'}</p>
   <nav aria-label={category?.label || 'Όλες οι σελίδες'} data-testid="public-menu-navigation">
     {#if category}<button class="public-menu-back" type="button" onclick={() => void open()}><Icon name="back" size={16} />Όλες οι ενότητες</button>
@@ -85,7 +86,7 @@
       {:else}<a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups)} onclick={() => close(false)} class="public-menu-row" class:is-current={navigationActive(item, page.url, organization)} data-testid={`public-menu-${item.id}`}><Icon name={item.icon} size={21} /><span>{item.label}</span></a>{/if}
     </div>{/each}{/if}
   </nav>
-  {#if !category}<div class="public-menu-account"><a href="/app/login" target="_blank" rel="noopener noreferrer" onclick={() => close(false)} data-testid="public-menu-account">Σύνδεση στην εφαρμογή</a><a href="/academy/registration" onclick={() => close(false)} data-testid="public-menu-register">Εγγραφή αθλητή <Icon name="arrow" size={16} /></a><a href="/cart" onclick={() => close(false)} data-testid="public-menu-cart">Καλάθι</a></div>{/if}
+  {#if !category}<div class="public-menu-account"><p class="stadium-menu-account-label">Η ΚΟΙΝΟΤΗΤΑ ΜΑΣ</p><a href="/app/login" target="_blank" rel="noopener noreferrer" onclick={() => close(false)} data-testid="public-menu-account">Σύνδεση στην εφαρμογή</a><a href="/academy/registration" onclick={() => close(false)} data-testid="public-menu-register">Εγγραφή αθλητή <Icon name="arrow" size={16} /></a><a href="/cart" onclick={() => close(false)} data-testid="public-menu-cart">Καλάθι</a></div>{/if}
   <button type="button" class="public-dialog-close" onclick={() => close()} aria-label="Κλείσιμο μενού" data-testid="public-menu-close"><Icon name="close" size={16} /></button>
 </dialog>
 

@@ -34,6 +34,7 @@
     <strong>{isAcademy ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΜΕΣΟΣ'}</strong>
     <p>{#if isAcademy}ΚΑΘΕ ΠΟΛΗ.<br />ΜΙΑ ΟΙΚΟΓΕΝΕΙΑ.<br />ΕΝΑ ΟΝΕΙΡΟ.{:else}Η ΠΟΛΗ ΜΑΣ.<br />Η ΟΙΚΟΓΕΝΕΙΑ ΜΑΣ.<br />ΤΟ ΜΕΛΛΟΝ ΜΑΣ.{/if}</p>
   </div>
+  <div class="stadium-footer-signature" aria-hidden="true"><span>LEFTERIA FC</span><strong>ONE TEAM <span>●</span> ONE DREAM</strong><span>EST. {club?.founded || '2024'}</span></div>
   <div class="public-footer-grid">
     <section class="public-footer-about"><a href="/" class="public-footer-brand" data-testid="footer-logo"><PublicImage src={club?.logo_url} alt={name} /><div><strong>{name}</strong><span>ΙΔΡ. {club?.founded || '2024'}</span></div></a>
       <p data-testid="footer-description">{club?.description || 'Αφοσιωμένοι στην αριστεία εντός και εκτός γηπέδου. Χτίζουμε πρωταθλητές μέσα από πάθος, πειθαρχία και ομαδικότητα.'}</p>

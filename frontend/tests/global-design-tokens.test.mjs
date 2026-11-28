@@ -210,3 +210,10 @@ test('accent button foreground remains readable for any published accent, indepe
     assert.ok(globalDesignCssVars(theme).includes('--lf-color-on-accent:'+accentForeground(hex)));
   }
 });
+
+test('semantic design roles extend to the shared navigation, footer and native forms',()=>{
+ const palette=read('frontend/src/lib/public/global-design.css');
+ for(const marker of ['nav :is(a,button)','.public-footer-grid h2','.public-footer-app h4','.public-footer-account','.registration-fields','.public-rail nav :is(a,button) span','--lf-color-on-accent'])assert.ok(palette.includes(marker),marker);
+ assert.match(read('frontend/scripts/ui-visual-audit.mjs'),/Published navigation role must also control menu buttons/);
+ assert.match(read('frontend/scripts/ui-visual-audit.mjs'),/Footer headings use the published semantic role/);
+});

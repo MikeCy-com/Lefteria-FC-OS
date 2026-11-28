@@ -14,18 +14,18 @@
 <div class="stadium-pulse" data-testid="home-club-pulse" aria-label="Η ζωή του συλλόγου">
   <a class="stadium-pulse-item" href={live?fixturePublicLink(live):last?fixturePublicLink(last):'/team?tab=schedule'}>
     <span class="public-caption"><span class="stadium-pulse-dot" class:live={!!live}></span>{live?'ΕΝΗΜΕΡΩΣΗ ΑΓΩΝΑ':last?'ΤΕΛΕΥΤΑΙΟ ΑΠΟΤΕΛΕΣΜΑ':'MATCHDAY'}</span>
-    {#if live||last}<strong>{(live??last)?.home_team} <span class="stadium-score">{score??'—'}</span> {(live??last)?.away_team}</strong>
+    {#if live||last}<strong class="public-card-title">{(live??last)?.home_team} <span class="stadium-score">{score??'—'}</span> {(live??last)?.away_team}</strong>
       <small>{live?(live.status==='Half Time'?'Ημίχρονο · τελευταία ενημέρωση':'Σε εξέλιξη · τελευταία ενημέρωση'):greekDate(last?.match_date??null)}</small>
     {:else}<strong>Το πρόγραμμα της ομάδας</strong><small>Οι επίσημοι αγώνες</small>{/if}
     <Icon name="arrow" size={18}/>
   </a>
   <a class="stadium-pulse-item" href="/academy/groups">
     <span class="public-caption">THE NEXT GENERATION</span>
-    <strong>{academyGroups?academyGroups+' τμήματα Ακαδημίας':'Γνώρισε την Ακαδημία'}</strong>
+    <strong class="public-card-title">{academyGroups?academyGroups+' τμήματα Ακαδημίας':'Γνώρισε την Ακαδημία'}</strong>
     <small>Discipline · Development · Dreams</small><Icon name="arrow" size={18}/>
   </a>
   <a class="stadium-pulse-item" href={latest?articleLink(latest):'/news'}>
-    <span class="public-caption">CLUB JOURNAL</span><strong>{latest?.title??'Νέα του συλλόγου'}</strong>
+    <span class="public-caption">CLUB JOURNAL</span><strong class="public-card-title">{latest?.title??'Νέα του συλλόγου'}</strong>
     <small>{latest?.created_at?greekDate(latest.created_at):'Επίσημες ανακοινώσεις'}</small><Icon name="arrow" size={18}/>
   </a>
 </div>
