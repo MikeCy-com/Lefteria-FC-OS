@@ -6,7 +6,7 @@ import {
   publicNavigation,navigationActive,navigationOwner,navigationLinkCurrent
 } from '../src/lib/public/navigation.ts';
 import {
-  withWebsitePages,websitePagePath,websitePageParentLink,websiteSectionPath,embeddedWebsiteSections
+  withWebsitePages,websitePagePath,websitePageParentLink,websiteSectionPath,embeddedWebsiteSections,legacyWebsiteAnchorDestination
 } from '../src/lib/public/website-pages.ts';
 
 const team='lefteria_fc',academy='lefteria_fc_academy';
@@ -42,17 +42,15 @@ test('same CMS slug in Academy and First Team has different current markers and 
   const academyItem=academyNav.find(item=>item.id==='academy');
   const teamMenu=teamItem.items.find(row=>row[0].startsWith('page-'))[2];
   const academyMenu=academyItem.items.find(row=>row[0].startsWith('page-'))[2];
-  assert.equal(teamMenu,'/team#website-section-football-guide');
-  assert.equal(academyMenu,'/academy#website-section-football-guide');
-  assert.equal(navigationLinkCurrent(teamMenu,teamMenu),'location');
-  assert.equal(navigationLinkCurrent(academyMenu,academyMenu),'location');
-  // Standalone legacy bookmarks retain owning menu category, without
-  // claiming that their anchor is the currently loaded URL.
-  assert.equal(navigationLinkCurrent(teamMenu,clubPath),undefined);
-  assert.equal(navigationLinkCurrent(academyMenu,academyPath),undefined);
+  assert.equal(teamMenu,clubPath);
+  assert.equal(academyMenu,academyPath);
+  assert.equal(navigationLinkCurrent(teamMenu,teamMenu),'page');
+  assert.equal(navigationLinkCurrent(academyMenu,academyMenu),'page');
+  assert.equal(navigationLinkCurrent(teamMenu,academyPath),undefined);
+  assert.equal(navigationLinkCurrent(academyMenu,clubPath),undefined);
 });
 
-test('Pages menu links to native sections with scoped content and keeps old URLs accessible',()=>{
+test('Pages menu links to separate scoped pages and old anchors remain resolvable',()=>{
   const rows=[
     published(team,'first-roster','team'),
     published(team,'match-guide','matches'),
@@ -60,12 +58,12 @@ test('Pages menu links to native sections with scoped content and keeps old URLs
     published(academy,'academy-about','club'),
     published(team,'club-info','root')
   ];
-  assert.equal(websiteSectionPath('first-roster',team,'team'),'/team#website-section-first-roster');
-  assert.equal(websiteSectionPath('match-guide',team,'matches'),'/team?tab=results#website-section-match-guide');
-  assert.equal(websiteSectionPath('kids-schedule',academy,'academy'),'/academy#website-section-kids-schedule');
-  assert.equal(websiteSectionPath('academy-about',academy,'club'),'/about?organization_id=lefteria_fc_academy#website-section-academy-about');
-  assert.equal(websiteSectionPath('club-info',team,'root'),'/#website-section-club-info');
-  assert.equal(websiteSectionPath('academy-info',academy,'root'),'/academy#website-section-academy-info');
+  assert.equal(websiteSectionPath('first-roster',team,'team'),'/pages/first-roster');
+  assert.equal(websiteSectionPath('match-guide',team,'matches'),'/pages/match-guide');
+  assert.equal(websiteSectionPath('kids-schedule',academy,'academy'),'/pages/kids-schedule?organization_id=lefteria_fc_academy');
+  assert.equal(websiteSectionPath('academy-about',academy,'club'),'/pages/academy-about?organization_id=lefteria_fc_academy');
+  assert.equal(websiteSectionPath('club-info',team,'root'),'/pages/club-info');
+  assert.equal(websiteSectionPath('academy-info',academy,'root'),'/pages/academy-info?organization_id=lefteria_fc_academy');
   assert.equal(websiteSectionPath('academy-shop',academy,'shop'),websitePagePath('academy-shop',academy));
   assert.deepEqual(
     embeddedWebsiteSections(rows,team,'/team',new URLSearchParams()).map(x=>x.slug),['first-roster']
@@ -86,9 +84,18 @@ test('Pages menu links to native sections with scoped content and keeps old URLs
   );
   assert.equal(websitePagePath('kids-schedule',academy),'/pages/kids-schedule?organization_id=lefteria_fc_academy');
   const shell=readFileSync(new URL('../src/lib/public/PublicShell.svelte',import.meta.url),'utf8');
-  assert.match(shell,/embeddedWebsiteSections/);
-  assert.match(shell,/id=\{embeddedWebsiteSectionId\(section.slug\)\}/);
-  assert.match(shell,/WebsitePageBlocks blocks=\{section.page.blocks\}/);
+  assert.match(shell,/legacyWebsiteAnchorDestination/);
+  assert.match(shell,/window.location.replace\(destination\)/);
+  assert.doesNotMatch(shell,/\{#each embeddedSections|WebsitePageBlocks blocks=\{section.page.blocks\}/);
+  const resolve=(org,path)=>legacyWebsiteAnchorDestination(rows,org,new URL(path,'https://example.test'));
+  assert.equal(resolve(team,'/team#website-section-first-roster'),'/pages/first-roster');
+  const readonlyLocation=Object.freeze({pathname:'/team',hash:'#website-section-first-roster',searchParams:Object.freeze({toString:()=>''})});
+  assert.equal(legacyWebsiteAnchorDestination(rows,team,readonlyLocation),'/pages/first-roster');
+  assert.equal(resolve(academy,'/academy#website-section-kids-schedule'),'/pages/kids-schedule?organization_id=lefteria_fc_academy');
+  assert.equal(resolve(team,'/team#website-section-kids-schedule'),null);
+  assert.equal(resolve(academy,'/academy#website-section-first-roster'),null);
+  assert.equal(resolve(team,'/team#website-section-unknown'),null);
+  assert.equal(resolve(team,'/team#website-section-//evil.example'),null);
   assert.ok(compile(shell,{filename:'PublicShell.svelte',generate:'server'}).js.code.length>100);
 });
 

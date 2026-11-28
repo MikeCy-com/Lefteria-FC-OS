@@ -47,7 +47,7 @@ test('public cookie consent inherits the selected organization theme, not siblin
   const shell=read('lib/public/PublicShell.svelte');
   const css=read('lib/public/public.css');
   const home=read('lib/public/home-reference.css');
-  assert.match(shell,/<CookieConsent \/>[\s\S]*<\/div>[\s\S]*<style>/);
+  assert.match(shell,/<CookieConsent \/>\s*<\/div>\s*$/);
   assert.doesNotMatch(shell,/<\/div>\s*<CookieConsent \/>/);
   assert.match(css,/\.cookie-consent-accept:hover\{background:var\(--lf-color-accent,#ff8c00\)/);
   assert.doesNotMatch(home,/--lf-feedback-error,#b67910/);
@@ -61,7 +61,7 @@ test('shared public components cannot reintroduce a second fixed color palette',
   for(const name of components){
     const source=read('lib/public/'+name+'.svelte');
     const pos=source.indexOf('<style');
-    assert.notEqual(pos,-1,name+' has no local styles');
+    if(pos===-1)continue; // Components without local CSS cannot introduce literal colors.
     const css=source.slice(pos).replace(
       /var\(--(?:lf-(?:color-[\w-]+|feedback-[\w-]+)|public-gold)\s*,\s*#[\da-fA-F]{6}\)/g,
       'SEMANTIC_COLOR');

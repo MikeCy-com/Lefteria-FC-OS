@@ -36,10 +36,10 @@ test('player profile preserves existing published data and restores three-part o
   assert.ok(compile(person,{filename:'PublicPersonProfile.svelte',generate:'server'}).js.code.length>100);
 });
 
-test('CMS sections render inside native page without cross-organization borrowing',()=>{
-  assert.match(shell,/embeddedWebsiteSections\(page.data\?\.websitePages\?\.\[organization\]/);
-  assert.match(shell,/data-testid="public-embedded-page"/);
-  assert.match(shell,/WebsitePageBlocks blocks=\{section.page.blocks\}/);
+test('CMS menu pages are standalone without cross-organization borrowing',()=>{
+  assert.match(shell,/legacyWebsiteAnchorDestination\(page.data\?\.websitePages\?\.\[organization\]/);
+  assert.doesNotMatch(shell,/data-testid="public-embedded-page"/);
+  assert.doesNotMatch(shell,/WebsitePageBlocks blocks=\{section.page.blocks\}/);
   assert.match(nav,/const expected='page-'\+owner\+'-'\+slug/);
   assert.ok(compile(shell,{filename:'PublicShell.svelte',generate:'server'}).js.code.length>100);
 });

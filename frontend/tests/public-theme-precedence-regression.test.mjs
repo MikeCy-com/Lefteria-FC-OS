@@ -35,17 +35,9 @@ test('standalone published CMS page takes its width/padding from its own page ov
   assert.doesNotMatch(tokens,/\.website-page-content\s*\{[^}]*padding-inline:var\(--lf-page-content-side/);
 });
 
-test('one CMS embedded page override controls only its own heading and block geometry',()=>{
-  assert.match(shell,/validPageLayout\(layout\)&&layout\?\.\[key\]!=null/);
-  assert.match(shell,/--lf-embedded-page-max-width:\$\{embeddedDimension\(section\.page\.layout/);
-  assert.match(shell,/--lf-embedded-page-side:\$\{embeddedDimension\(section\.page\.layout/);
-  assert.match(shell,/--lf-embedded-page-gap:\$\{embeddedDimension\(section\.page\.layout/);
-  assert.match(shell,/margin:0 auto var\(--lf-embedded-page-gap/);
-  assert.match(shell,/side_padding','page-side-padding',16\)/);
-
-  assert.match(shell,/max-width:var\(--lf-embedded-page-max-width,1280px\)/);
-  assert.match(shell,/padding-inline:var\(--lf-embedded-page-side,0px\)/);
-  assert.match(tokens,/\.public-section\.public-embedded-page\s*\{\s*padding-inline:0/);
+test('standalone CMS blocks retain their own geometry without a second embedded layout',()=>{
+  assert.doesNotMatch(shell,/embeddedDimension|public-embedded-page|WebsitePageBlocks/);
+  assert.match(shell,/legacyWebsiteAnchorDestination/);
   assert.match(blocks,/--cms-side:\$\{dimension\('side_padding','page-side-padding'\)\}/);
   assert.match(blocks,/--cms-max-width:\$\{dimension\('max_width','page-max-width'\)\}/);
 });
@@ -68,8 +60,7 @@ test('CMS semantic heading typography comes directly from backend role values, m
   const mobile=blocks.lastIndexOf('@media(max-width:767px)');
   const desktop=blocks.lastIndexOf('.website-blocks h6{font-family:');
   assert.ok(mobile>desktop,'Responsive role declarations must appear AFTER desktop declarations');
-  assert.match(shell,/font-family:var\(--lf-h2-family/);
-  assert.match(shell,/font-size:var\(--lf-h2-mobile/);
+  assert.doesNotMatch(shell,/--lf-embedded-page/);
   assert.match(standalone,/font-family:var\(--lf-h1-family/);
   assert.match(standalone,/font-size:var\(--lf-h1-mobile/);
   assert.match(browser,/Published navigation font must override original/);

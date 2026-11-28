@@ -180,31 +180,15 @@ export function isPublishedWebsitePage(value: unknown, owner: PublicOrganization
     (block.url === null || typeof block.url === 'string') && validHeadingLevel(block));
 }
 
-/** Published Pages menu entries are in-page sections of their native hub.
- * Preserve their /pages/:slug canonical URLs for external bookmarks and SEO,
- * but the public menu follows the original site section-navigation model.
- * Every destination uses only same-organization published snapshots. */
+/** Published menu items now navigate to their own canonical pages.
+ * Legacy native anchor bookmarks remain resolvable, but no longer embed content. */
 export function embeddedWebsiteSectionId(slug:string):string {
   return 'website-section-'+slug;
 }
 export function websiteSectionPath(
-  slug:string,org:PublicOrganization,parent:WebsitePageContent['menu_parent']
+  slug:string,org:PublicOrganization,_parent:WebsitePageContent['menu_parent']
 ):string {
-  const suffix='#'+embeddedWebsiteSectionId(slug);
-  const academy=org==='lefteria_fc_academy';
-  const scoped=(base:string)=>academy?base+'?organization_id=lefteria_fc_academy'+suffix:base+suffix;
-  switch(parent) {
-    case 'root':return academy?'/academy'+suffix:'/'+suffix;
-    case 'club':return scoped('/about');
-    case 'team':return '/team'+suffix;
-    case 'academy':return '/academy'+suffix;
-    case 'matches':return '/team?tab=results'+suffix;
-    case 'news':return scoped('/news');
-    case 'events':return '/events?scope='+(academy?'academy':'first_team')+suffix;
-    case 'shop':return academy?websitePagePath(slug,org):'/shop'+suffix;
-    case 'contact':return scoped('/contact');
-    default:return websitePagePath(slug,org);
-  }
+  return websitePagePath(slug,org);
 }
 export function embeddedWebsiteSections(
   pages:readonly PublishedWebsitePage[],org:PublicOrganization,
@@ -235,6 +219,23 @@ export function embeddedWebsiteSections(
         ? (searchParams.get('scope')??'first_team')===(org==='lefteria_fc_academy'?'academy':'first_team')
         : true))
     .sort((a,b)=>a.page.menu_order-b.page.menu_order||a.slug.localeCompare(b.slug));
+}
+
+/** Resolve only existing, visible, same-organization legacy bookmarks.
+ * No arbitrary redirects, hidden design configuration or foreign page lookup. */
+export function legacyWebsiteAnchorDestination(
+  pages:readonly PublishedWebsitePage[],org:PublicOrganization,url:Pick<URL,'hash'|'pathname'> & { searchParams: { toString(): string } }
+):string|null {
+  if(!url.hash.startsWith('#website-section-'))return null;
+  const slug=url.hash.slice('#website-section-'.length);
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return null;
+  // Old Academy root URLs omitted the owner query; the Academy path itself
+  // is the verified owner context in this one case.
+  const scope=new URLSearchParams(url.searchParams.toString());
+  if(org==='lefteria_fc_academy'&&url.pathname==='/academy'&&!scope.has('organization_id'))
+    scope.set('organization_id',org);
+  const match=embeddedWebsiteSections(pages,org,url.pathname,scope).find(row=>row.slug===slug);
+  return match?websitePagePath(match.slug,org):null;
 }
 
 export function withWebsitePages(
