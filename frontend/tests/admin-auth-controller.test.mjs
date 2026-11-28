@@ -147,3 +147,34 @@ test('CMS absolute expiry clears all identity state and disposed controllers ign
   controller.dispose();
   assert.equal(await controller.bootstrap(), false);
 });
+
+test('unchanged authenticated recheck never emits or remounts workspace and concurrent checks coalesce',async()=>{
+  let release;
+  const {controller,requests}=setup(({path})=>path.endsWith('/login')?Response.json(session()):new Promise(resolve=>{release=resolve;}));
+  await controller.login('cms-fixture','password',null);
+  const seen=[];const stop=controller.subscribe(value=>seen.push(value));
+  const pending=controller.bootstrap();
+  assert.equal(controller.getState().status,'authenticated');
+  assert.equal(controller.getState().busy,false);
+  assert.equal(await controller.bootstrap(),false);
+  assert.equal(requests.length,2);
+  release(Response.json(session()));
+  assert.equal(await pending,true);
+  assert.equal(seen.length,1);
+  stop();
+});
+test('background recheck publishes changed grants once and clears access on denial',async()=>{
+  let response=Response.json(session({permissions:['news:read']}));
+  const {controller}=setup(({path})=>path.endsWith('/login')?Response.json(session()):response);
+  await controller.login('cms-fixture','password',null);
+  const seen=[];const stop=controller.subscribe(value=>seen.push(value));
+  await controller.bootstrap();
+  assert.equal(seen.length,2);
+  assert.equal(seen[1].status,'authenticated');
+  assert.deepEqual(seen[1].session.user.permissions,['news:read']);
+  response=Response.json({}, {status:401});
+  await controller.bootstrap();
+  assert.equal(seen.length,3);
+  assert.equal(seen[2].session,null);assert.equal(seen[2].status,'anonymous');
+  stop();
+});
