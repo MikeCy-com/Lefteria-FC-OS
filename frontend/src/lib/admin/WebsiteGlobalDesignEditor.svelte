@@ -1,6 +1,7 @@
 <script lang="ts">
   import {DEFAULT_GLOBAL_DESIGN,DEFAULT_GLOBAL_LAYOUT,GLOBAL_LAYOUT_CHOICES,parseGlobalDesignDraft,globalDesignContrastChecks,TEXT_ROLES,
     type GlobalDesign,type GlobalDesignLayout,type TextRole,type TextStyle} from '../public/global-design.ts';
+  import {accentForeground} from '../public/global-design.ts';
   let {value,onChange,disabled=false}:{value:string;onChange:(text:string)=>void;disabled?:boolean}=$props();
   const parsedDraft=$derived(parseGlobalDesignDraft(value));
   const theme=$derived(parsedDraft??DEFAULT_GLOBAL_DESIGN);
@@ -128,7 +129,7 @@
       <div style={previewStyle('card')}>ONE TEAM ● ONE DREAM</div>
       <span style={'color:'+theme.colors.muted+';'+previewStyle('caption')}>Προπονήσεις &amp; αγώνες</span>
       <span style={'color:'+theme.colors.link+';'+previewStyle('nav')}>Περισσότερα ›</span>
-      <span class="preview-button" style={'background:'+theme.colors.accent+';color:'+theme.colors.background+';border-radius:'+resolvedLayout.button_radius+'px;'+previewStyle('button')}>Εγγραφή</span>
+      <span class="preview-button" style={'background:'+theme.colors.accent+';color:'+accentForeground(theme.colors.accent)+';border-radius:'+resolvedLayout.button_radius+'px;'+previewStyle('button')}>Εγγραφή</span>
     </div>
   </div>
 </section>

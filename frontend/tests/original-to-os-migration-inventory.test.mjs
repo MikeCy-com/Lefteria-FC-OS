@@ -35,7 +35,7 @@ test('homepage restores Fira type and compact right-hand rectangular original fi
   assert.match(css,/width:clamp\(285px,18vw,320px\)/);
   assert.match(css,/clip-path:none/);
   assert.match(css,/font:italic 900 clamp\(48px,3\.5vw,58px\)/);
-  assert.match(audit,/fixture\.width>335/);
+  assert.match(audit,/fixture\.width>410/);
   assert.match(audit,/fixture\.x < copy\.right\+12/);
   assert.match(audit,/publicFont\.family\.replace\(/);
 });

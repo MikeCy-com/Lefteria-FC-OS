@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {DEFAULT_GLOBAL_DESIGN,GLOBAL_DESIGN_SLUG,TEXT_ROLES,parseGlobalDesign,
-  publishedGlobalDesign,globalDesignCssVars,parseGlobalDesignDraft,globalDesignContrastChecks} from '../src/lib/public/global-design.ts';
+  publishedGlobalDesign,globalDesignCssVars,parseGlobalDesignDraft,globalDesignContrastChecks,accentForeground,colorContrast} from '../src/lib/public/global-design.ts';
 import {isHomepageEditorialSlug,withWebsitePages} from '../src/lib/public/website-pages.ts';
 
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
@@ -201,4 +201,12 @@ test('editor preserves draft palette and expands legacy layout keys before editi
  assert.ok(editor.includes('global-design-responsive-preview'));
  assert.ok(editor.includes('theme.text[role][previewMode]'));
  assert.ok(admin.includes('!parseGlobalDesign(draft.blocks[0].text)'));
+});
+
+test('accent button foreground remains readable for any published accent, independent of page background',()=>{
+  for(const hex of ['#f6bb38','#000000','#ffffff','#757575','#ff0000','#004dff','#6b7290']){
+    assert.ok(colorContrast(hex,accentForeground(hex))>=4.5,hex);
+    const theme=structuredClone(DEFAULT_GLOBAL_DESIGN);theme.colors.accent=hex;
+    assert.ok(globalDesignCssVars(theme).includes('--lf-color-on-accent:'+accentForeground(hex)));
+  }
 });

@@ -5,6 +5,7 @@
   import HomeDestinations from '../lib/public/HomeDestinations.svelte';
   import HomeNews from '../lib/public/HomeNews.svelte';
   import HomeMatchShowcase from '../lib/public/HomeMatchShowcase.svelte';
+  import HomeClubPulse from '../lib/public/HomeClubPulse.svelte';
   import {latestCompletedFirstTeamFixtures} from '../lib/public/home-match-showcase';
   import SidelineBanner from '../lib/public/SidelineBanner.svelte';
   import HomeAcademySpotlight from '../lib/public/HomeAcademySpotlight.svelte';
@@ -30,6 +31,7 @@
         <span class="home-brand-motto">ONE TEAM <span aria-hidden="true">●</span> ONE DREAM</span>
         <span class="home-brand-stripe" aria-hidden="true"></span>
       </div>
+      <HomeClubPulse site={data.site} groups={data.navigationGroups} articles={data.news?.items??[]} newsAvailable={data.newsAvailable}/>
     </section>
     <SidelineBanner />
     {#if !data.available && data.newsAvailable}<div class="home-public-feed-unavailable" role="status" data-testid="home-source-unavailable"><Unavailable /></div>{/if}

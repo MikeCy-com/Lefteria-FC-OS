@@ -92,6 +92,11 @@ export function publishedGlobalDesign(pages:readonly PublishedWebsitePage[],owne
     ?parseGlobalDesign(page.blocks[0].text):null;
 }
 const fonts={condensed:"'Fira Sans Extra Condensed',sans-serif",sans:"'Fira Sans',Arial,sans-serif",serif:"Georgia,serif"} as const;
+/** Derive readable text for an accent button without changing the saved palette.
+ * Either black or white always achieves at least WCAG AA contrast on opaque hex. */
+export function accentForeground(accent:string):'#000000'|'#ffffff' {
+  return colorContrast(accent,'#000000')>=colorContrast(accent,'#ffffff')?'#000000':'#ffffff';
+}
 export function globalDesignCssVars(theme:GlobalDesign|null):string {
   if(!theme)return '';
   const parts=TEXT_ROLES.flatMap(role=>{
@@ -110,7 +115,7 @@ export function globalDesignCssVars(theme:GlobalDesign|null):string {
     linearBackground[1]*0.7152+linearBackground[2]*0.0722;
   const colorScheme=backgroundLuma>0.179?'light':'dark';
   return [...parts,...(Object.keys(layoutValues) as (keyof GlobalDesignLayout)[]).map(key=>'--lf-layout-'+key.replaceAll('_','-')+':'+layout[key]+'px'),'--lf-color-scheme:'+colorScheme,'--lf-color-bg:'+theme.colors.background,
-    '--lf-color-text:'+theme.colors.foreground,'--lf-color-accent:'+theme.colors.accent,
+    '--lf-color-text:'+theme.colors.foreground,'--lf-color-accent:'+theme.colors.accent,'--lf-color-on-accent:'+accentForeground(theme.colors.accent),
     '--lf-color-surface:'+theme.colors.surface,'--lf-color-muted:'+theme.colors.muted,
     '--lf-color-border:'+theme.colors.border,'--lf-color-link:'+theme.colors.link].join(';');
 }

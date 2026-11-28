@@ -65,6 +65,7 @@
     ontouchstart={event => { if (!(event.target as Element).closest('[data-testid="hero-slide-toggle"]')) paused = true; }}>
     {#each backgrounds as image, position}<div class="public-hero-visual" class:is-active={index === position} style:background-image={`url("${image.replaceAll('"','%22')}")`} aria-hidden="true" data-testid={`hero-slide-background-${position}`}></div>{/each}
     <div class="public-hero-copy" aria-live={running ? 'off' : 'polite'} aria-atomic="true"><p class="public-eyebrow" data-testid="public-hero-brand">{academySlide ? club?.name || 'ΛΕΥΤΕΡΙΑ FC' : 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p>
+      <div class="stadium-hero-index" aria-hidden="true"><span>LEFTERIA FC</span><span class="stadium-hero-index-line"></span><span>0{index+1} / 02</span></div>
       <h1 class="hero-copy-stack" data-testid="public-hero-title">
         <span aria-hidden={!academySlide}>{#if academyHeading?.length}
           {#each academyHeading as line, lineIndex (lineIndex)}
@@ -104,7 +105,7 @@
       </div>
       <a href="/team?tab=schedule" class="public-button public-fixture-details" data-testid="hero-fixture-schedule">ΔΕΣ ΤΟ ΠΡΟΓΡΑΜΜΑ <Icon name="arrow" size={18} /></a>
     </aside>{/if}
-    <div class="public-hero-bottom"><p class="public-hero-motto">{club?.motto || 'ΜΙΑ ΟΜΑΔΑ. ΕΝΑ ΟΝΕΙΡΟ.'}</p>
+    <div class="public-hero-bottom"><span class="stadium-hero-chapter" aria-hidden="true">{academySlide?'01 — THE FUTURE':'02 — THE TEAM'}</span><p class="public-hero-motto">{club?.motto || 'ΜΙΑ ΟΜΑΔΑ. ΕΝΑ ΟΝΕΙΡΟ.'}</p>
       <div class="public-hero-controls" role="group" aria-label="Εναλλαγή κεντρικών εικόνων" data-testid="hero-slide-controls">
         <button type="button" onclick={() => select(index - 1)} aria-label="Προηγούμενη εικόνα" title="Προηγούμενη εικόνα" data-testid="hero-slide-previous"><Icon name="back" size={19} /></button>
         {#each ['Ακαδημία','Πρώτη ομάδα'] as label, position}<button type="button" onclick={() => select(position)} class="public-hero-dot" aria-label={label} aria-pressed={index === position} title={label} data-testid={`hero-slide-select-${position}`}><span></span></button>{/each}
