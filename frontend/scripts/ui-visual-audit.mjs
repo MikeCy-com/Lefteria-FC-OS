@@ -64,7 +64,10 @@ async function verifyPublishedThemeControls(browser, base) {
       const headingTwo=document.querySelector('[data-testid="public-destinations"] h2');
       const paragraph=document.querySelector('[data-testid="public-hero-description"]');
       const navigation=document.querySelector('.public-rail nav a');
-      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!paragraph||!navigation)
+      const navButton=document.querySelector('.public-rail nav button');
+      const footerHeading=document.querySelector('.public-footer-grid h2');
+      const footerLink=document.querySelector('.public-footer-account a');
+      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!paragraph||!navigation||!navButton||!footerHeading||!footerLink)
         throw Error('missing real public UI nodes');
       site.setAttribute('data-global-design','true');
       for(const [key,value] of Object.entries({
@@ -98,6 +101,8 @@ async function verifyPublishedThemeControls(browser, base) {
         h2Size:style(headingTwo).fontSize,h2Family:style(headingTwo).fontFamily,
         paragraphSize:style(paragraph).fontSize,paragraphFamily:style(paragraph).fontFamily,
         navigationSize:style(navigation).fontSize,navigationFamily:style(navigation).fontFamily,
+        navButtonSize:style(navButton).fontSize,navButtonFamily:style(navButton).fontFamily,
+        footerHeadingSize:style(footerHeading).fontSize,footerLinkSize:style(footerLink).fontSize,
         buttonSize:style(button).fontSize,buttonFamily:style(button).fontFamily,
         tileRadius:style(tile).borderTopLeftRadius,
         tilesGap:style(tiles).columnGap,
@@ -124,6 +129,10 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.match(computed.paragraphFamily,/Georgia/,'Published paragraph family must override original');
     assert.equal(computed.navigationSize,'16px','Published navigation size must override original');
     assert.match(computed.navigationFamily,/Georgia/,'Published navigation font must override original');
+    assert.equal(computed.navButtonSize,'16px','Published navigation role must also control menu buttons');
+    assert.match(computed.navButtonFamily,/Georgia/);
+    assert.equal(computed.footerHeadingSize,'33px','Footer headings use the published semantic role');
+    assert.equal(computed.footerLinkSize,'16px','Account links use the same published navigation role');
     assert.equal(computed.buttonSize,'16px','Published button size must override original');
     assert.match(computed.buttonFamily,/Georgia/,'Published button font must override original');
     assert.equal(computed.tilesGap,'40px','Published card spacing must override redesign');

@@ -9,7 +9,8 @@
 .public-site[data-global-design="true"] .public-main h6{font-family:var(--lf-h6-family)!important;font-size:var(--lf-h6-desktop)!important;font-weight:var(--lf-h6-weight)!important;line-height:var(--lf-h6-line)!important}
 .public-site[data-global-design="true"] .public-main p{font-family:var(--lf-p-family)!important;font-size:var(--lf-p-desktop)!important;font-weight:var(--lf-p-weight)!important;line-height:var(--lf-p-line)!important}
 .public-site[data-global-design="true"] .public-button,.public-site[data-global-design="true"] .public-main button{font-family:var(--lf-button-family)!important;font-size:var(--lf-button-desktop)!important;font-weight:var(--lf-button-weight)!important;line-height:var(--lf-button-line)!important}
-.public-site[data-global-design="true"] nav a{font-family:var(--lf-nav-family)!important;font-size:var(--lf-nav-desktop)!important;font-weight:var(--lf-nav-weight)!important;line-height:var(--lf-nav-line)!important}
+.public-site[data-global-design="true"] nav :is(a,button),
+.public-site[data-global-design="true"] :is(.public-menu-account,.public-footer-account,.public-footer-follow-empty) a{font-family:var(--lf-nav-family)!important;font-size:var(--lf-nav-desktop)!important;font-weight:var(--lf-nav-weight)!important;line-height:var(--lf-nav-line)!important}
 .public-site[data-global-design="true"] .public-eyebrow{color:var(--lf-color-accent)!important}
 @media(max-width:767px){
 .public-site[data-global-design="true"] .public-main h1{font-size:var(--lf-h1-mobile)!important}
@@ -20,7 +21,8 @@
 .public-site[data-global-design="true"] .public-main h6{font-size:var(--lf-h6-mobile)!important}
 .public-site[data-global-design="true"] .public-main p{font-size:var(--lf-p-mobile)!important}
 .public-site[data-global-design="true"] .public-button,.public-site[data-global-design="true"] .public-main button{font-size:var(--lf-button-mobile)!important}
-.public-site[data-global-design="true"] nav a{font-size:var(--lf-nav-mobile)!important}
+.public-site[data-global-design="true"] nav :is(a,button),
+.public-site[data-global-design="true"] :is(.public-menu-account,.public-footer-account,.public-footer-follow-empty) a{font-size:var(--lf-nav-mobile)!important}
 }
 
 /* Component typography remains separate from semantic headings. */
@@ -253,4 +255,34 @@
 }
 .public-site[data-global-design="true"] .public-main:has(> .website-page) {
   padding-block:0;
+}
+
+/* Native shell text previously fell outside .public-main. Keep the same
+   semantic typography controls for the footer and dialog without resizing
+   fixed header controls or overriding CMS block layout. */
+.public-site[data-global-design="true"] .public-footer-grid h2{
+  font-family:var(--lf-h2-family)!important;font-size:var(--lf-h2-desktop)!important;font-weight:var(--lf-h2-weight)!important;line-height:var(--lf-h2-line)!important
+}
+.public-site[data-global-design="true"] .public-footer-app h4{
+  font-family:var(--lf-h4-family)!important;font-size:var(--lf-h4-desktop)!important;font-weight:var(--lf-h4-weight)!important;line-height:var(--lf-h4-line)!important
+}
+.public-site[data-global-design="true"] :is(.public-footer-grid,.public-footer-app) p{
+  font-family:var(--lf-p-family)!important;font-size:var(--lf-p-desktop)!important;font-weight:var(--lf-p-weight)!important;line-height:var(--lf-p-line)!important
+}
+.public-site[data-global-design="true"] :is(.public-menu-row,.public-submenu a,.public-footer-links a,.public-footer-account a){
+  overflow-wrap:anywhere;white-space:normal;min-width:0;
+}
+.public-site[data-global-design="true"] .public-rail nav :is(a,button){
+  min-height:55px;height:auto;white-space:normal;overflow-wrap:anywhere;
+}
+.public-site[data-global-design="true"] .public-rail nav :is(a,button) span{min-width:0;max-width:100%}
+.public-site[data-global-design="true"] .public-main :is(.registration-fields,.contact-message-form,.roster-filters,.catalog-filters) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){
+  font-family:var(--lf-p-family)!important;font-size:var(--lf-p-desktop)!important;line-height:var(--lf-p-line)!important;
+}
+.public-site[data-global-design="true"] .website-page-return a:hover{color:var(--lf-color-on-accent)}
+@media(max-width:767px){
+  .public-site[data-global-design="true"] .public-footer-grid h2{font-size:var(--lf-h2-mobile)!important}
+  .public-site[data-global-design="true"] .public-footer-app h4{font-size:var(--lf-h4-mobile)!important}
+  .public-site[data-global-design="true"] :is(.public-footer-grid,.public-footer-app) p{font-size:var(--lf-p-mobile)!important}
+  .public-site[data-global-design="true"] .public-main :is(.registration-fields,.contact-message-form,.roster-filters,.catalog-filters) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){font-size:var(--lf-p-mobile)!important}
 }
