@@ -20,6 +20,7 @@ test('public team pages keep published team context across tabs and scoped recor
   assert.match(page,/matchesTeam\(row\.team_id\)/);
   assert.match(page,/row\.team_ids\.includes\(data\.selectedTeamId\)/);
   assert.match(page,/filter\(team => team\.id === data\.selectedTeamId\)/);
-  assert.match(page,/withTeam\(id === 'overview'/);
+  assert.match(page,/withTeam\(tabPath\(id\)\)/);
+  assert.match(page,/withTeam\(tabPath\(data\.tab\), team\.id\)/);
   assert.match(page,/withTeam\('\/team\?tab=roster'\)/);
 });
