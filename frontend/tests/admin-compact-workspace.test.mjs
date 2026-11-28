@@ -15,3 +15,8 @@ test('compact directory preserves permission-derived searchable destinations',()
  assert.ok(s.includes('bind:value={query}'));
  assert.ok(s.includes('href={link.href}'));
 });
+
+test('management sidebar destinations retain individual live module gates',()=>{
+ const s=source('AdminFrame.svelte');
+ for(const id of ['staff','users','club']) assert.ok(s.includes("{#if liveIds.has('"+id+"')}<a href=\"/admin/"+id+"\""));
+});
