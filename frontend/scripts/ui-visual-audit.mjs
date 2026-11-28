@@ -694,7 +694,9 @@ try {
             homeFixture:rect('[data-testid="public-hero-fixture"]'),
             homeTiles:rect('[data-testid="public-destinations"]'),
             homeMotto:rect('[data-testid="home-brand-interval"]'),
+            homeSupporter:rect('[data-testid="public-supporter-banner"]'),
             homeNews:rect('[data-testid="public-home-news"]'),
+            homeMatchShowcase:rect('[data-testid="home-match-showcase"]'),
             teamHeading:rect('.team-heading:not(.matches-reference-heading)'),
             teamCover:rect('[data-testid="team-heading-photo"]'),
             teamTabs:rect('.team-heading .team-tabs')
@@ -705,8 +707,8 @@ try {
         },route.name);
         if (route.name==='home') {
           const {hero,heroCopy:copy,homeFixture:fixture,publicRail:rail,publicTopbar:top,homeTiles:tiles,
-            homeMotto:motto,homeNews:news}=referenceLayout;
-          if(!hero||!rail||!top||!tiles||!motto||!news){
+            homeMotto:motto,homeSupporter:supporter,homeNews:news,homeMatchShowcase:showcase}=referenceLayout;
+          if(!hero||!rail||!top||!tiles||!motto||!supporter||!news){
             failures.push('home 1672×941: one or more reference sections are missing');
           }else{
             if(rail.width<150||rail.width>160)
@@ -724,10 +726,12 @@ try {
               failures.push('home: compact next-match must remain on the right, without covering the headline or hero picture '+JSON.stringify({fixture,hero,copy}));
             if(motto.y<tiles.bottom-2 || motto.y>tiles.bottom+4 || motto.height<85 || motto.height>140)
               failures.push('home: compact club identity band must follow four photo tiles before news '+JSON.stringify(motto));
-            if(news.y<motto.bottom-2||news.y>motto.bottom+100)
-              failures.push('home: CMS news must follow the club motto and preserve source image section order '+JSON.stringify({news,motto}));
-            if(news.y<tiles.bottom+70 || news.y>900)
-              failures.push('home: editorial news should follow the compact identity band within the first viewport');
+            if(supporter.y<motto.bottom-2||supporter.y>motto.bottom+100||supporter.height<120)
+              failures.push('home: original supporter artwork must follow the retained identity band '+JSON.stringify({supporter,motto}));
+            if(news.y<supporter.bottom-2||news.y>supporter.bottom+100)
+              failures.push('home: CMS news must follow the original supporter banner '+JSON.stringify({news,supporter}));
+            if(showcase&&showcase.y<news.bottom-2)
+              failures.push('home: original next/last match showcase must follow news');
             if(Math.abs(top.x-rail.width)>2)
               failures.push('home: topbar should begin at the rail boundary');
           }

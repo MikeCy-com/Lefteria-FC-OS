@@ -14,7 +14,7 @@ test('homepage follows 1672×941 screenshot region order without hiding CMS and 
   assert.doesNotThrow(()=>compile(home,{filename:'routes/+page.svelte',generate:'server'}));
   const required=[
     '<HomeHero','<HomeDestinations',
-    'data-testid="home-brand-interval"','<HomeNews','<Fixtures','<HomeAcademySpotlight','<SidelineBanner'
+    'data-testid="home-brand-interval"','<SidelineBanner','<HomeNews','<HomeMatchShowcase','<Fixtures','<HomeAcademySpotlight'
   ];
   let cursor=-1;
   for(const marker of required){const index=home.indexOf(marker);assert.ok(index>cursor,'Missing/out-of-order '+marker);cursor=index;}
@@ -40,7 +40,7 @@ test('desktop geometry restores source brand interval before news and mobile rem
   assert.match(css,/\.home-brand-interval/);
   assert.match(css,/\.home-brand-motto/);
   assert.match(css,/@media\(max-width:767px\)/);
-  for(const text of ['homeTiles:rect','homeFixture:rect','homeMotto:rect','homeNews:rect','hero.height<540','news.y>900'])
+  for(const text of ['homeTiles:rect','homeFixture:rect','homeMotto:rect','homeSupporter:rect','homeNews:rect','homeMatchShowcase:rect','hero.height<540','news.y<supporter.bottom-2'])
     assert.ok(audit.includes(text),'No browser measurement: '+text);
   assert.match(nav,/data-testid="public-sidebar"/);
   assert.match(nav,/data-testid="public-menu-drawer"/);

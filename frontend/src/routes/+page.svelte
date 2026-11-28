@@ -4,6 +4,8 @@
   import HomeHero from '../lib/public/HomeHero.svelte';
   import HomeDestinations from '../lib/public/HomeDestinations.svelte';
   import HomeNews from '../lib/public/HomeNews.svelte';
+  import HomeMatchShowcase from '../lib/public/HomeMatchShowcase.svelte';
+  import {latestCompletedFirstTeamFixtures} from '../lib/public/home-match-showcase';
   import SidelineBanner from '../lib/public/SidelineBanner.svelte';
   import HomeAcademySpotlight from '../lib/public/HomeAcademySpotlight.svelte';
   import Fixtures from '../lib/public/Fixtures.svelte';
@@ -29,13 +31,14 @@
         <span class="home-brand-stripe" aria-hidden="true"></span>
       </div>
     </section>
+    <SidelineBanner />
     {#if !data.available && data.newsAvailable}<div class="home-public-feed-unavailable" role="status" data-testid="home-source-unavailable"><Unavailable /></div>{/if}
     <HomeNews articles={data.news?.items ?? []} available={data.newsAvailable} />
 
     {#if data.available}
-      <section class="public-section section-dark home-matches-section" data-testid="home-matches-section"><div class="public-section-heading"><h2>ΑΓΩΝΕΣ & ΑΠΟΤΕΛΕΣΜΑΤΑ</h2><a href="/team?tab=schedule">ΤΟ ΠΡΟΓΡΑΜΜΑ ↗</a></div>{#if data.site?.fixtures.length}<Fixtures fixtures={data.site.fixtures.slice(0,4)} />{:else}<p class="public-empty">Δεν έχουν καταχωριστεί αγώνες.</p>{/if}</section>
+      <HomeMatchShowcase site={data.site}/>
+      <section class="public-section section-dark home-matches-section" data-testid="home-matches-section"><div class="public-section-heading"><h2>ΤΕΛΕΥΤΑΙΑ ΑΠΟΤΕΛΕΣΜΑΤΑ</h2><a href="/team?tab=results">ΟΛΑ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a></div>{#if latestCompletedFirstTeamFixtures(data.site?.fixtures??[]).length}<Fixtures fixtures={latestCompletedFirstTeamFixtures(data.site?.fixtures??[]).slice(0,4)} />{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί αποτελέσματα.</p>{/if}</section>
       <HomeAcademySpotlight site={data.site} groups={data.navigationGroups} editorial={academySpotlight} />
-      <SidelineBanner />
     {/if}
   </div>
 </PublicShell>

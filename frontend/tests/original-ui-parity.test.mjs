@@ -94,7 +94,7 @@ test('original public menu preserves scope ownership across legacy aliases and e
   assert.equal(navigationOwner('/unported-private-route'),null);
 });
 
-test('homepage news follows destination cards before fixtures and supporter promotion', () => {
+test('homepage follows original supporter, news and match showcase order', () => {
   const home = read('routes/+page.svelte');
-  assert.match(home, /<HomeHero[\s\S]*<HomeDestinations[\s\S]*<HomeNews[\s\S]*<Fixtures[\s\S]*<SidelineBanner/);
+  assert.match(home, /<HomeHero[\s\S]*<HomeDestinations[\s\S]*<SidelineBanner[\s\S]*<HomeNews[\s\S]*<HomeMatchShowcase[\s\S]*<Fixtures/);
 });

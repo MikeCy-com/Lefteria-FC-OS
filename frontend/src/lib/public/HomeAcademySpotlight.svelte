@@ -30,10 +30,13 @@
         στο πρόγραμμα της Ακαδημίας</p>
     {/if}
   </div>
+  <div class="home-academy-actions">
   <a href="/academy" class="home-academy-link"
     data-testid="home-academy-link" aria-label="Μάθε περισσότερα για την Ακαδημία">
     ΜΑΘΕ ΠΕΡΙΣΣΟΤΕΡΑ <Icon name="arrow" size={18}/>
   </a>
+  <a href="/academy/registration" class="public-button public-button-outline" data-testid="home-academy-registration-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ <Icon name="arrow" size={18}/></a>
+  </div>
 </section>
 
 <style>
@@ -70,11 +73,14 @@
     font:800 15px 'Fira Sans Extra Condensed',sans-serif;
     padding:12px 20px;text-decoration:none;
   }
+  .home-academy-actions{display:flex;flex-direction:column;gap:12px;flex-shrink:0;align-items:stretch}
+  .home-academy-actions .public-button{justify-content:center;text-align:center}
   .home-academy-link:hover{filter:brightness(1.08)}
   .home-academy-link:focus-visible{outline:3px solid var(--lf-color-text,#ffffff);outline-offset:3px}
   @media(max-width:760px){
     .home-academy-spotlight{min-height:330px;align-items:flex-start;flex-direction:column;gap:18px;padding:26px 19px;}
     .home-academy-image{background-position:70% center;}
+    .home-academy-actions{width:100%;max-width:320px;}
     .home-academy-link{width:100%;max-width:320px;}
   }
 </style>

@@ -68,7 +68,40 @@
       <!-- Only the work areas are visible by default. A native disclosure
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->
-      <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>Επισκόπηση</a>
+      <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>Πίνακας</a>
+      {#if liveIds.has('products') || liveIds.has('registers')}
+        <a class="admin-nav-home" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
+          data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
+      {/if}
+
+      {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations') || liveIds.has('leads')}
+        <details class="admin-nav-disclosure" open={['academy-office','leads'].includes(active)||(active==='groups'&&playerView)}
+          data-testid="admin-crm-navigation">
+          <summary class="admin-nav-category" data-testid="admin-crm-category">
+            CRM · Παίκτες & εγγραφές <span aria-hidden="true">⌄</span>
+          </summary>
+          <div class="admin-nav-links">
+              {#if canManagePlayerCrm}
+                <a class="admin-nav-tool" href="/admin/groups?organization_id=lefteria_fc_academy&view=players" data-sveltekit-reload
+                  aria-current={active==='groups'&&selectedOwner==='lefteria_fc_academy'&&playerView?'page':undefined}
+                  data-testid="admin-player-crm-link">Παίκτες Ακαδημίας</a>
+              {/if}
+              {#if canManageFirstTeamPlayers}
+                <a class="admin-nav-tool" href="/admin/groups?organization_id=lefteria_fc&view=players" data-sveltekit-reload
+                  aria-current={active==='groups'&&selectedOwner==='lefteria_fc'&&playerView?'page':undefined}
+                  data-testid="admin-first-team-players-link">Παίκτες Πρώτης Ομάδας</a>
+              {/if}
+            {#if liveIds.has('registrations')}
+              <a class="admin-nav-section" href="/admin/academy-office"
+                aria-current={active==='academy-office'?'page':undefined}>Εγγραφές Ακαδημίας</a>
+            {/if}
+            {#if liveIds.has('leads')}
+              <a class="admin-nav-tool" href="/admin/leads" aria-current={active==='leads'?'page':undefined}
+                data-testid="admin-crm-leads-link">Ενδιαφερόμενοι</a>
+            {/if}
+          </div>
+        </details>
+      {/if}
 
       {#if firstTeamGroups || firstTeamTrials}
         <details class="admin-nav-disclosure"
@@ -187,50 +220,18 @@
         </details>
       {/if}
 
-      {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations') || liveIds.has('leads')}
-        <details class="admin-nav-disclosure" open={['academy-office','leads'].includes(active)||(active==='groups'&&playerView)}
-          data-testid="admin-crm-navigation">
-          <summary class="admin-nav-category" data-testid="admin-crm-category">
-            CRM · Παίκτες & εγγραφές <span aria-hidden="true">⌄</span>
-          </summary>
-          <div class="admin-nav-links">
-              {#if canManagePlayerCrm}
-                <a class="admin-nav-tool" href="/admin/groups?organization_id=lefteria_fc_academy&view=players" data-sveltekit-reload
-                  aria-current={active==='groups'&&selectedOwner==='lefteria_fc_academy'&&playerView?'page':undefined}
-                  data-testid="admin-player-crm-link">Παίκτες Ακαδημίας</a>
-              {/if}
-              {#if canManageFirstTeamPlayers}
-                <a class="admin-nav-tool" href="/admin/groups?organization_id=lefteria_fc&view=players" data-sveltekit-reload
-                  aria-current={active==='groups'&&selectedOwner==='lefteria_fc'&&playerView?'page':undefined}
-                  data-testid="admin-first-team-players-link">Παίκτες Πρώτης Ομάδας</a>
-              {/if}
-            {#if liveIds.has('registrations')}
-              <a class="admin-nav-section" href="/admin/academy-office"
-                aria-current={active==='academy-office'?'page':undefined}>Εγγραφές Ακαδημίας</a>
-            {/if}
-            {#if liveIds.has('leads')}
-              <a class="admin-nav-tool" href="/admin/leads" aria-current={active==='leads'?'page':undefined}
-                data-testid="admin-crm-leads-link">Ενδιαφερόμενοι</a>
-            {/if}
-          </div>
-        </details>
-      {/if}
-
-      {#if liveIds.has('payabl') || liveIds.has('products') || liveIds.has('registers')}
-        <details class="admin-nav-disclosure" open={['finance','pos'].includes(active)}
+      {#if liveIds.has('payabl')}
+        <details class="admin-nav-disclosure" open={active==='finance'}
           data-testid="admin-commerce-navigation">
           <summary class="admin-nav-category" data-testid="admin-commerce-category">
-            Οικονομικά & POS <span aria-hidden="true">⌄</span>
+            Οικονομικά <span aria-hidden="true">⌄</span>
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('payabl')}
               <a class="admin-nav-section" href="/admin/finance" aria-current={active==='finance'?'page':undefined}
                 data-testid="admin-payabl-link">Χρεώσεις & εισπράξεις</a>
             {/if}
-            {#if liveIds.has('products') || liveIds.has('registers')}
-              <a class="admin-nav-tool" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
-                data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS · Ταμεία, βάρδιες & προϊόντα'}</a>
-            {/if}
+
           </div>
         </details>
       {/if}
