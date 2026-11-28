@@ -38,7 +38,8 @@ test('existing homepage, fixture, navigation and footer remain the content owner
   assert.match(nav, /href="\/cart"/);
   assert.match(footer, /const isAcademy = \$derived/);
   assert.match(footer, /club\?\.social_links/);
-  assert.match(shell, /<WebsitePageBlocks\b/);
+  assert.doesNotMatch(shell, /<WebsitePageBlocks\b/);
+  assert.match(read('frontend/src/routes/pages/[slug]/+page.svelte'), /<WebsitePageBlocks\b/);
 });
 
 
