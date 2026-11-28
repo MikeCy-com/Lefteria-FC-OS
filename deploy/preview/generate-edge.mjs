@@ -183,6 +183,10 @@ export const reviewedAdminEntries = [
 // inventory. Each one has an explicit WebAdmin authorization guard in source,
 // and the preview routing review test pins that source policy. No wildcards.
 export const reviewedHiddenAdminEntries = [
+  // Private exact-child goals: GET is territory-scoped, mutations Super Admin only.
+  ['get','/api/admin/club/players/{playerId}/development-goals'],
+  ['post','/api/admin/club/players/{playerId}/development-goals'],
+  ['patch','/api/admin/club/players/{playerId}/development-goals/{goalId}'],
   // Previously merged private APIs, individually reviewed against their WebAdmin endpoints.
   ['get','/api/admin/football/players/archived'],
   ['get','/api/admin/football/players/{playerId}/private-profile'],
