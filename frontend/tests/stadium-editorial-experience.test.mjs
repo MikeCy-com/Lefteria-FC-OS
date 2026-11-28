@@ -21,3 +21,10 @@ test('club pulse only presents published data and real destinations, without sim
  assert.match(home,/<HomeClubPulse site=\{data.site\}/);
  assert.match(read('src/lib/public/PublicNavigation.svelte'),/href="\/academy\/registration" class="stadium-join-link"/);
 });
+
+test('entire public route family has the editorial treatment',()=>{
+ const css=read('src/lib/public/stadium-editorial.css');
+ for(const selector of ['.team-tabs','.people-grid .person-card','.match-scoreboard','.person-hero','.academy-city-section','.group-hero','.public-news-list','.public-article','.catalog-heading','.catalog-detail-image','.shop-intro','.registration-heading','.contact-info-card','.checkout-access-card','.source-about'])assert.ok(css.includes(selector),selector);
+ assert.match(css,/font-size:clamp\(55px,5\.6vw,80px\)/);
+ assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,clamp\(300px,27vw,400px\)\)/);
+});

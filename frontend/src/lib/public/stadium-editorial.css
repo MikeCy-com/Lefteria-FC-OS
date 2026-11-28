@@ -43,7 +43,7 @@
 }
 .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage{
   min-height:clamp(590px,47vw,780px);height:auto;padding:clamp(36px,5vw,82px) max(var(--stadium-gutter),4.3vw) 86px;
-  align-items:center;gap:clamp(18px,3vw,52px);overflow:hidden;
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,clamp(300px,27vw,400px));align-items:center;gap:clamp(18px,3vw,52px);overflow:hidden;
 }
 .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage::before{
   background:linear-gradient(90deg,color-mix(in srgb,var(--stadium-bg) 92%,transparent),color-mix(in srgb,var(--stadium-bg) 54%,transparent) 34%,transparent 65%,color-mix(in srgb,var(--stadium-bg) 58%,transparent)),linear-gradient(0deg,var(--stadium-bg),transparent 30%);
@@ -61,12 +61,12 @@
 .stadium-hero-index{display:flex;align-items:center;gap:12px;max-width:350px;margin:0 0 20px;font-size:11px;letter-spacing:.12em;font-weight:700;color:var(--stadium-gold)}
 .stadium-hero-index-line{height:1px;flex:1;background:currentColor;opacity:.7}
 .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy h1{
-  font-family:var(--stadium-display);font-size:clamp(55px,5.6vw,104px);font-weight:800;font-style:normal;line-height:.96;letter-spacing:-.025em;max-width:100%;text-wrap:balance;overflow-wrap:anywhere;margin:0 0 22px;
+  font-family:var(--stadium-display);font-size:clamp(55px,5.6vw,80px);font-weight:800;font-style:normal;line-height:.96;letter-spacing:-.025em;max-width:100%;text-wrap:balance;overflow-wrap:anywhere;margin:0 0 22px;
 }
 .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy .public-eyebrow{font-size:clamp(15px,1.2vw,20px);font-weight:700;letter-spacing:.1em;margin-bottom:12px}
 .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-description{font-size:clamp(15px,1.2vw,19px);max-width:45ch;line-height:1.55}
 .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-fixture{
-  position:relative;flex:0 0 clamp(300px,27vw,400px);width:clamp(300px,27vw,400px);max-width:400px;margin:0 0 0 auto;align-self:center;clip-path:none;border-radius:var(--stadium-radius);
+  position:relative;grid-column:2;justify-self:end;box-sizing:border-box;min-width:0;width:100%;max-width:400px;margin:0;align-self:center;clip-path:none;border-radius:var(--stadium-radius);
   background:color-mix(in srgb,var(--stadium-bg) 90%,var(--stadium-surface));border:1px solid var(--stadium-edge);border-top:3px solid var(--stadium-gold);padding:22px;
   box-shadow:0 24px 64px color-mix(in srgb,var(--stadium-bg) 60%,transparent);
 }
@@ -117,9 +117,9 @@
 .public-site[data-experience="stadium"] .public-footer-grid{gap:var(--stadium-gap)}
 .public-site[data-experience="stadium"] :is(a,button,input,select,textarea):focus-visible{outline:2px solid var(--stadium-gold);outline-offset:3px}
 @media(min-width:768px) and (max-width:1199px){
-  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage{min-height:570px;padding:36px 24px 74px;gap:16px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage{min-height:570px;grid-template-columns:minmax(0,1fr) minmax(0,42%);padding:36px 24px 74px;gap:16px}
   .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy h1{font-size:clamp(42px,5vw,66px)}
-  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-fixture{width: min(42%,290px);flex-basis:min(42%,290px);padding:14px}
+  .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-fixture{width:100%;max-width:290px;padding:14px}
 }
 @media(max-width:767px){
   .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-stage{display:flex;flex-direction:column;align-items:stretch;min-height:0;padding:32px 16px 20px;gap:20px}
@@ -144,4 +144,71 @@
   .public-site[data-experience="stadium"] .public-destination img,
   .public-site[data-experience="stadium"] .public-destination::after,
   .public-site[data-experience="stadium"] :is(.public-news-card,.catalog-card,.person-card,.venue-card){transition:none;animation:none;transform:none}
+}
+
+/* STADIUM: all native public route families. Data, handlers and links remain
+   in their existing components; published CMS typography takes precedence. */
+.public-site[data-experience="stadium"] .public-main :is(.public-page-heading,.catalog-heading,.shop-intro,.group-hero,.person-hero,.registration-heading){
+  border-bottom:3px solid var(--stadium-gold);box-sizing:border-box;
+}
+.public-site[data-experience="stadium"]:not([data-global-design="true"]) .public-main :is(.public-page-heading,.catalog-heading,.shop-intro,.registration-heading) h1{
+  font-family:var(--stadium-display);font-size:clamp(38px,4.4vw,72px);line-height:1.04;font-weight:800;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere;
+}
+.public-site[data-experience="stadium"] .public-main :is(.public-page-heading .public-eyebrow,.catalog-heading .public-eyebrow,.registration-badge){
+  letter-spacing:.12em;text-transform:uppercase;
+}
+/* First-team and match centre */
+.public-site[data-experience="stadium"] .public-main :is(.team-tabs,.matches-reference-tabs,.public-team-selector,.group-tabs,.profile-links){border-color:var(--stadium-edge)}
+.public-site[data-experience="stadium"] .public-main :is(.team-tabs,.matches-reference-tabs,.public-team-selector,.group-tabs,.profile-links) a[aria-current="page"]{color:var(--stadium-gold);box-shadow:inset 0 -2px var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .people-grid .person-card{background:var(--stadium-surface);border:1px solid var(--stadium-edge);border-radius:var(--stadium-radius);overflow:hidden}
+.public-site[data-experience="stadium"] .public-main .person-card .person-card-copy{padding:clamp(12px,1.3vw,22px);border-top:2px solid var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .person-card .person-card-copy h3{overflow-wrap:anywhere}
+.public-site[data-experience="stadium"] .public-main .person-card .person-image img{transition:transform .35s ease}
+.public-site[data-experience="stadium"] .public-main .person-card:is(:hover,:focus-visible) .person-image img{transform:scale(1.035)}
+.public-site[data-experience="stadium"] .public-main .table-scroll{border:1px solid var(--stadium-edge);border-radius:var(--stadium-radius)}
+.public-site[data-experience="stadium"] .public-main .table-scroll thead{background:var(--stadium-surface)}
+.public-site[data-experience="stadium"] .public-main .table-scroll tbody tr:hover{background:color-mix(in srgb,var(--stadium-gold) 5%,var(--stadium-bg))}
+.public-site[data-experience="stadium"] .public-main .table-scroll .points{color:var(--stadium-gold);font-variant-numeric:tabular-nums}
+.public-site[data-experience="stadium"] .public-main .match-scoreboard{border:1px solid var(--stadium-edge);border-top:3px solid var(--stadium-gold);border-radius:var(--stadium-radius);background:linear-gradient(145deg,var(--stadium-surface),var(--stadium-bg));box-shadow:none}
+.public-site[data-experience="stadium"] .public-main .match-score strong{font-variant-numeric:tabular-nums;color:var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .match-intro{border-bottom:1px solid var(--stadium-edge);padding-bottom:var(--lf-layout-card-gap,16px)}
+.public-site[data-experience="stadium"] .public-main .person-story{border-top:1px solid var(--stadium-edge);padding-top:var(--lf-layout-section-gap,32px)}
+.public-site[data-experience="stadium"] .public-main .person-facts>div{border:1px solid var(--stadium-edge);background:var(--stadium-surface);border-radius:var(--stadium-radius)}
+/* Academy and group profiles */
+.public-site[data-experience="stadium"] .public-main :is(.academy-program-overview,.academy-philosophy,.academy-reference-fees,.academy-groups-philosophy,.academy-groups-registration,.academy-enquiry){border-block:1px solid var(--stadium-edge)}
+.public-site[data-experience="stadium"] .public-main :is(.academy-city-block,.academy-city-section){border-top:2px solid var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main :is(.academy-location-block,.academy-location-section){border-color:var(--stadium-edge)}
+.public-site[data-experience="stadium"] .public-main :is(.academy-age-card,.academy-destination,.academy-roster-player,.training-panel){border:1px solid var(--stadium-edge);border-radius:var(--stadium-radius);box-shadow:none}
+.public-site[data-experience="stadium"] .public-main .academy-age-caption{border-top:2px solid var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .academy-destination{background:var(--stadium-surface)}
+.public-site[data-experience="stadium"] .public-main .academy-group-coaches{border-color:var(--stadium-edge)}
+/* Club journal, articles, events and commercial catalogues */
+.public-site[data-experience="stadium"] .public-main .public-news-list .public-news-card{border:1px solid var(--stadium-edge);border-radius:var(--stadium-radius);background:var(--stadium-surface);overflow:hidden}
+.public-site[data-experience="stadium"] .public-main .public-news-list .public-news-body{padding:clamp(16px,1.8vw,26px);border-top:2px solid var(--stadium-gold)}
+.public-site[data-experience="stadium"]:not([data-global-design="true"]) .public-main .public-news-list h3{font-family:'Fira Sans Extra Condensed',sans-serif;font-size:clamp(21px,2vw,30px);line-height:1.15}
+.public-site[data-experience="stadium"] .public-main .public-article .article-cover{border-bottom:3px solid var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .public-article .article-body h1{overflow-wrap:anywhere;text-wrap:balance}
+.public-site[data-experience="stadium"] .public-main .public-article .article-body time{color:var(--stadium-muted);font-variant-numeric:tabular-nums}
+.public-site[data-experience="stadium"] .public-main .public-article .article-excerpt{border-left:3px solid var(--stadium-gold);padding-left:var(--lf-layout-card-gap,16px)}
+.public-site[data-experience="stadium"] .public-main .catalog-heading{padding-block:clamp(26px,4vw,64px)}
+.public-site[data-experience="stadium"] .public-main .catalog-card-body{padding:clamp(14px,1.8vw,26px);border-top:2px solid var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main :is(.catalog-facts,.catalog-feature-grid>article,.catalog-archive-highlight,.catalog-cta){border:1px solid var(--stadium-edge);border-radius:var(--stadium-radius);background:var(--stadium-surface);box-shadow:none}
+.public-site[data-experience="stadium"] .public-main .catalog-detail-image{border-bottom:3px solid var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .catalog-card-image img{transition:transform .35s ease}
+.public-site[data-experience="stadium"] .public-main .catalog-card:is(:hover,:focus-visible) .catalog-card-image img{transform:scale(1.025)}
+/* Shop, membership access, registration, contact and club history */
+.public-site[data-experience="stadium"] .public-main .shop-intro{background:linear-gradient(125deg,var(--stadium-bg),var(--stadium-surface))}
+.public-site[data-experience="stadium"] .public-main .shop-tabs .active{box-shadow:inset 0 -2px var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .shop-product .shop-product-body{border-top:2px solid var(--stadium-gold);padding:var(--lf-layout-card-gap,16px)}
+.public-site[data-experience="stadium"] .public-main :is(.shop-notice,.checkout-access-card,.club-access-panel,.registration-card,.contact-message-form){border:1px solid var(--stadium-edge);border-radius:var(--stadium-radius);box-shadow:none;background:var(--stadium-surface)}
+.public-site[data-experience="stadium"] .public-main .registration-heading{padding-bottom:var(--lf-layout-section-gap,32px)}
+.public-site[data-experience="stadium"] .public-main :is(.registration-fields,.contact-message-form) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){border-color:var(--stadium-edge);background:var(--stadium-bg);color:var(--stadium-ink);min-height:44px}
+.public-site[data-experience="stadium"] .public-main :is(.registration-fields,.contact-message-form) :is(input,select,textarea):focus-visible{border-color:var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .contact-info-card{background:var(--stadium-surface);border-inline-start:3px solid var(--stadium-gold)}
+.public-site[data-experience="stadium"] .public-main .source-about .card{border:1px solid var(--stadium-edge);border-radius:var(--stadium-radius);box-shadow:none}
+@media(max-width:767px){
+  .public-site[data-experience="stadium"]:not([data-global-design="true"]) .public-main :is(.public-page-heading,.catalog-heading,.shop-intro,.registration-heading) h1{font-size:clamp(30px,8vw,44px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .public-site[data-experience="stadium"] .public-main :is(.person-card,.catalog-card) img{transition:none;transform:none}
 }

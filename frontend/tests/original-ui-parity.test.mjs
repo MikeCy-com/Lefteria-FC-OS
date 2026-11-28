@@ -18,7 +18,7 @@ test('public skin retains exact original Lefteria FC type, palette and geometry'
   // Keep the original font/layout styles in their canonical order; the new
   // visual-only skin is an opt-in extension, never a replacement.
   const publicStyles=[...shell.matchAll(/import '\.\/([^']+\.css)'/g)].map(match=>match[1]);
-  assert.deepEqual(publicStyles, ['public.css','club-polish.css','global-design.css','ui-refresh.css']);
+  assert.deepEqual(publicStyles, ['public.css','club-polish.css','global-design.css','ui-refresh.css','stadium-editorial.css']);
   assert.match(shell,/data-ui-refresh="2026"/);
   const refresh=read('lib/public/ui-refresh.css');
   assert.match(refresh,/\.public-site\[data-ui-refresh="2026"\]/);
