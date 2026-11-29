@@ -40,7 +40,7 @@ test('authorized admin links and creation controls remain in their actual module
 
 test('repeated generic Lefteria FC eyebrow is removed from admin header and affected pages',()=>{
   assert.doesNotMatch(frame,/ΚΕΝΤΡΟ ΔΙΑΧΕΙΡΙΣΗΣ/);
-  assert.match(frame,/ΛΕΥΤΕΡΙΑ FC <small>CMS<\/small>/);
+  assert.match(frame,/ΛΕΥΤΕΡΙΑ FC <small>OS<\/small>/);
   for(const path of ['routes/admin/settings/+page.svelte',
     'routes/admin/leads/+page.svelte','routes/admin/matches/+page.svelte',
     'routes/admin/schedule/+page.svelte','routes/admin/territories/+page.svelte',
