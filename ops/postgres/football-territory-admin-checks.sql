@@ -133,9 +133,11 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   v_result:=club.create_admin_football_resource(v_token_city,'lefteria_fc_academy','opponent',
-    jsonb_build_object('scope_id',v_scope_a,'name','Shared City New Opponent'));
+    jsonb_build_object('scope_id',v_scope_a,'name','Shared City New Opponent',
+      'crest_url','https://example.invalid/ci-crest.png'));
   IF NOT EXISTS(SELECT 1 FROM club.football_opponents
-      WHERE id=(v_result->>'id')::uuid AND scope_id=v_scope_a)
+      WHERE id=(v_result->>'id')::uuid AND scope_id=v_scope_a
+        AND crest_url='https://example.invalid/ci-crest.png')
   THEN RAISE EXCEPTION 'city_manager_opponent_write_missing'; END IF;
   v_result:=club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','training_base',
     jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,
@@ -146,6 +148,8 @@ BEGIN
   THEN RAISE EXCEPTION 'location_manager_base_write_missing'; END IF;
   v_result:=club.read_admin_football_directory(v_token_loc,'lefteria_fc_academy');
   IF jsonb_array_length(v_result->'opponents')<>2
+     OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_result->'opponents') o
+       WHERE o->>'name'='Shared City New Opponent' AND o->>'crest_url'='https://example.invalid/ci-crest.png')
      OR jsonb_array_length(v_result->'training_bases')<>1
   THEN RAISE EXCEPTION 'shared_catalogue_or_local_base_read_mismatch'; END IF;
 

@@ -6,6 +6,7 @@
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
+  import { territorySlug } from '../../../lib/admin/territory-slug.ts';
   import AdminCrmWorkspaceNav from '../../../lib/admin/AdminCrmWorkspaceNav.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
@@ -346,7 +347,7 @@
     if(!browser || !canCreate || organization!=='lefteria_fc_academy' ||
       !mayCreateLocation ||
       locationSaving || saving || creationLocationsLoading)return;
-    const name=locationName.trim(), slug=locationSlug.trim().toLowerCase();
+    const name=locationName.trim(), slug=locationSlug.trim().toLowerCase()||territorySlug(locationName);
     if(!name || name.length>120 || /[\x00-\x1f\x7f]/.test(name) ||
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length>120 ||
       locationAddress.length>300 || /[\x00-\x1f\x7f]/.test(locationAddress) ||
@@ -804,6 +805,9 @@
                           {/each}
                         </select>
                       </label>
+                      {#if creationCityId&&!cityLocations.length&&!creationLocationsLoading}
+                        <p role="status">Δεν υπάρχει διαθέσιμη τοποθεσία στην επιλεγμένη πόλη.</p>
+                      {/if}
                       <button type="button" class="admin-secondary admin-location-toggle"
                         data-testid="admin-group-add-location"
                         disabled={saving || locationSaving || !mayCreateLocation}
@@ -820,10 +824,12 @@
                           <label>Όνομα τοποθεσίας *
                             <input bind:value={locationName} maxlength="120" disabled={locationSaving || saving}/>
                           </label>
-                          <label>URL slug *
-                            <input bind:value={locationSlug} maxlength="120" placeholder="pafos-centre"
-                              disabled={locationSaving || saving}/>
-                          </label>
+                          <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                            <label>URL slug
+                              <input bind:value={locationSlug} maxlength="120" placeholder={territorySlug(locationName)||'pafos-centre'}
+                                disabled={locationSaving || saving}/>
+                            </label>
+                          </details>
                           <label>Διεύθυνση
                             <input bind:value={locationAddress} maxlength="300" disabled={locationSaving || saving}/>
                           </label>

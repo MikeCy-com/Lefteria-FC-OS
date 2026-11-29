@@ -10,6 +10,7 @@
   import FootballTerritoryAccessPanel from '../../../lib/admin/FootballTerritoryAccessPanel.svelte';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
+  import { territorySlug } from '../../../lib/admin/territory-slug.ts';
 
   type Owner = 'lefteria_fc_academy' | 'lefteria_fc';
   type Named = { id:string; name:string };
@@ -289,8 +290,8 @@
       directory=null;
       if(action==='city'){pendingCityId=createdId;cityName='';citySlug='';showCityForm=false;tab='locations';showLocationForm=true;}
       else if(action==='location'){pendingLocationId=createdId;locationName='';locationSlug='';locationAddress='';locationMapsUrl='';showLocationForm=false;tab='groups';}
-      else if(action==='opponent'){showOpponentForm=false;opponentCrest='';}
-      else if(action==='playing_field'){showFieldForm=false;}
+      else if(action==='opponent'){showOpponentForm=false;opponentCrest='';name='';}
+      else if(action==='playing_field'){showFieldForm=false;name='';address='';googleMapsUrl='';}
       else {name='';address='';googleMapsUrl='';competition='';}
       if(action==='group_assignment' && typeof data.group_id==='string')placedGroupId=data.group_id;
       message=action==='group_assignment'
@@ -302,7 +303,7 @@
   }
   function submitLocation(){
     if(!cityId) return;
-    void createResource('location',{city_id:cityId,name:locationName,slug:locationSlug,address:locationAddress,
+    void createResource('location',{city_id:cityId,name:locationName.trim(),slug:locationSlug.trim()||territorySlug(locationName),address:locationAddress,
       google_maps_url:locationMapsUrl});
   }
   async function submitAcademyCatalog(resource:'opponent'|'playing_field'){
@@ -418,19 +419,24 @@
                 </select>
               </label>
               {#if cityId}<span class="admin-muted">{locations.length} τοποθεσίες · {opponents.length} αντίπαλοι · {fields.length} γήπεδα</span>{/if}
+              {#if tab==='cities'&&selectedScope}
+                <button type="button" class="admin-secondary" onclick={()=>selectTab('locations')}>Τοποθεσίες πόλης ›</button>
+              {/if}
               {#if canWrite && $auth.session.user.role==='super_admin' && tab==='cities'}
                 <button type="button" class="admin-secondary" onclick={()=>showCityForm=!showCityForm}>+ Νέα πόλη</button>
               {/if}
             </div>
             {#if canWrite && $auth.session.user.role==='super_admin' && tab==='cities' && (showCityForm||!cities.length)}
               <form class="territory-form" id="create-city" data-testid="admin-create-city" onsubmit={e=>{
-                e.preventDefault(); void createResource('city',{name:cityName,slug:citySlug});
+                e.preventDefault(); void createResource('city',{name:cityName.trim(),slug:citySlug.trim()||territorySlug(cityName)});
               }}>
                 <h3>Νέα πόλη</h3>
                 <label>Όνομα πόλης <input bind:value={cityName} required maxlength="120" /></label>
-                <label>Σύντομο όνομα URL (λατινικά) <input bind:value={citySlug} required maxlength="120"
-                  pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="nicosia" /></label>
-                <button type="submit" disabled={saving}>Δημιουργία & προσθήκη τοποθεσίας</button>
+                <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                  <label>Σύντομο όνομα URL <input bind:value={citySlug} maxlength="120"
+                    pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder={territorySlug(cityName)||'nicosia'}/></label>
+                </details>
+                <button type="submit" disabled={saving||!(citySlug.trim()||territorySlug(cityName))}>Δημιουργία & προσθήκη τοποθεσίας</button>
               </form>
             {/if}
           </section>
@@ -510,18 +516,21 @@
                   {/each}
                 </select>
               </label>
-              {#if !locations.length}<p role="status">Δεν υπάρχει τοποθεσία σε αυτή την πόλη.</p>{/if}
+              {#if !locations.length}<p role="status">Δεν υπάρχει τοποθεσία σε αυτή την πόλη.</p>
+              {:else if tab==='locations'&&selectedLocation}<button type="button" class="admin-secondary" onclick={()=>selectTab('groups')}>Τμήματα τοποθεσίας ›</button>{/if}
               {#if mayManageCatalog && (tab==='locations'||!locations.length)}
                 <button type="button" class="admin-secondary" onclick={()=>showLocationForm=!showLocationForm}>+ Νέα τοποθεσία</button>
                 {#if showLocationForm||!locations.length}
                 <form class="territory-form" id="create-location" data-testid="admin-create-location" onsubmit={e=>{e.preventDefault();submitLocation();}}>
                   <h3>Νέα τοποθεσία</h3>
                   <label>Όνομα <input bind:value={locationName} required maxlength="120" /></label>
-                  <label>Σύντομο όνομα URL (λατινικά) <input bind:value={locationSlug} required maxlength="120"
-                    pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label>
+                  <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                    <label>Σύντομο όνομα URL <input bind:value={locationSlug} maxlength="120"
+                      pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder={territorySlug(locationName)||'location'}/></label>
+                  </details>
                   <label>Διεύθυνση <input bind:value={locationAddress} maxlength="300" /></label>
                   <label>Google Maps <input type="url" bind:value={locationMapsUrl} maxlength="2048" /></label>
-                  <button type="submit" disabled={saving}>Δημιουργία & προβολή τμημάτων</button>
+                  <button type="submit" disabled={saving||!(locationSlug.trim()||territorySlug(locationName))}>Δημιουργία & προβολή τμημάτων</button>
                 </form>
                 {/if}
               {/if}
