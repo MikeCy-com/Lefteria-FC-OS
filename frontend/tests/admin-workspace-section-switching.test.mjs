@@ -16,7 +16,10 @@ test('finance and POS select real existing panels without replacing their API or
    const source=read('routes/admin/'+route+'/+page.svelte');
    assert.doesNotThrow(()=>compile(source,{filename:route+'.svelte',generate:'server'}));
    assert.match(source,/resolveWorkspaceSection/);
-   assert.match(source,/goto\('#'\+section,\{noScroll:true,keepFocus:true\}\)/);
+   assert.match(source,/window.location.hash=section/);
+   assert.match(source,/window.addEventListener\('hashchange',sync\)/);
+   assert.match(source,/window.addEventListener\('popstate',sync\)/);
+   assert.doesNotMatch(source,/noScroll:true/);
    assert.match(source,/data-workspace-panel hidden=\{activeSection!==/);
    assert.match(source,/aria-current=\{activeSection===/);
  }

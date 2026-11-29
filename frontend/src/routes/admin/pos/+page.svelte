@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import { getContext, onMount } from 'svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -57,13 +57,31 @@
     ...(canEdit&&owner&&$auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'finance:read')?['pos-finance' as const]:[]),
     ...(owner&&$auth.session?.user.role==='super_admin'?['pos-stock' as const]:[])
   ]);
-  const activeSection=$derived(resolveWorkspaceSection(browser?page.url.hash:'',sections,'pos-basket',
+  let sectionHash=$state(browser?window.location.hash:'');
+  onMount(()=>{
+    const sync=()=>{sectionHash=window.location.hash;};
+    sync();
+    window.addEventListener('hashchange',sync);
+    window.addEventListener('popstate',sync);
+    return()=>{
+      window.removeEventListener('hashchange',sync);
+      window.removeEventListener('popstate',sync);
+    };
+  });
+  $effect(()=>{
+    // Also track route-driven navigation from the main sidebar.
+    void page.url.href;
+    if(browser)sectionHash=window.location.hash;
+  });
+  const activeSection=$derived(resolveWorkspaceSection(sectionHash,sections,'pos-basket',
     {'pos-editor-heading':'pos-categories-heading','pos-products-editor-heading':'pos-products-heading'}));
   function selectSection(event:MouseEvent,section:Section){
     if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     event.preventDefault();
     if(!sections.includes(section))return;
-    void goto('#'+section,{noScroll:true,keepFocus:true});
+    // Native fragment history does not remount editors or discard drafts.
+    window.location.hash=section;
+    sectionHash=window.location.hash;
   }
 
   let showCategoryForm = $state(false);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import { getContext, onMount } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
@@ -58,14 +58,32 @@
     ...(providerAccess&&owner==='lefteria_fc_academy'?['academy-fees' as const]:[]),
     ...(providerAccess?['finance-provider' as const]:[])
   ]:['finance-provider']);
-  const activeSection=$derived(resolveWorkspaceSection(browser?page.url.hash:'',sections,
+  let sectionHash=$state(browser?window.location.hash:'');
+  onMount(()=>{
+    const sync=()=>{sectionHash=window.location.hash;};
+    sync();
+    window.addEventListener('hashchange',sync);
+    window.addEventListener('popstate',sync);
+    return()=>{
+      window.removeEventListener('hashchange',sync);
+      window.removeEventListener('popstate',sync);
+    };
+  });
+  $effect(()=>{
+    // Also track route-driven navigation from the main sidebar.
+    void page.url.href;
+    if(browser)sectionHash=window.location.hash;
+  });
+  const activeSection=$derived(resolveWorkspaceSection(sectionHash,sections,
     owner==='lefteria_fc_academy'&&providerAccess&&page.url.searchParams.get('player_id')?'academy-fees':'finance-overview',
     {'academy-departure-review':'academy-fees'}));
   function selectSection(event:MouseEvent,section:Section){
     if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     event.preventDefault();
     if(!sections.includes(section))return;
-    void goto('#'+section,{noScroll:true,keepFocus:true});
+    // Native fragment history does not remount editors or discard drafts.
+    window.location.hash=section;
+    sectionHash=window.location.hash;
   }
   const money = (cents: number) => new Intl.NumberFormat('el-CY',
     { style: 'currency', currency: 'EUR' }).format(cents / 100);
