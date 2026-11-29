@@ -39,7 +39,7 @@
       {
         "command": ".cursor/hooks/stop.py",
         "timeout": 10,
-        "loop_limit": 5
+        "loop_limit": 30
       }
     ]
   }

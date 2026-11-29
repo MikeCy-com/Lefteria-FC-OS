@@ -52,7 +52,7 @@ class HookContractTest(unittest.TestCase):
             "afterFileEdit": ("after-edit.py", False, None),
             "subagentStart": ("subagent-start.py", True, None),
             "subagentStop": ("subagent-stop.py", False, 1),
-            "stop": ("stop.py", False, 5),
+            "stop": ("stop.py", False, 30),
         }
         self.assertEqual(set(config["hooks"]), set(expected))
         for name, (script, closed, limit) in expected.items():
@@ -275,6 +275,32 @@ class HookContractTest(unittest.TestCase):
         finished, _, _ = run_hook(
             "stop.py",
             {"status": "completed", "loop_count": 0, "transcript_path": str(complete)},
+            self.state,
+        )
+        self.assertEqual(finished, {})
+
+    def test_stop_continues_after_a_finished_task_until_the_cycle_budget(self):
+        transcript = self.state / "continue.txt"
+        transcript.write_text("task shipped\nLEFTERIA_CYCLE: continue\n", encoding="utf-8")
+        follow, code, _ = run_hook(
+            "stop.py",
+            {"status": "completed", "loop_count": 5, "transcript_path": str(transcript)},
+            self.state,
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("start the next", follow["followup_message"])
+        self.assertIn("Automatic follow-up 6 of 30", follow["followup_message"])
+        capped, _, _ = run_hook(
+            "stop.py",
+            {"status": "completed", "loop_count": 30, "transcript_path": str(transcript)},
+            self.state,
+        )
+        self.assertEqual(capped, {})
+        both = self.state / "both.txt"
+        both.write_text("LEFTERIA_CYCLE: continue\nLEFTERIA_CYCLE: complete\n", encoding="utf-8")
+        finished, _, _ = run_hook(
+            "stop.py",
+            {"status": "completed", "loop_count": 0, "transcript_path": str(both)},
             self.state,
         )
         self.assertEqual(finished, {})

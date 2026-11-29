@@ -1,29 +1,21 @@
 Follow the `engineering-cycle` skill and the project rules, subagents, and hooks in this checkout. Use the MCP integrations already connected to the run. Do not invent a server, paste a secret, or weaken a control.
 
-This schedule is not authorization to merge or to deploy.
+This schedule is not authorization to merge or to deploy. Production, `lefteriafc.cy`, `www.lefteriafc.cy`, and the live database stay untouched.
 
-## Overlap
+## Alone
 
-Cursor skips a scheduled tick while this automation is already running. At the start, also check the active cloud agents for this repository and the automation memory entry `engineering-run`. If another engineering run is active, write a skip note to memory and stop without edits. Otherwise record this run as active, with the time and agent id.
+You are the only worker. Do not start another cloud agent. Do not skip this run because some other agent exists. The platform already skips a scheduled tick while this automation is running. Record `engineering-run` with the time and agent id while you are working, and clear it only when this run actually stops.
 
-## Inspect
+## Cycle
 
-Read the latest repository state, open pull requests, CI results, the engineering backlog in automation memory, and `docs/parity/`. Check application health only on the isolated workspace. Leave `lefteriafc.cy`, `www.lefteriafc.cy`, and the live database untouched.
+Repeat the cycle below in this same run. When a task is finished, investigate again and start the next one. Do not end the run between tasks.
 
-## Choose one task
+1. Read the repository, open pull requests, CI, the backlog in automation memory, and `docs/parity/`. Compare missing behavior with MikeCy-com/Lefteria-FC at the recorded commit. That repository is read-only. Check health only on the isolated workspace.
+2. Choose the highest-priority actionable task: security issues, regressions, broken workflows, missing functionality from the original product, then UI improvements.
+3. Follow `engineering-cycle`. Use the project skills and the specialist subagents for the files they own. You remain the coordinator. Implement a real change. Run the documented tests, launch the isolated app, and verify a visible change in the browser. Ask the release reviewer to judge the diff and the evidence. Correct what review or verification finds.
+4. Open a pull request only for a verified change. Record the task, result, and evidence in automation memory.
+5. Start the next task. Before a turn would otherwise end while work remains, write `LEFTERIA_CYCLE: continue`.
 
-Prioritize in this order: security issues, regressions, broken workflows, missing functionality, UI improvements. Select the single highest-priority task that can be completed in this run. If nothing is actionable, record that and stop. Do not open an empty pull request.
+If nothing actionable remains, write `LEFTERIA_CYCLE: complete` and stop. Do not open an empty pull request.
 
-## Implement and verify
-
-Delegate to the specialist subagents named by the engineering-cycle skill. Implement a real change. Run the documented tests for the files you change, launch the isolated application, and perform real browser verification for a visible change. Ask the release reviewer to judge the diff and the evidence. Correct the issues that review or verification finds.
-
-Respect the configured usage limits. One task per run. Stop when a tool reports a usage limit, when a hook denies an action, or when authorization or a person is required.
-
-## Ship
-
-Open a pull request only for a verified change. Merge, and deploy to Hostinger staging, only when this run contains an explicit authorization for that exact action. Follow `staging-deployment` and the deployment rule for any authorized staging check. Production stays out of scope.
-
-## Record
-
-Update the backlog in automation memory with the task, result, evidence, and anything left blocked. Clear the `engineering-run` entry before stopping.
+Stop the cycle only for a reported usage limit, a hook denial, two failures of the same task, or a decision that needs a person. Write `LEFTERIA_CYCLE: authorization` when a person is required. Merge, and deploy to Hostinger staging, only when this run contains an explicit authorization for that exact action. Follow `staging-deployment` and the deployment rule for any authorized staging check.

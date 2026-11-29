@@ -54,6 +54,11 @@ def check(prompt: str, workflow: dict) -> None:
             raise SystemExit("prompt is missing " + phrase)
     if "password=" in prompt.lower() or "api_key" in prompt.lower():
         raise SystemExit("prompt contains a secret-shaped value")
+    if "One task per run" in prompt:
+        raise SystemExit("prompt still stops after one task")
+    for phrase in ("You are the only worker", "LEFTERIA_CYCLE: continue", "start the next"):
+        if phrase not in prompt:
+            raise SystemExit("prompt is missing " + phrase)
 
 
 def main() -> None:

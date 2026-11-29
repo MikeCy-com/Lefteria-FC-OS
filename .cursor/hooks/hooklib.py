@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 MAX_FOLLOWUPS = 5
+CONTINUE_FOLLOWUPS = 30
 MAX_CONSECUTIVE_ERRORS = 2
 SUMMARY_LIMIT = 400
 
@@ -454,11 +455,15 @@ def evaluate_stop(payload: dict) -> dict:
         return {}
     if int(current.get("consecutive_errors") or 0) >= MAX_CONSECUTIVE_ERRORS:
         return {}
-    if loop_count >= MAX_FOLLOWUPS:
+    continuing = "LEFTERIA_CYCLE: continue" in text and not current.get("goal_complete")
+    limit = CONTINUE_FOLLOWUPS if continuing else MAX_FOLLOWUPS
+    if loop_count >= limit:
         return {}
     followup_number = loop_count + 1
     if status == "error":
         return {"followup_message": followup_text(followup_number, repair=True)}
+    if continuing and status == "completed":
+        return {"followup_message": continue_text(followup_number)}
     remaining = current.get("pending_verification") or current.get("open_items")
     if status != "completed" or not remaining:
         return {}
@@ -475,6 +480,14 @@ def followup_text(number: int, repair: bool) -> str:
         + reason
         + " Do not deploy, force-push, or touch production. "
         + f"Automatic follow-up {number} of {MAX_FOLLOWUPS}."
+    )
+
+
+def continue_text(number: int) -> str:
+    return (
+        "The last engineering task is finished. Investigate the repository and start the next highest-priority task. "
+        "Work alone. Do not deploy, force-push, or touch production. "
+        + f"Automatic follow-up {number} of {CONTINUE_FOLLOWUPS}."
     )
 
 
