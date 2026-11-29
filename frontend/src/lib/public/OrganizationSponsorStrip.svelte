@@ -1,11 +1,18 @@
 <script lang="ts">
   import PublicImage from './PublicImage.svelte';
   import { catalogHref } from './PublicCatalog';
-  import type { PublicSections } from './sections-types';
   import type { PublicOrganization } from './types';
 
+  type SponsorMark = {
+    id: string;
+    organization_id: string;
+    name: string;
+    logo_url?: string | null;
+    display_order?: number | string | null;
+  };
+
   let { sponsors = [], organization }: {
-    sponsors?: PublicSections['sponsors'];
+    sponsors?: SponsorMark[];
     organization: PublicOrganization;
   } = $props();
 
