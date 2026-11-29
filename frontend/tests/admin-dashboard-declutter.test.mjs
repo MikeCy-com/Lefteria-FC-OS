@@ -49,3 +49,12 @@ test('repeated generic Lefteria FC eyebrow is removed from admin header and affe
     assert.doesNotMatch(page,/<p class="(?:admin-)?eyebrow">(?:ΛΕΥΤΕΡΙΑ FC|[^<]* · ΛΕΥΤΕΡΙΑ FC)/,path);
   }
 });
+
+test('finance sidebar keeps the canonical route and contextual navigation stays inside finance',()=>{
+  const finance=read('routes/admin/finance/+page.svelte');
+  assert.match(frame,/href="\/admin\/finance"[^>]*data-testid="admin-payabl-link"/);
+  assert.match(frame,/\{#if liveIds\.has\('payabl'\)\}/);
+  assert.match(finance,/data-testid="finance-workspace-navigation"/);
+  assert.match(finance,/href="#finance-overview"/);
+  assert.match(finance,/id="finance-overview"/);
+});
