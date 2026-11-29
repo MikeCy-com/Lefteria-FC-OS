@@ -275,3 +275,9 @@ font packages, planned admin modules, match-day role, editorial note, and
 nine public sections were unchanged. No frontend or authorization file
 changed, so `npm test`, `npm run check`, and the policy-check runner were
 not the documented check. Production was not contacted.
+
+A third pass of that same path check, on 29 November 2026, also found no
+missing path and no failed claim. Workflow run 46276343753 for commit
+`0309aac7` still did not start: GitHub reported that the Actions budget is
+preventing further use. That run is not a code failure and is not a merge
+gate.
