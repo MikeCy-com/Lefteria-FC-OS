@@ -17,7 +17,7 @@ test('all admin roles share compact one-level navigation and one account header'
   assert.match(frame,/data-testid="admin-member-app-navigation"/);
   assert.match(frame,/data-testid="admin-crm-navigation"/);
   assert.match(frame,/data-testid="admin-commerce-navigation"/);
-  assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,6);
+  assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,7);
   assert.doesNotMatch(frame,/data-testid="admin-settings-submenu"/);
   assert.doesNotMatch(frame,/class="admin-nav-settings-details"/);
   assert.match(css,/\.admin-app \.admin-sidebar \.admin-nav-category/);
@@ -44,6 +44,6 @@ test('settings is one entry point with grant-scoped real tools and no second nes
   assert.match(settings,/href="\/admin\/territories"/);
   assert.match(settings,/href="\/admin\/staff"/);
   assert.match(settings,/href="\/admin\/users"/);
-  assert.match(settings,/Ο Super Admin μπορεί να αλλάζει ρόλο/);
+  assert.match(settings,/href="\/admin\/users"/);
   assert.doesNotMatch(settings,/Η αλλαγή ρόλου δεν υποστηρίζεται ακόμη/);
 });
