@@ -4,7 +4,7 @@
   import AdminTrainingSeriesPanel from './AdminTrainingSeriesPanel.svelte';
   import {browser} from '$app/env';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
-  import {validTrainingPlanPage,validTrainingPlanForm,matchingTrainingPlanWrite,
+  import {validTrainingPlanPage,validTrainingPlanForm,matchingTrainingPlanWrite,matchingTrainingMetadata,emptyTrainingMetadata,
     validTrainingPlanApprovals,validTrainingPlanApprovalResult,
     validTrainingDistributionPreview,validTrainingPublicationsPage,
     validPublishedTrainingResult,validTrainingCancellationResult,validTrainingSubmission}
@@ -37,16 +37,18 @@
   let editorOpen=$state(false),seriesOpen=$state(false);
   let drillTarget=$state<TrainingPlanDraft|null>(null);
   let archiveConfirmed=$state(false);
+  let themeText=$state('');
+  function updateThemes(value:string){themeText=value;form.themes=value.split(',').map(t=>t.trim()).filter(Boolean);}
   let form=$state<TrainingPlanForm>({
     day:from,start_time:'17:00',duration_minutes:75,
-    title:'',location:'',notes:''
+    title:'',location:'',notes:'',...emptyTrainingMetadata()
   });
   function reset(){
-    editing=null;editorOpen=false;archiveConfirmed=false;reviewConfirmed=null;
+    themeText='';editing=null;editorOpen=false;archiveConfirmed=false;reviewConfirmed=null;
     publishConfirmed=false;preview=null;notice='';error='';
     cancellationTarget=null;cancellationConfirmed=false;cancellationReason='';
     form={day:from,start_time:'17:00',duration_minutes:75,
-      title:'',location:'',notes:''};
+      title:'',location:'',notes:'',...emptyTrainingMetadata()};
   }
   function edit(row:TrainingPlanDraft){
     if(row.status!=='draft'||!coachEditable(row))return;
@@ -54,7 +56,8 @@
     editing=row;editorOpen=true;seriesOpen=false;archiveConfirmed=false;notice='';error='';
     form={day:row.day,start_time:row.start_time,
       duration_minutes:row.duration_minutes,title:row.title,
-      location:row.location,notes:row.notes};
+      location:row.location,notes:row.notes,intensity:row.intensity??'',arrival_time:row.arrival_time??'',themes:[...(row.themes??[])]};
+    themeText=form.themes?.join(', ')??'';
   }
   const base='/api/admin/academy/training/plans/';
   const ownerQuery='organization_id='+org;
@@ -302,7 +305,7 @@
     const body={
       group_id:group,day:form.day,start_time:form.start_time,
       duration_minutes:form.duration_minutes,title:form.title.trim(),
-      location:form.location,notes:form.notes,
+      location:form.location,notes:form.notes,intensity:form.intensity,arrival_time:form.arrival_time,themes:form.themes ? [...form.themes] : undefined,
       expected_version:expected,archive
     };
     saving=true;error='';notice='';
@@ -324,7 +327,7 @@
       if(!response.ok)throw Error('Η αλλαγή δεν αποθηκεύτηκε. Δεν έγινε δημοσίευση.');
       const payload:unknown=await response.json();
       if(!matchingTrainingPlanWrite(payload,group,current?.id,
-        expected+1,archive?'archived':'draft'))
+        expected+1,archive?'archived':'draft')||!matchingTrainingMetadata(payload,body))
         throw Error('Δεν επαληθεύτηκε η ενημερωμένη έκδοση.');
       reset();
       notice=archive?'Το πρόχειρο αρχειοθετήθηκε. Δεν δημοσιεύτηκε.'
@@ -360,6 +363,7 @@
         <li class:archived={plan.status==='archived'}>
           <span><strong>{plan.title}</strong><small>{plan.day} · {plan.start_time} · {plan.duration_minutes}′
             {plan.location?' · '+plan.location:''}</small>
+          {#if plan.intensity||plan.arrival_time||plan.themes?.length}<small>{plan.intensity==='low'?'Χαμηλή ένταση':plan.intensity==='medium'?'Μέτρια ένταση':plan.intensity==='high'?'Υψηλή ένταση':''}{plan.arrival_time?' · Προσέλευση '+plan.arrival_time:''}{plan.themes?.length?' · '+plan.themes.join(', '):''}</small>{/if}
             <small>Έκδοση {plan.version} · {publicationRows.find(p=>p.id===plan.id)?.is_cancelled?'Ακυρώθηκε στο ημερολόγιο':publishedIds.includes(plan.id)?'Δημοσιευμένο στο ημερολόγιο':plan.status==='archived'?'Αρχειοθετημένο':approvedIds.includes(plan.id)?'Εγκρίθηκε · Αναμένει δημοσίευση':plan.submitted_version===plan.version?'Υποβλήθηκε για έγκριση':'Πρόχειρο · αναμένει έγκριση'}</small>
             {#if publicationRows.find(p=>p.id===plan.id)?.is_cancelled}
               <small data-testid="academy-native-training-cancel-reason">Λόγος ακύρωσης: {publicationRows.find(p=>p.id===plan.id)?.cancel_reason}</small>
@@ -478,6 +482,9 @@
         <label>Διάρκεια (λεπτά) <input type="number" bind:value={form.duration_minutes} min="20" max="240" step="5" required disabled={saving}/></label>
         <label>Τίτλος <input type="text" bind:value={form.title} maxlength="180" required disabled={saving}/></label>
         <label>Γήπεδο / τοποθεσία <input type="text" bind:value={form.location} maxlength="200" disabled={saving}/></label>
+        <label>Ένταση <select bind:value={form.intensity} disabled={saving}><option value="">Δεν ορίστηκε</option><option value="low">Χαμηλή</option><option value="medium">Μέτρια</option><option value="high">Υψηλή</option></select></label>
+        <label>Ώρα προσέλευσης <input type="time" max={form.start_time} value={form.arrival_time??''} oninput={event=>form.arrival_time=event.currentTarget.value} disabled={saving}/></label>
+        <label class="full">Θέματα προπόνησης <input value={themeText} oninput={event=>updateThemes(event.currentTarget.value)} maxlength="972" placeholder="Πάσα, πρώτη επαφή, κατοχή" disabled={saving}/><small>Έως 12 θέματα, χωρισμένα με κόμμα.</small></label>
         <label class="full">Σημειώσεις σχεδιασμού <textarea bind:value={form.notes} maxlength="2000" rows="3" disabled={saving}/></label>
       </div>
       <button class="save" type="submit"
