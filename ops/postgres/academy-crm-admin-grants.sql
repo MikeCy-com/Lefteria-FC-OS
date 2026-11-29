@@ -25,6 +25,7 @@ BEGIN
       AND NOT rolsuper AND NOT rolbypassrls)
     OR to_regprocedure('marketing.read_admin_academy_leads(text,text,integer,integer,text)') IS NULL
     OR to_regprocedure('marketing.update_admin_academy_lead_status(text,text,uuid,text,text)') IS NULL
+    OR to_regprocedure('marketing.read_admin_academy_referral_report(text,text)') IS NULL
     OR to_regclass('marketing.lead_review_events') IS NULL THEN
     RAISE EXCEPTION 'academy_crm_admin_grant_not_safe';
   END IF;
@@ -33,6 +34,8 @@ END $guard$;
 GRANT USAGE ON SCHEMA marketing TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION marketing.read_admin_academy_leads(
   text,text,integer,integer,text) TO :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION marketing.read_admin_academy_referral_report(
+  text,text) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION marketing.update_admin_academy_lead_status(
   text,text,uuid,text,text) TO :"admin_auth_role";
 
@@ -43,6 +46,7 @@ DECLARE v_admin text:=current_setting('lefteria.crm_admin_auth_role');
 BEGIN
   FOREACH v_oid IN ARRAY ARRAY[
     'marketing.read_admin_academy_leads(text,text,integer,integer,text)'::regprocedure::oid,
+    'marketing.read_admin_academy_referral_report(text,text)'::regprocedure::oid,
     'marketing.update_admin_academy_lead_status(text,text,uuid,text,text)'::regprocedure::oid
   ] LOOP
     IF NOT (SELECT prosecdef AND provolatile='v'
