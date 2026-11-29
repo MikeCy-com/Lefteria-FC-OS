@@ -4,7 +4,7 @@
   import type {PublicFixture} from '../public/types.ts';
   import {greekDate,fixtureStatus} from '../public/content.ts';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
-  let {groupId,organization,actorId}: {groupId:string;organization:Owner;actorId:string}=$props();
+  let {groupId,organization,actorId,publicationRevision=0}: {groupId:string;organization:Owner;actorId:string;publicationRevision?:number}=$props();
   let fixtures=$state<PublicFixture[]>([]);
   let loading=$state(false),unavailable=$state(false),refresh=$state(0);
   let tab=$state<'all'|'scheduled'|'results'>('all');
@@ -32,7 +32,7 @@
   }
   $effect(()=>{
     const org=organization,playerGroup=groupId,actor=actorId;
-    void refresh;void actor;void playerGroup;
+    void refresh;void publicationRevision;void actor;void playerGroup;
     fixtures=[];loading=false;unavailable=false;
     if(!browser||!org||!playerGroup||!actor)return;
     const controller=new AbortController();loading=true;
@@ -85,7 +85,7 @@
       </table>
     </div>
   {/if}
-  <p class="group-fixtures-warning">Η καταχώριση ή διόρθωση σκορ απαιτεί ξεχωριστό προστατευμένο API και δεν εμφανίζεται ως λειτουργική ενέργεια μέχρι να είναι διαθέσιμη.</p>
+  <p class="group-fixtures-warning">Η καταχώριση ή διόρθωση σκορ για νέους αγώνες OS γίνεται από τη διαχείριση αγώνα παραπάνω. Οι εισαγόμενοι αγώνες παραμένουν μόνο για προβολή.</p>
 </section>
 <style>
   .admin-group-fixtures{display:grid;gap:16px;margin:18px 0;min-width:0}

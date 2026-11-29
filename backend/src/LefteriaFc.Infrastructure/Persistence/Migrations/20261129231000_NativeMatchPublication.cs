@@ -90,6 +90,7 @@ public sealed class NativeMatchPublication : Migration
           ELSE
             SELECT t.name INTO STRICT v_name FROM club.teams t WHERE t.organization_id=_owner AND t.id=d.club_team_id;
           END IF;
+          IF v_name !~* '(LEFTERIA|ΛΕΥΤΕΡΙ[ΑΆ])' THEN v_name:='ΛΕΥΤΕΡΙΑ 2024 '||v_name; END IF;
           SELECT name INTO v_opponent FROM club.football_opponents WHERE id=d.opponent_id AND scope_id=d.scope_id AND is_active;
           SELECT name INTO v_venue FROM club.football_playing_fields WHERE id=d.playing_field_id AND scope_id=d.scope_id AND is_active;
           IF v_opponent IS NULL OR v_venue IS NULL THEN RAISE EXCEPTION 'match_publication_catalog_denied' USING ERRCODE='42501'; END IF;
@@ -118,7 +119,7 @@ public sealed class NativeMatchPublication : Migration
           INSERT INTO club.football_match_publications(draft_id,version,status,fixture,updated_by)
             VALUES(d.id,1,v_status,v_fixture,v_actor) RETURNING * INTO p;
         ELSE
-          IF _action='score' AND (d.match_date+d.kickoff_local)>clock_timestamp() AT TIME ZONE 'Asia/Nicosia'
+          IF _action='score' AND (d.match_date+d.kickoff_local)>(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')
           THEN RAISE EXCEPTION 'match_score_before_kickoff' USING ERRCODE='22023'; END IF;
           v_status:=CASE WHEN _action='score' THEN 'Completed' ELSE 'Cancelled' END;
           UPDATE club.football_match_publications SET version=version+1,status=v_status,
