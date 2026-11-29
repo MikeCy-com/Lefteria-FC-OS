@@ -536,7 +536,7 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .hub-editor{max-width:1500px;margin:0 auto;padding:26px;color:var(--admin-text,#f4f4f4)}
+  .hub-editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text,#f4f4f4)}
   .hub-editor h1{font-size:clamp(27px,4vw,42px)}
   .hub-editor p{line-height:1.6}
   .eyebrow{font-size:11px;letter-spacing:.12em;color:#dbaa4f;font-weight:700}

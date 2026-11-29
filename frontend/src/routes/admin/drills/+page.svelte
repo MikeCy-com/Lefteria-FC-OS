@@ -251,7 +251,7 @@
 {:else}<AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy}
   error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>{/if}
 <style>
-  .library{display:grid;gap:1rem;max-width:1240px;margin:auto}
+  .library{display:grid;gap:1rem;width:100%;max-width:none;min-width:0;margin:0}
   h1{font-size:1.65rem;margin:0}h2{font-size:1.1rem;margin:.35rem 0}
   p{overflow-wrap:anywhere}.muted{color:#b9b9b9;font-size:.9rem;margin:0}
   .filters,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.75rem;align-items:end}

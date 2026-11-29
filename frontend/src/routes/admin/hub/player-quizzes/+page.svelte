@@ -152,7 +152,7 @@
 
 <svelte:head><title>Εβδομαδιαία κουίζ · HUB Admin | Lefteria FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
-  <AdminFrame user={$auth.session.user} busy={$auth.busy||busy} onLogout={()=>void auth.logout()}>
+  <AdminFrame user={$auth.session.user} active="hub" busy={$auth.busy||busy} onLogout={()=>void auth.logout()}>
     <main class="editor" data-testid="weekly-quiz-admin">
       <header>
         
@@ -297,7 +297,7 @@
 {/if}
 
 <style>
-  .editor{width:min(100%,1150px);margin:0 auto;padding:24px;color:var(--lf-text,#f0f0ee)}
+  .editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--lf-text,#f0f0ee)}
   header{padding:25px;border:1px solid #785b24;border-radius:14px;background:#1b1d1c}
   .eyebrow{font-size:11px;letter-spacing:.13em;color:#f5bb44;font-weight:700}
   h1{font-size:clamp(28px,5vw,42px);margin:7px 0}h2{font-size:22px;margin:0 0 15px}
