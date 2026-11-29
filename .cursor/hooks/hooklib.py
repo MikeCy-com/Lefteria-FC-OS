@@ -478,7 +478,7 @@ def followup_text(number: int, repair: bool) -> str:
     return (
         "Continue the active Lefteria FC OS engineering slice. "
         + reason
-        + " Do not deploy, force-push, or touch production. "
+        + " Do not force-push or touch production. Hostinger staging follows the automation's standing authorization. "
         + f"Automatic follow-up {number} of {MAX_FOLLOWUPS}."
     )
 
@@ -486,7 +486,7 @@ def followup_text(number: int, repair: bool) -> str:
 def continue_text(number: int) -> str:
     return (
         "The last engineering task is finished. Investigate the repository and start the next highest-priority task. "
-        "Work alone. Do not deploy, force-push, or touch production. "
+        "Work alone. Do not force-push or touch production. Hostinger staging follows the automation's standing authorization. "
         + f"Automatic follow-up {number} of {CONTINUE_FOLLOWUPS}."
     )
 

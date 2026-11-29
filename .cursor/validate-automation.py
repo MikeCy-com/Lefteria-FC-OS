@@ -56,9 +56,13 @@ def check(prompt: str, workflow: dict) -> None:
         raise SystemExit("prompt contains a secret-shaped value")
     if "One task per run" in prompt:
         raise SystemExit("prompt still stops after one task")
-    for phrase in ("You are the only worker", "LEFTERIA_CYCLE: continue", "start the next"):
+    for phrase in ("You are the only worker", "LEFTERIA_CYCLE: continue", "start the next", "standing authorization"):
         if phrase not in prompt:
             raise SystemExit("prompt is missing " + phrase)
+    if "This schedule is not authorization to merge" in prompt:
+        raise SystemExit("prompt still blocks automatic merge")
+    if "Production still needs an explicit authorization" not in prompt:
+        raise SystemExit("prompt dropped the production authorization boundary")
 
 
 def main() -> None:
