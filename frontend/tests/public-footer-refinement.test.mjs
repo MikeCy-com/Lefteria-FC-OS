@@ -10,13 +10,14 @@ const shell = read('PublicShell.svelte');
 
 test('footer remains usable without a configured social profile and never invents one',()=>{
   assert.ok(compile(footer,{filename:'PublicFooter.svelte',generate:'server'}).js.code.length>100);
-  assert.match(footer,/const hasPublicSocials = \$derived\(socials\.some/);
+  assert.match(footer,/const hasPublicSocials = \$derived\(socialGroups\.length > 0\)/);
   assert.match(footer,/\{#if hasPublicSocials\}/);
   assert.match(footer,/data-testid="footer-social-fallback"/);
   assert.match(footer,/href="\/news">ΤΕΛΕΥΤΑΙΑ ΝΕΑ/);
   assert.match(footer,/href="\/events">ΕΚΔΗΛΩΣΕΙΣ/);
-  assert.match(footer,/\{#if club\?\.social_links\[key\]\}/);
-  assert.match(footer,/club\.social_links\[key\]/);
+  assert.match(footer,/footerSocialGroups\(site \?\? \{ club \}\)/);
+  assert.match(read('footer-socials.mjs'),/social_links/);
+  assert.match(read('footer-socials.mjs'),/isPublicHttps/);
   assert.match(footer,/data-testid="public-back-top"/);
 });
 
@@ -55,5 +56,5 @@ test('Academy footer remains inside Academy scope across cities and links',()=>{
   assert.match(footer,/data-organization=\{organization\}/);
   assert.match(footer,/isAcademy \? publicImages\.academy : publicImages\.city/);
   assert.match(footer,/ΚΑΘΕ ΠΟΛΗ/);
-  assert.match(shell,/<PublicFooter \{club\} \{organization\} \/>/);
+  assert.match(shell,/<PublicFooter \{club\} \{site\} \{organization\} \/>/);
 });

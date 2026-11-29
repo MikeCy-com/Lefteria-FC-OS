@@ -90,6 +90,14 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     const url = requests.at(-1).url;
     response.setHeader('content-type', 'application/json');
     if (url.pathname === '/api/public/site') response.end(JSON.stringify(url.searchParams.get('organization_id') === 'lefteria_fc_academy' ? academySite : fcSite));
+    else if (url.pathname === '/api/public/sections') {
+      const organization = url.searchParams.get('organization_id');
+      const own = organization === 'lefteria_fc_academy'
+        ? { id: 'academy-sponsor', organization_id: 'lefteria_fc_academy', name: 'Fixture Academy sponsor', logo_url: 'javascript:alert(1)', display_order: '2' }
+        : { id: 'fc-sponsor', organization_id: 'lefteria_fc', name: 'Fixture FC sponsor', logo_url: '/media/fc-sponsor.png', display_order: 1 };
+      const crossed = { id: 'crossed-sponsor', organization_id: organization === 'lefteria_fc' ? 'lefteria_fc_academy' : 'lefteria_fc', name: 'Fixture crossed sponsor', logo_url: 'https://evil.invalid/logo.png', display_order: 0 };
+      response.end(JSON.stringify({ organization_id: organization, sponsors: [own, crossed], players: [{ id: 'youth', name: 'Fixture private youth' }] }));
+    }
     else if (url.pathname === '/api/public/news/academy-only') response.end(JSON.stringify(academyArticle));
     else if (url.pathname === '/api/public/news/record--legacy') response.end(JSON.stringify(separatorArticle));
     else if (url.pathname === '/api/public/news') response.end(JSON.stringify({ items: Number(url.searchParams.get('limit')) >= homeFeed.length ? homeFeed : [academyArticle], total: 30, offset: Number(url.searchParams.get('offset')), limit: Number(url.searchParams.get('limit')) }));
@@ -113,6 +121,14 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.equal(home.news.items[0].id, 'academy-only');
     assert.ok(home.news.items.some(article => article.id === 'older-general'), 'A homepage category must include older published news beyond the first three cards.');
     assert.equal(home.navigationGroups[0].id, 'academy-group');
+    assert.deepEqual(home.homeSponsors.map(sponsor => sponsor.name), ['Fixture FC sponsor', 'Fixture Academy sponsor']);
+    assert.equal(home.homeSponsors[0].logo_url, '/media/fc-sponsor.png');
+    assert.equal(home.homeSponsors[1].logo_url, null);
+    assert.equal(JSON.stringify(home).includes('Fixture private youth'), false);
+    assert.equal(JSON.stringify(home).includes('Fixture crossed sponsor'), false);
+    for (const organization of ['lefteria_fc', 'lefteria_fc_academy']) {
+      assert.equal(requests.filter(row => row.url.pathname === '/api/public/sections' && row.url.searchParams.get('organization_id') === organization).length, 1);
+    }
     assert.equal(requests.find(row => row.url.pathname === '/api/public/news').url.searchParams.has('organization_id'), false);
     const { default: Home } = await import('../src/routes/+page.svelte');
     const homeHtml = render(Home, { props: { data: home } }).body;
@@ -120,6 +136,12 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.doesNotMatch(homeHtml, /Fixture FC article/);
     assert.match(homeHtml, /data-testid="public-rail-academy"/);
     assert.match(homeHtml, /href="\/news\/fixture-academy-global-article--academy-only"/);
+    assert.match(homeHtml, /data-testid="home-sponsor-bands"/);
+    assert.match(homeHtml, /data-organization="lefteria_fc"/);
+    assert.match(homeHtml, /data-organization="lefteria_fc_academy"/);
+    assert.match(homeHtml, /Fixture FC sponsor/);
+    assert.match(homeHtml, /Fixture Academy sponsor/);
+    assert.doesNotMatch(homeHtml, /Fixture crossed sponsor|Fixture private youth|javascript:alert/);
     const news = await loadPublicNews(new URL('https://preview.test/news?category=' + encodeURIComponent('Ακαδημία') + '&page=2'));
     assert.equal(news.newsScope, null);
     const newsRequest = requests.filter(row => row.url.pathname === '/api/public/news').at(-1).url;

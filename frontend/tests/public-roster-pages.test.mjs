@@ -105,6 +105,27 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
       if(tab==='statistics')assert.match(html,/>0<\/td>/);
     }
     assert.equal((await loadTeamPage(new URL('https://preview.test/team?tab=unknown'))).tab,'overview');
+    sections.seasons = [
+      {id:'current',organization_id:'lefteria_fc',name:'2026/27',is_current:true,is_archived:false,competitions:[]},
+      {id:'old',organization_id:'lefteria_fc',name:'2024/25',is_current:false,is_archived:true,competitions:[]},
+      {id:'academy-season',organization_id:'lefteria_fc_academy',name:'Academy season sentinel',is_current:true,is_archived:false,competitions:[]}
+    ];
+    const seasonHtml=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team'))}}).body;
+    assert.match(seasonHtml,/data-testid="team-current-season"/);
+    assert.match(seasonHtml,/Σεζον 2026\/27/);
+    assert.doesNotMatch(seasonHtml,/2024\/25|Academy season sentinel/);
+    const rosterSeason=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team?tab=roster'))}}).body;
+    assert.match(rosterSeason,/data-testid="team-roster-season"/);
+    assert.match(rosterSeason,/Σεζον 2026\/27/);
+    sections.seasons = [
+      {id:'one',organization_id:'lefteria_fc',name:'Ambiguous One',is_current:true,is_archived:false,competitions:[]},
+      {id:'two',organization_id:'lefteria_fc',name:'Ambiguous Two',is_current:true,is_archived:false,competitions:[]}
+    ];
+    const ambiguousHtml=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team'))}}).body;
+    assert.match(ambiguousHtml,/data-testid="team-current-season"/);
+    assert.match(ambiguousHtml,/Σεζον —/);
+    assert.doesNotMatch(ambiguousHtml,/Ambiguous One|Ambiguous Two/);
+    sections.seasons = [];
     // Two published Club teams: all roster links and profiles must preserve
     // their independently authorized team identity without cross-team data.
     publishedTeams = [
@@ -133,8 +154,15 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     ];
     publishedFixtures=[
       {id:'w-game',organization_id:'lefteria_fc',team_id:'women-id',venue:'Women Ground',status:'Scheduled'},
-      {id:'m-game',organization_id:'lefteria_fc',team_id:'first-team-id',venue:'First Team home ground',status:'Scheduled'}
+      {id:'m-game',organization_id:'lefteria_fc',team_id:'first-team-id',venue:'First Team home ground',status:'Scheduled'},
+      {id:'last-game',organization_id:'lefteria_fc',team_id:'first-team-id',home_team:'Recorded club',away_team:'Recorded opponent',home_score:2,away_score:1,match_date:'2026-10-02',status:'Completed',venue:null,competition:null}
     ];
+    const lastHtml=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team?team_id=first-team-id'))}}).body;
+    assert.match(lastHtml,/data-testid="team-last-match"/);
+    assert.match(lastHtml,/Recorded club/);
+    assert.match(lastHtml,/2 - 1/);
+    const womenOverview=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team?team_id=women-id'))}}).body;
+    assert.doesNotMatch(womenOverview,/team-last-match|Recorded opponent/);
     const womenPage=await loadTeamPage(new URL('https://preview.test/team?tab=roster&team_id=women-id'));
     assert.equal(womenPage.selectedTeamId,'women-id');
     const womenHtml=render(Team,{props:{data:womenPage}}).body;

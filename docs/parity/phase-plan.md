@@ -55,8 +55,8 @@ Operations: 0 (none) · screens: 39
 - route `/register` — partial
 - route `/profile` — partial
 - route `/cart` — partial
-- route `/checkout` — missing
-- route `/checkout/success` — missing
+- route `/checkout` — partial
+- route `/checkout/success` — partial
 - route `/calendar` — partial
 - route `/venues` — partial
 - route `/staff` — partial

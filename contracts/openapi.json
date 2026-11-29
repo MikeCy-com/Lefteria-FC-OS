@@ -10057,6 +10057,12 @@
             },
             "type": "array"
           },
+          "academy_socials": {
+            "items": {
+              "$ref": "#/components/schemas/PublicSectionSocial"
+            },
+            "type": "array"
+          },
           "club": {
             "oneOf": [
               {
@@ -10066,6 +10072,12 @@
                 "$ref": "#/components/schemas/PublicClub"
               }
             ]
+          },
+          "first_team_socials": {
+            "items": {
+              "$ref": "#/components/schemas/PublicSectionSocial"
+            },
+            "type": "array"
           },
           "fixture_clock": {
             "items": {
@@ -10088,6 +10100,12 @@
               "null",
               "string"
             ]
+          },
+          "legacy_socials": {
+            "items": {
+              "$ref": "#/components/schemas/PublicSectionSocial"
+            },
+            "type": "array"
           },
           "news": {
             "items": {

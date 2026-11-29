@@ -5653,11 +5653,14 @@ export interface components {
         };
         PublicSiteResult: {
             academy_groups: components["schemas"]["PublicAcademyGroup"][];
+            academy_socials?: components["schemas"]["PublicSectionSocial"][];
             club: null | components["schemas"]["PublicClub"];
+            first_team_socials?: components["schemas"]["PublicSectionSocial"][];
             fixture_clock?: null | components["schemas"]["PublicFixtureInstant"][];
             fixtures: components["schemas"]["PublicFixture"][];
             /** Format: date-time */
             generated_at?: null | string;
+            legacy_socials?: components["schemas"]["PublicSectionSocial"][];
             news: components["schemas"]["PublicArticle"][];
             organization_id: string;
             teams: components["schemas"]["PublicTeam"][];

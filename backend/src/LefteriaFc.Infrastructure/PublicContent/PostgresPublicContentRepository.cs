@@ -21,13 +21,14 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         T[] Read<T>(string kind) where T : class => rows.Where(row => row.Kind == kind).OrderBy(row => row.DisplayOrder).ThenBy(row => row.Id, StringComparer.Ordinal)
             .Select(row => JsonSerializer.Deserialize<T>(row.DataJson, Options) ?? throw new InvalidOperationException("Invalid public projection.")).ToArray();
         var club = Read<PublicClub>(PublicContentKinds.Club).SingleOrDefault();
+        string? clubEditJson = null;
         if (club is not null)
         {
             // The runtime sees safe payload columns, never editor version metadata.
-            var edited = await database.Set<AdminClubEditRecord>().AsNoTracking()
+            clubEditJson = await database.Set<AdminClubEditRecord>().AsNoTracking()
                 .Where(row => row.Kind == PublicContentKinds.Club && row.OrganizationId == organizationId && row.Id == club.Id)
                 .Select(row => row.DataJson).SingleOrDefaultAsync(token);
-            if (edited is not null) club = JsonSerializer.Deserialize<PublicClub>(edited, Options) ?? throw new InvalidOperationException("Invalid club edit.");
+            if (clubEditJson is not null) club = JsonSerializer.Deserialize<PublicClub>(clubEditJson, Options) ?? throw new InvalidOperationException("Invalid club edit.");
         }
         // Overlay only safe, full public DTOs under the current organization's
         // immutable imported news IDs. The initial import/evidence count stays
@@ -74,6 +75,34 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             Read<PublicTeam>(PublicContentKinds.Team), academyGroups,
             news, Read<PublicFixture>(PublicContentKinds.Fixture)
                 .OrderBy(row => row.MatchDate).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray());
+        // A missing sections schema must not abort the public-content transaction.
+        await database.Database.ExecuteSqlRawAsync("SAVEPOINT public_club_socials");
+        try
+        {
+            // Branding stays on the current organization's snapshot.
+            var version = await database.Set<PublicSectionsCurrentRecord>().AsNoTracking()
+                .Select(row => (int?)row.SnapshotVersion).SingleOrDefaultAsync(token);
+            if (version is not null)
+            {
+                var brandingJson = await database.Set<PublicSectionsDocumentRecord>().AsNoTracking()
+                    .Where(row => row.SnapshotVersion == version && row.Kind == "branding" && row.OrganizationId == organizationId)
+                    .OrderBy(row => row.DisplayOrder).ThenBy(row => row.Id)
+                    .Select(row => row.DataJson).FirstOrDefaultAsync(token);
+                var projected = PublicClubSocialGroups.Project(brandingJson, organizationId,
+                    clubEditJson is not null ? club?.SocialLinks : null);
+                result = result with
+                {
+                    FirstTeamSocials = projected.FirstTeam,
+                    AcademySocials = projected.Academy,
+                    LegacySocials = projected.Legacy
+                };
+            }
+            await database.Database.ExecuteSqlRawAsync("RELEASE SAVEPOINT public_club_socials");
+        }
+        catch (PostgresException ex) when (ex.SqlState is "42P01" or "42501" or "3F000")
+        {
+            await database.Database.ExecuteSqlRawAsync("ROLLBACK TO SAVEPOINT public_club_socials");
+        }
         await transaction.CommitAsync(token);
         return result;
     }
