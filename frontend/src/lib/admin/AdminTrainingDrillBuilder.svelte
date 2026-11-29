@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount,getContext} from 'svelte';
   import {emptyMemberBrief,buildMemberBrief} from './training-member-brief.ts';
+  import AdminInlineDrillCreate from './AdminInlineDrillCreate.svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {validDrillPage,drillCategories,drillAges,type Drill} from './central-academy-drills.ts';
   import {validTrainingDrillPlan,validTrainingDrillSequence,plannedMinutes,snapshotDrill,drillSelections,
@@ -12,6 +13,7 @@
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const scope=()=>actor+':'+plan.group_id+':'+plan.id+':'+plan.version;
   let mounted=false;
+  let inlineBusy=$state(false);
   let sequenceVersion=$state(0);
   let sequence=$state<TrainingDrillSnapshot[]>([]),catalogue=$state<Drill[]>([]);
   let loading=$state(true),catalogueLoading=$state(false),saving=$state(false),ready=$state(false);
@@ -35,7 +37,7 @@
   function stopTicker(){if(ticker!==null){clearInterval(ticker);ticker=null;}deadline=null;}
   function tick(){if(deadline===null)return;const now=Date.now();remainingMs=Math.max(0,deadline-now);remaining=drillRemainingSeconds(deadline,now);if(remaining===0)stopTicker();}
   function chooseTimer(index:number){if(!ready||saving||dirty||!valid||!deliveryMode||index<0||index>=sequence.length)return;stopTicker();timerIndex=index;remaining=sequence[index].duration_minutes*60;remainingMs=remaining*1000;}
-  function startTimer(){if(!timerDrill||saving||dirty||!valid||remainingMs<=0||running)return;deadline=Date.now()+remainingMs;ticker=setInterval(tick,200);}
+  function startTimer(){if(!timerDrill||saving||inlineBusy||dirty||!valid||remainingMs<=0||running)return;deadline=Date.now()+remainingMs;ticker=setInterval(tick,200);}
   function pauseTimer(){tick();stopTicker();}
   function resetTimer(){if(timerDrill)chooseTimer(timerIndex);}
   function invalidateTimer(){dirty=true;stopTicker();timerIndex=-1;remaining=0;remainingMs=0;}
@@ -99,7 +101,7 @@
     if(canEdit&&ready&&!saving){invalidateTimer();sequence=sequence.map(row=>row.drill_id===id?{...row,duration_minutes:value}:row);}
   }
   async function save(){
-    if(!mounted||!canEdit||!ready||!valid||saving||running)return;
+    if(!mounted||!canEdit||!ready||!valid||saving||running||inlineBusy)return;
     const owner=scope();const submitted=sequence.map(row=>({...row}));saving=true;error='';
     try{
       const response=await fetch(base()+'?'+query(),{method:'PUT',credentials:'same-origin',cache:'no-store',
@@ -139,7 +141,7 @@
 
 <section class="builder" aria-label="Σχεδιασμός ασκήσεων" data-testid="academy-training-drill-builder">
   <header><div><h3>{reviewMode?'Πλήρης έλεγχος προπόνησης':'Ασκήσεις προπόνησης'}</h3><p>{plan.title} · {deliveryMode?'Έκδοση προγράμματος':'Έκδοση'} {plan.version} {#if deliveryMode}· Σειρά {sequenceVersion}{/if} · {plan.duration_minutes}′</p></div>
-    <button type="button" disabled={saving} onclick={onClose}>Κλείσιμο & ανανέωση</button></header>
+    <button type="button" disabled={saving||inlineBusy} onclick={onClose}>Κλείσιμο & ανανέωση</button></header>
   <p class="hint">Οι ασκήσεις προέρχονται από την κοινή βιβλιοθήκη όλων των πόλεων και τοποθεσιών.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p role="status">Φόρτωση επαληθευμένης έκδοσης…</p>
@@ -162,7 +164,7 @@
             <output aria-label="Υπόλοιπος χρόνος" class="clock">{formatDrillTimer(remaining)}</output>
             {#if remaining===0}<p role="status">Ο χρόνος της άσκησης ολοκληρώθηκε.</p>{/if}
             <div class="actions">
-              <button type="button" disabled={running||remaining===0} onclick={startTimer}>Έναρξη / συνέχεια</button>
+              <button type="button" disabled={running||inlineBusy||remaining===0} onclick={startTimer}>Έναρξη / συνέχεια</button>
               <button type="button" disabled={!running} onclick={pauseTimer}>Παύση</button>
               <button type="button" onclick={resetTimer}>Επαναφορά</button>
               <button type="button" disabled={timerIndex+1>=sequence.length} onclick={()=>chooseTimer(timerIndex+1)}>Επόμενη άσκηση</button>
@@ -190,6 +192,7 @@
     {#if canEdit}
       <div class="picker">
         <h4>Επιλογή από την κεντρική βιβλιοθήκη</h4>
+        <AdminInlineDrillCreate {actor} disabled={saving||running||sequence.length>=24} onApproved={add} onBusy={value=>inlineBusy=value}/>
         <form class="filters" onsubmit={e=>{e.preventDefault();void loadCatalogue(0);}}>
           <label>Αναζήτηση<input bind:value={search} maxlength="100" disabled={saving}/></label>
           <label>Κατηγορία<select bind:value={category} disabled={saving}><option value="all">Όλες</option>
@@ -203,7 +206,7 @@
         {:else if !catalogue.length}<p class="hint">Δεν βρέθηκαν εγκεκριμένες ασκήσεις.</p>{/if}
         <ul class="catalogue">{#each catalogue as drill (drill.id)}
           <li><div><strong>{drill.title}</strong><small>{drill.duration_minutes}′ · {drill.age_band.toUpperCase()} · {categoryLabels[drill.category]}{drill.difficulty?' · '+({beginner:'Αρχάριοι',intermediate:'Μεσαίο επίπεδο',advanced:'Προχωρημένοι'}[drill.difficulty]):''}</small></div>
-            <button type="button" disabled={saving||sequence.length>=24||sequence.some(r=>r.drill_id===drill.id)}
+            <button type="button" disabled={saving||inlineBusy||sequence.length>=24||sequence.some(r=>r.drill_id===drill.id)}
               onclick={()=>add(drill)}>Προσθήκη</button></li>
         {/each}</ul>
         <nav class="actions" aria-label="Σελίδες κεντρικής βιβλιοθήκης">
@@ -212,7 +215,7 @@
         </nav>
       </div>
       <p class="hint">{deliveryMode?'Οι εγκεκριμένες ασκήσεις αποθηκεύονται άμεσα για χρήση του προπονητή. Δεν απαιτείται έγκριση και δεν αλλάζει το δημοσιευμένο πρόγραμμα.':'Η προαιρετική περίληψη για τα μέλη χρειάζεται ξεχωριστό ανθρώπινο έλεγχο.'}</p>
-      <button type="button" class="save" disabled={saving||!valid||running} onclick={()=>void save()}>{saving?'Αποθήκευση…':deliveryMode?'Αποθήκευση πλήρους πλάνου':'Αποθήκευση ιδιωτικής σειράς'}</button>
+      <button type="button" class="save" disabled={saving||inlineBusy||!valid||running} onclick={()=>void save()}>{saving?'Αποθήκευση…':deliveryMode?'Αποθήκευση πλήρους πλάνου':'Αποθήκευση ιδιωτικής σειράς'}</button>
     {/if}
     {#if reviewMode&&canWrite}
       <section class="picker" aria-label="Έλεγχος περιεχομένου και αποδεκτών">
