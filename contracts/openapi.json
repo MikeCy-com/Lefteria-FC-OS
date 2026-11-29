@@ -14190,6 +14190,33 @@
         ]
       }
     },
+    "/api/admin/crm/academy/leads/referrals/report": {
+      "get": {
+        "operationId": "ReadAdminAcademyReferralReport",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy CRM"
+        ]
+      }
+    },
     "/api/admin/crm/academy/leads/{leadId}/status": {
       "post": {
         "operationId": "UpdateAdminAcademyLeadStatus",

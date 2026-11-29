@@ -59,6 +59,31 @@ public static class AcademyLeadAdminEndpoints
             }
         }).WithName("ReadAdminAcademyLeads");
 
+        group.MapGet("/referrals/report",async (
+            string? organization_id,WebAdminService admin,WebAdminConnections db,
+            IWebAdminSecrets secrets,HttpContext context,CancellationToken ct) =>
+        {
+            var cookie=await AuthorizedAsync(organization_id,admin,context,false,ct);
+            await using var connection=await db.OpenAsync(ct);
+            await using var query=new NpgsqlCommand("""
+                SELECT marketing.read_admin_academy_referral_report(
+                  @digest,@owner)::text
+                """,connection);
+            query.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
+            query.Parameters.AddWithValue("owner",organization_id!);
+            try
+            {
+                var json=await query.ExecuteScalarAsync(ct) as string;
+                return json is null ? Results.Problem(statusCode:503)
+                    : Results.Content(json,"application/json",Encoding.UTF8,200);
+            }
+            catch(PostgresException e) when(e.SqlState is "42501" or "22023")
+            {
+                throw new WebAdminException(e.SqlState=="42501"?403:400,
+                    "crm_read_denied","Academy CRM access denied.");
+            }
+        }).WithName("ReadAdminAcademyReferralReport");
+
         group.MapPost("/{leadId:guid}/status",async (
             Guid leadId,string? organization_id,AcademyLeadFollowUpCommand body,
             WebAdminService admin,WebAdminConnections db,
