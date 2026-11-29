@@ -27,6 +27,7 @@ DECLARE
   v_token_loc text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_token_team text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_result jsonb;
+  v_match uuid;v_past_match uuid;v_sibling_match uuid;v_fixture text;
 BEGIN
   INSERT INTO identity.admin_accounts(
     id,username,display_name,role,is_active,password_hash,invite_pending,otp2fa_enabled)
@@ -194,6 +195,81 @@ BEGIN
     RAISE EXCEPTION 'location_manager_collision_bypassed_authority';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
+  SELECT id INTO STRICT v_match FROM club.football_match_drafts WHERE academy_group_id=v_group_a1
+    AND match_date=DATE '2027-04-10' AND kickoff_local=TIME '17:00';
+  -- A private group cannot be made public by publishing a match.
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,0,'publish',NULL,NULL,true);
+    RAISE EXCEPTION 'private_group_match_publication_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO club.academy_group_profiles(organization_id,group_id,is_public,updated_by,season)
+    VALUES('lefteria_fc_academy',v_group_a1,true,v_super,'2026/27');
+  v_result:=club.create_admin_football_resource(v_token_city,'lefteria_fc_academy','match_draft',
+    jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a2,'group_id',v_group_a2,
+      'opponent_id',v_opp,'playing_field_id',v_field,'match_date','2027-04-11','kickoff_local','18:00'));
+  v_sibling_match:=(v_result->>'id')::uuid;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_sibling_match,0,'publish',NULL,NULL,true);
+    RAISE EXCEPTION 'sibling_match_publication_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,0,'publish',NULL,NULL,false);
+    RAISE EXCEPTION 'unconfirmed_publication_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  v_result:=club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,0,'publish',NULL,NULL,true);
+  IF v_result->>'status' IS DISTINCT FROM 'Scheduled' OR (v_result->>'version')::integer<>1
+    OR v_result->>'fixture_id' IS DISTINCT FROM 'os-match-'||v_match::text
+    OR v_result->>'notifications_sent' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'native_match_publication_result_invalid'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
+    WHERE f->>'id'='os-match-'||v_match::text AND f->>'academy_group_id'=v_group_a1
+      AND f->>'status'='Scheduled' AND f->'home_score'='null'::jsonb
+      AND NOT (f ?| ARRAY['updated_by','version','actor_id','draft_id','arrival_local','google_maps_url']))
+    OR EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc')) f
+      WHERE f->>'id'='os-match-'||v_match::text)
+  THEN RAISE EXCEPTION 'native_match_public_projection_invalid'; END IF;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,0,'publish',NULL,NULL,true);
+    RAISE EXCEPTION 'duplicate_native_match_publication_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  -- Correcting visibility immediately removes the public projection without
+  -- destroying the private draft or its publication history.
+  UPDATE club.academy_group_profiles SET is_public=false WHERE group_id=v_group_a1;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
+    WHERE f->>'id'='os-match-'||v_match::text) THEN RAISE EXCEPTION 'hidden_group_match_still_visible'; END IF;
+  UPDATE club.academy_group_profiles SET is_public=true WHERE group_id=v_group_a1;
+  PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,1,'cancel',NULL,NULL,true);
+  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
+    WHERE f->>'id'='os-match-'||v_match::text AND f->>'status'='Cancelled')
+  THEN RAISE EXCEPTION 'cancelled_native_match_not_projected'; END IF;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,2,'score',0,0,true);
+    RAISE EXCEPTION 'cancelled_match_score_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  v_result:=club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
+    jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,'group_id',v_group_a1,
+      'opponent_id',v_opp,'playing_field_id',v_field,'match_date',current_date-1,'kickoff_local','12:00','home_game',false));
+  v_past_match:=(v_result->>'id')::uuid;
+  PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_past_match,0,'publish',NULL,NULL,true);
+  v_result:=club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_past_match,1,'score',0,0,true);
+  IF v_result->>'status' IS DISTINCT FROM 'Completed' OR v_result->>'home_score' IS DISTINCT FROM '0'
+    OR v_result->>'away_score' IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'zero_score_lost'; END IF;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_past_match,1,'score',2,1,true);
+    RAISE EXCEPTION 'stale_match_score_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  v_result:=club.write_admin_match_publication(v_token_city,'lefteria_fc_academy',v_past_match,2,'score',2,3,true);
+  IF (v_result->>'version')::integer<>3
+    OR (SELECT count(*) FROM club.football_match_publication_revisions WHERE draft_id=v_past_match)<>3
+    OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
+      WHERE f->>'id'='os-match-'||v_past_match::text AND f->>'home_score'='2' AND f->>'away_score'='3'
+        AND f->>'home_team'='City Alpha Shared Opponent' AND f->>'away_team' LIKE '%CI U10 North')
+  THEN RAISE EXCEPTION 'native_match_score_correction_not_projected'; END IF;
+  v_result:=club.read_admin_football_directory(v_token_loc,'lefteria_fc_academy');
+  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_result->'match_drafts') d
+    WHERE d->>'id'=v_past_match::text AND d->'publication'->>'version'='3')
+  THEN RAISE EXCEPTION 'native_match_missing_from_scoped_directory'; END IF;
+
   -- Match format belongs to each exact group/team, not the shared city.
   v_result:=club.read_admin_group_match_timing(v_token_loc,'lefteria_fc_academy',v_group_a1);
   IF (v_result->>'version')::integer<>0 OR v_result->'duration_minutes'<>'null'::jsonb
@@ -229,6 +305,11 @@ BEGIN
   BEGIN
     PERFORM club.read_admin_football_directory(v_token_loc,'lefteria_fc_academy');
     RAISE EXCEPTION 'revoked_session_read_catalog';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_past_match,3,'score',1,1,true);
+    RAISE EXCEPTION 'revoked_session_score_write_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   DELETE FROM club.football_city_admin_grants
