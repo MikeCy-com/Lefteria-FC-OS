@@ -281,3 +281,9 @@ missing path and no failed claim. Workflow run 46276343753 for commit
 `0309aac7` still did not start: GitHub reported that the Actions budget is
 preventing further use. That run is not a code failure and is not a merge
 gate.
+
+A fourth pass of that same path check, on 29 November 2026, again found
+no missing path and no failed claim. Workflow run 46276427839 for commit
+`820c470c` did not start for the same Actions budget reason. Production
+was not contacted, and this documentation-only diff still does not call
+for `npm test`, `npm run check`, or the policy-check runner.
