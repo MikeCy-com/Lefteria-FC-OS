@@ -9,6 +9,7 @@
   import {latestCompletedFirstTeamFixtures} from '../lib/public/home-match-showcase';
   import SidelineBanner from '../lib/public/SidelineBanner.svelte';
   import HomeAcademySpotlight from '../lib/public/HomeAcademySpotlight.svelte';
+  import HomeReviews from '../lib/public/HomeReviews.svelte';
   import Fixtures from '../lib/public/Fixtures.svelte';
   import Unavailable from '../lib/public/Unavailable.svelte';
   import '../lib/public/home-reference.css';
@@ -42,5 +43,6 @@
       <section class="public-section section-dark home-matches-section" data-testid="home-matches-section"><div class="public-section-heading"><h2>ΤΕΛΕΥΤΑΙΑ ΑΠΟΤΕΛΕΣΜΑΤΑ</h2><a href="/team?tab=results">ΟΛΑ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a></div>{#if latestCompletedFirstTeamFixtures(data.site?.fixtures??[]).length}<Fixtures fixtures={latestCompletedFirstTeamFixtures(data.site?.fixtures??[]).slice(0,4)} />{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί αποτελέσματα.</p>{/if}</section>
       <HomeAcademySpotlight site={data.site} groups={data.navigationGroups} editorial={academySpotlight} />
     {/if}
+    <HomeReviews reviews={data.reviews} />
   </div>
 </PublicShell>

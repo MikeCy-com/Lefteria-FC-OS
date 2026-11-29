@@ -10,4 +10,5 @@ export type PublicFixture = components['schemas']['PublicFixture'];
 export type PublicSite = components['schemas']['PublicSiteResult'];
 export type PublicNews = components['schemas']['PublicNewsResult'];
 export type PublicPageData = { site: PublicSite | null; branding: PublicClub | null; available: boolean; organization: PublicOrganization; navigationGroups: PublicGroup[] };
-export type PublicHomeData = PublicPageData & { news: PublicNews | null; newsAvailable: boolean };
+export type PublicReview = components['schemas']['PublicSectionReview'];
+export type PublicHomeData = PublicPageData & { news: PublicNews | null; newsAvailable: boolean; reviews: PublicReview[] };

@@ -113,6 +113,8 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.equal(home.news.items[0].id, 'academy-only');
     assert.ok(home.news.items.some(article => article.id === 'older-general'), 'A homepage category must include older published news beyond the first three cards.');
     assert.equal(home.navigationGroups[0].id, 'academy-group');
+    assert.deepEqual(home.reviews, []);
+    assert.equal(requests.filter(row => row.url.pathname === '/api/public/sections').length, 2);
     assert.equal(requests.find(row => row.url.pathname === '/api/public/news').url.searchParams.has('organization_id'), false);
     const { default: Home } = await import('../src/routes/+page.svelte');
     const homeHtml = render(Home, { props: { data: home } }).body;
@@ -120,6 +122,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.doesNotMatch(homeHtml, /Fixture FC article/);
     assert.match(homeHtml, /data-testid="public-rail-academy"/);
     assert.match(homeHtml, /href="\/news\/fixture-academy-global-article--academy-only"/);
+    assert.doesNotMatch(homeHtml, /data-testid="reviews-strip"/);
     const news = await loadPublicNews(new URL('https://preview.test/news?category=' + encodeURIComponent('Ακαδημία') + '&page=2'));
     assert.equal(news.newsScope, null);
     const newsRequest = requests.filter(row => row.url.pathname === '/api/public/news').at(-1).url;

@@ -1,6 +1,7 @@
 import { INTERNAL_API_ORIGIN } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
+import { publishedHomeReviews } from '../public/home-reviews';
 import { verifiedPublicSite } from '../public/verified-site';
 import type { PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
 
@@ -77,8 +78,20 @@ export async function loadPublicSite(url: URL, fixed?: PublicOrganization): Prom
 
 export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
   // Filter the actual published feed before selecting the three homepage cards.
-  const [site, news] = await Promise.all([loadPublicSite(url), requestNews(null, 0, '', 100)]);
-  return { ...site, news: news.value, newsAvailable: news.status === 200 && news.value !== null };
+  // Reviews use the same organization-scoped public sections read as the rest
+  // of the site. A failed sections read omits that organization's reviews
+  // and leaves the homepage available.
+  const { requestSections } = await import('./public-sections');
+  const [site, news, clubSections, academySections] = await Promise.all([
+    loadPublicSite(url),
+    requestNews(null, 0, '', 100),
+    requestSections('lefteria_fc'),
+    requestSections('lefteria_fc_academy')
+  ]);
+  const reviews = publishedHomeReviews(
+    clubSections.status === 200 ? clubSections.value?.reviews : [],
+    academySections.status === 200 ? academySections.value?.reviews : []);
+  return { ...site, news: news.value, newsAvailable: news.status === 200 && news.value !== null, reviews };
 }
 
 export async function loadPublicNews(url: URL) {
