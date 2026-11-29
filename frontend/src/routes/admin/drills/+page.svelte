@@ -171,6 +171,7 @@
     <section class="library admin-route-workspace" aria-labelledby="library-title" data-testid="central-academy-drills">
       <header class="admin-workspace-intro library-header">
         <h1 id="library-title">{editorOpen?(editing?.title??'Νέα άσκηση'):'Βιβλιοθήκη ασκήσεων'}</h1>
+        <details class="admin-page-help"><summary>Πληροφορίες &amp; δικαιώματα</summary><p class="admin-muted">Οι εγκεκριμένες ασκήσεις διατίθενται στα πλάνα προπόνησης. Οι προπονητές μπορούν να υποβάλουν προτάσεις για κεντρικό έλεγχο. Η έγκριση και η διαχείριση της βιβλιοθήκης απαιτούν τα αντίστοιχα δικαιώματα.</p></details>
         {#if !editorOpen&&(canWrite||canPropose)}
           <button type="button" class="admin-primary" data-testid="admin-new-drill" disabled={saving||loading} onclick={newDrill}>+ Νέα άσκηση</button>
         {:else if editorOpen}
