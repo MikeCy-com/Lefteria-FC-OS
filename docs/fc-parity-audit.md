@@ -244,3 +244,26 @@ screen around that check should still be the FC screen.
 
 No DNS change. No new feature build until the owner ranks the list above.
 Polls from pull request #547 stay unmerged until Actions can run.
+
+## Verification
+
+Checked on 29 November 2026 against this branch. The diff is only this
+document, so the engineering-cycle runners (`npm test`, `npm run check`,
+policy checks) are not the documented check. The check is that every OS
+path named above exists and that the claims still match those files.
+
+Command: confirm the named paths, then search the cited sources for the
+placeholder label, the font packages, the planned admin modules, and the
+role matrix.
+
+Result: all 11 OS paths exist. `frontend/src/routes/app/[...path]/+page.svelte`
+line 488 and `frontend/src/routes/shop/+page.svelte` line 38 still say
+**Under Developments**. Parent home shortcuts for education, messages, and
+payments do the same in `MobileParentHome.svelte` at lines 275, 282, and 289. `frontend/package.json` depends on Bebas Neue,
+Manrope, and both Fira packages. `module-catalog.ts` still marks social,
+messages, campaigns, charges, and the general schedule module as `planned`.
+`AdminPermissions.cs` still has `super_admin`, `matchday_editor`, and
+`cashier`. `stadium-editorial-redesign.md` still describes a new editorial
+treatment. No production host was contacted. GitHub Actions did not start
+on pull request #548 because the Actions budget is exhausted, so that
+workflow is not evidence.
