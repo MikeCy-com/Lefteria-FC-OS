@@ -424,7 +424,7 @@
             <button type="button" class="admin-secondary" onclick={() => retry++}>Δοκιμή ξανά</button>
           </section>
         {:else}
-          <nav class="admin-pos-task-nav" aria-label="Γρήγορες ενέργειες POS">
+          <nav class="admin-pos-task-nav admin-workspace-tabs" aria-label="Γρήγορες ενέργειες POS">
             <a href="#pos-basket">Καλάθι</a>
             <a href="#pos-categories-heading">Κατηγορίες</a>
             <a href="#pos-products-heading">Προϊόντα & τιμές</a>

@@ -21,35 +21,6 @@
   function linksFor(area:string,ids:string[]) {
     return workspaceAreas.find(item=>item.id===area)?.links.filter(link=>ids.includes(link.id))??[];
   }
-  // Native disclosures keep keyboard support; dismiss after a destination,
-  // outside pointer interaction or Escape, including same-page hash links.
-  function closeOnNavigation(node:HTMLElement) {
-    const close=(focus=false)=>{
-      for(const item of node.querySelectorAll<HTMLDetailsElement>('details[open]')){
-        item.open=false;
-        if(focus)item.querySelector('summary')?.focus();
-      }
-    };
-    const click=(event:MouseEvent)=>{
-      if(event.target instanceof Element && event.target.closest('a[href]'))close();
-    };
-    const outside=(event:PointerEvent)=>{
-      if(event.target instanceof Node && !node.contains(event.target))close();
-    };
-    const escape=(event:KeyboardEvent)=>{
-      if(event.key==='Escape'&&node.querySelector('details[open]')){
-        event.preventDefault();close(true);
-      }
-    };
-    node.addEventListener('click',click);
-    document.addEventListener('pointerdown',outside);
-    node.addEventListener('keydown',escape);
-    return {destroy(){
-      node.removeEventListener('click',click);
-      document.removeEventListener('pointerdown',outside);
-      node.removeEventListener('keydown',escape);
-    }};
-  }
   const liveIds=$derived(new Set(sections.flatMap(section=>section.modules)
     .filter(module=>module.status==='live').map(module=>module.id)));
   const initials=$derived((user.name || user.username).trim().split(/\s+/u)
@@ -97,14 +68,14 @@
       </details>
     </div>
   </header>
-  <div class="admin-workspace-body admin-top-workspace">
-    <nav class="admin-sidebar admin-top-nav" aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation" use:closeOnNavigation>
+  <div class="admin-workspace-body">
+    <nav class="admin-sidebar" aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
       <!-- Only the work areas are visible by default. A native disclosure
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->
       <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>Πίνακας</a>
       {#if liveIds.has('products') || liveIds.has('registers')}
-        <details class="admin-nav-disclosure" name="admin-work-area" data-current={active==='pos'} data-testid="admin-pos-navigation">
+        <details class="admin-nav-disclosure" open={active==='pos'} data-testid="admin-pos-navigation">
           <summary class="admin-nav-category">POS & Κατάστημα <span aria-hidden="true">⌄</span></summary>
           <div class="admin-nav-links">
             <a class="admin-nav-section" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
@@ -117,7 +88,7 @@
       {/if}
 
       {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations') || liveIds.has('leads')}
-        <details class="admin-nav-disclosure" name="admin-work-area" data-current={['academy-office','leads'].includes(active)||(active==='groups'&&playerView)}
+        <details class="admin-nav-disclosure" open={['academy-office','leads'].includes(active)||(active==='groups'&&playerView)}
           data-testid="admin-crm-navigation">
           <summary class="admin-nav-category" data-testid="admin-crm-category">
             CRM · Παίκτες & εγγραφές <span aria-hidden="true">⌄</span>
@@ -149,8 +120,8 @@
       {/if}
 
       {#if firstTeamGroups || firstTeamTrials}
-        <details class="admin-nav-disclosure" name="admin-work-area"
-          data-current={active==='trials'||(footballActive && !playerView && selectedOwner==='lefteria_fc')}
+        <details class="admin-nav-disclosure"
+          open={active==='trials'||(footballActive && !playerView && selectedOwner==='lefteria_fc')}
           data-testid="admin-first-team-navigation">
           <summary class="admin-nav-category" data-testid="admin-first-team-category">
             Πρώτη ομάδα <span aria-hidden="true">⌄</span>
@@ -176,8 +147,8 @@
       {/if}
 
       {#if academyGroups || academyCoachTools || academyDrills}
-        <details class="admin-nav-disclosure" name="admin-work-area"
-          data-current={['drills','schedule','attendance'].includes(active)||(footballActive&&!playerView&&selectedOwner==='lefteria_fc_academy')}
+        <details class="admin-nav-disclosure"
+          open={['drills','schedule','attendance'].includes(active)||(footballActive&&!playerView&&selectedOwner==='lefteria_fc_academy')}
           data-testid="admin-academy-navigation">
           <summary class="admin-nav-category" data-testid="admin-academy-category">
             Ακαδημία <span aria-hidden="true">⌄</span>
@@ -209,8 +180,8 @@
       {/if}
 
       {#if hasWebsite}
-        <details class="admin-nav-disclosure" name="admin-work-area"
-          data-current={['pages','news','media','sponsors'].includes(active)}
+        <details class="admin-nav-disclosure"
+          open={['pages','news','media','sponsors'].includes(active)}
           data-testid="admin-website-navigation">
           <summary class="admin-nav-category" data-testid="admin-website-category">
             Web & περιεχόμενο <span aria-hidden="true">⌄</span>
@@ -238,8 +209,8 @@
       {/if}
 
       {#if liveIds.has('hub_editorial') || liveIds.has('hub_subscriptions') || liveIds.has('announcements') || liveIds.has('communications') || liveIds.has('polls')}
-        <details class="admin-nav-disclosure" name="admin-work-area"
-          data-current={['communications','announcements','hub','hub-subscriptions','polls'].includes(active)}
+        <details class="admin-nav-disclosure"
+          open={['communications','announcements','hub','hub-subscriptions','polls'].includes(active)}
           data-testid="admin-member-app-navigation">
           <summary class="admin-nav-category" data-testid="admin-member-app-category">
             Εφαρμογή & HUB <span aria-hidden="true">⌄</span>
@@ -272,7 +243,7 @@
       {/if}
 
       {#if liveIds.has('payabl')}
-        <details class="admin-nav-disclosure" name="admin-work-area" data-current={active==='finance'}
+        <details class="admin-nav-disclosure" open={active==='finance'}
           data-testid="admin-commerce-navigation">
           <summary class="admin-nav-category" data-testid="admin-commerce-category">
             Οικονομικά <span aria-hidden="true">⌄</span>
@@ -291,7 +262,7 @@
       {/if}
 
       {#if liveIds.has('staff') || liveIds.has('users') || liveIds.has('club') || linksFor('management',['providers','onboarding']).length}
-        <details class="admin-nav-disclosure" name="admin-work-area" data-current={['staff','users','club','onboarding','settings'].includes(active)}>
+        <details class="admin-nav-disclosure" open={['staff','users','club','onboarding','settings'].includes(active)}>
           <summary class="admin-nav-category">Διαχείριση & ρυθμίσεις <span aria-hidden="true">⌄</span></summary>
           <div class="admin-nav-links">
             {#if liveIds.has('staff')}<a href="/admin/staff" aria-current={active==='staff'?'page':undefined}>Προσωπικό & προπονητές</a>{/if}

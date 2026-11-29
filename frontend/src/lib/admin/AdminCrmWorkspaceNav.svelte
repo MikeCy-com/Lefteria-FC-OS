@@ -14,7 +14,7 @@
   ].filter(link=>link.allowed));
 </script>
 {#if links.length>1}
-  <nav class="crm-workspace-tabs" aria-label="CRM · Παίκτες & εγγραφές" data-testid="admin-unified-crm-tabs">
+  <nav class="crm-workspace-tabs admin-workspace-tabs" aria-label="CRM · Παίκτες & εγγραφές" data-testid="admin-unified-crm-tabs">
     {#each links as link (link.id)}
       <a href={link.href} data-sveltekit-reload aria-current={active===link.id?'page':undefined}>{link.label}</a>
     {/each}

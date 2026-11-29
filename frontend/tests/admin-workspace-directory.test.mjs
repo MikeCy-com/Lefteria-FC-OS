@@ -30,7 +30,7 @@ test('core academy finance is independent of payment provider availability',()=>
  assert.doesNotThrow(()=>compile(read('src/lib/admin/AdminWorkspaceDirectory.svelte'),{filename:'AdminWorkspaceDirectory.svelte',generate:'server'}));
  assert.doesNotMatch(read('src/lib/admin/AdminWorkspace.svelte'),/<AdminWorkspaceDirectory/);
  assert.match(read('src/lib/admin/AdminFrame.svelte'),/workspaceDirectoryFor\(user\)/);
- assert.match(read('src/lib/admin/AdminFrame.svelte'),/admin-top-nav/);
+ assert.match(read('src/lib/admin/AdminFrame.svelte'),/class="admin-sidebar"/);
 });
 
 test('existing weekly quiz workspace is discoverable only with its current role and read grant',()=>{

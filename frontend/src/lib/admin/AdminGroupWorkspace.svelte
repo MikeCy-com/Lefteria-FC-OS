@@ -56,7 +56,7 @@
     <div><small>Οργανισμός</small><strong>{organization==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</strong></div>
     {#if access.settings}<button type="button" class="admin-secondary" onclick={()=>tab='settings'}>Επεξεργασία στοιχείων & banner</button>{/if}
   </div>
-  <div class="group-operation-tabs" role="group" aria-label={'Ενότητες '+group.name}
+  <div class="group-operation-tabs admin-workspace-tabs" role="group" aria-label={'Ενότητες '+group.name}
     data-testid="admin-group-tabs">
     {#if access.players}<button type="button" aria-pressed={tab==='players'} onclick={()=>tab='players'}
       data-testid="admin-group-players-link">Αθλητές & ατομικοί φάκελοι</button>{/if}

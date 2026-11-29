@@ -2,6 +2,7 @@
   import {browser} from '$app/env';
   import {untrack} from 'svelte';
   import AcademyGuardianProofReview from './AcademyGuardianProofReview.svelte';
+  import AdminFieldHint from './AdminFieldHint.svelte';
 
   type RegistrationSource={
     id:string;applicant_first_name:string;applicant_last_name:string;applicant_birth_date:string;
@@ -34,8 +35,9 @@
     current_contact?:CurrentContact|null;
   };
 
-  let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,onNameChanged=()=>{},onExpired,onRevoked}:{
+  let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,section='all',onNameChanged=()=>{},onExpired,onRevoked}:{
     playerId:string;playerName:string;actorId:string;allowWrite?:boolean;allowGuardianReview?:boolean;
+    section?:'all'|'profile'|'guardians'|'registration';
     onNameChanged?:(name:string)=>void;onExpired:()=>void;onRevoked:()=>void;
   }=$props();
   let profile=$state<Profile|null>(null);
@@ -261,9 +263,8 @@
   <header class="admin-player-private-head">
     <div>
       <p class="admin-eyebrow">ΑΚΑΔΗΜΙΑ · ΙΔΙΩΤΙΚΟ ΠΡΟΦΙΛ ΑΘΛΗΤΗ</p>
-      <h3>{playerName}</h3>
-      <p class="admin-muted">Αυτός ο φάκελος είναι ορατός μόνο σε εξουσιοδοτημένο προσωπικό.
-        Δεν δημοσιεύει φωτογραφία, βιογραφικό ή προσωπικά στοιχεία στο κοινό.</p>
+      <h3>{section==='guardians'?'Γονείς & κηδεμόνες':section==='registration'?'Αρχική εγγραφή':playerName}</h3>
+      <p class="admin-muted">Ιδιωτικός φάκελος <AdminFieldHint label="Ορατότητα" text="Ορατός μόνο σε εξουσιοδοτημένο προσωπικό. Δεν δημοσιεύει φωτογραφία, βιογραφικό ή προσωπικά στοιχεία στο κοινό."/></p>
     </div>
     <button type="button" class="admin-secondary" disabled={loading||saving||uploading||savingName||savingContact||savingOfficialSporting}
       onclick={()=>{if((sportingDirty||editingName||editingContact||editingOfficialSporting)&&!window.confirm("Να απορριφθούν οι μη αποθηκευμένες αλλαγές;"))return;revision++;}}>Ανανέωση προφίλ</button>
@@ -273,6 +274,7 @@
   {:else if error && !profile}
     <p role="alert">{error}</p>
   {:else if profile}
+    {#if section==='all'||section==='profile'}
     <div class="admin-private-profile-grid">
       <div class="admin-player-portrait-editor">
         <div class="admin-player-private-portrait" aria-label="Φωτογραφία αθλητή">
@@ -291,7 +293,7 @@
               disabled={officialEditBusy||saving||uploading||editingName||editingContact||sportingDirty||savingName||savingContact}
               onchange={event=>selectedFile=event.currentTarget.files?.[0]??null}/>
           </label>
-          <p class="admin-muted">Μέχρι 5 MB. Η εικόνα μετατρέπεται σε ιδιωτική JPEG χωρίς μεταδεδομένα EXIF.</p>
+          <div class="admin-muted">JPEG · έως 5 MB <AdminFieldHint label="Φωτογραφία" text="Η εικόνα μετατρέπεται σε ιδιωτική JPEG χωρίς μεταδεδομένα EXIF."/></div>
           <button type="button" class="admin-secondary" disabled={officialEditBusy||!canUpload||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact}
             data-testid="admin-player-upload-private-photo" onclick={()=>void changePortrait()}>
             {uploading?'Μεταφόρτωση…':'Αποθήκευση φωτογραφίας'}
@@ -371,7 +373,9 @@
         {/if}
       </div>
     </div>
+    {/if}
     {#if sportingDirty}<p class="admin-muted" role="status">Αποθηκεύστε τις αθλητικές προτιμήσεις πριν αλλάξετε όνομα, φωτογραφία ή στοιχεία επικοινωνίας.</p>{/if}
+    {#if section==='all'||section==='guardians'}
     <section class="registration-source-card" data-testid="admin-player-current-contact">
       <div class="contact-header">
         <h3>Τρέχοντα στοιχεία επικοινωνίας γονέα / κηδεμόνα</h3>
@@ -414,6 +418,8 @@
         <p class="admin-muted">Δεν έχουν καταχωριστεί τρέχοντα στοιχεία επικοινωνίας.</p>
       {/if}
     </section>
+    {/if}
+    {#if section==='all'||section==='registration'}
     <section class="registration-source-card" data-testid="admin-player-registration-source">
       <h3>Αρχική εγγραφή · αμετάβλητο ιστορικό</h3>
       {#if profile.registration}
@@ -440,6 +446,7 @@
         <p class="admin-muted">Δεν υπάρχει επαληθευμένη σύνδεση με εγκεκριμένη ηλεκτρονική αίτηση. Δεν δημιουργούνται υποθετικά στοιχεία γονέων.</p>
       {/if}
     </section>
+    {/if}
     {#if error}<p role="alert">{error}</p>{/if}
     {#if notice}<p role="status">{notice}</p>{/if}
   {/if}
@@ -450,6 +457,7 @@
   .admin-player-private-head{display:flex;flex-wrap:wrap;align-items:start;
     justify-content:space-between;gap:12px}
   .admin-player-private-head h3{margin:4px 0}
+  .admin-player-private-head .admin-muted,.admin-player-portrait-editor .admin-muted{position:relative}
   .admin-player-private-profile .admin-muted{font-size:12px;margin:0;line-height:1.5}
   .admin-private-profile-grid{display:grid;grid-template-columns:minmax(170px,220px) 1fr;
     gap:20px;align-items:start}

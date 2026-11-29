@@ -476,10 +476,13 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       if (viewport.width <= 720)
         assert.ok(values.sidebarScrollWidth <= values.sidebarClientWidth + 2,
           'Mobile admin menu should not depend on an overflowing horizontal link rail');
-      assert.ok(Math.abs(values.sidebarWidth-values.viewportWidth)<=2,
-        viewport.name+' top workspace navigation must span the full viewport');
-      assert.ok(Math.abs(contentMetrics.width-values.sidebarWidth)<=2,
-        viewport.name+' navigation must not reserve a side rail');
+      else assert.ok(values.sidebarWidth >= (viewport.width <= 920 ? 250 : 260),
+        'Sidebar rail became too narrow');
+      if (viewport.width > 720) {
+        const expectedWidth = viewport.width >= 2560 ? 280 : viewport.width <= 920 ? 250 : 260;
+        assert.ok(Math.abs(values.sidebarWidth - expectedWidth) <= 2,
+          viewport.name+' admin sidebar width no longer matches shared compact rail');
+      }
       const news = page.getByTestId('admin-news-link');
       // :focus-visible intentionally follows keyboard modality. A synthetic
       // focus() call immediately after clicking the disclosure is pointer

@@ -235,7 +235,7 @@
         {/if}
       </section>
       {#if orgWideAccess&&owner}
-        <nav class="finance-organization-tabs" aria-label="Εργασίες οικονομικών" data-testid="finance-workspace-navigation">
+        <nav class="finance-organization-tabs admin-workspace-tabs" aria-label="Εργασίες οικονομικών" data-testid="finance-workspace-navigation">
           {#if providerAccess&&owner==='lefteria_fc_academy'}<a href="#academy-fees">Χρεώσεις αθλητών & παραστατικά</a>{/if}
           <a href="#finance-overview">Οικονομική επισκόπηση</a>
           <a href="#finance-supplier-bills">Τιμολόγια προμηθευτών</a>
