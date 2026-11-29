@@ -537,9 +537,9 @@
    "original": "/checkout",
    "component": "CheckoutPage",
    "source": "frontend/src/App.js#L2312",
-   "os_route_or_component": null,
-   "os_status": "missing",
-   "status_note": "no OS route",
+   "os_route_or_component": "frontend/src/routes/checkout/+page.svelte",
+   "os_status": "partial",
+   "status_note": "Fail-closed placeholder. Original CheckoutPage at 380b402 signs in, loads the cart, and posts a Stripe session or a cash-on-delivery order. This page does not.",
    "api_operations": [
     "server.py:4281:GET",
     "server.py:4122:GET",
@@ -556,9 +556,9 @@
    "original": "/checkout/success",
    "component": "CheckoutSuccessPage",
    "source": "frontend/src/App.js#L2313",
-   "os_route_or_component": null,
-   "os_status": "missing",
-   "status_note": "no OS route",
+   "os_route_or_component": "frontend/src/routes/checkout/success/+page.svelte",
+   "os_status": "partial",
+   "status_note": "Error state only. Card payment is off, so a confirmed payment session is not shown.",
    "api_operations": [
     "routes/stripe_checkout.py:258:GET"
    ],
