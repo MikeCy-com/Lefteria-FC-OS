@@ -3,7 +3,7 @@
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {hasAdminPermission} from './permissions.ts';
   import {trainingSeries,trainingSeriesWindows,seriesPlanStatus,type WeeklySlot} from './academy-training-series.ts';
-  import {validTrainingPlanPage,matchingTrainingPlanWrite,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
+  import {validTrainingPlanPage,matchingTrainingPlanWrite,matchingTrainingMetadata,type TrainingIntensity,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
 
   let {groupId,actor,from,to,allowed,onSaved,onClose=()=>{}}:{
     groupId:string;actor:string;from:string;to:string;allowed:boolean;onSaved:()=>void;onClose?:()=>void;
@@ -14,13 +14,15 @@
   const days=[{id:1,label:'Δευτέρα'},{id:2,label:'Τρίτη'},{id:3,label:'Τετάρτη'},{id:4,label:'Πέμπτη'},{id:5,label:'Παρασκευή'},{id:6,label:'Σάββατο'},{id:0,label:'Κυριακή'}];
   let today=$state(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
   let start=$state(''),end=$state(''),title=$state('Προπόνηση'),location=$state(''),notes=$state('');
-  let slots=$state(days.map(day=>({weekday:day.id,enabled:false,start_time:'17:00',duration_minutes:60})));
+  let intensity=$state<TrainingIntensity>(''),themeText=$state('');
+  const themes=$derived(themeText.split(',').map(t=>t.trim()).filter(Boolean));
+  let slots=$state(days.map(day=>({weekday:day.id,enabled:false,start_time:'17:00',duration_minutes:60,arrival_time:''})));
   let excludedDays=$state<string[]>([]),exceptionDay=$state('');
   let busy=$state(false),message=$state(''),error=$state(''),confirmed=$state(false);
   let preview=$state<{plan:TrainingPlanForm;status:'new'|'existing'|'conflict'}[]|null>(null);
   let previewKey=$state(''),created=$state(0),attempted=$state('');
   let controller:AbortController|null=null;
-  const input=$derived({start,end,title,location,notes,slots:slots.filter(s=>s.enabled).map(({weekday,start_time,duration_minutes}):WeeklySlot=>({weekday,start_time,duration_minutes})),excludedDays});
+  const input=$derived({start,end,title,location,notes,intensity,themes,slots:slots.filter(s=>s.enabled).map(({weekday,start_time,duration_minutes,arrival_time}):WeeklySlot=>({weekday,start_time,duration_minutes,arrival_time})),excludedDays});
   const allCandidates=$derived(start>=today?trainingSeries({...input,excludedDays:[]}):null);
   const canExclude=$derived(!!allCandidates?.some(plan=>plan.day===exceptionDay)&&!excludedDays.includes(exceptionDay));
   function addException(){
@@ -92,7 +94,7 @@
         const raw:unknown=await response.json();
         if(!matchingTrainingPlanWrite(raw,scope,undefined,1,'draft')||
           raw.day!==plan.day||raw.start_time!==plan.start_time||raw.duration_minutes!==plan.duration_minutes||
-          raw.title!==plan.title||raw.location!==plan.location||raw.notes!==plan.notes)
+          raw.title!==plan.title||raw.location!==plan.location||raw.notes!==plan.notes||!matchingTrainingMetadata(raw,plan))
           throw Error('Μη επαληθευμένη καταχώριση.');
         if(signal.aborted||!permitted||scope!==groupId||who!==actor)return;
         created++;attempted='';
@@ -117,6 +119,8 @@
       <label>Λήξη σεζόν <input type="date" min={start} bind:value={end}/></label>
       <label>Τίτλος <input bind:value={title} maxlength="180"/></label>
       <label>Γήπεδο <input bind:value={location} maxlength="200"/></label>
+      <label>Ένταση <select bind:value={intensity}><option value="">Δεν ορίστηκε</option><option value="low">Χαμηλή</option><option value="medium">Μέτρια</option><option value="high">Υψηλή</option></select></label>
+      <label class="series-wide">Θέματα <input bind:value={themeText} maxlength="972" placeholder="Πάσα, πρώτη επαφή, κατοχή"/><small>Έως 12 θέματα, χωρισμένα με κόμμα.</small></label>
       <label class="series-wide">Σημειώσεις <textarea bind:value={notes} maxlength="2000" rows="2"></textarea></label>
     </div>
     <div class="series-slots">
@@ -125,6 +129,7 @@
           <label><input type="checkbox" bind:checked={slot.enabled}/> {days[i].label}</label>
           {#if slot.enabled}
             <label>Ώρα <input type="time" bind:value={slot.start_time}/></label>
+            <label>Προσέλευση <input type="time" max={slot.start_time} bind:value={slot.arrival_time}/></label>
             <label>Λεπτά <input type="number" min="20" max="240" bind:value={slot.duration_minutes}/></label>
           {/if}
         </div>
@@ -155,7 +160,7 @@
     <p>{pending.length} νέες · {existingCount} υπάρχουν ήδη · {conflicts.length} συγκρούσεις</p>
     <details><summary>Αναλυτικές ημερομηνίες</summary>
       <ul class="series-preview">{#each preview as row (row.plan.day)}
-        <li>{row.plan.day} · {row.plan.start_time} · {row.plan.duration_minutes}′ — {row.status==='new'?'Νέα':row.status==='existing'?'Υπάρχει':'Σύγκρουση'}</li>
+        <li>{row.plan.day} · {row.plan.start_time} · {row.plan.duration_minutes}′{row.plan.arrival_time?' · Προσέλευση '+row.plan.arrival_time:''}{row.plan.intensity?' · '+({low:'Χαμηλή',medium:'Μέτρια',high:'Υψηλή'}[row.plan.intensity]):''}{row.plan.themes?.length?' · '+row.plan.themes.join(', '):''} — {row.status==='new'?'Νέα':row.status==='existing'?'Υπάρχει':'Σύγκρουση'}</li>
       {/each}</ul>
     </details>
     {#if conflicts.length}<p role="alert">Αλλάξτε τις ώρες ή τις ημερομηνίες που συγκρούονται και κάντε νέο έλεγχο.</p>{/if}
