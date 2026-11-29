@@ -502,6 +502,30 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const screenshot = 'admin-auth-sidebar-' + viewport.name + '.png';
       await page.screenshot({path:path.join(artifacts,screenshot),fullPage:true,animations:'disabled',timeout:30000});
       measurements.push({viewport:viewport.name,screenshot,...values,contrast:Math.round(textContrast(values.linkColor,values.navColor)*100)/100});
+      for (const [route,testid] of [
+        ['users','admin-users-directory'],['staff','admin-staff-workspace'],
+        ['drills','central-academy-drills'],['territories?organization_id=lefteria_fc_academy','admin-football-territories']
+      ]) {
+        const response=await page.goto(base+'/admin/'+route,{waitUntil:'domcontentloaded',timeout:30000});
+        assert.equal(response?.status(),200);
+        const workspace=page.getByTestId(testid);
+        await workspace.waitFor({state:'visible',timeout:20000});
+        await page.evaluate(()=>document.fonts.ready);
+        const metrics=await workspace.evaluate(el=>{
+          const main=el.closest('#admin-main'),m=main.getBoundingClientRect(),r=el.getBoundingClientRect();
+          const css=getComputedStyle(main),h=getComputedStyle(el.querySelector('h1')),body=getComputedStyle(el);
+          return {left:r.left-m.left-parseFloat(css.paddingLeft),right:m.right-r.right-parseFloat(css.paddingRight),
+            width:r.width,headingFont:h.fontFamily,headingSize:h.fontSize,bodyFont:body.fontFamily,
+            headingColor:h.color,documentWidth:document.documentElement.scrollWidth,viewportWidth:document.documentElement.clientWidth};
+        });
+        assert.ok(Math.abs(metrics.left)<=2&&Math.abs(metrics.right)<=2,viewport.name+' '+route+' mismatched inner workspace gutters: '+JSON.stringify(metrics));
+        assert.ok(metrics.headingFont.includes('Fira Sans Extra Condensed'),route+' heading typography');
+        assert.ok(metrics.bodyFont.includes('Manrope'),route+' body typography');
+        assert.ok(metrics.documentWidth<=metrics.viewportWidth+2,viewport.name+' '+route+' document overflow');
+        const image='admin-'+testid+'-'+viewport.name+'.png';
+        await page.screenshot({path:path.join(artifacts,image),fullPage:true,animations:'disabled',timeout:30000});
+        measurements.push({viewport:viewport.name,route,screenshot:image,...metrics});
+      }
     } finally {await context.close();}
   }
   // The same controller must not expose unrelated modules to an Academy editor

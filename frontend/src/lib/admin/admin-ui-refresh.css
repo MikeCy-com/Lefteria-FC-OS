@@ -246,3 +246,47 @@
     flex:0 1 auto;
   }
 }
+
+/* One content boundary for operational pages: the shell alone owns gutters.
+   Use inherited theme typography and never reintroduce a centered page cap. */
+.admin-app[data-ui-refresh="2026"] #admin-main > .admin-route-workspace {
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  max-width:none;
+  min-width:0;
+  margin:0;
+  padding:0;
+  font:inherit;
+  color:inherit;
+}
+.admin-app[data-ui-refresh="2026"] .admin-route-workspace > .admin-workspace-intro {
+  margin:0 0 16px;
+  padding:0 0 14px;
+}
+.admin-app[data-ui-refresh="2026"] .admin-route-workspace .admin-workspace-intro h1 {
+  margin:4px 0 0;
+  font-family:'Fira Sans Extra Condensed','Fira Sans',sans-serif;
+  font-size:clamp(30px,2.8vw,43px);
+  line-height:1.12;
+  letter-spacing:normal;
+  color:var(--admin-text);
+}
+.admin-app[data-ui-refresh="2026"] .admin-route-workspace :is(label,input,select,textarea,button) {
+  font-family:inherit;
+}
+.admin-app[data-ui-refresh="2026"] .admin-route-workspace :is(input,select,textarea) {
+  box-sizing:border-box;
+  max-width:100%;
+  min-width:0;
+}
+.admin-app[data-ui-refresh="2026"] .admin-route-workspace > .admin-panel {
+  width:100%;
+  max-width:none;
+  min-width:0;
+  box-sizing:border-box;
+}
+.admin-app[data-ui-refresh="2026"] .admin-page-help {margin:8px 0 0;color:var(--admin-ui-muted);font-size:13px}
+.admin-app[data-ui-refresh="2026"] .admin-page-help summary {cursor:pointer;color:var(--admin-gold);width:fit-content;min-height:44px;display:flex;align-items:center;gap:6px}
+.admin-app[data-ui-refresh="2026"] .admin-page-help summary::before {content:'?';display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:50%}
+.admin-app[data-ui-refresh="2026"] .admin-page-help p {margin:0 0 8px;max-width:85ch}

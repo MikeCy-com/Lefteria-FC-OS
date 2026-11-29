@@ -235,16 +235,18 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="users"
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <section class="access-directory" data-testid="admin-users-directory">
-      <p class="admin-eyebrow">ΟΡΓΑΝΩΣΗ · ΛΟΓΑΡΙΑΣΜΟΙ ΔΙΑΧΕΙΡΙΣΗΣ</p>
-      <h1>Χρήστες & δικαιώματα</h1>
-      <p class="admin-muted">Δημιουργία χρηστών με ισχυρό αρχικό κωδικό, ρόλο και οργανισμούς.
+    <section class="access-directory admin-route-workspace" data-testid="admin-users-directory">
+      <header class="admin-workspace-intro">
+        <p class="admin-eyebrow">ΟΡΓΑΝΩΣΗ · ΛΟΓΑΡΙΑΣΜΟΙ ΔΙΑΧΕΙΡΙΣΗΣ</p>
+        <h1>Χρήστες & δικαιώματα</h1>
+        <details class="admin-page-help"><summary>Πληροφορίες & δικαιώματα</summary><p class="admin-muted">Δημιουργία χρηστών με ισχυρό αρχικό κωδικό, ρόλο και οργανισμούς.
         Μόνο Super Admin μπορεί να απενεργοποιεί ή επανενεργοποιεί υπάρχοντες λογαριασμούς.
         Αλλαγή ρόλου επιτρέπεται αφού αφαιρεθούν οι παλιές αναθέσεις πόλης,
         τοποθεσίας, ομάδας και προσωπικού και ανακληθούν οι ενεργοί χειριστές POS. Οι συνεδρίες ανακαλούνται αυτόματα.
         Η πρόσκληση παραμένει εκτός λειτουργίας.
         Ο κατάλογος και τα σύνολα περιλαμβάνουν μόνο λογαριασμούς των οποίων
-        όλοι οι οργανισμοί καλύπτονται από τις δικές σας εξουσιοδοτήσεις.</p>
+        όλοι οι οργανισμοί καλύπτονται από τις δικές σας εξουσιοδοτήσεις.</p></details>
+      </header>
       {#if !permitted}
         <div class="admin-panel" role="alert" data-testid="admin-users-forbidden">
           Απαιτείται επαληθευμένος ρόλος Super Admin.
@@ -402,7 +404,6 @@
   .admin-provision-follow-up:focus-visible{outline:3px solid #ffd271;outline-offset:3px}
   .access-directory{width:100%;max-width:none;min-width:0;margin:0}
   .access-directory h1{margin:8px 0 13px}
-  .access-directory>.admin-muted{max-width:85ch;line-height:1.65}
   .access-toolbar,.access-pages{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
   .access-list{list-style:none;margin:0;padding:0}
   .access-list li{display:grid;grid-template-columns:1.2fr 1fr 1.5fr;gap:14px;align-items:start;border-bottom:1px solid #35383a;padding:17px 0}
@@ -421,7 +422,7 @@
   .access-create-panel{margin:20px 0 10px}
   .access-create-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
   .access-create-head h2{margin:4px 0 0}
-  .access-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:850px;margin-top:20px}
+  .access-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:100%;max-width:none;min-width:0;margin-top:20px}
   .access-create-form>label{display:flex;flex-direction:column;gap:7px;color:#ddd;font-size:13px;font-weight:700}
   .access-create-form :is(input,select){min-height:46px;width:100%;background:#090b0c;color:#fff;
     border:1px solid #857a65;border-radius:4px;padding:9px 12px;font:inherit}

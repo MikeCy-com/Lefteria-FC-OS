@@ -323,13 +323,13 @@
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="territories" workspaceOwner={organization}
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <div class="territory-page" data-testid="admin-football-territories">
-      <header>
-        
-        <h1>ΠΟΛΕΙΣ <span>· ΤΟΠΟΘΕΣΙΕΣ · ΓΗΠΕΔΑ</span></h1>
-        <p class="admin-muted">Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη.
+    <div class="territory-page admin-route-workspace" data-testid="admin-football-territories">
+      <header class="admin-workspace-intro">
+        <p class="admin-eyebrow">ΟΜΑΔΕΣ & ΑΚΑΔΗΜΙΑ · ΥΠΟΔΟΜΕΣ</p>
+        <h1>Πόλεις · Τοποθεσίες · Γήπεδα</h1>
+        <details class="admin-page-help"><summary>Οργάνωση καταλόγων</summary><p class="admin-muted">Οι αντίπαλοι και τα γήπεδα αγώνων της Ακαδημίας ανήκουν στην πόλη.
           Οι βάσεις προπονήσεων, τα τμήματα και οι αγώνες ανήκουν στην τοποθεσία.
-          Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους.</p>
+          Η πρώτη ομάδα έχει απολύτως ανεξάρτητους καταλόγους.</p></details>
       </header>
       {#if requestedGroup && organization==='lefteria_fc_academy'}
         <section class="admin-panel territory-setup-callout" data-testid="territory-complete-group-setup">
@@ -683,45 +683,43 @@
 {/if}
 
 <style>
-  .territory-setup-callout{background:linear-gradient(110deg,#2c2312,#0e1213);
-    border:1px solid #bc9147;padding:20px}
+  .territory-setup-callout{border-inline-start:3px solid var(--admin-gold)}
   .territory-setup-callout h2{margin:0 0 9px;font-size:25px}
   .territory-setup-callout p{line-height:1.5;max-width:85ch}
   .territory-setup-return{display:inline-flex;align-items:center;min-height:44px;
-    color:#ffd16b;background:#171a18;border:1px solid #ad863a;padding:10px 16px;
+    color:var(--admin-gold);background:var(--admin-ui-surface);border:1px solid var(--admin-ui-line);padding:10px 16px;
     text-decoration:none;font-weight:800}
   #group-placement{scroll-margin-top:90px}
-  .territory-page{display:grid;gap:1.3rem;width:100%;min-width:0}
+  .territory-page>*+*{margin-top:16px}
   .academy-city-catalog-title{margin-bottom:12px}
   .academy-city-catalog-title p{max-width:75ch}
   .academy-city-catalog .territory-columns{margin-top:12px}
   .academy-city-catalog .territory-list li{min-height:42px;align-items:center}
   .academy-city-catalog .territory-form{min-width:0}
   .academy-city-catalog .territory-form input{max-width:100%}
-  .territory-page h1{font-size:clamp(1.65rem,3vw,2.75rem);letter-spacing:-.045em;margin:.4rem 0}
-  .territory-page h1 span{color:#bd9763}
-  .territory-page h2{font-size:1.2rem;margin:0 0 1rem}
-  .territory-page h3{font-size:1rem;margin:.7rem 0}
+  .territory-page h2{margin:0 0 1rem}
+  .territory-page h3{margin:.7rem 0}
   .territory-row{display:flex;flex-wrap:wrap;align-items:end;gap:1.2rem}
-  .territory-row>*{flex:1 1 250px}
-  .territory-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1.4rem}
+  .territory-row>*{flex:1 1 250px;min-width:0}
+  .territory-row>button{flex:0 1 auto}
+  .territory-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:1.4rem}
   .territory-page label{display:grid;gap:.45rem;font-weight:650;font-size:.91rem}
-  .territory-page input,.territory-page select{width:100%;max-width:550px;min-height:44px;
-    border:1px solid #8c806b;border-radius:.5rem;background:transparent;color:inherit;padding:.7rem}
+  .territory-page input,.territory-page select{width:100%;max-width:none;min-width:0;min-height:44px;
+    border:1px solid var(--admin-ui-line);border-radius:6px;background:var(--admin-ui-surface);color:inherit;padding:.7rem}
   .territory-page input:focus-visible,.territory-page select:focus-visible,
   .territory-page button:focus-visible,.territory-page a:focus-visible{
-    outline:3px solid #bd9763;outline-offset:3px}
+    outline:3px solid var(--admin-gold);outline-offset:3px}
   .territory-page button{min-height:44px;cursor:pointer}
   .territory-page button:disabled{opacity:.55;cursor:not-allowed}
   #create-city,#create-location,#delegated-access{scroll-margin-top:100px}
   .territory-form{display:grid;gap:1rem;padding:1.2rem 0;margin-top:1rem;
-    border-top:1px solid rgba(160,140,100,.35)}
+    border-top:1px solid var(--admin-ui-line)}
   .territory-form button{justify-self:start}
   .territory-list{display:grid;gap:.55rem;list-style:none;margin:0;padding:0}
-  .territory-list li{padding:.65rem .8rem;border:1px solid rgba(160,140,100,.3);
+  .territory-list li{padding:.65rem .8rem;border:1px solid var(--admin-ui-line);
     border-radius:.5rem;display:flex;gap:1rem;flex-wrap:wrap;justify-content:space-between}
   .territory-checkbox{display:flex!important;align-items:center}
   .territory-checkbox input{min-height:auto;width:22px}
-  .territory-error{color:#c42a2a;font-weight:700}
-  .territory-success{color:inherit;border-inline-start:4px solid #bd9763;padding:.7rem}
+  .territory-error{color:#ffb5ad;font-weight:700}
+  .territory-success{color:inherit;border-inline-start:4px solid var(--admin-gold);padding:.7rem}
 </style>
