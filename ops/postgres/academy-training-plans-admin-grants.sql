@@ -28,6 +28,7 @@ BEGIN
   FOREACH v_proc IN ARRAY ARRAY[
     'club.read_admin_academy_training_plans(text,text,text,date,date)'::regprocedure::oid,
     'club.write_admin_academy_training_plan(text,text,uuid,text,date,time,integer,text,text,text,integer,boolean)'::regprocedure::oid,
+    'club.write_admin_academy_training_plan_metadata(text,text,uuid,text,date,time,integer,text,text,text,integer,boolean,text,text,text[])'::regprocedure::oid,
     'club.read_admin_academy_training_plan_approvals(text,text,text,date,date)'::regprocedure::oid,
     'club.approve_admin_academy_training_plan(text,text,uuid,integer)'::regprocedure::oid,
     'club.preview_admin_academy_training_distribution(text,text,uuid,integer)'::regprocedure::oid,
@@ -47,6 +48,9 @@ GRANT EXECUTE ON FUNCTION club.read_admin_academy_training_plans(
   text,text,text,date,date) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.write_admin_academy_training_plan(
   text,text,uuid,text,date,time,integer,text,text,text,integer,boolean)
+  TO :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION club.write_admin_academy_training_plan_metadata(
+  text,text,uuid,text,date,time,integer,text,text,text,integer,boolean,text,text,text[])
   TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_academy_training_plan_approvals(
   text,text,text,date,date) TO :"admin_auth_role";
@@ -70,6 +74,7 @@ BEGIN
   FOREACH v_proc IN ARRAY ARRAY[
     'club.read_admin_academy_training_plans(text,text,text,date,date)'::regprocedure::oid,
     'club.write_admin_academy_training_plan(text,text,uuid,text,date,time,integer,text,text,text,integer,boolean)'::regprocedure::oid,
+    'club.write_admin_academy_training_plan_metadata(text,text,uuid,text,date,time,integer,text,text,text,integer,boolean,text,text,text[])'::regprocedure::oid,
     'club.read_admin_academy_training_plan_approvals(text,text,text,date,date)'::regprocedure::oid,
     'club.approve_admin_academy_training_plan(text,text,uuid,integer)'::regprocedure::oid,
     'club.preview_admin_academy_training_distribution(text,text,uuid,integer)'::regprocedure::oid,
@@ -81,6 +86,9 @@ BEGIN
       OR has_function_privilege(v_mobile,v_proc,'EXECUTE')
     THEN RAISE EXCEPTION 'training_plans_execute_scope_failure'; END IF;
   END LOOP;
+  IF has_function_privilege(v_admin,'club.valid_training_schedule_themes(text[])','EXECUTE')
+    OR has_function_privilege(v_mobile,'club.valid_training_schedule_themes(text[])','EXECUTE')
+  THEN RAISE EXCEPTION 'training_metadata_private_helper_exposed'; END IF;
   IF has_function_privilege(v_admin,
     'club.require_academy_training_planner(text,text)','EXECUTE')
     OR has_function_privilege(v_mobile,
