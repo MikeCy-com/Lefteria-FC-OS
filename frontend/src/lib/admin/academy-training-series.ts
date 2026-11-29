@@ -1,7 +1,8 @@
 import {validTrainingPlanForm,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
 
 export type WeeklySlot={weekday:number;start_time:string;duration_minutes:number};
-export type SeriesInput={start:string;end:string;title:string;location:string;notes:string;slots:WeeklySlot[];excludedDays?:string[]};
+export type DateOverride={day:string;start_time:string;duration_minutes:number;location:string};
+export type SeriesInput={start:string;end:string;title:string;location:string;notes:string;slots:WeeklySlot[];excludedDays?:string[];overrides?:DateOverride[]};
 const dayPattern=/^\d{4}-\d{2}-\d{2}$/;
 const dayMs=86400000;
 function timestamp(day:string):number{
@@ -20,12 +21,18 @@ export function trainingSeries(input:SeriesInput):TrainingPlanForm[]|null{
     excluded.some(day=>!Number.isFinite(timestamp(day))||timestamp(day)<start||timestamp(day)>end||
       !input.slots.some(slot=>slot.weekday===new Date(timestamp(day)).getUTCDay())))return null;
   const skip=new Set(excluded);
+  const overrides=input.overrides??[];
+  if(overrides.length>180||new Set(overrides.map(row=>row.day)).size!==overrides.length||
+    overrides.some(row=>!Number.isFinite(timestamp(row.day))||timestamp(row.day)<start||timestamp(row.day)>end||skip.has(row.day)||
+      !input.slots.some(slot=>slot.weekday===new Date(timestamp(row.day)).getUTCDay())))return null;
+  const byDay=new Map(overrides.map(row=>[row.day,row]));
   const rows:TrainingPlanForm[]=[];
   for(let n=start;n<=end;n+=dayMs){
     const date=new Date(n),slot=input.slots.find(s=>s.weekday===date.getUTCDay());
     if(!slot||skip.has(date.toISOString().slice(0,10)))continue;
-    const plan={day:date.toISOString().slice(0,10),start_time:slot.start_time,
-      duration_minutes:slot.duration_minutes,title:input.title,location:input.location,notes:input.notes};
+    const day=date.toISOString().slice(0,10),override=byDay.get(day);
+    const plan={day,start_time:override?.start_time??slot.start_time,
+      duration_minutes:override?.duration_minutes??slot.duration_minutes,title:input.title,location:override?.location??input.location,notes:input.notes};
     if(!validTrainingPlanForm(plan)||minute(plan.start_time)+plan.duration_minutes>1440)return null;
     rows.push(plan);
     if(rows.length>180)return null;
