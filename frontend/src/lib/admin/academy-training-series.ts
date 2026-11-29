@@ -1,7 +1,7 @@
-import {validTrainingPlanForm,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
+import {validTrainingPlanForm,matchingTrainingMetadata,type TrainingMetadata,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
 
-export type WeeklySlot={weekday:number;start_time:string;duration_minutes:number};
-export type SeriesInput={start:string;end:string;title:string;location:string;notes:string;slots:WeeklySlot[];excludedDays?:string[]};
+export type WeeklySlot={weekday:number;start_time:string;duration_minutes:number;arrival_time?:string};
+export type SeriesInput=TrainingMetadata&{start:string;end:string;title:string;location:string;notes:string;slots:WeeklySlot[];excludedDays?:string[]};
 const dayPattern=/^\d{4}-\d{2}-\d{2}$/;
 const dayMs=86400000;
 function timestamp(day:string):number{
@@ -24,8 +24,11 @@ export function trainingSeries(input:SeriesInput):TrainingPlanForm[]|null{
   for(let n=start;n<=end;n+=dayMs){
     const date=new Date(n),slot=input.slots.find(s=>s.weekday===date.getUTCDay());
     if(!slot||skip.has(date.toISOString().slice(0,10)))continue;
-    const plan={day:date.toISOString().slice(0,10),start_time:slot.start_time,
-      duration_minutes:slot.duration_minutes,title:input.title,location:input.location,notes:input.notes};
+    const plan:TrainingPlanForm={day:date.toISOString().slice(0,10),start_time:slot.start_time,
+      duration_minutes:slot.duration_minutes,title:input.title,location:input.location,notes:input.notes,
+      ...(input.intensity!==undefined?{intensity:input.intensity}:{}),
+      ...(input.themes!==undefined?{themes:[...input.themes]}:{}),
+      ...(slot.arrival_time!==undefined?{arrival_time:slot.arrival_time}:input.arrival_time!==undefined?{arrival_time:input.arrival_time}:{})};
     if(!validTrainingPlanForm(plan)||minute(plan.start_time)+plan.duration_minutes>1440)return null;
     rows.push(plan);
     if(rows.length>180)return null;
@@ -49,6 +52,6 @@ export function seriesPlanStatus(plan:TrainingPlanForm,existing:readonly Trainin
     minute(plan.start_time)<minute(p.start_time)+p.duration_minutes);
   if(!overlapping.length)return 'new';
   if(overlapping.length===1&&overlapping.every(p=>p.start_time===plan.start_time&&p.duration_minutes===plan.duration_minutes&&
-    p.title===plan.title&&p.location===plan.location&&p.notes===plan.notes))return 'existing';
+    p.title===plan.title&&p.location===plan.location&&p.notes===plan.notes&&matchingTrainingMetadata(p,plan)))return 'existing';
   return 'conflict';
 }
