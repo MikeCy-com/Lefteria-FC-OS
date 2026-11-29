@@ -90,6 +90,7 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/club/players/{playerId}/evaluations'],
   ['post','/api/admin/club/players/{playerId}/evaluations'],
   ['get','/api/admin/crm/academy/leads'],
+  ['get','/api/admin/crm/academy/leads/referrals/report'],
   ['post','/api/admin/crm/academy/leads/{leadId}/status'],
   ['get','/api/admin/finance/payabl/invoices/multi.pdf'],
   ['get','/api/admin/finance/payabl/invoices/{invoiceId}.pdf'],
