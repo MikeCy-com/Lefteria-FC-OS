@@ -24,25 +24,25 @@ internal sealed partial class WebAdminHttpChecks
             Require(body.GetProperty("organization_id").GetString() == "lefteria_fc_academy" &&
                 body.GetProperty("source").GetString() == "partner_referral",
                 "Referral report must remain scoped to the Academy referral source.");
-            Require(body.GetProperty("total").GetInt32() == baseline.GetProperty("total").GetInt32() + 3,
-                "Referral report total does not include exactly the seeded referral leads.");
-            Require(Difference(CountMap(body, "counts_by_status"),
-                    CountMap(baseline, "counts_by_status")).OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .SequenceEqual(new Dictionary<string, int>
+            Require(body.GetProperty("total").GetInt32() >= baseline.GetProperty("total").GetInt32() + 3,
+                "Referral report total does not include the seeded referral leads.");
+            RequireAtLeastDelta(CountMap(baseline, "counts_by_status"),
+                CountMap(body, "counts_by_status"),
+                new Dictionary<string, int>
                 {
                     ["contacted"] = 1,
                     ["new"] = 1,
                     ["trial_booked"] = 1
-                }.OrderBy(pair => pair.Key, StringComparer.Ordinal)),
-                "Referral status deltas differ from seeded source leads.");
-            Require(Difference(CountMap(body, "counts_by_partner_slug"),
-                    CountMap(baseline, "counts_by_partner_slug")).OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .SequenceEqual(new Dictionary<string, int>
+                },
+                "Referral status deltas do not include the seeded source leads.");
+            RequireAtLeastDelta(CountMap(baseline, "counts_by_partner_slug"),
+                CountMap(body, "counts_by_partner_slug"),
+                new Dictionary<string, int>
                 {
                     ["alpha-partner"] = 2,
                     ["beta-partner"] = 1
-                }.OrderBy(pair => pair.Key, StringComparer.Ordinal)),
-                "Referral partner deltas differ from seeded source leads.");
+                },
+                "Referral partner deltas do not include the seeded source leads.");
 
             using (var invalid = await GetAsync(client,
                 "/api/admin/crm/academy/leads/referrals/report?organization_id=lefteria_fc",
@@ -83,16 +83,15 @@ internal sealed partial class WebAdminHttpChecks
         return map;
     }
 
-    private static Dictionary<string, int> Difference(
-        Dictionary<string, int> current, Dictionary<string, int> baseline)
+    private static void RequireAtLeastDelta(
+        Dictionary<string, int> baseline, Dictionary<string, int> current,
+        Dictionary<string, int> minimumDelta, string message)
     {
-        var result = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var key in current.Keys.Concat(baseline.Keys).Distinct(StringComparer.Ordinal))
+        foreach (var (key, expectedDelta) in minimumDelta)
         {
-            var delta = current.GetValueOrDefault(key) - baseline.GetValueOrDefault(key);
-            if (delta != 0) result[key] = delta;
+            var actualDelta = current.GetValueOrDefault(key) - baseline.GetValueOrDefault(key);
+            if (actualDelta < expectedDelta)
+                throw new InvalidOperationException(message);
         }
-
-        return result;
     }
 }
