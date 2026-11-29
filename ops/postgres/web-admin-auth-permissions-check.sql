@@ -250,6 +250,7 @@ BEGIN
                   'club.cancel_admin_academy_training_publication(text,text,uuid,integer,text,boolean)'::regprocedure,
                   'club.os_native_training_primary_member(text,text,text)'::regprocedure,
                   'marketing.read_admin_academy_leads(text,text,integer,integer,text)'::regprocedure,
+                  'marketing.read_admin_academy_referral_report(text,text)'::regprocedure,
                   'marketing.update_admin_academy_lead_status(text,text,uuid,text,text)'::regprocedure)) THEN
     RAISE EXCEPTION 'Admin-auth role can execute an unexpected security-definer routine';
   END IF;
