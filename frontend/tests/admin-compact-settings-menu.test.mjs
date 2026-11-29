@@ -47,3 +47,10 @@ test('settings is one entry point with grant-scoped real tools and no second nes
   assert.match(settings,/href="\/admin\/users"/);
   assert.doesNotMatch(settings,/Η αλλαγή ρόλου δεν υποστηρίζεται ακόμη/);
 });
+
+test('compact settings retain role-change and provider safety guidance',()=>{
+  assert.match(settings,/Ο Super Admin μπορεί να αλλάζει ρόλο/);
+  assert.match(settings,/Η αλλαγή ανακαλεί τις ενεργές συνεδρίες/);
+  assert.match(settings,/ενεργές βάρδιες POS/);
+  assert.match(settings,/Δεν ενεργοποιούνται πραγματικά SMS ή πληρωμές/);
+});
