@@ -20,7 +20,7 @@ const PUBLIC_ROUTES = [
   '/', '/about', '/team', '/news', '/academy', '/academy/philosophy',
   '/academy/groups', '/events', '/partners', '/sponsors',
   '/sponsors/first-team', '/sponsors/academy', '/seasons', '/contact',
-  '/privacy', '/terms'
+  '/privacy', '/terms', '/polls'
 ] as const;
 
 export function robotsFor(url: URL): string {

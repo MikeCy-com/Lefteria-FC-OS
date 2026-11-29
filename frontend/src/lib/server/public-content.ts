@@ -3,6 +3,7 @@ import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
 import { publishedHomeReviews } from '../public/home-reviews';
 import { publishedHomeSponsors } from '../public/home-sponsors';
+import { isPollList, type ClubPoll } from '../engagement/polls';
 import { verifiedPublicSite } from '../public/verified-site';
 import type { HomeSponsorCard, PublicReview, PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
 
@@ -86,6 +87,17 @@ async function requestHomepageSections(organization: PublicOrganization): Promis
     return { sponsors: publishedHomeSponsors(result.data, organization), reviews: result.data.reviews ?? [] };
   } catch {
     return { sponsors: [], reviews: [] };
+  }
+}
+
+export async function loadPublicPolls(url: URL): Promise<PublicPageData & { polls: ClubPoll[]; pollsAvailable: boolean }> {
+  const page = await loadPublicSite(url);
+  try {
+    const result = await publicApi().GET('/api/public/polls', { params: { query: { organization_id: page.organization } } });
+    const polls = isPollList(result.data, page.organization) ? result.data : null;
+    return { ...page, polls: polls ?? [], pollsAvailable: result.response.status === 200 && polls !== null };
+  } catch {
+    return { ...page, polls: [], pollsAvailable: false };
   }
 }
 

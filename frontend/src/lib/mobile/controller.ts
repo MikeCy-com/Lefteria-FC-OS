@@ -1546,6 +1546,18 @@ export function createMobileAuthController(options: {
         throw new Error('Unverified coach feedback delivery.');
       return result;
     },
+    async getPolls(organization:'lefteria_fc'|'lefteria_fc_academy'):Promise<unknown> {
+      if(!state.user?.current_role_available)
+        throw new ApiFailure(403,'Απαιτείται ενεργός λογαριασμός.');
+      return chatRequest('/api/mobile/polls?organization_id='+encodeURIComponent(organization));
+    },
+    async votePoll(organization:'lefteria_fc'|'lefteria_fc_academy',pollId:string,optionIds:string[]):Promise<unknown> {
+      if(!state.user?.current_role_available||!/^[0-9a-fA-F-]{36}$/.test(pollId)||
+        optionIds.length<1||optionIds.length>8||new Set(optionIds).size!==optionIds.length||
+        optionIds.some(id=>!/^[0-9a-fA-F-]{36}$/.test(id)))
+        throw new ApiFailure(422,'Άκυρη ψήφος.');
+      return chatRequest('/api/mobile/polls/'+pollId+'/vote?organization_id='+encodeURIComponent(organization),'POST',{option_ids:optionIds});
+    },
     async getPotmBallot():Promise<PotmBallot> {
       if(state.user?.role!=='fan'||!state.user.current_role_available)
         throw new ApiFailure(403,'Απαιτείται ενεργός λογαριασμός φιλάθλου.');

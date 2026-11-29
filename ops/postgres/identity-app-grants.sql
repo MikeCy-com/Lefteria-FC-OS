@@ -719,4 +719,16 @@ REVOKE ALL ON FUNCTION club.read_mobile_match_timing(uuid,text,text,timestamptz,
   club.confirm_mobile_match_attendance(uuid,text,text,timestamptz,text,integer,jsonb) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_mobile_match_timing(uuid,text,text,timestamptz,text),
   club.confirm_mobile_match_attendance(uuid,text,text,timestamptz,text,integer,jsonb) TO :"app_role";
+-- Polls: runtime calls checked functions only. Tables stay private.
+GRANT USAGE ON SCHEMA engagement TO :"app_role";
+REVOKE ALL ON TABLE engagement.polls,engagement.poll_options,engagement.poll_votes
+  FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION engagement.read_public_polls(text),
+  engagement.read_mobile_polls(uuid,text,text,timestamptz,text),
+  engagement.vote_mobile_poll(uuid,text,text,timestamptz,text,uuid,uuid[])
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION engagement.read_public_polls(text),
+  engagement.read_mobile_polls(uuid,text,text,timestamptz,text),
+  engagement.vote_mobile_poll(uuid,text,text,timestamptz,text,uuid,uuid[])
+  TO :"app_role";
 COMMIT;
