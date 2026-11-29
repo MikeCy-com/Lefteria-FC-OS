@@ -98,7 +98,7 @@
           κατάλογο του οργανισμού και όχι από υποθετικό ρόστερ.</p>
         {#if access.players}
           <AdminRosterPlayersPanel owner={organization} actorId={user.id} {groups} focusGroupId={group.id}
-            allowPrivate={canPrivate} allowEvaluationWrite={canEvaluate} allowFinance={canFinance} allowAssignments={access.profileWrite}
+            allowPrivate={canPrivate} allowEvaluationWrite={canEvaluate} allowFinance={canFinance} allowFinanceWrite={canFinance&&hasAdminPermission(user.permissions,'finance:write')} allowAssignments={access.profileWrite}
             canReadAttendance={access.attendance} canWriteAttendance={canAttendanceWrite}
             allowGuardianReview={organization==='lefteria_fc_academy'&&user.role==='super_admin'&&canEvaluate}
             allowGoalManagement={user.role==='super_admin'}

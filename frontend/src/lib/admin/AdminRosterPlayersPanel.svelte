@@ -4,7 +4,7 @@
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
   import AdminPlayerPrivateProfilePanel from './AdminPlayerPrivateProfilePanel.svelte';
   import AdminGroupAttendancePanel from './AdminGroupAttendancePanel.svelte';
-  import AdminTrainingFees from './AdminTrainingFees.svelte';
+  import AdminPlayerFinanceWorkspace from './AdminPlayerFinanceWorkspace.svelte';
   import {assignmentDelta,readGroupPlacements,assignmentReviewKey,type GroupPlacement} from './player-transfer-review.ts';
 
   type Owner = 'lefteria_fc' | 'lefteria_fc_academy';
@@ -12,9 +12,9 @@
   type Player = {id:string;name:string;team_id:string|null;academy_group_ids:string[]};
   type Page = {organization_id:Owner;group_id?:string;ready:true;offset:number;limit:number;total:number;players:Player[]};
 
-  let {owner,actorId,groups,focusGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,canReadAttendance=false,canWriteAttendance=false,onExpired,onRevoked,onChanged}: {
+  let {owner,actorId,groups,focusGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowFinanceWrite=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,canReadAttendance=false,canWriteAttendance=false,onExpired,onRevoked,onChanged}: {
     owner:Owner;actorId:string;groups:Audience[];focusGroupId?:string|null;requestedPlayerId?:string|null;requestedSection?:string|null;
-    allowPrivate:boolean;allowEvaluationWrite:boolean;allowFinance?:boolean;allowGuardianReview?:boolean;allowAssignments?:boolean;allowGoalManagement?:boolean;
+    allowPrivate:boolean;allowEvaluationWrite:boolean;allowFinance?:boolean;allowFinanceWrite?:boolean;allowGuardianReview?:boolean;allowAssignments?:boolean;allowGoalManagement?:boolean;
     allowGoalRead?:boolean;
     canReadAttendance?:boolean;canWriteAttendance?:boolean;
     onExpired:()=>void;onRevoked:()=>void;onChanged:()=>void;
@@ -528,7 +528,7 @@
                   <div data-testid="admin-player-finance-workspace">
                     <a href={`/admin/finance?organization_id=lefteria_fc_academy&player_id=${encodeURIComponent(player.id)}#academy-fees`}
                       class="admin-secondary admin-player-finance-link" data-testid="admin-player-billing-link">Διαχείριση χρεώσεων & πληρωμών ›</a>
-                    <AdminTrainingFees {owner} configured={false} canWrite={false} sessionId={actorId} focusPlayerId={player.id}/>
+                    <AdminPlayerFinanceWorkspace playerId={player.id} {actorId} canWrite={allowFinanceWrite} {onExpired} {onRevoked}/>
                   </div>
                 {/if}
                 {#if inspectedGoals===player.id && allowGoalRead && currentGroup &&

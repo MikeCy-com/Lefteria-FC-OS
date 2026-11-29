@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {compile} from 'svelte/compiler';
+const read=p=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
+test('player finance stays in exact player workspace and uses existing finance write authority',()=>{
+ const roster=read('lib/admin/AdminRosterPlayersPanel.svelte'),groups=read('routes/admin/groups/+page.svelte'),group=read('lib/admin/AdminGroupWorkspace.svelte');
+ const panel=read('lib/admin/AdminPlayerFinanceWorkspace.svelte'),fees=read('lib/admin/AdminTrainingFees.svelte');
+ for(const [name,source] of [['panel',panel],['fees',fees],['roster',roster]])assert.doesNotThrow(()=>compile(source,{filename:name+'.svelte',generate:'server'}));
+ assert.match(roster,/allowFinanceWrite=false/);
+ assert.match(groups,/allowFinanceWrite=\{organization==='lefteria_fc_academy' &&\s*\$auth.session.user.role==='super_admin' &&\s*hasAdminPermission\(\$auth.session.user.permissions,'finance:read'\) &&\s*hasAdminPermission\(\$auth.session.user.permissions,'finance:write'\)/);
+ assert.match(group,/allowFinanceWrite=\{canFinance&&hasAdminPermission\(user.permissions,'finance:write'\)\}/);
+ assert.match(panel,/focusPlayerId=\{playerId\} embedded=\{true\}/);
+ assert.match(panel,/status.environment==='sandbox'/);
+ assert.match(panel,/status.live_transactions===false/);
+ assert.match(panel,/configured=false;denied=false/);
+ assert.match(panel,/\{#key actorId\+':'\+playerId\}/);
+ assert.match(fees,/verifiedPlayer\?\.id!==focus\|\|!verifiedPlayer\.active\|\|playerId!==focus/);
+ assert.match(fees,/function checkAccess\(response:Response\)/);
+ assert.match(fees,/canWrite&&configured&&fee.sms_status===null/);
+ assert.match(fees,/admin-player-finance-summary/);
+ assert.match(fees,/open=\{!embedded\}/);
+});

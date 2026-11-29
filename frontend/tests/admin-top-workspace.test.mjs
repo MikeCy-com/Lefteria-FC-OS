@@ -17,13 +17,13 @@ test('main sidebar stays separate from contextual workspace navigation',()=>{
  const css=read('lib/admin/admin-ui-refresh.css');
  assert.match(css,/\.admin-workspace-tabs/);
 });
-test('Player 360 switches to scoped guardian, registration and read-only finance panels for the same identity',()=>{
+test('Player 360 switches to scoped guardian, registration and finance panels for the same identity',()=>{
  const roster=read('lib/admin/AdminRosterPlayersPanel.svelte'),profile=read('lib/admin/AdminPlayerPrivateProfilePanel.svelte');
  for(const [name,source] of [['roster',roster],['profile',profile]])assert.doesNotThrow(()=>compile(source,{filename:name+'.svelte',generate:'server'}));
  assert.match(roster,/selectedPlayer360!==player\.id/);
  assert.ok(roster.includes("if((tab==='guardians'||tab==='registration')&&!(allowPrivate&&owner==='lefteria_fc_academy'))return;"));
  assert.ok(roster.includes("if(tab==='finance'&&!(allowFinance && owner === 'lefteria_fc_academy'))return;"));
- assert.match(roster,/<AdminTrainingFees \{owner\} configured=\{false\} canWrite=\{false\} sessionId=\{actorId\} focusPlayerId=\{player.id\}/);
+ assert.match(roster,/<AdminPlayerFinanceWorkspace playerId=\{player.id\} \{actorId\} canWrite=\{allowFinanceWrite\}/);
  assert.ok(profile.includes("section==='all'||section==='guardians'"));
  assert.ok(profile.includes("section==='all'||section==='registration'"));
 });

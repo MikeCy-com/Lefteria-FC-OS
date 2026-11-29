@@ -702,6 +702,10 @@
               allowFinance={organization==='lefteria_fc_academy' &&
                 $auth.session.user.role==='super_admin' &&
                 hasAdminPermission($auth.session.user.permissions,'finance:read')}
+              allowFinanceWrite={organization==='lefteria_fc_academy' &&
+                $auth.session.user.role==='super_admin' &&
+                hasAdminPermission($auth.session.user.permissions,'finance:read') &&
+                hasAdminPermission($auth.session.user.permissions,'finance:write')}
               onExpired={()=>auth.invalidateSession()}
               onRevoked={()=>void auth.bootstrap()} onChanged={()=>retry++}/>
             {#if organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'finance:read')&&!requestedPlayerId}
