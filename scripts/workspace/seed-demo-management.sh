@@ -4,6 +4,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/workspace.conf"
+# shellcheck source=overrides.sh
+source "$HERE/overrides.sh"
 RT="$LEFTERIA_RUNTIME_DIR"
 set -a; source "$RT/workspace.env"; set +a
 export DOTNET_ROOT="$LEFTERIA_TOOLS_DIR/dotnet" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1

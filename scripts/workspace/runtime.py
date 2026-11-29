@@ -28,6 +28,25 @@ def read_env(path):
 
 
 CONF = read_env(HERE / "workspace.conf")
+for _key, _env in {
+    "LEFTERIA_REPO": "LEFTERIA_REPO_OVERRIDE",
+    "LEFTERIA_RUNTIME_DIR": "LEFTERIA_RUNTIME_DIR_OVERRIDE",
+    "LEFTERIA_TOOLS_DIR": "LEFTERIA_TOOLS_DIR_OVERRIDE",
+    "LEFTERIA_PUBLIC_ORIGIN": "LEFTERIA_PUBLIC_ORIGIN_OVERRIDE",
+    "LEFTERIA_BRIDGE_ORIGIN": "LEFTERIA_BRIDGE_ORIGIN_OVERRIDE",
+}.items():
+    if os.environ.get(_env):
+        CONF[_key] = os.environ[_env]
+if not Path("/app").is_dir():
+    if not os.environ.get("LEFTERIA_RUNTIME_DIR_OVERRIDE"):
+        CONF["LEFTERIA_RUNTIME_DIR"] = "/var/lib/lefteria-dev"
+    if not os.environ.get("LEFTERIA_TOOLS_DIR_OVERRIDE") and Path("/usr/local/lefteria").is_dir():
+        CONF["LEFTERIA_TOOLS_DIR"] = "/usr/local/lefteria"
+    if not os.environ.get("LEFTERIA_PUBLIC_ORIGIN_OVERRIDE"):
+        CONF["LEFTERIA_PUBLIC_ORIGIN"] = "https://127.0.0.1:3000"
+    repo = Path(CONF["LEFTERIA_REPO"])
+    if not repo.is_dir():
+        CONF["LEFTERIA_REPO"] = str(HERE.parent.parent)
 RT = Path(CONF["LEFTERIA_RUNTIME_DIR"])
 REPO = Path(CONF["LEFTERIA_REPO"])
 PGBIN = Path(f"/usr/lib/postgresql/{CONF['LEFTERIA_PG_MAJOR']}/bin")

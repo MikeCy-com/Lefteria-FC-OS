@@ -20,6 +20,20 @@ from starlette.routing import Route
 REPO = Path(__file__).resolve().parent.parent
 WORKSPACE = REPO / "scripts/workspace"
 CONF = dict(line.split("=", 1) for line in (WORKSPACE / "workspace.conf").read_text().split() if "=" in line)
+for _key, _env in {
+    "LEFTERIA_REPO": "LEFTERIA_REPO_OVERRIDE",
+    "LEFTERIA_RUNTIME_DIR": "LEFTERIA_RUNTIME_DIR_OVERRIDE",
+    "LEFTERIA_TOOLS_DIR": "LEFTERIA_TOOLS_DIR_OVERRIDE",
+    "LEFTERIA_PUBLIC_ORIGIN": "LEFTERIA_PUBLIC_ORIGIN_OVERRIDE",
+    "LEFTERIA_BRIDGE_ORIGIN": "LEFTERIA_BRIDGE_ORIGIN_OVERRIDE",
+    "LEFTERIA_WEB_EXTRA_ALLOWED_HOSTS": "LEFTERIA_WEB_EXTRA_ALLOWED_HOSTS_OVERRIDE",
+}.items():
+    if _env in os.environ:
+        CONF[_key] = os.environ[_env]
+if not Path("/app").is_dir():
+    CONF["LEFTERIA_RUNTIME_DIR"] = os.environ.get("LEFTERIA_RUNTIME_DIR_OVERRIDE", "/var/lib/lefteria-dev")
+    if "LEFTERIA_PUBLIC_ORIGIN_OVERRIDE" not in os.environ:
+        CONF["LEFTERIA_PUBLIC_ORIGIN"] = "https://127.0.0.1:3000"
 RUNTIME = Path(CONF["LEFTERIA_RUNTIME_DIR"])
 UPSTREAM = f"http://127.0.0.1:{CONF['LEFTERIA_API_PORT']}"
 OPENAPI = REPO / "contracts/openapi.json"
@@ -71,12 +85,18 @@ async def startup():
     global client
     client = httpx.AsyncClient(base_url=UPSTREAM, timeout=httpx.Timeout(120, connect=2), follow_redirects=False,
                                limits=httpx.Limits(max_connections=200, max_keepalive_connections=50))
+    # Cloud Agent start owns PostgreSQL and the API. The preview launcher still supervises them.
+    if os.environ.get("LEFTERIA_RUNTIME_EXTERNAL") == "1":
+        return
     app.state.runtime_task = asyncio.create_task(keep_runtime())
 
 
 async def shutdown():
-    app.state.runtime_task.cancel()
-    await client.aclose()
+    task = getattr(app.state, "runtime_task", None)
+    if task is not None:
+        task.cancel()
+    if client is not None:
+        await client.aclose()
 
 
 def forwarded_headers(request: Request):
