@@ -59,6 +59,39 @@ public static class AdminFootballTerritoryEndpoints
             IWebAdminSecrets secrets, HttpContext context, CancellationToken ct) =>
         {
             var cookie = await Verify(auth, organization_id, context, true, ct);
+            if(body.Kind=="match_publication")
+            {
+                var data=body.Data;
+                if(data.ValueKind!=JsonValueKind.Object||data.EnumerateObject().Count()!=6||
+                    !data.TryGetProperty("draft_id",out var draft)||draft.ValueKind!=JsonValueKind.String||!draft.TryGetGuid(out var draftId)||draftId==Guid.Empty||
+                    !data.TryGetProperty("expected_version",out var revision)||revision.ValueKind!=JsonValueKind.Number||!revision.TryGetInt32(out var expectedRevision)||expectedRevision is <0 or >999999||
+                    !data.TryGetProperty("action",out var action)||action.ValueKind!=JsonValueKind.String||action.GetString() is not ("publish" or "score" or "cancel")||
+                    !data.TryGetProperty("home_score",out var home)||!data.TryGetProperty("away_score",out var away)||
+                    !data.TryGetProperty("confirm",out var confirm)||confirm.ValueKind!=JsonValueKind.True)
+                    throw new WebAdminException(422,"match_publication_invalid","Confirm the match action and its current version.");
+                int? homeScore=null,awayScore=null;
+                if(action.GetString()=="score")
+                {
+                    if(home.ValueKind!=JsonValueKind.Number||!home.TryGetInt32(out var h)||h is <0 or >99||
+                       away.ValueKind!=JsonValueKind.Number||!away.TryGetInt32(out var a)||a is <0 or >99)
+                        throw new WebAdminException(422,"match_score_invalid","Enter both scores between zero and 99.");
+                    homeScore=h;awayScore=a;
+                }
+                else if(home.ValueKind!=JsonValueKind.Null||away.ValueKind!=JsonValueKind.Null)
+                    throw new WebAdminException(422,"match_publication_invalid","Scores are only accepted for a result.");
+                await using var publicationConnection=await connections.OpenAsync(ct);
+                await using var publication=new NpgsqlCommand(
+                    "SELECT club.write_admin_match_publication(@digest,@owner,@id,@expected,@action,@home,@away,@confirm)::text",publicationConnection);
+                publication.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
+                publication.Parameters.AddWithValue("owner",organization_id!);
+                publication.Parameters.AddWithValue("id",draftId);
+                publication.Parameters.AddWithValue("expected",expectedRevision);
+                publication.Parameters.AddWithValue("action",action.GetString()!);
+                publication.Parameters.AddWithValue("home",NpgsqlDbType.Integer,(object?)homeScore??DBNull.Value);
+                publication.Parameters.AddWithValue("away",NpgsqlDbType.Integer,(object?)awayScore??DBNull.Value);
+                publication.Parameters.AddWithValue("confirm",true);
+                return await Execute(publication,ct);
+            }
             if(body.Kind=="match_settings")
             {
                 var data=body.Data;

@@ -44,6 +44,13 @@ BEGIN
       OR has_table_privilege(current_user,'public_content.import_state','INSERT,UPDATE,DELETE,TRUNCATE') THEN
     RAISE EXCEPTION 'Mobile/content runtime has credential-session or public-content write privileges';
   END IF;
+  IF NOT has_function_privilege(current_user,'public_content.read_native_match_fixtures(text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.write_admin_match_publication(text,text,uuid,integer,text,integer,integer,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'club.match_fixture_visible(club.football_match_drafts)','EXECUTE')
+    OR has_any_column_privilege(current_user,'club.football_match_publications','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,'club.football_match_publication_revisions','SELECT,INSERT,UPDATE,REFERENCES')
+  THEN RAISE EXCEPTION 'native_match_runtime_boundary_failed'; END IF;
+  PERFORM public_content.read_native_match_fixtures('lefteria_fc');
   PERFORM kind,organization_id,id,data_json FROM public_content.documents LIMIT 0;
   PERFORM kind,organization_id,id,data_json FROM public_content.edits LIMIT 0;
   IF has_any_column_privilege(current_user,'public_content.website_pages','SELECT,INSERT,UPDATE,REFERENCES')
