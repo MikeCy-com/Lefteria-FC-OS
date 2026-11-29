@@ -2,6 +2,8 @@
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { resolveWorkspaceSection } from '../../../lib/admin/workspace-sections.ts';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
@@ -47,6 +49,23 @@
     hasAdminPermission($auth.session.user.permissions, 'shop:write') &&
     !!owner && assignments.some(org => org.id === owner)
   );
+  type Section='pos-basket'|'pos-categories-heading'|'pos-products-heading'|'pos-sites'|'pos-shifts'|'pos-finance'|'pos-stock';
+  const sections=$derived<Section[]>([
+    'pos-basket','pos-categories-heading','pos-products-heading',
+    ...(owner&&$auth.session&&['manager','super_admin'].includes($auth.session.user.role)&&hasAdminPermission($auth.session.user.permissions,'finance:read')?['pos-sites' as const]:[]),
+    ...(canEdit&&owner&&$auth.session&&['manager','super_admin'].includes($auth.session.user.role)?['pos-shifts' as const]:[]),
+    ...(canEdit&&owner&&$auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'finance:read')?['pos-finance' as const]:[]),
+    ...(owner&&$auth.session?.user.role==='super_admin'?['pos-stock' as const]:[])
+  ]);
+  const activeSection=$derived(resolveWorkspaceSection(browser?page.url.hash:'',sections,'pos-basket',
+    {'pos-editor-heading':'pos-categories-heading','pos-products-editor-heading':'pos-products-heading'}));
+  function selectSection(event:MouseEvent,section:Section){
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    event.preventDefault();
+    if(!sections.includes(section))return;
+    void goto('#'+section,{noScroll:true,keepFocus:true});
+  }
+
   let showCategoryForm = $state(false);
   let editingId = $state<string | null>(null);
   let expectedVersion = $state<number | null>(null);
@@ -425,13 +444,13 @@
           </section>
         {:else}
           <nav class="admin-pos-task-nav admin-workspace-tabs" aria-label="Γρήγορες ενέργειες POS">
-            <a href="#pos-basket">Καλάθι</a>
-            <a href="#pos-categories-heading">Κατηγορίες</a>
-            <a href="#pos-products-heading">Προϊόντα & τιμές</a>
-            {#if owner && ['manager','super_admin'].includes($auth.session.user.role) && hasAdminPermission($auth.session.user.permissions,'finance:read')}<a href="#pos-sites">Σημεία πώλησης</a>{/if}
-            {#if canEdit && owner && ['manager','super_admin'].includes($auth.session.user.role)}<a href="#pos-shifts">Βάρδιες</a>{/if}
-            {#if canEdit && owner && $auth.session.user.role==='super_admin' && hasAdminPermission($auth.session.user.permissions,'finance:read')}<a href="#pos-finance">Οικονομικές κινήσεις</a>{/if}
-            {#if owner && $auth.session.user.role==='super_admin'}<a href="#pos-stock">Απόθεμα ανά τοποθεσία</a>{/if}
+            <a href="#pos-basket" aria-current={activeSection==='pos-basket'?'page':undefined} onclick={event=>selectSection(event,'pos-basket')}>Καλάθι</a>
+            <a href="#pos-categories-heading" aria-current={activeSection==='pos-categories-heading'?'page':undefined} onclick={event=>selectSection(event,'pos-categories-heading')}>Κατηγορίες</a>
+            <a href="#pos-products-heading" aria-current={activeSection==='pos-products-heading'?'page':undefined} onclick={event=>selectSection(event,'pos-products-heading')}>Προϊόντα & τιμές</a>
+            {#if owner && ['manager','super_admin'].includes($auth.session.user.role) && hasAdminPermission($auth.session.user.permissions,'finance:read')}<a href="#pos-sites" aria-current={activeSection==='pos-sites'?'page':undefined} onclick={event=>selectSection(event,'pos-sites')}>Σημεία πώλησης</a>{/if}
+            {#if canEdit && owner && ['manager','super_admin'].includes($auth.session.user.role)}<a href="#pos-shifts" aria-current={activeSection==='pos-shifts'?'page':undefined} onclick={event=>selectSection(event,'pos-shifts')}>Βάρδιες</a>{/if}
+            {#if canEdit && owner && $auth.session.user.role==='super_admin' && hasAdminPermission($auth.session.user.permissions,'finance:read')}<a href="#pos-finance" aria-current={activeSection==='pos-finance'?'page':undefined} onclick={event=>selectSection(event,'pos-finance')}>Οικονομικές κινήσεις</a>{/if}
+            {#if owner && $auth.session.user.role==='super_admin'}<a href="#pos-stock" aria-current={activeSection==='pos-stock'?'page':undefined} onclick={event=>selectSection(event,'pos-stock')}>Απόθεμα ανά τοποθεσία</a>{/if}
           </nav>
           <div class="admin-pos-stats" aria-label="Στοιχεία πραγματικού καταλόγου">
             <div><span>Κατηγορίες</span><strong>{catalog.categories.length}</strong></div>
@@ -440,23 +459,23 @@
           </div>
           {#if owner && $auth.session && ['manager','super_admin'].includes($auth.session.user.role) &&
             hasAdminPermission($auth.session.user.permissions,'finance:read')}
-            <div id="pos-sites"><AdminPosSitesPanel owner={owner as Organization}
+            <div id="pos-sites" data-workspace-panel hidden={activeSection!=='pos-sites'}><AdminPosSitesPanel owner={owner as Organization}
               actorId={$auth.session.user.id}
               canProvision={$auth.session.user.role==='super_admin'}
               onExpired={()=>void auth.bootstrap()} onRevoked={()=>void auth.bootstrap()}/></div>
           {/if}
           {#if canEdit && $auth.session && ['manager','super_admin'].includes($auth.session.user.role) && owner}
-            <div id="pos-shifts"><AdminPosCashierShiftsPanel owner={owner as Organization} actorId={$auth.session.user.id}
+            <div id="pos-shifts" data-workspace-panel hidden={activeSection!=='pos-shifts'}><AdminPosCashierShiftsPanel owner={owner as Organization} actorId={$auth.session.user.id}
               onExpired={()=>void auth.bootstrap()} onRevoked={()=>void auth.bootstrap()}/></div>
           {/if}
           {#if canEdit && $auth.session && $auth.session.user.role==='super_admin' &&
             hasAdminPermission($auth.session.user.permissions,'finance:read') && owner}
-            <div id="pos-finance"><AdminPosFinanceHandoffPanel owner={owner as Organization}
+            <div id="pos-finance" data-workspace-panel hidden={activeSection!=='pos-finance'}><AdminPosFinanceHandoffPanel owner={owner as Organization}
               actorId={$auth.session.user.id}
               onExpired={()=>void auth.bootstrap()} onRevoked={()=>void auth.bootstrap()}/></div>
           {/if}
           {#if canEdit}
-            <section class="admin-panel admin-pos-editor" aria-labelledby="pos-editor-heading" data-testid="admin-pos-category-editor">
+            <section class="admin-panel admin-pos-editor" aria-labelledby="pos-editor-heading" data-workspace-panel hidden={activeSection!=='pos-categories-heading'} data-testid="admin-pos-category-editor">
               <div class="admin-pos-editor-heading">
                 <div>
                   <p class="admin-eyebrow">ΔΙΑΧΕΙΡΙΣΗ ΚΑΤΗΓΟΡΙΩΝ</p>
@@ -487,7 +506,7 @@
             </section>
           {/if}
           {#if canEdit}
-            <section class="admin-panel admin-pos-editor" aria-labelledby="pos-products-editor-heading" data-testid="admin-pos-product-editor">
+            <section class="admin-panel admin-pos-editor" aria-labelledby="pos-products-editor-heading" data-workspace-panel hidden={activeSection!=='pos-products-heading'} data-testid="admin-pos-product-editor">
               <div class="admin-pos-editor-heading">
                 <div>
                   <p class="admin-eyebrow">ΔΙΑΧΕΙΡΙΣΗ ΠΡΟΪΟΝΤΩΝ · ΤΙΜΕΣ ΣΕ €</p>
@@ -564,9 +583,9 @@
               {/if}
             </section>
           {/if}
-          <div id="pos-basket">{#key catalog.organization_id}<AdminPosBasketPreview products={catalog.products} categories={catalog.categories} organization={catalog.organization_id}/>{/key}</div>
-          <div class="admin-pos-grid">
-            <section class="admin-panel" aria-labelledby="pos-categories-heading">
+          <div id="pos-basket" data-workspace-panel hidden={activeSection!=='pos-basket'}>{#key catalog.organization_id}<AdminPosBasketPreview products={catalog.products} categories={catalog.categories} organization={catalog.organization_id}/>{/key}</div>
+          <div class="admin-pos-grid admin-pos-section-grid" data-workspace-panel hidden={activeSection!=='pos-categories-heading'&&activeSection!=='pos-products-heading'}>
+            <section class="admin-panel" aria-labelledby="pos-categories-heading" data-workspace-panel hidden={activeSection!=='pos-categories-heading'}>
               <h2 id="pos-categories-heading">Κατηγορίες</h2>
               {#if !catalog.categories.length}
                 <p class="admin-muted" data-testid="admin-pos-empty-categories">Δεν υπάρχουν καταχωρισμένες κατηγορίες.</p>
@@ -587,7 +606,7 @@
                 </ul>
               {/if}
             </section>
-            <section class="admin-panel" aria-labelledby="pos-products-heading">
+            <section class="admin-panel" aria-labelledby="pos-products-heading" data-workspace-panel hidden={activeSection!=='pos-products-heading'}>
               <h2 id="pos-products-heading">Προϊόντα & τιμές</h2>
               {#if !catalog.products.length}
                 <p class="admin-muted" data-testid="admin-pos-empty-products">Δεν υπάρχουν καταχωρισμένα προϊόντα.</p>
@@ -617,7 +636,7 @@
             </section>
           </div>
           {#if owner && $auth.session && $auth.session.user.role==='super_admin'}
-            <div id="pos-stock"><AdminPosLocationsPanel owner={owner as Organization}
+            <div id="pos-stock" data-workspace-panel hidden={activeSection!=='pos-stock'}><AdminPosLocationsPanel owner={owner as Organization}
               actorId={$auth.session.user.id}
               products={catalog.products}
               canWrite={!!canEdit&&['manager','super_admin'].includes($auth.session.user.role)}
@@ -637,6 +656,7 @@
 
 <style>
   .admin-pos{width:100%;max-width:none;min-width:0}
+  .admin-pos-grid.admin-pos-section-grid{grid-template-columns:minmax(0,1fr)}
   .admin-pos-task-nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 20px}
   .admin-pos-task-nav a{padding:10px 12px;border:1px solid var(--admin-line);border-radius:8px;color:inherit;text-decoration:none}
   .admin-pos-task-nav a:is(:hover,:focus-visible){border-color:var(--admin-gold);color:var(--admin-gold)}

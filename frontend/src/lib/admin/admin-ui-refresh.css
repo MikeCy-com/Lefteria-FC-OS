@@ -290,3 +290,7 @@
 .admin-app[data-ui-refresh="2026"] .admin-page-help summary {cursor:pointer;color:var(--admin-gold);width:fit-content;min-height:44px;display:flex;align-items:center;gap:6px}
 .admin-app[data-ui-refresh="2026"] .admin-page-help summary::before {content:'?';display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:50%}
 .admin-app[data-ui-refresh="2026"] .admin-page-help p {margin:0 0 8px;max-width:85ch}
+
+/* Keep mounted editor/basket state when switching workspace sections, but
+   remove inactive panels from both the visual layout and accessibility tree. */
+.admin-app[data-ui-refresh="2026"] [data-workspace-panel][hidden] {display:none!important}
