@@ -3,6 +3,7 @@ import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
 import { verifiedPublicSite } from '../public/verified-site';
 import type { PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
+import { isPollList, type ClubPoll } from '../engagement/polls';
 
 export function publicOrganization(url: URL, fixed?: PublicOrganization): PublicOrganization {
   const value = fixed ?? url.searchParams.get('organization_id') ?? 'lefteria_fc';
@@ -73,6 +74,17 @@ export async function loadPublicSite(url: URL, fixed?: PublicOrganization): Prom
   const academyNavigation = verifiedPublicSite(navigation.value, 'lefteria_fc_academy');
   return { site, available: result.status === 200 && site !== null, organization,
     branding: site?.club ?? null, navigationGroups: academyNavigation?.academy_groups ?? [] };
+}
+
+export async function loadPublicPolls(url: URL): Promise<PublicPageData & { polls: ClubPoll[]; pollsAvailable: boolean }> {
+  const page = await loadPublicSite(url);
+  try {
+    const result = await publicApi().GET('/api/public/polls', { params: { query: { organization_id: page.organization } } });
+    const polls = isPollList(result.data, page.organization) ? result.data : null;
+    return { ...page, polls: polls ?? [], pollsAvailable: result.response.status === 200 && polls !== null };
+  } catch {
+    return { ...page, polls: [], pollsAvailable: false };
+  }
 }
 
 export async function loadPublicHome(url: URL): Promise<PublicHomeData> {

@@ -30,6 +30,7 @@
   import MobileAcademyEducation from '../../../lib/mobile/components/MobileAcademyEducation.svelte';
   import MobileFanPayablHub from '../../../lib/mobile/components/MobileFanPayablHub.svelte';
   import MobilePotmBallot from '../../../lib/mobile/components/MobilePotmBallot.svelte';
+  import MobilePolls from '../../../lib/mobile/components/MobilePolls.svelte';
   import MobilePersonalLearningJourney from '../../../lib/mobile/components/MobilePersonalLearningJourney.svelte';
   import MobilePlayerWeeklyQuiz from '../../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
   import MobilePlayerClassrooms from '../../../lib/mobile/components/MobilePlayerClassrooms.svelte';
@@ -472,6 +473,7 @@
           <p>Εγκατέστησε το OS στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
           <AppInstallButton />
         </section>
+        <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
         <section class="content-card" aria-labelledby="more-title"><h1 id="more-title">{TAB_NAMES.more}</h1>
           <div class="more-links">
             {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile'].includes(tab)) as tab (tab)}
