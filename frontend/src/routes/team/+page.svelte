@@ -8,9 +8,10 @@
   import { publicImages } from '../../lib/public/images';
   import OrganizationSponsorStrip from '../../lib/public/OrganizationSponsorStrip.svelte';
   import Unavailable from '../../lib/public/Unavailable.svelte';
-  import { safePublicHref } from '../../lib/public/content';
+  import { greekDate, safePublicHref } from '../../lib/public/content';
   import { personPublicLink } from '../../lib/public/public-urls';
   import { selectTeamGallery, selectTeamVenues } from '../../lib/public/team-scope';
+  import { publishedCurrentSeason } from '../../lib/public/current-season';
   import type { TeamPageData, TeamTab } from '../../lib/public/sections-types';
   import WebsitePageBlocks from '../../lib/public/WebsitePageBlocks.svelte';
   import type {WebsiteBlock,WebsitePageLayout} from '../../lib/public/website-pages';
@@ -62,6 +63,10 @@
   const venues = $derived(selectTeamVenues(data.sections?.venues ?? [], fixtures,
     data.selectedTeamId, isSelectedFirstTeam));
   const competitions = $derived([...new Set(firstTeamStandings.map(row => row.competition))]);
+  const currentSeason = $derived(publishedCurrentSeason(data.sections?.seasons, 'lefteria_fc'));
+  const lastMatch = $derived([...fixtures]
+    .filter(item => item.status === 'Completed' && item.home_score !== null && item.away_score !== null)
+    .sort((a, b) => b.match_date.localeCompare(a.match_date) || b.id.localeCompare(a.id))[0] ?? null);
 </script>
 <svelte:head><title>{title} · {selectedTeam?.name ?? 'ΠΡΩΤΗ ΟΜΑΔΑ'} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={`${selectedTeam?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} · Παίκτες, τεχνικό επιτελείο, πραγματικά στατιστικά, αγώνες και αποτελέσματα.`} /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups} canonicalPath={data.tab==='standings'?'/team/standings':undefined}>
@@ -69,6 +74,7 @@
     {#if data.tab === 'schedule' || data.tab === 'results'}
       <div class="matches-reference-banner" style:background-image={`linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#060808) 94.902%,transparent),color-mix(in srgb,var(--lf-color-bg,#060808) 61.176%,transparent) 42%,color-mix(in srgb,var(--lf-color-bg,#070808) 14.118%,transparent) 80%),url("${publicImages.pitch}")`}>
         <p class="public-eyebrow">ΛΕΥΤΕΡΙΑ FC</p>
+        <p class="public-eyebrow" data-testid="team-current-season">Σεζον {currentSeason?.name ?? '—'}</p>
         <h1>ΑΓΩΝΕΣ</h1>
         <p>Πρόγραμμα αγώνων, αποτελέσματα και επιβεβαιωμένη βαθμολογία.</p>
       </div>
@@ -95,7 +101,7 @@
       <div class="team-heading-photo" aria-hidden="true" data-testid="team-heading-photo">
         <PublicImage src={teamHeadingPhoto} alt="" eager />
       </div>
-      <p class="public-eyebrow">ΛΕΥΤΕΡΙΑ FC · {selectedTeam?.level ?? 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p>
+      <p class="public-eyebrow" data-testid="team-current-season">Σεζον {currentSeason?.name ?? '—'}</p>
       <h1>{#if data.tab==='standings'}ΒΑΘΜΟΛΟΓΙΑ{:else if isSelectedFirstTeam || !selectedTeam}ΠΡΩΤΗ <span class="team-title-gold">ΟΜΑΔΑ</span>{:else}{selectedTeam.name}{/if}</h1>
           {#if teamsCount > 1}
       <nav class="public-team-selector" aria-label="Επίλεξε ομάδα" data-testid="public-team-selector">
@@ -117,6 +123,14 @@
   {#if !data.available}<Unavailable />{:else}<section class="public-section team-section">
     {#if data.tab === 'overview'}
       {#each (data.site?.teams ?? []).filter(team => team.id === data.selectedTeamId) as team (team.id)}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><p class="public-eyebrow">{team.level || 'ΛΕΥΤΕΡΙΑ FC'}</p><h2>{team.name}</h2>{#if team.description}<p class="preserve-lines">{team.description}</p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/each}
+      {#if lastMatch}
+        <article class="team-last-match" data-testid="team-last-match">
+          <h2>Τελευταιος Αγωνας</h2>
+          <p><time datetime={lastMatch.match_date}>{greekDate(lastMatch.match_date)}</time>{#if lastMatch.venue} — {lastMatch.venue}{/if}</p>
+          <p class="team-last-score"><span>{lastMatch.home_team}</span><strong>{lastMatch.home_score} - {lastMatch.away_score}</strong><span>{lastMatch.away_team}</span></p>
+          <p>Τελικο Σκορ</p>
+        </article>
+      {/if}
     {:else if data.tab === 'standings'}
       <div id="standings" class="standings-anchor" data-testid="team-scoped-standings">
         {#if firstTeamStandings.length}
@@ -146,7 +160,7 @@
           clubLogo={data.site?.club?.logo_url ?? null} />
       {/if}
     {:else if data.tab === 'roster'}
-      <div class="roster-intro"><div><p class="public-eyebrow">ΟΙ ΑΝΘΡΩΠΟΙ ΠΙΣΩ ΑΠΟ ΤΗ ΦΑΝΕΛΑ</p><h2>ΤΟ ΡΟΣΤΕΡ ΜΑΣ</h2></div><span>{players.length} ΠΑΙΚΤΕΣ</span></div>
+      <div class="roster-intro"><div><p class="public-eyebrow">ΟΙ ΑΝΘΡΩΠΟΙ ΠΙΣΩ ΑΠΟ ΤΗ ΦΑΝΕΛΑ</p><h2>ΤΟ ΡΟΣΤΕΡ ΜΑΣ</h2><p data-testid="team-roster-season">Σεζον {currentSeason?.name ?? '—'}</p></div><span>{players.length} ΠΑΙΚΤΕΣ</span></div>
       <div class="roster-filters" role="search" aria-label="Αναζήτηση παικτών"><label>ΑΝΑΖΗΤΗΣΗ ΠΑΙΚΤΗ<input type="search" bind:value={search} placeholder="Όνομα ή αριθμός φανέλας" aria-controls="roster-results" /></label><label>ΘΕΣΗ<select bind:value={position} aria-controls="roster-results"><option value="">Όλες οι θέσεις</option>{#each positions as item}<option value={item}>{item}</option>{/each}</select></label>{#if search || position}<button type="button" class="roster-reset" onclick={() => { search = ''; position = ''; }}>ΚΑΘΑΡΙΣΜΟΣ ΦΙΛΤΡΩΝ</button>{/if}</div><p class="roster-count" role="status" aria-live="polite">{filtered.length} ΑΠΟ {players.length} ΠΑΙΚΤΕΣ</p>
       <div id="roster-results" class="people-grid">{#each filtered as player (player.id)}<a class="person-card" href={withTeam(personPublicLink('player',player))}><div class="person-image"><span class="shirt-number" aria-hidden="true">{player.number}</span><PublicImage src={player.image_url} alt="" /></div><div class="person-card-copy"><p>{player.position || selectedTeam?.name || 'ΛΕΥΤΕΡΙΑ FC'}<span aria-hidden="true">↗</span></p><h3>{player.name}</h3><span class="profile-label">ΤΟ ΠΡΟΦΙΛ · #{player.number}</span></div></a>{:else}<p class="public-empty">{players.length ? 'Δεν βρέθηκαν παίκτες με αυτά τα φίλτρα.' : 'Δεν έχουν δημοσιευτεί παίκτες.'}</p>{/each}</div>
     {:else if data.tab === 'staff'}
@@ -167,6 +181,10 @@
 
 <style>
   :global(.public-site[data-route="/team"]) .team-title-gold{color:var(--public-gold)}
+  .team-last-match{margin-top:28px;padding:22px;border:1px solid var(--lf-color-border,#837448);background:var(--lf-color-surface,#101112)}
+  .team-last-match h2{font:800 28px/1 'Fira Sans Extra Condensed',sans-serif;letter-spacing:.04em}
+  .team-last-score{display:flex;gap:16px;align-items:center;justify-content:space-between;margin:14px 0;font-weight:700}
+  .team-last-score strong{font:800 32px/1 'Fira Sans Extra Condensed',sans-serif}
   .public-team-selector{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 18px}
   .public-team-selector a{display:inline-flex;min-height:44px;align-items:center;
     padding:9px 15px;border:1px solid var(--lf-color-border,#837448);border-radius:6px;
