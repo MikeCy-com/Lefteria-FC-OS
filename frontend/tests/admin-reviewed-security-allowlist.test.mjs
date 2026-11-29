@@ -8,7 +8,7 @@ test('reviewed finance and poll admin grants have exact signatures in the global
    const blocks=[...read(file).matchAll(/GRANT EXECUTE ON FUNCTION\s+([^;]+?)\s+TO\s+:"admin_auth_role"\s*;/gi)];
    const names=blocks.flatMap(m=>[...m[1].matchAll(new RegExp(schema+'\\.\\w+\\s*\\([^()]*\\)','g'))].map(m=>m[0].replace(/\s+/g,'')));
    assert.equal(new Set(names).size,count,file);
-   for(const name of names)assert.ok(check.includes("'"+name+"'::regprocedure"),name);
+   for(const name of names)assert.ok(check.includes("'"+name+"'"+(schema==='finance'?'::regprocedure':'')),name);
  }
  assert.match(check,/Admin-auth role can execute an unexpected security-definer routine/);
 });

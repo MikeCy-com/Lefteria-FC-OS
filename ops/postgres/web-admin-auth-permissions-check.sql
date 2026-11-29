@@ -265,12 +265,13 @@ BEGIN
                    'finance.reserve_admin_training_fee_sms(text,text,uuid,uuid)'::regprocedure,
                    'finance.finish_admin_training_fee_sms(text,text,uuid,boolean,text)'::regprocedure,
                    'finance.record_admin_training_fee_cash(text,text,uuid,uuid,text)'::regprocedure,
-                   'finance.read_admin_invoice_pdf(text,text,uuid[])'::regprocedure,
-                   'engagement.admin_list_polls(text,text)'::regprocedure,
-                   'engagement.admin_read_poll(text,text,uuid)'::regprocedure,
-                   'engagement.admin_create_poll(text,text,jsonb)'::regprocedure,
-                   'engagement.admin_update_poll(text,text,uuid,jsonb)'::regprocedure,
-                   'engagement.admin_delete_poll(text,text,uuid)'::regprocedure)) THEN
+                   'finance.read_admin_invoice_pdf(text,text,uuid[])'::regprocedure)
+                AND (n.nspname||'.'||p.proname||'('||replace(pg_catalog.oidvectortypes(p.proargtypes),' ','')||')') NOT IN (
+                  'engagement.admin_list_polls(text,text)',
+                  'engagement.admin_read_poll(text,text,uuid)',
+                  'engagement.admin_create_poll(text,text,jsonb)',
+                  'engagement.admin_update_poll(text,text,uuid,jsonb)',
+                  'engagement.admin_delete_poll(text,text,uuid)')) THEN
     RAISE EXCEPTION 'Admin-auth role can execute an unexpected security-definer routine';
   END IF;
 

@@ -4,6 +4,7 @@
   import { ADMIN_AUTH_CONTEXT, createAdminAuthController } from '../../lib/admin/controller.ts';
   import '../../lib/admin/admin.css';
   import '../../lib/admin/admin-ui-refresh.css';
+  import '../../lib/admin/admin-workspaces.css';
 
   let { children }: { children: Snippet } = $props();
   const controller = createAdminAuthController({ baseUrl: browser ? window.location.origin : '' });

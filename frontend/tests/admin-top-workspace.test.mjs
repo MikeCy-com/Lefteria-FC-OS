@@ -14,7 +14,7 @@ test('main sidebar stays separate from contextual workspace navigation',()=>{
  for(const p of ['lib/admin/AdminRosterPlayersPanel.svelte','lib/admin/AdminGroupWorkspace.svelte','lib/admin/AdminCrmWorkspaceNav.svelte','routes/admin/finance/+page.svelte','routes/admin/pos/+page.svelte']) {
    assert.match(read(p),/admin-workspace-tabs/,p);
  }
- const css=read('lib/admin/admin-ui-refresh.css');
+ const css=read('lib/admin/admin-workspaces.css');
  assert.match(css,/\.admin-workspace-tabs/);
 });
 test('Player 360 switches to scoped guardian, registration and finance panels for the same identity',()=>{

@@ -11,7 +11,7 @@ test('users, staff, drills and territories share the same content boundary and p
    assert.match(source,/<header class="admin-workspace-intro">/);
    assert.match(source,/admin-page-help/);
  }
- const css=read('src/lib/admin/admin-ui-refresh.css');
+ const css=read('src/lib/admin/admin-workspaces.css');
  assert.match(css,/#admin-main > \.admin-route-workspace/);
  assert.match(css,/max-width:none/);
  assert.match(read('scripts/ui-visual-audit.mjs'),/mismatched inner workspace gutters/);

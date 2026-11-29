@@ -23,5 +23,5 @@ test('finance and POS select real existing panels without replacing their API or
    assert.match(source,/data-workspace-panel hidden=\{activeSection!==/);
    assert.match(source,/aria-current=\{activeSection===/);
  }
- assert.match(read('lib/admin/admin-ui-refresh.css'),/\[data-workspace-panel\]\[hidden\]\s*\{display:none!important\}/);
+ assert.match(read('lib/admin/admin-workspaces.css'),/\[data-workspace-panel\]\[hidden\]\s*\{display:none!important\}/);
 });

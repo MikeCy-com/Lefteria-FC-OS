@@ -24,7 +24,7 @@
   type Group = Named & { city_id:string; location_id:string; scope_id:string };
   type Catalog = Named & {
     organization_id:Owner; scope_id:string; is_active:boolean;
-    address?:string|null; google_maps_url?:string|null;
+    address?:string|null; google_maps_url?:string|null; crest_url?:string|null;
     academy_location_id?:string|null; academy_city_id?:string|null;
   };
   type MatchDraft = {
@@ -79,6 +79,8 @@
   let scopeId = $state('');
   let kind = $state<Resource>('opponent');
   let academyOpponentName=$state('');
+  let academyOpponentCrest=$state('');
+  let opponentCrest=$state('');
   let academyFieldName=$state('');
   let academyFieldAddress=$state('');
   let academyFieldMapsUrl=$state('');
@@ -100,6 +102,36 @@
   let matchTime = $state('17:00');
   let competition = $state('');
   let homeGame = $state(true);
+  type TerritoryTab='cities'|'locations'|'groups'|'opponents'|'fields'|'bases'|'matches'|'finance'|'access';
+  const initialTab=():TerritoryTab=>{
+    if(!browser)return 'cities';
+    const hash=window.location.hash;
+    if(hash==='#create-location')return 'locations';
+    if(hash==='#delegated-access')return 'access';
+    if(hash==='#group-placement'||requestedGroup)return 'groups';
+    return 'cities';
+  };
+  let tab=$state<TerritoryTab>(initialTab());
+  let showCityForm=$state(browser&&window.location.hash==='#create-city');
+  let showLocationForm=$state(browser&&window.location.hash==='#create-location');
+  let showOpponentForm=$state(false),showFieldForm=$state(false);
+  const cityTabs:{id:TerritoryTab;label:string}[]=[
+    {id:'cities',label:'Πόλεις'},{id:'locations',label:'Τοποθεσίες'},
+    {id:'groups',label:'Τμήματα'},{id:'opponents',label:'Αντίπαλοι'},
+    {id:'fields',label:'Γήπεδα αγώνων'},{id:'bases',label:'Βάσεις προπονήσεων'},
+    {id:'matches',label:'Αγώνες'},{id:'finance',label:'Οικονομικά τοποθεσίας'},{id:'access',label:'Δικαιώματα'}
+  ];
+  const visibleTabs=$derived(cityTabs.filter(item=>
+    (organization==='lefteria_fc_academy'||!['locations','groups','finance'].includes(item.id))&&
+    (item.id!=='access'||$auth.session?.user.role==='super_admin'&&canWrite)));
+  $effect(()=>{if(!visibleTabs.some(item=>item.id===tab))tab='cities';});
+  function selectTab(next:TerritoryTab){
+    if(!saving&&visibleTabs.some(item=>item.id===next))tab=next;
+  }
+  function safeCrest(value:string|null|undefined):value is string {
+    if(!value||value.length>2048)return false;
+    try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password;}catch{return false;}
+  }
 
   const validNamed=(item:unknown):item is Named=>!!item &&
     typeof item==='object' && !Array.isArray(item) &&
@@ -255,8 +287,10 @@
         throw new Error('Μη επαληθευμένη αποθήκευση.');
       const createdId=(result as Record<string,unknown>).id as string;
       directory=null;
-      if(action==='city'){pendingCityId=createdId;cityName='';citySlug='';}
-      else if(action==='location'){pendingLocationId=createdId;locationName='';locationSlug='';locationAddress='';locationMapsUrl='';}
+      if(action==='city'){pendingCityId=createdId;cityName='';citySlug='';showCityForm=false;tab='locations';showLocationForm=true;}
+      else if(action==='location'){pendingLocationId=createdId;locationName='';locationSlug='';locationAddress='';locationMapsUrl='';showLocationForm=false;tab='groups';}
+      else if(action==='opponent'){showOpponentForm=false;opponentCrest='';}
+      else if(action==='playing_field'){showFieldForm=false;}
       else {name='';address='';googleMapsUrl='';competition='';}
       if(action==='group_assignment' && typeof data.group_id==='string')placedGroupId=data.group_id;
       message=action==='group_assignment'
@@ -283,11 +317,11 @@
     await createResource(resource,{
       scope_id:selectedScope.id,name:enteredName.trim(),
       ...(resource==='playing_field'
-        ?{address:academyFieldAddress.trim(),google_maps_url:academyFieldMapsUrl.trim()}: {})
+        ?{address:academyFieldAddress.trim(),google_maps_url:academyFieldMapsUrl.trim()}: {crest_url:academyOpponentCrest.trim()})
     });
     if(organization=== 'lefteria_fc_academy' && cityId===expectedCity &&
       revision!==before){
-      if(resource==='opponent')academyOpponentName='';
+      if(resource==='opponent'){academyOpponentName='';academyOpponentCrest='';}
       else {academyFieldName='';academyFieldAddress='';academyFieldMapsUrl='';}
     }
   }
@@ -295,6 +329,7 @@
     if(!selectedScope || !canAddResource) return;
     void createResource(kind,{
       scope_id:selectedScope.id,name,address,google_maps_url:googleMapsUrl,
+      ...(kind==='opponent'?{crest_url:opponentCrest.trim()}:{}),
       ...(kind==='training_base'&&organization==='lefteria_fc_academy'
         ?{location_id:locationId}:{}),
       ...(kind==='training_base'&&playingFieldId?{playing_field_id:playingFieldId}:{})
@@ -365,21 +400,29 @@
       {:else if loading}
         <p role="status">Φόρτωση επαληθευμένου καταλόγου…</p>
       {:else if directory}
+        <nav class="admin-workspace-tabs" aria-label="Υποδομές και κατάλογοι" data-testid="territory-context-tabs">
+          {#each visibleTabs as item (item.id)}
+            <button type="button" aria-pressed={tab===item.id} disabled={saving} onclick={()=>selectTab(item.id)}>{organization==='lefteria_fc'&&item.id==='cities'?'Ομάδες':item.label}</button>
+          {/each}
+        </nav>
         {#if organization==='lefteria_fc_academy'}
           <section class="admin-panel" aria-labelledby="city-heading">
-            <h2 id="city-heading">1. Πόλη Ακαδημίας</h2>
+            <h2 id="city-heading">Πόλη Ακαδημίας</h2>
             <div class="territory-row">
               <label>Πόλη
-                <select bind:value={cityId} data-testid="territory-city"
+                <select bind:value={cityId} disabled={saving} data-testid="territory-city"
                   onchange={()=>{locationId='';selectedGroup='';opponentId='';fieldId='';playingFieldId='';}}>
                   {#each cities as city (city.id)}
                     <option value={city.id}>{city.name}{city.is_active?'':' (ανενεργή)'}</option>
                   {/each}
                 </select>
               </label>
-              <p class="admin-muted">Αντίπαλοι και γήπεδα αγώνων κοινοί για όλες τις τοποθεσίες αυτής της πόλης.</p>
+              {#if cityId}<span class="admin-muted">{locations.length} τοποθεσίες · {opponents.length} αντίπαλοι · {fields.length} γήπεδα</span>{/if}
+              {#if canWrite && $auth.session.user.role==='super_admin' && tab==='cities'}
+                <button type="button" class="admin-secondary" onclick={()=>showCityForm=!showCityForm}>+ Νέα πόλη</button>
+              {/if}
             </div>
-            {#if canWrite && $auth.session.user.role==='super_admin'}
+            {#if canWrite && $auth.session.user.role==='super_admin' && tab==='cities' && (showCityForm||!cities.length)}
               <form class="territory-form" id="create-city" data-testid="admin-create-city" onsubmit={e=>{
                 e.preventDefault(); void createResource('city',{name:cityName,slug:citySlug});
               }}>
@@ -387,35 +430,34 @@
                 <label>Όνομα πόλης <input bind:value={cityName} required maxlength="120" /></label>
                 <label>Σύντομο όνομα URL (λατινικά) <input bind:value={citySlug} required maxlength="120"
                   pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="nicosia" /></label>
-                <button type="submit" disabled={saving}>Προσθήκη πόλης</button>
+                <button type="submit" disabled={saving}>Δημιουργία & προσθήκη τοποθεσίας</button>
               </form>
             {/if}
           </section>
 
-          {#if selectedScope}
+          {#if selectedScope && (tab==='opponents'||tab==='fields')}
             <section class="admin-panel academy-city-catalog" aria-labelledby="academy-city-catalog-heading"
               data-testid="academy-city-catalog">
               <header class="academy-city-catalog-title">
                 <div>
-                  <h2 id="academy-city-catalog-heading">Αντίπαλοι & γήπεδα πόλης</h2>
-                  <p class="admin-muted">Κοινός κατάλογος για όλες τις τοποθεσίες και τα τμήματα της επιλεγμένης πόλης.
-                    Η Πρώτη Ομάδα έχει ξεχωριστούς αντιπάλους και γήπεδα.</p>
+                  <h2 id="academy-city-catalog-heading">{tab==='opponents'?'Αντίπαλοι πόλης':'Γήπεδα αγώνων πόλης'}</h2>
+                  <p class="admin-muted">Κοινός κατάλογος · {cities.find(city=>city.id===cityId)?.name}</p>
                 </div>
               </header>
-              <div class="territory-columns">
+              <div>
+                {#if tab==='opponents'}
                 <div>
-                  <h3>Αντίπαλοι πόλης</h3>
                   {#if opponents.length===0}<p class="admin-muted">Δεν έχουν καταχωριστεί αντίπαλοι σε αυτή την πόλη.</p>{/if}
                   <ul class="territory-list" data-testid="academy-city-opponents">
-                    {#each opponents as item (item.id)}<li>{item.name}</li>{/each}
+                    {#each opponents as item (item.id)}<li class="opponent-entry">{#if safeCrest(item.crest_url)}<img src={item.crest_url} alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer"/>{/if}<strong>{item.name}</strong></li>{/each}
                   </ul>
                 </div>
+                {:else}
                 <div>
-                  <h3>Γήπεδα αγώνων πόλης</h3>
                   {#if fields.length===0}<p class="admin-muted">Δεν έχουν καταχωριστεί γήπεδα σε αυτή την πόλη.</p>{/if}
                   <ul class="territory-list" data-testid="academy-city-fields">
                     {#each fields as item (item.id)}
-                      <li><span>{item.name}</span>
+                      <li><span><strong>{item.name}</strong>{#if item.address}<small class="admin-muted">{item.address}</small>{/if}</span>
                         {#if item.google_maps_url}
                           <a href={item.google_maps_url} target="_blank" rel="noopener noreferrer">Google Maps</a>
                         {/if}
@@ -423,17 +465,26 @@
                     {/each}
                   </ul>
                 </div>
+                {/if}
               </div>
               {#if mayManageCatalog}
-                <div class="territory-columns">
+                {#if tab==='opponents'}
+                  <button type="button" class="admin-secondary" onclick={()=>showOpponentForm=!showOpponentForm}>+ Νέος αντίπαλος</button>
+                  {#if showOpponentForm}
                   <form class="territory-form" data-testid="academy-add-city-opponent"
                     onsubmit={e=>{e.preventDefault();submitAcademyCatalog('opponent');}}>
                     <h3>Νέος αντίπαλος πόλης</h3>
                     <label>Όνομα αντιπάλου
                       <input bind:value={academyOpponentName} required maxlength="160" />
                     </label>
-                    <button type="submit" disabled={saving||!academyOpponentName.trim()}>Προσθήκη αντιπάλου</button>
+                    <label>Λογότυπο (HTTPS URL)<input type="url" bind:value={academyOpponentCrest} maxlength="2048" placeholder="https://..."/></label>
+                    {#if safeCrest(academyOpponentCrest)}<img class="crest-preview" src={academyOpponentCrest} alt="Προεπισκόπηση λογοτύπου" width="56" height="56" referrerpolicy="no-referrer"/>{/if}
+                    <button type="submit" disabled={saving||!academyOpponentName.trim()||!!academyOpponentCrest&&!safeCrest(academyOpponentCrest)}>Προσθήκη αντιπάλου</button>
                   </form>
+                  {/if}
+                {:else}
+                  <button type="button" class="admin-secondary" onclick={()=>showFieldForm=!showFieldForm}>+ Νέο γήπεδο</button>
+                  {#if showFieldForm}
                   <form class="territory-form" data-testid="academy-add-city-field"
                     onsubmit={e=>{e.preventDefault();submitAcademyCatalog('playing_field');}}>
                     <h3>Νέο γήπεδο αγώνα πόλης</h3>
@@ -442,25 +493,27 @@
                     <label>Google Maps <input type="url" bind:value={academyFieldMapsUrl} maxlength="2048" /></label>
                     <button type="submit" disabled={saving||!academyFieldName.trim()}>Προσθήκη γηπέδου</button>
                   </form>
-                </div>
+                  {/if}
+                {/if}
               {/if}
             </section>
           {/if}
 
-          {#if selectedScope}
+          {#if selectedScope && ['locations','groups','bases','matches','finance'].includes(tab)}
             <section class="admin-panel" aria-labelledby="location-heading">
-              <h2 id="location-heading">2. Τοποθεσία στην πόλη</h2>
+              <h2 id="location-heading">Τοποθεσίες · {cities.find(city=>city.id===cityId)?.name}</h2>
               <label>Τοποθεσία
-                <select bind:value={locationId} data-testid="territory-location"
+                <select bind:value={locationId} disabled={saving} data-testid="territory-location"
                   onchange={()=>{selectedGroup='';playingFieldId='';}}>
                   {#each locations as location (location.id)}
                     <option value={location.id}>{location.name}{location.is_active?'':' (ανενεργή)'}</option>
                   {/each}
                 </select>
               </label>
-              <p class="admin-muted">Οι προπονήσεις, τα τμήματα και οι βάσεις της κάθε τοποθεσίας
-                δεν εμφανίζονται σε άλλη τοποθεσία.</p>
-              {#if mayManageCatalog}
+              {#if !locations.length}<p role="status">Δεν υπάρχει τοποθεσία σε αυτή την πόλη.</p>{/if}
+              {#if mayManageCatalog && (tab==='locations'||!locations.length)}
+                <button type="button" class="admin-secondary" onclick={()=>showLocationForm=!showLocationForm}>+ Νέα τοποθεσία</button>
+                {#if showLocationForm||!locations.length}
                 <form class="territory-form" id="create-location" data-testid="admin-create-location" onsubmit={e=>{e.preventDefault();submitLocation();}}>
                   <h3>Νέα τοποθεσία</h3>
                   <label>Όνομα <input bind:value={locationName} required maxlength="120" /></label>
@@ -468,10 +521,11 @@
                     pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label>
                   <label>Διεύθυνση <input bind:value={locationAddress} maxlength="300" /></label>
                   <label>Google Maps <input type="url" bind:value={locationMapsUrl} maxlength="2048" /></label>
-                  <button type="submit" disabled={saving}>Προσθήκη τοποθεσίας</button>
+                  <button type="submit" disabled={saving}>Δημιουργία & προβολή τμημάτων</button>
                 </form>
+                {/if}
               {/if}
-              {#if selectedLocation}
+              {#if selectedLocation && tab==='finance'}
                 <FootballLocationMetrics organization="lefteria_fc_academy"
                   cityId={cityId} locationId={locationId}
                   actorId={$auth.session.user.id} revision={revision}
@@ -483,13 +537,15 @@
                   revision={revision}/>
                 <AcademySupplierSiteTotals actorId={$auth.session.user.id}
                   {cityId} {locationId}/>
-                <h3>3. Τμήματα τοποθεσίας</h3>
+              {/if}
+              {#if selectedLocation && (tab==='groups'||tab==='locations')}
+                <h3>Τμήματα · {selectedLocation.name}</h3>
                 {#if mayManageLocation && canWrite}
                   <a class="admin-secondary" href={`/admin/groups?organization_id=lefteria_fc_academy&new=1&location_id=${encodeURIComponent(locationId)}`} data-testid="territory-create-group-direct">+ Νέο τμήμα σε αυτή την τοποθεσία</a>
                 {/if}
                 {#if groups.length===0}<p class="admin-muted">Δεν έχουν ανατεθεί τμήματα σε αυτή την τοποθεσία.</p>
-                {:else}<ul class="territory-list">{#each groups as group (group.id)}<li>{group.name}</li>{/each}</ul>{/if}
-                {#if mayManageLocation && directory.unassigned_groups.length>0}
+                {:else}<ul class="territory-list">{#each groups as group (group.id)}<li><a href={'/admin/groups?'+new URLSearchParams({organization_id:organization,group_id:group.id}).toString()}>{group.name}</a></li>{/each}</ul>{/if}
+                {#if tab==='groups' && mayManageLocation && directory.unassigned_groups.length>0}
                   <form class="territory-form" id="group-placement" data-testid="territory-group-placement" onsubmit={e=>{
                     e.preventDefault();
                     if(selectedScope && selectedGroup) void createResource('group_assignment',{
@@ -542,19 +598,18 @@
         {/if}
 
         {#if selectedScope}
-          {#if organization==='lefteria_fc'}
+          {#if organization==='lefteria_fc' && (tab==='opponents'||tab==='fields')}
           <section class="admin-panel" aria-labelledby="catalog-heading" data-testid="first-team-catalog">
-            <h2 id="catalog-heading">3. Αντίπαλοι και γήπεδα αγώνων
-              ανά ομάδα</h2>
-            <div class="territory-columns">
+            <h2 id="catalog-heading">{tab==='opponents'?'Αντίπαλοι':'Γήπεδα αγώνων'} · {selectedScope.team_name??''}</h2>
+            <div>
+              {#if tab==='opponents'}
               <div>
-                <h3>Αντίπαλοι</h3>
                 {#if opponents.length===0}<p class="admin-muted">Δεν υπάρχουν αποθηκευμένοι αντίπαλοι.</p>{/if}
                 <ul class="territory-list">{#each opponents as item (item.id)}
-                  <li>{item.name}</li>{/each}</ul>
+                  <li class="opponent-entry">{#if safeCrest(item.crest_url)}<img src={item.crest_url} alt="" width="40" height="40" referrerpolicy="no-referrer"/>{/if}{item.name}</li>{/each}</ul>
               </div>
+              {:else}
               <div>
-                <h3>Γήπεδα αγώνων</h3>
                 {#if fields.length===0}<p class="admin-muted">Δεν υπάρχουν αποθηκευμένα γήπεδα.</p>{/if}
                 <ul class="territory-list">{#each fields as item (item.id)}
                   <li>{item.name}
@@ -562,30 +617,27 @@
                       target="_blank" rel="noopener noreferrer">Χάρτης</a>{/if}
                   </li>{/each}</ul>
               </div>
+              {/if}
             </div>
             {#if mayManageCatalog}
-              <form class="territory-form" onsubmit={e=>{e.preventDefault();submitCatalog();}}>
+              <form class="territory-form" onsubmit={e=>{e.preventDefault();kind=tab==='opponents'?'opponent':'playing_field';submitCatalog();}}>
                 <h3>Προσθήκη κοινού καταλόγου ομάδας</h3>
-                <label>Τύπος
-                  <select bind:value={kind}>
-                    <option value="opponent">Αντίπαλος</option>
-                    <option value="playing_field">Γήπεδο αγώνα</option>
-                  </select>
-                </label>
+                {#if tab==='opponents'}<label>Λογότυπο (HTTPS URL)<input type="url" bind:value={opponentCrest} maxlength="2048"/></label>{/if}
                 <label>Όνομα <input bind:value={name} required maxlength="160" /></label>
-                {#if kind==='playing_field'}
+                {#if tab==='fields'}
                   <label>Διεύθυνση <input bind:value={address} maxlength="300" /></label>
                   <label>Google Maps <input type="url" bind:value={googleMapsUrl} maxlength="2048" /></label>
                 {/if}
-                <button type="submit" disabled={saving}>Αποθήκευση</button>
+                <button type="submit" disabled={saving||(tab==='opponents'&&!!opponentCrest&&!safeCrest(opponentCrest))}>Αποθήκευση</button>
               </form>
             {/if}
           </section>
 
           {/if}
 
+          {#if tab==='bases' && (organization==='lefteria_fc'||selectedLocation)}
           <section class="admin-panel" aria-labelledby="base-heading">
-            <h2 id="base-heading">4. Βάσεις προπονήσεων
+            <h2 id="base-heading">Βάσεις προπονήσεων
               {organization==='lefteria_fc_academy'?'της τοποθεσίας':'της ομάδας'}</h2>
             {#if bases.length===0}<p class="admin-muted">Δεν υπάρχουν αποθηκευμένες βάσεις.</p>{/if}
             <ul class="territory-list">{#each bases as item (item.id)}
@@ -616,9 +668,11 @@
               </form>
             {/if}
           </section>
+          {/if}
 
+          {#if tab==='matches' && (organization==='lefteria_fc'||selectedLocation)}
           <section class="admin-panel" aria-labelledby="draft-heading">
-            <h2 id="draft-heading">5. Πρόχειροι αγώνες</h2>
+            <h2 id="draft-heading">Πρόχειροι αγώνες</h2>
             <p class="admin-muted">Η δημιουργία εδώ αποθηκεύει εσωτερικό πρόχειρο αγώνα,
               χωρίς να τον δημοσιεύει στο πρόγραμμα ή να ενημερώνει αποτελέσματα.</p>
             {#if drafts.length===0}<p class="admin-muted">Δεν υπάρχουν πρόχειροι αγώνες.</p>{/if}
@@ -657,11 +711,12 @@
               </form>
             {/if}
           </section>
+          {/if}
         {/if}
       {:else if !error}
         <section class="admin-panel">Δεν υπάρχουν ακόμη επιβεβαιωμένες αναθέσεις.</section>
       {/if}
-      {#if directory && $auth.session.user.role==='super_admin' && canWrite}
+      {#if tab==='access' && directory && $auth.session.user.role==='super_admin' && canWrite}
         <div id="delegated-access" class="territory-delegation-anchor"
           data-testid="territory-role-permissions">
           <FootballTerritoryAccessPanel {organization}
@@ -699,6 +754,10 @@
   .academy-city-catalog .territory-form input{max-width:100%}
   .territory-page h2{margin:0 0 1rem}
   .territory-page h3{margin:.7rem 0}
+  .opponent-entry{align-items:center;justify-content:flex-start!important}
+  .opponent-entry img,.crest-preview{object-fit:contain;flex:none}
+  .territory-list li small{display:block}
+  .territory-page .admin-panel>button{margin-top:12px}
   .territory-row{display:flex;flex-wrap:wrap;align-items:end;gap:1.2rem}
   .territory-row>*{flex:1 1 250px;min-width:0}
   .territory-row>button{flex:0 1 auto}
