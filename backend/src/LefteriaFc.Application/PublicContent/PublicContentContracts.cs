@@ -26,6 +26,11 @@ public sealed record PublicSiteResult(string OrganizationId, PublicClub? Club,
     public DateTimeOffset? GeneratedAt { get; init; }
     public string? TimeZone { get; init; }
     public IReadOnlyList<PublicFixtureInstant>? FixtureClock { get; init; }
+    // Imported club-profile prefixes. Empty when that organization's branding
+    // snapshot is absent; the public footer then uses club.social_links only.
+    public IReadOnlyList<PublicSectionSocial> FirstTeamSocials { get; init; } = [];
+    public IReadOnlyList<PublicSectionSocial> AcademySocials { get; init; } = [];
+    public IReadOnlyList<PublicSectionSocial> LegacySocials { get; init; } = [];
 }
 public sealed record PublicFixtureInstant(string Id, DateTimeOffset? KickoffAt);
 public sealed record PublicNewsResult(IReadOnlyList<PublicArticle> Items, int Total, int Offset, int Limit);
