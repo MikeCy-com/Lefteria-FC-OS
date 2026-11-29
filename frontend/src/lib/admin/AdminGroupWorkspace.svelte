@@ -51,19 +51,14 @@
 </script>
 
 <section class="group-operating-space" data-testid="admin-group-embedded-workspace">
-  <div class="group-context-summary" data-testid="admin-group-summary">
-    <div><small>Ενεργοί αθλητές</small><strong>{group.active_players}</strong></div>
-    <div><small>Οργανισμός</small><strong>{organization==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</strong></div>
-    {#if access.settings}<button type="button" class="admin-secondary" onclick={()=>tab='settings'}>Επεξεργασία στοιχείων & banner</button>{/if}
-  </div>
   <div class="group-operation-tabs admin-workspace-tabs" role="group" aria-label={'Ενότητες '+group.name}
     data-testid="admin-group-tabs">
     {#if access.players}<button type="button" aria-pressed={tab==='players'} onclick={()=>tab='players'}
-      data-testid="admin-group-players-link">Αθλητές & ατομικοί φάκελοι</button>{/if}
+      data-testid="admin-group-players-link">Ρόστερ ({group.active_players})</button>{/if}
     {#if access.calendar}<button type="button" aria-pressed={tab==='calendar'} onclick={()=>tab='calendar'} data-testid="admin-group-calendar-link">Ημερολόγιο</button>{/if}
     {#if access.training}
       <button type="button" aria-pressed={tab==='training'} onclick={()=>tab='training'}
-        data-testid="admin-group-training-link">Προπονήσεις & πρόγραμμα</button>
+        data-testid="admin-group-training-link">Προπονήσεις</button>
     {/if}
     {#if access.attendance}
       <button type="button" aria-pressed={tab==='attendance'} onclick={()=>tab='attendance'}
@@ -84,7 +79,7 @@
     {/if}
     {#if access.settings}
       <button type="button" aria-pressed={tab==='settings'} onclick={()=>tab='settings'}
-        data-testid="admin-group-settings-link">Στοιχεία & ρυθμίσεις</button>
+        data-testid="admin-group-settings-link">Ρυθμίσεις</button>
     {/if}
   </div>
 
@@ -93,9 +88,7 @@
       {#if !visibleTabs.length}
         <p role="status">Δεν υπάρχουν διαθέσιμες ενέργειες για αυτό το τμήμα.</p>
       {:else if tab==='players' && access.players}
-        <p class="admin-muted">Επιλέξτε αθλητή για τις ατομικές αξιολογήσεις και τα προστατευμένα
-          έγγραφά του. Οι αναθέσεις νέων αθλητών γίνονται από τον επαληθευμένο
-          κατάλογο του οργανισμού και όχι από υποθετικό ρόστερ.</p>
+
         {#if access.players}
           <AdminRosterPlayersPanel owner={organization} actorId={user.id} {groups} focusGroupId={group.id}
             allowPrivate={canPrivate} allowEvaluationWrite={canEvaluate} allowFinance={canFinance} allowFinanceWrite={canFinance&&hasAdminPermission(user.permissions,'finance:write')} allowAssignments={access.profileWrite}
@@ -124,11 +117,11 @@
         <AdminGroupAttendancePanel groupId={group.id} actorId={user.id}
           canRead={canReadAttendance} canWrite={canAttendanceWrite}/>
       {:else if tab==='matches' && access.matches}
-        <AdminGroupPublishedFixtures groupId={group.id} {organization} actorId={user.id}/>
         {#if access.matchWrite}
           <AdminGroupMatchDraftPanel groupId={group.id} {organization}
-            actorId={user.id} canWrite={access.matchWrite}/>
+            actorId={user.id} canWrite={access.matchWrite} groupName={group.name}/>
         {/if}
+        <AdminGroupPublishedFixtures groupId={group.id} {organization} actorId={user.id}/>
       {:else if tab==='coaches' && access.coaches}
         <AdminCoachDirectoryPanel owner={organization} actorId={user.id}
           {groups} focusGroupId={group.id} {onExpired} {onRevoked}/>

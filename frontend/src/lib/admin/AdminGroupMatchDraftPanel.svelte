@@ -16,8 +16,8 @@
   type Directory={organization_id:Owner;groups:Assigned[];scopes:Scope[];
     locations:Location[];opponents:Catalog[];playing_fields:Catalog[];match_drafts:MatchDraft[]};
 
-  let {groupId,organization,actorId,canWrite=false}:{
-    groupId:string;organization:Owner;actorId:string;canWrite:boolean
+  let {groupId,organization,actorId,canWrite=false,groupName=''}:{
+    groupId:string;organization:Owner;actorId:string;canWrite:boolean;groupName?:string
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   let directory=$state<Directory|null>(null);
@@ -220,8 +220,7 @@
 
 <section class="admin-group-matches" data-testid="admin-group-match-drafts" aria-labelledby="admin-group-match-heading">
   <header class="admin-group-matches-head">
-    <div><p class="admin-eyebrow">ΑΓΩΝΙΣΤΙΚΟ · ΕΠΙΛΕΓΜΕΝΟ ΤΜΗΜΑ</p>
-      <h4 id="admin-group-match-heading">Αγώνες τμήματος</h4></div>
+    <h4 id="admin-group-match-heading">Αγώνες & αποτελέσματα τμήματος</h4>
     {#if mayWrite}
       <button class="admin-secondary" type="button" disabled={saving||bulkBusy}
         onclick={()=>formOpen=!formOpen} aria-expanded={formOpen}
@@ -251,8 +250,7 @@
           σε αυτήν την πόλη, τοποθεσία ή πρώτη ομάδα.</p>
       {/if}
       {#if mayWrite && (opponents.length===0 || fields.length===0)}
-        <p class="admin-muted">Καταχωρίστε πρώτα αντίπαλο και γήπεδο αγώνα στον κοινό κατάλογο πόλης.
-          Οι τοποθεσίες δεν δημιουργούν δικούς τους ανεξάρτητους αντιπάλους.</p>
+        <p class="admin-muted">Προσθέστε αντίπαλο ή γήπεδο στον κοινό κατάλογο.</p>
         <a href={'/admin/territories?organization_id='+encodeURIComponent(organization)}
           data-testid="admin-match-manage-catalog">
           {organization==='lefteria_fc_academy'?'Κατάλογος αντιπάλων & γηπέδων της πόλης':'Κατάλογος Πρώτης Ομάδας'} ↗
@@ -261,6 +259,8 @@
       {#if mayWrite && formOpen}
         <form class="admin-group-match-form" onsubmit={e=>{e.preventDefault();void submitDraft();}}
           data-testid="admin-group-match-form">
+          {#if groupName}<label>Ομάδα<input value={groupName} readonly/></label>{/if}
+          <label>Έδρα<select value={homeGame?'home':'away'} disabled={saving||bulkBusy} onchange={event=>homeGame=event.currentTarget.value==='home'}><option value="home">Εντός έδρας</option><option value="away">Εκτός έδρας</option></select></label>
           <label>{organization==='lefteria_fc_academy'?'Αντίπαλος πόλης':'Αντίπαλος Πρώτης Ομάδας'}
             <select bind:value={opponentId} required disabled={saving||bulkBusy}
               data-testid="admin-match-opponent-picker">
@@ -278,7 +278,7 @@
           <label>Ημερομηνία<input type="date" bind:value={matchDate} required disabled={saving||bulkBusy}/></label>
           <label>Ώρα έναρξης<input type="time" bind:value={matchTime} required disabled={saving||bulkBusy}/></label>
           <label>Διοργάνωση<input type="text" bind:value={competition} maxlength="160" disabled={saving||bulkBusy}/></label>
-          <label class="admin-group-home-toggle"><input type="checkbox" bind:checked={homeGame} disabled={saving||bulkBusy}/> Εντός έδρας</label>
+
           <button class="admin-secondary" type="submit" disabled={saving||bulkBusy||!opponentId||!fieldId||!matchDate}>
             {saving?'Αποθήκευση…':'Αποθήκευση ιδιωτικού προχείρου'}
           </button>
