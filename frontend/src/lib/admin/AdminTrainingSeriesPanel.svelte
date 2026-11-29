@@ -5,8 +5,8 @@
   import {trainingSeries,trainingSeriesWindows,seriesPlanStatus,type WeeklySlot} from './academy-training-series.ts';
   import {validTrainingPlanPage,matchingTrainingPlanWrite,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
 
-  let {groupId,actor,from,to,allowed,onSaved}:{
-    groupId:string;actor:string;from:string;to:string;allowed:boolean;onSaved:()=>void;
+  let {groupId,actor,from,to,allowed,onSaved,onClose=()=>{}}:{
+    groupId:string;actor:string;from:string;to:string;allowed:boolean;onSaved:()=>void;onClose?:()=>void;
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const owner='lefteria_fc_academy';
@@ -108,15 +108,15 @@
 </script>
 
 {#if permitted}
-<details class="admin-panel training-series" data-testid="admin-training-series">
-  <summary>Μαζική δημιουργία προπονήσεων · εβδομαδιαίο πρόγραμμα περιόδου</summary>
-  <p class="admin-muted">Επιλέξτε ημερομηνίες και ώρες για κάθε ημέρα. Δημιουργούνται μόνο ιδιωτικά πρόχειρα. Η έγκριση και δημοσίευση γίνονται από τις υπάρχουσες διαδικασίες.</p>
+<section class="admin-panel training-series" data-testid="admin-training-series">
+  <header class="series-header"><h3>Πρόγραμμα σεζόν</h3><button type="button" class="admin-secondary" disabled={busy} onclick={onClose}>‹ Προπονήσεις</button></header>
+  <details class="admin-page-help"><summary>Πληροφορίες</summary><p class="admin-muted">Δημιουργούνται ιδιωτικά πρόχειρα προς έγκριση και δημοσίευση.</p></details>
   <fieldset disabled={busy}>
     <div class="series-grid">
-      <label>Από <input type="date" min={today} bind:value={start}/></label>
-      <label>Έως <input type="date" min={start} bind:value={end}/></label>
+      <label>Έναρξη σεζόν <input type="date" min={today} bind:value={start}/></label>
+      <label>Λήξη σεζόν <input type="date" min={start} bind:value={end}/></label>
       <label>Τίτλος <input bind:value={title} maxlength="180"/></label>
-      <label>Τοποθεσία <input bind:value={location} maxlength="200"/></label>
+      <label>Γήπεδο <input bind:value={location} maxlength="200"/></label>
       <label class="series-wide">Σημειώσεις <textarea bind:value={notes} maxlength="2000" rows="2"></textarea></label>
     </div>
     <div class="series-slots">
@@ -165,9 +165,10 @@
       <p class="admin-muted">Οι καταχωρίσεις γίνονται διαδοχικά. Σε σφάλμα σταματούν και εμφανίζεται ο αριθμός επιβεβαιωμένων αποθηκεύσεων.</p>
     {/if}
   {/if}
-</details>
+</section>
 {/if}
 <style>
+.series-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .training-series{display:grid;gap:12px;margin:12px 0}
 .training-series summary{cursor:pointer;font-weight:700;min-height:44px}
 .training-series fieldset{border:0;min-width:0;padding:0;display:grid;gap:12px}

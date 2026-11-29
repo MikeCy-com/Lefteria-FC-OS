@@ -9,9 +9,14 @@
     payment_request_id:string|null;payment_status:string;checkout_url:string|null;
     sms_status:'reserved'|'accepted'|'unknown'|null;
   };
-  let { owner,configured,canWrite,sessionId,focusPlayerId='' }:{
-    owner:string|null;configured:boolean;canWrite:boolean;sessionId:string;focusPlayerId?:string
+  let { owner,configured,canWrite,sessionId,focusPlayerId='',embedded=false,onExpired=()=>{},onRevoked=()=>{} }:{
+    owner:string|null;configured:boolean;canWrite:boolean;sessionId:string;focusPlayerId?:string;
+    embedded?:boolean;onExpired?:()=>void;onRevoked?:()=>void;
   }=$props();
+  function checkAccess(response:Response){
+    if(response.status===401){fees=[];verifiedPlayer=null;onExpired();throw Error('Η σύνδεση έληξε.');}
+    if(response.status===403){fees=[];verifiedPlayer=null;onRevoked();throw Error('Η πρόσβαση στα οικονομικά άλλαξε.');}
+  }
   type RosterPlayer={id:string;name:string};
   let rosterPlayers=$state<RosterPlayer[]>([]);
   let rosterError=$state(false);
@@ -108,6 +113,8 @@
         const response=await fetch('/api/admin/football/players?organization_id='+
           encodeURIComponent(selected)+'&offset=0&limit=50',
           {credentials:'same-origin',cache:'no-store'});
+        if(!active)return;
+        checkAccess(response);
         if(!response.ok)throw new Error('Roster unavailable');
         const result:unknown=await response.json();
         if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('Bad roster');
@@ -148,6 +155,8 @@
         const response=await fetch('/api/admin/finance/payabl/training-fees?'+new URLSearchParams({organization_id:selected,...(target?{player_id:target}:{})}).toString(),{
           cache:'no-store',credentials:'same-origin'
         });
+        if(!active)return;
+        checkAccess(response);
         if(!response.ok)throw new Error('Δεν είναι διαθέσιμος ο κατάλογος μηνών.');
         const raw:unknown=await response.json();
         if(!raw||typeof raw!=='object'||Array.isArray(raw)||
@@ -186,6 +195,7 @@
       headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
       body:JSON.stringify(body)
     });
+    checkAccess(response);
     if(!response.ok)throw new Error(
       response.status===409?'Ο μήνας ή το αίτημα έχει ήδη καταχωριστεί διαφορετικά. Ελέγξτε τις εγγραφές.':
       'Η ενέργεια δεν επιβεβαιώθηκε. Ελέγξτε τις εγγραφές πριν την επανάληψη.');
@@ -340,6 +350,7 @@
       const glue=path.includes('?')?'&':'?';
       const response=await fetch(path+glue+'organization_id=lefteria_fc_academy',
         {credentials:'same-origin',cache:'no-store',headers:{Accept:'application/pdf'}});
+      checkAccess(response);
       if(!response.ok||!response.headers.get('content-type')?.startsWith('application/pdf'))
         throw new Error('Το επίσημο PDF δεν είναι διαθέσιμο.');
       const file=await response.blob();
@@ -376,7 +387,7 @@
 
 {#if owner==='lefteria_fc_academy'}
   <section class="admin-panel academy-fees" data-testid="academy-issued-training-fees">
-    <h2>Μηνιαίες χρεώσεις Ακαδημίας · ανά παιδί</h2>
+    <h2>{embedded?'Χρεώσεις & πληρωμές':'Μηνιαίες χρεώσεις Ακαδημίας · ανά παιδί'}</h2>
     {#if focus}
       <div class="fee-player-context" data-testid="admin-fee-player-context">
         <strong>Χρεώσεις: {focusName}</strong>
@@ -385,6 +396,15 @@
       </div>
     {/if}
     {#if focus&&status==='ready'&&verifiedPlayer?.id===focus}
+      {#if embedded}
+        <div class="departure-totals" data-testid="admin-player-finance-summary">
+          <div><small>Ανεξόφλητες / σε έλεγχο</small><strong>{money(departureReview.open)}</strong></div>
+          <div><small>Πληρωμένες</small><strong>{money(departureReview.paid)}</strong></div>
+          <div><small>Ακυρωμένες</small><strong>{money(departureReview.cancelled)}</strong></div>
+        </div>
+      {/if}
+      <details class="departure-disclosure" open={!embedded}>
+      <summary>Έλεγχος αποχώρησης & μελλοντικών χρεώσεων</summary>
       <section id="academy-departure-review" class="departure-review" data-testid="admin-player-departure-review">
         <h3>Οικονομικός έλεγχος αθλητή · πριν από αποχώρηση</h3>
         <p>Πλήρες ιστορικό μηνιαίων χρεώσεων · {verifiedPlayer.active?'Ενεργός αθλητής':'Μη ενεργός αθλητής'}. Δεν μεταβάλλεται η κατάσταση του ρόστερ.</p>
@@ -426,13 +446,16 @@
         {/if}
         <p>Ακυρώστε μόνο επιλέξιμους μελλοντικούς μήνες με τις υπάρχουσες ενέργειες. Οι πληρωμένες, τρέχουσες ή συνδεδεμένες με πληρωμή χρεώσεις δεν διαγράφονται. Ελέγξτε επίσης την πρόσβαση κηδεμόνων πριν από αποχώρηση ή επανενεργοποίηση.</p>
       </section>
+      </details>
     {/if}
-    <p>Οι ακυρωμένες μελλοντικές χρεώσεις παραμένουν στο ιστορικό, δεν
-      υπολογίζονται ως ενεργές οφειλές και δεν επηρεάζουν τις εισπράξεις.</p>
-    <p>Εκδίδετε μόνο τους μήνες που επιλέγετε. Δεν δημιουργούνται αυτόματα 12 χρεώσεις.
-      Κάθε μήνας αντιστοιχίζεται στον επαληθευμένο γονέα και στο συγκεκριμένο παιδί.</p>
+    <details class="fee-help"><summary>Πληροφορίες χρεώσεων</summary>
+      <p>Οι ακυρωμένες μελλοντικές χρεώσεις παραμένουν στο ιστορικό, δεν
+        υπολογίζονται ως ενεργές οφειλές και δεν επηρεάζουν τις εισπράξεις.</p>
+      <p>Εκδίδετε μόνο τους μήνες που επιλέγετε. Δεν δημιουργούνται αυτόματα 12 χρεώσεις.
+        Κάθε μήνας αντιστοιχίζεται στον επαληθευμένο γονέα και στο συγκεκριμένο παιδί.</p>
+    </details>
     {#if canWrite&&!invalidFocus&&(!focus||(status==='ready'&&verifiedPlayer?.id===focus&&verifiedPlayer.active))}
-      <form class="fee-form" onsubmit={issue}>
+      <form class="fee-form" class:fee-form-embedded={embedded} onsubmit={issue}>
         <label for="academy-fee-player">ID παιδιού από το Ρόστερ Ακαδημίας</label>
         <input id="academy-fee-player" bind:value={playerId} maxlength="128" required readonly={!!focus}
           list="academy-fee-player-options" placeholder="Επιλογή παιδιού από το ρόστερ"/>
@@ -531,7 +554,7 @@
               {/if}
               {#if fee.status==='issued'&&fee.payment_status==='ready'&&secure(fee.checkout_url)}
                 <a href={fee.checkout_url} target="_blank" rel="noopener noreferrer">Σύνδεσμος πληρωμής</a>
-                {#if canWrite&&fee.sms_status===null}
+                {#if canWrite&&configured&&fee.sms_status===null}
                   <button type="button" disabled={sendingId!==null||pending}
                     onclick={()=>void sendSms(fee)}>
                     {sendingId===fee.id?'Αποστολή…':'Αποστολή συνδέσμου με Twilio SMS'}
@@ -575,6 +598,13 @@
   .fee-player-context a{margin-left:auto;color:#ffca46;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
   .fee-form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-width:34rem;margin:20px 0}
   .fee-form label{font-size:14px;font-weight:650}
+  .fee-form-embedded{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:10px 14px}
+  .fee-form-embedded>button,.fee-form-embedded>small{grid-column:1/-1}
+  .fee-form-embedded>button{justify-self:start}
+  .departure-disclosure,.fee-help{margin:12px 0}
+  .departure-disclosure>summary,.fee-help>summary{cursor:pointer;color:var(--admin-gold,#f6bb38);min-height:44px;padding:12px 0;box-sizing:border-box;font-weight:650}
+  .departure-disclosure>summary:focus-visible,.fee-help>summary:focus-visible{outline:2px solid var(--admin-gold,#f6bb38);outline-offset:2px}
+  @media(max-width:600px){.fee-form-embedded{grid-template-columns:minmax(0,1fr)}}
   .fee-form input{padding:11px 13px;background:var(--surface,#fff);color:inherit;
     border:1px solid var(--border-color,#999);border-radius:8px}
   .fee-form button,.fee-actions button{border:1px solid #9a792e;border-radius:8px;padding:11px 15px;cursor:pointer}

@@ -172,6 +172,7 @@ BEGIN
                   'club.search_admin_archived_academy_players(text,text,integer,integer)'::regprocedure,
                   'club.read_admin_academy_player_profile(text,text)'::regprocedure,
                   'club.write_admin_academy_player_profile(text,text,integer,text,text,integer)'::regprocedure,
+                  'club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric)'::regprocedure,
                   'club.write_admin_academy_player_contact(text,text,integer,text,text,text,text)'::regprocedure,
                   'club.rename_admin_academy_player(text,text,text,text)'::regprocedure,
                   'club.write_admin_academy_player_sporting(text,text,text,integer,text,integer)'::regprocedure,
@@ -251,7 +252,26 @@ BEGIN
                   'club.os_native_training_primary_member(text,text,text)'::regprocedure,
                   'marketing.read_admin_academy_leads(text,text,integer,integer,text)'::regprocedure,
                   'marketing.read_admin_academy_referral_report(text,text)'::regprocedure,
-                  'marketing.update_admin_academy_lead_status(text,text,uuid,text,text)'::regprocedure)) THEN
+                  'marketing.update_admin_academy_lead_status(text,text,uuid,text,text)'::regprocedure,
+                   'finance.create_admin_payment_request(text,text,uuid,uuid,text,text,bigint,text,text,text)'::regprocedure,
+                   'finance.ready_admin_payment_request(text,text,uuid,text,text)'::regprocedure,
+                   'finance.read_admin_payment_requests(text,text)'::regprocedure,
+                   'finance.issue_admin_training_fee(text,text,uuid,text,date,bigint,text,text,text)'::regprocedure,
+                   'finance.attach_admin_training_fee_payment(text,text,uuid,uuid)'::regprocedure,
+                   'finance.read_admin_training_fees(text,text)'::regprocedure,
+                   'finance.read_admin_player_training_fees(text,text,text)'::regprocedure,
+                   'finance.cancel_admin_future_training_fee(text,text,uuid,uuid,text)'::regprocedure,
+                   'finance.cancel_admin_player_future_fees(text,text,text,uuid[],uuid[],text)'::regprocedure,
+                   'finance.reserve_admin_training_fee_sms(text,text,uuid,uuid)'::regprocedure,
+                   'finance.finish_admin_training_fee_sms(text,text,uuid,boolean,text)'::regprocedure,
+                   'finance.record_admin_training_fee_cash(text,text,uuid,uuid,text)'::regprocedure,
+                   'finance.read_admin_invoice_pdf(text,text,uuid[])'::regprocedure)
+                AND (n.nspname||'.'||p.proname||'('||replace(pg_catalog.oidvectortypes(p.proargtypes),' ','')||')') NOT IN (
+                  'engagement.admin_list_polls(text,text)',
+                  'engagement.admin_read_poll(text,text,uuid)',
+                  'engagement.admin_create_poll(text,text,jsonb)',
+                  'engagement.admin_update_poll(text,text,uuid,jsonb)',
+                  'engagement.admin_delete_poll(text,text,uuid)')) THEN
     RAISE EXCEPTION 'Admin-auth role can execute an unexpected security-definer routine';
   END IF;
 

@@ -15,9 +15,10 @@ public sealed record UpdateAcademyPlayerContact(
     string? Name,string? Relationship,string? Phone,string? Email);
 public sealed record CorrectAcademyPlayerName(string? ExpectedName,string? Name);
 public sealed record CorrectAcademyPlayerSporting(string? ExpectedPosition,int? ExpectedNumber,string? Position,int? Number);
+public sealed record AcademyPlayerSportingDetails(string? RegistrationNumber,string? Nationality,DateOnly? BirthDateOverride,string? PreferredFoot,int? HeightCm,decimal? WeightKg);
 public sealed record UpdateAcademyPlayerPrivateProfile(
     int ExpectedRevision,string? Biography,string? PreferredPosition,int? PreferredNumber,
-    UpdateAcademyPlayerContact? Contact=null,CorrectAcademyPlayerName? NameCorrection=null,CorrectAcademyPlayerSporting? SportingCorrection=null);
+    UpdateAcademyPlayerContact? Contact=null,CorrectAcademyPlayerName? NameCorrection=null,CorrectAcademyPlayerSporting? SportingCorrection=null,AcademyPlayerSportingDetails? Details=null);
 
 /// <summary>
 /// Restricted staff-only Academy child profile. All reads, edits and photo
@@ -81,6 +82,8 @@ public static class AdminPlayerProfileEndpoints
             WebAdminConnections connections,CancellationToken ct)=>
         {
             var digest=await SessionDigest(playerId,organization_id,context,admin,secrets,ct);
+            if(body.Details is not null && (body.SportingCorrection is not null || body.NameCorrection is not null || body.Contact is not null))
+                throw new WebAdminException(422,"player_profile_invalid","Save private profile details separately.");
             if(body.SportingCorrection is not null)
             {
                 if(body.NameCorrection is not null||body.Contact is not null||body.Biography is not null||
@@ -111,11 +114,19 @@ public static class AdminPlayerProfileEndpoints
                body.PreferredNumber is < 1 or > 99)
                 throw new WebAdminException(422,"player_profile_invalid",
                     "Provide a concise biography and valid player preferences.");
+            var details=body.Details;
+            static bool ValidOptional(string? value)=>value is null ||
+                (value.Length is >=1 and <=80 && value==value.Trim() && !value.Any(char.IsControl));
+            if(details is not null && (!ValidOptional(details.RegistrationNumber) || !ValidOptional(details.Nationality) ||
+               (details.BirthDateOverride is DateOnly birth && birth < new DateOnly(1900,1,1)) ||
+               (details.PreferredFoot is not null && details.PreferredFoot is not ("Right" or "Left" or "Both")) ||
+               details.HeightCm is <30 or >250 || details.WeightKg is <2 or >300 ||
+               (details.WeightKg is decimal weight && decimal.Round(weight,1)!=weight)))
+                throw new WebAdminException(422,"player_profile_invalid","Enter valid private player details.");
             await using var db=await connections.OpenAsync(ct);
-            await using var command=new NpgsqlCommand("""
-                SELECT club.write_admin_academy_player_profile(
-                  @digest,@player,@version,@bio,@position,@number)::text
-                """,db);
+            await using var command=new NpgsqlCommand(details is null
+                ? "SELECT club.write_admin_academy_player_profile(@digest,@player,@version,@bio,@position,@number)::text"
+                : "SELECT club.write_admin_academy_player_details(@digest,@player,@version,@bio,@position,@number,@registration,@nationality,@birth,@foot,@height,@weight)::text",db);
             command.Parameters.AddWithValue("digest",digest);
             command.Parameters.AddWithValue("player",playerId);
             command.Parameters.AddWithValue("version",body.ExpectedRevision);
@@ -123,6 +134,15 @@ public static class AdminPlayerProfileEndpoints
             command.Parameters.AddWithValue("position",body.PreferredPosition);
             command.Parameters.Add("number",NpgsqlDbType.Integer).Value=
                 body.PreferredNumber is null?DBNull.Value:body.PreferredNumber.Value;
+            if(details is not null)
+            {
+                command.Parameters.Add("registration",NpgsqlDbType.Text).Value=(object?)details.RegistrationNumber??DBNull.Value;
+                command.Parameters.Add("nationality",NpgsqlDbType.Text).Value=(object?)details.Nationality??DBNull.Value;
+                command.Parameters.Add("birth",NpgsqlDbType.Date).Value=(object?)details.BirthDateOverride??DBNull.Value;
+                command.Parameters.Add("foot",NpgsqlDbType.Text).Value=(object?)details.PreferredFoot??DBNull.Value;
+                command.Parameters.Add("height",NpgsqlDbType.Integer).Value=(object?)details.HeightCm??DBNull.Value;
+                command.Parameters.Add("weight",NpgsqlDbType.Numeric).Value=(object?)details.WeightKg??DBNull.Value;
+            }
             try
             {
                 var json=await command.ExecuteScalarAsync(ct) as string;

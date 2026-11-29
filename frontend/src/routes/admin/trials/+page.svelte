@@ -98,7 +98,7 @@
 {/if}
 
 <style>
-  .trials-admin { max-width: 900px; }
+  .trials-admin { width:100%; max-width:none; min-width:0; }
   .trials-admin h1 { margin: .4rem 0 1rem; font-size: clamp(1.75rem, 3vw, 2.8rem); }
   .trials-state { display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:2rem 0;padding:20px;border-left:4px solid #f6bb38;background:rgb(246 187 56 / 8%);color:#e7e7e7; }
   .trials-state strong { color:#f6bb38;letter-spacing:.06em; }

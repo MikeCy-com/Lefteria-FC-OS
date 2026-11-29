@@ -34,6 +34,7 @@
   let preview=$state<TrainingDistributionPreview|null>(null),previewing=$state(false);
   let error=$state(''),notice=$state(''),refreshNonce=$state(0);
   let editing=$state<TrainingPlanDraft|null>(null);
+  let editorOpen=$state(false),seriesOpen=$state(false);
   let drillTarget=$state<TrainingPlanDraft|null>(null);
   let archiveConfirmed=$state(false);
   let form=$state<TrainingPlanForm>({
@@ -41,7 +42,7 @@
     title:'',location:'',notes:''
   });
   function reset(){
-    editing=null;archiveConfirmed=false;reviewConfirmed=null;
+    editing=null;editorOpen=false;archiveConfirmed=false;reviewConfirmed=null;
     publishConfirmed=false;preview=null;notice='';error='';
     cancellationTarget=null;cancellationConfirmed=false;cancellationReason='';
     form={day:from,start_time:'17:00',duration_minutes:75,
@@ -50,7 +51,7 @@
   function edit(row:TrainingPlanDraft){
     if(row.status!=='draft'||!coachEditable(row))return;
     reviewConfirmed=null;
-    editing=row;archiveConfirmed=false;notice='';error='';
+    editing=row;editorOpen=true;seriesOpen=false;archiveConfirmed=false;notice='';error='';
     form={day:row.day,start_time:row.start_time,
       duration_minutes:row.duration_minutes,title:row.title,
       location:row.location,notes:row.notes};
@@ -336,14 +337,20 @@
 
 <section class="plan-drafts" aria-labelledby="training-plan-heading" data-testid="academy-private-training-plans">
   <header class="plan-header">
-    <div><p class="plan-eyebrow">{coachMode?'ΠΡΟΠΟΝΗΤΗΣ · ΑΝΑΤΕΘΕΙΜΕΝΑ ΤΜΗΜΑΤΑ':'ΔΙΑΧΕΙΡΙΣΗ · ΠΡΟΧΕΙΡΑ'}</p>
-      <h2 id="training-plan-heading">Ιδιωτικός σχεδιασμός προπονήσεων</h2></div>
-    <button type="button" onclick={()=>refreshNonce++} disabled={loading||saving||!!drillTarget}>Ανανέωση</button>
+    <h2 id="training-plan-heading">Προπονήσεις</h2>
+    <div class="plan-toolbar">
+      {#if !editorOpen&&!seriesOpen&&!drillTarget&&canWrite}
+        <button type="button" class="admin-primary" data-testid="admin-new-training" disabled={saving||!!drillTarget} onclick={()=>{reset();editorOpen=true;seriesOpen=false;}}>+ Νέα προπόνηση</button>
+      {/if}
+      {#if !editorOpen&&!seriesOpen&&!drillTarget&&canManage&&allowed}
+        <button type="button" data-testid="admin-new-training-series" aria-expanded={seriesOpen} disabled={saving||!!drillTarget} onclick={()=>{seriesOpen=!seriesOpen;editorOpen=false;editing=null;}}>+ Πρόγραμμα σεζόν</button>
+      {/if}
+    </div>
   </header>
-  {#if coachMode}<p class="plan-note">Επιλέξτε ελεύθερα εγκεκριμένες ασκήσεις για το τμήμα σας, χωρίς έγκριση. Η υποβολή του επίσημου προγράμματος είναι ξεχωριστή από την επιλογή ασκήσεων.</p>{/if}
-  <p class="plan-note">Τα πρόχειρα μένουν ιδιωτικά μέχρι να εγκριθούν και να δημοσιευτούν από διαχειριστή. Οι δημοσιευμένες προπονήσεις εμφανίζονται στο ημερολόγιο του σωστού τμήματος. Οι ακυρώσεις δεν στέλνουν αυτόματες ειδοποιήσεις.</p>
+  {#if !editorOpen&&!seriesOpen&&!drillTarget}<details class="admin-page-help"><summary>Πληροφορίες έγκρισης</summary><p class="plan-note">Τα πρόχειρα είναι ιδιωτικά μέχρι την έγκριση και δημοσίευση. Η ακύρωση δεν αποστέλλει αυτόματη ειδοποίηση.</p></details>{/if}
   {#if error}<p class="plan-error" role="alert">{error}</p>{/if}
   {#if notice}<p class="plan-notice" role="status">{notice}</p>{/if}
+  {#if !editorOpen&&!seriesOpen&&!drillTarget}
   {#if loading}
     <p role="status">Επαλήθευση ιδιωτικών προπονήσεων…</p>
   {:else}
@@ -398,6 +405,7 @@
         </li>
       {/each}
     </ul>
+  {/if}
   {/if}
   {#if drillTarget}
     {#key actor+':'+groupId+':'+drillTarget.id+':'+drillTarget.version}
@@ -454,16 +462,15 @@
       <button type="button" onclick={()=>{preview=null;publishConfirmed=false;}}>Κλείσιμο προεπισκόπησης</button>
     </section>
   {/if}
-  {#if canManage && allowed}
+  {#if canManage && allowed && seriesOpen}
     <AdminTrainingSeriesPanel {groupId} {actor} {from} {to} allowed={canManage&&allowed}
-      onSaved={()=>refreshNonce++}/>
+      onSaved={()=>refreshNonce++} onClose={()=>seriesOpen=false}/>
   {/if}
-  {#if canWrite}
-    <p class="plan-note">Η έγκριση αφορά μόνο την επιλεγμένη έκδοση και ΔΕΝ δημοσιεύει προπόνηση.</p>
+  {#if canWrite && editorOpen && !drillTarget}
     <form class="plan-form" onsubmit={e=>{e.preventDefault();void save();}}>
       <div class="plan-header">
-        <h3>{editing?'Επεξεργασία πρόχειρου':'Νέο ιδιωτικό πρόχειρο'}</h3>
-        {#if editing}<button type="button" onclick={reset} disabled={saving}>Νέο πρόχειρο</button>{/if}
+        <h3>{editing?'Επεξεργασία προπόνησης':'Νέα προπόνηση'}</h3>
+        <button type="button" onclick={reset} disabled={saving}>Ακύρωση</button>
       </div>
       <div class="plan-fields">
         <label>Ημερομηνία <input type="date" bind:value={form.day} min={from} max={to} required disabled={saving}/></label>
@@ -492,7 +499,7 @@
 <style>
   .plan-drafts{margin:25px 0;background:#191b1c;border:1px solid #514127;border-radius:12px;padding:18px;color:#eee}
   .plan-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-  .plan-eyebrow{font-size:10px;letter-spacing:.12em;color:#ffca46}
+  .plan-toolbar{display:flex;gap:8px;flex-wrap:wrap}
   h2{font-size:22px;line-height:1.2;margin:6px 0}h3{font-size:17px;margin:0}
   .plan-note{font-size:12px;color:#aeb5b6;line-height:1.6}
   .plan-error{color:#ffadad}.plan-notice{color:#b7e8c0}

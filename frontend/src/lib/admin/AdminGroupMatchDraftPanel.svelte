@@ -5,19 +5,19 @@
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
-  type Catalog={id:string;name:string;scope_id:string;organization_id:Owner;is_active:boolean};
+  type Catalog={id:string;name:string;scope_id:string;organization_id:Owner;is_active:boolean;google_maps_url?:string|null};
   type Scope={id:string;organization_id:Owner;team_id:string|null;can_write_catalog:boolean};
   type Location={id:string;can_manage:boolean};
   type Assigned={id:string;scope_id:string;location_id:string};
   type MatchDraft={id:string;scope_id:string;organization_id:Owner;
     academy_group_id:string|null;club_team_id:string|null;
     opponent_id:string;playing_field_id:string;
-    match_date:string;kickoff_local:string;status:'draft';competition:string};
+    match_date:string;kickoff_local:string;status:'draft';competition:string;arrival_local?:string|null;match_type?:string|null;google_maps_url?:string|null};
   type Directory={organization_id:Owner;groups:Assigned[];scopes:Scope[];
     locations:Location[];opponents:Catalog[];playing_fields:Catalog[];match_drafts:MatchDraft[]};
 
-  let {groupId,organization,actorId,canWrite=false}:{
-    groupId:string;organization:Owner;actorId:string;canWrite:boolean
+  let {groupId,organization,actorId,canWrite=false,groupName=''}:{
+    groupId:string;organization:Owner;actorId:string;canWrite:boolean;groupName?:string
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   let directory=$state<Directory|null>(null);
@@ -30,6 +30,9 @@
   onDestroy(()=>bulkController?.abort());
   let opponentId=$state(''),fieldId=$state(''),matchDate=$state(''),
     matchTime=$state('17:00'),competition=$state(''),homeGame=$state(true);
+  let arrivalTime=$state(''),matchType=$state('friendly'),mapUrl=$state('');
+  let newCatalog=$state<'opponent'|'playing_field'|null>(null),catalogName=$state(''),catalogAddress=$state(''),catalogMap=$state(''),catalogCrest=$state(''),catalogBusy=$state(false);
+  const matchTypeLabels:Record<string,string>={friendly:'Φιλικός',official:'Επίσημος',tournament:'Τουρνουά',other:'Άλλος'};
   const assignment=$derived(organization==='lefteria_fc_academy'
     ?directory?.groups.find(group=>group.id===groupId):null);
   const scope=$derived(organization==='lefteria_fc_academy'
@@ -39,6 +42,7 @@
     ?directory?.locations.find(l=>l.id===assignment?.location_id):null);
   const mayWrite=$derived(Boolean(canWrite&&scope&&(
     organization==='lefteria_fc'?scope.can_write_catalog:location?.can_manage)));
+  const canCreateCatalog=$derived(mayWrite&&scope?.can_write_catalog===true);
   const opponents=$derived((directory?.opponents??[]).filter(row=>
     row.scope_id===scope?.id&&row.organization_id===organization&&row.is_active));
   const fields=$derived((directory?.playing_fields??[]).filter(row=>
@@ -91,13 +95,54 @@
     return()=>controller.abort();
   });
 
+  function beginCatalog(kind:'opponent'|'playing_field'){
+    if(!canCreateCatalog||catalogBusy||saving||bulkBusy)return;
+    newCatalog=kind;catalogName='';catalogAddress='';catalogMap='';catalogCrest='';error='';
+  }
+  async function createCatalog(){
+    const kind=newCatalog,selectedScope=scope?.id,owner=organization,actor=actorId,id=groupId;
+    if(!browser||!kind||!selectedScope||!canCreateCatalog||catalogBusy||saving||bulkBusy||!catalogName.trim())return;
+    if(catalogName.trim().length>160||catalogAddress.length>300||catalogMap.length>2048||catalogCrest.length>2048)return;
+    const url='/api/admin/football/territories?organization_id='+encodeURIComponent(owner);
+    const current=()=>owner===organization&&actor===actorId&&id===groupId&&scope?.id===selectedScope&&canCreateCatalog;
+    catalogBusy=true;error='';
+    try{
+      const data={scope_id:selectedScope,name:catalogName.trim(),...(kind==='opponent'?{crest_url:catalogCrest.trim()}:{address:catalogAddress.trim(),google_maps_url:catalogMap.trim()})};
+      const response=await fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},body:JSON.stringify({kind,data})});
+      if(!current())return;
+      if(response.status===401){auth.invalidateSession();return;}
+      if(response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση στον κατάλογο άλλαξε.');}
+      if(!response.ok)throw Error(response.status===409?'Υπάρχει ήδη καταχώριση. Επιλέξτε από τον κατάλογο.':'Η καταχώριση δεν αποθηκεύτηκε.');
+      const saved:unknown=await response.json();
+      if(!saved||typeof saved!=='object'||Array.isArray(saved)||!('kind' in saved)||saved.kind!==kind||
+        !('organization_id' in saved)||saved.organization_id!==owner||!('id' in saved)||typeof saved.id!=='string')throw Error('Η αποθήκευση δεν επαληθεύτηκε.');
+      const savedId=saved.id;
+      const check=await fetch(url,{credentials:'same-origin',cache:'no-store'});
+      if(!current())return;
+      if(check.status===401){auth.invalidateSession();return;}
+      if(check.status===403){void auth.bootstrap();throw Error('Η πρόσβαση στον κατάλογο άλλαξε.');}
+      if(!check.ok)throw Error('Η καταχώριση αποθηκεύτηκε αλλά ο κατάλογος δεν επαληθεύτηκε. Ανανεώστε πριν προσπαθήσετε ξανά.');
+      const raw:unknown=await check.json();
+      if(!current()||!validDirectory(raw,owner))return;
+      const record=(kind==='opponent'?raw.opponents:raw.playing_fields).find(row=>row.id===savedId&&row.scope_id===selectedScope&&row.is_active);
+      if(!record)throw Error('Η νέα καταχώριση δεν είναι διαθέσιμη στον επιλεγμένο κατάλογο.');
+      directory=raw;
+      if(kind==='opponent')opponentId=savedId;
+      else {fieldId=savedId;mapUrl=record.google_maps_url??'';}
+      newCatalog=null;catalogName='';message='Η καταχώριση προστέθηκε στον κοινό κατάλογο.';
+    }catch(e){if(current())error=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';}
+    finally{catalogBusy=false;}
+  }
+
   // Do not carry a confirmation into another group's protected workspace.
   $effect(()=>{void groupId;void actorId;void organization;message='';queue=[];confirmed=false;bulkProgress='';});
   const queueConflicts=$derived(queue.filter(row=>matchQueueConflict(row,drafts)));
   const currentRow=$derived({opponent_id:opponentId,playing_field_id:fieldId,match_date:matchDate,
-    kickoff_local:matchTime,competition:competition.trim(),home_game:homeGame});
+    kickoff_local:matchTime,competition:competition.trim(),home_game:homeGame,
+    arrival_local:arrivalTime,match_type:matchType,google_maps_url:mapUrl.trim()});
   function addToQueue(){
-    if(!mayWrite||saving||bulkBusy||queue.length>=30||!validMatchQueueRow(currentRow)||
+    if(!mayWrite||saving||bulkBusy||catalogBusy||newCatalog||queue.length>=30||!validMatchQueueRow(currentRow)||
       !opponents.some(x=>x.id===opponentId)||!fields.some(x=>x.id===fieldId)||
       matchQueueConflict(currentRow,queue)||matchQueueConflict(currentRow,drafts)){
       error='Ελέγξτε την ημερομηνία, ώρα, αντίπαλο και γήπεδο. Δεν επιτρέπονται δύο αγώνες του τμήματος την ίδια ώρα.';return;
@@ -173,7 +218,7 @@
   }
 
   async function submitDraft(){
-    if(!browser||saving||bulkBusy||!mayWrite||!scope||!directory)return;
+    if(!browser||saving||bulkBusy||catalogBusy||newCatalog||!mayWrite||!scope||!directory)return;
     if(!opponents.some(x=>x.id===opponentId)||!fields.some(x=>x.id===fieldId)||
       !validMatchQueueRow(currentRow)||matchQueueConflict(currentRow,drafts)||matchQueueConflict(currentRow,queue)||
       !/^\d{4}-\d\d-\d\d$/.test(matchDate)||!/^\d\d:\d\d$/.test(matchTime)||
@@ -188,7 +233,7 @@
         ?{location_id:assignment?.location_id,group_id:id}:{}),
       opponent_id:opponentId,playing_field_id:fieldId,
       match_date:matchDate,kickoff_local:matchTime,
-      home_game:homeGame,competition:competition.trim()
+      home_game:homeGame,competition:competition.trim(),arrival_local:arrivalTime,match_type:matchType,google_maps_url:mapUrl.trim()
     }};
     saving=true;error='';message='';
     try{
@@ -210,7 +255,7 @@
         !('id' in saved)||typeof saved.id!=='string')
         throw Error('Η αποθήκευση δεν επαληθεύτηκε.');
       message='Ο αγώνας αποθηκεύτηκε ως ιδιωτικό πρόχειρο του τμήματος. Η δημοσίευση και η επεξεργασία σκορ είναι ξεχωριστές ενέργειες.';
-      formOpen=false;opponentId='';fieldId='';matchDate='';competition='';
+      formOpen=false;opponentId='';fieldId='';matchDate='';competition='';arrivalTime='';matchType='friendly';mapUrl='';
       // Refresh private, owner-scoped data after server confirmation.
       revision++;
     }catch(e){error=e instanceof Error?e.message:'Η αποθήκευση απέτυχε.';}
@@ -220,8 +265,7 @@
 
 <section class="admin-group-matches" data-testid="admin-group-match-drafts" aria-labelledby="admin-group-match-heading">
   <header class="admin-group-matches-head">
-    <div><p class="admin-eyebrow">ΑΓΩΝΙΣΤΙΚΟ · ΕΠΙΛΕΓΜΕΝΟ ΤΜΗΜΑ</p>
-      <h4 id="admin-group-match-heading">Αγώνες τμήματος</h4></div>
+    <h4 id="admin-group-match-heading">Αγώνες & αποτελέσματα τμήματος</h4>
     {#if mayWrite}
       <button class="admin-secondary" type="button" disabled={saving||bulkBusy}
         onclick={()=>formOpen=!formOpen} aria-expanded={formOpen}
@@ -240,7 +284,7 @@
           {#each drafts as draft (draft.id)}
             <li><strong>{draft.match_date} · {draft.kickoff_local}</strong>
               <span>{opponents.find(item=>item.id===draft.opponent_id)?.name||'Επιβεβαιωμένος αντίπαλος'}</span>
-              <small>Ιδιωτικό πρόχειρο · {draft.competition||'Αγώνας'}</small></li>
+              <small>Πρόχειρο · {draft.match_type?matchTypeLabels[draft.match_type]??'Αγώνας':'Αγώνας'}{draft.competition?' · '+draft.competition:''}{draft.arrival_local?' · Άφιξη '+draft.arrival_local.slice(0,5):''}</small></li>
           {/each}
         </ul>
       {:else}
@@ -251,8 +295,7 @@
           σε αυτήν την πόλη, τοποθεσία ή πρώτη ομάδα.</p>
       {/if}
       {#if mayWrite && (opponents.length===0 || fields.length===0)}
-        <p class="admin-muted">Καταχωρίστε πρώτα αντίπαλο και γήπεδο αγώνα στον κοινό κατάλογο πόλης.
-          Οι τοποθεσίες δεν δημιουργούν δικούς τους ανεξάρτητους αντιπάλους.</p>
+        <p class="admin-muted">Προσθέστε αντίπαλο ή γήπεδο στον κοινό κατάλογο.</p>
         <a href={'/admin/territories?organization_id='+encodeURIComponent(organization)}
           data-testid="admin-match-manage-catalog">
           {organization==='lefteria_fc_academy'?'Κατάλογος αντιπάλων & γηπέδων της πόλης':'Κατάλογος Πρώτης Ομάδας'} ↗
@@ -261,6 +304,8 @@
       {#if mayWrite && formOpen}
         <form class="admin-group-match-form" onsubmit={e=>{e.preventDefault();void submitDraft();}}
           data-testid="admin-group-match-form">
+          {#if groupName}<label>Ομάδα<input value={groupName} readonly/></label>{/if}
+          <label>Έδρα<select value={homeGame?'home':'away'} disabled={saving||bulkBusy} onchange={event=>homeGame=event.currentTarget.value==='home'}><option value="home">Εντός έδρας</option><option value="away">Εκτός έδρας</option></select></label>
           <label>{organization==='lefteria_fc_academy'?'Αντίπαλος πόλης':'Αντίπαλος Πρώτης Ομάδας'}
             <select bind:value={opponentId} required disabled={saving||bulkBusy}
               data-testid="admin-match-opponent-picker">
@@ -270,19 +315,43 @@
           </label>
           <label>{organization==='lefteria_fc_academy'?'Γήπεδο αγώνα πόλης':'Γήπεδο Πρώτης Ομάδας'}
             <select bind:value={fieldId} required disabled={saving||bulkBusy}
+              onchange={()=>mapUrl=fields.find(field=>field.id===fieldId)?.google_maps_url??''}
               data-testid="admin-match-field-picker">
               <option value="">Επιλέξτε γήπεδο</option>
               {#each fields as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
             </select>
           </label>
+          {#if canCreateCatalog}
+            <div class="catalog-actions">
+              <button type="button" class="admin-secondary" disabled={saving||bulkBusy||catalogBusy} onclick={()=>beginCatalog('opponent')}>+ Νέος αντίπαλος</button>
+              <button type="button" class="admin-secondary" disabled={saving||bulkBusy||catalogBusy} onclick={()=>beginCatalog('playing_field')}>+ Νέο γήπεδο</button>
+            </div>
+            {#if newCatalog}
+              <fieldset class="inline-catalog" disabled={catalogBusy||saving||bulkBusy}>
+                <legend>{newCatalog==='opponent'?'Νέος αντίπαλος':'Νέο γήπεδο'}</legend>
+                <label>Όνομα<input bind:value={catalogName} maxlength="160"/></label>
+                {#if newCatalog==='opponent'}
+                  <label>Λογότυπο (HTTPS URL)<input type="url" bind:value={catalogCrest} maxlength="2048"/></label>
+                {:else}
+                  <label>Διεύθυνση<input bind:value={catalogAddress} maxlength="300"/></label>
+                  <label>Google Maps<input type="url" bind:value={catalogMap} maxlength="2048"/></label>
+                {/if}
+                <button type="button" class="admin-primary" disabled={!catalogName.trim()||catalogBusy} onclick={()=>void createCatalog()}>Αποθήκευση & επιλογή</button>
+                <button type="button" class="admin-secondary" onclick={()=>newCatalog=null}>Ακύρωση</button>
+              </fieldset>
+            {/if}
+          {/if}
           <label>Ημερομηνία<input type="date" bind:value={matchDate} required disabled={saving||bulkBusy}/></label>
           <label>Ώρα έναρξης<input type="time" bind:value={matchTime} required disabled={saving||bulkBusy}/></label>
+          <label>Ώρα άφιξης<input type="time" bind:value={arrivalTime} max={matchTime} disabled={saving||bulkBusy}/></label>
+          <label>Σύνδεσμος χάρτη<input type="url" bind:value={mapUrl} maxlength="2048" placeholder="https://maps.app.goo.gl/..." disabled={saving||bulkBusy}/></label>
+          <label>Τύπος αγώνα<select bind:value={matchType} disabled={saving||bulkBusy}>{#each Object.entries(matchTypeLabels) as [id,label]}<option value={id}>{label}</option>{/each}</select></label>
           <label>Διοργάνωση<input type="text" bind:value={competition} maxlength="160" disabled={saving||bulkBusy}/></label>
-          <label class="admin-group-home-toggle"><input type="checkbox" bind:checked={homeGame} disabled={saving||bulkBusy}/> Εντός έδρας</label>
-          <button class="admin-secondary" type="submit" disabled={saving||bulkBusy||!opponentId||!fieldId||!matchDate}>
+
+          <button class="admin-secondary" type="submit" disabled={saving||bulkBusy||catalogBusy||!!newCatalog||!validMatchQueueRow(currentRow)}>
             {saving?'Αποθήκευση…':'Αποθήκευση ιδιωτικού προχείρου'}
           </button>
-          <button type="button" class="admin-secondary" disabled={saving||bulkBusy||queue.length>=30||!opponentId||!fieldId||!matchDate} onclick={addToQueue}>Προσθήκη στη λίστα αγώνων</button>
+          <button type="button" class="admin-secondary" disabled={saving||bulkBusy||catalogBusy||!!newCatalog||queue.length>=30||!validMatchQueueRow(currentRow)} onclick={addToQueue}>Προσθήκη στη λίστα αγώνων</button>
         </form>
       {/if}
     {/if}
@@ -310,6 +379,9 @@
     Αποτελέσματα και βαθμολογία εμφανίζονται μόνο μετά από ξεχωριστή επαλήθευση.</p>
 </section>
 <style>
+  .catalog-actions,.inline-catalog{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:end;min-width:0}
+  .inline-catalog{border:1px solid var(--admin-line);padding:12px;border-radius:6px}
+  .inline-catalog label{flex:1 1 200px;min-width:0}
   .admin-group-matches{display:grid;gap:12px;padding:17px;margin-top:19px;
     background:#101314;border:1px solid #6e5932}
   .admin-group-matches-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}

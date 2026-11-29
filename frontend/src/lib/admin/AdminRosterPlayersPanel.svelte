@@ -4,6 +4,7 @@
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
   import AdminPlayerPrivateProfilePanel from './AdminPlayerPrivateProfilePanel.svelte';
   import AdminGroupAttendancePanel from './AdminGroupAttendancePanel.svelte';
+  import AdminPlayerFinanceWorkspace from './AdminPlayerFinanceWorkspace.svelte';
   import {assignmentDelta,readGroupPlacements,assignmentReviewKey,type GroupPlacement} from './player-transfer-review.ts';
 
   type Owner = 'lefteria_fc' | 'lefteria_fc_academy';
@@ -11,9 +12,9 @@
   type Player = {id:string;name:string;team_id:string|null;academy_group_ids:string[]};
   type Page = {organization_id:Owner;group_id?:string;ready:true;offset:number;limit:number;total:number;players:Player[]};
 
-  let {owner,actorId,groups,focusGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,canReadAttendance=false,canWriteAttendance=false,onExpired,onRevoked,onChanged}: {
+  let {owner,actorId,groups,focusGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowFinanceWrite=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,canReadAttendance=false,canWriteAttendance=false,onExpired,onRevoked,onChanged}: {
     owner:Owner;actorId:string;groups:Audience[];focusGroupId?:string|null;requestedPlayerId?:string|null;requestedSection?:string|null;
-    allowPrivate:boolean;allowEvaluationWrite:boolean;allowFinance?:boolean;allowGuardianReview?:boolean;allowAssignments?:boolean;allowGoalManagement?:boolean;
+    allowPrivate:boolean;allowEvaluationWrite:boolean;allowFinance?:boolean;allowFinanceWrite?:boolean;allowGuardianReview?:boolean;allowAssignments?:boolean;allowGoalManagement?:boolean;
     allowGoalRead?:boolean;
     canReadAttendance?:boolean;canWriteAttendance?:boolean;
     onExpired:()=>void;onRevoked:()=>void;onChanged:()=>void;
@@ -91,7 +92,7 @@
   let inspectedProfile = $state<string|null>(null);
   let selectedPlayer360=$state<string|null>(null);
   const focusedPlayer360=$derived(page?.players.find(player=>player.id===selectedPlayer360)??null);
-  type Player360Tab='overview'|'profile'|'documents'|'development'|'goals'|'attendance';
+  type Player360Tab='overview'|'profile'|'guardians'|'registration'|'documents'|'development'|'goals'|'attendance'|'finance';
   let player360Tab=$state<Player360Tab>('overview');
   function closePlayer360(){
     selectedPlayer360=null;player360Tab='overview';
@@ -100,11 +101,13 @@
   function selectPlayer360Tab(player:Player,tab:Player360Tab){
     if(selectedPlayer360!==player.id)return;
     if(tab==='profile'&&!(allowPrivate&&owner==='lefteria_fc_academy'))return;
+    if((tab==='guardians'||tab==='registration')&&!(allowPrivate&&owner==='lefteria_fc_academy'))return;
+    if(tab==='finance'&&!(allowFinance && owner === 'lefteria_fc_academy'))return;
     if((tab==='documents'||tab==='development')&&!(allowPrivate&&currentGroups(player).length>0))return;
     if(tab==='goals'&&!(allowGoalRead&&currentGroup&&currentGroups(player).includes(currentGroup)))return;
     if(tab==='attendance'&&!(allowPrivate&&currentGroup&&owner==='lefteria_fc_academy'&&canReadAttendance&&currentGroups(player).includes(currentGroup)))return;
     player360Tab=tab;
-    inspectedProfile=tab==='profile'?player.id:null;
+    inspectedProfile=tab==='profile'||tab==='guardians'||tab==='registration'?player.id:null;
     inspectedPlayer=tab==='documents'||tab==='development'?player.id:null;
     inspectedGoals=tab==='goals'?player.id:null;
   }
@@ -271,7 +274,7 @@
             page=single;selectedPlayer360=requested;
             const player=single.players[0] as Player;
             selectPlayer360Tab(player,'profile');
-            if(section==='profile'||section==='documents'||section==='development'||section==='overview'||section==='goals'||section==='attendance')selectPlayer360Tab(player,section);
+            if(section==='profile'||section==='guardians'||section==='registration'||section==='documents'||section==='development'||section==='overview'||section==='goals'||section==='attendance'||section==='finance')selectPlayer360Tab(player,section);
           }
           return;
         }
@@ -464,10 +467,12 @@
                   </div>
                   {#if requestedPlayerId}<a class="admin-secondary" data-sveltekit-reload href="/admin/groups?organization_id=lefteria_fc_academy&view=players">Πίσω στους παίκτες</a>{:else}<button type="button" class="admin-secondary" onclick={closePlayer360}>Πίσω στους παίκτες</button>{/if}
                 </header>
-                <div class="admin-player360-tabs" role="group" aria-label="Ενότητες αθλητή">
+                <div class="admin-player360-tabs admin-workspace-tabs" role="group" aria-label="Ενότητες αθλητή" data-testid="admin-player-context-navigation">
                   <button type="button" aria-pressed={player360Tab==='overview'} onclick={()=>selectPlayer360Tab(player,'overview')}>Επισκόπηση</button>
                   {#if allowPrivate && owner==='lefteria_fc_academy'}
-                    <button type="button" data-testid="admin-open-player-private-profile" aria-pressed={player360Tab==='profile'} onclick={()=>selectPlayer360Tab(player,'profile')}>Στοιχεία & φωτογραφία</button>
+                    <button type="button" data-testid="admin-open-player-private-profile" aria-pressed={player360Tab==='profile'} onclick={()=>selectPlayer360Tab(player,'profile')}>Προφίλ</button>
+                    <button type="button" aria-pressed={player360Tab==='guardians'} onclick={()=>selectPlayer360Tab(player,'guardians')}>Γονείς & κηδεμόνες</button>
+                    <button type="button" aria-pressed={player360Tab==='registration'} onclick={()=>selectPlayer360Tab(player,'registration')}>Εγγραφή</button>
                   {/if}
                   {#if allowPrivate && currentGroups(player).length>0}
                     <button type="button" aria-pressed={player360Tab==='documents'} onclick={()=>selectPlayer360Tab(player,'documents')}>Έγγραφα</button>
@@ -476,12 +481,11 @@
                   {#if allowGoalRead && currentGroup && currentGroups(player).includes(currentGroup)}
                     <button type="button" data-testid="admin-manager-goal-reader-toggle" aria-pressed={player360Tab==='goals'} onclick={()=>selectPlayer360Tab(player,'goals')}>Ατομικοί στόχοι</button>
                   {/if}
-                  {#if allowPrivate && currentGroup && owner==='lefteria_fc_academy' && canReadAttendance}
+                  {#if allowPrivate && currentGroup && owner==='lefteria_fc_academy' && canReadAttendance && currentGroups(player).includes(currentGroup)}
                     <button type="button" aria-pressed={player360Tab==='attendance'} onclick={()=>selectPlayer360Tab(player,'attendance')}>Παρουσίες</button>
                   {/if}
                   {#if allowFinance && owner === 'lefteria_fc_academy'}
-                    <a href={`/admin/finance?organization_id=lefteria_fc_academy&player_id=${encodeURIComponent(player.id)}`}
-                      class="admin-player-finance-link" data-testid="admin-player-billing-link">Οικονομικά ›</a>
+                    <button type="button" aria-pressed={player360Tab==='finance'} onclick={()=>selectPlayer360Tab(player,'finance')}>Οικονομικά</button>
                   {/if}
                 </div>
                 {#if player360Tab==='overview'}
@@ -515,8 +519,16 @@
                   <div data-testid="admin-player-private-profile-workspace">
                     <AdminPlayerPrivateProfilePanel playerId={player.id} playerName={player.name}
                       {actorId} allowWrite={allowEvaluationWrite} {allowGuardianReview}
+                      section={player360Tab==='guardians'?'guardians':player360Tab==='registration'?'registration':'profile'}
                       onNameChanged={name=>{if(page&&selectedPlayer360===player.id)page={...page,players:page.players.map(p=>p.id===player.id?{...p,name}:p)};}}
                       {onExpired} {onRevoked}/>
+                  </div>
+                {/if}
+                {#if player360Tab==='finance' && allowFinance && owner === 'lefteria_fc_academy'}
+                  <div data-testid="admin-player-finance-workspace">
+                    <a href={`/admin/finance?organization_id=lefteria_fc_academy&player_id=${encodeURIComponent(player.id)}#academy-fees`}
+                      class="admin-secondary admin-player-finance-link" data-testid="admin-player-billing-link">Διαχείριση χρεώσεων & πληρωμών ›</a>
+                    <AdminPlayerFinanceWorkspace playerId={player.id} {actorId} canWrite={allowFinanceWrite} {onExpired} {onRevoked}/>
                   </div>
                 {/if}
                 {#if inspectedGoals===player.id && allowGoalRead && currentGroup &&

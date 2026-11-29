@@ -241,7 +241,7 @@
 <style>
   .native-coach{margin:16px 0}
   .native-coach h2{margin:0 0 9px;font-size:1.25rem}
-  .native-coach-form{display:grid;gap:13px;max-width:690px;margin-top:16px}
+  .native-coach-form{display:grid;gap:13px;width:100%;max-width:none;min-width:0;margin-top:16px}
   .native-coach-form label{display:grid;gap:6px;font-weight:650}
   .native-coach-form input,.native-coach-form select{
     color:inherit;background:#181d1e;border:1px solid #75726b;

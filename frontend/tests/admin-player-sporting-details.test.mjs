@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {compile} from 'svelte/compiler';
+const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
+test('private Academy details use a real revisioned write and original registration fallback',()=>{
+ const migration=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261129210000_AcademyPlayerSportingDetails.cs');
+ const api=read('backend/src/LefteriaFc.Api/WebAdmin/AdminPlayerProfileEndpoints.cs');
+ const panel=read('frontend/src/lib/admin/AdminPlayerPrivateProfilePanel.svelte');
+ assert.doesNotThrow(()=>compile(panel,{filename:'AdminPlayerPrivateProfilePanel.svelte',generate:'server'}));
+ for(const field of ['registration_number','nationality','birth_date_override','preferred_foot','height_cm','weight_kg'])assert.ok(migration.includes(field)&&panel.includes(field),field);
+ assert.match(migration,/v_result:=club\.write_admin_academy_player_profile/);
+ assert.match(migration,/coalesce\(a\.birth_date_override,\(r\.details->>'applicant_birth_date'\)::date\)/);
+ assert.doesNotMatch(migration,/UPDATE academy_intake\.registrations/);
+ assert.match(api,/SELECT club\.write_admin_academy_player_details/);
+ assert.match(panel,/details:\{registrationNumber/);
+ assert.match(panel,/Ηλικία: \{age\}/);
+ const grants=read('ops/postgres/academy-private-player-profiles-grants.sql');
+ assert.ok(grants.includes('club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric)'));
+ assert.ok(read('ops/postgres/web-admin-auth-permissions-check.sql').includes('club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric)'));
+});

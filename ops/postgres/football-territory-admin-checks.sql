@@ -133,9 +133,11 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   v_result:=club.create_admin_football_resource(v_token_city,'lefteria_fc_academy','opponent',
-    jsonb_build_object('scope_id',v_scope_a,'name','Shared City New Opponent'));
+    jsonb_build_object('scope_id',v_scope_a,'name','Shared City New Opponent',
+      'crest_url','https://example.invalid/ci-crest.png'));
   IF NOT EXISTS(SELECT 1 FROM club.football_opponents
-      WHERE id=(v_result->>'id')::uuid AND scope_id=v_scope_a)
+      WHERE id=(v_result->>'id')::uuid AND scope_id=v_scope_a
+        AND crest_url='https://example.invalid/ci-crest.png')
   THEN RAISE EXCEPTION 'city_manager_opponent_write_missing'; END IF;
   v_result:=club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','training_base',
     jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,
@@ -146,17 +148,27 @@ BEGIN
   THEN RAISE EXCEPTION 'location_manager_base_write_missing'; END IF;
   v_result:=club.read_admin_football_directory(v_token_loc,'lefteria_fc_academy');
   IF jsonb_array_length(v_result->'opponents')<>2
+     OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_result->'opponents') o
+       WHERE o->>'name'='Shared City New Opponent' AND o->>'crest_url'='https://example.invalid/ci-crest.png')
      OR jsonb_array_length(v_result->'training_bases')<>1
   THEN RAISE EXCEPTION 'shared_catalogue_or_local_base_read_mismatch'; END IF;
 
   v_result:=club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
     jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,
       'group_id',v_group_a1,'opponent_id',v_opp,'playing_field_id',v_field,
-      'match_date','2027-04-10','kickoff_local','17:00'));
+      'match_date','2027-04-10','kickoff_local','17:00',
+      'arrival_local','16:30','match_type','friendly','google_maps_url','https://maps.app.goo.gl/ci-match'));
   IF NOT EXISTS(SELECT 1 FROM club.football_match_drafts
       WHERE id=(v_result->>'id')::uuid AND academy_location_id=v_loc_a1
-        AND academy_group_id=v_group_a1)
+        AND academy_group_id=v_group_a1 AND arrival_local=TIME '16:30'
+        AND match_type='friendly' AND google_maps_url='https://maps.app.goo.gl/ci-match')
   THEN RAISE EXCEPTION 'authorized_location_match_not_saved'; END IF;
+  BEGIN
+    PERFORM club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
+      jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,'group_id',v_group_a1,
+        'opponent_id',v_opp,'playing_field_id',v_field,'match_date','2027-04-11','kickoff_local','17:00','arrival_local','18:00'));
+    RAISE EXCEPTION 'late_arrival_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   BEGIN
     PERFORM club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
       jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a2,

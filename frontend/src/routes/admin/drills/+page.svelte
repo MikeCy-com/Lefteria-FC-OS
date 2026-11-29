@@ -158,13 +158,16 @@
 <svelte:head><title>Βιβλιοθήκη ασκήσεων | Λευτεριά FC OS</title><meta name="robots" content="noindex"/></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="drills" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <section class="library" aria-labelledby="library-title" data-testid="central-academy-drills">
-      <h1 id="library-title">Βιβλιοθήκη ασκήσεων</h1>
-      <p class="muted">Μία κοινή βιβλιοθήκη για όλες τις πόλεις, τοποθεσίες και ομάδες της Ακαδημίας.</p>
+    <section class="library admin-route-workspace" aria-labelledby="library-title" data-testid="central-academy-drills">
+      <header class="admin-workspace-intro">
+        <p class="admin-eyebrow">ΑΚΑΔΗΜΙΑ · ΠΡΟΠΟΝΗΣΗ</p>
+        <h1 id="library-title">Βιβλιοθήκη ασκήσεων</h1>
+        <details class="admin-page-help"><summary>Πληροφορίες βιβλιοθήκης</summary><p class="admin-muted">Μία κοινή βιβλιοθήκη για όλες τις πόλεις, τοποθεσίες και ομάδες της Ακαδημίας.</p></details>
+      </header>
       {#if !allowed}
         <p role="alert">Δεν έχετε δικαίωμα πρόσβασης στην κεντρική βιβλιοθήκη.</p>
       {:else}
-        {#if canSeeProposals}<nav class="actions" aria-label="Βιβλιοθήκη και προτάσεις">
+        {#if canSeeProposals}<nav class="actions admin-workspace-tabs" aria-label="Βιβλιοθήκη και προτάσεις">
           <button type="button" aria-pressed={view==='catalogue'} disabled={saving} onclick={()=>switchView('catalogue')}>Κεντρική βιβλιοθήκη</button>
           <button type="button" aria-pressed={view==='proposals'} disabled={saving} onclick={()=>switchView('proposals')}>{canPropose?'Οι προτάσεις μου':'Προτάσεις προπονητών · έλεγχος'}</button>
         </nav>{/if}
@@ -251,8 +254,8 @@
 {:else}<AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy}
   error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>{/if}
 <style>
-  .library{display:grid;gap:1rem;max-width:1240px;margin:auto}
-  h1{font-size:1.65rem;margin:0}h2{font-size:1.1rem;margin:.35rem 0}
+  .library>*+*{margin-top:16px}
+  h2{margin:.35rem 0}
   p{overflow-wrap:anywhere}.muted{color:#b9b9b9;font-size:.9rem;margin:0}
   .filters,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.75rem;align-items:end}
   label{display:grid;gap:.35rem;font-size:.85rem;color:#ddd}
@@ -260,7 +263,7 @@
   button{cursor:pointer;color:#f6bb38;border-color:#74602e}button[aria-pressed=true]{background:#f6bb38;color:#141414;border-color:#f6bb38}button:disabled{opacity:.5;cursor:not-allowed}
   button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #f6bb38;outline-offset:3px}
   .drill-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:.8rem}
-  .drill,.editor{background:#151515;border:1px solid #383838;border-radius:8px;padding:1rem;min-width:0}
+  .drill,.editor{background:var(--admin-ui-surface);border:1px solid var(--admin-ui-line);border-radius:var(--admin-ui-radius);padding:1rem;min-width:0}
   .drill details p{white-space:pre-wrap}.metadata{font-size:.8rem;color:#f6bb38}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
   summary{cursor:pointer;color:#f6bb38}.wide{grid-column:1/-1}
   [role=alert]{color:#ffb3b3}

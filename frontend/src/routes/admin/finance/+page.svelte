@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import { getContext, onMount } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
+  import { resolveWorkspaceSection } from '../../../lib/admin/workspace-sections.ts';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
@@ -51,6 +52,39 @@
   const canWrite = $derived(providerAccess &&$auth.status === 'authenticated' && $auth.session &&
     hasAdminPermission($auth.session.user.permissions, 'finance:write') &&
     !!owner && organizations.some(org => org.id === owner));
+  type Section='finance-overview'|'academy-fees'|'finance-supplier-bills'|'finance-supplier-payments'|'finance-provider';
+  const sections=$derived<Section[]>(orgWideAccess&&owner?[
+    'finance-overview','finance-supplier-bills','finance-supplier-payments',
+    ...(providerAccess&&owner==='lefteria_fc_academy'?['academy-fees' as const]:[]),
+    ...(providerAccess?['finance-provider' as const]:[])
+  ]:['finance-provider']);
+  let sectionHash=$state(browser?window.location.hash:'');
+  onMount(()=>{
+    const sync=()=>{sectionHash=window.location.hash;};
+    sync();
+    window.addEventListener('hashchange',sync);
+    window.addEventListener('popstate',sync);
+    return()=>{
+      window.removeEventListener('hashchange',sync);
+      window.removeEventListener('popstate',sync);
+    };
+  });
+  $effect(()=>{
+    // Also track route-driven navigation from the main sidebar.
+    void page.url.href;
+    if(browser)sectionHash=window.location.hash;
+  });
+  const activeSection=$derived(resolveWorkspaceSection(sectionHash,sections,
+    owner==='lefteria_fc_academy'&&providerAccess&&page.url.searchParams.get('player_id')?'academy-fees':'finance-overview',
+    {'academy-departure-review':'academy-fees'}));
+  function selectSection(event:MouseEvent,section:Section){
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    event.preventDefault();
+    if(!sections.includes(section))return;
+    // Native fragment history does not remount editors or discard drafts.
+    window.location.hash=section;
+    sectionHash=window.location.hash;
+  }
   const money = (cents: number) => new Intl.NumberFormat('el-CY',
     { style: 'currency', currency: 'EUR' }).format(cents / 100);
 
@@ -235,16 +269,16 @@
         {/if}
       </section>
       {#if orgWideAccess&&owner}
-        <nav class="finance-organization-tabs" aria-label="Εργασίες οικονομικών" data-testid="finance-workspace-navigation">
-          {#if providerAccess&&owner==='lefteria_fc_academy'}<a href="#academy-fees">Χρεώσεις αθλητών & παραστατικά</a>{/if}
-          <a href="#finance-overview">Οικονομική επισκόπηση</a>
-          <a href="#finance-supplier-bills">Τιμολόγια προμηθευτών</a>
-          <a href="#finance-supplier-payments">Εξοφλήσεις & έλεγχος</a>
+        <nav class="finance-organization-tabs admin-workspace-tabs" aria-label="Εργασίες οικονομικών" data-testid="finance-workspace-navigation">
+          {#if providerAccess&&owner==='lefteria_fc_academy'}<a href="#academy-fees" aria-current={activeSection==='academy-fees'?'page':undefined} onclick={event=>selectSection(event,'academy-fees')}>Χρεώσεις αθλητών & παραστατικά</a>{/if}
+          <a href="#finance-overview" aria-current={activeSection==='finance-overview'?'page':undefined} onclick={event=>selectSection(event,'finance-overview')}>Οικονομική επισκόπηση</a>
+          <a href="#finance-supplier-bills" aria-current={activeSection==='finance-supplier-bills'?'page':undefined} onclick={event=>selectSection(event,'finance-supplier-bills')}>Τιμολόγια προμηθευτών</a>
+          <a href="#finance-supplier-payments" aria-current={activeSection==='finance-supplier-payments'?'page':undefined} onclick={event=>selectSection(event,'finance-supplier-payments')}>Εξοφλήσεις & έλεγχος</a>
           <a href="/admin/settings/pos-vat">ΦΠΑ</a>
-          {#if providerAccess}<a href="#finance-provider">Payabl · sandbox</a>{/if}
+          {#if providerAccess}<a href="#finance-provider" aria-current={activeSection==='finance-provider'?'page':undefined} onclick={event=>selectSection(event,'finance-provider')}>Payabl · sandbox</a>{/if}
         </nav>
         {#if providerAccess&&owner==='lefteria_fc_academy'}
-          <div id="academy-fees" data-testid="academy-core-finance">
+          <div id="academy-fees" data-workspace-panel hidden={activeSection!=='academy-fees'} data-testid="academy-core-finance">
             {#if canWrite&&page.url.searchParams.get('player_id')}
               {#key page.url.searchParams.get('player_id')+'|'+$auth.session.user.id}
                 <AdminPlayerLifecyclePanel playerId={page.url.searchParams.get('player_id')??''} actorId={$auth.session.user.id}/>
@@ -255,14 +289,14 @@
               focusPlayerId={page.url.searchParams.get('player_id') ?? ''} />
           </div>
         {/if}
-        <div id="finance-overview"><AdminFinanceOverview {owner} sessionId={$auth.session.user.id}/></div>
-        <div id="finance-supplier-bills"><AdminSupplierBills {owner} sessionId={$auth.session.user.id}
+        <div id="finance-overview" data-workspace-panel hidden={activeSection!=='finance-overview'}><AdminFinanceOverview {owner} sessionId={$auth.session.user.id}/></div>
+        <div id="finance-supplier-bills" data-workspace-panel hidden={activeSection!=='finance-supplier-bills'}><AdminSupplierBills {owner} sessionId={$auth.session.user.id}
           canWrite={hasAdminPermission($auth.session.user.permissions, 'finance:write')}/></div>
-        <div id="finance-supplier-payments"><AdminSupplierPaymentReview {owner} sessionId={$auth.session.user.id}
+        <div id="finance-supplier-payments" data-workspace-panel hidden={activeSection!=='finance-supplier-payments'}><AdminSupplierPaymentReview {owner} sessionId={$auth.session.user.id}
           canWrite={hasAdminPermission($auth.session.user.permissions, 'finance:write')}
           canReview={$auth.session.user.role === 'super_admin'}/></div>
       {/if}
-      <div id="finance-provider">
+      <div id="finance-provider" data-workspace-panel hidden={orgWideAccess&&(providerAccess?activeSection!=='finance-provider':activeSection!=='finance-overview')}>
       {#if !providerAccess}
         <section class="admin-panel" data-testid="finance-scoped-access">
           {#if $auth.session.user.role === 'accountant'}

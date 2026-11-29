@@ -53,8 +53,8 @@
 </script>
 <section class="admin-group-fixtures" aria-labelledby="group-fixtures-heading" data-testid="admin-group-published-fixtures">
   <div class="group-fixture-heading">
-    <div><h4 id="group-fixtures-heading">Αγώνες & αποτελέσματα τμήματος</h4>
-      <p class="admin-muted">Μόνο δημοσιευμένοι αγώνες για την επιλεγμένη ομάδα. Τα νέα παιχνίδια δημιουργούνται παρακάτω ως ελεγχόμενα πρόχειρα.</p></div>
+    <div><h4 id="group-fixtures-heading">Δημοσιευμένοι αγώνες</h4>
+      </div>
     <button type="button" class="admin-secondary" onclick={()=>refresh++} disabled={loading}>Ανανέωση</button>
   </div>
   <div class="group-fixture-tabs" role="group" aria-label="Φίλτρο αγώνων">

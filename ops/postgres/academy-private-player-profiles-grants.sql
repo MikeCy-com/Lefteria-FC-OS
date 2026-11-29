@@ -30,6 +30,7 @@ BEGIN
     'club.authorize_academy_private_profile(text,text,boolean)'::regprocedure::oid,
     'club.read_admin_academy_player_profile(text,text)'::regprocedure::oid,
     'club.write_admin_academy_player_profile(text,text,integer,text,text,integer)'::regprocedure::oid,
+    'club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric)'::regprocedure::oid,
     'club.write_admin_academy_player_contact(text,text,integer,text,text,text,text)'::regprocedure::oid,
     'club.rename_admin_academy_player(text,text,text,text)'::regprocedure::oid,
     'club.write_admin_academy_player_sporting(text,text,text,integer,text,integer)'::regprocedure::oid,
@@ -48,6 +49,7 @@ REVOKE ALL ON FUNCTION
   club.authorize_academy_private_profile(text,text,boolean),
   club.read_admin_academy_player_profile(text,text),
   club.write_admin_academy_player_profile(text,text,integer,text,text,integer),
+  club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric),
   club.write_admin_academy_player_contact(text,text,integer,text,text,text,text),
   club.rename_admin_academy_player(text,text,text,text),
   club.write_admin_academy_player_sporting(text,text,text,integer,text,integer),
@@ -60,6 +62,7 @@ GRANT EXECUTE ON FUNCTION club.admin_academy_player_lifecycle(text,text,text,int
 GRANT USAGE ON SCHEMA club TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_academy_player_profile(text,text),
   club.write_admin_academy_player_profile(text,text,integer,text,text,integer),
+  club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric),
   club.write_admin_academy_player_contact(text,text,integer,text,text,text,text),
   club.rename_admin_academy_player(text,text,text,text),
   club.write_admin_academy_player_sporting(text,text,text,integer,text,integer),
@@ -105,6 +108,8 @@ BEGIN
       'club.write_admin_academy_player_portrait(text,text,bytea)','EXECUTE')
     OR has_function_privilege(m,
       'club.write_admin_academy_player_profile(text,text,integer,text,text,integer)','EXECUTE')
+    OR has_function_privilege(m,'club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric)','EXECUTE')
+    OR NOT has_function_privilege(a,'club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric)','EXECUTE')
   THEN RAISE EXCEPTION 'academy_private_profile_boundary_broken'; END IF;
 END $verify$;
 REVOKE ALL ON FUNCTION club.search_admin_archived_academy_players(text,text,integer,integer) FROM PUBLIC, :"app_role";

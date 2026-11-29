@@ -394,7 +394,7 @@
 {/if}
 
 <style>
-  .academy-attendance{max-width:1150px}.academy-attendance h1{margin:0 0 12px}
+  .academy-attendance{width:100%;max-width:none;min-width:0}.academy-attendance h1{margin:0 0 12px}
   .academy-attendance>.admin-muted{max-width:85ch;margin-bottom:20px}
   .attendance-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
   .attendance-filters label{display:grid;gap:7px;color:#bbc0c3;font-size:12px}

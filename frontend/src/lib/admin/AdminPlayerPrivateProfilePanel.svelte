@@ -2,6 +2,7 @@
   import {browser} from '$app/env';
   import {untrack} from 'svelte';
   import AcademyGuardianProofReview from './AcademyGuardianProofReview.svelte';
+  import AdminFieldHint from './AdminFieldHint.svelte';
 
   type RegistrationSource={
     id:string;applicant_first_name:string;applicant_last_name:string;applicant_birth_date:string;
@@ -30,18 +31,26 @@
     official_number:number|null;official_position:string|null;
     biography:string;preferred_position:string;preferred_number:number|null;
     has_portrait:boolean;revision:number;updated_at:string|null;
+    registration_number?:string|null;nationality?:string|null;birth_date?:string|null;birth_date_override?:string|null;
+    preferred_foot?:'Right'|'Left'|'Both'|null;height_cm?:number|null;weight_kg?:number|null;
     registration?:RegistrationSource|null;
     current_contact?:CurrentContact|null;
   };
 
-  let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,onNameChanged=()=>{},onExpired,onRevoked}:{
+  let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,section='all',onNameChanged=()=>{},onExpired,onRevoked}:{
     playerId:string;playerName:string;actorId:string;allowWrite?:boolean;allowGuardianReview?:boolean;
+    section?:'all'|'profile'|'guardians'|'registration';
     onNameChanged?:(name:string)=>void;onExpired:()=>void;onRevoked:()=>void;
   }=$props();
   let profile=$state<Profile|null>(null);
   let biography=$state('');
   let preferredPosition=$state('');
   let preferredNumber=$state('');
+  let registrationNumber=$state(''),nationality=$state(''),birthDate=$state(''),preferredFoot=$state('');
+  let heightCm=$state<number|undefined>(undefined),weightKg=$state<number|undefined>(undefined);
+  const effectiveBirth=(p:Profile)=>p.birth_date??p.registration?.applicant_birth_date??'';
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const age=$derived(/^\d{4}-\d{2}-\d{2}$/.test(birthDate)&&birthDate<=today ? Number(today.slice(0,4))-Number(birthDate.slice(0,4))-(today.slice(5)<birthDate.slice(5)?1:0):null);
   let selectedFile=$state<File|null>(null);
   let loading=$state(false),saving=$state(false),uploading=$state(false);
   let notice=$state(''),error=$state(''),revision=$state(0);
@@ -55,7 +64,7 @@
   const officialEditBusy=$derived(editingOfficialSporting||savingOfficialSporting);
   const officialSportingValid=$derived(Object.hasOwn(positionLabels,officialPosition)&&
     /^[1-9][0-9]?$/.test(officialNumber));
-  const sportingDirty=$derived(!!profile&&(biography!==profile.biography||preferredPosition!==profile.preferred_position||preferredNumber!==(profile.preferred_number?.toString()??'')));
+  const sportingDirty=$derived(!!profile&&(biography!==profile.biography||preferredPosition!==profile.preferred_position||preferredNumber!==(profile.preferred_number?.toString()??'')||registrationNumber!==(profile.registration_number??'')||nationality!==(profile.nationality??'')||birthDate!==effectiveBirth(profile)||preferredFoot!==(profile.preferred_foot??'')||(heightCm??null)!==(profile.height_cm??null)||(weightKg??null)!==(profile.weight_kg??null)));
   let contactName=$state(''),contactRelationship=$state(''),contactPhone=$state(''),contactEmail=$state('');
   const currentContact=$derived(profile?.current_contact??(profile?.registration?{
     name:profile.registration.guardian_name,relationship:profile.registration.guardian_relationship,
@@ -94,6 +103,11 @@
       typeof p.has_portrait==='boolean'&&Number.isInteger(p.revision)&&
       (p.revision as number)>=0&&
       (p.updated_at===null||typeof p.updated_at==='string')&&
+      ['registration_number','nationality'].every(key=>p[key]==null||(typeof p[key]==='string'&&(p[key] as string).length<=80))&&
+      ['birth_date','birth_date_override'].every(key=>p[key]==null||(typeof p[key]==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(p[key] as string)))&&
+      (p.preferred_foot==null||['Right','Left','Both'].includes(String(p.preferred_foot)))&&
+      (p.height_cm==null||(typeof p.height_cm==='number'&&Number.isInteger(p.height_cm)&&p.height_cm>=30&&p.height_cm<=250))&&
+      (p.weight_kg==null||(typeof p.weight_kg==='number'&&Number.isFinite(p.weight_kg)&&p.weight_kg>=2&&p.weight_kg<=300))&&
       (p.registration===undefined||p.registration===null||validRegistration(p.registration))&&
       (p.current_contact===undefined||p.current_contact===null||validContact(p.current_contact));
   }
@@ -125,6 +139,9 @@
         if(abort.signal.aborted||playerId!==id||actorId!==actor)return;
         profile=data;biography=data.biography;preferredPosition=data.preferred_position;
         preferredNumber=data.preferred_number?.toString()??'';
+        registrationNumber=data.registration_number??'';nationality=data.nationality??'';
+        birthDate=effectiveBirth(data);preferredFoot=data.preferred_foot??'';
+        heightCm=data.height_cm??undefined;weightKg=data.weight_kg??undefined;
       }catch(e){if(!abort.signal.aborted)error=e instanceof Error?e.message:'Το προφίλ δεν είναι διαθέσιμο.';}
       finally{if(!abort.signal.aborted)loading=false;}
     })());
@@ -217,12 +234,19 @@
       (number!==null&&(!Number.isInteger(number)||number<1||number>99))){
       error='Ελέγξτε το κείμενο, τη θέση και τον αριθμό 1–99.';return;
     }
+    if(registrationNumber.trim().length>80||nationality.trim().length>80||/[\x00-\x1f\x7f]/.test(registrationNumber+nationality)||
+      (birthDate!==''&&(!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)||birthDate<'1900-01-01'||birthDate>today))||
+      (preferredFoot!==''&&!['Right','Left','Both'].includes(preferredFoot))||
+      (heightCm!==undefined&&(!Number.isInteger(heightCm)||heightCm<30||heightCm>250))||
+      (weightKg!==undefined&&(!Number.isFinite(weightKg)||weightKg<2||weightKg>300||Math.abs(weightKg*10-Math.round(weightKg*10))>1e-8))){error='Ελέγξτε τα στοιχεία αθλητή.';return;}
     saving=true;error='';notice='';
     try{
       const response=await request(url,{
         method:'PUT',headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify({expectedRevision:profile.revision,biography:bio,
-          preferredPosition:position,preferredNumber:number})
+          preferredPosition:position,preferredNumber:number,details:{registrationNumber:registrationNumber.trim()||null,nationality:nationality.trim()||null,
+            birthDateOverride:birthDate===effectiveBirth(profile)?profile.birth_date_override??null:birthDate||null,
+            preferredFoot:preferredFoot||null,heightCm:heightCm??null,weightKg:weightKg??null}})
       });
       const json:unknown=await response.json();
       if(!json||typeof json!=='object'||Array.isArray(json)||
@@ -261,9 +285,8 @@
   <header class="admin-player-private-head">
     <div>
       <p class="admin-eyebrow">ΑΚΑΔΗΜΙΑ · ΙΔΙΩΤΙΚΟ ΠΡΟΦΙΛ ΑΘΛΗΤΗ</p>
-      <h3>{playerName}</h3>
-      <p class="admin-muted">Αυτός ο φάκελος είναι ορατός μόνο σε εξουσιοδοτημένο προσωπικό.
-        Δεν δημοσιεύει φωτογραφία, βιογραφικό ή προσωπικά στοιχεία στο κοινό.</p>
+      <h3>{section==='guardians'?'Γονείς & κηδεμόνες':section==='registration'?'Αρχική εγγραφή':playerName}</h3>
+      <p class="admin-muted">Ιδιωτικός φάκελος <AdminFieldHint label="Ορατότητα" text="Ορατός μόνο σε εξουσιοδοτημένο προσωπικό. Δεν δημοσιεύει φωτογραφία, βιογραφικό ή προσωπικά στοιχεία στο κοινό."/></p>
     </div>
     <button type="button" class="admin-secondary" disabled={loading||saving||uploading||savingName||savingContact||savingOfficialSporting}
       onclick={()=>{if((sportingDirty||editingName||editingContact||editingOfficialSporting)&&!window.confirm("Να απορριφθούν οι μη αποθηκευμένες αλλαγές;"))return;revision++;}}>Ανανέωση προφίλ</button>
@@ -273,6 +296,7 @@
   {:else if error && !profile}
     <p role="alert">{error}</p>
   {:else if profile}
+    {#if section==='all'||section==='profile'}
     <div class="admin-private-profile-grid">
       <div class="admin-player-portrait-editor">
         <div class="admin-player-private-portrait" aria-label="Φωτογραφία αθλητή">
@@ -291,7 +315,7 @@
               disabled={officialEditBusy||saving||uploading||editingName||editingContact||sportingDirty||savingName||savingContact}
               onchange={event=>selectedFile=event.currentTarget.files?.[0]??null}/>
           </label>
-          <p class="admin-muted">Μέχρι 5 MB. Η εικόνα μετατρέπεται σε ιδιωτική JPEG χωρίς μεταδεδομένα EXIF.</p>
+          <div class="admin-muted">JPEG · έως 5 MB <AdminFieldHint label="Φωτογραφία" text="Η εικόνα μετατρέπεται σε ιδιωτική JPEG χωρίς μεταδεδομένα EXIF."/></div>
           <button type="button" class="admin-secondary" disabled={officialEditBusy||!canUpload||uploading||saving||sportingDirty||editingName||editingContact||savingName||savingContact}
             data-testid="admin-player-upload-private-photo" onclick={()=>void changePortrait()}>
             {uploading?'Μεταφόρτωση…':'Αποθήκευση φωτογραφίας'}
@@ -343,6 +367,18 @@
           {/if}
           <small>Η αρχική εγγραφή διατηρείται χωριστά. Οι αλλαγές στο ρόστερ δεν μεταβάλλουν το υπογεγραμμένο έντυπο.</small>
         </div>
+        <fieldset class="player-details-fields" disabled={officialEditBusy||!allowWrite||saving||uploading||editingName||editingContact||savingName||savingContact}>
+          <legend>Στοιχεία αθλητή</legend>
+          <label>Αριθμός μητρώου<input bind:value={registrationNumber} maxlength="80"/></label>
+          <label>Εθνικότητα<input bind:value={nationality} maxlength="80"/></label>
+          <div class="player-detail-field"><div class="player-detail-label"><label for="player-birth-date">Ημ. γέννησης</label><AdminFieldHint label="Ημερομηνία γέννησης" text="Προέρχεται από την εγκεκριμένη εγγραφή όταν υπάρχει. Η διόρθωση δεν τροποποιεί το αρχικό υπογεγραμμένο έντυπο."/></div>
+            <input id="player-birth-date" type="date" min="1900-01-01" max={today} bind:value={birthDate}/>
+            {#if age!==null}<small>Ηλικία: {age} ετών</small>{/if}
+          </div>
+          <label>Πόδι<select bind:value={preferredFoot}><option value="">—</option><option value="Right">Δεξί</option><option value="Left">Αριστερό</option><option value="Both">Αμφίπλευρο</option></select></label>
+          <label>Ύψος (cm)<input type="number" min="30" max="250" step="1" bind:value={heightCm}/></label>
+          <label>Βάρος (kg)<input type="number" min="2" max="300" step="0.1" bind:value={weightKg}/></label>
+        </fieldset>
         <label>Αθλητικό βιογραφικό
           <textarea bind:value={biography} maxlength="1000" rows="5"
             disabled={officialEditBusy||!allowWrite||saving||uploading||editingName||editingContact||savingName||savingContact}
@@ -371,7 +407,9 @@
         {/if}
       </div>
     </div>
+    {/if}
     {#if sportingDirty}<p class="admin-muted" role="status">Αποθηκεύστε τις αθλητικές προτιμήσεις πριν αλλάξετε όνομα, φωτογραφία ή στοιχεία επικοινωνίας.</p>{/if}
+    {#if section==='all'||section==='guardians'}
     <section class="registration-source-card" data-testid="admin-player-current-contact">
       <div class="contact-header">
         <h3>Τρέχοντα στοιχεία επικοινωνίας γονέα / κηδεμόνα</h3>
@@ -414,6 +452,8 @@
         <p class="admin-muted">Δεν έχουν καταχωριστεί τρέχοντα στοιχεία επικοινωνίας.</p>
       {/if}
     </section>
+    {/if}
+    {#if section==='all'||section==='registration'}
     <section class="registration-source-card" data-testid="admin-player-registration-source">
       <h3>Αρχική εγγραφή · αμετάβλητο ιστορικό</h3>
       {#if profile.registration}
@@ -440,6 +480,7 @@
         <p class="admin-muted">Δεν υπάρχει επαληθευμένη σύνδεση με εγκεκριμένη ηλεκτρονική αίτηση. Δεν δημιουργούνται υποθετικά στοιχεία γονέων.</p>
       {/if}
     </section>
+    {/if}
     {#if error}<p role="alert">{error}</p>{/if}
     {#if notice}<p role="status">{notice}</p>{/if}
   {/if}
@@ -450,6 +491,7 @@
   .admin-player-private-head{display:flex;flex-wrap:wrap;align-items:start;
     justify-content:space-between;gap:12px}
   .admin-player-private-head h3{margin:4px 0}
+  .admin-player-private-head .admin-muted,.admin-player-portrait-editor .admin-muted{position:relative}
   .admin-player-private-profile .admin-muted{font-size:12px;margin:0;line-height:1.5}
   .admin-private-profile-grid{display:grid;grid-template-columns:minmax(170px,220px) 1fr;
     gap:20px;align-items:start}
@@ -470,7 +512,12 @@
   .admin-player-official{display:grid;gap:6px;padding:12px;
     border:1px solid var(--admin-border,#505456);border-radius:10px}
   .admin-player-official small{font-size:11px;opacity:.8}
-  .admin-player-preferences{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .admin-player-preferences,.player-details-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .player-details-fields{border:0;padding:0;margin:0;min-width:0}
+  .player-details-fields legend{font-weight:750;margin:0 0 8px}
+  .player-detail-field{position:relative;display:grid;gap:7px;min-width:0}
+  .player-detail-label{display:flex;align-items:center;gap:6px}
+  @media(max-width:650px){.player-details-fields{grid-template-columns:1fr}}
   .admin-player-private-fields button{justify-self:start;min-height:43px}
   @media(max-width:650px){.admin-private-profile-grid{grid-template-columns:1fr}
     .admin-player-preferences{grid-template-columns:1fr}}

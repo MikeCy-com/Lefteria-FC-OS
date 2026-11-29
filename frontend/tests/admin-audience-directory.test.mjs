@@ -41,8 +41,9 @@ test('admin roster UI follows actual scoped server counts, not static or child-p
   assert.match(page,/data-testid="admin-audiences-unassigned"/);
   assert.match(page,/data-testid="admin-audiences-scoped"/);
   assert.match(page,/Μόνο ανατεθειμένα τμήματα/);
-  assert.match(page,/Συμμετοχές σε ορατά τμήματα/);
-  assert.match(page,/Τα ταμεία|Η αποστολή μηνυμάτων δεν έχει ενεργοποιηθεί/);
+  assert.match(page,/admin-directory-metrics/);
+  assert.match(page,/!focusedGroup&&directoryView==='groups'/);
+  assert.doesNotMatch(page,/Ζωντανή εικόνα των ομάδων|Η αποστολή μηνυμάτων δεν έχει ενεργοποιηθεί/);
   assert.doesNotMatch(page,/\{@html|innerHTML|player\.name|phone|\/api\/admin\/messages\/.*(POST|send)/i);
 });
 

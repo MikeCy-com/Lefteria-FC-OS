@@ -6,6 +6,7 @@
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
+  import { territorySlug } from '../../../lib/admin/territory-slug.ts';
   import AdminCrmWorkspaceNav from '../../../lib/admin/AdminCrmWorkspaceNav.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
@@ -127,7 +128,7 @@
     if(!directory||directory.organization_id!==organization)return;
     const available=directory.groups;
     if(focusedGroupId && !available.some(group=>group.id===focusedGroupId))focusedGroupId='';
-    if(requested!==lastRequestedGroup){
+    if(requested!==lastRequestedGroup || (requested&&available.some(group=>group.id===requested)&&focusedGroupId!==requested)){
       lastRequestedGroup=requested;
       focusedGroupId=available.some(group=>group.id===requested)?requested:'';
     }
@@ -346,7 +347,7 @@
     if(!browser || !canCreate || organization!=='lefteria_fc_academy' ||
       !mayCreateLocation ||
       locationSaving || saving || creationLocationsLoading)return;
-    const name=locationName.trim(), slug=locationSlug.trim().toLowerCase();
+    const name=locationName.trim(), slug=locationSlug.trim().toLowerCase()||territorySlug(locationName);
     if(!name || name.length>120 || /[\x00-\x1f\x7f]/.test(name) ||
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length>120 ||
       locationAddress.length>300 || /[\x00-\x1f\x7f]/.test(locationAddress) ||
@@ -481,6 +482,7 @@
       groupName = '';
       createRequestId='';
       retry++;
+      void goto('/admin/groups?'+new URLSearchParams({organization_id:selected,group_id:value.id}).toString());
     } catch(error) {
       if (organization === selected && $auth.session?.user.id === actor)
         createError = error instanceof Error ? error.message : 'Η δημιουργία δεν ολοκληρώθηκε.';
@@ -617,11 +619,16 @@
   <AdminFrame user={$auth.session.user} active="groups" workspaceOwner={organization} playerView={directoryView==='players'} busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if assignments.length}
       <div class="admin-audiences" data-testid="admin-live-audiences">
-        <p class="admin-eyebrow">ΑΓΩΝΙΣΤΙΚΟ · ΑΚΑΔΗΜΙΑ · ΠΡΑΓΜΑΤΙΚΑ ΜΕΛΗ</p>
-        <h1>{directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
+        {#if !focusedGroup||directoryView==='players'}
+        <header class="admin-directory-header">
+          <h1>{directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
+          {#if canCreate&&directoryView==='groups'&&!showCreate}
+            <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>+ Νέα ομάδα / τμήμα</button>
+          {/if}
+        </header>
         {#if directoryView==='players' && organization}<AdminCrmWorkspaceNav user={$auth.session.user} active={organization==='lefteria_fc'?'first_team_players':'academy_players'}/>{/if}
-        <p class="admin-muted">Ζωντανή εικόνα των ομάδων και των τμημάτων από το επαληθευμένο ρόστερ, όχι διπλές στατικές καταχωρίσεις. Οι αριθμοί περιλαμβάνουν μόνο ενεργούς παίκτες χωρίς αρχειοθέτηση ή μεταγραφή.</p>
-        {#if assignments.length>1}
+
+        {#if assignments.length>1&&!organization}
           <section class="admin-panel" aria-labelledby="combined-football-heading" data-testid="admin-combined-football">
             <h2 id="combined-football-heading">Πρώτη ομάδα & Ακαδημία</h2>
             <p class="admin-muted">Όλες οι εξουσιοδοτημένες ομάδες σε μία οθόνη. Επιλέξτε τμήμα για τη διαχείρισή του.</p>
@@ -646,7 +653,8 @@
             </div>
           </section>
         {/if}
-        <section class="admin-panel admin-audiences-select" aria-label="Οργανισμός ομάδων">
+        {#if assignments.length>1}
+        <section class="admin-audiences-select" aria-label="Οργανισμός ομάδων">
           {#if assignments.length > 1}
             <label class="admin-groups-organization-choice">Πεδίο επεξεργασίας
               <select value={organization ?? ''} data-testid="admin-groups-organization"
@@ -665,8 +673,9 @@
               {assignments[0]?.name ?? 'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}
             </span>
           {/if}
-          <button type="button" class="admin-secondary" onclick={() => retry++} disabled={loading}>Ανανέωση</button>
         </section>
+        {/if}
+        {/if}
 
         {#if loading}
           <section class="admin-panel" role="status" data-testid="admin-audiences-loading">Φόρτωση πραγματικών τμημάτων…</section>
@@ -676,17 +685,19 @@
             <button type="button" class="admin-secondary" onclick={() => retry++}>Δοκιμή ξανά</button>
           </section>
         {:else}
-          <div class="admin-audiences-stats" aria-label="Σύνοψη εξουσιοδοτημένων ομάδων">
-            <div><span>Ορατές ομάδες / τμήματα</span><strong>{directory.groups.length}</strong></div>
-            <div><span>Συμμετοχές σε ορατά τμήματα</span><strong>{directory.groups.reduce((n,g) => n+g.active_players,0)}</strong></div>
+          {#if !focusedGroup&&directoryView==='groups'}
+          <div class="admin-audiences-stats admin-directory-metrics" aria-label="Σύνοψη εξουσιοδοτημένων ομάδων">
+            <div><span>Τμήματα</span><strong>{directory.groups.length}</strong></div>
+            <div><span>Παίκτες</span><strong>{directory.groups.reduce((n,g) => n+g.active_players,0)}</strong></div>
             {#if $auth.session?.user.role==='super_admin'}
               <div data-testid="admin-audiences-unassigned"><span>Χωρίς τμήμα (οργανισμός)</span><strong>{directory.unassigned_players}</strong></div>
             {:else}
               <div data-testid="admin-audiences-scoped"><span>Πεδίο πρόσβασης</span><strong class="admin-audiences-scope-text">Μόνο ανατεθειμένα τμήματα</strong></div>
             {/if}
           </div>
-          {#if canCreate}
-            <div class="admin-directory-switch" role="group" aria-label="Ενότητες διαχείρισης">
+          {/if}
+          {#if canCreate&&!focusedGroup}
+            <div class="admin-directory-switch admin-workspace-tabs" role="group" aria-label="Ενότητες διαχείρισης">
               <button type="button" aria-pressed={directoryView==='groups'}
                 data-testid="admin-directory-teams"
                 onclick={()=>{if(requestedPlayerId)void goto('/admin/groups?organization_id=lefteria_fc_academy');else directoryView='groups';}}>Ομάδες & τμήματα</button>
@@ -702,6 +713,10 @@
               allowFinance={organization==='lefteria_fc_academy' &&
                 $auth.session.user.role==='super_admin' &&
                 hasAdminPermission($auth.session.user.permissions,'finance:read')}
+              allowFinanceWrite={organization==='lefteria_fc_academy' &&
+                $auth.session.user.role==='super_admin' &&
+                hasAdminPermission($auth.session.user.permissions,'finance:read') &&
+                hasAdminPermission($auth.session.user.permissions,'finance:write')}
               onExpired={()=>auth.invalidateSession()}
               onRevoked={()=>void auth.bootstrap()} onChanged={()=>retry++}/>
             {#if organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'finance:read')&&!requestedPlayerId}
@@ -711,7 +726,7 @@
             {/if}
           {/if}
           {#if directoryView==='groups'}
-          {#if lastCreatedGroupId && lastCreatedOrganization===organization}
+          {#if !focusedGroup && lastCreatedGroupId && lastCreatedOrganization===organization}
             <section class="admin-panel admin-group-create-next" data-testid="admin-group-next-setup" role="status">
               <p class="admin-eyebrow">ΤΟ ΤΜΗΜΑ ΑΠΟΘΗΚΕΥΤΗΚΕ</p>
               {#if organization==='lefteria_fc_academy'}
@@ -732,16 +747,13 @@
               {/if}
             </section>
           {/if}
-          {#if canCreate}
+          {#if canCreate && showCreate && !focusedGroup}
             <section class="admin-panel admin-group-create" data-testid="admin-group-create" aria-labelledby="admin-group-create-heading">
               <div class="admin-group-create-heading">
                 <div>
-                  <p class="admin-eyebrow">ΔΗΜΙΟΥΡΓΙΑ · ΕΛΕΓΧΟΣ ΔΙΚΑΙΩΜΑΤΩΝ</p>
                   <h2 id="admin-group-create-heading">Νέο {organization === 'lefteria_fc' ? 'τμήμα / ομάδα' : 'τμήμα Ακαδημίας'}</h2>
                 </div>
-                {#if !showCreate}
-                  <button type="button" class="admin-secondary" onclick={() => {showCreate=true;createError=null;}} disabled={saving}>Προσθήκη τμήματος</button>
-                {/if}
+
               </div>
               {#if showCreate}
                 <form class="admin-group-create-form" data-testid="admin-group-create-form"
@@ -800,6 +812,9 @@
                           {/each}
                         </select>
                       </label>
+                      {#if creationCityId&&!cityLocations.length&&!creationLocationsLoading}
+                        <p role="status">Δεν υπάρχει διαθέσιμη τοποθεσία στην επιλεγμένη πόλη.</p>
+                      {/if}
                       <button type="button" class="admin-secondary admin-location-toggle"
                         data-testid="admin-group-add-location"
                         disabled={saving || locationSaving || !mayCreateLocation}
@@ -816,10 +831,12 @@
                           <label>Όνομα τοποθεσίας *
                             <input bind:value={locationName} maxlength="120" disabled={locationSaving || saving}/>
                           </label>
-                          <label>URL slug *
-                            <input bind:value={locationSlug} maxlength="120" placeholder="pafos-centre"
-                              disabled={locationSaving || saving}/>
-                          </label>
+                          <details class="admin-page-help"><summary>Προχωρημένες ρυθμίσεις URL</summary>
+                            <label>URL slug
+                              <input bind:value={locationSlug} maxlength="120" placeholder={territorySlug(locationName)||'pafos-centre'}
+                                disabled={locationSaving || saving}/>
+                            </label>
+                          </details>
                           <label>Διεύθυνση
                             <input bind:value={locationAddress} maxlength="300" disabled={locationSaving || saving}/>
                           </label>
@@ -898,7 +915,7 @@
           <section class="admin-panel" aria-labelledby="admin-audiences-title">
             <div class="admin-audiences-heading">
               <h2 id="admin-audiences-title">{organization === 'lefteria_fc' ? 'Ομάδες πρώτης ομάδας' : 'Τμήματα Ακαδημίας'}</h2>
-              <span class="admin-audiences-caption">Ενημέρωση από το ρόστερ</span>
+
             </div>
             {#if directory.groups.length>0}
               <label class="admin-audience-search" for="admin-group-search">
@@ -981,7 +998,7 @@
                   <li class:admin-audience-selected={focusedGroupId===group.id}>
                     <div class="admin-audience-card-title">
                       <span class="admin-audiences-type">{group.kind === 'team' ? 'ΟΜΑΔΑ' : 'ΤΜΗΜΑ ΑΚΑΔΗΜΙΑΣ'}</span>
-                      <button type="button" class="admin-group-name-link" onclick={()=>focusedGroupId=group.id}>{group.name}</button>
+                      <a class="admin-group-name-link" href={'/admin/groups?'+new URLSearchParams({organization_id:organization??directory.organization_id,group_id:group.id}).toString()}>{group.name}</a>
                       {#if organization==='lefteria_fc_academy'}
                         <span class="admin-group-placement" data-testid="academy-group-exact-placement">
                           {groupPlacements[group.id]
@@ -1006,11 +1023,8 @@
                     <div class="admin-audiences-count">
                       <strong>{group.active_players}</strong><span>ενεργοί παίκτες</span>
                     </div>
-                    <button type="button" class="admin-secondary"
-                      aria-expanded={focusedGroupId===group.id}
-                      aria-controls="admin-group-workspace"
-                      onclick={()=>focusedGroupId=focusedGroupId===group.id?'':group.id}
-                      data-testid="admin-open-group">{focusedGroupId===group.id?'Κλείσιμο':'Διαχείριση τμήματος'} <span aria-hidden="true">›</span></button>
+                    <a class="admin-secondary" href={'/admin/groups?'+new URLSearchParams({organization_id:organization??directory.organization_id,group_id:group.id}).toString()}
+                      data-testid="admin-open-group">Άνοιγμα <span aria-hidden="true">›</span></a>
                   </li>
                 {/each}
               </ul>
@@ -1025,12 +1039,10 @@
                   data-testid="admin-group-workspace">
                   <header class="admin-focused-group-header">
                     <div>
-                      <p class="admin-eyebrow">ΤΜΗΜΑ · ΠΡΟΠΟΝΗΣΕΙΣ · ΑΘΛΗΤΕΣ</p>
-                      <h3 id="admin-focused-group-heading">{focusedGroup.name}</h3>
+                      <h1 id="admin-focused-group-heading">{focusedGroup.name}</h1>
                       <p class="admin-muted">{focusedGroup.active_players} ενεργοί παίκτες{groupPlacements[focusedGroup.id]?' · '+groupPlacements[focusedGroup.id].cityName+' / '+groupPlacements[focusedGroup.id].locationName:''}</p>
                     </div>
-                    <button type="button" class="admin-secondary"
-                      onclick={()=>focusedGroupId=''}>Πίσω στις ομάδες</button>
+                    <a class="admin-secondary" href={'/admin/groups?organization_id='+encodeURIComponent(organization??directory.organization_id)}>‹ Όλες οι ομάδες</a>
                   </header>
                   {#if organization && $auth.session}
                     {#key organization+':'+focusedGroup.id+':'+$auth.session.user.id}
@@ -1045,7 +1057,7 @@
                 </section>
           {/if}
           {/if}
-          <p class="admin-audiences-note">Οι λίστες παραληπτών ανακοινώσεων και ομαδικών συνομιλιών θα χρησιμοποιούν αυτές τις ίδιες αναθέσεις, με ανεξάρτητη επαλήθευση συμμετοχής πριν από την αποστολή. Η αποστολή μηνυμάτων δεν έχει ενεργοποιηθεί.</p>
+
         {/if}
       </div>
     {:else}
@@ -1061,6 +1073,12 @@
 {/if}
 
 <style>
+  .admin-directory-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  .admin-directory-header h1,.admin-focused-group-header h1{margin:0}
+  .admin-directory-metrics{margin:8px 0}
+  .admin-directory-metrics>div{padding:10px 12px}
+  .admin-group-name-link{text-decoration:none}
+  .admin-focused-group-header>a{text-decoration:none}
   .admin-audiences{width:100%;max-width:none;min-width:0}
   .admin-group-name-link{background:none;border:0;color:inherit;font:inherit;font-weight:800;text-align:left;padding:4px 0;cursor:pointer;min-height:44px;overflow-wrap:anywhere}
   .admin-group-name-link:hover,.admin-group-name-link:focus-visible{color:var(--admin-gold);text-decoration:underline}

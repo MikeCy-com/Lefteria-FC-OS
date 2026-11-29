@@ -6,6 +6,7 @@
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import { isPollList, type ClubPoll } from '../../../lib/engagement/polls.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
+  import AdminFieldHint from '../../../lib/admin/AdminFieldHint.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
 
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -108,7 +109,7 @@
       <section class="admin-panel" data-testid="admin-polls">
         <p class="admin-eyebrow">ΕΦΑΡΜΟΓΗ · ΔΗΜΟΣΚΟΠΗΣΕΙΣ</p>
         <h1>Δημοσκοπήσεις μελών</h1>
-        <p class="admin-muted">Κάθε επαληθευμένος λογαριασμός ψηφίζει μία φορά. Η αλλαγή επιλογών διαγράφει τις ψήφους της ερώτησης. Το κλείσιμο τις κρατά.</p>
+        <p class="admin-muted">Η αλλαγή επιλογών διαγράφει τις ψήφους. Το κλείσιμο τις διατηρεί.</p>
         {#if owners.length > 1}
           <label>Οργανισμός
             <select bind:value={owner} data-testid="admin-polls-owner">
@@ -118,11 +119,20 @@
         {/if}
         {#if canWrite}
           <form class="poll-form" onsubmit={createPoll} data-testid="admin-polls-form">
-            <label>Ερώτηση <input bind:value={question} required minlength="1" maxlength="280" /></label>
-            <label>Επιλογή 1 <input bind:value={first} required maxlength="120" /></label>
-            <label>Επιλογή 2 <input bind:value={second} required maxlength="120" /></label>
-            <label><input type="checkbox" bind:checked={multi} /> Πολλαπλή επιλογή</label>
-            <button type="submit">Δημοσίευση</button>
+            <div class="poll-field poll-wide">
+              <div class="poll-field-label"><label for="poll-question">Ερώτηση</label><AdminFieldHint label="Ερώτηση" text="Έως 280 χαρακτήρες. Κάθε επαληθευμένος λογαριασμός ψηφίζει μία φορά."/></div>
+              <input id="poll-question" bind:value={question} required minlength="1" maxlength="280" />
+            </div>
+            <div class="poll-field">
+              <div class="poll-field-label"><label for="poll-first">Επιλογή 1</label><AdminFieldHint label="Επιλογή 1" text="Πρώτη απάντηση, έως 120 χαρακτήρες."/></div>
+              <input id="poll-first" bind:value={first} required maxlength="120" />
+            </div>
+            <div class="poll-field">
+              <div class="poll-field-label"><label for="poll-second">Επιλογή 2</label><AdminFieldHint label="Επιλογή 2" text="Δεύτερη απάντηση, έως 120 χαρακτήρες."/></div>
+              <input id="poll-second" bind:value={second} required maxlength="120" />
+            </div>
+            <div class="poll-field poll-wide"><div class="poll-field-label"><label class="poll-check" for="poll-multi"><input id="poll-multi" type="checkbox" bind:checked={multi} /> Πολλαπλή επιλογή</label><AdminFieldHint label="Πολλαπλή επιλογή" text="Επιτρέπει την επιλογή περισσότερων από μία απαντήσεων στην ίδια ψήφο."/></div></div>
+            <button type="submit" class="admin-primary poll-submit">Δημοσίευση</button>
           </form>
         {/if}
         {#if message}<p role="status">{message}</p>{/if}
@@ -163,7 +173,15 @@
 
 <style>
   .poll-form, .poll-admin-list { display: grid; gap: 12px; margin: 16px 0; }
-  .poll-form label, .poll-admin-list li { display: grid; gap: 6px; }
+  .poll-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .poll-wide { grid-column:1/-1; }
+  .poll-field { position:relative;display:grid;gap:6px;min-width:0; }
+  .poll-field-label { display:flex;align-items:center;gap:6px; }
+  .poll-field-label label { margin:0; }
+  .poll-check { display:flex;align-items:center;gap:8px; }
+  .poll-submit { justify-self:start; }
+  .poll-admin-list li { display:grid;gap:6px; }
+  @media(max-width:600px){.poll-form{grid-template-columns:1fr}}
   .poll-form input[type="text"], .poll-form input:not([type="checkbox"]) { min-height: 44px; }
   .poll-admin-list { list-style: none; padding: 0; }
 </style>
