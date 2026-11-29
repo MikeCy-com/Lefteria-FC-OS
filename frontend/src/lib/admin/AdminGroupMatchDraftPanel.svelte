@@ -5,14 +5,14 @@
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
-  type Catalog={id:string;name:string;scope_id:string;organization_id:Owner;is_active:boolean};
+  type Catalog={id:string;name:string;scope_id:string;organization_id:Owner;is_active:boolean;google_maps_url?:string|null};
   type Scope={id:string;organization_id:Owner;team_id:string|null;can_write_catalog:boolean};
   type Location={id:string;can_manage:boolean};
   type Assigned={id:string;scope_id:string;location_id:string};
   type MatchDraft={id:string;scope_id:string;organization_id:Owner;
     academy_group_id:string|null;club_team_id:string|null;
     opponent_id:string;playing_field_id:string;
-    match_date:string;kickoff_local:string;status:'draft';competition:string};
+    match_date:string;kickoff_local:string;status:'draft';competition:string;arrival_local?:string|null;match_type?:string|null;google_maps_url?:string|null};
   type Directory={organization_id:Owner;groups:Assigned[];scopes:Scope[];
     locations:Location[];opponents:Catalog[];playing_fields:Catalog[];match_drafts:MatchDraft[]};
 
@@ -30,6 +30,8 @@
   onDestroy(()=>bulkController?.abort());
   let opponentId=$state(''),fieldId=$state(''),matchDate=$state(''),
     matchTime=$state('17:00'),competition=$state(''),homeGame=$state(true);
+  let arrivalTime=$state(''),matchType=$state('friendly'),mapUrl=$state('');
+  const matchTypeLabels:Record<string,string>={friendly:'Φιλικός',official:'Επίσημος',tournament:'Τουρνουά',other:'Άλλος'};
   const assignment=$derived(organization==='lefteria_fc_academy'
     ?directory?.groups.find(group=>group.id===groupId):null);
   const scope=$derived(organization==='lefteria_fc_academy'
@@ -95,7 +97,8 @@
   $effect(()=>{void groupId;void actorId;void organization;message='';queue=[];confirmed=false;bulkProgress='';});
   const queueConflicts=$derived(queue.filter(row=>matchQueueConflict(row,drafts)));
   const currentRow=$derived({opponent_id:opponentId,playing_field_id:fieldId,match_date:matchDate,
-    kickoff_local:matchTime,competition:competition.trim(),home_game:homeGame});
+    kickoff_local:matchTime,competition:competition.trim(),home_game:homeGame,
+    arrival_local:arrivalTime,match_type:matchType,google_maps_url:mapUrl.trim()});
   function addToQueue(){
     if(!mayWrite||saving||bulkBusy||queue.length>=30||!validMatchQueueRow(currentRow)||
       !opponents.some(x=>x.id===opponentId)||!fields.some(x=>x.id===fieldId)||
@@ -188,7 +191,7 @@
         ?{location_id:assignment?.location_id,group_id:id}:{}),
       opponent_id:opponentId,playing_field_id:fieldId,
       match_date:matchDate,kickoff_local:matchTime,
-      home_game:homeGame,competition:competition.trim()
+      home_game:homeGame,competition:competition.trim(),arrival_local:arrivalTime,match_type:matchType,google_maps_url:mapUrl.trim()
     }};
     saving=true;error='';message='';
     try{
@@ -210,7 +213,7 @@
         !('id' in saved)||typeof saved.id!=='string')
         throw Error('Η αποθήκευση δεν επαληθεύτηκε.');
       message='Ο αγώνας αποθηκεύτηκε ως ιδιωτικό πρόχειρο του τμήματος. Η δημοσίευση και η επεξεργασία σκορ είναι ξεχωριστές ενέργειες.';
-      formOpen=false;opponentId='';fieldId='';matchDate='';competition='';
+      formOpen=false;opponentId='';fieldId='';matchDate='';competition='';arrivalTime='';matchType='friendly';mapUrl='';
       // Refresh private, owner-scoped data after server confirmation.
       revision++;
     }catch(e){error=e instanceof Error?e.message:'Η αποθήκευση απέτυχε.';}
@@ -239,7 +242,7 @@
           {#each drafts as draft (draft.id)}
             <li><strong>{draft.match_date} · {draft.kickoff_local}</strong>
               <span>{opponents.find(item=>item.id===draft.opponent_id)?.name||'Επιβεβαιωμένος αντίπαλος'}</span>
-              <small>Ιδιωτικό πρόχειρο · {draft.competition||'Αγώνας'}</small></li>
+              <small>Πρόχειρο · {draft.match_type?matchTypeLabels[draft.match_type]??'Αγώνας':'Αγώνας'}{draft.competition?' · '+draft.competition:''}{draft.arrival_local?' · Άφιξη '+draft.arrival_local.slice(0,5):''}</small></li>
           {/each}
         </ul>
       {:else}
@@ -270,6 +273,7 @@
           </label>
           <label>{organization==='lefteria_fc_academy'?'Γήπεδο αγώνα πόλης':'Γήπεδο Πρώτης Ομάδας'}
             <select bind:value={fieldId} required disabled={saving||bulkBusy}
+              onchange={()=>mapUrl=fields.find(field=>field.id===fieldId)?.google_maps_url??''}
               data-testid="admin-match-field-picker">
               <option value="">Επιλέξτε γήπεδο</option>
               {#each fields as row (row.id)}<option value={row.id}>{row.name}</option>{/each}
@@ -277,9 +281,12 @@
           </label>
           <label>Ημερομηνία<input type="date" bind:value={matchDate} required disabled={saving||bulkBusy}/></label>
           <label>Ώρα έναρξης<input type="time" bind:value={matchTime} required disabled={saving||bulkBusy}/></label>
+          <label>Ώρα άφιξης<input type="time" bind:value={arrivalTime} max={matchTime} disabled={saving||bulkBusy}/></label>
+          <label>Σύνδεσμος χάρτη<input type="url" bind:value={mapUrl} maxlength="2048" placeholder="https://maps.app.goo.gl/..." disabled={saving||bulkBusy}/></label>
+          <label>Τύπος αγώνα<select bind:value={matchType} disabled={saving||bulkBusy}>{#each Object.entries(matchTypeLabels) as [id,label]}<option value={id}>{label}</option>{/each}</select></label>
           <label>Διοργάνωση<input type="text" bind:value={competition} maxlength="160" disabled={saving||bulkBusy}/></label>
 
-          <button class="admin-secondary" type="submit" disabled={saving||bulkBusy||!opponentId||!fieldId||!matchDate}>
+          <button class="admin-secondary" type="submit" disabled={saving||bulkBusy||!validMatchQueueRow(currentRow)}>
             {saving?'Αποθήκευση…':'Αποθήκευση ιδιωτικού προχείρου'}
           </button>
           <button type="button" class="admin-secondary" disabled={saving||bulkBusy||queue.length>=30||!opponentId||!fieldId||!matchDate} onclick={addToQueue}>Προσθήκη στη λίστα αγώνων</button>
