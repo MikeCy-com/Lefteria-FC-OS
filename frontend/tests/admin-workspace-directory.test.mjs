@@ -6,7 +6,7 @@ import {workspaceDirectoryFor} from '../src/lib/admin/workspace-directory.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const user=(role,permissions,ids=['lefteria_fc_academy'])=>({id:'ci',username:'ci',name:'CI',role,permissions,organizations:ids.map(id=>({id,name:id}))});
 const links=u=>workspaceDirectoryFor(u).flatMap(a=>a.links);
-test('dashboard exposes real existing workflows without escalating role or organization',()=>{
+test('workspace navigation exposes real existing workflows without escalating role or organization',()=>{
  const admin=links(user('super_admin',['*:*'],['lefteria_fc','lefteria_fc_academy']));
  for(const id of ['academy-players','archive','academy-fees','supplier-bills','supplier-payments','vat','pos-install','pos-stock','providers','staff'])assert.ok(admin.some(x=>x.id===id),id);
  const cashier=links(user('cashier',['shop:operate','shop:read']));
@@ -28,7 +28,9 @@ test('core academy finance is independent of payment provider availability',()=>
  assert.match(finance,/configured=\{status\?\.configured===true&&status\.payment_links===true\}/);
  assert.doesNotMatch(read('src/lib/admin/AdminTrainingFees.svelte'),/training-fees\/\?/);
  assert.doesNotThrow(()=>compile(read('src/lib/admin/AdminWorkspaceDirectory.svelte'),{filename:'AdminWorkspaceDirectory.svelte',generate:'server'}));
- assert.match(read('src/lib/admin/AdminWorkspace.svelte'),/<AdminWorkspaceDirectory \{user\}\/>/);
+ assert.doesNotMatch(read('src/lib/admin/AdminWorkspace.svelte'),/<AdminWorkspaceDirectory/);
+ assert.match(read('src/lib/admin/AdminFrame.svelte'),/workspaceDirectoryFor\(user\)/);
+ assert.match(read('src/lib/admin/AdminFrame.svelte'),/admin-top-nav/);
 });
 
 test('existing weekly quiz workspace is discoverable only with its current role and read grant',()=>{

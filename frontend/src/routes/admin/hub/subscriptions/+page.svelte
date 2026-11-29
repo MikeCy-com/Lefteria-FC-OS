@@ -182,7 +182,7 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .fan-admin{max-width:1260px;margin:0 auto;padding:24px;color:var(--admin-text,#f4f4f4)}
+  .fan-admin{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text,#f4f4f4)}
   .fan-admin h1{font-size:clamp(28px,4vw,42px)}
   .fan-admin h2{font-size:23px;margin:0 0 15px}
   .intro{max-width:790px;line-height:1.65;color:#d2d5d5}

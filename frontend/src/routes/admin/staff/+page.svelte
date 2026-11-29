@@ -142,7 +142,7 @@
 {/if}
 
 <style>
-  .staff-workspace{width:min(100%,1160px);margin:0 auto}
+  .staff-workspace{width:100%;max-width:none;min-width:0;margin:0}
   .staff-workspace h1{margin:8px 0 14px}
   .staff-workspace>.admin-muted{max-width:85ch;line-height:1.65}
   .staff-owner-selector{display:grid;gap:8px;width:min(100%,360px);margin:20px 0;font-size:15px;color:#f7c653}

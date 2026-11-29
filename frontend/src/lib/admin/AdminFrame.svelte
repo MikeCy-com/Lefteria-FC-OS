@@ -5,6 +5,7 @@
   import AdminProfilePhoto from './AdminProfilePhoto.svelte';
   import { canViewFirstTeamTrials } from './trials-access.ts';
   import { adminSectionsFor } from './module-catalog.ts';
+  import { workspaceDirectoryFor } from './workspace-directory.ts';
   import { ADMIN_ROLE_NAMES,isAdminRole,hasAdminPermission } from './permissions.ts';
 
   let {user,active='account',busy=false,workspaceOwner=null,playerView=false,onLogout,children}:{
@@ -16,6 +17,39 @@
   }=$props();
   const roleName=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'—');
   const sections=$derived(adminSectionsFor(user));
+  const workspaceAreas=$derived(workspaceDirectoryFor(user));
+  function linksFor(area:string,ids:string[]) {
+    return workspaceAreas.find(item=>item.id===area)?.links.filter(link=>ids.includes(link.id))??[];
+  }
+  // Native disclosures keep keyboard support; dismiss after a destination,
+  // outside pointer interaction or Escape, including same-page hash links.
+  function closeOnNavigation(node:HTMLElement) {
+    const close=(focus=false)=>{
+      for(const item of node.querySelectorAll<HTMLDetailsElement>('details[open]')){
+        item.open=false;
+        if(focus)item.querySelector('summary')?.focus();
+      }
+    };
+    const click=(event:MouseEvent)=>{
+      if(event.target instanceof Element && event.target.closest('a[href]'))close();
+    };
+    const outside=(event:PointerEvent)=>{
+      if(event.target instanceof Node && !node.contains(event.target))close();
+    };
+    const escape=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'&&node.querySelector('details[open]')){
+        event.preventDefault();close(true);
+      }
+    };
+    node.addEventListener('click',click);
+    document.addEventListener('pointerdown',outside);
+    node.addEventListener('keydown',escape);
+    return {destroy(){
+      node.removeEventListener('click',click);
+      document.removeEventListener('pointerdown',outside);
+      node.removeEventListener('keydown',escape);
+    }};
+  }
   const liveIds=$derived(new Set(sections.flatMap(section=>section.modules)
     .filter(module=>module.status==='live').map(module=>module.id)));
   const initials=$derived((user.name || user.username).trim().split(/\s+/u)
@@ -63,19 +97,27 @@
       </details>
     </div>
   </header>
-  <div class="admin-workspace-body">
-    <nav class="admin-sidebar" aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
+  <div class="admin-workspace-body admin-top-workspace">
+    <nav class="admin-sidebar admin-top-nav" aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation" use:closeOnNavigation>
       <!-- Only the work areas are visible by default. A native disclosure
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->
       <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>Πίνακας</a>
       {#if liveIds.has('products') || liveIds.has('registers')}
-        <a class="admin-nav-home" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
-          data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
+        <details class="admin-nav-disclosure" name="admin-work-area" data-current={active==='pos'} data-testid="admin-pos-navigation">
+          <summary class="admin-nav-category">POS & Κατάστημα <span aria-hidden="true">⌄</span></summary>
+          <div class="admin-nav-links">
+            <a class="admin-nav-section" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
+              data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
+            {#each linksFor('pos',['pos-install','pos-catalog','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
+              <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+            {/each}
+          </div>
+        </details>
       {/if}
 
       {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations') || liveIds.has('leads')}
-        <details class="admin-nav-disclosure" open={['academy-office','leads'].includes(active)||(active==='groups'&&playerView)}
+        <details class="admin-nav-disclosure" name="admin-work-area" data-current={['academy-office','leads'].includes(active)||(active==='groups'&&playerView)}
           data-testid="admin-crm-navigation">
           <summary class="admin-nav-category" data-testid="admin-crm-category">
             CRM · Παίκτες & εγγραφές <span aria-hidden="true">⌄</span>
@@ -97,15 +139,18 @@
             {/if}
             {#if liveIds.has('leads')}
               <a class="admin-nav-tool" href="/admin/leads" aria-current={active==='leads'?'page':undefined}
-                data-testid="admin-crm-leads-link">Ενδιαφερόμενοι</a>
+                data-testid="admin-crm-leads-link">Ενδιαφερόμενοι Ακαδημίας</a>
             {/if}
+            {#each linksFor('crm',['archive']) as link (link.id)}
+              <a class="admin-nav-tool" href={link.href} data-sveltekit-reload data-testid={'workspace-link-'+link.id}>{link.name}</a>
+            {/each}
           </div>
         </details>
       {/if}
 
       {#if firstTeamGroups || firstTeamTrials}
-        <details class="admin-nav-disclosure"
-          open={active==='trials'||(footballActive && !playerView && selectedOwner==='lefteria_fc')}
+        <details class="admin-nav-disclosure" name="admin-work-area"
+          data-current={active==='trials'||(footballActive && !playerView && selectedOwner==='lefteria_fc')}
           data-testid="admin-first-team-navigation">
           <summary class="admin-nav-category" data-testid="admin-first-team-category">
             Πρώτη ομάδα <span aria-hidden="true">⌄</span>
@@ -131,8 +176,8 @@
       {/if}
 
       {#if academyGroups || academyCoachTools || academyDrills}
-        <details class="admin-nav-disclosure"
-          open={['drills','schedule','attendance'].includes(active)||(footballActive&&!playerView&&selectedOwner==='lefteria_fc_academy')}
+        <details class="admin-nav-disclosure" name="admin-work-area"
+          data-current={['drills','schedule','attendance'].includes(active)||(footballActive&&!playerView&&selectedOwner==='lefteria_fc_academy')}
           data-testid="admin-academy-navigation">
           <summary class="admin-nav-category" data-testid="admin-academy-category">
             Ακαδημία <span aria-hidden="true">⌄</span>
@@ -149,6 +194,9 @@
                   data-testid="admin-territories-link">Πόλεις, τοποθεσίες & γήπεδα</a>
               {/if}
             {/if}
+            {#each linksFor('finance',['site-finance']) as link (link.id)}
+              <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+            {/each}
             {#if academyCoachTools}
               <a class="admin-nav-tool" href="/admin/schedule" aria-current={active==='schedule'?'page':undefined} data-testid="admin-coach-workspace-link">Τα τμήματά μου</a>
               <a class="admin-nav-tool" href="/admin/attendance" aria-current={active==='attendance'?'page':undefined}>Παρουσίες τμημάτων</a>
@@ -161,11 +209,11 @@
       {/if}
 
       {#if hasWebsite}
-        <details class="admin-nav-disclosure"
-          open={['pages','news','media','sponsors'].includes(active)}
+        <details class="admin-nav-disclosure" name="admin-work-area"
+          data-current={['pages','news','media','sponsors'].includes(active)}
           data-testid="admin-website-navigation">
           <summary class="admin-nav-category" data-testid="admin-website-category">
-            Ιστοσελίδα <span aria-hidden="true">⌄</span>
+            Web & περιεχόμενο <span aria-hidden="true">⌄</span>
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('pages')}
@@ -189,9 +237,9 @@
         </details>
       {/if}
 
-      {#if liveIds.has('hub_editorial') || liveIds.has('hub_subscriptions') || liveIds.has('announcements') || liveIds.has('communications')}
-        <details class="admin-nav-disclosure"
-          open={['communications','announcements','hub','hub-subscriptions'].includes(active)}
+      {#if liveIds.has('hub_editorial') || liveIds.has('hub_subscriptions') || liveIds.has('announcements') || liveIds.has('communications') || liveIds.has('polls')}
+        <details class="admin-nav-disclosure" name="admin-work-area"
+          data-current={['communications','announcements','hub','hub-subscriptions','polls'].includes(active)}
           data-testid="admin-member-app-navigation">
           <summary class="admin-nav-category" data-testid="admin-member-app-category">
             Εφαρμογή & HUB <span aria-hidden="true">⌄</span>
@@ -211,6 +259,9 @@
               <a class="admin-nav-tool" href="/admin/hub" aria-current={active==='hub'?'page':undefined}
                 data-testid="admin-hub-link">Εκπαιδευτικό HUB & εγκρίσεις</a>
             {/if}
+            {#each linksFor('app',['hub-quizzes','polls']) as link (link.id)}
+              <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+            {/each}
             {#if liveIds.has('hub_subscriptions')}
               <a class="admin-nav-tool" href="/admin/hub/subscriptions"
                 aria-current={active==='hub-subscriptions'?'page':undefined}
@@ -221,28 +272,34 @@
       {/if}
 
       {#if liveIds.has('payabl')}
-        <details class="admin-nav-disclosure" open={active==='finance'}
+        <details class="admin-nav-disclosure" name="admin-work-area" data-current={active==='finance'}
           data-testid="admin-commerce-navigation">
           <summary class="admin-nav-category" data-testid="admin-commerce-category">
             Οικονομικά <span aria-hidden="true">⌄</span>
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('payabl')}
-              <a class="admin-nav-section" href="/admin/finance" aria-current={active==='finance'?'page':undefined}
-                data-testid="admin-payabl-link">Χρεώσεις & εισπράξεις</a>
+              <a class="admin-nav-section" href="/admin/finance#finance-overview" aria-current={active==='finance'?'page':undefined}
+                data-testid="admin-payabl-link">Οικονομική επισκόπηση</a>
+              {#each linksFor('finance',['academy-fees','supplier-bills','supplier-payments','vat','provider']) as link (link.id)}
+                <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+              {/each}
             {/if}
 
           </div>
         </details>
       {/if}
 
-      {#if liveIds.has('staff') || liveIds.has('users') || liveIds.has('club')}
-        <details class="admin-nav-disclosure" open={['staff','users','club'].includes(active)}>
-          <summary class="admin-nav-category">Διαχείριση <span aria-hidden="true">⌄</span></summary>
+      {#if liveIds.has('staff') || liveIds.has('users') || liveIds.has('club') || linksFor('management',['providers','onboarding']).length}
+        <details class="admin-nav-disclosure" name="admin-work-area" data-current={['staff','users','club','onboarding','settings'].includes(active)}>
+          <summary class="admin-nav-category">Διαχείριση & ρυθμίσεις <span aria-hidden="true">⌄</span></summary>
           <div class="admin-nav-links">
             {#if liveIds.has('staff')}<a href="/admin/staff" aria-current={active==='staff'?'page':undefined}>Προσωπικό & προπονητές</a>{/if}
             {#if liveIds.has('users')}<a href="/admin/users" aria-current={active==='users'?'page':undefined}>Χρήστες & δικαιώματα</a>{/if}
-            {#if liveIds.has('club')}<a href="/admin/club" aria-current={active==='club'?'page':undefined}>Ταυτότητα συλλόγου</a>{/if}
+            {#if liveIds.has('club')}<a href="/admin/club" aria-current={active==='club'?'page':undefined} data-testid="admin-club-link">Ταυτότητα συλλόγου</a>{/if}
+            {#each linksFor('management',['providers','onboarding']) as link (link.id)}
+              <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+            {/each}
           </div>
         </details>
       {/if}

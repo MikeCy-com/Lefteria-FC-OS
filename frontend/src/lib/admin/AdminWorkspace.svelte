@@ -4,7 +4,6 @@
   import AdminFrame from './AdminFrame.svelte';
   import AdminClubMetrics from './AdminClubMetrics.svelte';
   import AdminRoleWorkboard from './AdminRoleWorkboard.svelte';
-  import AdminWorkspaceDirectory from './AdminWorkspaceDirectory.svelte';
   import {adminRoleActions} from './admin-role-workflows.ts';
   import {adminOrganizationsFor} from './admin-organization.ts';
 
@@ -29,7 +28,6 @@
       onclick={onRefresh} data-testid="admin-dashboard-refresh">Ανανέωση</button>
   </div>
   <AdminRoleWorkboard {user}/>
-  <AdminWorkspaceDirectory {user}/>
   {#if canSeeOverviewMetrics}
     <section class="admin-dashboard-metrics" aria-label="Επιβεβαιωμένα στοιχεία οργανισμών">
       {#each adminOrganizationsFor(user) as organization (organization)}

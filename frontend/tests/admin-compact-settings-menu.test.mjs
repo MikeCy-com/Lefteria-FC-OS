@@ -17,7 +17,7 @@ test('all admin roles share compact one-level navigation and one account header'
   assert.match(frame,/data-testid="admin-member-app-navigation"/);
   assert.match(frame,/data-testid="admin-crm-navigation"/);
   assert.match(frame,/data-testid="admin-commerce-navigation"/);
-  assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,7);
+  assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,8);
   assert.doesNotMatch(frame,/data-testid="admin-settings-submenu"/);
   assert.doesNotMatch(frame,/class="admin-nav-settings-details"/);
   assert.match(css,/\.admin-app \.admin-sidebar \.admin-nav-category/);

@@ -400,7 +400,7 @@
 <style>
   .admin-provision-follow-up{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;margin:5px 0 14px;border:1px solid #c69b41;background:#30240e;color:#ffd271;font-weight:800;text-decoration:none}
   .admin-provision-follow-up:focus-visible{outline:3px solid #ffd271;outline-offset:3px}
-  .access-directory{width:min(100%,1100px);margin:0 auto}
+  .access-directory{width:100%;max-width:none;min-width:0;margin:0}
   .access-directory h1{margin:8px 0 13px}
   .access-directory>.admin-muted{max-width:85ch;line-height:1.65}
   .access-toolbar,.access-pages{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
