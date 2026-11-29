@@ -14,7 +14,7 @@ test('homepage follows 1672×941 screenshot region order without hiding CMS and 
   assert.doesNotThrow(()=>compile(home,{filename:'routes/+page.svelte',generate:'server'}));
   const required=[
     '<HomeHero','<HomeDestinations',
-    'data-testid="home-brand-interval"','<SidelineBanner','<HomeNews','<HomeMatchShowcase','<Fixtures','<HomeAcademySpotlight'
+    'data-testid="home-brand-interval"','<SidelineBanner','<HomeNews','<HomeMatchShowcase','<Fixtures','<HomeAcademySpotlight','data-testid="home-sponsor-bands"'
   ];
   let cursor=-1;
   for(const marker of required){const index=home.indexOf(marker);assert.ok(index>cursor,'Missing/out-of-order '+marker);cursor=index;}

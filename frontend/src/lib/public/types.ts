@@ -10,4 +10,16 @@ export type PublicFixture = components['schemas']['PublicFixture'];
 export type PublicSite = components['schemas']['PublicSiteResult'];
 export type PublicNews = components['schemas']['PublicNewsResult'];
 export type PublicPageData = { site: PublicSite | null; branding: PublicClub | null; available: boolean; organization: PublicOrganization; navigationGroups: PublicGroup[] };
-export type PublicHomeData = PublicPageData & { news: PublicNews | null; newsAvailable: boolean };
+/** Published sponsor mark. The homepage must not carry the rest of a sections payload. */
+export type HomeSponsorCard = {
+  id: string;
+  organization_id: PublicOrganization;
+  name: string;
+  logo_url: string | null;
+  display_order: number;
+};
+export type PublicHomeData = PublicPageData & {
+  news: PublicNews | null;
+  newsAvailable: boolean;
+  homeSponsors: HomeSponsorCard[];
+};
