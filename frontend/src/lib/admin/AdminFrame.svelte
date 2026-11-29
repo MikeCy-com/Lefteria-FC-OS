@@ -250,7 +250,7 @@
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('payabl')}
-              <a class="admin-nav-section" href="/admin/finance#finance-overview" aria-current={active==='finance'?'page':undefined}
+              <a class="admin-nav-section" href="/admin/finance" aria-current={active==='finance'?'page':undefined}
                 data-testid="admin-payabl-link">Οικονομική επισκόπηση</a>
               {#each linksFor('finance',['academy-fees','supplier-bills','supplier-payments','vat','provider']) as link (link.id)}
                 <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
