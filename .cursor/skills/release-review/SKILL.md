@@ -33,7 +33,7 @@ description: Independently accept or reject a Lefteria FC OS change after readin
 
 - Approve only when behavior, authorization, tests, and any required browser evidence are present.
 - Reject when evidence is missing, a regression remains, or a control was weakened.
-- Do not approve staging or production deployment inside this skill. Staging stays in `staging-deployment` and still needs explicit authorization.
+- Do not approve production deployment inside this skill. Hostinger staging stays in `staging-deployment`. The autonomous engineering automation already has standing authorization for that staging check after this review approves.
 
 ## Failure recovery
 
