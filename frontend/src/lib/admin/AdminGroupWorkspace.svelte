@@ -6,6 +6,7 @@
   import AdminAcademyTrainingPlans from './AdminAcademyTrainingPlans.svelte';
   import AdminGroupCalendar from './AdminGroupCalendar.svelte';
   import AdminGroupAttendancePanel from './AdminGroupAttendancePanel.svelte';
+  import AdminGroupPublishedInsights from './AdminGroupPublishedInsights.svelte';
   import AdminGroupPublishedFixtures from './AdminGroupPublishedFixtures.svelte';
   import AdminGroupMatchSettings from './AdminGroupMatchSettings.svelte';
   import AdminGroupNameEditor from './AdminGroupNameEditor.svelte';
@@ -18,7 +19,7 @@
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   type Group={id:string;name:string;kind:'team'|'academy_group';active_players:number};
-  type Tab='players'|'calendar'|'training'|'attendance'|'matches'|'coaches'|'settings';
+  type Tab='players'|'calendar'|'training'|'attendance'|'matches'|'coaches'|'insights'|'settings';
   let {group,groups,organization,user,canCreate,canReadAttendance,onExpired,onRevoked,onChanged}:{
     group:Group;groups:Group[];organization:Owner;user:WebAdminSession['user'];
     canCreate:boolean;canReadAttendance:boolean;
@@ -36,7 +37,7 @@
   const canPrivate=$derived(access.profileWrite);
   const canAnnounce=$derived(access.announcements);
   const canFinance=$derived(access.finance);
-  const visibleTabs=$derived((['players','calendar','training','attendance','matches','coaches','settings'] as Tab[]).filter(item=>access[item]));
+  const visibleTabs=$derived((['players','calendar','training','attendance','matches','coaches','insights','settings'] as Tab[]).filter(item=>item==='insights'?access.matches||access.settings:access[item]));
   let lastRequestedTab:string|null|undefined;
   $effect(()=>{
     const requested=page.url.searchParams.get('tab');
@@ -66,6 +67,7 @@
     {/if}
     {#if access.matches}<button type="button" aria-pressed={tab==='matches'} onclick={()=>tab='matches'}
       data-testid="admin-group-matches-link">Αγώνες & αποτελέσματα</button>{/if}
+    {#if access.matches||access.settings}<button type="button" aria-pressed={tab==='insights'} onclick={()=>tab='insights'} data-testid="admin-group-insights-link">Στατιστικά & γκαλερί</button>{/if}
     {#if access.coaches}
       <button type="button" aria-pressed={tab==='coaches'} onclick={()=>tab='coaches'}
         data-testid="admin-group-coaches-link">Προπονητές</button>
@@ -122,6 +124,8 @@
             actorId={user.id} canWrite={access.matchWrite} groupName={group.name}/>
         {/if}
         <AdminGroupPublishedFixtures groupId={group.id} {organization} actorId={user.id}/>
+      {:else if tab==='insights' && (access.matches||access.settings)}
+        <AdminGroupPublishedInsights {organization} groupId={group.id} actorId={user.id}/>
       {:else if tab==='coaches' && access.coaches}
         <AdminCoachDirectoryPanel owner={organization} actorId={user.id}
           {groups} focusGroupId={group.id} {onExpired} {onRevoked}/>
