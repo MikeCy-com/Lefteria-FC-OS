@@ -1,3 +1,4 @@
+import {validDrillCoachingContent,type DrillCoachingContent} from './drill-coaching-content.ts';
 export const drillCategories=['technical','tactical','physical','goalkeeping','warmup','game','recovery','other'] as const;
 export const drillAges=['all','u6-u8','u9-u11','u12-u14','u15-u18','adult'] as const;
 export const drillDifficulties=['beginner','intermediate','advanced'] as const;
@@ -11,6 +12,7 @@ export interface DrillForm {
 }
 export interface Drill extends DrillForm {
   id:string;organization_id:'lefteria_fc_academy';status:DrillStatus;version:number;difficulty?:DrillDifficulty;variant_of?:string;variant_base_version?:number;
+  coaching_content?:DrillCoachingContent;
   proposal_kind?:'revision'|'variant';base_drill_id?:string;base_version?:number;applied_version?:number|null;
 }
 export type DrillPage={organization_id:'lefteria_fc_academy';drills:Drill[];next_offset:number|null};
@@ -28,6 +30,7 @@ export function validDrill(x:unknown,allowProposal=false):x is Drill {
   const allowed=['id','organization_id','title','category','age_band','duration_minutes','objective','instructions','status','version'];
   const version=(v:unknown)=>Number.isSafeInteger(v)&&(v as number)>=1&&(v as number)<=10000;
   const id=(v:unknown)=>typeof v==='string'&&uuid.test(v);
+  if(Object.hasOwn(value,'coaching_content')){if(!validDrillCoachingContent(value.coaching_content))return false;allowed.push('coaching_content');}
   if(Object.hasOwn(value,'difficulty')){
     if(!drillDifficulties.some(v=>v===value.difficulty))return false;
     allowed.push('difficulty');

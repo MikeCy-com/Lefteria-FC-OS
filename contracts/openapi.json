@@ -2627,6 +2627,12 @@
               "string"
             ]
           },
+          "coaching_content_json": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "duration_minutes": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",

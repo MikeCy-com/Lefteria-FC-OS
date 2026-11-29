@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Text.Json;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.WebAdmin;
 using LefteriaFc.Domain.AdminAuth;
@@ -12,7 +13,7 @@ namespace LefteriaFc.Api.Attendance;
 public static class AdminAcademyDrillEndpoints
 {
     public sealed record DrillCommand(string Action,int ExpectedVersion,string? Title,
-        string? Category,string? AgeBand,int? DurationMinutes,string? Objective,string? Instructions);
+        string? Category,string? AgeBand,int? DurationMinutes,string? Objective,string? Instructions,string? CoachingContentJson=null);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record DrillProposalCommand(string Title,string Category,string AgeBand,int DurationMinutes,string Objective,string Instructions);
@@ -156,10 +157,25 @@ public static class AdminAcademyDrillEndpoints
     private static async Task<IResult> Write(Guid id,DrillCommand body,string cookie,WebAdminConnections connections,
         IWebAdminSecrets secrets,CancellationToken ct,int status)
     {
+        if(body.CoachingContentJson is not null)
+        {
+            if(body.Action is not ("create" or "edit") || Encoding.UTF8.GetByteCount(body.CoachingContentJson)>40000)
+                throw new WebAdminException(422,"invalid_drill_content","Check the structured coaching content.");
+            try
+            {
+                using var document=JsonDocument.Parse(body.CoachingContentJson,new JsonDocumentOptions{MaxDepth=8});
+                if(document.RootElement.ValueKind!=JsonValueKind.Object)
+                    throw new WebAdminException(422,"invalid_drill_content","Structured content must be an object.");
+            }
+            catch(JsonException)
+            {
+                throw new WebAdminException(422,"invalid_drill_content","Structured content is not valid JSON.");
+            }
+        }
         await using var connection=await connections.OpenAsync(ct);
-        await using var command=new NpgsqlCommand("""
-            SELECT club.write_central_academy_drill(@digest,@id,@expected,@action,@title,@category,@age,@duration,@objective,@instructions)::text
-            """,connection);
+        await using var command=new NpgsqlCommand(body.CoachingContentJson is null
+            ? "SELECT club.write_central_academy_drill(@digest,@id,@expected,@action,@title,@category,@age,@duration,@objective,@instructions)::text"
+            : "SELECT club.write_central_academy_drill_content(@digest,@id,@expected,@action,@title,@category,@age,@duration,@objective,@instructions,@content)::text",connection);
         command.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
         command.Parameters.AddWithValue("id",id);
         command.Parameters.AddWithValue("expected",body.ExpectedVersion);
@@ -170,6 +186,8 @@ public static class AdminAcademyDrillEndpoints
         command.Parameters.AddWithValue("duration",NpgsqlDbType.Integer,(object?)body.DurationMinutes??DBNull.Value);
         command.Parameters.AddWithValue("objective",NpgsqlDbType.Text,(object?)body.Objective??DBNull.Value);
         command.Parameters.AddWithValue("instructions",NpgsqlDbType.Text,(object?)body.Instructions??DBNull.Value);
+        if(body.CoachingContentJson is not null)
+            command.Parameters.AddWithValue("content",NpgsqlDbType.Jsonb,body.CoachingContentJson);
         return await Run(command,ct,status);
     }
 

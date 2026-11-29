@@ -10,7 +10,8 @@ DECLARE
   city_a uuid:=gen_random_uuid();city_b uuid:=gen_random_uuid();
   loc_b uuid:=gen_random_uuid();drill uuid:=gen_random_uuid();
   title text:='CI Drill '||drill::text;
-  i integer;result jsonb;shared jsonb;
+  i integer;result jsonb;shared jsonb;structured uuid:=gen_random_uuid();
+  content jsonb:='{"summary":"Pass and move","min_players":4,"max_players":8,"recommended_players":6,"steps":[{"title":"Level 1","difficulty":"beginner","instructions":"Pass","image_url":"https://example.invalid/drill.png"}]}'::jsonb;
   revision uuid:=gen_random_uuid();variant uuid:=gen_random_uuid();stale_revision uuid:=gen_random_uuid();
   proposed uuid:=gen_random_uuid();other_coach uuid:=gen_random_uuid();other_token text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   staff_a text:='ci_propose_'||substr(md5(gen_random_uuid()::text),1,12);staff_b text:='ci_propose_'||substr(md5(gen_random_uuid()::text),1,12);
@@ -148,6 +149,22 @@ BEGIN
     THEN RAISE EXCEPTION 'approved_variant_lineage_missing'; END IF;
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(club.read_central_academy_drills(tokens[1],'','all','any','all',0)->'drills') x WHERE x->>'id'=revision::text)
     THEN RAISE EXCEPTION 'revision_candidate_leaked_to_catalogue'; END IF;
+  result:=club.write_central_academy_drill_content(tokens[1],structured,0,'create','CI Structured '||structured,'technical','all',15,'Passing','Pass then move',content);
+  IF result->'coaching_content' IS DISTINCT FROM content OR result->>'version'<>'1' THEN RAISE EXCEPTION 'structured_drill_create_failed'; END IF;
+  BEGIN
+    PERFORM club.write_central_academy_drill_content(tokens[2],structured,1,'edit','CI denied','technical','all',15,'Passing','Pass',content);
+    RAISE EXCEPTION 'structured_drill_manager_write_allowed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.write_central_academy_drill_content(tokens[1],structured,1,'edit','CI invalid','technical','all',15,'Passing','Pass','{"steps":[{"title":"Test","difficulty":"beginner","instructions":"Pass","video_url":"javascript:alert(1)"}]}'::jsonb);
+    RAISE EXCEPTION 'structured_drill_bad_url_allowed';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  result:=club.write_central_academy_drill(tokens[1],structured,1,'approve',NULL,NULL,NULL,NULL,NULL,NULL);
+  IF result->'coaching_content' IS DISTINCT FROM content THEN RAISE EXCEPTION 'structured_drill_approval_lost_content'; END IF;
+  result:=club.write_central_academy_drill_content(tokens[1],structured,2,'edit','CI Structured revised','technical','all',20,'Passing','Pass',content||'{"summary":"Revised"}'::jsonb);
+  IF result->>'status'<>'draft' OR result->'coaching_content'->>'summary'<>'Revised'
+    OR NOT EXISTS(SELECT 1 FROM club.academy_coaching_drill_versions WHERE drill_id=structured AND version=2 AND snapshot->'coaching_content'=content)
+  THEN RAISE EXCEPTION 'structured_drill_history_changed'; END IF;
   UPDATE club.staff SET is_active=false WHERE id=staff_a;
   BEGIN
     PERFORM club.submit_coach_drill_proposal(tokens[4],gen_random_uuid(),'CI disabled coach','technical','all',10,'Passing','Pass');
