@@ -287,3 +287,9 @@ no missing path and no failed claim. Workflow run 46276427839 for commit
 `820c470c` did not start for the same Actions budget reason. Production
 was not contacted, and this documentation-only diff still does not call
 for `npm test`, `npm run check`, or the policy-check runner.
+
+A fifth pass of that same path check, on 29 November 2026, again found
+no missing path and no failed claim. Workflow run 46276493226 for commit
+`02214c2a` did not start because the Actions budget is still preventing
+use. Production was not contacted. Pull requests #547 and #548 stay open
+until a workflow actually runs.
