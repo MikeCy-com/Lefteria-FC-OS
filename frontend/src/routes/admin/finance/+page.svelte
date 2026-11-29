@@ -278,7 +278,7 @@
           canWrite={hasAdminPermission($auth.session.user.permissions, 'finance:write')}
           canReview={$auth.session.user.role === 'super_admin'}/></div>
       {/if}
-      <div id="finance-provider" data-workspace-panel hidden={activeSection!=='finance-provider'&&orgWideAccess}>
+      <div id="finance-provider" data-workspace-panel hidden={orgWideAccess&&(providerAccess?activeSection!=='finance-provider':activeSection!=='finance-overview')}>
       {#if !providerAccess}
         <section class="admin-panel" data-testid="finance-scoped-access">
           {#if $auth.session.user.role === 'accountant'}
