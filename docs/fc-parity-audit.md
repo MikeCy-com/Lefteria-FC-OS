@@ -267,3 +267,11 @@ messages, campaigns, charges, and the general schedule module as `planned`.
 treatment. No production host was contacted. GitHub Actions did not start
 on pull request #548 because the Actions budget is exhausted, so that
 workflow is not evidence.
+
+The same path check was run again on 29 November 2026 after that note.
+All 11 paths were still present. The app shell, shop page, and parent
+education, messages, and payments placeholders were still present. The
+font packages, planned admin modules, match-day role, editorial note, and
+nine public sections were unchanged. No frontend or authorization file
+changed, so `npm test`, `npm run check`, and the policy-check runner were
+not the documented check. Production was not contacted.
