@@ -172,6 +172,7 @@ BEGIN
                   'club.search_admin_archived_academy_players(text,text,integer,integer)'::regprocedure,
                   'club.read_admin_academy_player_profile(text,text)'::regprocedure,
                   'club.write_admin_academy_player_profile(text,text,integer,text,text,integer)'::regprocedure,
+                  'club.write_admin_academy_player_details(text,text,integer,text,text,integer,text,text,date,text,integer,numeric)'::regprocedure,
                   'club.write_admin_academy_player_contact(text,text,integer,text,text,text,text)'::regprocedure,
                   'club.rename_admin_academy_player(text,text,text,text)'::regprocedure,
                   'club.write_admin_academy_player_sporting(text,text,text,integer,text,integer)'::regprocedure,

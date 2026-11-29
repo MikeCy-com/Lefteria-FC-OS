@@ -124,6 +124,32 @@ BEGIN
     THEN RAISE EXCEPTION 'reactivation_failed'; END IF;
   v_data:=club.read_admin_academy_player_profile(v_super_token,v_player);
   IF v_data->>'biography'<>'Passing and receiving' THEN RAISE EXCEPTION 'lifecycle_lost_player_history'; END IF;
+  v_data:=club.write_admin_academy_player_details(v_super_token,v_player,(v_data->>'revision')::int,
+    'Passing and receiving','Striker',19,'CI-REG-123','Cyprus',DATE '2015-03-15','Both',145,40.5);
+  v_data:=club.read_admin_academy_player_profile(v_super_token,v_player);
+  IF v_data->>'registration_number' IS DISTINCT FROM 'CI-REG-123'
+    OR v_data->>'nationality' IS DISTINCT FROM 'Cyprus'
+    OR v_data->>'birth_date' IS DISTINCT FROM '2015-03-15'
+    OR v_data->>'preferred_foot' IS DISTINCT FROM 'Both'
+    OR (v_data->>'height_cm')::int IS DISTINCT FROM 145
+    OR (v_data->>'weight_kg')::numeric IS DISTINCT FROM 40.5
+    OR (v_data->>'official_number')::int IS DISTINCT FROM 9
+  THEN RAISE EXCEPTION 'private_details_not_persisted'; END IF;
+  BEGIN
+    PERFORM club.write_admin_academy_player_details(v_super_token,v_player,(v_data->>'revision')::int-1,
+      'Stale','Striker',19,NULL,NULL,NULL,NULL,NULL,NULL);
+    RAISE EXCEPTION 'stale_details_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_player_details(v_manager_token,v_player,(v_data->>'revision')::int,
+      'Denied','Striker',19,NULL,NULL,NULL,NULL,NULL,NULL);
+    RAISE EXCEPTION 'unassigned_manager_changed_details';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_player_details(v_super_token,v_player,(v_data->>'revision')::int,
+      'Invalid','Striker',19,NULL,NULL,(CURRENT_DATE+interval '1 year')::date,'Both',145,40.5);
+    RAISE EXCEPTION 'future_birth_date_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   UPDATE identity.admin_sessions SET revoked_at=clock_timestamp()
     WHERE token_digest=v_super_token;
   BEGIN
