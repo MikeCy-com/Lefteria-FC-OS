@@ -7,6 +7,8 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/workspace.conf"
+# shellcheck source=overrides.sh
+source "$HERE/overrides.sh"
 REPO="$LEFTERIA_REPO"
 IT="${LEFTERIA_IT_DIR:-/tmp/lefteria-it}"
 PGBIN="/usr/lib/postgresql/$LEFTERIA_PG_MAJOR/bin"
@@ -19,10 +21,10 @@ fi
 rm -rf "$IT"; mkdir -p "$IT"
 export LEFTERIA_RUNTIME_DIR_OVERRIDE="$IT"
 bash "$HERE/bootstrap.sh" prepare || exit 1
-touch "$IT/logs/postgres.log"; chown postgres "$IT/logs/postgres.log"
-runuser -u postgres -- "$PGBIN/pg_ctl" -D "$IT/pgdata" -l "$IT/logs/postgres.log" -w start \
+touch "$IT/logs/postgres.log"; as_root chown postgres "$IT/logs/postgres.log"
+as_postgres "$PGBIN/pg_ctl" -D "$IT/pgdata" -l "$IT/logs/postgres.log" -w start \
   -o "-p $LEFTERIA_PG_PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=$IT/run/pg" >/dev/null || exit 1
-cleanup() { runuser -u postgres -- "$PGBIN/pg_ctl" -D "$IT/pgdata" -m fast -w stop >/dev/null 2>&1; kill "${HOSTPID:-0}" 2>/dev/null; }
+cleanup() { as_postgres "$PGBIN/pg_ctl" -D "$IT/pgdata" -m fast -w stop >/dev/null 2>&1; kill "${HOSTPID:-0}" 2>/dev/null; }
 trap cleanup EXIT
 bash "$HERE/bootstrap.sh" provision || exit 1
 

@@ -8,8 +8,20 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontend = resolve(here, '../../frontend');
-const conf = Object.fromEntries(readFileSync(join(here, 'workspace.conf'), 'utf8').split('\n')
+const fileConf = Object.fromEntries(readFileSync(join(here, 'workspace.conf'), 'utf8').split('\n')
   .filter((line) => line.includes('=')).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1).trim()]));
+const pick = (key) => process.env[`${key}_OVERRIDE`] ?? fileConf[key];
+const conf = {
+  ...fileConf,
+  LEFTERIA_PUBLIC_ORIGIN: pick('LEFTERIA_PUBLIC_ORIGIN'),
+  LEFTERIA_BRIDGE_ORIGIN: pick('LEFTERIA_BRIDGE_ORIGIN'),
+  LEFTERIA_WEB_EXTRA_ALLOWED_HOSTS: pick('LEFTERIA_WEB_EXTRA_ALLOWED_HOSTS') ?? '',
+};
+if (!existsSync('/app')) {
+  if (process.env.LEFTERIA_PUBLIC_ORIGIN_OVERRIDE === undefined) conf.LEFTERIA_PUBLIC_ORIGIN = 'https://127.0.0.1:3000';
+  if (process.env.LEFTERIA_BRIDGE_ORIGIN_OVERRIDE === undefined) conf.LEFTERIA_BRIDGE_ORIGIN = 'http://127.0.0.1:8001';
+  if (process.env.LEFTERIA_WEB_EXTRA_ALLOWED_HOSTS_OVERRIDE === undefined) conf.LEFTERIA_WEB_EXTRA_ALLOWED_HOSTS = '';
+}
 
 const lockHash = createHash('sha256').update(readFileSync(join(frontend, 'package-lock.json'))).digest('hex');
 const stamp = join(frontend, 'node_modules', '.lefteria-npm-ci.sha256');
