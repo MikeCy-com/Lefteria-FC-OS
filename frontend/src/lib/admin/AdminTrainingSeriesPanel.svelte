@@ -2,7 +2,7 @@
   import {getContext,onDestroy} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {hasAdminPermission} from './permissions.ts';
-  import {trainingSeries,trainingSeriesWindows,seriesPlanStatus,type WeeklySlot} from './academy-training-series.ts';
+  import {trainingSeries,trainingSeriesWindows,seriesPlanStatus,type WeeklySlot,type DateOverride} from './academy-training-series.ts';
   import {validTrainingPlanPage,matchingTrainingPlanWrite,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
 
   let {groupId,actor,from,to,allowed,onSaved,onClose=()=>{}}:{
@@ -16,13 +16,29 @@
   let start=$state(''),end=$state(''),title=$state('Προπόνηση'),location=$state(''),notes=$state('');
   let slots=$state(days.map(day=>({weekday:day.id,enabled:false,start_time:'17:00',duration_minutes:60})));
   let excludedDays=$state<string[]>([]),exceptionDay=$state('');
+  let overrides=$state<DateOverride[]>([]),overrideDay=$state(''),overrideTime=$state('17:00'),overrideDuration=$state(60),overrideLocation=$state('');
   let busy=$state(false),message=$state(''),error=$state(''),confirmed=$state(false);
   let preview=$state<{plan:TrainingPlanForm;status:'new'|'existing'|'conflict'}[]|null>(null);
   let previewKey=$state(''),created=$state(0),attempted=$state('');
   let controller:AbortController|null=null;
-  const input=$derived({start,end,title,location,notes,slots:slots.filter(s=>s.enabled).map(({weekday,start_time,duration_minutes}):WeeklySlot=>({weekday,start_time,duration_minutes})),excludedDays});
-  const allCandidates=$derived(start>=today?trainingSeries({...input,excludedDays:[]}):null);
-  const canExclude=$derived(!!allCandidates?.some(plan=>plan.day===exceptionDay)&&!excludedDays.includes(exceptionDay));
+  const input=$derived({start,end,title,location,notes,slots:slots.filter(s=>s.enabled).map(({weekday,start_time,duration_minutes}):WeeklySlot=>({weekday,start_time,duration_minutes})),excludedDays,overrides});
+  const allCandidates=$derived(start>=today?trainingSeries({...input,excludedDays:[],overrides:[]}):null);
+  const canExclude=$derived(!!allCandidates?.some(plan=>plan.day===exceptionDay)&&!excludedDays.includes(exceptionDay)&&!overrides.some(row=>row.day===exceptionDay));
+  const overrideBase=$derived(allCandidates?.find(plan=>plan.day===overrideDay));
+  const proposedOverride=$derived({day:overrideDay,start_time:overrideTime,duration_minutes:overrideDuration,location:overrideLocation});
+  const canOverride=$derived(!!overrideBase&&!excludedDays.includes(overrideDay)&&!!trainingSeries({...input,overrides:[...overrides.filter(row=>row.day!==overrideDay),proposedOverride]}));
+  function selectOverride(day:string){
+    if(busy||!permitted)return;
+    overrideDay=day;
+    const existing=overrides.find(row=>row.day===day)??allCandidates?.find(row=>row.day===day);
+    if(existing){overrideTime=existing.start_time;overrideDuration=existing.duration_minutes;overrideLocation=existing.location;}
+  }
+  function saveOverride(){
+    if(busy||!permitted||!canOverride)return;
+    overrides=[...overrides.filter(row=>row.day!==overrideDay),{...proposedOverride}].sort((a,b)=>a.day.localeCompare(b.day));
+    overrideDay='';
+  }
+  function removeOverride(day:string){if(!busy&&permitted)overrides=overrides.filter(row=>row.day!==day);}
   function addException(){
     if(busy||!permitted||!canExclude)return;
     excludedDays=[...excludedDays,exceptionDay].sort();exceptionDay='';
@@ -145,6 +161,22 @@
         {#if !candidates}<p role="alert">Ελέγξτε τις εξαιρέσεις μετά την αλλαγή ημερομηνιών ή ημερών. Απαιτείται τουλάχιστον μία προπόνηση.</p>{/if}
       {/if}
     </div>
+    <div class="series-exceptions" data-testid="training-series-overrides">
+      <h4>Αλλαγές μεμονωμένων ημερομηνιών</h4>
+      <p class="admin-muted">Ορίστε διαφορετική ώρα, διάρκεια ή γήπεδο για μία προπόνηση χωρίς να αλλάξετε το εβδομαδιαίο πρόγραμμα. Οι αλλαγές εφαρμόζονται μόνο στα νέα πρόχειρα.</p>
+      <div class="series-grid">
+        <label>Ημερομηνία <input type="date" min={start} max={end} value={overrideDay} onchange={event=>selectOverride(event.currentTarget.value)}/></label>
+        <label>Ώρα <input type="time" bind:value={overrideTime}/></label>
+        <label>Λεπτά <input type="number" min="20" max="240" bind:value={overrideDuration}/></label>
+        <label>Γήπεδο <input maxlength="200" bind:value={overrideLocation}/></label>
+      </div>
+      <button type="button" class="admin-secondary" disabled={!canOverride||busy} onclick={saveOverride}>Αποθήκευση αλλαγής ημερομηνίας</button>
+      {#if overrides.length}
+        <ul class="series-exception-list">{#each overrides as row (row.day)}
+          <li><span>{row.day} · {row.start_time} · {row.duration_minutes}′ · {row.location||'—'}</span><button type="button" class="admin-secondary" onclick={()=>selectOverride(row.day)}>Επεξεργασία</button><button type="button" class="admin-secondary" onclick={()=>removeOverride(row.day)} aria-label={'Αφαίρεση αλλαγής '+row.day}>Αφαίρεση</button></li>
+        {/each}</ul>
+      {/if}
+    </div>
     <button type="button" class="admin-secondary" disabled={!candidates||busy} onclick={()=>void check()}>Έλεγχος & προεπισκόπηση {candidates?.length??0} προπονήσεων</button>
     {#if !candidates}<p class="admin-muted">Επιλέξτε έγκυρες ημερομηνίες και ημέρες (έως 180 προπονήσεις σε 366 ημέρες).</p>{/if}
   </fieldset>
@@ -155,7 +187,7 @@
     <p>{pending.length} νέες · {existingCount} υπάρχουν ήδη · {conflicts.length} συγκρούσεις</p>
     <details><summary>Αναλυτικές ημερομηνίες</summary>
       <ul class="series-preview">{#each preview as row (row.plan.day)}
-        <li>{row.plan.day} · {row.plan.start_time} · {row.plan.duration_minutes}′ — {row.status==='new'?'Νέα':row.status==='existing'?'Υπάρχει':'Σύγκρουση'}</li>
+        <li>{row.plan.day} · {row.plan.start_time} · {row.plan.duration_minutes}′ · {row.plan.location||'—'} — {row.status==='new'?'Νέα':row.status==='existing'?'Υπάρχει':'Σύγκρουση'}</li>
       {/each}</ul>
     </details>
     {#if conflicts.length}<p role="alert">Αλλάξτε τις ώρες ή τις ημερομηνίες που συγκρούονται και κάντε νέο έλεγχο.</p>{/if}
