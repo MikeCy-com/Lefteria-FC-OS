@@ -32,7 +32,6 @@
     matchTime=$state('17:00'),competition=$state(''),homeGame=$state(true);
   let arrivalTime=$state(''),matchType=$state('friendly'),mapUrl=$state('');
   let newCatalog=$state<'opponent'|'playing_field'|null>(null),catalogName=$state(''),catalogAddress=$state(''),catalogMap=$state(''),catalogCrest=$state(''),catalogBusy=$state(false);
-  const canCreateCatalog=$derived(mayWrite&&scope?.can_write_catalog===true);
   const matchTypeLabels:Record<string,string>={friendly:'Φιλικός',official:'Επίσημος',tournament:'Τουρνουά',other:'Άλλος'};
   const assignment=$derived(organization==='lefteria_fc_academy'
     ?directory?.groups.find(group=>group.id===groupId):null);
@@ -43,6 +42,7 @@
     ?directory?.locations.find(l=>l.id===assignment?.location_id):null);
   const mayWrite=$derived(Boolean(canWrite&&scope&&(
     organization==='lefteria_fc'?scope.can_write_catalog:location?.can_manage)));
+  const canCreateCatalog=$derived(mayWrite&&scope?.can_write_catalog===true);
   const opponents=$derived((directory?.opponents??[]).filter(row=>
     row.scope_id===scope?.id&&row.organization_id===organization&&row.is_active));
   const fields=$derived((directory?.playing_fields??[]).filter(row=>
@@ -351,7 +351,7 @@
           <button class="admin-secondary" type="submit" disabled={saving||bulkBusy||catalogBusy||!!newCatalog||!validMatchQueueRow(currentRow)}>
             {saving?'Αποθήκευση…':'Αποθήκευση ιδιωτικού προχείρου'}
           </button>
-          <button type="button" class="admin-secondary" disabled={saving||bulkBusy||queue.length>=30||!opponentId||!fieldId||!matchDate} onclick={addToQueue}>Προσθήκη στη λίστα αγώνων</button>
+          <button type="button" class="admin-secondary" disabled={saving||bulkBusy||catalogBusy||!!newCatalog||queue.length>=30||!validMatchQueueRow(currentRow)} onclick={addToQueue}>Προσθήκη στη λίστα αγώνων</button>
         </form>
       {/if}
     {/if}

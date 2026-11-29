@@ -18,6 +18,8 @@ test('training and matches expose explicit creation controls and preserve real f
  for(const [name,source] of [['training',training],['matches',matches]])assert.doesNotThrow(()=>compile(source,{filename:name+'.svelte',generate:'server'}));
  assert.match(training,/canManage && allowed && seriesOpen/);
  assert.match(training,/canWrite && editorOpen/);
+ assert.match(training,/!editorOpen&&!seriesOpen&&!drillTarget/);
+ assert.match(training,/onClose=\{\(\)=>seriesOpen=false\}/);
  assert.match(training,/onclick=\{\(\)=>edit\(plan\)\}/);
  assert.match(matches,/groupName\} readonly/);
  assert.match(matches,/void submitDraft\(\)/);

@@ -128,7 +128,7 @@
     if(!directory||directory.organization_id!==organization)return;
     const available=directory.groups;
     if(focusedGroupId && !available.some(group=>group.id===focusedGroupId))focusedGroupId='';
-    if(requested!==lastRequestedGroup){
+    if(requested!==lastRequestedGroup || (requested&&available.some(group=>group.id===requested)&&focusedGroupId!==requested)){
       lastRequestedGroup=requested;
       focusedGroupId=available.some(group=>group.id===requested)?requested:'';
     }
@@ -479,10 +479,10 @@
       lastCreatedLocation=selectedLocation;
       focusedGroupId=value.id;
       showCreate = false;
-      void goto('/admin/groups?'+new URLSearchParams({organization_id:selected,group_id:value.id}).toString());
       groupName = '';
       createRequestId='';
       retry++;
+      void goto('/admin/groups?'+new URLSearchParams({organization_id:selected,group_id:value.id}).toString());
     } catch(error) {
       if (organization === selected && $auth.session?.user.id === actor)
         createError = error instanceof Error ? error.message : 'Η δημιουργία δεν ολοκληρώθηκε.';

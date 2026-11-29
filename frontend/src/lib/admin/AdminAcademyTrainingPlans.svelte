@@ -339,17 +339,18 @@
   <header class="plan-header">
     <h2 id="training-plan-heading">Προπονήσεις</h2>
     <div class="plan-toolbar">
-      {#if canWrite}
+      {#if !editorOpen&&!seriesOpen&&!drillTarget&&canWrite}
         <button type="button" class="admin-primary" data-testid="admin-new-training" disabled={saving||!!drillTarget} onclick={()=>{reset();editorOpen=true;seriesOpen=false;}}>+ Νέα προπόνηση</button>
       {/if}
-      {#if canManage&&allowed}
+      {#if !editorOpen&&!seriesOpen&&!drillTarget&&canManage&&allowed}
         <button type="button" data-testid="admin-new-training-series" aria-expanded={seriesOpen} disabled={saving||!!drillTarget} onclick={()=>{seriesOpen=!seriesOpen;editorOpen=false;editing=null;}}>+ Πρόγραμμα σεζόν</button>
       {/if}
     </div>
   </header>
-  <details class="admin-page-help"><summary>Πληροφορίες έγκρισης</summary><p class="plan-note">Τα πρόχειρα είναι ιδιωτικά μέχρι την έγκριση και δημοσίευση. Η ακύρωση δεν αποστέλλει αυτόματη ειδοποίηση.</p></details>
+  {#if !editorOpen&&!seriesOpen&&!drillTarget}<details class="admin-page-help"><summary>Πληροφορίες έγκρισης</summary><p class="plan-note">Τα πρόχειρα είναι ιδιωτικά μέχρι την έγκριση και δημοσίευση. Η ακύρωση δεν αποστέλλει αυτόματη ειδοποίηση.</p></details>{/if}
   {#if error}<p class="plan-error" role="alert">{error}</p>{/if}
   {#if notice}<p class="plan-notice" role="status">{notice}</p>{/if}
+  {#if !editorOpen&&!seriesOpen&&!drillTarget}
   {#if loading}
     <p role="status">Επαλήθευση ιδιωτικών προπονήσεων…</p>
   {:else}
@@ -404,6 +405,7 @@
         </li>
       {/each}
     </ul>
+  {/if}
   {/if}
   {#if drillTarget}
     {#key actor+':'+groupId+':'+drillTarget.id+':'+drillTarget.version}
@@ -462,9 +464,9 @@
   {/if}
   {#if canManage && allowed && seriesOpen}
     <AdminTrainingSeriesPanel {groupId} {actor} {from} {to} allowed={canManage&&allowed}
-      onSaved={()=>refreshNonce++}/>
+      onSaved={()=>refreshNonce++} onClose={()=>seriesOpen=false}/>
   {/if}
-  {#if canWrite && editorOpen}
+  {#if canWrite && editorOpen && !drillTarget}
     <form class="plan-form" onsubmit={e=>{e.preventDefault();void save();}}>
       <div class="plan-header">
         <h3>{editing?'Επεξεργασία προπόνησης':'Νέα προπόνηση'}</h3>
