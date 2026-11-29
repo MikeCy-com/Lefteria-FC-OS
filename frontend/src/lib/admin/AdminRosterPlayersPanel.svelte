@@ -271,7 +271,7 @@
             page=single;selectedPlayer360=requested;
             const player=single.players[0] as Player;
             selectPlayer360Tab(player,'profile');
-            if(section==='documents'||section==='development'||section==='overview')selectPlayer360Tab(player,section);
+            if(section==='profile'||section==='documents'||section==='development'||section==='overview'||section==='goals'||section==='attendance')selectPlayer360Tab(player,section);
           }
           return;
         }
@@ -497,7 +497,6 @@
                   {#if owner==='lefteria_fc_academy'&&allowAssignments&&!currentGroup&&requestedPlayerId===null&&groups.length}
                     <div class="admin-player-departure-link">
                       <strong>Αλλαγή τμήματος / μετακίνηση</strong>
-                      <p class="admin-muted">Επιλέξτε τα τμήματα προορισμού και ελέγξτε ποιες αναθέσεις θα διατηρηθούν.</p>
                       <button type="button" class="admin-secondary" data-testid="admin-player360-transfer" disabled={saving||loading} onclick={()=>startEditing(player)}>Αλλαγή ανάθεσης ›</button>
                     </div>
                   {/if}
@@ -509,7 +508,6 @@
                     </div>
                   {/if}
                   <details><summary>Κωδικός αναφοράς αθλητή</summary><small>{player.id}</small></details>
-                  <p class="admin-muted">Επιλέξτε ενότητα για να δείτε τα πραγματικά στοιχεία του αθλητή. Εμφανίζονται μόνο οι ενότητες για τις οποίες έχετε δικαίωμα πρόσβασης.</p>
                 {:else}
                   <p class="admin-muted admin-player360-save-note">Αποθηκεύστε τις αλλαγές πριν μεταβείτε σε άλλη ενότητα.</p>
                 {/if}

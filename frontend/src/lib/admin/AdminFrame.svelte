@@ -41,7 +41,7 @@
   <header class="admin-header">
     <a class="admin-brand" href="/admin" aria-label="Λευτεριά FC · Κέντρο διαχείρισης">
       <img src="/mobile/club-logo.png" alt="" width="42" height="48"/>
-      <span>ΛΕΥΤΕΡΙΑ FC <small>CMS</small></span>
+      <span>ΛΕΥΤΕΡΙΑ FC <small>OS</small></span>
     </a>
     <div class="admin-actions">
       <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Ιστοσελίδα <span aria-hidden="true">↗</span></a>
@@ -236,9 +236,17 @@
         </details>
       {/if}
 
-      <!-- Staff, user grants, onboarding, infrastructure and organization
-           configuration are reachable from the one permission-scoped Settings
-           landing page, rather than duplicated in multiple nested menus. -->
+      {#if liveIds.has('staff') || liveIds.has('users') || liveIds.has('club')}
+        <details class="admin-nav-disclosure" open={['staff','users','club'].includes(active)}>
+          <summary class="admin-nav-category">Διαχείριση <span aria-hidden="true">⌄</span></summary>
+          <div class="admin-nav-links">
+            {#if liveIds.has('staff')}<a href="/admin/staff" aria-current={active==='staff'?'page':undefined}>Προσωπικό & προπονητές</a>{/if}
+            {#if liveIds.has('users')}<a href="/admin/users" aria-current={active==='users'?'page':undefined}>Χρήστες & δικαιώματα</a>{/if}
+            {#if liveIds.has('club')}<a href="/admin/club" aria-current={active==='club'?'page':undefined}>Ταυτότητα συλλόγου</a>{/if}
+          </div>
+        </details>
+      {/if}
+      <!-- Settings remains the entry point for infrastructure and configuration. -->
       <a class="admin-nav-settings-home" href="/admin/settings"
         aria-current={['settings','club','staff','users','onboarding'].includes(active)?'page':undefined}
         data-testid="admin-settings-link">Ρυθμίσεις & πρόσβαση</a>

@@ -24,7 +24,7 @@ test('admin navigation uses larger work-area labels than links, not inverted typ
 
 test('native one-level category disclosures expose keyboard focus and selected-page contrast',()=>{
   assert.ok(compile(frame,{filename:'AdminFrame.svelte',generate:'server'}).js.code.length>100);
-  assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,6);
+  assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,7);
   assert.match(frame,/<details class="admin-nav-disclosure"/);
   assert.match(frame,/<summary class="admin-nav-category"/);
   assert.match(compact,/\.admin-nav-disclosure:not\(\[open\]\) > \.admin-nav-links/);
