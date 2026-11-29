@@ -55,7 +55,8 @@ public sealed class AcademyTrainingScheduleMetadata : Migration
           OR _expected IS NULL OR _expected NOT BETWEEN 0 AND 9999
           OR _archive IS NULL OR (_expected=0 AND _archive)
           OR (_intensity IS NOT NULL AND _intensity NOT IN ('','low','medium','high'))
-          OR (_arrival IS NOT NULL AND _arrival<>'' AND _arrival !~ '^([01][0-9]|2[0-3]):[0-5][0-9]
+          OR (_arrival IS NOT NULL AND _arrival<>'' AND _arrival !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+          OR (_themes IS NOT NULL AND NOT club.valid_training_schedule_themes(_themes)) THEN
           RAISE EXCEPTION 'training_plan_invalid' USING ERRCODE='22023';
         END IF;
         SELECT actor_id,session_id,actor_role INTO v_actor,v_session,v_role FROM
@@ -104,62 +105,6 @@ public sealed class AcademyTrainingScheduleMetadata : Migration
           'duration_minutes',p.duration_minutes,'title',p.title,
           'location',p.location,'notes',p.notes,'status',p.status,
           'intensity',p.intensity,'arrival_time',to_char(p.arrival_time,'HH24:MI'),'themes',p.themes,
-          'version',p.version) INTO v_snapshot
-        FROM club.academy_training_plan_drafts p WHERE p.id=_id;
-        INSERT INTO club.academy_training_plan_events(
-          id,plan_id,version,action,actor_id,snapshot)
-        VALUES(gen_random_uuid(),_id,v_version,v_action,v_actor,v_snapshot);
-        INSERT INTO audit.security_events(
-          id,actor_realm,occurred_at,actor_identity_id,
-          device_session_id,action,outcome,organization_id,reason_code)
-        VALUES(gen_random_uuid(),'admin',clock_timestamp(),v_actor,
-          v_session,'admin.training.plan.'||v_action,'succeeded',
-          _owner,'private_unpublished_plan');
-        RETURN v_snapshot;
-      END $plan_write$;)
-          OR (_themes IS NOT NULL AND NOT club.valid_training_schedule_themes(_themes)) THEN
-          RAISE EXCEPTION 'training_plan_invalid' USING ERRCODE='22023';
-        END IF;
-        SELECT actor_id,session_id,actor_role INTO v_actor,v_session,v_role FROM
-          club.require_training_draft_actor(_digest,_owner,_group);
-        IF v_role='coach' AND (_archive OR NOT club.coach_training_week_allows(_day)) THEN RAISE EXCEPTION 'training_coach_draft_write_denied' USING ERRCODE='42501'; END IF;
-        IF NOT EXISTS(SELECT 1 FROM club.academy_groups
-          WHERE organization_id=_owner AND id=_group) THEN
-          RAISE EXCEPTION 'training_plan_group_denied' USING ERRCODE='42501';
-        END IF;
-        IF _expected=0 THEN
-          IF _archive THEN RAISE EXCEPTION 'cannot_archive_uncreated_plan'
-            USING ERRCODE='22023'; END IF;
-          INSERT INTO club.academy_training_plan_drafts(
-            id,organization_id,group_id,training_day,start_time,
-            duration_minutes,title,location,notes,created_by,updated_by)
-          VALUES(_id,_owner,_group,_day,_start,_duration,_title,
-            _location,_notes,v_actor,v_actor);
-          v_version:=1;v_status:='draft';v_action:='created';
-        ELSE
-          SELECT * INTO v_current FROM club.academy_training_plan_drafts
-            WHERE id=_id AND organization_id=_owner AND group_id=_group FOR UPDATE;
-          IF NOT FOUND OR v_current.group_id<>_group OR
-            v_current.version<>_expected OR v_current.status<>'draft' THEN
-            RAISE EXCEPTION 'training_plan_version_conflict' USING ERRCODE='23505';
-          END IF;
-          IF v_role='coach' AND (NOT club.coach_training_week_allows(v_current.training_day)
-            OR EXISTS(SELECT 1 FROM club.academy_training_plan_approvals WHERE plan_id=_id AND plan_version=_expected)
-            OR EXISTS(SELECT 1 FROM club.academy_training_plan_publications WHERE plan_id=_id))
-          THEN RAISE EXCEPTION 'training_coach_reviewed_plan_locked' USING ERRCODE='23505'; END IF;
-          v_status:=CASE WHEN _archive THEN 'archived' ELSE 'draft' END;
-          v_action:=CASE WHEN _archive THEN 'archived' ELSE 'updated' END;
-          UPDATE club.academy_training_plan_drafts SET
-            training_day=_day,start_time=_start,duration_minutes=_duration,
-            title=_title,location=_location,notes=_notes,status=v_status,
-            version=version+1,updated_by=v_actor,updated_at=clock_timestamp()
-          WHERE id=_id AND version=_expected RETURNING version INTO v_version;
-        END IF;
-        SELECT jsonb_build_object('id',p.id,'organization_id',p.organization_id,
-          'group_id',p.group_id,'day',p.training_day,
-          'start_time',to_char(p.start_time,'HH24:MI'),
-          'duration_minutes',p.duration_minutes,'title',p.title,
-          'location',p.location,'notes',p.notes,'status',p.status,
           'version',p.version) INTO v_snapshot
         FROM club.academy_training_plan_drafts p WHERE p.id=_id;
         INSERT INTO club.academy_training_plan_events(
