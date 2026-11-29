@@ -56,7 +56,11 @@ public enum MobileAuthErrorCode
     InvalidPotmInput,
     PotmRevisionConflict,
     PotmVotingClosed,
-    PotmUnavailable
+    PotmUnavailable,
+    PollInvalid,
+    PollNotFound,
+    PollClosed,
+    PollUnavailable
 }
 
 public sealed class MobileAuthException(

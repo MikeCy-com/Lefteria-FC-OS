@@ -5,9 +5,9 @@ import { publicNavigation, categoryLinks, academyGroupLink, publicSearch, naviga
 test('public navigation preserves all nine original sections and the real submenu destinations', () => {
   assert.deepEqual(publicNavigation.map(item => item.id), ['home','club','team','academy','matches','news','events','shop','contact']);
   assert.deepEqual(publicNavigation.filter(item => item.items).map(item => [item.id,item.items.length]),
-    [['club',6],['team',8],['academy',5],['matches',5]]);
+    [['club',6],['team',8],['academy',5],['matches',6]]);
   const paths = publicNavigation.flatMap(item => item.items?.map(row => row[2]) ?? [item.path]);
-  for (const expected of ['/join','/seasons','/partners','/sponsors/first-team','/sponsors/academy','/team?tab=roster','/team?tab=gallery','/team?tab=venues','/trials','/academy/philosophy','/academy/groups','/academy/registration','/vote','/events','/shop']) assert.ok(paths.includes(expected), expected);
+  for (const expected of ['/join','/seasons','/partners','/sponsors/first-team','/sponsors/academy','/team?tab=roster','/team?tab=gallery','/team?tab=venues','/trials','/academy/philosophy','/academy/groups','/academy/registration','/vote','/polls','/events','/shop']) assert.ok(paths.includes(expected), expected);
   assert.ok(paths.every(path => path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/admin') && !path.startsWith('/app')));
 });
 

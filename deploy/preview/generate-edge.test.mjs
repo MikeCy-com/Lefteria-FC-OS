@@ -9,9 +9,9 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the eighty-seven explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the eighty-nine explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 87);
+  assert.equal(operations.length, 89);
   for (const operation of operations) {
     const path = operation.path.replace(/\{invoiceId\}/g,
       '11111111-2222-4333-8444-555555555555').replace(/\{[^}]+\}/g, 'record');
@@ -248,7 +248,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 87);
+  assert.equal(protectedOperations(changed).length, 89);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });
@@ -286,11 +286,12 @@ test('generated edge removes the browser Basic gate and preserves application au
 });
 
 test('public reads remain credential-free and private restored media remains unavailable', () => {
-  assert.equal(reviewedPublicReads(contract).length, 5);
+  assert.equal(reviewedPublicReads(contract).length, 6);
   const web = new RegExp(publicWebExpression), api = new RegExp(publicApiExpression);
   for (const path of ['/', '/__data.json', '/team', '/team/standings', '/team/standings/__data.json', '/academy/__data.json', '/academy/philosophy', '/academy/philosophy/__data.json', '/academy/u12--id/training', '/academy/u12--id/statistics/__data.json', '/privacy', '/privacy/__data.json', '/terms', '/terms/__data.json', '/news', '/news/story--id', '/news/story--id/__data.json', '/_app/immutable/chunks/part.js', '/club/logo512.png', '/mobile/club-logo.png', '/favicon.ico']) assert.ok(web.test(path), path);
   for (const path of ['/admin', '/admin/login', '/admin/__data.json', '/app', '/app/login', '/api/admin/auth/me', '/_app/../admin', '/api/mobile/auth/me', '/news/id/extra', '/privacy/extra', '/terms/extra', '/academy/philosophy/extra', '/academy/u12--id/private', '/academy/u12--id/training/extra']) assert.equal(web.test(path), false, path);
-  for (const path of ['/api/public/site', '/api/public/news', '/api/public/news/id', '/api/public/sections', '/api/public/website/pages']) assert.ok(api.test(path), path);
+  for (const path of ['/api/public/site', '/api/public/news', '/api/public/news/id', '/api/public/sections', '/api/public/website/pages', '/api/public/polls']) assert.ok(api.test(path), path);
+  assert.ok(web.test('/polls') && web.test('/polls/__data.json'), 'public polls page');
   for (const path of ['/api/public/new-route', '/api/public/news/id/extra', '/api/public/website/pages/extra', '/api/admin/auth/login', '/api/mobile/profile', '/api/health/ready']) assert.equal(api.test(path), false, path);
   const changed = structuredClone(contract);
   changed.paths['/api/public/site'].get.security = [{ WebAdmin: [] }];

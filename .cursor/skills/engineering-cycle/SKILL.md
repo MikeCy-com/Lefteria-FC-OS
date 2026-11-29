@@ -5,7 +5,9 @@ description: Run the full Lefteria FC OS development cycle from inspection throu
 
 # Engineering cycle
 
-Coordinate one vertical slice. Do not deploy, merge, or treat CI as proof by itself.
+Coordinate one vertical slice. Do not treat CI as proof by itself.
+
+The autonomous engineering automation has standing authorization, recorded in its prompt on 2026-11-29, to merge a reviewed green pull request and to run Hostinger staging for that exact main revision. Every other caller still needs an explicit authorization for that action. Do not continue into production.
 
 ## Required inputs
 
@@ -15,7 +17,7 @@ Coordinate one vertical slice. Do not deploy, merge, or treat CI as proof by its
 
 ## Specialists
 
-Delegate with the files in `.cursor/agents/`. Use `software-architect` for the slice boundary, then the implementing specialist. Use `qa-engineer` and `release-reviewer` before any release claim. Use `devops-engineer` only after review, and only for an explicitly authorized staging check.
+Delegate with the files in `.cursor/agents/`. Use `software-architect` for the slice boundary, then the implementing specialist. Use `qa-engineer` and `release-reviewer` before any release claim. Use `devops-engineer` only after review. The autonomous engineering automation's standing authorization covers Hostinger staging. Every other caller still needs an explicit authorization for that action.
 
 ## Steps
 
@@ -25,7 +27,7 @@ Delegate with the files in `.cursor/agents/`. Use `software-architect` for the s
 4. Implement against SvelteKit, the generated OpenAPI client, ASP.NET Core, and PostgreSQL. Regenerate `contracts/openapi.json` and `frontend/src/lib/api/schema.d.ts` together when the contract changes.
 5. Run the `browser-testing` skill for a visible change and the specialist skill that matches the risk: `security-audit`, `database-integrity`, `role-permissions`, `visual-quality`, `player-360`, `admin-workspace`, `performance-optimization`, or `seo-optimization`.
 6. Ask `release-reviewer` to accept or reject from the diff and the command output. A reject stops the cycle.
-7. Staging is a separate explicit authorization. Follow `staging-deployment`. Do not continue into production.
+7. After approval, merge the green pull request when this run is the autonomous engineering automation. Follow `staging-deployment` for that exact main revision. Do not continue into production.
 
 ## Testing
 

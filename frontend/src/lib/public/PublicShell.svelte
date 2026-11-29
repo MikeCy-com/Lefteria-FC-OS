@@ -35,7 +35,7 @@
     <main id="public-main" class="public-main" tabindex="-1" data-testid="public-main">
       {@render children()}
     </main>
-    <PublicFooter {club} {organization} />
+    <PublicFooter {club} {site} {organization} />
   </div>
   <!-- Keep cookie controls inside this organization scope, so published
        palette/typography reach the public consent dialog as well. -->

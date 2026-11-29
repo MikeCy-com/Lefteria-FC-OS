@@ -1264,6 +1264,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/polls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAdminPolls"];
+        put?: never;
+        post: operations["CreateAdminPoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/polls/{pollId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminPoll"];
+        put: operations["UpdateAdminPoll"];
+        post?: never;
+        delete: operations["DeleteAdminPoll"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/pos/cashier/finance-handoff": {
         parameters: {
             query?: never;
@@ -2981,6 +3013,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mobile/polls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMobilePolls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mobile/polls/{pollId}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VoteMobilePoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mobile/potm/ballot": {
         parameters: {
             query?: never;
@@ -3231,6 +3295,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetPublicNewsArticle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/polls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPublicPolls"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4970,6 +5050,70 @@ export interface components {
             /** Format: uuid */
             quiz_id: string;
         };
+        PollDeleteResult: {
+            ok: boolean;
+        };
+        PollOptionInput: {
+            image_url: null | string;
+            label: string;
+        };
+        PollOptionView: {
+            /** Format: uuid */
+            id: string;
+            image_url: null | string;
+            label: string;
+            /** Format: double */
+            percent: number | string;
+            /** Format: int32 */
+            votes: number | string;
+        };
+        PollUpdateBody: {
+            allowed_roles: null | string[];
+            audience: null | string;
+            description: null | string;
+            /** Format: date-time */
+            expires_at: null | string;
+            image_url: null | string;
+            is_active: null | boolean;
+            multi_choice: null | boolean;
+            options: null | components["schemas"]["PollOptionInput"][];
+            question: null | string;
+        };
+        PollView: {
+            allowed_roles: string[];
+            audience: string;
+            /** Format: date-time */
+            created_at: string;
+            description: null | string;
+            /** Format: date-time */
+            expires_at: null | string;
+            /** Format: uuid */
+            id: string;
+            image_url: null | string;
+            is_active: boolean;
+            multi_choice: boolean;
+            options: components["schemas"]["PollOptionView"][];
+            organization_id: string;
+            question: string;
+            /** Format: int32 */
+            total_votes: number | string;
+            user_vote: null | string[];
+        };
+        PollVoteBody: {
+            option_ids: string[];
+        };
+        PollWriteBody: {
+            allowed_roles: null | string[];
+            audience: string;
+            description: null | string;
+            /** Format: date-time */
+            expires_at: null | string;
+            image_url: null | string;
+            is_active: null | boolean;
+            multi_choice: null | boolean;
+            options: components["schemas"]["PollOptionInput"][];
+            question: string;
+        };
         PrepareSaleRequest: {
             items: null | components["schemas"]["CheckoutItem"][];
             /** Format: uuid */
@@ -5525,11 +5669,14 @@ export interface components {
         };
         PublicSiteResult: {
             academy_groups: components["schemas"]["PublicAcademyGroup"][];
+            academy_socials?: components["schemas"]["PublicSectionSocial"][];
             club: null | components["schemas"]["PublicClub"];
+            first_team_socials?: components["schemas"]["PublicSectionSocial"][];
             fixture_clock?: null | components["schemas"]["PublicFixtureInstant"][];
             fixtures: components["schemas"]["PublicFixture"][];
             /** Format: date-time */
             generated_at?: null | string;
+            legacy_socials?: components["schemas"]["PublicSectionSocial"][];
             news: components["schemas"]["PublicArticle"][];
             organization_id: string;
             teams: components["schemas"]["PublicTeam"][];
@@ -10791,6 +10938,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebAdminError"];
+                };
+            };
+        };
+    };
+    ListAdminPolls: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollView"][];
+                };
+            };
+        };
+    };
+    CreateAdminPoll: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollWriteBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollView"];
+                };
+            };
+        };
+    };
+    GetAdminPoll: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path: {
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollView"];
+                };
+            };
+        };
+    };
+    UpdateAdminPoll: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path: {
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollUpdateBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollView"];
+                };
+            };
+        };
+    };
+    DeleteAdminPoll: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path: {
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollDeleteResult"];
                 };
             };
         };
@@ -18991,6 +19262,182 @@ export interface operations {
             };
         };
     };
+    GetMobilePolls: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
+    VoteMobilePoll: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path: {
+                pollId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollVoteBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
     GetMobilePotmBallot: {
         parameters: {
             query?: never;
@@ -20535,6 +20982,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicContentError"];
+                };
+            };
+        };
+    };
+    GetPublicPolls: {
+        parameters: {
+            query: {
+                organization_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollView"][];
                 };
             };
         };
