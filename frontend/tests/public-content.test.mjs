@@ -121,6 +121,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.equal(home.news.items[0].id, 'academy-only');
     assert.ok(home.news.items.some(article => article.id === 'older-general'), 'A homepage category must include older published news beyond the first three cards.');
     assert.equal(home.navigationGroups[0].id, 'academy-group');
+    assert.deepEqual(home.reviews, []);
     assert.deepEqual(home.homeSponsors.map(sponsor => sponsor.name), ['Fixture FC sponsor', 'Fixture Academy sponsor']);
     assert.equal(home.homeSponsors[0].logo_url, '/media/fc-sponsor.png');
     assert.equal(home.homeSponsors[1].logo_url, null);
@@ -136,6 +137,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.doesNotMatch(homeHtml, /Fixture FC article/);
     assert.match(homeHtml, /data-testid="public-rail-academy"/);
     assert.match(homeHtml, /href="\/news\/fixture-academy-global-article--academy-only"/);
+    assert.doesNotMatch(homeHtml, /data-testid="reviews-strip"/);
     assert.match(homeHtml, /data-testid="home-sponsor-bands"/);
     assert.match(homeHtml, /data-organization="lefteria_fc"/);
     assert.match(homeHtml, /data-organization="lefteria_fc_academy"/);

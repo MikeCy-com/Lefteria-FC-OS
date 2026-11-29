@@ -18,8 +18,10 @@ export type HomeSponsorCard = {
   logo_url: string | null;
   display_order: number;
 };
+export type PublicReview = components['schemas']['PublicSectionReview'];
 export type PublicHomeData = PublicPageData & {
   news: PublicNews | null;
   newsAvailable: boolean;
   homeSponsors: HomeSponsorCard[];
+  reviews: PublicReview[];
 };

@@ -1,9 +1,10 @@
 import { INTERNAL_API_ORIGIN } from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
+import { publishedHomeReviews } from '../public/home-reviews';
 import { publishedHomeSponsors } from '../public/home-sponsors';
 import { verifiedPublicSite } from '../public/verified-site';
-import type { HomeSponsorCard, PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
+import type { HomeSponsorCard, PublicReview, PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
 
 export function publicOrganization(url: URL, fixed?: PublicOrganization): PublicOrganization {
   const value = fixed ?? url.searchParams.get('organization_id') ?? 'lefteria_fc';
@@ -76,15 +77,15 @@ export async function loadPublicSite(url: URL, fixed?: PublicOrganization): Prom
     branding: site?.club ?? null, navigationGroups: academyNavigation?.academy_groups ?? [] };
 }
 
-async function requestPublishedSponsors(organization: PublicOrganization): Promise<HomeSponsorCard[]> {
+async function requestHomepageSections(organization: PublicOrganization): Promise<{ sponsors: HomeSponsorCard[]; reviews: PublicReview[] }> {
   try {
     const result = await publicApi().GET('/api/public/sections', {
       params: { query: { organization_id: organization } }
     });
-    if (result.response.status !== 200 || result.data?.organization_id !== organization) return [];
-    return publishedHomeSponsors(result.data, organization);
+    if (result.response.status !== 200 || result.data?.organization_id !== organization) return { sponsors: [], reviews: [] };
+    return { sponsors: publishedHomeSponsors(result.data, organization), reviews: result.data.reviews ?? [] };
   } catch {
-    return [];
+    return { sponsors: [], reviews: [] };
   }
 }
 
@@ -92,17 +93,18 @@ export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
   // Filter the actual published feed before selecting the three homepage cards.
   // Sponsor reads stay parallel with the existing site and news calls. A failed
   // sections response omits that organization's marks and does not fail the page.
-  const [site, news, firstTeamSponsors, academySponsors] = await Promise.all([
+  const [site, news, firstTeamSections, academySections] = await Promise.all([
     loadPublicSite(url),
     requestNews(null, 0, '', 100),
-    requestPublishedSponsors('lefteria_fc'),
-    requestPublishedSponsors('lefteria_fc_academy')
+    requestHomepageSections('lefteria_fc'),
+    requestHomepageSections('lefteria_fc_academy')
   ]);
   return {
     ...site,
     news: news.value,
     newsAvailable: news.status === 200 && news.value !== null,
-    homeSponsors: [...firstTeamSponsors, ...academySponsors]
+    homeSponsors: [...firstTeamSections.sponsors, ...academySections.sponsors],
+    reviews: publishedHomeReviews(firstTeamSections.reviews, academySections.reviews)
   };
 }
 
