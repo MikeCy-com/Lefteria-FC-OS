@@ -38,6 +38,18 @@
   {:else if failed}<p role="alert">Τα δημοσιευμένα στοιχεία δεν είναι διαθέσιμα.</p>
   {:else if data}
     {#if tab==='statistics'}
+      <section class="match-record" aria-label="Αποτελέσματα ομάδας">
+        <h5>Απολογισμός δημοσιευμένων αγώνων</h5>
+        {#if data.matchRecord}
+          <div class="record-grid">
+            {#each [['Αγώνες',data.matchRecord.played],['Νίκες',data.matchRecord.wins],['Ισοπαλίες',data.matchRecord.draws],['Ήττες',data.matchRecord.losses],['Γκολ υπέρ',data.matchRecord.goalsFor],['Γκολ κατά',data.matchRecord.goalsAgainst]] as item}
+              <div><span>{item[0]}</span><strong>{item[1]}</strong></div>
+            {/each}
+          </div>
+          {#if data.matchRecord.unrecorded}<p class="hint">{data.matchRecord.unrecorded} ολοκληρωμένοι αγώνες χωρίς επαληθεύσιμο αποτέλεσμα ή πλευρά ομάδας.</p>{/if}
+          <p class="hint">Σύνολα από τους διαθέσιμους δημοσιευμένους αγώνες, όχι πλήρης εποχιακή κατάταξη.</p>
+        {:else}<p class="hint">Δεν υπάρχουν διαθέσιμα επαληθευμένα δεδομένα αγώνων.</p>{/if}
+      </section>
       <p class="hint">Δημοσιευμένα ατομικά στατιστικά των παικτών του τμήματος, όχι καταγραφή ανά αγώνα ή τμήμα.</p>
       {#if data.players.length}
         <div class="scroll"><table><caption class="sr-only">Δημοσιευμένα στατιστικά παικτών</caption>
@@ -61,6 +73,10 @@
   button{min-height:40px;padding:8px 14px;border:1px solid var(--admin-line);border-radius:6px;color:inherit;background:var(--admin-surface);cursor:pointer}
   button[aria-pressed=true]{border-color:#d39722;color:#f8c65a}
   .hint{font-size:13px;color:var(--admin-muted,#aaa)}
+  .match-record{display:grid;gap:8px}.match-record h5{margin:0;font-size:15px}
+  .record-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:8px}
+  .record-grid>div{display:grid;gap:5px;padding:10px;border:1px solid var(--admin-line);border-radius:6px;background:var(--admin-surface)}
+  .record-grid span{font-size:12px;color:var(--admin-muted,#aaa)}.record-grid strong{font-size:21px;color:#f6bb38;font-variant-numeric:tabular-nums}
   .scroll{overflow-x:auto}table{width:100%;min-width:650px;border-collapse:collapse;text-align:left}
   th,td{padding:10px;border-bottom:1px solid var(--admin-line)}
   .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
