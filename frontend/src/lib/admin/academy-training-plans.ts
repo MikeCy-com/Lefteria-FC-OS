@@ -1,7 +1,10 @@
 import {validMemberTrainingSummary} from './academy-training-drills.ts';
 
+export type TrainingIntensity=''|'low'|'medium'|'high';
+export interface TrainingMetadata {intensity?:TrainingIntensity;arrival_time?:string|null;themes?:string[]}
+export const emptyTrainingMetadata=()=>({intensity:'' as TrainingIntensity,arrival_time:'',themes:[] as string[]});
 export type TrainingPlanStatus='draft'|'archived';
-export interface TrainingPlanDraft {
+export interface TrainingPlanDraft extends TrainingMetadata {
   id:string;organization_id:'lefteria_fc_academy';group_id:string;
   day:string;start_time:string;duration_minutes:number;
   title:string;location:string;notes:string;status:TrainingPlanStatus;version:number;drill_count?:number|null;submitted_version?:number|null;delivery_drill_count?:number;delivery_game_minutes?:number;delivery_complete?:boolean;
@@ -10,7 +13,7 @@ export interface TrainingPlanPage {
   organization_id:'lefteria_fc_academy';group_id:string;
   from:string;to:string;total:number;plans:TrainingPlanDraft[];
 }
-export interface TrainingPlanForm {
+export interface TrainingPlanForm extends TrainingMetadata {
   day:string;start_time:string;duration_minutes:number;
   title:string;location:string;notes:string;
 }
@@ -23,6 +26,20 @@ const rec=(x:unknown):x is Record<string,unknown>=>
   x!==null&&typeof x==='object'&&!Array.isArray(x);
 const safe=(x:unknown,max:number,empty=false)=>typeof x==='string'&&
   x.length<=max&&(empty||x.length>0)&&!/[\x00-\x1f\x7f]/.test(x);
+export function validTrainingMetadata(value:Record<string,unknown>,start:string):boolean{
+  const {intensity,arrival_time,themes}=value;
+  return (intensity===undefined||intensity===''||intensity==='low'||intensity==='medium'||intensity==='high')&&
+    (arrival_time===undefined||arrival_time===null||arrival_time===''||
+      (typeof arrival_time==='string'&&clock.test(arrival_time)&&arrival_time<=start))&&
+    (themes===undefined||(Array.isArray(themes)&&themes.length<=12&&new Set(themes).size===themes.length&&
+      themes.every(t=>typeof t==='string'&&safe(t,80)&&t===t.trim()&&!/[\x7f-\x9f]/.test(t))));
+}
+export function matchingTrainingMetadata(value:TrainingMetadata,expected:TrainingMetadata):boolean{
+  return (expected.intensity===undefined||value.intensity===expected.intensity)&&
+    (expected.arrival_time===undefined||(value.arrival_time??'')===(expected.arrival_time??''))&&
+    (expected.themes===undefined||(Array.isArray(value.themes)&&value.themes.length===expected.themes.length&&
+      value.themes.every((t,i)=>t===expected.themes?.[i])));
+}
 export function validTrainingPlanDraft(
   value:unknown,group:string
 ):value is TrainingPlanDraft {
@@ -30,6 +47,7 @@ export function validTrainingPlanDraft(
   return typeof value.id==='string'&&uuid.test(value.id)&&
     value.organization_id==='lefteria_fc_academy'&&value.group_id===group&&
     isDate(value.day)&&typeof value.start_time==='string'&&clock.test(value.start_time)&&
+    validTrainingMetadata(value,value.start_time)&&
     Number.isSafeInteger(value.duration_minutes)&&
     (value.duration_minutes as number)>=15&&(value.duration_minutes as number)<=240&&
     safe(value.title,180)&&value.title===(value.title as string).trim()&&
@@ -63,7 +81,7 @@ export function validTrainingPlanForm(value:TrainingPlanForm):boolean{
     Number.isSafeInteger(value.duration_minutes)&&
     value.duration_minutes>=20&&value.duration_minutes<=240&&
     safe(value.title,180)&&value.title===value.title.trim()&&
-    safe(value.location,200,true)&&safe(value.notes,2000,true);
+    safe(value.location,200,true)&&safe(value.notes,2000,true)&&validTrainingMetadata({...value},value.start_time);
 }
 export function matchingTrainingPlanWrite(
   value:unknown,group:string,id:string|undefined,
