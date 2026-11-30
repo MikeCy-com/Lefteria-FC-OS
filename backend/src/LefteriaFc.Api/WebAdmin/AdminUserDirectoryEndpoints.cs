@@ -23,6 +23,12 @@ public sealed record ManagedAdminStatusCommand(
 public sealed record ManagedAdminRoleCommand(
     Guid? Id, string? ExpectedRole, bool? ExpectedActive, string? NextRole);
 
+public sealed record ManagedAdminPasswordResetCommand(Guid? Id,string? ExpectedRole,bool? ExpectedActive,
+    string? CurrentPassword,string? NextPassword)
+{
+    public override string ToString() => "Managed admin password reset (credentials redacted)";
+}
+
 public static class AdminUserDirectoryEndpoints
 {
     private static readonly SemaphoreSlim PasswordHashQueue = new(2,2);
@@ -234,6 +240,74 @@ public static class AdminUserDirectoryEndpoints
         .WithName("CreateManagedAdminAccount")
         .WithTags("Web administration")
         .Accepts<ManagedAdminCreateCommand>("application/json")
+        .ExcludeFromDescription();
+        endpoints.MapPost("/api/admin/access/users/password", async (
+            ManagedAdminPasswordResetCommand request,HttpContext context,
+            WebAdminService service,IWebAdminRepository repository,IWebAdminPasswordVerifier verifier,
+            WebAdminConnections connections,IWebAdminSecrets secrets,CancellationToken token) =>
+        {
+            context.Response.Headers.CacheControl="private, no-store";
+            context.Response.Headers.Pragma="no-cache";
+            var cookie=context.Request.Cookies[WebAdminServices.CookieName];
+            var session=await service.CurrentAsync(cookie,token);
+            if(session is null || cookie is null)
+                throw new WebAdminException(401,"not_authenticated","Sign in again.");
+            if(session.User.Role!="super_admin")
+                throw new WebAdminException(403,"not_authorized","Super administrator required.");
+            var next=request.NextPassword;
+            int bytes=0;
+            try {if(next is not null)bytes=new UTF8Encoding(false,true).GetByteCount(next);}
+            catch(EncoderFallbackException) { }
+            if(request.Id is null || request.Id==Guid.Empty || request.Id==session.User.Id ||
+                request.ExpectedRole is not ("manager" or "editor" or "marketing" or "coach" or "matchday_editor" or "accountant" or "cashier") ||
+                request.ExpectedActive is null || next is not {Length:>=12 and <=72} ||
+                bytes<12 || bytes>72 || next.Contains('\0') || next==request.CurrentPassword ||
+                request.CurrentPassword is not {Length:>=1 and <=4096})
+                throw new WebAdminException(422,"managed_reset_invalid","Check account and passwords.");
+            // Bound BOTH verification and hashing to prevent concurrent bcrypt overload.
+            if(!await PasswordHashQueue.WaitAsync(0,token))
+                throw new WebAdminException(503,"managed_admin_busy","Credential provisioning is busy.");
+            string actorHash,nextHash;
+            try
+            {
+                var credential=await repository.FindCredentialAsync(session.User.Username,token);
+                if(credential is null || credential.Id!=session.User.Id || !credential.IsActive ||
+                    credential.InvitePending || credential.Otp2faEnabled || credential.PasswordHash is null ||
+                    !await verifier.VerifyAsync(request.CurrentPassword,credential.PasswordHash,token))
+                    throw new WebAdminException(403,"current_password_invalid","Current password could not be verified.");
+                actorHash=credential.PasswordHash;
+                nextHash=await Task.Run(()=>BCrypt.Net.BCrypt.HashPassword(next,workFactor:12),CancellationToken.None);
+            }
+            finally{PasswordHashQueue.Release();}
+            token.ThrowIfCancellationRequested();
+            await using var connection=await connections.OpenAsync(token);
+            await using var cmd=new NpgsqlCommand(
+                "SELECT identity.reset_managed_admin_password(@digest,@actorHash,@subject,@role,@active,@nextHash)",connection);
+            cmd.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
+            cmd.Parameters.AddWithValue("actorHash",actorHash);
+            cmd.Parameters.AddWithValue("subject",request.Id.Value);
+            cmd.Parameters.AddWithValue("role",request.ExpectedRole);
+            cmd.Parameters.AddWithValue("active",request.ExpectedActive.Value);
+            cmd.Parameters.AddWithValue("nextHash",nextHash);
+            try
+            {
+                if(await cmd.ExecuteScalarAsync(token) is not true)
+                    throw new WebAdminException(503,"managed_reset_unconfirmed","Password reset could not be confirmed.");
+            }
+            catch(PostgresException e) when(e.SqlState=="42501")
+            { throw new WebAdminException(403,"managed_reset_denied","Account or current session is not authorized."); }
+            catch(PostgresException e) when(e.SqlState=="40001")
+            { throw new WebAdminException(409,"managed_reset_conflict","Account changed. Refresh before retrying."); }
+            catch(PostgresException e) when(e.SqlState=="22023")
+            { throw new WebAdminException(422,"managed_reset_invalid","Invalid password reset."); }
+            catch(PostgresException e) when(e.SqlState is "42883" or "3F000")
+            { throw new WebAdminException(503,"managed_reset_unavailable","Password reset is unavailable."); }
+            return Results.NoContent();
+        })
+        .RequireAuthorization(WebAdminServices.Policy)
+        .WithName("ResetManagedAdminPassword")
+        .WithTags("Web administration")
+        .Accepts<ManagedAdminPasswordResetCommand>("application/json")
         .ExcludeFromDescription();
         endpoints.MapPost("/api/admin/access/users/status", async (
             ManagedAdminStatusCommand request,HttpContext context,
