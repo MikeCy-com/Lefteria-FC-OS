@@ -29,7 +29,7 @@ public static class AdminUserDirectoryEndpoints
     public static IEndpointRouteBuilder MapAdminUserDirectory(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/admin/access/users", async (
-            int? offset, int? limit, HttpContext context, WebAdminService service,
+            int? offset, int? limit, string? search, string? role, string? state, HttpContext context, WebAdminService service,
             WebAdminConnections connections, CancellationToken token) =>
         {
             context.Response.Headers.CacheControl = "private, no-store";
@@ -40,8 +40,15 @@ public static class AdminUserDirectoryEndpoints
                 return Results.Json(new WebAdminError("Sign in again.", "not_authenticated"),statusCode:401);
             if(session.User.Role!="super_admin")
                 return Results.Json(new WebAdminError("Super admin access required.", "not_authorized"),statusCode:403);
-            if(context.Request.Query["offset"].Count>1 || context.Request.Query["limit"].Count>1 ||
-                offset is <0 or >20000 || limit is <1 or >50)
+            var term=search?.Trim()??"";
+            var roleFilter=role??"all";
+            var stateFilter=state??"all";
+            if(context.Request.Query.Keys.Any(k=>k is not ("offset" or "limit" or "search" or "role" or "state")) ||
+                context.Request.Query.Any(k=>k.Value.Count>1) ||
+                offset is <0 or >20000 || limit is <1 or >50 ||
+                (search?.Length??0)>100 || term.Any(char.IsControl) ||
+                roleFilter is not ("all" or "super_admin" or "manager" or "editor" or "marketing" or "coach" or "matchday_editor" or "accountant" or "cashier") ||
+                stateFilter is not ("all" or "active" or "inactive" or "invited"))
                 return Results.Json(new WebAdminError("Invalid page.", "invalid_filters"),statusCode:400);
 
             var take=limit??20;
@@ -74,12 +81,20 @@ public static class AdminUserDirectoryEndpoints
                   WHERE foreign_owner.admin_account_id=a.id
                     AND NOT(foreign_owner.organization_id=ANY(@owners))
                 )
+                AND (@term='' OR strpos(lower(a.display_name),lower(@term))>0)
+                AND (@role='all' OR a.role=@role)
+                AND (@state='all' OR (@state='active' AND a.is_active AND NOT a.invite_pending)
+                  OR (@state='inactive' AND NOT a.is_active AND NOT a.invite_pending)
+                  OR (@state='invited' AND a.invite_pending))
                 GROUP BY a.id,a.display_name,a.role,a.is_active,a.invite_pending
                 ORDER BY lower(a.display_name),a.id
                 LIMIT @take OFFSET @skip
                 """;
             command.Parameters.AddWithValue("take",take);
             command.Parameters.AddWithValue("skip",skip);
+            command.Parameters.AddWithValue("term",term);
+            command.Parameters.AddWithValue("role",roleFilter);
+            command.Parameters.AddWithValue("state",stateFilter);
             command.Parameters.Add("owners",NpgsqlDbType.Array|NpgsqlDbType.Text).Value=owned;
             var accounts=new List<object>();
             int total=0;
@@ -113,7 +128,15 @@ public static class AdminUserDirectoryEndpoints
                       WHERE foreign_owner.admin_account_id=a.id
                         AND NOT(foreign_owner.organization_id=ANY(@owners))
                     )
+                    AND (@term='' OR strpos(lower(a.display_name),lower(@term))>0)
+                    AND (@role='all' OR a.role=@role)
+                    AND (@state='all' OR (@state='active' AND a.is_active AND NOT a.invite_pending)
+                    OR (@state='inactive' AND NOT a.is_active AND NOT a.invite_pending)
+                    OR (@state='invited' AND a.invite_pending))
                     """;
+                count.Parameters.AddWithValue("term",term);
+                count.Parameters.AddWithValue("role",roleFilter);
+                count.Parameters.AddWithValue("state",stateFilter);
                 count.Parameters.Add("owners",NpgsqlDbType.Array|NpgsqlDbType.Text).Value=owned;
                 total=Convert.ToInt32(await count.ExecuteScalarAsync(token));
             }

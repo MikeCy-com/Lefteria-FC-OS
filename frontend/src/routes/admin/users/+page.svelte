@@ -16,6 +16,11 @@
     $auth.session?.user.role==='super_admin');
   const pageSize=20;
   let offset=$state(0);
+  let searchDraft=$state(''),roleDraft=$state('all'),stateDraft=$state('all');
+  let appliedSearch=$state(''),appliedRole=$state('all'),appliedState=$state('all');
+  const filtered=$derived(!!appliedSearch||appliedRole!=='all'||appliedState!=='all');
+  function applyFilters(){if(creating||statusPending||rolePending)return;appliedSearch=searchDraft.trim();appliedRole=roleDraft;appliedState=stateDraft;offset=0;revision++;}
+  function clearFilters(){searchDraft='';roleDraft='all';stateDraft='all';applyFilters();}
   let revision=$state(0);
   let page=$state<UserPage|null>(null);
   let loading=$state(false);
@@ -201,14 +206,18 @@
 
   $effect(()=>{
     const authorized=permitted,actor=$auth.session?.user.id,wantedOffset=offset,changed=revision;
+    const term=appliedSearch,role=appliedRole,state=appliedState;
     void actor;void changed;
-    page=null;loading=false;error='';
+    page=null;roleDrafts={};loading=false;error='';
     if(!browser||!authorized)return;
     const controller=new AbortController();
     loading=true;
     untrack(()=>void(async()=>{
       try {
         const query=new URLSearchParams({offset:String(wantedOffset),limit:String(pageSize)});
+        if(term)query.set('search',term);
+        if(role!=='all')query.set('role',role);
+        if(state!=='all')query.set('state',state);
         const response=await fetch('/api/admin/access/users?'+query,{
           credentials:'same-origin',cache:'no-store',signal:controller.signal,
           headers:{Accept:'application/json'}
@@ -218,7 +227,7 @@
         if(response.status===403){void auth.bootstrap();throw new Error('Τα δικαιώματα πρόσβασης άλλαξαν.');}
         if(!response.ok)throw new Error('Ο κατάλογος λογαριασμών δεν είναι διαθέσιμος.');
         const raw:unknown=await response.json();
-        if(!isValid(raw,wantedOffset))throw new Error('Μη επαληθευμένη απάντηση λογαριασμών.');
+        if(!isValid(raw,wantedOffset)||raw.accounts.some(account=>!account.organizations.length||!account.organizations.every(owner=>availableOwners.some(org=>org.id===owner))||(role!=='all'&&account.role!==role)||(state==='active'&&(!account.active||account.invitation_pending))||(state==='inactive'&&(account.active||account.invitation_pending))||(state==='invited'&&!account.invitation_pending)))throw new Error('Μη επαληθευμένη απάντηση λογαριασμών.');
         if(!controller.signal.aborted)page=raw;
       }catch(e){
         if(!controller.signal.aborted)error=e instanceof Error?e.message:'Σφάλμα καταλόγου.';
@@ -316,10 +325,16 @@
         {#if roleNotice}<p role="status" class="access-create-success" data-testid="admin-account-role-success">{roleNotice}</p>{/if}
         {#if statusError}<p role="alert" class="access-create-error" data-testid="admin-account-status-error">{statusError}</p>{/if}
         {#if statusNotice}<p role="status" class="access-create-success" data-testid="admin-account-status-success">{statusNotice}</p>{/if}
+        <form class="access-filters admin-panel" data-testid="admin-account-filters" onsubmit={event=>{event.preventDefault();applyFilters();}}>
+          <label>Αναζήτηση ονόματος<input type="search" bind:value={searchDraft} maxlength="100" placeholder="Όνομα εμφάνισης" disabled={!!statusPending||!!rolePending||creating}/></label>
+          <label>Ρόλος<select bind:value={roleDraft} disabled={!!statusPending||!!rolePending||creating}><option value="all">Όλοι οι ρόλοι</option><option value="super_admin">Super Admin</option>{#each roleChoices as [id,label] (id)}<option value={id}>{label}</option>{/each}</select></label>
+          <label>Κατάσταση<select bind:value={stateDraft} disabled={!!statusPending||!!rolePending||creating}><option value="all">Όλες</option><option value="active">Ενεργοί</option><option value="inactive">Ανενεργοί</option><option value="invited">Εκκρεμεί πρόσκληση</option></select></label>
+          <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={!!statusPending||!!rolePending||creating}>Αναζήτηση</button><button type="button" class="admin-secondary" disabled={!!statusPending||!!rolePending||creating} onclick={clearFilters}>Καθαρισμός</button></div>
+        </form>
         <div class="access-toolbar">
           <button type="button" class="admin-secondary" disabled={loading}
             onclick={()=>revision++}>Ανανέωση καταλόγου</button>
-          {#if page}<span role="status">{page.total} λογαριασμοί</span>{/if}
+          {#if page}<span role="status">{page.total} {filtered?'αποτελέσματα':'λογαριασμοί'}</span>{/if}
         </div>
         {#if loading}
           <div class="admin-panel" role="status">Φόρτωση επαληθευμένων χρηστών…</div>
@@ -331,7 +346,7 @@
         {:else if page}
           <div class="admin-panel">
             {#if page.accounts.length===0}
-              <p>Δεν βρέθηκαν λογαριασμοί σε αυτή τη σελίδα.</p>
+              <p>{filtered?'Δεν βρέθηκαν λογαριασμοί με αυτά τα φίλτρα.':'Δεν βρέθηκαν λογαριασμοί σε αυτή τη σελίδα.'}</p>
             {:else}
               <ul class="access-list" data-testid="admin-users-list">
                 {#each page.accounts as account (account.id)}
@@ -405,6 +420,7 @@
   .access-directory{width:100%;max-width:none;min-width:0;margin:0}
   .access-directory h1{margin:8px 0 13px}
   .access-toolbar,.access-pages{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
+  .access-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:end}.access-filters label{display:grid;gap:6px;min-width:0}.access-filters :is(input,select){width:100%;box-sizing:border-box;min-height:44px;background:#172024;border:1px solid #667477;color:#fff;padding:8px;border-radius:6px}.access-filter-actions{display:flex;flex-wrap:wrap;gap:8px}
   .access-list{list-style:none;margin:0;padding:0}
   .access-list li{display:grid;grid-template-columns:1.2fr 1fr 1.5fr;gap:14px;align-items:start;border-bottom:1px solid #35383a;padding:17px 0}
   .access-list li>div{display:grid;gap:5px;min-width:0}
