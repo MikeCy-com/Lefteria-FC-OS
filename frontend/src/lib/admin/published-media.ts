@@ -6,19 +6,25 @@ export type PublishedMediaAsset = {
   id:string; organization_id:PublicOrganization; source:MediaSource;
   label:string; alt:string; url:string;
 };
+function approvedImagePath(raw:string):boolean{
+  let path:string;
+  try{path=decodeURIComponent(raw).toLowerCase();}catch{return false;}
+  if(/[\\%]/.test(path)||path.split('/').some(part=>part==='.'||part==='..'))return false;
+  if(/^\/(?:admin|app)(?:\/|$)/.test(path))return false;
+  if(path==='/api'||path.startsWith('/api/'))return /^\/api\/uploads\/(?:players|staff|news|partners|sponsors|gallery|opponent|groups|academy|products|venues|club|teams|events|reels|standings)\/[^/]+$/.test(path);
+  return true;
+}
 export function publishedMediaUrl(value:unknown):string|null {
   if(typeof value!=='string'||!value||value.length>2048||
      /[\u0000-\u001f\u007f\\<>"']/.test(value)||value.trim()!==value)return null;
   try {
     if(value.startsWith('/')&&!value.startsWith('//')){
-      const path=new URL(value,'https://lefteriafc.cy').pathname.toLowerCase();
-      if(/^\/(?:admin|app)(?:\/|$)/.test(path)||
-         (path.startsWith('/api/')&&!path.startsWith('/api/uploads/')))return null;
-      return value;
+      const uri=new URL(value,'https://lefteriafc.cy');
+      return approvedImagePath(uri.pathname)?value:null;
     }
     if(!/^https:\/\//i.test(value))return null;
     const uri=new URL(value);
-    return uri.protocol==='https:'&&uri.hostname&&!uri.username&&!uri.password?value:null;
+    return uri.protocol==='https:'&&uri.hostname&&!uri.username&&!uri.password&&approvedImagePath(uri.pathname)?value:null;
   }catch{return null;}
 }
 const named=(x:unknown):string|null=>typeof x==='string'&&x.trim().length>0&&x.length<=180&&!/[\u0000-\u001f\u007f]/.test(x)?x.trim():null;
