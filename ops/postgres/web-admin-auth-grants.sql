@@ -164,6 +164,14 @@ REVOKE ALL ON FUNCTION identity.reset_managed_admin_password(text,text,uuid,text
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION identity.reset_managed_admin_password(text,text,uuid,text,boolean,text)
   TO :"admin_auth_role";
+-- Private marketing plans: exact routines only, never raw campaign rows.
+GRANT USAGE ON SCHEMA marketing TO :"admin_auth_role";
+REVOKE ALL ON TABLE marketing.campaign_drafts FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.require_campaign_admin(text,text,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.read_campaign_drafts(text,text,integer,integer),
+  marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION marketing.read_campaign_drafts(text,text,integer,integer),
+  marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean) TO :"admin_auth_role";
 -- Delegated role transitions never grant raw account UPDATE rights.
 REVOKE ALL ON FUNCTION identity.change_managed_admin_role(text,uuid,text,boolean,text)
   FROM PUBLIC, :"app_role";
@@ -499,6 +507,8 @@ BEGIN
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
                   'identity.reset_managed_admin_password(text,text,uuid,text,boolean,text)'::regprocedure,
+                  'marketing.read_campaign_drafts(text,text,integer,integer)'::regprocedure,
+                  'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,
                    'identity.write_admin_own_name(text,text,text)'::regprocedure,

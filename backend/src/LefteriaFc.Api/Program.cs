@@ -277,6 +277,7 @@ app.MapAdminAcademyAttendance();
 app.MapAdminAcademyTrainingPlans();
 app.MapAdminAcademyDrills();
 app.MapAcademyLeadAdmin();
+app.MapMarketingCampaigns();
 app.MapAcademyOffice();
 app.MapAcademyGuardianProof();
 app.MapAdminFootballTerritories();

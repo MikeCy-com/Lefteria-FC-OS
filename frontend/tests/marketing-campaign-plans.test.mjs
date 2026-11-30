@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {compile} from 'svelte/compiler';
+import {validCampaignFields,validCampaign,validCampaignPage,campaignBudgetCents,sameCampaignFields} from '../src/lib/admin/campaign-plans.ts';
+const owner='lefteria_fc_academy';
+const plan={id:'11111111-2222-4333-8444-555555555555',organization_id:owner,revision:1,title:'Recruitment',objective:'New registrations',campaign_type:'recruitment',start_date:'2026-12-01',end_date:'2026-12-31',budget_cents:12550,target_audience:'Families',channels:['website','social'],notes:'',archived:false,created_at:'2026-11-30T12:00:00Z',updated_at:'2026-11-30T12:00:00Z'};
+test('campaign drafts validate scope, exact dates, channel uniqueness and cents',()=>{
+ assert.ok(validCampaign(plan,owner));
+ assert.ok(!validCampaign(plan,'lefteria_fc'));
+ assert.ok(!validCampaignFields({...plan,start_date:'2026-02-30'}));
+ assert.ok(!validCampaignFields({...plan,end_date:'2026-11-30'}));
+ assert.ok(!validCampaignFields({...plan,channels:['website','website']}));
+ assert.ok(!validCampaignFields({...plan,budget_cents:-1}));
+ assert.ok(!validCampaignFields({...plan,channels:['unknown']}));
+ assert.ok(validCampaignPage({organization_id:owner,offset:0,limit:25,total:1,items:[plan]},owner,0,25));
+ assert.ok(!validCampaignPage({organization_id:owner,offset:0,limit:25,total:2,items:[plan]},owner,0,25));
+ assert.equal(campaignBudgetCents('125.50'),12550);
+ assert.equal(campaignBudgetCents('0.01'),1);
+ assert.equal(campaignBudgetCents('0.001'),null);
+ assert.equal(campaignBudgetCents('1000000.01'),null);
+ assert.ok(sameCampaignFields(plan,{...plan,revision:2}));
+ assert.ok(!sameCampaignFields(plan,{...plan,archived:true}));
+});
+test('planner UI is a real scoped versioned write with exact response verification',()=>{
+ const source=readFileSync(new URL('../src/routes/admin/campaigns/+page.svelte',import.meta.url),'utf8');
+ assert.ok(compile(source,{filename:'campaigns.svelte',generate:'server'}).js.code.length>100);
+ assert.match(source,/expected_revision:expected/);
+ assert.match(source,/raw.revision!==expected\+1/);
+ assert.match(source,/sameCampaignFields\(raw,sent\)/);
+ assert.match(source,/marketing:write/);
+ assert.match(source,/X-Lefteria-Admin/);
+ assert.match(source,/data-testid="admin-campaign-editor"/);
+});
