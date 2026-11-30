@@ -17,6 +17,7 @@ DECLARE
   coach_staff text:='ci_coach_'||left(replace(gen_random_uuid()::text,'-',''),14);
   other_group text:='ci_other_'||left(replace(gen_random_uuid()::text,'-',''),14);
   player text:='ci_review_'||left(replace(gen_random_uuid()::text,'-',''),14);
+  diagram constant jsonb:='{"version":1,"objects":["player","ball"],"frames":[{"seconds":2,"positions":[{"x":10,"y":20},{"x":12,"y":20}]},{"seconds":3,"positions":[{"x":50,"y":20},{"x":60,"y":20}]}]}'::jsonb;
   summary constant text:=E'Passing and warm-up\nBring water';
 BEGIN
   INSERT INTO club.football_cities(id,name,slug) VALUES
@@ -38,6 +39,7 @@ BEGIN
     (d,owner,'CI Passing','technical','all',15,'Passing','Pass in pairs','approved',1),
     (e,owner,'CI Warm up','warmup','all',10,'Prepare','Jog safely','approved',1),
     (game_id,owner,'CI Game','game','all',20,'Play','Play a match','approved',1);
+  UPDATE club.academy_coaching_drills SET coaching_content=jsonb_build_object('animation',diagram) WHERE id=d;
   -- Canonical staff assignment, not just an Academy organization grant.
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
     VALUES(coach,'ci_coach_'||left(coach::text,8),'CI Assigned Coach','coach',true,'ci_not_real');
@@ -94,6 +96,7 @@ BEGIN
     jsonb_build_object('drill_id',game_id,'drill_version',1,'duration_minutes',20));
   r:=club.write_admin_training_delivery(dc,g,cp,1,0,full_plan);
   IF (r->>'version')::int<>1 OR (r->>'sequence_version')::int<>1 THEN RAISE EXCEPTION 'coach_drill_save_failed'; END IF;
+  IF r->'drills'->0->'animation' IS DISTINCT FROM diagram THEN RAISE EXCEPTION 'coach_animation_snapshot_missing'; END IF;
   BEGIN
     PERFORM club.approve_admin_training_drill_plan(dc,g,cp,1,'Coach must not approve',true);
     RAISE EXCEPTION 'coach_self_approval_accepted';
@@ -170,6 +173,7 @@ BEGIN
   r:=club.write_admin_training_drills(da,g,p,1,items);
   IF (r->>'version')::int<>2 OR jsonb_array_length(r->'drills')<>2 OR r->'drills'->0->>'title'<>'CI Passing'
     THEN RAISE EXCEPTION 'exercise_save_invalid'; END IF;
+  IF r->'drills'->0->'animation' IS DISTINCT FROM diagram THEN RAISE EXCEPTION 'manager_animation_snapshot_missing'; END IF;
   IF jsonb_array_length(club.read_admin_academy_training_plan_approvals(da,owner,g,day,day)->'approvals')<>0
     THEN RAISE EXCEPTION 'exercise_edit_preserved_stale_approval'; END IF;
   BEGIN
@@ -192,10 +196,11 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM club.academy_training_plan_approvals WHERE plan_id=p AND plan_version=2
     AND plan_snapshot->>'review_kind'='schedule_only' AND NOT (plan_snapshot ?| ARRAY['notes','drill_snapshots','member_summary']))
   THEN RAISE EXCEPTION 'schedule_only_approval_missing'; END IF;
-  UPDATE club.academy_coaching_drills SET title='CI changed',status='archived',version=2 WHERE id=d;
+  UPDATE club.academy_coaching_drills SET title='CI changed',status='archived',version=2,coaching_content='{}'::jsonb WHERE id=d;
   r:=club.write_admin_training_drills(da,g,p,2,jsonb_build_array(items->1,items->0));
   IF (r->>'version')::int<>3 OR r->'drills'->1->>'title'<>'CI Passing'
     THEN RAISE EXCEPTION 'frozen_snapshot_lost'; END IF;
+  IF r->'drills'->1->'animation' IS DISTINCT FROM diagram THEN RAISE EXCEPTION 'frozen_animation_snapshot_lost'; END IF;
   BEGIN
     PERFORM club.write_admin_academy_training_plan(da,owner,p,g,day,TIME '17:00',15,'CI plan','CI pitch','',3,false);
     RAISE EXCEPTION 'schedule_shrink_accepted';
