@@ -60,6 +60,15 @@ internal sealed class CalendarDatabaseFixture
                 ["published_snapshot"]=new JsonObject{["title"]="Approved frozen training",["date"]="2026-10-30",["start_time"]="17:00",["venue"]="Published venue",["member_summary"]="Approved summary",["session_journey"]="Approved journey",["preparation"]="Approved preparation",["notes"]="PRIVATE_CALENDAR_SOURCE_MARKER"}
             });
             input["training_sessions"]!.AsArray().Add(new JsonObject{["id"]=Id("draft"),["title"]="Unpublished draft training",["date"]="2026-10-21",["academy_group_id"]=accounts.GroupId,["content_status"]="draft",["notes"]="PRIVATE_CALENDAR_SOURCE_MARKER"});
+            // Use a recent closed Monday-Sunday period outside the existing
+            // calendar read assertions (September 2026 in the synthetic season).
+            foreach(var (suffix,day) in new[]{("award-training-one","2026-09-07"),("award-training-two","2026-09-09")})
+                input["training_sessions"]!.AsArray().Add(new JsonObject
+                {
+                    ["id"]=Id(suffix),["title"]="Synthetic award training",["date"]=day,["start_time"]="17:00",
+                    ["academy_group_id"]=accounts.GroupId,["content_status"]="published",
+                    ["published_snapshot"]=new JsonObject{["title"]="Synthetic award training",["date"]=day,["start_time"]="17:00",["venue"]="Synthetic venue"}
+                });
             input["availability"]!.AsArray().Add(new JsonObject{["event_id"]=Id("shared"),["event_type"]="fixture",["player_id"]=accounts.PlayerId,["status"]="going",["updated_at"]="2026-10-12T09:30:00.1234567Z",["submitted_by"]="PRIVATE_CALENDAR_SOURCE_MARKER"});
             input["event_attendance"]!.AsArray().Add(new JsonObject{["event_id"]=Id("host"),["player_id"]=accounts.ChildId,["status"]="no_response",["marked_at"]="2026-10-20T09:30:00.1234567Z"});
             input["attendance"]!.AsArray().Add(new JsonObject{["event_id"]=Id("host"),["player_id"]=accounts.ChildId,["status"]="present"});

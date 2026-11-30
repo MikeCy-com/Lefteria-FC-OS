@@ -731,4 +731,15 @@ GRANT EXECUTE ON FUNCTION engagement.read_public_polls(text),
   engagement.read_mobile_polls(uuid,text,text,timestamptz,text),
   engagement.vote_mobile_poll(uuid,text,text,timestamptz,text,uuid,uuid[])
   TO :"app_role";
+REVOKE ALL ON TABLE club.matchday_windows,club.matchday_reports,club.matchday_ballots FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.matchday_member_players(uuid,text,text,timestamptz,text),club.require_member_matchday(uuid,text,text,timestamptz,text) FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.open_mobile_matchday_window(uuid,text,text,timestamptz,text,timestamptz),club.read_mobile_matchday(uuid,text,text,timestamptz,text),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.open_mobile_matchday_window(uuid,text,text,timestamptz,text,timestamptz),club.read_mobile_matchday(uuid,text,text,timestamptz,text),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer) TO :"app_role";
+REVOKE ALL ON FUNCTION club.read_staff_matchday(uuid,text,text,timestamptz,text),club.review_staff_matchday_report(uuid,text,text,timestamptz,text,uuid,text,text),club.check_matchday_approved_statistics() FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_staff_matchday(uuid,text,text,timestamptz,text),club.review_staff_matchday_report(uuid,text,text,timestamptz,text,uuid,text,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer) TO :"app_role";
+REVOKE ALL ON TABLE club.player_achievement_seen FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.decorate_player_achievement_celebrations(uuid,text,integer,jsonb),club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) TO :"app_role";
 COMMIT;

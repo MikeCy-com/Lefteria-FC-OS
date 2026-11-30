@@ -9,6 +9,9 @@
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
   import MobileProfile from '../../../lib/mobile/components/MobileProfile.svelte';
+  import MobileMatchdayAwards from '../../../lib/mobile/components/MobileMatchdayAwards.svelte';
+  import MobileAchievementCelebration from '../../../lib/mobile/components/MobileAchievementCelebration.svelte';
+  import type {AchievementCode} from '../../../lib/mobile/matchday.ts';
   import MobileRecipientInvitations from '../../../lib/mobile/components/MobileRecipientInvitations.svelte';
   import MobileCalendar from '../../../lib/mobile/components/MobileCalendar.svelte';
   import MobileGroupChat from '../../../lib/mobile/components/MobileGroupChat.svelte';
@@ -154,6 +157,10 @@
     if (role === 'parent' && tab === 'calendar' && childId) query.set('player_id', childId);
     await goto('/app?' + query.toString(), { reset: true });
   }
+  async function openAchievements(code?:AchievementCode){
+    composing=false;
+    await goto('/app?'+new URLSearchParams({tab:'profile',achievement:code??'all'}).toString(),{reset:true});
+  }
   async function changeRole(nextRole: MobileRole, destination: 'home' | 'profile' = 'home') {
     if (await controller.switchRole(nextRole)) await openTab(destination);
   }
@@ -190,6 +197,7 @@
         <button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button>
       </section>
     {:else}
+      {#if role==='player'}{#key user.id}<MobileAchievementCelebration {controller} onOpen={openAchievements}/>{/key}{/if}
       {#if role === 'management'}
         {#if $controller.organization}
           <OrganizationSwitcher organizations={$controller.organization.available_organizations}
@@ -251,6 +259,7 @@
           onSaveProfile={(changes) => controller.updateProfile(changes)}
           onUploadAvatar={(file) => controller.uploadAvatar(file)} onLogout={logout}
           onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
+        {#if role==='player'||role==='parent'}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/if}
         {/key}
         {#if role === 'fan'}
         {#key `${user.id}:${user.phone}`}

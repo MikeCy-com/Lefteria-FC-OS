@@ -60,6 +60,7 @@ internal sealed partial class IdentityHttpChecks
             await CalendarFinalBindingChecksAsync(input,player,parent,coach,management);
             await FamilyDelegatedCalendarChecksAsync(input,parent,player,fan);
             await database.AssertCalendarRuntimePermissionsAsync(input);
+            await AttendanceAchievementChecksAsync(input,player,parent,fan);
             await MatchWorkspaceHttpChecksAsync(input,player,parent,coach,management,fan);
         }
         finally
@@ -73,12 +74,50 @@ internal sealed partial class IdentityHttpChecks
             "Exact calendar cleanup left imported data before subsequent native-auth scenarios.");
     }
 
+    private async Task AttendanceAchievementChecksAsync(CalendarDatabaseFixture input,HttpClient player,HttpClient parent,HttpClient fan)
+    {
+        const string path="/api/mobile/profile/matchday-awards";
+        var first=input.Id("award-training-one");var second=input.Id("award-training-two");
+        var child=input.Accounts.ChildId;
+        await using var db=database.CreateContext();
+        try
+        {
+            // Actual staff-marked attendance, not RSVP. The isolated fixture
+            // owns both source events and the child; no production data.
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_training_attendance(organization_id,event_id,player_id,status,recorded_by) SELECT 'lefteria_fc_academy',{first},{child},'present',id FROM identity.admin_accounts WHERE username={input.Accounts.Prefix+"-user"}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_training_attendance(organization_id,event_id,player_id,status,recorded_by) SELECT 'lefteria_fc_academy',{second},{child},'present',id FROM identity.admin_accounts WHERE username={input.Accounts.Prefix+"-user"}");
+            var page=await CalendarRequestAsync(parent,HttpMethod.Get,path,null,200);
+            var award=page.GetProperty("attendance_achievements").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==child&&x.GetProperty("period").GetString()=="week"&&x.GetProperty("start_date").GetString()=="2026-09-07");
+            Check.Equal(2,award.GetProperty("attended").GetInt32(),"Verified weekly training milestone count is wrong.");
+            Check.True(award.GetProperty("period_closed").GetBoolean(),"Historical training week was not closed.");
+            var other=await CalendarRequestAsync(player,HttpMethod.Get,path,null,200);
+            Check.True(!other.GetProperty("attendance_achievements").EnumerateArray().Any(x=>x.GetProperty("player_id").GetString()==child),"Foreign child's achievement leaked.");
+            await CalendarRequestAsync(fan,HttpMethod.Get,path,null,403);
+            var later=await CalendarRequestAsync(parent,HttpMethod.Get,path+"?offset=50",null,200);
+            Check.Equal(0,later.GetProperty("attendance_achievements").GetArrayLength(),"Historical pages repeated attendance achievements.");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.academy_training_attendance SET status='absent',version=2 WHERE event_id={second} AND player_id={child}");
+            var corrected=await CalendarRequestAsync(parent,HttpMethod.Get,path,null,200);
+            Check.True(!corrected.GetProperty("attendance_achievements").EnumerateArray().Any(x=>x.GetProperty("player_id").GetString()==child&&x.GetProperty("period").GetString()=="week"&&x.GetProperty("start_date").GetString()=="2026-09-07"),"Corrected absence retained an unearned badge.");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.academy_training_attendance SET status='present',version=3 WHERE event_id={second} AND player_id={child}");
+            await db.CalendarItems.Where(row=>row.Kind=="training"&&row.Id==second).ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.IsCancelled,true));
+            var cancelled=await CalendarRequestAsync(parent,HttpMethod.Get,path,null,200);
+            Check.True(!cancelled.GetProperty("attendance_achievements").EnumerateArray().Any(x=>x.GetProperty("player_id").GetString()==child&&x.GetProperty("period").GetString()=="week"&&x.GetProperty("start_date").GetString()=="2026-09-07"),"Cancelled training counted toward a milestone.");
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.academy_training_attendance WHERE player_id={child} AND event_id IN ({first},{second})");
+            await db.CalendarItems.Where(row=>row.Kind=="training"&&row.Id==second).ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.IsCancelled,false));
+        }
+    }
+
     private async Task MatchWorkspaceHttpChecksAsync(CalendarDatabaseFixture input,HttpClient player,
         HttpClient parent,HttpClient coach,HttpClient management,HttpClient fan)
     {
         string Path(string suffix)=>"/api/mobile/calendar/match/"+input.Id(suffix)+"/workspace";
         var first=Path("rotation-one");var next=Path("rotation-two");
         var child=input.Accounts.ChildId;var guest=input.SecondChild;
+        var city=Guid.NewGuid();var site=Guid.NewGuid();var scope=Guid.NewGuid();
+        var adminName=input.Accounts.Prefix+"-user";
         var chosen=new[]{new{player_id=child,assignment="starter",position=(string?)null},
             new{player_id=guest,assignment="reserve",position=(string?)null}};
         var rotated=new[]{new{player_id=child,assignment="reserve",position=(string?)null},
@@ -142,11 +181,106 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(3,corrected.GetProperty("version").GetInt32(),"Attendance correction not persisted.");
             Check.Equal(7,corrected.GetProperty("timing").GetProperty("players_on_field").GetInt32(),"Attendance correction changed frozen format.");
             object Stats(int version)=>new{action="submit_statistics",expected_version=version,squad=(object?)null,
-                statistics=new[]{new{player_id=child,minutes_played=20,goals=0,assists=0},
+                statistics=new[]{new{player_id=child,minutes_played=20,goals=4,assists=0},
                     new{player_id=guest,minutes_played=20,goals=1,assists=0}},rotation_note=(string?)null,review_reason=(string?)null};
             await CalendarRequestAsync(coach,HttpMethod.Post,first,Stats(3),409);
             await db.CalendarItems.Where(row=>row.Kind=="match"&&row.Id==input.Id("rotation-one"))
                 .ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.Status,"completed"));
+            // Exercise the real authenticated matchday endpoints with the frozen
+            // actual-attendance snapshot, not RSVP or the full group roster.
+            var matchday="/api/mobile/calendar/match/"+input.Id("rotation-one")+"/matchday";
+            await CalendarRequestAsync(parent,HttpMethod.Get,matchday,null,403);
+            var finished=DateTimeOffset.UtcNow;
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday+"/open",new{finished_at=finished},403);
+            var window=await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/open",new{finished_at=finished},200);
+            Check.Equal(48d,(window.GetProperty("closes_at").GetDateTimeOffset()-window.GetProperty("finished_at").GetDateTimeOffset()).TotalHours,
+                "The completion window must last exactly 48 hours.");
+            await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/open",new{finished_at=finished.AddSeconds(-1)},409);
+            var member=await CalendarRequestAsync(parent,HttpMethod.Get,matchday,null,200);
+            Check.True(member.GetProperty("open").GetBoolean(),"Verified attendee did not get open matchday.");
+            Check.Equal(2,member.GetProperty("candidates").GetArrayLength(),"MVP list is not the actual attendance.");
+            await CalendarRequestAsync(player,HttpMethod.Get,matchday,null,403);
+            await CalendarRequestAsync(fan,HttpMethod.Get,matchday,null,403);
+            object Report(string id,Guid request,int minutes,int goals=0)=>new{
+                action="submit",player_id=id,request_id=request,minutes_played=minutes,goals,assists=0};
+            object Vote(string id)=>new{action="vote",player_id=id,request_id=(Guid?)null,
+                minutes_played=(int?)null,goals=(int?)null,assists=(int?)null};
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(input.FcChild,Guid.NewGuid(),20),403);
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,Guid.NewGuid(),46),422);
+            var request=Guid.NewGuid();
+            var reported=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,20,4),200);
+            var report=reported.GetProperty("reports").EnumerateArray().Single();
+            Check.Equal("pending",report.GetProperty("status").GetString(),"Member report bypassed approval.");
+            var reportId=report.GetProperty("id").GetGuid();
+            var repeated=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,20,4),200);
+            Check.Equal(1,repeated.GetProperty("reports").GetArrayLength(),"Retry created a duplicate report.");
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,21),409);
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,Guid.NewGuid(),20),409);
+            var other=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(guest,Guid.NewGuid(),20,1),200);
+            var guestReport=other.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==guest).GetProperty("id").GetGuid();
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},403);
+            const string trophies="/api/mobile/profile/matchday-awards";
+            var pendingAwards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            var pendingGoal=pendingAwards.GetProperty("collection").EnumerateArray().Single(x=>
+                x.GetProperty("player_id").GetString()==child&&x.GetProperty("code").GetString()=="four_goals");
+            Check.True(!pendingGoal.GetProperty("earned").GetBoolean(),"Pending goals unlocked a trophy.");
+            Console.WriteLine("CHECK matchday: assigned coach approval");
+            var reviewed=await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},200);
+            Check.Equal("approved",reviewed.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==reportId).GetProperty("status").GetString(),
+                "Assigned coach could not approve an attended child's report.");
+            var goalAwards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            var goalTrophy=goalAwards.GetProperty("collection").EnumerateArray().Single(x=>
+                x.GetProperty("player_id").GetString()==child&&x.GetProperty("code").GetString()=="four_goals");
+            Check.True(goalTrophy.GetProperty("earned").GetBoolean(),"Four approved goals did not unlock the trophy.");
+            Check.Equal(4,goalTrophy.GetProperty("progress").GetInt32(),"Incorrect verified goals.");
+            Check.Equal(input.Id("rotation-one"),goalTrophy.GetProperty("match_evidence").GetProperty("match_id").GetString(),
+                "Goal trophy lost exact match evidence.");
+            Console.WriteLine("CHECK matchday: management rejection");
+            var rejectReport=new{report_id=guestReport,action="reject",reason="Checked by staff"};
+            // An imported group without a verified location is not sufficient
+            // authority for management. Keep this negative test, then grant
+            // the exact disposable Academy location before testing review.
+            await PostAsync(management,"/api/mobile/management/organization",new{organization_id=OrganizationIds.Academy},200);
+            await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,403);
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_cities(id,name,slug) VALUES({city},'CI Matchday City',{city.ToString("N")})");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_locations(id,city_id,name,slug) VALUES({site},{city},'CI Matchday Site',{site.ToString("N")})");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_operational_scopes(id,organization_id,academy_city_id) VALUES({scope},'lefteria_fc_academy',{city})");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id) VALUES('lefteria_fc_academy',{input.Accounts.GroupId},{city},{site},{scope})");
+            await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,403);
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_location_admin_grants(admin_account_id,location_id,role) SELECT id,{site},'location_manager' FROM identity.admin_accounts WHERE username={adminName}");
+            var rejected=await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,200);
+            Check.Equal("rejected",rejected.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==guestReport).GetProperty("status").GetString(),"Location-authorized management could not reject a report.");
+            await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},409);
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(input.FcChild),403);
+            var voted=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(child),200);
+            Check.Equal(child,voted.GetProperty("my_vote_player_id").GetString(),"Own ballot not saved.");
+            var recast=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(guest),200);
+            Check.Equal(guest,recast.GetProperty("my_vote_player_id").GetString(),"Ballot replacement failed.");
+            Check.Equal(0,recast.GetProperty("winners").GetArrayLength(),"Open ballot disclosed interim winners.");
+            var beforeAwards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            Check.Equal(0,beforeAwards.GetProperty("items").GetArrayLength(),"A trophy was awarded before voting closed.");
+            await CalendarRequestAsync(fan,HttpMethod.Get,trophies,null,403);
+            // Move only the disposable test window beyond its deadline. Keep
+            // its original recorded-at invariant; do not mock runtime time.
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.matchday_windows SET finished_at=clock_timestamp()-interval '49 hours',recorded_at=clock_timestamp()-interval '49 hours' WHERE match_id={input.Id("rotation-one")}");
+            var closed=await CalendarRequestAsync(parent,HttpMethod.Get,matchday,null,200);
+            Check.True(!closed.GetProperty("open").GetBoolean(),"Expired window remained open.");
+            var winner=closed.GetProperty("winners").EnumerateArray().Single();
+            Check.Equal(guest,winner.GetProperty("player_id").GetString(),"Wrong final MVP after ballot replacement.");
+            Check.Equal(1,winner.GetProperty("votes").GetInt32(),"Ballot replacement counted twice.");
+            var awards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            var award=awards.GetProperty("items").EnumerateArray().Single();
+            Check.Equal(guest,award.GetProperty("player_id").GetString(),"MVP trophy was not linked to the winning child.");
+            Check.Equal(input.Id("rotation-one"),award.GetProperty("match_id").GetString(),"Trophy lost its exact match identity.");
+            Check.True(award.GetProperty("statistics").ValueKind==JsonValueKind.Null,"Rejected report was shown as official statistics.");
+            var guestGoal=awards.GetProperty("collection").EnumerateArray().Single(x=>
+                x.GetProperty("player_id").GetString()==guest&&x.GetProperty("code").GetString()=="first_goal");
+            Check.True(!guestGoal.GetProperty("earned").GetBoolean(),"Rejected goal report unlocked an achievement.");
+            var noAwards=await CalendarRequestAsync(player,HttpMethod.Get,trophies,null,200);
+            Check.Equal(0,noAwards.GetProperty("items").GetArrayLength(),"Another player's trophy leaked.");
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(child),409);
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(guest,Guid.NewGuid(),20),409);
+
             var submitted=await CalendarRequestAsync(coach,HttpMethod.Post,first,Stats(3),200);
             Check.Equal("submitted",submitted.GetProperty("state").GetString(),"Coach statistics were not submitted for review.");
             Check.Equal(2,submitted.GetProperty("statistics").GetArrayLength(),"Statistics were not persisted.");
@@ -158,6 +292,14 @@ internal sealed partial class IdentityHttpChecks
         }
         finally
         {
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_ballots WHERE match_id={input.Id("rotation-one")}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_reports WHERE match_id={input.Id("rotation-one")}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_windows WHERE match_id={input.Id("rotation-one")}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_location_admin_grants WHERE location_id={site}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.academy_group_location_assignments WHERE location_id={site}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_operational_scopes WHERE id={scope}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_locations WHERE id={site}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_cities WHERE id={city}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.match_workspace_revisions WHERE match_id IN ({input.Id("rotation-one")},{input.Id("rotation-two")})");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.match_workspaces WHERE match_id IN ({input.Id("rotation-one")},{input.Id("rotation-two")})");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.group_match_timing WHERE organization_id='lefteria_fc_academy' AND host_id={input.Accounts.GroupId}");
@@ -522,9 +664,11 @@ internal sealed partial class IdentityHttpChecks
         {
             var parts=path.Split('/',StringSplitOptions.RemoveEmptyEntries);
             var kind=parts.Length>3&&parts[3] is "event" or "match" or "fixture" or "training"?parts[3]:"{event_type}";
-            return "/api/mobile/calendar/"+kind+"/{event_id}/responses";
+            var suffix=parts.Length>5&&parts[5] is "workspace" or "matchday" or "responses"?parts[5]:"{operation}";
+            var sub=parts.Length>6&&parts[6] is "open" or "staff"?"/"+parts[6]:"";
+            return "/api/mobile/calendar/"+kind+"/{event_id}/"+suffix+sub;
         }
-        if(path is not ("/api/mobile/calendar" or "/api/mobile/availability" or "/api/mobile/my-availability"))return "/api/mobile/{route}";
+        if(path is not ("/api/mobile/calendar" or "/api/mobile/availability" or "/api/mobile/my-availability" or "/api/mobile/profile/matchday-awards"))return "/api/mobile/{route}";
         if(uri.Query.Length==0)return path;
         var query=uri.Query.TrimStart('?').Split('&',StringSplitOptions.RemoveEmptyEntries).Select(part=>
         {
