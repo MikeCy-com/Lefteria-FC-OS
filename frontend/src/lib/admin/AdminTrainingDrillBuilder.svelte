@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount,getContext} from 'svelte';
   import {emptyMemberBrief,buildMemberBrief} from './training-member-brief.ts';
+  import AdminDrillAnimation from './AdminDrillAnimation.svelte';
   import AdminInlineDrillCreate from './AdminInlineDrillCreate.svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {validDrillPage,drillCategories,drillAges,type Drill} from './central-academy-drills.ts';
@@ -178,7 +179,7 @@
       {#each sequence as row,i (row.drill_id)}
         <li><div><strong>{i+1}. {row.title}</strong><small>{categoryLabels[row.category]} · {row.age_band.toUpperCase()} · έκδοση {row.drill_version}</small>
           {#if deliveryMode&&valid&&!dirty}<button type="button" onclick={()=>chooseTimer(i)} disabled={running}>Χρονόμετρο {row.duration_minutes}′</button>{/if}
-          <details open={reviewMode}><summary>Στόχος & οδηγίες</summary><p>{row.objective}</p><p>{row.instructions}</p></details></div>
+          <details open={reviewMode}><summary>Στόχος & οδηγίες</summary><p>{row.objective}</p><p>{row.instructions}</p>{#if row.animation}<AdminDrillAnimation animation={row.animation} readonly/>{/if}</details></div>
           {#if canEdit}
             <label>Λεπτά<input type="number" min="1" max="120" value={row.duration_minutes}
               disabled={saving} oninput={e=>minutes(row.drill_id,e.currentTarget.valueAsNumber)}/></label>
