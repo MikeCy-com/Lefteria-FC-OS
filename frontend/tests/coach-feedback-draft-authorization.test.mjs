@@ -45,7 +45,7 @@ test('API never takes coach identity or name from JSON body',()=>{
  assert.match(endpoints,/MapPost\("\/api\/mobile\/coach\/feedback\/drafts"/);
  assert.match(endpoints,/RequireAuthorization\(IdentityServices\.Policy\)/);
  assert.match(endpoints,/MobilePrincipal\.Read\(context\.User\)/);
- assert.match(store,/actor\.Role != MobileRole\.Coach/);
+ assert.match(store,/actor\.Role\s*!=\s*MobileRole\.Coach/);
  assert.match(store,/SELECT club\.create_mobile_coach_feedback_draft/);
  assert.match(store,/dto\.RequiresCoachApproval/);
  assert.match(program,/AddScoped<PostgresCoachFeedbackDraftStore>/);
