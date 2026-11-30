@@ -40,7 +40,7 @@
     }catch{if(data.organization===organization)submissionError='Η παραλαβή δεν επιβεβαιώθηκε. Δοκιμάστε αργότερα.';}
     finally{sending=false;}
   }
-  function openEmailDraft(event: SubmitEvent) {
+  function openEmailDraft(event: Event) {
     event.preventDefault();
     mailClientOpened = false;
     const href = contactEmailDraftHref(validEmail,{
