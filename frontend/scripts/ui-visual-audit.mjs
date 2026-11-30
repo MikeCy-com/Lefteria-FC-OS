@@ -565,6 +565,11 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await editor.getByRole('button',{name:'Παύση',exact:true}).click();
         await editor.getByRole('button',{name:'▶ Συνέχεια',exact:true}).waitFor({state:'visible'});
         await editor.getByRole('button',{name:'↺ Αρχή',exact:true}).click();
+        await editor.getByRole('button',{name:'3D · Πλάγια',exact:true}).click();
+        await editor.getByTestId('drill-perspective-pitch').waitFor({state:'visible'});
+        await editor.getByRole('button',{name:'3D · Διαγώνια',exact:true}).click();
+        await page.screenshot({path:path.join(artifacts,'admin-drill-perspective-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
+        await editor.getByRole('button',{name:'2D · Κάτοψη',exact:true}).click();
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'Drill editor horizontal overflow');
         await page.screenshot({path:path.join(artifacts,'admin-drill-animation-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         await page.getByRole('button',{name:'Αποθήκευση πρόχειρου',exact:true}).click();
