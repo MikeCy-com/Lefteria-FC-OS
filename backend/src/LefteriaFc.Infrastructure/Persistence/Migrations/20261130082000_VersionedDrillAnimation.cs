@@ -57,12 +57,7 @@ public sealed class VersionedDrillAnimation : Migration
       -- Existing saved snapshots are reused verbatim, not resolved against a
       -- later library revision; member summaries never receive staff diagrams.
       DO $patch$
-      DECLARE definition text;target regprocedure;anchor constant text:=$old
-
-    protected override void Down(MigrationBuilder migrationBuilder) =>
-        throw new System.NotSupportedException("Preserve saved drill animation versions using forward recovery.");
-}
-instructions',v_drill.instructions);$old$;
+      DECLARE definition text;target regprocedure;anchor constant text:=$old$'instructions',v_drill.instructions);$old$;
       BEGIN
         FOREACH target IN ARRAY ARRAY[
           'club.write_admin_training_drills(text,text,uuid,integer,jsonb)'::regprocedure,
@@ -71,12 +66,7 @@ instructions',v_drill.instructions);$old$;
           SELECT pg_get_functiondef(target) INTO definition;
           IF strpos(definition,anchor)=0 OR length(definition)-length(replace(definition,anchor,''))<>length(anchor)
             THEN RAISE EXCEPTION 'training_animation_snapshot_anchor_missing'; END IF;
-          EXECUTE replace(definition,anchor,$new
-
-    protected override void Down(MigrationBuilder migrationBuilder) =>
-        throw new System.NotSupportedException("Preserve saved drill animation versions using forward recovery.");
-}
-instructions',v_drill.instructions)
+          EXECUTE replace(definition,anchor,$new$'instructions',v_drill.instructions)
               ||CASE WHEN v_drill.coaching_content ? 'animation'
                 THEN jsonb_build_object('animation',v_drill.coaching_content->'animation') ELSE '{}'::jsonb END;$new$);
         END LOOP;
