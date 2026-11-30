@@ -31,6 +31,7 @@ internal sealed partial class WebAdminHttpChecks
         var targetLogin=await LoginAsync(targetClient,target);
         var suspend=new {id=target.Id,expected_role="manager",expected_active=true,active=false};
 
+        string editorCookie,limitedCookie;
         Console.WriteLine("CHECK managed status: deny anonymous");
         using(var anonymous=Client())
         using(var denied=await ChangeStatusAsync(anonymous,null,suspend))
@@ -38,7 +39,7 @@ internal sealed partial class WebAdminHttpChecks
         Console.WriteLine("CHECK managed status: deny editor");
         using(var editorClient=Client())
         {
-            var editorLogin=await LoginAsync(editorClient,editor);
+            var editorLogin=await LoginAsync(editorClient,editor);editorCookie=editorLogin.Cookie;
             using var denied=await ChangeStatusAsync(editorClient,editorLogin.Cookie,suspend);
             await ExpectJsonAsync(denied,403,"not_authorized");
         }
@@ -61,7 +62,7 @@ internal sealed partial class WebAdminHttpChecks
         Console.WriteLine("CHECK managed status: deny scope");
         using(var limitedClient=Client())
         {
-            var limitedLogin=await LoginAsync(limitedClient,limitedAdmin);
+            var limitedLogin=await LoginAsync(limitedClient,limitedAdmin);limitedCookie=limitedLogin.Cookie;
             using var denied=await ChangeStatusAsync(limitedClient,limitedLogin.Cookie,suspend);
             await ExpectJsonAsync(denied,403,"managed_admin_status_denied");
         }
@@ -106,9 +107,9 @@ internal sealed partial class WebAdminHttpChecks
         using(var oldCookie=await GetAsync(targetClient,MePath,targetLogin.Cookie))
             await ExpectJsonAsync(oldCookie,401,"not_authenticated");
         Console.WriteLine("CHECK managed status: new login");
-        using(var fresh=await AttemptAsync(targetClient,target.Username,WebAdminDatabaseFixture.Password))
+        var restoredLogin=await LoginAsync(targetClient,target);
         {
-            var json=await ExpectJsonAsync(fresh,200);
+            var json=restoredLogin.Body;
             Require(json.GetProperty("user").GetProperty("role").GetString()=="manager" &&
                 json.GetProperty("user").GetProperty("organizations").GetArrayLength()==2,
                 "Restored account lost or gained unauthorized organization grants.");
@@ -126,36 +127,45 @@ internal sealed partial class WebAdminHttpChecks
         using(var anonymous=Client())
         using(var denied=await ResetAsync(anonymous,null,resetBody))
             await ExpectJsonAsync(denied,401,"not_authenticated");
+        Console.WriteLine("CHECK managed reset: limited owner");
         using(var limitedClient=Client())
         {
-            var login=await LoginAsync(limitedClient,limitedAdmin);
-            using var denied=await ResetAsync(limitedClient,login.Cookie,resetBody);
+            using var denied=await ResetAsync(limitedClient,limitedCookie,resetBody);
             await ExpectJsonAsync(denied,403,"managed_reset_denied");
         }
+        Console.WriteLine("CHECK managed reset: editor");
         using(var editorClient=Client())
         {
-            var login=await LoginAsync(editorClient,editor);
-            using var denied=await ResetAsync(editorClient,login.Cookie,resetBody);
+            using var denied=await ResetAsync(editorClient,editorCookie,resetBody);
             await ExpectJsonAsync(denied,403,"not_authorized");
         }
+        Console.WriteLine("CHECK managed reset: incorrect current password");
         using(var wrong=await ResetAsync(client,adminLogin.Cookie,new {id=target.Id,expected_role="manager",expected_active=true,
             current_password="incorrect-credential",next_password=nextPassword}))
             await ExpectJsonAsync(wrong,403,"current_password_invalid");
+        Console.WriteLine("CHECK managed reset: stale role");
         using(var stale=await ResetAsync(client,adminLogin.Cookie,new {id=target.Id,expected_role="coach",expected_active=true,
             current_password=WebAdminDatabaseFixture.Password,next_password=nextPassword}))
             await ExpectJsonAsync(stale,409,"managed_reset_conflict");
+        Console.WriteLine("CHECK managed reset: privileged target");
         using(var denied=await ResetAsync(client,adminLogin.Cookie,new {id=limitedAdmin.Id,expected_role="manager",expected_active=true,
             current_password=WebAdminDatabaseFixture.Password,next_password=nextPassword}))
             await ExpectJsonAsync(denied,403,"managed_reset_denied");
         using(var freshClient=Client())
         {
-            var before=await LoginAsync(freshClient,target);
+            Console.WriteLine("CHECK managed reset: success");
             using(var changed=await ResetAsync(client,adminLogin.Cookie,resetBody))
-                Require((int)changed.StatusCode==204,"Managed reset did not succeed.");
-            using(var revoked=await GetAsync(freshClient,MePath,before.Cookie))
+            {
+                Console.WriteLine("Managed reset HTTP status: "+(int)changed.StatusCode);
+                await ExpectStatusAsync(changed,204);
+            }
+            Console.WriteLine("CHECK managed reset: previous session revoked");
+            using(var revoked=await GetAsync(freshClient,MePath,restoredLogin.Cookie))
                 await ExpectJsonAsync(revoked,401,"not_authenticated");
+            Console.WriteLine("CHECK managed reset: previous password rejected");
             using(var rejected=await AttemptAsync(freshClient,target.Username,WebAdminDatabaseFixture.Password))
                 await ExpectJsonAsync(rejected,401,"credentials_invalid");
+            Console.WriteLine("CHECK managed reset: new password login");
             using(var fresh=await AttemptAsync(freshClient,target.Username,nextPassword))
             {
                 var json=await ExpectJsonAsync(fresh,200);
