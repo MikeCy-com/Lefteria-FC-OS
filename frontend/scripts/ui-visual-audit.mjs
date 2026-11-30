@@ -556,7 +556,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await page.getByRole('button',{name:'Διάγραμμα & κίνηση',exact:true}).click();
         const editor=page.getByTestId('drill-animation-editor');
         await editor.getByRole('button',{name:'+ Δημιουργία διαγράμματος',exact:true}).click();
-        await editor.getByLabel('Αντικείμενο',{exact:true}).selectOption('ball');
+        await editor.getByTestId('animation-object-kind').selectOption('ball');
         await editor.getByRole('button',{name:'+ Προσθήκη',exact:true}).click();
         await editor.getByRole('button',{name:'+ Βήμα',exact:true}).click();
         await editor.getByLabel('X',{exact:true}).fill('80');
