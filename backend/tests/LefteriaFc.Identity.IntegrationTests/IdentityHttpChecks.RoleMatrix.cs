@@ -59,6 +59,14 @@ internal sealed partial class IdentityHttpChecks
                 Check.Equal(academy,current.GetProperty("organization_id").GetString(),"Management selected an unauthorized owner.");
                 await PostAsync(client,management,new{organization_id=OrganizationIds.Club},403);
             }
+            var malformedGoal="/api/mobile/coach/players/fixture-unassigned/development-goals";
+            foreach(var path in new[]{malformedGoal,malformedGoal+"?organization_id=unknown",
+                malformedGoal+"?organization_id="+academy+"&organization_id="+academy})
+            {
+                var fault=await GetAsync(client,path,role==MobileRole.Coach?422:403);
+                Check.Equal(role==MobileRole.Coach?"invalid_input":"role_unavailable",
+                    fault.GetProperty("code").GetString(),"Unexpected goal access fault.");
+            }
             // Keep the already issued JWT; disabling the identity must remove
             // role availability immediately, not only after token expiry.
             await database.SetIdentityActiveAsync(id,false);
