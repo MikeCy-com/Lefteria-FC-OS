@@ -16,15 +16,15 @@ public sealed class NativeMatchPublication : Migration
       CREATE TABLE club.football_match_publications (
         draft_id uuid PRIMARY KEY REFERENCES club.football_match_drafts(id) ON DELETE RESTRICT,
         version integer NOT NULL CHECK(version BETWEEN 1 AND 1000000),
-        status text NOT NULL CHECK(status IN ('Scheduled','Completed','Cancelled')),
+        status text NOT NULL CHECK(status IN ('PrivatePending','PrivateResult','Scheduled','Completed','Cancelled')),
         home_score integer,
         away_score integer,
         fixture jsonb NOT NULL CHECK(jsonb_typeof(fixture)='object'),
         updated_by uuid NOT NULL REFERENCES identity.admin_accounts(id),
         updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-        CHECK((status='Completed' AND home_score IS NOT NULL AND away_score IS NOT NULL
+        CHECK((status IN ('PrivateResult','Completed') AND home_score IS NOT NULL AND away_score IS NOT NULL
           AND home_score BETWEEN 0 AND 99 AND away_score BETWEEN 0 AND 99)
-          OR (status IN ('Scheduled','Cancelled') AND home_score IS NULL AND away_score IS NULL))
+          OR (status IN ('PrivatePending','Scheduled','Cancelled') AND home_score IS NULL AND away_score IS NULL))
       );
       CREATE TABLE club.football_match_publication_revisions (
         draft_id uuid NOT NULL REFERENCES club.football_match_publications(draft_id) ON DELETE RESTRICT,
@@ -65,21 +65,36 @@ public sealed class NativeMatchPublication : Migration
         v_fixture jsonb;v_status text;v_result jsonb;v_event text;
       BEGIN
         IF _id IS NULL OR _expected IS NULL OR _expected NOT BETWEEN 0 AND 999999
-          OR _action IS NULL OR _action NOT IN ('publish','score','cancel')
+          OR _action IS NULL OR _action NOT IN ('publish','score','cancel','stage_score','clear_private','publish_result')
           OR _confirm IS DISTINCT FROM true
-          OR (_action='score' AND (_home IS NULL OR _away IS NULL OR _home NOT BETWEEN 0 AND 99 OR _away NOT BETWEEN 0 AND 99))
-          OR (_action<>'score' AND (_home IS NOT NULL OR _away IS NOT NULL))
+          OR (_action IN ('score','stage_score') AND (_home IS NULL OR _away IS NULL OR _home NOT BETWEEN 0 AND 99 OR _away NOT BETWEEN 0 AND 99))
+          OR (_action NOT IN ('score','stage_score') AND (_home IS NOT NULL OR _away IS NOT NULL))
         THEN RAISE EXCEPTION 'match_publication_invalid' USING ERRCODE='22023'; END IF;
         SELECT actor_id,account_role INTO STRICT v_actor,v_role FROM club.authorize_admin_football(_digest,_owner);
         SELECT * INTO d FROM club.football_match_drafts WHERE id=_id AND organization_id=_owner FOR UPDATE;
         IF NOT FOUND OR NOT coalesce(club.admin_football_allowed(v_actor,v_role,_owner,d.scope_id,d.academy_location_id,true),false)
         THEN RAISE EXCEPTION 'match_publication_scope_denied' USING ERRCODE='42501'; END IF;
         SELECT * INTO p FROM club.football_match_publications WHERE draft_id=d.id FOR UPDATE;
-        IF coalesce(p.version,0)<>_expected OR (_action='publish' AND p.version IS NOT NULL)
-          OR (_action<>'publish' AND p.version IS NULL) OR p.status='Cancelled'
-          OR (_action='cancel' AND p.status<>'Scheduled')
+        IF coalesce(p.version,0)<>_expected
+          OR (_action='publish' AND p.version IS NOT NULL AND p.status<>'PrivatePending')
+          OR (_action='stage_score' AND p.version IS NOT NULL AND p.status NOT IN ('PrivatePending','PrivateResult'))
+          OR (_action IN ('clear_private','publish_result') AND p.status IS DISTINCT FROM 'PrivateResult')
+          OR (_action='score' AND coalesce(p.status,'') NOT IN ('Scheduled','Completed'))
+          OR (_action='cancel' AND p.status IS DISTINCT FROM 'Scheduled')
         THEN RAISE EXCEPTION 'match_publication_conflict' USING ERRCODE='23505'; END IF;
-        IF _action='publish' THEN
+        IF _action IN ('score','stage_score','publish_result') AND (d.match_date+d.kickoff_local)>(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')
+        THEN RAISE EXCEPTION 'match_score_before_kickoff' USING ERRCODE='22023'; END IF;
+        IF _action IN ('stage_score','clear_private') THEN
+          v_status:=CASE WHEN _action='stage_score' THEN 'PrivateResult' ELSE 'PrivatePending' END;
+          IF p.version IS NULL THEN
+            INSERT INTO club.football_match_publications(draft_id,version,status,home_score,away_score,fixture,updated_by)
+              VALUES(d.id,1,v_status,_home,_away,jsonb_build_object('id','os-match-'||d.id::text),v_actor) RETURNING * INTO p;
+          ELSE
+            UPDATE club.football_match_publications SET version=version+1,status=v_status,
+              home_score=_home,away_score=_away,updated_by=v_actor,updated_at=clock_timestamp()
+              WHERE draft_id=d.id AND version=_expected RETURNING * INTO p;
+          END IF;
+        ELSIF _action IN ('publish','publish_result') THEN
           IF NOT club.match_fixture_visible(d)
           THEN RAISE EXCEPTION 'match_publication_group_not_public' USING ERRCODE='42501'; END IF;
           IF _owner='lefteria_fc_academy' THEN
@@ -115,12 +130,16 @@ public sealed class NativeMatchPublication : Migration
             'venue',v_venue,'competition',nullif(d.competition,''),
             'team_id',d.club_team_id,'academy_group_id',d.academy_group_id,
             'season',v_season,'team_type',CASE WHEN _owner='lefteria_fc' THEN 'First Team' ELSE 'Academy' END);
-          v_status:='Scheduled';
-          INSERT INTO club.football_match_publications(draft_id,version,status,fixture,updated_by)
-            VALUES(d.id,1,v_status,v_fixture,v_actor) RETURNING * INTO p;
+          v_status:=CASE WHEN _action='publish_result' THEN 'Completed' ELSE 'Scheduled' END;
+          IF p.version IS NULL THEN
+            INSERT INTO club.football_match_publications(draft_id,version,status,fixture,updated_by)
+              VALUES(d.id,1,v_status,v_fixture,v_actor) RETURNING * INTO p;
+          ELSE
+            UPDATE club.football_match_publications SET version=version+1,status=v_status,fixture=v_fixture,
+              updated_by=v_actor,updated_at=clock_timestamp()
+              WHERE draft_id=d.id AND version=_expected RETURNING * INTO p;
+          END IF;
         ELSE
-          IF _action='score' AND (d.match_date+d.kickoff_local)>(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')
-          THEN RAISE EXCEPTION 'match_score_before_kickoff' USING ERRCODE='22023'; END IF;
           v_status:=CASE WHEN _action='score' THEN 'Completed' ELSE 'Cancelled' END;
           UPDATE club.football_match_publications SET version=version+1,status=v_status,
             home_score=_home,away_score=_away,updated_by=v_actor,updated_at=clock_timestamp()
@@ -144,7 +163,7 @@ public sealed class NativeMatchPublication : Migration
             ORDER BY d.match_date,d.kickoff_local,d.id),'[]'::jsonb)
         FROM club.football_match_publications p JOIN club.football_match_drafts d ON d.id=p.draft_id
         WHERE _owner IN ('lefteria_fc','lefteria_fc_academy') AND d.organization_id=_owner
-          AND club.match_fixture_visible(d)
+          AND p.status IN ('Scheduled','Completed','Cancelled') AND club.match_fixture_visible(d)
       $read$;
       REVOKE ALL ON FUNCTION public_content.read_native_match_fixtures(text) FROM PUBLIC;
 

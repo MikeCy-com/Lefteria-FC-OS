@@ -65,12 +65,12 @@ public static class AdminFootballTerritoryEndpoints
                 if(data.ValueKind!=JsonValueKind.Object||data.EnumerateObject().Count()!=6||
                     !data.TryGetProperty("draft_id",out var draft)||draft.ValueKind!=JsonValueKind.String||!draft.TryGetGuid(out var draftId)||draftId==Guid.Empty||
                     !data.TryGetProperty("expected_version",out var revision)||revision.ValueKind!=JsonValueKind.Number||!revision.TryGetInt32(out var expectedRevision)||expectedRevision is <0 or >999999||
-                    !data.TryGetProperty("action",out var action)||action.ValueKind!=JsonValueKind.String||action.GetString() is not ("publish" or "score" or "cancel")||
+                    !data.TryGetProperty("action",out var action)||action.ValueKind!=JsonValueKind.String||action.GetString() is not ("publish" or "score" or "cancel" or "stage_score" or "clear_private" or "publish_result")||
                     !data.TryGetProperty("home_score",out var home)||!data.TryGetProperty("away_score",out var away)||
                     !data.TryGetProperty("confirm",out var confirm)||confirm.ValueKind!=JsonValueKind.True)
                     throw new WebAdminException(422,"match_publication_invalid","Confirm the match action and its current version.");
                 int? homeScore=null,awayScore=null;
-                if(action.GetString()=="score")
+                if(action.GetString() is "score" or "stage_score")
                 {
                     if(home.ValueKind!=JsonValueKind.Number||!home.TryGetInt32(out var h)||h is <0 or >99||
                        away.ValueKind!=JsonValueKind.Number||!away.TryGetInt32(out var a)||a is <0 or >99)
