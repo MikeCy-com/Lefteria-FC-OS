@@ -1,7 +1,7 @@
 import type { PublicOrganization } from '../public/types.ts';
 
 // Only already public images. Never inspect private player, guardian or CRM media.
-export type MediaSource = 'gallery'|'sponsor'|'partner'|'event';
+export type MediaSource = 'gallery'|'sponsor'|'partner'|'event'|'news';
 export type PublishedMediaAsset = {
   id:string; organization_id:PublicOrganization; source:MediaSource;
   label:string; alt:string; url:string;
@@ -54,4 +54,34 @@ export function collectPublishedMedia(input:unknown,owner:PublicOrganization):Pu
   }
   for(const row of (data.events as unknown[]).slice(0,500))add('event',row,'cover_image_url');
   return result;
+}
+
+/** Bounded, owner-verified public news page. Private drafts are never queried. */
+export function collectPublishedNewsMedia(input:unknown,owner:PublicOrganization,offset:number,limit:number):
+ {assets:PublishedMediaAsset[];total:number;nextOffset:number|null}|null {
+  if((owner!=='lefteria_fc'&&owner!=='lefteria_fc_academy')||!input||typeof input!=='object'||Array.isArray(input))return null;
+  const data=input as Record<string,unknown>;
+  if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>100||
+     data.offset!==offset||data.limit!==limit||!Number.isSafeInteger(data.total)||(data.total as number)<0||
+     !Array.isArray(data.items)||data.items.length>limit)return null;
+  const total=data.total as number,assets:PublishedMediaAsset[]=[],used=new Set<string>();
+  if(data.items.length!==Math.min(limit,Math.max(0,total-offset)))return null;
+  for(const item of data.items){
+    if(!item||typeof item!=='object'||Array.isArray(item))return null;
+    const row=item as Record<string,unknown>;
+    if(row.organization_id!==owner||!validId(row.id))return null;
+    if(used.has(row.id))return null;
+    used.add(row.id);
+    const url=publishedMediaUrl(row.image_url),label=named(row.title);
+    if(url&&label)assets.push({id:owner+':news:'+row.id+':image_url',organization_id:owner,source:'news',label,alt:label,url});
+  }
+  return {assets,total,nextOffset:offset+data.items.length<total?offset+data.items.length:null};
+}
+export function mergePublishedMedia(groups:readonly (readonly PublishedMediaAsset[])[],owner:PublicOrganization):PublishedMediaAsset[]{
+ const used=new Set<string>(),ids=new Set<string>(),result:PublishedMediaAsset[]=[];
+ for(const group of groups)for(const asset of group){
+  if(asset.organization_id!==owner||!publishedMediaUrl(asset.url)||used.has(asset.url)||ids.has(asset.id))continue;
+  used.add(asset.url);ids.add(asset.id);result.push(asset);
+ }
+ return result;
 }
