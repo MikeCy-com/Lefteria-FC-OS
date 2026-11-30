@@ -81,6 +81,37 @@ internal sealed partial class WebAdminHttpChecks
                 !scoped.Ids.Contains(allAdmin.Id),
                 "First-team Super Admin saw a foreign, dual-owner or ungranted identity.");
 
+            // Filtering must occur before pagination and must never weaken
+            // the complete-organization boundary (including empty page totals).
+            using(var filtered=await GetAsync(client,"/api/admin/access/users?role=accountant&state=active&limit=50",login.Cookie))
+            {
+                var value=await ExpectJsonAsync(filtered,200);
+                Require(value.GetProperty("accounts").EnumerateArray().All(row=>
+                    row.GetProperty("id").GetGuid()!=dual.Id &&
+                    row.GetProperty("role").GetString()=="accountant" &&
+                    row.GetProperty("active").GetBoolean()),"Filtered account directory crossed ownership or role.");
+            }
+            using(var visible=await GetAsync(client,"/api/admin/access/users?role=manager&state=active&limit=50",login.Cookie))
+            {
+                var value=await ExpectJsonAsync(visible,200);
+                Require(value.GetProperty("accounts").EnumerateArray().Any(row=>row.GetProperty("id").GetGuid()==first.Id),
+                    "Authorized manager disappeared from filtered directory.");
+                using var emptyFiltered=await GetAsync(client,"/api/admin/access/users?role=manager&state=active&offset=20000&limit=50",login.Cookie);
+                var filteredBeyond=await ExpectJsonAsync(emptyFiltered,200);
+                Require(filteredBeyond.GetProperty("accounts").GetArrayLength()==0 &&
+                    filteredBeyond.GetProperty("total").GetInt32()==value.GetProperty("total").GetInt32(),
+                    "Filtered fallback total differs from matching accounts.");
+            }
+            using(var literal=await GetAsync(client,"/api/admin/access/users?search="+Uri.EscapeDataString("%_"+Guid.NewGuid().ToString("N")),login.Cookie))
+            {
+                var value=await ExpectJsonAsync(literal,200);
+                Require(value.GetProperty("total").GetInt32()==0 && value.GetProperty("accounts").GetArrayLength()==0,
+                    "Literal search unexpectedly returned unrelated accounts.");
+            }
+            foreach(var invalid in new[]{"role=unknown","state=unknown","search=a&search=b","unknown=1"})
+                using(var rejected=await GetAsync(client,"/api/admin/access/users?"+invalid,login.Cookie))
+                    await ExpectJsonAsync(rejected,400,"invalid_filters");
+
             // Out-of-range pages still return a scoped count, never the
             // unrestricted table count or another organization's presence.
             using var beyond=await GetAsync(client,
