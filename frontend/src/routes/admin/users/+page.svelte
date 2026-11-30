@@ -19,7 +19,7 @@
   let searchDraft=$state(''),roleDraft=$state('all'),stateDraft=$state('all');
   let appliedSearch=$state(''),appliedRole=$state('all'),appliedState=$state('all');
   const filtered=$derived(!!appliedSearch||appliedRole!=='all'||appliedState!=='all');
-  function applyFilters(){if(creating||statusPending||rolePending)return;appliedSearch=searchDraft.trim();appliedRole=roleDraft;appliedState=stateDraft;offset=0;revision++;}
+  function applyFilters(){if(creating||statusPending||rolePending||resetBusy)return;closeReset();appliedSearch=searchDraft.trim();appliedRole=roleDraft;appliedState=stateDraft;offset=0;revision++;}
   function clearFilters(){searchDraft='';roleDraft='all';stateDraft='all';applyFilters();}
   let revision=$state(0);
   let page=$state<UserPage|null>(null);
@@ -32,6 +32,32 @@
   let createError=$state(''),createNotice=$state('');
   let statusPending=$state(''),statusError=$state(''),statusNotice=$state('');
   let rolePending=$state(''),roleError=$state(''),roleNotice=$state('');
+  let resetTarget=$state<Entry|null>(null),resetCurrent=$state(''),resetNext=$state(''),resetConfirm=$state(''),resetBusy=$state(false),resetError=$state(''),resetNotice=$state('');
+  function closeReset(){if(resetBusy)return;resetTarget=null;resetCurrent='';resetNext='';resetConfirm='';resetError='';}
+  function openReset(account:Entry){
+    if(!permitted||loading||resetBusy||statusPending||rolePending||account.role==='super_admin'||account.invitation_pending||account.id===$auth.session?.user.id)return;
+    closeReset();resetNotice='';resetTarget=account;
+  }
+  async function resetPassword(){
+    const account=resetTarget,actor=$auth.session?.user.id;
+    if(!browser||!permitted||!account||resetBusy||loading||statusPending||rolePending||!page?.accounts.some(a=>a.id===account.id&&a.role===account.role&&a.active===account.active))return;
+    const bytes=new TextEncoder().encode(resetNext).length;
+    if(!resetCurrent||resetNext.length<12||bytes<12||bytes>72||resetNext!==resetConfirm||resetNext===resetCurrent){resetError='Ελέγξτε τον δικό σας κωδικό και τον νέο κωδικό (12–72 bytes).';return;}
+    if(!window.confirm('Επαναφορά κωδικού για «'+account.name+'»; Όλες οι συνεδρίες του λογαριασμού θα ανακληθούν.'))return;
+    resetBusy=true;resetError='';resetNotice='';
+    try{
+      const response=await fetch('/api/admin/access/users/password',{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},body:JSON.stringify({id:account.id,expected_role:account.role,expected_active:account.active,current_password:resetCurrent,next_password:resetNext})});
+      if(actor!==$auth.session?.user.id||!permitted)return;
+      if(response.status===401){auth.invalidateSession();throw Error('Η σύνδεση έληξε.');}
+      if(response.status===403){const raw:unknown=await response.json().catch(()=>null);if(raw&&typeof raw==='object'&&'code' in raw&&raw.code==='current_password_invalid')throw Error('Ο δικός σας κωδικός δεν επαληθεύτηκε.');void auth.bootstrap();throw Error('Η ενέργεια δεν επιτρέπεται.');}
+      if(response.status===409){revision++;throw Error('Ο λογαριασμός άλλαξε. Ανανεώστε τον κατάλογο.');}
+      if(response.status!==204)throw Error('Η επαναφορά δεν επιβεβαιώθηκε.');
+      resetTarget=null;resetNotice='Ο κωδικός άλλαξε και οι συνεδρίες του χρήστη ανακλήθηκαν. Δώστε τον νέο κωδικό με ασφαλή τρόπο.';
+      revision++;
+    }catch(e){if(actor===$auth.session?.user.id)resetError=e instanceof Error?e.message:'Η επαναφορά απέτυχε.';}
+    finally{resetCurrent='';resetNext='';resetConfirm='';resetBusy=false;}
+  }
   let roleDrafts=$state<Record<string,string>>({});
   let provisionedAccountId=$state(''),provisionedOwner=$state(''),provisionedRole=$state('');
   const availableOwners=$derived($auth.session?.user.organizations.filter(o=>
@@ -93,7 +119,7 @@
 
 
   async function setAccountActive(account:Entry){
-    if(!browser||!permitted||statusPending||rolePending||loading||!page ||
+    if(!browser||!permitted||statusPending||rolePending||resetBusy||loading||!page ||
       account.id===$auth.session?.user.id||account.role==='super_admin'||
       account.invitation_pending||!page.accounts.some(item=>item.id===account.id))return;
     const actor=$auth.session?.user.id;
@@ -128,7 +154,7 @@
 
   async function changeAccountRole(account:Entry){
     const nextRole=roleDrafts[account.id]??account.role;
-    if(!browser||!permitted||rolePending||statusPending||loading||!page ||
+    if(!browser||!permitted||rolePending||statusPending||resetBusy||loading||!page ||
       account.id===$auth.session?.user.id||account.role==='super_admin'||
       account.invitation_pending||nextRole===account.role||
       !roleChoices.some(([value])=>value===nextRole)||
@@ -208,7 +234,8 @@
     const authorized=permitted,actor=$auth.session?.user.id,wantedOffset=offset,changed=revision;
     const term=appliedSearch,role=appliedRole,state=appliedState;
     void actor;void changed;
-    page=null;roleDrafts={};loading=false;error='';
+    page=null;roleDrafts={};
+    untrack(()=>closeReset());loading=false;error='';
     if(!browser||!authorized)return;
     const controller=new AbortController();
     loading=true;
@@ -326,13 +353,26 @@
         {#if statusError}<p role="alert" class="access-create-error" data-testid="admin-account-status-error">{statusError}</p>{/if}
         {#if statusNotice}<p role="status" class="access-create-success" data-testid="admin-account-status-success">{statusNotice}</p>{/if}
         <form class="access-filters admin-panel" data-testid="admin-account-filters" onsubmit={event=>{event.preventDefault();applyFilters();}}>
-          <label>Αναζήτηση ονόματος<input type="search" bind:value={searchDraft} maxlength="100" placeholder="Όνομα εμφάνισης" disabled={!!statusPending||!!rolePending||creating}/></label>
-          <label>Ρόλος<select bind:value={roleDraft} disabled={!!statusPending||!!rolePending||creating}><option value="all">Όλοι οι ρόλοι</option><option value="super_admin">Super Admin</option>{#each roleChoices as [id,label] (id)}<option value={id}>{label}</option>{/each}</select></label>
-          <label>Κατάσταση<select bind:value={stateDraft} disabled={!!statusPending||!!rolePending||creating}><option value="all">Όλες</option><option value="active">Ενεργοί</option><option value="inactive">Ανενεργοί</option><option value="invited">Εκκρεμεί πρόσκληση</option></select></label>
-          <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={!!statusPending||!!rolePending||creating}>Αναζήτηση</button><button type="button" class="admin-secondary" disabled={!!statusPending||!!rolePending||creating} onclick={clearFilters}>Καθαρισμός</button></div>
+          <label>Αναζήτηση ονόματος<input type="search" bind:value={searchDraft} maxlength="100" placeholder="Όνομα εμφάνισης" disabled={resetBusy||!!statusPending||!!rolePending||creating}/></label>
+          <label>Ρόλος<select bind:value={roleDraft} disabled={resetBusy||!!statusPending||!!rolePending||creating}><option value="all">Όλοι οι ρόλοι</option><option value="super_admin">Super Admin</option>{#each roleChoices as [id,label] (id)}<option value={id}>{label}</option>{/each}</select></label>
+          <label>Κατάσταση<select bind:value={stateDraft} disabled={resetBusy||!!statusPending||!!rolePending||creating}><option value="all">Όλες</option><option value="active">Ενεργοί</option><option value="inactive">Ανενεργοί</option><option value="invited">Εκκρεμεί πρόσκληση</option></select></label>
+          <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={resetBusy||!!statusPending||!!rolePending||creating}>Αναζήτηση</button><button type="button" class="admin-secondary" disabled={resetBusy||!!statusPending||!!rolePending||creating} onclick={clearFilters}>Καθαρισμός</button></div>
         </form>
+        {#if resetNotice}<p role="status" class="access-create-success" data-testid="managed-password-reset-success">{resetNotice}</p>{/if}
+        {#if resetTarget}
+          <section class="admin-panel" data-testid="managed-password-reset">
+            <h2>Επαναφορά κωδικού · {resetTarget.name}</h2>
+            <form class="access-create-form" onsubmit={event=>{event.preventDefault();void resetPassword();}}>
+              <label>Δικός σας τρέχων κωδικός<input type="password" autocomplete="current-password" bind:value={resetCurrent} maxlength="4096" required disabled={resetBusy}/></label>
+              <label>Νέος κωδικός χρήστη<input type="password" autocomplete="new-password" bind:value={resetNext} minlength="12" maxlength="72" required disabled={resetBusy}/></label>
+              <label>Επιβεβαίωση νέου κωδικού<input type="password" autocomplete="new-password" bind:value={resetConfirm} minlength="12" maxlength="72" required disabled={resetBusy}/></label>
+              {#if resetError}<p role="alert">{resetError}</p>{/if}
+              <div class="access-filter-actions"><button type="submit" class="admin-primary" disabled={resetBusy||loading}>Επαναφορά & ανάκληση συνεδριών</button><button type="button" class="admin-secondary" disabled={resetBusy} onclick={closeReset}>Ακύρωση</button></div>
+            </form>
+          </section>
+        {/if}
         <div class="access-toolbar">
-          <button type="button" class="admin-secondary" disabled={loading}
+          <button type="button" class="admin-secondary" disabled={loading||resetBusy}
             onclick={()=>revision++}>Ανανέωση καταλόγου</button>
           {#if page}<span role="status">{page.total} {filtered?'αποτελέσματα':'λογαριασμοί'}</span>{/if}
         </div>
@@ -360,16 +400,17 @@
                         account.id!==$auth.session.user.id}
                         <button type="button" class="admin-secondary access-status-button"
                           data-testid="admin-account-status-toggle"
-                          disabled={!!statusPending||!!rolePending||loading}
+                          disabled={resetBusy||!!statusPending||!!rolePending||loading}
                           onclick={()=>void setAccountActive(account)}>
                           {statusPending===account.id?'Αποθήκευση…':account.active?'Απενεργοποίηση':'Επανενεργοποίηση'}
                         </button>
+                        <button type="button" class="admin-secondary access-status-button" data-testid="managed-password-reset-open" disabled={resetBusy||!!statusPending||!!rolePending||loading} onclick={()=>openReset(account)}>Επαναφορά κωδικού</button>
                         <div class="access-role-controls">
                           <label for={'change-role-'+account.id}>Αλλαγή ρόλου</label>
                           <select id={'change-role-'+account.id}
                             data-testid="admin-account-role-select"
                             value={roleDrafts[account.id]??account.role}
-                            disabled={!!rolePending||!!statusPending||loading}
+                            disabled={resetBusy||!!rolePending||!!statusPending||loading}
                             onchange={e=>{
                               roleDrafts={...roleDrafts,[account.id]:e.currentTarget.value};
                               roleError='';roleNotice='';
@@ -380,7 +421,7 @@
                           </select>
                           <button type="button" class="admin-secondary access-status-button"
                             data-testid="admin-account-role-submit"
-                            disabled={!!rolePending||!!statusPending||loading||
+                            disabled={resetBusy||!!rolePending||!!statusPending||loading||
                               (roleDrafts[account.id]??account.role)===account.role}
                             onclick={()=>void changeAccountRole(account)}>
                             {rolePending===account.id?'Αποθήκευση…':'Αποθήκευση ρόλου'}
@@ -400,9 +441,9 @@
             {/if}
             <nav class="access-pages" aria-label="Σελίδες λογαριασμών">
               <span>{page.total===0?0:offset+1}–{Math.min(offset+page.accounts.length,page.total)} από {page.total}</span>
-              <button type="button" class="admin-secondary" disabled={loading||offset===0}
+              <button type="button" class="admin-secondary" disabled={loading||resetBusy||offset===0}
                 onclick={()=>offset=Math.max(0,offset-pageSize)}>Προηγούμενη</button>
-              <button type="button" class="admin-secondary" disabled={loading||offset+pageSize>=page.total}
+              <button type="button" class="admin-secondary" disabled={loading||resetBusy||offset+pageSize>=page.total}
                 onclick={()=>offset+=pageSize}>Επόμενη</button>
             </nav>
           </div>
