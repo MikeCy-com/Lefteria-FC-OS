@@ -17,6 +17,9 @@ public static class MobileMatchdayEndpoints
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record ReviewMatchdayBody(Guid ReportId,string Action,string Reason);
 
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    public sealed record AcknowledgeAchievementBody(string[] Keys);
+
     public static IEndpointRouteBuilder MapMobileMatchday(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/mobile/profile/matchday-awards",(int? offset,HttpContext context,
@@ -30,6 +33,17 @@ public static class MobileMatchdayEndpoints
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithTags("Mobile matchday")
             .WithName("ReadMobileMatchdayAwards").Produces<JsonElement>().WithMobileErrors();
+        app.MapPost("/api/mobile/profile/matchday-awards/acknowledge",(AcknowledgeAchievementBody body,HttpContext context,
+            PostgresMobileMatchdayStore store,MobileAuthService identity,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                return MobileIdentityEndpoints.Execute(async()=>{
+                    var actor=MobilePrincipal.Read(context.User);
+                    await Preflight(actor,identity,ct);
+                    return await store.AcknowledgeCelebrationsAsync(actor,body.Keys,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithTags("Mobile matchday")
+            .WithName("AcknowledgeMobileAchievementCelebrations").Produces<JsonElement>().WithMobileErrors();
         var group=app.MapGroup("/api/mobile/calendar/match/{event_id}/matchday")
             .RequireAuthorization(IdentityServices.Policy).WithTags("Mobile matchday");
         group.MapGet("",([FromRoute(Name="event_id")]string match,HttpContext context,

@@ -38,6 +38,44 @@ public sealed class PostgresMobileMatchdayStore(LefteriaDbContext database)
         catch(JsonException){throw Unavailable();}
     }
 
+    public async Task<JsonElement> AcknowledgeCelebrationsAsync(MobileSession actor,string[]? keys,CancellationToken ct)
+    {
+        if(actor.Role!=MobileRole.Player)throw Denied();
+        if(keys is null||keys.Length is <1 or >20||keys.Distinct(StringComparer.Ordinal).Count()!=keys.Length||
+            keys.Any(key=>key is null||key.Length!=64||key.Any(ch=>!(ch is >= '0' and <= '9' or >= 'a' and <= 'f'))))
+            throw Invalid();
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                var connection=(NpgsqlConnection)database.Database.GetDbConnection();
+                await using var command=new NpgsqlCommand("SELECT club.ack_mobile_achievement_celebrations(@actor,@phone,@role,@expires,@keys)::text",connection);
+                command.Parameters.AddWithValue("actor",actor.IdentityId);
+                command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
+                command.Parameters.AddWithValue("role",actor.Role.ToWireValue());
+                command.Parameters.AddWithValue("expires",actor.ExpiresAt.ToUniversalTime());
+                command.Parameters.AddWithValue("keys",NpgsqlDbType.Array|NpgsqlDbType.Text,keys);
+                var raw=await command.ExecuteScalarAsync(ct) as string;
+                if(raw is null)throw Unavailable();
+                using var doc=JsonDocument.Parse(raw);
+                return doc.RootElement.Clone();
+            }
+            finally{await database.Database.CloseConnectionAsync();}
+        }
+        catch(PostgresException error)
+        {
+            throw error.SqlState switch
+            {
+                "42501"=>Denied(),"22023"=>Invalid(),
+                "40001"=>new MobileAuthException(MobileAuthFaultKind.Conflict,MobileAuthErrorCode.InvalidInput,"The achievement list changed."),
+                _=>Unavailable()
+            };
+        }
+        catch(System.Data.Common.DbException){throw Unavailable();}
+        catch(JsonException){throw Unavailable();}
+    }
+
     public Task<JsonElement> ReadAsync(MobileSession actor,string match,CancellationToken ct)
         => QueryAsync(actor,match,null,null,null,null,null,null,null,ct);
     public Task<JsonElement> OpenAsync(MobileSession actor,string match,DateTimeOffset finished,CancellationToken ct)

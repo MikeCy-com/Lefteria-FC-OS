@@ -9,9 +9,9 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the ninety-five explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the ninety-six explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 95);
+  assert.equal(operations.length, 96);
   for (const operation of operations) {
     const path = operation.path.replace(/\{invoiceId\}/g,
       '11111111-2222-4333-8444-555555555555').replace(/\{[^}]+\}/g, 'record');
@@ -38,6 +38,10 @@ test('only the ninety-five explicitly reviewed Mobile operations receive Bearer 
     assert.equal(permits(contract,'DELETE',path),false);
   }
   assert.equal(permits(contract,'POST','/api/mobile/profile/matchday-awards'),false);
+  const ack='/api/mobile/profile/matchday-awards/acknowledge';
+  assert.equal(permits(contract,'POST',ack),true);
+  for(const method of ['GET','PUT','PATCH','DELETE','OPTIONS'])assert.equal(permits(contract,method,ack),false);
+  assert.equal(permits(contract,'POST',ack+'/extra'),false);
   assert.equal(permits(contract,'GET',day+'/open'),false);
   // Ballot reads and writes require Mobile authorization and exact routes.
   const ballot='/api/mobile/potm/ballot';
@@ -258,7 +262,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 95);
+  assert.equal(protectedOperations(changed).length, 96);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });

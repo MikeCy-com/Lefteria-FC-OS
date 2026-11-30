@@ -739,4 +739,7 @@ REVOKE ALL ON FUNCTION club.read_staff_matchday(uuid,text,text,timestamptz,text)
 GRANT EXECUTE ON FUNCTION club.read_staff_matchday(uuid,text,text,timestamptz,text),club.review_staff_matchday_report(uuid,text,text,timestamptz,text,uuid,text,text) TO :"app_role";
 REVOKE ALL ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer) TO :"app_role";
+REVOKE ALL ON TABLE club.player_achievement_seen FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.decorate_player_achievement_celebrations(uuid,text,integer,jsonb),club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) TO :"app_role";
 COMMIT;
