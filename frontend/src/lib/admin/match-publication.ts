@@ -15,7 +15,7 @@ export function allowedMatchPublicationAction(value:MatchPublication|null|undefi
   return action==='score'||(action==='cancel'&&value.status==='Scheduled');
 }
 export function matchesPublicationWrite(value:unknown,owner:string,id:string,expected:number,action:MatchPublicationAction,home:number|null,away:number|null):boolean{
-  return record(value)&&validMatchPublication(value,id)&&value.id===id&&value.organization_id===owner&&
-    value.version===expected+1&&value.status===(action==='publish'?'Scheduled':action==='score'?'Completed':'Cancelled')&&
-    value.home_score===home&&value.away_score===away&&value.notifications_sent===false;
+  return record(value)&&value.id===id&&value.organization_id===owner&&value.notifications_sent===false&&
+    validMatchPublication(value,id)&&value.version===expected+1&&value.status===(action==='publish'?'Scheduled':action==='score'?'Completed':'Cancelled')&&
+    value.home_score===home&&value.away_score===away;
 }
