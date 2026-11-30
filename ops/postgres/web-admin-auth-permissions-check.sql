@@ -123,6 +123,8 @@ BEGIN
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
                   'identity.reset_managed_admin_password(text,text,uuid,text,boolean,text)'::regprocedure,
                   'marketing.read_campaign_drafts(text,text,integer,integer)'::regprocedure,
+                  'marketing.read_website_contact_inbox(text,text,integer,integer)'::regprocedure,
+                  'marketing.archive_website_contact(text,text,uuid,boolean,boolean)'::regprocedure,
                   'marketing.social_authorization_begin(text,text,text)'::regprocedure,
                   'marketing.social_authorization_consume(text,text)'::regprocedure,
                   'marketing.social_authorization_stage(text,text,text,jsonb)'::regprocedure,

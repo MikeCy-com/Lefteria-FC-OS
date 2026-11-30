@@ -16,8 +16,8 @@ public sealed class PostgresCoachFeedbackDraftStore(LefteriaDbContext database)
     public async Task<CoachPlayerGoalSummaryResult> PlayerGoalsAsync(
         MobileSession actor,string owner,string playerId,CancellationToken token)
     {
-        if(actor.Role!=MobileRole.Coach ||
-            owner is not ("lefteria_fc" or "lefteria_fc_academy") ||
+        RequireCoach(actor);
+        if(owner is not ("lefteria_fc" or "lefteria_fc_academy") ||
             string.IsNullOrEmpty(playerId) || playerId.Length>128 ||
             !playerId.All(c=>char.IsAsciiLetterOrDigit(c)||c is '_' or '-'))
             throw new MobileAuthException(MobileAuthFaultKind.Validation,
@@ -68,6 +68,13 @@ public sealed class PostgresCoachFeedbackDraftStore(LefteriaDbContext database)
                 _ => Unavailable()
             };
         }
+    }
+
+    private static void RequireCoach(MobileSession actor)
+    {
+        if(actor.Role!=MobileRole.Coach)
+            throw new MobileAuthException(MobileAuthFaultKind.Forbidden,
+                MobileAuthErrorCode.RoleUnavailable,"Coach role required.");
     }
 
     public async Task<CoachFeedbackTargetsResult> TargetsAsync(
@@ -121,7 +128,8 @@ public sealed class PostgresCoachFeedbackDraftStore(LefteriaDbContext database)
     public async Task<CoachFeedbackSendResult> SendAsync(
         MobileSession actor,Guid draftId,long version,CancellationToken token)
     {
-        if(actor.Role!=MobileRole.Coach || draftId==Guid.Empty || version!=2)
+        RequireCoach(actor);
+        if(draftId==Guid.Empty || version!=2)
             throw new MobileAuthException(MobileAuthFaultKind.Validation,
                 MobileAuthErrorCode.InvalidInput,"Invalid coach send request.");
         try
@@ -224,7 +232,8 @@ public sealed class PostgresCoachFeedbackDraftStore(LefteriaDbContext database)
         MobileSession actor,Guid draftId,long version,string finalText,
         CancellationToken token)
     {
-        if(actor.Role!=MobileRole.Coach || draftId==Guid.Empty || version!=1 ||
+        RequireCoach(actor);
+        if(draftId==Guid.Empty || version!=1 ||
             finalText is not {Length:>=30 and <=1600} ||
             finalText!=finalText.Trim() || finalText.Any(char.IsControl))
             throw new MobileAuthException(MobileAuthFaultKind.Validation,
@@ -282,8 +291,8 @@ public sealed class PostgresCoachFeedbackDraftStore(LefteriaDbContext database)
         string observation, string focusPoint, string language,
         CancellationToken token)
     {
-        if (actor.Role != MobileRole.Coach ||
-            organization is not ("lefteria_fc" or "lefteria_fc_academy") ||
+        RequireCoach(actor);
+        if (organization is not ("lefteria_fc" or "lefteria_fc_academy") ||
             string.IsNullOrEmpty(playerId) || playerId.Length > 128 ||
             !playerId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ||
             !ValidText(observation) || !ValidText(focusPoint) ||
