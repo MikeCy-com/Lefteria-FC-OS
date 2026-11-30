@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {collectPublishedMedia,publishedMediaUrl} from '../src/lib/admin/published-media.ts';
+import {collectPublishedMedia,collectPublishedNewsMedia,mergePublishedMedia,publishedMediaUrl} from '../src/lib/admin/published-media.ts';
 import {adminSectionsFor} from '../src/lib/admin/module-catalog.ts';
 const file=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const owner='lefteria_fc',academy='lefteria_fc_academy';
@@ -64,4 +64,30 @@ test('media module, page and image picker require organization grants and leave 
     ['src/lib/admin/PublishedMediaBrowser.svelte',browser],
     ['src/routes/admin/website-pages/+page.svelte',editor]])
     assert.doesNotThrow(()=>compile(source,{filename:path,generate:'server'}),path);
+});
+
+test('published news imagery is owner verified, paged, and deduplicated against existing assets',()=>{
+ const first={offset:0,limit:2,total:3,items:[
+   {id:'news1',organization_id:owner,title:'First',image_url:'/api/uploads/news/first.jpg'},
+   {id:'news2',organization_id:owner,title:'Second',image_url:'https://example.com/gold.png'}]};
+ const next={offset:2,limit:2,total:3,items:[{id:'news3',organization_id:owner,title:'No image',image_url:null}]};
+ const result=collectPublishedNewsMedia(first,owner,0,2);
+ assert.equal(result?.nextOffset,2);
+ assert.equal(result?.assets.length,2);
+ assert.equal(collectPublishedNewsMedia(next,owner,2,2)?.nextOffset,null);
+ assert.equal(collectPublishedNewsMedia(next,owner,2,2)?.assets.length,0);
+ assert.equal(collectPublishedNewsMedia({...first,items:[first.items[0],{...first.items[1],organization_id:academy}]},owner,0,2),null);
+ assert.equal(collectPublishedNewsMedia({...first,total:1},owner,0,2),null);
+ assert.equal(collectPublishedNewsMedia({...first,items:[first.items[0],first.items[0]]},owner,0,2),null);
+ const merged=mergePublishedMedia([collectPublishedMedia(base,owner),result.assets],owner);
+ assert.equal(merged.length,4);
+ assert.ok(merged.some(item=>item.source==='news'&&item.label==='First'));
+ assert.ok(merged.every(item=>item.organization_id===owner));
+});
+test('absolute and encoded private media routes cannot be reused as public image URLs',()=>{
+ for(const value of ['https://lefteriafc.cy/api/admin/auth/profile/photo','https://lefteriafc.cy/app/private',
+ '/api/uploads/avatars/photo.jpg','/api/uploads/private_attachments/a.jpg','/api/%61dmin/photo',
+ '/api/uploads/news/a%2fb.jpg','https://example.com/api/private/file','/api/uploads/news/%252e%252e'])
+ assert.equal(publishedMediaUrl(value),null,value);
+ assert.equal(publishedMediaUrl('https://lefteriafc.cy/api/uploads/news/photo.jpg'),'https://lefteriafc.cy/api/uploads/news/photo.jpg');
 });
