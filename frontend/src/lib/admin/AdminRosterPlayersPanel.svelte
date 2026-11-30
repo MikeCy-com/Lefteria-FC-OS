@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {player360GroupChoices,player360ActiveGroup} from './player360-group-context.ts';
   import { browser } from '$app/env';
   import AdminPlayerPrivateRecordsPanel from './AdminPlayerPrivateRecordsPanel.svelte';
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
@@ -94,8 +95,11 @@
   const focusedPlayer360=$derived(page?.players.find(player=>player.id===selectedPlayer360)??null);
   type Player360Tab='overview'|'profile'|'guardians'|'registration'|'documents'|'development'|'goals'|'attendance'|'finance';
   let player360Tab=$state<Player360Tab>('overview');
+  let attendanceGroupSelection=$state<string|null>(null);
+  const attendanceGroupChoices=$derived(focusedPlayer360?player360GroupChoices(currentGroups(focusedPlayer360),groups.map(g=>g.id),currentGroup):[]);
+  const attendanceGroup=$derived(player360ActiveGroup(attendanceGroupChoices,attendanceGroupSelection));
   function closePlayer360(){
-    selectedPlayer360=null;player360Tab='overview';
+    selectedPlayer360=null;player360Tab='overview';attendanceGroupSelection=null;
     inspectedProfile=null;inspectedPlayer=null;inspectedGoals=null;
   }
   function selectPlayer360Tab(player:Player,tab:Player360Tab){
@@ -105,7 +109,7 @@
     if(tab==='finance'&&!(allowFinance && owner === 'lefteria_fc_academy'))return;
     if((tab==='documents'||tab==='development')&&!(allowPrivate&&currentGroups(player).length>0))return;
     if(tab==='goals'&&!(allowGoalRead&&currentGroup&&currentGroups(player).includes(currentGroup)))return;
-    if(tab==='attendance'&&!(allowPrivate&&currentGroup&&owner==='lefteria_fc_academy'&&canReadAttendance&&currentGroups(player).includes(currentGroup)))return;
+    if(tab==='attendance'&&!(allowPrivate&&owner==='lefteria_fc_academy'&&canReadAttendance&&player360GroupChoices(currentGroups(player),groups.map(g=>g.id),currentGroup).length>0))return;
     player360Tab=tab;
     inspectedProfile=tab==='profile'||tab==='guardians'||tab==='registration'?player.id:null;
     inspectedPlayer=tab==='documents'||tab==='development'?player.id:null;
@@ -481,7 +485,7 @@
                   {#if allowGoalRead && currentGroup && currentGroups(player).includes(currentGroup)}
                     <button type="button" data-testid="admin-manager-goal-reader-toggle" aria-pressed={player360Tab==='goals'} onclick={()=>selectPlayer360Tab(player,'goals')}>Ατομικοί στόχοι</button>
                   {/if}
-                  {#if allowPrivate && currentGroup && owner==='lefteria_fc_academy' && canReadAttendance && currentGroups(player).includes(currentGroup)}
+                  {#if allowPrivate && owner==='lefteria_fc_academy' && canReadAttendance && attendanceGroupChoices.length>0}
                     <button type="button" aria-pressed={player360Tab==='attendance'} onclick={()=>selectPlayer360Tab(player,'attendance')}>Παρουσίες</button>
                   {/if}
                   {#if allowFinance && owner === 'lefteria_fc_academy'}
@@ -544,11 +548,23 @@
                       playerName={player.name} {actorId} allowCreate={allowEvaluationWrite} {allowGoalManagement} section={player360Tab==='documents'?'documents':'development'} {onExpired} {onRevoked}/>
                   </div>
                 {/if}
-                {#if player360Tab==='attendance' && allowPrivate && currentGroup && owner==='lefteria_fc_academy' && canReadAttendance && currentGroups(player).includes(currentGroup)}
+                {#if player360Tab==='attendance' && allowPrivate && owner==='lefteria_fc_academy' && canReadAttendance && attendanceGroupChoices.length>0}
                   <div class="admin-player-attendance-details" data-testid="admin-player-attendance-history">
-                    <AdminGroupAttendancePanel groupId={currentGroup} {actorId}
-                      canRead={canReadAttendance} canWrite={canWriteAttendance}
-                      playerId={player.id} playerName={player.name}/>
+                    {#if attendanceGroupChoices.length>1}
+                      <label class="admin-player-attendance-group">Τμήμα παρουσιών
+                        <select data-testid="player360-attendance-group" value={attendanceGroup??''} onchange={event=>{const id=event.currentTarget.value;attendanceGroupSelection=attendanceGroupChoices.includes(id)?id:null;}}>
+                          <option value="">Επιλέξτε τμήμα</option>
+                          {#each groups.filter(g=>attendanceGroupChoices.includes(g.id)) as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+                        </select>
+                      </label>
+                    {/if}
+                    {#if attendanceGroup}
+                      {#key owner+':'+actorId+':'+player.id+':'+attendanceGroup}
+                        <AdminGroupAttendancePanel groupId={attendanceGroup} {actorId}
+                          canRead={canReadAttendance} canWrite={canWriteAttendance}
+                          playerId={player.id} playerName={player.name}/>
+                      {/key}
+                    {:else}<p class="admin-muted" role="status">Επιλέξτε τμήμα για να εμφανιστούν οι παρουσίες του παίκτη.</p>{/if}
                   </div>
                 {/if}
               </section>
@@ -603,6 +619,7 @@
   .admin-player360-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
   .admin-player360-summary>div{display:grid;gap:6px;padding:12px;border:1px solid var(--admin-line);border-radius:8px;min-width:0;overflow-wrap:anywhere}
   .admin-player360-summary span,.admin-player360-save-note{font-size:12px}
+  .admin-player-attendance-group{display:grid;gap:6px;max-width:420px;margin-block:12px}.admin-player-attendance-group select{min-height:44px;width:100%}
   .admin-player360-open{min-height:44px}
   .admin-player-name-link{background:none;border:0;padding:4px 0;color:inherit;text-align:left;font:inherit;font-weight:700;cursor:pointer;overflow-wrap:anywhere;min-height:44px}
   .admin-player-name-link:hover,.admin-player-name-link:focus-visible{color:var(--admin-gold);text-decoration:underline}
