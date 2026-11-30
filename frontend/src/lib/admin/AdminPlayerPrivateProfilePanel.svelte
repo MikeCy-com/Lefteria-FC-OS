@@ -1,6 +1,8 @@
 <script lang="ts">
   import {browser} from '$app/env';
   import {untrack} from 'svelte';
+  import {beforeNavigate} from '$app/navigation';
+  import {profileEditState,mayLeaveProfile,type ProfileEditState} from './player360-edit-guard.ts';
   import AcademyGuardianProofReview from './AcademyGuardianProofReview.svelte';
   import AdminFieldHint from './AdminFieldHint.svelte';
   import {validVerifiedMatchStatistics,type VerifiedMatchStatistics} from '../mobile/matchday.ts';
@@ -39,10 +41,10 @@
     verified_match_statistics?:VerifiedMatchStatistics;
   };
 
-  let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,section='all',onNameChanged=()=>{},onExpired,onRevoked}:{
+  let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,section='all',onNameChanged=()=>{},onEditState=()=>{},onExpired,onRevoked}:{
     playerId:string;playerName:string;actorId:string;allowWrite?:boolean;allowGuardianReview?:boolean;
     section?:'all'|'profile'|'guardians'|'registration';
-    onNameChanged?:(name:string)=>void;onExpired:()=>void;onRevoked:()=>void;
+    onNameChanged?:(name:string)=>void;onEditState?:(state:ProfileEditState)=>void;onExpired:()=>void;onRevoked:()=>void;
   }=$props();
   let profile=$state<Profile|null>(null);
   let biography=$state('');
@@ -82,6 +84,11 @@
   const contactChanges=$derived(contactFields.filter(field=>contactDraft[field]!==(currentContact?.[field]??'')));
   const contactReviewKey=$derived(JSON.stringify([playerId,actorId,profile?.current_contact?.revision??0,contactDraft]));
   const contactConfirmed=$derived(contactConfirmation!==''&&contactConfirmation===contactReviewKey);
+  const editState=$derived(profileEditState(allowWrite,!!profile&&(sportingDirty||editingName||editingContact||editingOfficialSporting||selectedFile!==null),saving||uploading||savingName||savingContact||savingOfficialSporting));
+  $effect(()=>{const state=editState;untrack(()=>onEditState(state));});
+  function confirmDiscard(){return window.confirm('Να απορριφθούν οι μη αποθηκευμένες αλλαγές του παίκτη;');}
+  beforeNavigate(navigation=>{if(!browser||navigation.willUnload||navigation.to?.url.pathname==='/admin/login')return;if(!mayLeaveProfile(editState,confirmDiscard))navigation.cancel();});
+  function handleUnload(event:BeforeUnloadEvent){if(editState!=='clean'){event.preventDefault();event.returnValue='';}}
   function cancelContact(){if(!savingContact){editingContact=false;contactConfirmation='';}}
   const base=$derived('/api/admin/football/players/'+encodeURIComponent(playerId)+
     '/private-profile');
@@ -128,8 +135,8 @@
   }
 
   $effect(()=>{
-    const id=playerId,actor=actorId,refresh=revision;
-    void refresh;
+    const id=playerId,actor=actorId,refresh=revision,activeSection=section;
+    void refresh;void activeSection;
     profile=null;selectedFile=null;loading=false;error='';photoLoaded=false;showGuardianReview=false;editingContact=false;contactConfirmation='';editingName=false;editingOfficialSporting=false;
     if(!browser||!id||!actor)return;
     const abort=new AbortController();
@@ -282,6 +289,7 @@
     finally{uploading=false;}
   }
 </script>
+<svelte:window onbeforeunload={handleUnload}/>
 
 <section class="admin-player-private-profile admin-panel"
   data-testid="admin-player-private-profile" aria-label={'Ιδιωτικό προφίλ '+playerName}>
