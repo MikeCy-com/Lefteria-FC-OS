@@ -515,7 +515,7 @@ jobs:
           for method in GET HEAD; do
             args=()
             if [[ "$method" == HEAD ]]; then args=(--head); fi
-            for path in /admin /admin/login /app /app/login /login /profile /register /checkout /cart /payments/return /api/admin/auth/me /api/mobile/auth/me /ADMIN/not-a-route; do
+            for path in /admin /admin/login /app /app/login /login /profile /register /checkout /cart /payments/return /api/admin/auth/me /api/mobile/auth/me /academy/registration /ADMIN/not-a-route; do
               headers="$(curl --noproxy '*' --silent --show-error --max-time 15 "${args[@]}" --dump-header - --output /dev/null "http://localhost$path" | tr -d '\r')"
               if ! grep -Eqi '^x-robots-tag: noindex, nofollow, noarchive$' <<< "$headers" ||
                  ! grep -Eqi '^cache-control: private, no-store$' <<< "$headers"; then
@@ -527,8 +527,9 @@ jobs:
           done
           for path in / /news /academy /app-service-worker.js; do
             headers="$(curl --noproxy '*' --silent --show-error --max-time 15 --dump-header - --output /dev/null "http://localhost$path" | tr -d '\r')"
-            if grep -Eqi '^x-robots-tag: noindex, nofollow, noarchive$' <<< "$headers"; then
-              echo "Private route policy unexpectedly applied to public path $path" >&2
+            if [[ "$path" != /app-service-worker.js ]] &&
+                ! grep -Eqi '^x-robots-tag: noindex, nofollow, noarchive$' <<< "$headers"; then
+              echo "Disposable nonproduction page is missing noindex: $path" >&2
               exit 1
             fi
           done
