@@ -27,7 +27,7 @@ DECLARE
   v_token_loc text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_token_team text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_result jsonb;
-  v_match uuid;v_past_match uuid;v_sibling_match uuid;v_fixture text;
+  v_match uuid;v_past_match uuid;v_sibling_match uuid;v_fixture text;v_staged_match uuid;
 BEGIN
   INSERT INTO identity.admin_accounts(
     id,username,display_name,role,is_active,password_hash,invite_pending,otp2fa_enabled)
@@ -269,6 +269,44 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_result->'match_drafts') d
     WHERE d->>'id'=v_past_match::text AND d->'publication'->>'version'='3')
   THEN RAISE EXCEPTION 'native_match_missing_from_scoped_directory'; END IF;
+
+  -- One canonical revision stream for private preparation and public results.
+  v_result:=club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
+    jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,'group_id',v_group_a1,
+      'opponent_id',v_opp,'playing_field_id',v_field,'match_date',current_date-2,'kickoff_local','12:00'));
+  v_staged_match:=(v_result->>'id')::uuid;
+  UPDATE club.academy_group_profiles SET is_public=false WHERE group_id=v_group_a1;
+  v_result:=club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,0,'stage_score',0,2,true);
+  IF v_result->>'status' IS DISTINCT FROM 'PrivateResult' OR v_result->>'version' IS DISTINCT FROM '1'
+    THEN RAISE EXCEPTION 'private_match_score_not_staged'; END IF;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,1,'publish_result',NULL,NULL,true);
+    RAISE EXCEPTION 'private_group_result_published';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_group_profiles SET is_public=true WHERE group_id=v_group_a1;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
+    WHERE f->>'id'='os-match-'||v_staged_match::text) THEN RAISE EXCEPTION 'staged_result_leaked'; END IF;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,0,'stage_score',1,2,true);
+    RAISE EXCEPTION 'stale_private_score_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,1,'publish',NULL,NULL,true);
+    RAISE EXCEPTION 'private_score_silently_discarded';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,1,'clear_private',NULL,NULL,true);
+  PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,2,'stage_score',3,2,true);
+  v_result:=club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,3,'publish_result',NULL,NULL,true);
+  IF v_result->>'version' IS DISTINCT FROM '4' OR v_result->>'status' IS DISTINCT FROM 'Completed'
+    OR v_result->>'home_score' IS DISTINCT FROM '3' OR v_result->>'away_score' IS DISTINCT FROM '2'
+    OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
+      WHERE f->>'id'='os-match-'||v_staged_match::text AND f->>'status'='Completed' AND f->>'home_score'='3' AND f->>'away_score'='2')
+    OR (SELECT count(*) FROM club.football_match_publication_revisions WHERE draft_id=v_staged_match)<>4
+  THEN RAISE EXCEPTION 'staged_match_result_publication_failed'; END IF;
+  BEGIN
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,4,'stage_score',2,2,true);
+    RAISE EXCEPTION 'parallel_private_score_after_publication_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
 
   -- Match format belongs to each exact group/team, not the shared city.
   v_result:=club.read_admin_group_match_timing(v_token_loc,'lefteria_fc_academy',v_group_a1);

@@ -2,7 +2,7 @@
   import {browser} from '$app/env';
   import {getContext,untrack,onDestroy} from 'svelte';
   import {validMatchQueueRow,matchQueueConflict,type MatchQueueRow} from './group-match-queue.ts';
-  import {validMatchPublication,validMatchScore,allowedMatchPublicationAction,matchesPublicationWrite,type MatchPublication,type MatchPublicationAction} from './match-publication.ts';
+  import {validMatchPublication,validMatchScore,editsMatchScore,allowedMatchPublicationAction,matchesPublicationWrite,type MatchPublication,type MatchPublicationAction} from './match-publication.ts';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -110,9 +110,11 @@
     const target=publicationTarget,request=publicationAction;
     if(!browser||!publicationWritable||!target||!request||!publicationConfirmed||saving||bulkBusy||catalogBusy||publicationBusy||
       request.version!==(target.publication?.version??0)||!allowedMatchPublicationAction(target.publication,request.action))return;
-    if(request.action==='score'&&(!validMatchScore(homeScore)||!validMatchScore(awayScore)))return;
+    if(editsMatchScore(request.action)&&(!validMatchScore(homeScore)||!validMatchScore(awayScore)))return;
     const owner=organization,actor=actorId,id=groupId,scopeId=scope?.id;
-    const home=request.action==='score'?homeScore??null:null,away=request.action==='score'?awayScore??null:null;
+    const home=editsMatchScore(request.action)?homeScore??null:null,away=editsMatchScore(request.action)?awayScore??null:null;
+    const expectedHome=request.action==='publish_result'?target.publication?.home_score??null:home;
+    const expectedAway=request.action==='publish_result'?target.publication?.away_score??null:away;
     const controller=new AbortController();publicationController=controller;
     const current=()=>!controller.signal.aborted&&owner===organization&&actor===actorId&&id===groupId&&scopeId===scope?.id&&publicationWritable;
     publicationBusy=true;publicationConfirmed=false;error='';message='';
@@ -130,8 +132,9 @@
       if(!response.ok)throw Error('Η αλλαγή δεν επιβεβαιώθηκε.');
       const raw:unknown=await response.json();
       if(!current())return;
-      if(!matchesPublicationWrite(raw,owner,request.id,request.version,request.action,home,away))throw Error('Μη επαληθευμένη έκδοση. Ανανεώστε πριν προσπαθήσετε ξανά.');
-      publicationAction=null;message='Η δημοσίευση ενημερώθηκε. Δεν στάλθηκαν ειδοποιήσεις.';revision++;onPublished();
+      if(!matchesPublicationWrite(raw,owner,request.id,request.version,request.action,expectedHome,expectedAway))throw Error('Μη επαληθευμένη έκδοση. Ανανεώστε πριν προσπαθήσετε ξανά.');
+      publicationAction=null;message=request.action==='stage_score'||request.action==='clear_private'?'Το ιδιωτικό αποτέλεσμα ενημερώθηκε. Δεν δημοσιεύτηκε.':'Η δημοσίευση ενημερώθηκε. Δεν στάλθηκαν ειδοποιήσεις.';revision++;
+      if(request.action!=='stage_score'&&request.action!=='clear_private')onPublished();
     }catch(e){if(current())error=e instanceof Error?e.message:'Αποτυχία ενημέρωσης.';}
     finally{if(publicationController===controller){publicationController=null;publicationBusy=false;}}
   }
@@ -325,26 +328,30 @@
           {#each drafts as draft (draft.id)}
             <li><strong>{draft.match_date} · {draft.kickoff_local}</strong>
               <span>{opponents.find(item=>item.id===draft.opponent_id)?.name||'Επιβεβαιωμένος αντίπαλος'}</span>
-              <small>{draft.publication?.status==='Scheduled'?'Δημοσιευμένος':draft.publication?.status==='Completed'?'Τελικό αποτέλεσμα':draft.publication?.status==='Cancelled'?'Ακυρωμένος':'Πρόχειρο'} · {draft.match_type?matchTypeLabels[draft.match_type]??'Αγώνας':'Αγώνας'}{draft.competition?' · '+draft.competition:''}{draft.arrival_local?' · Άφιξη '+draft.arrival_local.slice(0,5):''}</small>
-              {#if draft.publication?.status==='Completed'}<strong>{draft.publication.home_score} : {draft.publication.away_score}</strong>{/if}
+              <small>{draft.publication?.status==='PrivateResult'?'Ιδιωτικό αποτέλεσμα':draft.publication?.status==='Scheduled'?'Δημοσιευμένος':draft.publication?.status==='Completed'?'Τελικό αποτέλεσμα':draft.publication?.status==='Cancelled'?'Ακυρωμένος':'Πρόχειρο'} · {draft.match_type?matchTypeLabels[draft.match_type]??'Αγώνας':'Αγώνας'}{draft.competition?' · '+draft.competition:''}{draft.arrival_local?' · Άφιξη '+draft.arrival_local.slice(0,5):''}</small>
+              {#if draft.publication?.status==='Completed'||draft.publication?.status==='PrivateResult'}<strong>{draft.publication.home_score} : {draft.publication.away_score}</strong>{/if}
               {#if publicationWritable&&draft.publication!==undefined}
                 <div class="publication-actions">
                   {#if allowedMatchPublicationAction(draft.publication,'publish')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'publish')}>Δημοσίευση</button>{/if}
+                  {#if allowedMatchPublicationAction(draft.publication,'stage_score')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'stage_score')}>{draft.publication?.status==='PrivateResult'?'Διόρθωση ιδιωτικού σκορ':'Ιδιωτικό σκορ'}</button>{/if}
+                  {#if allowedMatchPublicationAction(draft.publication,'publish_result')}<button type="button" class="admin-primary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'publish_result')}>Δημοσίευση αποτελέσματος</button>{/if}
+                  {#if allowedMatchPublicationAction(draft.publication,'clear_private')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'clear_private')}>Αφαίρεση ιδιωτικού σκορ</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'score')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'score')}>{draft.publication?.status==='Completed'?'Διόρθωση σκορ':'Καταχώριση σκορ'}</button>{/if}
                   {#if allowedMatchPublicationAction(draft.publication,'cancel')}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||publicationBusy} onclick={()=>openPublication(draft,'cancel')}>Ακύρωση αγώνα</button>{/if}
                 </div>
               {/if}
               {#if publicationAction&&publicationTarget?.id===draft.id}
                 <fieldset class="publication-editor" disabled={publicationBusy||!publicationWritable} data-testid="admin-match-publication-editor">
-                  <legend>{publicationAction.action==='publish'?'Δημοσίευση στην ιστοσελίδα':publicationAction.action==='score'?'Τελικό σκορ':'Ακύρωση δημοσιευμένου αγώνα'}</legend>
-                  {#if publicationAction.action==='score'}
-                    <label>Εντός έδρας<input type="number" min="0" max="99" step="1" bind:value={homeScore}/></label>
-                    <label>Εκτός έδρας<input type="number" min="0" max="99" step="1" bind:value={awayScore}/></label>
+                  <legend>{({publish:'Δημοσίευση στην ιστοσελίδα',score:'Τελικό σκορ',cancel:'Ακύρωση δημοσιευμένου αγώνα',stage_score:'Ιδιωτικό σκορ',clear_private:'Αφαίρεση ιδιωτικού σκορ',publish_result:'Δημοσίευση αποθηκευμένου αποτελέσματος'})[publicationAction.action]}</legend>
+                  {#if editsMatchScore(publicationAction.action)}
+                    <label>Εντός έδρας<input type="number" min="0" max="99" step="1" bind:value={homeScore} oninput={()=>publicationConfirmed=false}/></label>
+                    <label>Εκτός έδρας<input type="number" min="0" max="99" step="1" bind:value={awayScore} oninput={()=>publicationConfirmed=false}/></label>
                     <small>Λευτεριά: {draft.home_game===true?'εντός έδρας':draft.home_game===false?'εκτός έδρας':'ελέγξτε την έδρα'}</small>
                   {/if}
-                  <label class="publication-confirm"><input type="checkbox" bind:checked={publicationConfirmed}/> Επιβεβαιώνω την αλλαγή του συγκεκριμένου αγώνα στην ιστοσελίδα.</label>
+                  {#if publicationAction.action==='publish_result'}<p>Τελικό σκορ προς δημοσίευση: {draft.publication?.home_score} : {draft.publication?.away_score}</p>{/if}
+                  <label class="publication-confirm"><input type="checkbox" bind:checked={publicationConfirmed}/> {publicationAction.action==='stage_score'||publicationAction.action==='clear_private'?'Επιβεβαιώνω την ιδιωτική αλλαγή.':'Επιβεβαιώνω την αλλαγή του συγκεκριμένου αγώνα στην ιστοσελίδα.'}</label>
                   <p class="admin-muted">Η ενέργεια δεν ενημερώνει ακόμη το ημερολόγιο μελών και δεν στέλνει ειδοποιήσεις.</p>
-                  <button type="button" class="admin-primary" disabled={!publicationConfirmed||publicationBusy||(publicationAction.action==='score'&&(!validMatchScore(homeScore)||!validMatchScore(awayScore)))} onclick={()=>void savePublication()}>Επιβεβαίωση</button>
+                  <button type="button" class="admin-primary" disabled={!publicationConfirmed||publicationBusy||(editsMatchScore(publicationAction.action)&&(!validMatchScore(homeScore)||!validMatchScore(awayScore)))} onclick={()=>void savePublication()}>Επιβεβαίωση</button>
                   <button type="button" class="admin-secondary" onclick={()=>publicationAction=null}>Κλείσιμο</button>
                 </fieldset>
               {/if}</li>

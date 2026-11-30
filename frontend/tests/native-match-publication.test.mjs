@@ -38,3 +38,21 @@ test('existing group workspace exposes real scoped publication controls and refr
   assert.match(read('AdminGroupWorkspace'),/onPublished=\{\(\)=>matchRevision\+\+\}/);
   assert.match(read('AdminGroupPublishedFixtures'),/void publicationRevision/);
 });
+
+test('private score staging and publication use the same versioned state',()=>{
+  const staged={...finished,status:'PrivateResult',version:1};
+  const cleared={...scheduled,status:'PrivatePending',version:2};
+  assert.equal(allowedMatchPublicationAction(null,'stage_score'),true);
+  assert.equal(validMatchPublication(staged,id),true);
+  assert.equal(allowedMatchPublicationAction(staged,'publish_result'),true);
+  assert.equal(allowedMatchPublicationAction(staged,'stage_score'),true);
+  assert.equal(allowedMatchPublicationAction(staged,'clear_private'),true);
+  assert.equal(allowedMatchPublicationAction(staged,'publish'),false);
+  assert.equal(allowedMatchPublicationAction(staged,'score'),false);
+  assert.equal(allowedMatchPublicationAction(finished,'stage_score'),false);
+  assert.equal(allowedMatchPublicationAction(cleared,'publish'),true);
+  assert.equal(allowedMatchPublicationAction(cleared,'publish_result'),false);
+  const raw={...finished,id,organization_id:owner,notifications_sent:false};
+  assert.equal(matchesPublicationWrite(raw,owner,id,1,'publish_result',0,0),true);
+  assert.equal(matchesPublicationWrite(raw,owner,id,1,'publish_result',1,0),false);
+});
