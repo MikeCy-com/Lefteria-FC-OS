@@ -22,3 +22,13 @@ test('calendar is a private real versioned planner, never a fake publishing conf
  assert.match(source,/Δεν έχει αποσταλεί σε πλατφόρμα/);
  assert.match(readFileSync(new URL('../src/routes/admin/campaigns/+page.svelte',import.meta.url),'utf8'),/<SocialContentCalendar \{owner\} \{canWrite\}\/>/);
 });
+
+test('held delivery controls use exact revision API and never advertise live publishing',()=>{
+ const source=readFileSync(new URL('../src/lib/admin/SocialHeldDelivery.svelte',import.meta.url),'utf8');
+ assert.ok(compile(source,{filename:'SocialHeldDelivery.svelte',generate:'server'}).js.code.length>100);
+ assert.match(source,/dispatch_enabled===false/);
+ assert.match(source,/plan_revision:rev/);
+ assert.match(source,/X-Lefteria-Admin/);
+ assert.match(source,/ticket!==sequence/);
+ assert.match(source,/Η αυτόματη αποστολή είναι απενεργοποιημένη/);
+});

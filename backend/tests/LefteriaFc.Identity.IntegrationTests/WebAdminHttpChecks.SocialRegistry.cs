@@ -148,6 +148,28 @@ internal sealed partial class WebAdminHttpChecks
         await Denied("42501",()=>Delivery("prepare",foreign,academy,1));
         await Denied("42501",()=>Delivery("read",digest,fc,1));
         await Denied("42501",()=>Delivery("cancel",digest,fc,1));
+        string DeliveryPath(string owner)=>"/api/admin/marketing/social-delivery?organization_id="+owner;
+        async Task<JsonElement> DeliveryHttp(HttpClient caller,string cookie,string owner,string action,int rev,int status)
+        {
+            using var request=Mutation(DeliveryPath(owner),System.Net.Http.Json.JsonContent.Create(new{plan_id=planId,plan_revision=rev,action}));
+            request.Headers.Add("Cookie",cookie);
+            using var response=await caller.SendAsync(request);
+            return await ExpectJsonAsync(response,status);
+        }
+        await DeliveryHttp(b,other.Cookie,academy,"prepare",1,403);
+        await DeliveryHttp(a,login.Cookie,fc,"prepare",1,403);
+        await DeliveryHttp(c,marketing.Cookie,academy,"dispatch",1,422);
+        var heldHttp=await DeliveryHttp(c,marketing.Cookie,academy,"prepare",1,200);
+        Require(!heldHttp.GetProperty("dispatch_enabled").GetBoolean()&&heldHttp.GetProperty("jobs").GetArrayLength()==1,
+            "HTTP preparation did not return a held job.");
+        using(var response=await GetAsync(b,DeliveryPath(academy)+"&plan_id="+planId+"&plan_revision=1",other.Cookie))
+            await ExpectJsonAsync(response,403);
+        using(var response=await GetAsync(c,DeliveryPath(academy)+"&plan_id="+planId+"&plan_revision=1",marketing.Cookie))
+        {
+            var observed=await ExpectJsonAsync(response,200);
+            Require(observed.GetProperty("jobs")[0].GetProperty("id").GetGuid()==heldHttp.GetProperty("jobs")[0].GetProperty("id").GetGuid(),
+                "Delivery read did not return persisted job.");
+        }
         var prepared=await DeliveryJson("prepare",nonAdmin,academy,1);
         var job=prepared.GetProperty("jobs")[0];
         Require(job.GetProperty("connection_id").GetGuid()==id&&job.GetProperty("state").GetString()=="held"&&
@@ -164,7 +186,7 @@ internal sealed partial class WebAdminHttpChecks
         await Denied("40001",()=>Delivery("prepare",nonAdmin,academy,2));
         var stale=await DeliveryJson("read",nonAdmin,academy,1);
         Require(!stale.GetProperty("jobs")[0].GetProperty("current").GetBoolean(),"Edited plan kept old job current.");
-        var cancelled=await DeliveryJson("cancel",nonAdmin,academy,1);
+        var cancelled=await DeliveryHttp(c,marketing.Cookie,academy,"cancel",1,200);
         Require(cancelled.GetProperty("jobs")[0].GetProperty("state").GetString()=="cancelled","Held job not cancelled.");
         var second=await DeliveryJson("prepare",nonAdmin,academy,2);
         Require(second.GetProperty("jobs")[0].GetProperty("id").GetGuid()!=jobId,"New revision reused prior job.");

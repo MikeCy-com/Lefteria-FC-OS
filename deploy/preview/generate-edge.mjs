@@ -269,6 +269,8 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/settings/social/disconnect'],
   ['get','/api/admin/marketing/social-plans'],
   ['post','/api/admin/marketing/social-plans'],
+  ['get','/api/admin/marketing/social-delivery'],
+  ['post','/api/admin/marketing/social-delivery'],
   ['post','/api/admin/staff/coaches'],
   ['get','/api/admin/academy/intake'],
   // Explicit private review routes; API and SQL independently require Academy Super Admin.

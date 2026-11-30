@@ -16,6 +16,9 @@ public sealed record SocialPlanTarget(Guid? ConnectionId,int? ConnectionRevision
 public sealed record SocialPlanCommand(Guid? Id,int? ExpectedRevision,string? Title,string? PlannedAt,
     SocialPlanTarget[]? Targets,bool? Archived);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SocialDeliveryCommand(Guid? PlanId,int? PlanRevision,string? Action);
+
 public static class SocialContentPlanEndpoints
 {
     private const string Path="/api/admin/marketing/social-plans";
@@ -62,7 +65,40 @@ public static class SocialContentPlanEndpoints
             return await Execute(cmd,ct);
         }).RequireAuthorization(WebAdminServices.Policy).WithName("SaveSocialContentPlan")
           .Accepts<SocialPlanCommand>("application/json").ExcludeFromDescription();
+        const string delivery="/api/admin/marketing/social-delivery";
+        app.MapGet(delivery,async(string? organization_id,Guid? plan_id,int? plan_revision,HttpContext context,
+            WebAdminService service,WebAdminConnections db,IWebAdminSecrets secrets,CancellationToken ct)=>
+        {
+            var digest=await Authorize(organization_id,false,context,service,secrets,ct);
+            if(context.Request.Query.Count!=3||context.Request.Query.Any(q=>q.Value.Count!=1||
+                q.Key is not ("organization_id" or "plan_id" or "plan_revision"))||
+                plan_id is null||plan_id==Guid.Empty||plan_revision is null or <1)
+                throw new WebAdminException(422,"social_invalid_delivery","Choose a valid plan revision.");
+            return await Delivery(db,"SELECT marketing.read_social_delivery_jobs(@d,@o,@id,@rev)::text",
+                digest,organization_id!,plan_id.Value,plan_revision.Value,ct);
+        }).RequireAuthorization(WebAdminServices.Policy).WithName("ReadSocialDeliveryJobs").ExcludeFromDescription();
+        app.MapPost(delivery,async(string? organization_id,SocialDeliveryCommand body,HttpContext context,
+            WebAdminService service,WebAdminConnections db,IWebAdminSecrets secrets,CancellationToken ct)=>
+        {
+            var digest=await Authorize(organization_id,true,context,service,secrets,ct);
+            if(context.Request.Query.Count!=1||body.PlanId is null||body.PlanId==Guid.Empty||
+                body.PlanRevision is null or <1||body.Action is not ("prepare" or "cancel"))
+                throw new WebAdminException(422,"social_invalid_delivery","Choose a valid plan revision and action.");
+            var sql=body.Action=="prepare"?"SELECT marketing.prepare_social_delivery_jobs(@d,@o,@id,@rev)::text":
+                "SELECT marketing.cancel_held_social_delivery_jobs(@d,@o,@id,@rev)::text";
+            return await Delivery(db,sql,digest,organization_id!,body.PlanId.Value,body.PlanRevision.Value,ct);
+        }).RequireAuthorization(WebAdminServices.Policy).WithName("UpdateHeldSocialDeliveryJobs")
+          .Accepts<SocialDeliveryCommand>("application/json").ExcludeFromDescription();
         return app;
+    }
+    private static async Task<IResult> Delivery(WebAdminConnections db,string sql,string digest,string owner,
+        Guid plan,int revision,CancellationToken ct)
+    {
+        await using var connection=await db.OpenAsync(ct);
+        await using var cmd=new NpgsqlCommand(sql,connection);
+        cmd.Parameters.AddWithValue("d",digest);cmd.Parameters.AddWithValue("o",owner);
+        cmd.Parameters.AddWithValue("id",plan);cmd.Parameters.AddWithValue("rev",revision);
+        return await Execute(cmd,ct);
     }
     private static async Task<string> Authorize(string? owner,bool write,HttpContext context,
         WebAdminService service,IWebAdminSecrets secrets,CancellationToken ct)
