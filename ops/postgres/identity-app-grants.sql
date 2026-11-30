@@ -129,6 +129,9 @@ GRANT SELECT ON public_content.documents,public_content.import_state TO :"app_ro
 REVOKE ALL ON public_content.website_pages FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION public_content.read_published_website_pages(text,text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION public_content.read_published_website_pages(text,text) TO :"app_role";
+REVOKE ALL ON TABLE marketing.website_contact_messages,marketing.website_contact_rate FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION public_content.submit_website_contact(uuid,text,text,text,text,text,text),marketing.read_website_contact_inbox(text,text,integer,integer),marketing.archive_website_contact(text,text,uuid,boolean,boolean) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION public_content.submit_website_contact(uuid,text,text,text,text,text,text) TO :"app_role";
 GRANT SELECT (kind,organization_id,id,data_json) ON public_content.edits TO :"app_role";
 REVOKE ALL ON FUNCTION identity.lock_admin_club_authority(text,text) FROM PUBLIC, :"app_role";
 GRANT SELECT (legacy_subject,identity_id) ON identity.imported_mobile_subjects TO :"app_role";

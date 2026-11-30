@@ -238,6 +238,7 @@ app.MapFirstTeamTrialsAdmin();
 app.MapPublicSections();
 app.MapPublicMedia();
 app.MapAcademyRegistration();
+app.MapWebsiteContact();
 app.MapAcademyIntakeAdmin();
 app.MapAdminClub();
 app.MapAdminNews();

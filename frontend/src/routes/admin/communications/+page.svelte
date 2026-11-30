@@ -7,6 +7,7 @@
   import {scopedAdminOrganization} from '../../../lib/admin/admin-organization.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import WebsiteContactInbox from '../../../lib/admin/WebsiteContactInbox.svelte';
 
   type Organization='lefteria_fc'|'lefteria_fc_academy';
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -173,6 +174,7 @@
           Η καταχώριση εδώ δεν παρακάμπτει τα δικαιώματα της εφαρμογής.</p>
       </section>
     {/if}
+    <WebsiteContactInbox />
   </AdminFrame>
 {:else}
   <AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy}

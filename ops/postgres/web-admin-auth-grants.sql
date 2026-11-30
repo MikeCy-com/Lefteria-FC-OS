@@ -187,6 +187,11 @@ GRANT EXECUTE ON FUNCTION marketing.social_authorization_begin(text,text,text),
   marketing.social_settings_read(text,text),
   marketing.social_authorization_select(text,text,text),
   marketing.social_connection_disconnect(text,text,uuid,integer) TO :"admin_auth_role";
+-- Exact contact-inbox operations. Public intake runs only through the app role.
+REVOKE ALL ON TABLE marketing.website_contact_messages,marketing.website_contact_rate FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION public_content.submit_website_contact(uuid,text,text,text,text,text,text) FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.read_website_contact_inbox(text,text,integer,integer),marketing.archive_website_contact(text,text,uuid,boolean,boolean) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION marketing.read_website_contact_inbox(text,text,integer,integer),marketing.archive_website_contact(text,text,uuid,boolean,boolean) TO :"admin_auth_role";
 -- Delegated role transitions never grant raw account UPDATE rights.
 REVOKE ALL ON FUNCTION identity.change_managed_admin_role(text,uuid,text,boolean,text)
   FROM PUBLIC, :"app_role";
@@ -523,6 +528,8 @@ BEGIN
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
                   'identity.reset_managed_admin_password(text,text,uuid,text,boolean,text)'::regprocedure,
                   'marketing.read_campaign_drafts(text,text,integer,integer)'::regprocedure,
+                  'marketing.read_website_contact_inbox(text,text,integer,integer)'::regprocedure,
+                  'marketing.archive_website_contact(text,text,uuid,boolean,boolean)'::regprocedure,
                   'marketing.social_authorization_begin(text,text,text)'::regprocedure,
                   'marketing.social_authorization_consume(text,text)'::regprocedure,
                   'marketing.social_authorization_stage(text,text,text,jsonb)'::regprocedure,
