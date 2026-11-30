@@ -156,11 +156,33 @@ export function nextAchievement(collection:AchievementCollectionEntry[]):Achieve
     Number(achievementDefinitions[b.code].category==='attendance')-Number(achievementDefinitions[a.code].category==='attendance')||
     b.progress/b.target-a.progress/a.target||a.target-b.target||a.code.localeCompare(b.code))[0]??null;
 }
-export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[];attendance_achievements:AttendanceAchievement[];collection:AchievementCollectionEntry[];celebrations:AchievementCelebration[]};
+export type VerifiedMatchStatistics={verified_matches:number;appearances:number;minutes_played:number;goals:number;assists:number;first_match_date:string|null;last_match_date:string|null};
+export type PlayerVerifiedMatchStatistics={organization_id:MatchdayAward['organization_id'];player_id:string;player_name:string;statistics:VerifiedMatchStatistics};
+export function validVerifiedMatchStatistics(v:unknown):v is VerifiedMatchStatistics{
+  if(!rec(v)||!number(v.verified_matches,0,1000000)||!number(v.appearances,0,v.verified_matches)||
+    !number(v.minutes_played,0,v.appearances*180)||v.minutes_played<v.appearances||
+    !number(v.goals,0,v.appearances*50)||!number(v.assists,0,v.appearances*50))return false;
+  return v.verified_matches===0?v.first_match_date===null&&v.last_match_date===null:
+    localDate(v.first_match_date)&&localDate(v.last_match_date)&&v.first_match_date<=v.last_match_date;
+}
+function validPlayerVerifiedStatistics(v:unknown,collection:AchievementCollectionEntry[],offset:number):v is PlayerVerifiedMatchStatistics[]{
+  if(!Array.isArray(v)||v.length>100)return false;
+  if(offset!==0)return v.length===0;
+  const expected=new Map(collection.map(a=>[JSON.stringify([a.organization_id,a.player_id]),a.player_name]));
+  if(v.length!==expected.size)return false;
+  for(const a of v){
+    if(!rec(a)||!id(a.player_id)||!validVerifiedMatchStatistics(a.statistics))return false;
+    const key=JSON.stringify([a.organization_id,a.player_id]);
+    if(!expected.has(key)||expected.get(key)!==a.player_name)return false;
+    expected.delete(key);
+  }
+  return expected.size===0;
+}
+export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[];attendance_achievements:AttendanceAchievement[];collection:AchievementCollectionEntry[];celebrations:AchievementCelebration[];verified_statistics:PlayerVerifiedMatchStatistics[]};
 export function validMatchdayAwards(v:unknown,offset:number):v is MatchdayAwardsPage{
   if(!rec(v)||v.offset!==offset||typeof v.has_more!=='boolean'||!Array.isArray(v.items)||v.items.length>50||(v.has_more&&v.items.length!==50)||
     !validAttendanceAchievements(v.attendance_achievements)||!validAchievementCollection(v.collection)||
-    !validAchievementCelebrations(v.celebrations,v.collection)||
+    !validAchievementCelebrations(v.celebrations,v.collection)||!validPlayerVerifiedStatistics(v.verified_statistics,v.collection,offset)||
     (offset!==0&&(v.attendance_achievements.length!==0||v.collection.length!==0||v.celebrations.length!==0))||(offset===0&&v.collection.length===0))return false;
   const keys=new Set<string>();
   return v.items.every(x=>{
