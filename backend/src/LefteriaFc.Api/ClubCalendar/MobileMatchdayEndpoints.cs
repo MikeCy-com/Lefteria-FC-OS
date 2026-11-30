@@ -19,6 +19,17 @@ public static class MobileMatchdayEndpoints
 
     public static IEndpointRouteBuilder MapMobileMatchday(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/mobile/profile/matchday-awards",(int? offset,HttpContext context,
+            PostgresMobileMatchdayStore store,MobileAuthService identity,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                return MobileIdentityEndpoints.Execute(async()=>{
+                    var actor=MobilePrincipal.Read(context.User);
+                    await Preflight(actor,identity,ct);
+                    return await store.AwardsAsync(actor,offset??0,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithTags("Mobile matchday")
+            .WithName("ReadMobileMatchdayAwards").Produces<JsonElement>().WithMobileErrors();
         var group=app.MapGroup("/api/mobile/calendar/match/{event_id}/matchday")
             .RequireAuthorization(IdentityServices.Policy).WithTags("Mobile matchday");
         group.MapGet("",([FromRoute(Name="event_id")]string match,HttpContext context,

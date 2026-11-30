@@ -737,4 +737,6 @@ REVOKE ALL ON FUNCTION club.open_mobile_matchday_window(uuid,text,text,timestamp
 GRANT EXECUTE ON FUNCTION club.open_mobile_matchday_window(uuid,text,text,timestamptz,text,timestamptz),club.read_mobile_matchday(uuid,text,text,timestamptz,text),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer) TO :"app_role";
 REVOKE ALL ON FUNCTION club.read_staff_matchday(uuid,text,text,timestamptz,text),club.review_staff_matchday_report(uuid,text,text,timestamptz,text,uuid,text,text),club.check_matchday_approved_statistics() FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_staff_matchday(uuid,text,text,timestamptz,text),club.review_staff_matchday_report(uuid,text,text,timestamptz,text,uuid,text,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer) TO :"app_role";
 COMMIT;

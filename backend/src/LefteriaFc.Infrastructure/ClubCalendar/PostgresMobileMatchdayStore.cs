@@ -10,6 +10,34 @@ namespace LefteriaFc.Infrastructure.ClubCalendar;
 
 public sealed class PostgresMobileMatchdayStore(LefteriaDbContext database)
 {
+    public async Task<JsonElement> AwardsAsync(MobileSession actor,int offset,CancellationToken ct)
+    {
+        if(actor.Role is not (MobileRole.Parent or MobileRole.Player))throw Denied();
+        if(offset is <0 or >100000)throw Invalid();
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                var connection=(NpgsqlConnection)database.Database.GetDbConnection();
+                await using var command=new NpgsqlCommand("SELECT club.read_mobile_matchday_awards(@actor,@phone,@role,@expires,@offset)::text",connection);
+                command.Parameters.AddWithValue("actor",actor.IdentityId);
+                command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
+                command.Parameters.AddWithValue("role",actor.Role.ToWireValue());
+                command.Parameters.AddWithValue("expires",actor.ExpiresAt.ToUniversalTime());
+                command.Parameters.AddWithValue("offset",offset);
+                var raw=await command.ExecuteScalarAsync(ct) as string;
+                if(raw is null)throw Unavailable();
+                using var doc=JsonDocument.Parse(raw);
+                return doc.RootElement.Clone();
+            }
+            finally{await database.Database.CloseConnectionAsync();}
+        }
+        catch(PostgresException error) { throw error.SqlState=="42501"?Denied():Unavailable(); }
+        catch(System.Data.Common.DbException){throw Unavailable();}
+        catch(JsonException){throw Unavailable();}
+    }
+
     public Task<JsonElement> ReadAsync(MobileSession actor,string match,CancellationToken ct)
         => QueryAsync(actor,match,null,null,null,null,null,null,null,ct);
     public Task<JsonElement> OpenAsync(MobileSession actor,string match,DateTimeOffset finished,CancellationToken ct)

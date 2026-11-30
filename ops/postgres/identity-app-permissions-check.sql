@@ -678,6 +678,13 @@ BEGIN
     PERFORM club.review_staff_matchday_report(gen_random_uuid(),'35799000000','parent',clock_timestamp()+interval '1 hour','fake',gen_random_uuid(),'approve','');
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Parent bypassed matchday review authority'; END IF;
+  IF NOT has_function_privilege(current_user,'club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer)','EXECUTE')
+    THEN RAISE EXCEPTION 'Matchday award reader missing'; END IF;
+  denied:=false;
+  BEGIN
+    PERFORM club.read_mobile_matchday_awards(gen_random_uuid(),'35799000000','player',clock_timestamp()+interval '1 hour',0);
+  EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
+  IF NOT denied THEN RAISE EXCEPTION 'Forged matchday award identity accepted'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;
