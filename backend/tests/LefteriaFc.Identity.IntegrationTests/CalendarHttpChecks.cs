@@ -116,6 +116,8 @@ internal sealed partial class IdentityHttpChecks
         string Path(string suffix)=>"/api/mobile/calendar/match/"+input.Id(suffix)+"/workspace";
         var first=Path("rotation-one");var next=Path("rotation-two");
         var child=input.Accounts.ChildId;var guest=input.SecondChild;
+        var city=Guid.NewGuid();var site=Guid.NewGuid();var scope=Guid.NewGuid();
+        var adminName=input.Accounts.Prefix+"-user";
         var chosen=new[]{new{player_id=child,assignment="starter",position=(string?)null},
             new{player_id=guest,assignment="reserve",position=(string?)null}};
         var rotated=new[]{new{player_id=child,assignment="reserve",position=(string?)null},
@@ -234,7 +236,20 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(input.Id("rotation-one"),goalTrophy.GetProperty("match_evidence").GetProperty("match_id").GetString(),
                 "Goal trophy lost exact match evidence.");
             Console.WriteLine("CHECK matchday: management rejection");
-            await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",new{report_id=guestReport,action="reject",reason="Checked by staff"},200);
+            var rejectReport=new{report_id=guestReport,action="reject",reason="Checked by staff"};
+            // An imported group without a verified location is not sufficient
+            // authority for management. Keep this negative test, then grant
+            // the exact disposable Academy location before testing review.
+            await PostAsync(management,"/api/mobile/management/organization",new{organization_id=OrganizationIds.Academy},200);
+            await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,403);
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_cities(id,name,slug) VALUES({city},'CI Matchday City',{city.ToString("N")})");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_locations(id,city_id,name,slug) VALUES({site},{city},'CI Matchday Site',{site.ToString("N")})");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_operational_scopes(id,organization_id,academy_city_id) VALUES({scope},'lefteria_fc_academy',{city})");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id) VALUES('lefteria_fc_academy',{input.Accounts.GroupId},{city},{site},{scope})");
+            await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,403);
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_location_admin_grants(admin_account_id,location_id,role) SELECT id,{site},'location_manager' FROM identity.admin_accounts WHERE username={adminName}");
+            var rejected=await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,200);
+            Check.Equal("rejected",rejected.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==guestReport).GetProperty("status").GetString(),"Location-authorized management could not reject a report.");
             await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},409);
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(input.FcChild),403);
             var voted=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(child),200);
@@ -280,6 +295,11 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_ballots WHERE match_id={input.Id("rotation-one")}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_reports WHERE match_id={input.Id("rotation-one")}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_windows WHERE match_id={input.Id("rotation-one")}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_location_admin_grants WHERE location_id={site}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.academy_group_location_assignments WHERE location_id={site}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_operational_scopes WHERE id={scope}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_locations WHERE id={site}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_cities WHERE id={city}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.match_workspace_revisions WHERE match_id IN ({input.Id("rotation-one")},{input.Id("rotation-two")})");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.match_workspaces WHERE match_id IN ({input.Id("rotation-one")},{input.Id("rotation-two")})");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.group_match_timing WHERE organization_id='lefteria_fc_academy' AND host_id={input.Accounts.GroupId}");
