@@ -54,6 +54,7 @@ test('club administration operations are reached but never wrong verbs, trailing
     ['POST','/api/admin/academy/office/registrations/enroll'],
     ['POST','/api/admin/access/users/status'],
     ['POST','/api/admin/access/users/role'],
+    ['POST','/api/admin/access/users/password'],
     ['POST','/api/admin/staff/coaches'],
     ['GET','/api/admin/academy/drills'],
     ['POST','/api/admin/academy/drills'],
