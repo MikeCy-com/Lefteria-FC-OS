@@ -3,9 +3,10 @@
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
  type Owner='lefteria_fc'|'lefteria_fc_academy';
  type Job={id:string;connection_id:string;connection_revision:number;provider:string;caption:string;planned_at:string;state:'held'|'cancelled';current:boolean};
- type Ledger={organization_id:Owner;plan_id:string;plan_revision:number;dispatch_enabled:false;jobs:Job[]};
+ type Ledger={organization_id:Owner;plan_id:string;plan_revision:number;dispatch_enabled:false;approval_status:'unapproved'|'approved'|'stale';jobs:Job[]};
  let {owner,planId,revision,archived,canWrite}:{owner:Owner;planId:string;revision:number;archived:boolean;canWrite:boolean}=$props();
  const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
+ const canApprove=$derived(canWrite&&($auth.session?.user.role==='super_admin'||$auth.session?.user.role==='manager'));
  let chosen=$state(1),expanded=$state(false),loading=$state(false),error=$state(''),ledger=$state<Ledger|null>(null);
  let sequence=0;
  onDestroy(()=>{sequence++;});
@@ -14,7 +15,7 @@
  function valid(raw:unknown,scope:Owner,plan:string,rev:number):raw is Ledger{
   if(!raw||typeof raw!=='object')return false;
   const x=raw as Ledger;
-  return x.organization_id===scope&&x.plan_id===plan&&x.plan_revision===rev&&x.dispatch_enabled===false&&
+  return x.organization_id===scope&&x.plan_id===plan&&x.plan_revision===rev&&x.dispatch_enabled===false&&['unapproved','approved','stale'].includes(x.approval_status)&&
     Array.isArray(x.jobs)&&x.jobs.length<=12&&x.jobs.every(j=>j&&uuid(j.id)&&uuid(j.connection_id)&&
       Number.isInteger(j.connection_revision)&&j.connection_revision>0&&typeof j.provider==='string'&&
       typeof j.caption==='string'&&j.caption.length>0&&j.caption.length<=5000&&
@@ -22,10 +23,12 @@
       (j.state==='held'||j.state==='cancelled')&&typeof j.current==='boolean')&&
     new Set(x.jobs.map(j=>j.connection_id)).size===x.jobs.length;
  }
- async function request(action:'read'|'prepare'|'cancel',rev:number){
+ async function request(action:'read'|'prepare'|'cancel'|'approve',rev:number){
   const actor=$auth.session?.user.id,scope=owner,plan=planId;
   if(!actor||loading||!Number.isInteger(rev)||rev<1||rev>revision||
-    (action!=='read'&&!canWrite)||(action==='prepare'&&(archived||rev!==revision)))return;
+    (action!=='read'&&!canWrite)||((action==='prepare'||action==='approve')&&(archived||rev!==revision))||
+    (action==='approve'&&!canApprove))return;
+  if(action==='approve'&&!window.confirm('Εγκρίνετε το περιεχόμενο αυτής της έκδοσης; Δεν θα αποσταλεί ακόμη.'))return;
   if(action==='cancel'&&!window.confirm('Να ακυρωθούν οι εγγραφές αναμονής; Δεν έχει γίνει αποστολή σε πλατφόρμα.'))return;
   const ticket=++sequence;loading=true;error='';ledger=null;
   try{
@@ -42,6 +45,7 @@
    if(!response.ok)throw Error('Η ενέργεια δεν επιβεβαιώθηκε.');
    const raw:unknown=await response.json();
    if(!valid(raw,scope,plan,rev)||(action==='prepare'&&!raw.jobs.length)||
+      (action==='approve'&&raw.approval_status!=='approved')||
       (action==='cancel'&&(!raw.jobs.length||raw.jobs.some(j=>j.state!=='cancelled'))))throw Error('Η απάντηση δεν επαληθεύτηκε.');
    if(ticket===sequence&&owner===scope&&planId===plan&&$auth.session?.user.id===actor)ledger=raw;
   }catch(e){if(ticket===sequence)error=e instanceof Error?e.message:'Αποτυχία.';}
@@ -57,11 +61,15 @@
    <label>Έκδοση <input type="number" min="1" max={revision} step="1" bind:value={chosen} disabled={loading} onchange={()=>{ledger=null;error='';}}/></label>
    <button type="button" class="admin-secondary" disabled={loading||!Number.isInteger(chosen)||chosen<1||chosen>revision} onclick={()=>void request('read',chosen)}>Προβολή</button>
    {#if canWrite&&!archived&&chosen===revision}<button type="button" class="admin-primary" disabled={loading||!ledger||ledger.plan_revision!==chosen||ledger.jobs.length>0} onclick={()=>void request('prepare',chosen)}>Προετοιμασία</button>{/if}
+   {#if canApprove&&!archived&&chosen===revision&&ledger?.plan_revision===chosen&&ledger.approval_status==='unapproved'&&ledger.jobs.length>0&&ledger.jobs.every(j=>j.current&&j.state==='held')}
+    <button type="button" class="admin-primary" disabled={loading} onclick={()=>void request('approve',chosen)}>Έγκριση περιεχομένου</button>
+   {/if}
    {#if canWrite&&ledger?.plan_revision===chosen&&ledger.jobs.some(j=>j.state==='held')}<button type="button" class="admin-secondary" disabled={loading} onclick={()=>void request('cancel',chosen)}>Ακύρωση αναμονής</button>{/if}
   </div>
   {#if loading}<p role="status">Φόρτωση…</p>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
   {#if ledger?.plan_revision===chosen}
+   <p role="status">{ledger.approval_status==='approved'?'Εγκεκριμένο περιεχόμενο · Δεν έχει αποσταλεί':ledger.approval_status==='stale'?'Η προηγούμενη έγκριση δεν ισχύει':'Χωρίς έγκριση'}</p>
    {#each ledger.jobs as job (job.id)}
     <div class="job"><strong>{job.provider} · {job.state==='held'?'Σε αναμονή':'Ακυρωμένο'}</strong>{#if !job.current}<span>Παρωχημένη έκδοση ή σύνδεση</span>{/if}<p>{job.caption}</p></div>
    {:else}<p>Δεν υπάρχουν εγγραφές για την έκδοση.</p>{/each}

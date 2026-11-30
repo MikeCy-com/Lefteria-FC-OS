@@ -32,3 +32,11 @@ test('held delivery controls use exact revision API and never advertise live pub
  assert.match(source,/ticket!==sequence/);
  assert.match(source,/Η αυτόματη αποστολή είναι απενεργοποιημένη/);
 });
+
+test('content approval stays separate from dispatch and uses the active revision',()=>{
+ const source=readFileSync(new URL('../src/lib/admin/SocialHeldDelivery.svelte',import.meta.url),'utf8');
+ assert.match(source,/canApprove/);
+ assert.match(source,/approval_status!=='approved'/);
+ assert.match(source,/request\('approve',chosen\)/);
+ assert.match(source,/dispatch_enabled===false/);
+});
