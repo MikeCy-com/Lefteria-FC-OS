@@ -33,7 +33,7 @@
    <button type="button" disabled={playing} onclick={play}>▶ {paused?'Συνέχεια':'Αναπαραγωγή'}</button>
    <button type="button" disabled={!playing} onclick={pause}>Παύση</button>
    <button type="button" onclick={()=>chooseFrame(0)}>↺ Αρχή</button>
-   <label>Ταχύτητα <select bind:value={speed}><option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
+   <label>Ταχύτητα <select aria-label="Ταχύτητα" bind:value={speed}><option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
    <span>{animationSeconds(animation)}″ · {playing||paused?Math.min(animationSeconds(animation),Math.floor(elapsed)):frame+1}{playing||paused?'″':' / '+animation.frames.length+' βήματα'}</span>
   </div>
   <div class="toolbar" aria-label="Κάμερα γηπέδου"><button type="button" aria-pressed={camera==='top'} onclick={()=>camera='top'}>2D · Κάτοψη</button><button type="button" aria-pressed={camera==='sideline'} onclick={()=>camera='sideline'}>3D · Πλάγια</button><button type="button" aria-pressed={camera==='diagonal'} onclick={()=>camera='diagonal'}>3D · Διαγώνια</button></div>
@@ -71,16 +71,16 @@
   </div>
   {#if !readonly&&current}
    <div class="toolbar">
-    <label>Αντικείμενο <select bind:value={kind} disabled={locked}>{#each objectKinds as k}<option value={k}>{names[k]}</option>{/each}</select></label>
+    <label>Αντικείμενο <select aria-label="Αντικείμενο" data-testid="animation-object-kind" bind:value={kind} disabled={locked}>{#each objectKinds as k}<option value={k}>{names[k]}</option>{/each}</select></label>
     <button type="button" disabled={locked||animation.objects.length>=16} onclick={insert}>+ Προσθήκη</button>
-    <label>Διάρκεια βήματος <select value={current.seconds} disabled={locked} onchange={e=>duration(Number(e.currentTarget.value))}>{#each Array.from({length:10},(_,i)=>i+1) as s}<option value={s}>{s}″</option>{/each}</select></label>
+    <label>Διάρκεια βήματος <select aria-label="Διάρκεια βήματος" value={current.seconds} disabled={locked} onchange={e=>duration(Number(e.currentTarget.value))}>{#each Array.from({length:10},(_,i)=>i+1) as s}<option value={s}>{s}″</option>{/each}</select></label>
     <button type="button" disabled={locked||animation.frames.length<=1} onclick={deleteFrame}>Διαγραφή βήματος</button>
    </div>
    <div class="timeline" aria-label="Επιλογή αντικειμένου">
     {#each animation.objects as k,i}<button type="button" disabled={locked} aria-pressed={selected===i} onclick={()=>selected=i}><span style:color={colors[k]}>●</span> {i+1}. {names[k]}</button>{/each}
    </div>
    {#if current.positions[selected]}
-    <div class="toolbar"><label>X <input type="range" min="0" max="100" step="1" value={current.positions[selected].x} disabled={locked} oninput={e=>position(e.currentTarget.valueAsNumber,current?.positions[selected].y??0)}/></label><label>Y <input type="range" min="0" max="100" step="1" value={current.positions[selected].y} disabled={locked} oninput={e=>position(current?.positions[selected].x??0,e.currentTarget.valueAsNumber)}/></label><button type="button" disabled={locked||animation.objects.length<=1} onclick={remove}>Αφαίρεση αντικειμένου</button></div>
+    <div class="toolbar"><label>X <input aria-label="X" type="range" min="0" max="100" step="1" value={current.positions[selected].x} disabled={locked} oninput={e=>position(e.currentTarget.valueAsNumber,current?.positions[selected].y??0)}/></label><label>Y <input aria-label="Y" type="range" min="0" max="100" step="1" value={current.positions[selected].y} disabled={locked} oninput={e=>position(current?.positions[selected].x??0,e.currentTarget.valueAsNumber)}/></label><button type="button" disabled={locked||animation.objects.length<=1} onclick={remove}>Αφαίρεση αντικειμένου</button></div>
    {/if}
    <p>Επιλέξτε αντικείμενο και θέση στο γήπεδο. Προσθέστε βήμα και αλλάξτε θέσεις για κίνηση. Το διάγραμμα αποθηκεύεται με την έκδοση της άσκησης.</p>
    <button type="button" disabled={locked} onclick={()=>{stop();animation=undefined;frame=0;selected=0;}}>Αφαίρεση διαγράμματος</button>
