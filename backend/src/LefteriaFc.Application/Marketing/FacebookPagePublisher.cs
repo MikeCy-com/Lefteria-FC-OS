@@ -7,6 +7,8 @@ using System.Text.RegularExpressions;
 namespace LefteriaFc.Application.Marketing;
 
 public enum SocialDeliveryState { Rejected, Accepted, OutcomeUnknown }
+public enum FacebookPostObservationState { Unverified, NotPublished, Published }
+public sealed record FacebookPostObservation(FacebookPostObservationState State,DateTimeOffset? ScheduledAt);
 public sealed record FacebookPageIdentity(string Id,string Name);
 public sealed record FacebookScheduleResult(SocialDeliveryState State,string? ProviderPostId,string Reason);
 
@@ -99,6 +101,39 @@ public sealed class FacebookPagePublisher : IDisposable
         catch(HttpRequestException){return new(SocialDeliveryState.OutcomeUnknown,null,"reconcile_required");}
         catch(JsonException){return new(SocialDeliveryState.OutcomeUnknown,null,"reconcile_required");}
         catch(OperationCanceledException){return new(SocialDeliveryState.OutcomeUnknown,null,"reconcile_required");}
+    }
+
+    /// <summary>Read a previously persisted provider receipt. Only explicit provider
+    /// evidence establishes publication; absence, denial, and malformed replies
+    /// never imply cancellation or permission to submit another post.</summary>
+    public async Task<FacebookPostObservation> ObservePostAsync(string pageId,string token,string providerPostId,
+        CancellationToken ct=default)
+    {
+        var unknown=new FacebookPostObservation(FacebookPostObservationState.Unverified,null);
+        if(!PageId.IsMatch(pageId)||!ValidToken(token)||!PostId.IsMatch(providerPostId)||
+            !providerPostId.StartsWith(pageId+"_",StringComparison.Ordinal))return unknown;
+        if(await VerifyPageAsync(pageId,token,ct) is null)return unknown;
+        try
+        {
+            using var request=Request(HttpMethod.Get,providerPostId+"?fields=id,is_published,scheduled_publish_time",token);
+            using var response=await client.SendAsync(request,ct);
+            if(!response.IsSuccessStatusCode)return unknown;
+            using var doc=JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
+            var root=doc.RootElement;
+            if(root.ValueKind!=JsonValueKind.Object||root.TryGetProperty("error",out _)||
+                !StringField(root,"id",out var id)||id!=providerPostId||
+                !root.TryGetProperty("is_published",out var published))return unknown;
+            if(published.ValueKind==JsonValueKind.True)
+                return new(FacebookPostObservationState.Published,null);
+            if(published.ValueKind!=JsonValueKind.False||
+                !root.TryGetProperty("scheduled_publish_time",out var scheduled)||
+                scheduled.ValueKind!=JsonValueKind.Number||!scheduled.TryGetInt64(out var seconds)||
+                seconds<946684800L||seconds>=4133980800L)return unknown;
+            return new(FacebookPostObservationState.NotPublished,DateTimeOffset.FromUnixTimeSeconds(seconds));
+        }
+        catch(HttpRequestException){return unknown;}
+        catch(JsonException){return unknown;}
+        catch(OperationCanceledException) when(!ct.IsCancellationRequested){return unknown;}
     }
 
     private static bool StringField(JsonElement root,string key,out string value)
