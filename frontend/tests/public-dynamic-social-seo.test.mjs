@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {publicSocialImage,personPublicLink,publicCanonicalHref} from '../src/lib/public/public-urls.ts';
+import {publicSocialImage,personPublicLink,publicCanonicalHref,isIndexablePublicPlayer} from '../src/lib/public/public-urls.ts';
 
 const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 
@@ -39,10 +39,14 @@ test('All dynamic public details declare honest per-record social metadata witho
 
 test('Young academy players cannot acquire crawlable social cards from their public profile',()=>{
   const page=read('routes/player/[id]/+page.svelte');
-  assert.match(page,/Number\(data\.player\.age\) >= 18/);
-  assert.match(page,/data\.player\.organization_id === 'lefteria_fc'/);
-  assert.match(page,/data\.player\.team_type === 'First Team'/);
-  assert.match(page,/\{#if !indexable\}<meta name="robots" content="noindex,follow"\s*\/>/);
+  assert.match(page,/isIndexablePublicPlayer\(data\.player\)/);
+  assert.match(page,/\{#if !indexable\}<meta name="robots" content="noindex,nofollow,noarchive"\s*\/>/);
+  const adult={organization_id:'lefteria_fc',team_type:'First Team',age:18};
+  assert.equal(isIndexablePublicPlayer(adult),true);
+  for(const age of [null,undefined,17,'18',NaN,Infinity,18.5])
+    assert.equal(isIndexablePublicPlayer({...adult,age}),false);
+  assert.equal(isIndexablePublicPlayer({...adult,organization_id:'lefteria_fc_academy'}),false);
+  assert.equal(isIndexablePublicPlayer({...adult,team_type:'Academy'}),false);
   assert.match(page,/\{#if indexable && canonical\}/);
   assert.match(page,/indexable \? publicSocialImage\(data\.player\.image_url\) : null/);
   const a=personPublicLink('player',{id:'130d36bf-d0ae-4b6a-98f0-b29cbba629c5',name:'Δημόσιο Όνομα'});

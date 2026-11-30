@@ -3,7 +3,7 @@ import type { PublicSections } from './sections-types';
 import { articleLink } from './content.ts';
 import { academyGroupLink } from './navigation.ts';
 import { catalogHref } from './PublicCatalog.ts';
-import { personPublicLink, fixturePublicLink } from './public-urls.ts';
+import { personPublicLink, fixturePublicLink, isIndexablePublicPlayer } from './public-urls.ts';
 import { isHomepageEditorialSlug, isPublishedWebsitePage, websiteMenuParentAllowed, websitePagePath } from './website-pages.ts';
 import type { PublishedWebsitePage } from './website-pages.ts';
 
@@ -99,8 +99,7 @@ export function buildPublicSitemap(data: PublicSitemapData): string {
     // Youth Academy profiles and unconfirmed ages are intentionally not indexed.
     if (section.organization_id === 'lefteria_fc') {
       for (const player of section.players) {
-        if (player.organization_id === 'lefteria_fc' && player.team_type === 'First Team'
-            && player.age !== null && Number(player.age) >= 18 && safeId(player.id))
+        if (isIndexablePublicPlayer(player) && safeId(player.id))
           add(personPublicLink('player', player));
       }
       for (const staff of section.staff) {
