@@ -9,9 +9,10 @@ test('production origin only: preview, localhost, HTTP, alternate host and port 
   for (const address of ['https://lefteriafc.cy/', 'https://www.lefteriafc.cy/path']) {
     assert.equal(isIndexablePublicOrigin(new URL(address)), true, address);
     assert.match(robotsFor(new URL(address)), /Sitemap: https:\/\/lefteriafc\.cy\/sitemap\.xml/);
-    assert.match(robotsFor(new URL(address)), /Disallow: \/admin/);
-    assert.match(robotsFor(new URL(address)), /Disallow: \/app/);
-    assert.match(robotsFor(new URL(address)), /^Disallow: \/payments$/m);
+    assert.doesNotMatch(robotsFor(new URL(address)), /^Disallow: \/(admin|app|payments|login|profile|register|cart|checkout)/m);
+    assert.match(robotsFor(new URL(address)), /^Disallow: \/api\/$/m);
+    assert.match(robotsFor(new URL(address)), /^Allow: \/api\/uploads\/news\/$/m);
+    assert.doesNotMatch(robotsFor(new URL(address)), /^Allow: \/api\/uploads\/(?:avatars|private)\//m);
   }
   for (const address of ['https://preview.lefteriafc.cy/', 'https://lefteriafc.cy:8443/',
     'http://lefteriafc.cy/', 'http://localhost:3000/', 'https://lefteriafc.cy.evil.invalid/',
