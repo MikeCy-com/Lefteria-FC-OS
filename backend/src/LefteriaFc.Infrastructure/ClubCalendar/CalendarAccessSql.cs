@@ -27,6 +27,8 @@ internal static class CalendarAccessSql
           -- calendar eligibility or legacy RSVP permissions.
           OR (c.source_collection='os_training' AND c.kind='training'
             AND club.os_native_training_primary_member(c.organization_id,c.id,p.id))
+          OR (c.source_collection='os_match' AND c.kind='match'
+            AND club.os_native_match_primary_member(c.organization_id,c.id,p.id))
           OR (NOT EXISTS(SELECT 1 FROM club.calendar_item_scopes assigned WHERE assigned.kind=c.kind AND assigned.event_id=c.id AND assigned.scope_kind='group')
             AND EXISTS(SELECT 1 FROM club.calendar_item_scopes assigned WHERE assigned.kind=c.kind AND assigned.event_id=c.id
               AND assigned.scope_kind='team' AND assigned.record_id=p.team_id))
@@ -48,7 +50,8 @@ internal static class CalendarAccessSql
             SELECT 1 FROM chosen_player p WHERE
         """+"\n"+PlayerEligible+"\n"+"""
           ))
-          OR (@role='management' AND EXISTS(SELECT 1 FROM selected_management selected WHERE selected.organization_id=c.organization_id))
+          OR (@role='management' AND EXISTS(SELECT 1 FROM selected_management selected WHERE selected.organization_id=c.organization_id)
+            AND (c.source_collection<>'os_match' OR club.native_match_management_allowed(@identity,@phone,@expires,c.id)))
           OR (@role='coach' AND (
         """+"\n"+HostAssigned+"\n"+"""
             OR EXISTS(SELECT 1 FROM club.calendar_item_guests guest JOIN scope_players own
