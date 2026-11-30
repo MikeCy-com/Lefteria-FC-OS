@@ -7,6 +7,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import {ADMIN_ROLE_NAMES,isAdminRole} from '../../../lib/admin/permissions.ts';
+  import {managedAccountAccessLinks} from '../../../lib/admin/managed-account-access.ts';
 
   type Entry={id:string;name:string;role:string;active:boolean;
     invitation_pending:boolean;organizations:string[]};
@@ -434,6 +435,11 @@
                         <span>{organizationName(org)}</span>
                       {/each}
                       {#if !account.organizations.length}<span>Χωρίς οργανισμό</span>{/if}
+                      {#if !resetTarget&&!resetBusy&&!statusPending&&!rolePending&&!creating}
+                        {#each managedAccountAccessLinks(account,$auth.session.user.id,$auth.session.user.role,availableOwners.map(o=>o.id)) as link (link.owner)}
+                          <a class="admin-secondary access-assignment-link" href={link.href} data-sveltekit-reload data-testid="managed-account-access-link">Αναθέσεις · {organizationName(link.owner)} ›</a>
+                        {/each}
+                      {/if}
                     </div>
                   </li>
                 {/each}
@@ -472,6 +478,7 @@
   .access-role-controls{display:grid;gap:6px;min-width:0;margin-top:9px}
   .access-role-controls label{color:#d0d6d7;font-size:13px;font-weight:700}
   .access-role-controls select{width:100%;max-width:250px;min-height:44px;background:#172024;color:#fff;border:1px solid #667477;border-radius:6px;padding:7px}
+  .access-assignment-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;overflow-wrap:anywhere;white-space:normal;justify-content:start;padding:8px 12px}
   .access-pages span{margin-right:auto}
   @media(max-width:690px){.access-list li{grid-template-columns:1fr 1fr}.access-organizations{grid-column:1/-1}}
   @media(max-width:390px){.access-list li{grid-template-columns:1fr}.access-organizations{grid-column:auto}}
