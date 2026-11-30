@@ -215,6 +215,8 @@ REVOKE ALL ON TABLE marketing.facebook_dispatch_entitlements,marketing.facebook_
 REVOKE ALL ON FUNCTION marketing.guard_attempted_social_plan(),marketing.guard_attempted_social_job(),
   marketing.reserve_facebook_dispatch(text,uuid),marketing.complete_facebook_dispatch(text,uuid,uuid,uuid,text,text,text)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON TABLE marketing.facebook_worker_scopes FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.require_facebook_worker_scope(text,uuid) FROM PUBLIC, :"app_role", :"admin_auth_role";
 -- Delegated role transitions never grant raw account UPDATE rights.
 REVOKE ALL ON FUNCTION identity.change_managed_admin_role(text,uuid,text,boolean,text)
   FROM PUBLIC, :"app_role";

@@ -70,3 +70,8 @@ The reservation and completion routines are owner-only until a separately review
 ## Delivery evidence projection
 
 The existing organization-scoped read API now reports held, cancelled, provider-scheduled, rejected, or reconciliation-required evidence per target. A reserved attempt is shown conservatively as requiring verification; it is not retried. The response exposes only provider receipt ID and timestamps, never the credential or private attempt token. Approval is editorial, not publication evidence. The UI prevents local cancellation of attempted revisions; backend guards remain authoritative. No new endpoint, worker grants or activation. The projection rollback restores the previous shape without deleting attempts.
+
+
+## Worker identity scope
+
+A worker login must be separately provisioned and bound by database role name **and OID** to one exact owner/connection. Reservation and completion check the binding using session_user, not a caller-supplied identity. The binding is locked for the operation; deleting it disables future operations. A renamed/recreated login fails closed. No bindings, grants or active entitlements are installed. The function owner remains privileged for disposable fixtures and recovery; application connections must never be privileged. Pending external HTTP after a committed reservation is still not atomic with later revocation. A dedicated provisioner and real separate-login concurrency tests are still required.
