@@ -21,3 +21,18 @@ References:
 - https://developers.google.com/my-business/content/implement-oauth
 - https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/create
 - https://developers.tiktok.com/docs/en/content-sharing-guidelines
+
+
+## Account connection and engagement acceptance criteria (2026-11-30)
+
+- Settings → Social media connections is Super Admin-only. Show two separate organization sections, filtered to actual owner grants. Multiple provider accounts are supported per organization; the same external asset may not be accidentally attached to both. Connecting a second Page never overwrites the first.
+- Connect starts an origin-checked, cookie-authenticated POST, creates an expiring random state bound to the exact actor, admin session, organization and provider, and redirects to the official provider consent screen. Callback must atomically consume that state, independently recheck current authority, exchange the code server-side, discover eligible assets, and present an explicit Page/location/account choice. No credentials in the selection response. Reject missing/expired/replayed/mismatched state, no default first account, and no browser-supplied token. Callback and outbound exchange query logging must be redacted before live use.
+- Meta connection requires an app and approved Login for Business configuration. Verify granted scopes and asset tasks independently; the presence of a Page or linked Instagram professional account is not proof of write access. Request only necessary permissions (Page discovery, content publishing, engagement, comment management, insights; messages and ads separately when approved). Show connection health and missing capabilities, not a fictional connected status. Google uses Business Profile OAuth and an explicit verified location; TikTok uses approved partner/manual handoff where required.
+- SocialCredentialVault is the application-level AES-GCM envelope. Use separately provisioned 256-bit key, owner/provider/external-account associated data, versioned key management and safe backup/recovery. Reconnection or removal is scoped to one asset; revoke only the intended connection and stop future unsent jobs. Never revoke a shared provider grant in a way that silently disconnects the other organization.
+- Marketing: organization or combined authorized view for dashboards; exact account selection for all writes. Unified queue and calendar with UTC timestamps and Cyprus display time; one per-channel status and provider receipt. Separate provider read/write adapters for recent posts, reaction counts, comments, replies, moderation, messages where approved, Google reviews/replies, and genuine analytics. Inbound webhooks verify signatures, deduplicate events and bind external asset IDs to existing authorized connections. No private member chat or player data in social inbox. Each response displays the sending Page identity and requires confirmation for destructive moderation. Report unavailable capabilities explicitly rather than fake zeros.
+- This slice adds the authorization URL, opaque challenge/digest, credential envelope and bounded Meta Page discovery with explicit ID selection; code exchange, persistent one-time state/candidate store, callback, Settings UI, connection registry and engagement endpoints remain unimplemented. Tests use synthetic provider replies only. No account is connected.
+
+Additional official references:
+- https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/
+- https://developers.facebook.com/docs/graph-api/reference/user/accounts
+- https://developers.google.com/my-business/content/review-data
