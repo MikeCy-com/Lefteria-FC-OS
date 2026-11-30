@@ -55,6 +55,8 @@ test('club administration operations are reached but never wrong verbs, trailing
     ['POST','/api/admin/access/users/status'],
     ['POST','/api/admin/access/users/role'],
     ['POST','/api/admin/access/users/password'],
+    ['GET','/api/admin/marketing/campaign-plans'],
+    ['POST','/api/admin/marketing/campaign-plans'],
     ['POST','/api/admin/staff/coaches'],
     ['GET','/api/admin/academy/drills'],
     ['POST','/api/admin/academy/drills'],
@@ -93,7 +95,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,75);
+  assert.equal(reviewedHiddenAdminEntries.length,77);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
