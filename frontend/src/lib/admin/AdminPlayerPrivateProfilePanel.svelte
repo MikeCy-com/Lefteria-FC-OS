@@ -1,8 +1,8 @@
 <script lang="ts">
   import {browser} from '$app/env';
-  import {untrack} from 'svelte';
+  import {untrack,onDestroy} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
-  import {profileEditState,mayLeaveProfile,type ProfileEditState} from './player360-edit-guard.ts';
+  import {profileEditState,mayLeaveProfile,profileRequestCurrent,confirmedProfileWrite,type ProfileEditState,type ProfileRequestScope} from './player360-edit-guard.ts';
   import AcademyGuardianProofReview from './AcademyGuardianProofReview.svelte';
   import AdminFieldHint from './AdminFieldHint.svelte';
   import {validVerifiedMatchStatistics,type VerifiedMatchStatistics} from '../mobile/matchday.ts';
@@ -122,12 +122,18 @@
       (p.verified_match_statistics===undefined||validVerifiedMatchStatistics(p.verified_match_statistics));
   }
 
+  let disposed=false;
+  onDestroy(()=>{disposed=true;});
+  const scope=():ProfileRequestScope=>({player:playerId,actor:actorId,section});
+  const current=(expected:ProfileRequestScope,signal?:AbortSignal|null)=>profileRequestCurrent(expected,scope(),disposed,signal?.aborted===true);
   async function request(target:string,options?:RequestInit):Promise<Response> {
+    const expected=scope();
     const response=await fetch(target,{
       credentials:'same-origin',cache:'no-store',...options
     });
-    if(response.status===401){onExpired();throw new Error('Η σύνδεση έληξε.');}
-    if(response.status===403){onRevoked();throw new Error('Η πρόσβαση στο προφίλ άλλαξε.');}
+    if(!current(expected,options?.signal))throw new Error('Η ενέργεια δεν είναι πλέον ενεργή.');
+    if(response.status===401){profile=null;selectedFile=null;onExpired();throw new Error('Η σύνδεση έληξε.');}
+    if(response.status===403){profile=null;selectedFile=null;onRevoked();throw new Error('Η πρόσβαση στο προφίλ άλλαξε.');}
     if(!response.ok)throw new Error(response.status===409
       ?'Το προφίλ άλλαξε από άλλον διαχειριστή. Ανανεώστε πριν αποθηκεύσετε.'
       :'Δεν ολοκληρώθηκε η ενέργεια στο ιδιωτικό προφίλ.');
@@ -135,9 +141,9 @@
   }
 
   $effect(()=>{
-    const id=playerId,actor=actorId,refresh=revision,activeSection=section;
+    const id=playerId,actor=actorId,refresh=revision,activeSection=section,expectedScope=scope();
     void refresh;void activeSection;
-    profile=null;selectedFile=null;loading=false;error='';photoLoaded=false;showGuardianReview=false;editingContact=false;contactConfirmation='';editingName=false;editingOfficialSporting=false;
+    profile=null;selectedFile=null;loading=false;saving=false;uploading=false;savingContact=false;savingName=false;savingOfficialSporting=false;error='';photoLoaded=false;showGuardianReview=false;editingContact=false;contactConfirmation='';editingName=false;editingOfficialSporting=false;
     if(!browser||!id||!actor)return;
     const abort=new AbortController();
     loading=true;
@@ -146,14 +152,14 @@
         const response=await request(url,{signal:abort.signal});
         const data:unknown=await response.json();
         if(!valid(data,id))throw new Error('Το προφίλ δεν επαληθεύτηκε.');
-        if(abort.signal.aborted||playerId!==id||actorId!==actor)return;
+        if(!current(expectedScope,abort.signal))return;
         profile=data;biography=data.biography;preferredPosition=data.preferred_position;
         preferredNumber=data.preferred_number?.toString()??'';
         registrationNumber=data.registration_number??'';nationality=data.nationality??'';
         birthDate=effectiveBirth(data);preferredFoot=data.preferred_foot??'';
         heightCm=data.height_cm??undefined;weightKg=data.weight_kg??undefined;
-      }catch(e){if(!abort.signal.aborted)error=e instanceof Error?e.message:'Το προφίλ δεν είναι διαθέσιμο.';}
-      finally{if(!abort.signal.aborted)loading=false;}
+      }catch(e){if(current(expectedScope,abort.signal))error=e instanceof Error?e.message:'Το προφίλ δεν είναι διαθέσιμο.';}
+      finally{if(current(expectedScope,abort.signal))loading=false;}
     })());
     return()=>abort.abort();
   });
@@ -170,7 +176,7 @@
     if(!profile||!allowWrite||!editingOfficialSporting||savingOfficialSporting||
       loading||saving||uploading||editingName||savingName||editingContact||savingContact||
       sportingDirty||!officialSportingValid)return;
-    const id=playerId,actor=actorId,position=officialPosition,number=Number(officialNumber);
+    const id=playerId,expectedScope=scope(),position=officialPosition,number=Number(officialNumber);
     if(position===profile.official_position&&number===profile.official_number)return;
     const expectedPosition=profile.official_position,expectedNumber=profile.official_number;
     savingOfficialSporting=true;error='';notice='';
@@ -183,15 +189,15 @@
       if(result.organization_id!=='lefteria_fc_academy'||result.player_id!==id||
         result.official_position!==position||result.official_number!==number||result.updated!==true)
         throw Error('Η αλλαγή δεν επιβεβαιώθηκε.');
-      if(playerId!==id||actorId!==actor||!allowWrite)return;
+      if(!current(expectedScope)||!allowWrite)return;
       editingOfficialSporting=false;notice='Τα επίσημα αθλητικά στοιχεία ενημερώθηκαν.';revision++;
-    }catch(e){if(playerId===id&&actorId===actor)error=e instanceof Error?e.message:'Η αλλαγή απέτυχε.';}
-    finally{savingOfficialSporting=false;}
+    }catch(e){if(current(expectedScope))error=e instanceof Error?e.message:'Η αλλαγή απέτυχε.';}
+    finally{if(current(expectedScope))savingOfficialSporting=false;}
   }
 
   async function correctName(){
     if(officialEditBusy||!profile||!allowWrite||!editingName||savingName||savingContact||saving||uploading||loading||sportingDirty)return;
-    const expected=profile.official_name,name=newName.trim(),id=playerId,actor=actorId;
+    const expected=profile.official_name,name=newName.trim(),id=playerId,expectedScope=scope();
     if(!name||name.length>200||/[\x00-\x1f\x7f]/.test(name)||name===expected)return;
     savingName=true;error='';notice='';
     try{
@@ -202,10 +208,10 @@
       const result=value as Record<string,unknown>;
       if(result.organization_id!=='lefteria_fc_academy'||result.player_id!==id||result.official_name!==name||result.updated!==true)
         throw Error('Η αλλαγή δεν επιβεβαιώθηκε.');
-      if(playerId!==id||actorId!==actor||!allowWrite)return;
+      if(!current(expectedScope)||!allowWrite)return;
       editingName=false;notice='Το όνομα ενημερώθηκε.';onNameChanged(name);revision++;
-    }catch(e){if(playerId===id&&actorId===actor)error=e instanceof Error?e.message:'Η αλλαγή απέτυχε.';}
-    finally{savingName=false;}
+    }catch(e){if(current(expectedScope))error=e instanceof Error?e.message:'Η αλλαγή απέτυχε.';}
+    finally{if(current(expectedScope))savingName=false;}
   }
 
   function editContact(){
@@ -217,7 +223,7 @@
   async function saveContact(){
     if(officialEditBusy||!profile||!allowWrite||!editingContact||!contactValid||!contactChanges.length||
       !contactConfirmed||savingContact||saving||uploading||loading||savingName||editingName||sportingDirty)return;
-    const id=playerId,actor=actorId,expected=profile.current_contact?.revision??0;
+    const id=playerId,expectedScope=scope(),expected=profile.current_contact?.revision??0;
     const submitted={...contactDraft};
     savingContact=true;error='';notice='';
     try{
@@ -230,10 +236,10 @@
       const result=value as Record<string,unknown>;
       if(result.organization_id!=='lefteria_fc_academy'||result.player_id!==id||
         result.revision!==expected+1||result.updated!==true)throw Error('Η αποθήκευση δεν επιβεβαιώθηκε.');
-      if(playerId!==id||actorId!==actor||!allowWrite)return;
+      if(!current(expectedScope)||!allowWrite)return;
       editingContact=false;contactConfirmation='';notice='Τα στοιχεία επικοινωνίας αποθηκεύτηκαν. Η πρόσβαση κηδεμόνα δεν άλλαξε.';revision++;
-    }catch(e){if(playerId===id&&actorId===actor){contactConfirmation='';error=e instanceof Error?e.message:'Η αποθήκευση απέτυχε.';}}
-    finally{savingContact=false;}
+    }catch(e){if(current(expectedScope)){contactConfirmation='';error=e instanceof Error?e.message:'Η αποθήκευση απέτυχε.';}}
+    finally{if(current(expectedScope))savingContact=false;}
   }
 
   async function save(){
@@ -249,6 +255,7 @@
       (preferredFoot!==''&&!['Right','Left','Both'].includes(preferredFoot))||
       (heightCm!==undefined&&(!Number.isInteger(heightCm)||heightCm<30||heightCm>250))||
       (weightKg!==undefined&&(!Number.isFinite(weightKg)||weightKg<2||weightKg>300||Math.abs(weightKg*10-Math.round(weightKg*10))>1e-8))){error='Ελέγξτε τα στοιχεία αθλητή.';return;}
+    const expectedScope=scope(),expectedRevision=profile.revision;
     saving=true;error='';notice='';
     try{
       const response=await request(url,{
@@ -259,19 +266,19 @@
             preferredFoot:preferredFoot||null,heightCm:heightCm??null,weightKg:weightKg??null}})
       });
       const json:unknown=await response.json();
-      if(!json||typeof json!=='object'||Array.isArray(json)||
-        !('player_id' in json)||json.player_id!==playerId||
-        !('revision' in json)||typeof json.revision!=='number')
+      if(!current(expectedScope)||!allowWrite)return;
+      if(!confirmedProfileWrite(json,expectedScope.player,expectedRevision))
         throw new Error('Η αποθήκευση δεν επιβεβαιώθηκε.');
       notice='Το ιδιωτικό προφίλ αποθηκεύτηκε.';
       revision++;
-    }catch(e){error=e instanceof Error?e.message:'Η αποθήκευση απέτυχε.';}
-    finally{saving=false;}
+    }catch(e){if(current(expectedScope))error=e instanceof Error?e.message:'Η αποθήκευση απέτυχε.';}
+    finally{if(current(expectedScope))saving=false;}
   }
 
   async function changePortrait(remove=false){
     if(officialEditBusy||!allowWrite||uploading||saving||savingContact||editingContact||savingName||editingName||sportingDirty||loading||(!remove&&!canUpload))return;
     if(remove&&!window.confirm('Να αφαιρεθεί η ιδιωτική φωτογραφία αυτού του παιδιού;'))return;
+    const expectedScope=scope();
     uploading=true;error='';notice='';
     try{
       let options:RequestInit;
@@ -281,12 +288,14 @@
         body.append('file',selectedFile!);
         options={method:'POST',headers:{'X-Lefteria-Admin':'1'},body};
       }
-      await request(base+'/photo?organization_id=lefteria_fc_academy',options);
+      const response=await request(base+'/photo?organization_id=lefteria_fc_academy',options);
+      if(!current(expectedScope)||!allowWrite)return;
+      if(response.status!==204)throw Error('Η αλλαγή φωτογραφίας δεν επιβεβαιώθηκε.');
       selectedFile=null;
       notice=remove?'Η φωτογραφία αφαιρέθηκε.':'Η ιδιωτική φωτογραφία αποθηκεύτηκε χωρίς EXIF.';
       revision++;
-    }catch(e){error=e instanceof Error?e.message:'Η εικόνα δεν αποθηκεύτηκε.';}
-    finally{uploading=false;}
+    }catch(e){if(current(expectedScope))error=e instanceof Error?e.message:'Η εικόνα δεν αποθηκεύτηκε.';}
+    finally{if(current(expectedScope))uploading=false;}
   }
 </script>
 <svelte:window onbeforeunload={handleUnload}/>
