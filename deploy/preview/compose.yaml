@@ -71,6 +71,12 @@ services:
       Database__Username: lefteria_os_preview_app
       Database__Password: ${PREVIEW_APP_PASSWORD:?Set a fresh runtime password}
       WebAdmin__Enabled: "${PREVIEW_WEB_ADMIN_ENABLED:-false}"
+      SocialMeta__Enabled: "${PREVIEW_SOCIAL_META_ENABLED:-false}"
+      SocialMeta__GraphVersion: "${PREVIEW_SOCIAL_META_GRAPH_VERSION:-}"
+      SocialMeta__AppId: "${PREVIEW_SOCIAL_META_APP_ID:-}"
+      SocialMeta__ConfigurationId: "${PREVIEW_SOCIAL_META_CONFIGURATION_ID:-}"
+      SocialMeta__AppSecret: "${PREVIEW_SOCIAL_META_APP_SECRET:-}"
+      SocialMeta__CredentialKey: "${PREVIEW_SOCIAL_META_CREDENTIAL_KEY:-}"
       WebAdmin__PublicOrigin: https://${PREVIEW_HOST:?Set the preview hostname}:8443
       WebAdmin__Host: postgres
       WebAdmin__Database: lefteria_os_preview
