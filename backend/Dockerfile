@@ -32,7 +32,30 @@ RUN dotnet publish tools/LefteriaFc.RosterImport/LefteriaFc.RosterImport.csproj 
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS roster-import
 # Npgsql 10 probes the native GSSAPI provider on PostgreSQL connections.
 # Microsoft .NET runtime images no longer guarantee this package is present.
-RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+# Use only Ubuntu-signed metadata and packages. If Canonical's archive
+# is unreachable, use the fixed Linux Kernel Archives Ubuntu mirror.
+# Keep HTTPS, the base image's keyrings and normal freshness verification.
+RUN set -eu; \
+    for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do \
+      if [ -f "$source" ]; then \
+        sed -i -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+          -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' "$source"; \
+      fi; \
+    done; \
+    refresh() { apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o APT::Update::Error-Mode=any update; }; \
+    download() { apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 install -y --download-only --no-install-recommends libgssapi-krb5-2; }; \
+    if ! refresh || ! download; then \
+      echo 'Primary Ubuntu package source unavailable; trying signed archive mirror'; \
+      rm -rf /var/lib/apt/lists/*; \
+      for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do \
+        if [ -f "$source" ]; then \
+          sed -i -e 's|https://archive.ubuntu.com/ubuntu|https://mirrors.kernel.org/ubuntu|g' \
+            -e 's|https://security.ubuntu.com/ubuntu|https://mirrors.kernel.org/ubuntu|g' "$source"; \
+        fi; \
+      done; \
+      refresh && download || exit 1; \
+    fi; \
+    apt-get install -y --no-download --no-install-recommends libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=import-build /app/import/ ./
@@ -43,7 +66,30 @@ ENTRYPOINT ["dotnet", "LefteriaFc.RosterImport.dll"]
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 # DejaVu Sans regular/bold covers all Greek invoice glyphs; the original
 # ReportLab design uses Noto/DejaVu and strips combining Greek marks.
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core libgssapi-krb5-2 \
+# Use only Ubuntu-signed metadata and packages. If Canonical's archive
+# is unreachable, use the fixed Linux Kernel Archives Ubuntu mirror.
+# Keep HTTPS, the base image's keyrings and normal freshness verification.
+RUN set -eu; \
+    for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do \
+      if [ -f "$source" ]; then \
+        sed -i -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+          -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' "$source"; \
+      fi; \
+    done; \
+    refresh() { apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o APT::Update::Error-Mode=any update; }; \
+    download() { apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 install -y --download-only --no-install-recommends fonts-dejavu-core libgssapi-krb5-2; }; \
+    if ! refresh || ! download; then \
+      echo 'Primary Ubuntu package source unavailable; trying signed archive mirror'; \
+      rm -rf /var/lib/apt/lists/*; \
+      for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do \
+        if [ -f "$source" ]; then \
+          sed -i -e 's|https://archive.ubuntu.com/ubuntu|https://mirrors.kernel.org/ubuntu|g' \
+            -e 's|https://security.ubuntu.com/ubuntu|https://mirrors.kernel.org/ubuntu|g' "$source"; \
+        fi; \
+      done; \
+      refresh && download || exit 1; \
+    fi; \
+    apt-get install -y --no-download --no-install-recommends fonts-dejavu-core libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish/ ./
