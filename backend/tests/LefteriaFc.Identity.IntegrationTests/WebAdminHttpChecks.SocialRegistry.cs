@@ -19,6 +19,24 @@ internal sealed partial class WebAdminHttpChecks
         var login=await LoginAsync(a,both);
         var other=await LoginAsync(b,firstOnly);
         var marketing=await LoginAsync(c,marketer);
+        const string settings="/api/admin/settings/social?organization_id=lefteria_fc_academy";
+        using(var response=await GetAsync(a,settings,login.Cookie))
+        {
+            var json=await ExpectJsonAsync(response,200);
+            Require(json.GetProperty("organization_id").GetString()==academy&&!json.GetProperty("meta_configured").GetBoolean(),
+                "Default environment must not enable live Meta consent.");
+        }
+        using(var response=await GetAsync(b,settings,other.Cookie))
+            await ExpectJsonAsync(response,403,"not_authorized");
+        using(var response=await GetAsync(c,settings,marketing.Cookie))
+            await ExpectJsonAsync(response,403,"not_authorized");
+        using(var request=Mutation("/api/admin/settings/social/meta/start?organization_id=lefteria_fc_academy",
+            System.Net.Http.Json.JsonContent.Create(new{})))
+        {
+            request.Headers.Add("Cookie",login.Cookie);
+            using var response=await a.SendAsync(request);
+            await ExpectJsonAsync(response,503,"social_meta_unconfigured");
+        }
         string Hash(string value)=>Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(value)));
         string State()=>Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         string digest=Hash(login.Token),foreign=Hash(other.Token),nonAdmin=Hash(marketing.Token);
