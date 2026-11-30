@@ -1,39 +1,62 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
-  import type {MatchdayAward} from '../matchday.ts';
+  import {attendanceAchievementKey,attendanceAchievementTitle,type MatchdayAward,type AttendanceAchievement} from '../matchday.ts';
   let {controller}:{controller:MobileAuthController}=$props();
   let items=$state<MatchdayAward[]>([]),selected=$state<MatchdayAward|null>(null);
+  let achievements=$state<AttendanceAchievement[]>([]),selectedAchievement=$state<AttendanceAchievement|null>(null);
   let busy=$state(true),error=$state(''),hasMore=$state(false);
   let alive=false,generation=0;
   async function load(append=false){
     const sequence=++generation;busy=true;error='';
-    if(!append){items=[];selected=null;hasMore=false;}
+    if(!append){items=[];selected=null;achievements=[];selectedAchievement=null;hasMore=false;}
     try{
       const data=await controller.getMatchdayAwards(append?items.length:0);
       if(!alive||sequence!==generation)return;
       const combined=append?[...items,...data.items]:data.items;
       if(new Set(combined.map(x=>x.organization_id+':'+x.match_id+':'+x.player_id)).size!==combined.length)
         throw Error('Η λίστα βραβείων άλλαξε. Ανανέωσε.');
-      items=combined;hasMore=data.has_more;
-    }catch{if(alive&&sequence===generation){items=[];selected=null;hasMore=false;error='Τα βραβεία δεν είναι διαθέσιμα.';}}
+      items=combined;hasMore=data.has_more;if(!append)achievements=data.attendance_achievements;
+    }catch{if(alive&&sequence===generation){items=[];selected=null;achievements=[];selectedAchievement=null;hasMore=false;error='Τα βραβεία δεν είναι διαθέσιμα.';}}
     finally{if(alive&&sequence===generation)busy=false;}
   }
   onMount(()=>{alive=true;void load();return()=>{alive=false;generation++;};});
 </script>
-<section class="awards" data-testid="mobile-matchday-awards" aria-label="Player of the Game">
-  <header><div><h2>Player of the Game</h2><p>Τα τρόπαια των αγώνων</p></div><button type="button" class="refresh" disabled={busy} onclick={()=>void load()}>Ανανέωση</button></header>
+<section class="awards" data-testid="mobile-matchday-awards" aria-label="Player achievements">
+  <header><div><h2>Achievements</h2><p>Τα τρόπαια και οι διακρίσεις μου</p></div><button type="button" class="refresh" disabled={busy} onclick={()=>void load()}>Ανανέωση</button></header>
   {#if error}<p role="alert">{error}</p>{:else if busy&&!items.length}<p role="status">Φόρτωση…</p>
-  {:else if !items.length}<p>Δεν υπάρχουν ακόμη τρόπαια.</p>{:else}
+  {:else if !items.length}<p>Δεν υπάρχουν ακόμη βραβεία Player of the Game.</p>{:else}
+    <h3>Player of the Game</h3>
     <div class="trophies">
       {#each items as award (award.organization_id+':'+award.match_id+':'+award.player_id)}
-        <button type="button" class="trophy" aria-pressed={selected?.match_id===award.match_id&&selected?.player_id===award.player_id} onclick={()=>selected=award}>
+        <button type="button" class="trophy" aria-pressed={selected?.match_id===award.match_id&&selected?.player_id===award.player_id} onclick={()=>{selected=award;selectedAchievement=null;}}>
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 14v5m-4 2h8m-6-2h4"/></svg>
           <strong>{award.player_name}</strong><span>{award.match_date}</span><small>{award.shared_award?'Κοινή διάκριση':'MVP'}</small>
         </button>
       {/each}
     </div>
     {#if hasMore}<button type="button" class="refresh" disabled={busy} onclick={()=>void load(true)}>Περισσότερα τρόπαια</button>{/if}
+  {/if}
+  {#if achievements.length}
+    <h3>Consistency &amp; commitment</h3>
+    <div class="trophies" data-testid="attendance-achievements">
+      {#each achievements as award (attendanceAchievementKey(award))}
+        <button type="button" class="trophy" aria-pressed={selectedAchievement!==null&&attendanceAchievementKey(selectedAchievement)===attendanceAchievementKey(award)}
+          onclick={()=>{selected=null;selectedAchievement=award;}}>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="m9 12-3 9 6-3 6 3-3-9m-5-4 1.5 1.5L14 7"/></svg>
+          <strong>{attendanceAchievementTitle(award)}</strong><span>{award.player_name}</span>
+          <small>{award.attended} {award.activity==='training'?'προπονήσεις':'αγώνες'} · {award.start_date}</small>
+        </button>
+      {/each}
+    </div>
+  {:else if !busy&&!error}<p>Δεν υπάρχουν ακόμη διακρίσεις συμμετοχής.</p>{/if}
+  {#if selectedAchievement}
+    <article class="award-detail" data-testid="attendance-achievement-detail">
+      <header><div><h3>{attendanceAchievementTitle(selectedAchievement)}</h3><strong>{selectedAchievement.player_name}</strong></div><button type="button" class="refresh" onclick={()=>selectedAchievement=null}>Κλείσιμο</button></header>
+      <p>{selectedAchievement.start_date} – {selectedAchievement.end_date} · {selectedAchievement.period_closed?'Ολοκληρωμένη περίοδος':'Τρέχουσα περίοδος'}</p>
+      <div class="stats"><div><strong>{selectedAchievement.attended}</strong><span>Επιβεβαιωμένες παρουσίες</span></div><div><strong>{selectedAchievement.threshold}</strong><span>Στόχος διάκρισης</span></div></div>
+      <p>Η διάκριση βασίζεται στις καταγεγραμμένες παρουσίες, όχι σε δηλώσεις συμμετοχής. Δεν πιστοποιεί 100% παρουσία.</p>
+    </article>
   {/if}
   {#if selected}
     <article class="award-detail" data-testid="matchday-award-detail">

@@ -51,9 +51,48 @@ export function validStaffMatchday(v:unknown,match:string,owner:string):v is Sta
 }
 
 export type MatchdayAward={match_id:string;organization_id:'lefteria_fc'|'lefteria_fc_academy';player_id:string;player_name:string;match_date:string;finished_at:string;title:string;votes:number;shared_award:boolean;statistics:{minutes_played:number;goals:number;assists:number}|null};
-export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[]};
+export type AttendanceAchievement={organization_id:'lefteria_fc'|'lefteria_fc_academy';player_id:string;player_name:string;activity:'training'|'match';period:'week'|'month'|'season';start_date:string;end_date:string;attended:number;threshold:number;period_closed:boolean};
+export const attendanceAchievementKey=(a:AttendanceAchievement)=>JSON.stringify([a.organization_id,a.player_id,a.activity,a.period,a.start_date]);
+export const attendanceAchievementTitle=(a:AttendanceAchievement)=>a.activity==='training'
+  ?({week:'Training consistency',month:'Monthly commitment',season:'Season dedication'})[a.period]
+  :({week:'Match attendance',month:'Matchday commitment',season:'Season match presence'})[a.period];
+function localDate(value:unknown):value is string {
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const parsed=new Date(value+'T00:00:00Z');
+  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+}
+export function validAttendanceAchievements(raw:unknown):raw is AttendanceAchievement[]{
+  if(!Array.isArray(raw)||raw.length>1000)return false;
+  const keys=new Set<string>();
+  return raw.every(x=>{
+    if(!rec(x)||!id(x.player_id)||!['lefteria_fc','lefteria_fc_academy'].includes(String(x.organization_id))||
+      typeof x.player_name!=='string'||!x.player_name||x.player_name.length>200||
+      (x.activity!=='training'&&x.activity!=='match')||!['week','month','season'].includes(String(x.period))||
+      !localDate(x.start_date)||!localDate(x.end_date)||x.start_date>x.end_date||typeof x.period_closed!=='boolean')return false;
+    const days=(Date.parse(x.end_date)-Date.parse(x.start_date))/86400000+1;
+    const start=new Date(x.start_date+'T00:00:00Z'),end=new Date(x.end_date+'T00:00:00Z');
+    let expected:number;
+    if(x.period==='week'){
+      if(x.activity!=='training'||days!==7||start.getUTCDay()!==1)return false;
+      expected=2;
+    }else if(x.period==='month'){
+      if(start.getUTCDate()!==1||start.getUTCMonth()!==end.getUTCMonth()||start.getUTCFullYear()!==end.getUTCFullYear()||
+        new Date(end.getTime()+86400000).getUTCDate()!==1)return false;
+      expected=x.activity==='training'?8:3;
+    }else{
+      if(x.organization_id!=='lefteria_fc_academy'||!x.start_date.endsWith('-09-01')||!x.end_date.endsWith('-06-30')||
+        end.getUTCFullYear()!==start.getUTCFullYear()+1)return false;
+      expected=x.activity==='training'?40:10;
+    }
+    if(x.activity==='training'&&x.organization_id!=='lefteria_fc_academy'||x.threshold!==expected||!number(x.attended,expected,10000))return false;
+    const key=JSON.stringify([x.organization_id,x.player_id,x.activity,x.period,x.start_date]);
+    if(keys.has(key))return false;keys.add(key);return true;
+  });
+}
+export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[];attendance_achievements:AttendanceAchievement[]};
 export function validMatchdayAwards(v:unknown,offset:number):v is MatchdayAwardsPage{
-  if(!rec(v)||v.offset!==offset||typeof v.has_more!=='boolean'||!Array.isArray(v.items)||v.items.length>50||(v.has_more&&v.items.length!==50))return false;
+  if(!rec(v)||v.offset!==offset||typeof v.has_more!=='boolean'||!Array.isArray(v.items)||v.items.length>50||(v.has_more&&v.items.length!==50)||
+    !validAttendanceAchievements(v.attendance_achievements)||(offset!==0&&v.attendance_achievements.length!==0))return false;
   const keys=new Set<string>();
   return v.items.every(x=>{
     if(!rec(x)||!id(x.match_id)||!id(x.player_id)||!['lefteria_fc','lefteria_fc_academy'].includes(String(x.organization_id))||
