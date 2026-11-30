@@ -3,6 +3,7 @@
   import {untrack} from 'svelte';
   import AcademyGuardianProofReview from './AcademyGuardianProofReview.svelte';
   import AdminFieldHint from './AdminFieldHint.svelte';
+  import {validVerifiedMatchStatistics,type VerifiedMatchStatistics} from '../mobile/matchday.ts';
 
   type RegistrationSource={
     id:string;applicant_first_name:string;applicant_last_name:string;applicant_birth_date:string;
@@ -35,6 +36,7 @@
     preferred_foot?:'Right'|'Left'|'Both'|null;height_cm?:number|null;weight_kg?:number|null;
     registration?:RegistrationSource|null;
     current_contact?:CurrentContact|null;
+    verified_match_statistics?:VerifiedMatchStatistics;
   };
 
   let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,section='all',onNameChanged=()=>{},onExpired,onRevoked}:{
@@ -109,7 +111,8 @@
       (p.height_cm==null||(typeof p.height_cm==='number'&&Number.isInteger(p.height_cm)&&p.height_cm>=30&&p.height_cm<=250))&&
       (p.weight_kg==null||(typeof p.weight_kg==='number'&&Number.isFinite(p.weight_kg)&&p.weight_kg>=2&&p.weight_kg<=300))&&
       (p.registration===undefined||p.registration===null||validRegistration(p.registration))&&
-      (p.current_contact===undefined||p.current_contact===null||validContact(p.current_contact));
+      (p.current_contact===undefined||p.current_contact===null||validContact(p.current_contact))&&
+      (p.verified_match_statistics===undefined||validVerifiedMatchStatistics(p.verified_match_statistics));
   }
 
   async function request(target:string,options?:RequestInit):Promise<Response> {
