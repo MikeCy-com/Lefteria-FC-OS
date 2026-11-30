@@ -709,6 +709,9 @@
           {#if canCreate && directoryView==='players' && $auth.session}
             <AdminRosterPlayersPanel owner={directory.organization_id} actorId={$auth.session.user.id}
               groups={directory.groups} {requestedPlayerId} {requestedSection} allowAssignments={requestedPlayerId===null} allowPrivate={true} allowEvaluationWrite={Boolean(canCreate)}
+              canReadAttendance={canSeeAcademyAttendance}
+              canWriteAttendance={canSeeAcademyAttendance&&hasAdminPermission($auth.session.user.permissions,'attendance:write')}
+              allowGoalManagement={organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'}
               allowGuardianReview={organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&Boolean(canCreate)}
               allowFinance={organization==='lefteria_fc_academy' &&
                 $auth.session.user.role==='super_admin' &&
