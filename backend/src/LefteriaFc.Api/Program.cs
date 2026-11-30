@@ -96,6 +96,7 @@ builder.Services.AddOpenApi(options =>
 builder.Services.AddLefteriaInfrastructure();
 builder.Services.AddScoped<PostgresMobileGroupChatStore>();
 builder.Services.AddScoped<PostgresMobileMatchWorkspaceStore>();
+builder.Services.AddScoped<PostgresMobileMatchdayStore>();
 builder.Services.AddScoped<PostgresCoachFeedbackDraftStore>();
 builder.Services.AddScoped<MobileHubPublishedStore>();
 builder.Services.AddScoped<MobileLessonScheduleStore>();
@@ -214,6 +215,7 @@ app.MapMobileRoster();
 app.MapParentFamily();
 app.MapMobileCalendar();
 app.MapMobileMatchWorkspace();
+app.MapMobileMatchday();
 app.MapMobileGroupChat();
 app.MapMobileCoachFeedback();
 app.MapMobilePrivateChat();
