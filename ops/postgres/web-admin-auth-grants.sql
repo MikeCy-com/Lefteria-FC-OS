@@ -159,6 +159,11 @@ REVOKE ALL ON FUNCTION identity.set_managed_admin_status(text,uuid,text,boolean,
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION identity.set_managed_admin_status(text,uuid,text,boolean,boolean)
   TO :"admin_auth_role";
+-- Password resets retain owner and session checks in the database.
+REVOKE ALL ON FUNCTION identity.reset_managed_admin_password(text,text,uuid,text,boolean,text)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION identity.reset_managed_admin_password(text,text,uuid,text,boolean,text)
+  TO :"admin_auth_role";
 -- Delegated role transitions never grant raw account UPDATE rights.
 REVOKE ALL ON FUNCTION identity.change_managed_admin_role(text,uuid,text,boolean,text)
   FROM PUBLIC, :"app_role";
