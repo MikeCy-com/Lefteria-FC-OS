@@ -2,8 +2,8 @@
   import {getContext,onDestroy} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {hasAdminPermission} from './permissions.ts';
-  import {trainingSeries,trainingSeriesWindows,seriesPlanStatus,type WeeklySlot} from './academy-training-series.ts';
-  import {validTrainingPlanPage,matchingTrainingPlanWrite,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
+  import {trainingSeries,trainingSeriesWindows,seriesPlanStatus,type WeeklySlot,type DateOverride} from './academy-training-series.ts';
+  import {validTrainingPlanPage,matchingTrainingPlanWrite,matchingTrainingMetadata,type TrainingIntensity,type TrainingPlanForm,type TrainingPlanDraft} from './academy-training-plans.ts';
 
   let {groupId,actor,from,to,allowed,onSaved,onClose=()=>{}}:{
     groupId:string;actor:string;from:string;to:string;allowed:boolean;onSaved:()=>void;onClose?:()=>void;
@@ -14,15 +14,33 @@
   const days=[{id:1,label:'Δευτέρα'},{id:2,label:'Τρίτη'},{id:3,label:'Τετάρτη'},{id:4,label:'Πέμπτη'},{id:5,label:'Παρασκευή'},{id:6,label:'Σάββατο'},{id:0,label:'Κυριακή'}];
   let today=$state(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
   let start=$state(''),end=$state(''),title=$state('Προπόνηση'),location=$state(''),notes=$state('');
-  let slots=$state(days.map(day=>({weekday:day.id,enabled:false,start_time:'17:00',duration_minutes:60})));
+  let intensity=$state<TrainingIntensity>(''),themeText=$state('');
+  const themes=$derived(themeText.split(',').map(t=>t.trim()).filter(Boolean));
+  let slots=$state(days.map(day=>({weekday:day.id,enabled:false,start_time:'17:00',duration_minutes:60,arrival_time:''})));
   let excludedDays=$state<string[]>([]),exceptionDay=$state('');
+  let overrides=$state<DateOverride[]>([]),overrideDay=$state(''),overrideTime=$state('17:00'),overrideDuration=$state(60),overrideLocation=$state(''),overrideArrival=$state('');
   let busy=$state(false),message=$state(''),error=$state(''),confirmed=$state(false);
   let preview=$state<{plan:TrainingPlanForm;status:'new'|'existing'|'conflict'}[]|null>(null);
   let previewKey=$state(''),created=$state(0),attempted=$state('');
   let controller:AbortController|null=null;
-  const input=$derived({start,end,title,location,notes,slots:slots.filter(s=>s.enabled).map(({weekday,start_time,duration_minutes}):WeeklySlot=>({weekday,start_time,duration_minutes})),excludedDays});
-  const allCandidates=$derived(start>=today?trainingSeries({...input,excludedDays:[]}):null);
-  const canExclude=$derived(!!allCandidates?.some(plan=>plan.day===exceptionDay)&&!excludedDays.includes(exceptionDay));
+  const input=$derived({start,end,title,location,notes,intensity,themes,slots:slots.filter(s=>s.enabled).map(({weekday,start_time,duration_minutes,arrival_time}):WeeklySlot=>({weekday,start_time,duration_minutes,arrival_time})),excludedDays,overrides});
+  const allCandidates=$derived(start>=today?trainingSeries({...input,excludedDays:[],overrides:[]}):null);
+  const canExclude=$derived(!!allCandidates?.some(plan=>plan.day===exceptionDay)&&!excludedDays.includes(exceptionDay)&&!overrides.some(row=>row.day===exceptionDay));
+  const overrideBase=$derived(allCandidates?.find(plan=>plan.day===overrideDay));
+  const proposedOverride=$derived({day:overrideDay,start_time:overrideTime,duration_minutes:overrideDuration,location:overrideLocation,arrival_time:overrideArrival});
+  const canOverride=$derived(!!overrideBase&&!excludedDays.includes(overrideDay)&&!!trainingSeries({...input,overrides:[...overrides.filter(row=>row.day!==overrideDay),proposedOverride]}));
+  function selectOverride(day:string){
+    if(busy||!permitted)return;
+    overrideDay=day;
+    const existing=overrides.find(row=>row.day===day)??allCandidates?.find(row=>row.day===day);
+    if(existing){overrideTime=existing.start_time;overrideDuration=existing.duration_minutes;overrideLocation=existing.location;overrideArrival=existing.arrival_time??'';}
+  }
+  function saveOverride(){
+    if(busy||!permitted||!canOverride)return;
+    overrides=[...overrides.filter(row=>row.day!==overrideDay),{...proposedOverride}].sort((a,b)=>a.day.localeCompare(b.day));
+    overrideDay='';
+  }
+  function removeOverride(day:string){if(!busy&&permitted)overrides=overrides.filter(row=>row.day!==day);}
   function addException(){
     if(busy||!permitted||!canExclude)return;
     excludedDays=[...excludedDays,exceptionDay].sort();exceptionDay='';
@@ -92,7 +110,7 @@
         const raw:unknown=await response.json();
         if(!matchingTrainingPlanWrite(raw,scope,undefined,1,'draft')||
           raw.day!==plan.day||raw.start_time!==plan.start_time||raw.duration_minutes!==plan.duration_minutes||
-          raw.title!==plan.title||raw.location!==plan.location||raw.notes!==plan.notes)
+          raw.title!==plan.title||raw.location!==plan.location||raw.notes!==plan.notes||!matchingTrainingMetadata(raw,plan))
           throw Error('Μη επαληθευμένη καταχώριση.');
         if(signal.aborted||!permitted||scope!==groupId||who!==actor)return;
         created++;attempted='';
@@ -117,6 +135,8 @@
       <label>Λήξη σεζόν <input type="date" min={start} bind:value={end}/></label>
       <label>Τίτλος <input bind:value={title} maxlength="180"/></label>
       <label>Γήπεδο <input bind:value={location} maxlength="200"/></label>
+      <label>Ένταση <select bind:value={intensity}><option value="">Δεν ορίστηκε</option><option value="low">Χαμηλή</option><option value="medium">Μέτρια</option><option value="high">Υψηλή</option></select></label>
+      <label class="series-wide">Θέματα <input bind:value={themeText} maxlength="972" placeholder="Πάσα, πρώτη επαφή, κατοχή"/><small>Έως 12 θέματα, χωρισμένα με κόμμα.</small></label>
       <label class="series-wide">Σημειώσεις <textarea bind:value={notes} maxlength="2000" rows="2"></textarea></label>
     </div>
     <div class="series-slots">
@@ -125,6 +145,7 @@
           <label><input type="checkbox" bind:checked={slot.enabled}/> {days[i].label}</label>
           {#if slot.enabled}
             <label>Ώρα <input type="time" bind:value={slot.start_time}/></label>
+            <label>Προσέλευση <input type="time" max={slot.start_time} bind:value={slot.arrival_time}/></label>
             <label>Λεπτά <input type="number" min="20" max="240" bind:value={slot.duration_minutes}/></label>
           {/if}
         </div>
@@ -145,6 +166,23 @@
         {#if !candidates}<p role="alert">Ελέγξτε τις εξαιρέσεις μετά την αλλαγή ημερομηνιών ή ημερών. Απαιτείται τουλάχιστον μία προπόνηση.</p>{/if}
       {/if}
     </div>
+    <div class="series-exceptions" data-testid="training-series-overrides">
+      <h4>Αλλαγές μεμονωμένων ημερομηνιών</h4>
+      <p class="admin-muted">Ορίστε διαφορετική ώρα, διάρκεια ή γήπεδο για μία προπόνηση χωρίς να αλλάξετε το εβδομαδιαίο πρόγραμμα. Οι αλλαγές εφαρμόζονται μόνο στα νέα πρόχειρα.</p>
+      <div class="series-grid">
+        <label>Ημερομηνία <input type="date" min={start} max={end} value={overrideDay} onchange={event=>selectOverride(event.currentTarget.value)}/></label>
+        <label>Ώρα <input type="time" bind:value={overrideTime}/></label>
+        <label>Προσέλευση <input type="time" max={overrideTime} bind:value={overrideArrival}/></label>
+        <label>Λεπτά <input type="number" min="20" max="240" bind:value={overrideDuration}/></label>
+        <label>Γήπεδο <input maxlength="200" bind:value={overrideLocation}/></label>
+      </div>
+      <button type="button" class="admin-secondary" disabled={!canOverride||busy} onclick={saveOverride}>Αποθήκευση αλλαγής ημερομηνίας</button>
+      {#if overrides.length}
+        <ul class="series-exception-list">{#each overrides as row (row.day)}
+          <li><span>{row.day} · {row.start_time} · {row.duration_minutes}′{row.arrival_time?' · Προσέλευση '+row.arrival_time:''} · {row.location||'—'}</span><button type="button" class="admin-secondary" onclick={()=>selectOverride(row.day)}>Επεξεργασία</button><button type="button" class="admin-secondary" onclick={()=>removeOverride(row.day)} aria-label={'Αφαίρεση αλλαγής '+row.day}>Αφαίρεση</button></li>
+        {/each}</ul>
+      {/if}
+    </div>
     <button type="button" class="admin-secondary" disabled={!candidates||busy} onclick={()=>void check()}>Έλεγχος & προεπισκόπηση {candidates?.length??0} προπονήσεων</button>
     {#if !candidates}<p class="admin-muted">Επιλέξτε έγκυρες ημερομηνίες και ημέρες (έως 180 προπονήσεις σε 366 ημέρες).</p>{/if}
   </fieldset>
@@ -155,7 +193,7 @@
     <p>{pending.length} νέες · {existingCount} υπάρχουν ήδη · {conflicts.length} συγκρούσεις</p>
     <details><summary>Αναλυτικές ημερομηνίες</summary>
       <ul class="series-preview">{#each preview as row (row.plan.day)}
-        <li>{row.plan.day} · {row.plan.start_time} · {row.plan.duration_minutes}′ — {row.status==='new'?'Νέα':row.status==='existing'?'Υπάρχει':'Σύγκρουση'}</li>
+        <li>{row.plan.day} · {row.plan.start_time} · {row.plan.duration_minutes}′ · {row.plan.location||'—'}{row.plan.arrival_time?' · Προσέλευση '+row.plan.arrival_time:''}{row.plan.intensity?' · '+({low:'Χαμηλή',medium:'Μέτρια',high:'Υψηλή'}[row.plan.intensity]):''}{row.plan.themes?.length?' · '+row.plan.themes.join(', '):''} — {row.status==='new'?'Νέα':row.status==='existing'?'Υπάρχει':'Σύγκρουση'}</li>
       {/each}</ul>
     </details>
     {#if conflicts.length}<p role="alert">Αλλάξτε τις ώρες ή τις ημερομηνίες που συγκρούονται και κάντε νέο έλεγχο.</p>{/if}

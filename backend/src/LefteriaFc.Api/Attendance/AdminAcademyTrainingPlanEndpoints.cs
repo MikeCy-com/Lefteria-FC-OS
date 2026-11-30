@@ -46,7 +46,8 @@ public static class AdminAcademyTrainingPlanEndpoints
     public sealed record TrainingPlanCommand(
         string GroupId, DateOnly Day, string StartTime,
         int DurationMinutes, string Title, string Location,
-        string Notes, int ExpectedVersion, bool Archive);
+        string Notes, int ExpectedVersion, bool Archive,
+        string? Intensity=null, string? ArrivalTime=null, string[]? Themes=null);
 
     public static IEndpointRouteBuilder MapAdminAcademyTrainingPlans(
         this IEndpointRouteBuilder endpoints)
@@ -414,6 +415,14 @@ public static class AdminAcademyTrainingPlanEndpoints
             !Regex.IsMatch(body.StartTime,@"^([01][0-9]|2[0-3]):[0-5][0-9]$",RegexOptions.CultureInvariant) ||
             !TimeOnly.TryParseExact(body.StartTime,"HH:mm",CultureInfo.InvariantCulture,
                 DateTimeStyles.None,out var start) ||
+            (body.Intensity is not null and not ("" or "low" or "medium" or "high")) ||
+            (body.ArrivalTime is { Length: >0 } arrival &&
+                (!Regex.IsMatch(arrival,@"^([01][0-9]|2[0-3]):[0-5][0-9]$",RegexOptions.CultureInvariant) ||
+                 !TimeOnly.TryParseExact(arrival,"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var arrivalTime) ||
+                 arrivalTime>start)) ||
+            (body.Themes is not null && (body.Themes.Length>12 ||
+                body.Themes.Any(t=>t is null || t.Length is <1 or >80 || t!=t.Trim() || t.Any(char.IsControl)) ||
+                body.Themes.Distinct(StringComparer.Ordinal).Count()!=body.Themes.Length)) ||
             (create && (body.ExpectedVersion!=0 || body.Archive)) ||
             (!create && body.ExpectedVersion is <1 or >9999))
             throw new WebAdminException(422,"invalid_training_plan",
@@ -428,9 +437,9 @@ public static class AdminAcademyTrainingPlanEndpoints
     {
         await using var connection=await connections.OpenAsync(ct);
         await using var command=new NpgsqlCommand("""
-            SELECT club.write_admin_academy_training_plan(
+            SELECT club.write_admin_academy_training_plan_metadata(
               @digest,@owner,@id,@group,@day,@start,@duration,
-              @title,@location,@notes,@expected,@archive)::text
+              @title,@location,@notes,@expected,@archive,@intensity,@arrival,@themes)::text
             """,connection);
         command.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
         command.Parameters.AddWithValue("owner",organization);
@@ -444,6 +453,9 @@ public static class AdminAcademyTrainingPlanEndpoints
         command.Parameters.AddWithValue("notes",body.Notes);
         command.Parameters.AddWithValue("expected",expected);
         command.Parameters.AddWithValue("archive",archive);
+        command.Parameters.AddWithValue("intensity",NpgsqlDbType.Text,(object?)body.Intensity??DBNull.Value);
+        command.Parameters.AddWithValue("arrival",NpgsqlDbType.Text,(object?)body.ArrivalTime??DBNull.Value);
+        command.Parameters.AddWithValue("themes",NpgsqlDbType.Array|NpgsqlDbType.Text,(object?)body.Themes??DBNull.Value);
         return await Run(command,ct,create?201:200);
     }
 

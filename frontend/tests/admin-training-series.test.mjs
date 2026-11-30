@@ -60,8 +60,39 @@ test('season exceptions skip only selected scheduled dates, preserving other wee
 test('exception changes invalidate confirmed preview and cannot cancel existing sessions',()=>{
   const source=readFileSync(new URL('../src/lib/admin/AdminTrainingSeriesPanel.svelte',import.meta.url),'utf8');
   assert.match(source,/data-testid="training-series-exceptions"/);
-  assert.ok(source.includes('excludedDays}'));
+  assert.ok(source.includes('excludedDays,overrides}'));
   assert.ok(source.includes('if(previewKey&&key!==previewKey)'));
   assert.ok(source.includes('if(busy||!permitted||!canExclude)return;'));
   assert.ok(!source.includes("method:'DELETE'"));
+});
+
+test('date overrides persist the actual date-specific time, duration and field in generated drafts',()=>{
+  const change={day:'2027-01-04',start_time:'16:00',duration_minutes:80,location:'Other field'};
+  const rows=trainingSeries({...input,overrides:[change]});
+  assert.deepEqual(rows?.map(({day,start_time,duration_minutes,location})=>({day,start_time,duration_minutes,location})),[
+    change,{day:'2027-01-06',start_time:'18:20',duration_minutes:70,location:'Field'}
+  ]);
+  assert.equal(seriesPlanStatus(rows[0],[{...trainingSeries(input)[0],status:'draft',start_time:'16:00'}]),'conflict');
+  assert.equal(seriesPlanStatus(rows[0],[{...rows[0],status:'draft'}]),'existing');
+  for(const overrides of [[change,change],[{...change,day:'2027-01-05'}],[{...change,day:'2027-01-11'}],[{...change,start_time:'23:30'}],[{...change,duration_minutes:10}],[{...change,location:'x'.repeat(201)}]])
+    assert.equal(trainingSeries({...input,overrides}),null);
+  assert.equal(trainingSeries({...input,overrides:[change],excludedDays:[change.day]}),null);
+  assert.deepEqual(trainingSeries({...input,overrides:[]}),trainingSeries(input));
+});
+test('date changes invalidate preview and flow through the existing protected draft write',()=>{
+  const source=readFileSync(new URL('../src/lib/admin/AdminTrainingSeriesPanel.svelte',import.meta.url),'utf8');
+  assert.match(source,/data-testid="training-series-overrides"/);
+  assert.match(source,/excludedDays,overrides\}/);
+  assert.match(source,/JSON.stringify\(input\)/);
+  assert.match(source,/body:JSON.stringify\(\{group_id:scope,\.\.\.plan,expected_version:0,archive:false\}\)/);
+  assert.match(source,/raw.location!==plan.location/);
+});
+
+test('date overrides and persistent metadata combine without silently moving arrival time',()=>{
+  const base={...input,intensity:'high',themes:['Passing'],slots:[{...input.slots[0],arrival_time:'16:55'},input.slots[1]]};
+  const change={day:'2027-01-04',start_time:'16:00',duration_minutes:80,location:'Other field'};
+  assert.equal(trainingSeries({...base,overrides:[change]}),null);
+  const result=trainingSeries({...base,overrides:[{...change,arrival_time:'15:45'}]});
+  assert.deepEqual(result[0],{...change,arrival_time:'15:45',title:base.title,notes:base.notes,intensity:'high',themes:['Passing']});
+  assert.equal(result[1].intensity,'high');
 });

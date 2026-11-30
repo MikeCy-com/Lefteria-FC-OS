@@ -83,10 +83,36 @@ BEGIN
     (v_actor,v_site,'location_manager'),(v_sibling,v_sibling_site,'location_manager'),(v_foreign,v_other_site,'location_manager');
   INSERT INTO club.football_city_admin_grants(admin_account_id,city_id,role) VALUES(v_city_manager,v_city,'city_manager');
 
-  v_result:=club.write_admin_academy_training_plan(
+  v_result:=club.write_admin_academy_training_plan_metadata(
     v_digest,v_owner,v_id,v_group,
     v_day1,TIME '17:00',75,'Original private plan',
-    'Disposable pitch','No child names',0,false);
+    'Disposable pitch','No child names',0,false,'medium','16:45',ARRAY['Passing','First touch']);
+  IF v_result->>'intensity' IS DISTINCT FROM 'medium'
+    OR v_result->>'arrival_time' IS DISTINCT FROM '16:45'
+    OR v_result->'themes' IS DISTINCT FROM '["Passing","First touch"]'::jsonb
+    OR NOT EXISTS(SELECT 1 FROM club.academy_training_plan_events
+      WHERE plan_id=v_id AND version=1 AND snapshot->'themes'='["Passing","First touch"]'::jsonb)
+  THEN RAISE EXCEPTION 'training_metadata_not_persisted'; END IF;
+  BEGIN
+    PERFORM club.write_admin_academy_training_plan_metadata(v_digest,v_owner,v_id,v_group,
+      v_day1,TIME '17:00',75,'Invalid arrival','Pitch','',1,false,'low','17:01',ARRAY['Passing']);
+    RAISE EXCEPTION 'training_arrival_after_start_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_training_plan_metadata(v_digest,v_owner,v_id,v_group,
+      v_day1,TIME '17:00',75,'Invalid themes','Pitch','',1,false,'low','16:45',ARRAY['Passing','Passing']);
+    RAISE EXCEPTION 'duplicate_training_themes_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_training_plan_metadata(v_digest,v_owner,v_id,v_group,
+      v_day1,TIME '17:00',75,'Invalid intensity','Pitch','',1,false,'extreme','16:45',ARRAY['Passing']);
+    RAISE EXCEPTION 'invalid_training_intensity_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_training_plan_metadata(v_sibling_digest,v_owner,v_id,v_group,
+      v_day1,TIME '17:00',75,'Wrong location','Pitch','',1,false,'high','16:45',ARRAY['Passing']);
+    RAISE EXCEPTION 'foreign_training_metadata_edit_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   IF v_result->>'status'<>'draft' OR (v_result->>'version')::integer<>1 THEN
     RAISE EXCEPTION 'Training plan draft create failed';
   END IF;
@@ -197,6 +223,7 @@ BEGIN
   IF v_result->>'human_approved'<>'true'
     OR v_result->>'published'<>'false'
     OR (v_result->>'eligible_player_count')::integer<>1
+    OR v_result ?| ARRAY['intensity','arrival_time','themes']
     OR v_result ? 'notes'
     OR v_result ? 'players' OR v_result ? 'player_ids' THEN
     RAISE EXCEPTION 'Human-approved distribution preview exposed private youth data';
@@ -216,7 +243,10 @@ BEGIN
   v_result:=club.read_admin_academy_training_plans(
     v_digest,v_owner,v_group,(v_day1-1),(v_day3+1));
   IF (v_result->>'total')::integer<>1
-    OR v_result->'plans'->0->>'title'<>'Original private plan' THEN
+    OR v_result->'plans'->0->>'title'<>'Original private plan'
+    OR v_result->'plans'->0->>'intensity' IS DISTINCT FROM 'medium'
+    OR v_result->'plans'->0->>'arrival_time' IS DISTINCT FROM '16:45'
+    OR v_result->'plans'->0->'themes' IS DISTINCT FROM '["Passing","First touch"]'::jsonb THEN
     RAISE EXCEPTION 'Private training plan read failed';
   END IF;
   BEGIN
@@ -232,7 +262,10 @@ BEGIN
     v_day3,TIME '17:30',90,'Updated private plan',
     'Disposable pitch','Coach planning note',1,false);
   IF (v_result->>'version')::integer<>2
-    OR v_result->>'title'<>'Updated private plan' THEN
+    OR v_result->>'title'<>'Updated private plan'
+    OR v_result->>'intensity' IS DISTINCT FROM 'medium'
+    OR v_result->>'arrival_time' IS DISTINCT FROM '16:45'
+    OR v_result->'themes' IS DISTINCT FROM '["Passing","First touch"]'::jsonb THEN
     RAISE EXCEPTION 'Private training plan update failed';
   END IF;
   v_result:=club.read_admin_academy_training_plan_approvals(
@@ -263,10 +296,14 @@ BEGIN
      OR v_result->>'published'<>'false' THEN
     RAISE EXCEPTION 'Approved updated private plan preview missing';
   END IF;
-  v_result:=club.write_admin_academy_training_plan(
+  v_result:=club.write_admin_academy_training_plan_metadata(
     v_digest,v_owner,v_id,v_group,
     v_day3,TIME '17:30',90,'Updated private plan',
-    'Disposable pitch','Coach planning note',2,true);
+    'Disposable pitch','Coach planning note',2,true,'','',ARRAY[]::text[]);
+  IF v_result->>'intensity' IS DISTINCT FROM ''
+    OR v_result->'arrival_time' IS DISTINCT FROM 'null'::jsonb
+    OR v_result->'themes' IS DISTINCT FROM '[]'::jsonb
+  THEN RAISE EXCEPTION 'training_metadata_not_clearable'; END IF;
   IF (v_result->>'version')::integer<>3
     OR v_result->>'status'<>'archived' THEN
     RAISE EXCEPTION 'Private training plan archive failed';

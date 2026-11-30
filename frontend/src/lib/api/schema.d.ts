@@ -5833,6 +5833,7 @@ export interface components {
         };
         TrainingPlanCommand: {
             archive: boolean;
+            arrival_time?: null | string;
             /** Format: date */
             day: string;
             /** Format: int32 */
@@ -5840,9 +5841,11 @@ export interface components {
             /** Format: int32 */
             expected_version: number | string;
             group_id: string;
+            intensity?: null | string;
             location: string;
             notes: string;
             start_time: string;
+            themes?: null | string[];
             title: string;
         };
         WebAdminError: {

@@ -10773,6 +10773,12 @@
           "archive": {
             "type": "boolean"
           },
+          "arrival_time": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "day": {
             "format": "date",
             "type": "string"
@@ -10796,6 +10802,12 @@
           "group_id": {
             "type": "string"
           },
+          "intensity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "location": {
             "type": "string"
           },
@@ -10804,6 +10816,15 @@
           },
           "start_time": {
             "type": "string"
+          },
+          "themes": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "title": {
             "type": "string"
