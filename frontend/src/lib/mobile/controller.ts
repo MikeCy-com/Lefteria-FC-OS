@@ -24,7 +24,7 @@ import {validCoachFeedbackTargets,validCoachDraft,validCoachApproval,validCoachS
   type CoachFeedbackDraft,type CoachFeedbackApproved,type CoachFeedbackSent
 } from './coach-feedback-composer.ts';
 import {validMatchWorkspace,type MatchWorkspace,type MatchCommand} from './match-workspace.ts';
-import {validMatchday,validMatchdayWindow,validStaffMatchday,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from './matchday.ts';
+import {validMatchdayAwards,type MatchdayAwardsPage,validMatchday,validMatchdayWindow,validStaffMatchday,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from './matchday.ts';
 import {validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivityPage} from './notification-activity.ts';
 import {validAppNotificationInbox,validNotificationUnreadSummary,type NotificationUnreadSummary,type AppNotificationInbox} from './notification-inbox.ts';
 import {validDevicePushConfig,type DevicePushConfig} from './web-push.ts';
@@ -1906,6 +1906,15 @@ export function createMobileAuthController(options: {
           state.organization?.requires_organization_selection)))
         throw new Error('Unverified private invitation response.');
       return pendingPrivateInvitations(result.conversations,identity.role,owner);
+    },
+    async getMatchdayAwards(offset=0):Promise<MatchdayAwardsPage> {
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      if(!identity||(identity.role!=='player'&&identity.role!=='parent')||!Number.isSafeInteger(offset)||offset<0||offset>100000)
+        throw new Error('Δεν υπάρχει ενεργή πρόσβαση στα βραβεία.');
+      const result=await chatRequest('/api/mobile/profile/matchday-awards?offset='+offset);
+      if(!calendarScopeCurrent(identity,bearer,owner)||!validMatchdayAwards(result,offset))
+        throw new Error('Τα βραβεία δεν επαληθεύτηκαν.');
+      return result;
     },
     async getMatchday(item:MobileCalendarItem,command?:MatchdayCommand):Promise<Matchday> {
       const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;

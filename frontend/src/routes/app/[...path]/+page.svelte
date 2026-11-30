@@ -9,6 +9,7 @@
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
   import MobileProfile from '../../../lib/mobile/components/MobileProfile.svelte';
+  import MobileMatchdayAwards from '../../../lib/mobile/components/MobileMatchdayAwards.svelte';
   import MobileRecipientInvitations from '../../../lib/mobile/components/MobileRecipientInvitations.svelte';
   import MobileCalendar from '../../../lib/mobile/components/MobileCalendar.svelte';
   import MobileGroupChat from '../../../lib/mobile/components/MobileGroupChat.svelte';
@@ -251,6 +252,7 @@
           onSaveProfile={(changes) => controller.updateProfile(changes)}
           onUploadAvatar={(file) => controller.uploadAvatar(file)} onLogout={logout}
           onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
+        {#if role==='player'||role==='parent'}<MobileMatchdayAwards {controller}/>{/if}
         {/key}
         {#if role === 'fan'}
         {#key `${user.id}:${user.phone}`}

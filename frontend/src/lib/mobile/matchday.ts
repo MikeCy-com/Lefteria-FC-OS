@@ -49,3 +49,19 @@ export function validStaffMatchday(v:unknown,match:string,owner:string):v is Sta
     ids.add(x.id);return true;
   });
 }
+
+export type MatchdayAward={match_id:string;organization_id:'lefteria_fc'|'lefteria_fc_academy';player_id:string;player_name:string;match_date:string;finished_at:string;title:string;votes:number;shared_award:boolean;statistics:{minutes_played:number;goals:number;assists:number}|null};
+export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[]};
+export function validMatchdayAwards(v:unknown,offset:number):v is MatchdayAwardsPage{
+  if(!rec(v)||v.offset!==offset||typeof v.has_more!=='boolean'||!Array.isArray(v.items)||v.items.length>50||(v.has_more&&v.items.length!==50))return false;
+  const keys=new Set<string>();
+  return v.items.every(x=>{
+    if(!rec(x)||!id(x.match_id)||!id(x.player_id)||!['lefteria_fc','lefteria_fc_academy'].includes(String(x.organization_id))||
+      typeof x.player_name!=='string'||!x.player_name||x.player_name.length>200||typeof x.title!=='string'||!x.title||x.title.length>200||
+      typeof x.match_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.match_date)||!timestamp(x.finished_at)||
+      !number(x.votes,1,1000000)||typeof x.shared_award!=='boolean'||
+      !(x.statistics===null||(rec(x.statistics)&&validMatchdayStats(x.statistics.minutes_played,x.statistics.goals,x.statistics.assists,180))))return false;
+    const key=x.organization_id+':'+x.match_id+':'+x.player_id;
+    if(keys.has(key))return false;keys.add(key);return true;
+  });
+}

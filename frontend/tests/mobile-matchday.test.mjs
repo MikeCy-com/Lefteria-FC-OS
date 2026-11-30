@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {validMatchday,validMatchdayWindow,validMatchdayStats} from '../src/lib/mobile/matchday.ts';
+import {validMatchdayAwards,validStaffMatchday,validMatchday,validMatchdayWindow,validMatchdayStats} from '../src/lib/mobile/matchday.ts';
 const day={match_id:'m',organization_id:'lefteria_fc_academy',closes_at:'2026-12-01T10:00:00Z',open:true,duration_minutes:60,own_player_ids:['kid'],candidates:[{id:'kid',name:'Child',number:9},{id:'peer',name:'Peer',number:7}],reports:[],my_vote_player_id:null,winners:[]};
 test('only exact match, owned attended players and bounded report data are accepted',()=>{
   assert.equal(validMatchday(day,'m','lefteria_fc_academy'),true);
@@ -18,4 +18,20 @@ test('member matchday component compiles and uses authenticated calendar control
   const read=name=>readFileSync(new URL('../src/lib/mobile/components/'+name+'.svelte',import.meta.url),'utf8');
   assert.match(read('MobileCalendar'),/<MobileMatchday controller=\{matchController\}/);
   assert.ok(compile(read('MobileMatchday'),{filename:'MobileMatchday.svelte',generate:'server'}).js.code.length>100);
+});
+
+test('closed game awards are exact, paginated and contain only verified own statistics',()=>{
+  const award={match_id:'m',organization_id:'lefteria_fc_academy',player_id:'kid',player_name:'Child',match_date:'2026-11-29',finished_at:'2026-11-29T10:00:00Z',title:'Match',votes:2,shared_award:false,statistics:{minutes_played:30,goals:1,assists:0}};
+  const page={offset:0,has_more:false,items:[award]};
+  assert.equal(validMatchdayAwards(page,0),true);
+  assert.equal(validMatchdayAwards({...page,items:[award,award]},0),false);
+  assert.equal(validMatchdayAwards({...page,items:[{...award,votes:0}]},0),false);
+  assert.equal(validMatchdayAwards({...page,items:[{...award,statistics:null}]},0),true);
+  assert.equal(validMatchdayAwards({...page,items:[{...award,statistics:{minutes_played:0,goals:1,assists:0}}]},0),false);
+  assert.equal(validMatchdayAwards(page,50),false);
+  assert.equal(validStaffMatchday({match_id:'m',organization_id:'lefteria_fc_academy',host_id:'g',finished_at:null,closes_at:null,reports:[]},'m','lefteria_fc_academy'),true);
+  const component=readFileSync(new URL('../src/lib/mobile/components/MobileMatchdayAwards.svelte',import.meta.url),'utf8');
+  assert.match(component,/getMatchdayAwards/);
+  assert.match(component,/data-testid="matchday-award-detail"/);
+  assert.ok(compile(component,{filename:'MobileMatchdayAwards.svelte',generate:'server'}).js.code.length>100);
 });

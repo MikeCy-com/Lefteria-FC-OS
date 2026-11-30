@@ -191,6 +191,10 @@ internal sealed partial class IdentityHttpChecks
             var recast=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(guest),200);
             Check.Equal(guest,recast.GetProperty("my_vote_player_id").GetString(),"Ballot replacement failed.");
             Check.Equal(0,recast.GetProperty("winners").GetArrayLength(),"Open ballot disclosed interim winners.");
+            const string trophies="/api/mobile/profile/matchday-awards";
+            var beforeAwards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            Check.Equal(0,beforeAwards.GetProperty("items").GetArrayLength(),"A trophy was awarded before voting closed.");
+            await CalendarRequestAsync(fan,HttpMethod.Get,trophies,null,403);
             // Move only the disposable test window beyond its deadline. Keep
             // its original recorded-at invariant; do not mock runtime time.
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.matchday_windows SET finished_at=clock_timestamp()-interval '49 hours',recorded_at=clock_timestamp()-interval '49 hours' WHERE match_id={input.Id("rotation-one")}");
@@ -199,6 +203,13 @@ internal sealed partial class IdentityHttpChecks
             var winner=closed.GetProperty("winners").EnumerateArray().Single();
             Check.Equal(guest,winner.GetProperty("player_id").GetString(),"Wrong final MVP after ballot replacement.");
             Check.Equal(1,winner.GetProperty("votes").GetInt32(),"Ballot replacement counted twice.");
+            var awards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            var award=awards.GetProperty("items").EnumerateArray().Single();
+            Check.Equal(guest,award.GetProperty("player_id").GetString(),"MVP trophy was not linked to the winning child.");
+            Check.Equal(input.Id("rotation-one"),award.GetProperty("match_id").GetString(),"Trophy lost its exact match identity.");
+            Check.True(award.GetProperty("statistics").ValueKind==JsonValueKind.Null,"Rejected report was shown as official statistics.");
+            var noAwards=await CalendarRequestAsync(player,HttpMethod.Get,trophies,null,200);
+            Check.Equal(0,noAwards.GetProperty("items").GetArrayLength(),"Another player's trophy leaked.");
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(child),409);
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(guest,Guid.NewGuid(),20),409);
 
