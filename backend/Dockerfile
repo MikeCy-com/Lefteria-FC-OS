@@ -32,7 +32,17 @@ RUN dotnet publish tools/LefteriaFc.RosterImport/LefteriaFc.RosterImport.csproj 
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS roster-import
 # Npgsql 10 probes the native GSSAPI provider on PostgreSQL connections.
 # Microsoft .NET runtime images no longer guarantee this package is present.
-RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+# Official Ubuntu endpoints only; keep APT signature verification enabled.
+# Fail on incomplete indexes instead of attempting an install from stale lists.
+RUN set -eu; \
+    for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do \
+      if [ -f "$source" ]; then \
+        sed -i -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+          -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' "$source"; \
+      fi; \
+    done; \
+    apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o APT::Update::Error-Mode=any update \
+    && apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=30 install -y --no-install-recommends libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=import-build /app/import/ ./
@@ -43,7 +53,17 @@ ENTRYPOINT ["dotnet", "LefteriaFc.RosterImport.dll"]
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 # DejaVu Sans regular/bold covers all Greek invoice glyphs; the original
 # ReportLab design uses Noto/DejaVu and strips combining Greek marks.
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core libgssapi-krb5-2 \
+# Official Ubuntu endpoints only; keep APT signature verification enabled.
+# Fail on incomplete indexes instead of attempting an install from stale lists.
+RUN set -eu; \
+    for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do \
+      if [ -f "$source" ]; then \
+        sed -i -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+          -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' "$source"; \
+      fi; \
+    done; \
+    apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o APT::Update::Error-Mode=any update \
+    && apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=30 install -y --no-install-recommends fonts-dejavu-core libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish/ ./
