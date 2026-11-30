@@ -53,6 +53,34 @@ public sealed class VersionedDrillAnimation : Migration
             IF NOT club.valid_drill_animation(field.value) THEN RETURN false; END IF;
           ELSIF field.key='steps' THEN$new$);
       END $patch$;
+      -- Freeze only the approved animation when a drill is first attached.
+      -- Existing saved snapshots are reused verbatim, not resolved against a
+      -- later library revision; member summaries never receive staff diagrams.
+      DO $patch$
+      DECLARE definition text;target regprocedure;anchor constant text:=$old
+
+    protected override void Down(MigrationBuilder migrationBuilder) =>
+        throw new System.NotSupportedException("Preserve saved drill animation versions using forward recovery.");
+}
+instructions',v_drill.instructions);$old$;
+      BEGIN
+        FOREACH target IN ARRAY ARRAY[
+          'club.write_admin_training_drills(text,text,uuid,integer,jsonb)'::regprocedure,
+          'club.write_admin_training_delivery(text,text,uuid,integer,integer,jsonb)'::regprocedure
+        ] LOOP
+          SELECT pg_get_functiondef(target) INTO definition;
+          IF strpos(definition,anchor)=0 OR length(definition)-length(replace(definition,anchor,''))<>length(anchor)
+            THEN RAISE EXCEPTION 'training_animation_snapshot_anchor_missing'; END IF;
+          EXECUTE replace(definition,anchor,$new
+
+    protected override void Down(MigrationBuilder migrationBuilder) =>
+        throw new System.NotSupportedException("Preserve saved drill animation versions using forward recovery.");
+}
+instructions',v_drill.instructions)
+              ||CASE WHEN v_drill.coaching_content ? 'animation'
+                THEN jsonb_build_object('animation',v_drill.coaching_content->'animation') ELSE '{}'::jsonb END;$new$);
+        END LOOP;
+      END $patch$;
       """);
 
     protected override void Down(MigrationBuilder migrationBuilder) =>
