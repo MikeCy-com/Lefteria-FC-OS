@@ -24,7 +24,7 @@ import {validCoachFeedbackTargets,validCoachDraft,validCoachApproval,validCoachS
   type CoachFeedbackDraft,type CoachFeedbackApproved,type CoachFeedbackSent
 } from './coach-feedback-composer.ts';
 import {validMatchWorkspace,type MatchWorkspace,type MatchCommand} from './match-workspace.ts';
-import {validMatchdayAwards,type MatchdayAwardsPage,validMatchday,validMatchdayWindow,validStaffMatchday,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from './matchday.ts';
+import {validCelebrationKeys,validMatchdayAwards,type MatchdayAwardsPage,validMatchday,validMatchdayWindow,validStaffMatchday,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from './matchday.ts';
 import {validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivityPage} from './notification-activity.ts';
 import {validAppNotificationInbox,validNotificationUnreadSummary,type NotificationUnreadSummary,type AppNotificationInbox} from './notification-inbox.ts';
 import {validDevicePushConfig,type DevicePushConfig} from './web-push.ts';
@@ -1906,6 +1906,15 @@ export function createMobileAuthController(options: {
           state.organization?.requires_organization_selection)))
         throw new Error('Unverified private invitation response.');
       return pendingPrivateInvitations(result.conversations,identity.role,owner);
+    },
+    async acknowledgeAchievementCelebrations(keys:string[]):Promise<void> {
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      if(!identity||identity.role!=='player'||!validCelebrationKeys(keys))throw new Error('Invalid achievement acknowledgement.');
+      const result=await chatRequest('/api/mobile/profile/matchday-awards/acknowledge','POST',{keys});
+      if(!calendarScopeCurrent(identity,bearer,owner)||!result||typeof result!=='object'||
+        !('acknowledged' in result)||!validCelebrationKeys(result.acknowledged)||
+        result.acknowledged.length!==keys.length||keys.some(key=>!(result.acknowledged as string[]).includes(key)))
+        throw new Error('Achievement acknowledgement was not verified.');
     },
     async getMatchdayAwards(offset=0):Promise<MatchdayAwardsPage> {
       const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;

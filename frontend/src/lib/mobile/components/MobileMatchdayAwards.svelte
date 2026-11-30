@@ -1,8 +1,10 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
+  import AchievementIcon from './AchievementIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
-  import {achievementDefinitions,collectionKey,attendanceAchievementKey,attendanceAchievementTitle,type AchievementCollectionEntry,type MatchdayAward,type AttendanceAchievement} from '../matchday.ts';
-  let {controller}:{controller:MobileAuthController}=$props();
+  import {achievementDefinitions,collectionKey,attendanceAchievementKey,attendanceAchievementTitle,type AchievementCode,type AchievementCollectionEntry,type MatchdayAward,type AttendanceAchievement} from '../matchday.ts';
+  let {controller,focusCode=null}:{controller:MobileAuthController;focusCode?:string|null}=$props();
+  let sectionElement=$state<HTMLElement>();
   let items=$state<MatchdayAward[]>([]),selected=$state<MatchdayAward|null>(null);
   let achievements=$state<AttendanceAchievement[]>([]),selectedAchievement=$state<AttendanceAchievement|null>(null);
   let collection=$state<AchievementCollectionEntry[]>([]),selectedCollection=$state<AchievementCollectionEntry|null>(null);
@@ -22,8 +24,14 @@
     finally{if(alive&&sequence===generation)busy=false;}
   }
   onMount(()=>{alive=true;void load();return()=>{alive=false;generation++;};});
+  $effect(()=>{
+    const code=focusCode,data=collection;
+    if(!code||!data.length)return;
+    if(code!=='all'){selectedCollection=data.find(a=>a.code===code)??null;selected=null;selectedAchievement=null;}
+    void tick().then(()=>{if(alive)sectionElement?.scrollIntoView({block:'start'});});
+  });
 </script>
-<section class="awards" data-testid="mobile-matchday-awards" aria-label="Player achievements">
+<section class="awards" bind:this={sectionElement} id="player-achievements" data-testid="mobile-matchday-awards" aria-label="Player achievements">
   <header><div><h2>Achievements</h2><p>Τα τρόπαια και οι διακρίσεις μου</p></div><button type="button" class="refresh" disabled={busy} onclick={()=>void load()}>Ανανέωση</button></header>
   {#if collection.length&&!error}
     <h3>Achievement Collection</h3>
@@ -36,7 +44,7 @@
           aria-pressed={selectedCollection!==null&&collectionKey(selectedCollection)===collectionKey(award)}
           onclick={()=>{selected=null;selectedAchievement=null;selectedCollection=award;}}>
           <span class="award-symbol" aria-hidden="true">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 14v5m-4 2h8m-6-2h4"/></svg>
+            <AchievementIcon code={award.code} size={52}/>
           </span>
           <strong>{definition.title}</strong><span>{award.player_name}</span>
           <small>{award.earned?'Ξεκλειδωμένο':'Κλειδωμένο'} · {Math.min(award.progress,award.target)}/{award.target}</small>
@@ -48,6 +56,7 @@
     {@const definition=achievementDefinitions[selectedCollection.code]}
     <article class="award-detail" data-testid="achievement-unlock-detail">
       <header><div><h3>{definition.title}</h3><strong>{selectedCollection.player_name}</strong></div><button type="button" class="refresh" onclick={()=>selectedCollection=null}>Κλείσιμο</button></header>
+      <div class="detail-symbol" class:detail-locked={!selectedCollection.earned}><AchievementIcon code={selectedCollection.code} size={76}/></div>
       <p>{selectedCollection.earned?'Το βραβείο ξεκλειδώθηκε!':'Πώς ξεκλειδώνεται'}</p>
       <p>{definition.instruction}</p>
       <label>Επιβεβαιωμένη πρόοδος <progress max={selectedCollection.target} value={Math.min(selectedCollection.progress,selectedCollection.target)}></progress></label>
@@ -68,7 +77,7 @@
     <div class="trophies">
       {#each items as award (award.organization_id+':'+award.match_id+':'+award.player_id)}
         <button type="button" class="trophy" aria-pressed={selected?.match_id===award.match_id&&selected?.player_id===award.player_id} onclick={()=>{selected=award;selectedAchievement=null;selectedCollection=null;}}>
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 14v5m-4 2h8m-6-2h4"/></svg>
+          <AchievementIcon code="mvp" size={52}/>
           <strong>{award.player_name}</strong><span>{award.match_date}</span><small>{award.shared_award?'Κοινή διάκριση':'MVP'}</small>
         </button>
       {/each}
@@ -81,7 +90,7 @@
       {#each achievements as award (attendanceAchievementKey(award))}
         <button type="button" class="trophy" aria-pressed={selectedAchievement!==null&&attendanceAchievementKey(selectedAchievement)===attendanceAchievementKey(award)}
           onclick={()=>{selected=null;selectedAchievement=award;selectedCollection=null;}}>
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="m9 12-3 9 6-3 6 3-3-9m-5-4 1.5 1.5L14 7"/></svg>
+          <AchievementIcon code={(award.activity+'_'+award.period) as AchievementCode} size={52}/>
           <strong>{attendanceAchievementTitle(award)}</strong><span>{award.player_name}</span>
           <small>{award.attended} {award.activity==='training'?'προπονήσεις':'αγώνες'} · {award.start_date}</small>
         </button>
@@ -114,6 +123,7 @@
   .trophies{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:8px}
   .trophy{display:grid;justify-items:center;gap:4px;padding:12px 8px;min-width:0;color:#ffcb61;border:1px solid #63512c;background:#1a1814;border-radius:8px;cursor:pointer;text-align:center;overflow-wrap:anywhere}
   .trophy[aria-pressed=true]{border-color:#ffcb61;background:#312719}.trophy strong{color:white;font-size:13px}
+  .detail-symbol{display:flex;justify-content:center}.detail-locked{filter:grayscale(1) blur(1px);opacity:.55}
   .award-symbol{display:grid;place-items:center;min-height:44px;color:#ffcb61}
   .locked{background:#1b1b1b;border-color:#494949;color:#a8a8a8}
   .locked .award-symbol{filter:grayscale(1) blur(1.3px);opacity:.48}

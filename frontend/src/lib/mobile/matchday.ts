@@ -132,11 +132,36 @@ export function validAchievementCollection(raw:unknown):raw is AchievementCollec
   }
   return true;
 }
-export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[];attendance_achievements:AttendanceAchievement[];collection:AchievementCollectionEntry[]};
+export type AchievementCelebration={key:string;code:AchievementCode;player_id:string;player_name:string;event_date:string;context:string};
+export function validCelebrationKeys(value:unknown):value is string[]{
+  return Array.isArray(value)&&value.length>=1&&value.length<=20&&
+    value.every(k=>typeof k==='string'&&/^[0-9a-f]{64}$/.test(k))&&new Set(value).size===value.length;
+}
+export function validAchievementCelebrations(value:unknown,collection:AchievementCollectionEntry[]):value is AchievementCelebration[]{
+  if(!Array.isArray(value)||value.length>20)return false;
+  const keys=new Set<string>();
+  return value.every(x=>{
+    if(!rec(x)||typeof x.key!=='string'||!/^[0-9a-f]{64}$/.test(x.key)||keys.has(x.key)||
+      typeof x.code!=='string'||!Object.hasOwn(achievementDefinitions,x.code)||!id(x.player_id)||
+      typeof x.player_name!=='string'||!x.player_name||x.player_name.length>200||!localDate(x.event_date)||
+      typeof x.context!=='string'||!x.context||x.context.length>200||
+      !collection.some(a=>a.player_id===x.player_id&&a.player_name===x.player_name&&a.code===x.code&&a.earned))return false;
+    keys.add(x.key);return true;
+  });
+}
+export function nextAchievement(collection:AchievementCollectionEntry[]):AchievementCollectionEntry|null{
+  // Encourage participation first. Scoring milestones are optional, not
+  // a reason to compare children or pressure them to play while injured.
+  return [...collection].filter(a=>!a.earned).sort((a,b)=>
+    Number(achievementDefinitions[b.code].category==='attendance')-Number(achievementDefinitions[a.code].category==='attendance')||
+    b.progress/b.target-a.progress/a.target||a.target-b.target||a.code.localeCompare(b.code))[0]??null;
+}
+export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[];attendance_achievements:AttendanceAchievement[];collection:AchievementCollectionEntry[];celebrations:AchievementCelebration[]};
 export function validMatchdayAwards(v:unknown,offset:number):v is MatchdayAwardsPage{
   if(!rec(v)||v.offset!==offset||typeof v.has_more!=='boolean'||!Array.isArray(v.items)||v.items.length>50||(v.has_more&&v.items.length!==50)||
     !validAttendanceAchievements(v.attendance_achievements)||!validAchievementCollection(v.collection)||
-    (offset!==0&&(v.attendance_achievements.length!==0||v.collection.length!==0))||(offset===0&&v.collection.length===0))return false;
+    !validAchievementCelebrations(v.celebrations,v.collection)||
+    (offset!==0&&(v.attendance_achievements.length!==0||v.collection.length!==0||v.celebrations.length!==0))||(offset===0&&v.collection.length===0))return false;
   const keys=new Set<string>();
   return v.items.every(x=>{
     if(!rec(x)||!id(x.match_id)||!id(x.player_id)||!['lefteria_fc','lefteria_fc_academy'].includes(String(x.organization_id))||

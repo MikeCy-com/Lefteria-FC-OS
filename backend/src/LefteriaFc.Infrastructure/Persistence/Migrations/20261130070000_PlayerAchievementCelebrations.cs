@@ -35,9 +35,9 @@ public sealed class PlayerAchievementCelebrations : Migration
             -- Every verified period milestone is distinct; the generic
             -- collection card does not also generate a duplicate celebration.
             SELECT jsonb_build_array(x->>'organization_id',x->>'player_id',
-                x->>'activity'||'_'||x->>'period',x->>'start_date'),
-              x->>'player_id',x->>'player_name',x->>'activity'||'_'||x->>'period',
-              x->>'start_date',x->>'start_date'||' – '||x->>'end_date'
+                (x->>'activity')||'_'||(x->>'period'),x->>'start_date'),
+              x->>'player_id',x->>'player_name',(x->>'activity')||'_'||(x->>'period'),
+              x->>'start_date',(x->>'start_date')||' – '||(x->>'end_date')
             FROM jsonb_array_elements(_payload->'attendance_achievements') x
             UNION ALL
             -- Goal and assist thresholds are lifetime, one-time milestones,
