@@ -192,6 +192,11 @@ REVOKE ALL ON TABLE marketing.website_contact_messages,marketing.website_contact
 REVOKE ALL ON FUNCTION public_content.submit_website_contact(uuid,text,text,text,text,text,text) FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON FUNCTION marketing.read_website_contact_inbox(text,text,integer,integer),marketing.archive_website_contact(text,text,uuid,boolean,boolean) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION marketing.read_website_contact_inbox(text,text,integer,integer),marketing.archive_website_contact(text,text,uuid,boolean,boolean) TO :"admin_auth_role";
+-- Exact social content planning routines, not delivery credentials.
+REVOKE ALL ON TABLE marketing.social_post_plans,marketing.social_post_targets FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.social_plan_projection(uuid,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.read_social_post_plans(text,text,timestamptz,timestamptz),marketing.save_social_post_plan(text,text,uuid,integer,text,timestamptz,jsonb,boolean) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION marketing.read_social_post_plans(text,text,timestamptz,timestamptz),marketing.save_social_post_plan(text,text,uuid,integer,text,timestamptz,jsonb,boolean) TO :"admin_auth_role";
 -- Delegated role transitions never grant raw account UPDATE rights.
 REVOKE ALL ON FUNCTION identity.change_managed_admin_role(text,uuid,text,boolean,text)
   FROM PUBLIC, :"app_role";
@@ -536,6 +541,8 @@ BEGIN
                   'marketing.social_settings_read(text,text)'::regprocedure,
                   'marketing.social_authorization_select(text,text,text)'::regprocedure,
                   'marketing.social_connection_disconnect(text,text,uuid,integer)'::regprocedure,
+                  'marketing.read_social_post_plans(text,text,timestamptz,timestamptz)'::regprocedure,
+                  'marketing.save_social_post_plan(text,text,uuid,integer,text,timestamptz,jsonb,boolean)'::regprocedure,
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,

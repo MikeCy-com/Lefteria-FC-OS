@@ -6,6 +6,7 @@
  import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
  import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
  import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+ import SocialContentCalendar from '../../../lib/admin/SocialContentCalendar.svelte';
  import {campaignTypes,campaignChannels,validCampaignFields,validCampaign,validCampaignPage,campaignBudgetCents,sameCampaignFields,type Campaign,type CampaignFields,type CampaignOwner,type CampaignPage,type CampaignChannel} from '../../../lib/admin/campaign-plans.ts';
 
  const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -135,6 +136,11 @@
       </div>
       <nav class="campaign-toolbar" aria-label="Σελίδες καμπανιών"><span>{data.items.length?offset+1:0}–{Math.min(offset+limit,data.total)} / {data.total}</span><button type="button" class="admin-secondary" disabled={busy||offset===0} onclick={()=>switchPage(Math.max(0,offset-limit))}>Προηγούμενη</button><button type="button" class="admin-secondary" disabled={busy||offset+limit>=data.total||offset+limit>20000} onclick={()=>switchPage(offset+limit)}>Επόμενη</button></nav>
      </section>
+    {/if}
+    {#if owner}
+      {#key owner+':'+$auth.session.user.id}
+        <SocialContentCalendar {owner} {canWrite}/>
+      {/key}
     {/if}
    {/if}
   </section>

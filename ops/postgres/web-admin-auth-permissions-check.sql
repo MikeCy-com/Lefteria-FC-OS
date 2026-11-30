@@ -131,6 +131,8 @@ BEGIN
                   'marketing.social_settings_read(text,text)'::regprocedure,
                   'marketing.social_authorization_select(text,text,text)'::regprocedure,
                   'marketing.social_connection_disconnect(text,text,uuid,integer)'::regprocedure,
+                  'marketing.read_social_post_plans(text,text,timestamptz,timestamptz)'::regprocedure,
+                  'marketing.save_social_post_plan(text,text,uuid,integer,text,timestamptz,jsonb,boolean)'::regprocedure,
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,

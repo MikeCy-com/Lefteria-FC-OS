@@ -283,6 +283,7 @@ app.MapAdminAcademyDrills();
 app.MapAcademyLeadAdmin();
 app.MapMarketingCampaigns();
 app.MapSocialSettings();
+app.MapSocialContentPlans();
 app.MapAcademyOffice();
 app.MapAcademyGuardianProof();
 app.MapAdminFootballTerritories();
