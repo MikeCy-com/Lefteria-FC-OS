@@ -23,3 +23,14 @@ test('drill workspace only opens when requested and writes structured content th
  assert.match(fields,/video_url/);
  assert.match(fields,/image_url/);
 });
+
+test('coach structured editor submits content through the private review workflow',()=>{
+ const page=read('src/routes/admin/drills/+page.svelte'),inline=read('src/lib/admin/AdminInlineDrillCreate.svelte');
+ for(const [name,source] of [['drill-library',page],['inline-drill',inline]])assert.doesNotThrow(()=>compile(source,{filename:name+'.svelte',generate:'server'}));
+ assert.ok(page.includes("canWrite||canPropose"));
+ assert.ok(page.includes('coaching_content_json:structured'));
+ assert.ok(page.includes('JSON.stringify(normalizeDrillContent(value.coaching_content??{}))!==structured'));
+ assert.ok(inline.includes('bind:animation'));
+ assert.ok(inline.includes('coaching_content_json:structured'));
+ assert.ok(inline.includes("owner==='coach'?'proposals':''"));
+});
