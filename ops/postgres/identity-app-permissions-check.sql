@@ -669,6 +669,15 @@ BEGIN
     PERFORM club.write_mobile_matchday(gen_random_uuid(),'35799000000','fan',clock_timestamp()+interval '1 hour','fake','vote','fake',NULL,NULL,NULL,NULL);
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Matchday fan role bypass accepted'; END IF;
+  IF NOT has_function_privilege(current_user,'club.read_staff_matchday(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.review_staff_matchday_report(uuid,text,text,timestamptz,text,uuid,text,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.check_matchday_approved_statistics()','EXECUTE')
+  THEN RAISE EXCEPTION 'Matchday review runtime privileges unsafe'; END IF;
+  denied:=false;
+  BEGIN
+    PERFORM club.review_staff_matchday_report(gen_random_uuid(),'35799000000','parent',clock_timestamp()+interval '1 hour','fake',gen_random_uuid(),'approve','');
+  EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
+  IF NOT denied THEN RAISE EXCEPTION 'Parent bypassed matchday review authority'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;

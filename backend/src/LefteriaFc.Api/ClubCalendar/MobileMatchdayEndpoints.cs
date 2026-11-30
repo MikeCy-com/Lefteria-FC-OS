@@ -14,6 +14,8 @@ public static class MobileMatchdayEndpoints
     public sealed record OpenMatchdayBody(DateTimeOffset FinishedAt);
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record MatchdayBody(string Action,string PlayerId,Guid? RequestId,int? MinutesPlayed,int? Goals,int? Assists);
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    public sealed record ReviewMatchdayBody(Guid ReportId,string Action,string Reason);
 
     public static IEndpointRouteBuilder MapMobileMatchday(this IEndpointRouteBuilder app)
     {
@@ -49,6 +51,26 @@ public static class MobileMatchdayEndpoints
                     return await store.OpenAsync(actor,match,body.FinishedAt,ct);
                 },context);
             }).WithName("OpenMobileMatchday").Produces<JsonElement>().WithMobileErrors();
+        group.MapGet("/staff",([FromRoute(Name="event_id")]string match,HttpContext context,
+            PostgresMobileMatchdayStore store,MobileAuthService identity,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                return MobileIdentityEndpoints.Execute(async()=>{
+                    var actor=MobilePrincipal.Read(context.User);
+                    await Preflight(actor,identity,ct);
+                    return await store.ReadStaffAsync(actor,match,ct);
+                },context);
+            }).WithName("ReadStaffMatchday").Produces<JsonElement>().WithMobileErrors();
+        group.MapPost("/staff",([FromRoute(Name="event_id")]string match,ReviewMatchdayBody body,HttpContext context,
+            PostgresMobileMatchdayStore store,MobileAuthService identity,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                return MobileIdentityEndpoints.Execute(async()=>{
+                    var actor=MobilePrincipal.Read(context.User);
+                    await Preflight(actor,identity,ct);
+                    return await store.ReviewAsync(actor,match,body.ReportId,body.Action,body.Reason,ct);
+                },context);
+            }).WithName("ReviewStaffMatchday").Produces<JsonElement>().WithMobileErrors();
         return app;
     }
 

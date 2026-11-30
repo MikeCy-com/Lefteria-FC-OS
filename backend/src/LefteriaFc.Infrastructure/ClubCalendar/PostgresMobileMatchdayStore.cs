@@ -17,6 +17,58 @@ public sealed class PostgresMobileMatchdayStore(LefteriaDbContext database)
     public Task<JsonElement> WriteAsync(MobileSession actor,string match,string action,string player,Guid? request,int? minutes,int? goals,int? assists,CancellationToken ct)
         => QueryAsync(actor,match,null,action,player,request,minutes,goals,assists,ct);
 
+    public Task<JsonElement> ReadStaffAsync(MobileSession actor,string match,CancellationToken ct)
+        => QueryStaffAsync(actor,match,null,null,null,ct);
+    public Task<JsonElement> ReviewAsync(MobileSession actor,string match,Guid report,string action,string reason,CancellationToken ct)
+        => QueryStaffAsync(actor,match,report,action,reason,ct);
+    private async Task<JsonElement> QueryStaffAsync(MobileSession actor,string match,Guid? report,string? action,string? reason,CancellationToken ct)
+    {
+        if(actor.Role is not (MobileRole.Coach or MobileRole.Management))throw Denied();
+        if(string.IsNullOrWhiteSpace(match)||match.Length>128||match!=match.Trim()||match.Any(char.IsControl)||
+          (report.HasValue&&(report==Guid.Empty||action is not ("approve" or "reject")||reason is null||reason.Length>500||reason.Any(char.IsControl))))
+            throw Invalid();
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                var connection=(NpgsqlConnection)database.Database.GetDbConnection();
+                var sql=report.HasValue
+                    ?"SELECT club.review_staff_matchday_report(@actor,@phone,@role,@expires,@match,@report,@action,@reason)::text"
+                    :"SELECT club.read_staff_matchday(@actor,@phone,@role,@expires,@match)::text";
+                await using var command=new NpgsqlCommand(sql,connection);
+                command.Parameters.AddWithValue("actor",actor.IdentityId);
+                command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
+                command.Parameters.AddWithValue("role",actor.Role.ToWireValue());
+                command.Parameters.AddWithValue("expires",actor.ExpiresAt.ToUniversalTime());
+                command.Parameters.AddWithValue("match",match);
+                if(report.HasValue)
+                {
+                    command.Parameters.AddWithValue("report",report.Value);
+                    command.Parameters.AddWithValue("action",action!);
+                    command.Parameters.AddWithValue("reason",reason!);
+                }
+                var raw=await command.ExecuteScalarAsync(ct) as string;
+                if(raw is null)throw Unavailable();
+                using var doc=JsonDocument.Parse(raw);
+                return doc.RootElement.Clone();
+            }
+            finally{await database.Database.CloseConnectionAsync();}
+        }
+        catch(PostgresException error)
+        {
+            throw error.SqlState switch
+            {
+                "42501"=>Denied(),"22023"=>Invalid(),
+                "40001" or "23505"=>new MobileAuthException(MobileAuthFaultKind.Conflict,MobileAuthErrorCode.InvalidInput,
+                    "The report changed or conflicts with recorded statistics."),
+                _=>Unavailable()
+            };
+        }
+        catch(System.Data.Common.DbException){throw Unavailable();}
+        catch(JsonException){throw Unavailable();}
+    }
+
     private async Task<JsonElement> QueryAsync(MobileSession actor,string match,DateTimeOffset? finished,string? action,
         string? player,Guid? request,int? minutes,int? goals,int? assists,CancellationToken ct)
     {
