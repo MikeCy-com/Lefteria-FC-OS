@@ -149,6 +149,7 @@ BEGIN
                    'club.read_admin_group_match_timing(text,text,text)'::regprocedure,
                    'club.write_admin_group_match_timing(text,text,text,integer,integer,integer)'::regprocedure,
                    'club.create_admin_football_resource(text,text,text,jsonb)'::regprocedure,
+                   'club.write_admin_football_match_result(text,text,uuid,text,integer,text,integer,integer)'::regprocedure,
                    'club.read_admin_football_access(text,text)'::regprocedure,
                    'club.write_admin_football_access(text,text,uuid,text,uuid,text,boolean)'::regprocedure,
                    'club.read_admin_football_location_metrics(text,text)'::regprocedure,

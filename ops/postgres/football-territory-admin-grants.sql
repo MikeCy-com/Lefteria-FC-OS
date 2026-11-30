@@ -28,7 +28,8 @@ BEGIN
     'club.authorize_admin_football(text,text)'::regprocedure::oid,
     'club.admin_football_allowed(uuid,text,text,uuid,uuid,boolean)'::regprocedure::oid,
     'club.read_admin_football_directory(text,text)'::regprocedure::oid,
-    'club.create_admin_football_resource(text,text,text,jsonb)'::regprocedure::oid
+    'club.create_admin_football_resource(text,text,text,jsonb)'::regprocedure::oid,
+    'club.write_admin_football_match_result(text,text,uuid,text,integer,text,integer,integer)'::regprocedure::oid
   ] LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f
       AND p.prosecdef AND p.proowner=(
@@ -43,7 +44,7 @@ BEGIN
   FOR c IN SELECT unnest(ARRAY[
     'football_cities','football_locations','football_operational_scopes',
     'academy_group_location_assignments','football_opponents',
-    'football_playing_fields','football_training_bases','football_match_drafts',
+    'football_playing_fields','football_training_bases','football_match_drafts','football_match_result_revisions',
     'football_city_admin_grants','football_location_admin_grants',
     'football_team_admin_grants']) AS name
   LOOP
@@ -77,4 +78,6 @@ REVOKE ALL ON FUNCTION club.read_admin_group_match_timing(text,text,text),
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_group_match_timing(text,text,text),
   club.write_admin_group_match_timing(text,text,text,integer,integer,integer) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.write_admin_football_match_result(text,text,uuid,text,integer,text,integer,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.write_admin_football_match_result(text,text,uuid,text,integer,text,integer,integer) TO :"admin_auth_role";
 COMMIT;

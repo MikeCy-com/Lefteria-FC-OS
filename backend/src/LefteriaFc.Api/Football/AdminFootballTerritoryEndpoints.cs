@@ -59,6 +59,43 @@ public static class AdminFootballTerritoryEndpoints
             IWebAdminSecrets secrets, HttpContext context, CancellationToken ct) =>
         {
             var cookie = await Verify(auth, organization_id, context, true, ct);
+            if(body.Kind=="match_result_draft")
+            {
+                var data=body.Data;
+                if(data.ValueKind!=JsonValueKind.Object || data.EnumerateObject().Count()!=6 ||
+                    !data.TryGetProperty("match_id",out var match) || match.ValueKind!=JsonValueKind.String ||
+                    !match.TryGetGuid(out var matchId) || matchId==Guid.Empty ||
+                    !data.TryGetProperty("host_id",out var hostId) || hostId.ValueKind!=JsonValueKind.String || !ValidHost(hostId.GetString()) ||
+                    !data.TryGetProperty("expected_version",out var expectedResult) || expectedResult.ValueKind!=JsonValueKind.Number ||
+                    !expectedResult.TryGetInt32(out var resultVersion) || resultVersion is <0 or >999999 ||
+                    !data.TryGetProperty("result_status",out var state) || state.ValueKind!=JsonValueKind.String ||
+                    state.GetString() is not ("pending" or "completed") ||
+                    !data.TryGetProperty("home_score",out var home) || !data.TryGetProperty("away_score",out var away))
+                    throw new WebAdminException(422,"match_result_invalid","Check match, score and version.");
+                var resultStatus=state.GetString()!;
+                int? homeScore=null,awayScore=null;
+                if(resultStatus=="completed")
+                {
+                    if(home.ValueKind!=JsonValueKind.Number || !home.TryGetInt32(out var h) || h is <0 or >99 ||
+                        away.ValueKind!=JsonValueKind.Number || !away.TryGetInt32(out var a) || a is <0 or >99)
+                        throw new WebAdminException(422,"match_result_invalid","Enter both scores from 0 to 99.");
+                    homeScore=h;awayScore=a;
+                }
+                else if(home.ValueKind!=JsonValueKind.Null || away.ValueKind!=JsonValueKind.Null)
+                    throw new WebAdminException(422,"match_result_invalid","A pending result cannot have scores.");
+                await using var resultConnection=await connections.OpenAsync(ct);
+                await using var resultCommand=new NpgsqlCommand(
+                    "SELECT club.write_admin_football_match_result(@digest,@owner,@match,@host,@version,@status,@home,@away)::text",resultConnection);
+                resultCommand.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
+                resultCommand.Parameters.AddWithValue("owner",organization_id!);
+                resultCommand.Parameters.AddWithValue("match",matchId);
+                resultCommand.Parameters.AddWithValue("host",hostId.GetString()!);
+                resultCommand.Parameters.AddWithValue("version",resultVersion);
+                resultCommand.Parameters.AddWithValue("status",resultStatus);
+                resultCommand.Parameters.AddWithValue("home",NpgsqlDbType.Integer,(object?)homeScore??DBNull.Value);
+                resultCommand.Parameters.AddWithValue("away",NpgsqlDbType.Integer,(object?)awayScore??DBNull.Value);
+                return await Execute(resultCommand,ct);
+            }
             if(body.Kind=="match_settings")
             {
                 var data=body.Data;
