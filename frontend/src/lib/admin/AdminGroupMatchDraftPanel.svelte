@@ -2,6 +2,7 @@
   import {browser} from '$app/env';
   import {getContext,untrack,onDestroy} from 'svelte';
   import {validMatchQueueRow,matchQueueConflict,type MatchQueueRow} from './group-match-queue.ts';
+  import {validPrivateMatchResult,validResultInput,matchingPrivateMatchResult,type PrivateMatchResult,type PrivateResultStatus} from './private-match-result.ts';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -9,7 +10,7 @@
   type Scope={id:string;organization_id:Owner;team_id:string|null;can_write_catalog:boolean};
   type Location={id:string;can_manage:boolean};
   type Assigned={id:string;scope_id:string;location_id:string};
-  type MatchDraft={id:string;scope_id:string;organization_id:Owner;
+  type MatchDraft=Partial<PrivateMatchResult>&{id:string;scope_id:string;organization_id:Owner;home_game?:boolean;
     academy_group_id:string|null;club_team_id:string|null;
     opponent_id:string;playing_field_id:string;
     match_date:string;kickoff_local:string;status:'draft';competition:string;arrival_local?:string|null;match_type?:string|null;google_maps_url?:string|null};
@@ -24,6 +25,11 @@
   let loading=$state(false),saving=$state(false),revision=$state(0);
   let error=$state(''),message=$state('');
   let formOpen=$state(false);
+  let resultTarget=$state<MatchDraft|null>(null),resultStatus=$state<PrivateResultStatus>('completed');
+  let resultHome=$state<number|undefined>(undefined),resultAway=$state<number|undefined>(undefined);
+  let resultConfirmed=$state(false);
+  let resultController:AbortController|null=null;
+  onDestroy(()=>resultController?.abort());
   let queue=$state<MatchQueueRow[]>([]),confirmed=$state(false),bulkBusy=$state(false);
   let bulkProgress=$state('');
   let bulkController:AbortController|null=null;
@@ -65,12 +71,15 @@
       (obj.opponents as Catalog[]).every(row=>row.organization_id===owner)&&
       (obj.playing_fields as Catalog[]).every(row=>row.organization_id===owner)&&
       (obj.match_drafts as MatchDraft[]).every(row=>
-        row.organization_id===owner&&row.status==='draft');
+        row.organization_id===owner&&row.status==='draft'&&
+        (row.result_version===undefined&&row.result_status===undefined&&row.home_score===undefined&&row.away_score===undefined||
+          validPrivateMatchResult(row)&&typeof row.home_game==='boolean'));
   }
 
   $effect(()=>{
     const owner=organization,actor=actorId,id=groupId;
     void revision;
+    resultController?.abort();resultTarget=null;resultConfirmed=false;
     directory=null;loading=false;error='';formOpen=false;
     if(!browser||!actor||!id)return;
     const controller=new AbortController();
@@ -94,6 +103,38 @@
     })());
     return()=>controller.abort();
   });
+
+  function beginResult(draft:MatchDraft){
+    if(!mayWrite||saving||bulkBusy||catalogBusy||!validPrivateMatchResult(draft))return;
+    resultTarget=draft;resultStatus='completed';resultHome=draft.home_score??undefined;resultAway=draft.away_score??undefined;
+    resultConfirmed=false;error='';message='';
+  }
+  async function saveResult(){
+    const target=resultTarget,owner=organization,actor=actorId,host=groupId;
+    if(!browser||!mayWrite||saving||bulkBusy||catalogBusy||!target||!validPrivateMatchResult(target)||!resultConfirmed)return;
+    const status=resultStatus,home=status==='completed'?resultHome:null,away=status==='completed'?resultAway:null;
+    if(!validResultInput(status,home,away)||!drafts.some(d=>d.id===target.id&&d.result_version===target.result_version))return;
+    const controller=new AbortController();resultController=controller;
+    const current=()=>!controller.signal.aborted&&owner===organization&&actor===actorId&&host===groupId&&mayWrite;
+    saving=true;resultConfirmed=false;error='';message='';
+    try{
+      const response=await fetch('/api/admin/football/territories?organization_id='+encodeURIComponent(owner),{
+        method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+        headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
+        body:JSON.stringify({kind:'match_result_draft',data:{match_id:target.id,host_id:host,expected_version:target.result_version,result_status:status,home_score:home,away_score:away}})
+      });
+      if(!current())return;
+      if(response.status===401){auth.invalidateSession();return;}
+      if(response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση στον αγώνα άλλαξε.');}
+      if(response.status===409){revision++;throw Error('Το αποτέλεσμα άλλαξε. Ανανεώστε και ελέγξτε την τελευταία έκδοση.');}
+      if(!response.ok)throw Error('Το ιδιωτικό αποτέλεσμα δεν αποθηκεύτηκε. Ελέγξτε την ώρα αγώνα και το σκορ.');
+      const raw:unknown=await response.json();
+      if(!current())return;
+      if(!matchingPrivateMatchResult(raw,owner,host,target.id,target.result_version+1,status,home,away))throw Error('Η αποθήκευση δεν επαληθεύτηκε. Ανανεώστε πριν προσπαθήσετε ξανά.');
+      resultTarget=null;message='Το ιδιωτικό αποτέλεσμα αποθηκεύτηκε. Δεν έχει δημοσιευτεί.';revision++;
+    }catch(e){if(current())error=e instanceof Error?e.message:'Αποτυχία αποθήκευσης αποτελέσματος.';}
+    finally{if(resultController===controller){resultController=null;saving=false;}}
+  }
 
   function beginCatalog(kind:'opponent'|'playing_field'){
     if(!canCreateCatalog||catalogBusy||saving||bulkBusy)return;
@@ -284,11 +325,32 @@
           {#each drafts as draft (draft.id)}
             <li><strong>{draft.match_date} · {draft.kickoff_local}</strong>
               <span>{opponents.find(item=>item.id===draft.opponent_id)?.name||'Επιβεβαιωμένος αντίπαλος'}</span>
-              <small>Πρόχειρο · {draft.match_type?matchTypeLabels[draft.match_type]??'Αγώνας':'Αγώνας'}{draft.competition?' · '+draft.competition:''}{draft.arrival_local?' · Άφιξη '+draft.arrival_local.slice(0,5):''}</small></li>
+              <small>Πρόχειρο · {draft.match_type?matchTypeLabels[draft.match_type]??'Αγώνας':'Αγώνας'}{draft.competition?' · '+draft.competition:''}{draft.arrival_local?' · Άφιξη '+draft.arrival_local.slice(0,5):''}</small>
+              {#if validPrivateMatchResult(draft)}
+                <small>{draft.result_status==='completed'?'Ιδιωτικό σκορ: '+draft.home_score+' – '+draft.away_score:'Χωρίς αποτέλεσμα'}</small>
+                {#if mayWrite}<button type="button" class="admin-secondary" disabled={saving||bulkBusy||catalogBusy} onclick={()=>beginResult(draft)}>{draft.result_status==='completed'?'Διόρθωση σκορ':'Καταχώριση σκορ'}</button>{/if}
+              {/if}
+            </li>
           {/each}
         </ul>
       {:else}
         <p class="admin-muted">Δεν υπάρχουν ιδιωτικά πρόχειρα αγώνων για αυτό το τμήμα.</p>
+      {/if}
+      {#if mayWrite&&resultTarget&&validPrivateMatchResult(resultTarget)}
+        <form class="admin-group-match-form" data-testid="private-match-result-editor" onsubmit={event=>{event.preventDefault();void saveResult();}}>
+          <h4 style="grid-column:1/-1">Ιδιωτικό αποτέλεσμα · {resultTarget.match_date} · Έκδοση {resultTarget.result_version}</h4>
+          <label>Κατάσταση <select bind:value={resultStatus} disabled={saving} onchange={()=>resultConfirmed=false}>
+            <option value="completed">Ολοκληρωμένος (ιδιωτικό αποτέλεσμα)</option><option value="pending">Χωρίς αποτέλεσμα</option>
+          </select></label>
+          {#if resultStatus==='completed'}
+            <label>{resultTarget.home_game?(groupName||'Ομάδα'):(opponents.find(item=>item.id===resultTarget?.opponent_id)?.name||'Αντίπαλος')} · Γηπεδούχος <input type="number" min="0" max="99" step="1" bind:value={resultHome} oninput={()=>resultConfirmed=false} required disabled={saving}/></label>
+            <label>{resultTarget.home_game?(opponents.find(item=>item.id===resultTarget?.opponent_id)?.name||'Αντίπαλος'):(groupName||'Ομάδα')} · Φιλοξενούμενος <input type="number" min="0" max="99" step="1" bind:value={resultAway} oninput={()=>resultConfirmed=false} required disabled={saving}/></label>
+          {/if}
+          <label class="admin-group-home-toggle"><input type="checkbox" bind:checked={resultConfirmed} disabled={saving}/> Επιβεβαιώνω την ιδιωτική καταχώριση ή διόρθωση.</label>
+          <button type="submit" class="admin-primary" disabled={saving||bulkBusy||!resultConfirmed||!validResultInput(resultStatus,resultStatus==='completed'?resultHome:null,resultStatus==='completed'?resultAway:null)}>Αποθήκευση αποτελέσματος</button>
+          <button type="button" class="admin-secondary" disabled={saving} onclick={()=>{resultTarget=null;resultConfirmed=false;}}>Ακύρωση</button>
+          <small class="admin-muted" style="grid-column:1/-1">Η αλλαγή δεν δημοσιεύει τον αγώνα ούτε ενημερώνει δημόσια στατιστικά.</small>
+        </form>
       {/if}
       {#if canWrite&&!mayWrite}
         <p class="admin-muted">Δεν υπάρχει επαληθευμένη άδεια δημιουργίας
