@@ -103,12 +103,57 @@ internal sealed partial class WebAdminHttpChecks
         Require(await Select(digest,fc,secondPage) is string,"First Team connection failed.");
         using(var first=JsonDocument.Parse((string)(await Read(digest,fc))!))
             Require(first.RootElement.GetProperty("connections").EnumerateArray().All(x=>x.GetProperty("external_account_id").GetString()!=page),"Academy connection leaked.");
+        // Actual calendar HTTP routes: marketing can plan, but cannot
+        // access credentials or attach another organization's account.
+        var planId=Guid.NewGuid();
+        const string period="&from=2026-12-01T00%3A00%3A00.000Z&to=2027-01-01T00%3A00%3A00.000Z";
+        string PlanPath(string owner)=>"/api/admin/marketing/social-plans?organization_id="+owner;
+        object Plan(int expected=0,bool archived=false,int accountRevision=1)=>new{
+            id=planId,expected_revision=expected,title="Fixture social content",
+            planned_at="2026-12-10T12:00:00.000Z",archived,
+            targets=new[]{new{connection_id=id,connection_revision=accountRevision,caption="Fixture training announcement"}}
+        };
+        async Task<JsonElement> SavePlan(HttpClient caller,string cookie,string owner,object payload,int status,string? code=null)
+        {
+            using var request=Mutation(PlanPath(owner),System.Net.Http.Json.JsonContent.Create(payload));
+            request.Headers.Add("Cookie",cookie);
+            using var response=await caller.SendAsync(request);
+            return await ExpectJsonAsync(response,status,code);
+        }
+        using(var response=await GetAsync(c,PlanPath(academy)+period,marketing.Cookie))
+        {
+            var json=await ExpectJsonAsync(response,200);
+            Require(json.GetProperty("accounts").EnumerateArray().Any(x=>x.GetProperty("id").GetGuid()==id),"Marketing could not select own verified account.");
+            Require(!json.GetRawText().Contains(envelope,StringComparison.Ordinal),"Calendar leaked credential ciphertext.");
+        }
+        await SavePlan(b,other.Cookie,academy,Plan(),403,"not_authorized");
+        await SavePlan(a,login.Cookie,fc,Plan(),409,"social_plan_conflict");
+        var plan=await SavePlan(c,marketing.Cookie,academy,Plan(),200);
+        Require(plan.GetProperty("id").GetGuid()==planId&&plan.GetProperty("revision").GetInt32()==1&&
+            plan.GetProperty("targets")[0].GetProperty("connection_current").GetBoolean(),"Plan was not persisted.");
+        await SavePlan(c,marketing.Cookie,academy,Plan(),409,"social_plan_conflict");
+        var edited=await SavePlan(c,marketing.Cookie,academy,Plan(1),200);
+        Require(edited.GetProperty("revision").GetInt32()==2,"Plan revision did not advance.");
+        using(var response=await GetAsync(a,PlanPath(fc)+period,login.Cookie))
+        {
+            var json=await ExpectJsonAsync(response,200);
+            Require(json.GetProperty("items").EnumerateArray().All(x=>x.GetProperty("id").GetGuid()!=planId),"Academy plan leaked into First Team.");
+        }
         await Denied("40001",()=>Disconnect(digest,fc,id,revision));
         await Denied("42501",()=>Disconnect(nonAdmin,academy,id,revision));
         Require(await Disconnect(digest,academy,id,revision) is true,"Local disconnection failed.");
         await Denied("40001",()=>Disconnect(digest,academy,id,revision));
         using(var disconnected=JsonDocument.Parse((string)(await Read(digest,academy))!))
             Require(disconnected.RootElement.GetProperty("connections").EnumerateArray().Any(x=>x.GetProperty("id").GetGuid()==id&&!x.GetProperty("authorized").GetBoolean()),"Connection still authorized.");
+        using(var response=await GetAsync(c,PlanPath(academy)+period,marketing.Cookie))
+        {
+            var json=await ExpectJsonAsync(response,200);
+            var row=json.GetProperty("items").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==planId);
+            Require(!row.GetProperty("targets")[0].GetProperty("connection_current").GetBoolean(),"Disconnected target still current.");
+        }
+        await SavePlan(c,marketing.Cookie,academy,Plan(2),409,"social_plan_conflict");
+        var archivedPlan=await SavePlan(c,marketing.Cookie,academy,Plan(2,true),200);
+        Require(archivedPlan.GetProperty("archived").GetBoolean(),"Archiving a disconnected draft failed.");
         // Revocation must win even if the state was issued while authorized.
         var revocationState=State();
         Require(await Begin(digest,academy,revocationState) is true,"Revocation fixture state failed.");
