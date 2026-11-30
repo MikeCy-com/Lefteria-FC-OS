@@ -1,10 +1,13 @@
 <script lang="ts">
  import {onDestroy} from 'svelte';
+ import DrillPerspectivePitch from './DrillPerspectivePitch.svelte';
+ import type {TacticalCamera} from './drill-perspective.ts';
  import {objectKinds,emptyAnimation,addObject,removeObject,addFrame,moveObject,animationAt,animationSeconds,type DrillAnimation,type ObjectKind} from './drill-animation.ts';
  let {animation=$bindable(undefined),readonly=false,disabled=false}:{animation?:DrillAnimation;readonly?:boolean;disabled?:boolean}=$props();
  const names:Record<ObjectKind,string>={player:'Παίκτης',opponent:'Αντίπαλος',keeper:'Τερματοφύλακας',ball:'Μπάλα',cone:'Κώνος',mannequin:'Ομοίωμα',goal:'Εστία'};
  const colors:Record<ObjectKind,string>={player:'#f9c537',opponent:'#ef7070',keeper:'#55d8ee',ball:'#fff',cone:'#ff983a',mannequin:'#ad94ed',goal:'#ddd'};
  let frame=$state(0),selected=$state(0),kind=$state<ObjectKind>('player'),playing=$state(false),paused=$state(false),elapsed=$state(0),speed=$state(1);
+ let camera=$state<'top'|TacticalCamera>('top');
  let ticker:ReturnType<typeof setInterval>|null=null;
  const current=$derived(animation?.frames[Math.min(frame,animation.frames.length-1)]);
  const positions=$derived(animation?(playing||paused?animationAt(animation,elapsed):current?.positions??[]):[]);
@@ -33,6 +36,8 @@
    <label>Ταχύτητα <select bind:value={speed}><option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
    <span>{animationSeconds(animation)}″ · {playing||paused?Math.min(animationSeconds(animation),Math.floor(elapsed)):frame+1}{playing||paused?'″':' / '+animation.frames.length+' βήματα'}</span>
   </div>
+  <div class="toolbar" aria-label="Κάμερα γηπέδου"><button type="button" aria-pressed={camera==='top'} onclick={()=>camera='top'}>2D · Κάτοψη</button><button type="button" aria-pressed={camera==='sideline'} onclick={()=>camera='sideline'}>3D · Πλάγια</button><button type="button" aria-pressed={camera==='diagonal'} onclick={()=>camera='diagonal'}>3D · Διαγώνια</button></div>
+  {#if camera==='top'}
   <button type="button" class="pitch" aria-label="Γήπεδο · επιλέξτε θέση ή χρησιμοποιήστε τα πεδία συντεταγμένων" disabled={locked} onclick={pitchClick}>
    <svg viewBox="0 0 600 400" aria-hidden="true">
     <rect width="600" height="400" fill="#287748"/>
@@ -56,6 +61,10 @@
     {/each}
    </svg>
   </button>
+  {:else}
+    <DrillPerspectivePitch {positions} objects={animation.objects} {camera}/>
+    {#if !readonly}<p>Για τοποθέτηση με κλικ, επιστρέψτε στην κάτοψη 2D.</p>{/if}
+  {/if}
   <div class="timeline" aria-label="Βήματα κίνησης">
    {#each animation.frames as f,i}<button type="button" aria-pressed={frame===i&&!playing&&!paused} onclick={()=>chooseFrame(i)}>{i+1} · {f.seconds}″</button>{/each}
    {#if !readonly}<button type="button" disabled={locked||animation.frames.length>=12} onclick={newFrame}>+ Βήμα</button>{/if}
