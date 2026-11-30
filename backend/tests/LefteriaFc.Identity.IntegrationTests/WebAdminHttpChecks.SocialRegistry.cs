@@ -186,6 +186,10 @@ internal sealed partial class WebAdminHttpChecks
         Require(job.GetProperty("connection_id").GetGuid()==id&&job.GetProperty("state").GetString()=="held"&&
             job.GetProperty("caption").GetString()=="Fixture training announcement"&&job.GetProperty("current").GetBoolean(),"Held snapshot incorrect.");
         var jobId=job.GetProperty("id").GetGuid();
+        await Denied("42501",()=>Run("SELECT marketing.reserve_facebook_dispatch(@o,@c)",("o",academy),("c",id)));
+        await Denied("42501",()=>Run("SELECT credential_envelope FROM marketing.social_connections LIMIT 1"));
+        await Denied("42501",()=>Run("SELECT state FROM marketing.facebook_dispatch_attempts LIMIT 1"));
+        await database.CheckFacebookReservationAsync(both,academy,planId,jobId,id);
         var repeated=await DeliveryJson("prepare",nonAdmin,academy,1);
         Require(repeated.GetProperty("jobs").GetArrayLength()==1&&repeated.GetProperty("jobs")[0].GetProperty("id").GetGuid()==jobId,"Duplicate preparation created another job.");
         await Denied("42501",()=>Run("SELECT caption FROM marketing.social_delivery_jobs LIMIT 1"));

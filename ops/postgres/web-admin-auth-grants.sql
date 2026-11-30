@@ -210,6 +210,11 @@ GRANT EXECUTE ON FUNCTION marketing.read_social_delivery_jobs(text,text,uuid,int
 REVOKE ALL ON TABLE marketing.social_delivery_approvals FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION marketing.approve_social_delivery_jobs(text,text,uuid,integer) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION marketing.approve_social_delivery_jobs(text,text,uuid,integer) TO :"admin_auth_role";
+-- Dispatch attempt credentials and outcomes are never available to web/mobile roles.
+REVOKE ALL ON TABLE marketing.facebook_dispatch_entitlements,marketing.facebook_dispatch_attempts FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.guard_attempted_social_plan(),marketing.guard_attempted_social_job(),
+  marketing.reserve_facebook_dispatch(text,uuid),marketing.complete_facebook_dispatch(text,uuid,uuid,uuid,text,text,text)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
 -- Delegated role transitions never grant raw account UPDATE rights.
 REVOKE ALL ON FUNCTION identity.change_managed_admin_role(text,uuid,text,boolean,text)
   FROM PUBLIC, :"app_role";

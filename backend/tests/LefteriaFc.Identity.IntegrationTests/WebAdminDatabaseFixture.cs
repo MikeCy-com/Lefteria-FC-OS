@@ -132,6 +132,49 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
         if (await command.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("The fictional session expiry update did not match one owned row.");
     }
 
+    // Exercise owner-only SQL in an exact disposable fixture transaction.
+    // No worker login or provider calls, and all synthetic dispatch rows roll back.
+    public async Task CheckFacebookReservationAsync(Account approver,string organization,Guid plan,Guid job,Guid connection)
+    {
+        RequireOwned(approver);
+        await using var db=await OwnerAsync();
+        await using var tx=await db.BeginTransactionAsync();
+        async Task<object?> Run(string sql,params (string Name,object Value)[] extra)
+        {
+            await using var cmd=new NpgsqlCommand(sql,db,tx);
+            cmd.Parameters.AddWithValue("o",organization);cmd.Parameters.AddWithValue("p",plan);
+            cmd.Parameters.AddWithValue("j",job);cmd.Parameters.AddWithValue("c",connection);
+            cmd.Parameters.AddWithValue("actor",approver.Id);
+            foreach(var pair in extra)cmd.Parameters.AddWithValue(pair.Name,pair.Value);
+            return await cmd.ExecuteScalarAsync();
+        }
+        void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+        Require(await Run("SELECT EXISTS(SELECT 1 FROM marketing.social_delivery_approvals a JOIN marketing.social_delivery_jobs j ON j.plan_id=a.plan_id AND j.plan_revision=a.plan_revision WHERE a.approved_by=@actor AND a.organization_id=@o AND a.plan_id=@p AND j.id=@j AND j.connection_id=@c)") is true,
+            "Refusing an unowned fixture attempt.");
+        // Fixed test dates must not break reruns. This exact fictional snapshot
+        // is temporarily shifted within the transaction, before any reservation.
+        await Run("UPDATE marketing.social_post_plans SET planned_at=statement_timestamp()+interval '2 hours' WHERE id=@p AND organization_id=@o");
+        await Run("UPDATE marketing.social_delivery_jobs j SET planned_at=p.planned_at FROM marketing.social_post_plans p WHERE p.id=@p AND j.plan_id=p.id AND j.id=@j");
+        const string reserve="SELECT marketing.reserve_facebook_dispatch(@o,@c)::text";
+        Require(await Run(reserve) is null or DBNull,"Default entitlement enabled dispatch.");
+        await Run("INSERT INTO marketing.facebook_dispatch_entitlements(connection_id,organization_id,connection_revision,verified_until) SELECT id,organization_id,revision,clock_timestamp()+interval '1 hour' FROM marketing.social_connections WHERE id=@c AND organization_id=@o");
+        Require(await Run("SELECT marketing.reserve_facebook_dispatch('lefteria_fc',@c)::text") is null or DBNull,"Cross-owner reservation.");
+        var raw=(string?)await Run(reserve);
+        Require(raw is not null,"Eligible synthetic job was not reserved.");
+        using var json=System.Text.Json.JsonDocument.Parse(raw!);
+        var row=json.RootElement;
+        var attempt=row.GetProperty("attempt_id").GetGuid();
+        Require(row.GetProperty("job_id").GetGuid()==job&&row.GetProperty("organization_id").GetString()==organization&&
+            row.GetProperty("credential_envelope").GetString() is {Length:>0},"Reservation lost its exact scope.");
+        Require(await Run(reserve) is null or DBNull,"Reserved attempt was offered again.");
+        const string complete="SELECT marketing.complete_facebook_dispatch(@o,@c,@j,@attempt,'unknown',NULL,'reconcile_required')";
+        Require(await Run(complete,("attempt",Guid.NewGuid())) is false,"Foreign attempt completed.");
+        Require(await Run(complete,("attempt",attempt)) is true,"Exact attempt was not completed.");
+        Require(await Run(complete,("attempt",attempt)) is false,"Terminal attempt was overwritten.");
+        Require(await Run(reserve) is null or DBNull,"Unknown attempt was offered again.");
+        await tx.RollbackAsync();
+    }
+
     public async Task CleanupAsync()
     {
         await using var connection = await OwnerAsync();
