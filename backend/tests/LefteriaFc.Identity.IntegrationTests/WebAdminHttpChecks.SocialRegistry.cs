@@ -159,6 +159,7 @@ internal sealed partial class WebAdminHttpChecks
         await DeliveryHttp(b,other.Cookie,academy,"prepare",1,403);
         await DeliveryHttp(a,login.Cookie,fc,"prepare",1,403);
         await DeliveryHttp(c,marketing.Cookie,academy,"dispatch",1,422);
+        await DeliveryHttp(a,login.Cookie,academy,"approve",1,409);
         var heldHttp=await DeliveryHttp(c,marketing.Cookie,academy,"prepare",1,200);
         Require(!heldHttp.GetProperty("dispatch_enabled").GetBoolean()&&heldHttp.GetProperty("jobs").GetArrayLength()==1,
             "HTTP preparation did not return a held job.");
@@ -170,6 +171,16 @@ internal sealed partial class WebAdminHttpChecks
             Require(observed.GetProperty("jobs")[0].GetProperty("id").GetGuid()==heldHttp.GetProperty("jobs")[0].GetProperty("id").GetGuid(),
                 "Delivery read did not return persisted job.");
         }
+        Require(heldHttp.GetProperty("approval_status").GetString()=="unapproved","Preparation incorrectly approved.");
+        await DeliveryHttp(c,marketing.Cookie,academy,"approve",1,403);
+        await DeliveryHttp(b,other.Cookie,academy,"approve",1,403);
+        await DeliveryHttp(a,login.Cookie,fc,"approve",1,403);
+        var approved=await DeliveryHttp(a,login.Cookie,academy,"approve",1,200);
+        Require(approved.GetProperty("approval_status").GetString()=="approved"&&
+            !approved.GetProperty("dispatch_enabled").GetBoolean(),"Approval incorrectly enabled dispatch or did not persist.");
+        var approvedAgain=await DeliveryHttp(a,login.Cookie,academy,"approve",1,200);
+        Require(approvedAgain.GetProperty("approval_status").GetString()=="approved","Approval not idempotent.");
+        await Denied("42501",()=>Run("SELECT approved_by FROM marketing.social_delivery_approvals LIMIT 1"));
         var prepared=await DeliveryJson("prepare",nonAdmin,academy,1);
         var job=prepared.GetProperty("jobs")[0];
         Require(job.GetProperty("connection_id").GetGuid()==id&&job.GetProperty("state").GetString()=="held"&&
@@ -185,12 +196,17 @@ internal sealed partial class WebAdminHttpChecks
         await Denied("40001",()=>Delivery("prepare",nonAdmin,academy,1));
         await Denied("40001",()=>Delivery("prepare",nonAdmin,academy,2));
         var stale=await DeliveryJson("read",nonAdmin,academy,1);
-        Require(!stale.GetProperty("jobs")[0].GetProperty("current").GetBoolean(),"Edited plan kept old job current.");
+        Require(!stale.GetProperty("jobs")[0].GetProperty("current").GetBoolean()&&stale.GetProperty("approval_status").GetString()=="stale","Edited plan kept old approval current.");
+        await DeliveryHttp(a,login.Cookie,academy,"approve",1,409);
         var cancelled=await DeliveryHttp(c,marketing.Cookie,academy,"cancel",1,200);
         Require(cancelled.GetProperty("jobs")[0].GetProperty("state").GetString()=="cancelled","Held job not cancelled.");
         var second=await DeliveryJson("prepare",nonAdmin,academy,2);
         Require(second.GetProperty("jobs")[0].GetProperty("id").GetGuid()!=jobId,"New revision reused prior job.");
+        Require(second.GetProperty("approval_status").GetString()=="unapproved","New revision inherited approval.");
+        await DeliveryHttp(a,login.Cookie,academy,"approve",2,200);
         var stopped=await DeliveryJson("cancel",nonAdmin,academy,2);
+        Require(stopped.GetProperty("approval_status").GetString()=="stale","Cancelled job kept current approval.");
+        await DeliveryHttp(a,login.Cookie,academy,"approve",2,409);
         var noResurrection=await DeliveryJson("prepare",nonAdmin,academy,2);
         Require(stopped.GetProperty("jobs")[0].GetProperty("state").GetString()=="cancelled"&&
             noResurrection.GetProperty("jobs")[0].GetProperty("state").GetString()=="cancelled","Cancelled revision was resurrected.");

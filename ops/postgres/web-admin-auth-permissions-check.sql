@@ -136,6 +136,7 @@ BEGIN
                   'marketing.read_social_delivery_jobs(text,text,uuid,integer)'::regprocedure,
                   'marketing.prepare_social_delivery_jobs(text,text,uuid,integer)'::regprocedure,
                   'marketing.cancel_held_social_delivery_jobs(text,text,uuid,integer)'::regprocedure,
+                  'marketing.approve_social_delivery_jobs(text,text,uuid,integer)'::regprocedure,
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,

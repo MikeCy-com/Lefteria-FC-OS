@@ -82,10 +82,14 @@ public static class SocialContentPlanEndpoints
         {
             var digest=await Authorize(organization_id,true,context,service,secrets,ct);
             if(context.Request.Query.Count!=1||body.PlanId is null||body.PlanId==Guid.Empty||
-                body.PlanRevision is null or <1||body.Action is not ("prepare" or "cancel"))
+                body.PlanRevision is null or <1||body.Action is not ("prepare" or "cancel" or "approve"))
                 throw new WebAdminException(422,"social_invalid_delivery","Choose a valid plan revision and action.");
-            var sql=body.Action=="prepare"?"SELECT marketing.prepare_social_delivery_jobs(@d,@o,@id,@rev)::text":
-                "SELECT marketing.cancel_held_social_delivery_jobs(@d,@o,@id,@rev)::text";
+            var sql=body.Action switch
+            {
+                "prepare"=>"SELECT marketing.prepare_social_delivery_jobs(@d,@o,@id,@rev)::text",
+                "approve"=>"SELECT marketing.approve_social_delivery_jobs(@d,@o,@id,@rev)::text",
+                _=>"SELECT marketing.cancel_held_social_delivery_jobs(@d,@o,@id,@rev)::text"
+            };
             return await Delivery(db,sql,digest,organization_id!,body.PlanId.Value,body.PlanRevision.Value,ct);
         }).RequireAuthorization(WebAdminServices.Policy).WithName("UpdateHeldSocialDeliveryJobs")
           .Accepts<SocialDeliveryCommand>("application/json").ExcludeFromDescription();

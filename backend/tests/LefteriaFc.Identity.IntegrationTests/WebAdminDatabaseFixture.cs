@@ -144,6 +144,9 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
             "DELETE FROM identity.admin_auth_rate_buckets WHERE key=ANY(@buckets)",
             "UPDATE identity.admin_accounts SET active_organization_id=NULL WHERE id=ANY(@ids)",
             "DELETE FROM identity.admin_organization_grants WHERE admin_account_id=ANY(@ids)",
+            // The disposable fixture owns these approvers. Remove only their
+            // synthetic approval records before deleting the FK parent.
+            "DELETE FROM marketing.social_delivery_approvals WHERE approved_by=ANY(@ids)",
             "DELETE FROM identity.admin_accounts WHERE id=ANY(@ids)"
         })
         {

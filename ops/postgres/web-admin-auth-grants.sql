@@ -206,6 +206,10 @@ REVOKE ALL ON FUNCTION marketing.read_social_delivery_jobs(text,text,uuid,intege
 GRANT EXECUTE ON FUNCTION marketing.read_social_delivery_jobs(text,text,uuid,integer),
   marketing.prepare_social_delivery_jobs(text,text,uuid,integer),
   marketing.cancel_held_social_delivery_jobs(text,text,uuid,integer) TO :"admin_auth_role";
+-- Approval records are not a dispatch or provider capability.
+REVOKE ALL ON TABLE marketing.social_delivery_approvals FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.approve_social_delivery_jobs(text,text,uuid,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION marketing.approve_social_delivery_jobs(text,text,uuid,integer) TO :"admin_auth_role";
 -- Delegated role transitions never grant raw account UPDATE rights.
 REVOKE ALL ON FUNCTION identity.change_managed_admin_role(text,uuid,text,boolean,text)
   FROM PUBLIC, :"app_role";
@@ -555,6 +559,7 @@ BEGIN
                   'marketing.read_social_delivery_jobs(text,text,uuid,integer)'::regprocedure,
                   'marketing.prepare_social_delivery_jobs(text,text,uuid,integer)'::regprocedure,
                   'marketing.cancel_held_social_delivery_jobs(text,text,uuid,integer)'::regprocedure,
+                  'marketing.approve_social_delivery_jobs(text,text,uuid,integer)'::regprocedure,
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,
