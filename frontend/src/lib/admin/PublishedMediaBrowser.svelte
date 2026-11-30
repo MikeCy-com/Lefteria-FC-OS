@@ -13,11 +13,11 @@
   let assets=$state<PublishedMediaAsset[]>([]);
   let loading=$state(false);
   let newsAssets=$state<PublishedMediaAsset[]>([]),newsLoading=$state(false),newsProblem=$state(''),newsTotal=$state<number|null>(null),newsRefresh=$state(0),newsLimit=$state(100);
-  const combined=$derived(mergePublishedMedia(category==='news'?[newsAssets]:[assets,newsAssets],organization));
   let problem=$state('');
   let notice=$state('');
   let query=$state('');
   let category=$state<'all'|MediaSource>('all');
+  const combined=$derived(mergePublishedMedia(category==='news'?[newsAssets]:[assets,newsAssets],organization));
   const filtered=$derived(combined.filter(asset=>
     (category==='all'||asset.source===category)&&
     (!query.trim()||(asset.label+' '+asset.source).toLocaleLowerCase('el-GR')
