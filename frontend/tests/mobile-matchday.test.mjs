@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {achievementDefinitions,validAchievementCelebrations,validCelebrationKeys,nextAchievement,validAchievementCollection,validAttendanceAchievements,validMatchdayAwards,validStaffMatchday,validMatchday,validMatchdayWindow,validMatchdayStats} from '../src/lib/mobile/matchday.ts';
+import {achievementDefinitions,validVerifiedMatchStatistics,validAchievementCelebrations,validCelebrationKeys,nextAchievement,validAchievementCollection,validAttendanceAchievements,validMatchdayAwards,validStaffMatchday,validMatchday,validMatchdayWindow,validMatchdayStats} from '../src/lib/mobile/matchday.ts';
 const lockedCollection=Object.entries(achievementDefinitions).map(([code,def])=>({organization_id:'lefteria_fc_academy',player_id:'kid',player_name:'Child',code,target:def.target,progress:0,earned:false,match_evidence:null}));
+const verifiedStats=[{organization_id:'lefteria_fc_academy',player_id:'kid',player_name:'Child',statistics:{verified_matches:1,appearances:1,minutes_played:30,goals:1,assists:0,first_match_date:'2026-11-29',last_match_date:'2026-11-29'}}];
 const day={match_id:'m',organization_id:'lefteria_fc_academy',closes_at:'2026-12-01T10:00:00Z',open:true,duration_minutes:60,own_player_ids:['kid'],candidates:[{id:'kid',name:'Child',number:9},{id:'peer',name:'Peer',number:7}],reports:[],my_vote_player_id:null,winners:[]};
 test('only exact match, owned attended players and bounded report data are accepted',()=>{
   assert.equal(validMatchday(day,'m','lefteria_fc_academy'),true);
@@ -23,7 +24,7 @@ test('member matchday component compiles and uses authenticated calendar control
 
 test('closed game awards are exact, paginated and contain only verified own statistics',()=>{
   const award={match_id:'m',organization_id:'lefteria_fc_academy',player_id:'kid',player_name:'Child',match_date:'2026-11-29',finished_at:'2026-11-29T10:00:00Z',title:'Match',votes:2,shared_award:false,statistics:{minutes_played:30,goals:1,assists:0}};
-  const page={offset:0,has_more:false,items:[award],attendance_achievements:[],collection:lockedCollection,celebrations:[]};
+  const page={offset:0,has_more:false,items:[award],attendance_achievements:[],collection:lockedCollection,celebrations:[],verified_statistics:verifiedStats};
   assert.equal(validMatchdayAwards(page,0),true);
   assert.equal(validMatchdayAwards({...page,items:[award,award]},0),false);
   assert.equal(validMatchdayAwards({...page,items:[{...award,votes:0}]},0),false);
@@ -44,8 +45,8 @@ test('attendance awards require actual threshold, exact calendar period, unique 
   const match={...month,activity:'match',attended:3,threshold:3};
   assert.equal(validAttendanceAchievements([week,month,season,match]),true);
   for(const rows of [[week,week],[{...week,attended:1}],[{...week,threshold:1}],[{...week,start_date:'2026-11-22'}],[{...month,end_date:'2026-11-29'}],[{...season,end_date:'2027-08-31'}],[{...week,organization_id:'lefteria_fc'}],[{...week,activity:'match'}]])assert.equal(validAttendanceAchievements(rows),false);
-  assert.equal(validMatchdayAwards({offset:0,has_more:false,items:[],attendance_achievements:[week],collection:lockedCollection,celebrations:[]},0),true);
-  assert.equal(validMatchdayAwards({offset:50,has_more:false,items:[],attendance_achievements:[week],collection:[],celebrations:[]},50),false);
+  assert.equal(validMatchdayAwards({offset:0,has_more:false,items:[],attendance_achievements:[week],collection:lockedCollection,celebrations:[],verified_statistics:verifiedStats},0),true);
+  assert.equal(validMatchdayAwards({offset:50,has_more:false,items:[],attendance_achievements:[week],collection:[],celebrations:[],verified_statistics:[]},50),false);
 });
 
 test('all achievement types remain visible, with earned state derived from confirmed progress',()=>{
@@ -81,4 +82,14 @@ test('celebrations require verified earned collection entries and unique opaque 
     const source=readFileSync(new URL('../src/lib/mobile/components/'+name+'.svelte',import.meta.url),'utf8');
     assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100);
   }
+});
+
+test('verified statistics are bounded and tied to the same exact player collection',()=>{
+  const page={offset:0,has_more:false,items:[],attendance_achievements:[],collection:lockedCollection,celebrations:[],verified_statistics:verifiedStats};
+  assert.equal(validMatchdayAwards(page,0),true);
+  assert.equal(validMatchdayAwards({...page,verified_statistics:[{...verifiedStats[0],player_id:'other'}]},0),false);
+  assert.equal(validMatchdayAwards({...page,verified_statistics:[]},0),false);
+  assert.equal(validVerifiedMatchStatistics({...verifiedStats[0].statistics,minutes_played:181}),false);
+  assert.equal(validVerifiedMatchStatistics({...verifiedStats[0].statistics,appearances:0}),false);
+  assert.equal(validVerifiedMatchStatistics({verified_matches:0,appearances:0,minutes_played:0,goals:0,assists:0,first_match_date:null,last_match_date:null}),true);
 });
