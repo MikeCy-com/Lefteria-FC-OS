@@ -43,7 +43,8 @@ const catalog: readonly Section[] = [
   { id: 'crm', name: 'CRM & επαφές', description: 'Εγγραφές, οικογένειες, εξυπηρέτηση και ενδιαφερόμενοι· διακριτά από την επικοινωνία της εφαρμογής.', modules: [
     { id: 'leads', name: 'Ενδιαφερόμενοι Ακαδημίας', description: 'Ιδιωτικός κατάλογος αιτημάτων και ελεγχόμενη καταχώριση επικοινωνίας (χωρίς αυτόματη εγγραφή ή αποστολή).', status: 'live', href: '/admin/leads', scope: 'academy', anyPermission: ['marketing:read'] },
     { id: 'registrations', name: 'Εγγραφές Ακαδημίας', description: 'Ενιαία λίστα ηλεκτρονικών και χειροκίνητων αιτήσεων, έλεγχος κηδεμόνων και εσωτερικές παραγγελίες. Η εγκεκριμένη αίτηση δεν προσθέτει ακόμη τον παίκτη στο ρόστερ.', status: 'live', href: '/admin/academy-office', scope: 'academy', anyPermission: ['academy:read', 'academy:read_assigned'] },
-    { id: 'campaigns', name: 'Καμπάνιες & παραπομπές', description: 'Προώθηση και συνεργάτες.', status: 'planned', scope: 'any', anyPermission: ['marketing:read'] }
+    { id: 'referrals', name: 'Συστάσεις συνεργατών', description: 'Επαληθευμένη αναφορά συστάσεων Ακαδημίας ανά κατάσταση και συνεργάτη.', status: 'live', href: '/admin/referrals', scope: 'academy', anyPermission: ['marketing:read'] },
+    { id: 'campaigns', name: 'Καμπάνιες & ανταμοιβές', description: 'Προώθηση και συνεργάτες.', status: 'planned', scope: 'any', anyPermission: ['marketing:read'] }
   ] },
   { id: 'pos', name: 'POS & κατάστημα', description: 'Σημεία πώλησης, κατάλογος και παραγγελίες.', modules: [
     { id: 'registers', name: 'Ταμεία & σημεία πώλησης', description: 'Υφιστάμενη διαχείριση σημείων πώλησης και εξουσιοδοτημένων βαρδιών στο POS. Η πρόσβαση στις ενέργειες ελέγχεται από το API.', status: 'live', href: '/admin/pos', scope: 'any', anyPermission: ['shop:read'] },
@@ -111,7 +112,7 @@ export function adminSectionsFor(user: AdminUser): AdminSection[] {
         (organizations.includes('lefteria_fc') && hasAdminPermission(user.permissions,'teams:write')) ||
         (organizations.includes('lefteria_fc_academy') && hasAdminPermission(user.permissions,'academy:write')));
       if (item.id === 'onboarding') return ['manager','super_admin'].includes(user.role);
-      if (item.id === 'leads') return (['manager','super_admin'].includes(user.role) &&
+      if (item.id === 'leads' || item.id === 'referrals') return (['manager','super_admin'].includes(user.role) &&
         organizations.includes('lefteria_fc_academy') &&
         hasAdminPermission(user.permissions,'marketing:read'));
       if (item.id === 'announcements' || item.id === 'communications') return (['manager','super_admin'].includes(user.role) && (
