@@ -685,6 +685,8 @@ BEGIN
     PERFORM club.read_mobile_matchday_awards(gen_random_uuid(),'35799000000','player',clock_timestamp()+interval '1 hour',0);
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Forged matchday award identity accepted'; END IF;
+  IF has_function_privilege(current_user,'club.read_player_attendance_achievements(uuid,text,text,timestamptz)','EXECUTE')
+    THEN RAISE EXCEPTION 'Private attendance achievements helper executable by runtime'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;
