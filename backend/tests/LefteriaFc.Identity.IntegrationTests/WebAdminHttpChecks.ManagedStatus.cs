@@ -113,6 +113,58 @@ internal sealed partial class WebAdminHttpChecks
                 json.GetProperty("user").GetProperty("organizations").GetArrayLength()==2,
                 "Restored account lost or gained unauthorized organization grants.");
         }
+        Console.WriteLine("CHECK managed password reset: deny foreign ownership and wrong credentials");
+        const string nextPassword="Disposable-Reset-Password-26";
+        var resetBody=new {id=target.Id,expected_role="manager",expected_active=true,
+            current_password=WebAdminDatabaseFixture.Password,next_password=nextPassword};
+        async Task<HttpResponseMessage> ResetAsync(HttpClient caller,string? cookie,object payload)
+        {
+            using var request=Mutation("/api/admin/access/users/password",JsonContent.Create(payload));
+            if(cookie is not null)request.Headers.Add("Cookie",cookie);
+            return await caller.SendAsync(request);
+        }
+        using(var anonymous=Client())
+        using(var denied=await ResetAsync(anonymous,null,resetBody))
+            await ExpectJsonAsync(denied,401,"not_authenticated");
+        using(var limitedClient=Client())
+        {
+            var login=await LoginAsync(limitedClient,limitedAdmin);
+            using var denied=await ResetAsync(limitedClient,login.Cookie,resetBody);
+            await ExpectJsonAsync(denied,403,"managed_reset_denied");
+        }
+        using(var editorClient=Client())
+        {
+            var login=await LoginAsync(editorClient,editor);
+            using var denied=await ResetAsync(editorClient,login.Cookie,resetBody);
+            await ExpectJsonAsync(denied,403,"not_authorized");
+        }
+        using(var wrong=await ResetAsync(client,adminLogin.Cookie,new {id=target.Id,expected_role="manager",expected_active=true,
+            current_password="incorrect-credential",next_password=nextPassword}))
+            await ExpectJsonAsync(wrong,403,"current_password_invalid");
+        using(var stale=await ResetAsync(client,adminLogin.Cookie,new {id=target.Id,expected_role="coach",expected_active=true,
+            current_password=WebAdminDatabaseFixture.Password,next_password=nextPassword}))
+            await ExpectJsonAsync(stale,409,"managed_reset_conflict");
+        using(var denied=await ResetAsync(client,adminLogin.Cookie,new {id=limitedAdmin.Id,expected_role="manager",expected_active=true,
+            current_password=WebAdminDatabaseFixture.Password,next_password=nextPassword}))
+            await ExpectJsonAsync(denied,403,"managed_reset_denied");
+        using(var freshClient=Client())
+        {
+            var before=await LoginAsync(freshClient,target);
+            using(var changed=await ResetAsync(client,adminLogin.Cookie,resetBody))
+                Require((int)changed.StatusCode==204,"Managed reset did not succeed.");
+            using(var revoked=await GetAsync(freshClient,MePath,before.Cookie))
+                await ExpectJsonAsync(revoked,401,"not_authenticated");
+            using(var rejected=await AttemptAsync(freshClient,target.Username,WebAdminDatabaseFixture.Password))
+                await ExpectJsonAsync(rejected,401,"credentials_invalid");
+            using(var fresh=await AttemptAsync(freshClient,target.Username,nextPassword))
+            {
+                var json=await ExpectJsonAsync(fresh,200);
+                Require(json.GetProperty("user").GetProperty("role").GetString()=="manager" &&
+                    json.GetProperty("user").GetProperty("organizations").GetArrayLength()==2,
+                    "Managed reset changed role or ownership.");
+            }
+        }
+
         Console.WriteLine("CHECK managed status: session count");
         using(var scope=factory.Services.CreateScope())
         await using(var connection=await scope.ServiceProvider
