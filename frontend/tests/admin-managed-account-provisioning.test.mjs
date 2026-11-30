@@ -21,7 +21,14 @@ test('super admin role-limited credential creation is a real POST and never retu
   assert.match(page,/password='';confirmPassword=''/);
   assert.match(page,/response\.status!==201/);
   assert.match(page,/selectedOwners\.every/);
-  assert.doesNotMatch(page,/super_admin','Super Admin'|<option value="super_admin"/);
+  const creationChoices=page.match(/const roleChoices=\[([\s\S]*?)\] as const;/)?.[1];
+  assert.ok(creationChoices);
+  assert.doesNotMatch(creationChoices,/super_admin/);
+  const creationForm=page.match(/data-testid="admin-create-account-form"([\s\S]*?)<\/form>/)?.[1];
+  assert.ok(creationForm);
+  assert.doesNotMatch(creationForm,/<option value="super_admin"/);
+  assert.match(page,/data-testid="admin-account-filters"/);
+  assert.match(page,/query\.set\('role',role\)/);
   assert.match(endpoint,/MapPost\("\/api\/admin\/access\/users"/);
   assert.match(endpoint,/session\.User\.Role!="super_admin"/);
   assert.match(endpoint,/BCrypt\.Net\.BCrypt\.HashPassword\(password,workFactor:12\)/);
