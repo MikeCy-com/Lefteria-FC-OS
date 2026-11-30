@@ -64,11 +64,15 @@ test('creation shortcuts live in their module forms and not on the dashboard',()
     assert.doesNotMatch(catalog,new RegExp("id: '"+id+"'"));
 });
 
-test('athlete attendance is accessible only within Academy group player file',()=>{
+test('athlete attendance stays within authorized Academy player and exact group context',()=>{
   assert.match(workspace,/canReadAttendance=\{access\.attendance\}/);
   assert.match(workspace,/canWriteAttendance=\{canAttendanceWrite\}/);
   assert.match(roster,/owner==='lefteria_fc_academy' && canReadAttendance/);
-  assert.match(roster,/currentGroup && owner==='lefteria_fc_academy'/);
+  assert.match(roster,/player360GroupChoices\(currentGroups\(focusedPlayer360\),groups\.map\(g=>g\.id\),currentGroup\)/);
+  assert.match(roster,/attendanceGroupChoices\.length>0/);
+  assert.match(roster,/groupId=\{attendanceGroup\}/);
+  assert.match(groups,/canReadAttendance=\{canSeeAcademyAttendance\}/);
+  assert.match(roster,/attendanceGroupSelection=null/);
   assert.match(roster,/playerId=\{player\.id\}/);
   assert.match(roster,/data-testid="admin-player-attendance-history"/);
   assert.match(roster,/AdminPlayerPrivateRecordsPanel/);
