@@ -105,5 +105,40 @@ internal static class FacebookPublishingChecks
                     "Uncertain receipt evidence must not imply publication, cancellation or retry.");
             }
         });
+        yield return ("Facebook cancellation requires approved capability and exact future unpublished receipt",()=>{
+            const string receipt="123456789_987654321";
+            var schedule=Now.AddHours(2);
+            string Pending(DateTimeOffset at)=>"{\"id\":\""+receipt+"\",\"is_published\":false,\"scheduled_publish_time\":"+at.ToUnixTimeSeconds()+"}";
+            using var transport=new Transport(
+                _=>Reply(Verified),_=>Reply(Pending(schedule)),
+                request=>{Require(request.Method==HttpMethod.Delete&&request.RequestUri!.AbsolutePath=="/v27.0/"+receipt&&
+                    request.RequestUri.Query=="","Wrong cancellation destination.");return Reply("{\"success\":true}");});
+            using var publisher=new FacebookPagePublisher("v27.0",transport,new Clock());
+            Require(publisher.CancelScheduledPostAsync(Page,Token,receipt,schedule,false).GetAwaiter().GetResult().State==FacebookCancellationState.Blocked&&transport.Calls==0,"Unverified capability reached provider.");
+            Require(publisher.CancelScheduledPostAsync(Page,Token,receipt,Now.AddMinutes(15),true).GetAwaiter().GetResult().State==FacebookCancellationState.Blocked&&transport.Calls==0,"Near-term post reached provider.");
+            Require(publisher.CancelScheduledPostAsync(Page,Token,"999_123",schedule,true).GetAwaiter().GetResult().State==FacebookCancellationState.Blocked&&transport.Calls==0,"Foreign receipt reached provider.");
+            Require(publisher.CancelScheduledPostAsync(Page,Token,receipt,schedule,true).GetAwaiter().GetResult().State==FacebookCancellationState.Deleted&&transport.Calls==3,"Explicit deletion was not verified.");
+        });
+        yield return ("Facebook cancellation blocks published or changed schedules and never retries ambiguous deletion",()=>{
+            const string receipt="123456789_987654321";
+            var schedule=Now.AddHours(2);
+            string Pending(DateTimeOffset at)=>"{\"id\":\""+receipt+"\",\"is_published\":false,\"scheduled_publish_time\":"+at.ToUnixTimeSeconds()+"}";
+            foreach(var body in new[]{"{\"id\":\""+receipt+"\",\"is_published\":true}",Pending(schedule.AddHours(1)),"{}"})
+            {
+                using var transport=new Transport(_=>Reply(Verified),_=>Reply(body));
+                using var publisher=new FacebookPagePublisher("v27.0",transport,new Clock());
+                Require(publisher.CancelScheduledPostAsync(Page,Token,receipt,schedule,true).GetAwaiter().GetResult().State==FacebookCancellationState.Blocked&&transport.Calls==2,"Changed or published post reached DELETE.");
+            }
+            foreach(var reply in new Func<HttpRequestMessage,HttpResponseMessage>[]{
+                _=>Reply("{}",HttpStatusCode.NotFound),_=>Reply("{}",HttpStatusCode.Forbidden),
+                _=>Reply("{\"success\":false}"),_=>Reply("{\"success\":\"true\"}"),
+                _=>Reply("{\"success\":true,\"error\":{}}"),_=>Reply("not-json"),
+                _=>throw new HttpRequestException("Fixture failure")})
+            {
+                using var transport=new Transport(_=>Reply(Verified),_=>Reply(Pending(schedule)),reply);
+                using var publisher=new FacebookPagePublisher("v27.0",transport,new Clock());
+                Require(publisher.CancelScheduledPostAsync(Page,Token,receipt,schedule,true).GetAwaiter().GetResult().State==FacebookCancellationState.OutcomeUnknown&&transport.Calls==3,"Uncertain cancellation incorrectly confirmed or retried.");
+            }
+        });
     }
 }
