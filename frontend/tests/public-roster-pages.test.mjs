@@ -80,6 +80,21 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     const academy=await loadPlayerPage(url,'academy-child');
     assert.equal(academy.player.name,'Ανδρέας Πα.','Academy players keep the original profile page with the API-abbreviated name.');
     assert.equal(academy.player.organization_id,'lefteria_fc_academy');
+    const {load:loadPlayerRoute}=await import('../src/routes/player/[id]/+page.server.ts');
+    const {personPublicLink}=await import('../src/lib/public/public-urls.ts');
+    async function routeHeaders(record){
+      const path=personPublicLink('player',record);
+      const headers={};
+      await loadPlayerRoute({url:new URL('https://lefteriafc.cy'+path),
+        params:{id:decodeURIComponent(path.split('/').at(-1))},setHeaders:values=>Object.assign(headers,values)});
+      return headers;
+    }
+    const blocked={'x-robots-tag':'noindex, nofollow, noarchive','cache-control':'private, no-store'};
+    assert.deepEqual(await routeHeaders(academy.player),blocked);
+    assert.deepEqual(await routeHeaders(loaded.player),blocked);
+    sections.players=[{...player,age:18},...originalPlayers.filter(p=>p.id!==player.id)];
+    assert.deepEqual(await routeHeaders({...player,age:18}),{});
+    sections.players=originalPlayers;
     assert.equal((await loadStaffPage(url,'staff-ID')).staff.name,'Recorded Coach');
     await assert.rejects(loadStaffPage(url,'academy-coach'),error=>error.status===404);
     const playerPage = readFileSync(new URL('../src/routes/player/[id]/+page.svelte', import.meta.url), 'utf8');

@@ -64,3 +64,10 @@ export function publicSocialImage(value: string | null | undefined): string | nu
     return url.href;
   } catch { return null; }
 }
+
+/** A confirmed adult First Team public record is the only player identity
+ * eligible for search indexing and social cards. Never coerce unknown ages. */
+export function isIndexablePublicPlayer(player:{organization_id:unknown;team_type:unknown;age:unknown}):boolean {
+  return player.organization_id === 'lefteria_fc' && player.team_type === 'First Team' &&
+    typeof player.age === 'number' && Number.isInteger(player.age) && player.age >= 18;
+}
