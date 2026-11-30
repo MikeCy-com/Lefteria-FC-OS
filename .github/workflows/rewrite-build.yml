@@ -444,20 +444,18 @@ jobs:
       - name: Build disposable Compose images
         run: |
           set -euo pipefail
-          # Runner-only build networking: runtime services still use the
-          # hardened production Compose network definitions.
-          cat > "$RUNNER_TEMP/lefteria-build-network.yaml" <<'YAML'
-          services:
-            api:
-              build:
-                network: host
-          YAML
-          docker compose -f compose.yaml -f "$RUNNER_TEMP/lefteria-build-network.yaml" --env-file .env.example build --pull
+          # Explicit host-network entitlement for the disposable runner build
+          # only. No secret build args, runtime host networking or privileged
+          # containers. Build the exact image used by Compose and migrate.
+          api_image="$(docker compose --env-file .env.example config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["api"]["image"])')"
+          test -n "$api_image"
+          docker buildx build --load --allow=network.host --network host --pull --target runtime --file backend/Dockerfile --tag "$api_image" backend
+          docker compose --env-file .env.example build --pull web
       - name: Verify Npgsql native GSSAPI runtime in the API and roster-import images
         run: |
           set -euo pipefail
           docker compose --env-file .env.example run --rm --no-deps --entrypoint /bin/sh api -ec 'find /usr/lib -name libgssapi_krb5.so.2 -print | grep -q .'
-          docker build --network host --target roster-import --file backend/Dockerfile --tag lefteria-roster-import-gssapi:ci backend
+          docker buildx build --load --allow=network.host --network host --target roster-import --file backend/Dockerfile --tag lefteria-roster-import-gssapi:ci backend
           docker run --rm --network none --entrypoint /bin/sh lefteria-roster-import-gssapi:ci -ec 'find /usr/lib -name libgssapi_krb5.so.2 -print | grep -q .'
       - name: Verify native avatar codec in the published API image
         run: docker compose --env-file .env.example run --rm --no-deps api --check-avatar-codec
