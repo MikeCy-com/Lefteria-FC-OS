@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,getContext} from 'svelte';
+  import {emptyMemberBrief,buildMemberBrief} from './training-member-brief.ts';
   import AdminInlineDrillCreate from './AdminInlineDrillCreate.svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {validDrillPage,drillCategories,drillAges,type Drill} from './central-academy-drills.ts';
@@ -18,6 +19,9 @@
   let loading=$state(true),catalogueLoading=$state(false),saving=$state(false),ready=$state(false);
   let error=$state(''),catalogueError=$state(''),search=$state(''),category=$state('all'),age=$state('any');
   let memberSummary=$state(''),reviewConfirmed=$state(false);
+  let brief=$state(emptyMemberBrief());
+  const generatedBrief=$derived(buildMemberBrief(brief,plan.start_time));
+  function applyBrief(){if(generatedBrief&&!saving){memberSummary=generatedBrief;reviewConfirmed=false;}}
   let offset=$state(0),nextOffset=$state<number|null>(null);
   let planController:AbortController|null=null,catalogueController:AbortController|null=null;
   const categoryLabels:Record<string,string>={technical:'Τεχνική',tactical:'Τακτική',physical:'Φυσική κατάσταση',
@@ -218,6 +222,18 @@
         <h4>Έλεγχος ακριβούς έκδοσης {plan.version}</h4>
         <p>{plan.day} · {plan.start_time} · {plan.duration_minutes}′ · {plan.location||'Χωρίς τοποθεσία'}</p>
         <p>Ιδιωτικές σημειώσεις: {plan.notes||'—'}</p>
+        <fieldset class="member-brief" disabled={saving} oninput={()=>reviewConfirmed=false}>
+          <legend>Πληροφορίες προπόνησης για μέλη</legend>
+          <label>Θέμα προπόνησης<input maxlength="120" bind:value={brief.theme}/></label>
+          <label>Ένταση<select bind:value={brief.intensity}><option value="">Χωρίς επιλογή</option><option value="low">Χαμηλή</option><option value="moderate">Μέτρια</option><option value="high">Υψηλή</option></select></label>
+          <label>Ώρα προσέλευσης<input type="time" max={plan.start_time.slice(0,5)} bind:value={brief.arrival}/></label>
+          <label>Μαθησιακός στόχος<input maxlength="240" bind:value={brief.objective}/></label>
+          <label>Εξοπλισμός<input maxlength="180" bind:value={brief.equipment}/></label>
+          <label>Οδηγίες για αθλητές<input maxlength="240" bind:value={brief.players}/></label>
+          <label>Οδηγίες για γονείς<input maxlength="240" bind:value={brief.parents}/></label>
+          <button type="button" disabled={!generatedBrief||saving} onclick={applyBrief}>Χρήση στην περίληψη</button>
+          <p class="hint">Συμπληρώστε τα σχετικά πεδία και μεταφέρετε τις πληροφορίες στην περίληψη προς έγκριση. Η ώρα προσέλευσης δεν μπορεί να είναι μετά την έναρξη.</p>
+        </fieldset>
         <label>Περίληψη για γονείς και αθλητές
           <textarea rows="5" maxlength="1200" bind:value={memberSummary} disabled={saving}
             oninput={()=>reviewConfirmed=false} placeholder="Περιγράψτε με κατάλληλο τρόπο τις ασκήσεις και τους στόχους της προπόνησης."></textarea>
@@ -233,6 +249,9 @@
 </section>
 
 <style>
+  .member-brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;border:1px solid #54493a;border-radius:6px;padding:12px;min-width:0}
+  .member-brief .hint{grid-column:1/-1}
+  .member-brief input,.member-brief select{width:100%;box-sizing:border-box}
   .builder{margin:16px 0;border:1px solid #6b5327;background:#181818;border-radius:10px;padding:16px;display:grid;gap:12px}
   header,.summary,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
   h3,h4,p{margin:0}h3{font-size:1.05rem;color:#f6bb38}h4{font-size:.95rem}
