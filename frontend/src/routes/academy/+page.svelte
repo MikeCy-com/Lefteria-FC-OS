@@ -48,7 +48,21 @@
     { href: '/partners?scope=academy', icon: 'shield', title: 'ΟΙ ΣΥΝΕΡΓΑΤΕΣ ΜΑΣ', description: 'Οι άνθρωποι και οι οργανισμοί που στηρίζουν την ακαδημία μας.' }
   ];
 </script>
-<svelte:head><title>ΑΚΑΔΗΜΙΑ | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content="Η ακαδημία της Λευτεριάς FC. Γνώρισε τα ηλικιακά τμήματα και το πρόγραμμα αγώνων." /></svelte:head>
+<svelte:head>
+  <title>Ακαδημία ποδοσφαίρου | Λευτεριά FC Academy</title>
+  <meta name="description" content="Γνωρίστε την Ακαδημία Λευτεριά FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
+  <meta property="og:title" content="Ακαδημία ποδοσφαίρου | Λευτεριά FC Academy" />
+  <meta property="og:description" content="Γνωρίστε την Ακαδημία Λευτεριά FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Λευτεριά FC" />
+  <meta property="og:locale" content="el_CY" />
+  <meta property="og:url" content="https://lefteriafc.cy/academy" />
+  <meta property="og:image" content="https://lefteriafc.cy/club/logo512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Ακαδημία ποδοσφαίρου | Λευτεριά FC Academy" />
+  <meta name="twitter:description" content="Γνωρίστε την Ακαδημία Λευτεριά FC, τα ηλικιακά τμήματα, το πρόγραμμα προπονήσεων, τη φιλοσοφία ανάπτυξης και τις πληροφορίες εγγραφής." />
+  <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
+</svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
     <PublicImage src={academyBanner} alt="" class="academy-hero-image" />

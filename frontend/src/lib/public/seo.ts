@@ -25,10 +25,13 @@ const PUBLIC_ROUTES = [
 
 export function robotsFor(url: URL): string {
   if (!isIndexablePublicOrigin(url)) return 'User-agent: *\nDisallow: /\n';
+  // Search engines must be able to read noindex on the public-facing
+  // login/application shells; actual data stays behind authentication.
+  // Allow the explicitly reviewed public image folders for search previews.
   return 'User-agent: *\n'
-    + 'Disallow: /admin\nDisallow: /app\nDisallow: /api\n'
-    + 'Disallow: /login\nDisallow: /profile\nDisallow: /checkout\n'
-    + 'Disallow: /cart\nDisallow: /register\nDisallow: /payments\n'
+    + 'Disallow: /api/\n'
+    + ['players','staff','news','partners','sponsors','gallery','opponent','groups','academy','products','venues','club','teams','events','reels','standings']
+      .map(folder => 'Allow: /api/uploads/' + folder + '/\n').join('')
     + 'Allow: /\n\nSitemap: ' + CANONICAL_PUBLIC_ORIGIN + '/sitemap.xml\n';
 }
 

@@ -23,7 +23,22 @@
   const teamEditorial = $derived(homepageHeroPage(websitePages?.lefteria_fc ?? [], 'lefteria_fc'));
   const academySpotlight = $derived(homepageAcademySpotlightPage(websitePages?.lefteria_fc_academy ?? [], 'lefteria_fc_academy'));
 </script>
-<svelte:head><title>ΛΕΥΤΕΡΙΑ FC | Η ΕΠΙΣΗΜΗ ΙΣΤΟΣΕΛΙΔΑ</title><meta name="description" content={data.site?.club?.description || 'Η επίσημη ιστοσελίδα της Λευτεριάς FC. Πρώτη ομάδα, ακαδημία, αγώνες και νέα.'} /><meta property="og:title" content="ΛΕΥΤΕΡΙΑ FC" /><meta property="og:type" content="website" /></svelte:head>
+<svelte:head>
+  <title>Λευτεριά FC | Ποδοσφαιρική ομάδα &amp; ακαδημία στην Κύπρο</title>
+  <meta name="description" content="Η επίσημη ιστοσελίδα της Λευτεριάς FC. Γνωρίστε την πρώτη ομάδα και την ακαδημία ποδοσφαίρου, δείτε αγώνες, αποτελέσματα, νέα και πληροφορίες εγγραφής." />
+  <meta property="og:title" content="Λευτεριά FC | Ποδοσφαιρική ομάδα &amp; ακαδημία στην Κύπρο" />
+  <meta property="og:description" content="Η επίσημη ιστοσελίδα της Λευτεριάς FC. Γνωρίστε την πρώτη ομάδα και την ακαδημία ποδοσφαίρου, δείτε αγώνες, αποτελέσματα, νέα και πληροφορίες εγγραφής." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Λευτεριά FC" />
+  <meta property="og:locale" content="el_CY" />
+  <meta property="og:url" content="https://lefteriafc.cy/" />
+  <meta property="og:image" content="https://lefteriafc.cy/club/logo512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Λευτεριά FC | Ποδοσφαιρική ομάδα &amp; ακαδημία στην Κύπρο" />
+  <meta name="twitter:description" content="Η επίσημη ιστοσελίδα της Λευτεριάς FC. Γνωρίστε την πρώτη ομάδα και την ακαδημία ποδοσφαίρου, δείτε αγώνες, αποτελέσματα, νέα και πληροφορίες εγγραφής." />
+  <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://lefteriafc.cy/#website","url":"https://lefteriafc.cy/","name":"Λευτεριά FC","alternateName":"Lefteria FC","inLanguage":"el-CY","publisher":{"@id":"https://lefteriafc.cy/#club"}},{"@type":"SportsOrganization","@id":"https://lefteriafc.cy/#club","name":"Λευτεριά FC","alternateName":"Lefteria FC","url":"https://lefteriafc.cy/","logo":"https://lefteriafc.cy/club/logo512.png","sport":"Football"}]}</script>
+</svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <div class="home-reference" data-testid="home-page"><HomeHero site={data.site} navigationGroups={data.navigationGroups} {academyEditorial} {teamEditorial} />
     <HomeDestinations site={data.site} groups={data.navigationGroups} />
