@@ -167,11 +167,20 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
         Require(row.GetProperty("job_id").GetGuid()==job&&row.GetProperty("organization_id").GetString()==organization&&
             row.GetProperty("credential_envelope").GetString() is {Length:>0},"Reservation lost its exact scope.");
         Require(await Run(reserve) is null or DBNull,"Reserved attempt was offered again.");
+        async Task Evidence(string status)
+        {
+            using var evidence=System.Text.Json.JsonDocument.Parse((string)(await Run("SELECT marketing.social_delivery_projection(@o,@p,1)::text"))!);
+            var view=evidence.RootElement;
+            Require(view.GetProperty("attempted").GetBoolean()&&view.GetProperty("jobs")[0].GetProperty("delivery_status").GetString()==status&&
+                !view.GetRawText().Contains("credential_envelope",StringComparison.Ordinal),"Delivery projection lost evidence or leaked credentials.");
+        }
+        await Evidence("reconciliation_required");
         const string complete="SELECT marketing.complete_facebook_dispatch(@o,@c,@j,@attempt,'unknown',NULL,'reconcile_required')";
         Require(await Run(complete,("attempt",Guid.NewGuid())) is false,"Foreign attempt completed.");
         Require(await Run(complete,("attempt",attempt)) is true,"Exact attempt was not completed.");
         Require(await Run(complete,("attempt",attempt)) is false,"Terminal attempt was overwritten.");
         Require(await Run(reserve) is null or DBNull,"Unknown attempt was offered again.");
+        await Evidence("reconciliation_required");
         await tx.RollbackAsync();
     }
 

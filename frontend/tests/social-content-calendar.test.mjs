@@ -40,3 +40,12 @@ test('content approval stays separate from dispatch and uses the active revision
  assert.match(source,/request\('approve',chosen\)/);
  assert.match(source,/dispatch_enabled===false/);
 });
+
+test('delivery evidence distinguishes accepted scheduling from publication and prevents unsafe local cancellation',()=>{
+ const source=readFileSync(new URL('../src/lib/admin/SocialHeldDelivery.svelte',import.meta.url),'utf8');
+ assert.match(source,/provider_scheduled/);
+ assert.match(source,/reconciliation_required/);
+ assert.match(source,/όχι επιβεβαιωμένη δημοσίευση/);
+ assert.match(source,/!ledger.attempted/);
+ assert.doesNotMatch(source,/credential_envelope/);
+});
