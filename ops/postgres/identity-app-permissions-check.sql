@@ -687,6 +687,9 @@ BEGIN
   IF NOT denied THEN RAISE EXCEPTION 'Forged matchday award identity accepted'; END IF;
   IF has_function_privilege(current_user,'club.read_player_attendance_achievements(uuid,text,text,timestamptz)','EXECUTE')
     THEN RAISE EXCEPTION 'Private attendance achievements helper executable by runtime'; END IF;
+  IF has_function_privilege(current_user,'club.verified_player_match_statistics(text,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.read_own_verified_match_statistics(uuid,text,text,timestamptz)','EXECUTE')
+    THEN RAISE EXCEPTION 'Verified statistics helpers must stay internal'; END IF;
   IF has_function_privilege(current_user,'club.read_player_achievement_collection(uuid,text,text,timestamptz)','EXECUTE')
     THEN RAISE EXCEPTION 'Private achievement collection helper executable by runtime'; END IF;
   IF NOT has_function_privilege(current_user,'club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[])','EXECUTE')
