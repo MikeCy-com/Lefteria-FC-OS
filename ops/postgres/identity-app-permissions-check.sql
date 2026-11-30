@@ -687,6 +687,8 @@ BEGIN
   IF NOT denied THEN RAISE EXCEPTION 'Forged matchday award identity accepted'; END IF;
   IF has_function_privilege(current_user,'club.read_player_attendance_achievements(uuid,text,text,timestamptz)','EXECUTE')
     THEN RAISE EXCEPTION 'Private attendance achievements helper executable by runtime'; END IF;
+  IF has_function_privilege(current_user,'club.read_player_achievement_collection(uuid,text,text,timestamptz)','EXECUTE')
+    THEN RAISE EXCEPTION 'Private achievement collection helper executable by runtime'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;
