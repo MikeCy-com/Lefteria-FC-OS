@@ -58,7 +58,9 @@ test('group matches use published exact group scope with truthful empty states',
   assert.match(fixtures,/f\.organization_id===owner/);
   assert.match(fixtures,/\/api\/public\/site\?organization_id=/);
   assert.match(fixtures,/Δεν υπάρχουν δημοσιευμένοι αγώνες/);
-  assert.match(fixtures,/Η καταχώριση ή διόρθωση σκορ απαιτεί/);
+  assert.match(fixtures,/Η καταχώριση ή διόρθωση σκορ για νέους αγώνες OS/);
+  assert.match(fixtures,/Οι εισαγόμενοι αγώνες παραμένουν μόνο για προβολή/);
+  assert.match(fixtures,/void publicationRevision/);
   assert.doesNotMatch(fixtures,/method:'POST'|method:"POST"|Math\.random/);
   assert.match(player,/AdminPlayerPrivateRecordsPanel/);
 });

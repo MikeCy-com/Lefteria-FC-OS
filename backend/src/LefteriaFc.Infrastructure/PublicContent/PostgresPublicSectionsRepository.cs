@@ -25,7 +25,13 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
         var rows = await database.Set<PublicSectionsDocumentRecord>().AsNoTracking().Where(row => row.SnapshotVersion == version && row.OrganizationId == organizationId).ToArrayAsync(token);
         T[] Read<T>(string kind) where T : class => rows.Where(row => row.Kind == kind).OrderBy(row => row.DisplayOrder).ThenBy(row => row.Id, StringComparer.Ordinal)
             .Select(row => JsonSerializer.Deserialize<T>(row.DataJson, Json) ?? throw new InvalidOperationException("Invalid public section projection.")).ToArray();
-        var fixtures = Read<PublicSectionFixture>("fixture").OrderBy(row => row.MatchDate).ThenBy(row => row.MatchTime, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal)
+        var nativeFixtureJson = await database.Database.SqlQueryRaw<string>(
+            "SELECT public_content.read_native_match_fixtures({0})::text AS \"Value\"", organizationId).SingleAsync(token);
+        var nativeFixtures = JsonSerializer.Deserialize<PublicSectionFixture[]>(nativeFixtureJson, Json)
+            ?? throw new InvalidOperationException("Invalid native fixture projection.");
+        var importedFixtures = Read<PublicSectionFixture>("fixture");
+        var importedFixtureIds = importedFixtures.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+        var fixtures = importedFixtures.Concat(nativeFixtures.Where(row => row.OrganizationId == organizationId && !importedFixtureIds.Contains(row.Id))).OrderBy(row => row.MatchDate).ThenBy(row => row.MatchTime, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal)
             .Select(row => new PublicSectionFixtureView(row, PublicFixtureClock.KickoffAt(row.MatchDate, row.MatchTime))).ToArray();
         var now = clock.GetUtcNow();
         var month = TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(PublicFixtureClock.TimeZone))

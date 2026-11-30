@@ -71,9 +71,15 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             academyGroups = JsonSerializer.Deserialize<PublicAcademyGroup[]>(approvedJson, Options)
                 ?? throw new InvalidOperationException("Invalid canonical Academy projection.");
         }
+        var nativeFixtureJson = await database.Database.SqlQueryRaw<string>(
+            "SELECT public_content.read_native_match_fixtures({0})::text AS \"Value\"", organizationId).SingleAsync(token);
+        var nativeFixtures = JsonSerializer.Deserialize<PublicFixture[]>(nativeFixtureJson, Options)
+            ?? throw new InvalidOperationException("Invalid native fixture projection.");
+        var importedFixtures = Read<PublicFixture>(PublicContentKinds.Fixture);
+        var importedFixtureIds = importedFixtures.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
         var result = new PublicSiteResult(organizationId, club,
             Read<PublicTeam>(PublicContentKinds.Team), academyGroups,
-            news, Read<PublicFixture>(PublicContentKinds.Fixture)
+            news, importedFixtures.Concat(nativeFixtures.Where(row => row.OrganizationId == organizationId && !importedFixtureIds.Contains(row.Id)))
                 .OrderBy(row => row.MatchDate).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray());
         // A missing sections schema must not abort the public-content transaction.
         await database.Database.ExecuteSqlRawAsync("SAVEPOINT public_club_socials");

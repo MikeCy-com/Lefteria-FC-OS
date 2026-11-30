@@ -26,6 +26,7 @@
     onExpired:()=>void;onRevoked:()=>void;onChanged:()=>void;
   }=$props();
   let tab=$state<Tab>('players');
+  let matchRevision=$state(0);
   let month=$state(new Intl.DateTimeFormat('en-CA',{
     timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit'
   }).format(new Date()).slice(0,7));
@@ -121,9 +122,9 @@
       {:else if tab==='matches' && access.matches}
         {#if access.matchWrite}
           <AdminGroupMatchDraftPanel groupId={group.id} {organization}
-            actorId={user.id} canWrite={access.matchWrite} groupName={group.name}/>
+            actorId={user.id} canWrite={access.matchWrite} groupName={group.name} onPublished={()=>matchRevision++}/>
         {/if}
-        <AdminGroupPublishedFixtures groupId={group.id} {organization} actorId={user.id}/>
+        <AdminGroupPublishedFixtures groupId={group.id} {organization} actorId={user.id} publicationRevision={matchRevision}/>
       {:else if tab==='insights' && (access.matches||access.settings)}
         <AdminGroupPublishedInsights {organization} groupId={group.id} actorId={user.id}/>
       {:else if tab==='coaches' && access.coaches}
