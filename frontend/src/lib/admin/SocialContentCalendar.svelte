@@ -3,6 +3,7 @@
  import {browser} from '$app/env';
  import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
  import {cyprusLocal,cyprusInstant} from './social-plan-time.ts';
+ import SocialHeldDelivery from './SocialHeldDelivery.svelte';
  type Owner='lefteria_fc'|'lefteria_fc_academy';
  type Account={id:string;provider:string;display_name:string;revision:number;authorized:boolean};
  type Target={connection_id:string;connection_revision:number;caption:string};
@@ -146,6 +147,9 @@
   {#each data.items as plan (plan.id)}
    <article class="plan-row"><header><strong>{plan.title}</strong><span>{cyprusLocal(new Date(plan.planned_at)).replace('T',' ')} · {plan.archived?'Αρχειοθετημένο':'Σχέδιο'}</span></header>
     {#each plan.targets as target (target.connection_id)}<div class="target"><strong>{target.provider} · {target.display_name}</strong>{#if !target.connection_current}<p>Απαιτείται επανεπιβεβαίωση σύνδεσης.</p>{/if}<p class="caption">{target.caption}</p></div>{/each}
+    {#key owner+':'+plan.id+':'+plan.revision}
+     <SocialHeldDelivery {owner} planId={plan.id} revision={plan.revision} archived={plan.archived} canWrite={canWrite&&!busy&&!editing}/>
+    {/key}
     {#if canWrite}<div class="toolbar"><button type="button" class="admin-secondary" disabled={busy} onclick={()=>open(plan)}>{plan.archived?'Επαναφορά / Επεξεργασία':'Επεξεργασία'}</button>{#if !plan.archived}<button type="button" class="admin-secondary" disabled={busy||editing} onclick={()=>void save(plan)}>Αρχειοθέτηση</button>{/if}</div>{/if}
    </article>
   {:else}<p>Δεν υπάρχουν σχέδια στο επιλεγμένο διάστημα.</p>{/each}
