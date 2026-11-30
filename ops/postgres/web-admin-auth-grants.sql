@@ -172,6 +172,21 @@ REVOKE ALL ON FUNCTION marketing.read_campaign_drafts(text,text,integer,integer)
   marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION marketing.read_campaign_drafts(text,text,integer,integer),
   marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean) TO :"admin_auth_role";
+-- Social consent and encrypted connection registry; never grant raw table access.
+REVOKE ALL ON TABLE marketing.social_authorizations,marketing.social_connections FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.require_social_settings(text,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION marketing.social_authorization_begin(text,text,text),
+  marketing.social_authorization_consume(text,text),
+  marketing.social_authorization_stage(text,text,text,jsonb),
+  marketing.social_settings_read(text,text),
+  marketing.social_authorization_select(text,text,text),
+  marketing.social_connection_disconnect(text,text,uuid,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION marketing.social_authorization_begin(text,text,text),
+  marketing.social_authorization_consume(text,text),
+  marketing.social_authorization_stage(text,text,text,jsonb),
+  marketing.social_settings_read(text,text),
+  marketing.social_authorization_select(text,text,text),
+  marketing.social_connection_disconnect(text,text,uuid,integer) TO :"admin_auth_role";
 -- Delegated role transitions never grant raw account UPDATE rights.
 REVOKE ALL ON FUNCTION identity.change_managed_admin_role(text,uuid,text,boolean,text)
   FROM PUBLIC, :"app_role";
@@ -508,6 +523,12 @@ BEGIN
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
                   'identity.reset_managed_admin_password(text,text,uuid,text,boolean,text)'::regprocedure,
                   'marketing.read_campaign_drafts(text,text,integer,integer)'::regprocedure,
+                  'marketing.social_authorization_begin(text,text,text)'::regprocedure,
+                  'marketing.social_authorization_consume(text,text)'::regprocedure,
+                  'marketing.social_authorization_stage(text,text,text,jsonb)'::regprocedure,
+                  'marketing.social_settings_read(text,text)'::regprocedure,
+                  'marketing.social_authorization_select(text,text,text)'::regprocedure,
+                  'marketing.social_connection_disconnect(text,text,uuid,integer)'::regprocedure,
                   'marketing.save_campaign_draft(text,text,uuid,integer,text,text,text,date,date,bigint,text,text[],text,boolean)'::regprocedure,
                   'identity.change_managed_admin_role(text,uuid,text,boolean,text)'::regprocedure,
                   'identity.lock_admin_login_account(uuid,text,text)'::regprocedure,
