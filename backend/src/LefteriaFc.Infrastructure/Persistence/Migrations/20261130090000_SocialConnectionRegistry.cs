@@ -13,7 +13,7 @@ public sealed class SocialConnectionRegistry : Migration
       CREATE TABLE marketing.social_authorizations(
         state_digest text PRIMARY KEY CHECK(state_digest ~ '^[0-9a-f]{64}$'),
         organization_id text NOT NULL CHECK(organization_id IN ('lefteria_fc','lefteria_fc_academy')),
-        session_id uuid NOT NULL REFERENCES identity.admin_sessions(id) ON DELETE CASCADE,
+        session_id uuid NOT NULL UNIQUE REFERENCES identity.admin_sessions(id) ON DELETE CASCADE,
         expires_at timestamptz NOT NULL,
         phase text NOT NULL CHECK(phase IN ('pending','exchanging','selecting','finished')),
         candidates jsonb NOT NULL DEFAULT '[]'::jsonb CHECK(jsonb_typeof(candidates)='array')
@@ -66,7 +66,7 @@ public sealed class SocialConnectionRegistry : Migration
         IF _state IS NULL OR _state !~ '^[0-9a-f]{64}$'
           THEN RAISE EXCEPTION 'social_invalid_state' USING ERRCODE='22023'; END IF;
         -- Serialize starts for this session; keep only its current challenge.
-        PERFORM id FROM identity.admin_sessions WHERE id=v_session FOR UPDATE;
+        PERFORM pg_advisory_xact_lock(hashtextextended(v_session::text,0));
         DELETE FROM marketing.social_authorizations WHERE session_id=v_session;
         INSERT INTO marketing.social_authorizations(state_digest,organization_id,session_id,expires_at,phase)
           VALUES(_state,_owner,v_session,clock_timestamp()+interval '10 minutes','pending');
