@@ -11,7 +11,7 @@ export function publishedStat(value:unknown):number|null{
   const n=typeof value==='number'?value:typeof value==='string'&&/^\d+$/.test(value)?Number(value):NaN;
   return Number.isSafeInteger(n)&&n>=0?n:null;
 }
-export function scopedGroupInsights(raw:unknown,owner:Owner,groupId:string):{players:Player[];gallery:Photo[]}|null{
+export function scopedGroupInsights(raw:unknown,owner:Owner,groupId:string):{players:Player[];gallery:Photo[];matchRecord:PublishedMatchRecord|null}|null{
   if(!record(raw)||raw.organization_id!==owner||!text(groupId)||!Array.isArray(raw.players)||!Array.isArray(raw.gallery))return null;
   const players:Player[]=[],gallery:Photo[]=[];
   const playerIds=new Set<string>(),photoIds=new Set<string>();
@@ -34,5 +34,35 @@ export function scopedGroupInsights(raw:unknown,owner:Owner,groupId:string):{pla
     if(!/^https?:\/\//i.test(row.image_url)&&!/^\/(?!\/)/.test(row.image_url))return null;
     photoIds.add(row.id);gallery.push(row as unknown as Photo);
   }
-  return {players,gallery};
+  return {players,gallery,matchRecord:summarizePublishedGroupMatches(raw,owner,groupId)};
+}
+
+export type PublishedMatchRecord={played:number;wins:number;draws:number;losses:number;goalsFor:number;goalsAgainst:number;unrecorded:number};
+const completed=(value:unknown)=>typeof value==='string'&&['completed','finished','ft','final'].includes(value.trim().toLowerCase());
+const clubName=(value:unknown)=>typeof value==='string'&&/(?:LEFTERIA|ΛΕΥΤΕΡΙΑ)/i.test(value.normalize('NFD').replace(/\p{M}/gu,''));
+// The public projection does not expose is_home. Match the original application's
+// name-based fallback only when exactly one side identifies Lefteria.
+// Never assign an ambiguous match to home or away.
+export function summarizePublishedGroupMatches(raw:unknown,owner:Owner,groupId:string):PublishedMatchRecord|null{
+  if(!record(raw)||raw.organization_id!==owner||!text(groupId)||!Array.isArray(raw.fixtures))return null;
+  const result:PublishedMatchRecord={played:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,unrecorded:0};
+  const seen=new Set<string>();
+  for(const row of raw.fixtures){
+    if(!record(row)||row.organization_id!==owner)continue;
+    if(owner==='lefteria_fc'?(row.team_id!==groupId||row.academy_group_id!==null)
+      :(row.academy_group_id!==groupId||row.team_id!==null))continue;
+    if(!text(row.id)||seen.has(row.id)||!text(row.status))return null;
+    seen.add(row.id);
+    if(!completed(row.status))continue;
+    result.played++;
+    const home=clubName(row.home_team),away=clubName(row.away_team);
+    const hs=publishedStat(row.home_score),as=publishedStat(row.away_score);
+    if(home===away||hs===null||as===null){result.unrecorded++;continue;}
+    const scored=home?hs:as,conceded=home?as:hs;
+    result.goalsFor+=scored;result.goalsAgainst+=conceded;
+    if(scored>conceded)result.wins++;
+    else if(scored<conceded)result.losses++;
+    else result.draws++;
+  }
+  return result;
 }
