@@ -33,3 +33,19 @@ test('real library editor and preview compile and share versioned content',()=>{
  assert.match(page,/animation=\{row.coaching_content.animation\} readonly/);
  assert.match(page,/coaching_content_json:JSON.stringify\(normalizedContent\)/);
 });
+
+test('training snapshots preserve the exact approved animation and never accept a changed response',async()=>{
+ const {snapshotDrill,drillSelections,validTrainingDrillSnapshot,matchingTrainingDrillSave,matchingTrainingDeliverySave}=await import('../src/lib/admin/academy-training-drills.ts');
+ const animation=emptyAnimation();
+ const drill={id:'11111111-1111-1111-1111-111111111111',version:2,title:'Passing',category:'technical',age_band:'all',duration_minutes:15,objective:'Pass',instructions:'Pass safely',coaching_content:{animation}};
+ const row=snapshotDrill(drill);
+ assert.equal(validTrainingDrillSnapshot(row),true);
+ assert.deepEqual(drillSelections([row]),[{drill_id:drill.id,drill_version:2,duration_minutes:15}]);
+ animation.frames[0].positions[0].x=0;
+ assert.equal(row.animation.frames[0].positions[0].x,50);
+ const plan={id:'22222222-2222-2222-2222-222222222222',organization_id:'lefteria_fc_academy',group_id:'group',version:1,status:'draft',duration_minutes:60};
+ const response={...plan,version:2,drills:[row]};
+ assert.equal(matchingTrainingDrillSave(response,plan,[row]),true);
+ assert.equal(matchingTrainingDrillSave({...response,drills:[{...row,animation}]},plan,[row]),false);
+ assert.equal(matchingTrainingDeliverySave({...plan,sequence_version:1,drills:[row]},plan,0,[row]),true);
+});
