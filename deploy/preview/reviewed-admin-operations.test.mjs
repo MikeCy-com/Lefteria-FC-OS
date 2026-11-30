@@ -93,7 +93,9 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,74);
+  assert.equal(reviewedHiddenAdminEntries.length,75);
+  for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
+    assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
 test('new shift-stock GET is reviewed by exact path, verb and current WebAdmin session',()=>{
   const path='/api/admin/pos/cashier/registers/{registerId}/sellable-stock';
