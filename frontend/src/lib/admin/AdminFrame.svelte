@@ -11,7 +11,7 @@
   let {user,active='account',busy=false,workspaceOwner=null,playerView=false,onLogout,children}:{
     user:WebAdminSession['user'];
     active?:'drills'|'account'|'profile'|'settings'|'club'|'news'|'pos'|'trials'|'groups'|'announcements'|'communications'|
-      'onboarding'|'leads'|'finance'|'attendance'|'evaluations'|'documents'|'academy-office'|
+      'onboarding'|'leads'|'referrals'|'finance'|'attendance'|'evaluations'|'documents'|'academy-office'|
       'schedule'|'hub'|'hub-subscriptions'|'matches'|'staff'|'users'|'territories'|'pages'|'media'|'sponsors'|'polls';
     busy?:boolean;workspaceOwner?:'lefteria_fc'|'lefteria_fc_academy'|null;playerView?:boolean;onLogout:()=>void;children:Snippet;
   }=$props();
@@ -88,7 +88,7 @@
       {/if}
 
       {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations') || liveIds.has('leads')}
-        <details class="admin-nav-disclosure" open={['academy-office','leads'].includes(active)||(active==='groups'&&playerView)}
+        <details class="admin-nav-disclosure" open={['academy-office','leads','referrals'].includes(active)||(active==='groups'&&playerView)}
           data-testid="admin-crm-navigation">
           <summary class="admin-nav-category" data-testid="admin-crm-category">
             CRM · Παίκτες & εγγραφές <span aria-hidden="true">⌄</span>
@@ -111,6 +111,9 @@
             {#if liveIds.has('leads')}
               <a class="admin-nav-tool" href="/admin/leads" aria-current={active==='leads'?'page':undefined}
                 data-testid="admin-crm-leads-link">Ενδιαφερόμενοι Ακαδημίας</a>
+            {/if}
+            {#if liveIds.has('referrals')}
+              <a class="admin-nav-tool" href="/admin/referrals" aria-current={active==='referrals'?'page':undefined} data-testid="admin-crm-referrals-link">Συστάσεις συνεργατών</a>
             {/if}
             {#each linksFor('crm',['archive']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} data-sveltekit-reload data-testid={'workspace-link-'+link.id}>{link.name}</a>
