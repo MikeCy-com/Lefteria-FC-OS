@@ -14,11 +14,33 @@
   let subject = $state('');
   let message = $state('');
   let mailClientOpened = $state(false);
+  let privacyAcknowledged=$state(false),sending=$state(false),received=$state(false),submissionError=$state('');
+  const subjectCodes:Record<string,string>={'Γενική Ερώτηση':'general','Εγγραφή Ακαδημίας':'academy','Πληροφορίες Εισιτηρίων':'tickets','Συνεργασία/Χορηγία':'partnership','Άλλο':'other'};
 
-  // The old website POSTed /api/contact, which has not yet been safely migrated.
-  // This route deliberately does not claim a sent/saved enquiry. It opens the
-  // visitor's own email client, which retains control of final transmission.
-  function openEmailDraft(event: SubmitEvent) {
+  // Email fallback is a distinct, explicit action. Never claim a received
+  // enquiry unless the server confirms the committed private intake.
+  async function submitContact(event:SubmitEvent){
+    event.preventDefault();
+    if(sending||!privacyAcknowledged||!subjectCodes[subject])return;
+    const organization=data.organization;
+    sending=true;received=false;submissionError='';mailClientOpened=false;
+    try{
+      const response=await fetch('/api/public/contact',{method:'POST',credentials:'omit',cache:'no-store',
+        headers:{'Content-Type':'application/json','Accept':'application/json'},
+        body:JSON.stringify({organization_id:organization,sender_name:senderName.trim(),sender_email:senderEmail.trim(),
+          subject:subjectCodes[subject],message:message.trim(),privacy_acknowledged:true})});
+      if(data.organization!==organization)return;
+      if(response.status!==202){submissionError=response.status===429?'Προσπαθήστε ξανά αργότερα.':'Η ηλεκτρονική υποβολή δεν επιβεβαιώθηκε. Μπορείτε να χρησιμοποιήσετε το email.';return;}
+      const result:unknown=await response.json();
+      if(!result||typeof result!=='object'||(result as {code?:unknown}).code!=='received'){
+        submissionError='Η παραλαβή δεν επιβεβαιώθηκε.';return;
+      }
+      if(data.organization!==organization)return;
+      received=true;senderName='';senderEmail='';subject='';message='';privacyAcknowledged=false;
+    }catch{if(data.organization===organization)submissionError='Η παραλαβή δεν επιβεβαιώθηκε. Δοκιμάστε αργότερα.';}
+    finally{sending=false;}
+  }
+  function openEmailDraft(event: Event) {
     event.preventDefault();
     mailClientOpened = false;
     const href = contactEmailDraftHref(validEmail,{
@@ -102,8 +124,8 @@
 
       <div class="contact-form-column">
         <h2>ΣΤΕΙΛΤΕ ΜΗΝΥΜΑ</h2>
-        <p class="contact-section-caption">Συμπληρώστε τα στοιχεία σας και ανοίξτε την εφαρμογή email για να αποστείλετε το μήνυμα.</p>
-        <form class="contact-message-form" onsubmit={openEmailDraft} data-testid="contact-form">
+        <p class="contact-section-caption">Συμπληρώστε τα στοιχεία σας για υποβολή μηνύματος στον επιλεγμένο οργανισμό.</p>
+        <form class="contact-message-form" onsubmit={submitContact} data-testid="contact-form">
           <label for="contact-name">ΟΝΟΜΑΤΕΠΩΝΥΜΟ</label>
           <input id="contact-name" data-testid="contact-name" type="text" required minlength="2" maxlength="120"
             autocomplete="name" bind:value={senderName} placeholder="Εισάγετε το όνομά σας" />
@@ -122,22 +144,17 @@
           <label for="contact-message">ΜΗΝΥΜΑ</label>
           <textarea id="contact-message" data-testid="contact-message" required maxlength="2000"
             bind:value={message} placeholder="Γράψτε το μήνυμά σας" rows="5"></textarea>
+          <label class="contact-privacy"><input type="checkbox" required bind:checked={privacyAcknowledged}/> Έχω διαβάσει την <a href="/privacy">πολιτική απορρήτου</a> και κατανοώ ότι τα στοιχεία θα χρησιμοποιηθούν για απάντηση στο αίτημά μου.</label>
+          <button class="public-button contact-send-button" type="submit" disabled={sending||!privacyAcknowledged} data-testid="contact-submit">
+            {sending?'ΥΠΟΒΟΛΗ…':'ΑΠΟΣΤΟΛΗ ΜΗΝΥΜΑΤΟΣ'} <PublicIcon name="arrow" size={18} />
+          </button>
+          {#if received}<p class="contact-compose-status" role="status" data-testid="contact-received">Το μήνυμά σας καταχωρίστηκε στον σύλλογο.</p>{/if}
+          {#if submissionError}<p class="contact-unavailable" role="alert">{submissionError}</p>{/if}
           {#if validEmail}
-            <button class="public-button contact-send-button" type="submit" data-testid="contact-submit">
-              ΑΝΟΙΓΜΑ EMAIL ΓΙΑ ΑΠΟΣΤΟΛΗ <PublicIcon name="arrow" size={18} />
-            </button>
-            {#if mailClientOpened}
-              <p role="status" class="contact-compose-status" data-testid="contact-email-compose-status">
-                Το πρόχειρο άνοιξε στην εφαρμογή email σας. Για να ολοκληρωθεί η επικοινωνία, πατήστε Αποστολή εκεί. Δεν έχουμε λάβει ακόμη επιβεβαίωση αποστολής.
-              </p>
-            {/if}
-          {:else}
-            <p class="contact-unavailable" role="status">
-              Δεν έχει οριστεί έγκυρη διεύθυνση email για την επιλεγμένη ενότητα. Επιλέξτε διαθέσιμο τηλέφωνο ή επικοινωνήστε μέσω των υπόλοιπων στοιχείων.
-            </p>
-            <button class="public-button contact-send-button" type="submit" disabled data-testid="contact-submit">ΑΠΟΣΤΟΛΗ ΜΗ ΔΙΑΘΕΣΙΜΗ</button>
+            <button type="button" class="public-button public-button-outline" disabled={sending||!senderName.trim()||!senderEmail.trim()||!subject||!message.trim()} onclick={openEmailDraft}>ΕΝΑΛΛΑΚΤΙΚΑ: ΑΝΟΙΓΜΑ EMAIL</button>
+            {#if mailClientOpened}<p role="status" class="contact-compose-status" data-testid="contact-email-compose-status">Το πρόχειρο άνοιξε στην εφαρμογή email σας. Πατήστε Αποστολή εκεί. Δεν έχει επιβεβαιωθεί παραλαβή.</p>{/if}
           {/if}
-          <p class="contact-form-note">Η φόρμα αυτή δεν αποθηκεύει ούτε στέλνει δεδομένα στον σύλλογο αυτόματα. Μην συμπεριλαμβάνετε ιατρικά ή άλλα ευαίσθητα δεδομένα παιδιών στο email.</p>
+          <p class="contact-form-note">Μην συμπεριλαμβάνετε ιατρικά ή άλλα ευαίσθητα δεδομένα παιδιών στο μήνυμα.</p>
         </form>
       </div>
     </section>
@@ -164,6 +181,7 @@
   .contact-message-form textarea{min-height:150px;resize:vertical}
   .contact-message-form :is(input,select,textarea):focus-visible,.contact-info-card a:focus-visible,.contact-other-links a:focus-visible{outline:3px solid var(--public-gold);outline-offset:2px}
   .contact-send-button{min-height:50px;width:100%;justify-content:center;display:flex;align-items:center;gap:10px;margin-top:15px}
+  .contact-message-form .contact-privacy{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px;line-height:1.6}.contact-message-form .contact-privacy input{width:auto;min-height:auto;margin-top:4px}
   .contact-send-button:disabled{opacity:.5;cursor:not-allowed}
   .contact-compose-status{padding:15px;background:var(--lf-feedback-success-surface,#171b17);border-left:3px solid var(--lf-feedback-success,#b1cd9b);color:var(--lf-color-text,#f0f0f0);line-height:1.6}
   .contact-unavailable{color:var(--lf-color-accent,#e1c390);line-height:1.6}

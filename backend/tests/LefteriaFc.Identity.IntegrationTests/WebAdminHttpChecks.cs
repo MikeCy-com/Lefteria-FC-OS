@@ -78,6 +78,8 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Web-admin mutation origins, JSON types, methods and bounded streamed bodies", RequestBoundaryAsync),
         ("Admin profile photos are private, sanitized, actor-bound and revoked on session expiry", AdminOwnProfilePhotoAsync),
         ("Web-admin role permissions and organization union follow current grants", FreshAuthorityAsync),
+        ("Every registered private API requires its exact authentication realm and rejects anonymous requests", PrivateApiSurfaceAsync),
+        ("All eight admin roles project exact capabilities and current organization grants", AllAdminRoleAuthorityAsync),
         ("Super Admin account POST audits direct credentials, allowed role and organizations without granting table writes", ManagedAdminCredentialsAsync),
         ("Super Admin account directory cannot reveal foreign, dual-owner or ownerless identities and counts", ManagedDirectoryOrganizationScopeAsync),
         ("Super Admin suspends and restores scoped accounts with audit and revoked sessions", ManagedAccountStatusAsync),
@@ -106,7 +108,8 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Admin announcement drafts are audited, owner scoped and never delivered", AdminAnnouncementDraftsAsync),
         ("Academy referral report is manager-scoped, read-only and limited to partner referral leads", AcademyReferralReportAsync),
         ("Marketing plans are versioned, organization-scoped and non-delivering", CampaignPlansAsync),
-        ("Social authorization and connections remain exact-session and organization scoped", SocialRegistryAsync)
+        ("Social authorization and connections remain exact-session and organization scoped", SocialRegistryAsync),
+        ("Website contact intake and inbox are private, bounded, and owner scoped", WebsiteContactAsync)
     ];
 
     private HttpClient Client()

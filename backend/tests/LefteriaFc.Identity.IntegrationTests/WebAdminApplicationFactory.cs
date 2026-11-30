@@ -59,6 +59,8 @@ internal sealed class WebAdminApplicationFactory : WebApplicationFactory<global:
             ["MobileAuth:Issuer"] = Issuer, ["MobileAuth:Audience"] = Audience,
             ["LegacyMobileBridge:Enabled"] = "false", ["LegacyMobileBridge:SigningSecret"] = "", ["LegacyMobileBridge:FingerprintKey"] = "",
             ["Twilio:AccountSid"] = "", ["Twilio:AuthToken"] = "", ["Twilio:FromNumber"] = "",
+            ["WebsiteContact:Enabled"] = "true", ["WebsiteContact:AllowedOrigin"] = Origin,
+            ["WebsiteContact:FingerprintKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             ["WebAdmin:Enabled"] = "true", ["WebAdmin:PublicOrigin"] = Origin, ["WebAdmin:ThrottleKey"] = ThrottleKey,
             ["WebAdmin:Host"] = adminAuth.Host, ["WebAdmin:Port"] = adminAuth.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["WebAdmin:Database"] = adminAuth.Database, ["WebAdmin:Username"] = adminAuth.Username, ["WebAdmin:Password"] = adminAuth.Password

@@ -26,13 +26,18 @@ public static class MobileCoachFeedbackEndpoints
             {
                 context.Response.Headers.CacheControl="private, no-store";
                 context.Response.Headers.Pragma="no-cache";
-                if(context.Request.Query["organization_id"].Count!=1 ||
-                    organization_id is not ("lefteria_fc" or "lefteria_fc_academy"))
-                    throw new MobileAuthException(MobileAuthFaultKind.Validation,
-                        MobileAuthErrorCode.InvalidInput,"Invalid goal organization.");
-                return MobileIdentityEndpoints.Execute(
-                    ()=>store.PlayerGoalsAsync(MobilePrincipal.Read(context.User),
-                        organization_id,playerId,token),context);
+                return MobileIdentityEndpoints.Execute(()=>
+                {
+                    var actor=MobilePrincipal.Read(context.User);
+                    if(actor.Role!=LefteriaFc.Domain.Identity.MobileRole.Coach)
+                        throw new MobileAuthException(MobileAuthFaultKind.Forbidden,
+                            MobileAuthErrorCode.RoleUnavailable,"Coach role required.");
+                    if(context.Request.Query["organization_id"].Count!=1 ||
+                        organization_id is not ("lefteria_fc" or "lefteria_fc_academy"))
+                        throw new MobileAuthException(MobileAuthFaultKind.Validation,
+                            MobileAuthErrorCode.InvalidInput,"Invalid goal organization.");
+                    return store.PlayerGoalsAsync(actor,organization_id,playerId,token);
+                },context);
             })
             .RequireAuthorization(IdentityServices.Policy)
             .WithTags("Mobile coach player development")

@@ -70,6 +70,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Concurrent OTP consumption creates exactly one login", ConcurrentConsumptionAsync),
         ("Invalid selected role spends a call without consuming valid proof", InvalidRoleAsync),
         ("Management organization selection, revocation and durable sole context", OrganizationScopesAsync),
+        ("Five mobile roles deny cross-role API reads/writes and revoke current JWT access", MobileRoleMatrixAsync),
         ("PostgreSQL rejects invalid grants, identity links and OTP states", DatabaseConstraintsAsync),
         ("Shared request/verify throttles and destination limit survive concurrency", ThrottlesAsync),
         ("Older failed SMS delivery cannot delete a newer challenge", DeliveryFailureRaceAsync),

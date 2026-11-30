@@ -69,7 +69,8 @@ if (args.Contains("--healthcheck", StringComparer.Ordinal))
     return await HealthProbe.CheckAsync();
 }
 
-var builder = WebApplication.CreateBuilder(args);
+var auditApiSurface = args.SequenceEqual(["--audit-api-surface"], StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(auditApiSurface ? [] : args);
 // MVP-only must be an exact, deliberate operator setting. Unknown values
 // cannot silently turn on unverified payments, POS or fan subscriptions.
 var academyMvpMode = builder.Configuration["LEFTERIA_ACADEMY_MVP_ONLY"];
@@ -237,6 +238,7 @@ app.MapFirstTeamTrialsAdmin();
 app.MapPublicSections();
 app.MapPublicMedia();
 app.MapAcademyRegistration();
+app.MapWebsiteContact();
 app.MapAcademyIntakeAdmin();
 app.MapAdminClub();
 app.MapAdminNews();
@@ -295,6 +297,31 @@ app.MapAdminSupplierReversals();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi("/api/openapi/{documentName}.json");
+}
+
+if (auditApiSurface)
+{
+    // Do not start the host, background workers, bind a socket or call any
+    // external provider. Inspect route metadata only.
+    var endpoints = ((Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)app).DataSources
+        .SelectMany(source => source.Endpoints);
+    var operations = ApiSurfaceAudit.Inspect(endpoints);
+    var failures = ApiSurfaceAudit.Failures(operations);
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+    {
+        operation_count = operations.Length,
+        admin_count = operations.Count(o=>o.Realm=="admin"),
+        mobile_count = operations.Count(o=>o.Realm=="mobile"),
+        verified = failures.Length==0,
+        failures,
+        operations
+    }, new System.Text.Json.JsonSerializerOptions
+    {
+        PropertyNamingPolicy=System.Text.Json.JsonNamingPolicy.SnakeCaseLower,
+        WriteIndented=true
+    }));
+    await app.DisposeAsync();
+    return failures.Length==0?0:1;
 }
 
 app.Run();
