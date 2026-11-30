@@ -21,6 +21,7 @@
  let problem=$state(''),saveProblem=$state(''),notice=$state('');
  let selected=$state<Campaign|null>(null),editing=$state(false),draft=$state<CampaignFields>(blank()),budget=$state('0.00'),newId=$state('');
  const limit=25;
+ let lastActor:string|null=null;
  const formatMoney=(cents:number)=>new Intl.NumberFormat('el-CY',{style:'currency',currency:'EUR'}).format(cents/100);
  const payload=$derived({...draft,budget_cents:campaignBudgetCents(budget)??-1});
  const dirty=$derived(editing&&(!selected||!sameCampaignFields(payload,selected)));
@@ -43,8 +44,9 @@
  $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
  $effect(()=>{
   const actor=$auth.session?.user.id,available=owners.map(o=>o.id);
-  void actor;
+  if((actor??null)!==lastActor){lastActor=actor??null;offset=0;resetEditor();notice='';}
   if(!owner||!available.includes(owner)){owner=available[0]??null;offset=0;resetEditor();notice='';}
+  if(!canWrite)resetEditor();
  });
  $effect(()=>{
   const scope=owner,actor=$auth.session?.user.id,pageOffset=offset,allowed=owners.some(o=>o.id===scope);void reload;
