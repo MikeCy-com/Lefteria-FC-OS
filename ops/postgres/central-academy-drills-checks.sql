@@ -190,6 +190,20 @@ BEGIN
   IF result->>'status'<>'draft' OR result->'coaching_content'->>'summary'<>'Revised'
     OR NOT EXISTS(SELECT 1 FROM club.academy_coaching_drill_versions WHERE drill_id=structured AND version=2 AND snapshot->'coaching_content'=content)
   THEN RAISE EXCEPTION 'structured_drill_history_changed'; END IF;
+  -- Explicit empty content clears the last diagram; legacy text-only
+  -- revisions continue to preserve an approved drill's coaching content.
+  DECLARE v_clear uuid:=gen_random_uuid();v_legacy uuid:=gen_random_uuid();
+  BEGIN
+    PERFORM club.submit_linked_coach_drill_proposal(tokens[4],v_legacy,proposed,3,'revision','intermediate','CI Legacy','technical','all',15,'Passing','Pass');
+    PERFORM club.apply_coach_drill_revision(tokens[1],v_legacy,1,3);
+    IF NOT EXISTS(SELECT 1 FROM club.academy_coaching_drills WHERE id=proposed AND version=4 AND coaching_content=coach_revision_content)
+      THEN RAISE EXCEPTION 'legacy_revision_erased_structured_content'; END IF;
+    PERFORM club.submit_linked_coach_drill_proposal_content(tokens[4],v_clear,proposed,4,'revision','intermediate','CI Clear','technical','all',15,'Passing','Pass','{}'::jsonb);
+    PERFORM club.apply_coach_drill_revision(tokens[1],v_clear,1,4);
+    IF NOT EXISTS(SELECT 1 FROM club.academy_coaching_drills WHERE id=proposed AND version=5 AND coaching_content='{}'::jsonb)
+      OR NOT EXISTS(SELECT 1 FROM club.academy_coaching_drill_versions WHERE drill_id=proposed AND version=4 AND snapshot->'coaching_content'=coach_revision_content)
+      THEN RAISE EXCEPTION 'explicit_structured_removal_failed'; END IF;
+  END;
   UPDATE club.staff SET is_active=false WHERE id=staff_a;
   BEGIN
     PERFORM club.submit_coach_drill_proposal(tokens[4],gen_random_uuid(),'CI disabled coach','technical','all',10,'Passing','Pass');
