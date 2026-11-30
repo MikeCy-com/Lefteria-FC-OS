@@ -92,6 +92,12 @@ services:
       Database__Username: ${DATABASE_APP_USER:?Set DATABASE_APP_USER in .env}
       Database__Password: ${DATABASE_APP_PASSWORD:?Set DATABASE_APP_PASSWORD in .env}
       WebAdmin__Enabled: "${WEB_ADMIN_ENABLED:-false}"
+      SocialMeta__Enabled: "${SOCIAL_META_ENABLED:-false}"
+      SocialMeta__GraphVersion: "${SOCIAL_META_GRAPH_VERSION:-}"
+      SocialMeta__AppId: "${SOCIAL_META_APP_ID:-}"
+      SocialMeta__ConfigurationId: "${SOCIAL_META_CONFIGURATION_ID:-}"
+      SocialMeta__AppSecret: "${SOCIAL_META_APP_SECRET:-}"
+      SocialMeta__CredentialKey: "${SOCIAL_META_CREDENTIAL_KEY:-}"
       WebAdmin__PublicOrigin: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN in .env}
       WebAdmin__Host: postgres
       WebAdmin__Database: $POSTGRES_DB
