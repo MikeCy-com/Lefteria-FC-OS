@@ -282,7 +282,7 @@
               </div>
               {#if canWrite&&editorTab==='animation'}
                 <div class="wide"><AdminDrillAnimation bind:animation={coachingContent.animation} disabled={saving}/></div>
-              {:else if canWrite&&editorTab!=='basic'}
+              {:else if canWrite&&(editorTab==='setup'||editorTab==='coaching'||editorTab==='steps'||editorTab==='media')}
                 <div class="wide"><AdminDrillContentFields bind:content={coachingContent} section={editorTab} disabled={saving}/></div>
               {/if}
               {#if canWrite&&!contentValid}<p class="wide" role="alert">Ελέγξτε τα βήματα, τους αριθμούς παικτών, το διάγραμμα και τους συνδέσμους πολυμέσων.</p>{/if}
