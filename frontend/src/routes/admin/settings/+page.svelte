@@ -76,6 +76,13 @@
             {/if}
           </section>
         {/if}
+        {#if $auth.session.user.role==='super_admin'&&organizations.length}
+          <section class="admin-panel" id="social-settings" data-testid="admin-social-settings-entry">
+            <p class="admin-eyebrow">MARKETING · ΔΙΑΣΥΝΔΕΣΕΙΣ</p>
+            <h2>Κοινωνικά δίκτυα</h2>
+            <a class="admin-settings-link" href="/admin/settings/social">Σύνδεση λογαριασμών ανά οργανισμό <span aria-hidden="true">↗</span></a>
+          </section>
+        {/if}
         {#if $auth.session.user.role==='super_admin'}
           <section class="admin-panel" id="integration-settings" data-testid="admin-provider-settings-entry">
             <p class="admin-eyebrow">ΔΙΑΣΥΝΔΕΣΕΙΣ · ΠΑΡΟΧΟΙ</p>

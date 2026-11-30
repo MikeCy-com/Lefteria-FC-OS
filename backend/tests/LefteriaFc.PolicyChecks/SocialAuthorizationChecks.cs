@@ -31,6 +31,18 @@ internal static class SocialAuthorizationChecks
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(replies[Calls++],Encoding.UTF8,"application/json")});
         }
     }
+    private sealed class ExchangeTransport:HttpMessageHandler
+    {
+        public int Calls {get;private set;}
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            Calls++;
+            Require(request.Method==HttpMethod.Get&&request.RequestUri?.Host=="graph.facebook.com"&&request.RequestUri.AbsolutePath=="/v27.0/oauth/access_token","Wrong code exchange destination.");
+            Require(request.RequestUri!.Query.Contains("client_id=123")&&request.RequestUri.Query.Contains("code=fixture-code")&&
+                request.RequestUri.Query.Contains("redirect_uri=https%3A%2F%2Fexample.test%2Fapi%2Fadmin%2Fsettings%2Fsocial%2Fmeta%2Fcallback"),"Wrong code exchange binding.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("""{"access_token":"fixture-exchanged-token","token_type":"bearer"}""",Encoding.UTF8,"application/json")});
+        }
+    }
     private static MetaBusinessAuthorization Provider(HttpMessageHandler transport)=>new("v27.0","123","456",
         new Uri("https://example.test/api/admin/settings/social/meta/callback"),transport);
     public static IEnumerable<(string Name,Action Check)> Checks()
@@ -56,6 +68,12 @@ internal static class SocialAuthorizationChecks
             Require(url.Host=="www.facebook.com"&&url.AbsolutePath=="/v27.0/dialog/oauth"&&
                 url.Query.Contains("response_type=code")&&url.Query.Contains("config_id=456")&&url.Query.Contains("state="+a.State),"Incorrect authorization URL.");
             Require(!a.ToString().Contains(a.State),"State leaked in diagnostic output.");
+        });
+        yield return ("Meta code exchange stays server-side and binds the exact configured callback",()=>{
+            using var transport=new ExchangeTransport();
+            using var provider=Provider(transport);
+            Require(provider.ExchangeCodeAsync("", "fixture-secret").GetAwaiter().GetResult() is null&&transport.Calls==0,"Invalid code reached provider.");
+            Require(provider.ExchangeCodeAsync("fixture-code","fixture-secret").GetAwaiter().GetResult()=="fixture-exchanged-token"&&transport.Calls==1,"Code exchange failed.");
         });
         yield return ("Meta discovery uses bounded official pagination, selects exact Page and redacts its credential",()=>{
             using var transport=new Transport(

@@ -55,6 +55,30 @@ public sealed class MetaBusinessAuthorization : IDisposable
         }));
         return new(state,SocialCredentialVault.StateDigest(state),url);
     }
+    /// <summary>Exchange a single-use code only after the caller has consumed
+    /// the exact persisted state. Meta's documented exchange uses GET; do not
+    /// log this request URI, response body or exceptions containing either.</summary>
+    public async Task<string?> ExchangeCodeAsync(string code,string appSecret,CancellationToken ct=default)
+    {
+        if(!ValidToken(code)||!ValidToken(appSecret))return null;
+        try
+        {
+            using var request=new HttpRequestMessage(HttpMethod.Get,new Uri("https://graph.facebook.com/"+version+
+                "/oauth/access_token?"+Query(new Dictionary<string,string>{
+                    ["client_id"]=appId,["redirect_uri"]=callback.AbsoluteUri,["client_secret"]=appSecret,["code"]=code
+                })));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            using var response=await client.SendAsync(request,ct);
+            if(!response.IsSuccessStatusCode)return null;
+            using var doc=JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
+            if(doc.RootElement.ValueKind!=JsonValueKind.Object||doc.RootElement.TryGetProperty("error",out _)||
+                !ReadString(doc.RootElement,"access_token",out var token)||!ValidToken(token))return null;
+            return token;
+        }
+        catch(HttpRequestException){return null;}
+        catch(JsonException){return null;}
+        catch(OperationCanceledException) when(!ct.IsCancellationRequested){return null;}
+    }
     private static bool ValidToken(string value)=>!string.IsNullOrWhiteSpace(value)&&value.Length<=8192&&value.All(c=>c is >= '!' and <= '~');
     private static bool ReadString(JsonElement obj,string key,out string value)
     {
