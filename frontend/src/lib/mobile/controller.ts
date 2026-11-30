@@ -24,6 +24,7 @@ import {validCoachFeedbackTargets,validCoachDraft,validCoachApproval,validCoachS
   type CoachFeedbackDraft,type CoachFeedbackApproved,type CoachFeedbackSent
 } from './coach-feedback-composer.ts';
 import {validMatchWorkspace,type MatchWorkspace,type MatchCommand} from './match-workspace.ts';
+import {validMatchday,validMatchdayWindow,type Matchday,type MatchdayCommand,type MatchdayWindow} from './matchday.ts';
 import {validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivityPage} from './notification-activity.ts';
 import {validAppNotificationInbox,validNotificationUnreadSummary,type NotificationUnreadSummary,type AppNotificationInbox} from './notification-inbox.ts';
 import {validDevicePushConfig,type DevicePushConfig} from './web-push.ts';
@@ -1905,6 +1906,33 @@ export function createMobileAuthController(options: {
           state.organization?.requires_organization_selection)))
         throw new Error('Unverified private invitation response.');
       return pendingPrivateInvitations(result.conversations,identity.role,owner);
+    },
+    async getMatchday(item:MobileCalendarItem,command?:MatchdayCommand):Promise<Matchday> {
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      const current=state.calendarStatus==='ready'&&state.calendar?.items.find(candidate=>
+        candidate.kind==='match'&&candidate.id===item.id&&candidate.organization_id===item.organization_id);
+      if(!identity||(identity.role!=='parent'&&identity.role!=='player')||!current||current.is_cancelled||
+        !['completed','finished','ft','final'].includes((current.status??'').toLowerCase()))
+        throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον ολοκληρωμένο αγώνα.');
+      const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(current.id)+'/matchday',command?'POST':'GET',command);
+      if(!calendarScopeCurrent(identity,bearer,owner)||!validMatchday(result,current.id,current.organization_id)||
+        (command?.action==='vote'&&result.my_vote_player_id!==command.player_id)||
+        (command?.action==='submit'&&!result.reports.some(r=>r.player_id===command.player_id&&r.minutes_played===command.minutes_played&&r.goals===command.goals&&r.assists===command.assists)))
+        throw new Error('Η απάντηση του αγώνα δεν επαληθεύτηκε.');
+      return result;
+    },
+    async openMatchday(item:MobileCalendarItem,finishedAt:string):Promise<MatchdayWindow> {
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      const current=state.calendarStatus==='ready'&&state.calendar?.items.find(candidate=>
+        candidate.kind==='match'&&candidate.id===item.id&&candidate.organization_id===item.organization_id);
+      if(!identity||(identity.role!=='coach'&&identity.role!=='management')||!current||current.is_cancelled||
+        (identity.role==='management'&&owner!==current.organization_id))
+        throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον αγώνα.');
+      const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(current.id)+'/matchday/open','POST',{finished_at:finishedAt});
+      if(!calendarScopeCurrent(identity,bearer,owner)||!validMatchdayWindow(result,current.id)||
+        Date.parse(result.finished_at)!==Date.parse(finishedAt))
+        throw new Error('Η ώρα λήξης δεν επαληθεύτηκε.');
+      return result;
     },
     async getMatchWorkspace(item:MobileCalendarItem,command?:MatchCommand):Promise<MatchWorkspace> {
       const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;

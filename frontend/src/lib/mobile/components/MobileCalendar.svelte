@@ -5,6 +5,7 @@
     calendarMonthDays, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses } from '../calendar.ts';
   import MobileMatchWorkspace from './MobileMatchWorkspace.svelte';
+  import MobileMatchday from './MobileMatchday.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import MobileMatchPreparation from './MobileMatchPreparation.svelte';
   import './mobile-theme.css';
@@ -155,6 +156,11 @@
             {#if item.description && item.description !== item.member_summary}<p class="event-text">{item.description}</p>{/if}
             {#if item.session_journey}<div class="member-detail"><h4>Η προπόνηση</h4><p>{item.session_journey}</p></div>{/if}
             {#if item.preparation}<div class="member-detail"><h4>Προετοιμασία</h4><p>{item.preparation}</p></div>{/if}
+            {#if matchController && item.kind==='match' && !item.is_cancelled && ['completed','finished','ft','final'].includes((item.status??'').toLowerCase())}
+              {#key item.organization_id+':'+key+':'+role}
+                <MobileMatchday controller={matchController} {item} {role}/>
+              {/key}
+            {/if}
             {#if !staff && calendar.selected_player_id}
               <fieldset class="availability" disabled={busy || item.is_cancelled} data-testid={`calendar-availability-${key}`}>
                 <legend>Η απάντησή {role === 'parent' ? `του παιδιού · ${selectedPlayer?.name ?? ''}` : 'μου'}</legend>
