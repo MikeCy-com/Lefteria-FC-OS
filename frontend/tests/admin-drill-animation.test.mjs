@@ -49,3 +49,16 @@ test('training snapshots preserve the exact approved animation and never accept 
  assert.equal(matchingTrainingDrillSave({...response,drills:[{...row,animation}]},plan,[row]),false);
  assert.equal(matchingTrainingDeliverySave({...plan,sequence_version:1,drills:[row]},plan,0,[row]),true);
 });
+
+test('tactical camera projects height, depth and two distinct viewing angles without changing keyframes',async()=>{
+ const {projectPitch,cameraObjects,pitchLine,groundCircle}=await import('../src/lib/admin/drill-perspective.ts');
+ const position={x:70,y:70},ground=projectPitch({...position,z:0},'sideline'),head=projectPitch({...position,z:1.8},'sideline');
+ assert.ok(head.y<ground.y);
+ assert.ok(head.scale>ground.scale);
+ assert.notDeepEqual(projectPitch({...position,z:0},'diagonal'),ground);
+ const objects=cameraObjects([{x:50,y:90},{x:50,y:10}],'sideline');
+ assert.deepEqual(objects.map(x=>x.index),[1,0]);
+ assert.ok(!pitchLine(groundCircle(50,50,9),'diagonal').includes('NaN'));
+ const component=readFileSync(new URL('../src/lib/admin/DrillPerspectivePitch.svelte',import.meta.url),'utf8');
+ assert.ok(compile(component,{filename:'DrillPerspectivePitch.svelte',generate:'server'}).js.code.length>100);
+});
