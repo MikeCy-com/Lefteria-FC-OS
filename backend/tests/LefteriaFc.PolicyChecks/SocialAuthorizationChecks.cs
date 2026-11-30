@@ -67,7 +67,7 @@ internal static class SocialAuthorizationChecks
             var selected=MetaBusinessAuthorization.SelectPage(pages!,"456");
             Require(selected?.Name=="Academy"&&selected.AccessToken=="fixture-academy-token","Wrong account selected.");
             Require(MetaBusinessAuthorization.SelectPage(pages!,"999") is null,"Unverified selection accepted.");
-            Require(MetaBusinessAuthorization.SelectPage(pages!.Concat(pages).ToArray(),"123") is null,"Ambiguous selection accepted.");
+            Require(MetaBusinessAuthorization.SelectPage(pages!.Concat(pages!).ToArray(),"123") is null,"Ambiguous selection accepted.");
             Require(!JsonSerializer.Serialize(selected).Contains("fixture-academy-token")&&!selected!.ToString().Contains("fixture-academy-token"),"Credential leak.");
         });
         yield return ("Malformed Meta discovery does not produce a selectable partial result",()=>{
