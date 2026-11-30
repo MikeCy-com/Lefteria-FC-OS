@@ -105,7 +105,8 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Super Admin creates real Coaches once with verified squad, Academy site and optional existing account", AdminNativeCoachRegistrationAsync),
         ("Admin announcement drafts are audited, owner scoped and never delivered", AdminAnnouncementDraftsAsync),
         ("Academy referral report is manager-scoped, read-only and limited to partner referral leads", AcademyReferralReportAsync),
-        ("Marketing plans are versioned, organization-scoped and non-delivering", CampaignPlansAsync)
+        ("Marketing plans are versioned, organization-scoped and non-delivering", CampaignPlansAsync),
+        ("Social authorization and connections remain exact-session and organization scoped", SocialRegistryAsync)
     ];
 
     private HttpClient Client()
