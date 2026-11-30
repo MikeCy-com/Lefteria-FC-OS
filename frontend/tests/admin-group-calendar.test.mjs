@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {calendarTraining,calendarFixtures,calendarMatchDrafts,sortCalendar} from '../src/lib/admin/group-calendar.ts';
+import {calendarTraining,calendarFixtures,calendarMatchDrafts,sortCalendar,calendarRequestCurrent} from '../src/lib/admin/group-calendar.ts';
 import {groupWorkspaceAccess} from '../src/lib/admin/workspace-access.ts';
 const owner='lefteria_fc_academy',group='group-a',from='2026-11-01',to='2026-11-30';
 test('calendar preserves source identity, omits archived sessions and deduplicates published training by event ID',()=>{
@@ -54,4 +54,18 @@ test('calendar is permission gated and existing sources are independently author
   assert.ok(panel.includes('validTrainingPublicationsPage'));
   assert.ok(workspace.includes('matchDrafts={access.matchWrite}'));
   assert.ok(workspace.includes('onMonthChanged={value=>month=value}'));
+});
+
+test('calendar ignores stale responses after group, month, role, or actor changes',()=>{
+  const scope={owner,group,actor:'admin-a',month:'2026-11',training:true,attendance:true,matches:true,matchDrafts:true};
+  assert.equal(calendarRequestCurrent(scope,{...scope},false,false),true);
+  for(const changed of [{owner:'lefteria_fc'},{group:'other'},{actor:'admin-b'},{month:'2026-12'},
+    {training:false},{attendance:false},{matches:false},{matchDrafts:false}])
+    assert.equal(calendarRequestCurrent(scope,{...scope,...changed},false,false),false);
+  assert.equal(calendarRequestCurrent(scope,scope,true,false),false);
+  assert.equal(calendarRequestCurrent(scope,scope,false,true),false);
+  const panel=readFileSync(new URL('../src/lib/admin/AdminGroupCalendar.svelte',import.meta.url),'utf8');
+  assert.ok(panel.indexOf("if(!stillCurrent())throw Error('obsolete');")<panel.indexOf('if(response.status===401||response.status===403)'));
+  assert.match(panel,/revoked=true;rows=\[\];errors=\[\];loading=false;controller.abort\(\)/);
+  assert.match(panel,/if\(stillCurrent\(\)\)loading=false/);
 });

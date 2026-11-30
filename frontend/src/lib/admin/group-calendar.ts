@@ -61,3 +61,10 @@ export function calendarMatchDrafts(value:unknown,owner:CalendarOwner,group:stri
 export function sortCalendar(rows:CalendarRow[]):CalendarRow[]{
   return rows.slice().sort((a,b)=>a.day.localeCompare(b.day)||(a.time??'99:99').localeCompare(b.time??'99:99')||a.id.localeCompare(b.id));
 }
+
+export type CalendarRequestScope={owner:CalendarOwner;group:string;actor:string;month:string;training:boolean;attendance:boolean;matches:boolean;matchDrafts:boolean};
+export function calendarRequestCurrent(expected:CalendarRequestScope,current:CalendarRequestScope,aborted:boolean,revoked:boolean):boolean{
+ return !aborted&&!revoked&&expected.owner===current.owner&&expected.group===current.group&&
+   expected.actor===current.actor&&expected.month===current.month&&expected.training===current.training&&
+   expected.attendance===current.attendance&&expected.matches===current.matches&&expected.matchDrafts===current.matchDrafts;
+}
