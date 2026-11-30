@@ -54,7 +54,7 @@ try {
   assert.equal(response?.status, 200, `Production host must serve the page. ${logs}`);
   const home = await response.text();
   assert.match(home, /ΛΕΥΤΕΡΙΑ FC/);
-  assert.match(home, /Η ΕΠΙΣΗΜΗ ΙΣΤΟΣΕΛΙΔΑ/);
+  assert.match(home, /Ποδοσφαιρική ομάδα &amp; ακαδημία στην Κύπρο/);
   for (const pathname of ['/about', '/team', '/academy', '/academy/philosophy', '/privacy', '/terms', '/news', '/contact', '/login', '/admin', '/admin/login', '/admin/club']) {
     const page = await fetch(origin + pathname);
     assert.equal(page.status, 200, `Public/admin path ${pathname} must render without private API or browser storage.`);
