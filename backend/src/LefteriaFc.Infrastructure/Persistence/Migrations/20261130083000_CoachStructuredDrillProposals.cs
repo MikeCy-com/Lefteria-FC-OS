@@ -49,6 +49,24 @@ public sealed class CoachStructuredDrillProposals : Migration
           EXECUTE definition;
         END LOOP;
       END $patch$;
+      -- Explicit structured revisions may remove the final coaching field.
+      -- Use an internal provenance bit rather than treating an empty object
+      -- as a legacy proposal with no supplied coaching data.
+      ALTER TABLE club.academy_coach_drill_proposals ADD COLUMN structured_content_supplied boolean NOT NULL DEFAULT false;
+      DO $patch$
+      DECLARE definition text;target regprocedure;anchor text:='VALUES(_id,v_actor,_kind,_base,_base_version)';
+      BEGIN
+        target:='club.submit_linked_coach_drill_proposal_content(text,uuid,uuid,integer,text,text,text,text,text,integer,text,text,jsonb)'::regprocedure;
+        SELECT pg_get_functiondef(target) INTO definition;
+        IF strpos(definition,anchor)=0 OR strpos(definition,'proposal_kind,base_drill_id,base_version)')=0
+          THEN RAISE EXCEPTION 'structured_proposal_provenance_anchor_missing'; END IF;
+        definition:=replace(definition,'proposal_kind,base_drill_id,base_version)','proposal_kind,base_drill_id,base_version,structured_content_supplied)');
+        EXECUTE replace(definition,anchor,'VALUES(_id,v_actor,_kind,_base,_base_version,true)');
+        SELECT pg_get_functiondef('club.apply_coach_drill_revision(text,uuid,integer,integer)'::regprocedure) INTO definition;
+        anchor:=$old$CASE WHEN v_candidate.coaching_content='{}'::jsonb THEN coaching_content ELSE v_candidate.coaching_content END$old$;
+        IF strpos(definition,anchor)=0 THEN RAISE EXCEPTION 'structured_revision_apply_anchor_missing'; END IF;
+        EXECUTE replace(definition,anchor,$new$CASE WHEN NOT v_proposal.structured_content_supplied AND v_candidate.coaching_content='{}'::jsonb THEN coaching_content ELSE v_candidate.coaching_content END$new$);
+      END $patch$;
       REVOKE ALL ON FUNCTION club.submit_coach_drill_proposal_content(text,uuid,text,text,text,integer,text,text,jsonb),
         club.submit_linked_coach_drill_proposal_content(text,uuid,uuid,integer,text,text,text,text,text,integer,text,text,jsonb) FROM PUBLIC;
       """);
