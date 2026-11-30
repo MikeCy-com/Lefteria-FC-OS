@@ -39,7 +39,7 @@ export type StaffMatchday={match_id:string;organization_id:string;host_id:string
 export type MatchdayReview={report_id:string;action:'approve'|'reject';reason:string};
 export function validStaffMatchday(v:unknown,match:string,owner:string):v is StaffMatchday{
   if(!rec(v)||v.match_id!==match||v.organization_id!==owner||!id(v.host_id)||
-    !((v.finished_at===null&&v.closes_at===null)||validMatchdayWindow(v,match))||
+    !((v.finished_at===null&&v.closes_at===null)||(timestamp(v.finished_at)&&timestamp(v.closes_at)&&Date.parse(v.closes_at)-Date.parse(v.finished_at)===48*60*60*1000))||
     !Array.isArray(v.reports)||v.reports.length>500)return false;
   const ids=new Set<string>();
   return v.reports.every(x=>{
