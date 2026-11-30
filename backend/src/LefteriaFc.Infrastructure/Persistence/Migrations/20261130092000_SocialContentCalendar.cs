@@ -53,11 +53,14 @@ public sealed class SocialContentCalendar : Migration
         PERFORM marketing.require_campaign_admin(_digest,_owner,false);
         IF _from IS NULL OR _to IS NULL OR _to<=_from OR _to-_from>interval '93 days'
           THEN RAISE EXCEPTION 'social_invalid_range' USING ERRCODE='22023'; END IF;
-        SELECT count(*) INTO v_total FROM marketing.social_post_plans
-          WHERE organization_id=_owner AND planned_at>=_from AND planned_at<_to;
+        WITH bounded AS (
+          SELECT id,planned_at FROM marketing.social_post_plans
+          WHERE organization_id=_owner AND planned_at>=_from AND planned_at<_to
+          ORDER BY planned_at,id LIMIT 501
+        )
+        SELECT count(*)::integer,COALESCE(jsonb_agg(marketing.social_plan_projection(id,_owner) ORDER BY planned_at,id),'[]'::jsonb)
+          INTO v_total,v_items FROM bounded;
         IF v_total>500 THEN RAISE EXCEPTION 'social_range_too_large' USING ERRCODE='22023'; END IF;
-        SELECT COALESCE(jsonb_agg(marketing.social_plan_projection(id,_owner) ORDER BY planned_at,id),'[]'::jsonb)
-          INTO v_items FROM marketing.social_post_plans WHERE organization_id=_owner AND planned_at>=_from AND planned_at<_to;
         SELECT COALESCE(jsonb_agg(jsonb_build_object('id',id,'provider',provider,'display_name',display_name,'revision',revision,
           'authorized',credential_envelope IS NOT NULL) ORDER BY provider,display_name,id),'[]'::jsonb)
           INTO v_accounts FROM marketing.social_connections WHERE organization_id=_owner;
