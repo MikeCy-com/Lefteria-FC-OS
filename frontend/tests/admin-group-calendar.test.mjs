@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {calendarTraining,calendarFixtures,calendarMatchDrafts,sortCalendar,calendarRequestCurrent} from '../src/lib/admin/group-calendar.ts';
+import {calendarTraining,calendarFixtures,calendarMatchDrafts,sortCalendar,calendarRequestCurrent,calendarFixtureState,fixtureInAdminFilter,validCalendarDate} from '../src/lib/admin/group-calendar.ts';
 import {groupWorkspaceAccess} from '../src/lib/admin/workspace-access.ts';
 const owner='lefteria_fc_academy',group='group-a',from='2026-11-01',to='2026-11-30';
 test('calendar preserves source identity, omits archived sessions and deduplicates published training by event ID',()=>{
@@ -68,4 +68,22 @@ test('calendar ignores stale responses after group, month, role, or actor change
   assert.ok(panel.indexOf("if(!stillCurrent())throw Error('obsolete');")<panel.indexOf('if(response.status===401||response.status===403)'));
   assert.match(panel,/revoked=true;rows=\[\];errors=\[\];loading=false;controller.abort\(\)/);
   assert.match(panel,/if\(stillCurrent\(\)\)loading=false/);
+});
+
+test('match calendar separates upcoming/live, results and cancelled/postponed fixtures',()=>{
+  for(const s of ['Cancelled','Canceled','Postponed']){
+    assert.equal(fixtureInAdminFilter(s,'scheduled'),false);
+    assert.equal(fixtureInAdminFilter(s,'disrupted'),true);
+    assert.equal(fixtureInAdminFilter(s,'results'),false);
+  }
+  for(const s of ['Scheduled','Live','Half Time'])assert.equal(fixtureInAdminFilter(s,'scheduled'),true);
+  for(const s of ['Completed','finished','FT','final'])assert.equal(fixtureInAdminFilter(s,'results'),true);
+  assert.equal(fixtureInAdminFilter('unknown','scheduled'),false);
+  assert.equal(calendarFixtureState('Postponed'),'postponed');
+  assert.equal(calendarFixtureState('Live'),'live');
+  assert.equal(validCalendarDate('2026-02-29'),false);
+  assert.equal(validCalendarDate('2028-02-29'),true);
+  const fixture={id:'postponed',organization_id:owner,academy_group_id:group,team_id:null,
+    match_date:'2026-11-21',match_time:null,home_team:'Home',away_team:'Away',status:'Postponed',venue:'Field'};
+  assert.equal(calendarFixtures({organization_id:owner,fixtures:[fixture]},owner,group,from,to)[0].state,'postponed');
 });
