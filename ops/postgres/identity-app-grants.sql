@@ -296,6 +296,12 @@ REVOKE ALL ON FUNCTION club.os_native_training_primary_member(
   text,text,text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.os_native_training_primary_member(
   text,text,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.os_native_match_primary_member(text,text,text),
+  club.native_match_management_allowed(uuid,text,timestamptz,text),
+  club.sync_native_match_calendar(uuid),club.backfill_native_match_calendar(),
+  club.sync_native_match_calendar_on_publication() FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.os_native_match_primary_member(text,text,text),
+  club.native_match_management_allowed(uuid,text,timestamptz,text) TO :"app_role";
 GRANT SELECT (id) ON club.roster_import_state TO :"app_role";
 -- Chat is accessible only through current-role, current-roster functions.
 -- Direct reads/writes to the message table remain denied.

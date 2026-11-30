@@ -28,7 +28,8 @@ public sealed partial class PostgresMobileCalendarRepository
                       EXISTS(SELECT 1 FROM scope_players own WHERE own.id=p.id)
                       OR ((
                 """+"\n"+CalendarAccessSql.HostAssigned+"\n"+"""
-                      ) AND EXISTS(SELECT 1 FROM club.calendar_item_guests guest WHERE guest.kind=c.kind AND guest.event_id=c.id AND guest.player_id=p.id))
+                      ) AND (EXISTS(SELECT 1 FROM club.calendar_item_guests guest WHERE guest.kind=c.kind AND guest.event_id=c.id AND guest.player_id=p.id)
+                        OR (c.source_collection='os_match' AND club.os_native_match_primary_member(c.organization_id,c.id,p.id))))
                     ))
                   ORDER BY p.number,p.id COLLATE "C" OFFSET @offset LIMIT 201
                 )

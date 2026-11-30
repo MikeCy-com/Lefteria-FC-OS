@@ -50,6 +50,12 @@ BEGIN
     OR has_any_column_privilege(current_user,'club.football_match_publications','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(current_user,'club.football_match_publication_revisions','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'native_match_runtime_boundary_failed'; END IF;
+  IF NOT has_function_privilege(current_user,'club.os_native_match_primary_member(text,text,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.native_match_management_allowed(uuid,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.sync_native_match_calendar(uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.backfill_native_match_calendar()','EXECUTE')
+    OR has_function_privilege(current_user,'club.sync_native_match_calendar_on_publication()','EXECUTE')
+  THEN RAISE EXCEPTION 'native_match_calendar_runtime_boundary_failed'; END IF;
   PERFORM public_content.read_native_match_fixtures('lefteria_fc');
   PERFORM kind,organization_id,id,data_json FROM public_content.documents LIMIT 0;
   PERFORM kind,organization_id,id,data_json FROM public_content.edits LIMIT 0;

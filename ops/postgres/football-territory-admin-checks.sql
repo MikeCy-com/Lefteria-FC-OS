@@ -28,6 +28,7 @@ DECLARE
   v_token_team text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_result jsonb;
   v_match uuid;v_past_match uuid;v_sibling_match uuid;v_fixture text;v_staged_match uuid;
+  v_native_source integer;v_member text:='ci_native_'||md5(gen_random_uuid()::text);
 BEGIN
   INSERT INTO identity.admin_accounts(
     id,username,display_name,role,is_active,password_hash,invite_pending,otp2fa_enabled)
@@ -228,6 +229,36 @@ BEGIN
     OR EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc')) f
       WHERE f->>'id'='os-match-'||v_match::text)
   THEN RAISE EXCEPTION 'native_match_public_projection_invalid'; END IF;
+  -- Public publishing can precede the initial owner calendar import. After
+  -- readiness the import backfill must reuse the exact fixture identity.
+  IF EXISTS(SELECT 1 FROM club.calendar_items WHERE id='os-match-'||v_match::text)
+    THEN RAISE EXCEPTION 'native_calendar_published_before_import'; END IF;
+  INSERT INTO club.calendar_import_state(id,digest,roster_digest,source_commit,environment,time_zone,is_complete,
+    exported_at,applied_at,counts_json,manifest_bytes)
+    VALUES('initial',repeat('c',64),repeat('a',64),repeat('b',40),'development','Asia/Nicosia',true,
+      clock_timestamp(),clock_timestamp(),'{"quarantined_rows":0}'::jsonb,decode('7b7d','hex'));
+  IF club.backfill_native_match_calendar()<>1 THEN RAISE EXCEPTION 'native_calendar_backfill_missing'; END IF;
+  SELECT source_ordinal INTO STRICT v_native_source FROM club.calendar_items WHERE kind='match' AND id='os-match-'||v_match::text;
+  IF NOT EXISTS(SELECT 1 FROM club.calendar_items c JOIN club.calendar_item_scopes s
+      ON s.kind=c.kind AND s.event_id=c.id AND s.organization_id=c.organization_id
+      WHERE c.id='os-match-'||v_match::text AND c.kind='match' AND c.source_collection='os_match'
+        AND c.status='scheduled' AND NOT c.is_cancelled AND c.member_day=DATE '2027-04-10'
+        AND c.member_projection_json->>'local_time'='17:00' AND s.scope_kind='group' AND s.record_id=v_group_a1
+        AND NOT (c.member_projection_json ?| ARRAY['draft_id','updated_by','private_score','statistics']))
+    THEN RAISE EXCEPTION 'native_calendar_projection_invalid'; END IF;
+  INSERT INTO club.players(id,organization_id,name,number,position,team_type,primary_academy_group_id,
+    is_active,is_archived,is_transferred,has_explicit_picker_fields)
+    VALUES(v_member,'lefteria_fc_academy','CI native roster member',12,'Forward','Academy',v_group_a1,true,false,false,true);
+  IF NOT club.os_native_match_primary_member('lefteria_fc_academy','os-match-'||v_match::text,v_member)
+    OR club.os_native_match_primary_member('lefteria_fc','os-match-'||v_match::text,v_member)
+    THEN RAISE EXCEPTION 'native_calendar_primary_scope_invalid'; END IF;
+  UPDATE club.players SET primary_academy_group_id=v_group_a2 WHERE id=v_member;
+  IF club.os_native_match_primary_member('lefteria_fc_academy','os-match-'||v_match::text,v_member)
+    THEN RAISE EXCEPTION 'native_calendar_transferred_member_visible'; END IF;
+  UPDATE club.players SET primary_academy_group_id=v_group_a1 WHERE id=v_member;
+  PERFORM club.backfill_native_match_calendar();
+  IF (SELECT count(*) FROM migration.calendar_source_documents WHERE collection='os_match' AND target_id='os-match-'||v_match::text)<>1
+    THEN RAISE EXCEPTION 'native_calendar_duplicate_backfill'; END IF;
   BEGIN
     PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,0,'publish',NULL,NULL,true);
     RAISE EXCEPTION 'duplicate_native_match_publication_accepted';
@@ -242,6 +273,9 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
     WHERE f->>'id'='os-match-'||v_match::text AND f->>'status'='Cancelled')
   THEN RAISE EXCEPTION 'cancelled_native_match_not_projected'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM club.calendar_items WHERE kind='match' AND id='os-match-'||v_match::text
+    AND source_ordinal=v_native_source AND status='cancelled' AND is_cancelled)
+    THEN RAISE EXCEPTION 'native_calendar_cancel_not_synchronized'; END IF;
   BEGIN
     PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,2,'score',0,0,true);
     RAISE EXCEPTION 'cancelled_match_score_accepted';
@@ -265,6 +299,10 @@ BEGIN
       WHERE f->>'id'='os-match-'||v_past_match::text AND f->>'home_score'='2' AND f->>'away_score'='3'
         AND f->>'home_team'='City Alpha Shared Opponent' AND f->>'away_team' LIKE '%CI U10 North')
   THEN RAISE EXCEPTION 'native_match_score_correction_not_projected'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM club.calendar_items WHERE kind='match' AND id='os-match-'||v_past_match::text
+    AND source_collection='os_match' AND status='completed' AND NOT is_cancelled)
+    OR (SELECT count(*) FROM migration.calendar_source_documents WHERE collection='os_match' AND target_id='os-match-'||v_past_match::text)<>1
+    THEN RAISE EXCEPTION 'native_calendar_completion_not_synchronized'; END IF;
   v_result:=club.read_admin_football_directory(v_token_loc,'lefteria_fc_academy');
   IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_result->'match_drafts') d
     WHERE d->>'id'=v_past_match::text AND d->'publication'->>'version'='3')
@@ -286,6 +324,8 @@ BEGIN
   UPDATE club.academy_group_profiles SET is_public=true WHERE group_id=v_group_a1;
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
     WHERE f->>'id'='os-match-'||v_staged_match::text) THEN RAISE EXCEPTION 'staged_result_leaked'; END IF;
+  IF EXISTS(SELECT 1 FROM club.calendar_items WHERE id='os-match-'||v_staged_match::text)
+    THEN RAISE EXCEPTION 'private_native_match_calendar_leak'; END IF;
   BEGIN
     PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,0,'stage_score',1,2,true);
     RAISE EXCEPTION 'stale_private_score_accepted';
@@ -303,6 +343,8 @@ BEGIN
       WHERE f->>'id'='os-match-'||v_staged_match::text AND f->>'status'='Completed' AND f->>'home_score'='3' AND f->>'away_score'='2')
     OR (SELECT count(*) FROM club.football_match_publication_revisions WHERE draft_id=v_staged_match)<>4
   THEN RAISE EXCEPTION 'staged_match_result_publication_failed'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM club.calendar_items WHERE kind='match' AND id='os-match-'||v_staged_match::text AND status='completed')
+    THEN RAISE EXCEPTION 'native_calendar_published_result_missing'; END IF;
   BEGIN
     PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,4,'stage_score',2,2,true);
     RAISE EXCEPTION 'parallel_private_score_after_publication_accepted';

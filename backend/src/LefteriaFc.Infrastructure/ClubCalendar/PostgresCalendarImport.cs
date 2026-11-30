@@ -61,7 +61,10 @@ public static class PostgresCalendarImport
         database.CalendarItemGuests.AddRange(rows.Guests);database.CalendarResponses.AddRange(rows.Responses);
         database.SecurityAuditEvents.Add(new SecurityAuditRecord{Id=Guid.NewGuid(),OccurredAt=now,
             Action="calendar.import",Outcome="success",ReasonCode="initial_snapshot",SubjectDigest=manifest.Digest});
-        await database.SaveChangesAsync(token);await transaction.CommitAsync(token);return Outcome(true,false,false);
+        await database.SaveChangesAsync(token);
+        // Imported rows are committed together with any earlier native publications.
+        if(plan.QuarantinedRows==0)await database.Database.ExecuteSqlRawAsync("SELECT club.backfill_native_match_calendar()",token);
+        await transaction.CommitAsync(token);return Outcome(true,false,false);
 
         CalendarImportOutcome Outcome(bool applied,bool noop,bool reviewed)=>new(applied,noop,reviewed,manifest.Digest,rows.CountsJson,
             plan.Issues.GroupBy(row=>row.Code,StringComparer.Ordinal).ToDictionary(group=>group.Key,group=>group.Count(),StringComparer.Ordinal));
