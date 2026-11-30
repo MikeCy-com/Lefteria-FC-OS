@@ -60,6 +60,7 @@ internal sealed partial class IdentityHttpChecks
             await CalendarFinalBindingChecksAsync(input,player,parent,coach,management);
             await FamilyDelegatedCalendarChecksAsync(input,parent,player,fan);
             await database.AssertCalendarRuntimePermissionsAsync(input);
+            await AttendanceAchievementChecksAsync(input,player,parent,fan);
             await MatchWorkspaceHttpChecksAsync(input,player,parent,coach,management,fan);
         }
         finally
@@ -71,6 +72,42 @@ internal sealed partial class IdentityHttpChecks
         Check.True(!await cleaned.CalendarImportStates.AnyAsync()&&!await cleaned.CalendarItems.AnyAsync()&&!await cleaned.CalendarSourceDocuments.AnyAsync()&&
             !await cleaned.CalendarResponses.AnyAsync()&&!await cleaned.MobileIdentities.AnyAsync()&&!await cleaned.AdminAccounts.AnyAsync(),
             "Exact calendar cleanup left imported data before subsequent native-auth scenarios.");
+    }
+
+    private async Task AttendanceAchievementChecksAsync(CalendarDatabaseFixture input,HttpClient player,HttpClient parent,HttpClient fan)
+    {
+        const string path="/api/mobile/profile/matchday-awards";
+        var first=input.Id("award-training-one");var second=input.Id("award-training-two");
+        var child=input.Accounts.ChildId;
+        await using var db=database.CreateContext();
+        try
+        {
+            // Actual staff-marked attendance, not RSVP. The isolated fixture
+            // owns both source events and the child; no production data.
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_training_attendance(organization_id,event_id,player_id,status,recorded_by) SELECT 'lefteria_fc_academy',{first},{child},'present',id FROM identity.admin_accounts WHERE username={input.Accounts.Prefix+"-user"}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_training_attendance(organization_id,event_id,player_id,status,recorded_by) SELECT 'lefteria_fc_academy',{second},{child},'present',id FROM identity.admin_accounts WHERE username={input.Accounts.Prefix+"-user"}");
+            var page=await CalendarRequestAsync(parent,HttpMethod.Get,path,null,200);
+            var award=page.GetProperty("attendance_achievements").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==child&&x.GetProperty("period").GetString()=="week"&&x.GetProperty("start_date").GetString()=="2026-09-07");
+            Check.Equal(2,award.GetProperty("attended").GetInt32(),"Verified weekly training milestone count is wrong.");
+            Check.True(award.GetProperty("period_closed").GetBoolean(),"Historical training week was not closed.");
+            var other=await CalendarRequestAsync(player,HttpMethod.Get,path,null,200);
+            Check.True(!other.GetProperty("attendance_achievements").EnumerateArray().Any(x=>x.GetProperty("player_id").GetString()==child),"Foreign child's achievement leaked.");
+            await CalendarRequestAsync(fan,HttpMethod.Get,path,null,403);
+            var later=await CalendarRequestAsync(parent,HttpMethod.Get,path+"?offset=50",null,200);
+            Check.Equal(0,later.GetProperty("attendance_achievements").GetArrayLength(),"Historical pages repeated attendance achievements.");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.academy_training_attendance SET status='absent',version=2 WHERE event_id={second} AND player_id={child}");
+            var corrected=await CalendarRequestAsync(parent,HttpMethod.Get,path,null,200);
+            Check.True(!corrected.GetProperty("attendance_achievements").EnumerateArray().Any(x=>x.GetProperty("player_id").GetString()==child&&x.GetProperty("period").GetString()=="week"&&x.GetProperty("start_date").GetString()=="2026-09-07"),"Corrected absence retained an unearned badge.");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.academy_training_attendance SET status='present',version=3 WHERE event_id={second} AND player_id={child}");
+            await db.CalendarItems.Where(row=>row.Kind=="training"&&row.Id==second).ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.IsCancelled,true));
+            var cancelled=await CalendarRequestAsync(parent,HttpMethod.Get,path,null,200);
+            Check.True(!cancelled.GetProperty("attendance_achievements").EnumerateArray().Any(x=>x.GetProperty("player_id").GetString()==child&&x.GetProperty("period").GetString()=="week"&&x.GetProperty("start_date").GetString()=="2026-09-07"),"Cancelled training counted toward a milestone.");
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.academy_training_attendance WHERE player_id={child} AND event_id IN ({first},{second})");
+            await db.CalendarItems.Where(row=>row.Kind=="training"&&row.Id==second).ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.IsCancelled,false));
+        }
     }
 
     private async Task MatchWorkspaceHttpChecksAsync(CalendarDatabaseFixture input,HttpClient player,
@@ -591,9 +628,11 @@ internal sealed partial class IdentityHttpChecks
         {
             var parts=path.Split('/',StringSplitOptions.RemoveEmptyEntries);
             var kind=parts.Length>3&&parts[3] is "event" or "match" or "fixture" or "training"?parts[3]:"{event_type}";
-            return "/api/mobile/calendar/"+kind+"/{event_id}/responses";
+            var suffix=parts.Length>5&&parts[5] is "workspace" or "matchday" or "responses"?parts[5]:"{operation}";
+            var sub=parts.Length>6&&parts[6] is "open" or "staff"?"/"+parts[6]:"";
+            return "/api/mobile/calendar/"+kind+"/{event_id}/"+suffix+sub;
         }
-        if(path is not ("/api/mobile/calendar" or "/api/mobile/availability" or "/api/mobile/my-availability"))return "/api/mobile/{route}";
+        if(path is not ("/api/mobile/calendar" or "/api/mobile/availability" or "/api/mobile/my-availability" or "/api/mobile/profile/matchday-awards"))return "/api/mobile/{route}";
         if(uri.Query.Length==0)return path;
         var query=uri.Query.TrimStart('?').Split('&',StringSplitOptions.RemoveEmptyEntries).Select(part=>
         {
