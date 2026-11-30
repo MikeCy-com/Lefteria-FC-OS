@@ -4124,6 +4124,7 @@ export interface components {
         DrillProposalCommand: {
             age_band: string;
             category: string;
+            coaching_content_json?: null | string;
             /** Format: int32 */
             duration_minutes: number | string;
             instructions: string;
@@ -4283,6 +4284,7 @@ export interface components {
             /** Format: int32 */
             base_version: number | string;
             category: string;
+            coaching_content_json?: null | string;
             difficulty: string;
             /** Format: int32 */
             duration_minutes: number | string;

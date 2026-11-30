@@ -12,6 +12,8 @@ DECLARE
   title text:='CI Drill '||drill::text;
   i integer;result jsonb;shared jsonb;structured uuid:=gen_random_uuid();
   content jsonb:='{"summary":"Pass and move","min_players":4,"max_players":8,"recommended_players":6,"steps":[{"title":"Level 1","difficulty":"beginner","instructions":"Pass","image_url":"https://example.invalid/drill.png"}]}'::jsonb;
+  coach_content constant jsonb:='{"animation":{"version":1,"objects":["player","ball"],"frames":[{"seconds":2,"positions":[{"x":10,"y":20},{"x":12,"y":20}]},{"seconds":3,"positions":[{"x":50,"y":20},{"x":60,"y":20}]}]}}'::jsonb;
+  coach_revision_content constant jsonb:='{"summary":"Coach revised diagram","animation":{"version":1,"objects":["player","ball"],"frames":[{"seconds":2,"positions":[{"x":20,"y":30},{"x":22,"y":30}]},{"seconds":3,"positions":[{"x":50,"y":20},{"x":60,"y":20}]}]}}'::jsonb;
   revision uuid:=gen_random_uuid();variant uuid:=gen_random_uuid();stale_revision uuid:=gen_random_uuid();
   proposed uuid:=gen_random_uuid();other_coach uuid:=gen_random_uuid();other_token text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   staff_a text:='ci_propose_'||substr(md5(gen_random_uuid()::text),1,12);staff_b text:='ci_propose_'||substr(md5(gen_random_uuid()::text),1,12);
@@ -84,7 +86,18 @@ BEGIN
   INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
     VALUES(gen_random_uuid(),other_token,other_coach,repeat('b',64),clock_timestamp(),clock_timestamp()+interval '1 hour');
   INSERT INTO identity.admin_staff_links(admin_account_id,staff_id) VALUES(actors[4],staff_a),(other_coach,staff_b);
-  result:=club.submit_coach_drill_proposal(tokens[4],proposed,'CI Proposal '||proposed::text,'technical','all',15,'Passing','Pass then run');
+  BEGIN
+    PERFORM club.submit_coach_drill_proposal_content(tokens[2],gen_random_uuid(),'CI manager blocked','technical','all',15,'Passing','Pass',coach_content);
+    RAISE EXCEPTION 'structured_proposal_wrong_role_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.submit_coach_drill_proposal_content(tokens[4],gen_random_uuid(),'CI bad animation','technical','all',15,'Passing','Pass','{"animation":{"version":1,"objects":["ball"],"frames":[{"seconds":1,"positions":[{"x":101,"y":0}]}]}}'::jsonb);
+    RAISE EXCEPTION 'structured_proposal_bad_animation_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  result:=club.submit_coach_drill_proposal_content(tokens[4],proposed,'CI Proposal '||proposed::text,'technical','all',15,'Passing','Pass then run',coach_content);
+  IF result->'coaching_content' IS DISTINCT FROM coach_content OR NOT EXISTS(
+    SELECT 1 FROM club.academy_coaching_drill_versions WHERE drill_id=proposed AND version=1 AND snapshot->'coaching_content'=coach_content)
+    THEN RAISE EXCEPTION 'structured_proposal_history_missing'; END IF;
   IF result->>'status'<>'draft' OR (result->>'version')::integer<>1 THEN RAISE EXCEPTION 'coach_proposal_not_private'; END IF;
   IF jsonb_array_length(club.read_coach_drill_proposals(tokens[4],0)->'drills')<>1
     OR jsonb_array_length(club.read_coach_drill_proposals(other_token,0)->'drills')<>0
@@ -101,14 +114,16 @@ BEGIN
     PERFORM club.submit_coach_drill_proposal(tokens[2],gen_random_uuid(),'CI wrong role','technical','all',10,'Passing','Pass');
     RAISE EXCEPTION 'manager_used_coach_proposal_route';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  PERFORM club.write_central_academy_drill(tokens[1],proposed,1,'approve',NULL,NULL,NULL,NULL,NULL,NULL);
+  result:=club.write_central_academy_drill(tokens[1],proposed,1,'approve',NULL,NULL,NULL,NULL,NULL,NULL);
+  IF result->'coaching_content' IS DISTINCT FROM coach_content THEN RAISE EXCEPTION 'coach_animation_lost_on_approval'; END IF;
   IF jsonb_array_length(club.read_central_academy_drills(other_token,'CI Proposal '||proposed::text,'all','any','approved',0)->'drills')<>1
     OR club.read_coach_drill_proposals(tokens[4],0)->'drills'->0->>'status'<>'approved'
     OR EXISTS(SELECT 1 FROM jsonb_array_elements(club.read_coach_drill_proposals(tokens[1],0)->'drills') x WHERE x->>'id'=proposed::text)
     THEN RAISE EXCEPTION 'proposal_approval_not_propagated'; END IF;
   -- Approved base is version 2. Proposals do not remove it from the library.
-  result:=club.submit_linked_coach_drill_proposal(tokens[4],revision,proposed,2,'revision','intermediate',
-    'CI Proposal '||proposed::text,'technical','all',20,'Revised passing','Pass then move');
+  result:=club.submit_linked_coach_drill_proposal_content(tokens[4],revision,proposed,2,'revision','intermediate',
+    'CI Proposal '||proposed::text,'technical','all',20,'Revised passing','Pass then move',coach_revision_content);
+  IF result->'coaching_content' IS DISTINCT FROM coach_revision_content THEN RAISE EXCEPTION 'coach_revision_content_missing'; END IF;
   IF result->>'proposal_kind'<>'revision' OR result->>'status'<>'draft' OR (result->>'base_version')::int<>2
     THEN RAISE EXCEPTION 'linked_revision_invalid'; END IF;
   result:=club.submit_linked_coach_drill_proposal(tokens[4],variant,proposed,2,'variant','advanced',
@@ -134,6 +149,9 @@ BEGIN
     OR NOT EXISTS(SELECT 1 FROM club.academy_coaching_drills WHERE id=proposed AND version=3 AND status='approved' AND difficulty='intermediate')
     OR NOT EXISTS(SELECT 1 FROM club.academy_coaching_drill_versions WHERE drill_id=proposed AND version=2 AND snapshot->>'duration_minutes'='15')
     THEN RAISE EXCEPTION 'revision_application_history_failed'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM club.academy_coaching_drills WHERE id=proposed AND version=3 AND coaching_content=coach_revision_content)
+    OR NOT EXISTS(SELECT 1 FROM club.academy_coaching_drill_versions WHERE drill_id=proposed AND version=2 AND snapshot->'coaching_content'=coach_content)
+    THEN RAISE EXCEPTION 'coach_revision_animation_history_failed'; END IF;
   BEGIN
     PERFORM club.apply_coach_drill_revision(tokens[1],stale_revision,1,2);
     RAISE EXCEPTION 'stale_base_revision_applied';
@@ -172,10 +190,28 @@ BEGIN
   IF result->>'status'<>'draft' OR result->'coaching_content'->>'summary'<>'Revised'
     OR NOT EXISTS(SELECT 1 FROM club.academy_coaching_drill_versions WHERE drill_id=structured AND version=2 AND snapshot->'coaching_content'=content)
   THEN RAISE EXCEPTION 'structured_drill_history_changed'; END IF;
+  -- Explicit empty content clears the last diagram; legacy text-only
+  -- revisions continue to preserve an approved drill's coaching content.
+  DECLARE v_clear uuid:=gen_random_uuid();v_legacy uuid:=gen_random_uuid();
+  BEGIN
+    PERFORM club.submit_linked_coach_drill_proposal(tokens[4],v_legacy,proposed,3,'revision','intermediate','CI Legacy','technical','all',15,'Passing','Pass');
+    PERFORM club.apply_coach_drill_revision(tokens[1],v_legacy,1,3);
+    IF NOT EXISTS(SELECT 1 FROM club.academy_coaching_drills WHERE id=proposed AND version=4 AND coaching_content=coach_revision_content)
+      THEN RAISE EXCEPTION 'legacy_revision_erased_structured_content'; END IF;
+    PERFORM club.submit_linked_coach_drill_proposal_content(tokens[4],v_clear,proposed,4,'revision','intermediate','CI Clear','technical','all',15,'Passing','Pass','{}'::jsonb);
+    PERFORM club.apply_coach_drill_revision(tokens[1],v_clear,1,4);
+    IF NOT EXISTS(SELECT 1 FROM club.academy_coaching_drills WHERE id=proposed AND version=5 AND coaching_content='{}'::jsonb)
+      OR NOT EXISTS(SELECT 1 FROM club.academy_coaching_drill_versions WHERE drill_id=proposed AND version=4 AND snapshot->'coaching_content'=coach_revision_content)
+      THEN RAISE EXCEPTION 'explicit_structured_removal_failed'; END IF;
+  END;
   UPDATE club.staff SET is_active=false WHERE id=staff_a;
   BEGIN
     PERFORM club.submit_coach_drill_proposal(tokens[4],gen_random_uuid(),'CI disabled coach','technical','all',10,'Passing','Pass');
     RAISE EXCEPTION 'inactive_coach_proposal_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.submit_coach_drill_proposal_content(tokens[4],gen_random_uuid(),'CI disabled coach diagram','technical','all',10,'Passing','Pass',coach_content);
+    RAISE EXCEPTION 'inactive_coach_structured_proposal_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=tokens[4];
   BEGIN

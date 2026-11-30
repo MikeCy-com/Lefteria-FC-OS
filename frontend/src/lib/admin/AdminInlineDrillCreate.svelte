@@ -1,5 +1,7 @@
 <script lang="ts">
   import {getContext,onDestroy} from 'svelte';
+  import AdminDrillAnimation from './AdminDrillAnimation.svelte';
+  import {validDrillAnimation,normalizeAnimation,type DrillAnimation} from './drill-animation.ts';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {drillCategories,drillAges,validDrillForm,type Drill,type DrillForm} from './central-academy-drills.ts';
   import {inlineDrillRole,matchingInlineDrill} from './inline-drill-creation.ts';
@@ -10,20 +12,21 @@
   const blank=():DrillForm=>({title:'',category:'technical',age_band:'all',duration_minutes:15,objective:'',instructions:''});
   const labels:Record<string,string>={technical:'Τεχνική',tactical:'Τακτική',physical:'Φυσική κατάσταση',goalkeeping:'Τερματοφύλακες',warmup:'Προθέρμανση',game:'Παιχνίδι',recovery:'Αποκατάσταση',other:'Άλλο'};
   let form=$state<DrillForm>(blank()),draft=$state<Drill|null>(null);
+  let animation=$state<DrillAnimation|undefined>(undefined);
   let open=$state(false),busy=$state(false),error=$state(''),notice=$state('');
   let disposed=false,controller:AbortController|null=null;
   onDestroy(()=>{disposed=true;controller?.abort();onBusy(false);});
-  function reset(){form=blank();draft=null;error='';notice='';}
+  function reset(){form=blank();draft=null;animation=undefined;error='';notice='';}
   async function write(approve=false){
-    if(!role||disabled||busy||!validDrillForm(form)||approve&&(!draft||role!=='admin')||!approve&&draft)return;
-    const owner=role,body={...form},previous=draft;
+    if(!role||disabled||busy||!validDrillForm(form)||(animation!==undefined&&!validDrillAnimation(animation))||approve&&(!draft||role!=='admin')||!approve&&draft)return;
+    const owner=role,body={...form},previous=draft,structured=animation?JSON.stringify({animation:normalizeAnimation(animation)}):undefined;
     const request=new AbortController();controller=request;busy=true;onBusy(true);error='';notice='';
     const current=()=>!disposed&&!request.signal.aborted&&role===owner;
     try{
       const response=await fetch('/api/admin/academy/drills/'+(approve&&previous?encodeURIComponent(previous.id):owner==='coach'?'proposals':''),{
         method:approve?'PUT':'POST',credentials:'same-origin',cache:'no-store',signal:request.signal,
         headers:{'Content-Type':'application/json',Accept:'application/json','X-Lefteria-Admin':'1'},
-        body:JSON.stringify(approve&&previous?{action:'approve',expected_version:previous.version,title:null,category:null,age_band:null,duration_minutes:null,objective:null,instructions:null}:owner==='admin'?{action:'create',expected_version:0,...body}:body)
+        body:JSON.stringify(approve&&previous?{action:'approve',expected_version:previous.version,title:null,category:null,age_band:null,duration_minutes:null,objective:null,instructions:null}:owner==='admin'?{action:'create',expected_version:0,...body,coaching_content_json:structured}:{...body,coaching_content_json:structured})
       });
       if(!current())return;
       if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
@@ -31,7 +34,7 @@
       if(!response.ok)throw Error('Η αποθήκευση δεν επιβεβαιώθηκε.');
       const raw:unknown=await response.json();
       if(!current())return;
-      if(!matchingInlineDrill(raw,body,approve?'approved':'draft',approve&&previous?previous:undefined))throw Error('Η έκδοση δεν επαληθεύτηκε. Ελέγξτε την κεντρική βιβλιοθήκη.');
+      if(!matchingInlineDrill(raw,body,approve?'approved':'draft',approve&&previous?previous:undefined)||JSON.stringify(raw.coaching_content?.animation?{animation:normalizeAnimation(raw.coaching_content.animation)}:undefined)!==structured)throw Error('Η έκδοση δεν επαληθεύτηκε. Ελέγξτε την κεντρική βιβλιοθήκη.');
       if(approve){reset();open=false;onApproved(raw);notice='Η άσκηση εγκρίθηκε και προστέθηκε στη σειρά. Αποθηκεύστε το πλάνο.';}
       else if(owner==='coach'){reset();open=false;notice='Η πρόταση αποθηκεύτηκε για έγκριση. Δεν προστέθηκε ακόμη στη σειρά.';}
       else{draft=raw;notice='Το πρόχειρο αποθηκεύτηκε. Εγκρίνετε για προσθήκη ή κρατήστε το στη βιβλιοθήκη.';}
@@ -55,6 +58,7 @@
           <label>Στόχος<textarea bind:value={form.objective} maxlength="1000" required></textarea></label>
           <label>Οδηγίες<textarea bind:value={form.instructions} maxlength="4000" required></textarea></label>
         </fieldset>
+        {#if !draft}<AdminDrillAnimation bind:animation disabled={disabled||busy}/>{:else if draft.coaching_content?.animation}<AdminDrillAnimation animation={draft.coaching_content.animation} readonly/>{/if}
         {#if !draft}<button type="submit" disabled={disabled||busy||!validDrillForm(form)}>{role==='coach'?'Υποβολή για έγκριση':'Αποθήκευση πρόχειρου'}</button>
         {:else}<button type="button" disabled={disabled||busy} onclick={()=>void write(true)}>Έγκριση & προσθήκη</button>{/if}
         <button type="button" disabled={busy} onclick={()=>{reset();open=false;}}>{draft?'Κράτηση πρόχειρου στη βιβλιοθήκη':'Κλείσιμο'}</button>
