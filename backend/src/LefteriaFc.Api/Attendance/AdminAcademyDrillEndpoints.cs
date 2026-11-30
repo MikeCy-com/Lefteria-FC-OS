@@ -16,11 +16,11 @@ public static class AdminAcademyDrillEndpoints
         string? Category,string? AgeBand,int? DurationMinutes,string? Objective,string? Instructions,string? CoachingContentJson=null);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-    public sealed record DrillProposalCommand(string Title,string Category,string AgeBand,int DurationMinutes,string Objective,string Instructions);
+    public sealed record DrillProposalCommand(string Title,string Category,string AgeBand,int DurationMinutes,string Objective,string Instructions,string? CoachingContentJson=null);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record LinkedDrillProposalCommand(Guid BaseDrillId,int BaseVersion,string ProposalKind,string Difficulty,
-        string Title,string Category,string AgeBand,int DurationMinutes,string Objective,string Instructions);
+        string Title,string Category,string AgeBand,int DurationMinutes,string Objective,string Instructions,string? CoachingContentJson=null);
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record ApplyDrillRevisionCommand(int ExpectedVersion,int BaseVersion,bool ConfirmReview);
 
@@ -83,9 +83,11 @@ public static class AdminAcademyDrillEndpoints
                 body.Objective is null||body.Instructions is null)
                 throw new WebAdminException(422,"invalid_drill_proposal","Supply the exercise content for central review.");
             await using var connection=await connections.OpenAsync(ct);
-            await using var command=new NpgsqlCommand("""
-                SELECT club.submit_coach_drill_proposal(@digest,@id,@title,@category,@age,@duration,@objective,@instructions)::text
-                """,connection);
+            ValidateContent(body.CoachingContentJson);
+            await using var command=new NpgsqlCommand(body.CoachingContentJson is null
+                ? "SELECT club.submit_coach_drill_proposal(@digest,@id,@title,@category,@age,@duration,@objective,@instructions)::text"
+                : "SELECT club.submit_coach_drill_proposal_content(@digest,@id,@title,@category,@age,@duration,@objective,@instructions,@content)::text",connection);
+            if(body.CoachingContentJson is not null)command.Parameters.AddWithValue("content",NpgsqlDbType.Jsonb,body.CoachingContentJson);
             command.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
             command.Parameters.AddWithValue("id",Guid.NewGuid());
             command.Parameters.AddWithValue("title",body.Title);
@@ -104,9 +106,11 @@ public static class AdminAcademyDrillEndpoints
               body.Title is null||body.Category is null||body.AgeBand is null||body.Objective is null||body.Instructions is null)
                 throw new WebAdminException(422,"invalid_linked_drill_proposal","Select the exact approved source version and difficulty.");
             await using var connection=await connections.OpenAsync(ct);
-            await using var command=new NpgsqlCommand("""
-                SELECT club.submit_linked_coach_drill_proposal(@digest,@id,@base,@baseVersion,@kind,@difficulty,@title,@category,@age,@duration,@objective,@instructions)::text
-                """,connection);
+            ValidateContent(body.CoachingContentJson);
+            await using var command=new NpgsqlCommand(body.CoachingContentJson is null
+                ? "SELECT club.submit_linked_coach_drill_proposal(@digest,@id,@base,@baseVersion,@kind,@difficulty,@title,@category,@age,@duration,@objective,@instructions)::text"
+                : "SELECT club.submit_linked_coach_drill_proposal_content(@digest,@id,@base,@baseVersion,@kind,@difficulty,@title,@category,@age,@duration,@objective,@instructions,@content)::text",connection);
+            if(body.CoachingContentJson is not null)command.Parameters.AddWithValue("content",NpgsqlDbType.Jsonb,body.CoachingContentJson);
             command.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
             command.Parameters.AddWithValue("id",Guid.NewGuid());
             command.Parameters.AddWithValue("base",body.BaseDrillId);
@@ -157,21 +161,9 @@ public static class AdminAcademyDrillEndpoints
     private static async Task<IResult> Write(Guid id,DrillCommand body,string cookie,WebAdminConnections connections,
         IWebAdminSecrets secrets,CancellationToken ct,int status)
     {
-        if(body.CoachingContentJson is not null)
-        {
-            if(body.Action is not ("create" or "edit") || Encoding.UTF8.GetByteCount(body.CoachingContentJson)>40000)
-                throw new WebAdminException(422,"invalid_drill_content","Check the structured coaching content.");
-            try
-            {
-                using var document=JsonDocument.Parse(body.CoachingContentJson,new JsonDocumentOptions{MaxDepth=8});
-                if(document.RootElement.ValueKind!=JsonValueKind.Object)
-                    throw new WebAdminException(422,"invalid_drill_content","Structured content must be an object.");
-            }
-            catch(JsonException)
-            {
-                throw new WebAdminException(422,"invalid_drill_content","Structured content is not valid JSON.");
-            }
-        }
+        if(body.CoachingContentJson is not null && body.Action is not ("create" or "edit"))
+            throw new WebAdminException(422,"invalid_drill_content","Check the structured coaching content.");
+        ValidateContent(body.CoachingContentJson);
         await using var connection=await connections.OpenAsync(ct);
         await using var command=new NpgsqlCommand(body.CoachingContentJson is null
             ? "SELECT club.write_central_academy_drill(@digest,@id,@expected,@action,@title,@category,@age,@duration,@objective,@instructions)::text"
@@ -189,6 +181,23 @@ public static class AdminAcademyDrillEndpoints
         if(body.CoachingContentJson is not null)
             command.Parameters.AddWithValue("content",NpgsqlDbType.Jsonb,body.CoachingContentJson);
         return await Run(command,ct,status);
+    }
+
+    private static void ValidateContent(string? content)
+    {
+        if(content is null)return;
+        if(Encoding.UTF8.GetByteCount(content)>40000)
+            throw new WebAdminException(422,"invalid_drill_content","Check the structured coaching content.");
+        try
+        {
+            using var document=JsonDocument.Parse(content,new JsonDocumentOptions{MaxDepth=8});
+            if(document.RootElement.ValueKind!=JsonValueKind.Object)
+                throw new WebAdminException(422,"invalid_drill_content","Structured content must be an object.");
+        }
+        catch(JsonException)
+        {
+            throw new WebAdminException(422,"invalid_drill_content","Structured content is not valid JSON.");
+        }
     }
 
     private static async Task<IResult> Run(NpgsqlCommand command,CancellationToken ct,int status=200)
