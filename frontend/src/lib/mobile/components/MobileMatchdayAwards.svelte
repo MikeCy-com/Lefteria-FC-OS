@@ -2,25 +2,26 @@
   import {onMount,tick} from 'svelte';
   import AchievementIcon from './AchievementIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
-  import {achievementDefinitions,collectionKey,attendanceAchievementKey,attendanceAchievementTitle,type AchievementCode,type AchievementCollectionEntry,type MatchdayAward,type AttendanceAchievement} from '../matchday.ts';
+  import {achievementDefinitions,collectionKey,attendanceAchievementKey,attendanceAchievementTitle,type AchievementCode,type AchievementCollectionEntry,type MatchdayAward,type AttendanceAchievement,type PlayerVerifiedMatchStatistics} from '../matchday.ts';
   let {controller,focusCode=null}:{controller:MobileAuthController;focusCode?:string|null}=$props();
   let sectionElement=$state<HTMLElement>();
   let items=$state<MatchdayAward[]>([]),selected=$state<MatchdayAward|null>(null);
   let achievements=$state<AttendanceAchievement[]>([]),selectedAchievement=$state<AttendanceAchievement|null>(null);
   let collection=$state<AchievementCollectionEntry[]>([]),selectedCollection=$state<AchievementCollectionEntry|null>(null);
+  let verifiedStats=$state<PlayerVerifiedMatchStatistics[]>([]);
   let busy=$state(true),error=$state(''),hasMore=$state(false);
   let alive=false,generation=0;
   async function load(append=false){
     const sequence=++generation;busy=true;error='';
-    if(!append){items=[];selected=null;achievements=[];selectedAchievement=null;collection=[];selectedCollection=null;hasMore=false;}
+    if(!append){items=[];selected=null;achievements=[];selectedAchievement=null;collection=[];selectedCollection=null;verifiedStats=[];hasMore=false;}
     try{
       const data=await controller.getMatchdayAwards(append?items.length:0);
       if(!alive||sequence!==generation)return;
       const combined=append?[...items,...data.items]:data.items;
       if(new Set(combined.map(x=>x.organization_id+':'+x.match_id+':'+x.player_id)).size!==combined.length)
         throw Error('Η λίστα βραβείων άλλαξε. Ανανέωσε.');
-      items=combined;hasMore=data.has_more;if(!append){achievements=data.attendance_achievements;collection=data.collection;}
-    }catch{if(alive&&sequence===generation){items=[];selected=null;achievements=[];selectedAchievement=null;collection=[];selectedCollection=null;hasMore=false;error='Τα βραβεία δεν είναι διαθέσιμα.';}}
+      items=combined;hasMore=data.has_more;if(!append){achievements=data.attendance_achievements;collection=data.collection;verifiedStats=data.verified_statistics;}
+    }catch{if(alive&&sequence===generation){items=[];selected=null;achievements=[];selectedAchievement=null;collection=[];selectedCollection=null;verifiedStats=[];hasMore=false;error='Τα βραβεία δεν είναι διαθέσιμα.';}}
     finally{if(alive&&sequence===generation)busy=false;}
   }
   onMount(()=>{alive=true;void load();return()=>{alive=false;generation++;};});
@@ -33,6 +34,19 @@
 </script>
 <section class="awards" bind:this={sectionElement} id="player-achievements" data-testid="mobile-matchday-awards" aria-label="Player achievements">
   <header><div><h2>Achievements</h2><p>Τα τρόπαια και οι διακρίσεις μου</p></div><button type="button" class="refresh" disabled={busy} onclick={()=>void load()}>Ανανέωση</button></header>
+  {#if verifiedStats.length&&!error}
+    <h3>Επιβεβαιωμένα στατιστικά αγώνων</h3>
+    {#each verifiedStats as player (player.organization_id+':'+player.player_id)}
+      <article class="award-detail" data-testid="verified-player-match-statistics">
+        <h4>{player.player_name}</h4>
+        {#if player.statistics.verified_matches>0}
+          <div class="stats totals"><div><strong>{player.statistics.appearances}</strong><span>Συμμετοχές</span></div><div><strong>{player.statistics.minutes_played}′</strong><span>Λεπτά</span></div><div><strong>{player.statistics.goals}</strong><span>Γκολ</span></div><div><strong>{player.statistics.assists}</strong><span>Ασίστ</span></div></div>
+          <p>{player.statistics.verified_matches} εγκεκριμένες καταχωρίσεις · {player.statistics.first_match_date} – {player.statistics.last_match_date}</p>
+        {:else}<p>Δεν υπάρχουν ακόμη εγκεκριμένα στατιστικά αγώνων.</p>{/if}
+        <p>Μόνο επαληθευμένες καταχωρίσεις στο Lefteria FC OS. Δεν περιλαμβάνονται μη συμφωνημένα ιστορικά σύνολα.</p>
+      </article>
+    {/each}
+  {/if}
   {#if collection.length&&!error}
     <h3>Achievement Collection</h3>
     <p>{collection.filter(a=>a.earned).length} / {collection.length} ξεκλειδωμένα</p>
@@ -132,5 +146,5 @@
   .award-detail progress{width:100%;height:12px;accent-color:#ffcb61;display:block;margin-top:8px}
   .refresh{padding:9px 12px;min-height:44px;background:transparent;color:#ffcb61;border:1px solid #63512c;border-radius:6px;cursor:pointer}
   .award-detail{display:grid;gap:12px;background:#0d0d0d;border:1px solid #63512c;border-radius:8px;padding:12px}
-  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.stats>div{display:grid;gap:3px;justify-items:center;background:#222;padding:8px}.stats strong{font-size:20px;color:#ffcb61}
+  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.totals{grid-template-columns:repeat(2,minmax(0,1fr))}.stats>div{display:grid;gap:3px;justify-items:center;background:#222;padding:8px}.stats strong{font-size:20px;color:#ffcb61}
 </style>

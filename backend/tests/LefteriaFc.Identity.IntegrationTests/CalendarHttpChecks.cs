@@ -221,6 +221,8 @@ internal sealed partial class IdentityHttpChecks
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},403);
             const string trophies="/api/mobile/profile/matchday-awards";
             var pendingAwards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            var pendingTotals=pendingAwards.GetProperty("verified_statistics").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==child).GetProperty("statistics");
+            Check.Equal(0,pendingTotals.GetProperty("goals").GetInt32(),"Pending report inflated player statistics.");
             var pendingGoal=pendingAwards.GetProperty("collection").EnumerateArray().Single(x=>
                 x.GetProperty("player_id").GetString()==child&&x.GetProperty("code").GetString()=="four_goals");
             Check.True(!pendingGoal.GetProperty("earned").GetBoolean(),"Pending goals unlocked a trophy.");
@@ -229,6 +231,11 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("approved",reviewed.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==reportId).GetProperty("status").GetString(),
                 "Assigned coach could not approve an attended child's report.");
             var goalAwards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            var approvedTotals=goalAwards.GetProperty("verified_statistics").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==child).GetProperty("statistics");
+            Check.Equal(1,approvedTotals.GetProperty("verified_matches").GetInt32(),"Approved match counted incorrectly.");
+            Check.Equal(1,approvedTotals.GetProperty("appearances").GetInt32(),"Verified appearance missing.");
+            Check.Equal(4,approvedTotals.GetProperty("goals").GetInt32(),"Approved goals missing from player statistics.");
+            Check.Equal(20,approvedTotals.GetProperty("minutes_played").GetInt32(),"Approved minutes missing from player statistics.");
             var goalTrophy=goalAwards.GetProperty("collection").EnumerateArray().Single(x=>
                 x.GetProperty("player_id").GetString()==child&&x.GetProperty("code").GetString()=="four_goals");
             Check.True(goalTrophy.GetProperty("earned").GetBoolean(),"Four approved goals did not unlock the trophy.");
@@ -273,17 +280,24 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(guest,award.GetProperty("player_id").GetString(),"MVP trophy was not linked to the winning child.");
             Check.Equal(input.Id("rotation-one"),award.GetProperty("match_id").GetString(),"Trophy lost its exact match identity.");
             Check.True(award.GetProperty("statistics").ValueKind==JsonValueKind.Null,"Rejected report was shown as official statistics.");
+            var rejectedTotals=awards.GetProperty("verified_statistics").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==guest).GetProperty("statistics");
+            Check.Equal(0,rejectedTotals.GetProperty("verified_matches").GetInt32(),"Rejected report counted as official.");
             var guestGoal=awards.GetProperty("collection").EnumerateArray().Single(x=>
                 x.GetProperty("player_id").GetString()==guest&&x.GetProperty("code").GetString()=="first_goal");
             Check.True(!guestGoal.GetProperty("earned").GetBoolean(),"Rejected goal report unlocked an achievement.");
             var noAwards=await CalendarRequestAsync(player,HttpMethod.Get,trophies,null,200);
             Check.Equal(0,noAwards.GetProperty("items").GetArrayLength(),"Another player's trophy leaked.");
+            Check.True(noAwards.GetProperty("verified_statistics").EnumerateArray().All(x=>x.GetProperty("player_id").GetString()==input.Accounts.PlayerId),"Foreign statistics leaked.");
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Vote(child),409);
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(guest,Guid.NewGuid(),20),409);
 
             var submitted=await CalendarRequestAsync(coach,HttpMethod.Post,first,Stats(3),200);
             Check.Equal("submitted",submitted.GetProperty("state").GetString(),"Coach statistics were not submitted for review.");
             Check.Equal(2,submitted.GetProperty("statistics").GetArrayLength(),"Statistics were not persisted.");
+            var submittedTotals=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
+            var childTotals=submittedTotals.GetProperty("verified_statistics").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==child).GetProperty("statistics");
+            Check.Equal(4,childTotals.GetProperty("goals").GetInt32(),"Submitted squad duplicated already approved member goals.");
+            Check.Equal(1,childTotals.GetProperty("verified_matches").GetInt32(),"One match was counted twice.");
             var approve=new{action="approve",expected_version=4,squad=(object?)null,statistics=(object?)null,
                 rotation_note=(string?)null,review_reason=(string?)null};
             await CalendarRequestAsync(coach,HttpMethod.Post,first,approve,403);
