@@ -260,6 +260,8 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/access/users/password'],
   ['get','/api/admin/marketing/campaign-plans'],
   ['post','/api/admin/marketing/campaign-plans'],
+  ['get','/api/admin/website/contact-inbox'],
+  ['post','/api/admin/website/contact-inbox'],
   ['get','/api/admin/settings/social'],
   ['post','/api/admin/settings/social/meta/start'],
   ['get','/api/admin/settings/social/meta/callback'],
@@ -391,6 +393,9 @@ export function bearerRouteGroups(document) {
   return [...groups].map(([method, expressions]) => ({ method, expression: `^(?:${expressions.join('|')})$` }));
 }
 
+// Explicit gated public intake, deliberately not part of the stable public contract yet.
+export const reviewedHiddenPublicEntries = [['post','/api/public/contact']];
+
 export function entryRouteGroups(document) {
   const groups = new Map();
   const reviewed = [
@@ -423,7 +428,7 @@ export function entryRouteGroups(document) {
         throw new Error('Admin preview route security is not explicit.');
     }
   }
-  for(const [method,path] of reviewedHiddenAdminEntries){
+  for(const [method,path] of [...reviewedHiddenAdminEntries,...reviewedHiddenPublicEntries]){
     if(document?.paths?.[path]?.[method])
       throw new Error('Promote newly documented private route to approved contract list.');
     const expression=entryPattern(path);
