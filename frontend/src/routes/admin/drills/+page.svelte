@@ -83,18 +83,18 @@
   function newDrill(){reset();editorOpen=true;notice='';writeError='';}
   function proposeFrom(row:Drill,kind:'revision'|'variant'){
     if(!canPropose||saving||loading||view!=='catalogue'||row.status!=='approved')return;
-    editorOpen=true;editorTab='basic';source=row;proposalKind=kind;difficulty=row.difficulty??'intermediate';
+    editorOpen=true;editorTab='basic';source=row;proposalKind=kind;difficulty=row.difficulty??'intermediate';coachingContent=JSON.parse(JSON.stringify(row.coaching_content??{}));
     form={title:row.title,category:row.category,age_band:row.age_band,duration_minutes:row.duration_minutes,objective:row.objective,instructions:row.instructions};
     notice='';writeError='';
   }
   async function propose(){
-    if(!browser||!canPropose||saving||loading||!scope||!validDrillForm(form))return;
+    if(!browser||!canPropose||saving||loading||!scope||!validDrillForm(form)||!contentValid)return;
     if(!window.confirm('Υποβολή της νέας άσκησης για έλεγχο από τον διαχειριστή της κεντρικής βιβλιοθήκης;'))return;
-    const owner=scope,baseDrill=source,kind=proposalKind,level=difficulty,body={...form};
+    const owner=scope,baseDrill=source,kind=proposalKind,level=difficulty,body={...form},structured=JSON.stringify(normalizedContent);
     saving=true;notice='';writeError='';
     try{
       const response=await fetch(base+(baseDrill?'proposals/linked':'proposals'),{method:'POST',credentials:'same-origin',cache:'no-store',
-        headers:{'Content-Type':'application/json',Accept:'application/json','X-Lefteria-Admin':'1'},body:JSON.stringify(baseDrill?{...body,base_drill_id:baseDrill.id,base_version:baseDrill.version,proposal_kind:kind,difficulty:level}:body)});
+        headers:{'Content-Type':'application/json',Accept:'application/json','X-Lefteria-Admin':'1'},body:JSON.stringify(baseDrill?{...body,base_drill_id:baseDrill.id,base_version:baseDrill.version,proposal_kind:kind,difficulty:level,coaching_content_json:structured}:{...body,coaching_content_json:structured})});
       if(scope!==owner||!canPropose)return;
       if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
       if(!response.ok)throw Error('Η υποβολή δεν επιβεβαιώθηκε.');
@@ -103,7 +103,7 @@
       if(!validDrill(value,!!baseDrill)||value.status!=='draft'||value.version!==1||
         (baseDrill&&(value.base_drill_id!==baseDrill.id||value.base_version!==baseDrill.version||value.proposal_kind!==kind||value.difficulty!==level||value.applied_version!==null))||
         value.title!==body.title||value.category!==body.category||value.age_band!==body.age_band||
-        value.duration_minutes!==body.duration_minutes||value.objective!==body.objective||value.instructions!==body.instructions)
+        value.duration_minutes!==body.duration_minutes||value.objective!==body.objective||value.instructions!==body.instructions||JSON.stringify(normalizeDrillContent(value.coaching_content??{}))!==structured)
         throw Error('Η νέα πρόταση δεν επαληθεύτηκε.');
       reset();view='proposals';offset=0;notice='Η πρόταση υποβλήθηκε για έλεγχο. Δεν είναι ακόμη διαθέσιμη στην κοινή βιβλιοθήκη.';
     }catch(e){if(scope===owner&&canPropose)writeError=e instanceof Error?e.message:'Η υποβολή δεν επιβεβαιώθηκε.';}
@@ -263,11 +263,11 @@
         {#if editorOpen&&(canWrite||canPropose)}
           <section class="editor" aria-labelledby="editor-title">
             <h2 id="editor-title">{editing?'Επεξεργασία · έκδοση '+editing.version:canPropose?(source?(proposalKind==='revision'?'Πρόταση αλλαγής':'Νέα παραλλαγή'):'Πρόταση νέας άσκησης'):'Νέα άσκηση'}</h2>
-            {#if canWrite}<nav class="admin-workspace-tabs" aria-label="Ενότητες άσκησης">
+            {#if canWrite||canPropose}<nav class="admin-workspace-tabs" aria-label="Ενότητες άσκησης">
               {#each editorTabs as tab (tab.id)}<button type="button" aria-pressed={editorTab===tab.id} disabled={saving} onclick={()=>editorTab=tab.id}>{tab.label}</button>{/each}
             </nav>{/if}
             <form class="fields" onsubmit={e=>{e.preventDefault();if(canPropose)void propose();else void write(editing?'edit':'create',editing);}}>
-              <div class="basic-fields wide" hidden={canWrite&&editorTab!=='basic'}>
+              <div class="basic-fields wide" hidden={editorTab!=='basic'}>
               {#if source}<p class="wide muted">Αρχική άσκηση: {source.title} · έκδοση {source.version}</p>
                 <label>Είδος πρότασης<select bind:value={proposalKind} disabled={saving}><option value="revision">Αλλαγή της αρχικής</option><option value="variant">Ξεχωριστή παραλλαγή</option></select></label>
                 <label>Επίπεδο δυσκολίας<select bind:value={difficulty} disabled={saving}>{#each drillDifficulties as level}<option value={level}>{labels[level]}</option>{/each}</select></label>
@@ -276,18 +276,18 @@
               <label>Κατηγορία<select bind:value={form.category} disabled={saving}>{#each drillCategories as c}<option value={c}>{labels[c]}</option>{/each}</select></label>
               <label>Ηλικία<select bind:value={form.age_band} disabled={saving}>{#each drillAges as a}<option value={a}>{a==='all'?'Κάθε ηλικία':a.toUpperCase()}</option>{/each}</select></label>
               <label>Διάρκεια (λεπτά)<input type="number" bind:value={form.duration_minutes} min="1" max="120" required disabled={saving}/></label>
-              {#if canWrite}<label class="wide">Σύντομη περιγραφή<textarea rows="2" maxlength="2000" bind:value={coachingContent.summary} disabled={saving}></textarea></label>{/if}
+              {#if canWrite||canPropose}<label class="wide">Σύντομη περιγραφή<textarea rows="2" maxlength="2000" bind:value={coachingContent.summary} disabled={saving}></textarea></label>{/if}
               <label class="wide">Στόχος<input bind:value={form.objective} maxlength="1000" required disabled={saving}/></label>
               <label class="wide">Οδηγίες<textarea bind:value={form.instructions} maxlength="4000" rows="5" required disabled={saving}></textarea></label>
               </div>
-              {#if canWrite&&editorTab==='animation'}
+              {#if (canWrite||canPropose)&&editorTab==='animation'}
                 <div class="wide"><AdminDrillAnimation bind:animation={coachingContent.animation} disabled={saving}/></div>
-              {:else if canWrite&&(editorTab==='setup'||editorTab==='coaching'||editorTab==='steps'||editorTab==='media')}
+              {:else if (canWrite||canPropose)&&(editorTab==='setup'||editorTab==='coaching'||editorTab==='steps'||editorTab==='media')}
                 <div class="wide"><AdminDrillContentFields bind:content={coachingContent} section={editorTab} disabled={saving}/></div>
               {/if}
-              {#if canWrite&&!contentValid}<p class="wide" role="alert">Ελέγξτε τα βήματα, τους αριθμούς παικτών, το διάγραμμα και τους συνδέσμους πολυμέσων.</p>{/if}
+              {#if !contentValid}<p class="wide" role="alert">Ελέγξτε τα βήματα, τους αριθμούς παικτών, το διάγραμμα και τους συνδέσμους πολυμέσων.</p>{/if}
               {#if !validDrillForm(form)&&editorTab!=='basic'}<p class="wide muted">Συμπληρώστε τα υποχρεωτικά στοιχεία στην καρτέλα Στοιχεία.</p>{/if}
-              <div class="actions wide editor-actions"><button type="submit" class="admin-primary" disabled={saving||loading||!validDrillForm(form)||(canWrite&&!contentValid)}>{canPropose?'Υποβολή για κεντρικό έλεγχο':'Αποθήκευση πρόχειρου'}</button>
+              <div class="actions wide editor-actions"><button type="submit" class="admin-primary" disabled={saving||loading||!validDrillForm(form)||!contentValid}>{canPropose?'Υποβολή για κεντρικό έλεγχο':'Αποθήκευση πρόχειρου'}</button>
                 <button type="button" class="admin-secondary" disabled={saving} onclick={reset}>Ακύρωση</button></div>
             </form>
           </section>
