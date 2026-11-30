@@ -1,8 +1,9 @@
+import {validDrillAnimation,normalizeAnimation,type DrillAnimation} from './drill-animation.ts';
 import {validDrillForm,type Drill,type DrillForm} from './central-academy-drills.ts';
 import type {TrainingPlanDraft} from './academy-training-plans.ts';
 
 export interface TrainingDrillSnapshot extends DrillForm {
-  drill_id:string;drill_version:number;
+  drill_id:string;drill_version:number;animation?:DrillAnimation;
 }
 export interface TrainingDrillPlan {
   id:string;organization_id:'lefteria_fc_academy';group_id:string;
@@ -13,7 +14,8 @@ const rec=(x:unknown):x is Record<string,unknown>=>x!==null&&typeof x==='object'
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const keys=['drill_id','drill_version','title','category','age_band','duration_minutes','objective','instructions'];
 export function validTrainingDrillSnapshot(x:unknown):x is TrainingDrillSnapshot {
-  if(!rec(x)||Object.keys(x).length!==keys.length||!Object.keys(x).every(k=>keys.includes(k))||
+  if(!rec(x)||!keys.every(k=>Object.hasOwn(x,k))||!Object.keys(x).every(k=>keys.includes(k)||k==='animation')||
+    (Object.hasOwn(x,'animation')&&!validDrillAnimation(x.animation))||
     typeof x.drill_id!=='string'||!uuid.test(x.drill_id)||!Number.isSafeInteger(x.drill_version)||
     (x.drill_version as number)<1||(x.drill_version as number)>10000)return false;
   return validDrillForm(x);
@@ -37,7 +39,8 @@ export function validTrainingDrillPlan(x:unknown,plan:TrainingPlanDraft,version:
 }
 export function snapshotDrill(drill:Drill):TrainingDrillSnapshot {
   return {drill_id:drill.id,drill_version:drill.version,title:drill.title,category:drill.category,
-    age_band:drill.age_band,duration_minutes:drill.duration_minutes,objective:drill.objective,instructions:drill.instructions};
+    age_band:drill.age_band,duration_minutes:drill.duration_minutes,objective:drill.objective,instructions:drill.instructions,
+    ...(drill.coaching_content?.animation?{animation:normalizeAnimation(drill.coaching_content.animation)}:{})};
 }
 export function drillSelections(drills:readonly TrainingDrillSnapshot[]):TrainingDrillSelection[] {
   return drills.map(({drill_id,drill_version,duration_minutes})=>({drill_id,drill_version,duration_minutes}));
@@ -45,7 +48,8 @@ export function drillSelections(drills:readonly TrainingDrillSnapshot[]):Trainin
 export function matchingTrainingDrillSave(x:unknown,plan:TrainingPlanDraft,drills:readonly TrainingDrillSnapshot[]):x is TrainingDrillPlan {
   return validTrainingDrillPlan(x,plan,plan.version+1)&&x.drills.length===drills.length&&
     x.drills.every((row,i)=>{const expected=drills[i];return !!expected&&keys.every(k=>
-      row[k as keyof TrainingDrillSnapshot]===expected[k as keyof TrainingDrillSnapshot]);});
+      row[k as keyof TrainingDrillSnapshot]===expected[k as keyof TrainingDrillSnapshot])&&
+      JSON.stringify(row.animation?normalizeAnimation(row.animation):null)===JSON.stringify(expected.animation?normalizeAnimation(expected.animation):null);});
 }
 
 export function validMemberTrainingSummary(value:unknown):value is string {
@@ -68,7 +72,8 @@ export function validTrainingDelivery(x:unknown,plan:TrainingPlanDraft):x is Tra
 export function matchingTrainingDeliverySave(x:unknown,plan:TrainingPlanDraft,expected:number,drills:readonly TrainingDrillSnapshot[]):x is TrainingDelivery {
   return validTrainingDelivery(x,plan)&&x.sequence_version===expected+1&&x.drills.length===drills.length&&
     x.drills.every((row,i)=>{const expected=drills[i];return !!expected&&keys.every(k=>
-      row[k as keyof TrainingDrillSnapshot]===expected[k as keyof TrainingDrillSnapshot]);});
+      row[k as keyof TrainingDrillSnapshot]===expected[k as keyof TrainingDrillSnapshot])&&
+      JSON.stringify(row.animation?normalizeAnimation(row.animation):null)===JSON.stringify(expected.animation?normalizeAnimation(expected.animation):null);});
 }
 
 export function gameMinutes(drills:readonly TrainingDrillSnapshot[]):number {
