@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {validAttendanceAchievements,validMatchdayAwards,validStaffMatchday,validMatchday,validMatchdayWindow,validMatchdayStats} from '../src/lib/mobile/matchday.ts';
+import {achievementDefinitions,validAchievementCollection,validAttendanceAchievements,validMatchdayAwards,validStaffMatchday,validMatchday,validMatchdayWindow,validMatchdayStats} from '../src/lib/mobile/matchday.ts';
+const lockedCollection=Object.entries(achievementDefinitions).map(([code,def])=>({organization_id:'lefteria_fc_academy',player_id:'kid',player_name:'Child',code,target:def.target,progress:0,earned:false,match_evidence:null}));
 const day={match_id:'m',organization_id:'lefteria_fc_academy',closes_at:'2026-12-01T10:00:00Z',open:true,duration_minutes:60,own_player_ids:['kid'],candidates:[{id:'kid',name:'Child',number:9},{id:'peer',name:'Peer',number:7}],reports:[],my_vote_player_id:null,winners:[]};
 test('only exact match, owned attended players and bounded report data are accepted',()=>{
   assert.equal(validMatchday(day,'m','lefteria_fc_academy'),true);
@@ -22,7 +23,7 @@ test('member matchday component compiles and uses authenticated calendar control
 
 test('closed game awards are exact, paginated and contain only verified own statistics',()=>{
   const award={match_id:'m',organization_id:'lefteria_fc_academy',player_id:'kid',player_name:'Child',match_date:'2026-11-29',finished_at:'2026-11-29T10:00:00Z',title:'Match',votes:2,shared_award:false,statistics:{minutes_played:30,goals:1,assists:0}};
-  const page={offset:0,has_more:false,items:[award],attendance_achievements:[]};
+  const page={offset:0,has_more:false,items:[award],attendance_achievements:[],collection:lockedCollection};
   assert.equal(validMatchdayAwards(page,0),true);
   assert.equal(validMatchdayAwards({...page,items:[award,award]},0),false);
   assert.equal(validMatchdayAwards({...page,items:[{...award,votes:0}]},0),false);
@@ -43,6 +44,23 @@ test('attendance awards require actual threshold, exact calendar period, unique 
   const match={...month,activity:'match',attended:3,threshold:3};
   assert.equal(validAttendanceAchievements([week,month,season,match]),true);
   for(const rows of [[week,week],[{...week,attended:1}],[{...week,threshold:1}],[{...week,start_date:'2026-11-22'}],[{...month,end_date:'2026-11-29'}],[{...season,end_date:'2027-08-31'}],[{...week,organization_id:'lefteria_fc'}],[{...week,activity:'match'}]])assert.equal(validAttendanceAchievements(rows),false);
-  assert.equal(validMatchdayAwards({offset:0,has_more:false,items:[],attendance_achievements:[week]},0),true);
-  assert.equal(validMatchdayAwards({offset:50,has_more:false,items:[],attendance_achievements:[week]},50),false);
+  assert.equal(validMatchdayAwards({offset:0,has_more:false,items:[],attendance_achievements:[week],collection:lockedCollection},0),true);
+  assert.equal(validMatchdayAwards({offset:50,has_more:false,items:[],attendance_achievements:[week],collection:[]},50),false);
+});
+
+test('all achievement types remain visible, with earned state derived from confirmed progress',()=>{
+  assert.equal(lockedCollection.length,12);
+  assert.equal(validAchievementCollection(lockedCollection),true);
+  assert.equal(validAchievementCollection(lockedCollection.slice(1)),false);
+  const score={match_id:'m',match_date:'2026-11-29',title:'Match',statistics:{minutes_played:30,goals:4,assists:0}};
+  const earned=lockedCollection.map(a=>['first_goal','brace','hat_trick','four_goals'].includes(a.code)?{...a,progress:4,earned:true,match_evidence:score}:a);
+  assert.equal(validAchievementCollection(earned),true);
+  assert.equal(validAchievementCollection(earned.map(a=>a.code==='four_goals'?{...a,earned:false}:a)),false);
+  assert.equal(validAchievementCollection(earned.map(a=>a.code==='hat_trick'?{...a,match_evidence:null}:a)),false);
+  const component=readFileSync(new URL('../src/lib/mobile/components/MobileMatchdayAwards.svelte',import.meta.url),'utf8');
+  assert.match(component,/class:locked=/);
+  assert.match(component,/class:earned=/);
+  assert.match(component,/achievement-unlock-detail/);
+  assert.match(component,/definition.instruction/);
+  assert.ok(compile(component,{filename:'MobileMatchdayAwards.svelte',generate:'server'}).js.code.length>100);
 });

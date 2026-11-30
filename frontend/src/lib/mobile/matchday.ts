@@ -89,10 +89,54 @@ export function validAttendanceAchievements(raw:unknown):raw is AttendanceAchiev
     if(keys.has(key))return false;keys.add(key);return true;
   });
 }
-export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[];attendance_achievements:AttendanceAchievement[]};
+export const achievementDefinitions={
+  mvp:{title:'Player of the Game',target:1,category:'match',instruction:'Κέρδισε τη διάκριση Player of the Game μετά τη λήξη της ψηφοφορίας των επιβεβαιωμένων συμμετεχόντων.',unit:'βραβεία'},
+  first_goal:{title:'First Goal',target:1,category:'goals',instruction:'Σκόραρε τουλάχιστον ένα γκολ σε αγώνα. Η καταχώριση πρέπει να εγκριθεί από το τεχνικό επιτελείο.',unit:'γκολ σε έναν αγώνα'},
+  brace:{title:'Double Strike',target:2,category:'goals',instruction:'Σκόραρε δύο γκολ στον ίδιο αγώνα και περίμενε την έγκριση των στατιστικών.',unit:'γκολ σε έναν αγώνα'},
+  hat_trick:{title:'Hat-trick',target:3,category:'goals',instruction:'Σκόραρε τρία γκολ στον ίδιο αγώνα, με εγκεκριμένα στατιστικά.',unit:'γκολ σε έναν αγώνα'},
+  four_goals:{title:'Four Goals',target:4,category:'goals',instruction:'Σκόραρε τέσσερα ή περισσότερα γκολ στον ίδιο αγώνα, με εγκεκριμένα στατιστικά.',unit:'γκολ σε έναν αγώνα'},
+  first_assist:{title:'First Assist',target:1,category:'assists',instruction:'Βοήθησε συμπαίκτη να σκοράρει με μία εγκεκριμένη ασίστ σε αγώνα.',unit:'ασίστ σε έναν αγώνα'},
+  playmaker:{title:'Playmaker',target:3,category:'assists',instruction:'Δώσε τουλάχιστον τρεις ασίστ στον ίδιο αγώνα, με εγκεκριμένα στατιστικά.',unit:'ασίστ σε έναν αγώνα'},
+  training_week:{title:'Training Consistency',target:2,category:'attendance',instruction:'Ολοκλήρωσε δύο καταγεγραμμένες προπονήσεις μέσα στην ίδια εβδομάδα, Δευτέρα έως Κυριακή.',unit:'προπονήσεις σε μία εβδομάδα'},
+  training_month:{title:'Monthly Commitment',target:8,category:'attendance',instruction:'Παρακολούθησε οκτώ καταγεγραμμένες προπονήσεις μέσα στον ίδιο ημερολογιακό μήνα.',unit:'προπονήσεις σε έναν μήνα'},
+  training_season:{title:'Season Dedication',target:40,category:'attendance',instruction:'Συμπλήρωσε 40 καταγεγραμμένες προπονήσεις στην ίδια ακαδημαϊκή περίοδο Σεπτεμβρίου–Ιουνίου.',unit:'προπονήσεις σε μία σεζόν'},
+  match_month:{title:'Matchday Commitment',target:3,category:'attendance',instruction:'Παρευρέσου σε τρεις ολοκληρωμένους αγώνες στον ίδιο μήνα με επιβεβαιωμένη παρουσία.',unit:'αγώνες σε έναν μήνα'},
+  match_season:{title:'Season Match Presence',target:10,category:'attendance',instruction:'Παρευρέσου σε δέκα ολοκληρωμένους αγώνες στην ίδια ακαδημαϊκή περίοδο Σεπτεμβρίου–Ιουνίου.',unit:'αγώνες σε μία σεζόν'}
+} as const;
+export type AchievementCode=keyof typeof achievementDefinitions;
+export type AchievementCollectionEntry={organization_id:MatchdayAward['organization_id'];player_id:string;player_name:string;code:AchievementCode;target:number;progress:number;earned:boolean;match_evidence:{match_id:string;match_date:string;title:string;statistics:NonNullable<MatchdayAward['statistics']>}|null};
+export const collectionKey=(a:AchievementCollectionEntry)=>JSON.stringify([a.organization_id,a.player_id,a.code]);
+export function validAchievementCollection(raw:unknown):raw is AchievementCollectionEntry[]{
+  if(!Array.isArray(raw)||raw.length>1000)return false;
+  const groups=new Map<string,Set<string>>();
+  for(const x of raw){
+    if(!rec(x)||!id(x.player_id)||!['lefteria_fc','lefteria_fc_academy'].includes(String(x.organization_id))||
+      typeof x.player_name!=='string'||!x.player_name||x.player_name.length>200||typeof x.code!=='string'||!Object.hasOwn(achievementDefinitions,x.code))return false;
+    const def=achievementDefinitions[x.code as AchievementCode];
+    if(x.target!==def.target||!number(x.progress,0,1000000)||x.earned!==(x.progress>=def.target))return false;
+    const isMatchStat=def.category==='goals'||def.category==='assists';
+    if(x.match_evidence!==null){
+      const e=x.match_evidence;
+      if(!isMatchStat||!rec(e)||!id(e.match_id)||!localDate(e.match_date)||typeof e.title!=='string'||!e.title||e.title.length>200||
+        !rec(e.statistics)||!validMatchdayStats(e.statistics.minutes_played,e.statistics.goals,e.statistics.assists,180)||
+        e.statistics[def.category]!==x.progress)return false;
+    }else if(isMatchStat&&x.progress>0)return false;
+    const key=JSON.stringify([x.organization_id,x.player_id]);
+    const codes=groups.get(key)??new Set<string>();
+    if(codes.has(x.code))return false;codes.add(x.code);groups.set(key,codes);
+  }
+  for(const [key,codes] of groups){
+    const owner=JSON.parse(key)[0];
+    const expected=Object.keys(achievementDefinitions).filter(code=>owner==='lefteria_fc_academy'||!['training_week','training_month','training_season','match_season'].includes(code));
+    if(codes.size!==expected.length||expected.some(code=>!codes.has(code)))return false;
+  }
+  return true;
+}
+export type MatchdayAwardsPage={offset:number;has_more:boolean;items:MatchdayAward[];attendance_achievements:AttendanceAchievement[];collection:AchievementCollectionEntry[]};
 export function validMatchdayAwards(v:unknown,offset:number):v is MatchdayAwardsPage{
   if(!rec(v)||v.offset!==offset||typeof v.has_more!=='boolean'||!Array.isArray(v.items)||v.items.length>50||(v.has_more&&v.items.length!==50)||
-    !validAttendanceAchievements(v.attendance_achievements)||(offset!==0&&v.attendance_achievements.length!==0))return false;
+    !validAttendanceAchievements(v.attendance_achievements)||!validAchievementCollection(v.collection)||
+    (offset!==0&&(v.attendance_achievements.length!==0||v.collection.length!==0))||(offset===0&&v.collection.length===0))return false;
   const keys=new Set<string>();
   return v.items.every(x=>{
     if(!rec(x)||!id(x.match_id)||!id(x.player_id)||!['lefteria_fc','lefteria_fc_academy'].includes(String(x.organization_id))||
