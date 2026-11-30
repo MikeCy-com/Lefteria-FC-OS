@@ -9,6 +9,8 @@ namespace LefteriaFc.Application.Marketing;
 public enum SocialDeliveryState { Rejected, Accepted, OutcomeUnknown }
 public enum FacebookPostObservationState { Unverified, NotPublished, Published }
 public sealed record FacebookPostObservation(FacebookPostObservationState State,DateTimeOffset? ScheduledAt);
+public enum FacebookCancellationState { Blocked, Deleted, OutcomeUnknown }
+public sealed record FacebookCancellationResult(FacebookCancellationState State,string Reason);
 public sealed record FacebookPageIdentity(string Id,string Name);
 public sealed record FacebookScheduleResult(SocialDeliveryState State,string? ProviderPostId,string Reason);
 
@@ -134,6 +136,43 @@ public sealed class FacebookPagePublisher : IDisposable
         catch(HttpRequestException){return unknown;}
         catch(JsonException){return unknown;}
         catch(OperationCanceledException) when(!ct.IsCancellationRequested){return unknown;}
+    }
+
+    /// <summary>Explicit cancellation of an existing native schedule. Only
+    /// eligible Meta developers have DELETE access. The caller must persist a
+    /// cancellation attempt and independently verify that entitlement.
+    /// Meta's DELETE has no atomic unpublished-state condition: external
+    /// concurrent edits remain a risk. Never invoke automatically or retry
+    /// an uncertain outcome. Keep this transport disabled until reviewed.</summary>
+    public async Task<FacebookCancellationResult> CancelScheduledPostAsync(string pageId,string token,
+        string providerPostId,DateTimeOffset expectedSchedule,bool deletionCapabilityVerified,
+        CancellationToken ct=default)
+    {
+        if(!deletionCapabilityVerified)
+            return new(FacebookCancellationState.Blocked,"deletion_capability_unverified");
+        if(expectedSchedule<=clock.GetUtcNow().AddMinutes(15))
+            return new(FacebookCancellationState.Blocked,"too_close_to_publication");
+        var observed=await ObservePostAsync(pageId,token,providerPostId,ct);
+        if(observed.State!=FacebookPostObservationState.NotPublished||observed.ScheduledAt!=expectedSchedule||
+            expectedSchedule<=clock.GetUtcNow().AddMinutes(15))
+            return new(FacebookCancellationState.Blocked,"schedule_not_verified");
+        ct.ThrowIfCancellationRequested();
+        using var request=Request(HttpMethod.Delete,providerPostId,token);
+        var unknown=new FacebookCancellationResult(FacebookCancellationState.OutcomeUnknown,"reconcile_required");
+        try
+        {
+            using var response=await client.SendAsync(request,ct);
+            if(!response.IsSuccessStatusCode)return unknown;
+            using var doc=JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
+            var root=doc.RootElement;
+            if(root.ValueKind==JsonValueKind.Object&&!root.TryGetProperty("error",out _)&&
+                root.TryGetProperty("success",out var success)&&success.ValueKind==JsonValueKind.True)
+                return new(FacebookCancellationState.Deleted,"provider_confirmed_deletion");
+            return unknown;
+        }
+        catch(HttpRequestException){return unknown;}
+        catch(JsonException){return unknown;}
+        catch(OperationCanceledException){return unknown;}
     }
 
     private static bool StringField(JsonElement root,string key,out string value)
