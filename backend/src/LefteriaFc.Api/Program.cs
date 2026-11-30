@@ -77,6 +77,8 @@ if (!AcademyMvpBoundary.ValidMode(academyMvpMode))
     throw new InvalidOperationException("LEFTERIA_ACADEMY_MVP_ONLY must be exactly true or false.");
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
+// OAuth callbacks carry single-use codes in query strings; never emit request-start URLs.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi(options =>
 {
@@ -278,6 +280,7 @@ app.MapAdminAcademyTrainingPlans();
 app.MapAdminAcademyDrills();
 app.MapAcademyLeadAdmin();
 app.MapMarketingCampaigns();
+app.MapSocialSettings();
 app.MapAcademyOffice();
 app.MapAcademyGuardianProof();
 app.MapAdminFootballTerritories();
