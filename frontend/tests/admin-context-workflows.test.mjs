@@ -59,7 +59,7 @@ test('creation shortcuts live in their module forms and not on the dashboard',()
   assert.match(users,/data-testid="admin-new-account-scope-link"/);
   assert.match(territories,/id="delegated-access"/);
   assert.match(territories,/focusAccountId=\{page\.url\.searchParams\.get\('account_id'\)/);
-  assert.match(delegation,/access\.accounts\.some\(item=>item\.id===focusAccountId\)/);
+  assert.match(delegation,/scopedAccessAccounts\(access\?\.accounts\?\?\[\],focusAccountId\)/);
   for(const id of ['academy_schedule','attendance','documents','evaluations','fixtures'])
     assert.doesNotMatch(catalog,new RegExp("id: '"+id+"'"));
 });

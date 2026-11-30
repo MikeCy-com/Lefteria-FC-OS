@@ -1,5 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import {scopedAccessAccounts,scopedAccessGrants} from './managed-account-access.ts';
 
   type Owner='lefteria_fc_academy'|'lefteria_fc';
   type Kind='city'|'location'|'team';
@@ -22,7 +23,7 @@
   let loading=$state(false),busy=$state(false);
   let error=$state(''),notice=$state(''),refresh=$state(0);
   let selectedAccount=$state(''),kind=$state<Kind>('city');
-  let requestedAccountApplied=false;
+  const availableAccounts=$derived(scopedAccessAccounts(access?.accounts??[],focusAccountId));
   let selectedScope=$state(''),selectedRole=$state('');
   const choices=$derived(kind==='city'
     ?cities.map(c=>({id:c.id,label:c.name}))
@@ -31,7 +32,7 @@
         (cities.find(c=>c.id===l.city_id)?.name??'—')+' / '+l.name}))
       :scopes.filter(s=>s.team_id!==null)
         .map(s=>({id:s.id,label:s.team_name??s.team_id??'—'})));
-  const actor=$derived(access?.accounts.find(a=>a.id===selectedAccount));
+  const actor=$derived(availableAccounts.find(a=>a.id===selectedAccount));
   const roles=$derived(!actor?[]
     :kind==='city'
       ?actor.role==='manager'?['city_manager']:[]
@@ -44,6 +45,7 @@
         ...access.location_grants.map(x=>({...x,kind:'location' as Kind}))]
       :access.team_grants.map(x=>({...x,kind:'team' as Kind})));
 
+  const visibleGrants=$derived(scopedAccessGrants(grantItems,focusAccountId));
   $effect(()=>{
     const owner=organization,identity=actorId,rev=revision,reload=refresh;
     void rev;void reload;
@@ -85,17 +87,12 @@
     else if(kind==='team')kind='city';
   });
   $effect(()=>{
-    // The account ID in a protected deep link can only select a verified
-    // account already returned by the delegated-access API. It grants nothing.
-    if(requestedAccountApplied||!focusAccountId||!access)return;
-    if(access.accounts.some(item=>item.id===focusAccountId)){
-      requestedAccountApplied=true;
-      selectedAccount=focusAccountId;
-    }
-  });
-  $effect(()=>{
-    if(!access?.accounts.some(a=>a.id===selectedAccount))
-      selectedAccount=access?.accounts[0]?.id??'';
+    // A deep link never silently falls back to another account. The server
+    // returned directory remains the only source of eligible subjects.
+    if(!availableAccounts.some(a=>a.id===selectedAccount))
+      selectedAccount=availableAccounts[0]?.id??'';
+    if(focusAccountId&&selectedAccount&&organization==='lefteria_fc_academy'&&kind==='city'&&
+      availableAccounts[0]?.role!=='manager')kind='location';
   });
   $effect(()=>{
     if(!choices.some(choice=>choice.id===selectedScope))
@@ -112,7 +109,11 @@
     access?.accounts.find(a=>a.id===id)?.display_name??'Μη ενεργός λογαριασμός';
 
   async function apply(input:Grant,enabled:boolean){
-    if(!browser||busy||!access)return;
+    if(!browser||busy||!access||
+      (focusAccountId&&input.admin_account_id!==focusAccountId)||
+      (enabled&&(!availableAccounts.some(a=>a.id===input.admin_account_id)||input.admin_account_id!==selectedAccount||
+        !choices.some(choice=>choice.id===input.scope_id)||!roles.includes(input.role)||input.kind!==kind))||
+      (!enabled&&!visibleGrants.some(g=>g.admin_account_id===input.admin_account_id&&g.scope_id===input.scope_id&&g.kind===input.kind&&g.role===input.role)))return;
     if(!enabled&&!window.confirm('Ανάκληση πρόσβασης για '+accountName(input.admin_account_id)+';'))return;
     const owner=organization,identity=actorId;
     busy=true;error='';notice='';
@@ -154,8 +155,9 @@
   {#if loading}
     <p role="status">Φόρτωση λογαριασμών και δικαιωμάτων…</p>
   {:else if access}
-    {#if access.accounts.length===0}
-      <p>Δεν υπάρχουν ενεργοί λογαριασμοί με πρόσβαση στον οργανισμό.</p>
+    {#if focusAccountId}<div class="focused-account-heading" data-testid="focused-account-access"><a href={`/admin/territories?organization_id=${encodeURIComponent(organization)}#delegated-access`} data-sveltekit-reload>Όλες οι αναθέσεις οργανισμού</a><a href="/admin/users" data-sveltekit-reload>Επιστροφή στους χρήστες</a></div>{/if}
+    {#if availableAccounts.length===0}
+      <p role="status">{focusAccountId?'Ο επιλεγμένος λογαριασμός δεν είναι διαθέσιμος για εκχώρηση πρόσβασης.':'Δεν υπάρχουν ενεργοί λογαριασμοί με πρόσβαση στον οργανισμό.'}</p>
     {:else}
       <form class="access-form" onsubmit={e=>{
         e.preventDefault();
@@ -167,7 +169,7 @@
         <h3>Εκχώρηση πρόσβασης</h3>
         <label>Λογαριασμός
           <select bind:value={selectedAccount}>
-            {#each access.accounts as a (a.id)}
+            {#each availableAccounts as a (a.id)}
               <option value={a.id}>{a.display_name} · {a.role}</option>
             {/each}
           </select>
@@ -201,11 +203,11 @@
       </form>
     {/if}
     <h3>Υπάρχουσες άδειες</h3>
-    {#if grantItems.length===0}
+    {#if visibleGrants.length===0}
       <p>Δεν έχουν καταχωριστεί αναθέσεις.</p>
     {:else}
       <ul class="grant-list">
-        {#each grantItems as grant (grant.kind + '-' + grant.scope_id + '-' + grant.admin_account_id + '-' + grant.role)}
+        {#each visibleGrants as grant (grant.kind + '-' + grant.scope_id + '-' + grant.admin_account_id + '-' + grant.role)}
           <li>
             <span><strong>{accountName(grant.admin_account_id)}</strong>
               <small>{scopeName(grant)} · {grant.role}</small></span>
@@ -236,6 +238,7 @@
   button{min-height:44px;padding:.6rem .9rem;cursor:pointer}
   button:disabled{opacity:.55;cursor:not-allowed}
   select:focus-visible,button:focus-visible{outline:3px solid #bd9763;outline-offset:2px}
+  .focused-account-heading{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.focused-account-heading a{color:inherit;min-height:44px;display:inline-flex;align-items:center;text-decoration:underline}
   .grant-list{list-style:none;display:grid;gap:.6rem;padding:0;margin:0}
   .grant-list li{display:flex;gap:.8rem;justify-content:space-between;
     align-items:center;flex-wrap:wrap;border:1px solid rgba(173,137,93,.35);
