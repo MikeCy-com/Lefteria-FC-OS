@@ -4029,6 +4029,7 @@ export interface components {
             action: string;
             age_band: null | string;
             category: null | string;
+            coaching_content_json?: null | string;
             /** Format: int32 */
             duration_minutes: null | number | string;
             /** Format: int32 */
