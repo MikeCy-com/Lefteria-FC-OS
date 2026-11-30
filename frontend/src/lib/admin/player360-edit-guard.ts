@@ -7,3 +7,14 @@ export function profileEditState(allowed:boolean,dirty:boolean,busy:boolean):Pro
 export function mayLeaveProfile(state:ProfileEditState,confirmDiscard:()=>boolean):boolean{
  return state==='clean'||(state==='dirty'&&confirmDiscard());
 }
+
+export type ProfileRequestScope={player:string;actor:string;section:string};
+export function profileRequestCurrent(expected:ProfileRequestScope,current:ProfileRequestScope,disposed:boolean,aborted=false):boolean{
+ return !disposed&&!aborted&&expected.player===current.player&&expected.actor===current.actor&&expected.section===current.section;
+}
+export function confirmedProfileWrite(value:unknown,player:string,expectedRevision:number):boolean{
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ const row=value as Record<string,unknown>;
+ return row.organization_id==='lefteria_fc_academy'&&row.player_id===player&&row.updated===true&&
+   Number.isSafeInteger(expectedRevision)&&expectedRevision>=0&&row.revision===expectedRevision+1;
+}
