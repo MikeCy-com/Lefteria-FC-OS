@@ -393,10 +393,24 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
     });
     try {
       const page = await context.newPage();
+      let savedDrill=null;
       await page.route('**/api/admin/**',route => {
         const pathname = new URL(route.request().url()).pathname;
         if (pathname === '/api/admin/auth/me') {
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(session)});
+        }
+        if (pathname.replace(/\/$/,'') === '/api/admin/academy/drills') {
+          if(route.request().method()==='POST'){
+            const body=route.request().postDataJSON();
+            const coaching_content=JSON.parse(body.coaching_content_json);
+            savedDrill={id:'11111111-1111-4111-8111-111111111112',organization_id:'lefteria_fc_academy',title:body.title,
+              category:body.category,age_band:body.age_band,duration_minutes:body.duration_minutes,objective:body.objective,
+              instructions:body.instructions,version:1,status:'draft',coaching_content};
+            return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify(savedDrill)});
+          }
+          const query=new URL(route.request().url()).searchParams;
+          return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+            organization_id:'lefteria_fc_academy',drills:savedDrill&&query.get('status')==='draft'?[savedDrill]:[],next_offset:null})});
         }
         if (pathname === '/api/admin/pos/catalog') {
           const owner=new URL(route.request().url()).searchParams.get('organization_id');
@@ -531,6 +545,34 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         const image='admin-'+testid+'-'+viewport.name+'.png';
         await page.screenshot({path:path.join(artifacts,image),fullPage:true,animations:'disabled',timeout:30000});
         measurements.push({viewport:viewport.name,route,screenshot:image,...metrics});
+      }
+      if(viewport.name==='phone'||viewport.name==='desktop'){
+        await page.goto(base+'/admin/drills',{waitUntil:'domcontentloaded'});
+        await page.getByText('Δεν βρέθηκαν ασκήσεις.',{exact:true}).waitFor({state:'visible',timeout:20000});
+        await page.getByTestId('admin-new-drill').click();
+        await page.getByLabel('Τίτλος',{exact:true}).fill('Synthetic passing diagram');
+        await page.getByLabel('Στόχος',{exact:true}).fill('Pass and move');
+        await page.getByLabel('Οδηγίες',{exact:true}).fill('Pass to the second player.');
+        await page.getByRole('button',{name:'Διάγραμμα & κίνηση',exact:true}).click();
+        const editor=page.getByTestId('drill-animation-editor');
+        await editor.getByRole('button',{name:'+ Δημιουργία διαγράμματος',exact:true}).click();
+        await editor.getByLabel('Αντικείμενο',{exact:true}).selectOption('ball');
+        await editor.getByRole('button',{name:'+ Προσθήκη',exact:true}).click();
+        await editor.getByRole('button',{name:'+ Βήμα',exact:true}).click();
+        await editor.getByLabel('X',{exact:true}).fill('80');
+        await editor.getByLabel('Y',{exact:true}).fill('70');
+        await editor.getByRole('button',{name:'▶ Αναπαραγωγή',exact:true}).click();
+        await editor.getByRole('button',{name:'Παύση',exact:true}).click();
+        await editor.getByRole('button',{name:'▶ Συνέχεια',exact:true}).waitFor({state:'visible'});
+        await editor.getByRole('button',{name:'↺ Αρχή',exact:true}).click();
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'Drill editor horizontal overflow');
+        await page.screenshot({path:path.join(artifacts,'admin-drill-animation-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
+        await page.getByRole('button',{name:'Αποθήκευση πρόχειρου',exact:true}).click();
+        await page.getByText('Η νέα έκδοση αποθηκεύτηκε: Πρόχειρο.',{exact:true}).waitFor({state:'visible',timeout:20000});
+        assert.deepEqual(savedDrill.coaching_content.animation.objects,['player','ball']);
+        assert.deepEqual(savedDrill.coaching_content.animation.frames[1].positions[1],{x:80,y:70});
+        await page.getByText('Synthetic passing diagram',{exact:true}).waitFor({state:'visible'});
+        measurements.push({viewport:viewport.name,route:'drill-animation-editor',status:'passed'});
       }
       if(viewport.name==='desktop'){
         await page.goto(base+'/admin/finance?organization_id=lefteria_fc_academy#finance-supplier-bills',{waitUntil:'domcontentloaded'});
