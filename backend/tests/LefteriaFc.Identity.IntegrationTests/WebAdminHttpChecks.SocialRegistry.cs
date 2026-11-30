@@ -131,9 +131,48 @@ internal sealed partial class WebAdminHttpChecks
         var plan=await SavePlan(c,marketing.Cookie,academy,Plan(),200);
         Require(plan.GetProperty("id").GetGuid()==planId&&plan.GetProperty("revision").GetInt32()==1&&
             plan.GetProperty("targets")[0].GetProperty("connection_current").GetBoolean(),"Plan was not persisted.");
+        Task<object?> Delivery(string operation,string d,string owner,int rev)=>operation switch
+        {
+            "prepare"=>Run("SELECT marketing.prepare_social_delivery_jobs(@d,@o,@p,@r)::text",("d",d),("o",owner),("p",planId),("r",rev)),
+            "read"=>Run("SELECT marketing.read_social_delivery_jobs(@d,@o,@p,@r)::text",("d",d),("o",owner),("p",planId),("r",rev)),
+            "cancel"=>Run("SELECT marketing.cancel_held_social_delivery_jobs(@d,@o,@p,@r)::text",("d",d),("o",owner),("p",planId),("r",rev)),
+            _=>throw new InvalidOperationException("Unknown test operation.")
+        };
+        async Task<JsonElement> DeliveryJson(string operation,string d,string owner,int rev)
+        {
+            using var json=JsonDocument.Parse((string)(await Delivery(operation,d,owner,rev))!);
+            Require(!json.RootElement.GetProperty("dispatch_enabled").GetBoolean()&&
+                !json.RootElement.GetRawText().Contains(envelope,StringComparison.Ordinal),"Held delivery leaked a credential or enabled dispatch.");
+            return json.RootElement.Clone();
+        }
+        await Denied("42501",()=>Delivery("prepare",foreign,academy,1));
+        await Denied("42501",()=>Delivery("read",digest,fc,1));
+        await Denied("42501",()=>Delivery("cancel",digest,fc,1));
+        var prepared=await DeliveryJson("prepare",nonAdmin,academy,1);
+        var job=prepared.GetProperty("jobs")[0];
+        Require(job.GetProperty("connection_id").GetGuid()==id&&job.GetProperty("state").GetString()=="held"&&
+            job.GetProperty("caption").GetString()=="Fixture training announcement"&&job.GetProperty("current").GetBoolean(),"Held snapshot incorrect.");
+        var jobId=job.GetProperty("id").GetGuid();
+        var repeated=await DeliveryJson("prepare",nonAdmin,academy,1);
+        Require(repeated.GetProperty("jobs").GetArrayLength()==1&&repeated.GetProperty("jobs")[0].GetProperty("id").GetGuid()==jobId,"Duplicate preparation created another job.");
+        await Denied("42501",()=>Run("SELECT caption FROM marketing.social_delivery_jobs LIMIT 1"));
+        await Denied("42501",()=>Run("SELECT marketing.social_delivery_projection(@o,@p,1)",("o",academy),("p",planId)));
         await SavePlan(c,marketing.Cookie,academy,Plan(),409,"social_plan_conflict");
         var edited=await SavePlan(c,marketing.Cookie,academy,Plan(1),200);
         Require(edited.GetProperty("revision").GetInt32()==2,"Plan revision did not advance.");
+        await Denied("40001",()=>Delivery("prepare",nonAdmin,academy,1));
+        await Denied("40001",()=>Delivery("prepare",nonAdmin,academy,2));
+        var stale=await DeliveryJson("read",nonAdmin,academy,1);
+        Require(!stale.GetProperty("jobs")[0].GetProperty("current").GetBoolean(),"Edited plan kept old job current.");
+        var cancelled=await DeliveryJson("cancel",nonAdmin,academy,1);
+        Require(cancelled.GetProperty("jobs")[0].GetProperty("state").GetString()=="cancelled","Held job not cancelled.");
+        var second=await DeliveryJson("prepare",nonAdmin,academy,2);
+        Require(second.GetProperty("jobs")[0].GetProperty("id").GetGuid()!=jobId,"New revision reused prior job.");
+        var stopped=await DeliveryJson("cancel",nonAdmin,academy,2);
+        var noResurrection=await DeliveryJson("prepare",nonAdmin,academy,2);
+        Require(stopped.GetProperty("jobs")[0].GetProperty("state").GetString()=="cancelled"&&
+            noResurrection.GetProperty("jobs")[0].GetProperty("state").GetString()=="cancelled","Cancelled revision was resurrected.");
+
         using(var response=await GetAsync(a,PlanPath(fc)+period,login.Cookie))
         {
             var json=await ExpectJsonAsync(response,200);
