@@ -94,6 +94,19 @@
     if(!canAttendance||busy||!workspace?.squad.some(p=>p.player_id===id))return;
     attendanceDraft=checked?[...new Set([...attendanceDraft,id])]:attendanceDraft.filter(value=>value!==id);
   }
+  async function applyApprovedMemberStats(){
+    if(!canStats||busy||!workspace)return;
+    const marker=++request;busy=true;error='';notice='';
+    try{
+      const data=await controller.getStaffMatchday(item);
+      if(!alive||marker!==request)return;
+      const approved=data.reports.filter(r=>r.status==='approved'&&workspace?.squad.some(p=>p.player_id===r.player_id));
+      if(!approved.length){notice='Δεν υπάρχουν εγκεκριμένες ατομικές αναφορές.';return;}
+      statDraft={...statDraft,...Object.fromEntries(approved.map(r=>[r.player_id,{minutes:String(r.minutes_played),goals:String(r.goals),assists:String(r.assists)}]))};
+      notice='Μεταφέρθηκαν οι εγκεκριμένες ατομικές αναφορές. Ελέγξτε τα υπόλοιπα στοιχεία.';
+    }catch{if(alive&&marker===request)error='Δεν επαληθεύτηκαν οι εγκεκριμένες αναφορές.';}
+    finally{if(alive&&marker===request)busy=false;}
+  }
   function stat(playerId:string,field:keyof StatInput,value:string){
     if(!canStats||busy||!statDraft[playerId])return;
     statDraft={...statDraft,[playerId]:{...statDraft[playerId],[field]:value}};
@@ -274,6 +287,7 @@
           </div>
         </fieldset>
       {/each}
+      <button type="button" disabled={busy} onclick={()=>void applyApprovedMemberStats()}>Μεταφορά εγκεκριμένων αναφορών</button>
       <button type="button" class="primary" disabled={busy} onclick={()=>void save('submit_statistics')}>Υποβολή στατιστικών προς έλεγχο</button>
     {:else if workspace.statistics.length}
       <h5>Υποβληθέντα στατιστικά</h5>

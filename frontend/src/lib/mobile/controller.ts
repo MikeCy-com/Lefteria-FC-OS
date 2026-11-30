@@ -24,7 +24,7 @@ import {validCoachFeedbackTargets,validCoachDraft,validCoachApproval,validCoachS
   type CoachFeedbackDraft,type CoachFeedbackApproved,type CoachFeedbackSent
 } from './coach-feedback-composer.ts';
 import {validMatchWorkspace,type MatchWorkspace,type MatchCommand} from './match-workspace.ts';
-import {validMatchday,validMatchdayWindow,type Matchday,type MatchdayCommand,type MatchdayWindow} from './matchday.ts';
+import {validMatchday,validMatchdayWindow,validStaffMatchday,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from './matchday.ts';
 import {validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivityPage} from './notification-activity.ts';
 import {validAppNotificationInbox,validNotificationUnreadSummary,type NotificationUnreadSummary,type AppNotificationInbox} from './notification-inbox.ts';
 import {validDevicePushConfig,type DevicePushConfig} from './web-push.ts';
@@ -1917,8 +1917,20 @@ export function createMobileAuthController(options: {
       const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(current.id)+'/matchday',command?'POST':'GET',command);
       if(!calendarScopeCurrent(identity,bearer,owner)||!validMatchday(result,current.id,current.organization_id)||
         (command?.action==='vote'&&result.my_vote_player_id!==command.player_id)||
-        (command?.action==='submit'&&!result.reports.some(r=>r.player_id===command.player_id&&r.minutes_played===command.minutes_played&&r.goals===command.goals&&r.assists===command.assists)))
+        (command?.action==='submit'&&!result.reports.some(r=>r.request_id===command.request_id&&r.player_id===command.player_id&&r.minutes_played===command.minutes_played&&r.goals===command.goals&&r.assists===command.assists)))
         throw new Error('Η απάντηση του αγώνα δεν επαληθεύτηκε.');
+      return result;
+    },
+    async getStaffMatchday(item:MobileCalendarItem,review?:MatchdayReview):Promise<StaffMatchday> {
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      const current=state.calendarStatus==='ready'&&state.calendar?.items.find(candidate=>
+        candidate.kind==='match'&&candidate.id===item.id&&candidate.organization_id===item.organization_id);
+      if(!identity||(identity.role!=='coach'&&identity.role!=='management')||!current||current.is_cancelled||
+        (identity.role==='management'&&owner!==current.organization_id))throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον αγώνα.');
+      const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(current.id)+'/matchday/staff',review?'POST':'GET',review);
+      if(!calendarScopeCurrent(identity,bearer,owner)||!validStaffMatchday(result,current.id,current.organization_id)||
+        (review&&!result.reports.some(r=>r.id===review.report_id&&r.status===(review.action==='approve'?'approved':'rejected'))))
+        throw new Error('Η αναφορά του αγώνα δεν επαληθεύτηκε.');
       return result;
     },
     async openMatchday(item:MobileCalendarItem,finishedAt:string):Promise<MatchdayWindow> {

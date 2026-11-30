@@ -146,7 +146,7 @@ public sealed class MatchdayMemberParticipation : Migration
         SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'number',p.number)
           ORDER BY p.name,p.id),'[]'::jsonb) INTO v_players
           FROM club.players p WHERE p.organization_id=g.owner AND g.attendance ? p.id::text;
-        SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'player_id',r.player_id,'minutes_played',r.minutes_played,
+        SELECT coalesce(jsonb_agg(jsonb_build_object('id',r.id,'request_id',r.request_id,'player_id',r.player_id,'minutes_played',r.minutes_played,
           'goals',r.goals,'assists',r.assists,'status',r.status) ORDER BY r.submitted_at DESC,r.id),'[]'::jsonb)
           INTO v_reports FROM club.matchday_reports r WHERE r.match_id=_match AND r.submitter_id=_actor
             AND g.own_players ? r.player_id::text;
@@ -193,6 +193,8 @@ public sealed class MatchdayMemberParticipation : Migration
             IF old.player_id<>_player OR old.minutes_played<>_minutes OR old.goals<>_goals OR old.assists<>_assists
               THEN RAISE EXCEPTION 'matchday_request_conflict' USING ERRCODE='40001'; END IF;
           ELSE
+            IF EXISTS(SELECT 1 FROM club.matchday_reports r WHERE r.match_id=_match AND r.player_id=_player AND r.status='approved')
+              THEN RAISE EXCEPTION 'matchday_report_already_approved' USING ERRCODE='40001'; END IF;
             INSERT INTO club.matchday_reports(match_id,player_id,submitter_id,request_id,minutes_played,goals,assists)
               VALUES(_match,_player,_actor,_request,_minutes,_goals,_assists);
           END IF;

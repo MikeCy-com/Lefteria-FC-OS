@@ -1,6 +1,6 @@
 export type MatchdayWindow={match_id:string;finished_at:string;closes_at:string};
 export type MatchdayCandidate={id:string;name:string;number:number|null};
-export type MatchdayReport={id:string;player_id:string;minutes_played:number;goals:number;assists:number;status:'pending'|'approved'|'rejected'};
+export type MatchdayReport={id:string;request_id:string;player_id:string;minutes_played:number;goals:number;assists:number;status:'pending'|'approved'|'rejected'};
 export type Matchday={match_id:string;organization_id:string;closes_at:string;open:boolean;duration_minutes:number;
   own_player_ids:string[];candidates:MatchdayCandidate[];reports:MatchdayReport[];my_vote_player_id:string|null;winners:{player_id:string;votes:number}[]};
 export type MatchdayCommand={action:'vote'|'submit';player_id:string;request_id:string|null;minutes_played:number|null;goals:number|null;assists:number|null};
@@ -24,7 +24,7 @@ export function validMatchday(v:unknown,match:string,owner:string):v is Matchday
     !(v.my_vote_player_id===null||id(v.my_vote_player_id)&&ids.has(v.my_vote_player_id)))return false;
   const reports=new Set<string>();
   const duration=v.duration_minutes;
-  return v.reports.every(x=>{if(!rec(x)||!id(x.id)||reports.has(x.id)||!id(x.player_id)||!own.has(x.player_id)||
+  return v.reports.every(x=>{if(!rec(x)||!id(x.id)||!id(x.request_id)||reports.has(x.id)||!id(x.player_id)||!own.has(x.player_id)||
       !number(x.minutes_played,0,duration)||!number(x.goals,0,50)||!number(x.assists,0,50)||
       (x.minutes_played===0&&(x.goals!==0||x.assists!==0))||!['pending','approved','rejected'].includes(String(x.status)))return false;reports.add(x.id);return true;})&&
     (!v.open||v.winners.length===0)&&new Set(v.winners.map(x=>rec(x)?x.player_id:null)).size===v.winners.length&&
@@ -32,4 +32,20 @@ export function validMatchday(v:unknown,match:string,owner:string):v is Matchday
 }
 export function validMatchdayStats(minutes:unknown,goals:unknown,assists:unknown,duration:number):boolean{
   return number(minutes,0,duration)&&number(goals,0,50)&&number(assists,0,50)&&(minutes>0||(goals===0&&assists===0));
+}
+
+export type StaffMatchdayReport=Omit<MatchdayReport,'request_id'>&{name:string;review_reason:string};
+export type StaffMatchday={match_id:string;organization_id:string;host_id:string;finished_at:string|null;closes_at:string|null;reports:StaffMatchdayReport[]};
+export type MatchdayReview={report_id:string;action:'approve'|'reject';reason:string};
+export function validStaffMatchday(v:unknown,match:string,owner:string):v is StaffMatchday{
+  if(!rec(v)||v.match_id!==match||v.organization_id!==owner||!id(v.host_id)||
+    !((v.finished_at===null&&v.closes_at===null)||validMatchdayWindow(v,match))||
+    !Array.isArray(v.reports)||v.reports.length>500)return false;
+  const ids=new Set<string>();
+  return v.reports.every(x=>{
+    if(!rec(x)||!id(x.id)||ids.has(x.id)||!id(x.player_id)||typeof x.name!=='string'||!x.name||x.name.length>200||
+      !validMatchdayStats(x.minutes_played,x.goals,x.assists,180)||!['pending','approved','rejected'].includes(String(x.status))||
+      typeof x.review_reason!=='string'||x.review_reason.length>500)return false;
+    ids.add(x.id);return true;
+  });
 }
