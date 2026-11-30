@@ -65,5 +65,45 @@ internal static class FacebookPublishingChecks
                 Require(result.State==SocialDeliveryState.OutcomeUnknown&&result.ProviderPostId is null&&transport.Calls==2,"Uncertain provider response was mishandled.");
             }
         });
+        yield return ("Facebook receipt observation reads exact Page and provider post without writes",()=>{
+            const string receipt="123456789_987654321";
+            using var transport=new Transport(_=>Reply(Verified),request=>{
+                Require(request.Method==HttpMethod.Get&&request.RequestUri!.AbsolutePath=="/v27.0/"+receipt&&
+                    request.RequestUri.Query=="?fields=id,is_published,scheduled_publish_time","Wrong receipt read.");
+                return Reply("{\"id\":\""+receipt+"\",\"is_published\":false,\"scheduled_publish_time\":"+Now.AddHours(-2).ToUnixTimeSeconds()+"}");
+            },_=>Reply(Verified),_=>Reply("{\"id\":\""+receipt+"\",\"is_published\":true}"));
+            using var publisher=new FacebookPagePublisher("v27.0",transport,new Clock());
+            var pending=publisher.ObservePostAsync(Page,Token,receipt).GetAwaiter().GetResult();
+            Require(pending.State==FacebookPostObservationState.NotPublished&&pending.ScheduledAt==Now.AddHours(-2),
+                "Elapsed schedule incorrectly implied publication.");
+            var published=publisher.ObservePostAsync(Page,Token,receipt).GetAwaiter().GetResult();
+            Require(published.State==FacebookPostObservationState.Published&&transport.Calls==4,"Publication evidence was not accepted.");
+        });
+        yield return ("Facebook receipt observation fails closed for foreign receipts and uncertain provider data",()=>{
+            const string receipt="123456789_987654321";
+            using(var transport=new Transport(_=>Reply("{\"id\":\"999\",\"name\":\"Other\",\"category\":\"Sports\"}")))
+            using(var publisher=new FacebookPagePublisher("v27.0",transport,new Clock()))
+            {
+                Require(publisher.ObservePostAsync(Page,Token,"999_123").GetAwaiter().GetResult().State==FacebookPostObservationState.Unverified&&transport.Calls==0,"Foreign receipt contacted provider.");
+                Require(publisher.ObservePostAsync(Page,Token,receipt).GetAwaiter().GetResult().State==FacebookPostObservationState.Unverified&&transport.Calls==1,"Foreign identity reached receipt read.");
+            }
+            foreach(var reply in new Func<HttpRequestMessage,HttpResponseMessage>[]{
+                _=>Reply("{}",HttpStatusCode.NotFound),
+                _=>Reply("{}",HttpStatusCode.Forbidden),
+                _=>Reply("{\"id\":\"999_123\",\"is_published\":true}"),
+                _=>Reply("{\"id\":\""+receipt+"\",\"is_published\":\"true\"}"),
+                _=>Reply("{\"id\":\""+receipt+"\",\"is_published\":false}"),
+                _=>Reply("{\"id\":\""+receipt+"\",\"is_published\":false,\"scheduled_publish_time\":99999999999999}"),
+                _=>Reply("{\"id\":\""+receipt+"\",\"is_published\":true,\"error\":{}}"),
+                _=>Reply("not-json"),
+                _=>throw new HttpRequestException("Fixture failure")})
+            {
+                using var transport=new Transport(_=>Reply(Verified),reply);
+                using var publisher=new FacebookPagePublisher("v27.0",transport,new Clock());
+                var result=publisher.ObservePostAsync(Page,Token,receipt).GetAwaiter().GetResult();
+                Require(result.State==FacebookPostObservationState.Unverified&&result.ScheduledAt is null&&transport.Calls==2,
+                    "Uncertain receipt evidence must not imply publication, cancellation or retry.");
+            }
+        });
     }
 }
