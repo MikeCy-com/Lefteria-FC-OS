@@ -155,7 +155,7 @@ var checks = new (string Name, Action Check)[]
 };
 
 var failures = 0;
-var allChecks = checks.Concat(AdminPermissionChecks.Checks()).Concat(AcademyLeadChecks.Checks()).Concat(AcademyLeadSubmissionChecks.Checks()).Concat(AcademyLeadFingerprintChecks.Checks()).Concat(AcademyEnquiryActivationGateChecks.Checks()).Concat(AcademyEnquiryOriginPolicyChecks.Checks()).Concat(FirstTeamTrialsSettingsChecks.Checks()).Concat(FirstTeamTrialsAdminAccessChecks.Checks()).Concat(PublicMediaPolicyChecks.Checks()).Concat(PublicClubSocialGroupChecks.Checks()).ToArray();
+var allChecks = checks.Concat(AdminPermissionChecks.Checks()).Concat(AcademyLeadChecks.Checks()).Concat(AcademyLeadSubmissionChecks.Checks()).Concat(AcademyLeadFingerprintChecks.Checks()).Concat(AcademyEnquiryActivationGateChecks.Checks()).Concat(AcademyEnquiryOriginPolicyChecks.Checks()).Concat(FirstTeamTrialsSettingsChecks.Checks()).Concat(FirstTeamTrialsAdminAccessChecks.Checks()).Concat(PublicMediaPolicyChecks.Checks()).Concat(PublicClubSocialGroupChecks.Checks()).Concat(FacebookPublishingChecks.Checks()).ToArray();
 foreach (var (name, check) in allChecks)
 {
     try
