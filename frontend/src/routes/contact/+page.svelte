@@ -32,8 +32,19 @@
 </script>
 
 <svelte:head>
-  <title>ΕΠΙΚΟΙΝΩΝΙΑ | ΛΕΥΤΕΡΙΑ FC</title>
-  <meta name="description" content="Επικοινωνήστε με τη Λευτεριά FC και την Ακαδημία. Διεύθυνση, τηλέφωνο και email από τα επίσημα δημοσιευμένα στοιχεία." />
+  <title>Επικοινωνία | Λευτεριά FC &amp; Academy</title>
+  <meta name="description" content="Επικοινωνήστε με τη Λευτεριά FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
+  <meta property="og:title" content="Επικοινωνία | Λευτεριά FC &amp; Academy" />
+  <meta property="og:description" content="Επικοινωνήστε με τη Λευτεριά FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Λευτεριά FC" />
+  <meta property="og:locale" content="el_CY" />
+  <meta property="og:url" content="https://lefteriafc.cy/contact" />
+  <meta property="og:image" content="https://lefteriafc.cy/club/logo512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Επικοινωνία | Λευτεριά FC &amp; Academy" />
+  <meta name="twitter:description" content="Επικοινωνήστε με τη Λευτεριά FC και την ακαδημία για εγγραφές, πληροφορίες, συνεργασίες και χορηγίες. Δείτε τα επίσημα στοιχεία επικοινωνίας." />
+  <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
 
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
