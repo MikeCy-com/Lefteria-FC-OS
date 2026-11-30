@@ -149,6 +149,13 @@ BEGIN
     THEN RAISE EXCEPTION 'approved_variant_lineage_missing'; END IF;
   IF EXISTS(SELECT 1 FROM jsonb_array_elements(club.read_central_academy_drills(tokens[1],'','all','any','all',0)->'drills') x WHERE x->>'id'=revision::text)
     THEN RAISE EXCEPTION 'revision_candidate_leaked_to_catalogue'; END IF;
+  content:=content||'{"animation":{"version":1,"objects":["player","ball","cone"],"frames":[{"seconds":2,"positions":[{"x":10,"y":20},{"x":12,"y":20},{"x":70,"y":80}]},{"seconds":3,"positions":[{"x":50,"y":20},{"x":60,"y":20},{"x":70,"y":80}]}]}}'::jsonb;
+  IF NOT club.valid_drill_coaching_content(content)
+    OR club.valid_drill_animation('{"version":1,"objects":["player"],"frames":[{"seconds":0,"positions":[{"x":0,"y":0}]}]}'::jsonb)
+    OR club.valid_drill_animation('{"version":1,"objects":["script"],"frames":[{"seconds":2,"positions":[{"x":0,"y":0}]}]}'::jsonb)
+    OR club.valid_drill_animation('{"version":1,"objects":["ball"],"frames":[{"seconds":2,"positions":[{"x":101,"y":0}]}]}'::jsonb)
+    OR club.valid_drill_animation('{"version":1,"objects":["ball","player"],"frames":[{"seconds":2,"positions":[{"x":0,"y":0}]}]}'::jsonb)
+    THEN RAISE EXCEPTION 'drill_animation_validation_failed'; END IF;
   result:=club.write_central_academy_drill_content(tokens[1],structured,0,'create','CI Structured '||structured,'technical','all',15,'Passing','Pass then move',content);
   IF result->'coaching_content' IS DISTINCT FROM content OR result->>'version'<>'1' THEN RAISE EXCEPTION 'structured_drill_create_failed'; END IF;
   BEGIN
