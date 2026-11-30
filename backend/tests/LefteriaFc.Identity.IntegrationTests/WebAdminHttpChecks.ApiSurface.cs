@@ -36,7 +36,17 @@ internal sealed partial class WebAdminHttpChecks
                 using var request=new HttpRequestMessage(new HttpMethod(operation.Method),ApiSurfaceAudit.SyntheticPath(route.RoutePattern));
                 if(operation.Method is not ("GET" or "HEAD"))
                 {
-                    request.Content=JsonContent.Create(new{});
+                    // Endpoint selection checks declared media type before auth.
+                    // Exercise the real avatar route rather than a 415 selector.
+                    if(operation.Path=="/api/mobile/profile/avatar"&&operation.Method=="POST")
+                    {
+                        var multipart=new MultipartFormDataContent();
+                        var sample=new ByteArrayContent([0x00]);
+                        sample.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+                        multipart.Add(sample,"file","fixture.jpg");
+                        request.Content=multipart;
+                    }
+                    else request.Content=JsonContent.Create(new{});
                     request.Headers.Add("Origin",WebAdminApplicationFactory.Origin);
                     request.Headers.Add("X-Lefteria-Admin","1");
                 }
