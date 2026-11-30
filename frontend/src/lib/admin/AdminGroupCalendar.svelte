@@ -3,7 +3,7 @@
   import {untrack} from 'svelte';
   import {academyMonthWindow,isAcademyTrainingList} from './academy-schedule.ts';
   import {validTrainingPlanPage,validTrainingPublicationsPage} from './academy-training-plans.ts';
-  import {calendarTraining,calendarFixtures,calendarMatchDrafts,sortCalendar,type CalendarOwner,type CalendarRow} from './group-calendar.ts';
+  import {calendarTraining,calendarFixtures,calendarMatchDrafts,sortCalendar,calendarRequestCurrent,type CalendarRequestScope,type CalendarOwner,type CalendarRow} from './group-calendar.ts';
   let {organization,groupId,actorId,training,attendance,matches,matchDrafts,month,onMonthChanged,onTraining,onMatches,onExpired,onRevoked}:{
     organization:CalendarOwner;groupId:string;actorId:string;training:boolean;attendance:boolean;matches:boolean;matchDrafts:boolean;
     month:string;onMonthChanged:(value:string)=>void;onTraining:()=>void;onMatches:()=>void;onExpired:()=>void;onRevoked:()=>void;
@@ -20,21 +20,31 @@
     const d=new Date(range.start+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+amount);
     const next=d.toISOString().slice(0,7);if(next>='2024-01'&&next<='2032-12')onMonthChanged(next);
   }
+  const requestScope=():CalendarRequestScope=>({owner:organization,group:groupId,actor:actorId,month,
+    training,attendance,matches,matchDrafts});
   $effect(()=>{
+    const expected=requestScope();
     const owner=organization,group=groupId,actor=actorId,w=range,canTraining=training&&organization==='lefteria_fc_academy',canAttendance=attendance&&organization==='lefteria_fc_academy',canMatches=matches,canDrafts=matches&&matchDrafts;
     void refresh;
     rows=[];errors=[];loading=false;
+    untrack(()=>{if((filter==='training'&&!canTraining&&!canAttendance)||(filter==='match'&&!canMatches))filter='all';});
     if(!browser||!actor||!group||!w||(!canTraining&&!canAttendance&&!canMatches))return;
     const controller=new AbortController();
     const signal=controller.signal;
     let revoked=false;
-    const stillCurrent=()=>!signal.aborted&&!revoked&&organization===owner&&groupId===group&&actorId===actor;
+    const stillCurrent=()=>calendarRequestCurrent(expected,requestScope(),signal.aborted,revoked);
     async function read(url:string):Promise<unknown>{
       const response=await fetch(url,{credentials:'same-origin',cache:'no-store',signal,headers:{Accept:'application/json'}});
-      if(response.status===401){revoked=true;onExpired();throw Error('expired');}
-      if(response.status===403){revoked=true;onRevoked();throw Error('revoked');}
+      if(!stillCurrent())throw Error('obsolete');
+      if(response.status===401||response.status===403){
+        revoked=true;rows=[];errors=[];loading=false;controller.abort();
+        if(response.status===401)onExpired();else onRevoked();
+        throw Error('access changed');
+      }
       if(!response.ok)throw Error('unavailable');
-      return response.json();
+      const data:unknown=await response.json();
+      if(!stillCurrent())throw Error('obsolete');
+      return data;
     }
     const query=new URLSearchParams({organization_id:owner,group_id:group,start:w.start,end:w.end});
     loading=true;
@@ -70,7 +80,7 @@
       }
       const result=await Promise.allSettled(work);
       if(stillCurrent()){rows=result.flatMap(item=>item.status==='fulfilled'?item.value:[]);errors=names.filter((_,i)=>result[i].status==='rejected');}
-      if(!signal.aborted)loading=false;
+      if(stillCurrent())loading=false;
     })());
     return()=>controller.abort();
   });
