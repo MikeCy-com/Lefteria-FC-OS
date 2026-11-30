@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {compile} from 'svelte/compiler';
+import {cyprusLocal,cyprusInstant} from '../src/lib/admin/social-plan-time.ts';
+test('Cyprus scheduling converts winter and summer time independently of browser timezone',()=>{
+ assert.equal(cyprusInstant('2026-12-10T14:00'),'2026-12-10T12:00:00.000Z');
+ assert.equal(cyprusInstant('2026-07-10T14:00'),'2026-07-10T11:00:00.000Z');
+ assert.equal(cyprusInstant('2026-03-29T03:30'),null);
+ assert.equal(cyprusInstant('2026-10-25T03:30'),null);
+ assert.equal(cyprusInstant('2026-02-30T12:00'),null);
+ assert.equal(cyprusLocal(new Date('2026-12-10T12:00:00Z')),'2026-12-10T14:00');
+});
+test('calendar is a private real versioned planner, never a fake publishing confirmation',()=>{
+ const source=readFileSync(new URL('../src/lib/admin/SocialContentCalendar.svelte',import.meta.url),'utf8');
+ assert.ok(compile(source,{filename:'SocialContentCalendar.svelte',generate:'server'}).js.code.length>100);
+ assert.match(source,/expected_revision:expected/);
+ assert.match(source,/connection_revision:account.revision/);
+ assert.match(source,/raw.revision!==expected\+1/);
+ assert.match(source,/connection_current/);
+ assert.match(source,/X-Lefteria-Admin/);
+ assert.match(source,/Δεν έχει αποσταλεί σε πλατφόρμα/);
+ assert.match(readFileSync(new URL('../src/routes/admin/campaigns/+page.svelte',import.meta.url),'utf8'),/<SocialContentCalendar \{owner\} \{canWrite\}\/>/);
+});
