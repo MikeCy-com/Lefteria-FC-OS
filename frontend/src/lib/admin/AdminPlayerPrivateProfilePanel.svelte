@@ -300,6 +300,22 @@
     <p role="alert">{error}</p>
   {:else if profile}
     {#if section==='all'||section==='profile'}
+    {#if profile.verified_match_statistics}
+      {@const totals=profile.verified_match_statistics}
+      <section class="registration-source-card" data-testid="admin-player-verified-statistics" aria-label="Επιβεβαιωμένα στατιστικά αγώνων">
+        <h3>Επιβεβαιωμένα στατιστικά αγώνων</h3>
+        {#if totals.verified_matches>0}
+          <div class="verified-match-totals">
+            <div><strong>{totals.appearances}</strong><span>Συμμετοχές</span></div>
+            <div><strong>{totals.minutes_played}</strong><span>Λεπτά</span></div>
+            <div><strong>{totals.goals}</strong><span>Γκολ</span></div>
+            <div><strong>{totals.assists}</strong><span>Ασίστ</span></div>
+          </div>
+          <p class="admin-muted">{totals.verified_matches} εγκεκριμένες καταχωρίσεις · {totals.first_match_date} – {totals.last_match_date}</p>
+        {:else}<p class="admin-muted">Δεν υπάρχουν ακόμη εγκεκριμένα στατιστικά αγώνων.</p>{/if}
+        <p class="admin-muted">Επαληθευμένες καταχωρίσεις Lefteria FC OS. Τα παλαιότερα εισαγόμενα σύνολα δεν προστίθενται αυτόματα.</p>
+      </section>
+    {/if}
     <div class="admin-private-profile-grid">
       <div class="admin-player-portrait-editor">
         <div class="admin-player-private-portrait" aria-label="Φωτογραφία αθλητή">
@@ -490,6 +506,7 @@
 </section>
 
 <style>
+  .verified-match-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px}.verified-match-totals>div{display:grid;gap:4px;padding:12px;border:1px solid var(--admin-border,#444);border-radius:8px}.verified-match-totals strong{font-size:1.35rem}.verified-match-totals span{font-size:.8rem}
   .admin-player-private-profile{display:grid;gap:15px}
   .admin-player-private-head{display:flex;flex-wrap:wrap;align-items:start;
     justify-content:space-between;gap:12px}
