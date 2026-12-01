@@ -372,6 +372,8 @@ BEGIN
           organization_id='lefteria_fc_academy' AND location_id=v_pos_a1
           AND product_id=v_checkout_product AND variant_id='unit')<>3
     THEN RAISE EXCEPTION 'cashier_prepare_stock_reservation_invalid'; END IF;
+    IF EXISTS(SELECT 1 FROM pos_cashier.finance_posting_outbox WHERE sale_id=v_checkout_sale)
+    THEN RAISE EXCEPTION 'unpaid_sale_enqueued_finance_event'; END IF;
 
     v_result:=pos_cashier.prepare_cashier_checkout(
       v_cashier_token,'lefteria_fc_academy',v_register_a1,
@@ -407,6 +409,8 @@ BEGIN
         OR EXISTS(SELECT 1 FROM pos_cashier.receipts
           WHERE sale_id=v_checkout_sale)
       THEN RAISE EXCEPTION 'diverged_cash_tender_left_partial_payment'; END IF;
+      IF EXISTS(SELECT 1 FROM pos_cashier.finance_posting_outbox WHERE sale_id=v_checkout_sale)
+      THEN RAISE EXCEPTION 'failed_sale_left_finance_event'; END IF;
       RAISE EXCEPTION 'pos_diverged_stock_test_rolled_back' USING ERRCODE='P0001';
     EXCEPTION WHEN SQLSTATE 'P0001' THEN
       IF SQLERRM<>'pos_diverged_stock_test_rolled_back' THEN RAISE; END IF;
@@ -429,6 +433,36 @@ BEGIN
       OR (SELECT count(*) FROM pos_cashier.sale_reservations
           WHERE sale_id=v_checkout_sale AND consumed_at IS NOT NULL)<>1
     THEN RAISE EXCEPTION 'cashier_atomic_tender_receipt_stock_invalid'; END IF;
+    -- The finance handoff must be atomic, receipt-bound and integer-cent exact.
+    IF (SELECT count(*) FROM pos_cashier.finance_posting_outbox WHERE sale_id=v_checkout_sale)<>1
+      OR NOT EXISTS(
+        SELECT 1 FROM pos_cashier.finance_posting_outbox e
+        JOIN pos_cashier.receipts r ON r.organization_id=e.organization_id
+          AND r.id=e.source_id AND r.sale_id=e.sale_id
+        WHERE e.organization_id='lefteria_fc_academy'
+          AND e.sale_id=v_checkout_sale AND e.source_id=v_checkout_receipt
+          AND e.event_kind='sale_receipted' AND e.amount_cents=500
+          AND e.currency='EUR' AND e.source_sha256=r.payload_sha256)
+    THEN RAISE EXCEPTION 'finance_handoff_not_exactly_receipt_bound'; END IF;
+    v_result:=pos_cashier.read_admin_finance_handoff(v_super_token,'lefteria_fc_academy');
+    IF (v_result->>'sale_receipt_events')::bigint IS DISTINCT FROM 1
+      OR (v_result->>'sale_gross_cents')::bigint IS DISTINCT FROM 500
+      OR (v_result->>'net_event_cents')::bigint IS DISTINCT FROM 500
+      OR v_result->>'finance_posting_active' IS DISTINCT FROM 'false'
+      OR (v_result->>'journal_entries_confirmed')::int IS DISTINCT FROM 0
+    THEN RAISE EXCEPTION 'finance_handoff_report_not_reconciled'; END IF;
+    BEGIN
+      PERFORM pos_cashier.read_admin_finance_handoff(v_local_token,'lefteria_fc_academy');
+      RAISE EXCEPTION 'location_manager_read_global_finance_handoff';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    v_result:=pos_cashier.read_admin_finance_handoff(v_super_token,'lefteria_fc');
+    IF (v_result->>'total_events')::bigint IS DISTINCT FROM 0
+    THEN RAISE EXCEPTION 'academy_sale_leaked_into_first_team_finance'; END IF;
+    BEGIN
+      UPDATE pos_cashier.finance_posting_outbox SET amount_cents=501
+        WHERE sale_id=v_checkout_sale;
+      RAISE EXCEPTION 'finance_outbox_event_mutable';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
     -- An actual paid cashier receipt now writes an immutable legacy
     -- cashier_sale movement and consumes BOTH ledgers in ONE transaction.
@@ -500,6 +534,8 @@ BEGIN
       OR (SELECT count(*) FROM pos_cashier.receipts
           WHERE sale_id=v_checkout_sale)<>1
     THEN RAISE EXCEPTION 'cashier_tender_replayed_duplicate_payment_or_receipt'; END IF;
+    IF (SELECT count(*) FROM pos_cashier.finance_posting_outbox WHERE sale_id=v_checkout_sale)<>1
+    THEN RAISE EXCEPTION 'cash_tender_replay_duplicated_finance_event'; END IF;
     BEGIN
       PERFORM pos_cashier.settle_exact_cash_sale(
         v_cashier_token,'lefteria_fc_academy',v_checkout_sale,v_cash_request,800);
@@ -528,6 +564,8 @@ BEGIN
     OR EXISTS(SELECT 1 FROM pos_cashier.receipts
       WHERE sale_id=v_checkout_sale)
   THEN RAISE EXCEPTION 'synthetic_sale_or_policy_leaked_past_rollback'; END IF;
+  IF EXISTS(SELECT 1 FROM pos_cashier.finance_posting_outbox WHERE sale_id=v_checkout_sale)
+  THEN RAISE EXCEPTION 'finance_outbox_event_survived_rolled_back_sale'; END IF;
 
   v_result:=pos_cashier.close_admin_cashier_shift(
     v_cashier_token,'lefteria_fc_academy',v_cashier_shift,1200,gen_random_uuid());
