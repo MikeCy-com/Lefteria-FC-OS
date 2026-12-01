@@ -62,11 +62,17 @@ public static class AcademyRegistrationPdf
                 Ensure(43);
                 canvas!.DrawText(label,Left,y,SKTextAlign.Left,heading,ink);
                 y+=15;
-                var text=string.IsNullOrWhiteSpace(value)?"—":value;
+                var text=string.IsNullOrWhiteSpace(value)?"—":value.Replace("\r\n","\n").Replace('\r','\n').Replace('\t',' ');
                 // Break at rune boundaries, retain all submitted content.
                 var line=new StringBuilder();
                 foreach(var rune in text.EnumerateRunes())
                 {
+                    if(rune.Value=='\n')
+                    {
+                        Ensure(16);
+                        canvas!.DrawText(line.ToString(),Left,y,SKTextAlign.Left,font,ink);
+                        y+=15;line.Clear();continue;
+                    }
                     if(Rune.IsControl(rune))continue;
                     var candidate=line.ToString()+rune.ToString();
                     if(font.MeasureText(candidate)>Right-Left&&line.Length>0)
@@ -154,6 +160,17 @@ public static class AcademyRegistrationPdf
                 bitmap.Dispose();
                 throw new InvalidDataException("Invalid registration signature.");
             }
+            // An empty/constant canvas is not an entered signature. Require
+            // visible variation rather than trusting a PNG's encoded length.
+            var first=bitmap.GetPixel(0,0);
+            var varied=0;
+            for(var y=0;y<bitmap.Height&&varied<12;y++)
+                for(var x=0;x<bitmap.Width&&varied<12;x++)
+                {
+                    var color=bitmap.GetPixel(x,y);
+                    if(color.Alpha>0&&color!=first)varied++;
+                }
+            if(varied<12){bitmap.Dispose();throw new InvalidDataException("Blank registration signature.");}
             return bitmap;
         }
         finally{CryptographicOperations.ZeroMemory(bytes);}
