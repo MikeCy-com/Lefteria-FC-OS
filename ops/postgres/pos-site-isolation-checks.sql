@@ -442,6 +442,37 @@ BEGIN
       RAISE EXCEPTION 'cashier_prepare_replay_changed_quantity';
     EXCEPTION WHEN unique_violation THEN NULL; END;
 
+    -- Verify the immutable line snapshot, not an inferred organization tax flag.
+    IF NOT EXISTS(SELECT 1 FROM pos_cashier.sale_lines
+      WHERE sale_id=v_checkout_sale AND vat_treatment_code='exempt'
+        AND vat_policy_revision=1 AND vat_net_cents=500 AND vat_tax_cents=0
+        AND vat_basis_points IS NULL)
+    THEN RAISE EXCEPTION 'prepared_sale_vat_snapshot_missing'; END IF;
+    -- Even a change to another exempt revision invalidates a prepared cart.
+    BEGIN
+      INSERT INTO pos_cashier.vat_treatments(
+        organization_id,code,basis_points,classification_note,authority_reference,
+        policy_revision,effective_from,reviewed_by,reviewed_at,enabled)
+      VALUES('lefteria_fc_academy','exempt',NULL,'Synthetic revised exemption',
+        'Synthetic authority only',2,DATE '2020-01-01',v_super,clock_timestamp(),true);
+      UPDATE pos_cashier.variant_vat_assignments SET treatment_revision=2
+        WHERE organization_id='lefteria_fc_academy' AND product_id=v_checkout_product AND variant_id='unit';
+      BEGIN
+        PERFORM pos_cashier.settle_exact_cash_sale(v_cashier_token,'lefteria_fc_academy',
+          v_checkout_sale,v_cash_request,700);
+        RAISE EXCEPTION 'changed_vat_revision_accepted_cash';
+      EXCEPTION WHEN SQLSTATE '55000' THEN
+        IF SQLERRM<>'cash_tender_tax_snapshot_invalid' THEN RAISE; END IF;
+      END;
+      IF EXISTS(SELECT 1 FROM pos_cashier.payment_events WHERE sale_id=v_checkout_sale)
+        OR EXISTS(SELECT 1 FROM pos_cashier.receipts WHERE sale_id=v_checkout_sale)
+        OR EXISTS(SELECT 1 FROM pos_cashier.finance_posting_outbox WHERE sale_id=v_checkout_sale)
+      THEN RAISE EXCEPTION 'changed_vat_revision_left_financial_records'; END IF;
+      RAISE EXCEPTION 'synthetic_vat_revision_rollback' USING ERRCODE='P0001';
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+      IF SQLERRM<>'synthetic_vat_revision_rollback' THEN RAISE; END IF;
+    END;
+
     -- Reclassification after reservation must stop collection before writing money.
     BEGIN
       UPDATE pos_cashier.variant_vat_assignments SET treatment_code='zero_0'
@@ -590,6 +621,12 @@ BEGIN
     IF v_cash_read->>'sale_id'<>v_checkout_sale::text
       OR (v_cash_read->'receipt'->>'total_cents')::bigint<>500
       OR jsonb_array_length(v_cash_read->'receipt'->'lines')<>1
+      OR v_cash_read#>>'{receipt,schema_version}' IS DISTINCT FROM '2'
+      OR v_cash_read#>>'{receipt,lines,0,vat_treatment_code}' IS DISTINCT FROM 'exempt'
+      OR v_cash_read#>>'{receipt,lines,0,vat_policy_revision}' IS DISTINCT FROM '1'
+      OR v_cash_read#>>'{receipt,lines,0,vat_net_cents}' IS DISTINCT FROM '500'
+      OR v_cash_read#>>'{receipt,lines,0,vat_tax_cents}' IS DISTINCT FROM '0'
+      OR v_cash_read#>'{receipt,lines,0,vat_basis_points}' IS DISTINCT FROM 'null'::jsonb
     THEN RAISE EXCEPTION 'cashier_own_receipt_not_readable_or_incomplete'; END IF;
     BEGIN
       PERFORM pos_cashier.read_assigned_cashier_receipt(
