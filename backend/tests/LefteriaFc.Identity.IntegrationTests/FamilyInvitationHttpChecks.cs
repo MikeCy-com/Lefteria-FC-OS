@@ -43,6 +43,26 @@ internal sealed partial class IdentityHttpChecks
 
         try
         {
+            // JSON arrays may contain null even when their declared C# element
+            // type is non-nullable. A mixed batch must fail atomically with
+            // a validation response, before any invitation or throttle write.
+            var malformedRequest=Guid.NewGuid();
+            var malformedPhone=database.NewPhone();
+            var malformedBatch=new {phone=malformedPhone.WireValue,
+                children=new object?[]{new {player_id=child,request_id=malformedRequest},null}};
+            await PostAsync(parent,"/api/mobile/family/guardian-permissions/bulk",malformedBatch,422);
+            await PostAsync(parent,"/api/mobile/family/guardian-permissions/bulk",
+                new {phone=malformedPhone.WireValue,children=new object?[]{null,null}},422);
+            await using(var invalidBatchContext=database.CreateContext())
+            {
+                await invalidBatchContext.Database.OpenConnectionAsync();
+                await using var invalidBatchCheck=invalidBatchContext.Database.GetDbConnection().CreateCommand();
+                invalidBatchCheck.CommandText="SELECT count(*) FROM identity.family_guardian_permissions WHERE id=@id";
+                invalidBatchCheck.Parameters.Add(new NpgsqlParameter("id",malformedRequest));
+                Check.Equal(0L, (long)(await invalidBatchCheck.ExecuteScalarAsync())!,
+                    "Malformed bulk permission request partially granted a child.");
+            }
+
             // A newly granted phone is not an account until OTP possession is
             // proven. The first successful verification must offer both roles.
             var guardianPhone=database.NewPhone();
