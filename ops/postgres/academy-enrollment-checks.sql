@@ -92,7 +92,7 @@ BEGIN
     guardian_email)
     VALUES(application,'lefteria_fc_academy','Synthetic','Enrollee',
       DATE '2016-01-01','Fixture Parent','Parent',
-      '+35799123456','parent-fixture@example.invalid');
+      '99 123 456','parent-fixture@example.invalid');
   INSERT INTO academy_intake.registration_sealed_evidence(
     registration_id,encryption_key_id,evidence_ciphertext,evidence_sha256)
     VALUES(application,'fixture-only',convert_to(repeat('e',64),'UTF8'),
@@ -396,7 +396,7 @@ BEGIN
     OR result#>>'{registration,id}' IS DISTINCT FROM application::text
     OR result#>>'{registration,applicant_birth_date}' IS DISTINCT FROM '2016-01-01'
     OR result#>>'{registration,guardian_name}' IS DISTINCT FROM 'Fixture Parent'
-    OR result#>>'{registration,guardian_phone}' IS DISTINCT FROM '+35799123456'
+    OR result#>>'{registration,guardian_phone}' IS DISTINCT FROM '99 123 456'
     OR NOT coalesce((result->'academy_group_ids') ? fixture_group_id,false)
     OR (result->'registration') ? 'evidence_ciphertext'
   THEN RAISE EXCEPTION 'Player 360 original registration source mismatch'; END IF;
@@ -416,10 +416,10 @@ BEGIN
     RAISE EXCEPTION 'Contact initial save was not versioned'; END IF;
   result:=club.read_admin_academy_player_profile(admin_digest,fixture_player_id);
   IF result#>>'{current_contact,phone}' IS DISTINCT FROM '+35799000099'
-    OR result#>>'{registration,guardian_phone}' IS DISTINCT FROM '+35799123456'
+    OR result#>>'{registration,guardian_phone}' IS DISTINCT FROM '99 123 456'
     OR result#>>'{registration,guardian_name}' IS DISTINCT FROM 'Fixture Parent'
     OR NOT EXISTS(SELECT 1 FROM academy_intake.registrations
-      WHERE id=application AND guardian_phone='+35799123456')
+      WHERE id=application AND guardian_phone='99 123 456')
   THEN RAISE EXCEPTION 'Operational contact correction changed original application'; END IF;
   BEGIN
     PERFORM club.write_admin_academy_player_contact(manager_digest,fixture_player_id,0,
@@ -613,6 +613,15 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM academy_intake.registration_sporting_baselines
     WHERE registration_id=application AND position='Defender' AND number=14)
   THEN RAISE EXCEPTION 'Second correction rewrote enrollment baseline'; END IF;
+
+  -- Local, international and formatted inputs resolve identically to OTP.
+  IF identity.canonical_academy_guardian_phone('99 123 456') IS DISTINCT FROM '35799123456'
+    OR identity.canonical_academy_guardian_phone('+357 (99) 123-456') IS DISTINCT FROM '35799123456'
+    OR identity.canonical_academy_guardian_phone('0035799123456') IS DISTINCT FROM '35799123456'
+    OR identity.canonical_academy_guardian_phone('+0035799123456') IS NOT NULL
+    OR identity.canonical_academy_guardian_phone('99x123456') IS NOT NULL
+    OR identity.canonical_academy_guardian_phone('000') IS NOT NULL
+  THEN RAISE EXCEPTION 'Guardian phone canonicalization differs from OTP'; END IF;
 
   -- Independent guardian proof review is a human attestation ledger,
   -- NOT an OTP login or an app entitlement. The source phone is compared
