@@ -75,3 +75,8 @@ The existing organization-scoped read API now reports held, cancelled, provider-
 ## Worker identity scope
 
 A worker login must be separately provisioned and bound by database role name **and OID** to one exact owner/connection. Reservation and completion check the binding using session_user, not a caller-supplied identity. The binding is locked for the operation; deleting it disables future operations. A renamed/recreated login fails closed. No bindings, grants or active entitlements are installed. The function owner remains privileged for disposable fixtures and recovery; application connections must never be privileged. Pending external HTTP after a committed reservation is still not atomic with later revocation. A dedicated provisioner and real separate-login concurrency tests are still required.
+
+
+## Isolated worker concurrency acceptance
+
+The disposable identity fixture provisions a generated temporary NOINHERIT login, grants only the two dispatch routines and marketing schema usage, binds it to the synthetic connection and tests competing reservations through independent autocommitted connections. It verifies cross-organization and cross-account denial, raw credential denial, exact completion, terminal-state preservation and scope revocation. Test records, login grants and the temporary role are cleaned up. No external provider is contacted. This does not install a production provisioner or enable live dispatch.
