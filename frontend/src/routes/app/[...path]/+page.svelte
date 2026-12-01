@@ -171,8 +171,9 @@
   }
   async function logout() {
     signingOut = true;
-    controller.logout();
-    try { await goto('/app', { replace: true }); } finally { signingOut = false; }
+    try {
+      if (await controller.logout()) await goto('/app', { replace: true });
+    } finally { signingOut = false; }
   }
 </script>
 
