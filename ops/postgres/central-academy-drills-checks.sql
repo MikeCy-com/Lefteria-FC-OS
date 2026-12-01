@@ -245,7 +245,8 @@ BEGIN
   PERFORM club.write_central_academy_drill(tokens[1],other_drill,0,'create','CI Other Image','technical','all',15,'Passing','Pass');
   PERFORM club.authorize_drill_image_upload(tokens[1],d,1);
   IF club.write_drill_image(tokens[1],d,1,draft_image,jpeg_bytes) IS DISTINCT FROM draft_image
-    OR club.read_drill_image(tokens[1],d,1,draft_image) IS DISTINCT FROM jpeg_bytes
+    THEN RAISE EXCEPTION 'drill_image_admin_upload_failed'; END IF;
+  IF club.read_drill_image(tokens[1],d,1,draft_image) IS DISTINCT FROM jpeg_bytes
     THEN RAISE EXCEPTION 'drill_image_admin_roundtrip_failed'; END IF;
   FOR i IN 2..5 LOOP
     BEGIN
@@ -305,6 +306,16 @@ BEGIN
     PERFORM club.write_drill_image(tokens[1],d,2,approved_image,jpeg_bytes);
     RAISE EXCEPTION 'image_overwrite_accepted';
   EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    PERFORM club.read_drill_image(repeat('0',64),d,2,approved_image);
+    RAISE EXCEPTION 'unknown_session_image_read_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE identity.admin_accounts SET is_active=false WHERE id=actors[2];
+  BEGIN
+    PERFORM club.read_drill_image(tokens[2],d,2,approved_image);
+    RAISE EXCEPTION 'inactive_account_image_read_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE identity.admin_accounts SET is_active=true WHERE id=actors[2];
   DELETE FROM identity.admin_organization_grants WHERE admin_account_id=actors[2] AND organization_id='lefteria_fc_academy';
   BEGIN
     PERFORM club.read_drill_image(tokens[2],d,2,approved_image);
