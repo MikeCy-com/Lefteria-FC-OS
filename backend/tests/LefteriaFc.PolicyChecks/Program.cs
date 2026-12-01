@@ -1,3 +1,5 @@
+using LefteriaFc.Application.DrillMedia;
+using LefteriaFc.Application.MobileAuth;
 using LefteriaFc.Domain.DrillMedia;
 using LefteriaFc.PolicyChecks;
 using System.Security.Cryptography;
@@ -13,6 +15,18 @@ var digest = SHA256.HashData("test-only-challenge"u8);
 
 var checks = new (string Name, Action Check)[]
 {
+    ("Drill image preparation rejects video and invalid input before decoding", () =>
+    {
+        var sanitizer = new DrillTestSanitizer();
+        foreach (var type in new string?[] { null, "video/mp4", "image/svg+xml", "image/gif" })
+            Throws<ArgumentException>(() => DrillImagePreparation.Prepare(sanitizer, new byte[1], type, CancellationToken.None));
+        Throws<ArgumentException>(() => DrillImagePreparation.Prepare(sanitizer, Array.Empty<byte>(), "image/png", CancellationToken.None));
+        Throws<OperationCanceledException>(() => DrillImagePreparation.Prepare(sanitizer, new byte[1], "image/png", new CancellationToken(true)));
+        Equal(0, sanitizer.Calls);
+        var result = DrillImagePreparation.Prepare(sanitizer, new byte[] { 1 }, "image/png", CancellationToken.None);
+        Equal(1, sanitizer.Calls);
+        Equal((byte)42, result.JpegBytes[0]);
+    }),
     ("Drill media preflight rejects unsupported types and invalid lengths", () =>
     {
         foreach (var type in new[] { "image/jpeg", "image/png", "image/webp", "video/mp4" })
@@ -209,4 +223,14 @@ static void Throws<TException>(Action action) where TException : Exception
         return;
     }
     throw new InvalidOperationException($"Expected {typeof(TException).Name}.");
+}
+
+sealed class DrillTestSanitizer : IAvatarImageSanitizer
+{
+    public int Calls { get; private set; }
+    public SanitizedMobileAvatar Sanitize(ReadOnlyMemory<byte> input, string? declaredContentType, CancellationToken cancellationToken)
+    {
+        Calls++;
+        return new(new byte[] { 42 }, 1, 1);
+    }
 }
