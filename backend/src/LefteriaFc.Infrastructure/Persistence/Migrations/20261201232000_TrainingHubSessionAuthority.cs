@@ -106,10 +106,12 @@ public sealed class TrainingHubSessionAuthority : Migration
         PERFORM 1 FROM identity.mobile_identities i
           WHERE i.id=_identity AND i.normalized_phone=_phone AND i.role=_role FOR SHARE;
         IF NOT FOUND THEN RAISE EXCEPTION 'training_session_denied' USING ERRCODE='42501'; END IF;
-        UPDATE identity.training_mobile_sessions s SET revoked_at=clock_timestamp()
+        -- Retrying the identical logout after a lost response is harmless.
+        -- Never clear the revoked marker or revoke a different generation.
+        UPDATE identity.training_mobile_sessions s
+          SET revoked_at=coalesce(s.revoked_at,clock_timestamp())
           WHERE s.device_session_id=_sid AND s.identity_id=_identity
-            AND s.generation=_generation AND s.expires_at=_expires
-            AND s.revoked_at IS NULL;
+            AND s.generation=_generation AND s.expires_at=_expires;
         IF NOT FOUND THEN RAISE EXCEPTION 'training_session_denied' USING ERRCODE='42501'; END IF;
       END $revoke$;
 
