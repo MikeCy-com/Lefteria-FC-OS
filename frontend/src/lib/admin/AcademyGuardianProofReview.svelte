@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { canonicalGuardianPhone } from './guardian-phone';
 
   type Review = {
     registration_id: string;
@@ -24,7 +25,7 @@
   let attested = $state(false);
   let requestId = $state('');
   let generation = 0;
-  const normalizedPhone = $derived(guardianPhone.replace(/[^0-9]/g, ''));
+  const normalizedPhone = $derived(canonicalGuardianPhone(guardianPhone));
   const validPhone = $derived(/^[1-9][0-9]{7,14}$/.test(normalizedPhone));
 
   async function refresh() {

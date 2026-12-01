@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
+import { canonicalGuardianPhone } from '../src/lib/admin/guardian-phone.ts';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const page = read('../src/routes/admin/academy-office/+page.svelte');
@@ -24,7 +25,7 @@ test('verified guardian review is inside the approved Academy registration, not 
   assert.match(page,/<AcademyGuardianProofReview/);
   assert.match(component,/data-testid="academy-guardian-proof-review"/);
   assert.match(component,/app_access_enabled !== false/);
-  assert.match(component,/guardianPhone\.replace/);
+  assert.match(component,/canonicalGuardianPhone\(guardianPhone\)/);
   assert.match(component,/attested = \$state\(false\)/);
   assert.match(component,/bind:checked=\{attested\}/);
   assert.match(component,/endpoint\+'\/verify'/);
@@ -79,4 +80,12 @@ test('reviewed DB and preview boundaries enumerate only the exact restricted fun
   assert.match(fixture,/Proof review exposed guardian data or app rights/);
   assert.match(fixture,/Guardian proof revoke failed/);
   assert.match(fixture,/ROLLBACK;/);
+});
+
+test('guardian review canonicalizes Cyprus numbers exactly like mobile OTP', () => {
+  for (const raw of ['99123456', '99 123 456', '+357 (99) 123-456', '0035799123456', '35799123456'])
+    assert.equal(canonicalGuardianPhone(raw), '35799123456');
+  for (const raw of ['+0035799123456', '99x123456', '000', '99+123456', '99\n123456', ''])
+    assert.equal(canonicalGuardianPhone(raw), '');
+  assert.equal(canonicalGuardianPhone('+359888123456'), '359888123456');
 });
