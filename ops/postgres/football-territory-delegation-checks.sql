@@ -171,6 +171,59 @@ BEGIN
       WHERE (x->>'groups')::int=1 AND (x->>'active_players')::int=1)<>2
   THEN RAISE EXCEPTION 'city_manager_metrics_misallocated'; END IF;
 
+  -- Player 360 uses current territory on every request, including direct IDs.
+  v_data:=club.read_admin_academy_player_profile(v_token_local,v_player_a1);
+  IF v_data->>'player_id' IS DISTINCT FROM v_player_a1 THEN
+    RAISE EXCEPTION 'local_manager_player360_scope_missing'; END IF;
+  v_data:=club.write_admin_academy_player_profile(v_token_local,
+    v_player_a1,0,'Scoped fixture biography','Forward',11);
+  IF (v_data->>'revision')::int IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'local_manager_player360_write_missing'; END IF;
+  BEGIN
+    PERFORM club.read_admin_academy_player_profile(v_token_local,v_player_a2);
+    RAISE EXCEPTION 'sibling_location_player360_exposed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_player_contact(v_token_local,v_player_a2,
+      0,'Synthetic Contact','Guardian','+35799123456','fixture@example.invalid');
+    RAISE EXCEPTION 'sibling_location_player360_contact_write';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.read_admin_academy_player_profile(v_token_manager,v_player_b);
+    RAISE EXCEPTION 'foreign_city_player360_exposed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_data:=club.read_admin_academy_player_profile(v_token_manager,v_player_a2);
+  IF v_data->>'player_id' IS DISTINCT FROM v_player_a2 THEN
+    RAISE EXCEPTION 'city_manager_player360_scope_missing'; END IF;
+
+  -- One permitted membership must not mask a second forbidden membership.
+  INSERT INTO club.player_academy_groups(organization_id,player_id,academy_group_id)
+    VALUES('lefteria_fc_academy',v_player_a1,v_group_a2);
+  BEGIN
+    PERFORM club.read_admin_academy_player_profile(v_token_local,v_player_a1);
+    RAISE EXCEPTION 'mixed_location_player360_exposed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_player_profile(v_token_local,
+      v_player_a1,1,'Forbidden mixed membership edit','Forward',11);
+    RAISE EXCEPTION 'mixed_location_player360_modified';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_data:=club.read_admin_academy_player_profile(v_token_manager,v_player_a1);
+  IF v_data->>'biography' IS DISTINCT FROM 'Scoped fixture biography' THEN
+    RAISE EXCEPTION 'denied_mixed_membership_edit_persisted'; END IF;
+  INSERT INTO club.player_academy_groups(organization_id,player_id,academy_group_id)
+    VALUES('lefteria_fc_academy',v_player_a1,v_group_b);
+  BEGIN
+    PERFORM club.read_admin_academy_player_profile(v_token_manager,v_player_a1);
+    RAISE EXCEPTION 'mixed_city_player360_exposed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  DELETE FROM club.player_academy_groups
+    WHERE organization_id='lefteria_fc_academy' AND player_id=v_player_a1
+      AND academy_group_id IN(v_group_a2,v_group_b);
+  v_data:=club.read_admin_academy_player_profile(v_token_local,v_player_a1);
+  IF v_data->>'biography' IS DISTINCT FROM 'Scoped fixture biography' THEN
+    RAISE EXCEPTION 'restored_scope_player360_incorrect'; END IF;
+
   -- Real private-goal boundary: manager cannot read a sibling location's
   -- record; city manager can read only within assigned city; moving a
   -- player to a new city never imports the old site's historical notes.
@@ -378,11 +431,29 @@ BEGIN
   v_data:=club.read_admin_football_location_metrics(v_token_local,'lefteria_fc_academy');
   IF jsonb_array_length(v_data->'locations')<>0
   THEN RAISE EXCEPTION 'revoked_site_grant_leaked_private_metrics'; END IF;
+  -- Reuse the SAME still-valid session after removing its territory grant.
+  BEGIN
+    PERFORM club.read_admin_academy_player_profile(v_token_local,v_player_a1);
+    RAISE EXCEPTION 'revoked_location_player360_exposed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_player_profile(v_token_local,
+      v_player_a1,1,'Revoked location edit','Forward',11);
+    RAISE EXCEPTION 'revoked_location_player360_modified';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.read_admin_academy_player_portrait(v_token_local,v_player_a1);
+    RAISE EXCEPTION 'revoked_location_player360_portrait_exposed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   v_data:=club.write_admin_football_access(v_token_super,'lefteria_fc_academy',
     v_manager,'city',v_city_a,'city_manager',false);
   v_data:=club.read_admin_football_location_metrics(v_token_manager,'lefteria_fc_academy');
   IF jsonb_array_length(v_data->'locations')<>0
   THEN RAISE EXCEPTION 'revoked_city_grant_leaked_private_metrics'; END IF;
+  BEGIN
+    PERFORM club.read_admin_academy_player_profile(v_token_manager,v_player_a2);
+    RAISE EXCEPTION 'revoked_city_player360_exposed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   -- Super admin sees all three verified locations across two cities.
   v_data:=club.read_admin_football_location_metrics(v_token_super,'lefteria_fc_academy');
