@@ -320,6 +320,21 @@ public sealed partial class MobileAuthService(
         };
     }
 
+    // This revokes only the new tracked Training Hub authority, not the
+    // older stateless access contract. A generation-zero token is never upgraded.
+    public async Task<bool> LogoutTrainingSessionAsync(MobileSession session,
+        CancellationToken cancellationToken = default)
+    {
+        RequireSession(session);
+        if (session.TrainingGeneration == 0) return false;
+        await using var transaction = await repository.BeginTransactionAsync(cancellationToken);
+        await transaction.RevokeTrainingSessionAsync(session, cancellationToken);
+        await transaction.AppendAuditAsync(new AuthAuditEntry("mobile.training_session.logout", "success",
+            timeProvider.GetUtcNow(), session.IdentityId, session.DeviceSessionId), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<MobileUserDto> GetMeAsync(MobileSession session,
         CancellationToken cancellationToken = default)
     {
