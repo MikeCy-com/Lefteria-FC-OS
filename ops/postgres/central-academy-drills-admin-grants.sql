@@ -94,4 +94,34 @@ BEGIN
     IF has_function_privilege(a,p,'EXECUTE') OR has_function_privilege(m,p,'EXECUTE') THEN RAISE EXCEPTION 'drill_private_helper_exposed'; END IF;
   END LOOP;
 END $verify$;
+
+-- Image bytes remain private even for the web-admin database login.
+REVOKE ALL ON club.academy_drill_images FROM PUBLIC, :"admin_auth_role", :"app_role";
+REVOKE ALL ON FUNCTION club.authorize_drill_image_upload(text,uuid,integer),
+  club.write_drill_image(text,uuid,integer,uuid,bytea),
+  club.read_drill_image(text,uuid,integer,uuid) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.authorize_drill_image_upload(text,uuid,integer),
+  club.write_drill_image(text,uuid,integer,uuid,bytea),
+  club.read_drill_image(text,uuid,integer,uuid) TO :"admin_auth_role";
+DO $image_boundary$
+DECLARE a text:=current_setting('lefteria.drill_admin_role');m text:=current_setting('lefteria.drill_mobile_role');p oid;
+  t oid:='club.academy_drill_images'::regclass::oid;
+BEGIN
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=t)
+    OR has_table_privilege(a,t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(m,t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(a,t,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(m,t,'SELECT,INSERT,UPDATE,REFERENCES')
+    THEN RAISE EXCEPTION 'drill_image_table_exposed'; END IF;
+  FOREACH p IN ARRAY ARRAY[
+    'club.authorize_drill_image_upload(text,uuid,integer)'::regprocedure::oid,
+    'club.write_drill_image(text,uuid,integer,uuid,bytea)'::regprocedure::oid,
+    'club.read_drill_image(text,uuid,integer,uuid)'::regprocedure::oid
+  ] LOOP
+    IF NOT (SELECT prosecdef AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(proacl,acldefault('f',proowner)))
+      WHERE grantee=0 AND privilege_type='EXECUTE') FROM pg_proc WHERE oid=p)
+      OR NOT has_function_privilege(a,p,'EXECUTE') OR has_function_privilege(m,p,'EXECUTE')
+      THEN RAISE EXCEPTION 'drill_image_execute_boundary'; END IF;
+  END LOOP;
+END $image_boundary$;
 COMMIT;
