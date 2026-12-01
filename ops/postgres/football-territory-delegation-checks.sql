@@ -179,6 +179,14 @@ BEGIN
     v_player_a1,0,'Scoped fixture biography','Forward',11);
   IF (v_data->>'revision')::int IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'local_manager_player360_write_missing'; END IF;
+  v_data:=club.write_admin_academy_player_contact(v_token_local,v_player_a1,
+    0,'Synthetic Contact','Guardian','+35799123456','fixture@example.invalid');
+  IF (v_data->>'revision')::int IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'local_manager_player360_contact_write_missing'; END IF;
+  v_data:=club.read_admin_academy_player_profile(v_token_local,v_player_a1);
+  IF v_data#>>'{current_contact,phone}' IS DISTINCT FROM '+35799123456'
+    OR v_data#>>'{current_contact,name}' IS DISTINCT FROM 'Synthetic Contact'
+  THEN RAISE EXCEPTION 'authorized_player360_contact_not_persisted'; END IF;
   BEGIN
     PERFORM club.read_admin_academy_player_profile(v_token_local,v_player_a2);
     RAISE EXCEPTION 'sibling_location_player360_exposed';
@@ -441,6 +449,15 @@ BEGIN
       v_player_a1,1,'Revoked location edit','Forward',11);
     RAISE EXCEPTION 'revoked_location_player360_modified';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.write_admin_academy_player_contact(v_token_local,v_player_a1,
+      1,'Forbidden Replacement','Guardian','+35799123457','fixture@example.invalid');
+    RAISE EXCEPTION 'revoked_location_player360_contact_modified';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_data:=club.read_admin_academy_player_profile(v_token_super,v_player_a1);
+  IF v_data#>>'{current_contact,phone}' IS DISTINCT FROM '+35799123456'
+    OR v_data->>'biography' IS DISTINCT FROM 'Scoped fixture biography'
+  THEN RAISE EXCEPTION 'denied_player360_edit_persisted'; END IF;
   BEGIN
     PERFORM club.read_admin_academy_player_portrait(v_token_local,v_player_a1);
     RAISE EXCEPTION 'revoked_location_player360_portrait_exposed';
