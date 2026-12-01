@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
-import {cyprusRegistrationDate,validRegistrationDate,emergencyRelationshipValue} from '../src/lib/academy/registration-form.ts';
+import {cyprusRegistrationDate,validRegistrationDate,emergencyRelationshipValue,validSignatureData,signaturePoint} from '../src/lib/academy/registration-form.ts';
 
 const load = (path) => readFileSync(new URL(path,import.meta.url),'utf8');
 const page=load('../src/routes/academy/registration/+page.svelte');
@@ -131,4 +131,25 @@ test('emergency relationship and Cyprus signature date preserve the submission c
  assert.match(page,/validRegistrationDate\(docs.expiry\)/);
  assert.match(page,/validRegistrationDate\(child.player_dob\)/);
  assert.match(page,/emergencyRelationshipValue\(emergencyChoice,emergencyOther\)/);
+});
+
+test('mobile signature uses a bounded fixed bitmap and respects backend size limits',()=>{
+ const prefix='data:image/png;base64,';
+ assert.equal(validSignatureData(prefix+'x'.repeat(100)),false);
+ assert.equal(validSignatureData(prefix+'x'.repeat(300)),true);
+ assert.equal(validSignatureData(prefix+'x'.repeat(20000)),false);
+ assert.deepEqual(signaturePoint(180,85,{left:20,top:10,width:320,height:150},600,150),{x:300,y:75});
+ assert.deepEqual(signaturePoint(600,0,{left:20,top:10,width:320,height:150},600,150),{x:600,y:0});
+ assert.equal(signaturePoint(0,0,{left:0,top:0,width:0,height:150},600,150),null);
+ assert.match(page,/use:restoreSignature width="600" height="150"/);
+ assert.doesNotMatch(page,/devicePixelRatio/);
+ assert.match(page,/validSignatureData\(form.signature_data\)/);
+ assert.match(api,/ValidMedicalDescription\(b.AllergiesDetails\)/);
+ assert.match(api,/ValidMedicalDescription\(b.ConditionsDetails\)/);
+ assert.match(api,/ValidMedicalDescription\(b.MedicationDetails\)/);
+});
+
+
+test('stale signature image errors cannot invalidate a changed signature',()=>{
+ assert.match(page,/image\.onerror=\(\)=>\{if\(active\)\{restoringSignature=false;if\(form\.signature_data===value\)/);
 });
