@@ -444,7 +444,18 @@ export function entryRouteGroups(document) {
   }));
 }
 
-export const registrationPostExpression = '^/api/public/academy/registration(?:/[0-9a-f]{32}/documents)?
+export const registrationPostExpression = '^/api/public/academy/registration(?:/[0-9a-f]{32}/documents)?$';
+export function reviewedRegistrationIngress(document) {
+  const operation=document?.paths?.['/api/public/academy/registration']?.post;
+  if(!operation||JSON.stringify(operation.security??[])!=='[]'||
+     operation.operationId!=='SubmitPublicAcademyRegistration'||
+     operation.requestBody?.required!==true||
+     !operation.requestBody?.content?.['application/json']||
+     document?.paths?.['/api/public/academy/registration/{registrationId}/documents'])
+    throw new Error('Public registration ingress requires explicit contract review.');
+}
+
+export function generateEdge(document, hostname, contractDigest) {
   if (hostname !== supportedHost) throw new Error('The preview hostname must be explicitly reviewed.');
   if (!/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error('A contract SHA-256 is required.');
   const groups = bearerRouteGroups(document);
