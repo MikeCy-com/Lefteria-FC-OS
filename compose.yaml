@@ -127,6 +127,15 @@ services:
       TwilioPaymentSms__AccountSid: ${TwilioPaymentSms__AccountSid:-}
       TwilioPaymentSms__AuthToken: ${TwilioPaymentSms__AuthToken:-}
       TwilioPaymentSms__MessagingServiceSid: ${TwilioPaymentSms__MessagingServiceSid:-}
+      # Explicit opt-in after policy/key/grant and trusted ingress verification.
+      AcademyRegistration__Enabled: "${REGISTRATION_ENABLED:-false}"
+      AcademyRegistration__AllowedOrigin: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN in .env}
+      AcademyRegistration__FingerprintKey: "${REGISTRATION_FINGERPRINT_KEY:-}"
+      AcademyRegistration__EvidenceKey: "${REGISTRATION_EVIDENCE_KEY:-}"
+      AcademyRegistration__EvidenceKeyId: "${REGISTRATION_EVIDENCE_KEY_ID:-}"
+      AcademyRegistration__PolicyVersion: "${REGISTRATION_POLICY_VERSION:-}"
+      DocumentVault__KeyBase64: "${DOCUMENT_VAULT_KEY:-}"
+      DocumentVault__KeyId: "${DOCUMENT_VAULT_KEY_ID:-}"
       WebPush__Enabled: "${WEB_PUSH_ENABLED:-false}"
       WebPush__VapidPublicKey: ${WEB_PUSH_VAPID_PUBLIC_KEY:-}
       WebPush__VapidPrivateKey: ${WEB_PUSH_VAPID_PRIVATE_KEY:-}

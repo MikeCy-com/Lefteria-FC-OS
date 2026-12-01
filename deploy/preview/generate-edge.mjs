@@ -444,6 +444,17 @@ export function entryRouteGroups(document) {
   }));
 }
 
+export const registrationPostExpression = '^/api/public/academy/registration(?:/[0-9a-f]{32}/documents)?$';
+export function reviewedRegistrationIngress(document) {
+  const operation=document?.paths?.['/api/public/academy/registration']?.post;
+  if(!operation||JSON.stringify(operation.security??[])!=='[]'||
+     operation.operationId!=='SubmitPublicAcademyRegistration'||
+     operation.requestBody?.required!==true||
+     !operation.requestBody?.content?.['application/json']||
+     document?.paths?.['/api/public/academy/registration/{registrationId}/documents'])
+    throw new Error('Public registration ingress requires explicit contract review.');
+}
+
 export function generateEdge(document, hostname, contractDigest) {
   if (hostname !== supportedHost) throw new Error('The preview hostname must be explicitly reviewed.');
   if (!/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error('A contract SHA-256 is required.');
@@ -451,6 +462,7 @@ export function generateEdge(document, hostname, contractDigest) {
   const entries = entryRouteGroups(document);
   reviewedPublicReads(document);
   reviewedPublicMedia(document);
+  reviewedRegistrationIngress(document);
   const matchers = groups.map(({ method, expression }) => `  @private_${method.toLowerCase()} {
     method ${method}
     path_regexp private_${method.toLowerCase()} ${expression}
@@ -512,6 +524,10 @@ ${entryMatchers}
     method GET
     path_regexp public_api ${publicApiExpression}
   }
+  @registration_post {
+    method POST
+    path_regexp registration_post ${registrationPostExpression}
+  }
   @public_media {
     method GET HEAD
     path_regexp public_media ${publicMediaExpression}
@@ -530,6 +546,14 @@ ${entryMatchers}
       reverse_proxy web:3000 {
         header_up -Authorization
         header_up -Cookie
+      }
+    }
+    handle @registration_post {
+      # Direct trusted proxy; the API enforces activation and upload capabilities.
+      reverse_proxy api:8080 {
+        header_up -Authorization
+        header_up -Cookie
+        header_up -Forwarded
       }
     }
     handle @public_api {
