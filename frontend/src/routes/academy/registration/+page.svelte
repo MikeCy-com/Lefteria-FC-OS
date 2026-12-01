@@ -2,7 +2,7 @@
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import Icon from '../../../lib/public/PublicIcon.svelte';
   import type { PublicPageData } from '../../../lib/public/types';
-  import { cyprusRegistrationDate, emergencyRelationships, emergencyRelationshipValue, validRegistrationDate } from '../../../lib/academy/registration-form.ts';
+  import { cyprusRegistrationDate, emergencyRelationships, emergencyRelationshipValue, validRegistrationDate, validSignatureData, signaturePoint } from '../../../lib/academy/registration-form.ts';
 
   let { data }: { data: PublicPageData & {editorialLead:string|null} } = $props();
   const steps = [
@@ -110,6 +110,9 @@
     errors={};
   }
   let drawing = false;
+  let signaturePointer:number|null=null,signatureMoved=false;
+  let restoringSignature=false;
+  let signatureError=$state('');
   let canvas = $state<HTMLCanvasElement | undefined>();
   let form = $state({
     player_first_name:'',player_last_name:'',player_dob:'',player_gender:'',
@@ -181,7 +184,7 @@
     }
     if(step===5) {
       must('payment_method',['cash','card','transfer'].includes(form.payment_method));
-      must('signature_data',form.signature_data.startsWith('data:image/png;base64,') && form.signature_data.length>150);
+      must('signature_data',!restoringSignature && !drawing && validSignatureData(form.signature_data));
       must('signature_date',validRegistrationDate(form.signature_date));
     }
     errors=issues;
@@ -195,37 +198,60 @@
   }
   function previous(){ errors={}; currentStep=Math.max(1,currentStep-1); }
 
-  function beginSignature(event:PointerEvent) {
-    if(pending) return;
-    const el=event.currentTarget as HTMLCanvasElement;
-    const rect=el.getBoundingClientRect();
-    if(!el.width || el.width!==Math.round(rect.width*devicePixelRatio)) {
-      el.width=Math.round(rect.width*devicePixelRatio);el.height=Math.round(150*devicePixelRatio);
-      form.signature_data='';
+  // A fixed backing bitmap keeps the same payload bound at every device
+  // pixel ratio. CSS may resize it; pointer coordinates map to the bitmap.
+  function restoreSignature(node:HTMLCanvasElement){
+    const value=form.signature_data;
+    let active=true;
+    if(validSignatureData(value)){
+      restoringSignature=true;
+      const image=new Image();
+      image.onload=()=>{
+        if(!active)return;
+        if(form.signature_data===value)node.getContext('2d')?.drawImage(image,0,0,node.width,node.height);
+        restoringSignature=false;
+      };
+      image.onerror=()=>{if(active){restoringSignature=false;form.signature_data='';signatureError='Επαναλάβετε την υπογραφή.';}};
+      image.src=value;
     }
-    const ctx=el.getContext('2d');if(!ctx)return;
+    return {destroy(){active=false;restoringSignature=false;drawing=false;signaturePointer=null;}};
+  }
+  function beginSignature(event:PointerEvent) {
+    if(pending||restoringSignature||drawing||!event.isPrimary)return;
+    const el=event.currentTarget as HTMLCanvasElement;
+    const point=signaturePoint(event.clientX,event.clientY,el.getBoundingClientRect(),el.width,el.height);
+    const ctx=el.getContext('2d');if(!ctx||!point)return;
     const currentAccent=getComputedStyle(el).getPropertyValue('--public-gold').trim();
     ctx.strokeStyle=/^#[0-9a-fA-F]{6}$/.test(currentAccent)?currentAccent:'#f6bb38';
-    ctx.lineWidth=2.5*devicePixelRatio;ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.beginPath();ctx.moveTo((event.clientX-rect.left)*devicePixelRatio,(event.clientY-rect.top)*devicePixelRatio);
-    drawing=true;el.setPointerCapture(event.pointerId);
+    ctx.lineWidth=3;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(point.x,point.y);
+    drawing=true;signatureMoved=false;signaturePointer=event.pointerId;el.setPointerCapture(event.pointerId);
   }
   function drawSignature(event:PointerEvent) {
-    if(!drawing)return;
+    if(!drawing||event.pointerId!==signaturePointer)return;
     const el=event.currentTarget as HTMLCanvasElement,ctx=el.getContext('2d');
-    if(!ctx)return;
-    const rect=el.getBoundingClientRect();
-    ctx.lineTo((event.clientX-rect.left)*devicePixelRatio,(event.clientY-rect.top)*devicePixelRatio);
-    ctx.stroke();
+    const point=signaturePoint(event.clientX,event.clientY,el.getBoundingClientRect(),el.width,el.height);
+    if(!ctx||!point)return;
+    ctx.lineTo(point.x,point.y);ctx.stroke();signatureMoved=true;
   }
   function finishSignature(event:PointerEvent) {
-    if(!drawing)return;
-    drawing=false;
+    if(!drawing||event.pointerId!==signaturePointer)return;
+    drawing=false;signaturePointer=null;
+    if(!signatureMoved)return;
     const el=event.currentTarget as HTMLCanvasElement;
-    form.signature_data=el.toDataURL('image/png');
+    const value=el.toDataURL('image/png');
+    if(!validSignatureData(value)){
+      form.signature_data='';
+      signatureError='Η υπογραφή είναι πολύ μεγάλη. Καθαρίστε το πεδίο και υπογράψτε ξανά.';
+      return;
+    }
+    form.signature_data=value;signatureError='';
     errors={...errors,signature_data:''};
   }
-  function clearSignature(){canvas?.getContext('2d')?.clearRect(0,0,canvas.width,canvas.height);form.signature_data='';}
+  function clearSignature(){
+    canvas?.getContext('2d')?.clearRect(0,0,canvas.width,canvas.height);
+    drawing=false;signaturePointer=null;form.signature_data='';signatureError='';
+  }
   async function submit(event:SubmitEvent) {
     event.preventDefault();
     if(pending)return;
@@ -540,10 +566,11 @@
                 </fieldset>
                 <p>Δηλώνω ότι τα στοιχεία είναι αληθή και υπογράφω ως γονέας ή νόμιμος κηδεμόνας.</p>
                 <label class="registration-signature-label" for="registration-signature">Υπογραφή Γονέα / Κηδεμόνα <span>*</span></label>
-                <canvas id="registration-signature" bind:this={canvas} width="600" height="150" class="registration-signature"
+                <canvas id="registration-signature" bind:this={canvas} use:restoreSignature width="600" height="150" class="registration-signature"
                   onpointerdown={beginSignature} onpointermove={drawSignature} onpointerup={finishSignature}
                   onpointercancel={finishSignature} aria-label="Πεδίο υπογραφής" data-testid="signature-canvas"></canvas>
                 <button type="button" class="registration-clear" onclick={clearSignature} disabled={pending} data-testid="signature-clear">Καθαρισμός υπογραφής</button>
+                {#if signatureError}<p class="registration-errors" role="alert">{signatureError}</p>{/if}
                 <label class="registration-signature-label">Ημερομηνία <span>*</span><input type="date" bind:value={form.signature_date} onchange={()=>signatureDateChosen=true} required data-testid="signature-date"/></label>
               </div>
             {/if}

@@ -300,6 +300,9 @@ public static class AcademyRegistrationEndpoints
         child.PreferredNumber is {Length:>0} &&
         System.Text.RegularExpressions.Regex.IsMatch(child.PreferredNumber,@"^[0-9]{1,2}$");
 
+    public static bool ValidMedicalDescription(string? value) => value is {Length:>0 and <=1500} &&
+        !string.IsNullOrWhiteSpace(value) && !value.Any(c=>char.IsControl(c)&&c is not ('\r' or '\n' or '\t'));
+
     private static bool Validate(AcademyRegistrationRequest b,out DateOnly birth)
     {
         birth = default;
@@ -319,9 +322,9 @@ public static class AcademyRegistrationEndpoints
             System.Text.RegularExpressions.Regex.IsMatch(b.ParentEmail!,@"^[^\s@]+@[^\s@]+\.[^\s@]+$") &&
             Text(b.EmergencyName,200) && Phone(b.EmergencyPhone) &&
             (string.IsNullOrEmpty(b.EmergencyRelationship) || Text(b.EmergencyRelationship,80)) &&
-            (!b.HasAllergies || Text(b.AllergiesDetails,1500)) &&
-            (!b.HasConditions || Text(b.ConditionsDetails,1500)) &&
-            (!b.HasMedication || Text(b.MedicationDetails,1500)) &&
+            (!b.HasAllergies || ValidMedicalDescription(b.AllergiesDetails)) &&
+            (!b.HasConditions || ValidMedicalDescription(b.ConditionsDetails)) &&
+            (!b.HasMedication || ValidMedicalDescription(b.MedicationDetails)) &&
             b.ConsentParticipation && b.ConsentMedicalAuth && b.ConsentGdpr &&
             b.ConsentLiability && b.ConsentFinancial &&
             b.ConsentMedia is "yes" or "no" &&

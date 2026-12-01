@@ -75,6 +75,7 @@ internal static class TestRunner
         try
         {
             AcademyMvpBoundaryChecks.Run();
+            RegistrationPdfChecks.Run();
             Console.WriteLine("PASS Academy MVP-only core/optional endpoint boundary.");
         }
         catch (Exception error)
