@@ -10,6 +10,9 @@ DECLARE
   private_table text;
   private_table_id oid;
   probe_id uuid := gen_random_uuid();
+  training_probe_challenge uuid := gen_random_uuid();
+  training_probe_sid uuid := gen_random_uuid();
+  training_probe_exp timestamptz := date_trunc('second',clock_timestamp())+interval '1 hour';
   probe_phone text := '999' || lpad(trunc(random() * 10000000000)::bigint::text, 10, '0');
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user
@@ -215,6 +218,29 @@ BEGIN
     PERFORM identity.register_training_otp_session(gen_random_uuid(),decode(repeat('ab',32),'hex'),
       gen_random_uuid(),probe_id,probe_phone,'fan',date_trunc('second',clock_timestamp())+interval '1 hour');
     RAISE EXCEPTION 'training_unknown_otp_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO identity.otp_challenges(id,normalized_phone,code_digest,created_at,expires_at,verification_calls,is_consumed)
+  VALUES(training_probe_challenge,probe_phone,decode(repeat('ab',32),'hex'),
+    clock_timestamp()-interval '1 second',clock_timestamp()+interval '5 minutes',0,false);
+  BEGIN
+    PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
+      training_probe_sid,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_unconsumed_otp_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE identity.otp_challenges SET is_consumed=true,verification_calls=1 WHERE id=training_probe_challenge;
+  BEGIN
+    PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('cd',32),'hex'),
+      training_probe_sid,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_wrong_otp_digest_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
+    training_probe_sid,probe_id,probe_phone,'fan',training_probe_exp)<>1
+    THEN RAISE EXCEPTION 'training_otp_generation_wrong'; END IF;
+  PERFORM identity.assert_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+  BEGIN
+    PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
+      gen_random_uuid(),probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_consumed_otp_replayed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   INSERT INTO identity.mobile_avatars (identity_id, file_name, jpeg_bytes, width, height, updated_at)
