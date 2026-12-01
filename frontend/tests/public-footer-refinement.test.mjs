@@ -25,8 +25,14 @@ test('footer actions describe their actual destinations and app capability in Gr
   assert.match(footer,/\['tickets','Προϊόντα συλλόγου','\/shop','bag'\]/);
   assert.doesNotMatch(footer, /\['tickets','Εισιτήρια','\/shop','bag'\]/);
   assert.match(footer,/Η ΕΠΙΣΗΜΗ ΜΑΣ ΕΦΑΡΜΟΓΗ/);
-  assert.match(footer,/σύμφωνα με τον ρόλο σου/);
-  assert.match(footer,/<AppInstallButton \/>/);
+  assert.match(footer,/Η ομάδα σου, παντού μαζί σου/);
+  assert.match(footer,/src="\/os\/icon-192\.png"/);
+  assert.match(footer,/class="public-footer-social-label"/);
+  const install=read('AppInstallButton.svelte');
+  assert.match(install,/data-testid="official-app-browser"/);
+  assert.match(install,/href="\/app"/);
+  assert.ok(compile(install,{filename:'AppInstallButton.svelte',generate:'server'}).js.code.length>100);
+  assert.match(footer,/<AppInstallButton footer=\{true\} \/>/);
   assert.doesNotMatch(footer,/Download Our Official App/);
   assert.match(shell,/<PublicFooter/);
 });
@@ -57,4 +63,13 @@ test('Academy footer remains inside Academy scope across cities and links',()=>{
   assert.match(footer,/isAcademy \? publicImages\.academy : publicImages\.city/);
   assert.match(footer,/ΚΑΘΕ ΠΟΛΗ/);
   assert.match(shell,/<PublicFooter \{club\} \{site\} \{organization\} \/>/);
+});
+
+test('footer-specific install treatment does not alter mobile login or member settings',()=>{
+ const install=read('AppInstallButton.svelte');
+ assert.match(install,/footer = false/);
+ assert.match(install,/\{#if footer\}/);
+ assert.match(install,/class="public-app-open footer-app-open"/);
+ assert.match(install,/\{:else\}\s*\{#if \$appInstall.installed\}\s*<a href="\/app" class="public-app-open"/);
+ assert.match(install,/\.public-app-open\.footer-app-open \{/);
 });

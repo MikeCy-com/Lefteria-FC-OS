@@ -620,47 +620,33 @@
   margin-top:16px;
   border-radius:0 8px 0 5px;
 }
-.public-site .public-footer-app {
-  padding:0 clamp(18px,3vw,40px);
-}
+.public-site .public-footer-app {padding:0 clamp(18px,3vw,40px)}
 .public-site .public-app-download {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  flex-wrap:wrap;
-  gap:18px 28px;
-  min-width:0;
-  margin-top:20px;
-  padding:clamp(20px,2.6vw,32px);
-  border:1px solid color-mix(in srgb,var(--lf-color-accent,#f6bb38) 27%,transparent);
-  border-left:4px solid var(--public-gold);
-  border-radius:0 12px 0 0;
-  background:linear-gradient(110deg,var(--lf-color-surface,#1b1e1e),var(--lf-color-bg,#101111) 67%,var(--lf-color-surface,#22201a));
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center;
+  gap:20px 28px;min-width:0;margin-top:16px;padding:clamp(18px,2.4vw,28px);
+  border:1px solid var(--lf-color-border,#333333);border-left:3px solid var(--public-gold);
+  border-radius:var(--lf-layout-card-radius,8px);background:var(--lf-color-surface,#171717);
 }
-.public-site .public-app-download-copy {
-  flex:1 1 280px;
+.public-site .public-app-download-identity {
+  display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:18px;min-width:0;
 }
-.public-site .public-app-download .public-eyebrow {
-  margin:0 0 8px;
-  font-size:11px;
-  color:var(--public-gold);
-}
+.public-site .public-app-icon {display:block;width:72px;height:72px;max-width:100%;object-fit:contain;border-radius:16px}
+.public-site .public-app-download-copy {min-width:0}
+.public-site .public-app-kicker {display:block;margin:0 0 5px;font-size:11px;font-weight:700;line-height:1.35;letter-spacing:.06em;color:var(--public-gold)}
 .public-site .public-app-download h4 {
-  margin:0 0 8px;
-  font:italic 900 clamp(21px,2vw,31px)/1.06 'Fira Sans Extra Condensed',sans-serif;
-  color:var(--lf-color-text,#ffffff);
+  margin:0 0 6px;font:700 clamp(17px,1.35vw,22px)/1.2 var(--lf-h4-family,'Fira Sans Extra Condensed',sans-serif);
+  color:var(--lf-color-text,#ffffff);overflow-wrap:anywhere;
 }
 .public-site .public-app-download-copy > p:last-child {
-  max-width:51ch;
-  margin:0;
-  color:var(--lf-color-muted,#d0d0cf);
-  font-size:14px;
-  line-height:1.55;
+  max-width:60ch;margin:0;color:var(--lf-color-muted,#d0d0cf);font-size:14px;line-height:1.55;
 }
-.public-site .public-app-download > .public-app-open {
-  flex:none;
-  min-height:48px;
+.public-site .public-app-download-actions {display:grid;gap:4px;min-width:0;width:min(100%,270px);justify-self:end}
+.public-site .public-app-download-actions .public-app-open {min-height:48px}
+.public-site .public-footer-social-group {display:grid;gap:8px;margin:0 0 18px;min-width:0}
+.public-site .public-footer-social-group .public-footer-social-label {
+  margin:0;font-size:13px;font-weight:500;line-height:1.4;color:var(--lf-color-text,#dddddd);
 }
+.public-site .public-footer-social-group > div {gap:8px}
 .public-site .public-footer-bottom {
   gap:14px 24px;
   margin-top:20px;
@@ -674,28 +660,24 @@
   .public-site .public-footer h2 {margin-bottom:12px;}
   .public-site .public-footer-app {padding:0 18px;}
   .public-site .public-app-download {
-    margin-top:4px;
-    gap:18px;
-    padding:21px 18px;
+    margin-top:4px;grid-template-columns:minmax(0,1fr);gap:16px;padding:18px 16px;
   }
-  .public-site .public-app-download > :is(button,a).public-app-open {
-    width:100%;
-    justify-content:center;
-    text-align:center;
+  .public-site .public-app-download-identity {grid-template-columns:52px minmax(0,1fr);gap:12px}
+  .public-site .public-app-icon {width:52px;height:52px;border-radius:12px}
+  .public-site .public-app-download-actions {width:100%;justify-self:stretch}
+  .public-site .public-footer-social-group {margin:0 0 14px}
+  .public-site .public-app-download-actions > :is(button,a).public-app-open {
+    width:100%;justify-content:center;text-align:center;
   }
   .public-site .public-footer-bottom {padding:18px 20px; margin-top:14px;}
 }
 @media(max-width:480px) {
   .public-site .public-footer-follow {
-    display:flex;
-    flex-wrap:wrap;
-    align-items:flex-start;
-    gap:8px 16px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:12px;
   }
-  .public-site .public-footer-follow > h2 {
-    flex-basis:100%;
-    margin:0 0 2px;
-  }
+  .public-site .public-footer-follow > h2 {margin:0 0 2px}
   .public-site .public-footer-follow-empty {
     flex:1 1 220px;
     min-width:0;

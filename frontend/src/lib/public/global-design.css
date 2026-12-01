@@ -260,13 +260,12 @@
 /* Native shell text previously fell outside .public-main. Keep the same
    semantic typography controls for the footer and dialog without resizing
    fixed header controls or overriding CMS block layout. */
-.public-site[data-global-design="true"] .public-footer-grid h2{
-  font-family:var(--lf-h2-family)!important;font-size:var(--lf-h2-desktop)!important;font-weight:var(--lf-h2-weight)!important;line-height:var(--lf-h2-line)!important
-}
+/* Footer section headings use the compact configured H4 role. */
+.public-site[data-global-design="true"] .public-footer-grid h2,
 .public-site[data-global-design="true"] .public-footer-app h4{
   font-family:var(--lf-h4-family)!important;font-size:var(--lf-h4-desktop)!important;font-weight:var(--lf-h4-weight)!important;line-height:var(--lf-h4-line)!important
 }
-.public-site[data-global-design="true"] :is(.public-footer-grid,.public-footer-app) p{
+.public-site[data-global-design="true"] :is(.public-footer-grid,.public-footer-app) p:not(.public-footer-social-label){
   font-family:var(--lf-p-family)!important;font-size:var(--lf-p-desktop)!important;font-weight:var(--lf-p-weight)!important;line-height:var(--lf-p-line)!important
 }
 .public-site[data-global-design="true"] :is(.public-menu-row,.public-submenu a,.public-footer-links a,.public-footer-account a){
@@ -281,8 +280,24 @@
 }
 .public-site[data-global-design="true"] .website-page-return a:hover{color:var(--lf-color-on-accent)}
 @media(max-width:767px){
-  .public-site[data-global-design="true"] .public-footer-grid h2{font-size:var(--lf-h2-mobile)!important}
+  .public-site[data-global-design="true"] .public-footer-grid h2,
   .public-site[data-global-design="true"] .public-footer-app h4{font-size:var(--lf-h4-mobile)!important}
-  .public-site[data-global-design="true"] :is(.public-footer-grid,.public-footer-app) p{font-size:var(--lf-p-mobile)!important}
+  .public-site[data-global-design="true"] :is(.public-footer-grid,.public-footer-app) p:not(.public-footer-social-label){font-size:var(--lf-p-mobile)!important}
   .public-site[data-global-design="true"] .public-main :is(.registration-fields,.contact-message-form,.roster-filters,.catalog-filters) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){font-size:var(--lf-p-mobile)!important}
+}
+
+/* Footer controls share published caption, navigation and button roles. */
+.public-site[data-global-design="true"] .public-app-kicker{
+  font-family:var(--lf-caption-family)!important;font-size:var(--lf-caption-desktop)!important;font-weight:var(--lf-caption-weight)!important;line-height:var(--lf-caption-line)!important
+}
+.public-site[data-global-design="true"] :is(.public-footer-social-label,.public-app-browser){
+  font-family:var(--lf-nav-family)!important;font-size:var(--lf-nav-desktop)!important;font-weight:var(--lf-nav-weight)!important;line-height:var(--lf-nav-line)!important
+}
+.public-site[data-global-design="true"] .public-footer-app .public-app-open{
+  font-family:var(--lf-button-family)!important;font-size:var(--lf-button-desktop)!important;font-weight:var(--lf-button-weight)!important;line-height:var(--lf-button-line)!important
+}
+@media(max-width:767px){
+  .public-site[data-global-design="true"] .public-app-kicker{font-size:var(--lf-caption-mobile)!important}
+  .public-site[data-global-design="true"] :is(.public-footer-social-label,.public-app-browser){font-size:var(--lf-nav-mobile)!important}
+  .public-site[data-global-design="true"] .public-footer-app .public-app-open{font-size:var(--lf-button-mobile)!important}
 }
