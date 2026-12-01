@@ -75,6 +75,9 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   assert.equal(permitted('POST','/api/mobile/hub/player-classrooms'),false);
   assert.equal(permitted('GET','/api/mobile/hub/player-classrooms/other'),false);
   assert.equal(permitted('GET','/api/mobile/hub/classrooms'),false);
+  assert.equal(permitted('POST','/api/mobile/auth/training-session/logout'),true);
+  assert.equal(permitted('GET','/api/mobile/auth/training-session/logout'),false);
+  assert.equal(permitted('POST','/api/mobile/auth/training-session/other'),false);
 });
 
 test('PostgreSQL never authorizes classroom through role hint, parent or other organization',()=>{
