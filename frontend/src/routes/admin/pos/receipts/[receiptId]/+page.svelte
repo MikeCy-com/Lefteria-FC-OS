@@ -9,7 +9,9 @@
 
   type Org='lefteria_fc'|'lefteria_fc_academy';
   type Line={line_number:number;product_name:string;variant_name:string;
-    quantity:number;unit_price_cents:number;line_total_cents:number};
+    quantity:number;unit_price_cents:number;line_total_cents:number;
+    vat_treatment_code?:'exempt';vat_policy_revision?:number;
+    vat_basis_points?:null;vat_net_cents?:number;vat_tax_cents?:number};
   type ReceiptPayload={
     schema_version:number;receipt_kind:string;currency:string;
     organization_id:Org;receipt_number:number;total_cents:number;
@@ -47,7 +49,8 @@
       typeof r.payload_sha256!=='string'||!/^[a-f0-9]{64}$/.test(r.payload_sha256)||
       !r.receipt||typeof r.receipt!=='object'||Array.isArray(r.receipt))return false;
     const p=r.receipt as Record<string,unknown>;
-    return p.schema_version===1&&p.receipt_kind==='pos_sale'&&
+    return (p.schema_version===1||p.schema_version===2)&&p.receipt_kind==='pos_sale'&&
+      (p.schema_version!==2||(p.tax_cents===0&&p.discount_cents===0))&&
       p.organization_id===org&&p.currency==='EUR'&&
       p.receipt_number===r.receipt_number&&
       typeof p.fiscal_policy_version==='string'&&p.fiscal_policy_version.length<=80&&
@@ -71,7 +74,11 @@
           (l.quantity as number)<=99&&
           Number.isSafeInteger(l.unit_price_cents)&&
           Number.isSafeInteger(l.line_total_cents)&&
-          l.line_total_cents===(l.quantity as number)*(l.unit_price_cents as number);
+          l.line_total_cents===(l.quantity as number)*(l.unit_price_cents as number)&&
+          (p.schema_version!==2||(l.vat_treatment_code==='exempt'&&
+            Number.isSafeInteger(l.vat_policy_revision)&&
+            (l.vat_policy_revision as number)>=1&&(l.vat_policy_revision as number)<=1000000&&
+            l.vat_basis_points===null&&l.vat_net_cents===l.line_total_cents&&l.vat_tax_cents===0));
       });
   }
   $effect(()=>{
@@ -138,7 +145,11 @@
           <tbody>
             {#each receipt.receipt.lines as line (line.line_number)}
               <tr>
-                <td>{line.product_name} · {line.variant_name}</td>
+                <td>{line.product_name} · {line.variant_name}
+                  {#if receipt.receipt.schema_version===2}
+                    <div class="small">Απαλλαγή ΦΠΑ · έκδοση {line.vat_policy_revision}</div>
+                  {/if}
+                </td>
                 <td>{line.quantity}</td>
                 <td>{euros(line.unit_price_cents)}</td>
                 <td>{euros(line.line_total_cents)}</td>
@@ -148,6 +159,9 @@
         </table>
         <p>Υποσύνολο: {euros(receipt.receipt.subtotal_cents)}</p>
         <p>ΦΠΑ: {euros(receipt.receipt.tax_cents)}</p>
+        {#if receipt.receipt.schema_version===2}
+          <p>Καθαρή αξία: {euros(receipt.receipt.subtotal_cents)}</p>
+        {/if}
         <p>Έκπτωση: {euros(receipt.receipt.discount_cents)}</p>
         <p class="total">Πληρωτέο: {euros(receipt.receipt.total_cents)}</p>
         <p class="small">Έκδοση φορολογικού κανόνα: {receipt.receipt.fiscal_policy_version}</p>
