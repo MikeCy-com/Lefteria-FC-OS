@@ -1012,6 +1012,92 @@ BEGIN
     RAISE EXCEPTION 'Denied Academy fee issuance wrote a private record';
   END IF;
 
+  -- Restricted renewal: synthetic expired, historically misnormalized proof
+  -- for a separate approved sibling, with no prior OTP claim.
+  sibling_registration:=sibling_ids[1];
+  SELECT player_id INTO STRICT sibling_player FROM academy_intake.registration_placements
+    WHERE registration_id=sibling_registration;
+  INSERT INTO academy_intake.guardian_proof_reviews(
+    registration_id,player_id,normalized_phone,proof_method,case_reference,
+    request_id,reviewed_by,reviewed_at)
+  VALUES(sibling_registration,sibling_player,'99123456','in_person_document',
+    'FIXTURE-OLD-REVIEW',gen_random_uuid(),admin_id,clock_timestamp()-interval '91 days');
+  result:=identity.admin_academy_guardian_proof(admin_digest,'read',
+    jsonb_build_object('registration_id',sibling_registration));
+  IF result->>'renewal_allowed' IS DISTINCT FROM 'true'
+    OR result->>'app_access_enabled' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'Expired unclaimed guardian renewal not offered'; END IF;
+  proof_body:=jsonb_build_object('registration_id',sibling_registration,
+    'phone','35799123456','proof_method','in_person_document',
+    'case_reference','FIXTURE-NEW-REVIEW','request_id',gen_random_uuid(),
+    'attested',true,'renewal_version',1);
+  BEGIN
+    PERFORM identity.admin_academy_guardian_proof(manager_digest,'verify',proof_body);
+    RAISE EXCEPTION 'Manager could renew guardian review';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.admin_academy_guardian_proof(admin_digest,'verify',
+      jsonb_set(proof_body,'{renewal_version}','2'::jsonb));
+    RAISE EXCEPTION 'Stale renewal version accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  result:=identity.admin_academy_guardian_proof(admin_digest,'verify',proof_body);
+  IF result->>'version' IS DISTINCT FROM '2'
+    OR result->>'app_access_enabled' IS DISTINCT FROM 'false'
+    OR NOT EXISTS(SELECT 1 FROM academy_intake.guardian_proof_review_history h
+      WHERE h.registration_id=sibling_registration AND h.version=1
+        AND h.snapshot->>'normalized_phone'='99123456'
+        AND h.snapshot->>'case_reference'='FIXTURE-OLD-REVIEW')
+  THEN RAISE EXCEPTION 'Renewal did not preserve original proof or stayed active'; END IF;
+  result:=identity.admin_academy_guardian_proof(admin_digest,'verify',proof_body);
+  IF result->>'replay' IS DISTINCT FROM 'true'
+    OR (SELECT count(*) FROM academy_intake.guardian_proof_review_history
+      WHERE registration_id=sibling_registration)<>1
+  THEN RAISE EXCEPTION 'Renewal retry duplicated history'; END IF;
+  IF identity.has_pending_academy_guardian_proof('35799123456',otp_challenge)
+    OR EXISTS(SELECT 1 FROM identity.current_academy_guardian_claims('35799123456'))
+  THEN RAISE EXCEPTION 'Renewal accepted OTP from before renewed review'; END IF;
+  otp_challenge:=gen_random_uuid();
+  otp_issued_at:=clock_timestamp();
+  INSERT INTO identity.otp_challenges(
+    id,normalized_phone,code_digest,created_at,expires_at,verification_calls,is_consumed)
+  VALUES(otp_challenge,'35799123456',otp_digest,otp_issued_at,
+    otp_issued_at+interval '5 minutes',0,false);
+  IF NOT identity.has_pending_academy_guardian_proof('35799123456',otp_challenge)
+  THEN RAISE EXCEPTION 'Fresh OTP not eligible for renewed proof'; END IF;
+  confirmed:=identity.confirm_academy_guardian_otp('35799123456',otp_challenge,otp_digest);
+  IF confirmed<>1 OR NOT EXISTS(SELECT 1 FROM identity.current_academy_guardian_claims('35799123456') c
+    WHERE c.registration_id=sibling_registration AND c.player_id=sibling_player)
+    OR EXISTS(SELECT 1 FROM identity.valid_guardian_phone_grants()
+      WHERE permission_id=renewed_guardian_grant)
+  THEN RAISE EXCEPTION 'Renewed guardian lost exact scope or revived old delegation'; END IF;
+  -- A previously claimed expired case must remain ineligible, even if its
+  -- prior claim is no longer effective. Revoked proof is also never reopened.
+  sibling_registration:=sibling_ids[2];
+  SELECT player_id INTO STRICT sibling_player FROM academy_intake.registration_placements
+    WHERE registration_id=sibling_registration;
+  INSERT INTO academy_intake.guardian_proof_reviews(
+    registration_id,player_id,normalized_phone,proof_method,case_reference,
+    request_id,reviewed_by,reviewed_at)
+  VALUES(sibling_registration,sibling_player,'35799123456','in_person_document',
+    'FIXTURE-CLAIMED-REVIEW',gen_random_uuid(),admin_id,clock_timestamp()-interval '92 days');
+  INSERT INTO identity.academy_guardian_otp_claims(
+    registration_id,normalized_phone,challenge_id,confirmed_at,expires_at)
+  VALUES(sibling_registration,'35799123456',gen_random_uuid(),
+    clock_timestamp()-interval '91 days',clock_timestamp()-interval '2 days');
+  result:=identity.admin_academy_guardian_proof(admin_digest,'read',
+    jsonb_build_object('registration_id',sibling_registration));
+  IF result->>'renewal_allowed' IS DISTINCT FROM 'false'
+    OR result->>'app_access_enabled' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'Previously claimed expired guardian offered renewal'; END IF;
+  BEGIN
+    PERFORM identity.admin_academy_guardian_proof(admin_digest,'verify',
+      jsonb_build_object('registration_id',sibling_registration,
+        'phone','35799123456','proof_method','in_person_document',
+        'case_reference','FIXTURE-CLAIMED-NEW','request_id',gen_random_uuid(),
+        'attested',true,'renewal_version',1));
+    RAISE EXCEPTION 'Previously claimed guardian proof renewed unsafely';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+
   -- Loss of Academy grant after success prevents idempotent response replay.
   DELETE FROM identity.admin_organization_grants WHERE admin_account_id=admin_id;
   BEGIN
