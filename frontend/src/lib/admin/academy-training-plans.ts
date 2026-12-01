@@ -209,3 +209,27 @@ export function validTrainingSubmission(value:unknown,plan:TrainingPlanDraft):bo
   return rec(value)&&Object.keys(value).length===6&&value.id===plan.id&&value.organization_id===plan.organization_id&&
     value.group_id===plan.group_id&&value.submitted_version===plan.version&&value.submitted===true&&value.published===false;
 }
+
+export type TrainingWorkflowStatus='draft'|'submitted'|'approved'|'published'|'cancelled'|'archived';
+export function trainingWorkflowStatus(plan:TrainingPlanDraft,approved:ReadonlySet<string>,publications:ReadonlyMap<string,TrainingPublicationRecord>):TrainingWorkflowStatus{
+ const publication=publications.get(plan.id);
+ if(publication?.is_cancelled)return 'cancelled';
+ if(publication)return 'published';
+ if(plan.status==='archived')return 'archived';
+ if(approved.has(plan.id))return 'approved';
+ return plan.submitted_version===plan.version?'submitted':'draft';
+}
+const searchText=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('el-CY').trim();
+export function trainingPlanMatches(plan:TrainingPlanDraft,query:string):boolean{
+ const terms=searchText(query).split(/\s+/).filter(Boolean);
+ const haystack=searchText([plan.title,plan.location,plan.day,plan.start_time,...(plan.themes??[])].join(' '));
+ return terms.every(term=>haystack.includes(term));
+}
+export function trainingWorkflowRows(plans:readonly TrainingPlanDraft[],approvedIds:readonly string[],publications:readonly TrainingPublicationRecord[],status:TrainingWorkflowStatus|'all',query:string){
+ const approved=new Set(approvedIds),byId=new Map(publications.map(p=>[p.id,p]));
+ const counts:Record<TrainingWorkflowStatus|'all',number>={all:plans.length,draft:0,submitted:0,approved:0,published:0,cancelled:0,archived:0};
+ const rows=plans.map(plan=>({plan,status:trainingWorkflowStatus(plan,approved,byId)}));
+ for(const row of rows)counts[row.status]++;
+ return {counts,rows:rows.filter(row=>(status==='all'||row.status===status)&&trainingPlanMatches(row.plan,query))
+   .sort((a,b)=>a.plan.day.localeCompare(b.plan.day)||a.plan.start_time.localeCompare(b.plan.start_time)||a.plan.id.localeCompare(b.plan.id))};
+}
