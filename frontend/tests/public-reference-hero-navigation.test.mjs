@@ -45,3 +45,11 @@ test('public profile entry uses actual standalone OTP login in separate tab',()=
   for(const [name,source] of [['HomeHero',hero],['PublicNavigation',navigation],['PublicFooter',footer]])
     assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100);
 });
+
+test('homepage hero starts with the main title, without repeated branding or a numeric slide index',()=>{
+  assert.match(hero,/<div class="public-hero-copy"[^>]*>\s*<h1 class="hero-copy-stack"/);
+  assert.doesNotMatch(hero,/public-hero-brand|stadium-hero-index/);
+  assert.match(hero,/data-testid="hero-slide-controls"/);
+  assert.match(hero,/data-testid="hero-slide-toggle"/);
+  assert.match(hero,/data-testid="public-hero-countdown"/);
+});
