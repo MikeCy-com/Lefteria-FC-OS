@@ -603,6 +603,11 @@ BEGIN
           AND debit_account='CI_CASH' AND credit_account='CI_REVENUE'
           AND debit_cents=500 AND credit_cents=500 AND currency='EUR')
     THEN RAISE EXCEPTION 'cash_journal_not_balanced_or_reconciled'; END IF;
+    BEGIN
+      UPDATE finance.pos_cash_journal_mappings SET review_reference='Changed historical review'
+        WHERE organization_id='lefteria_fc_academy' AND location_id=v_pos_a1 AND revision=1;
+      RAISE EXCEPTION 'journal_mapping_review_history_mutable';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     UPDATE finance.pos_cash_journal_mappings SET enabled=false
       WHERE organization_id='lefteria_fc_academy' AND location_id=v_pos_a1 AND revision=1;
     v_result:=finance.post_verified_pos_cash_sale('lefteria_fc_academy',v_finance_event);
