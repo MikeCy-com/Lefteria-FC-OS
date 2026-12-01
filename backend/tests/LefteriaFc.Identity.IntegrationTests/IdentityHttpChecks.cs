@@ -421,6 +421,27 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
             Check.Equal(1, verificationResponses.Count(response => (int)response.StatusCode == 429), "Concurrent IP verify throttle exceeded capacity.");
         }
         finally { foreach (var response in verificationResponses) response.Dispose(); }
+
+        // Neither client reaches its IP limit. Different textual representations
+        // must still share the same destination bucket, even without a challenge.
+        using var first = Client();
+        using var second = Client();
+        var sharedPhone = database.NewPhone();
+        var distributed = await Task.WhenAll(Enumerable.Range(0, 11).Select(index =>
+            (index % 2 == 0 ? first : second).PostAsJsonAsync("/api/mobile/auth/verify-otp",
+                new { phone = index % 2 == 0 ? sharedPhone.WireValue : sharedPhone.Digits,
+                    code = "123456", role = "fan" })));
+        try
+        {
+            Check.Equal(10, distributed.Count(response => (int)response.StatusCode == 400), "Shared destination verify capacity differs.");
+            Check.Equal(1, distributed.Count(response => (int)response.StatusCode == 429), "Distributed clients bypassed destination verification throttle.");
+            Check.True(distributed.Single(response => (int)response.StatusCode == 429).Headers.RetryAfter is not null,
+                "Destination verification throttle omitted Retry-After.");
+            using var independent = await first.PostAsJsonAsync("/api/mobile/auth/verify-otp",
+                new { phone = database.NewPhone().WireValue, code = "123456", role = "fan" });
+            await ExpectAsync(independent, 400);
+        }
+        finally { foreach (var response in distributed) response.Dispose(); }
     }
 
     private async Task DeliveryFailureRaceAsync()
