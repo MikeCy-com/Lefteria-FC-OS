@@ -197,3 +197,14 @@ test('cross-role deep links never select or highlight a destination outside the 
     }
   }
 });
+
+
+test('non-app URLs cannot supply mobile navigation intent', () => {
+  for (const role of roles) {
+    for (const pathname of ['/admin/calendar', '/application/matches', '/news', '//app/matches']) {
+      assert.equal(tabFromLocation({pathname, search: '?tab=matches'}, role), 'home');
+      assert.equal(tabFromLocation({pathname, search: ''}, role), 'home');
+    }
+    assert.equal(tabFromLocation({pathname:'/app/matches',search:''},role),'matches');
+  }
+});
