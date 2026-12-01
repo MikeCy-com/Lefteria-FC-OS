@@ -211,7 +211,7 @@
         if(form.signature_data===value)node.getContext('2d')?.drawImage(image,0,0,node.width,node.height);
         restoringSignature=false;
       };
-      image.onerror=()=>{if(active){restoringSignature=false;form.signature_data='';signatureError='Επαναλάβετε την υπογραφή.';}};
+      image.onerror=()=>{if(active){restoringSignature=false;if(form.signature_data===value){form.signature_data='';signatureError='Επαναλάβετε την υπογραφή.';}}};
       image.src=value;
     }
     return {destroy(){active=false;restoringSignature=false;drawing=false;signaturePointer=null;}};
