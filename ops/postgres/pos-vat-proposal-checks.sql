@@ -92,6 +92,32 @@ BEGIN
 
   IF EXISTS(SELECT 1 FROM pos_cashier.vat_classification_proposals)
   THEN RAISE EXCEPTION 'vat_negative_test_mutated_data'; END IF;
+  -- Pure arithmetic is not an approval or activation. Gross is VAT-inclusive.
+  IF pos_cashier.vat_inclusive_tax_cents(11900,'standard_19',1900)<>1900
+    OR pos_cashier.vat_inclusive_tax_cents(10900,'reduced_9',900)<>900
+    OR pos_cashier.vat_inclusive_tax_cents(10500,'reduced_5',500)<>500
+    OR pos_cashier.vat_inclusive_tax_cents(10300,'reduced_3',300)<>300
+    OR pos_cashier.vat_inclusive_tax_cents(10000,'zero_0',0)<>0
+    OR pos_cashier.vat_inclusive_tax_cents(10000,'exempt',NULL)<>0
+    OR pos_cashier.vat_inclusive_tax_cents(7,'standard_19',1900)<>1
+    OR pos_cashier.vat_inclusive_tax_cents(100000000,'standard_19',1900)<>15966387
+  THEN RAISE EXCEPTION 'vat_inclusive_rounding_incorrect'; END IF;
+  BEGIN
+    PERFORM pos_cashier.vat_inclusive_tax_cents(10000,'exempt',0);
+    RAISE EXCEPTION 'zero_rate_confused_with_exemption';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM pos_cashier.vat_inclusive_tax_cents(10000,'standard_19',500);
+    RAISE EXCEPTION 'vat_code_rate_mismatch_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM pos_cashier.vat_inclusive_tax_cents(-1,'standard_19',1900);
+    RAISE EXCEPTION 'negative_sale_gross_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM pos_cashier.vat_inclusive_tax_cents(100000001,'standard_19',1900);
+    RAISE EXCEPTION 'unbounded_sale_gross_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   -- Actual independent reviews on synthetic products, not a live VAT policy.
   -- All generated proposals, assignments, treatments and audit rows roll back.
 END $vat_checks$;
