@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
-import {cyprusRegistrationDate,validRegistrationDate,emergencyRelationshipValue,validSignatureData,signaturePoint} from '../src/lib/academy/registration-form.ts';
+import {cyprusRegistrationDate,validRegistrationDate,emergencyRelationshipValue,validSignatureData,signaturePoint,validRegistrationPhone} from '../src/lib/academy/registration-form.ts';
 
 const load = (path) => readFileSync(new URL(path,import.meta.url),'utf8');
 const page=load('../src/routes/academy/registration/+page.svelte');
@@ -152,4 +152,14 @@ test('mobile signature uses a bounded fixed bitmap and respects backend size lim
 
 test('stale signature image errors cannot invalidate a changed signature',()=>{
  assert.match(page,/image\.onerror=\(\)=>\{if\(active\)\{restoringSignature=false;if\(form\.signature_data===value\)/);
+});
+
+test('registration phone input matches the OTP identity boundary',()=>{
+ for(const value of ['99123456','99 123 456','+357 (99) 123-456','0035799123456','+359888123456'])
+   assert.equal(validRegistrationPhone(value),true);
+ for(const value of [null,'','1234567','000000000','99x123456','+0035799123456','99+123456','99\n123456','1'.repeat(16),' '.repeat(25)+'99123456'])
+   assert.equal(validRegistrationPhone(value),false);
+ assert.match(page,/validRegistrationPhone\(form\[key\]\)/);
+ assert.match(api,/ValidRegistrationPhone\(b\.ParentPhone\)/);
+ assert.match(api,/ValidRegistrationPhone\(b\.EmergencyPhone\)/);
 });
