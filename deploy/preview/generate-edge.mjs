@@ -444,6 +444,184 @@ export function entryRouteGroups(document) {
   }));
 }
 
+export const registrationPostExpression = '^/api/public/academy/registration(?:/[0-9a-f]{32}/documents)?
+  if (hostname !== supportedHost) throw new Error('The preview hostname must be explicitly reviewed.');
+  if (!/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error('A contract SHA-256 is required.');
+  const groups = bearerRouteGroups(document);
+  const entries = entryRouteGroups(document);
+  reviewedPublicReads(document);
+  reviewedPublicMedia(document);
+  reviewedRegistrationIngress(document);
+  const matchers = groups.map(({ method, expression }) => `  @private_${method.toLowerCase()} {
+    method ${method}
+    path_regexp private_${method.toLowerCase()} ${expression}
+  }`).join('\n');
+  const entryMatchers = entries.map(({ method, expression }) => `  @entry_${method.toLowerCase()} {
+    method ${method}
+    path_regexp entry_${method.toLowerCase()} ${expression}
+  }`).join('\n');
+  const entryHandles = entries.map(({ method }) => `    handle @entry_${method.toLowerCase()} {
+      # The API enforces its own cookie/JWT, throttling and request guards.
+      reverse_proxy api:8080
+    }`).join('\n');
+  const handles = groups.map(({ method }) => `    handle @private_${method.toLowerCase()} {
+      # A match only selects the API; its JWT and current-scope checks still apply.
+      reverse_proxy api:8080
+    }`).join('\n');
+  const responseHeaders = (indent) => [
+    'header {',
+    '  X-Frame-Options DENY',
+    '  X-Content-Type-Options nosniff',
+    '  Referrer-Policy no-referrer',
+    '  X-Robots-Tag "noindex, nofollow, noarchive"',
+    '  Cache-Control "no-store"',
+    '  -Server',
+    '}'
+  ].map(line => indent + line).join('\n');
+  return `# Generated from reviewed application contracts; application authentication stays authoritative.
+# OpenAPI SHA-256: ${contractDigest}
+# https://caddyserver.com/docs/caddyfile/matchers
+# https://caddyserver.com/docs/caddyfile/directives/request_header
+{
+  auto_https off
+  admin 127.0.0.1:2019
+  servers {
+    max_header_size 32KB
+  }
+}
+
+https://${hostname}:8443 {
+  tls /certificates/current/fullchain.pem /certificates/current/privkey.pem
+  encode zstd gzip
+${responseHeaders('  ')}
+
+  # Authentication errors run outside the normal deferred-header chain.
+  # Keep its challenge header and original status; expose no error details.
+  handle_errors {
+${responseHeaders('    ')}
+    respond "" {err.status_code}
+  }
+
+${matchers}
+${entryMatchers}
+  @cached_basic header_regexp cached_basic Authorization (?i)^Basic[[:blank:]]+
+  @public_web {
+    method GET HEAD
+    path_regexp public_web ${publicWebExpression}
+  }
+  @public_api {
+    method GET
+    path_regexp public_api ${publicApiExpression}
+  }
+  @registration_post {
+    method POST
+    path_regexp registration_post ${registrationPostExpression}
+  }
+  @public_media {
+    method GET HEAD
+    path_regexp public_media ${publicMediaExpression}
+  }
+  @legacy_upload {
+    method GET HEAD
+    path /uploads/* /api/uploads/*
+  }
+  @api path /api/*
+
+  route {
+    # Remove old browser-cached preview credentials. Preserve application Bearer
+    # headers and cookies on the approved API operations below.
+    request_header @cached_basic -Authorization
+    handle @public_web {
+      reverse_proxy web:3000 {
+        header_up -Authorization
+        header_up -Cookie
+      }
+    }
+    handle @registration_post {
+      # Direct trusted proxy; the API enforces activation and upload capabilities.
+      reverse_proxy api:8080 {
+        header_up -Authorization
+        header_up -Cookie
+        header_up -Forwarded
+      }
+    }
+    handle @public_api {
+      reverse_proxy api:8080 {
+        header_up -Authorization
+        header_up -Cookie
+      }
+    }
+${entryHandles}
+    handle @public_media {
+      # Public image folder allowlist; API validates filenames, extensions and disk paths.
+      reverse_proxy api:8080 {
+        header_up -Authorization
+        header_up -Cookie
+      }
+    }
+    handle @legacy_upload {
+      # Private restored uploads are not published. Missing image references
+      # return a plain404 so browsers can use the public crest fallback.
+      respond "" 404
+    }
+${handles}
+    handle @api {
+      # Unlisted APIs and diagnostic endpoints are not public preview routes.
+      respond "" 404
+    }
+    handle {
+      # Every website destination reaches the application, including its own
+      # admin/member login and ordinary404 pages. No browser password dialog.
+      reverse_proxy web:3000 {
+        header_up -Authorization
+      }
+    }
+  }
+}
+`;
+}
+
+async function main(args) {
+  const options = new Map();
+  let check = false;
+  for (let index = 0; index < args.length; index++) {
+    const key = args[index];
+    if (key === '--check' && !check) { check = true; continue; }
+    if (!['--contract', '--host', '--output'].includes(key) || options.has(key) || !args[index + 1]) {
+      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check]');
+    }
+    options.set(key, args[++index]);
+  }
+  if (options.size !== 3) throw new Error('The contract, hostname and new output path are required.');
+  const source = await readFile(options.get('--contract'));
+  if (source.length > 4 * 1024 * 1024) throw new Error('The API contract exceeds its size bound.');
+  const document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(source));
+  const digest = createHash('sha256').update(source).digest('hex');
+  const output = generateEdge(document, options.get('--host'), digest);
+  if (check) {
+    if (await readFile(options.get('--output'), 'utf8') !== output) throw new Error('The generated edge is stale.');
+  } else await writeFile(options.get('--output'), output, { flag: 'wx', mode: 0o600 });
+  console.log(`${check ? 'Verified' : 'Generated'} preview edge for ${protectedOperations(document).length} explicitly protected operations.`);
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main(process.argv.slice(2)).catch(() => {
+    // File-system and input errors may contain deployment paths; emit no input.
+    console.error('Preview edge generation refused. Check explicit arguments, contract and a new output path.');
+    process.exitCode = 1;
+  });
+}
+;
+export function reviewedRegistrationIngress(document) {
+  const operation=document?.paths?.['/api/public/academy/registration']?.post;
+  if(!operation||JSON.stringify(operation.security??[])!=='[]'||
+     operation.operationId!=='SubmitPublicAcademyRegistration'||
+     operation.requestBody?.required!==true||
+     !operation.requestBody?.content?.['application/json']||
+     document?.paths?.['/api/public/academy/registration/{registrationId}/documents'])
+    throw new Error('Public registration ingress requires explicit contract review.');
+}
+
 export function generateEdge(document, hostname, contractDigest) {
   if (hostname !== supportedHost) throw new Error('The preview hostname must be explicitly reviewed.');
   if (!/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error('A contract SHA-256 is required.');
@@ -451,6 +629,7 @@ export function generateEdge(document, hostname, contractDigest) {
   const entries = entryRouteGroups(document);
   reviewedPublicReads(document);
   reviewedPublicMedia(document);
+  reviewedRegistrationIngress(document);
   const matchers = groups.map(({ method, expression }) => `  @private_${method.toLowerCase()} {
     method ${method}
     path_regexp private_${method.toLowerCase()} ${expression}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { bearerRouteGroups, entryRouteGroups, generateEdge, protectedOperations, publicWebExpression, publicApiExpression, publicMediaExpression, reviewedPublicMedia, reviewedPublicReads } from './generate-edge.mjs';
+import { bearerRouteGroups, entryRouteGroups, generateEdge, protectedOperations, publicWebExpression, publicApiExpression, publicMediaExpression, reviewedPublicMedia, reviewedPublicReads, registrationPostExpression, reviewedRegistrationIngress } from './generate-edge.mjs';
 
 const contract = JSON.parse(await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
 const hostname = 'srv1649602.hstgr.cloud';
@@ -288,8 +288,8 @@ test('generated edge removes the browser Basic gate and preserves application au
   assert.match(output, /tls \/certificates\/current\/fullchain\.pem \/certificates\/current\/privkey\.pem/);
   assert.doesNotMatch(output, /basic_auth|PREVIEW_GATE_HASH|WWW-Authenticate|header_regexp bearer_/);
   assert.match(output, /request_header @cached_basic -Authorization/);
-  assert.equal((output.match(/header_up -Authorization/g) ?? []).length, 4);
-  assert.equal((output.match(/header_up -Cookie/g) ?? []).length, 3);
+  assert.equal((output.match(/header_up -Authorization/g) ?? []).length, 5);
+  assert.equal((output.match(/header_up -Cookie/g) ?? []).length, 4);
   assert.ok(output.indexOf('handle @private_') < output.indexOf('handle @api {'));
   assert.match(output, /handle @api \{[\s\S]*?respond "" 404/);
   assert.doesNotMatch(output, /listen (?:80|443)\b|:80\s*\{|:443\s*\{|tls internal|on_demand/);
@@ -406,4 +406,19 @@ test('public media preview allows reviewed image folders only and rejects contra
     changed.paths['/api/uploads/{folder}/{fileName}'][method].security = [{ Mobile: [] }];
     assert.throws(() => generateEdge(changed, hostname, digest), /public media.*anonymous|Unexpected Mobile operation path/);
   }
+});
+
+test('registration and exact private-document upload paths reach the API only via POST',()=>{
+  const output=generateEdge(contract,hostname,digest);
+  const route=new RegExp(registrationPostExpression);
+  assert.equal(route.test('/api/public/academy/registration'),true);
+  assert.equal(route.test('/api/public/academy/registration/'+'a'.repeat(32)+'/documents'),true);
+  for(const path of ['/api/public/academy/registration/','/api/public/academy/registration/not-a-receipt/documents',
+    '/api/public/academy/registration/'+'a'.repeat(32)+'/documents/extra','/api/public/academy/registration/records'])
+    assert.equal(route.test(path),false);
+  assert.match(output,/@registration_post \{\n    method POST\n/);
+  assert.match(output,/handle @registration_post \{\s*#.*\n\s*reverse_proxy api:8080 \{\n\s*header_up -Authorization\n\s*header_up -Cookie/);
+  const bad=structuredClone(contract);
+  bad.paths['/api/public/academy/registration'].post.security=[{WebAdmin:[]}];
+  assert.throws(()=>reviewedRegistrationIngress(bad),/explicit contract review/);
 });
