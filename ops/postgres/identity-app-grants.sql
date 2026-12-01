@@ -756,16 +756,17 @@ GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,tex
 -- The internal learner resolvers and session table remain inaccessible.
 REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz),
-  identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
   hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
   hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text)
   FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
   identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
-  identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)
+  identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text),
+  identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
   identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
-  identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)
+  identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text),
+  identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)
   TO :"app_role";
 COMMIT;
