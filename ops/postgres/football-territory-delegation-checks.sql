@@ -472,6 +472,40 @@ BEGIN
     RAISE EXCEPTION 'revoked_city_player360_exposed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
+  -- A global role change must not turn a historic coach/staff assignment
+  -- into Manager authority. Simulate stale territory rows after promotion.
+  INSERT INTO club.football_location_admin_grants(admin_account_id,location_id,role)
+    VALUES(v_local,v_loc_a1,'coach'),(v_local,v_loc_a2,'staff');
+  IF club.admin_football_allowed(v_local,'manager','lefteria_fc_academy',
+      v_scope_a,v_loc_a1,false)
+    OR club.admin_football_allowed(v_local,'manager','lefteria_fc_academy',
+      v_scope_a,v_loc_a2,false)
+    OR club.admin_football_allowed(v_local,'manager','lefteria_fc_academy',
+      v_scope_a,NULL,false)
+    OR club.admin_football_allowed(v_local,NULL,'lefteria_fc_academy',
+      v_scope_a,v_loc_a1,false)
+  THEN RAISE EXCEPTION 'stale_non_manager_grant_conferred_manager_authority'; END IF;
+  BEGIN
+    PERFORM club.read_admin_academy_player_profile(v_token_local,v_player_a1);
+    RAISE EXCEPTION 'stale_coach_grant_exposed_private_player_profile';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.read_admin_academy_player_profile(v_token_local,v_player_a2);
+    RAISE EXCEPTION 'stale_staff_grant_exposed_private_player_profile';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  DELETE FROM club.football_location_admin_grants WHERE admin_account_id=v_local;
+  PERFORM club.write_admin_football_access(v_token_super,'lefteria_fc_academy',
+    v_local,'location',v_loc_a1,'location_manager',true);
+  IF NOT club.admin_football_allowed(v_local,'manager','lefteria_fc_academy',
+    v_scope_a,v_loc_a1,true)
+    OR NOT club.admin_football_allowed(v_local,'manager','lefteria_fc_academy',
+    v_scope_a,NULL,false)
+    OR club.admin_football_allowed(v_local,'manager','lefteria_fc_academy',
+    v_scope_a,v_loc_a2,false)
+  THEN RAISE EXCEPTION 'explicit_manager_grant_regression'; END IF;
+  PERFORM club.write_admin_football_access(v_token_super,'lefteria_fc_academy',
+    v_local,'location',v_loc_a1,'location_manager',false);
+
   -- Super admin sees all three verified locations across two cities.
   v_data:=club.read_admin_football_location_metrics(v_token_super,'lefteria_fc_academy');
   IF jsonb_array_length(v_data->'locations')<>3
