@@ -357,6 +357,56 @@ BEGIN
           'variant_id','unit','quantity',2)));
       RAISE EXCEPTION 'different_operator_prepared_cashier_shift_sale';
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    -- The organization-level policy is necessary but never sufficient.
+    BEGIN
+      PERFORM pos_cashier.prepare_cashier_checkout(
+        v_cashier_token,'lefteria_fc_academy',v_register_a1,
+        v_cashier_shift,gen_random_uuid(),
+        jsonb_build_array(jsonb_build_object('product_id',v_checkout_product,
+          'variant_id','unit','quantity',2)));
+      RAISE EXCEPTION 'missing_variant_tax_assignment_accepted';
+    EXCEPTION WHEN SQLSTATE '55000' THEN
+      IF SQLERRM<>'checkout_variant_exemption_not_reviewed' THEN RAISE; END IF;
+    END;
+    INSERT INTO pos_cashier.vat_treatments(
+      organization_id,code,basis_points,classification_note,authority_reference,
+      policy_revision,effective_from,reviewed_by,reviewed_at,enabled)
+    VALUES('lefteria_fc_academy','exempt',NULL,'Synthetic exempt fixture',
+      'Synthetic authority only',1,DATE '2020-01-01',v_super,
+      clock_timestamp()-interval '1 minute',false),
+      ('lefteria_fc_academy','zero_0',0,'Synthetic zero-rated fixture',
+      'Synthetic authority only',1,DATE '2020-01-01',v_super,
+      clock_timestamp()-interval '1 minute',true);
+    INSERT INTO pos_cashier.variant_vat_assignments(
+      organization_id,product_id,variant_id,treatment_code,treatment_revision,
+      approved_by,approved_at,justification)
+    VALUES('lefteria_fc_academy',v_checkout_product,'unit','exempt',1,
+      v_super,clock_timestamp()-interval '1 minute','Synthetic reviewed assignment');
+    BEGIN
+      PERFORM pos_cashier.require_reviewed_exempt_variant('lefteria_fc_academy',v_checkout_product,'unit');
+      RAISE EXCEPTION 'disabled_variant_tax_treatment_accepted';
+    EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+    UPDATE pos_cashier.vat_treatments SET enabled=true,effective_until=DATE '2020-12-31'
+      WHERE organization_id='lefteria_fc_academy' AND code='exempt' AND policy_revision=1;
+    BEGIN
+      PERFORM pos_cashier.require_reviewed_exempt_variant('lefteria_fc_academy',v_checkout_product,'unit');
+      RAISE EXCEPTION 'expired_variant_tax_treatment_accepted';
+    EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+    UPDATE pos_cashier.vat_treatments SET effective_until=NULL
+      WHERE organization_id='lefteria_fc_academy' AND code='exempt' AND policy_revision=1;
+    UPDATE pos_cashier.variant_vat_assignments SET treatment_code='zero_0'
+      WHERE organization_id='lefteria_fc_academy' AND product_id=v_checkout_product AND variant_id='unit';
+    BEGIN
+      PERFORM pos_cashier.require_reviewed_exempt_variant('lefteria_fc_academy',v_checkout_product,'unit');
+      RAISE EXCEPTION 'zero_rated_variant_treated_as_exempt';
+    EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+    UPDATE pos_cashier.variant_vat_assignments SET treatment_code='exempt'
+      WHERE organization_id='lefteria_fc_academy' AND product_id=v_checkout_product AND variant_id='unit';
+    BEGIN
+      PERFORM pos_cashier.require_reviewed_exempt_variant('lefteria_fc',v_checkout_product,'unit');
+      RAISE EXCEPTION 'foreign_owner_tax_assignment_accepted';
+    EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+
     v_result:=pos_cashier.prepare_cashier_checkout(
       v_cashier_token,'lefteria_fc_academy',v_register_a1,
       v_cashier_shift,v_checkout_request,
@@ -391,6 +441,26 @@ BEGIN
           'variant_id','unit','quantity',1)));
       RAISE EXCEPTION 'cashier_prepare_replay_changed_quantity';
     EXCEPTION WHEN unique_violation THEN NULL; END;
+
+    -- Reclassification after reservation must stop collection before writing money.
+    BEGIN
+      UPDATE pos_cashier.variant_vat_assignments SET treatment_code='zero_0'
+        WHERE organization_id='lefteria_fc_academy' AND product_id=v_checkout_product AND variant_id='unit';
+      BEGIN
+        PERFORM pos_cashier.settle_exact_cash_sale(v_cashier_token,'lefteria_fc_academy',
+          v_checkout_sale,v_cash_request,700);
+        RAISE EXCEPTION 'changed_tax_assignment_accepted_cash';
+      EXCEPTION WHEN SQLSTATE '55000' THEN
+        IF SQLERRM<>'checkout_variant_exemption_not_reviewed' THEN RAISE; END IF;
+      END;
+      IF EXISTS(SELECT 1 FROM pos_cashier.payment_events WHERE sale_id=v_checkout_sale)
+        OR EXISTS(SELECT 1 FROM pos_cashier.receipts WHERE sale_id=v_checkout_sale)
+        OR EXISTS(SELECT 1 FROM pos_cashier.finance_posting_outbox WHERE sale_id=v_checkout_sale)
+      THEN RAISE EXCEPTION 'tax_reclassification_left_financial_records'; END IF;
+      RAISE EXCEPTION 'synthetic_tax_change_rollback' USING ERRCODE='P0001';
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+      IF SQLERRM<>'synthetic_tax_change_rollback' THEN RAISE; END IF;
+    END;
 
     -- A stale/incorrect legacy balance MUST abort the complete cash,
     -- numbered receipt and stock transaction without any verified payment.
