@@ -427,7 +427,7 @@
                   <label>Ονοματεπώνυμο <span>*</span><input bind:value={form.emergency_name} maxlength="200" required data-testid="emergency-name"/></label>
                   <label>Τηλέφωνο <span>*</span><input type="tel" bind:value={form.emergency_phone} maxlength="32" required data-testid="emergency-phone"/></label>
                   <label class="registration-full">Σχέση με τον Παίκτη
-                    <select bind:value={emergencyChoice} data-testid="emergency-relationship" onchange={()=>{if(emergencyChoice!=='other')emergencyOther='';}}>
+                    <select bind:value={emergencyChoice} data-testid="emergency-relationship" onchange={event=>{if(event.currentTarget.value!=='other')emergencyOther='';}}>
                       <option value="">Επιλέξτε...</option>
                       {#each emergencyRelationships as relationship (relationship)}<option value={relationship}>{relationship}</option>{/each}
                       <option value="other">Άλλο</option>
