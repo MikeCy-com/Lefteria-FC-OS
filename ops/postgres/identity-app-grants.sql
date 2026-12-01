@@ -751,4 +751,21 @@ GRANT EXECUTE ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timest
 REVOKE ALL ON TABLE club.player_achievement_seen FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.decorate_player_achievement_celebrations(uuid,text,integer,jsonb),club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) TO :"app_role";
+-- Training Hub session integration: only the consumed OTP wrapper and
+-- exact selected-session operations are callable by the trusted API role.
+-- The internal learner resolvers and session table remain inaccessible.
+REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz),
+  identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
+  hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
+  hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text)
+  FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
+  identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
+  identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
+  identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
+  identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)
+  TO :"app_role";
 COMMIT;
