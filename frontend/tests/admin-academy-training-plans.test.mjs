@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {
   validTrainingPlanDraft,validTrainingPlanPage,validTrainingPlanForm,
-  matchingTrainingPlanWrite
+  matchingTrainingPlanWrite,trainingWorkflowRows,trainingPlanMatches
 } from '../src/lib/admin/academy-training-plans.ts';
 
 const read=relative=>readFileSync(new URL(relative,import.meta.url),'utf8');
@@ -72,4 +72,22 @@ test('backend protects imported calendar and locks current manager/grant in SQL'
   assert.match(grants,/GRANT EXECUTE ON FUNCTION club\.write_admin_academy_training_plan/);
   assert.match(grants,/training_plans_table_exposure/);
   assert.doesNotMatch(migration,/UPDATE club\.calendar_items|DELETE FROM club\.calendar_items|INSERT INTO club\.calendar_items|UPDATE club\.calendar_responses/);
+});
+
+test('training workspace counts only verified plan workflow states and supports accent-insensitive search',()=>{
+  const rows=[sample,{...sample,id:'submitted',submitted_version:1},{...sample,id:'approved'},
+    {...sample,id:'published'},{...sample,id:'cancelled'},{...sample,id:'archived',status:'archived'}];
+  const approvals=['approved','published','cancelled'];
+  const publications=[{id:'published',event_id:'event1',published_version:1,is_cancelled:false,cancel_reason:null},
+    {id:'cancelled',event_id:'event2',published_version:1,is_cancelled:true,cancel_reason:'Fixture'}];
+  const view=trainingWorkflowRows(rows,approvals,publications,'all','τεχνικη field');
+  assert.equal(view.rows.length,6);
+  assert.deepEqual(view.counts,{all:6,draft:1,submitted:1,approved:1,published:1,cancelled:1,archived:1});
+  assert.equal(trainingWorkflowRows(rows,approvals,publications,'approved','').rows[0].plan.id,'approved');
+  assert.equal(trainingWorkflowRows(rows,approvals,publications,'published','').rows[0].plan.id,'published');
+  assert.equal(trainingWorkflowRows(rows,approvals,publications,'cancelled','').rows[0].plan.id,'cancelled');
+  assert.equal(trainingPlanMatches(sample,'Private manager note'),false);
+  assert.equal(trainingPlanMatches({...sample,themes:['Πάσα']},'ΠΑΣΑ'),true);
+  assert.equal(trainingWorkflowRows(rows,approvals,publications,'all','nonexistent').rows.length,0);
+  assert.match(panel,/academy-training-workflow-filters/);
 });

@@ -7,7 +7,7 @@
   import {validTrainingPlanPage,validTrainingPlanForm,matchingTrainingPlanWrite,matchingTrainingMetadata,emptyTrainingMetadata,
     validTrainingPlanApprovals,validTrainingPlanApprovalResult,
     validTrainingDistributionPreview,validTrainingPublicationsPage,
-    validPublishedTrainingResult,validTrainingCancellationResult,validTrainingSubmission}
+    validPublishedTrainingResult,validTrainingCancellationResult,validTrainingSubmission,trainingWorkflowRows,type TrainingWorkflowStatus}
     from './academy-training-plans.ts';
   import type {TrainingPlanDraft,TrainingPlanForm,TrainingDistributionPreview,
     TrainingPublicationRecord} from './academy-training-plans.ts';
@@ -26,6 +26,15 @@
   let loading=$state(false),saving=$state(false);
   let approvedIds=$state<string[]>([]),publishedIds=$state<string[]>([]);
   let publicationRows=$state<TrainingPublicationRecord[]>([]);
+  let workflowFilter=$state<TrainingWorkflowStatus|'all'>('all'),trainingSearch=$state('');
+  const workflow=$derived(trainingWorkflowRows(rows,approvedIds,publicationRows,workflowFilter,trainingSearch));
+  const workflowTabs:{id:TrainingWorkflowStatus|'all';label:string}[]=[
+    {id:'all',label:'Όλες'},{id:'draft',label:'Πρόχειρα'},{id:'submitted',label:'Για έγκριση'},
+    {id:'approved',label:'Για δημοσίευση'},{id:'published',label:'Δημοσιευμένες'},
+    {id:'cancelled',label:'Ακυρωμένες'},{id:'archived',label:'Αρχείο'}];
+  const workflowLabels:Record<TrainingWorkflowStatus,string>={draft:'Πρόχειρο · αναμένει έγκριση',
+    submitted:'Υποβλήθηκε για έγκριση',approved:'Εγκρίθηκε · Αναμένει δημοσίευση',
+    published:'Δημοσιευμένο στο ημερολόγιο',cancelled:'Ακυρώθηκε στο ημερολόγιο',archived:'Αρχειοθετημένο'};
   let cancellationTarget=$state<TrainingPlanDraft|null>(null);
   let cancellationReason=$state(''),cancellationConfirmed=$state(false);
   let reviewConfirmed=$state<string|null>(null),publishConfirmed=$state(false);
@@ -358,13 +367,27 @@
     <p role="status">Επαλήθευση ιδιωτικών προπονήσεων…</p>
   {:else}
     {#if !rows.length&&!error}<p class="plan-note">Δεν έχουν δημιουργηθεί ιδιωτικά πρόχειρα για τον μήνα και το επιλεγμένο τμήμα.</p>{/if}
+    {#if rows.length}
+      <div class="workflow-toolbar" data-testid="academy-training-workflow-filters">
+        <div class="workflow-tabs" role="group" aria-label="Κατάσταση προπόνησης">
+          {#each workflowTabs as item (item.id)}
+            <button type="button" aria-pressed={workflowFilter===item.id} disabled={saving||previewing}
+              onclick={()=>{workflowFilter=item.id;}}>{item.label} <small>{workflow.counts[item.id]}</small></button>
+          {/each}
+        </div>
+        <label>Αναζήτηση <input type="search" bind:value={trainingSearch} maxlength="120" placeholder="Τίτλος, θέμα, ημερομηνία ή γήπεδο" disabled={saving||previewing}/></label>
+        <small role="status">{workflow.rows.length} / {rows.length} προπονήσεις</small>
+      </div>
+      {#if !workflow.rows.length}<p class="plan-note">Δεν υπάρχουν προπονήσεις με αυτά τα φίλτρα.</p>{/if}
+    {/if}
     <ul class="plan-list">
-      {#each rows as plan (plan.id)}
+      {#each workflow.rows as entry (entry.plan.id)}
+        {@const plan=entry.plan}
         <li class:archived={plan.status==='archived'}>
           <span><strong>{plan.title}</strong><small>{plan.day} · {plan.start_time} · {plan.duration_minutes}′
             {plan.location?' · '+plan.location:''}</small>
           {#if plan.intensity||plan.arrival_time||plan.themes?.length}<small>{plan.intensity==='low'?'Χαμηλή ένταση':plan.intensity==='medium'?'Μέτρια ένταση':plan.intensity==='high'?'Υψηλή ένταση':''}{plan.arrival_time?' · Προσέλευση '+plan.arrival_time:''}{plan.themes?.length?' · '+plan.themes.join(', '):''}</small>{/if}
-            <small>Έκδοση {plan.version} · {publicationRows.find(p=>p.id===plan.id)?.is_cancelled?'Ακυρώθηκε στο ημερολόγιο':publishedIds.includes(plan.id)?'Δημοσιευμένο στο ημερολόγιο':plan.status==='archived'?'Αρχειοθετημένο':approvedIds.includes(plan.id)?'Εγκρίθηκε · Αναμένει δημοσίευση':plan.submitted_version===plan.version?'Υποβλήθηκε για έγκριση':'Πρόχειρο · αναμένει έγκριση'}</small>
+            <small>Έκδοση {plan.version} · {workflowLabels[entry.status]}</small>
             {#if publicationRows.find(p=>p.id===plan.id)?.is_cancelled}
               <small data-testid="academy-native-training-cancel-reason">Λόγος ακύρωσης: {publicationRows.find(p=>p.id===plan.id)?.cancel_reason}</small>
             {/if}</span>
@@ -513,6 +536,12 @@
   button{min-height:44px;border:1px solid #6b5327;border-radius:8px;background:#2b2519;color:#ffca46;padding:9px 12px;cursor:pointer}
   button:disabled{opacity:.45;cursor:not-allowed}
   button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #ffca46;outline-offset:3px}
+  .workflow-toolbar{display:grid;gap:10px;margin:12px 0}
+  .workflow-tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .workflow-tabs button[aria-pressed=true]{background:#f6bb38;color:#111;border-color:#f6bb38}
+  .workflow-tabs small{font-variant-numeric:tabular-nums;margin-left:4px}
+  .workflow-toolbar label{display:grid;gap:5px;font-size:12px;max-width:460px}
+  .workflow-toolbar input{min-height:44px;background:#101213;color:inherit;border:1px solid #515355;border-radius:7px;padding:8px;min-width:0;width:100%;box-sizing:border-box}
   .plan-list{list-style:none;margin:16px 0;padding:0;display:grid;gap:8px}
   .plan-list li{border:1px solid #3e4040;border-radius:9px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
   .plan-list li span{display:grid;gap:5px}.plan-list small{color:#adb3b4;font-size:11px}.archived{opacity:.65}
