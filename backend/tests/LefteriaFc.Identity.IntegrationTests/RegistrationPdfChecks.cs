@@ -13,6 +13,13 @@ internal static class RegistrationPdfChecks
             AcademyRegistrationEndpoints.ValidMedicalDescription(new string('x',1501)))
             throw new InvalidOperationException("Medical description policy rejected valid multiline content or accepted invalid controls.");
 
+        foreach(var phone in new[]{"99123456","99 123 456","+357 (99) 123-456","0035799123456","+359888123456"})
+            if(!AcademyRegistrationEndpoints.ValidRegistrationPhone(phone))
+                throw new InvalidOperationException("Valid registration phone rejected.");
+        foreach(var phone in new string?[]{null,"","1234567","000000000","99x123456","+0035799123456","99+123456","99\n123456",new string('1',16),new string(' ',25)+"99123456"})
+            if(AcademyRegistrationEndpoints.ValidRegistrationPhone(phone))
+                throw new InvalidOperationException("Invalid registration phone accepted.");
+
         string Signature(bool drawn)
         {
             using var bitmap=new SKBitmap(600,150);
