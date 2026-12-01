@@ -72,7 +72,7 @@ public sealed class GuardianPermissionService(
     {
         RequireParent(session);
         if(children is null || children.Count is < 2 or > 100 ||
-            children.Any(c=>c.RequestId==Guid.Empty ||
+            children.Any(c=>c is null || c.RequestId==Guid.Empty ||
                 c.PlayerId is not {Length:>=1 and <=128} ||
                 !c.PlayerId.All(ch=>char.IsAsciiLetterOrDigit(ch)||ch is '_' or '-')) ||
             children.Select(c=>c.PlayerId).Distinct(StringComparer.Ordinal).Count()!=children.Count ||
