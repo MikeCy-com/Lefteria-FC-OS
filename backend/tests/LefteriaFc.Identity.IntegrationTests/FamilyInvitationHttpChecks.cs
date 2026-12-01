@@ -43,6 +43,50 @@ internal sealed partial class IdentityHttpChecks
 
         try
         {
+            // A newly granted phone is not an account until OTP possession is
+            // proven. The first successful verification must offer both roles.
+            var guardianPhone=database.NewPhone();
+            var guardianPermissionId=Guid.NewGuid();
+            try
+            {
+                await PostAsync(parent,"/api/mobile/family/children/"+child+"/guardian-permissions",
+                    new { phone=guardianPhone.WireValue, request_id=guardianPermissionId },200);
+                using var newGuardian=Client();
+                await RequestAsync(newGuardian,guardianPhone);
+                var guardianCode=factory.Sms.Latest(guardianPhone);
+                await VerifyAsync(newGuardian,guardianPhone,Wrong(guardianCode),400,"parent");
+                Check.True(await database.IdentityAsync(guardianPhone,LefteriaFc.Domain.Identity.MobileRole.Parent) is null &&
+                    await database.IdentityAsync(guardianPhone,LefteriaFc.Domain.Identity.MobileRole.Fan) is null,
+                    "Unverified guardian phone provisioned a mobile identity.");
+                var picker=await VerifyAsync(newGuardian,guardianPhone,guardianCode,200);
+                Check.True(picker.GetProperty("multi_role").GetBoolean() &&
+                    !picker.TryGetProperty("token",out _),"First guardian login must require explicit role selection.");
+                Check.Equal(2,picker.GetProperty("identities").GetArrayLength(),"First guardian login lost a role.");
+                var guardianLogin=await VerifyAsync(newGuardian,guardianPhone,guardianCode,200,"parent");
+                newGuardian.DefaultRequestHeaders.Authorization=new("Bearer",guardianLogin.GetProperty("token").GetString());
+                var guardianMe=await GetAsync(newGuardian,"/api/mobile/auth/me",200);
+                var children=guardianMe.GetProperty("linked_player_ids").EnumerateArray().Select(x=>x.GetString()).ToArray();
+                Check.True(children.Length==1 && children[0]==child,"First guardian login expanded the exact child grant.");
+                var neutralFan=await database.IdentityAsync(guardianPhone,LefteriaFc.Domain.Identity.MobileRole.Fan);
+                Check.True(neutralFan is not null && neutralFan.DisplayName==LefteriaFc.Application.MobileAuth.MobileAuthService.NeutralFanDisplayName,
+                    "First guardian login did not create an independent neutral Fan profile.");
+                await PostAsync(parent,"/api/mobile/family/guardian-permissions/"+guardianPermissionId+"/revoke",new {},200);
+                var revoked=await GetAsync(newGuardian,"/api/mobile/auth/me",200);
+                Check.True(!revoked.GetProperty("current_role_available").GetBoolean() &&
+                    revoked.GetProperty("linked_player_ids").GetArrayLength()==0,"Revoked guardian retained child authority.");
+                var recovered=await PostAsync(newGuardian,"/api/mobile/auth/switch-role",new { role="fan" },200);
+                Check.Equal("fan",recovered.GetProperty("role").GetString(),"Revoked guardian could not recover Fan access.");
+            }
+            finally
+            {
+                await using var guardianCleanup=database.CreateContext();
+                await guardianCleanup.Database.ExecuteSqlInterpolatedAsync(
+                    $"DELETE FROM identity.family_guardian_permissions WHERE id={guardianPermissionId}");
+                await guardianCleanup.OtpChallenges.Where(row=>row.NormalizedPhone==guardianPhone.Digits).ExecuteDeleteAsync();
+                await guardianCleanup.MobileIdentities.Where(row=>row.NormalizedPhone==guardianPhone.Digits).ExecuteDeleteAsync();
+                await database.CleanupFamilyThrottleAsync(parentId);
+            }
+
             using var unauthenticated=Client();
             await IssueAsync(unauthenticated,path,target.WireValue,401);
             await OutgoingAsync(unauthenticated,401);
