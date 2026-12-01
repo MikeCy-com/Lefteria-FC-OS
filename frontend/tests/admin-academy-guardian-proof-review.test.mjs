@@ -89,3 +89,16 @@ test('guardian review canonicalizes Cyprus numbers exactly like mobile OTP', () 
     assert.equal(canonicalGuardianPhone(raw), '');
   assert.equal(canonicalGuardianPhone('+359888123456'), '359888123456');
 });
+
+test('guardian access indicator is read-only and reflects the current exact child grant', () => {
+  const activation = read('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261201100000_AcademyGuardianActivationStatus.cs');
+  assert.match(activation,/identity\.current_academy_guardian_claims\(v_review\.normalized_phone\)/);
+  assert.match(activation,/c\.registration_id=v_registration AND c\.player_id=v_player/);
+  assert.match(activation,/i\.role='parent' AND i\.is_active/);
+  assert.match(component,/typeof result\.app_access_enabled !== 'boolean'/);
+  assert.match(component,/review\.app_access_enabled \? /);
+  assert.match(component,/guardian-activation-status/);
+  assert.match(fixture,/OTP without active Parent reported active app access/);
+  assert.match(fixture,/Disabled guardian reported active app access/);
+  assert.match(fixture,/Revoked guardian reported active app access/);
+});
