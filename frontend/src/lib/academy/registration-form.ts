@@ -1,3 +1,5 @@
+import { canonicalGuardianPhone } from '../identity/phone.ts';
+
 // Use Cyprus calendar dates rather than UTC or the device's timezone.
 export function cyprusRegistrationDate(now=new Date()):string{
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
@@ -29,4 +31,8 @@ export function signaturePoint(clientX:number,clientY:number,rect:{left:number;t
  if(rect.width<=0||rect.height<=0)return null;
  return {x:Math.min(width,Math.max(0,(clientX-rect.left)*width/rect.width)),
    y:Math.min(height,Math.max(0,(clientY-rect.top)*height/rect.height))};
+}
+
+export function validRegistrationPhone(value:unknown):value is string {
+ return typeof value==='string' && value.length<=32 && canonicalGuardianPhone(value)!=='';
 }
