@@ -49,7 +49,7 @@
     <section><h2>ΓΡΗΓΟΡΟΙ ΣΥΝΔΕΣΜΟΙ</h2><nav class="public-footer-links">{#each links as [id,label,path]}<a href={path} data-testid={`footer-nav-${id}`}>{label}</a>{/each}</nav></section>
     <section><h2>Ο ΛΟΓΑΡΙΑΣΜΟΣ ΜΟΥ</h2><div class="public-footer-account">{#each accounts as [id,label,path,icon]}<a href={path} target={id === 'profile' ? '_blank' : undefined} rel={id === 'profile' ? 'noopener noreferrer' : undefined} data-testid={`footer-account-${id}`}><Icon name={icon} size={17} />{label}</a>{/each}<a href="/register" data-testid="footer-customer-register">Δημιουργία λογαριασμού</a></div></section>
     <section class="public-footer-follow" data-testid="footer-follow"><h2>{hasPublicSocials ? 'ΑΚΟΛΟΥΘΗΣΕ ΜΑΣ' : 'ΜΕΙΝΕ ΕΝΗΜΕΡΟΣ'}</h2>
-      {#if hasPublicSocials}{#each socialGroups as group (group.id)}<div class="public-footer-social-group"><p>{group.label}</p><div>{#each group.links as link (link.platform)}<a href={link.url} target="_blank" rel="noreferrer" aria-label={`${group.label} · ${socialLabels[link.platform]}`} title={socialLabels[link.platform]} data-testid={link.testId}><Icon name={socialIcons[link.platform]} size={21} /></a>{/each}</div></div>{/each}{:else}<div class="public-footer-follow-empty" data-testid="footer-social-fallback">
+      {#if hasPublicSocials}{#each socialGroups as group (group.id)}<div class="public-footer-social-group"><p class="public-footer-social-label">{group.label}</p><div>{#each group.links as link (link.platform)}<a href={link.url} target="_blank" rel="noreferrer" aria-label={`${group.label} · ${socialLabels[link.platform]}`} title={socialLabels[link.platform]} data-testid={link.testId}><Icon name={socialIcons[link.platform]} size={21} /></a>{/each}</div></div>{/each}{:else}<div class="public-footer-follow-empty" data-testid="footer-social-fallback">
         <p>Ανακοινώσεις και εκδηλώσεις από τον επίσημο ιστότοπο του συλλόγου.</p>
         <a href="/news">ΤΕΛΕΥΤΑΙΑ ΝΕΑ <Icon name="arrow" size={15} /></a>
         <a href="/events">ΕΚΔΗΛΩΣΕΙΣ <Icon name="arrow" size={15} /></a>
@@ -57,6 +57,18 @@
       <button class="public-back-top" type="button" onclick={top} aria-label="Επιστροφή στην κορυφή" title="Επιστροφή στην κορυφή" data-testid="public-back-top"><Icon name="up" size={22} /></button>
     </section>
   </div>
-  <div class="public-footer-app"><div class="public-app-download" data-testid="footer-app-download"><div class="public-app-download-copy"><p class="public-eyebrow">ΛΕΥΤΕΡΙΑ FC · ΕΦΑΡΜΟΓΗ ΜΕΛΩΝ</p><h4>Η ΕΠΙΣΗΜΗ ΜΑΣ ΕΦΑΡΜΟΓΗ</h4><p>Γρήγορη πρόσβαση στον σύλλογο από κινητό, tablet ή υπολογιστή, σύμφωνα με τον ρόλο σου.</p></div><AppInstallButton /></div></div>
+  <section class="public-footer-app" aria-labelledby="footer-app-heading">
+    <div class="public-app-download" data-testid="footer-app-download">
+      <div class="public-app-download-identity">
+        <img src="/os/icon-192.png" alt="" width="72" height="72" loading="lazy" decoding="async" class="public-app-icon"/>
+        <div class="public-app-download-copy">
+          <span class="public-app-kicker">LEFTERIA FC OS</span>
+          <h4 id="footer-app-heading">Η ΕΠΙΣΗΜΗ ΜΑΣ ΕΦΑΡΜΟΓΗ</h4>
+          <p>Η ομάδα σου, παντού μαζί σου. Πρόσβαση από κινητό, tablet ή υπολογιστή.</p>
+        </div>
+      </div>
+      <div class="public-app-download-actions"><AppInstallButton /></div>
+    </div>
+  </section>
   <div class="public-footer-bottom"><a href="/privacy" data-testid="footer-privacy-link">Πολιτική απορρήτου</a><a href="/terms" data-testid="footer-terms-link">Όροι χρήσης</a><span>© {club?.founded || '2024'} ΛΕΥΤΕΡΙΑ FC. Με επιφύλαξη κάθε δικαιώματος.</span></div>
 </footer>

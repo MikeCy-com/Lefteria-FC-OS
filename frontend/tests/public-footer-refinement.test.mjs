@@ -25,7 +25,13 @@ test('footer actions describe their actual destinations and app capability in Gr
   assert.match(footer,/\['tickets','Προϊόντα συλλόγου','\/shop','bag'\]/);
   assert.doesNotMatch(footer, /\['tickets','Εισιτήρια','\/shop','bag'\]/);
   assert.match(footer,/Η ΕΠΙΣΗΜΗ ΜΑΣ ΕΦΑΡΜΟΓΗ/);
-  assert.match(footer,/σύμφωνα με τον ρόλο σου/);
+  assert.match(footer,/Η ομάδα σου, παντού μαζί σου/);
+  assert.match(footer,/src="\/os\/icon-192\.png"/);
+  assert.match(footer,/class="public-footer-social-label"/);
+  const install=read('AppInstallButton.svelte');
+  assert.match(install,/data-testid="official-app-browser"/);
+  assert.match(install,/href="\/app"/);
+  assert.ok(compile(install,{filename:'AppInstallButton.svelte',generate:'server'}).js.code.length>100);
   assert.match(footer,/<AppInstallButton \/>/);
   assert.doesNotMatch(footer,/Download Our Official App/);
   assert.match(shell,/<PublicFooter/);

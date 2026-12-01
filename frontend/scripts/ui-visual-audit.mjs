@@ -67,7 +67,10 @@ async function verifyPublishedThemeControls(browser, base) {
       const navButton=document.querySelector('.public-rail nav button');
       const footerHeading=document.querySelector('.public-footer-grid h2');
       const footerLink=document.querySelector('.public-footer-account a');
-      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!paragraph||!navigation||!navButton||!footerHeading||!footerLink)
+      const footerAppButton=document.querySelector('.public-footer-app .public-app-open');
+      const footerAppHeading=document.querySelector('.public-footer-app h4');
+      const footerAppKicker=document.querySelector('.public-app-kicker');
+      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!paragraph||!navigation||!navButton||!footerHeading||!footerLink||!footerAppButton||!footerAppHeading||!footerAppKicker)
         throw Error('missing real public UI nodes');
       site.setAttribute('data-global-design','true');
       for(const [key,value] of Object.entries({
@@ -87,6 +90,10 @@ async function verifyPublishedThemeControls(browser, base) {
         '--lf-p-weight':'400','--lf-p-line':'1.6',
         '--lf-nav-family':'Georgia,serif','--lf-nav-desktop':'16px',
         '--lf-nav-mobile':'14px','--lf-nav-weight':'500','--lf-nav-line':'1.35',
+        '--lf-h4-family':'Georgia,serif','--lf-h4-desktop':'19px','--lf-h4-mobile':'17px',
+        '--lf-h4-weight':'700','--lf-h4-line':'1.2',
+        '--lf-caption-family':'Georgia,serif','--lf-caption-desktop':'11px','--lf-caption-mobile':'10px',
+        '--lf-caption-weight':'600','--lf-caption-line':'1.4',
         '--lf-button-family':'Georgia,serif','--lf-button-desktop':'16px',
         '--lf-button-mobile':'14px','--lf-button-weight':'700','--lf-button-line':'1.2'
       }))site.style.setProperty(key,value);
@@ -103,6 +110,8 @@ async function verifyPublishedThemeControls(browser, base) {
         navigationSize:style(navigation).fontSize,navigationFamily:style(navigation).fontFamily,
         navButtonSize:style(navButton).fontSize,navButtonFamily:style(navButton).fontFamily,
         footerHeadingSize:style(footerHeading).fontSize,footerLinkSize:style(footerLink).fontSize,
+        footerAppHeadingSize:style(footerAppHeading).fontSize,footerAppButtonSize:style(footerAppButton).fontSize,
+        footerAppKickerSize:style(footerAppKicker).fontSize,
         buttonSize:style(button).fontSize,buttonFamily:style(button).fontFamily,
         tileRadius:style(tile).borderTopLeftRadius,
         tilesGap:style(tiles).columnGap,
@@ -131,7 +140,10 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.match(computed.navigationFamily,/Georgia/,'Published navigation font must override original');
     assert.equal(computed.navButtonSize,'16px','Published navigation role must also control menu buttons');
     assert.match(computed.navButtonFamily,/Georgia/);
-    assert.equal(computed.footerHeadingSize,'33px','Footer headings use the published semantic role');
+    assert.equal(computed.footerHeadingSize,'19px','Footer navigation uses the compact published heading role');
+    assert.equal(computed.footerAppHeadingSize,'19px','Footer app title uses the same compact heading role');
+    assert.equal(computed.footerAppButtonSize,'16px','Footer app action uses the published button role');
+    assert.equal(computed.footerAppKickerSize,'11px','Footer app kicker uses the published caption role');
     assert.equal(computed.footerLinkSize,'16px','Account links use the same published navigation role');
     assert.equal(computed.buttonSize,'16px','Published button size must override original');
     assert.match(computed.buttonFamily,/Georgia/,'Published button font must override original');
