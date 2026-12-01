@@ -480,6 +480,9 @@ public sealed class UnclaimedGuardianProofRenewal : Migration
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
       DO $guard$ BEGIN
         IF EXISTS(SELECT 1 FROM academy_intake.guardian_proof_review_history)
+          OR EXISTS(SELECT 1 FROM identity.academy_guardian_otp_claims c
+            JOIN academy_intake.registrations a ON a.id=c.registration_id
+            WHERE c.normalized_phone IS DISTINCT FROM identity.canonical_academy_guardian_phone(a.guardian_phone))
         THEN RAISE EXCEPTION 'guardian_proof_renewal_requires_forward_recovery'; END IF;
       END $guard$;
 
