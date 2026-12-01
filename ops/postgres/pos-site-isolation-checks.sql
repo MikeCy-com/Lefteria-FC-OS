@@ -27,6 +27,13 @@ DECLARE
   v_checkout_category text;
   v_checkout_sale uuid;
   v_checkout_receipt uuid;
+  v_finance_event uuid;
+  v_finance_journal uuid;
+  v_original_payment uuid;
+  v_return_id uuid;
+  v_return_review uuid;
+  v_refund_request uuid;
+  v_refund_id uuid;
   v_checkout_request uuid:=gen_random_uuid();
   v_cash_request uuid:=gen_random_uuid();
   v_stock_receipt_request uuid:=gen_random_uuid();
@@ -565,6 +572,60 @@ BEGIN
       RAISE EXCEPTION 'finance_outbox_event_mutable';
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
+    -- A paid receipt is still pending finance until explicit mapping approval.
+    SELECT id INTO STRICT v_finance_event FROM pos_cashier.finance_posting_outbox
+      WHERE organization_id='lefteria_fc_academy' AND sale_id=v_checkout_sale;
+    BEGIN
+      PERFORM finance.post_verified_pos_cash_sale('lefteria_fc_academy',v_finance_event);
+      RAISE EXCEPTION 'unapproved_journal_mapping_used';
+    EXCEPTION WHEN SQLSTATE '55000' THEN
+      IF SQLERRM<>'pos_journal_mapping_not_approved' THEN RAISE; END IF;
+    END;
+    BEGIN
+      PERFORM finance.post_verified_pos_cash_sale('lefteria_fc',v_finance_event);
+      RAISE EXCEPTION 'cross_owner_finance_journal_posted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    INSERT INTO finance.pos_journal_accounts(organization_id,code,name,kind,active)
+      VALUES('lefteria_fc_academy','CI_CASH','Synthetic cash account','asset',true),
+        ('lefteria_fc_academy','CI_REVENUE','Synthetic sales account','revenue',true);
+    INSERT INTO finance.pos_cash_journal_mappings(organization_id,location_id,revision,
+      cash_account,revenue_account,proposed_by,reviewed_by,reviewed_at,review_reference)
+      VALUES('lefteria_fc_academy',v_pos_a1,1,'CI_CASH','CI_REVENUE',v_super,v_second_super,
+        clock_timestamp(),'Synthetic accounting review');
+    BEGIN
+      PERFORM finance.post_verified_pos_cash_sale('lefteria_fc_academy',v_finance_event);
+      RAISE EXCEPTION 'disabled_journal_mapping_used';
+    EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+    UPDATE finance.pos_cash_journal_mappings SET enabled=true
+      WHERE organization_id='lefteria_fc_academy' AND location_id=v_pos_a1 AND revision=1;
+    v_result:=finance.post_verified_pos_cash_sale('lefteria_fc_academy',v_finance_event);
+    v_finance_journal:=(v_result->>'journal_id')::uuid;
+    IF v_finance_journal IS NULL OR v_result->>'replay' IS DISTINCT FROM 'false'
+      OR NOT EXISTS(SELECT 1 FROM finance.pos_cash_sale_journals
+        WHERE id=v_finance_journal AND source_event_id=v_finance_event
+          AND receipt_id=v_checkout_receipt AND sale_id=v_checkout_sale
+          AND location_id=v_pos_a1 AND mapping_revision=1
+          AND debit_account='CI_CASH' AND credit_account='CI_REVENUE'
+          AND debit_cents=500 AND credit_cents=500 AND currency='EUR')
+    THEN RAISE EXCEPTION 'cash_journal_not_balanced_or_reconciled'; END IF;
+    BEGIN
+      UPDATE finance.pos_cash_journal_mappings SET review_reference='Changed historical review'
+        WHERE organization_id='lefteria_fc_academy' AND location_id=v_pos_a1 AND revision=1;
+      RAISE EXCEPTION 'journal_mapping_review_history_mutable';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    UPDATE finance.pos_cash_journal_mappings SET enabled=false
+      WHERE organization_id='lefteria_fc_academy' AND location_id=v_pos_a1 AND revision=1;
+    v_result:=finance.post_verified_pos_cash_sale('lefteria_fc_academy',v_finance_event);
+    IF v_result->>'replay' IS DISTINCT FROM 'true'
+      OR (v_result->>'journal_id')::uuid IS DISTINCT FROM v_finance_journal
+      OR (SELECT count(*) FROM finance.pos_cash_sale_journals WHERE source_event_id=v_finance_event)<>1
+    THEN RAISE EXCEPTION 'journal_replay_duplicated_or_changed_posting'; END IF;
+    BEGIN
+      UPDATE finance.pos_cash_sale_journals SET debit_cents=501,credit_cents=501
+        WHERE id=v_finance_journal;
+      RAISE EXCEPTION 'posted_cash_journal_was_mutable';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
     -- An actual paid cashier receipt now writes an immutable legacy
     -- cashier_sale movement and consumes BOTH ledgers in ONE transaction.
     v_result:=pos_cashier.read_admin_site_stock_reconciliation(
@@ -656,6 +717,60 @@ BEGIN
       OR (v_result->>'active_reservations')::integer<>0
     THEN RAISE EXCEPTION 'cashier_paid_shift_reconciliation_invalid'; END IF;
 
+    -- Return reviews and pending refund requests use the original sold site.
+    -- No actual refund or payout is performed.
+    SELECT id INTO STRICT v_original_payment FROM pos_cashier.payment_events
+      WHERE organization_id='lefteria_fc_academy' AND sale_id=v_checkout_sale;
+    v_result:=pos_cashier.request_assigned_cashier_return(v_cashier_token,
+      'lefteria_fc_academy',v_checkout_sale,gen_random_uuid(),'customer_return',
+      '[{"line_number":1,"quantity":1}]'::jsonb);
+    v_return_id:=(v_result->>'return_id')::uuid;
+    BEGIN
+      PERFORM pos_cashier.review_cashier_return(v_neighbor_token,'lefteria_fc_academy',
+        v_return_id,gen_random_uuid(),true);
+      RAISE EXCEPTION 'other_city_manager_approved_return';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    v_return_review:=gen_random_uuid();
+    v_result:=pos_cashier.review_cashier_return(v_local_token,'lefteria_fc_academy',
+      v_return_id,v_return_review,true);
+    IF v_result->>'status' IS DISTINCT FROM 'approved'
+    THEN RAISE EXCEPTION 'own_site_manager_return_review_failed'; END IF;
+    BEGIN
+      PERFORM pos_cashier.request_approved_return_refund(v_neighbor_token,'lefteria_fc_academy',
+        v_return_id,v_original_payment,gen_random_uuid(),250);
+      RAISE EXCEPTION 'other_city_manager_requested_refund';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM pos_cashier.request_approved_return_refund(v_local_token,'lefteria_fc_academy',
+        v_return_id,v_original_payment,gen_random_uuid(),250);
+      RAISE EXCEPTION 'return_reviewer_requested_own_refund';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    v_refund_request:=gen_random_uuid();
+    v_result:=pos_cashier.request_approved_return_refund(v_city_token,'lefteria_fc_academy',
+      v_return_id,v_original_payment,v_refund_request,250);
+    v_refund_id:=(v_result->>'refund_id')::uuid;
+    IF v_refund_id IS NULL OR v_result->>'status' IS DISTINCT FROM 'pending'
+      OR EXISTS(SELECT 1 FROM pos_cashier.finance_posting_outbox
+        WHERE sale_id=v_checkout_sale AND event_kind='refund_verified')
+    THEN RAISE EXCEPTION 'pending_refund_misrepresented_as_verified'; END IF;
+    v_result:=pos_cashier.request_approved_return_refund(v_city_token,'lefteria_fc_academy',
+      v_return_id,v_original_payment,v_refund_request,250);
+    IF v_result->>'replay' IS DISTINCT FROM 'true'
+      OR (v_result->>'refund_id')::uuid IS DISTINCT FROM v_refund_id
+    THEN RAISE EXCEPTION 'pending_refund_replay_not_idempotent'; END IF;
+    BEGIN
+      DELETE FROM club.football_location_admin_grants WHERE admin_account_id=v_local_manager;
+      PERFORM pos_cashier.review_cashier_return(v_local_token,'lefteria_fc_academy',
+        v_return_id,v_return_review,true);
+      RAISE EXCEPTION 'revoked_location_manager_replayed_return_review';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      DELETE FROM club.football_city_admin_grants WHERE admin_account_id=v_city_manager;
+      PERFORM pos_cashier.request_approved_return_refund(v_city_token,'lefteria_fc_academy',
+        v_return_id,v_original_payment,v_refund_request,250);
+      RAISE EXCEPTION 'revoked_city_manager_replayed_refund_request';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
     -- Deliberately abort the entire synthetic sale/payments/receipt/policies
     -- subtransaction. Real checkout grants or fiscal policy never persist.
     RAISE EXCEPTION 'pos_synthetic_cash_sale_rolled_back' USING ERRCODE='P0001';
@@ -673,6 +788,8 @@ BEGIN
   THEN RAISE EXCEPTION 'synthetic_sale_or_policy_leaked_past_rollback'; END IF;
   IF EXISTS(SELECT 1 FROM pos_cashier.finance_posting_outbox WHERE sale_id=v_checkout_sale)
   THEN RAISE EXCEPTION 'finance_outbox_event_survived_rolled_back_sale'; END IF;
+  IF EXISTS(SELECT 1 FROM finance.pos_cash_sale_journals WHERE id=v_finance_journal)
+  THEN RAISE EXCEPTION 'finance_journal_survived_rolled_back_sale'; END IF;
 
   v_result:=pos_cashier.close_admin_cashier_shift(
     v_cashier_token,'lefteria_fc_academy',v_cashier_shift,1200,gen_random_uuid());
