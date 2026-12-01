@@ -20,6 +20,11 @@ DECLARE
   training_sid uuid:=gen_random_uuid();
   training_fan uuid:=gen_random_uuid();
   training_exp timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
+  training_city uuid:=gen_random_uuid();
+  training_location uuid:=gen_random_uuid();
+  training_scope uuid:=gen_random_uuid();
+  training_group text:='ci-training-group-'||gen_random_uuid()::text;
+  training_other_group text:='ci-training-other-'||gen_random_uuid()::text;
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
   VALUES(super_id,'ci-learning-super-'||substr(md5(super_id::text),1,8),
@@ -187,6 +192,64 @@ BEGIN
     RAISE EXCEPTION 'training_stale_token_revoked_current_session';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+  -- All memberships must be canonical, assigned and active; public group
+  -- visibility is unrelated to private eligibility.
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_unassigned_player_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO club.football_cities(id,name,slug)
+    VALUES(training_city,'Synthetic Training City','ci-'||training_city::text);
+  INSERT INTO club.football_locations(id,city_id,name,slug)
+    VALUES(training_location,training_city,'Synthetic Training Site','ci-'||training_location::text);
+  INSERT INTO club.football_operational_scopes(id,organization_id,academy_city_id)
+    VALUES(training_scope,'lefteria_fc_academy',training_city);
+  INSERT INTO club.academy_groups(id,organization_id,name)
+    VALUES(training_group,'lefteria_fc_academy','Synthetic Training Group'),
+      (training_other_group,'lefteria_fc_academy','Synthetic Unassigned Group');
+  INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id)
+    VALUES('lefteria_fc_academy',training_group,training_city,training_location,training_scope);
+  UPDATE club.players SET primary_academy_group_id=training_group WHERE id=forward_player;
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy') a
+    WHERE a.player_id=forward_player AND a.group_id=training_group AND a.city_id=training_city
+      AND a.location_id=training_location AND a.scope_id=training_scope
+  ) THEN RAISE EXCEPTION 'training_scope_resolution_failed'; END IF;
+  UPDATE club.football_locations SET is_active=false WHERE id=training_location;
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_inactive_location_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.football_locations SET is_active=true WHERE id=training_location;
+  UPDATE club.football_cities SET is_active=false WHERE id=training_city;
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_inactive_city_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.football_cities SET is_active=true WHERE id=training_city;
+  INSERT INTO club.player_academy_groups(organization_id,player_id,academy_group_id)
+    VALUES('lefteria_fc_academy',forward_player,training_other_group);
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_additional_unassigned_group_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  DELETE FROM club.player_academy_groups
+    WHERE organization_id='lefteria_fc_academy' AND player_id=forward_player
+      AND academy_group_id=training_other_group;
+  PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+  UPDATE club.players SET primary_academy_group_id=NULL WHERE id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_removed_membership_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   UPDATE identity.mobile_identities SET is_active=false WHERE id=learner;
   BEGIN
     PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
