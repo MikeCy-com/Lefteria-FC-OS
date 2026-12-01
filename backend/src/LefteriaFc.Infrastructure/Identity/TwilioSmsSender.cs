@@ -14,8 +14,7 @@ public sealed class TwilioSmsSender(HttpClient client, IOptions<TwilioSmsOptions
         var settings = options.Value;
         var from = detectedRole is { } role && settings.RoleFromNumbers.TryGetValue(role.ToWireValue(), out var roleNumber)
             && !string.IsNullOrWhiteSpace(roleNumber) ? roleNumber : settings.FromNumber;
-        if (settings.AccountSid.Length != 34 || !settings.AccountSid.StartsWith("AC", StringComparison.Ordinal) ||
-            string.IsNullOrWhiteSpace(settings.AuthToken) || !TrySender(from, out var sender))
+        if (!ValidAccountSid(settings.AccountSid) || !ValidAuthToken(settings.AuthToken) || !TrySender(from, out var sender))
         {
             return false;
         }
@@ -32,6 +31,15 @@ public sealed class TwilioSmsSender(HttpClient client, IOptions<TwilioSmsOptions
         using var response = await client.SendAsync(request, cancellationToken);
         return response.IsSuccessStatusCode;
     }
+
+    public static bool ValidAccountSid(string? value) =>
+        value is {Length:34} && value.StartsWith("AC",StringComparison.Ordinal) &&
+        value.Skip(2).All(Uri.IsHexDigit);
+
+    public static bool ValidAuthToken(string? value) =>
+        value is {Length:>= 1 and <= 128} && value.All(c=>c is >= '!' and <= '~');
+
+    public static bool ValidSender(string? value) => TrySender(value,out _);
 
     private static bool TrySender(string? value, out string sender)
     {

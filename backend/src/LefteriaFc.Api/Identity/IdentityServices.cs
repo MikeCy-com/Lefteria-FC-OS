@@ -35,8 +35,14 @@ public static class IdentityServices
         services.AddScoped<IAuthThrottle, PostgresAuthThrottle>();
         services.AddScoped<IMobileAuthRepository, PostgresMobileAuthRepository>();
         services.AddScoped<MobileAuthService>();
-        services.AddHttpClient<ISmsSender, TwilioSmsSender>(client => client.Timeout = TimeSpan.FromSeconds(10))
-            .RemoveAllLoggers();
+        services.AddHttpClient<ISmsSender, TwilioSmsSender>(client =>
+        {
+            client.Timeout=TimeSpan.FromSeconds(10);
+            client.MaxResponseContentBufferSize=4096;
+        }).ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler
+        {
+            AllowAutoRedirect=false,UseCookies=false
+        }).RemoveAllLoggers();
 
         services.AddAuthentication().AddJwtBearer(Scheme, _ => { });
         services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<MobileAuthOptions>>((options, configured) =>
