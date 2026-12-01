@@ -17,6 +17,9 @@ DECLARE
   other_digest text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_quiz uuid:=gen_random_uuid();
   result jsonb;quiz jsonb;denied boolean;
+  training_sid uuid:=gen_random_uuid();
+  training_fan uuid:=gen_random_uuid();
+  training_exp timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
   VALUES(super_id,'ci-learning-super-'||substr(md5(super_id::text),1,8),
@@ -133,6 +136,77 @@ BEGIN
   -- Candidate checks must never create a second subject or an enrollment.
   IF (SELECT count(*) FROM hub.training_learners WHERE academy_player_id IN (forward_player,defender_player))<>1
     THEN RAISE EXCEPTION 'training_candidate_created_storage'; END IF;
+
+  -- Training Hub session authority: explicit OTP-originated registry
+  -- fixture, no real login, signed token, SMS or external provider.
+  INSERT INTO identity.mobile_identities(
+    id,normalized_phone,role,display_name,is_active,platform,created_at)
+  VALUES(training_fan,'35799500451','fan','Synthetic same-phone Fan',true,'mobile',clock_timestamp());
+  IF identity.register_training_mobile_session(training_sid,learner,'35799500451','player',training_exp)<>1
+    THEN RAISE EXCEPTION 'training_session_initial_generation_wrong'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_session_candidate(training_sid,1,learner,
+      '35799500451','player',training_exp,'lefteria_fc_academy') c
+    WHERE c.kind='academy_player' AND c.academy_player_id=forward_player
+  ) THEN RAISE EXCEPTION 'training_session_candidate_missing'; END IF;
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(gen_random_uuid(),1,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_unknown_session_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,1,learner,'35799500451','player',
+      training_exp+interval '1 second');
+    RAISE EXCEPTION 'training_extended_token_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.rotate_training_mobile_session(training_sid,1,learner,'35799500451','player',
+      training_exp,defender_identity,'player');
+    RAISE EXCEPTION 'training_foreign_identity_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF identity.rotate_training_mobile_session(training_sid,1,learner,'35799500451','player',
+    training_exp,training_fan,'fan')<>2 THEN RAISE EXCEPTION 'training_switch_generation_wrong'; END IF;
+  PERFORM identity.assert_training_mobile_session(training_sid,2,training_fan,'35799500451','fan',training_exp);
+  BEGIN
+    PERFORM hub.resolve_training_session_candidate(training_sid,2,training_fan,'35799500451','fan',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_unpaid_fan_session_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,1,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_stale_player_token_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF identity.rotate_training_mobile_session(training_sid,2,training_fan,'35799500451','fan',
+    training_exp,learner,'player')<>3 THEN RAISE EXCEPTION 'training_switch_back_generation_wrong'; END IF;
+  PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,1,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_old_token_resurrected';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.revoke_training_mobile_session(training_sid,1,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_stale_token_revoked_current_session';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+  UPDATE identity.mobile_identities SET is_active=false WHERE id=learner;
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_disabled_identity_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE identity.mobile_identities SET is_active=true WHERE id=learner;
+  PERFORM identity.revoke_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_revoked_session_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.register_training_mobile_session(training_sid,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_revoked_session_recreated';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.register_training_mobile_session(gen_random_uuid(),learner,'35799500451','player',
+      date_trunc('second',clock_timestamp())-interval '1 second');
+    RAISE EXCEPTION 'training_expired_session_registered';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   -- Broad "Forward" must never be silently interpreted as striker or winger.
   IF hub.assert_current_quiz_player(learner,'35799500451','player',
