@@ -166,6 +166,8 @@ public static class AdminPosVatSettingsEndpoints
         {throw new WebAdminException(403,"pos_vat_denied","Finance VAT access denied.");}
         catch(PostgresException ex) when(ex.SqlState is "22023" or "23503")
         {throw new WebAdminException(422,"pos_vat_invalid","Invalid VAT classification or product variant.");}
+        catch(PostgresException ex) when(ex.SqlState=="P0001" && ex.MessageText=="pos_vat_stale_proposal")
+        {throw new WebAdminException(409,"pos_vat_stale_proposal","A newer classification has been approved. Submit a fresh proposal against the current assignment.");}
         catch(PostgresException ex) when(ex.SqlState=="P0001" &&
             ex.MessageText is "pos_vat_proposal_replay_conflict" or "pos_vat_review_conflict")
         {throw new WebAdminException(409,"pos_vat_request_conflict","This request was already recorded with different data.");}
