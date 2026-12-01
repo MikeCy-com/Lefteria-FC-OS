@@ -148,3 +148,8 @@ test('mobile signature uses a bounded fixed bitmap and respects backend size lim
  assert.match(api,/ValidMedicalDescription\(b.ConditionsDetails\)/);
  assert.match(api,/ValidMedicalDescription\(b.MedicationDetails\)/);
 });
+
+
+test('stale signature image errors cannot invalidate a changed signature',()=>{
+ assert.match(page,/image\.onerror=\(\)=>\{if\(active\)\{restoringSignature=false;if\(form\.signature_data===value\)/);
+});
