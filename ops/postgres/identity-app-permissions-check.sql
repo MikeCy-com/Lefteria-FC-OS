@@ -45,7 +45,7 @@ BEGIN
     OR NOT has_function_privilege(current_user,'identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)','EXECUTE')
-    OR has_function_privilege(current_user,'identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR has_function_privilege(current_user,'hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
   THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;
   IF NOT row_security_active('identity.mobile_identities') THEN
@@ -241,6 +241,12 @@ BEGIN
     PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
       gen_random_uuid(),probe_id,probe_phone,'fan',training_probe_exp);
     RAISE EXCEPTION 'training_consumed_otp_replayed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM identity.revoke_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+  PERFORM identity.revoke_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_runtime_logout_not_revoked';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   INSERT INTO identity.mobile_avatars (identity_id, file_name, jpeg_bytes, width, height, updated_at)
