@@ -235,7 +235,7 @@ BEGIN
   FOR i IN 1..5 LOOP
     tokens:=array_append(tokens,md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text));
     INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash,invite_pending,otp2fa_enabled)
-      VALUES(actors[i],'ci-drill-image-'||substr(md5(actors[i]::text),1,16),'CI Drill Image',roles[i],true,'$2b$12||repeat('A',53),false,false);
+      VALUES(actors[i],'ci-drill-image-'||substr(md5(actors[i]::text),1,16),'CI Drill Image',roles[i],true,'$2b$12$'||repeat('A',53),false,false);
     INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
       VALUES(actors[i],CASE WHEN i=4 THEN 'lefteria_fc' ELSE 'lefteria_fc_academy' END);
     INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
