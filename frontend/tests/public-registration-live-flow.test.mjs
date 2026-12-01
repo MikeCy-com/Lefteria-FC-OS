@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
+import {cyprusRegistrationDate,validRegistrationDate,emergencyRelationshipValue} from '../src/lib/academy/registration-form.ts';
 
 const load = (path) => readFileSync(new URL(path,import.meta.url),'utf8');
 const page=load('../src/routes/academy/registration/+page.svelte');
@@ -97,4 +98,37 @@ test('one CRM list covers public and manual registrations with SQL-enforced row 
   assert.match(catalog,/name: 'Εγγραφές Ακαδημίας'/);
   assert.doesNotMatch(endpoint,/evidence_ciphertext|signature_data|allergies_details/);
   assert.doesNotMatch(migration,/jsonb_build_object\([^)]*evidence_ciphertext/);
+});
+
+test('registration keeps all prices in the final step and preserves player terminology',()=>{
+ const first=page.slice(page.indexOf('data-testid="step-1"'),page.indexOf('data-testid="step-2"'));
+ const last=page.slice(page.indexOf('data-testid="step-5"'));
+ assert.doesNotMatch(first,/€(?:140|150|10)\b/);
+ assert.match(first,/Παίκτης 1/);
+ assert.match(first,/<details class="registration-full registration-hint">/);
+ assert.match(last,/Επίσημη στολή · €140/);
+ assert.match(last,/Υποχρεωτική εκτύπωση · €10/);
+ assert.match(last,/<details class="registration-hint">/);
+ assert.match(page,/Ιατρικές Πληροφορίες ανά Παίκτη/);
+ assert.equal((page.match(/class="registration-medical-detail"/g)||[]).length,6);
+ assert.match(page,/grid-column:1\/-1;display:grid;gap:8px/);
+ assert.match(page,/Υποχρεωτικές δηλώσεις/);
+ assert.match(page,/Προαιρετική συγκατάθεση/);
+});
+test('emergency relationship and Cyprus signature date preserve the submission contract',()=>{
+ assert.equal(emergencyRelationshipValue('Παππούς',''), 'Παππούς');
+ assert.equal(emergencyRelationshipValue('other','  Γείτονας  '),'Γείτονας');
+ assert.equal(emergencyRelationshipValue('other',' '),null);
+ assert.equal(emergencyRelationshipValue('other','x'.repeat(81)),null);
+ assert.equal(emergencyRelationshipValue('',''), '');
+ assert.equal(emergencyRelationshipValue('unexpected',''),null);
+ assert.equal(cyprusRegistrationDate(new Date('2026-11-30T22:30:00Z')),'2026-12-01');
+ assert.equal(cyprusRegistrationDate(new Date('2026-07-01T21:30:00Z')),'2026-07-02');
+ assert.equal(validRegistrationDate('2026-02-29'),false);
+ assert.equal(validRegistrationDate('2028-02-29'),true);
+ assert.match(page,/if\(!signatureDateChosen\)form.signature_date=cyprusRegistrationDate\(\)/);
+ assert.match(page,/onchange=\{\(\)=>signatureDateChosen=true\}/);
+ assert.match(page,/validRegistrationDate\(docs.expiry\)/);
+ assert.match(page,/validRegistrationDate\(child.player_dob\)/);
+ assert.match(page,/emergencyRelationshipValue\(emergencyChoice,emergencyOther\)/);
 });
