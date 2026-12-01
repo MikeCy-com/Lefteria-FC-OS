@@ -11,7 +11,7 @@
     proof_method?: string;
     reviewed_at?: string;
     revoked_at?: string;
-    app_access_enabled: false;
+    app_access_enabled: boolean;
   };
   let { registrationId, guardianPhone, expectedPlayerId=null }:
     { registrationId: string; guardianPhone: string; expectedPlayerId?:string|null } = $props();
@@ -31,6 +31,7 @@
   async function refresh() {
     const current = ++generation;
     error = '';
+    review = null;
     try {
       const response = await fetch(endpoint+'?registration_id='+encodeURIComponent(registrationId),
         { credentials:'same-origin', cache:'no-store' });
@@ -41,7 +42,8 @@
       if (result.registration_id !== registrationId ||
         (expectedPlayerId!==null&&result.player_id!==expectedPlayerId) ||
         !['not_verified','verified_proof','revoked'].includes(result.status) ||
-        result.app_access_enabled !== false) throw new Error();
+        typeof result.app_access_enabled !== 'boolean' ||
+        (result.status !== 'verified_proof' && result.app_access_enabled)) throw new Error();
       if (current === generation) review = result;
     } catch {
       if (current === generation) error = 'Δεν ήταν δυνατή η φόρτωση του ελέγχου. Δοκιμάστε ξανά.';
@@ -117,7 +119,8 @@
   {#if error}<p role="alert" class="proof-error">{error} <button type="button" disabled={busy} onclick={() => void refresh()}>Ανανέωση</button></p>{/if}
   {#if review}
     {#if review.status==='verified_proof'}
-      <p>Ο ανθρώπινος έλεγχος καταχωρίστηκε. Τηλέφωνο {review.phone_hint}, μέθοδος {review.proof_method}. Πρόσβαση εφαρμογής: <strong>μη ενεργή</strong>.</p>
+      <p>Ο ανθρώπινος έλεγχος καταχωρίστηκε. Τηλέφωνο {review.phone_hint}, μέθοδος {review.proof_method}. Πρόσβαση εφαρμογής: <strong data-testid="guardian-activation-status">{review.app_access_enabled ? 'Ενεργή για το συγκεκριμένο παιδί' : 'Μη ενεργή — απαιτείται έγκυρη ταυτοποίηση τηλεφώνου και ενεργή άδεια'}</strong>.</p>
+      <button type="button" class="admin-secondary" disabled={busy} onclick={() => void refresh()}>Ανανέωση κατάστασης πρόσβασης</button>
       <button type="button" class="admin-secondary" disabled={busy} onclick={() => void revoke()}>Ανάκληση επαλήθευσης</button>
     {:else if review.status==='revoked'}
       <p>Η επαλήθευση έχει ανακληθεί. Η επανενεργοποίηση απαιτεί νέα ελεγχόμενη διαδικασία.</p>
