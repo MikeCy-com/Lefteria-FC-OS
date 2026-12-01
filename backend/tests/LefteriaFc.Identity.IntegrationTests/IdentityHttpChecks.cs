@@ -190,6 +190,17 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         client.DefaultRequestHeaders.Authorization = new("Bearer", thirdToken);
         var noop = await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 200);
         Check.True(noop.GetProperty("noop").GetBoolean(), "Current tracked same-role no-op failed.");
+        client.DefaultRequestHeaders.Authorization = new("Bearer", firstToken);
+        await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 401);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", thirdToken);
+        var loggedOut = await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 200);
+        Check.True(loggedOut.GetProperty("revoked").GetBoolean(), "Tracked logout was not confirmed.");
+        var retry = await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 200);
+        Check.True(retry.GetProperty("revoked").GetBoolean(), "Tracked logout retry failed.");
+        await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "fan" }, 401);
+        await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 401);
+        client.DefaultRequestHeaders.Authorization = null;
+        await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 401);
     }
 
     private async Task RevocationAsync()
