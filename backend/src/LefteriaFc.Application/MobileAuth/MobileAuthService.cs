@@ -110,12 +110,6 @@ public sealed partial class MobileAuthService(
         var predictedRoles = Available(profiles).Select(profile => profile.Role).ToHashSet();
         var hasFan = profiles.Any(profile => profile.Role == MobileRole.Fan);
         var evidence = hasFan ? null : await transaction.GetLegacyFanRegistrationAsync(phone, cancellationToken);
-        var canCreateFan = !hasFan && evidence is not { IsActive: false } &&
-            (stored.PendingFan is not null || profiles.Count > 0 || evidence is { IsActive: true });
-        if (canCreateFan)
-        {
-            predictedRoles.Add(MobileRole.Fan);
-        }
         // The issuing parent grants access by phone without inviting the
         // recipient. The recipient must still prove that phone via OTP.
         // An inactive/existing Parent identity is never silently replaced.
@@ -131,6 +125,15 @@ public sealed partial class MobileAuthService(
         var canCreateParent = !hasParent && (familyGrantAvailable || academyProofPending);
         if (canCreateParent || academyProofPending)
             predictedRoles.Add(MobileRole.Parent);
+        // Newly authorized guardians are formal members from this first verified
+        // login, so provision their separate neutral Fan identity in the same
+        // transaction. Existing disabled Fan identities remain unavailable.
+        var canCreateFan = !hasFan && evidence is not { IsActive: false } &&
+            (stored.PendingFan is not null || profiles.Count > 0 || evidence is { IsActive: true } || canCreateParent);
+        if (canCreateFan)
+        {
+            predictedRoles.Add(MobileRole.Fan);
+        }
         var needsPicker = requestedWire is null && predictedRoles.Count > 1;
         var requestedIsAvailable = requestedWire is null ||
             requestedIsKnown && predictedRoles.Contains(requestedRole);
