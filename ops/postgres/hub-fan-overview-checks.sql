@@ -34,6 +34,10 @@ DECLARE
   v_data jsonb;
   v_team_data jsonb;
   v_capture boolean;
+  v_probe record;
+  v_player_fan uuid:=gen_random_uuid();
+  v_player_payment uuid:=gen_random_uuid();
+  v_player_subscription uuid:=gen_random_uuid();
 BEGIN
   -- Use only synthetic, non-bcrypt fixture credentials and throwaway accounts.
   INSERT INTO identity.admin_accounts
@@ -236,6 +240,70 @@ BEGIN
   BEGIN
     PERFORM hub.read_admin_fan_subscription_overview(v_token,'lefteria_fc_academy');
     RAISE EXCEPTION 'revoked Super Admin session granted fan totals';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  -- Training Hub P1a: no access from parent education, uncaptured payments,
+  -- disabled identities, expired subscriptions or First Team purchases.
+  FOR v_probe IN SELECT i.id,i.normalized_phone FROM identity.mobile_identities i
+    WHERE i.id IN (v_good,v_refund,v_fake,v_wrong,v_inactive,v_old,v_pending,v_past,v_cancelled,v_team,v_cross)
+  LOOP
+    BEGIN
+      PERFORM hub.resolve_training_learner_candidate(v_probe.id,v_probe.normalized_phone,
+        'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+      RAISE EXCEPTION 'training_ineligible_fan_candidate_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END LOOP;
+
+  -- Isolated new player-track capture; use the existing finance authority.
+  INSERT INTO identity.mobile_identities
+    (id,normalized_phone,role,display_name,is_active,platform,created_at)
+  VALUES(v_player_fan,'35799670112','fan','CI player track fan',true,'mobile',clock_timestamp());
+  INSERT INTO finance.payment_requests
+    (id,organization_id,actor_id,client_request_id,order_id,purpose,
+     amount_cents,currency,payer_email,payer_first_name,payer_last_name,
+     callback_digest,status)
+  VALUES(v_player_payment,'lefteria_fc_academy',v_player_fan,v_player_payment,
+    'LFC'||left(replace(v_player_payment::text,'-',''),27),'fan_hub_both',
+    1800,'EUR','ci-fan@example.invalid','CI','Fan',
+    md5(v_player_payment::text)||md5(v_player_payment::text||'nonce'),'ready');
+  INSERT INTO hub.fan_subscriptions
+    (id,subscriber_identity_id,organization_id,status,
+     audience_parent,audience_player,provider,consent_at)
+  VALUES(v_player_subscription,v_player_fan,'lefteria_fc_academy','pending',
+    true,true,'payabl',clock_timestamp());
+  INSERT INTO hub.fan_checkout_links(subscription_id,payment_request_id,track)
+  VALUES(v_player_subscription,v_player_payment,'both');
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
+      'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_uncaptured_player_track_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_capture:=finance.apply_payabl_notification(
+    v_player_payment,md5(v_player_payment::text)||md5(v_player_payment::text||'nonce'),
+    '300112','capture',0,1794260000,
+    'LFC'||left(replace(v_player_payment::text,'-',''),27),'',1800,'EUR');
+  IF NOT v_capture THEN RAISE EXCEPTION 'synthetic player track capture failed'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
+      'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy') c
+    WHERE c.kind='fan_player' AND c.academy_player_id IS NULL AND c.fan_identity_id=v_player_fan
+  ) THEN RAISE EXCEPTION 'training_verified_player_fan_candidate_missing'; END IF;
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
+      'player',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_fan_as_roster_player_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF EXISTS(SELECT 1 FROM hub.training_learners WHERE fan_identity_id=v_player_fan)
+    THEN RAISE EXCEPTION 'training_candidate_enrolled_fan'; END IF;
+  v_capture:=finance.apply_payabl_notification(
+    v_player_payment,md5(v_player_payment::text)||md5(v_player_payment::text||'nonce'),
+    '300112','refund',0,1794260001,
+    'LFC'||left(replace(v_player_payment::text,'-',''),27),'refunded',1800,'EUR');
+  IF v_capture THEN RAISE EXCEPTION 'refund created another capture'; END IF;
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
+      'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_refunded_player_track_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $hub_fan_verified_overview$;
 ROLLBACK;
