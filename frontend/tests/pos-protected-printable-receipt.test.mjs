@@ -47,3 +47,17 @@ test('return workflow does not perform any live cash or card refund',()=>{
   assert.match(api,/ReviewAdminPosSaleReturn/);
   assert.doesNotMatch(api,/pos_cashier.execute_card_refund|pos_cashier.execute_cash_refund/);
 });
+
+test('receipt version two validates immutable exempt tax evidence without inventing legacy evidence',()=>{
+  const snapshot=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261201141000_PosImmutableVatLineSnapshot.cs');
+  assert.match(page,/p\.schema_version===1\|\|p\.schema_version===2/);
+  assert.match(page,/l\.vat_treatment_code==='exempt'/);
+  assert.match(page,/l\.vat_basis_points===null/);
+  assert.match(page,/l\.vat_net_cents===l\.line_total_cents&&l\.vat_tax_cents===0/);
+  assert.match(page,/receipt\.receipt\.schema_version===2/);
+  assert.match(snapshot,/FOREIGN KEY\(organization_id,vat_treatment_code,vat_policy_revision\)/);
+  assert.match(snapshot,/'schema_version',2,'receipt_kind','pos_sale'/);
+  assert.match(snapshot,/pos_cashier\.require_current_exempt_sale_snapshot\(_owner,_sale\)/);
+  assert.match(snapshot,/pos_vat_snapshot_requires_forward_recovery/);
+  assert.doesNotMatch(snapshot,/UPDATE pos_cashier\.receipts|UPDATE pos_cashier\.sale_lines/);
+});

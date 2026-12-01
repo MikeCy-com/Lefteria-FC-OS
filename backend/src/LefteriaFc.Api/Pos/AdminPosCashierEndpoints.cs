@@ -380,6 +380,12 @@ public static class AdminPosCashierEndpoints
             return result is null ? Results.Problem(statusCode: 503)
                 : Results.Content(result, "application/json", Encoding.UTF8, 200);
         }
+        catch (PostgresException ex) when (ex.SqlState == "55000" &&
+            ex.MessageText is "checkout_variant_exemption_not_reviewed" or "cash_tender_tax_snapshot_invalid")
+        {
+            throw new WebAdminException(409, "pos_cashier_tax_classification_unavailable",
+                "The sale has an unapproved or changed VAT classification. Ask finance to review the product before collecting payment.");
+        }
         catch (PostgresException ex) when (ex.SqlState is
             "42501" or "22023" or "23505" or "23514" or "55000" or "54000" or "40001")
         {
