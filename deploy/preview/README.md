@@ -280,3 +280,8 @@ No payments, publishing, background notifications or other live providers run
 merely because their source data was copied. Backups, provider checks, remaining
 module/API/PWA compatibility and a reviewed recovery procedure remain production
 cutover gates. A preview deployment does not authorize production cutover.
+
+
+### Preview SMS configuration
+
+The preview API accepts only the distinct `PREVIEW_TWILIO_ACCOUNT_SID`, `PREVIEW_TWILIO_AUTH_TOKEN` and `PREVIEW_TWILIO_FROM_NUMBER` variables. They default to empty and must not be copied from production. Configure a separate approved preview account and verified test recipients before any external test; keep values in the protected server configuration, never Git. The Super Admin diagnostics now apply the actual adapter's credential and sender checks, including invalid nonblank role overrides. A configured status is not a delivery receipt. OTP transport disallows redirects and cookies and suppresses request logging. No SMS is sent by configuration alone. Existing OTP request throttles and authorization remain authoritative. Admin-side credential editing remains a separate secure storage implementation.

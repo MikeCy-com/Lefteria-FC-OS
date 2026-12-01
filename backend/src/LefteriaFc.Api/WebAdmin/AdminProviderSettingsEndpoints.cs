@@ -25,11 +25,11 @@ public static class AdminProviderSettingsEndpoints
             if(session.User.Role!="super_admin")
                 return Results.Json(new WebAdminError("Super Admin access required.","not_authorized"),statusCode:403);
             var twilio=options.Value;
-            var sidOk=twilio.AccountSid.Length==34 &&
-                twilio.AccountSid.StartsWith("AC",StringComparison.Ordinal) &&
-                twilio.AccountSid.Skip(2).All(Uri.IsHexDigit);
-            var tokenOk=!string.IsNullOrWhiteSpace(twilio.AuthToken);
-            var fromOk=!string.IsNullOrWhiteSpace(twilio.FromNumber);
+            var sidOk=TwilioSmsSender.ValidAccountSid(twilio.AccountSid);
+            var tokenOk=TwilioSmsSender.ValidAuthToken(twilio.AuthToken);
+            var fromOk=TwilioSmsSender.ValidSender(twilio.FromNumber);
+            var invalidRoleSenders=twilio.RoleFromNumbers.Values.Count(value=>
+                !string.IsNullOrWhiteSpace(value)&&!TwilioSmsSender.ValidSender(value));
             return Results.Json(new {
                 provider="twilio",
                 credential_source="operator_configuration",
@@ -37,7 +37,7 @@ public static class AdminProviderSettingsEndpoints
                 auth_token_configured=tokenOk,
                 from_number_configured=fromOk,
                 role_senders_configured=twilio.RoleFromNumbers.Count(x=>!string.IsNullOrWhiteSpace(x.Value)),
-                ready=sidOk&&tokenOk&&fromOk,
+                ready=sidOk&&tokenOk&&fromOk&&invalidRoleSenders==0,
                 editing_available=false,
                 test_send_available=false
             });

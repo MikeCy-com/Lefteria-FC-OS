@@ -95,9 +95,10 @@ services:
       WebPush__VapidPrivateKey: ""
       WebPush__Subject: ""
       Http__KnownProxies__0: 172.30.92.2
-      Twilio__AccountSid: ""
-      Twilio__AuthToken: ""
-      Twilio__FromNumber: ""
+      # Only isolated preview credentials; no fallback to production variables.
+      Twilio__AccountSid: "${PREVIEW_TWILIO_ACCOUNT_SID:-}"
+      Twilio__AuthToken: "${PREVIEW_TWILIO_AUTH_TOKEN:-}"
+      Twilio__FromNumber: "${PREVIEW_TWILIO_FROM_NUMBER:-}"
       # Explicit opt-in after policy/key/grant and trusted ingress verification.
       AcademyRegistration__Enabled: "${PREVIEW_REGISTRATION_ENABLED:-false}"
       AcademyRegistration__AllowedOrigin: https://${PREVIEW_HOST:?Set the preview hostname}:8443

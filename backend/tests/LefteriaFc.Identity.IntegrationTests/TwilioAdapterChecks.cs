@@ -110,6 +110,8 @@ internal static class TwilioAdapterChecks
         {
             new TwilioSmsOptions(),
             new TwilioSmsOptions { AccountSid = "invalid", AuthToken = "test-only", FromNumber = "+35799111111" },
+            new TwilioSmsOptions { AccountSid = "AC" + new string('z',32), AuthToken = "test-only", FromNumber = "+35799111111" },
+            new TwilioSmsOptions { AccountSid = "AC" + new string('a',32), AuthToken = "test\r\nonly", FromNumber = "+35799111111" },
             new TwilioSmsOptions { AccountSid = "AC" + new string('a', 32), AuthToken = "", FromNumber = "+35799111111" },
             new TwilioSmsOptions { AccountSid = "AC" + new string('a', 32), AuthToken = "test-only", FromNumber = "invalid!" }
         })
@@ -132,6 +134,11 @@ internal static class TwilioAdapterChecks
             Check.True(!await sender.SendOtpAsync(phone, "123456", null, CancellationToken.None),
                 "Invalid sender text was accepted or normalized into an approved ID.");
         }
+        Check.True(!TwilioSmsSender.ValidSender("invalid!") && TwilioSmsSender.ValidSender("Club FC") &&
+            TwilioSmsSender.ValidSender("+35799111111"),"Diagnostic sender validation differs from the adapter.");
+        Check.True(!TwilioSmsSender.ValidAccountSid("AC"+new string('z',32)) &&
+            TwilioSmsSender.ValidAccountSid("AC"+new string('a',32)) &&
+            !TwilioSmsSender.ValidAuthToken("bad token"),"Diagnostic credential validation differs from the adapter.");
         Check.Equal(0, handler.Calls, "Unconfigured Twilio adapter attempted an HTTP request.");
     }
 
