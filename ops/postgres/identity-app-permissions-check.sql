@@ -35,6 +35,15 @@ BEGIN
        'hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text)','EXECUTE')
     THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';
   END IF;
+  IF NOT row_security_active('identity.training_mobile_sessions')
+    OR has_table_privilege(current_user,'identity.training_mobile_sessions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'identity.training_mobile_sessions','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+  THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;
   IF NOT row_security_active('identity.mobile_identities') THEN
     RAISE EXCEPTION 'Mobile identity RLS is not active for the runtime role';
   END IF;
