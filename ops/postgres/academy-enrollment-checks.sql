@@ -1056,6 +1056,8 @@ BEGIN
   IF identity.has_pending_academy_guardian_proof('35799123456',otp_challenge)
     OR EXISTS(SELECT 1 FROM identity.current_academy_guardian_claims('35799123456'))
   THEN RAISE EXCEPTION 'Renewal accepted OTP from before renewed review'; END IF;
+  -- OTP storage permits one challenge per phone; simulate issue-or-replace.
+  DELETE FROM identity.otp_challenges WHERE normalized_phone='35799123456';
   otp_challenge:=gen_random_uuid();
   otp_issued_at:=clock_timestamp();
   INSERT INTO identity.otp_challenges(
