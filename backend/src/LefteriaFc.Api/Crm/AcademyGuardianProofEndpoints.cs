@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.WebAdmin;
@@ -26,7 +27,9 @@ public static class AcademyGuardianProofEndpoints
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public sealed record VerifyRequest(Guid RegistrationId, string? Phone,
-        string? ProofMethod, string? CaseReference, Guid RequestId, bool Attested);
+        string? ProofMethod, string? CaseReference, Guid RequestId, bool Attested,
+        [property:JsonPropertyName("renewal_version")]
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? RenewalVersion=null);
     public sealed record RevokeRequest(Guid RegistrationId, int Version);
 
     public static IEndpointRouteBuilder MapAcademyGuardianProof(this IEndpointRouteBuilder app)
@@ -52,6 +55,7 @@ public static class AcademyGuardianProofEndpoints
             HttpContext context, CancellationToken ct) =>
         {
             if (body.RegistrationId == Guid.Empty || body.RequestId == Guid.Empty ||
+                body.RenewalVersion is < 1 or > 99998 ||
                 !body.Attested || body.Phone is null || !PhonePattern.IsMatch(body.Phone) ||
                 body.ProofMethod is not ("in_person_document" or "court_guardianship_order") ||
                 body.CaseReference is null || !ReferencePattern.IsMatch(body.CaseReference))

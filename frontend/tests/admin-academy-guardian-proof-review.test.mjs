@@ -102,3 +102,17 @@ test('guardian access indicator is read-only and reflects the current exact chil
   assert.match(fixture,/Disabled guardian reported active app access/);
   assert.match(fixture,/Revoked guardian reported active app access/);
 });
+
+test('unclaimed review renewal is explicit, versioned and requires a fresh OTP',()=>{
+  const renewal=read('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261201121000_UnclaimedGuardianProofRenewal.cs');
+  assert.match(endpoint,/int\? RenewalVersion=null/);
+  assert.match(endpoint,/JsonIgnoreCondition.WhenWritingNull/);
+  assert.match(component,/renewal_version:review.version/);
+  assert.match(component,/review\.renewal_allowed/);
+  assert.match(renewal,/guardian_proof_review_history ENABLE ROW LEVEL SECURITY/);
+  assert.match(renewal,/VALUES\(OLD.registration_id,OLD.version,OLD.request_id,to_jsonb\(OLD\)\)/);
+  assert.match(renewal,/guardian_proof_renewal_requires_forward_recovery/);
+  assert.match(fixture,/Renewal accepted OTP from before renewed review/);
+  assert.match(fixture,/Previously claimed guardian proof renewed unsafely/);
+  assert.match(fixture,/Renewed guardian lost exact scope or revived old delegation/);
+});
