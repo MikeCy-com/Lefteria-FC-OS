@@ -29,6 +29,8 @@ public sealed class PostgresFacebookDispatchStore(NpgsqlDataSource source,string
                   AND NOT has_table_privilege(current_user,'marketing.social_connections','SELECT,INSERT,UPDATE,DELETE')
                   AND NOT has_table_privilege(current_user,'marketing.facebook_dispatch_attempts','SELECT,INSERT,UPDATE,DELETE')
                   AND NOT has_table_privilege(current_user,'marketing.facebook_dispatch_entitlements','SELECT,INSERT,UPDATE,DELETE')
+                  AND NOT has_table_privilege(current_user,'marketing.facebook_worker_scopes','SELECT,INSERT,UPDATE,DELETE')
+                  AND NOT has_function_privilege(current_user,'marketing.require_facebook_worker_scope(text,uuid)','EXECUTE')
                 FROM pg_roles r WHERE rolname=current_user
                 """,db);
             if(await guard.ExecuteScalarAsync(ct) is not true)
