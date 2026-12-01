@@ -39,8 +39,9 @@ BEGIN
     OR has_table_privilege(current_user,'identity.training_mobile_sessions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'identity.training_mobile_sessions','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(current_user,'identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz)','EXECUTE')
-    OR has_function_privilege(current_user,'identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
-    OR has_function_privilege(current_user,'identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)','EXECUTE')
     OR has_function_privilege(current_user,'identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR has_function_privilege(current_user,'hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
   THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;
@@ -208,6 +209,14 @@ BEGIN
     (id, normalized_phone, role, display_name, is_active, platform, created_at)
     VALUES (probe_id, probe_phone, 'fan', 'Permission probe', true, 'Test', now());
   UPDATE identity.mobile_identities SET last_login = now(), platform = 'Web/PWA' WHERE id = probe_id;
+  -- Actual runtime role: consumed OTP wrapper succeeds once, and the
+  -- same proof cannot register a second device session.
+  BEGIN
+    PERFORM identity.register_training_otp_session(gen_random_uuid(),decode(repeat('ab',32),'hex'),
+      gen_random_uuid(),probe_id,probe_phone,'fan',date_trunc('second',clock_timestamp())+interval '1 hour');
+    RAISE EXCEPTION 'training_unknown_otp_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   INSERT INTO identity.mobile_avatars (identity_id, file_name, jpeg_bytes, width, height, updated_at)
     VALUES (probe_id, replace(gen_random_uuid()::text,'-','') || '_' || repeat('a',64) || '.jpg', decode('ffd8ffd9','hex'), 1, 1, now());
   UPDATE identity.mobile_avatars SET width = 1, height = 1 WHERE identity_id = probe_id;
