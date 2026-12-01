@@ -74,6 +74,9 @@ public sealed partial class MobileAuthService(
         }
         var duration = ResolveRememberDevice(command.RememberDevice);
         await EnforceThrottleAsync(MobileAuthThrottleScope.OtpVerify, context, cancellationToken);
+        // Bound comparisons across clients and replacement challenges for the same
+        // canonical phone, without revealing whether an identity exists.
+        await EnforceThrottleKeyAsync(MobileAuthThrottleScope.OtpVerify, "phone:" + phone.Digits, cancellationToken);
 
         await using var transaction = await repository.BeginTransactionAsync(cancellationToken);
         var stored = await transaction.LockChallengeAsync(phone, cancellationToken);
