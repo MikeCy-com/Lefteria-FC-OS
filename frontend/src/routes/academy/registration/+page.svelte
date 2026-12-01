@@ -2,7 +2,7 @@
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import Icon from '../../../lib/public/PublicIcon.svelte';
   import type { PublicPageData } from '../../../lib/public/types';
-  import { cyprusRegistrationDate, emergencyRelationships, emergencyRelationshipValue, validRegistrationDate, validSignatureData, signaturePoint } from '../../../lib/academy/registration-form.ts';
+  import { cyprusRegistrationDate, emergencyRelationships, emergencyRelationshipValue, validRegistrationDate, validSignatureData, signaturePoint, validRegistrationPhone } from '../../../lib/academy/registration-form.ts';
 
   let { data }: { data: PublicPageData & {editorialLead:string|null} } = $props();
   const steps = [
@@ -160,7 +160,7 @@
     }
     if(step===2) {
       for(const key of ['parent_name','parent_relationship','emergency_name'] as const) must(key,required(form[key]));
-      for(const key of ['parent_phone','emergency_phone'] as const) must(key, /^\+?[0-9 ()-]{7,32}$/.test(form[key].trim()));
+      for(const key of ['parent_phone','emergency_phone'] as const) must(key, validRegistrationPhone(form[key]));
       must('parent_email',/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.parent_email.trim()));
       const relationship=emergencyRelationshipValue(emergencyChoice,emergencyOther);
       if(relationship===null)issues.emergency_relationship='Συμπληρώστε τη σχέση με τον παίκτη (έως 80 χαρακτήρες).';
