@@ -11,6 +11,16 @@ namespace LefteriaFc.Infrastructure.Persistence.Migrations;
 public sealed class PosReturnSiteAuthorization : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+      -- Shift recovery migrations accidentally omitted two existing audit actions.
+      -- Restore the complete allowlist without weakening audit validation.
+      -- Retain this compatibility repair on rollback: the previous functions
+      -- also emit these actions and existing immutable audit rows must survive.
+      ALTER TABLE pos_cashier.transaction_audit DROP CONSTRAINT transaction_audit_action_check;
+      ALTER TABLE pos_cashier.transaction_audit ADD CONSTRAINT transaction_audit_action_check
+        CHECK (action IN ('shift_open','shift_close','shift_recovery_close','shift_recovery_review',
+          'sale_create','sale_void','cash_verify','card_capture_verify','sale_paid','receipt_issue',
+          'return_request','return_approve','return_reject','refund_request','refund_verify'));
+
       -- Use original consumed reservations, not an arbitrary client location or
       -- a register that may have moved. Legacy sales without exact evidence
       -- require a separate historical reconciliation, not Manager access.
