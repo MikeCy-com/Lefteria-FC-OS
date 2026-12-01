@@ -711,6 +711,11 @@ BEGIN
       WHERE registration_id=application)<>1
   THEN RAISE EXCEPTION 'OTP replay duplicated guardian claim'; END IF;
 
+  result:=identity.admin_academy_guardian_proof(admin_digest,'read',
+    jsonb_build_object('registration_id',application));
+  IF result->>'app_access_enabled' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'OTP without active Parent reported active app access'; END IF;
+
   INSERT INTO identity.mobile_identities(
     id,normalized_phone,role,display_name,is_active,platform,created_at,
     guardian_derived_parent)
@@ -728,6 +733,24 @@ BEGIN
       original_parent_id,'35799123457','parent',
       clock_timestamp()+interval '1 hour'))
   THEN RAISE EXCEPTION 'Guardian could change signed phone to steal children'; END IF;
+
+  -- A read reports actual exact-child access, never mere proof or OTP.
+  result:=identity.admin_academy_guardian_proof(admin_digest,'read',
+    jsonb_build_object('registration_id',application));
+  IF result->>'app_access_enabled' IS DISTINCT FROM 'true'
+    OR result->>'player_id' IS DISTINCT FROM fixture_player_id THEN
+    RAISE EXCEPTION 'Verified original guardian access not reported'; END IF;
+  UPDATE identity.mobile_identities SET is_active=false WHERE id=original_parent_id;
+  result:=identity.admin_academy_guardian_proof(admin_digest,'read',
+    jsonb_build_object('registration_id',application));
+  IF result->>'app_access_enabled' IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Disabled guardian reported active app access'; END IF;
+  UPDATE identity.mobile_identities SET is_active=true WHERE id=original_parent_id;
+  BEGIN
+    PERFORM identity.admin_academy_guardian_proof(manager_digest,'read',
+      jsonb_build_object('registration_id',application));
+    RAISE EXCEPTION 'Manager read restricted guardian activation status';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   -- A parent's invoice is visible only if BOTH the payer identity and the
   -- currently verified exact child match. A payer reference alone must not
@@ -929,6 +952,12 @@ BEGIN
     PERFORM identity.admin_academy_guardian_proof(admin_digest,'verify',proof_body);
     RAISE EXCEPTION 'Revoked guardian proof was silently reopened';
   EXCEPTION WHEN unique_violation THEN NULL; END;
+
+  result:=identity.admin_academy_guardian_proof(admin_digest,'read',
+    jsonb_build_object('registration_id',application));
+  IF result->>'app_access_enabled' IS DISTINCT FROM 'false'
+    OR result->>'status' IS DISTINCT FROM 'revoked' THEN
+    RAISE EXCEPTION 'Revoked guardian reported active app access'; END IF;
 
   -- Revoking the human attestation immediately removes the OTP claim's
   -- effective scope, without relying on login expiry or an app token.
