@@ -12,6 +12,7 @@
     reviewed_at?: string;
     revoked_at?: string;
     app_access_enabled: boolean;
+    renewal_allowed?: boolean;
   };
   let { registrationId, guardianPhone, expectedPlayerId=null }:
     { registrationId: string; guardianPhone: string; expectedPlayerId?:string|null } = $props();
@@ -43,7 +44,9 @@
         (expectedPlayerId!==null&&result.player_id!==expectedPlayerId) ||
         !['not_verified','verified_proof','revoked'].includes(result.status) ||
         typeof result.app_access_enabled !== 'boolean' ||
-        (result.status !== 'verified_proof' && result.app_access_enabled)) throw new Error();
+        (result.status !== 'verified_proof' && result.app_access_enabled) ||
+        (result.renewal_allowed !== undefined && typeof result.renewal_allowed !== 'boolean') ||
+        (result.renewal_allowed && (result.status !== 'verified_proof' || result.app_access_enabled || !result.version))) throw new Error();
       if (current === generation) review = result;
     } catch {
       if (current === generation) error = 'Δεν ήταν δυνατή η φόρτωση του ελέγχου. Δοκιμάστε ξανά.';
@@ -56,7 +59,7 @@
 
   async function verify(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || !validPhone || !attested ||
+    if (busy || !review || (review.status!=='not_verified' && !review.renewal_allowed) || !validPhone || !attested ||
       !['in_person_document','court_guardianship_order'].includes(method) ||
       !/^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(caseReference)) return;
     busy = true; error = ''; notice = '';
@@ -67,7 +70,8 @@
         headers:{ 'Content-Type':'application/json', 'X-Lefteria-Admin':'1' },
         body:JSON.stringify({ registration_id:registrationId, phone:normalizedPhone,
           proof_method:method,case_reference:caseReference,
-          request_id:requestId,attested:true })
+          request_id:requestId,attested:true,
+          ...(review?.renewal_allowed ? {renewal_version:review.version} : {}) })
       });
       if (!response.ok) {
         if (response.status===409) throw new Error('Ο φάκελος άλλαξε. Ελέγξτε ξανά την κατάστασή του.');
@@ -81,7 +85,7 @@
         (data as Record<string,unknown>).app_access_enabled !== false)
         throw new Error('Η καταχώριση δεν επιβεβαιώθηκε.');
       notice = 'Ο ανθρώπινος έλεγχος τεκμηριώθηκε. Δεν έχει ενεργοποιηθεί πρόσβαση στην εφαρμογή.';
-      requestId = ''; attested = false;
+      requestId = ''; attested = false; method=''; caseReference='';
       await refresh();
     } catch (e) { error = e instanceof Error ? e.message : 'Ο έλεγχος απέτυχε.'; }
     finally { busy = false; }
@@ -124,7 +128,9 @@
       <button type="button" class="admin-secondary" disabled={busy} onclick={() => void revoke()}>Ανάκληση επαλήθευσης</button>
     {:else if review.status==='revoked'}
       <p>Η επαλήθευση έχει ανακληθεί. Η επανενεργοποίηση απαιτεί νέα ελεγχόμενη διαδικασία.</p>
-    {:else}
+    {/if}
+    {#if review.status==='not_verified' || (review.status==='verified_proof' && review.renewal_allowed)}
+      {#if review.renewal_allowed}<p class="proof-note">Απαιτείται νέος ανεξάρτητος έλεγχος και νέος κωδικός OTP. Το προηγούμενο ιστορικό παραμένει.</p>{/if}
       <form onsubmit={verify}>
         <fieldset disabled={busy}>
           <legend>Ταυτοποίηση κηδεμόνα — μόνο μετά τον πραγματικό έλεγχο</legend>
@@ -153,7 +159,7 @@
           </label>
           <button class="admin-primary" disabled={busy || !validPhone || !attested ||
             !method || !/^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(caseReference)}>
-            Καταχώριση ελέγχου (χωρίς άδεια εφαρμογής)
+            {review.renewal_allowed ? 'Ανανέωση ελέγχου (απαιτείται νέο OTP)' : 'Καταχώριση ελέγχου (χωρίς άδεια εφαρμογής)'}
           </button>
         </fieldset>
       </form>
