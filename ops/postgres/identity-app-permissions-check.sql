@@ -22,6 +22,19 @@ BEGIN
       OR has_schema_privilege(current_user, 'identity', 'CREATE') THEN
     RAISE EXCEPTION 'Runtime role unexpectedly has DDL privileges';
   END IF;
+  -- Training Hub P1a is intentionally inaccessible until live-session
+  -- authorization and reviewed enrollment policy are implemented.
+  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments'] LOOP
+    IF NOT row_security_active(private_table)
+       OR has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+       OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    THEN RAISE EXCEPTION 'training_hub_private_storage_exposed: %',private_table;
+    END IF;
+  END LOOP;
+  IF has_function_privilege(current_user,
+       'hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text)','EXECUTE')
+    THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';
+  END IF;
   IF NOT row_security_active('identity.mobile_identities') THEN
     RAISE EXCEPTION 'Mobile identity RLS is not active for the runtime role';
   END IF;
