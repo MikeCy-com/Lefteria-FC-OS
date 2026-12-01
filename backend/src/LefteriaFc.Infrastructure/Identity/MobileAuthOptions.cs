@@ -2,6 +2,8 @@ namespace LefteriaFc.Infrastructure.Identity;
 
 public sealed class MobileAuthOptions
 {
+    // Independent of lesson/game availability; default off for staged rollout.
+    public bool TrainingSessionTrackingEnabled { get; set; }
     public string SigningKey { get; set; } = "";
     public string OtpKey { get; set; } = "";
     public string Issuer { get; set; } = "lefteria-fc-os";
