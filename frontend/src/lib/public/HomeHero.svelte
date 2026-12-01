@@ -64,8 +64,7 @@
     onfocusin={() => { focused = true; }} onfocusout={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) focused = false; }}
     ontouchstart={event => { if (!(event.target as Element).closest('[data-testid="hero-slide-toggle"]')) paused = true; }}>
     {#each backgrounds as image, position}<div class="public-hero-visual" class:is-active={index === position} style:background-image={`url("${image.replaceAll('"','%22')}")`} aria-hidden="true" data-testid={`hero-slide-background-${position}`}></div>{/each}
-    <div class="public-hero-copy" aria-live={running ? 'off' : 'polite'} aria-atomic="true"><p class="public-eyebrow" data-testid="public-hero-brand">{academySlide ? club?.name || 'ΛΕΥΤΕΡΙΑ FC' : 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p>
-      <div class="stadium-hero-index" aria-hidden="true"><span>LEFTERIA FC</span><span class="stadium-hero-index-line"></span><span>0{index+1} / 02</span></div>
+    <div class="public-hero-copy" aria-live={running ? 'off' : 'polite'} aria-atomic="true">
       <h1 class="hero-copy-stack" data-testid="public-hero-title">
         <span aria-hidden={!academySlide}>{#if academyHeading?.length}
           {#each academyHeading as line, lineIndex (lineIndex)}

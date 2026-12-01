@@ -102,6 +102,7 @@ public static class AcademyRegistrationEndpoints
         }
         catch (JsonException) { return Failure(400,"invalid_json"); }
         if (body is null || !Validate(body,out _) || !ValidKit(body) || !ValidKoa(body)) return Failure(422,"invalid_registration");
+        if(body.AdditionalPlayers?.Any(child=>child is null)==true) return Failure(422,"invalid_family_registration");
         if (body.AdditionalPlayers is { Count: > 4 }) return Failure(422,"too_many_players");
         var children = new List<AcademyRegistrationRequest> { body };
         foreach (var additional in body.AdditionalPlayers ?? [])
@@ -296,6 +297,7 @@ public static class AcademyRegistrationEndpoints
         !string.IsNullOrWhiteSpace(child.PreferredPrintName) &&
         child.PreferredPrintName.Length<=32 &&
         !child.PreferredPrintName.Any(char.IsControl) &&
+        child.PreferredNumber is {Length:>0} &&
         System.Text.RegularExpressions.Regex.IsMatch(child.PreferredNumber,@"^[0-9]{1,2}$");
 
     private static bool Validate(AcademyRegistrationRequest b,out DateOnly birth)

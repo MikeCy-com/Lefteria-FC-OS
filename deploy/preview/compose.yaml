@@ -98,6 +98,15 @@ services:
       Twilio__AccountSid: ""
       Twilio__AuthToken: ""
       Twilio__FromNumber: ""
+      # Explicit opt-in after policy/key/grant and trusted ingress verification.
+      AcademyRegistration__Enabled: "${PREVIEW_REGISTRATION_ENABLED:-false}"
+      AcademyRegistration__AllowedOrigin: https://${PREVIEW_HOST:?Set the preview hostname}:8443
+      AcademyRegistration__FingerprintKey: "${PREVIEW_REGISTRATION_FINGERPRINT_KEY:-}"
+      AcademyRegistration__EvidenceKey: "${PREVIEW_REGISTRATION_EVIDENCE_KEY:-}"
+      AcademyRegistration__EvidenceKeyId: "${PREVIEW_REGISTRATION_EVIDENCE_KEY_ID:-}"
+      AcademyRegistration__PolicyVersion: "${PREVIEW_REGISTRATION_POLICY_VERSION:-}"
+      DocumentVault__KeyBase64: "${PREVIEW_DOCUMENT_VAULT_KEY:-}"
+      DocumentVault__KeyId: "${PREVIEW_DOCUMENT_VAULT_KEY_ID:-}"
       PublicMedia__Root: /var/lib/lefteria/media
     volumes:
       - public_media:/var/lib/lefteria/media:ro

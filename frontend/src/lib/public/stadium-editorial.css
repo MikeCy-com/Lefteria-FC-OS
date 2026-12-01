@@ -58,8 +58,6 @@
 .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy{
   width:auto;flex:1 1 0;min-width:0;max-width:720px;margin:0;
 }
-.stadium-hero-index{display:flex;align-items:center;gap:12px;max-width:350px;margin:0 0 20px;font-size:11px;letter-spacing:.12em;font-weight:700;color:var(--stadium-gold)}
-.stadium-hero-index-line{height:1px;flex:1;background:currentColor;opacity:.7}
 .public-site[data-experience="stadium"] .home-reference[data-testid="home-page"] .public-hero-copy h1{
   font-family:var(--stadium-display);font-size:clamp(55px,5.6vw,80px);font-weight:800;font-style:normal;line-height:.96;letter-spacing:-.025em;max-width:100%;text-wrap:balance;overflow-wrap:anywhere;margin:0 0 22px;
 }

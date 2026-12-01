@@ -67,7 +67,7 @@
           <p>Η ομάδα σου, παντού μαζί σου. Πρόσβαση από κινητό, tablet ή υπολογιστή.</p>
         </div>
       </div>
-      <div class="public-app-download-actions"><AppInstallButton /></div>
+      <div class="public-app-download-actions"><AppInstallButton footer={true} /></div>
     </div>
   </section>
   <div class="public-footer-bottom"><a href="/privacy" data-testid="footer-privacy-link">Πολιτική απορρήτου</a><a href="/terms" data-testid="footer-terms-link">Όροι χρήσης</a><span>© {club?.founded || '2024'} ΛΕΥΤΕΡΙΑ FC. Με επιφύλαξη κάθε δικαιώματος.</span></div>
