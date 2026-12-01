@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LefteriaFc.Application.Marketing;
+using LefteriaFc.Domain.Identity;
 using LefteriaFc.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -303,13 +304,16 @@ public static class AcademyRegistrationEndpoints
     public static bool ValidMedicalDescription(string? value) => value is {Length:>0 and <=1500} &&
         !string.IsNullOrWhiteSpace(value) && !value.Any(c=>char.IsControl(c)&&c is not ('\r' or '\n' or '\t'));
 
+    // Do not accept signed guardian numbers that the OTP identity cannot parse.
+    // Preserve the original registration string; only validate its canonical eligibility.
+    public static bool ValidRegistrationPhone(string? value) =>
+        value is {Length: <=32} && PhoneNumber.TryParse(value,out _);
+
     private static bool Validate(AcademyRegistrationRequest b,out DateOnly birth)
     {
         birth = default;
         static bool Text(string? value,int max) => value is {Length:>0} s &&
             s.Length<=max && !string.IsNullOrWhiteSpace(s) && !s.Any(char.IsControl);
-        static bool Phone(string? value) => Text(value,32) &&
-            System.Text.RegularExpressions.Regex.IsMatch(value!,@"^\+?[0-9 ()-]{7,32}$");
         return
             Text(b.PlayerFirstName,100) && Text(b.PlayerLastName,100) &&
             DateOnly.TryParseExact(b.PlayerDob,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out birth) &&
@@ -318,9 +322,9 @@ public static class AcademyRegistrationEndpoints
             Text(b.PlayerAddress,200) && Text(b.PlayerCity,100) &&
             (string.IsNullOrEmpty(b.PlayerPostalCode) || Text(b.PlayerPostalCode,20)) &&
             Text(b.ParentName,200) && b.ParentRelationship is "Πατέρας" or "Μητέρα" or "Κηδεμόνας" &&
-            Phone(b.ParentPhone) && Text(b.ParentEmail,254) &&
+            ValidRegistrationPhone(b.ParentPhone) && Text(b.ParentEmail,254) &&
             System.Text.RegularExpressions.Regex.IsMatch(b.ParentEmail!,@"^[^\s@]+@[^\s@]+\.[^\s@]+$") &&
-            Text(b.EmergencyName,200) && Phone(b.EmergencyPhone) &&
+            Text(b.EmergencyName,200) && ValidRegistrationPhone(b.EmergencyPhone) &&
             (string.IsNullOrEmpty(b.EmergencyRelationship) || Text(b.EmergencyRelationship,80)) &&
             (!b.HasAllergies || ValidMedicalDescription(b.AllergiesDetails)) &&
             (!b.HasConditions || ValidMedicalDescription(b.ConditionsDetails)) &&
