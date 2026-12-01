@@ -1098,6 +1098,38 @@ BEGIN
     RAISE EXCEPTION 'Previously claimed guardian proof renewed unsafely';
   EXCEPTION WHEN unique_violation THEN NULL; END;
 
+  -- A still-fresh historical proof with the wrong phone must not produce
+  -- a claim, even with a matching challenge and digest for that wrong phone.
+  sibling_registration:=sibling_ids[3];
+  SELECT player_id INTO STRICT sibling_player FROM academy_intake.registration_placements
+    WHERE registration_id=sibling_registration;
+  INSERT INTO academy_intake.guardian_proof_reviews(
+    registration_id,player_id,normalized_phone,proof_method,case_reference,
+    request_id,reviewed_by,reviewed_at)
+  VALUES(sibling_registration,sibling_player,'99123456','in_person_document',
+    'FIXTURE-MISMATCH-REVIEW',gen_random_uuid(),admin_id,clock_timestamp()-interval '1 day');
+  otp_challenge:=gen_random_uuid();
+  otp_issued_at:=clock_timestamp();
+  INSERT INTO identity.otp_challenges(
+    id,normalized_phone,code_digest,created_at,expires_at,verification_calls,is_consumed)
+  VALUES(otp_challenge,'99123456',otp_digest,otp_issued_at,
+    otp_issued_at+interval '5 minutes',0,false);
+  IF identity.has_pending_academy_guardian_proof('99123456',otp_challenge)
+    OR identity.confirm_academy_guardian_otp('99123456',otp_challenge,otp_digest)<>0
+  THEN RAISE EXCEPTION 'Historically misnormalized phone accepted OTP'; END IF;
+  -- Synthetic legacy claim: current reads must also fail closed.
+  INSERT INTO identity.academy_guardian_otp_claims(
+    registration_id,normalized_phone,challenge_id,confirmed_at,expires_at)
+  VALUES(sibling_registration,'99123456',otp_challenge,clock_timestamp(),
+    clock_timestamp()+interval '1 day');
+  IF EXISTS(SELECT 1 FROM identity.current_academy_guardian_claims('99123456'))
+  THEN RAISE EXCEPTION 'Historic mismatched claim retained child access'; END IF;
+  BEGIN
+    UPDATE academy_intake.guardian_proof_review_history SET snapshot='{}'::jsonb
+      WHERE registration_id=sibling_ids[1];
+    RAISE EXCEPTION 'Prior guardian proof history mutated';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+
   -- Loss of Academy grant after success prevents idempotent response replay.
   DELETE FROM identity.admin_organization_grants WHERE admin_account_id=admin_id;
   BEGIN
