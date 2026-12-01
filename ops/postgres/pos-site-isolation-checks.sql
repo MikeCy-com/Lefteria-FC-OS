@@ -29,6 +29,11 @@ DECLARE
   v_checkout_receipt uuid;
   v_finance_event uuid;
   v_finance_journal uuid;
+  v_original_payment uuid;
+  v_return_id uuid;
+  v_return_review uuid;
+  v_refund_request uuid;
+  v_refund_id uuid;
   v_checkout_request uuid:=gen_random_uuid();
   v_cash_request uuid:=gen_random_uuid();
   v_stock_receipt_request uuid:=gen_random_uuid();
@@ -711,6 +716,60 @@ BEGIN
       OR (v_result->>'receipts_issued')::integer<>1
       OR (v_result->>'active_reservations')::integer<>0
     THEN RAISE EXCEPTION 'cashier_paid_shift_reconciliation_invalid'; END IF;
+
+    -- Return reviews and pending refund requests use the original sold site.
+    -- No actual refund or payout is performed.
+    SELECT id INTO STRICT v_original_payment FROM pos_cashier.payment_events
+      WHERE organization_id='lefteria_fc_academy' AND sale_id=v_checkout_sale;
+    v_result:=pos_cashier.request_assigned_cashier_return(v_cashier_token,
+      'lefteria_fc_academy',v_checkout_sale,gen_random_uuid(),'customer_return',
+      '[{"line_number":1,"quantity":1}]'::jsonb);
+    v_return_id:=(v_result->>'return_id')::uuid;
+    BEGIN
+      PERFORM pos_cashier.review_cashier_return(v_neighbor_token,'lefteria_fc_academy',
+        v_return_id,gen_random_uuid(),true);
+      RAISE EXCEPTION 'other_city_manager_approved_return';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    v_return_review:=gen_random_uuid();
+    v_result:=pos_cashier.review_cashier_return(v_local_token,'lefteria_fc_academy',
+      v_return_id,v_return_review,true);
+    IF v_result->>'status' IS DISTINCT FROM 'approved'
+    THEN RAISE EXCEPTION 'own_site_manager_return_review_failed'; END IF;
+    BEGIN
+      PERFORM pos_cashier.request_approved_return_refund(v_neighbor_token,'lefteria_fc_academy',
+        v_return_id,v_original_payment,gen_random_uuid(),250);
+      RAISE EXCEPTION 'other_city_manager_requested_refund';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM pos_cashier.request_approved_return_refund(v_local_token,'lefteria_fc_academy',
+        v_return_id,v_original_payment,gen_random_uuid(),250);
+      RAISE EXCEPTION 'return_reviewer_requested_own_refund';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    v_refund_request:=gen_random_uuid();
+    v_result:=pos_cashier.request_approved_return_refund(v_city_token,'lefteria_fc_academy',
+      v_return_id,v_original_payment,v_refund_request,250);
+    v_refund_id:=(v_result->>'refund_id')::uuid;
+    IF v_refund_id IS NULL OR v_result->>'status' IS DISTINCT FROM 'pending'
+      OR EXISTS(SELECT 1 FROM pos_cashier.finance_posting_outbox
+        WHERE sale_id=v_checkout_sale AND event_kind='refund_verified')
+    THEN RAISE EXCEPTION 'pending_refund_misrepresented_as_verified'; END IF;
+    v_result:=pos_cashier.request_approved_return_refund(v_city_token,'lefteria_fc_academy',
+      v_return_id,v_original_payment,v_refund_request,250);
+    IF v_result->>'replay' IS DISTINCT FROM 'true'
+      OR (v_result->>'refund_id')::uuid IS DISTINCT FROM v_refund_id
+    THEN RAISE EXCEPTION 'pending_refund_replay_not_idempotent'; END IF;
+    BEGIN
+      DELETE FROM club.football_location_admin_grants WHERE admin_account_id=v_local_manager;
+      PERFORM pos_cashier.review_cashier_return(v_local_token,'lefteria_fc_academy',
+        v_return_id,v_return_review,true);
+      RAISE EXCEPTION 'revoked_location_manager_replayed_return_review';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      DELETE FROM club.football_city_admin_grants WHERE admin_account_id=v_city_manager;
+      PERFORM pos_cashier.request_approved_return_refund(v_city_token,'lefteria_fc_academy',
+        v_return_id,v_original_payment,v_refund_request,250);
+      RAISE EXCEPTION 'revoked_city_manager_replayed_refund_request';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
     -- Deliberately abort the entire synthetic sale/payments/receipt/policies
     -- subtransaction. Real checkout grants or fiscal policy never persist.
