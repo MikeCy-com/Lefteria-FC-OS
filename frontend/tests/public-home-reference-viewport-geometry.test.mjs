@@ -46,3 +46,16 @@ test('desktop geometry restores source brand interval before news and mobile rem
   assert.match(nav,/data-testid="public-menu-drawer"/);
   assert.match(nav,/aria-haspopup="dialog"/);
 });
+
+test('Sideline responsive artwork stays within the photograph instead of a stacked text block',()=>{
+ const css=readFileSync(new URL('../src/lib/public/public.css',import.meta.url),'utf8');
+ const banner=readFileSync(new URL('../src/lib/public/SidelineBanner.svelte',import.meta.url),'utf8');
+ const narrow=css.slice(css.indexOf('@container sideline (max-width: 799px)'),css.indexOf('\n.catalog{',css.indexOf('@container sideline (max-width: 799px)')));
+ assert.match(narrow,/\.sideline-copy \{ position: absolute; inset: 0 0 60px; \}/);
+ assert.doesNotMatch(narrow,/position: static|grid-template-columns/);
+ assert.match(narrow,/\.sideline-photo \{ aspect-ratio: 1\.8; object-fit: cover/);
+ assert.match(narrow,/top: calc\(100% \+ 8px\)/);
+ assert.match(narrow,/min-height: 44px/);
+ for(const label of ['headline','brand','journey','passion'])assert.match(narrow,new RegExp('\\.sideline-'+label+' \\{[^}]*width: \\d+%'));
+ assert.match(banner,/href="\/shop\?tab=merchandise"/);
+});
