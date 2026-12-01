@@ -1,3 +1,4 @@
+using LefteriaFc.Domain.DrillMedia;
 using LefteriaFc.PolicyChecks;
 using System.Security.Cryptography;
 using LefteriaFc.Domain.Identity;
@@ -12,6 +13,20 @@ var digest = SHA256.HashData("test-only-challenge"u8);
 
 var checks = new (string Name, Action Check)[]
 {
+    ("Drill media preflight rejects unsupported types and invalid lengths", () =>
+    {
+        foreach (var type in new[] { "image/jpeg", "image/png", "image/webp", "video/mp4" })
+        {
+            var limit = type == "video/mp4" ? DrillMediaInputPolicy.MaxVideoBytes : DrillMediaInputPolicy.MaxImageBytes;
+            Equal(true, DrillMediaInputPolicy.Allows(type, 1));
+            Equal(true, DrillMediaInputPolicy.Allows(type, limit));
+            Equal(false, DrillMediaInputPolicy.Allows(type, limit + 1));
+            Equal(false, DrillMediaInputPolicy.Allows(type, 0));
+            Equal(false, DrillMediaInputPolicy.Allows(type, -1));
+        }
+        foreach (var type in new string?[] { null, "", "image/svg+xml", "text/html", "application/octet-stream", "video/mp4; charset=utf-8" })
+            Equal(false, DrillMediaInputPolicy.Allows(type, 1));
+    }),
     ("Legacy mobile omission retains 90 days", () =>
         Equal(TimeSpan.FromDays(90), RememberDevicePolicy.Resolve(SessionRealm.Mobile, false, null))),
     ("Explicit mobile null uses 24 hours", () =>
