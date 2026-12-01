@@ -179,6 +179,8 @@ public interface IMobileAuthTransaction : IAsyncDisposable
         CancellationToken cancellationToken) => throw new InvalidOperationException("Training session rotation unavailable.");
     Task AssertTrainingSessionAsync(MobileSession session, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("Training session verification unavailable.");
+    Task RevokeTrainingSessionAsync(MobileSession session, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("Training session revocation unavailable.");
     Task AppendAuditAsync(AuthAuditEntry audit, CancellationToken cancellationToken);
     Task CommitAsync(CancellationToken cancellationToken);
 }
