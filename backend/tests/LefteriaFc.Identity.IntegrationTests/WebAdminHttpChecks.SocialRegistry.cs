@@ -192,6 +192,7 @@ internal sealed partial class WebAdminHttpChecks
         await Denied("42501",()=>Run("SELECT login_name FROM marketing.facebook_worker_scopes LIMIT 1"));
         await Denied("42501",()=>Run("SELECT marketing.require_facebook_worker_scope(@o,@c)",("o",academy),("c",id)));
         await database.CheckFacebookReservationAsync(both,academy,planId,jobId,id);
+        await database.CheckFacebookWorkerConcurrencyAsync(both,academy,planId,jobId,id);
         var repeated=await DeliveryJson("prepare",nonAdmin,academy,1);
         Require(repeated.GetProperty("jobs").GetArrayLength()==1&&repeated.GetProperty("jobs")[0].GetProperty("id").GetGuid()==jobId,"Duplicate preparation created another job.");
         await Denied("42501",()=>Run("SELECT caption FROM marketing.social_delivery_jobs LIMIT 1"));
