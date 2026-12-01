@@ -484,6 +484,23 @@ public sealed class PostgresMobileAuthRepository(LefteriaDbContext database,
             }
         }
 
+        public async Task RevokeTrainingSessionAsync(MobileSession session, CancellationToken cancellationToken)
+        {
+            if (session.TrainingGeneration < 1) throw TrainingSessionDenied();
+            try
+            {
+                await context.Database.ExecuteSqlInterpolatedAsync($"""
+                    SELECT identity.revoke_training_mobile_session({session.DeviceSessionId},
+                        {session.TrainingGeneration},{session.IdentityId},{session.NormalizedPhone},
+                        {session.Role.ToWireValue()},{TokenExpiry(session)})
+                    """, cancellationToken);
+            }
+            catch (Npgsql.PostgresException e) when (e.SqlState == "42501")
+            {
+                throw TrainingSessionDenied();
+            }
+        }
+
         public Task AppendAuditAsync(AuthAuditEntry audit, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
