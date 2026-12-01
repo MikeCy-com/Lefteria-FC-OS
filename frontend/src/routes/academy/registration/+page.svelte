@@ -580,7 +580,7 @@
   .registration-medical-player{display:grid;gap:16px;min-width:0;margin:20px 0}
   .registration-medical-player .registration-medical-child{margin:0;font-size:18px}
   .registration-medical-question{margin:0;min-width:0;width:100%;box-sizing:border-box;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:18px}
-  .registration-medical-question>label:not(.registration-medical-detail){min-height:44px;padding:10px 12px;border:1px solid var(--lf-color-border,#555);border-radius:8px;cursor:pointer}
+  .registration-medical-question>label:not(.registration-medical-detail){min-height:44px;padding:10px 12px;border:1px solid var(--lf-color-border,#555555);border-radius:8px;cursor:pointer}
   .registration-medical-question>label:not(.registration-medical-detail):has(input:checked){border-color:var(--public-gold)}
   .registration-medical-question .registration-medical-detail{grid-column:1/-1;display:grid;gap:8px;min-width:0;align-items:stretch}
   .registration-medical-detail textarea{display:block;width:100%;max-width:100%;min-width:0;min-height:120px;box-sizing:border-box;resize:vertical;border-radius:8px;line-height:1.5}
@@ -588,14 +588,14 @@
   .registration-consent-section{border:1px solid var(--lf-color-border,#414141);border-radius:12px;padding:clamp(14px,2.4vw,24px);background:var(--lf-color-surface,#171717);display:grid;gap:0;min-width:0}
   .registration-consent-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
   .registration-consent-heading h3{margin:0;font-size:18px}
-  .registration-consent-heading>span{font-size:12px;color:var(--lf-color-muted,#aaa)}
+  .registration-consent-heading>span{font-size:12px;color:var(--lf-color-muted,#aaaaaa)}
   .registration-consents .registration-consent-row{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:start;gap:12px;padding:15px 0;border-top:1px solid var(--lf-color-border,#383838);cursor:pointer}
   .registration-consent-row input{margin:3px 0 0}
   .registration-consent-row>span{color:inherit;line-height:1.6;overflow-wrap:anywhere}
   .registration-media-choice{border:0;padding:8px 0 0;min-width:0;margin:0}
   .registration-media-choice legend{font-size:14px;line-height:1.6}
   .registration-media-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
-  .registration-media-options label{border:1px solid var(--lf-color-border,#555);border-radius:8px;padding:12px;min-height:44px;cursor:pointer}
+  .registration-media-options label{border:1px solid var(--lf-color-border,#555555);border-radius:8px;padding:12px;min-height:44px;cursor:pointer}
   .registration-media-options label:has(input:checked){border-color:var(--public-gold)}
   .registration-consent-section .registration-consent-channels{padding:10px 0 16px 34px}
   .registration-consent-section .registration-notice{margin:8px 0 0;line-height:1.6}
