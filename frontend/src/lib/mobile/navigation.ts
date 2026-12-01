@@ -98,6 +98,10 @@ export function tabFromLocation(
   location: { readonly pathname: string; readonly search: string },
   role: MobileRole
 ): MobileTab {
+  // Only application URLs may supply mobile navigation intent.
+  if (location.pathname !== '/app' && !location.pathname.startsWith('/app/')) {
+    return MOBILE_ROLE_DEFINITIONS[role].defaultTab;
+  }
   const query = new URLSearchParams(location.search);
   const segment = location.pathname.split('/')[2];
   // An empty query falls back to the path; an invalid nonempty query goes home.
