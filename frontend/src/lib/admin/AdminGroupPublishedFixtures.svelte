@@ -3,25 +3,28 @@
   import {untrack} from 'svelte';
   import type {PublicFixture} from '../public/types.ts';
   import {greekDate,fixtureStatus} from '../public/content.ts';
+  import {fixtureInAdminFilter,validCalendarDate} from './group-calendar.ts';
+  import {fixturePublicLink} from '../public/public-urls.ts';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   let {groupId,organization,actorId,publicationRevision=0}: {groupId:string;organization:Owner;actorId:string;publicationRevision?:number}=$props();
   let fixtures=$state<PublicFixture[]>([]);
   let loading=$state(false),unavailable=$state(false),refresh=$state(0);
-  let tab=$state<'all'|'scheduled'|'results'>('all');
+  let tab=$state<'all'|'scheduled'|'results'|'disrupted'>('all');
   const selected=$derived(fixtures.filter(f=>
-    (organization==='lefteria_fc'?f.team_id:f.academy_group_id)===groupId &&
-    (tab==='scheduled'?f.status!=='Completed':tab==='results'?f.status==='Completed':true))
+    (organization==='lefteria_fc'?f.team_id===groupId&&f.academy_group_id===null:f.academy_group_id===groupId&&f.team_id===null) &&
+    fixtureInAdminFilter(f.status,tab))
     .toSorted((a,b)=>a.match_date.localeCompare(b.match_date)||
       (a.match_time??'').localeCompare(b.match_time??'')||a.id.localeCompare(b.id)));
   function verified(x:unknown,owner:Owner):x is {organization_id:Owner;fixtures:PublicFixture[]}{
     if(!x||typeof x!=='object'||Array.isArray(x))return false;
     const y=x as Record<string,unknown>;
     return y.organization_id===owner&&Array.isArray(y.fixtures)&&y.fixtures.length<=50&&
+      new Set(y.fixtures.map((row:unknown)=>row&&typeof row==='object'?(row as Record<string,unknown>).id:null)).size===y.fixtures.length&&
       y.fixtures.every((row:unknown)=>{
         if(!row||typeof row!=='object'||Array.isArray(row))return false;
         const f=row as Record<string,unknown>;
         return f.organization_id===owner&&typeof f.id==='string'&&f.id.length>0&&
-          typeof f.match_date==='string'&&/^\d{4}-\d\d-\d\d$/.test(f.match_date)&&
+          validCalendarDate(f.match_date)&&
           typeof f.home_team==='string'&&typeof f.away_team==='string'&&
           typeof f.status==='string'&&
           (f.home_score===null||Number.isInteger(f.home_score)&&Number(f.home_score)>=0)&&
@@ -61,6 +64,7 @@
     <button type="button" aria-pressed={tab==='all'} onclick={()=>tab='all'}>Όλοι</button>
     <button type="button" aria-pressed={tab==='scheduled'} onclick={()=>tab='scheduled'}>Πρόγραμμα</button>
     <button type="button" aria-pressed={tab==='results'} onclick={()=>tab='results'}>Αποτελέσματα</button>
+    <button type="button" aria-pressed={tab==='disrupted'} onclick={()=>tab='disrupted'}>Ακυρώσεις / αναβολές</button>
   </div>
   {#if loading}
     <p role="status">Φόρτωση αγώνων…</p>
@@ -79,7 +83,7 @@
               {#if fixture.match_time}<small>{fixture.match_time}</small>{/if}</td>
             <th scope="row">{fixture.home_team} <span class="group-score">{fixture.home_score!==null&&fixture.away_score!==null?fixture.home_score+' : '+fixture.away_score:'–'}</span> {fixture.away_team}</th>
             <td>{fixture.venue??'—'}</td><td>{fixtureStatus(fixture)}</td>
-            <td><a href={'/match/'+encodeURIComponent(fixture.id)}>Προβολή ↗</a></td>
+            <td><a href={fixturePublicLink(fixture)}>Προβολή ↗</a></td>
           </tr>
         {/each}</tbody>
       </table>

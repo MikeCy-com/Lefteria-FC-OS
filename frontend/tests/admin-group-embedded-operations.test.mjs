@@ -54,7 +54,8 @@ test('attendance write belongs to selected group, event and actual player and ve
 });
 
 test('group matches use published exact group scope with truthful empty states',()=>{
-  assert.match(fixtures,/f\.team_id:f\.academy_group_id\)===groupId/);
+  assert.match(fixtures,/f\.team_id===groupId&&f\.academy_group_id===null/);
+  assert.match(fixtures,/f\.academy_group_id===groupId&&f\.team_id===null/);
   assert.match(fixtures,/f\.organization_id===owner/);
   assert.match(fixtures,/\/api\/public\/site\?organization_id=/);
   assert.match(fixtures,/Δεν υπάρχουν δημοσιευμένοι αγώνες/);

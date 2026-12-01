@@ -14,7 +14,7 @@
   const range=$derived(academyMonthWindow(selectedMonth));
   const visible=$derived(sortCalendar(rows.filter(row=>filter==='all'||row.type===filter)));
   const dates=$derived([...new Set(visible.map(row=>row.day))]);
-  const labels:Record<CalendarRow['state'],string>={draft:'Ιδιωτικό πρόχειρο',published:'Δημοσιευμένο',cancelled:'Ακυρωμένο',completed:'Ολοκληρωμένο',scheduled:'Προγραμματισμένο',recorded:'Καταχωρισμένο'};
+  const labels:Record<CalendarRow['state'],string>={draft:'Ιδιωτικό πρόχειρο',published:'Δημοσιευμένο',cancelled:'Ακυρωμένο',postponed:'Αναβλήθηκε',live:'Σε εξέλιξη',completed:'Ολοκληρωμένο',scheduled:'Προγραμματισμένο',recorded:'Καταχωρισμένο'};
   function stepMonth(amount:number){
     if(!range)return;
     const d=new Date(range.start+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+amount);

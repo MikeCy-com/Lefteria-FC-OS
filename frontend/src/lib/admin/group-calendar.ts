@@ -3,7 +3,7 @@ import type {TrainingPlanDraft,TrainingPublicationRecord} from './academy-traini
 
 export type CalendarOwner='lefteria_fc'|'lefteria_fc_academy';
 export type CalendarRow={id:string;day:string;time:string|null;title:string;location:string;
-  type:'training'|'match';state:'draft'|'published'|'cancelled'|'completed'|'scheduled'|'recorded';};
+  type:'training'|'match';state:'draft'|'published'|'cancelled'|'postponed'|'live'|'completed'|'scheduled'|'recorded';};
 const rec=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const safe=(v:unknown,max:number):v is string=>typeof v==='string'&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);
 const day=(v:unknown):v is string=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
@@ -32,7 +32,7 @@ export function calendarFixtures(value:unknown,owner:CalendarOwner,group:string,
     if((owner==='lefteria_fc'?f.team_id:f.academy_group_id)!==group||f.match_date<from||f.match_date>to)continue;
     rows.push({id:'fixture:'+f.id,day:f.match_date,time:time(f.match_time),title:f.home_team+' – '+f.away_team,
       location:safe(f.venue,250)?f.venue:'',type:'match',
-      state:f.status==='Completed'?'completed':['Cancelled','Canceled'].includes(f.status)?'cancelled':'published'});
+      state:calendarFixtureState(f.status)});
   }
   return rows;
 }
@@ -68,3 +68,20 @@ export function calendarRequestCurrent(expected:CalendarRequestScope,current:Cal
    expected.actor===current.actor&&expected.month===current.month&&expected.training===current.training&&
    expected.attendance===current.attendance&&expected.matches===current.matches&&expected.matchDrafts===current.matchDrafts;
 }
+
+export function calendarFixtureState(status:string):CalendarRow['state']{
+ switch(status.trim().toLowerCase()){
+  case 'completed':case 'finished':case 'ft':case 'final':return 'completed';
+  case 'cancelled':case 'canceled':return 'cancelled';
+  case 'postponed':return 'postponed';
+  case 'live':case 'half time':return 'live';
+  case 'scheduled':return 'scheduled';
+  default:return 'published';
+ }
+}
+export function fixtureInAdminFilter(status:string,filter:'all'|'scheduled'|'results'|'disrupted'):boolean{
+ const state=calendarFixtureState(status);
+ return filter==='all'||(filter==='scheduled'&&(state==='scheduled'||state==='live'))||
+   (filter==='results'&&state==='completed')||(filter==='disrupted'&&(state==='cancelled'||state==='postponed'));
+}
+export function validCalendarDate(value:unknown):value is string{return day(value);}
