@@ -250,10 +250,12 @@
         await uploadDocuments();
       }else if(response.status===429){
         submissionError='Πολλές προσπάθειες εγγραφής. Δοκιμάστε αργότερα.';
-      }else if(response.status===422){
+      }else if(response.status===413){
+        submissionError='Η αίτηση υπερβαίνει το επιτρεπόμενο μέγεθος. Καθαρίστε και επαναλάβετε την υπογραφή.';
+      }else if(response.status===400||response.status===422){
         submissionError='Ελέγξτε τα στοιχεία και τις συγκαταθέσεις σας.';
       }else{
-        submissionError='Η ασφαλής υποβολή δεν είναι διαθέσιμη. Κανένα στοιχείο δεν έχει καταχωριστεί. Δοκιμάστε αργότερα ή επικοινωνήστε με την Ακαδημία.';
+        submissionError='Δεν επιβεβαιώθηκε η υποβολή της αίτησης. Τα στοιχεία παραμένουν στη φόρμα. Επικοινωνήστε με την Ακαδημία πριν από νέα υποβολή, ώστε να αποφευχθεί διπλή εγγραφή.';
       }
     }catch{
       submissionError='Δεν ήταν δυνατή η επικοινωνία με τον διακομιστή. Δεν υπάρχει επιβεβαίωση υποβολής.';
@@ -562,7 +564,7 @@
   .registration-card h2{font-size:clamp(23px,2vw,30px);margin:0 0 5px}
   .registration-card h3{font-size:22px;margin:8px 0}
   .registration-card>form>div>p{font-size:14px;color:var(--lf-color-muted,#a1a1aa);margin:4px 0 22px}
-  .registration-card :is(input[type=checkbox],input[type=radio]){width:18px;min-width:18px;min-height:18px;accent-color:var(--public-gold)}
+  .registration-card :is(input[type=checkbox],input[type=radio]){width:18px;min-width:18px;height:18px;min-height:18px;margin:0;padding:0;flex-shrink:0;accent-color:var(--public-gold)}
   .registration-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .registration-full{grid-column:1/-1}
   .registration-fields label{display:block;min-width:0}

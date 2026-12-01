@@ -935,7 +935,7 @@ dialog.public-dialog::backdrop { background:color-mix(in srgb,var(--lf-color-bg,
 
 /* Academy registration preview */
 .public-site .academy-registration { background: var(--lf-color-bg,#0a0a0a); padding: 0 16px 48px; min-height: 100vh; }
-.public-site .registration-wrap { width: min(100%, 640px); margin-inline: auto; }
+.public-site .registration-wrap { width: min(100%, 688px); margin-inline: auto; }
 .public-site .registration-heading { text-align: center; margin-bottom: 40px; }
 .public-site .registration-heading h1 { margin: 0 0 8px; }
 .public-site .registration-heading h1 span, .public-site .registration-card label span { color: var(--public-gold); }
@@ -949,15 +949,15 @@ dialog.public-dialog::backdrop { background:color-mix(in srgb,var(--lf-color-bg,
 .public-site .registration-steps [aria-current] .registration-step-icon { color: var(--lf-color-bg,#080808); background: var(--public-gold); border-color: var(--public-gold); }
 .public-site .registration-card { background: var(--lf-color-bg,#121212); border: 1px solid var(--lf-color-border,#262626); border-radius: 12px; padding: 32px; }
 .public-site .registration-card > p { color: var(--lf-color-muted,#a1a1aa); margin: 12px 0 20px; font-size: 14px; }
-.public-site .registration-card fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; margin: 0; padding: 0; min-width: 0; }
+.public-site .registration-card fieldset.registration-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .public-site .registration-card label { font-size: 14px; font-weight: 500; color: var(--lf-color-text,#e4e4e7); }
 .public-site .registration-address { grid-column: 1 / -1; }
-.public-site .registration-card :is(input, select) { width: 100%; min-width: 0; margin-top: 6px; min-height: 46px; padding: 10px 16px; background: var(--lf-color-bg,#0d0d0d); border: 1px solid var(--lf-color-border,#333333); border-radius: 6px; color: var(--lf-color-text,#dddddd); font: inherit; color-scheme: dark; opacity: 1; }
+.public-site .registration-card :is(input:not([type=checkbox]):not([type=radio]), select) { width: 100%; min-width: 0; margin-top: 6px; min-height: 46px; padding: 10px 16px; background: var(--lf-color-bg,#0d0d0d); border: 1px solid var(--lf-color-border,#333333); border-radius: 6px; color: var(--lf-color-text,#dddddd); font: inherit; color-scheme: dark; opacity: 1; }
 .public-site .registration-card input::placeholder { color: var(--lf-color-muted,#92929c); }
 @media (max-width: 767px) {
   .public-site .registration-card { padding: 20px; }
-  .public-site .registration-card fieldset { gap: 14px 10px; }
-  .public-site .registration-card :is(input, select) { padding-inline: 8px; }
+  .public-site .registration-card fieldset.registration-fields { gap: 14px 10px; }
+  .public-site .registration-card :is(input:not([type=checkbox]):not([type=radio]), select) { padding-inline: 8px; }
 }
 
 .public-site .profile-links { display:flex; flex-wrap:wrap; gap:20px; padding:20px var(--public-page-gutter); font-size:14px; }
