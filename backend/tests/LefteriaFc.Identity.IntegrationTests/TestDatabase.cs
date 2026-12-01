@@ -223,7 +223,11 @@ internal sealed partial class TestDatabase(FixtureConfiguration fixture, string 
         {
             Fingerprint("OtpRequest", $"ip:192.0.2.{client}"),
             Fingerprint("OtpVerify", $"192.0.2.{client}")
-        }).Concat(phones.Select(phone => Fingerprint("OtpRequest", "phone:" + phone))).ToArray();
+        }).Concat(phones.SelectMany(phone => new[]
+        {
+            Fingerprint("OtpRequest", "phone:" + phone),
+            Fingerprint("OtpVerify", "phone:" + phone)
+        })).ToArray();
         await database.AuthRateBuckets.Where(row => fingerprints.Contains(row.Key)).ExecuteDeleteAsync();
         await transaction.CommitAsync();
         // Security audit events intentionally remain append-only in the disposable fixture.
