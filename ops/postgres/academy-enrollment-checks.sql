@@ -1128,7 +1128,7 @@ BEGIN
     UPDATE academy_intake.guardian_proof_review_history SET snapshot='{}'::jsonb
       WHERE registration_id=sibling_ids[1];
     RAISE EXCEPTION 'Prior guardian proof history mutated';
-  EXCEPTION WHEN check_violation THEN NULL; END;
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   -- Loss of Academy grant after success prevents idempotent response replay.
   DELETE FROM identity.admin_organization_grants WHERE admin_account_id=admin_id;
