@@ -20,3 +20,13 @@ export function emergencyRelationshipValue(choice:string,other:string):string|nu
  }
  return emergencyRelationships.some(r=>r===choice)?choice:null;
 }
+
+export const registrationSignatureMaxLength=20000;
+export function validSignatureData(value:string):boolean{
+ return value.startsWith('data:image/png;base64,')&&value.length>150&&value.length<registrationSignatureMaxLength;
+}
+export function signaturePoint(clientX:number,clientY:number,rect:{left:number;top:number;width:number;height:number},width:number,height:number){
+ if(rect.width<=0||rect.height<=0)return null;
+ return {x:Math.min(width,Math.max(0,(clientX-rect.left)*width/rect.width)),
+   y:Math.min(height,Math.max(0,(clientY-rect.top)*height/rect.height))};
+}
