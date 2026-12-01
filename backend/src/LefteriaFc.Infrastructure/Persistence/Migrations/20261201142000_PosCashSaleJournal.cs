@@ -70,6 +70,22 @@ public sealed class PosCashSaleJournal : Migration
       CREATE TRIGGER pos_cash_journal_immutable BEFORE UPDATE OR DELETE ON finance.pos_cash_sale_journals
         FOR EACH ROW EXECUTE FUNCTION pos_cashier.reject_finance_posting_mutation();
 
+      CREATE FUNCTION finance.guard_pos_cash_journal_mapping()
+      RETURNS trigger LANGUAGE plpgsql
+      SET search_path=pg_catalog,pg_temp AS $mapping_guard$
+      BEGIN
+        IF TG_OP='DELETE' THEN
+          RAISE EXCEPTION 'pos_journal_mapping_history_immutable' USING ERRCODE='42501';
+        END IF;
+        IF (to_jsonb(NEW)-'enabled') IS DISTINCT FROM (to_jsonb(OLD)-'enabled')
+        THEN RAISE EXCEPTION 'pos_journal_mapping_history_immutable' USING ERRCODE='42501'; END IF;
+        RETURN NEW;
+      END $mapping_guard$;
+      CREATE TRIGGER pos_cash_journal_mapping_immutable
+        BEFORE UPDATE OR DELETE ON finance.pos_cash_journal_mappings
+        FOR EACH ROW EXECUTE FUNCTION finance.guard_pos_cash_journal_mapping();
+      REVOKE ALL ON FUNCTION finance.guard_pos_cash_journal_mapping() FROM PUBLIC;
+
       -- A restricted database-owner operation. No API, job, or runtime EXECUTE
       -- grant. Mappings are deliberately not provisioned by this migration.
       CREATE FUNCTION finance.post_verified_pos_cash_sale(_owner text,_event uuid)
@@ -177,6 +193,7 @@ public sealed class PosCashSaleJournal : Migration
       DROP FUNCTION finance.post_verified_pos_cash_sale(text,uuid);
       DROP TABLE finance.pos_cash_sale_journals;
       DROP TABLE finance.pos_cash_journal_mappings;
+      DROP FUNCTION finance.guard_pos_cash_journal_mapping();
       DROP TABLE finance.pos_journal_accounts;
       """);
 }
