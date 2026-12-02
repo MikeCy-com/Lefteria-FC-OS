@@ -32,6 +32,7 @@ DECLARE
   training_review_case uuid:=gen_random_uuid();
   training_snapshot jsonb;
   training_legacy_quiz uuid:=gen_random_uuid();
+  training_completed_quiz uuid:=gen_random_uuid();
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
   VALUES(super_id,'ci-learning-super-'||substr(md5(super_id::text),1,8),
@@ -281,9 +282,14 @@ BEGIN
   BEGIN
     INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
       reviewed_by,reviewed_at,published_at,created_by)
-      VALUES(training_legacy_quiz,'lefteria_fc_academy',1,'positioning','all',
-        'Synthetic legacy Week One','published',super_id,clock_timestamp()-interval '2 days',
+      VALUES(training_completed_quiz,'lefteria_fc_academy',1,'positioning','all',
+        'Synthetic completed Week One','published',super_id,clock_timestamp()-interval '12 days',
+        clock_timestamp()-interval '11 days',super_id),
+      (training_legacy_quiz,'lefteria_fc_academy',2,'positioning','all',
+        'Synthetic legacy Week Two','published',super_id,clock_timestamp()-interval '2 days',
         clock_timestamp()-interval '1 day',super_id);
+    INSERT INTO hub.player_quiz_attempts(identity_id,organization_id,quiz_id,score,total,submitted_at)
+      VALUES(learner,'lefteria_fc_academy',training_completed_quiz,2,3,training_legacy_start);
     INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
       SELECT gen_random_uuid(),training_legacy_quiz,n,'Synthetic legacy question '||n,
         '["One","Two","Three","Four"]'::jsonb,0,'Synthetic private explanation'
@@ -291,7 +297,8 @@ BEGIN
     training_snapshot:=hub.training_legacy_snapshot(learner,'player');
     IF (training_snapshot->>'has_history')::boolean IS DISTINCT FROM true
       OR (training_snapshot->>'quiz_started_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'
-      OR (training_snapshot->>'quiz_next_due_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'
+      OR (training_snapshot->>'quiz_next_due_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'+interval '168 hours'
+      OR (training_snapshot->>'attempt_count')::integer IS DISTINCT FROM 1
     THEN RAISE EXCEPTION 'training_legacy_snapshot_clocks_wrong'; END IF;
     BEGIN
       PERFORM hub.admin_review_training_legacy(manager_digest,learner,'player',forward_player,
@@ -336,7 +343,10 @@ BEGIN
       training_exp,'lefteria_fc_academy')->'quiz'->>'id')::uuid IS DISTINCT FROM training_legacy_quiz
       OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner
         AND started_at=training_legacy_start-interval '2 days')
-    THEN RAISE EXCEPTION 'training_legacy_available_quiz_lost'; END IF;
+      OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_attempts WHERE identity_id=learner
+        AND organization_id='lefteria_fc_academy' AND quiz_id=training_completed_quiz
+        AND score=2 AND total=3 AND submitted_at=training_legacy_start)
+    THEN RAISE EXCEPTION 'training_legacy_available_quiz_or_original_grade_lost'; END IF;
     training_enrollment:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
     IF (training_enrollment->>'created')::boolean IS DISTINCT FROM false
       OR training_enrollment->>'learner_id' IS DISTINCT FROM training_repeat->>'learner_id'
