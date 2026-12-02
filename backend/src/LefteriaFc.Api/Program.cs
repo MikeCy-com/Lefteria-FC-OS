@@ -266,6 +266,7 @@ app.MapAdminCoaches();
 app.MapAdminCoachAssignments();
 app.MapAdminAnnouncementDrafts();
 app.MapAdminHub();
+app.MapAdminTrainingReviews();
 app.MapAdminPlayerWeeklyQuiz();
 app.MapAdminPlayerLearningPositions();
 app.MapAdminClassroomCurriculum();

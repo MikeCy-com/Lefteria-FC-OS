@@ -27,7 +27,7 @@ BEGIN
   END IF;
   -- Training Hub P1a is intentionally inaccessible until live-session
   -- authorization and reviewed enrollment policy are implemented.
-  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands','hub.training_fan_age_reviews','hub.training_fan_review_events','hub.training_legacy_reviews','hub.training_legacy_links'] LOOP
+  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands','hub.training_fan_age_reviews','hub.training_fan_review_events','hub.training_legacy_reviews','hub.training_legacy_links','hub.training_review_release'] LOOP
     IF NOT row_security_active(private_table)
        OR has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
        OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
@@ -57,6 +57,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.training_legacy_snapshot(uuid,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
   THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;

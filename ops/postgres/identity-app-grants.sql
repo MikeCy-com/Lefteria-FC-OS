@@ -756,7 +756,7 @@ GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,tex
 -- The internal learner resolvers and session table remain inaccessible.
 REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments,
   hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews,hub.training_fan_review_events,
-  hub.training_legacy_reviews,hub.training_legacy_links FROM PUBLIC, :"app_role";
+  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz),
   hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
   hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text),
@@ -769,7 +769,8 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean),
   hub.training_legacy_snapshot(uuid,text),
   hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean),
-  hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz)
+  hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz),
+  hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)
   FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
   hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz) FROM PUBLIC, :"app_role";
