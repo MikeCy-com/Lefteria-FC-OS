@@ -33,10 +33,15 @@ public static class WebAdminRequestGuards
                     Regex.IsMatch(context.Request.Path.Value ?? "",
                         @"\A/api/admin/academy/drills/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/versions/[0-9]{1,10}/images/?\z",
                         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+                var drillVideoUpload = HttpMethods.IsPost(context.Request.Method) &&
+                    Regex.IsMatch(context.Request.Path.Value ?? "",
+                        @"\A/api/admin/academy/drills/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/versions/[0-9]{1,10}/videos/?\z",
+                        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+                var approvedVideoBody = drillVideoUpload && context.Request.ContentType=="video/mp4";
                 var approvedPhotoForm = (ownPhotoUpload || drillImageUpload) &&
                     context.Request.ContentType?.StartsWith(
                         "multipart/form-data;", StringComparison.OrdinalIgnoreCase) == true;
-                if (!context.Request.HasJsonContentType() && !approvedPhotoForm)
+                if (!context.Request.HasJsonContentType() && !approvedPhotoForm && !approvedVideoBody)
                 {
                     await Reject(context, 415, "json_required", "A JSON request is required.");
                     return;
@@ -53,7 +58,8 @@ public static class WebAdminRequestGuards
                     Regex.IsMatch(context.Request.Path.Value ?? "",
                       @"\A/api/admin/hub/editorial/[0-9a-fA-F-]{36}/images/quarantine\z",
                       RegexOptions.CultureInvariant);
-                var limit = (ownPhotoUpload || drillImageUpload) ? MobileAvatarLimits.RequestBytes :
+                var limit = drillVideoUpload ? LefteriaFc.Domain.DrillMedia.DrillMediaInputPolicy.MaxVideoBytes :
+                    (ownPhotoUpload || drillImageUpload) ? MobileAvatarLimits.RequestBytes :
                     hubImagePath ? 2 * 1024 * 1024 + 8192 :
                     mediaPath ? 4 * 1024 * 1024 + 128 * 1024 :
                     HttpMethods.IsPut(context.Request.Method) && context.Request.Path == "/api/admin/club"
@@ -78,7 +84,7 @@ public static class WebAdminRequestGuards
                 }
                 // Drill uploads authorize the target before reading any body.
                 // Their endpoint independently bounds both total and file bytes.
-                if (drillImageUpload)
+                if (drillImageUpload || drillVideoUpload)
                 {
                     await next(context);
                     return;

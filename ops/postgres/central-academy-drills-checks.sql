@@ -318,6 +318,22 @@ BEGIN
   IF v_result<>'ready' OR EXISTS(SELECT 1 FROM club.academy_drill_video_sources WHERE job_id=processed)
     OR NOT EXISTS(SELECT 1 FROM club.academy_drill_video_results WHERE job_id=processed AND mp4=sample)
     THEN RAISE EXCEPTION 'video_ready_cleanup_failed'; END IF;
+  IF club.read_drill_video(tokens[2],d,2,processed,'video') IS DISTINCT FROM sample
+    OR club.read_drill_video(tokens[3],d,2,processed,'thumbnail') IS DISTINCT FROM decode('ffd8ffd9','hex')
+    OR jsonb_array_length(club.list_drill_videos(tokens[2],d,2)->'videos')<>1
+    THEN RAISE EXCEPTION 'approved_video_delivery_failed'; END IF;
+  BEGIN
+    PERFORM club.read_drill_video(tokens[4],d,2,processed,'video');
+    RAISE EXCEPTION 'foreign_video_delivery_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.read_drill_video(tokens[2],d,1,processed,'video');
+    RAISE EXCEPTION 'stale_video_delivery_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.list_drill_videos(tokens[1],d,2);
+    RAISE EXCEPTION 'revoked_video_list_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   SELECT * INTO STRICT claimed FROM club.claim_drill_video();
   v_result:=club.finish_drill_video(claimed.job_id,claimed.lease,'rejected',NULL,NULL,NULL,NULL,NULL);
   IF v_result<>'rejected' OR EXISTS(SELECT 1 FROM club.academy_drill_video_sources WHERE job_id=claimed.job_id)

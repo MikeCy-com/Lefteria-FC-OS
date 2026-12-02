@@ -139,6 +139,7 @@ public static partial class AdminAcademyDrillEndpoints
             return await Run(command,ct);
         }).WithName("ApplyCoachDrillRevision").Accepts<ApplyDrillRevisionCommand>("application/json");
         MapDrillImages(group);
+        MapDrillVideos(group);
         return endpoints;
     }
 
