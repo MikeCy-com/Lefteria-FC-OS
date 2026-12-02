@@ -29,6 +29,9 @@ DECLARE
   training_repeat jsonb;
   training_legacy_start timestamptz:=transaction_timestamp()-interval '10 days';
   training_legacy_due timestamptz:=transaction_timestamp()+interval '4 days';
+  training_review_case uuid:=gen_random_uuid();
+  training_snapshot jsonb;
+  training_legacy_quiz uuid:=gen_random_uuid();
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
   VALUES(super_id,'ci-learning-super-'||substr(md5(super_id::text),1,8),
@@ -273,6 +276,78 @@ BEGIN
     OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner
       AND started_at=training_legacy_start-interval '2 days')
   THEN RAISE EXCEPTION 'training_legacy_start_reset_or_created_enrollment'; END IF;
+  -- Isolate the reconciled-learner fixture from the existing new-learner
+  -- assertions. The intentional subtransaction rollback is synthetic only.
+  BEGIN
+    INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
+      reviewed_by,reviewed_at,published_at,created_by)
+      VALUES(training_legacy_quiz,'lefteria_fc_academy',1,'positioning','all',
+        'Synthetic legacy Week One','published',super_id,clock_timestamp()-interval '2 days',
+        clock_timestamp()-interval '1 day',super_id);
+    INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
+      SELECT gen_random_uuid(),training_legacy_quiz,n,'Synthetic legacy question '||n,
+        '["One","Two","Three","Four"]'::jsonb,0,'Synthetic private explanation'
+      FROM generate_series(1,3) n;
+    training_snapshot:=hub.training_legacy_snapshot(learner,'player');
+    IF (training_snapshot->>'has_history')::boolean IS DISTINCT FROM true
+      OR (training_snapshot->>'quiz_started_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'
+      OR (training_snapshot->>'quiz_next_due_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'
+    THEN RAISE EXCEPTION 'training_legacy_snapshot_clocks_wrong'; END IF;
+    BEGIN
+      PERFORM hub.admin_review_training_legacy(manager_digest,learner,'player',forward_player,
+        training_snapshot->>'fingerprint',training_review_case,true);
+      RAISE EXCEPTION 'training_legacy_manager_review_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',defender_player,
+        training_snapshot->>'fingerprint',training_review_case,true);
+      RAISE EXCEPTION 'training_legacy_wrong_player_review_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',forward_player,
+        training_snapshot->>'fingerprint',training_review_case,false);
+      RAISE EXCEPTION 'training_legacy_unattested_review_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',forward_player,
+      training_snapshot->>'fingerprint',training_review_case,true);
+    -- A changed legacy schedule invalidates the exact reviewed snapshot.
+    UPDATE hub.learning_schedules SET next_due_at=training_legacy_due+interval '1 day'
+      WHERE identity_id=learner AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player';
+    training_repeat:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+    IF training_repeat->>'status' IS DISTINCT FROM 'legacy_review_required'
+      OR EXISTS(SELECT 1 FROM hub.training_learners WHERE academy_player_id=forward_player)
+    THEN RAISE EXCEPTION 'training_legacy_stale_review_enrolled'; END IF;
+    -- Review the changed current evidence, without rewriting the previous review.
+    training_snapshot:=hub.training_legacy_snapshot(learner,'player');
+    PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',forward_player,
+      training_snapshot->>'fingerprint',gen_random_uuid(),true);
+    training_repeat:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+    IF training_repeat->>'status' IS DISTINCT FROM 'enrolled'
+      OR (training_repeat->>'created')::boolean IS DISTINCT FROM true
+      OR NOT EXISTS(SELECT 1 FROM hub.training_legacy_links l
+        WHERE l.learner_id=(training_repeat->>'learner_id')::uuid AND l.source_identity_id=learner
+          AND l.lesson_started_at=training_legacy_start AND l.lesson_next_due_at=training_legacy_due+interval '1 day'
+          AND l.quiz_started_at=training_legacy_start-interval '2 days'
+          AND l.next_unit_not_before=training_legacy_due+interval '1 day'
+          AND l.legacy_quiz_id=training_legacy_quiz)
+      OR (SELECT count(*) FROM hub.training_legacy_reviews WHERE source_identity_id=learner)<>2
+    THEN RAISE EXCEPTION 'training_legacy_reconciliation_failed'; END IF;
+    IF (hub.read_mobile_player_weekly_quiz(learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy')->'quiz'->>'id')::uuid IS DISTINCT FROM training_legacy_quiz
+      OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner
+        AND started_at=training_legacy_start-interval '2 days')
+    THEN RAISE EXCEPTION 'training_legacy_available_quiz_lost'; END IF;
+    training_enrollment:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+    IF (training_enrollment->>'created')::boolean IS DISTINCT FROM false
+      OR training_enrollment->>'learner_id' IS DISTINCT FROM training_repeat->>'learner_id'
+      OR training_enrollment->>'started_at' IS DISTINCT FROM training_repeat->>'started_at'
+    THEN RAISE EXCEPTION 'training_legacy_repeat_start_reset'; END IF;
+    BEGIN
+      DELETE FROM hub.training_legacy_links WHERE learner_id=(training_repeat->>'learner_id')::uuid;
+      RAISE EXCEPTION 'training_legacy_link_deleted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic reconciled fixture';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
   -- Fixture-only cleanup to test a genuinely new learner.
   DELETE FROM hub.learning_schedules WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
   DELETE FROM hub.player_quiz_tracks WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
