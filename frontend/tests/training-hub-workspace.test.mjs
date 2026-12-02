@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {validTrainingEnrollment} from '../src/lib/mobile/training-enrollment.ts';
+import {allowedTabs,normalizeTab,primaryTabs} from '../src/lib/mobile/navigation.ts';
+import {isGuestPublicTab} from '../src/lib/mobile/guest-navigation.ts';
+
+const sample={status:'enrolled',created:false,learner_id:'12345678-1234-1234-1234-123456789012',
+  started_at:'2026-12-02T12:00:00+00:00',policy_version:1,age_band:'U10',
+  verified_position:'all',classification_changed:false};
+test('training enrollment response validates server classification, role and start semantics',()=>{
+  assert.equal(validTrainingEnrollment(sample,'player'),true);
+  assert.equal(validTrainingEnrollment(sample,'fan'),true);
+  assert.equal(validTrainingEnrollment({...sample,verified_position:'winger'},'player'),true);
+  assert.equal(validTrainingEnrollment({...sample,verified_position:'winger'},'fan'),false);
+  assert.equal(validTrainingEnrollment({...sample,created:true},'player'),false);
+  assert.equal(validTrainingEnrollment({...sample,created:true},'player',true),true);
+  assert.equal(validTrainingEnrollment({status:'not_started',created:false},'player'),true);
+  assert.equal(validTrainingEnrollment({status:'not_started',created:false},'fan',true),false);
+  assert.equal(validTrainingEnrollment({status:'legacy_review_required',created:false},'fan',true),true);
+  assert.equal(validTrainingEnrollment({status:'legacy_review_required',created:false,learner_id:sample.learner_id},'player'),false);
+  for(const item of [{...sample,learner_id:'00000000-0000-0000-0000-000000000000'},
+    {...sample,age_band:'U20'},{...sample,policy_version:0},{...sample,started_at:'today'},
+    {...sample,classification_changed:null},{...sample,answer_key:1},null,[],{}])
+    assert.equal(validTrainingEnrollment(item,'player'),false);
+});
+test('training workspace is a private secondary tab only for player and Fan roles',()=>{
+  for(const role of ['player','fan']){
+    assert.ok(allowedTabs(role).includes('traininghub'));
+    assert.equal(normalizeTab('traininghub',role),'traininghub');
+    assert.ok(!primaryTabs(role).includes('traininghub'));
+  }
+  for(const role of ['parent','coach','management'])
+    assert.equal(normalizeTab('traininghub',role),'home');
+  assert.equal(isGuestPublicTab('traininghub'),false);
+  assert.ok(primaryTabs('fan').includes('gamehub'));
+});
+test('entry waits for server enrollment and does not start legacy lesson or quiz clocks',()=>{
+  const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+  const workspace=read('../src/lib/mobile/components/MobileTrainingHub.svelte');
+  const controller=read('../src/lib/mobile/controller.ts');
+  const route=read('../src/routes/app/[...path]/+page.svelte');
+  assert.ok(workspace.includes('{#if enrollment}'));
+  assert.ok(workspace.includes('controller.trainingEnrollment(start)'));
+  assert.ok(workspace.includes('onclick={()=>void refresh(true)}'));
+  assert.ok(workspace.includes('document.visibilityState'));
+  assert.ok(workspace.includes('epoch!==id'));
+  assert.ok(!workspace.includes('enrollPersonalLessonSchedule'));
+  assert.ok(!workspace.includes('enrollFanWeeklyLessonDelivery'));
+  assert.ok(!workspace.includes('startPlayerWeeklyQuiz'));
+  assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-enrollment'+(start?'/start':''),start?'POST':'GET')"));
+  assert.ok(route.includes("activeTab==='traininghub'&&(role==='player'||role==='fan')"));
+  assert.ok(route.includes("!['home', 'more', 'profile', 'traininghub'].includes(tab)"));
+  assert.ok(route.includes('MobilePlayerWeeklyQuiz {controller}'));
+});
