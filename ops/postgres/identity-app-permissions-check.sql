@@ -27,7 +27,7 @@ BEGIN
   END IF;
   -- Training Hub P1a is intentionally inaccessible until live-session
   -- authorization and reviewed enrollment policy are implemented.
-  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments'] LOOP
+  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands'] LOOP
     IF NOT row_security_active(private_table)
        OR has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
        OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
@@ -48,6 +48,7 @@ BEGIN
     OR NOT has_function_privilege(current_user,'identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR has_function_privilege(current_user,'hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.resolve_training_academy_scopes(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.resolve_training_academy_classification(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
   THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;
   IF NOT row_security_active('identity.mobile_identities') THEN
     RAISE EXCEPTION 'Mobile identity RLS is not active for the runtime role';
