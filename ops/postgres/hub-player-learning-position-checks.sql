@@ -25,6 +25,10 @@ DECLARE
   training_scope uuid:=gen_random_uuid();
   training_group text:='ci-training-group-'||gen_random_uuid()::text;
   training_other_group text:='ci-training-other-'||gen_random_uuid()::text;
+  training_enrollment jsonb;
+  training_repeat jsonb;
+  training_legacy_start timestamptz:=transaction_timestamp()-interval '10 days';
+  training_legacy_due timestamptz:=transaction_timestamp()+interval '4 days';
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
   VALUES(super_id,'ci-learning-super-'||substr(md5(super_id::text),1,8),
@@ -246,6 +250,59 @@ BEGIN
       training_exp,'lefteria_fc_academy') a
     WHERE a.player_id=forward_player AND a.policy_version=1 AND a.age_band='U10' AND a.verified_position='all'
   ) THEN RAISE EXCEPTION 'training_corrected_birth_or_general_position_failed'; END IF;
+  -- Remove only the synthetic rows used by the earlier constraint probes,
+  -- then exercise the real explicit Start transaction.
+  DELETE FROM hub.training_enrollments WHERE learner_id=learner;
+  DELETE FROM hub.training_learners WHERE id=learner;
+  INSERT INTO hub.learning_schedules(identity_id,organization_id,viewer_role,audience,started_at,next_due_at)
+    VALUES(learner,'lefteria_fc_academy','player','player',training_legacy_start,training_legacy_due);
+  INSERT INTO hub.player_quiz_tracks(identity_id,organization_id,started_at)
+    VALUES(learner,'lefteria_fc_academy',training_legacy_start-interval '2 days');
+  training_enrollment:=hub.inspect_training_academy_legacy(training_sid,3,learner,'35799500451','player',
+    training_exp,'lefteria_fc_academy');
+  IF (training_enrollment->>'review_required')::boolean IS DISTINCT FROM true
+    OR (training_enrollment->>'lesson_next_due_at')::timestamptz IS DISTINCT FROM training_legacy_due
+    OR (training_enrollment->>'quiz_started_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'
+  THEN RAISE EXCEPTION 'training_legacy_independent_clocks_not_preserved'; END IF;
+  training_enrollment:=hub.start_training_academy_enrollment(training_sid,3,learner,'35799500451','player',
+    training_exp,'lefteria_fc_academy');
+  IF training_enrollment->>'status' IS DISTINCT FROM 'legacy_review_required'
+    OR EXISTS(SELECT 1 FROM hub.training_learners WHERE academy_player_id=forward_player)
+    OR NOT EXISTS(SELECT 1 FROM hub.learning_schedules WHERE identity_id=learner
+      AND started_at=training_legacy_start AND next_due_at=training_legacy_due)
+    OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner
+      AND started_at=training_legacy_start-interval '2 days')
+  THEN RAISE EXCEPTION 'training_legacy_start_reset_or_created_enrollment'; END IF;
+  -- Fixture-only cleanup to test a genuinely new learner.
+  DELETE FROM hub.learning_schedules WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
+  DELETE FROM hub.player_quiz_tracks WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
+  training_enrollment:=hub.start_training_academy_enrollment(training_sid,3,learner,'35799500451','player',
+    training_exp,'lefteria_fc_academy');
+  IF training_enrollment->>'status' IS DISTINCT FROM 'enrolled'
+    OR (training_enrollment->>'created')::boolean IS DISTINCT FROM true
+    OR training_enrollment->>'age_band' IS DISTINCT FROM 'U10'
+    OR training_enrollment->>'verified_position' IS DISTINCT FROM 'all'
+  THEN RAISE EXCEPTION 'training_explicit_start_failed'; END IF;
+  training_repeat:=hub.start_training_academy_enrollment(training_sid,3,learner,'35799500451','player',
+    training_exp,'lefteria_fc_academy');
+  IF (training_repeat->>'created')::boolean IS DISTINCT FROM false
+    OR training_repeat->>'learner_id' IS DISTINCT FROM training_enrollment->>'learner_id'
+    OR training_repeat->>'started_at' IS DISTINCT FROM training_enrollment->>'started_at'
+  THEN RAISE EXCEPTION 'training_duplicate_start_reset_history'; END IF;
+  UPDATE club.academy_player_private_profiles SET
+    birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date
+    WHERE player_id=forward_player;
+  training_repeat:=hub.start_training_academy_enrollment(training_sid,3,learner,'35799500451','player',
+    training_exp,'lefteria_fc_academy');
+  IF (training_repeat->>'classification_changed')::boolean IS DISTINCT FROM true
+    OR training_repeat->>'age_band' IS DISTINCT FROM 'U10'
+    OR training_repeat->>'started_at' IS DISTINCT FROM training_enrollment->>'started_at'
+  THEN RAISE EXCEPTION 'training_age_transition_rewrote_original_enrollment'; END IF;
+  BEGIN
+    PERFORM hub.start_training_academy_enrollment(training_sid,1,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_stale_session_reopened_enrollment';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   UPDATE club.academy_player_private_profiles SET birth_date_override=NULL WHERE player_id=forward_player;
   BEGIN
     PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
