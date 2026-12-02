@@ -265,6 +265,7 @@ BEGIN
                   'club.authorize_drill_image_upload(text,uuid,integer)'::regprocedure,
                   'club.write_drill_image(text,uuid,integer,uuid,bytea)'::regprocedure,
                   'club.read_drill_image(text,uuid,integer,uuid)'::regprocedure,
+                  'club.list_drill_images(text,uuid,integer,integer)'::regprocedure,
                   'club.read_admin_academy_training_plans(text,text,text,date,date)'::regprocedure,
                   'club.write_admin_academy_training_plan(text,text,uuid,text,date,time,integer,text,text,text,integer,boolean)'::regprocedure,
                   'club.write_admin_academy_training_plan_metadata(text,text,uuid,text,date,time,integer,text,text,text,integer,boolean,text,text,text[])'::regprocedure,
