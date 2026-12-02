@@ -373,6 +373,9 @@ BEGIN
     DECLARE
       v_content uuid:=gen_random_uuid();v_revision uuid:=gen_random_uuid();
       v_next uuid:=gen_random_uuid();v_result jsonb;
+      v_unit_quiz uuid:=gen_random_uuid();v_unit uuid;v_hash text;v_clock jsonb;
+      v_release timestamptz:='2026-03-26T14:00:00Z';
+      v_objective text:='Synthetic reviewed passing objective';
       v_reason text:='Synthetic age suitability decision';
     BEGIN
       INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,
@@ -447,6 +450,81 @@ BEGIN
         DELETE FROM hub.training_lesson_band_events WHERE content_id=v_content;
         RAISE EXCEPTION 'training_lesson_review_history_deleted';
       EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      -- The fixture uses an unused week rather than editing legacy quiz history.
+      INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
+        reviewed_by,reviewed_at,published_at,created_by)
+        VALUES(v_unit_quiz,'lefteria_fc_academy',17,'passing','all','Synthetic unit assessment',
+          'published',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',super_id);
+      INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
+        SELECT gen_random_uuid(),v_unit_quiz,n,'Synthetic passing question '||n,
+          '["One","Two","Three","Four"]'::jsonb,0,'Synthetic explanation' FROM generate_series(1,3) n;
+      v_hash:=hub.training_quiz_fingerprint(v_unit_quiz);
+      IF v_hash !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'training_quiz_hash_invalid'; END IF;
+      BEGIN
+        PERFORM hub.admin_review_training_unit(manager_digest,'approve',1,'U10','el','all',17,0,
+          v_content,4,v_unit_quiz,v_hash,v_objective,10,v_reason,true);
+        RAISE EXCEPTION 'training_unit_manager_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',17,0,
+          v_content,4,v_unit_quiz,repeat('0',64),v_objective,10,v_reason,true);
+        RAISE EXCEPTION 'training_unit_stale_quiz_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','striker',17,0,
+          v_content,4,v_unit_quiz,v_hash,v_objective,10,v_reason,true);
+        RAISE EXCEPTION 'training_unit_incompatible_position_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',17,0,
+          v_content,3,v_unit_quiz,v_hash,v_objective,10,v_reason,true);
+        RAISE EXCEPTION 'training_unit_stale_lesson_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      v_result:=hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',17,0,
+        v_content,4,v_unit_quiz,v_hash,v_objective,10,v_reason,true);
+      v_unit:=(v_result->>'unit_version_id')::uuid;
+      IF v_result->>'status' IS DISTINCT FROM 'approved'
+        OR hub.current_training_unit_version(1,'U10','el','all',17) IS DISTINCT FROM v_unit
+        OR hub.current_training_unit_version(1,'U8','el','all',17) IS NOT NULL
+        OR hub.current_training_unit_version(1,'U10','en','all',17) IS NOT NULL
+        OR hub.current_training_unit_version(1,'U10','el','striker',17) IS NOT NULL
+        OR hub.current_training_unit_version(1,'U10','el','all',16) IS NOT NULL
+      THEN RAISE EXCEPTION 'training_unit_scope_wrong'; END IF;
+      UPDATE hub.player_quiz_questions SET correct_index=1 WHERE quiz_id=v_unit_quiz AND sequence=1;
+      IF hub.current_training_unit_version(1,'U10','el','all',17) IS NOT NULL
+        THEN RAISE EXCEPTION 'training_unit_changed_key_remained_eligible'; END IF;
+      v_hash:=hub.training_quiz_fingerprint(v_unit_quiz);
+      PERFORM hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',17,1,
+        v_content,4,v_unit_quiz,v_hash,v_objective,10,v_reason,true);
+      PERFORM hub.admin_review_training_unit(super_digest,'withdraw',1,'U10','el','all',17,2,
+        NULL,NULL,NULL,NULL,NULL,NULL,v_reason,true);
+      IF hub.current_training_unit_version(1,'U10','el','all',17) IS NOT NULL
+        OR (SELECT count(*) FROM hub.training_unit_versions WHERE quiz_id=v_unit_quiz)<>3
+        THEN RAISE EXCEPTION 'training_unit_withdrawal_or_history_wrong'; END IF;
+      BEGIN
+        DELETE FROM hub.training_unit_versions WHERE quiz_id=v_unit_quiz;
+        RAISE EXCEPTION 'training_unit_history_deleted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      -- Exact 96/168 elapsed hours cross the Cyprus DST change without
+      -- shifting the personal quiz/next-unit unlock by an hour.
+      v_clock:=hub.training_unit_clock(v_release,v_release,NULL,v_release+interval '95 hours 59 minutes');
+      IF v_clock->>'quiz_ready' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'training_quiz_early'; END IF;
+      v_clock:=hub.training_unit_clock(v_release,NULL,NULL,v_release+interval '168 hours');
+      IF v_clock->>'quiz_ready' IS DISTINCT FROM 'false' OR v_clock->>'next_ready' IS DISTINCT FROM 'false'
+        THEN RAISE EXCEPTION 'training_clock_missing_prerequisite'; END IF;
+      v_clock:=hub.training_unit_clock(v_release,v_release,NULL,v_release+interval '96 hours');
+      IF v_clock->>'quiz_ready' IS DISTINCT FROM 'true'
+        OR (v_clock->>'quiz_at')::timestamptz IS DISTINCT FROM v_release+interval '96 hours'
+        OR v_clock->>'next_ready' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'training_d4_wrong'; END IF;
+      v_clock:=hub.training_unit_clock(v_release,v_release,v_release+interval '96 hours',v_release+interval '167 hours 59 minutes');
+      IF v_clock->>'next_ready' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'training_next_early'; END IF;
+      v_clock:=hub.training_unit_clock(v_release,v_release,v_release+interval '96 hours',v_release+interval '168 hours');
+      IF v_clock->>'next_ready' IS DISTINCT FROM 'true' OR v_clock->>'quiz_ready' IS DISTINCT FROM 'false'
+        THEN RAISE EXCEPTION 'training_d7_wrong'; END IF;
+      BEGIN
+        PERFORM hub.training_unit_clock(v_release,v_release,v_release+interval '95 hours',v_release+interval '168 hours');
+        RAISE EXCEPTION 'training_early_assessment_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
       -- Keep the approved fixture through the reconciliation checks below.
       -- The enclosing synthetic subtransaction rolls it back.
     END;
@@ -528,6 +606,9 @@ BEGIN
         AND organization_id='lefteria_fc_academy' AND quiz_id=training_completed_quiz
         AND score=2 AND total=3 AND submitted_at=training_legacy_start)
     THEN RAISE EXCEPTION 'training_legacy_available_quiz_or_original_grade_lost'; END IF;
+    IF hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+        'release','el',NULL,NULL)->>'status' IS DISTINCT FROM 'legacy_transition_required'
+      THEN RAISE EXCEPTION 'training_parallel_legacy_clock_allowed'; END IF;
     training_enrollment:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
     IF (training_enrollment->>'created')::boolean IS DISTINCT FROM false
       OR training_enrollment->>'learner_id' IS DISTINCT FROM training_repeat->>'learner_id'
@@ -562,6 +643,89 @@ BEGIN
     OR training_repeat->>'learner_id' IS DISTINCT FROM training_enrollment->>'learner_id'
     OR training_repeat->>'started_at' IS DISTINCT FROM training_enrollment->>'started_at'
   THEN RAISE EXCEPTION 'training_duplicate_start_reset_history'; END IF;
+  -- Test first-unit assignment using only this disposable new learner.
+  DECLARE
+    v_content uuid:=gen_random_uuid();v_revision uuid:=gen_random_uuid();v_quiz_id uuid:=gen_random_uuid();
+    v_unit uuid;v_assignment uuid;v_result jsonb;v_first jsonb;v_done jsonb;
+    v_reason text:='Synthetic reviewed unit suitability';v_learner uuid:=(training_enrollment->>'learner_id')::uuid;
+  BEGIN
+    IF hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'read',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'not_released'
+      OR hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'release','el',NULL,NULL)->>'status' IS DISTINCT FROM 'no_approved_unit'
+      OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE learner_id=v_learner)
+      THEN RAISE EXCEPTION 'training_unapproved_release_created_assignment'; END IF;
+    INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+    INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,
+      provenance,approved_by,approved_at,published_at)
+      VALUES(v_content,'lefteria_fc_academy','article','published','Synthetic first lesson',true,9,10,
+        'human',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
+    INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+      VALUES(v_revision,v_content,1,'Synthetic first lesson body','passed','passed');
+    PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_content,1,'U10','el',
+      v_revision,1,0,'passing',v_reason,true);
+    INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
+      reviewed_by,reviewed_at,published_at,created_by)
+      VALUES(v_quiz_id,'lefteria_fc_academy',1,'passing','all','Synthetic first assessment',
+        'published',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',super_id);
+    INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
+      SELECT gen_random_uuid(),v_quiz_id,n,'Synthetic first question '||n,
+        '["One","Two","Three","Four"]'::jsonb,0,'Synthetic explanation' FROM generate_series(1,3) n;
+    v_result:=hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',1,0,
+      v_content,1,v_quiz_id,hub.training_quiz_fingerprint(v_quiz_id),'Synthetic passing objective',10,v_reason,true);
+    v_unit:=(v_result->>'unit_version_id')::uuid;
+    IF hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'read',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'not_released'
+      OR hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'release','en',NULL,NULL)->>'status' IS DISTINCT FROM 'no_approved_unit'
+      THEN RAISE EXCEPTION 'training_read_or_unreviewed_locale_released'; END IF;
+    v_first:=hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'release','el',NULL,NULL);
+    v_assignment:=(v_first->>'assignment_id')::uuid;
+    IF v_first->>'status' IS DISTINCT FROM 'released' OR v_assignment IS NULL
+      OR v_first->>'unit_version_id' IS DISTINCT FROM v_unit::text
+      OR v_first->'lesson'->>'revision_id' IS DISTINCT FROM v_revision::text
+      OR v_first->'lesson'->>'body' IS DISTINCT FROM 'Synthetic first lesson body'
+      OR v_first->>'lesson_completed_at' IS NOT NULL
+      OR v_first->'clock'->>'quiz_ready' IS DISTINCT FROM 'false'
+      OR v_first ? 'questions' OR v_first ? 'quiz_fingerprint'
+      THEN RAISE EXCEPTION 'training_first_assignment_projection_invalid'; END IF;
+    v_result:=hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'release','el',NULL,NULL);
+    IF v_result->>'assignment_id' IS DISTINCT FROM v_first->>'assignment_id'
+      OR v_result->>'released_at' IS DISTINCT FROM v_first->>'released_at'
+      THEN RAISE EXCEPTION 'training_assignment_retry_reset_clock'; END IF;
+    BEGIN
+      PERFORM hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+        'complete',NULL,gen_random_uuid(),v_unit);
+      RAISE EXCEPTION 'training_foreign_assignment_completed';
+    EXCEPTION WHEN serialization_failure THEN NULL; END;
+    BEGIN
+      PERFORM hub.training_learner_unit(training_sid,1,learner,'35799500451','player',training_exp,
+        'read',NULL,NULL,NULL);
+      RAISE EXCEPTION 'training_stale_session_read_unit';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    v_done:=hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'complete',NULL,v_assignment,v_unit);
+    IF v_done->>'lesson_completed_at' IS NULL OR v_done->'clock'->>'quiz_ready' IS DISTINCT FROM 'false'
+      THEN RAISE EXCEPTION 'training_completion_or_d4_gate_wrong'; END IF;
+    v_result:=hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'complete',NULL,v_assignment,v_unit);
+    IF v_result->>'lesson_completed_at' IS DISTINCT FROM v_done->>'lesson_completed_at'
+      OR (SELECT count(*) FROM hub.training_learner_units WHERE learner_id=v_learner)<>1
+      OR (SELECT count(*) FROM hub.training_unit_lesson_completions WHERE assignment_id=v_assignment)<>1
+      OR EXISTS(SELECT 1 FROM hub.learning_schedules WHERE identity_id=learner AND organization_id='lefteria_fc_academy')
+      OR EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner AND organization_id='lefteria_fc_academy')
+      THEN RAISE EXCEPTION 'training_completion_retry_or_legacy_clock_wrong'; END IF;
+    PERFORM hub.admin_review_training_unit(super_digest,'withdraw',1,'U10','el','all',1,1,
+      NULL,NULL,NULL,NULL,NULL,NULL,v_reason,true);
+    v_result:=hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      'read',NULL,NULL,NULL);
+    IF v_result->>'status' IS DISTINCT FROM 'unit_review_required' OR v_result ? 'lesson'
+      OR NOT EXISTS(SELECT 1 FROM hub.training_unit_lesson_completions WHERE assignment_id=v_assignment)
+      THEN RAISE EXCEPTION 'training_withdrawal_leaked_content_or_erased_evidence'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7781',MESSAGE='rollback synthetic first unit';
+  EXCEPTION WHEN SQLSTATE 'P7781' THEN NULL; END;
   UPDATE club.academy_player_private_profiles SET
     birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date
     WHERE player_id=forward_player;
