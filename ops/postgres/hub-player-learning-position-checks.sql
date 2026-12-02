@@ -244,7 +244,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
       training_exp,'lefteria_fc_academy') a
-    WHERE a.player_id=forward_player AND a.policy_version=1 AND a.age_band='U10' AND a.position='all'
+    WHERE a.player_id=forward_player AND a.policy_version=1 AND a.age_band='U10' AND a.verified_position='all'
   ) THEN RAISE EXCEPTION 'training_corrected_birth_or_general_position_failed'; END IF;
   UPDATE club.academy_player_private_profiles SET birth_date_override=NULL WHERE player_id=forward_player;
   BEGIN
