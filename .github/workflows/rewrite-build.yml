@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Test trusted worker orchestration with disposable fakes
+        run: python3 ops/drill-video/test_orchestrator.py
       - name: Build offline codec image
         run: docker build --tag lefteria-drill-video-test ops/drill-video
       - name: Test real MP4 processing with no network or credentials
