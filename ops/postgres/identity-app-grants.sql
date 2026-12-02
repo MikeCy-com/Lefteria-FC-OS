@@ -760,7 +760,9 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
   hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text),
   hub.resolve_training_academy_scopes(uuid,bigint,uuid,text,text,timestamptz,text),
-  hub.resolve_training_academy_classification(uuid,bigint,uuid,text,text,timestamptz,text)
+  hub.resolve_training_academy_classification(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.inspect_training_academy_legacy(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.start_training_academy_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)
   FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
   identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
