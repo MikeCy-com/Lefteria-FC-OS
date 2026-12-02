@@ -20,6 +20,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  drill-video:
+    name: Isolated drill video processor
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Build offline codec image
+        run: docker build --tag lefteria-drill-video-test ops/drill-video
+      - name: Test real MP4 processing with no network or credentials
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 64 --memory 512m --cpus 2 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
+            --user 65532:65532 lefteria-drill-video-test --self-test
+
   api:
     name: ASP.NET Core API
     runs-on: ubuntu-latest
@@ -429,6 +444,7 @@ jobs:
           node --test deploy/preview/*.test.mjs
           python3 -B -m unittest discover -s deploy/preview -p 'test_*.py'
           python3 -B -m unittest discover -s scripts/performance -p 'test_*.py'
+          python3 -B -m unittest discover -s scripts/parity -p 'test_*.py'
       - name: Generate disposable authentication keys
         run: |
           for setting in POSTGRES_PASSWORD DATABASE_APP_PASSWORD MOBILE_SIGNING_KEY MOBILE_OTP_KEY; do
