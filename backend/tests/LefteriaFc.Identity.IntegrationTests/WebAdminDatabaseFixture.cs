@@ -199,6 +199,9 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
             // The disposable fixture owns these approvers. Remove only their
             // synthetic approval records before deleting the FK parent.
             "DELETE FROM marketing.social_delivery_approvals WHERE approved_by=ANY(@ids)",
+            // Exact synthetic account IDs; images and versions restrict actor deletion.
+            "DELETE FROM club.academy_drill_images WHERE actor_id=ANY(@ids)",
+            "DELETE FROM club.academy_coaching_drill_versions WHERE actor_id=ANY(@ids)",
             "DELETE FROM identity.admin_accounts WHERE id=ANY(@ids)"
         })
         {
