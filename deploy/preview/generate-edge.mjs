@@ -378,7 +378,9 @@ export function protectedOperations(document) {
 // Explicitly reviewed internal Mobile GET. Never expose a generic path prefix.
 export const reviewedHiddenMobileEntries = [
   ['get','/api/mobile/hub/player-classrooms'],
-  ['post','/api/mobile/auth/training-session/logout']
+  ['post','/api/mobile/auth/training-session/logout'],
+  ['get','/api/mobile/hub/training-enrollment'],
+  ['post','/api/mobile/hub/training-enrollment/start']
 ];
 
 export function bearerRouteGroups(document) {
