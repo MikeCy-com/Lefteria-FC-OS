@@ -276,15 +276,22 @@ BEGIN
   -- Fixture-only cleanup to test a genuinely new learner.
   DELETE FROM hub.learning_schedules WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
   DELETE FROM hub.player_quiz_tracks WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
-  training_enrollment:=hub.start_training_academy_enrollment(training_sid,3,learner,'35799500451','player',
-    training_exp,'lefteria_fc_academy');
+  training_repeat:=hub.read_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+  IF training_repeat->>'status' IS DISTINCT FROM 'not_started'
+    OR EXISTS(SELECT 1 FROM hub.training_learners WHERE academy_player_id=forward_player)
+  THEN RAISE EXCEPTION 'training_status_read_created_learner'; END IF;
+  training_enrollment:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
   IF training_enrollment->>'status' IS DISTINCT FROM 'enrolled'
     OR (training_enrollment->>'created')::boolean IS DISTINCT FROM true
     OR training_enrollment->>'age_band' IS DISTINCT FROM 'U10'
     OR training_enrollment->>'verified_position' IS DISTINCT FROM 'all'
   THEN RAISE EXCEPTION 'training_explicit_start_failed'; END IF;
-  training_repeat:=hub.start_training_academy_enrollment(training_sid,3,learner,'35799500451','player',
-    training_exp,'lefteria_fc_academy');
+  training_repeat:=hub.read_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+  IF training_repeat->>'status' IS DISTINCT FROM 'enrolled'
+    OR (training_repeat->>'created')::boolean IS DISTINCT FROM false
+    OR training_repeat->>'learner_id' IS DISTINCT FROM training_enrollment->>'learner_id'
+  THEN RAISE EXCEPTION 'training_status_read_wrong_learner'; END IF;
+  training_repeat:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
   IF (training_repeat->>'created')::boolean IS DISTINCT FROM false
     OR training_repeat->>'learner_id' IS DISTINCT FROM training_enrollment->>'learner_id'
     OR training_repeat->>'started_at' IS DISTINCT FROM training_enrollment->>'started_at'
