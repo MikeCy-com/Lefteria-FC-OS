@@ -674,6 +674,105 @@ BEGIN
     v_result:=hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',1,0,
       v_content,1,v_quiz_id,hub.training_quiz_fingerprint(v_quiz_id),'Synthetic passing objective',10,v_reason,true);
     v_unit:=(v_result->>'unit_version_id')::uuid;
+    -- Isolated past-release fixture tests elapsed time without changing the
+    -- real clock, weakening immutable triggers or accepting a client date.
+    DECLARE
+      v_old_assignment uuid;v_second_content uuid:=gen_random_uuid();v_second_revision uuid:=gen_random_uuid();
+      v_second_quiz uuid:=gen_random_uuid();v_second_unit uuid;v_second_assignment uuid;
+      v_answers jsonb;v_reordered jsonb;v_grade jsonb;v_retry jsonb;v_page jsonb;
+      v_release timestamptz:=clock_timestamp()-interval '170 hours';
+    BEGIN
+      INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+        VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_old_assignment;
+      SELECT jsonb_agg(jsonb_build_object('question_id',id,'selected_index',1) ORDER BY sequence)
+        INTO v_answers FROM hub.player_quiz_questions WHERE quiz_id=v_quiz_id;
+      IF hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+        'read',v_old_assignment,v_unit,NULL)->>'status' IS DISTINCT FROM 'locked'
+        OR hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+        'submit',v_old_assignment,v_unit,v_answers)->>'status' IS DISTINCT FROM 'locked'
+        OR hub.advance_training_unit(training_sid,3,learner,'35799500451','player',training_exp,
+        v_old_assignment,v_unit)->>'status' IS DISTINCT FROM 'locked'
+        THEN RAISE EXCEPTION 'training_missing_lesson_or_assessment_unlocked'; END IF;
+      PERFORM hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+        'complete',NULL,v_old_assignment,v_unit);
+      v_page:=hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+        'read',v_old_assignment,v_unit,NULL);
+      IF v_page->>'status' IS DISTINCT FROM 'ready' OR jsonb_array_length(v_page->'questions')<>3
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_page->'questions') q
+          WHERE q ? 'correct_index' OR q ? 'explanation' OR q ? 'answer_digest')
+        THEN RAISE EXCEPTION 'training_assessment_read_wrong_or_key_leaked'; END IF;
+      BEGIN
+        PERFORM hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+          'submit',v_old_assignment,v_unit,jsonb_build_array(v_answers->0,v_answers->0,v_answers->2));
+        RAISE EXCEPTION 'training_duplicate_question_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+          'submit',v_old_assignment,v_unit,jsonb_set(v_answers,'{0,question_id}',to_jsonb(gen_random_uuid())));
+        RAISE EXCEPTION 'training_foreign_question_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.training_unit_assessment(training_sid,1,learner,'35799500451','player',training_exp,
+          'submit',v_old_assignment,v_unit,v_answers);
+        RAISE EXCEPTION 'training_stale_assessment_session_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      v_grade:=hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+        'submit',v_old_assignment,v_unit,v_answers);
+      IF v_grade->>'status' IS DISTINCT FROM 'assessed' OR v_grade->>'score' IS DISTINCT FROM '0'
+        OR v_grade->>'total' IS DISTINCT FROM '3' OR v_grade ? 'answer_digest' OR v_grade ? 'questions'
+        THEN RAISE EXCEPTION 'training_server_score_wrong'; END IF;
+      v_reordered:=jsonb_build_array(v_answers->2,v_answers->0,v_answers->1);
+      v_retry:=hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+        'submit',v_old_assignment,v_unit,v_reordered);
+      IF v_retry IS DISTINCT FROM v_grade THEN RAISE EXCEPTION 'training_assessment_retry_changed_grade'; END IF;
+      BEGIN
+        PERFORM hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+          'submit',v_old_assignment,v_unit,jsonb_set(v_answers,'{0,selected_index}','0'::jsonb));
+        RAISE EXCEPTION 'training_assessment_rescore_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      IF hub.advance_training_unit(training_sid,3,learner,'35799500451','player',training_exp,
+        v_old_assignment,v_unit)->>'status' IS DISTINCT FROM 'no_approved_next_unit'
+        THEN RAISE EXCEPTION 'training_unpublished_next_released'; END IF;
+      INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,
+        provenance,approved_by,approved_at,published_at)
+        VALUES(v_second_content,'lefteria_fc_academy','article','published','Synthetic second lesson',true,9,10,
+          'human',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
+      INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+        VALUES(v_second_revision,v_second_content,1,'Synthetic second lesson body','passed','passed');
+      PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_second_content,1,'U10','el',
+        v_second_revision,1,0,'passing',v_reason,true);
+      INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
+        reviewed_by,reviewed_at,published_at,created_by)
+        VALUES(v_second_quiz,'lefteria_fc_academy',2,'passing','all','Synthetic second assessment',
+          'published',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',super_id);
+      INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
+        SELECT gen_random_uuid(),v_second_quiz,n,'Synthetic second question '||n,
+          '["One","Two","Three","Four"]'::jsonb,0,'Synthetic explanation' FROM generate_series(1,3) n;
+      v_page:=hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',2,0,
+        v_second_content,1,v_second_quiz,hub.training_quiz_fingerprint(v_second_quiz),
+        'Synthetic second passing objective',10,v_reason,true);
+      v_second_unit:=(v_page->>'unit_version_id')::uuid;
+      v_page:=hub.advance_training_unit(training_sid,3,learner,'35799500451','player',training_exp,
+        v_old_assignment,v_unit);
+      v_second_assignment:=(v_page->>'assignment_id')::uuid;
+      IF v_page->>'status' IS DISTINCT FROM 'released' OR v_page->>'unit_number' IS DISTINCT FROM '2'
+        OR v_page->>'unit_version_id' IS DISTINCT FROM v_second_unit::text
+        OR (v_page->>'released_at')::timestamptz<v_release+interval '168 hours'
+        OR v_page->>'lesson_completed_at' IS NOT NULL OR v_page->>'assessment' IS NOT NULL
+        OR v_page->'clock'->>'quiz_ready' IS DISTINCT FROM 'false'
+        THEN RAISE EXCEPTION 'training_d7_advancement_or_new_clock_wrong'; END IF;
+      v_retry:=hub.advance_training_unit(training_sid,3,learner,'35799500451','player',training_exp,
+        v_old_assignment,v_unit);
+      IF v_retry->>'assignment_id' IS DISTINCT FROM v_second_assignment::text
+        OR v_retry->>'released_at' IS DISTINCT FROM v_page->>'released_at'
+        OR (SELECT count(*) FROM hub.training_learner_units WHERE learner_id=v_learner)<>2
+        THEN RAISE EXCEPTION 'training_advance_retry_skipped_or_reset'; END IF;
+      BEGIN
+        UPDATE hub.training_unit_assessments SET score=3 WHERE assignment_id=v_old_assignment;
+        RAISE EXCEPTION 'training_assessment_history_mutated';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7782',MESSAGE='rollback synthetic assessment progression';
+    EXCEPTION WHEN SQLSTATE 'P7782' THEN NULL; END;
     IF hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
       'read',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'not_released'
       OR hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
@@ -709,6 +808,11 @@ BEGIN
       'complete',NULL,v_assignment,v_unit);
     IF v_done->>'lesson_completed_at' IS NULL OR v_done->'clock'->>'quiz_ready' IS DISTINCT FROM 'false'
       THEN RAISE EXCEPTION 'training_completion_or_d4_gate_wrong'; END IF;
+    IF hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+      'read',v_assignment,v_unit,NULL)->>'status' IS DISTINCT FROM 'locked'
+      OR hub.advance_training_unit(training_sid,3,learner,'35799500451','player',training_exp,
+      v_assignment,v_unit)->>'status' IS DISTINCT FROM 'locked'
+      THEN RAISE EXCEPTION 'training_early_quiz_or_advance_allowed'; END IF;
     v_result:=hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
       'complete',NULL,v_assignment,v_unit);
     IF v_result->>'lesson_completed_at' IS DISTINCT FROM v_done->>'lesson_completed_at'

@@ -146,7 +146,7 @@ GRANT EXECUTE ON FUNCTION identity.admin_academy_guardian_proof(text,text,jsonb)
 -- Fan education human-proof review remains an internal migration-owner
 -- boundary until owner safeguarding approval and the admin UI are reviewed.
 REVOKE ALL ON TABLE hub.training_fan_age_reviews,hub.training_fan_review_events,
-  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions
+  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean),
   hub.training_legacy_snapshot(uuid,text),
@@ -166,7 +166,9 @@ REVOKE ALL ON FUNCTION hub.admin_manage_training_lesson_band(text,text,uuid,inte
   hub.current_training_unit_version(integer,text,text,text,integer),
   hub.admin_review_training_unit(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean),
   hub.training_unit_clock(timestamptz,timestamptz,timestamptz,timestamptz),
-  hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid) FROM PUBLIC, :"app_role", :"admin_auth_role";
+  hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid),
+  hub.training_unit_assessment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,jsonb),
+  hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.enroll_admin_academy_registration(text,jsonb) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.admin_academy_office(text,text,jsonb) TO :"admin_auth_role";
