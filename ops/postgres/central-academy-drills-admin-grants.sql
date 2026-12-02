@@ -125,4 +125,25 @@ BEGIN
       THEN RAISE EXCEPTION 'drill_image_execute_boundary'; END IF;
   END LOOP;
 END $image_boundary$;
+-- Only the reviewed enqueue routine is accessible; no direct raw data access.
+REVOKE ALL ON club.academy_drill_video_jobs,club.academy_drill_video_sources FROM PUBLIC, :"admin_auth_role", :"app_role";
+REVOKE ALL ON FUNCTION club.enqueue_drill_video(text,uuid,integer,uuid,bytea) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.enqueue_drill_video(text,uuid,integer,uuid,bytea) TO :"admin_auth_role";
+DO $video_boundary$
+DECLARE a text:=current_setting('lefteria.drill_admin_role');m text:=current_setting('lefteria.drill_mobile_role');t oid;
+  p oid:='club.enqueue_drill_video(text,uuid,integer,uuid,bytea)'::regprocedure::oid;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['club.academy_drill_video_jobs'::regclass::oid,'club.academy_drill_video_sources'::regclass::oid] LOOP
+    IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=t)
+      OR has_table_privilege(a,t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_table_privilege(m,t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege(a,t,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR has_any_column_privilege(m,t,'SELECT,INSERT,UPDATE,REFERENCES')
+      THEN RAISE EXCEPTION 'drill_video_quarantine_exposed'; END IF;
+  END LOOP;
+  IF NOT (SELECT prosecdef AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(proacl,acldefault('f',proowner)))
+      WHERE grantee=0 AND privilege_type='EXECUTE') FROM pg_proc WHERE oid=p)
+    OR NOT has_function_privilege(a,p,'EXECUTE') OR has_function_privilege(m,p,'EXECUTE')
+    THEN RAISE EXCEPTION 'drill_video_enqueue_boundary'; END IF;
+END $video_boundary$;
 COMMIT;

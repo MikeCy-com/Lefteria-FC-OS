@@ -220,6 +220,73 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $verify$;
 
+
+-- Independently exercise private video admission using synthetic bytes only.
+DO $video_checks$
+DECLARE
+  actors uuid[]:=ARRAY[gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid()];
+  tokens text[]:=ARRAY[]::text[];
+  roles text[]:=ARRAY['super_admin','manager','coach','manager'];
+  d uuid:=gen_random_uuid();other_drill uuid:=gen_random_uuid();job uuid:=gen_random_uuid();
+  sample bytea:=decode('000000186674797069736f6d','hex');i integer;
+BEGIN
+  FOR i IN 1..4 LOOP
+    tokens:=array_append(tokens,md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text));
+    INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash,invite_pending,otp2fa_enabled)
+      VALUES(actors[i],'ci-drill-video-'||substr(md5(actors[i]::text),1,16),'CI Drill Video',roles[i],true,'$2b$12$'||repeat('A',53),false,false);
+    INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
+      VALUES(actors[i],CASE WHEN i=4 THEN 'lefteria_fc' ELSE 'lefteria_fc_academy' END);
+    INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
+      VALUES(gen_random_uuid(),tokens[i],actors[i],repeat('a',64),clock_timestamp(),clock_timestamp()+interval '1 day');
+  END LOOP;
+  PERFORM club.write_central_academy_drill(tokens[1],d,0,'create','CI Video','technical','all',15,'Passing','Pass');
+  PERFORM club.write_central_academy_drill(tokens[1],other_drill,0,'create','CI Other Video','technical','all',15,'Passing','Pass');
+  FOR i IN 2..4 LOOP
+    BEGIN
+      PERFORM club.enqueue_drill_video(tokens[i],d,1,gen_random_uuid(),sample);
+      RAISE EXCEPTION 'unauthorized_video_enqueue';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END LOOP;
+  BEGIN
+    PERFORM club.enqueue_drill_video(tokens[1],d,1,gen_random_uuid(),''::bytea);
+    RAISE EXCEPTION 'empty_video_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF club.enqueue_drill_video(tokens[1],d,1,job,sample) IS DISTINCT FROM job
+    THEN RAISE EXCEPTION 'video_enqueue_failed'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM club.academy_drill_video_jobs j JOIN club.academy_drill_video_sources s ON s.job_id=j.id
+    WHERE j.id=job AND j.drill_id=d AND j.drill_version=1 AND j.actor_id=actors[1] AND j.state='quarantined'
+      AND j.source_size=octet_length(sample) AND j.source_sha256=sha256(sample) AND s.source_bytes=sample)
+    THEN RAISE EXCEPTION 'video_quarantine_integrity_failed'; END IF;
+  BEGIN
+    PERFORM club.enqueue_drill_video(tokens[1],other_drill,1,job,sample);
+    RAISE EXCEPTION 'duplicate_video_job_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  PERFORM club.write_central_academy_drill(tokens[1],d,1,'approve',NULL,NULL,NULL,NULL,NULL,NULL);
+  BEGIN
+    PERFORM club.enqueue_drill_video(tokens[1],d,1,gen_random_uuid(),sample);
+    RAISE EXCEPTION 'stale_video_enqueue';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  PERFORM club.enqueue_drill_video(tokens[1],d,2,gen_random_uuid(),sample);
+  PERFORM club.enqueue_drill_video(tokens[1],d,2,gen_random_uuid(),sample);
+  BEGIN
+    PERFORM club.enqueue_drill_video(tokens[1],d,2,gen_random_uuid(),sample);
+    RAISE EXCEPTION 'per_drill_video_quota_bypassed';
+  EXCEPTION WHEN program_limit_exceeded THEN NULL; END;
+  PERFORM club.write_central_academy_drill(tokens[1],other_drill,1,'archive',NULL,NULL,NULL,NULL,NULL,NULL);
+  BEGIN
+    PERFORM club.enqueue_drill_video(tokens[1],other_drill,2,gen_random_uuid(),sample);
+    RAISE EXCEPTION 'archived_video_enqueue';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=tokens[1];
+  BEGIN
+    PERFORM club.enqueue_drill_video(tokens[1],d,2,gen_random_uuid(),sample);
+    RAISE EXCEPTION 'revoked_video_enqueue';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF (SELECT count(*) FROM club.academy_drill_video_jobs WHERE drill_id=d)<>3
+    OR (SELECT count(*) FROM audit.security_events WHERE actor_identity_id=actors[1] AND action='admin.drill.video.quarantine' AND outcome='succeeded')<>3
+    THEN RAISE EXCEPTION 'video_quarantine_audit_failed'; END IF;
+END $video_checks$;
+
 -- Exercise the database authority independently of the HTTP layer and decoder.
 DO $image_checks$
 DECLARE
