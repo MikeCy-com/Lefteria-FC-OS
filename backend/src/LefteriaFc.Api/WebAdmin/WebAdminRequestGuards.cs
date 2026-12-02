@@ -25,12 +25,15 @@ public static class WebAdminRequestGuards
                     await Reject(context, 403, "request_origin_denied", "The request origin is not allowed.");
                     return;
                 }
-                // A single private self-profile photo may be multipart. Every
-                // other admin write still requires JSON, and all writes still
-                // require the existing exact Origin + custom-header guard.
+                // Only explicitly named private image uploads may be multipart.
+                // All writes retain the exact Origin + custom-header guard.
                 var ownPhotoUpload = HttpMethods.IsPost(context.Request.Method) &&
                     context.Request.Path == "/api/admin/auth/profile/photo";
-                var approvedPhotoForm = ownPhotoUpload &&
+                var drillImageUpload = HttpMethods.IsPost(context.Request.Method) &&
+                    Regex.IsMatch(context.Request.Path.Value ?? "",
+                        @"\A/api/admin/academy/drills/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/versions/[0-9]{1,10}/images/?\z",
+                        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+                var approvedPhotoForm = (ownPhotoUpload || drillImageUpload) &&
                     context.Request.ContentType?.StartsWith(
                         "multipart/form-data;", StringComparison.OrdinalIgnoreCase) == true;
                 if (!context.Request.HasJsonContentType() && !approvedPhotoForm)
@@ -50,7 +53,7 @@ public static class WebAdminRequestGuards
                     Regex.IsMatch(context.Request.Path.Value ?? "",
                       @"\A/api/admin/hub/editorial/[0-9a-fA-F-]{36}/images/quarantine\z",
                       RegexOptions.CultureInvariant);
-                var limit = ownPhotoUpload ? MobileAvatarLimits.RequestBytes :
+                var limit = (ownPhotoUpload || drillImageUpload) ? MobileAvatarLimits.RequestBytes :
                     hubImagePath ? 2 * 1024 * 1024 + 8192 :
                     mediaPath ? 4 * 1024 * 1024 + 128 * 1024 :
                     HttpMethods.IsPut(context.Request.Method) && context.Request.Path == "/api/admin/club"
@@ -71,6 +74,13 @@ public static class WebAdminRequestGuards
                 if (context.Request.ContentLength > limit)
                 {
                     await Reject(context, 413, "request_too_large", "The request is too large.");
+                    return;
+                }
+                // Drill uploads authorize the target before reading any body.
+                // Their endpoint independently bounds both total and file bytes.
+                if (drillImageUpload)
+                {
+                    await next(context);
                     return;
                 }
                 // Bound unknown-length bodies before Minimal API model binding as well.

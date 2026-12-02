@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {drillImagePath,validDrillImageFile,validDrillImagePage,validDrillImageUpload} from '../src/lib/admin/drill-images.ts';
+const d='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',i='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+test('private drill images use exact local version URLs and bounded image inputs',()=>{
+  const url=drillImagePath(d,2,i);
+  assert.equal(url,'/api/admin/academy/drills/'+d+'/versions/2/images/'+i);
+  assert.throws(()=>drillImagePath('https://example.invalid',2,i));
+  assert.throws(()=>drillImagePath(d,0,i));
+  assert.equal(validDrillImageFile({type:'image/png',size:5*1024*1024}),true);
+  assert.equal(validDrillImageFile({type:'image/png',size:5*1024*1024+1}),false);
+  assert.equal(validDrillImageFile({type:'image/svg+xml',size:100}),false);
+  const page={drill_id:d,drill_version:2,images:[{image_id:i}],next_offset:null};
+  assert.equal(validDrillImagePage(page,d,2,0),true);
+  assert.equal(validDrillImagePage(page,d,3,0),false);
+  assert.equal(validDrillImagePage({...page,images:[{image_id:i},{image_id:i}]},d,2,0),false);
+  assert.equal(validDrillImagePage({...page,images:[{image_id:i,jpeg:'private'}]},d,2,0),false);
+  const upload={drill_id:d,drill_version:2,image_id:i,image_url:url,width:128,height:128};
+  assert.equal(validDrillImageUpload(upload,d,2),true);
+  assert.equal(validDrillImageUpload({...upload,image_url:'https://example.invalid'},d,2),false);
+});
