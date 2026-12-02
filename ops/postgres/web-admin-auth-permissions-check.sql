@@ -72,7 +72,11 @@ BEGIN
                   AND has_schema_privilege(current_user,n.oid,'CREATE')) THEN
     RAISE EXCEPTION 'Admin-auth role has DDL or migration privileges';
   END IF;
-  IF NOT has_function_privilege(current_user,'hub.admin_select_training_learner(text,text,text,text)','EXECUTE')
+  IF NOT has_function_privilege(current_user,'hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.training_age_policy_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_age_policy_events','SELECT,INSERT,UPDATE,REFERENCES')
+    OR NOT has_function_privilege(current_user,'hub.admin_select_training_learner(text,text,text,text)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.admin_select_training_learner(text,text,text,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
@@ -140,6 +144,7 @@ BEGIN
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,
+                  'hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,

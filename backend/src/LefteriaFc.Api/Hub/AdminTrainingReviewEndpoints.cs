@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.WebAdmin;
@@ -14,7 +15,9 @@ public static class AdminTrainingReviewEndpoints
     public sealed record ReviewRequest(string Operation,Guid? IdentityId=null,string? Role=null,
         int? PolicyVersion=null,string? AgeBand=null,string? ProofMethod=null,Guid? CaseReference=null,
         string? ExpectedPlayerId=null,string? Fingerprint=null,bool? Attested=null,
-        string? LookupKind=null,string? LookupValue=null);
+        string? LookupKind=null,string? LookupValue=null,
+        int? ExpectedActiveVersion=null,DateOnly? SeasonStart=null,DateOnly? SeasonEnd=null,
+        DateOnly? AgeReferenceDate=null,string[]? Bands=null,bool? FanRequested=null,Guid? FanCaseReference=null);
 
     public static IEndpointRouteBuilder MapAdminTrainingReviews(this IEndpointRouteBuilder app)
     {
@@ -44,7 +47,11 @@ public static class AdminTrainingReviewEndpoints
             if(body.Operation=="availability") return Results.Json(new {status="disabled"});
             throw new WebAdminException(503,"training_review_disabled","Training Hub review is not enabled.");
         }
+        if(body.Operation is "policy_list" or "policy_prepare" or "policy_activate" or "policy_disable")
+            return await ManagePolicy(body,connections,secrets,cookie!,context,ct);
         if(context.Request.Query.Count!=0 ||
+            body.ExpectedActiveVersion is not null || body.SeasonStart is not null || body.SeasonEnd is not null ||
+            body.AgeReferenceDate is not null || body.Bands is not null || body.FanRequested is not null || body.FanCaseReference is not null ||
             body.Operation is not ("availability" or "fan_read" or "fan_verify" or "fan_revoke" or "legacy_read" or "legacy_verify" or "select_learner") ||
             body.ExpectedPlayerId is {Length:>128} || body.Fingerprint is {Length:>64} ||
             body.AgeBand is {Length:>3} || body.Role is {Length:>8} || body.ProofMethod is {Length:>32} ||
@@ -94,6 +101,46 @@ public static class AdminTrainingReviewEndpoints
             throw new WebAdminException(e.SqlState switch {
                 "42501"=>403,"23505" or "23503" or "40001"=>409,"55000"=>503,_=>422
             },"training_review_rejected","Review not accepted or the source has changed.");
+        }
+    }
+
+    private static async Task<IResult> ManagePolicy(ReviewRequest body,WebAdminConnections connections,
+        IWebAdminSecrets secrets,string cookie,HttpContext context,CancellationToken ct)
+    {
+        if(context.Request.Query.Count!=0 || body.IdentityId is not null || body.Role is not null ||
+           body.AgeBand is not null || body.ProofMethod is not null || body.ExpectedPlayerId is not null ||
+           body.Fingerprint is not null || body.LookupKind is not null || body.LookupValue is not null ||
+           body.Bands is {Length:>13} || body.Bands?.Any(b=>b is null || b.Length>3)==true)
+            throw new WebAdminException(422,"training_policy_invalid","Invalid policy request.");
+        await using var connection=await connections.OpenAsync(ct);
+        await using var command=new NpgsqlCommand("""
+            SELECT hub.admin_manage_training_age_policy(@digest,@operation,@version,@expected,
+              @start,@end,@reference,@bands,@fan,@approval,@fan_approval,@attested)::text
+            """,connection);
+        void Param(string name,NpgsqlDbType type,object? value)=>
+            command.Parameters.Add(name,type).Value=value??DBNull.Value;
+        Param("digest",NpgsqlDbType.Text,secrets.TokenDigest(cookie));
+        Param("operation",NpgsqlDbType.Text,body.Operation[7..]);
+        Param("version",NpgsqlDbType.Integer,body.PolicyVersion);
+        Param("expected",NpgsqlDbType.Integer,body.ExpectedActiveVersion);
+        Param("start",NpgsqlDbType.Date,body.SeasonStart);
+        Param("end",NpgsqlDbType.Date,body.SeasonEnd);
+        Param("reference",NpgsqlDbType.Date,body.AgeReferenceDate);
+        Param("bands",NpgsqlDbType.Jsonb,body.Bands is null?null:JsonSerializer.Serialize(body.Bands));
+        Param("fan",NpgsqlDbType.Boolean,body.FanRequested);
+        Param("approval",NpgsqlDbType.Uuid,body.CaseReference);
+        Param("fan_approval",NpgsqlDbType.Uuid,body.FanCaseReference);
+        Param("attested",NpgsqlDbType.Boolean,body.Attested);
+        try
+        {
+            var raw=await command.ExecuteScalarAsync(ct) as string;
+            return raw is null?Results.Problem(statusCode:503):Results.Content(raw,"application/json");
+        }
+        catch(PostgresException e) when(e.SqlState is "42501" or "23505" or "23514" or "23503" or "22023" or "40001" or "55000")
+        {
+            throw new WebAdminException(e.SqlState switch {
+                "42501"=>403,"23505" or "23503" or "40001"=>409,"55000"=>503,_=>422
+            },"training_policy_rejected","Policy operation not accepted or the active version has changed.");
         }
     }
 }

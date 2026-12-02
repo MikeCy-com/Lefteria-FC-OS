@@ -37,3 +37,23 @@ test('Training Hub reviews are restricted to the Academy Super Admin and require
   assert.ok(selection.includes("i.normalized_phone=_lookup"));
   assert.ok(!selection.includes("ILIKE"));
 });
+
+
+test('Training Hub age policy preserves separate preparation and approval controls',()=>{
+  const policy=read('../src/lib/admin/AdminTrainingAgePolicy.svelte');
+  const review=read('../src/lib/admin/AdminTrainingReview.svelte');
+  const endpoint=read('../../backend/src/LefteriaFc.Api/Hub/AdminTrainingReviewEndpoints.cs');
+  const sql=read('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261202140000_TrainingHubAgePolicyManagement.cs');
+  assert.doesNotThrow(()=>compile(policy,{filename:'AdminTrainingAgePolicy.svelte',generate:'server'}));
+  assert.ok(review.includes('<AdminTrainingAgePolicy {request} onChanged={resetSubject}/>'));
+  assert.ok(policy.includes('expected_active_version:active'));
+  assert.ok(policy.includes('current.can_approve'));
+  assert.ok(policy.includes('fan_case_reference:fanApproval.trim()'));
+  assert.ok(policy.includes('bands.length===13'));
+  assert.ok(endpoint.includes('hub.admin_manage_training_age_policy'));
+  assert.ok(sql.includes('v_preparer=v_actor'));
+  assert.ok(sql.includes('_expected_active<>v_active'));
+  assert.ok(sql.includes('academy_intake.reject_evidence_mutation()'));
+  assert.ok(sql.includes('VALUES(v_version,_start,_end,_reference,v_actor,false,_fan)'));
+  assert.ok(!sql.includes('INSERT INTO hub.training_review_release'));
+});

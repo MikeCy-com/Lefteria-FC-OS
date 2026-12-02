@@ -295,6 +295,80 @@ BEGIN
         '["One","Two","Three","Four"]'::jsonb,0,'Synthetic private explanation'
       FROM generate_series(1,3) n;
     INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+    -- Policy management uses a separate synthetic subtransaction so the
+    -- original age policy and enrollment fixtures remain unchanged.
+    DECLARE
+      v_today date:=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
+      v_bands jsonb:='["U6","U8","U8","U10","U10","U12","U12","U14","U14","U16","U16","U18","U18"]'::jsonb;
+      v_policy integer;v_prepared jsonb;v_approval uuid:=gen_random_uuid();v_fan_approval uuid:=gen_random_uuid();
+    BEGIN
+      BEGIN
+        PERFORM hub.admin_manage_training_age_policy(manager_digest,'list',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_policy_manager_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_manage_training_age_policy(other_digest,'list',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_policy_foreign_admin_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_manage_training_age_policy(super_digest,'prepare',NULL,0,v_today-30,v_today+100,
+          v_today,v_bands,true,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_policy_stale_active_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_manage_training_age_policy(super_digest,'prepare',NULL,1,v_today-30,v_today+100,
+          v_today,'["U6"]'::jsonb,true,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_policy_partial_mapping_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      v_prepared:=hub.admin_manage_training_age_policy(super_digest,'prepare',NULL,1,v_today-30,v_today+100,
+        v_today,v_bands,true,NULL,NULL,NULL);
+      v_policy:=(v_prepared->>'version')::integer;
+      IF v_prepared->>'status' IS DISTINCT FROM 'prepared' OR v_policy<=1
+        OR NOT EXISTS(SELECT 1 FROM hub.training_age_policies WHERE version=v_policy AND NOT enabled AND fan_enrollment_enabled)
+        OR (SELECT count(*) FROM hub.training_age_policy_bands WHERE policy_version=v_policy)<>13
+        OR NOT EXISTS(SELECT 1 FROM hub.training_age_policies WHERE version=1 AND enabled)
+        THEN RAISE EXCEPTION 'training_policy_prepare_changed_authority'; END IF;
+      BEGIN
+        PERFORM hub.admin_manage_training_age_policy(super_digest,'activate',v_policy,1,NULL,NULL,NULL,NULL,NULL,
+          v_approval,v_fan_approval,true);
+        RAISE EXCEPTION 'training_policy_self_approval_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
+        VALUES(other_id,'lefteria_fc_academy');
+      IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(
+        hub.admin_manage_training_age_policy(other_digest,'list',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)->'policies') p
+        WHERE (p->>'version')::integer=v_policy AND (p->>'can_approve')::boolean AND p->'bands'=v_bands)
+        THEN RAISE EXCEPTION 'training_policy_review_projection_wrong'; END IF;
+      BEGIN
+        PERFORM hub.admin_manage_training_age_policy(other_digest,'activate',v_policy,1,NULL,NULL,NULL,NULL,NULL,
+          v_approval,NULL,true);
+        RAISE EXCEPTION 'training_policy_missing_fan_approval_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      v_prepared:=hub.admin_manage_training_age_policy(other_digest,'activate',v_policy,1,NULL,NULL,NULL,NULL,NULL,
+        v_approval,v_fan_approval,true);
+      IF v_prepared->>'status' IS DISTINCT FROM 'activated'
+        OR NOT EXISTS(SELECT 1 FROM hub.training_age_policies WHERE version=v_policy AND enabled AND reviewed_by=other_id)
+        OR EXISTS(SELECT 1 FROM hub.training_age_policies WHERE version=1 AND enabled)
+        OR NOT EXISTS(SELECT 1 FROM hub.training_age_policy_events WHERE policy_version=v_policy AND action='activated'
+          AND approval_case=v_approval AND fan_approval_case=v_fan_approval)
+        THEN RAISE EXCEPTION 'training_policy_activation_failed'; END IF;
+      BEGIN
+        DELETE FROM hub.training_age_policy_events WHERE policy_version=v_policy;
+        RAISE EXCEPTION 'training_policy_history_mutation_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      v_prepared:=hub.admin_manage_training_age_policy(super_digest,'disable',v_policy,v_policy,NULL,NULL,NULL,NULL,NULL,
+        NULL,NULL,true);
+      IF v_prepared->>'status' IS DISTINCT FROM 'disabled'
+        OR EXISTS(SELECT 1 FROM hub.training_age_policies WHERE enabled)
+        THEN RAISE EXCEPTION 'training_policy_disable_failed'; END IF;
+      BEGIN
+        PERFORM hub.admin_manage_training_age_policy(other_digest,'activate',v_policy,0,NULL,NULL,NULL,NULL,NULL,
+          gen_random_uuid(),gen_random_uuid(),true);
+        RAISE EXCEPTION 'training_policy_retired_reactivation_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION 'synthetic policy transition rollback' USING ERRCODE='P7780';
+    EXCEPTION WHEN SQLSTATE 'P7780' THEN NULL; END;
+
     training_repeat:=hub.admin_select_training_learner(super_digest,'player','roster',forward_player);
     IF training_repeat->>'status' IS DISTINCT FROM 'selected'
       OR training_repeat->>'identity_id' IS DISTINCT FROM learner::text
