@@ -10,15 +10,19 @@ using Npgsql;
 
 namespace LefteriaFc.Api.Hub;
 
+public sealed record TrainingClassroomReadiness(string Topic,string Locale,int ReviewedLessons);
 public sealed record TrainingEnrollmentResult(string Status,bool Created,
     Guid? LearnerId,DateTimeOffset? StartedAt,int? PolicyVersion,string? AgeBand,
-    string? VerifiedPosition,bool? ClassificationChanged);
+    string? VerifiedPosition,bool? ClassificationChanged,IReadOnlyList<TrainingClassroomReadiness>? Classrooms=null);
 
 public sealed class MobileTrainingEnrollmentStore(LefteriaDbContext database,IConfiguration configuration)
 {
     private static readonly JsonSerializerOptions Json=new(){PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
     private static readonly HashSet<string> Bands=["U6","U8","U10","U12","U14","U16","U18"];
     private static readonly HashSet<string> Positions=["all","goalkeeper","defender","fullback","midfielder","winger","striker"];
+
+    private static readonly HashSet<string> Topics=["positioning","defending","attacking","transition","passing",
+        "movement","teamwork","rules","decision_making","goalkeeping","general"];
 
     public async Task<TrainingEnrollmentResult> ExecuteAsync(MobileSession actor,bool start,CancellationToken token)
     {
@@ -38,7 +42,7 @@ public sealed class MobileTrainingEnrollmentStore(LefteriaDbContext database,ICo
             {
                 await using var command=new NpgsqlCommand(start
                     ? "SELECT hub.start_training_enrollment(@sid,@generation,@identity,@phone,@role,@expires)::text"
-                    : "SELECT hub.read_training_enrollment(@sid,@generation,@identity,@phone,@role,@expires)::text",
+                    : "SELECT hub.read_training_workspace(@sid,@generation,@identity,@phone,@role,@expires)::text",
                     (NpgsqlConnection)database.Database.GetDbConnection());
                 command.Parameters.AddWithValue("sid",actor.DeviceSessionId);
                 command.Parameters.AddWithValue("generation",actor.TrainingGeneration);
@@ -64,6 +68,14 @@ public sealed class MobileTrainingEnrollmentStore(LefteriaDbContext database,ICo
                     result.LearnerId is not null || result.StartedAt is not null ||
                     result.PolicyVersion is not null || result.AgeBand is not null ||
                     result.VerifiedPosition is not null || result.ClassificationChanged is not null)
+                    throw Unavailable();
+                if(result.Classrooms is { } rooms &&
+                   (start || result.Status!="enrolled" || result.ClassificationChanged!=false ||
+                    rooms.Count>22 || rooms.Any(r=>r is null || !Topics.Contains(r.Topic) ||
+                       r.Locale is not ("el" or "en") || r.ReviewedLessons is <1 or >100000) ||
+                    rooms.Select(r=>(r.Topic,r.Locale)).Distinct().Count()!=rooms.Count))
+                    throw Unavailable();
+                if(!start && result.Status=="enrolled" && result.ClassificationChanged==false && result.Classrooms is null)
                     throw Unavailable();
                 return result;
             }

@@ -369,6 +369,87 @@ BEGIN
       RAISE EXCEPTION 'synthetic policy transition rollback' USING ERRCODE='P7780';
     EXCEPTION WHEN SQLSTATE 'P7780' THEN NULL; END;
 
+    -- Exact revision/band approvals are separate from legacy publication.
+    DECLARE
+      v_content uuid:=gen_random_uuid();v_revision uuid:=gen_random_uuid();
+      v_next uuid:=gen_random_uuid();v_result jsonb;
+      v_reason text:='Synthetic age suitability decision';
+    BEGIN
+      INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,
+        provenance,approved_by,approved_at,published_at)
+        VALUES(v_content,'lefteria_fc_academy','article','published','CI band-reviewed lesson',true,
+          9,10,'human',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
+      INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+        VALUES(v_revision,v_content,1,'Synthetic football lesson','passed','passed');
+      IF EXISTS(SELECT 1 FROM hub.current_training_lesson_bands(1,'U10') e WHERE e.content_id=v_content)
+        THEN RAISE EXCEPTION 'training_unclassified_lesson_visible'; END IF;
+      BEGIN
+        PERFORM hub.admin_manage_training_lesson_band(manager_digest,'read',v_content,1,'U10','el',
+          NULL,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_manager_lesson_review_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_manage_training_lesson_band(other_digest,'read',v_content,1,'U10','el',
+          NULL,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_foreign_lesson_review_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      v_result:=hub.admin_manage_training_lesson_band(super_digest,'read',v_content,1,'U10','el',
+        NULL,NULL,NULL,NULL,NULL,NULL);
+      IF v_result->>'status' IS DISTINCT FROM 'review' OR v_result->>'revision_id' IS DISTINCT FROM v_revision::text
+        OR v_result->>'decision_version' IS DISTINCT FROM '0'
+        OR v_result->>'current_approval' IS DISTINCT FROM 'false'
+        THEN RAISE EXCEPTION 'training_lesson_read_projection_wrong'; END IF;
+      BEGIN
+        PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_content,1,'U8','el',
+          v_revision,1,0,'passing',v_reason,true);
+        RAISE EXCEPTION 'training_incompatible_age_approved';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_content,1,'U10','el',
+          v_revision,1,0,'passing',v_reason,false);
+        RAISE EXCEPTION 'training_unattested_lesson_approved';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      v_result:=hub.admin_manage_training_lesson_band(super_digest,'approve',v_content,1,'U10','el',
+        v_revision,1,0,'passing',v_reason,true);
+      IF v_result->>'status' IS DISTINCT FROM 'approved'
+        OR NOT EXISTS(SELECT 1 FROM hub.current_training_lesson_bands(1,'U10') e
+          WHERE e.content_id=v_content AND e.revision_id=v_revision AND e.locale='el' AND e.topic='passing')
+        OR EXISTS(SELECT 1 FROM hub.current_training_lesson_bands(1,'U8') e WHERE e.content_id=v_content)
+        OR EXISTS(SELECT 1 FROM hub.current_training_lesson_bands(1,'U10') e WHERE e.content_id=v_content AND e.locale='en')
+        THEN RAISE EXCEPTION 'training_band_review_scope_wrong'; END IF;
+      BEGIN
+        PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_content,1,'U10','el',
+          v_revision,1,0,'passing',v_reason,true);
+        RAISE EXCEPTION 'training_stale_decision_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      v_result:=hub.admin_manage_training_lesson_band(super_digest,'withdraw',v_content,1,'U10','el',
+        v_revision,1,1,'passing',v_reason,true);
+      IF v_result->>'status' IS DISTINCT FROM 'withdrawn'
+        OR EXISTS(SELECT 1 FROM hub.current_training_lesson_bands(1,'U10') e WHERE e.content_id=v_content)
+        THEN RAISE EXCEPTION 'training_withdrawn_lesson_visible'; END IF;
+      PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_content,1,'U10','el',
+        v_revision,1,2,'passing',v_reason,true);
+      INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+        VALUES(v_next,v_content,2,'Synthetic new revision','passed','passed');
+      UPDATE hub.content SET version=2 WHERE id=v_content;
+      IF EXISTS(SELECT 1 FROM hub.current_training_lesson_bands(1,'U10') e WHERE e.content_id=v_content)
+        THEN RAISE EXCEPTION 'training_old_revision_approval_carried'; END IF;
+      BEGIN
+        PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_content,1,'U10','el',
+          v_revision,1,3,'passing',v_reason,true);
+        RAISE EXCEPTION 'training_stale_revision_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_content,1,'U10','el',
+        v_next,2,3,'passing',v_reason,true);
+      IF NOT EXISTS(SELECT 1 FROM hub.current_training_lesson_bands(1,'U10') e WHERE e.content_id=v_content AND e.revision_id=v_next)
+        THEN RAISE EXCEPTION 'training_reviewed_new_revision_missing'; END IF;
+      BEGIN
+        DELETE FROM hub.training_lesson_band_events WHERE content_id=v_content;
+        RAISE EXCEPTION 'training_lesson_review_history_deleted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      -- Keep the approved fixture through the reconciliation checks below.
+      -- The enclosing synthetic subtransaction rolls it back.
+    END;
     training_repeat:=hub.admin_select_training_learner(super_digest,'player','roster',forward_player);
     IF training_repeat->>'status' IS DISTINCT FROM 'selected'
       OR training_repeat->>'identity_id' IS DISTINCT FROM learner::text
@@ -435,6 +516,10 @@ BEGIN
           AND l.legacy_quiz_id=training_legacy_quiz)
       OR (SELECT count(*) FROM hub.training_legacy_reviews WHERE source_identity_id=learner)<>2
     THEN RAISE EXCEPTION 'training_legacy_reconciliation_failed'; END IF;
+    IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(
+      hub.read_training_workspace(training_sid,3,learner,'35799500451','player',training_exp)->'classrooms') room
+      WHERE room->>'topic'='passing' AND room->>'locale'='el' AND (room->>'reviewed_lessons')::integer>=1)
+      THEN RAISE EXCEPTION 'training_workspace_missing_reviewed_classroom'; END IF;
     IF (hub.read_mobile_player_weekly_quiz(learner,'35799500451','player',
       training_exp,'lefteria_fc_academy')->'quiz'->>'id')::uuid IS DISTINCT FROM training_legacy_quiz
       OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner

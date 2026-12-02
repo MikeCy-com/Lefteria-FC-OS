@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import AdminTrainingAgePolicy from './AdminTrainingAgePolicy.svelte';
+  import AdminTrainingLessonBand from './AdminTrainingLessonBand.svelte';
   const endpoint='/api/admin/hub/training-reviews';
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   type Result=Record<string,unknown>;
@@ -128,6 +129,7 @@
     <button type="button" disabled={busy} onclick={()=>void availability()}>Έλεγχος διαθεσιμότητας</button>
   {:else}
     <AdminTrainingAgePolicy {request} onChanged={resetSubject}/>
+    <AdminTrainingLessonBand {request}/>
     <p>Ελέγξτε μόνο τον συγκεκριμένο φάκελο. Μην καταχωρίζετε έγγραφα, ημερομηνίες γέννησης ή άλλα προσωπικά στοιχεία.</p>
     <fieldset disabled={busy}>
       <legend>Επιλογή φακέλου</legend>
