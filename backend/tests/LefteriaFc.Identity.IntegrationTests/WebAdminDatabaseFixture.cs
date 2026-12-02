@@ -11,6 +11,9 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
     public const string SpacedPassword = "  fixture password  ";
     public const string SpacedPasswordHash = "$2b$04$......................jisM.i3.PCwc.shsoBrSJD4AMnC8.Ju";
     private readonly HashSet<Guid> accounts = [];
+    private readonly HashSet<Guid> drillImageFixtures = [];
+
+    public void TrackDrillImageFixture(Guid id) => drillImageFixtures.Add(id);
     private readonly HashSet<string> subjects = new(StringComparer.Ordinal);
     private readonly HashSet<string> buckets = new(StringComparer.Ordinal);
 
@@ -200,13 +203,15 @@ internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixtu
             // synthetic approval records before deleting the FK parent.
             "DELETE FROM marketing.social_delivery_approvals WHERE approved_by=ANY(@ids)",
             // Exact synthetic account IDs; images and versions restrict actor deletion.
-            "DELETE FROM club.academy_drill_images WHERE actor_id=ANY(@ids)",
-            "DELETE FROM club.academy_coaching_drill_versions WHERE actor_id=ANY(@ids)",
+            "DELETE FROM club.academy_drill_images WHERE drill_id=ANY(@drills) AND actor_id=ANY(@ids)",
+            "DELETE FROM club.academy_coaching_drill_versions WHERE drill_id=ANY(@drills) AND actor_id=ANY(@ids)",
+            "DELETE FROM club.academy_coaching_drills WHERE id=ANY(@drills)",
             "DELETE FROM identity.admin_accounts WHERE id=ANY(@ids)"
         })
         {
             await using var command = new NpgsqlCommand(sql, connection, transaction);
             command.Parameters.AddWithValue("ids", accounts.ToArray());
+            command.Parameters.AddWithValue("drills", drillImageFixtures.ToArray());
             command.Parameters.AddWithValue("subjects", subjects.ToArray());
             command.Parameters.AddWithValue("buckets", buckets.ToArray());
             await command.ExecuteNonQueryAsync();

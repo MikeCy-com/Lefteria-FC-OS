@@ -29,6 +29,7 @@ internal sealed partial class WebAdminHttpChecks
         create.Headers.Add("Cookie",login.Cookie);
         using var created=await client.SendAsync(create);
         var drill=(await ExpectJsonAsync(created,201)).GetProperty("id").GetGuid();
+        database.TrackDrillImageFixture(drill);
         string Path(int version)=>catalogue+$"{drill:D}/versions/{version}/images";
         var sample=FixturePhoto(SKColors.Blue);
         async Task<HttpResponseMessage> Upload(HttpClient target,string cookie,int version,byte[] input,string mime="image/png",bool origin=true,bool extra=false)
