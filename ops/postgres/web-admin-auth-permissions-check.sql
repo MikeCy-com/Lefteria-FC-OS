@@ -72,7 +72,9 @@ BEGIN
                   AND has_schema_privilege(current_user,n.oid,'CREATE')) THEN
     RAISE EXCEPTION 'Admin-auth role has DDL or migration privileges';
   END IF;
-  IF NOT has_function_privilege(current_user,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
+  IF NOT has_function_privilege(current_user,'hub.admin_select_training_learner(text,text,text,text)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_select_training_learner(text,text,text,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_review_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_review_release','SELECT,INSERT,UPDATE,REFERENCES')
@@ -137,6 +139,7 @@ BEGIN
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
+                  'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
