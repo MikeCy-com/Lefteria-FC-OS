@@ -246,6 +246,14 @@ BEGIN
     THEN RAISE EXCEPTION 'training_otp_generation_wrong'; END IF;
   PERFORM identity.assert_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
   BEGIN
+    PERFORM hub.read_training_enrollment(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_runtime_unpaid_status_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.start_training_enrollment(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_runtime_unpaid_start_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
     PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
       gen_random_uuid(),probe_id,probe_phone,'fan',training_probe_exp);
     RAISE EXCEPTION 'training_consumed_otp_replayed';
