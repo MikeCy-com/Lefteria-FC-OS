@@ -72,6 +72,13 @@ BEGIN
                   AND has_schema_privilege(current_user,n.oid,'CREATE')) THEN
     RAISE EXCEPTION 'Admin-auth role has DDL or migration privileges';
   END IF;
+  IF has_function_privilege(current_user,'hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.training_fan_age_reviews','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_fan_age_reviews','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_table_privilege(current_user,'hub.training_fan_review_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_fan_review_events','SELECT,INSERT,UPDATE,REFERENCES')
+  THEN RAISE EXCEPTION 'Training Hub human review authority exposed prematurely'; END IF;
   IF has_function_privilege(mobile_name,'identity.write_admin_own_name(text,text,text)','EXECUTE')
       OR has_function_privilege(mobile_name,'identity.write_admin_own_password(text,text,text)','EXECUTE')
       OR NOT has_function_privilege(current_user,'identity.write_admin_own_name(text,text,text)','EXECUTE')
