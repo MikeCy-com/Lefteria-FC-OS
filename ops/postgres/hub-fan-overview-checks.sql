@@ -44,6 +44,8 @@ DECLARE
   v_retry jsonb;
   v_renew_payment uuid:=gen_random_uuid();
   v_renew_subscription uuid:=gen_random_uuid();
+  v_review_token text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
+  v_review_case uuid:=gen_random_uuid();
 BEGIN
   -- Use only synthetic, non-bcrypt fixture credentials and throwaway accounts.
   INSERT INTO identity.admin_accounts
@@ -317,24 +319,46 @@ BEGIN
     SELECT 1,y,CASE WHEN y=6 THEN 'U6' WHEN y<=8 THEN 'U8' WHEN y<=10 THEN 'U10'
       WHEN y<=12 THEN 'U12' WHEN y<=14 THEN 'U14' WHEN y<=16 THEN 'U16' ELSE 'U18' END
       FROM generate_series(6,18) y;
-  -- Synthetic reviewed-case row only. Real proof capture is not enabled.
-  INSERT INTO hub.training_fan_age_reviews(fan_identity_id,policy_version,age_band,
-    authorization_kind,evidence_reference,reviewed_by,valid_until)
-    VALUES(v_player_fan,1,'U10','reviewed_guardian',gen_random_uuid(),v_super,clock_timestamp()+interval '1 day');
+  -- Fresh authenticated Super Admin session after the earlier revocation test.
+  INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
+    VALUES(gen_random_uuid(),v_review_token,v_super,repeat('d',64),clock_timestamp(),clock_timestamp()+interval '1 day');
   BEGIN
-    PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
-      'fan',v_training_exp,'lefteria_fc_academy');
-    RAISE EXCEPTION 'training_disabled_fan_policy_enrolled';
+    PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,true);
+    RAISE EXCEPTION 'training_disabled_fan_policy_reviewed';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   UPDATE hub.training_age_policies SET fan_enrollment_enabled=true WHERE version=1;
-  UPDATE hub.training_fan_age_reviews SET revoked_at=clock_timestamp() WHERE fan_identity_id=v_player_fan;
   BEGIN
     PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
       'fan',v_training_exp,'lefteria_fc_academy');
-    RAISE EXCEPTION 'training_revoked_guardian_review_accepted';
+    RAISE EXCEPTION 'training_missing_guardian_review_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  -- Restore the disposable fixture, never a real withdrawn decision.
-  UPDATE hub.training_fan_age_reviews SET revoked_at=NULL WHERE fan_identity_id=v_player_fan;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_manager_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,true);
+    RAISE EXCEPTION 'training_manager_guardian_attestation_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_other_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,true);
+    RAISE EXCEPTION 'training_foreign_super_guardian_attestation_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,false);
+    RAISE EXCEPTION 'training_unattested_guardian_review_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  v_retry:=hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+    'reviewed_guardian','in_person_document',v_review_case,true);
+  IF v_retry->>'status' IS DISTINCT FROM 'reviewed'
+    OR v_retry ? 'evidence_reference'
+    OR (SELECT count(*) FROM hub.training_fan_review_events
+      WHERE fan_identity_id=v_player_fan AND event_type='verified')<>1
+  THEN RAISE EXCEPTION 'training_human_review_failed_or_leaked_reference'; END IF;
+  PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+    'reviewed_guardian','in_person_document',v_review_case,true);
+  IF (SELECT count(*) FROM hub.training_fan_review_events WHERE fan_identity_id=v_player_fan)<>1
+    THEN RAISE EXCEPTION 'training_review_retry_duplicated_event'; END IF;
   INSERT INTO hub.fan_lesson_schedules(identity_id,organization_id,audience,started_at,next_due_at)
     VALUES(v_player_fan,'lefteria_fc_academy','player',transaction_timestamp()-interval '10 days',
       transaction_timestamp()+interval '4 days');
@@ -419,6 +443,29 @@ BEGIN
     OR v_retry->>'started_at' IS DISTINCT FROM v_enrolled->>'started_at'
     OR (SELECT count(*) FROM hub.training_learners WHERE fan_identity_id=v_player_fan)<>1
   THEN RAISE EXCEPTION 'training_renewal_reset_history'; END IF;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_review_token,'revoke',v_player_fan,1,NULL,NULL,NULL,gen_random_uuid(),NULL);
+    RAISE EXCEPTION 'training_wrong_case_withdrawal_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  v_retry:=hub.admin_training_fan_age_review(v_review_token,'revoke',v_player_fan,1,NULL,NULL,NULL,v_review_case,NULL);
+  IF v_retry->>'status' IS DISTINCT FROM 'revoked'
+    OR (SELECT count(*) FROM hub.training_fan_review_events WHERE fan_identity_id=v_player_fan)<>2
+  THEN RAISE EXCEPTION 'training_guardian_withdrawal_not_recorded'; END IF;
+  BEGIN
+    PERFORM hub.read_training_enrollment(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
+    RAISE EXCEPTION 'training_withdrawn_guardian_read_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,true);
+    RAISE EXCEPTION 'training_withdrawn_guardian_review_revived';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    DELETE FROM hub.training_fan_review_events WHERE fan_identity_id=v_player_fan;
+    RAISE EXCEPTION 'training_review_event_deleted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  IF NOT EXISTS(SELECT 1 FROM hub.training_enrollments WHERE learner_id=(v_enrolled->>'learner_id')::uuid)
+    THEN RAISE EXCEPTION 'training_guardian_withdrawal_destroyed_history'; END IF;
   PERFORM identity.revoke_training_mobile_session(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
   BEGIN
     PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
