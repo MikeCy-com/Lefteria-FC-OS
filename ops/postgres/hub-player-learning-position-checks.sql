@@ -344,8 +344,9 @@ BEGIN
           v_approval,NULL,true);
         RAISE EXCEPTION 'training_policy_missing_fan_approval_accepted';
       EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-      IF hub.admin_manage_training_age_policy(other_digest,'activate',v_policy,1,NULL,NULL,NULL,NULL,NULL,
-        v_approval,v_fan_approval,true)->>'status' IS DISTINCT FROM 'activated'
+      v_prepared:=hub.admin_manage_training_age_policy(other_digest,'activate',v_policy,1,NULL,NULL,NULL,NULL,NULL,
+        v_approval,v_fan_approval,true);
+      IF v_prepared->>'status' IS DISTINCT FROM 'activated'
         OR NOT EXISTS(SELECT 1 FROM hub.training_age_policies WHERE version=v_policy AND enabled AND reviewed_by=other_id)
         OR EXISTS(SELECT 1 FROM hub.training_age_policies WHERE version=1 AND enabled)
         OR NOT EXISTS(SELECT 1 FROM hub.training_age_policy_events WHERE policy_version=v_policy AND action='activated'
@@ -355,8 +356,9 @@ BEGIN
         DELETE FROM hub.training_age_policy_events WHERE policy_version=v_policy;
         RAISE EXCEPTION 'training_policy_history_mutation_accepted';
       EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-      IF hub.admin_manage_training_age_policy(super_digest,'disable',v_policy,v_policy,NULL,NULL,NULL,NULL,NULL,
-        NULL,NULL,true)->>'status' IS DISTINCT FROM 'disabled'
+      v_prepared:=hub.admin_manage_training_age_policy(super_digest,'disable',v_policy,v_policy,NULL,NULL,NULL,NULL,NULL,
+        NULL,NULL,true);
+      IF v_prepared->>'status' IS DISTINCT FROM 'disabled'
         OR EXISTS(SELECT 1 FROM hub.training_age_policies WHERE enabled)
         THEN RAISE EXCEPTION 'training_policy_disable_failed'; END IF;
       BEGIN
