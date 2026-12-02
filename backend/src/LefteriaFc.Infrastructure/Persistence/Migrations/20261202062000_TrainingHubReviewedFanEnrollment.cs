@@ -30,8 +30,25 @@ public sealed class TrainingHubReviewedFanEnrollment : Migration
         CHECK(revoked_at IS NULL OR revoked_at>=reviewed_at),
         CHECK(authorization_kind<>'reviewed_adult' OR age_band='U18')
       );
+      CREATE TABLE hub.training_fan_review_events (
+        id uuid PRIMARY KEY,
+        fan_identity_id uuid NOT NULL,
+        policy_version integer NOT NULL,
+        actor_id uuid NOT NULL REFERENCES identity.admin_accounts(id) ON DELETE RESTRICT,
+        event_type text NOT NULL CHECK(event_type IN ('verified','revoked')),
+        proof_method text NOT NULL CHECK(proof_method IN ('in_person_document','court_guardianship_order')),
+        evidence_reference uuid NOT NULL,
+        occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        FOREIGN KEY(fan_identity_id,policy_version)
+          REFERENCES hub.training_fan_age_reviews(fan_identity_id,policy_version) ON DELETE RESTRICT,
+        UNIQUE(fan_identity_id,policy_version,event_type)
+      );
+      CREATE TRIGGER training_fan_review_event_immutable
+        BEFORE UPDATE OR DELETE ON hub.training_fan_review_events
+        FOR EACH ROW EXECUTE FUNCTION academy_intake.reject_evidence_mutation();
       ALTER TABLE hub.training_fan_age_reviews ENABLE ROW LEVEL SECURITY;
-      REVOKE ALL ON hub.training_fan_age_reviews FROM PUBLIC;
+      ALTER TABLE hub.training_fan_review_events ENABLE ROW LEVEL SECURITY;
+      REVOKE ALL ON hub.training_fan_age_reviews,hub.training_fan_review_events FROM PUBLIC;
 
       -- This consumes only a reviewed eligibility decision. Actual human
       -- age/guardian proof review and withdrawal integration are separate
@@ -67,6 +84,13 @@ public sealed class TrainingHubReviewedFanEnrollment : Migration
             AND p.reviewed_at<=clock_timestamp()
             AND r.revoked_at IS NULL AND r.reviewed_at<=clock_timestamp()
             AND r.valid_until>clock_timestamp()
+            AND EXISTS(SELECT 1 FROM hub.training_fan_review_events e
+              WHERE e.fan_identity_id=r.fan_identity_id AND e.policy_version=r.policy_version
+                AND e.event_type='verified' AND e.actor_id=r.reviewed_by
+                AND e.evidence_reference=r.evidence_reference)
+            AND NOT EXISTS(SELECT 1 FROM hub.training_fan_review_events e
+              WHERE e.fan_identity_id=r.fan_identity_id AND e.policy_version=r.policy_version
+                AND e.event_type='revoked')
             AND policy_admin.is_active AND policy_admin.role='super_admin' AND NOT policy_admin.invite_pending
             AND review_admin.is_active AND review_admin.role='super_admin' AND NOT review_admin.invite_pending
           FOR SHARE OF p,r,policy_admin,policy_grant,review_admin,review_grant;
@@ -151,6 +175,7 @@ public sealed class TrainingHubReviewedFanEnrollment : Migration
       END $protect$;
       DROP FUNCTION hub.start_training_fan_enrollment(uuid,bigint,uuid,text,text,timestamptz,text);
       DROP FUNCTION hub.resolve_training_fan_classification(uuid,bigint,uuid,text,text,timestamptz,text);
+      DROP TABLE hub.training_fan_review_events;
       DROP TABLE hub.training_fan_age_reviews;
       ALTER TABLE hub.training_age_policies DROP COLUMN fan_enrollment_enabled;
       """);
