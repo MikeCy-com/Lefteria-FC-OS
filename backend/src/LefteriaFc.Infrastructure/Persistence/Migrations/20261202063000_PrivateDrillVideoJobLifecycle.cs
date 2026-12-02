@@ -85,7 +85,9 @@ public sealed class PrivateDrillVideoJobLifecycle : Migration
         SELECT q.* INTO j FROM club.academy_drill_video_jobs q
           WHERE q.id=_job AND q.state='processing' AND q.lease_token=_lease
             AND q.lease_expires_at>clock_timestamp() FOR UPDATE OF q;
-        IF NOT FOUND THEN RAISE EXCEPTION 'drill_video_lease_invalid' USING ERRCODE='42501'; END IF;
+        -- A row-lock wait must not extend an expired lease.
+        IF NOT FOUND OR j.lease_expires_at<=clock_timestamp()
+          THEN RAISE EXCEPTION 'drill_video_lease_invalid' USING ERRCODE='42501'; END IF;
         IF _outcome IS NULL OR _outcome NOT IN ('ready','retry','rejected')
           THEN RAISE EXCEPTION 'drill_video_outcome_invalid' USING ERRCODE='22023'; END IF;
         IF _outcome='ready' THEN
