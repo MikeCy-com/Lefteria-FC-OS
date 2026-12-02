@@ -364,7 +364,8 @@ BEGIN
     OR v_retry->>'learner_id' IS DISTINCT FROM v_enrolled->>'learner_id'
     OR v_retry->>'started_at' IS DISTINCT FROM v_enrolled->>'started_at'
   THEN RAISE EXCEPTION 'training_fan_repeat_start_reset'; END IF;
-  UPDATE hub.fan_subscriptions SET expires_at=clock_timestamp()-interval '1 second'
+  UPDATE hub.fan_subscriptions SET verified_at=clock_timestamp()-interval '31 days',
+    expires_at=clock_timestamp()-interval '1 second'
     WHERE id=v_player_subscription;
   BEGIN
     PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
