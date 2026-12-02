@@ -755,7 +755,7 @@ GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,tex
 -- exact selected-session operations are callable by the trusted API role.
 -- The internal learner resolvers and session table remain inaccessible.
 REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments,
-  hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews FROM PUBLIC, :"app_role";
+  hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews,hub.training_fan_review_events FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz),
   hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
   hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text),
@@ -764,7 +764,8 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.inspect_training_academy_legacy(uuid,bigint,uuid,text,text,timestamptz,text),
   hub.start_training_academy_enrollment(uuid,bigint,uuid,text,text,timestamptz,text),
   hub.resolve_training_fan_classification(uuid,bigint,uuid,text,text,timestamptz,text),
-  hub.start_training_fan_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)
+  hub.start_training_fan_enrollment(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean)
   FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
   hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz) FROM PUBLIC, :"app_role";
