@@ -460,6 +460,38 @@ BEGIN
           '["One","Two","Three","Four"]'::jsonb,0,'Synthetic explanation' FROM generate_series(1,3) n;
       v_hash:=hub.training_quiz_fingerprint(v_unit_quiz);
       IF v_hash !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'training_quiz_hash_invalid'; END IF;
+      v_result:=hub.admin_training_curriculum(super_digest,'list',1,'U10','el','all',17,
+        NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+      IF v_result->>'status' IS DISTINCT FROM 'curriculum' OR v_result->>'version' IS DISTINCT FROM '0'
+        OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_result->'lessons') e WHERE e->>'id'=v_content::text)
+        OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_result->'quizzes') e WHERE e->>'id'=v_unit_quiz::text)
+        OR v_result ? 'questions' OR v_result ? 'fingerprint'
+        THEN RAISE EXCEPTION 'training_curriculum_picker_wrong'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_curriculum(manager_digest,'list',1,'U10','el','all',17,
+          NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_curriculum_manager_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_curriculum(other_digest,'inspect',1,'U10','el','all',17,
+          NULL,v_content,NULL,v_unit_quiz,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_curriculum_foreign_admin_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_curriculum(super_digest,'inspect',1,'U8','el','all',17,
+          NULL,v_content,NULL,v_unit_quiz,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_curriculum_wrong_band_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      v_result:=hub.admin_training_curriculum(super_digest,'inspect',1,'U10','el','all',17,
+        NULL,v_content,NULL,v_unit_quiz,NULL,NULL,NULL,NULL,NULL);
+      IF v_result->>'status' IS DISTINCT FROM 'inspection'
+        OR v_result->>'fingerprint' IS DISTINCT FROM v_hash
+        OR v_result->>'revision_id' IS DISTINCT FROM v_next::text
+        OR v_result->>'lesson_decision_version' IS DISTINCT FROM '4'
+        OR jsonb_array_length(v_result->'questions')<>3
+        OR v_result->'questions'->0->>'correct_index' IS DISTINCT FROM '0'
+        THEN RAISE EXCEPTION 'training_curriculum_inspection_wrong'; END IF;
+
       BEGIN
         PERFORM hub.admin_review_training_unit(manager_digest,'approve',1,'U10','el','all',17,0,
           v_content,4,v_unit_quiz,v_hash,v_objective,10,v_reason,true);
@@ -480,7 +512,7 @@ BEGIN
           v_content,3,v_unit_quiz,v_hash,v_objective,10,v_reason,true);
         RAISE EXCEPTION 'training_unit_stale_lesson_accepted';
       EXCEPTION WHEN serialization_failure THEN NULL; END;
-      v_result:=hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',17,0,
+      v_result:=hub.admin_training_curriculum(super_digest,'approve',1,'U10','el','all',17,0,
         v_content,4,v_unit_quiz,v_hash,v_objective,10,v_reason,true);
       v_unit:=(v_result->>'unit_version_id')::uuid;
       IF v_result->>'status' IS DISTINCT FROM 'approved'

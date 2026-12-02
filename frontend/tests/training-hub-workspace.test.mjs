@@ -81,3 +81,20 @@ test('age-band approval is explicit and version-bound; workspace does not releas
   assert.ok(!workspace.includes('body_text'));
   assert.ok(!workspace.includes('INSERT INTO'));
 });
+
+test('curriculum editor uses reviewed source inspection, exact optimistic version and separate admin authority',()=>{
+  const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+  const editor=read('../src/lib/admin/AdminTrainingCurriculum.svelte');
+  const parent=read('../src/lib/admin/AdminTrainingReview.svelte');
+  const sql=read('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261202210000_TrainingHubCurriculumEditor.cs');
+  assert.ok(parent.includes('<AdminTrainingCurriculum {request}/>'));
+  assert.ok(editor.includes("operation:'unit_inspect'"));
+  assert.ok(editor.includes('unit_version:expected'));
+  assert.ok(editor.includes('decision_version:selected.lesson_decision_version'));
+  assert.ok(editor.includes('fingerprint:selected.fingerprint'));
+  assert.ok(editor.includes('attested:true'));
+  assert.ok(sql.includes('hub.admin_review_training_unit(_digest,_operation'));
+  assert.ok(sql.includes("v_role<>'super_admin'"));
+  assert.ok(sql.includes('LIMIT 50'));
+  assert.ok(sql.includes('hub.training_quiz_fingerprint(_quiz)'));
+});
