@@ -27,7 +27,7 @@ BEGIN
   END IF;
   -- Training Hub P1a is intentionally inaccessible until live-session
   -- authorization and reviewed enrollment policy are implemented.
-  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands'] LOOP
+  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands','hub.training_fan_age_reviews'] LOOP
     IF NOT row_security_active(private_table)
        OR has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
        OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
@@ -51,6 +51,8 @@ BEGIN
     OR has_function_privilege(current_user,'hub.resolve_training_academy_classification(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.inspect_training_academy_legacy(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.start_training_academy_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.resolve_training_fan_classification(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.start_training_fan_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
   THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;
   IF NOT row_security_active('identity.mobile_identities') THEN
     RAISE EXCEPTION 'Mobile identity RLS is not active for the runtime role';
