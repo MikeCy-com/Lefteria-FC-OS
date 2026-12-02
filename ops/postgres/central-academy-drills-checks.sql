@@ -220,7 +220,6 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $verify$;
 
-
 -- Independently exercise private video admission using synthetic bytes only.
 DO $video_checks$
 DECLARE
