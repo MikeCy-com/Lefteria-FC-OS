@@ -222,7 +222,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   INSERT INTO identity.otp_challenges(id,normalized_phone,code_digest,created_at,expires_at,verification_calls,is_consumed)
   VALUES(training_probe_challenge,probe_phone,decode(repeat('ab',32),'hex'),
-    clock_timestamp()-interval '1 second',clock_timestamp()+interval '5 minutes',0,false);
+    transaction_timestamp(),transaction_timestamp()+interval '5 minutes',0,false);
   BEGIN
     PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
       training_probe_sid,probe_id,probe_phone,'fan',training_probe_exp);
