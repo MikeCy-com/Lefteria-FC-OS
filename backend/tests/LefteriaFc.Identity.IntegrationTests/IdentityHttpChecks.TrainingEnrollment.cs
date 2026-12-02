@@ -31,6 +31,10 @@ internal sealed partial class IdentityHttpChecks
         var payment=Guid.NewGuid();var subscription=Guid.NewGuid();
         var digest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
         var adminDigest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
+        var rosterDigest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
+        var staffDigest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
+        var accountDigest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
+        var sourceCommit=new string('a',40);
         var order="LFC"+payment.ToString("N")[..27];
         var capture=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
         var reviewCase=Guid.NewGuid();
@@ -41,6 +45,8 @@ internal sealed partial class IdentityHttpChecks
         // disposable fixture. Never switch off a real club's policy.
         Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM hub.training_age_policies WHERE enabled) AS \"Value\"").SingleAsync(),
             "Acceptance requires an empty active policy in the disposable fixture.");
+        Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM club.roster_import_state) OR EXISTS(SELECT 1 FROM migration.staff_relationship_import_state) OR EXISTS(SELECT 1 FROM migration.account_import_state) AS \"Value\"").SingleAsync(),
+            "Acceptance requires an empty import state in the disposable fixture.");
         async Task Exec(FormattableString sql)=>await db.Database.ExecuteSqlInterpolatedAsync(sql);
         async Task<JsonElement> Start(int status)
         {
@@ -75,10 +81,10 @@ internal sealed partial class IdentityHttpChecks
                 await Exec($"INSERT INTO club.academy_groups(id,organization_id,name) VALUES({group},'lefteria_fc_academy','CI Training Group')");
                 await Exec($"INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id) VALUES('lefteria_fc_academy',{group},{city},{site},{scope})");
                 await Exec($"INSERT INTO club.players(id,organization_id,name,number,position,team_type,primary_academy_group_id,is_active,is_archived,is_transferred,has_explicit_picker_fields) VALUES({player},'lefteria_fc_academy','CI Training Player',10,'Forward','Academy',{group},true,false,false,true)");
-                await Exec($"INSERT INTO club.roster_import_state(id,digest,source_repository,source_commit,environment,teams_count,academy_groups_count,players_count,memberships_count,applied_at) VALUES('initial',repeat('a',64),'MikeCy-com/Lefteria-FC',repeat('a',40),'development',0,0,1,0,clock_timestamp()) ON CONFLICT(id) DO NOTHING");
-                await Exec($"INSERT INTO migration.staff_relationship_import_state(id,digest,roster_digest,source_commit,environment,staff_count,team_assignments_count,group_assignments_count,group_coaches_count,contacts_count,applied_at) SELECT 'initial',repeat('b',64),digest,repeat('a',40),'development',0,0,0,0,0,clock_timestamp() FROM club.roster_import_state WHERE id='initial' ON CONFLICT(id) DO NOTHING");
-                await Exec($"INSERT INTO migration.account_import_state(id,digest,roster_digest,staff_digest,source_commit,environment,exported_at,applied_at,counts_json,manifest_bytes) SELECT 'initial',repeat('c',64),roster_digest,digest,repeat('a',40),'development',clock_timestamp(),clock_timestamp(),'{{}}'::jsonb,decode('00','hex') FROM migration.staff_relationship_import_state WHERE id='initial' ON CONFLICT(id) DO NOTHING");
-                await Exec($"INSERT INTO identity.canonical_contact_bindings(collection,source_id,kind,normalized_phone,player_id,import_digest) VALUES('players',{player},'player_own',{phone.Digits},{player},(SELECT digest FROM migration.account_import_state WHERE id='initial'))");
+                await Exec($"INSERT INTO club.roster_import_state(id,digest,source_repository,source_commit,environment,teams_count,academy_groups_count,players_count,memberships_count,applied_at) VALUES('initial',{rosterDigest},'MikeCy-com/Lefteria-FC',{sourceCommit},'development',0,1,1,0,clock_timestamp())");
+                await Exec($"INSERT INTO migration.staff_relationship_import_state(id,digest,roster_digest,source_commit,environment,staff_count,team_assignments_count,group_assignments_count,group_coaches_count,contacts_count,applied_at) VALUES('initial',{staffDigest},{rosterDigest},{sourceCommit},'development',0,0,0,0,0,clock_timestamp())");
+                await Exec($"INSERT INTO migration.account_import_state(id,digest,roster_digest,staff_digest,source_commit,environment,exported_at,applied_at,counts_json,manifest_bytes) VALUES('initial',{accountDigest},{rosterDigest},{staffDigest},{sourceCommit},'development',clock_timestamp(),clock_timestamp(),'{{}}'::jsonb,decode('00','hex'))");
+                await Exec($"INSERT INTO identity.canonical_contact_bindings(collection,source_id,kind,normalized_phone,player_id,import_digest) VALUES('players',{player},'player_own',{phone.Digits},{player},{accountDigest})");
                 await Exec($"INSERT INTO identity.mobile_record_links(identity_id,record_id,kind,role,normalized_phone,collection,is_primary) VALUES({playerIdentity},{player},'player_own','player',{phone.Digits},'players',true)");
                 await Exec($"INSERT INTO club.academy_player_private_profiles(player_id,organization_id,birth_date_override,updated_by) VALUES({player},'lefteria_fc_academy',((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date,{owner})");
                 await Exec($"INSERT INTO hub.training_age_policies(version,season_start,season_end,age_reference_date,reviewed_by,enabled,fan_enrollment_enabled) VALUES({version},(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-30,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date+100,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date,{owner},true,true)");
@@ -148,6 +154,9 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"DELETE FROM club.academy_player_private_profiles WHERE player_id={player} AND organization_id='lefteria_fc_academy'");
             await Exec($"DELETE FROM identity.mobile_record_links WHERE identity_id={playerIdentity} AND record_id={player}");
             await Exec($"DELETE FROM identity.canonical_contact_bindings WHERE source_id={player} AND player_id={player}");
+            await Exec($"DELETE FROM migration.account_import_state WHERE id='initial' AND digest={accountDigest}");
+            await Exec($"DELETE FROM migration.staff_relationship_import_state WHERE id='initial' AND digest={staffDigest}");
+            await Exec($"DELETE FROM club.roster_import_state WHERE id='initial' AND digest={rosterDigest}");
             await Exec($"DELETE FROM club.players WHERE id={player} AND organization_id='lefteria_fc_academy'");
             await Exec($"DELETE FROM club.academy_group_location_assignments WHERE group_id={group} AND location_id={site}");
             await Exec($"DELETE FROM club.academy_groups WHERE id={group} AND organization_id='lefteria_fc_academy'");
