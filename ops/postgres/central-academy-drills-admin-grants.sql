@@ -99,10 +99,10 @@ END $verify$;
 REVOKE ALL ON club.academy_drill_images FROM PUBLIC, :"admin_auth_role", :"app_role";
 REVOKE ALL ON FUNCTION club.authorize_drill_image_upload(text,uuid,integer),
   club.write_drill_image(text,uuid,integer,uuid,bytea),
-  club.read_drill_image(text,uuid,integer,uuid) FROM PUBLIC, :"app_role";
+  club.read_drill_image(text,uuid,integer,uuid), club.list_drill_images(text,uuid,integer,integer) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.authorize_drill_image_upload(text,uuid,integer),
   club.write_drill_image(text,uuid,integer,uuid,bytea),
-  club.read_drill_image(text,uuid,integer,uuid) TO :"admin_auth_role";
+  club.read_drill_image(text,uuid,integer,uuid), club.list_drill_images(text,uuid,integer,integer) TO :"admin_auth_role";
 DO $image_boundary$
 DECLARE a text:=current_setting('lefteria.drill_admin_role');m text:=current_setting('lefteria.drill_mobile_role');p oid;
   t oid:='club.academy_drill_images'::regclass::oid;
@@ -116,7 +116,8 @@ BEGIN
   FOREACH p IN ARRAY ARRAY[
     'club.authorize_drill_image_upload(text,uuid,integer)'::regprocedure::oid,
     'club.write_drill_image(text,uuid,integer,uuid,bytea)'::regprocedure::oid,
-    'club.read_drill_image(text,uuid,integer,uuid)'::regprocedure::oid
+    'club.read_drill_image(text,uuid,integer,uuid)'::regprocedure::oid,
+    'club.list_drill_images(text,uuid,integer,integer)'::regprocedure::oid
   ] LOOP
     IF NOT (SELECT prosecdef AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(proacl,acldefault('f',proowner)))
       WHERE grantee=0 AND privilege_type='EXECUTE') FROM pg_proc WHERE oid=p)

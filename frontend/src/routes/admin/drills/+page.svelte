@@ -4,6 +4,7 @@
   import {goto} from '$app/navigation';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminDrillAnimation from '../../../lib/admin/AdminDrillAnimation.svelte';
+  import AdminDrillImages from '../../../lib/admin/AdminDrillImages.svelte';
   import AdminDrillContentFields from '../../../lib/admin/AdminDrillContentFields.svelte';
   import {normalizeDrillContent,validDrillCoachingContent,validDrillMediaUrl,type DrillCoachingContent} from '../../../lib/admin/drill-coaching-content.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
@@ -230,6 +231,11 @@
                   {/if}
                   {#if row.coaching_content?.image_url&&validDrillMediaUrl(row.coaching_content.image_url)}<a href={row.coaching_content.image_url} target="_blank" rel="noopener noreferrer">Διάγραμμα</a>{/if}
                   {#if row.coaching_content?.video_url&&validDrillMediaUrl(row.coaching_content.video_url)} <a href={row.coaching_content.video_url} target="_blank" rel="noopener noreferrer">Βίντεο άσκησης</a>{/if}
+                  {#if view==='catalogue'}
+                    {#key scope+':'+row.id+':'+row.version}
+                      <AdminDrillImages drillId={row.id} version={row.version} canUpload={false} onAuthorityChanged={()=>void auth.bootstrap()}/>
+                    {/key}
+                  {/if}
                   {#if row.coaching_content?.animation}
                     <AdminDrillAnimation animation={row.coaching_content.animation} readonly/>
                   {/if}
@@ -284,6 +290,16 @@
                 <div class="wide"><AdminDrillAnimation bind:animation={coachingContent.animation} disabled={saving}/></div>
               {:else if (canWrite||canPropose)&&(editorTab==='setup'||editorTab==='coaching'||editorTab==='steps'||editorTab==='media')}
                 <div class="wide"><AdminDrillContentFields bind:content={coachingContent} section={editorTab} disabled={saving}/></div>
+                {#if editorTab==='media'&&canWrite}
+                  <div class="wide">
+                    {#if editing&&view==='catalogue'}
+                      {#key scope+':'+editing.id+':'+editing.version}
+                        <AdminDrillImages drillId={editing.id} version={editing.version} canUpload={!saving&&!loading}
+                          onAuthorityChanged={()=>void auth.bootstrap()}/>
+                      {/key}
+                    {:else}<p class="muted">Αποθηκεύστε πρώτα την άσκηση και ανοίξτε την από την κεντρική βιβλιοθήκη για μεταφόρτωση εικόνων.</p>{/if}
+                  </div>
+                {/if}
               {/if}
               {#if !contentValid}<p class="wide" role="alert">Ελέγξτε τα βήματα, τους αριθμούς παικτών, το διάγραμμα και τους συνδέσμους πολυμέσων.</p>{/if}
               {#if !validDrillForm(form)&&editorTab!=='basic'}<p class="wide muted">Συμπληρώστε τα υποχρεωτικά στοιχεία στην καρτέλα Στοιχεία.</p>{/if}

@@ -77,9 +77,28 @@ internal sealed partial class WebAdminHttpChecks
         using(var invalid=await Upload(client,login.Cookie,1,sample,"image/gif"))await ExpectStatusAsync(invalid,422);
         using(var invalid=await Upload(client,login.Cookie,1,sample,extra:true))await ExpectStatusAsync(invalid,422);
         using(var oversized=await Upload(client,login.Cookie,1,new byte[6*1024*1024]))await ExpectStatusAsync(oversized,413);
+        async Task List(HttpClient target,string cookie,int version,int expected,string? imageUrl=null)
+        {
+            using var response=await GetAsync(target,Path(version),cookie);
+            Console.WriteLine($"CHECK drill-image list expected {expected} actual {(int)response.StatusCode}");
+            if(expected!=200){await ExpectStatusAsync(response,expected);return;}
+            var body=await ExpectJsonAsync(response,200);
+            Require(body.GetProperty("drill_id").GetGuid()==drill&&body.GetProperty("drill_version").GetInt32()==version,
+                "Image list returned a different drill version.");
+            var images=body.GetProperty("images");
+            Require(images.GetArrayLength()==(imageUrl is null?0:1)&&body.GetProperty("next_offset").ValueKind==System.Text.Json.JsonValueKind.Null,
+                "Image list count or page differs.");
+            if(imageUrl is not null)
+                Require(images[0].EnumerateObject().Count()==1&&imageUrl==Path(version)+"/"+images[0].GetProperty("image_id").GetGuid().ToString("D"),
+                    "Image list must expose only the authorized image ID.");
+        }
+        await List(client,login.Cookie,1,200);
         Console.WriteLine("CHECK drill-image draft roundtrip");
         var draft=await Save(1);
         await Status(client,login.Cookie,draft,200);
+        await List(client,login.Cookie,1,200,draft);
+        await List(managerClient,managerLogin.Cookie,1,403);
+        await List(coachClient,coachLogin.Cookie,1,403);
         await Status(managerClient,managerLogin.Cookie,draft,403);
         await Status(coachClient,coachLogin.Cookie,draft,403);
         using(var approve=Mutation(catalogue+drill.ToString("D"),JsonContent.Create(new { action="approve",expected_version=1 })))
@@ -92,14 +111,21 @@ internal sealed partial class WebAdminHttpChecks
         }
         using(var stale=await Upload(client,login.Cookie,1,sample))await ExpectStatusAsync(stale,409);
         await Status(client,login.Cookie,draft,403);
+        await List(client,login.Cookie,1,403);
+        await List(client,login.Cookie,2,200);
         var approved=await Save(2);
+        await List(managerClient,managerLogin.Cookie,2,200,approved);
+        await List(coachClient,coachLogin.Cookie,2,200,approved);
+        await List(foreignClient,foreignLogin.Cookie,2,403);
         await Status(managerClient,managerLogin.Cookie,approved,200);
         await Status(coachClient,coachLogin.Cookie,approved,200);
         await Status(foreignClient,foreignLogin.Cookie,approved,403);
         await Status(client,login.Cookie,Path(2)+"/"+Guid.NewGuid().ToString("D"),403);
         await database.RevokeOrganizationAsync(manager,academy);
         await Status(managerClient,managerLogin.Cookie,approved,403);
+        await List(managerClient,managerLogin.Cookie,2,403);
         await database.ExpireSessionAsync(admin,login.Token);
+        await List(client,login.Cookie,2,401);
         await Status(client,login.Cookie,approved,401);
         using(var expired=await Upload(client,login.Cookie,2,sample))await ExpectStatusAsync(expired,401);
     }
