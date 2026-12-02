@@ -52,10 +52,12 @@ public sealed class TrainingHubReviewedAgePolicy : Migration
         SELECT p.version,p.age_reference_date INTO STRICT v_policy,v_reference
           FROM hub.training_age_policies p
           JOIN identity.admin_accounts reviewer ON reviewer.id=p.reviewed_by
+          JOIN identity.admin_organization_grants grant_row
+            ON grant_row.admin_account_id=reviewer.id AND grant_row.organization_id=_owner
           WHERE p.enabled AND v_today BETWEEN p.season_start AND p.season_end
             AND p.reviewed_at<=clock_timestamp()
-            AND reviewer.is_active AND reviewer.role='super_admin'
-          FOR SHARE OF p,reviewer;
+            AND reviewer.is_active AND reviewer.role='super_admin' AND NOT reviewer.invite_pending
+          FOR SHARE OF p,reviewer,grant_row;
         -- A partially configured policy must not classify even a matching age.
         PERFORM 1 FROM hub.training_age_policy_bands b
           WHERE b.policy_version=v_policy FOR SHARE;
