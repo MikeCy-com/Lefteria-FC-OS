@@ -237,6 +237,11 @@ public sealed partial class MobileAuthService(
         }
         var session = new MobileSession(Guid.NewGuid(), selected.Id, phone.Digits, selected.Role, now + duration);
         await transaction.SaveChallengeProgressAsync(stored.Id, challenge.VerificationCalls, true, cancellationToken);
+        // Same transaction as the successful OTP consumption. Never register
+        // a role-picker, a legacy exchange or an already-issued bearer token.
+        var generation = await transaction.RegisterTrainingSessionAsync(session, stored.Id,
+            otpProtector.ComputeDigest(stored.Id, phone, code), cancellationToken);
+        session = session with { TrainingGeneration = generation };
         await transaction.AppendAuditAsync(new AuthAuditEntry("mobile.login", "success", now,
             selected.Id, session.DeviceSessionId, stored.Id), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -284,6 +289,8 @@ public sealed partial class MobileAuthService(
         }
         if (switched.IsNoop)
         {
+            if (session.TrainingGeneration > 0)
+                await transaction.AssertTrainingSessionAsync(session, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new MobileRoleSwitchResult { Token = null, Noop = true, Role = requested };
         }
@@ -296,6 +303,12 @@ public sealed partial class MobileAuthService(
         {
             throw RoleUnavailable();
         }
+        if (session.TrainingGeneration > 0)
+        {
+            var generation = await transaction.RotateTrainingSessionAsync(session, switched.Session, cancellationToken);
+            if (generation <= session.TrainingGeneration) throw InvalidIdentityState();
+            switched = switched with { Session = switched.Session with { TrainingGeneration = generation } };
+        }
         await transaction.AppendAuditAsync(new AuthAuditEntry("mobile.role.switch", "success", now,
             target.Id, session.DeviceSessionId, ReasonCode: target.Role.ToWireValue()), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -305,6 +318,21 @@ public sealed partial class MobileAuthService(
             Token = tokenIssuer.Issue(switched.Session),
             User = ToUserDto(target, roles, true), Role = target.Role.ToWireValue(), AvailableRoles = roles
         };
+    }
+
+    // This revokes only the new tracked Training Hub authority, not the
+    // older stateless access contract. A generation-zero token is never upgraded.
+    public async Task<bool> LogoutTrainingSessionAsync(MobileSession session,
+        CancellationToken cancellationToken = default)
+    {
+        RequireSession(session);
+        if (session.TrainingGeneration == 0) return false;
+        await using var transaction = await repository.BeginTransactionAsync(cancellationToken);
+        await transaction.RevokeTrainingSessionAsync(session, cancellationToken);
+        await transaction.AppendAuditAsync(new AuthAuditEntry("mobile.training_session.logout", "success",
+            timeProvider.GetUtcNow(), session.IdentityId, session.DeviceSessionId), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task<MobileUserDto> GetMeAsync(MobileSession session,

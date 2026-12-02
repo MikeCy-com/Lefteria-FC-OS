@@ -29,6 +29,7 @@ public sealed class JwtMobileTokenIssuer(IOptions<MobileAuthOptions> options, Ti
                 new Claim("phone", PhoneNumber.Parse(session.NormalizedPhone).WireValue),
                 new Claim("type", "mobile_access"),
                 new Claim("sid", session.DeviceSessionId.ToString("D", CultureInfo.InvariantCulture)),
+                new Claim("training_generation", session.TrainingGeneration.ToString(CultureInfo.InvariantCulture)),
                 new Claim("jti", Guid.NewGuid().ToString("D", CultureInfo.InvariantCulture))
             ]),
             SigningCredentials = new SigningCredentials(

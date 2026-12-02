@@ -79,6 +79,12 @@ public static partial class MobileIdentityEndpoints
         auth.MapPost("/switch-role", (RoleSwitchBody body, MobileAuthService service, HttpContext context, CancellationToken token) =>
                 Execute(() => service.SwitchRoleAsync(MobilePrincipal.Read(context.User), body.Role, RequestContext(context), token), context))
             .RequireAuthorization(IdentityServices.Policy).WithName("SwitchMobileRole").Produces<MobileRoleSwitchResult>().WithMobileErrors();
+        // Private exact-path endpoint; the frozen client contract stays unchanged.
+        auth.MapPost("/training-session/logout", (MobileAuthService service, HttpContext context, CancellationToken token) =>
+                Execute(async () => new { revoked = await service.LogoutTrainingSessionAsync(
+                    MobilePrincipal.Read(context.User), token) }, context))
+            .RequireAuthorization(IdentityServices.Policy).WithName("LogoutMobileTrainingSession")
+            .ExcludeFromDescription().WithMobileErrors();
         auth.MapGet("/me", (MobileAuthService service, HttpContext context, CancellationToken token) =>
                 Execute(() => service.GetMeAsync(MobilePrincipal.Read(context.User), token), context))
             .RequireAuthorization(IdentityServices.Policy).WithName("GetMobileIdentity").Produces<MobileUserDto>().WithMobileErrors();

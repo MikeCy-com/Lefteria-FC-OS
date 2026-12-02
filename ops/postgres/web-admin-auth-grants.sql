@@ -143,6 +143,19 @@ REVOKE ALL ON FUNCTION identity.admin_academy_office(text,text,jsonb) FROM PUBLI
 REVOKE ALL ON FUNCTION identity.enroll_admin_academy_registration(text,jsonb) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.admin_academy_guardian_proof(text,text,jsonb) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION identity.admin_academy_guardian_proof(text,text,jsonb) TO :"admin_auth_role";
+-- Fan education human-proof review remains an internal migration-owner
+-- boundary until owner safeguarding approval and the admin UI are reviewed.
+REVOKE ALL ON TABLE hub.training_fan_age_reviews,hub.training_fan_review_events,
+  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean),
+  hub.training_legacy_snapshot(uuid,text),
+  hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean),
+  hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.enroll_admin_academy_registration(text,jsonb) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.admin_academy_office(text,text,jsonb) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.founding_admin_setup_available() TO :"admin_auth_role";
@@ -548,6 +561,7 @@ BEGIN
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
+                  'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,

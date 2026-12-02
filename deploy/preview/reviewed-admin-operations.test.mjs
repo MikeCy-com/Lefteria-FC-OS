@@ -107,7 +107,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,88);
+  assert.equal(reviewedHiddenAdminEntries.length,89);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -155,6 +155,7 @@ test('hidden admin routes are pinned to independently authorized source instead 
     'backend/src/LefteriaFc.Api/Marketing/AcademyIntakeAdminEndpoints.cs',
     'backend/src/LefteriaFc.Api/Crm/AcademyGuardianProofEndpoints.cs',
     'backend/src/LefteriaFc.Api/WebAdmin/AdminSelfServiceEndpoints.cs',
+    'backend/src/LefteriaFc.Api/Hub/AdminTrainingReviewEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminHubEndpoints.cs'
   ];
   const sources=await Promise.all(files.map(repoFile));
@@ -163,7 +164,7 @@ test('hidden admin routes are pinned to independently authorized source instead 
     '/api/admin/access/users','/api/admin/academy/intake',
     '/api/admin/academy/office/guardians',
     '/api/admin/auth/profile/name','/api/admin/auth/profile/password',
-    '/api/admin/hub/fan-subscriptions/overview'])
+    '/api/admin/hub/training-reviews','/api/admin/hub/fan-subscriptions/overview'])
     assert.ok(sources.some(source=>source.includes(route)),'No secured source path '+route);
   const generator=await repoFile('deploy/preview/generate-edge.mjs');
   assert.doesNotMatch(generator,/path_regexp entry_.*\^\/api\/admin\/\[\^\/\]/);

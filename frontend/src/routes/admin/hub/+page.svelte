@@ -11,6 +11,7 @@
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminClassroomCurriculum from '../../../lib/admin/AdminClassroomCurriculum.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import AdminTrainingReview from '../../../lib/admin/AdminTrainingReview.svelte';
 
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const permitted=$derived($auth.status==='authenticated'&&$auth.session&&
@@ -340,6 +341,9 @@
           <button type="button" disabled={busy||loading} onclick={()=>reload++}>Ανανέωση</button>
         </div>
 
+        {#if organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')}
+          {#key $auth.session.user.id}<AdminTrainingReview/>{/key}
+        {/if}
         {#if canWrite}
           <section class="panel" aria-labelledby="human-draft-title">
             <h2 id="human-draft-title">Νέο ανθρώπινο πρόχειρο</h2>

@@ -2310,7 +2310,48 @@ export function createMobileAuthController(options: {
         automatic_collection_requested:automatic
       });
     },
-    logout() { endSession(); },
+    async logout() {
+      const sessionToken = token;
+      // This decode only selects the logout protocol. It grants no access;
+      // the API validates the signature, selected identity and generation.
+      let tracked = false;
+      if (sessionToken) {
+        try {
+          const payload = sessionToken.split('.')[1];
+          const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+          const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+          const generation = claims.training_generation;
+          tracked = (typeof generation === 'string' || typeof generation === 'number') &&
+            /^[1-9][0-9]*$/.test(String(generation));
+        } catch { /* Older tokens retain their local logout behavior. */ }
+      }
+      if (!tracked) { endSession(); return true; }
+      // Never discard a newly rotated credential while its switch is in flight.
+      if (state.busy) return false;
+      const operationRevision = ++revision;
+      update({ busy: true, error: null });
+      try {
+        const response = await (options.fetch ?? globalThis.fetch)(
+          options.baseUrl + '/api/mobile/auth/training-session/logout', {
+            method: 'POST', cache: 'no-store', headers: { Authorization: 'Bearer ' + sessionToken }
+          });
+        if (revision !== operationRevision || token !== sessionToken) return false;
+        // An expired or stale token can no longer revoke the selected session.
+        if (response.status === 401) { endSession(); return true; }
+        if (!response.ok) throw new Error('Session revocation failed');
+        const result = await response.json();
+        if (revision !== operationRevision || token !== sessionToken) return false;
+        if (result?.revoked !== true) throw new Error('Session revocation not confirmed');
+        endSession();
+        return true;
+      } catch {
+        if (revision === operationRevision)
+          update({ error: 'Η ασφαλής αποσύνδεση δεν επιβεβαιώθηκε. Δοκιμάστε ξανά.' });
+        return false;
+      } finally {
+        if (revision === operationRevision) update({ busy: false });
+      }
+    },
     dispose() { ++revision; pendingCode = null; clearPlayerOptions(); clearCalendar(); clearFamily(); clearRecipientInvitations(); }
   };
 }
