@@ -153,4 +153,26 @@ BEGIN
     OR NOT has_function_privilege(a,p,'EXECUTE') OR has_function_privilege(m,p,'EXECUTE')
     THEN RAISE EXCEPTION 'drill_video_enqueue_boundary'; END IF;
 END $video_boundary$;
+REVOKE ALL ON club.academy_drill_video_results FROM PUBLIC, :"admin_auth_role", :"app_role";
+REVOKE ALL ON FUNCTION club.drill_video_target_current(uuid,integer),club.claim_drill_video(),
+  club.finish_drill_video(uuid,uuid,text,bytea,bytea,integer,integer,integer) FROM PUBLIC, :"admin_auth_role", :"app_role";
+DO $worker_boundary$
+DECLARE a text:=current_setting('lefteria.drill_admin_role');m text:=current_setting('lefteria.drill_mobile_role');p oid;
+  t oid:='club.academy_drill_video_results'::regclass::oid;
+BEGIN
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=t)
+    OR has_table_privilege(a,t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(m,t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(a,t,'SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(m,t,'SELECT,INSERT,UPDATE,REFERENCES')
+    THEN RAISE EXCEPTION 'drill_video_results_exposed'; END IF;
+  FOREACH p IN ARRAY ARRAY['club.drill_video_target_current(uuid,integer)'::regprocedure::oid,
+    'club.claim_drill_video()'::regprocedure::oid,
+    'club.finish_drill_video(uuid,uuid,text,bytea,bytea,integer,integer,integer)'::regprocedure::oid] LOOP
+    IF has_function_privilege(a,p,'EXECUTE') OR has_function_privilege(m,p,'EXECUTE')
+      OR EXISTS(SELECT 1 FROM pg_proc f CROSS JOIN LATERAL aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) acl
+        WHERE f.oid=p AND acl.grantee=0 AND acl.privilege_type='EXECUTE')
+      THEN RAISE EXCEPTION 'drill_video_worker_exposed'; END IF;
+  END LOOP;
+END $worker_boundary$;
 COMMIT;

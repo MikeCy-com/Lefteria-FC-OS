@@ -228,6 +228,7 @@ DECLARE
   roles text[]:=ARRAY['super_admin','manager','coach','manager'];
   d uuid:=gen_random_uuid();other_drill uuid:=gen_random_uuid();job uuid:=gen_random_uuid();
   sample bytea:=decode('000000186674797069736f6d','hex');i integer;
+  claimed record;retry_claim record;v_result text;processed uuid;
 BEGIN
   FOR i IN 1..4 LOOP
     tokens:=array_append(tokens,md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text));
@@ -284,6 +285,44 @@ BEGIN
   IF (SELECT count(*) FROM club.academy_drill_video_jobs WHERE drill_id=d)<>3
     OR (SELECT count(*) FROM audit.security_events WHERE actor_identity_id=actors[1] AND action='admin.drill.video.quarantine' AND outcome='succeeded')<>3
     THEN RAISE EXCEPTION 'video_quarantine_audit_failed'; END IF;
+  -- The oldest job became stale on approval. Claim discards its source and
+  -- leases a current job, even though its original submitter has logged out.
+  SELECT * INTO STRICT claimed FROM club.claim_drill_video();
+  IF claimed.job_id=job OR claimed.source_bytes<>sample OR claimed.source_sha256<>sha256(sample)
+    OR EXISTS(SELECT 1 FROM club.academy_drill_video_sources WHERE job_id=job)
+    OR NOT EXISTS(SELECT 1 FROM club.academy_drill_video_jobs WHERE id=job AND state='discarded')
+    THEN RAISE EXCEPTION 'video_claim_or_stale_cleanup_failed'; END IF;
+  processed:=claimed.job_id;
+  BEGIN
+    PERFORM club.finish_drill_video(processed,gen_random_uuid(),'rejected',NULL,NULL,NULL,NULL,NULL);
+    RAISE EXCEPTION 'wrong_video_lease_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_drill_video_jobs SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=processed;
+  BEGIN
+    PERFORM club.finish_drill_video(processed,claimed.lease,'rejected',NULL,NULL,NULL,NULL,NULL);
+    RAISE EXCEPTION 'expired_video_lease_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  SELECT * INTO STRICT retry_claim FROM club.claim_drill_video();
+  IF retry_claim.job_id<>processed OR retry_claim.lease=claimed.lease
+    THEN RAISE EXCEPTION 'video_lease_not_fenced'; END IF;
+  BEGIN
+    PERFORM club.finish_drill_video(processed,retry_claim.lease,'ready',sample,decode('00000000','hex'),1000,160,120);
+    RAISE EXCEPTION 'invalid_video_result_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  v_result:=club.finish_drill_video(processed,retry_claim.lease,'retry',NULL,NULL,NULL,NULL,NULL);
+  IF v_result<>'quarantined' THEN RAISE EXCEPTION 'video_retry_failed'; END IF;
+  SELECT * INTO STRICT retry_claim FROM club.claim_drill_video();
+  IF retry_claim.job_id<>processed THEN RAISE EXCEPTION 'video_retry_claim_failed'; END IF;
+  -- Synthetic envelopes only; actual transcoding is covered in codec CI.
+  v_result:=club.finish_drill_video(processed,retry_claim.lease,'ready',sample,decode('ffd8ffd9','hex'),1000,160,120);
+  IF v_result<>'ready' OR EXISTS(SELECT 1 FROM club.academy_drill_video_sources WHERE job_id=processed)
+    OR NOT EXISTS(SELECT 1 FROM club.academy_drill_video_results WHERE job_id=processed AND mp4=sample)
+    THEN RAISE EXCEPTION 'video_ready_cleanup_failed'; END IF;
+  SELECT * INTO STRICT claimed FROM club.claim_drill_video();
+  v_result:=club.finish_drill_video(claimed.job_id,claimed.lease,'rejected',NULL,NULL,NULL,NULL,NULL);
+  IF v_result<>'rejected' OR EXISTS(SELECT 1 FROM club.academy_drill_video_sources WHERE job_id=claimed.job_id)
+    OR EXISTS(SELECT 1 FROM club.claim_drill_video())
+    THEN RAISE EXCEPTION 'video_rejection_cleanup_failed'; END IF;
 END $video_checks$;
 
 -- Exercise the database authority independently of the HTTP layer and decoder.
