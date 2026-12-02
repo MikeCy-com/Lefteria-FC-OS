@@ -78,6 +78,13 @@ BEGIN
     OR has_any_column_privilege(current_user,'hub.training_fan_age_reviews','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_table_privilege(current_user,'hub.training_fan_review_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_fan_review_events','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'hub.training_legacy_snapshot(uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.training_legacy_reviews','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_legacy_reviews','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_table_privilege(current_user,'hub.training_legacy_links','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_legacy_links','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'Training Hub human review authority exposed prematurely'; END IF;
   IF has_function_privilege(mobile_name,'identity.write_admin_own_name(text,text,text)','EXECUTE')
       OR has_function_privilege(mobile_name,'identity.write_admin_own_password(text,text,text)','EXECUTE')
