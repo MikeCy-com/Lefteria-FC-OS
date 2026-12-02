@@ -12,7 +12,7 @@ public sealed class TrainingHubLegacyReconciliation : Migration
       -- The old tables remain authoritative for old attempts and completions.
       -- A reviewed link is not a second grade ledger and copies no answers.
       CREATE TABLE hub.training_legacy_reviews (
-        source_identity_id uuid PRIMARY KEY REFERENCES identity.mobile_identities(id) ON DELETE RESTRICT,
+        source_identity_id uuid NOT NULL REFERENCES identity.mobile_identities(id) ON DELETE RESTRICT,
         organization_id varchar(32) NOT NULL CHECK(organization_id='lefteria_fc_academy'),
         source_role text NOT NULL CHECK(source_role IN ('player','fan')),
         academy_player_id varchar(128) COLLATE "C",
@@ -20,13 +20,14 @@ public sealed class TrainingHubLegacyReconciliation : Migration
         evidence_reference uuid NOT NULL UNIQUE CHECK(evidence_reference<>'00000000-0000-0000-0000-000000000000'),
         reviewed_by uuid NOT NULL REFERENCES identity.admin_accounts(id) ON DELETE RESTRICT,
         reviewed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        PRIMARY KEY(source_identity_id,source_fingerprint),
         FOREIGN KEY(organization_id,academy_player_id) REFERENCES club.players(organization_id,id) ON DELETE RESTRICT,
         CHECK((source_role='player' AND academy_player_id IS NOT NULL)
           OR (source_role='fan' AND academy_player_id IS NULL))
       );
       CREATE TABLE hub.training_legacy_links (
         learner_id uuid PRIMARY KEY REFERENCES hub.training_enrollments(learner_id) ON DELETE RESTRICT,
-        source_identity_id uuid NOT NULL UNIQUE REFERENCES hub.training_legacy_reviews(source_identity_id) ON DELETE RESTRICT,
+        source_identity_id uuid NOT NULL UNIQUE,
         source_fingerprint text NOT NULL CHECK(source_fingerprint ~ '^[0-9a-f]{64}$'),
         lesson_started_at timestamptz,
         lesson_next_due_at timestamptz,
@@ -35,6 +36,8 @@ public sealed class TrainingHubLegacyReconciliation : Migration
         next_unit_not_before timestamptz NOT NULL,
         legacy_quiz_id uuid REFERENCES hub.player_quizzes(id) ON DELETE RESTRICT,
         linked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+        FOREIGN KEY(source_identity_id,source_fingerprint)
+          REFERENCES hub.training_legacy_reviews(source_identity_id,source_fingerprint) ON DELETE RESTRICT,
         CHECK(next_unit_not_before>=linked_at),
         CHECK(next_unit_not_before>=coalesce(lesson_next_due_at,next_unit_not_before)),
         CHECK(next_unit_not_before>=coalesce(quiz_next_due_at,next_unit_not_before))
@@ -132,7 +135,7 @@ public sealed class TrainingHubLegacyReconciliation : Migration
         INSERT INTO hub.training_legacy_reviews(source_identity_id,organization_id,source_role,academy_player_id,
           source_fingerprint,evidence_reference,reviewed_by)
         VALUES(_identity,v_owner,_role,v_player,_expected_fingerprint,_case,v_actor)
-          ON CONFLICT(source_identity_id) DO NOTHING;
+          ON CONFLICT(source_identity_id,source_fingerprint) DO NOTHING;
         IF NOT EXISTS(SELECT 1 FROM hub.training_legacy_reviews r
           WHERE r.source_identity_id=_identity AND r.source_role=_role
             AND r.academy_player_id IS NOT DISTINCT FROM v_player
@@ -168,17 +171,17 @@ public sealed class TrainingHubLegacyReconciliation : Migration
           v_position:='all';
           PERFORM pg_advisory_xact_lock(hashtextextended('training-fan:'||v_fan::text,0));
         ELSE RAISE EXCEPTION 'training_legacy_denied' USING ERRCODE='42501'; END IF;
+        v_source:=hub.training_legacy_snapshot(_identity,_role);
+        IF (v_source->>'has_history')::boolean IS DISTINCT FROM true
+        THEN RETURN jsonb_build_object('status','legacy_review_required','created',false); END IF;
         SELECT r.* INTO v_review FROM hub.training_legacy_reviews r
           JOIN identity.admin_accounts a ON a.id=r.reviewed_by
           JOIN identity.admin_organization_grants g ON g.admin_account_id=a.id AND g.organization_id=v_owner
           WHERE r.source_identity_id=_identity AND r.organization_id=v_owner AND r.source_role=_role
             AND r.academy_player_id IS NOT DISTINCT FROM v_player
+            AND r.source_fingerprint=v_source->>'fingerprint'
             AND a.is_active AND a.role='super_admin' AND NOT a.invite_pending FOR SHARE OF r,a,g;
         IF NOT FOUND THEN RETURN jsonb_build_object('status','legacy_review_required','created',false); END IF;
-        v_source:=hub.training_legacy_snapshot(_identity,_role);
-        IF (v_source->>'has_history')::boolean IS DISTINCT FROM true
-          OR v_source->>'fingerprint' IS DISTINCT FROM v_review.source_fingerprint
-        THEN RETURN jsonb_build_object('status','legacy_review_required','created',false); END IF;
         SELECT l.id INTO v_learner FROM hub.training_learners l WHERE l.organization_id=v_owner
           AND ((_role='player' AND l.kind='academy_player' AND l.academy_player_id=v_player)
             OR (_role='fan' AND l.kind='fan_player' AND l.fan_identity_id=v_fan)) FOR SHARE;
@@ -218,9 +221,30 @@ public sealed class TrainingHubLegacyReconciliation : Migration
       REVOKE ALL ON FUNCTION hub.training_legacy_snapshot(uuid,text),
         hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean),
         hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz) FROM PUBLIC;
-      -- No runtime grant or public activation; integration follows after
-      -- source-attribution review and tests. P3 must honor the saved due
-      -- boundary and recheck legacy progress before releasing new units.
+      -- The narrow existing Start boundary is the sole application caller.
+      -- A legacy hold may become enrollment only after explicit review.
+      CREATE OR REPLACE FUNCTION hub.start_training_enrollment(
+        _sid uuid,_generation bigint,_identity uuid,_phone text,_role text,
+        _expires timestamptz
+      ) RETURNS jsonb
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path=pg_catalog,pg_temp AS $start$
+      DECLARE v_result jsonb;
+      BEGIN
+        IF _role='player' THEN
+          v_result:=hub.start_training_academy_enrollment(_sid,_generation,_identity,
+            _phone,_role,_expires,'lefteria_fc_academy');
+        ELSIF _role='fan' THEN
+          v_result:=hub.start_training_fan_enrollment(_sid,_generation,_identity,
+            _phone,_role,_expires,'lefteria_fc_academy');
+        ELSE RAISE EXCEPTION 'training_enrollment_denied' USING ERRCODE='42501'; END IF;
+        IF v_result->>'status'='legacy_review_required' THEN
+          RETURN hub.reconcile_training_legacy(_sid,_generation,_identity,_phone,_role,_expires);
+        END IF;
+        RETURN v_result;
+      END $start$;
+      -- No direct runtime grant or public activation. P3 must honor the
+      -- saved due boundary and recheck legacy progress before new release.
       """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
@@ -228,6 +252,20 @@ public sealed class TrainingHubLegacyReconciliation : Migration
         IF EXISTS(SELECT 1 FROM hub.training_legacy_reviews) OR EXISTS(SELECT 1 FROM hub.training_legacy_links)
           THEN RAISE EXCEPTION 'training_legacy_history_requires_forward_recovery'; END IF;
       END $protect$;
+      CREATE OR REPLACE FUNCTION hub.start_training_enrollment(
+        _sid uuid,_generation bigint,_identity uuid,_phone text,_role text,_expires timestamptz
+      ) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path=pg_catalog,pg_temp AS $start$
+      BEGIN
+        IF _role='player' THEN
+          RETURN hub.start_training_academy_enrollment(_sid,_generation,_identity,
+            _phone,_role,_expires,'lefteria_fc_academy');
+        ELSIF _role='fan' THEN
+          RETURN hub.start_training_fan_enrollment(_sid,_generation,_identity,
+            _phone,_role,_expires,'lefteria_fc_academy');
+        END IF;
+        RAISE EXCEPTION 'training_enrollment_denied' USING ERRCODE='42501';
+      END $start$;
       DROP FUNCTION hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz);
       DROP FUNCTION hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean);
       DROP FUNCTION hub.training_legacy_snapshot(uuid,text);
