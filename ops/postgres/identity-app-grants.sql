@@ -781,7 +781,8 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.training_unit_clock(timestamptz,timestamptz,timestamptz,timestamptz),
   hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid),
   hub.training_unit_assessment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,jsonb),
-  hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
+  hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid),
+  hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)
   FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
   hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),

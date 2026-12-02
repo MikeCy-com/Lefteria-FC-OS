@@ -168,7 +168,9 @@ REVOKE ALL ON FUNCTION hub.admin_manage_training_lesson_band(text,text,uuid,inte
   hub.training_unit_clock(timestamptz,timestamptz,timestamptz,timestamptz),
   hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid),
   hub.training_unit_assessment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,jsonb),
-  hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid) FROM PUBLIC, :"app_role", :"admin_auth_role";
+  hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid),
+  hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.enroll_admin_academy_registration(text,jsonb) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.admin_academy_office(text,text,jsonb) TO :"admin_auth_role";
@@ -579,6 +581,7 @@ BEGIN
                   'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,
                   'hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)'::regprocedure,
+                  'hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
