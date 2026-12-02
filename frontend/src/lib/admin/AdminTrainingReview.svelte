@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import AdminTrainingAgePolicy from './AdminTrainingAgePolicy.svelte';
   const endpoint='/api/admin/hub/training-reviews';
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   type Result=Record<string,unknown>;
@@ -126,6 +127,7 @@
     <p>Η διαχείριση επαληθεύσεων παραμένει κλειστή μέχρι την έγκριση της πολιτικής προστασίας παιδιών.</p>
     <button type="button" disabled={busy} onclick={()=>void availability()}>Έλεγχος διαθεσιμότητας</button>
   {:else}
+    <AdminTrainingAgePolicy {request} onChanged={resetSubject}/>
     <p>Ελέγξτε μόνο τον συγκεκριμένο φάκελο. Μην καταχωρίζετε έγγραφα, ημερομηνίες γέννησης ή άλλα προσωπικά στοιχεία.</p>
     <fieldset disabled={busy}>
       <legend>Επιλογή φακέλου</legend>
