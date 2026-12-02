@@ -37,7 +37,7 @@ public sealed class TrainingHubReviewedAgePolicy : Migration
       CREATE FUNCTION hub.resolve_training_academy_classification(
         _sid uuid,_generation bigint,_identity uuid,_phone text,_role text,
         _expires timestamptz,_owner text
-      ) RETURNS TABLE(player_id text,policy_version integer,age_band text,position text)
+      ) RETURNS TABLE(player_id text,policy_version integer,age_band text,verified_position text)
       LANGUAGE plpgsql VOLATILE SECURITY DEFINER
       SET search_path=pg_catalog,pg_temp AS $classify$
       DECLARE v_player text;v_birth date;v_override date;v_registered date;
