@@ -756,7 +756,7 @@ GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,tex
 -- The internal learner resolvers and session table remain inaccessible.
 REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments,
   hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews,hub.training_fan_review_events,
-  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions FROM PUBLIC, :"app_role";
+  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz),
   hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
   hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text),
@@ -779,7 +779,9 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.current_training_unit_version(integer,text,text,text,integer),
   hub.admin_review_training_unit(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean),
   hub.training_unit_clock(timestamptz,timestamptz,timestamptz,timestamptz),
-  hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)
+  hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid),
+  hub.training_unit_assessment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,jsonb),
+  hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
   FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
   hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
