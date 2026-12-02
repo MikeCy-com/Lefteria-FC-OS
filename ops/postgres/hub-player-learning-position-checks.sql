@@ -217,6 +217,77 @@ BEGIN
     WHERE a.player_id=forward_player AND a.group_id=training_group AND a.city_id=training_city
       AND a.location_id=training_location AND a.scope_id=training_scope
   ) THEN RAISE EXCEPTION 'training_scope_resolution_failed'; END IF;
+  -- Reviewed season policy: never infer a birthday from the group label.
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_unconfigured_age_policy_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO hub.training_age_policies(version,season_start,season_end,age_reference_date,reviewed_by,enabled)
+    VALUES(1,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-30,
+      (clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date+300,
+      (clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date,super_id,true);
+  INSERT INTO hub.training_age_policy_bands(policy_version,age_years,age_band)
+    VALUES(1,9,'U10');
+  INSERT INTO club.academy_player_private_profiles(player_id,organization_id,birth_date_override,updated_by)
+    VALUES(forward_player,'lefteria_fc_academy',
+      ((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date,super_id);
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_partial_age_policy_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO hub.training_age_policy_bands(policy_version,age_years,age_band)
+    SELECT 1,y,CASE WHEN y=6 THEN 'U6' WHEN y<=8 THEN 'U8' WHEN y<=10 THEN 'U10'
+      WHEN y<=12 THEN 'U12' WHEN y<=14 THEN 'U14' WHEN y<=16 THEN 'U16' ELSE 'U18' END
+      FROM generate_series(6,18) y WHERE y<>9;
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy') a
+    WHERE a.player_id=forward_player AND a.policy_version=1 AND a.age_band='U10' AND a.position='all'
+  ) THEN RAISE EXCEPTION 'training_corrected_birth_or_general_position_failed'; END IF;
+  UPDATE club.academy_player_private_profiles SET birth_date_override=NULL WHERE player_id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_unknown_age_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_player_private_profiles
+    SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '5 years')::date
+    WHERE player_id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_under_six_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_player_private_profiles
+    SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '19 years')::date
+    WHERE player_id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_adult_age_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_player_private_profiles
+    SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date
+    WHERE player_id=forward_player;
+  UPDATE hub.training_age_policies SET enabled=false WHERE version=1;
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_disabled_age_policy_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE hub.training_age_policies SET enabled=true WHERE version=1;
+  DELETE FROM identity.admin_organization_grants WHERE admin_account_id=super_id AND organization_id='lefteria_fc_academy';
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_ungranted_age_policy_reviewer_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
+    VALUES(super_id,'lefteria_fc_academy');
+  DELETE FROM club.academy_player_private_profiles WHERE player_id=forward_player;
+
   UPDATE club.football_locations SET is_active=false WHERE id=training_location;
   BEGIN
     PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
