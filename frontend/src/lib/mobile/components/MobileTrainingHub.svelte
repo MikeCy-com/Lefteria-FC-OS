@@ -2,6 +2,7 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingRole,TrainingEnrollment} from '../training-enrollment.ts';
+  import {classroomLabels} from '../player-classrooms.ts';
   import './mobile-theme.css';
   let {controller,role,compact=false,onOpen,onLegacy}:{
     controller:MobileAuthController;role:TrainingRole;compact?:boolean;
@@ -70,6 +71,21 @@
       </div>
       {#if enrollment.classification_changed}
         <p role="status">Η τρέχουσα ταξινόμηση έχει αλλάξει. Το ιστορικό παραμένει στην αρχική εγκεκριμένη έκδοση.</p>
+      {/if}
+      <h2>Ποδοσφαιρική τάξη</h2>
+      {#if enrollment.classification_changed}
+        <p>Η νέα ταξινόμηση θα εφαρμοστεί σε επόμενη εγκεκριμένη ενότητα.</p>
+      {:else if enrollment.classrooms?.length}
+        <div class="summary" data-testid="training-reviewed-classrooms">
+          {#each enrollment.classrooms as room (room.topic+':'+room.locale)}
+            <div><strong>{classroomLabels[room.topic].name}</strong>
+              <span>{room.locale==='el'?'Ελληνικά':'English'} · {room.reviewed_lessons} εγκεκριμένα μαθήματα</span>
+            </div>
+          {/each}
+        </div>
+        <p class="note">Το εγκεκριμένο υλικό εντάσσεται στη σειρά μάθησης. Η έγκριση περιεχομένου δεν ξεκλειδώνει αυτόματα μελλοντικές ενότητες.</p>
+      {:else}
+        <p>Δεν έχει διατεθεί ακόμη εγκεκριμένο υλικό για την κατηγορία σου.</p>
       {/if}
       <h2>Η ποδοσφαιρική μου εκπαίδευση</h2>
       <p>Η εγγραφή σου επιβεβαιώθηκε. Η νέα εβδομαδιαία διαδρομή, οι αξιολογήσεις και η προπόνηση Football IQ θα εμφανιστούν όταν διατεθεί το εγκεκριμένο υλικό.</p>

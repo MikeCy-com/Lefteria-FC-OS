@@ -67,6 +67,8 @@ public sealed class TrainingHubReviewedLessonBands : Migration
               AND (m.kind<>'image' OR m.moderation<>'reviewed'))
             AND EXISTS(SELECT 1 FROM hub.training_age_policy_bands b WHERE b.policy_version=p.version AND b.age_band=e.age_band)
             AND (SELECT count(*) FROM hub.training_age_policy_bands b WHERE b.policy_version=p.version)=13
+            AND ((c.age_min IS NULL AND c.age_max IS NULL) OR
+              (c.age_min IS NOT NULL AND c.age_max IS NOT NULL AND c.age_min<=c.age_max))
             AND NOT EXISTS(SELECT 1 FROM hub.training_age_policy_bands b
               WHERE b.policy_version=p.version AND b.age_band=e.age_band AND c.age_min IS NOT NULL
               AND b.age_years NOT BETWEEN c.age_min AND c.age_max)
@@ -109,6 +111,8 @@ public sealed class TrainingHubReviewedLessonBands : Migration
           THEN RAISE EXCEPTION 'training_lesson_invalid' USING ERRCODE='22023'; END IF;
           RETURN jsonb_build_object('status','review','content_id',_content,'title',v_content.title,
             'revision_id',v_revision.id,'content_version',v_content.version,'decision_version',v_version,
+            'body',v_revision.body_text,'publication_status',v_content.status,
+            'text_review',v_revision.text_review,'visual_review',v_revision.visual_review,
             'policy_version',_policy,'age_band',_band,'locale',_locale,
             'previous_action',v_previous.action,'previous_topic',v_previous.topic,
             'current_approval',EXISTS(SELECT 1 FROM hub.current_training_lesson_bands(_policy,_band) e
@@ -124,6 +128,11 @@ public sealed class TrainingHubReviewedLessonBands : Migration
         THEN RAISE EXCEPTION 'training_lesson_stale' USING ERRCODE='40001'; END IF;
         IF _operation='approve' THEN
           IF NOT v_policy.enabled OR (clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date NOT BETWEEN v_policy.season_start AND v_policy.season_end
+            OR NOT EXISTS(SELECT 1 FROM identity.admin_accounts reviewer
+              JOIN identity.admin_organization_grants g ON g.admin_account_id=reviewer.id
+              WHERE reviewer.id=v_policy.reviewed_by AND reviewer.is_active AND reviewer.role='super_admin'
+                AND NOT reviewer.invite_pending AND g.organization_id='lefteria_fc_academy')
+            OR (v_content.age_min IS NULL)<>(v_content.age_max IS NULL)
             OR NOT v_content.audience_player OR v_content.status<>'published'
             OR v_content.approved_by IS NULL OR v_content.approved_at>clock_timestamp()
             OR v_content.published_at>clock_timestamp()
