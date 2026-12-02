@@ -157,7 +157,10 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         // tests continue exercising default-off compatibility.
         using var tracked = factory.WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["MobileAuth:TrainingSessionTrackingEnabled"] = "true" })));
+                new Dictionary<string, string?> {
+                    ["MobileAuth:TrainingSessionTrackingEnabled"] = "true",
+                    ["TrainingHub:EnrollmentEnabled"] = "true"
+                })));
         using var client = tracked.CreateClient(new() { AllowAutoRedirect = false });
         var number = ++clientSequence;
         database.TrackClient(number);
@@ -182,6 +185,12 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 401);
         await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "fan" }, 401);
         client.DefaultRequestHeaders.Authorization = new("Bearer", secondToken);
+        // Fan enrollment remains independently disabled even with the
+        // Academy switch on. No client-supplied scope can bypass it.
+        await ExpectAsync(await client.GetAsync("/api/mobile/hub/training-enrollment"),503);
+        await ExpectAsync(await client.PostAsync("/api/mobile/hub/training-enrollment/start",null),503);
+        await ExpectAsync(await client.GetAsync("/api/mobile/hub/training-enrollment?organization_id=lefteria_fc"),422);
+        await PostAsync(client,"/api/mobile/hub/training-enrollment/start",new { learner_id=Guid.NewGuid() },422);
         var thirdToken = (await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 200))
             .GetProperty("token").GetString()!;
         Check.Equal("3", Claims(thirdToken).GetProperty("training_generation").ToString(), "Return to parent did not rotate.");
@@ -190,6 +199,8 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         client.DefaultRequestHeaders.Authorization = new("Bearer", thirdToken);
         var noop = await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 200);
         Check.True(noop.GetProperty("noop").GetBoolean(), "Current tracked same-role no-op failed.");
+        await ExpectAsync(await client.GetAsync("/api/mobile/hub/training-enrollment"),403);
+        await ExpectAsync(await client.PostAsync("/api/mobile/hub/training-enrollment/start",null),403);
         client.DefaultRequestHeaders.Authorization = new("Bearer", firstToken);
         await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 401);
         client.DefaultRequestHeaders.Authorization = new("Bearer", thirdToken);
@@ -201,6 +212,8 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 401);
         client.DefaultRequestHeaders.Authorization = null;
         await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 401);
+        await ExpectAsync(await client.GetAsync("/api/mobile/hub/training-enrollment"),401);
+        await ExpectAsync(await client.PostAsync("/api/mobile/hub/training-enrollment/start",null),401);
     }
 
     private async Task RevocationAsync()
