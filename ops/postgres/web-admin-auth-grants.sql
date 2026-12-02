@@ -143,6 +143,12 @@ REVOKE ALL ON FUNCTION identity.admin_academy_office(text,text,jsonb) FROM PUBLI
 REVOKE ALL ON FUNCTION identity.enroll_admin_academy_registration(text,jsonb) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.admin_academy_guardian_proof(text,text,jsonb) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION identity.admin_academy_guardian_proof(text,text,jsonb) TO :"admin_auth_role";
+-- Fan education human-proof review remains an internal migration-owner
+-- boundary until owner safeguarding approval and the admin UI are reviewed.
+REVOKE ALL ON TABLE hub.training_fan_age_reviews,hub.training_fan_review_events
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.enroll_admin_academy_registration(text,jsonb) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.admin_academy_office(text,text,jsonb) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION identity.founding_admin_setup_available() TO :"admin_auth_role";
