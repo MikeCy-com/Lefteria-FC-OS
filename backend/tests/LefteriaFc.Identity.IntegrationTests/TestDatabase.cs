@@ -214,6 +214,11 @@ internal sealed partial class TestDatabase(FixtureConfiguration fixture, string 
         await using var transaction = await database.Database.BeginTransactionAsync();
         var ownedPhones = phones.ToArray();
         await database.OtpChallenges.Where(row => ownedPhones.Contains(row.NormalizedPhone)).ExecuteDeleteAsync();
+        await database.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM identity.training_mobile_sessions s
+            USING identity.mobile_identities i
+            WHERE s.identity_id=i.id AND i.normalized_phone=ANY({ownedPhones})
+            """);
         await database.MobileIdentities.Where(row => ownedPhones.Contains(row.NormalizedPhone)).ExecuteDeleteAsync();
         await database.AdminAccounts.Where(row => adminIds.Contains(row.Id)).ExecuteUpdateAsync(setters =>
             setters.SetProperty(row => row.ActiveOrganizationId, (string?)null));

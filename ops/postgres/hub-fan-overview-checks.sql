@@ -34,6 +34,18 @@ DECLARE
   v_data jsonb;
   v_team_data jsonb;
   v_capture boolean;
+  v_probe record;
+  v_player_fan uuid:=gen_random_uuid();
+  v_player_payment uuid:=gen_random_uuid();
+  v_player_subscription uuid:=gen_random_uuid();
+  v_training_sid uuid:=gen_random_uuid();
+  v_training_exp timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
+  v_enrolled jsonb;
+  v_retry jsonb;
+  v_renew_payment uuid:=gen_random_uuid();
+  v_renew_subscription uuid:=gen_random_uuid();
+  v_review_token text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
+  v_review_case uuid:=gen_random_uuid();
 BEGIN
   -- Use only synthetic, non-bcrypt fixture credentials and throwaway accounts.
   INSERT INTO identity.admin_accounts
@@ -236,6 +248,267 @@ BEGIN
   BEGIN
     PERFORM hub.read_admin_fan_subscription_overview(v_token,'lefteria_fc_academy');
     RAISE EXCEPTION 'revoked Super Admin session granted fan totals';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  -- Training Hub P1a: no access from parent education, uncaptured payments,
+  -- disabled identities, expired subscriptions or First Team purchases.
+  FOR v_probe IN SELECT i.id,i.normalized_phone FROM identity.mobile_identities i
+    WHERE i.id IN (v_good,v_refund,v_fake,v_wrong,v_inactive,v_old,v_pending,v_past,v_cancelled,v_team,v_cross)
+  LOOP
+    BEGIN
+      PERFORM hub.resolve_training_learner_candidate(v_probe.id,v_probe.normalized_phone,
+        'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+      RAISE EXCEPTION 'training_ineligible_fan_candidate_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END LOOP;
+
+  -- Isolated new player-track capture; use the existing finance authority.
+  INSERT INTO identity.mobile_identities
+    (id,normalized_phone,role,display_name,is_active,platform,created_at)
+  VALUES(v_player_fan,'35799670112','fan','CI player track fan',true,'mobile',clock_timestamp());
+  INSERT INTO finance.payment_requests
+    (id,organization_id,actor_id,client_request_id,order_id,purpose,
+     amount_cents,currency,payer_email,payer_first_name,payer_last_name,
+     callback_digest,status)
+  VALUES(v_player_payment,'lefteria_fc_academy',v_player_fan,v_player_payment,
+    'LFC'||left(replace(v_player_payment::text,'-',''),27),'fan_hub_both',
+    1800,'EUR','ci-fan@example.invalid','CI','Fan',
+    md5(v_player_payment::text)||md5(v_player_payment::text||'nonce'),'ready');
+  INSERT INTO hub.fan_subscriptions
+    (id,subscriber_identity_id,organization_id,status,
+     audience_parent,audience_player,provider,consent_at)
+  VALUES(v_player_subscription,v_player_fan,'lefteria_fc_academy','pending',
+    true,true,'payabl',clock_timestamp());
+  INSERT INTO hub.fan_checkout_links(subscription_id,payment_request_id,track)
+  VALUES(v_player_subscription,v_player_payment,'both');
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
+      'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_uncaptured_player_track_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_capture:=finance.apply_payabl_notification(
+    v_player_payment,md5(v_player_payment::text)||md5(v_player_payment::text||'nonce'),
+    '300112','capture',0,1794260000,
+    'LFC'||left(replace(v_player_payment::text,'-',''),27),'',1800,'EUR');
+  IF NOT v_capture THEN RAISE EXCEPTION 'synthetic player track capture failed'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
+      'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy') c
+    WHERE c.kind='fan_player' AND c.academy_player_id IS NULL AND c.fan_identity_id=v_player_fan
+  ) THEN RAISE EXCEPTION 'training_verified_player_fan_candidate_missing'; END IF;
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
+      'player',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_fan_as_roster_player_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF EXISTS(SELECT 1 FROM hub.training_learners WHERE fan_identity_id=v_player_fan)
+    THEN RAISE EXCEPTION 'training_candidate_enrolled_fan'; END IF;
+  -- Paid entitlement does not prove age or guardian authorization.
+  PERFORM identity.register_training_mobile_session(v_training_sid,v_player_fan,
+    '35799670112','fan',v_training_exp);
+  BEGIN
+    PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+      'fan',v_training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_fan_without_reviewed_policy_enrolled';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO hub.training_age_policies(version,season_start,season_end,age_reference_date,reviewed_by,enabled)
+    VALUES(1,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-30,
+      (clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date+300,
+      (clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date,v_super,true);
+  INSERT INTO hub.training_age_policy_bands(policy_version,age_years,age_band)
+    SELECT 1,y,CASE WHEN y=6 THEN 'U6' WHEN y<=8 THEN 'U8' WHEN y<=10 THEN 'U10'
+      WHEN y<=12 THEN 'U12' WHEN y<=14 THEN 'U14' WHEN y<=16 THEN 'U16' ELSE 'U18' END
+      FROM generate_series(6,18) y;
+  -- Fresh authenticated Super Admin session after the earlier revocation test.
+  INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
+    VALUES(gen_random_uuid(),v_review_token,v_super,repeat('d',64),clock_timestamp(),clock_timestamp()+interval '1 day');
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,true);
+    RAISE EXCEPTION 'training_disabled_fan_policy_reviewed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE hub.training_age_policies SET fan_enrollment_enabled=true WHERE version=1;
+  BEGIN
+    PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+      'fan',v_training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_missing_guardian_review_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_manager_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,true);
+    RAISE EXCEPTION 'training_manager_guardian_attestation_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_other_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,true);
+    RAISE EXCEPTION 'training_foreign_super_guardian_attestation_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_retry:=hub.admin_training_review(v_review_token,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+  IF v_retry->>'status' IS DISTINCT FROM 'disabled'
+    THEN RAISE EXCEPTION 'training_admin_review_default_on'; END IF;
+  BEGIN
+    PERFORM hub.admin_training_review(v_review_token,'fan_verify',v_player_fan,'fan',1,'U10',
+      'in_person_document',v_review_case,NULL,NULL,true);
+    RAISE EXCEPTION 'training_admin_review_disabled_write_accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+  INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,v_super,true);
+  v_retry:=hub.admin_training_review(v_review_token,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+  IF v_retry->>'status' IS DISTINCT FROM 'available'
+    THEN RAISE EXCEPTION 'training_admin_review_release_unavailable'; END IF;
+  BEGIN
+    PERFORM hub.admin_training_review(v_manager_token,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+    RAISE EXCEPTION 'training_admin_review_manager_availability_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_retry:=hub.admin_training_review(v_review_token,'fan_read',v_player_fan,'fan',1,NULL,NULL,NULL,NULL,NULL,NULL);
+  IF v_retry->>'status' IS DISTINCT FROM 'not_reviewed'
+    THEN RAISE EXCEPTION 'training_admin_review_initial_read_wrong'; END IF;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,false);
+    RAISE EXCEPTION 'training_unattested_guardian_review_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  v_retry:=hub.admin_training_review(v_review_token,'fan_verify',v_player_fan,'fan',1,'U10',
+    'in_person_document',v_review_case,NULL,NULL,true);
+  IF v_retry->>'status' IS DISTINCT FROM 'reviewed'
+    OR v_retry ? 'evidence_reference'
+    OR (SELECT count(*) FROM hub.training_fan_review_events
+      WHERE fan_identity_id=v_player_fan AND event_type='verified')<>1
+  THEN RAISE EXCEPTION 'training_human_review_failed_or_leaked_reference'; END IF;
+  PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+    'reviewed_guardian','in_person_document',v_review_case,true);
+  IF (SELECT count(*) FROM hub.training_fan_review_events WHERE fan_identity_id=v_player_fan)<>1
+    THEN RAISE EXCEPTION 'training_review_retry_duplicated_event'; END IF;
+  INSERT INTO hub.fan_lesson_schedules(identity_id,organization_id,audience,started_at,next_due_at)
+    VALUES(v_player_fan,'lefteria_fc_academy','player',transaction_timestamp()-interval '10 days',
+      transaction_timestamp()+interval '4 days');
+  v_enrolled:=hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+    'fan',v_training_exp,'lefteria_fc_academy');
+  IF v_enrolled->>'status' IS DISTINCT FROM 'legacy_review_required'
+    OR EXISTS(SELECT 1 FROM hub.training_learners WHERE fan_identity_id=v_player_fan)
+    OR NOT EXISTS(SELECT 1 FROM hub.fan_lesson_schedules WHERE identity_id=v_player_fan
+      AND audience='player' AND started_at=transaction_timestamp()-interval '10 days'
+      AND next_due_at=transaction_timestamp()+interval '4 days')
+  THEN RAISE EXCEPTION 'training_fan_legacy_clock_reset'; END IF;
+  -- Verify independent Fan source attribution and clock before rolling
+  -- back only this synthetic branch to continue the fresh-start test.
+  BEGIN
+    v_retry:=hub.training_legacy_snapshot(v_player_fan,'fan');
+    IF (v_retry->>'has_history')::boolean IS DISTINCT FROM true
+      OR v_retry->>'quiz_started_at' IS NOT NULL
+    THEN RAISE EXCEPTION 'training_fan_legacy_snapshot_invalid'; END IF;
+    PERFORM hub.admin_review_training_legacy(v_review_token,v_player_fan,'fan',NULL,
+      v_retry->>'fingerprint',gen_random_uuid(),true);
+    v_retry:=hub.start_training_enrollment(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
+    IF v_retry->>'status' IS DISTINCT FROM 'enrolled'
+      OR NOT EXISTS(SELECT 1 FROM hub.training_legacy_links l JOIN hub.training_learners s ON s.id=l.learner_id
+        WHERE l.learner_id=(v_retry->>'learner_id')::uuid AND s.kind='fan_player'
+          AND s.fan_identity_id=v_player_fan AND s.academy_player_id IS NULL
+          AND l.source_identity_id=v_player_fan AND l.quiz_started_at IS NULL
+          AND l.legacy_quiz_id IS NULL AND l.next_unit_not_before=transaction_timestamp()+interval '4 days')
+    THEN RAISE EXCEPTION 'training_fan_legacy_reconciliation_failed'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic Fan reconciliation';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+  DELETE FROM hub.fan_lesson_schedules WHERE identity_id=v_player_fan AND organization_id='lefteria_fc_academy' AND audience='player';
+  INSERT INTO hub.fan_lesson_schedules(identity_id,organization_id,audience)
+    VALUES(v_player_fan,'lefteria_fc_academy','parent');
+  v_enrolled:=hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+    'fan',v_training_exp,'lefteria_fc_academy');
+  IF v_enrolled->>'status' IS DISTINCT FROM 'enrolled'
+    OR (v_enrolled->>'created')::boolean IS DISTINCT FROM true
+    OR v_enrolled->>'age_band' IS DISTINCT FROM 'U10'
+    OR v_enrolled->>'verified_position' IS DISTINCT FROM 'all'
+    OR NOT EXISTS(SELECT 1 FROM hub.training_learners
+      WHERE fan_identity_id=v_player_fan AND kind='fan_player' AND academy_player_id IS NULL)
+  THEN RAISE EXCEPTION 'training_fan_start_or_track_isolation_failed'; END IF;
+  v_retry:=hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+    'fan',v_training_exp,'lefteria_fc_academy');
+  IF (v_retry->>'created')::boolean IS DISTINCT FROM false
+    OR v_retry->>'learner_id' IS DISTINCT FROM v_enrolled->>'learner_id'
+    OR v_retry->>'started_at' IS DISTINCT FROM v_enrolled->>'started_at'
+  THEN RAISE EXCEPTION 'training_fan_repeat_start_reset'; END IF;
+  UPDATE hub.fan_subscriptions SET verified_at=clock_timestamp()-interval '31 days',
+    expires_at=clock_timestamp()-interval '1 second'
+    WHERE id=v_player_subscription;
+  BEGIN
+    PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+      'fan',v_training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_expired_fan_enrollment_reopened';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM hub.sync_mobile_fan_payabl(v_player_fan,'lefteria_fc_academy');
+  IF NOT EXISTS(SELECT 1 FROM hub.training_enrollments WHERE learner_id=(v_enrolled->>'learner_id')::uuid)
+    THEN RAISE EXCEPTION 'training_expiration_destroyed_history'; END IF;
+  v_capture:=finance.apply_payabl_notification(
+    v_player_payment,md5(v_player_payment::text)||md5(v_player_payment::text||'nonce'),
+    '300112','refund',0,1794260001,
+    'LFC'||left(replace(v_player_payment::text,'-',''),27),'refunded',1800,'EUR');
+  IF v_capture THEN RAISE EXCEPTION 'refund created another capture'; END IF;
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
+      'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_refunded_player_track_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+      'fan',v_training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_refunded_fan_enrollment_reopened';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  -- A new signed-callback fixture capture restores entitlement for the
+  -- same fan identity, not a new learner or a new educational clock.
+  INSERT INTO finance.payment_requests
+    (id,organization_id,actor_id,client_request_id,order_id,purpose,
+     amount_cents,currency,payer_email,payer_first_name,payer_last_name,callback_digest,status)
+  VALUES(v_renew_payment,'lefteria_fc_academy',v_player_fan,v_renew_payment,
+    'LFC'||left(replace(v_renew_payment::text,'-',''),27),'fan_hub_both',
+    1800,'EUR','ci-fan@example.invalid','CI','Fan',
+    md5(v_renew_payment::text)||md5(v_renew_payment::text||'nonce'),'ready');
+  INSERT INTO hub.fan_subscriptions(id,subscriber_identity_id,organization_id,status,
+    audience_parent,audience_player,provider,consent_at)
+    VALUES(v_renew_subscription,v_player_fan,'lefteria_fc_academy','pending',true,true,'payabl',clock_timestamp());
+  INSERT INTO hub.fan_checkout_links(subscription_id,payment_request_id,track)
+    VALUES(v_renew_subscription,v_renew_payment,'both');
+  v_capture:=finance.apply_payabl_notification(
+    v_renew_payment,md5(v_renew_payment::text)||md5(v_renew_payment::text||'nonce'),
+    '300113','capture',0,1794260002,
+    'LFC'||left(replace(v_renew_payment::text,'-',''),27),'',1800,'EUR');
+  IF NOT v_capture THEN RAISE EXCEPTION 'synthetic renewal capture failed'; END IF;
+  v_retry:=hub.read_training_enrollment(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
+  IF v_retry->>'status' IS DISTINCT FROM 'enrolled'
+    OR v_retry->>'learner_id' IS DISTINCT FROM v_enrolled->>'learner_id'
+  THEN RAISE EXCEPTION 'training_renewed_fan_status_missing'; END IF;
+  v_retry:=hub.start_training_enrollment(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
+  IF (v_retry->>'created')::boolean IS DISTINCT FROM false
+    OR v_retry->>'learner_id' IS DISTINCT FROM v_enrolled->>'learner_id'
+    OR v_retry->>'started_at' IS DISTINCT FROM v_enrolled->>'started_at'
+    OR (SELECT count(*) FROM hub.training_learners WHERE fan_identity_id=v_player_fan)<>1
+  THEN RAISE EXCEPTION 'training_renewal_reset_history'; END IF;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_review_token,'revoke',v_player_fan,1,NULL,NULL,NULL,gen_random_uuid(),NULL);
+    RAISE EXCEPTION 'training_wrong_case_withdrawal_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  v_retry:=hub.admin_training_review(v_review_token,'fan_revoke',v_player_fan,'fan',1,NULL,NULL,v_review_case,NULL,NULL,NULL);
+  IF v_retry->>'status' IS DISTINCT FROM 'revoked'
+    OR (SELECT count(*) FROM hub.training_fan_review_events WHERE fan_identity_id=v_player_fan)<>2
+  THEN RAISE EXCEPTION 'training_guardian_withdrawal_not_recorded'; END IF;
+  BEGIN
+    PERFORM hub.read_training_enrollment(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
+    RAISE EXCEPTION 'training_withdrawn_guardian_read_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
+      'reviewed_guardian','in_person_document',v_review_case,true);
+    RAISE EXCEPTION 'training_withdrawn_guardian_review_revived';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    DELETE FROM hub.training_fan_review_events WHERE fan_identity_id=v_player_fan;
+    RAISE EXCEPTION 'training_review_event_deleted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF NOT EXISTS(SELECT 1 FROM hub.training_enrollments WHERE learner_id=(v_enrolled->>'learner_id')::uuid)
+    THEN RAISE EXCEPTION 'training_guardian_withdrawal_destroyed_history'; END IF;
+  PERFORM identity.revoke_training_mobile_session(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
+  BEGIN
+    PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+      'fan',v_training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_revoked_fan_session_reopened';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $hub_fan_verified_overview$;
 ROLLBACK;

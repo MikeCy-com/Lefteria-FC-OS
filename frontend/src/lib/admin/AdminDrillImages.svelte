@@ -56,7 +56,7 @@
     <button type="button" class="admin-secondary" aria-expanded={open} disabled={busy} onclick={toggle}>{open?'Απόκρυψη':'Προβολή εικόνων'}</button>
   </div>
   {#if canUpload}
-    <p class="admin-muted">Οι εικόνες συνδέονται με την αποθηκευμένη έκδοση. Μετά από αλλαγή ή έγκριση της άσκησης, μεταφορτώστε τις εικόνες στη νέα έκδοση.</p>
+    <p class="admin-muted">Οι εικόνες συνδέονται με την αποθηκευμένη έκδοση και διατηρούνται αυτόματα κατά την επεξεργασία ή έγκριση της ίδιας άσκησης.</p>
     <label class="upload-label">Μεταφόρτωση εικόνας (έως 5 MB)
       <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onchange={upload}/>
     </label>

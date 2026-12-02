@@ -10,6 +10,9 @@ DECLARE
   private_table text;
   private_table_id oid;
   probe_id uuid := gen_random_uuid();
+  training_probe_challenge uuid := gen_random_uuid();
+  training_probe_sid uuid := gen_random_uuid();
+  training_probe_exp timestamptz := date_trunc('second',clock_timestamp())+interval '1 hour';
   probe_phone text := '999' || lpad(trunc(random() * 10000000000)::bigint::text, 10, '0');
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user
@@ -22,6 +25,42 @@ BEGIN
       OR has_schema_privilege(current_user, 'identity', 'CREATE') THEN
     RAISE EXCEPTION 'Runtime role unexpectedly has DDL privileges';
   END IF;
+  -- Training Hub P1a is intentionally inaccessible until live-session
+  -- authorization and reviewed enrollment policy are implemented.
+  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands','hub.training_fan_age_reviews','hub.training_fan_review_events','hub.training_legacy_reviews','hub.training_legacy_links','hub.training_review_release'] LOOP
+    IF NOT row_security_active(private_table)
+       OR has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+       OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
+    THEN RAISE EXCEPTION 'training_hub_private_storage_exposed: %',private_table;
+    END IF;
+  END LOOP;
+  IF has_function_privilege(current_user,
+       'hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text)','EXECUTE')
+    THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';
+  END IF;
+  IF NOT row_security_active('identity.training_mobile_sessions')
+    OR has_table_privilege(current_user,'identity.training_mobile_sessions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'identity.training_mobile_sessions','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.resolve_training_academy_scopes(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.resolve_training_academy_classification(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.inspect_training_academy_legacy(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.start_training_academy_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.resolve_training_fan_classification(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.start_training_fan_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.training_legacy_snapshot(uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+  THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;
   IF NOT row_security_active('identity.mobile_identities') THEN
     RAISE EXCEPTION 'Mobile identity RLS is not active for the runtime role';
   END IF;
@@ -186,6 +225,51 @@ BEGIN
     (id, normalized_phone, role, display_name, is_active, platform, created_at)
     VALUES (probe_id, probe_phone, 'fan', 'Permission probe', true, 'Test', now());
   UPDATE identity.mobile_identities SET last_login = now(), platform = 'Web/PWA' WHERE id = probe_id;
+  -- Actual runtime role: consumed OTP wrapper succeeds once, and the
+  -- same proof cannot register a second device session.
+  BEGIN
+    PERFORM identity.register_training_otp_session(gen_random_uuid(),decode(repeat('ab',32),'hex'),
+      gen_random_uuid(),probe_id,probe_phone,'fan',date_trunc('second',clock_timestamp())+interval '1 hour');
+    RAISE EXCEPTION 'training_unknown_otp_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO identity.otp_challenges(id,normalized_phone,code_digest,created_at,expires_at,verification_calls,is_consumed)
+  VALUES(training_probe_challenge,probe_phone,decode(repeat('ab',32),'hex'),
+    transaction_timestamp(),transaction_timestamp()+interval '5 minutes',0,false);
+  BEGIN
+    PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
+      training_probe_sid,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_unconsumed_otp_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE identity.otp_challenges SET is_consumed=true,verification_calls=1 WHERE id=training_probe_challenge;
+  BEGIN
+    PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('cd',32),'hex'),
+      training_probe_sid,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_wrong_otp_digest_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
+    training_probe_sid,probe_id,probe_phone,'fan',training_probe_exp)<>1
+    THEN RAISE EXCEPTION 'training_otp_generation_wrong'; END IF;
+  PERFORM identity.assert_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+  BEGIN
+    PERFORM hub.read_training_enrollment(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_runtime_unpaid_status_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.start_training_enrollment(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_runtime_unpaid_start_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.register_training_otp_session(training_probe_challenge,decode(repeat('ab',32),'hex'),
+      gen_random_uuid(),probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_consumed_otp_replayed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM identity.revoke_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+  PERFORM identity.revoke_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_probe_sid,1,probe_id,probe_phone,'fan',training_probe_exp);
+    RAISE EXCEPTION 'training_runtime_logout_not_revoked';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   INSERT INTO identity.mobile_avatars (identity_id, file_name, jpeg_bytes, width, height, updated_at)
     VALUES (probe_id, replace(gen_random_uuid()::text,'-','') || '_' || repeat('a',64) || '.jpg', decode('ffd8ffd9','hex'), 1, 1, now());
   UPDATE identity.mobile_avatars SET width = 1, height = 1 WHERE identity_id = probe_id;

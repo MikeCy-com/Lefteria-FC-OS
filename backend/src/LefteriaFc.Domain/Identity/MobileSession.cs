@@ -17,6 +17,9 @@ public sealed record MobileSession(
     MobileRole Role,
     DateTimeOffset ExpiresAt)
 {
+    // Zero denotes an older or legacy token, which can never enter Training Hub.
+    public long TrainingGeneration { get; init; }
+
     public MobileRoleSwitch RecoverFanAccess(MobileIdentityGrant fanIdentity, DateTimeOffset now)
     {
         if (ExpiresAt <= now)

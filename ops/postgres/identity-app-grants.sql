@@ -751,4 +751,39 @@ GRANT EXECUTE ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timest
 REVOKE ALL ON TABLE club.player_achievement_seen FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.decorate_player_achievement_celebrations(uuid,text,integer,jsonb),club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) TO :"app_role";
+-- Training Hub session integration: only the consumed OTP wrapper and
+-- exact selected-session operations are callable by the trusted API role.
+-- The internal learner resolvers and session table remain inaccessible.
+REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments,
+  hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews,hub.training_fan_review_events,
+  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz),
+  hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
+  hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.resolve_training_academy_scopes(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.resolve_training_academy_classification(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.inspect_training_academy_legacy(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.start_training_academy_enrollment(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.resolve_training_fan_classification(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.start_training_fan_enrollment(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean),
+  hub.training_legacy_snapshot(uuid,text),
+  hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean),
+  hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz),
+  hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)
+  FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
+  hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
+  hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz) TO :"app_role";
+REVOKE ALL ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
+  identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
+  identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text),
+  identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
+  identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
+  identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text),
+  identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)
+  TO :"app_role";
 COMMIT;

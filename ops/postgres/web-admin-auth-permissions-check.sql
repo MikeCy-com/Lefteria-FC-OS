@@ -72,6 +72,24 @@ BEGIN
                   AND has_schema_privilege(current_user,n.oid,'CREATE')) THEN
     RAISE EXCEPTION 'Admin-auth role has DDL or migration privileges';
   END IF;
+  IF NOT has_function_privilege(current_user,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.training_review_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_review_release','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.training_fan_age_reviews','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_fan_age_reviews','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_table_privilege(current_user,'hub.training_fan_review_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_fan_review_events','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'hub.training_legacy_snapshot(uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.training_legacy_reviews','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_legacy_reviews','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_table_privilege(current_user,'hub.training_legacy_links','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_legacy_links','SELECT,INSERT,UPDATE,REFERENCES')
+  THEN RAISE EXCEPTION 'Training Hub human review authority exposed prematurely'; END IF;
   IF has_function_privilege(mobile_name,'identity.write_admin_own_name(text,text,text)','EXECUTE')
       OR has_function_privilege(mobile_name,'identity.write_admin_own_password(text,text,text)','EXECUTE')
       OR NOT has_function_privilege(current_user,'identity.write_admin_own_name(text,text,text)','EXECUTE')
@@ -118,6 +136,7 @@ BEGIN
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
+                  'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,

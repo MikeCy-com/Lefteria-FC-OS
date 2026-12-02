@@ -95,8 +95,9 @@ BEGIN
   END LOOP;
 END $verify$;
 
--- Image bytes remain private even for the web-admin database login.
-REVOKE ALL ON club.academy_drill_images FROM PUBLIC, :"admin_auth_role", :"app_role";
+-- Image bytes and version links remain private even for the web-admin login.
+REVOKE ALL ON club.academy_drill_images,club.academy_drill_image_versions FROM PUBLIC, :"admin_auth_role", :"app_role";
+REVOKE ALL ON FUNCTION club.link_new_drill_image(),club.carry_drill_image_versions() FROM PUBLIC, :"admin_auth_role", :"app_role";
 REVOKE ALL ON FUNCTION club.authorize_drill_image_upload(text,uuid,integer),
   club.write_drill_image(text,uuid,integer,uuid,bytea),
   club.read_drill_image(text,uuid,integer,uuid), club.list_drill_images(text,uuid,integer,integer) FROM PUBLIC, :"app_role";
@@ -105,14 +106,20 @@ GRANT EXECUTE ON FUNCTION club.authorize_drill_image_upload(text,uuid,integer),
   club.read_drill_image(text,uuid,integer,uuid), club.list_drill_images(text,uuid,integer,integer) TO :"admin_auth_role";
 DO $image_boundary$
 DECLARE a text:=current_setting('lefteria.drill_admin_role');m text:=current_setting('lefteria.drill_mobile_role');p oid;
-  t oid:='club.academy_drill_images'::regclass::oid;
+  t oid;
 BEGIN
+  FOREACH t IN ARRAY ARRAY['club.academy_drill_images'::regclass::oid,'club.academy_drill_image_versions'::regclass::oid] LOOP
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=t)
     OR has_table_privilege(a,t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_table_privilege(m,t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(a,t,'SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(m,t,'SELECT,INSERT,UPDATE,REFERENCES')
     THEN RAISE EXCEPTION 'drill_image_table_exposed'; END IF;
+  END LOOP;
+  FOREACH p IN ARRAY ARRAY['club.link_new_drill_image()'::regprocedure::oid,'club.carry_drill_image_versions()'::regprocedure::oid] LOOP
+    IF has_function_privilege(a,p,'EXECUTE') OR has_function_privilege(m,p,'EXECUTE')
+      THEN RAISE EXCEPTION 'drill_image_trigger_exposed'; END IF;
+  END LOOP;
   FOREACH p IN ARRAY ARRAY[
     'club.authorize_drill_image_upload(text,uuid,integer)'::regprocedure::oid,
     'club.write_drill_image(text,uuid,integer,uuid,bytea)'::regprocedure::oid,

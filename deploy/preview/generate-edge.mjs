@@ -239,6 +239,7 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/finance/payabl/training-fees/{feeId}/cancel'],
   ['post','/api/admin/finance/payabl/training-fees/cancel-player-future'],
   ['get','/api/admin/hub/fan-subscriptions/overview'],
+  ['post','/api/admin/hub/training-reviews'],
   ['get','/api/admin/hub/classroom-curriculum'],
   ['put','/api/admin/hub/classroom-curriculum/{contentId}'],
   ['get','/api/admin/hub/players/{playerId}/learning-position'],
@@ -377,7 +378,10 @@ export function protectedOperations(document) {
 
 // Explicitly reviewed internal Mobile GET. Never expose a generic path prefix.
 export const reviewedHiddenMobileEntries = [
-  ['get','/api/mobile/hub/player-classrooms']
+  ['get','/api/mobile/hub/player-classrooms'],
+  ['post','/api/mobile/auth/training-session/logout'],
+  ['get','/api/mobile/hub/training-enrollment'],
+  ['post','/api/mobile/hub/training-enrollment/start']
 ];
 
 export function bearerRouteGroups(document) {
