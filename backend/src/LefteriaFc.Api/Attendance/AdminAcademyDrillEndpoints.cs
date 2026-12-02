@@ -10,7 +10,7 @@ using NpgsqlTypes;
 
 namespace LefteriaFc.Api.Attendance;
 
-public static class AdminAcademyDrillEndpoints
+public static partial class AdminAcademyDrillEndpoints
 {
     public sealed record DrillCommand(string Action,int ExpectedVersion,string? Title,
         string? Category,string? AgeBand,int? DurationMinutes,string? Objective,string? Instructions,string? CoachingContentJson=null);
@@ -138,6 +138,7 @@ public static class AdminAcademyDrillEndpoints
             command.Parameters.AddWithValue("baseVersion",body.BaseVersion);
             return await Run(command,ct);
         }).WithName("ApplyCoachDrillRevision").Accepts<ApplyDrillRevisionCommand>("application/json");
+        MapDrillImages(group);
         return endpoints;
     }
 
