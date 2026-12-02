@@ -4,6 +4,7 @@ No database credentials or container-management socket enter the codec.
 """
 import base64
 import hashlib
+import fcntl
 import json
 import math
 import os
@@ -11,6 +12,7 @@ from pathlib import Path
 import re
 import resource
 import stat
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,10 @@ PODMAN = "/usr/bin/podman"
 
 class WorkerError(Exception):
     pass
+
+
+class CleanupUnconfirmed(WorkerError):
+    """The decoder may still be alive; do not retry or remove its mounts."""
 
 
 def strict_uuid(value):
@@ -179,9 +185,14 @@ class Codec:
                 raise WorkerError("codec_failed")
         finally:
             # Remove only this job's generated container name.
-            subprocess.run([PODMAN, "rm", "-f", "--ignore", name], env=self.env,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           check=False, timeout=10)
+            try:
+                removal = subprocess.run([PODMAN, "rm", "-f", "--ignore", name], env=self.env,
+                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                         check=False, timeout=10)
+                if removal.returncode:
+                    raise CleanupUnconfirmed("codec_removal_failed")
+            except (OSError, subprocess.SubprocessError) as error:
+                raise CleanupUnconfirmed("codec_removal_unconfirmed") from error
 
 
 def run_once(database, codec, scratch):
@@ -190,20 +201,29 @@ def run_once(database, codec, scratch):
         return "idle"
     # Invalid claims must not be used to call finish with fabricated identities.
     job, lease, source = claim_payload(claim)
+    root = Path(tempfile.mkdtemp(prefix="drill-video-", dir=scratch))
+    cleanup_safe = True
     try:
-        with tempfile.TemporaryDirectory(prefix="drill-video-", dir=scratch) as root:
-            root = Path(root)
-            input_dir, output_dir = root / "input", root / "output"
-            input_dir.mkdir(mode=0o700)
-            output_dir.mkdir(mode=0o700)
-            with (input_dir / "source.mp4").open("xb") as file:
-                file.write(source)
-            codec(input_dir, output_dir)
-            result = read_result(output_dir)
+        input_dir, output_dir = root / "input", root / "output"
+        input_dir.mkdir(mode=0o700)
+        output_dir.mkdir(mode=0o700)
+        with (input_dir / "source.mp4").open("xb") as file:
+            file.write(source)
+        codec(input_dir, output_dir)
+        result = read_result(output_dir)
+    except CleanupUnconfirmed:
+        # The container might still be reading/writing this mount. Preserve
+        # scratch, stop the worker and leave the lease to expire. A future
+        # invocation refuses abandoned scratch until an operator intervenes.
+        cleanup_safe = False
+        raise
     except (WorkerError, OSError, subprocess.SubprocessError, ValueError, TypeError):
         # The codec does not distinguish invalid media from infrastructure
         # failures yet. Retry conservatively; the database caps attempts.
         return database.finish(job, lease, "retry")
+    finally:
+        if cleanup_safe:
+            shutil.rmtree(root)
     # Never submit a second outcome if the first commit response is lost.
     # An uncommitted attempt is recovered through the lease expiry.
     return database.finish(job, lease, "ready", result)
@@ -220,13 +240,38 @@ def private_path(value, directory=False):
     return path.resolve()
 
 
+def check_scratch(scratch):
+    # The untrusted codec has a writable output bind mount. Enforce an
+    # actual bounded tmpfs, not just a convention in deployment docs.
+    if not os.path.ismount(scratch) or any(c.isspace() or c == "\\" for c in str(scratch)):
+        raise WorkerError("dedicated_scratch_mount_required")
+    entries = Path("/proc/self/mountinfo").read_text().splitlines()
+    if not any(line.split(" - ", 1)[0].split()[4] == str(scratch)
+               and line.split(" - ", 1)[1].split()[0] == "tmpfs" for line in entries):
+        raise WorkerError("scratch_tmpfs_required")
+    fs = os.statvfs(scratch)
+    if fs.f_blocks * fs.f_frsize > 256 * 1024 * 1024 or fs.f_bavail * fs.f_frsize < 96 * 1024 * 1024:
+        raise WorkerError("scratch_capacity")
+
+
 def main():
     os.umask(0o077)
     scratch = private_path(os.environ["DRILL_VIDEO_SCRATCH"], directory=True)
+    check_scratch(scratch)
     service = private_path(os.environ["DRILL_VIDEO_PGSERVICEFILE"])
     password = private_path(os.environ["DRILL_VIDEO_PGPASSFILE"])
     codec = Codec(os.environ["DRILL_VIDEO_IMAGE_ID"])
-    print("Drill video job:", run_once(Database(service, password), codec, scratch))
+    # One worker per scratch mount. A failed cleanup or crashed invocation
+    # leaves a directory that blocks subsequent claims until inspected.
+    fd = os.open(scratch / ".worker.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, "rb") as lock:
+        info = os.fstat(lock.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise WorkerError("invalid_worker_lock")
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if any(p.name != ".worker.lock" for p in scratch.iterdir()):
+            raise WorkerError("abandoned_scratch_requires_cleanup")
+        print("Drill video job:", run_once(Database(service, password), codec, scratch))
 
 
 if __name__ == "__main__":

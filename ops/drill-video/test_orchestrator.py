@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import subprocess
 import uuid
 
-from orchestrator import WorkerError, claim_payload, read_result, run_once, Database
+from orchestrator import WorkerError, CleanupUnconfirmed, claim_payload, read_result, run_once, Database, Codec, check_scratch
 
 VIDEO = b"\x00\x00\x00\x18ftypisom"
 THUMB = b"\xff\xd8\xff\xd9"
@@ -92,6 +94,33 @@ class Tests(unittest.TestCase):
                 run_once(db, good_codec, root)
             self.assertEqual(len(db.finished), 1)
             self.assertEqual(db.finished[0][2], "ready")
+
+    def test_cleanup_failure_preserves_private_scratch_and_never_finishes(self):
+        def codec(src, out):
+            good_codec(src, out)
+            raise CleanupUnconfirmed("container_still_running")
+        with tempfile.TemporaryDirectory() as root:
+            db = FakeDatabase(payload())
+            with self.assertRaises(CleanupUnconfirmed):
+                run_once(db, codec, root)
+            self.assertEqual(db.finished, [])
+            self.assertEqual(len(list(Path(root).iterdir())), 1)
+
+    def test_codec_checks_removal_exit(self):
+        codec = Codec.__new__(Codec)
+        codec.image = "sha256:" + "a" * 64
+        codec.env = {}
+        with patch("orchestrator.subprocess.run", side_effect=[
+            subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 1)
+        ]) as runner:
+            with self.assertRaises(CleanupUnconfirmed):
+                codec(Path("/private/input"), Path("/private/output"))
+            self.assertEqual(runner.call_args_list[1].args[0][1:4], ["rm", "-f", "--ignore"])
+
+    def test_ordinary_scratch_directory_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaises(WorkerError):
+                check_scratch(Path(root))
 
     def test_sql_rejects_injected_identity(self):
         db = Database("/unused", "/unused")
