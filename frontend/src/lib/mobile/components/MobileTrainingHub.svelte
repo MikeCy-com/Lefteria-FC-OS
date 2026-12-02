@@ -16,7 +16,9 @@
     const id=++epoch;
     enrollment=null;busy=true;unavailable=false;error=false;
     try{
-      const data=await controller.trainingEnrollment(start);
+      let data=await controller.trainingEnrollment(start);
+      if(start&&data.state==='available'&&data.enrollment.status==='enrolled'&&alive&&epoch===id)
+        data=await controller.trainingEnrollment(false);
       if(!alive||epoch!==id||document.visibilityState==='hidden')return;
       if(data.state==='available')enrollment=data.enrollment;
       else unavailable=true;

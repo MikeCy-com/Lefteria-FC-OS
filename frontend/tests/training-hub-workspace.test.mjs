@@ -53,3 +53,31 @@ test('entry waits for server enrollment and does not start legacy lesson or quiz
   assert.ok(route.includes("!['home', 'more', 'profile', 'traininghub'].includes(tab)"));
   assert.ok(route.includes('MobilePlayerWeeklyQuiz {controller}'));
 });
+
+test('classroom readiness exposes only bounded topic/language counts for enrolled current classification',()=>{
+  const room={topic:'passing',locale:'el',reviewed_lessons:2};
+  assert.equal(validTrainingEnrollment({...sample,classrooms:[room]},'player'),true);
+  assert.equal(validTrainingEnrollment({...sample,classrooms:[room]},'fan'),true);
+  assert.equal(validTrainingEnrollment({...sample,classrooms:[]},'player'),true);
+  assert.equal(validTrainingEnrollment({...sample,classification_changed:true,classrooms:[room]},'player'),false);
+  assert.equal(validTrainingEnrollment({...sample,created:true,classrooms:[room]},'player',true),false);
+  assert.equal(validTrainingEnrollment({status:'not_started',created:false,classrooms:[room]},'player'),false);
+  for(const rows of [[room,room],[{...room,reviewed_lessons:0}],[{...room,locale:'fr'}],
+    [{...room,body:'unreleased'}],[{...room,topic:'unknown'}]])
+    assert.equal(validTrainingEnrollment({...sample,classrooms:rows},'player'),false);
+});
+test('age-band approval is explicit and version-bound; workspace does not release lesson bodies',()=>{
+  const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+  const review=read('../src/lib/admin/AdminTrainingLessonBand.svelte');
+  const sql=read('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261202163000_TrainingHubReviewedLessonBands.cs');
+  assert.ok(review.includes('revision_id:selected.revision_id'));
+  assert.ok(review.includes('decision_version:selected.decision_version'));
+  assert.ok(review.includes('attested:true'));
+  assert.ok(sql.includes('c.version=e.content_version'));
+  assert.ok(sql.includes('newer.revision>r.revision'));
+  assert.ok(sql.includes("e.action='approved'"));
+  assert.ok(sql.includes('hub.read_training_enrollment(_sid,_generation,_identity,_phone,_role,_expires)'));
+  const workspace=sql.slice(sql.indexOf('CREATE FUNCTION hub.read_training_workspace'));
+  assert.ok(!workspace.includes('body_text'));
+  assert.ok(!workspace.includes('INSERT INTO'));
+});

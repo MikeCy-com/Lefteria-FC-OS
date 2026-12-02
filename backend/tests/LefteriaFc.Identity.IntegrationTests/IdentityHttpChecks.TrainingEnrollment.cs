@@ -102,7 +102,11 @@ internal sealed partial class IdentityHttpChecks
             Check.True(academy.GetProperty("created").GetBoolean(),"Explicit Academy Start did not create an enrollment.");
             Check.Equal("U10",academy.GetProperty("age_band").GetString(),"Canonical Academy age differs.");
             Check.Equal(version,academy.GetProperty("policy_version").GetInt32(),"Policy version differs.");
-            Stable(academy,await Read(200));
+            var academyWorkspace=await Read(200);
+            Stable(academy,academyWorkspace);
+            Check.Equal(0,academyWorkspace.GetProperty("classrooms").GetArrayLength(),
+                "Unreviewed curriculum must not appear in Training Hub.");
+
             Stable(academy,await Start(200));
             await Exec($"UPDATE club.football_locations SET is_active=false WHERE id={site}");
             await Read(403);await Start(403);
