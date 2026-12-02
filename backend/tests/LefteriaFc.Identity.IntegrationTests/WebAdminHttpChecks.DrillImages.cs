@@ -33,6 +33,23 @@ internal sealed partial class WebAdminHttpChecks
         database.TrackDrillImageFixture(drill);
         string Path(int version)=>catalogue+$"{drill:D}/versions/{version}/images";
         var sample=FixturePhoto(SKColors.Blue);
+        var videoPath=catalogue+$"{drill:D}/versions/1/videos";
+        using(var listed=await GetAsync(client,videoPath,login.Cookie))
+        {
+            var body=await ExpectJsonAsync(listed,200);
+            Require(body.GetProperty("videos").GetArrayLength()==0,"New drill has unexpected videos.");
+        }
+        using(var denied=await GetAsync(managerClient,videoPath,managerLogin.Cookie))
+            await ExpectStatusAsync(denied,403);
+        using(var denied=await GetAsync(client,videoPath+"/"+Guid.NewGuid().ToString("D")+"/video",login.Cookie))
+            await ExpectStatusAsync(denied,403);
+        using(var disabled=Mutation(videoPath,new ByteArrayContent(new byte[]{1})))
+        {
+            disabled.Content!.Headers.ContentType=new MediaTypeHeaderValue("video/mp4");
+            disabled.Headers.Add("Cookie",login.Cookie);
+            using var response=await client.SendAsync(disabled);
+            await ExpectJsonAsync(response,503,"drill_video_upload_disabled");
+        }
         async Task<HttpResponseMessage> Upload(HttpClient target,string cookie,int version,byte[] input,string mime="image/png",bool origin=true,bool extra=false)
         {
             using var form=new MultipartFormDataContent();

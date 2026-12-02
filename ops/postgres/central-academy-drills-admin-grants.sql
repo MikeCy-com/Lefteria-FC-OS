@@ -175,4 +175,17 @@ BEGIN
       THEN RAISE EXCEPTION 'drill_video_worker_exposed'; END IF;
   END LOOP;
 END $worker_boundary$;
+REVOKE ALL ON FUNCTION club.list_drill_videos(text,uuid,integer),club.read_drill_video(text,uuid,integer,uuid,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.list_drill_videos(text,uuid,integer),club.read_drill_video(text,uuid,integer,uuid,text) TO :"admin_auth_role";
+DO $delivery_boundary$
+DECLARE a text:=current_setting('lefteria.drill_admin_role');m text:=current_setting('lefteria.drill_mobile_role');p oid;
+BEGIN
+  FOREACH p IN ARRAY ARRAY['club.list_drill_videos(text,uuid,integer)'::regprocedure::oid,
+    'club.read_drill_video(text,uuid,integer,uuid,text)'::regprocedure::oid] LOOP
+    IF NOT (SELECT prosecdef AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(proacl,acldefault('f',proowner)))
+      WHERE grantee=0 AND privilege_type='EXECUTE') FROM pg_proc WHERE oid=p)
+      OR NOT has_function_privilege(a,p,'EXECUTE') OR has_function_privilege(m,p,'EXECUTE')
+      THEN RAISE EXCEPTION 'drill_video_delivery_boundary'; END IF;
+  END LOOP;
+END $delivery_boundary$;
 COMMIT;
