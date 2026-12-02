@@ -68,6 +68,23 @@ public static partial class AdminAcademyDrillEndpoints
             finally { CryptographicOperations.ZeroMemory(image.JpegBytes); }
         }).WithName("UploadPrivateDrillImage").DisableAntiforgery().ExcludeFromDescription();
 
+        group.MapGet("/{drillId:guid}/versions/{version:int}/images",async (
+            Guid drillId,int version,int? offset,HttpContext context,WebAdminService auth,
+            WebAdminConnections connections,IWebAdminSecrets secrets,CancellationToken ct) =>
+        {
+            DrillImageHeaders(context);
+            var cookie=await Authorized(auth,context,false,ct);
+            if(drillId==Guid.Empty || version is <1 or >10000 || offset is <0 or >100000 ||
+                context.Request.Query.Keys.Any(k=>k!="offset") || context.Request.Query["offset"].Count>1)
+                throw InvalidImage();
+            await using var connection=await connections.OpenAsync(ct);
+            await using var command=ImageCommand(connection,
+                "SELECT club.list_drill_images(@digest,@drill,@version,@offset)::text",secrets.TokenDigest(cookie),drillId,version);
+            command.Parameters.AddWithValue("offset",offset??0);
+            if(await RunImageCommand(command,ct) is not string result)throw ImageUnavailable();
+            return Results.Content(result,"application/json");
+        }).WithName("ListPrivateDrillImages").ExcludeFromDescription();
+
         group.MapGet("/{drillId:guid}/versions/{version:int}/images/{imageId:guid}",async (
             Guid drillId,int version,Guid imageId,HttpContext context,WebAdminService auth,
             WebAdminConnections connections,IWebAdminSecrets secrets,CancellationToken ct) =>
