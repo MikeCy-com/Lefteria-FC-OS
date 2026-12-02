@@ -45,6 +45,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Unknown verified phone consumes its proof before 404", UnknownPhoneAsync),
         ("Role picker has no token; neutral fan and exact-expiry role switch", RolePickerAndSwitchAsync),
         ("Opt-in OTP session registration and generation-bound role switching", TrainingSessionTrackingAsync),
+        ("Training Hub positive Academy and paid Fan HTTP enrollment, separate subjects and revocation", TrainingEnrollmentAcceptanceAsync),
         ("Revoked formal role exposes no links and can recover only active fan", RevocationAsync),
         ("Fan registration changes remain staged until OTP verification", FanStagingAsync),
         ("Own profile preference validates input, binds current identity and isolates roles", ProfilePreferenceAsync),
