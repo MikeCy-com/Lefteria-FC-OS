@@ -53,6 +53,8 @@ BEGIN
     OR has_function_privilege(current_user,'hub.start_training_academy_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.resolve_training_fan_classification(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.start_training_fan_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
   THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;
   IF NOT row_security_active('identity.mobile_identities') THEN
     RAISE EXCEPTION 'Mobile identity RLS is not active for the runtime role';
