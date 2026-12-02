@@ -10,6 +10,12 @@
   let result=$state<Result|null>(null);
   let generation=0;
   let loadedKey=$state('');
+  let lookupKind=$state<'phone'|'roster'>('phone'),lookupValue=$state('');
+  let selectedName=$state('');
+  const lookupRole=$derived(mode==='fan'?'fan':role);
+  const lookupValid=$derived(lookupKind==='roster'&&lookupRole==='player'
+    ? lookupValue.trim().length>0&&lookupValue.trim().length<=128
+    : /^[1-9][0-9]{7,14}$/.test(lookupValue.trim()));
   const key=$derived([mode,mode==='fan'?'fan':role,identity.trim(),mode==='fan'?policy:''].join('|'));
   const current=$derived(result!==null&&loadedKey===key);
   const targetValid=$derived(uuid.test(identity.trim())&&
@@ -42,6 +48,37 @@
   onMount(()=>{void availability();return()=>{generation++;};});
   const base=()=>({identity_id:identity.trim(),role:mode==='fan'?'fan':role,
     ...(mode==='fan'?{policy_version:policy}:{})});
+  function resetSubjectForLookup(){clear();identity='';selectedName='';}
+  function resetSubject(){
+    clear();identity='';selectedName='';lookupValue='';lookupKind='phone';
+  }
+  async function selectLearner(){
+    if(!enabled||busy||!lookupValid)return;
+    const id=++generation,requestedRole=lookupRole;
+    clear();identity='';selectedName='';busy=true;
+    try{
+      const data=await request({operation:'select_learner',role:requestedRole,
+        lookup_kind:lookupKind,lookup_value:lookupValue.trim()});
+      if(id!==generation||lookupRole!==requestedRole)return;
+      if(data.status==='not_found'){
+        error='Δεν βρέθηκε επιλέξιμος λογαριασμός για τα συγκεκριμένα στοιχεία.';return;
+      }
+      if(data.status!=='selected'||data.role!==requestedRole||
+        typeof data.identity_id!=='string'||!uuid.test(data.identity_id)||
+        (requestedRole==='player'?(typeof data.academy_player_id!=='string'||!data.academy_player_id):data.academy_player_id!==null)||
+        (data.display_name!==null&&typeof data.display_name!=='string')||
+        (data.current_policy_version!==null&&(typeof data.current_policy_version!=='number'||
+          !Number.isInteger(data.current_policy_version)||data.current_policy_version<1))||
+        typeof data.fan_policy_enabled!=='boolean')throw new Error();
+      identity=data.identity_id;selectedName=typeof data.display_name==='string'?data.display_name:'';
+      if(mode==='fan'){
+        policy=typeof data.current_policy_version==='number'?data.current_policy_version:undefined;
+        if(!data.fan_policy_enabled)notice='Δεν υπάρχει ενεργή πολιτική νέας εγγραφής συνδρομητών.';
+      }
+      lookupValue='';
+    }catch(e){if(id===generation)error=e instanceof Error&&e.message?e.message:'Η επιλογή δεν επιβεβαιώθηκε.';}
+    finally{if(id===generation)busy=false;}
+  }
   async function load(){
     if(!enabled||busy||!targetValid)return;
     const id=++generation,source=key;busy=true;clear();
@@ -92,9 +129,17 @@
     <p>Ελέγξτε μόνο τον συγκεκριμένο φάκελο. Μην καταχωρίζετε έγγραφα, ημερομηνίες γέννησης ή άλλα προσωπικά στοιχεία.</p>
     <fieldset disabled={busy}>
       <legend>Επιλογή φακέλου</legend>
-      <label>Είδος ελέγχου<select bind:value={mode} onchange={clear}><option value="fan">Συνδρομητής · κηδεμόνας</option><option value="legacy">Παλαιό ιστορικό εκπαίδευσης</option></select></label>
-      {#if mode==='legacy'}<label>Ρόλος<select bind:value={role} onchange={clear}><option value="player">Αθλητής</option><option value="fan">Συνδρομητής</option></select></label>{/if}
-      <label>Αναγνωριστικό λογαριασμού (UUID)<input bind:value={identity} oninput={clear} maxlength="36" autocomplete="off"/></label>
+      <label>Είδος ελέγχου<select bind:value={mode} onchange={resetSubject}><option value="fan">Συνδρομητής · κηδεμόνας</option><option value="legacy">Παλαιό ιστορικό εκπαίδευσης</option></select></label>
+      {#if mode==='legacy'}<label>Ρόλος<select bind:value={role} onchange={resetSubject}><option value="player">Αθλητής</option><option value="fan">Συνδρομητής</option></select></label>{/if}
+      {#if lookupRole==='player'}
+        <label>Αναζήτηση με<select bind:value={lookupKind} onchange={()=>{lookupValue='';resetSubjectForLookup();}}><option value="phone">Πλήρες τηλέφωνο</option><option value="roster">Κωδικός αθλητή CRM</option></select></label>
+      {/if}
+      <label>{lookupKind==='roster'?'Κωδικός αθλητή CRM':'Τηλέφωνο με κωδικό χώρας, χωρίς +'}
+        <input bind:value={lookupValue} oninput={resetSubjectForLookup} maxlength={lookupKind==='roster'?128:15} inputmode={lookupKind==='roster'?'text':'tel'} autocomplete="off"/>
+      </label>
+      <button type="button" disabled={!lookupValid||busy} onclick={()=>void selectLearner()}>Εύρεση λογαριασμού</button>
+      {#if selectedName}<p role="status">Επιλεγμένος λογαριασμός: <strong>{selectedName}</strong></p>{/if}
+      <label>Αναγνωριστικό λογαριασμού (UUID)<input bind:value={identity} oninput={()=>{clear();selectedName='';}} maxlength="36" autocomplete="off"/></label>
       {#if mode==='fan'}<label>Έκδοση πολιτικής<input type="number" min="1" step="1" bind:value={policy} oninput={clear}/></label>{/if}
       <button type="button" disabled={!targetValid||busy} onclick={()=>void load()}>Φόρτωση φακέλου</button>
     </fieldset>
