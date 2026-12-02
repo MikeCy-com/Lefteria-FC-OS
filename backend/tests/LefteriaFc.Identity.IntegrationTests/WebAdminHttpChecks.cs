@@ -76,6 +76,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Web-admin opaque secure cookie and digest-backed 24-hour/30/60/90-day sessions", CookieAndLifetimesAsync),
         ("Web-admin exact credentials, uniform failures and unavailable two-factor fail closed", CredentialFailuresAsync),
         ("Web-admin mutation origins, JSON types, methods and bounded streamed bodies", RequestBoundaryAsync),
+        ("Training Hub admin reviews fail closed by default and require Academy Super Admin", TrainingReviewBoundaryAsync),
         ("Admin profile photos are private, sanitized, actor-bound and revoked on session expiry", AdminOwnProfilePhotoAsync),
         ("Drill images require fresh academy authority, exact versions and sanitized private bytes", AdminDrillImagesAsync),
         ("Web-admin role permissions and organization union follow current grants", FreshAuthorityAsync),
@@ -191,6 +192,53 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
                 "An unavailable two-factor flow issued authority.");
         }
         Require(factory.Sms.Calls == 0, "Two-factor fallback attempted an SMS call.");
+    }
+
+    private async Task TrainingReviewBoundaryAsync()
+    {
+        const string path="/api/admin/hub/training-reviews";
+        using var client=Client();
+        using(var anonymous=Mutation(path,JsonContent.Create(new {operation="availability"})))
+        using(var response=await client.SendAsync(anonymous))
+            await ExpectStatusAsync(response,401);
+        foreach(var (role,organization) in new[] {
+            ("manager","lefteria_fc_academy"),
+            ("super_admin","lefteria_fc"),
+            ("super_admin","lefteria_fc_academy")
+        })
+        {
+            var account=await database.SeedAsync(role:role,organizations:[organization]);
+            var login=await LoginAsync(client,account);
+            using(var request=Mutation(path,JsonContent.Create(new {operation="availability"})))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                if(role=="super_admin"&&organization=="lefteria_fc_academy")
+                {
+                    var value=await ExpectJsonAsync(response,200);
+                    Require(value.GetProperty("status").GetString()=="disabled",
+                        "Training review was enabled without an explicit release setting.");
+                }
+                else await ExpectStatusAsync(response,403);
+            }
+            if(role!="super_admin"||organization!="lefteria_fc_academy")continue;
+            using(var request=Mutation(path,JsonContent.Create(new {
+                operation="fan_verify",identity_id=Guid.NewGuid(),role="fan",policy_version=1,
+                age_band="U10",proof_method="in_person_document",case_reference=Guid.NewGuid(),attested=true
+            })))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                await ExpectJsonAsync(response,503,"training_review_disabled");
+            }
+            using(var request=Mutation(path,JsonContent.Create(new {operation="availability"})))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                request.Headers.Remove("X-Lefteria-Admin");
+                using var response=await client.SendAsync(request);
+                await ExpectJsonAsync(response,403,"request_origin_denied");
+            }
+        }
     }
 
     private async Task RequestBoundaryAsync()

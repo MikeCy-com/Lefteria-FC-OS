@@ -17,6 +17,22 @@ DECLARE
   other_digest text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_quiz uuid:=gen_random_uuid();
   result jsonb;quiz jsonb;denied boolean;
+  training_sid uuid:=gen_random_uuid();
+  training_fan uuid:=gen_random_uuid();
+  training_exp timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
+  training_city uuid:=gen_random_uuid();
+  training_location uuid:=gen_random_uuid();
+  training_scope uuid:=gen_random_uuid();
+  training_group text:='ci-training-group-'||gen_random_uuid()::text;
+  training_other_group text:='ci-training-other-'||gen_random_uuid()::text;
+  training_enrollment jsonb;
+  training_repeat jsonb;
+  training_legacy_start timestamptz:=transaction_timestamp()-interval '10 days';
+  training_legacy_due timestamptz:=transaction_timestamp()+interval '4 days';
+  training_review_case uuid:=gen_random_uuid();
+  training_snapshot jsonb;
+  training_legacy_quiz uuid:=gen_random_uuid();
+  training_completed_quiz uuid:=gen_random_uuid();
 BEGIN
   INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
   VALUES(super_id,'ci-learning-super-'||substr(md5(super_id::text),1,8),
@@ -74,6 +90,411 @@ BEGIN
     identity_id,record_id,kind,role,normalized_phone,collection,is_primary)
   VALUES(learner,forward_player,'player_own','player','35799500451','players',true),
         (defender_identity,defender_player,'player_own','player','35799500452','players',true);
+
+  -- Training Hub P1a: private candidate is exact Academy roster identity,
+  -- not an enrollment or proof of a currently selected device session.
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_learner_candidate(
+      learner,'35799500451','player',clock_timestamp()+interval '1 hour','lefteria_fc_academy') c
+    WHERE c.kind='academy_player' AND c.academy_player_id=forward_player AND c.fan_identity_id IS NULL
+  ) THEN RAISE EXCEPTION 'training_candidate_wrong_academy_subject'; END IF;
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(
+      learner,'35799500452','player',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_candidate_wrong_phone_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(
+      learner,'35799500451','player',clock_timestamp()+interval '1 hour','lefteria_fc');
+    RAISE EXCEPTION 'training_candidate_first_team_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(
+      learner,'35799500451','player',clock_timestamp()-interval '1 second','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_candidate_expired_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.players SET is_active=false WHERE id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_learner_candidate(
+      learner,'35799500451','player',clock_timestamp()+interval '1 hour','lefteria_fc_academy');
+    RAISE EXCEPTION 'training_candidate_inactive_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.players SET is_active=true WHERE id=forward_player;
+
+  -- Verify storage constraints and enrollment uniqueness on synthetic rows.
+  INSERT INTO hub.training_learners(id,organization_id,kind,academy_player_id)
+    VALUES(learner,'lefteria_fc_academy','academy_player',forward_player);
+  INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
+    VALUES(learner,1,'U10','all');
+  BEGIN
+    INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
+      VALUES(learner,1,'U10','all');
+    RAISE EXCEPTION 'training_duplicate_enrollment_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO hub.training_learners(id,organization_id,kind,academy_player_id,fan_identity_id)
+      VALUES(gen_random_uuid(),'lefteria_fc_academy','academy_player',defender_player,defender_identity);
+    RAISE EXCEPTION 'training_mixed_subject_accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO hub.training_learners(id,organization_id,kind,academy_player_id)
+      VALUES(gen_random_uuid(),'lefteria_fc_academy','academy_player',forward_player);
+    RAISE EXCEPTION 'training_duplicate_academy_subject_accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO hub.training_learners(id,organization_id,kind,academy_player_id)
+      VALUES(gen_random_uuid(),'lefteria_fc','academy_player',defender_player);
+    RAISE EXCEPTION 'training_wrong_owner_storage_accepted';
+  EXCEPTION WHEN check_violation OR foreign_key_violation THEN NULL; END;
+  -- Candidate checks must never create a second subject or an enrollment.
+  IF (SELECT count(*) FROM hub.training_learners WHERE academy_player_id IN (forward_player,defender_player))<>1
+    THEN RAISE EXCEPTION 'training_candidate_created_storage'; END IF;
+
+  -- Training Hub session authority: explicit OTP-originated registry
+  -- fixture, no real login, signed token, SMS or external provider.
+  INSERT INTO identity.mobile_identities(
+    id,normalized_phone,role,display_name,is_active,platform,created_at)
+  VALUES(training_fan,'35799500451','fan','Synthetic same-phone Fan',true,'mobile',clock_timestamp());
+  IF identity.register_training_mobile_session(training_sid,learner,'35799500451','player',training_exp)<>1
+    THEN RAISE EXCEPTION 'training_session_initial_generation_wrong'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_session_candidate(training_sid,1,learner,
+      '35799500451','player',training_exp,'lefteria_fc_academy') c
+    WHERE c.kind='academy_player' AND c.academy_player_id=forward_player
+  ) THEN RAISE EXCEPTION 'training_session_candidate_missing'; END IF;
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(gen_random_uuid(),1,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_unknown_session_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,1,learner,'35799500451','player',
+      training_exp+interval '1 second');
+    RAISE EXCEPTION 'training_extended_token_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.rotate_training_mobile_session(training_sid,1,learner,'35799500451','player',
+      training_exp,defender_identity,'player');
+    RAISE EXCEPTION 'training_foreign_identity_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF identity.rotate_training_mobile_session(training_sid,1,learner,'35799500451','player',
+    training_exp,training_fan,'fan')<>2 THEN RAISE EXCEPTION 'training_switch_generation_wrong'; END IF;
+  PERFORM identity.assert_training_mobile_session(training_sid,2,training_fan,'35799500451','fan',training_exp);
+  BEGIN
+    PERFORM hub.resolve_training_session_candidate(training_sid,2,training_fan,'35799500451','fan',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_unpaid_fan_session_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,1,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_stale_player_token_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF identity.rotate_training_mobile_session(training_sid,2,training_fan,'35799500451','fan',
+    training_exp,learner,'player')<>3 THEN RAISE EXCEPTION 'training_switch_back_generation_wrong'; END IF;
+  PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,1,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_old_token_resurrected';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.revoke_training_mobile_session(training_sid,1,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_stale_token_revoked_current_session';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+  -- All memberships must be canonical, assigned and active; public group
+  -- visibility is unrelated to private eligibility.
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_unassigned_player_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO club.football_cities(id,name,slug)
+    VALUES(training_city,'Synthetic Training City','ci-'||training_city::text);
+  INSERT INTO club.football_locations(id,city_id,name,slug)
+    VALUES(training_location,training_city,'Synthetic Training Site','ci-'||training_location::text);
+  INSERT INTO club.football_operational_scopes(id,organization_id,academy_city_id)
+    VALUES(training_scope,'lefteria_fc_academy',training_city);
+  INSERT INTO club.academy_groups(id,organization_id,name)
+    VALUES(training_group,'lefteria_fc_academy','Synthetic Training Group'),
+      (training_other_group,'lefteria_fc_academy','Synthetic Unassigned Group');
+  INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id)
+    VALUES('lefteria_fc_academy',training_group,training_city,training_location,training_scope);
+  UPDATE club.players SET primary_academy_group_id=training_group WHERE id=forward_player;
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy') a
+    WHERE a.player_id=forward_player AND a.group_id=training_group AND a.city_id=training_city
+      AND a.location_id=training_location AND a.scope_id=training_scope
+  ) THEN RAISE EXCEPTION 'training_scope_resolution_failed'; END IF;
+  -- Reviewed season policy: never infer a birthday from the group label.
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_unconfigured_age_policy_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO hub.training_age_policies(version,season_start,season_end,age_reference_date,reviewed_by,enabled)
+    VALUES(1,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-30,
+      (clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date+300,
+      (clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date,super_id,true);
+  INSERT INTO hub.training_age_policy_bands(policy_version,age_years,age_band)
+    VALUES(1,9,'U10');
+  INSERT INTO club.academy_player_private_profiles(player_id,organization_id,birth_date_override,updated_by)
+    VALUES(forward_player,'lefteria_fc_academy',
+      ((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date,super_id);
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_partial_age_policy_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO hub.training_age_policy_bands(policy_version,age_years,age_band)
+    SELECT 1,y,CASE WHEN y=6 THEN 'U6' WHEN y<=8 THEN 'U8' WHEN y<=10 THEN 'U10'
+      WHEN y<=12 THEN 'U12' WHEN y<=14 THEN 'U14' WHEN y<=16 THEN 'U16' ELSE 'U18' END
+      FROM generate_series(6,18) y WHERE y<>9;
+  IF NOT EXISTS (
+    SELECT 1 FROM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy') a
+    WHERE a.player_id=forward_player AND a.policy_version=1 AND a.age_band='U10' AND a.verified_position='all'
+  ) THEN RAISE EXCEPTION 'training_corrected_birth_or_general_position_failed'; END IF;
+  -- Remove only the synthetic rows used by the earlier constraint probes,
+  -- then exercise the real explicit Start transaction.
+  DELETE FROM hub.training_enrollments WHERE learner_id=learner;
+  DELETE FROM hub.training_learners WHERE id=learner;
+  INSERT INTO hub.learning_schedules(identity_id,organization_id,viewer_role,audience,started_at,next_due_at)
+    VALUES(learner,'lefteria_fc_academy','player','player',training_legacy_start,training_legacy_due);
+  INSERT INTO hub.player_quiz_tracks(identity_id,organization_id,started_at)
+    VALUES(learner,'lefteria_fc_academy',training_legacy_start-interval '2 days');
+  training_enrollment:=hub.inspect_training_academy_legacy(training_sid,3,learner,'35799500451','player',
+    training_exp,'lefteria_fc_academy');
+  IF (training_enrollment->>'review_required')::boolean IS DISTINCT FROM true
+    OR (training_enrollment->>'lesson_next_due_at')::timestamptz IS DISTINCT FROM training_legacy_due
+    OR (training_enrollment->>'quiz_started_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'
+  THEN RAISE EXCEPTION 'training_legacy_independent_clocks_not_preserved'; END IF;
+  training_enrollment:=hub.start_training_academy_enrollment(training_sid,3,learner,'35799500451','player',
+    training_exp,'lefteria_fc_academy');
+  IF training_enrollment->>'status' IS DISTINCT FROM 'legacy_review_required'
+    OR EXISTS(SELECT 1 FROM hub.training_learners WHERE academy_player_id=forward_player)
+    OR NOT EXISTS(SELECT 1 FROM hub.learning_schedules WHERE identity_id=learner
+      AND started_at=training_legacy_start AND next_due_at=training_legacy_due)
+    OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner
+      AND started_at=training_legacy_start-interval '2 days')
+  THEN RAISE EXCEPTION 'training_legacy_start_reset_or_created_enrollment'; END IF;
+  -- Isolate the reconciled-learner fixture from the existing new-learner
+  -- assertions. The intentional subtransaction rollback is synthetic only.
+  BEGIN
+    INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
+      reviewed_by,reviewed_at,published_at,created_by)
+      VALUES(training_completed_quiz,'lefteria_fc_academy',1,'positioning','all',
+        'Synthetic completed Week One','published',super_id,clock_timestamp()-interval '12 days',
+        clock_timestamp()-interval '11 days',super_id),
+      (training_legacy_quiz,'lefteria_fc_academy',2,'positioning','all',
+        'Synthetic legacy Week Two','published',super_id,clock_timestamp()-interval '2 days',
+        clock_timestamp()-interval '1 day',super_id);
+    INSERT INTO hub.player_quiz_attempts(identity_id,organization_id,quiz_id,score,total,submitted_at)
+      VALUES(learner,'lefteria_fc_academy',training_completed_quiz,2,3,training_legacy_start);
+    INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
+      SELECT gen_random_uuid(),training_legacy_quiz,n,'Synthetic legacy question '||n,
+        '["One","Two","Three","Four"]'::jsonb,0,'Synthetic private explanation'
+      FROM generate_series(1,3) n;
+    INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+    training_snapshot:=hub.admin_training_review(super_digest,'legacy_read',learner,'player',NULL,
+      NULL,NULL,NULL,NULL,NULL,NULL);
+    IF training_snapshot->>'status' IS DISTINCT FROM 'snapshot'
+      OR training_snapshot->>'academy_player_id' IS DISTINCT FROM forward_player
+      OR training_snapshot->>'source_identity_id' IS DISTINCT FROM learner::text
+      OR (training_snapshot->>'has_history')::boolean IS DISTINCT FROM true
+      OR (training_snapshot->>'quiz_started_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'
+      OR (training_snapshot->>'quiz_next_due_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'+interval '168 hours'
+      OR (training_snapshot->>'attempt_count')::integer IS DISTINCT FROM 1
+    THEN RAISE EXCEPTION 'training_legacy_snapshot_clocks_wrong'; END IF;
+    BEGIN
+      PERFORM hub.admin_review_training_legacy(manager_digest,learner,'player',forward_player,
+        training_snapshot->>'fingerprint',training_review_case,true);
+      RAISE EXCEPTION 'training_legacy_manager_review_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',defender_player,
+        training_snapshot->>'fingerprint',training_review_case,true);
+      RAISE EXCEPTION 'training_legacy_wrong_player_review_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',forward_player,
+        training_snapshot->>'fingerprint',training_review_case,false);
+      RAISE EXCEPTION 'training_legacy_unattested_review_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    PERFORM hub.admin_training_review(super_digest,'legacy_verify',learner,'player',NULL,NULL,NULL,
+      training_review_case,forward_player,training_snapshot->>'fingerprint',true);
+    -- A changed legacy schedule invalidates the exact reviewed snapshot.
+    UPDATE hub.learning_schedules SET next_due_at=training_legacy_due+interval '1 day'
+      WHERE identity_id=learner AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player';
+    training_repeat:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+    IF training_repeat->>'status' IS DISTINCT FROM 'legacy_review_required'
+      OR EXISTS(SELECT 1 FROM hub.training_learners WHERE academy_player_id=forward_player)
+    THEN RAISE EXCEPTION 'training_legacy_stale_review_enrolled'; END IF;
+    -- Review the changed current evidence, without rewriting the previous review.
+    training_snapshot:=hub.training_legacy_snapshot(learner,'player');
+    PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',forward_player,
+      training_snapshot->>'fingerprint',gen_random_uuid(),true);
+    training_repeat:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+    IF training_repeat->>'status' IS DISTINCT FROM 'enrolled'
+      OR (training_repeat->>'created')::boolean IS DISTINCT FROM true
+      OR NOT EXISTS(SELECT 1 FROM hub.training_legacy_links l
+        WHERE l.learner_id=(training_repeat->>'learner_id')::uuid AND l.source_identity_id=learner
+          AND l.lesson_started_at=training_legacy_start AND l.lesson_next_due_at=training_legacy_due+interval '1 day'
+          AND l.quiz_started_at=training_legacy_start-interval '2 days'
+          AND l.next_unit_not_before=training_legacy_due+interval '1 day'
+          AND l.legacy_quiz_id=training_legacy_quiz)
+      OR (SELECT count(*) FROM hub.training_legacy_reviews WHERE source_identity_id=learner)<>2
+    THEN RAISE EXCEPTION 'training_legacy_reconciliation_failed'; END IF;
+    IF (hub.read_mobile_player_weekly_quiz(learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy')->'quiz'->>'id')::uuid IS DISTINCT FROM training_legacy_quiz
+      OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner
+        AND started_at=training_legacy_start-interval '2 days')
+      OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_attempts WHERE identity_id=learner
+        AND organization_id='lefteria_fc_academy' AND quiz_id=training_completed_quiz
+        AND score=2 AND total=3 AND submitted_at=training_legacy_start)
+    THEN RAISE EXCEPTION 'training_legacy_available_quiz_or_original_grade_lost'; END IF;
+    training_enrollment:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+    IF (training_enrollment->>'created')::boolean IS DISTINCT FROM false
+      OR training_enrollment->>'learner_id' IS DISTINCT FROM training_repeat->>'learner_id'
+      OR training_enrollment->>'started_at' IS DISTINCT FROM training_repeat->>'started_at'
+    THEN RAISE EXCEPTION 'training_legacy_repeat_start_reset'; END IF;
+    BEGIN
+      DELETE FROM hub.training_legacy_links WHERE learner_id=(training_repeat->>'learner_id')::uuid;
+      RAISE EXCEPTION 'training_legacy_link_deleted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic reconciled fixture';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+  -- Fixture-only cleanup to test a genuinely new learner.
+  DELETE FROM hub.learning_schedules WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
+  DELETE FROM hub.player_quiz_tracks WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
+  training_repeat:=hub.read_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+  IF training_repeat->>'status' IS DISTINCT FROM 'not_started'
+    OR EXISTS(SELECT 1 FROM hub.training_learners WHERE academy_player_id=forward_player)
+  THEN RAISE EXCEPTION 'training_status_read_created_learner'; END IF;
+  training_enrollment:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+  IF training_enrollment->>'status' IS DISTINCT FROM 'enrolled'
+    OR (training_enrollment->>'created')::boolean IS DISTINCT FROM true
+    OR training_enrollment->>'age_band' IS DISTINCT FROM 'U10'
+    OR training_enrollment->>'verified_position' IS DISTINCT FROM 'all'
+  THEN RAISE EXCEPTION 'training_explicit_start_failed'; END IF;
+  training_repeat:=hub.read_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+  IF training_repeat->>'status' IS DISTINCT FROM 'enrolled'
+    OR (training_repeat->>'created')::boolean IS DISTINCT FROM false
+    OR training_repeat->>'learner_id' IS DISTINCT FROM training_enrollment->>'learner_id'
+  THEN RAISE EXCEPTION 'training_status_read_wrong_learner'; END IF;
+  training_repeat:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+  IF (training_repeat->>'created')::boolean IS DISTINCT FROM false
+    OR training_repeat->>'learner_id' IS DISTINCT FROM training_enrollment->>'learner_id'
+    OR training_repeat->>'started_at' IS DISTINCT FROM training_enrollment->>'started_at'
+  THEN RAISE EXCEPTION 'training_duplicate_start_reset_history'; END IF;
+  UPDATE club.academy_player_private_profiles SET
+    birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date
+    WHERE player_id=forward_player;
+  training_repeat:=hub.start_training_academy_enrollment(training_sid,3,learner,'35799500451','player',
+    training_exp,'lefteria_fc_academy');
+  IF (training_repeat->>'classification_changed')::boolean IS DISTINCT FROM true
+    OR training_repeat->>'age_band' IS DISTINCT FROM 'U10'
+    OR training_repeat->>'started_at' IS DISTINCT FROM training_enrollment->>'started_at'
+  THEN RAISE EXCEPTION 'training_age_transition_rewrote_original_enrollment'; END IF;
+  BEGIN
+    PERFORM hub.start_training_academy_enrollment(training_sid,1,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_stale_session_reopened_enrollment';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_player_private_profiles SET birth_date_override=NULL WHERE player_id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_unknown_age_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_player_private_profiles
+    SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '5 years')::date
+    WHERE player_id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_under_six_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_player_private_profiles
+    SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '19 years')::date
+    WHERE player_id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_adult_age_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.academy_player_private_profiles
+    SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date
+    WHERE player_id=forward_player;
+  UPDATE hub.training_age_policies SET enabled=false WHERE version=1;
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_disabled_age_policy_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE hub.training_age_policies SET enabled=true WHERE version=1;
+  DELETE FROM identity.admin_organization_grants WHERE admin_account_id=super_id AND organization_id='lefteria_fc_academy';
+  BEGIN
+    PERFORM hub.resolve_training_academy_classification(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_ungranted_age_policy_reviewer_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
+    VALUES(super_id,'lefteria_fc_academy');
+  DELETE FROM club.academy_player_private_profiles WHERE player_id=forward_player;
+
+  UPDATE club.football_locations SET is_active=false WHERE id=training_location;
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_inactive_location_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.football_locations SET is_active=true WHERE id=training_location;
+  UPDATE club.football_cities SET is_active=false WHERE id=training_city;
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_inactive_city_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE club.football_cities SET is_active=true WHERE id=training_city;
+  INSERT INTO club.player_academy_groups(organization_id,player_id,academy_group_id)
+    VALUES('lefteria_fc_academy',forward_player,training_other_group);
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_additional_unassigned_group_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  DELETE FROM club.player_academy_groups
+    WHERE organization_id='lefteria_fc_academy' AND player_id=forward_player
+      AND academy_group_id=training_other_group;
+  PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+  UPDATE club.players SET primary_academy_group_id=NULL WHERE id=forward_player;
+  BEGIN
+    PERFORM hub.resolve_training_academy_scopes(training_sid,3,learner,'35799500451','player',
+      training_exp,'lefteria_fc_academy');
+    RAISE EXCEPTION 'training_removed_membership_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  UPDATE identity.mobile_identities SET is_active=false WHERE id=learner;
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_disabled_identity_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE identity.mobile_identities SET is_active=true WHERE id=learner;
+  PERFORM identity.revoke_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+  BEGIN
+    PERFORM identity.assert_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_revoked_session_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.register_training_mobile_session(training_sid,learner,'35799500451','player',training_exp);
+    RAISE EXCEPTION 'training_revoked_session_recreated';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM identity.register_training_mobile_session(gen_random_uuid(),learner,'35799500451','player',
+      date_trunc('second',clock_timestamp())-interval '1 second');
+    RAISE EXCEPTION 'training_expired_session_registered';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   -- Broad "Forward" must never be silently interpreted as striker or winger.
   IF hub.assert_current_quiz_player(learner,'35799500451','player',

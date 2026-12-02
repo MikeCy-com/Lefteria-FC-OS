@@ -1086,3 +1086,38 @@ test('delayed private notification JSON never crosses a logout boundary', async 
   assert.equal(controller.getState().status,'anonymous');
   assert.equal(controller.getState().user,null);
 });
+
+test('tracked logout confirms server revocation, retries failure, and clears only its own session', async () => {
+  const jwt='e30.'+Buffer.from(JSON.stringify({training_generation:'3'})).toString('base64url')+'.fixture';
+  const values=new Map([['mobile_token',jwt]]);
+  const storage=createMobileSessionStorage({
+    getItem:key=>values.get(key)??null,
+    setItem:(key,value)=>values.set(key,value),
+    removeItem:key=>values.delete(key)
+  });
+  const calls=[];
+  let attempt=0;
+  const controller=createMobileAuthController({
+    baseUrl:'https://club.example',storage,
+    fetch:async(input,init)=>{
+      const path=new URL(typeof input==='string'?input:input.url).pathname;
+      if(path==='/api/mobile/auth/me')return Response.json(identity('parent'));
+      assert.equal(path,'/api/mobile/auth/training-session/logout');
+      calls.push(init);
+      assert.equal(init.method,'POST');
+      assert.equal(init.cache,'no-store');
+      assert.equal(init.headers.Authorization,'Bearer '+jwt);
+      if(++attempt===1)return Response.json({revoked:false},{status:503});
+      return Response.json({revoked:true});
+    }
+  });
+  assert.equal(await controller.bootstrap(),true);
+  assert.equal(await controller.logout(),false);
+  assert.equal(values.get('mobile_token'),jwt);
+  assert.equal(controller.getState().status,'authenticated');
+  assert.match(controller.getState().error,/ασφαλής αποσύνδεση/);
+  assert.equal(await controller.logout(),true);
+  assert.equal(calls.length,2);
+  assert.equal(controller.getState().status,'anonymous');
+  assert.equal(values.has('mobile_token'),false);
+});

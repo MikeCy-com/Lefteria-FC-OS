@@ -65,7 +65,10 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   assert.match(controller,/state\.user\?\.role!=='player'/);
   assert.match(controller,/revision!==actorRevision/);
   assert.match(controller,/validPlayerClassroomPage\(result,organization\)/);
-  assert.deepEqual(reviewedHiddenMobileEntries,[['get','/api/mobile/hub/player-classrooms']]);
+  assert.deepEqual(reviewedHiddenMobileEntries,[['get','/api/mobile/hub/player-classrooms'],
+    ['post','/api/mobile/auth/training-session/logout'],
+    ['get','/api/mobile/hub/training-enrollment'],
+    ['post','/api/mobile/hub/training-enrollment/start']]);
   const contract=JSON.parse(read('contracts/openapi.json'));
   const routes=bearerRouteGroups(contract);
   const permitted=(method,path)=>routes.some(x=>
@@ -74,6 +77,14 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   assert.equal(permitted('POST','/api/mobile/hub/player-classrooms'),false);
   assert.equal(permitted('GET','/api/mobile/hub/player-classrooms/other'),false);
   assert.equal(permitted('GET','/api/mobile/hub/classrooms'),false);
+  assert.equal(permitted('POST','/api/mobile/auth/training-session/logout'),true);
+  assert.equal(permitted('GET','/api/mobile/auth/training-session/logout'),false);
+  assert.equal(permitted('POST','/api/mobile/auth/training-session/other'),false);
+  assert.equal(permitted('GET','/api/mobile/hub/training-enrollment'),true);
+  assert.equal(permitted('POST','/api/mobile/hub/training-enrollment/start'),true);
+  assert.equal(permitted('POST','/api/mobile/hub/training-enrollment'),false);
+  assert.equal(permitted('GET','/api/mobile/hub/training-enrollment/start'),false);
+  assert.equal(permitted('POST','/api/mobile/hub/training-enrollment/other'),false);
 });
 
 test('PostgreSQL never authorizes classroom through role hint, parent or other organization',()=>{

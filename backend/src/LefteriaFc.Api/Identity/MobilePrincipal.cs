@@ -18,7 +18,13 @@ public static class MobilePrincipal
         {
             throw Invalid();
         }
-        try { return new(sessionId, id, phone.Digits, role, DateTimeOffset.FromUnixTimeSeconds(expires)); }
+        var generations = principal.FindAll("training_generation").ToArray();
+        long generation = 0;
+        if (generations.Length > 1 || (generations.Length == 1 &&
+            (!long.TryParse(generations[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out generation) || generation < 0)))
+            throw Invalid();
+        try { return new MobileSession(sessionId, id, phone.Digits, role, DateTimeOffset.FromUnixTimeSeconds(expires))
+            { TrainingGeneration = generation }; }
         catch (ArgumentOutOfRangeException) { throw Invalid(); }
     }
 

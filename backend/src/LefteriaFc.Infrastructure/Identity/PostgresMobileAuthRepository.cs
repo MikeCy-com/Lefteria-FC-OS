@@ -5,10 +5,12 @@ using LefteriaFc.Domain.Organizations;
 using LefteriaFc.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
 
 namespace LefteriaFc.Infrastructure.Identity;
 
-public sealed class PostgresMobileAuthRepository(LefteriaDbContext database) : IMobileAuthRepository
+public sealed class PostgresMobileAuthRepository(LefteriaDbContext database,
+    IOptions<MobileAuthOptions>? options = null) : IMobileAuthRepository
 {
     public Task<LegacyFanRegistrationEvidence?> GetLegacyFanRegistrationAsync(PhoneNumber phone, CancellationToken cancellationToken) =>
         ReadLegacyFanAsync(database, phone, cancellationToken);
@@ -25,7 +27,8 @@ public sealed class PostgresMobileAuthRepository(LefteriaDbContext database) : I
                 identity.AvatarUrl == "/api/uploads/avatars/" + row.FileName))
             .Select(row => new MobileAvatarContent(row.JpegBytes)).SingleOrDefaultAsync(cancellationToken);
     public async Task<IMobileAuthTransaction> BeginTransactionAsync(CancellationToken cancellationToken) =>
-        new Transaction(database, await database.Database.BeginTransactionAsync(cancellationToken));
+        new Transaction(database, await database.Database.BeginTransactionAsync(cancellationToken),
+            options?.Value.TrainingSessionTrackingEnabled == true);
 
     public async Task<IReadOnlyList<MobileIdentityProfile>> GetIdentityProfilesAsync(
         PhoneNumber phone, CancellationToken cancellationToken)
@@ -136,7 +139,8 @@ public sealed class PostgresMobileAuthRepository(LefteriaDbContext database) : I
         }).ToArray();
     }
 
-    private sealed class Transaction(LefteriaDbContext context, IDbContextTransaction transaction) : IMobileAuthTransaction
+    private sealed class Transaction(LefteriaDbContext context, IDbContextTransaction transaction,
+        bool trainingSessionTrackingEnabled) : IMobileAuthTransaction
     {
         public async Task<Guid?> ResolveLegacyMobileSubjectAsync(string legacySubject,CancellationToken cancellationToken)
         {
@@ -408,6 +412,93 @@ public sealed class PostgresMobileAuthRepository(LefteriaDbContext database) : I
             row.VerificationCalls = verificationCalls;
             row.IsConsumed = isConsumed;
             return Task.CompletedTask;
+        }
+
+        private static DateTimeOffset TokenExpiry(MobileSession session) =>
+            DateTimeOffset.FromUnixTimeSeconds(session.ExpiresAt.ToUnixTimeSeconds());
+
+        private static MobileAuthException TrainingSessionDenied() =>
+            new(MobileAuthFaultKind.Unauthorized, MobileAuthErrorCode.SessionInvalid, "Invalid token");
+
+        public async Task<long> RegisterTrainingSessionAsync(MobileSession session, Guid challengeId,
+            byte[] verifiedDigest, CancellationToken cancellationToken)
+        {
+            if (!trainingSessionTrackingEnabled) return 0;
+            if (!lockedChallenges.TryGetValue(challengeId, out var challenge) || !challenge.IsConsumed ||
+                !lockedIdentities.Contains(session.IdentityId) || verifiedDigest.Length != 32)
+                throw TrainingSessionDenied();
+            // Flush the consumed challenge, but keep the login transaction open.
+            await context.SaveChangesAsync(cancellationToken);
+            try
+            {
+                return await context.Database.SqlQuery<long>($"""
+                    SELECT identity.register_training_otp_session({challengeId},{verifiedDigest},
+                        {session.DeviceSessionId},{session.IdentityId},{session.NormalizedPhone},
+                        {session.Role.ToWireValue()},{TokenExpiry(session)}) AS "Value"
+                    """).SingleAsync(cancellationToken);
+            }
+            catch (Npgsql.PostgresException e) when (e.SqlState == "42501")
+            {
+                throw TrainingSessionDenied();
+            }
+        }
+
+        public async Task<long> RotateTrainingSessionAsync(MobileSession current, MobileSession target,
+            CancellationToken cancellationToken)
+        {
+            // Even after the opt-in flag is turned off, an already tracked token
+            // must rotate in the database; it must never fall back to generation zero.
+            if (current.TrainingGeneration < 1 || current.DeviceSessionId != target.DeviceSessionId ||
+                current.ExpiresAt != target.ExpiresAt || current.NormalizedPhone != target.NormalizedPhone ||
+                !lockedIdentities.Contains(target.IdentityId)) throw TrainingSessionDenied();
+            try
+            {
+                return await context.Database.SqlQuery<long>($"""
+                    SELECT identity.rotate_training_mobile_session({current.DeviceSessionId},
+                        {current.TrainingGeneration},{current.IdentityId},{current.NormalizedPhone},
+                        {current.Role.ToWireValue()},{TokenExpiry(current)},{target.IdentityId},
+                        {target.Role.ToWireValue()}) AS "Value"
+                    """).SingleAsync(cancellationToken);
+            }
+            catch (Npgsql.PostgresException e) when (e.SqlState == "42501")
+            {
+                throw TrainingSessionDenied();
+            }
+        }
+
+        public async Task AssertTrainingSessionAsync(MobileSession session, CancellationToken cancellationToken)
+        {
+            if (session.TrainingGeneration < 1) throw TrainingSessionDenied();
+            try
+            {
+                // SQL returns void; execute the statement directly, not a row projection.
+                await context.Database.ExecuteSqlInterpolatedAsync($"""
+                    SELECT identity.assert_training_mobile_session({session.DeviceSessionId},
+                        {session.TrainingGeneration},{session.IdentityId},{session.NormalizedPhone},
+                        {session.Role.ToWireValue()},{TokenExpiry(session)})
+                    """, cancellationToken);
+            }
+            catch (Npgsql.PostgresException e) when (e.SqlState == "42501")
+            {
+                throw TrainingSessionDenied();
+            }
+        }
+
+        public async Task RevokeTrainingSessionAsync(MobileSession session, CancellationToken cancellationToken)
+        {
+            if (session.TrainingGeneration < 1) throw TrainingSessionDenied();
+            try
+            {
+                await context.Database.ExecuteSqlInterpolatedAsync($"""
+                    SELECT identity.revoke_training_mobile_session({session.DeviceSessionId},
+                        {session.TrainingGeneration},{session.IdentityId},{session.NormalizedPhone},
+                        {session.Role.ToWireValue()},{TokenExpiry(session)})
+                    """, cancellationToken);
+            }
+            catch (Npgsql.PostgresException e) when (e.SqlState == "42501")
+            {
+                throw TrainingSessionDenied();
+            }
         }
 
         public Task AppendAuditAsync(AuthAuditEntry audit, CancellationToken cancellationToken)

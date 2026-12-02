@@ -6,6 +6,7 @@ using LefteriaFc.Application.MobileAuth;
 using LefteriaFc.Domain.Identity;
 using LefteriaFc.Domain.Organizations;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
@@ -43,6 +44,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Operational readiness proves compiled migrations with app-role privilege but no private history SELECT", OperationalReadinessProofAsync),
         ("Unknown verified phone consumes its proof before 404", UnknownPhoneAsync),
         ("Role picker has no token; neutral fan and exact-expiry role switch", RolePickerAndSwitchAsync),
+        ("Opt-in OTP session registration and generation-bound role switching", TrainingSessionTrackingAsync),
         ("Revoked formal role exposes no links and can recover only active fan", RevocationAsync),
         ("Fan registration changes remain staged until OTP verification", FanStagingAsync),
         ("Own profile preference validates input, binds current identity and isolates roles", ProfilePreferenceAsync),
@@ -147,6 +149,71 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         Check.True(noop.GetProperty("noop").GetBoolean() && noop.GetProperty("token").ValueKind == JsonValueKind.Null,
             "Same-role response must be an explicit token:null no-op.");
         await VerifyAsync(client, phone, code, 400, "parent");
+    }
+
+    private async Task TrainingSessionTrackingAsync()
+    {
+        // Only this isolated HTTP host opts in. Existing login and legacy
+        // tests continue exercising default-off compatibility.
+        using var tracked = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> {
+                    ["MobileAuth:TrainingSessionTrackingEnabled"] = "true",
+                    ["TrainingHub:EnrollmentEnabled"] = "true"
+                })));
+        using var client = tracked.CreateClient(new() { AllowAutoRedirect = false });
+        var number = ++clientSequence;
+        database.TrackClient(number);
+        client.DefaultRequestHeaders.Add("X-Identity-Test-Client", number.ToString());
+        var phone = database.NewPhone();
+        await database.SeedIdentityAsync(phone, MobileRole.Parent);
+        await database.SeedIdentityAsync(phone, MobileRole.Fan);
+        await RequestAsync(client, phone);
+        var code = factory.Sms.Latest(phone);
+        var login = await VerifyAsync(client, phone, code, 200, "parent");
+        var firstToken = login.GetProperty("token").GetString()!;
+        var first = Claims(firstToken);
+        Check.Equal("1", first.GetProperty("training_generation").ToString(), "OTP did not bind first session generation.");
+        client.DefaultRequestHeaders.Authorization = new("Bearer", firstToken);
+        var secondToken = (await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "fan" }, 200))
+            .GetProperty("token").GetString()!;
+        var second = Claims(secondToken);
+        Check.Equal("2", second.GetProperty("training_generation").ToString(), "Role switch did not rotate generation.");
+        Check.Equal(first.GetProperty("sid").ToString(), second.GetProperty("sid").ToString(), "Device identity changed.");
+        Check.Equal(first.GetProperty("exp").GetInt64(), second.GetProperty("exp").GetInt64(), "Switch extended expiry.");
+        client.DefaultRequestHeaders.Authorization = new("Bearer", firstToken);
+        await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 401);
+        await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "fan" }, 401);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", secondToken);
+        // Fan enrollment remains independently disabled even with the
+        // Academy switch on. No client-supplied scope can bypass it.
+        await ExpectAsync(await client.GetAsync("/api/mobile/hub/training-enrollment"),503);
+        await ExpectAsync(await client.PostAsync("/api/mobile/hub/training-enrollment/start",null),503);
+        await ExpectAsync(await client.GetAsync("/api/mobile/hub/training-enrollment?organization_id=lefteria_fc"),422);
+        await PostAsync(client,"/api/mobile/hub/training-enrollment/start",new { learner_id=Guid.NewGuid() },422);
+        var thirdToken = (await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 200))
+            .GetProperty("token").GetString()!;
+        Check.Equal("3", Claims(thirdToken).GetProperty("training_generation").ToString(), "Return to parent did not rotate.");
+        client.DefaultRequestHeaders.Authorization = new("Bearer", firstToken);
+        await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "fan" }, 401);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", thirdToken);
+        var noop = await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 200);
+        Check.True(noop.GetProperty("noop").GetBoolean(), "Current tracked same-role no-op failed.");
+        await ExpectAsync(await client.GetAsync("/api/mobile/hub/training-enrollment"),403);
+        await ExpectAsync(await client.PostAsync("/api/mobile/hub/training-enrollment/start",null),403);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", firstToken);
+        await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 401);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", thirdToken);
+        var loggedOut = await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 200);
+        Check.True(loggedOut.GetProperty("revoked").GetBoolean(), "Tracked logout was not confirmed.");
+        var retry = await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 200);
+        Check.True(retry.GetProperty("revoked").GetBoolean(), "Tracked logout retry failed.");
+        await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "fan" }, 401);
+        await PostAsync(client, "/api/mobile/auth/switch-role", new { role = "parent" }, 401);
+        client.DefaultRequestHeaders.Authorization = null;
+        await PostAsync(client, "/api/mobile/auth/training-session/logout", new { }, 401);
+        await ExpectAsync(await client.GetAsync("/api/mobile/hub/training-enrollment"),401);
+        await ExpectAsync(await client.PostAsync("/api/mobile/hub/training-enrollment/start",null),401);
     }
 
     private async Task RevocationAsync()

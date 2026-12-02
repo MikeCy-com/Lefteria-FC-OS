@@ -171,6 +171,16 @@ public interface IMobileAuthTransaction : IAsyncDisposable
         DateTimeOffset now, CancellationToken cancellationToken);
     Task SaveChallengeProgressAsync(Guid challengeId, int verificationCalls, bool isConsumed,
         CancellationToken cancellationToken);
+    // Older/non-production repository adapters may omit Training Hub registration;
+    // a generation of zero never authorizes a Training Hub operation.
+    Task<long> RegisterTrainingSessionAsync(MobileSession session, Guid challengeId, byte[] verifiedDigest,
+        CancellationToken cancellationToken) => Task.FromResult(0L);
+    Task<long> RotateTrainingSessionAsync(MobileSession current, MobileSession target,
+        CancellationToken cancellationToken) => throw new InvalidOperationException("Training session rotation unavailable.");
+    Task AssertTrainingSessionAsync(MobileSession session, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("Training session verification unavailable.");
+    Task RevokeTrainingSessionAsync(MobileSession session, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("Training session revocation unavailable.");
     Task AppendAuditAsync(AuthAuditEntry audit, CancellationToken cancellationToken);
     Task CommitAsync(CancellationToken cancellationToken);
 }
