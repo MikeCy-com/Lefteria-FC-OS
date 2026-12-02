@@ -1,3 +1,4 @@
+import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
 import { writable } from 'svelte/store';
@@ -1704,6 +1705,20 @@ export function createMobileAuthController(options: {
       if(!validFanHubCompleted(result,page))
         throw new Error('Unverified fan completion.');
       return result;
+    },
+    async trainingEnrollment(start=false):Promise<TrainingAccess> {
+      const role=state.user?.role;
+      if((role!=='player'&&role!=='fan')||!state.user?.current_role_available)
+        return {state:'unavailable'};
+      try{
+        const result=await chatRequest('/api/mobile/hub/training-enrollment'+(start?'/start':''),start?'POST':'GET');
+        if(!validTrainingEnrollment(result,role,start))throw new Error('Unverified training enrollment.');
+        return {state:'available',enrollment:result};
+      }catch(error){
+        if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))
+          return {state:'unavailable'};
+        throw error;
+      }
     },
     async getPlayerClassrooms(
       organization:PlayerQuizOrganization):Promise<PlayerClassroomPage> {

@@ -1,0 +1,93 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import type {MobileAuthController} from '../controller.ts';
+  import type {TrainingRole,TrainingEnrollment} from '../training-enrollment.ts';
+  import './mobile-theme.css';
+  let {controller,role,compact=false,onOpen,onLegacy}:{
+    controller:MobileAuthController;role:TrainingRole;compact?:boolean;
+    onOpen:()=>void|Promise<void>;onLegacy:()=>void|Promise<void>;
+  }=$props();
+  let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
+  let unavailable=$state(false),error=$state(false);
+  let alive=false,epoch=0;
+  const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'long',year:'numeric'});
+  async function refresh(start=false){
+    const id=++epoch;
+    enrollment=null;busy=true;unavailable=false;error=false;
+    try{
+      const data=await controller.trainingEnrollment(start);
+      if(!alive||epoch!==id||document.visibilityState==='hidden')return;
+      if(data.state==='available')enrollment=data.enrollment;
+      else unavailable=true;
+    }catch{if(alive&&epoch===id)error=true;}
+    finally{if(alive&&epoch===id)busy=false;}
+  }
+  function invalidate(){epoch++;enrollment=null;busy=false;unavailable=false;error=false;}
+  function visible(){if(document.visibilityState==='hidden')invalidate();else void refresh();}
+  function focus(){if(document.visibilityState==='visible'&&!busy)void refresh();}
+  onMount(()=>{
+    alive=true;void refresh();
+    document.addEventListener('visibilitychange',visible);
+    window.addEventListener('focus',focus);
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible'&&!busy)void refresh();},60000);
+    return()=>{alive=false;invalidate();document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',focus);window.clearInterval(timer);};
+  });
+</script>
+
+{#if compact}
+  {#if enrollment}
+    <section class="training-card" data-testid="training-hub-entry">
+      <p class="kicker">LEFTERIA FC ACADEMY</p>
+      <h2>Training Hub</h2>
+      <p>{enrollment.status==='enrolled'?'Η προσωπική σου ποδοσφαιρική εκπαίδευση.':'Ξεκίνα τη δική σου διαδρομή μάθησης.'}</p>
+      <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen()}>Άνοιγμα Training Hub</button>
+    </section>
+  {/if}
+{:else}
+  <section class="training-card" data-testid="training-hub-workspace" aria-busy={busy}>
+    <p class="kicker">LEFTERIA FC ACADEMY · {role==='player'?'ΑΘΛΗΤΗΣ':'ΣΥΝΔΡΟΜΗΤΗΣ'}</p>
+    <h1>Training Hub</h1>
+    {#if busy}
+      <p role="status">Επαλήθευση πρόσβασης…</p>
+    {:else if unavailable}
+      <p role="status">Η προσωπική διαδρομή δεν είναι διαθέσιμη για τον τρέχοντα λογαριασμό.</p>
+      <button type="button" onclick={()=>void refresh()}>Έλεγχος πρόσβασης</button>
+    {:else if error}
+      <p role="alert">Δεν επιβεβαιώθηκε η κατάσταση. Δοκίμασε ξανά.</p>
+      <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
+    {:else if enrollment?.status==='not_started'}
+      <h2>Η δική σου διαδρομή</h2>
+      <p>Η έναρξη γίνεται μόνο όταν το επιλέξεις. Η ηλικιακή κατηγορία καθορίζεται από την εγκεκριμένη πολιτική.</p>
+      <button class="primary" type="button" onclick={()=>void refresh(true)}>Έναρξη μάθησης</button>
+    {:else if enrollment?.status==='legacy_review_required'}
+      <h2>Προστασία του ιστορικού σου</h2>
+      <p>Η προηγούμενη εκπαιδευτική διαδρομή χρειάζεται επαλήθευση πριν από τη μεταφορά. Οι ολοκληρώσεις και οι βαθμοί σου δεν διαγράφονται.</p>
+      <button class="primary" type="button" onclick={()=>void refresh(true)}>Έλεγχος εγκεκριμένης μεταφοράς</button>
+    {:else if enrollment?.status==='enrolled'}
+      <div class="summary">
+        <div><span>Ηλικιακή κατηγορία</span><strong>{enrollment.age_band}</strong></div>
+        <div><span>Έναρξη διαδρομής</span><strong>{date.format(new Date(enrollment.started_at))}</strong></div>
+      </div>
+      {#if enrollment.classification_changed}
+        <p role="status">Η τρέχουσα ταξινόμηση έχει αλλάξει. Το ιστορικό παραμένει στην αρχική εγκεκριμένη έκδοση.</p>
+      {/if}
+      <h2>Η ποδοσφαιρική μου εκπαίδευση</h2>
+      <p>Η εγγραφή σου επιβεβαιώθηκε. Η νέα εβδομαδιαία διαδρομή, οι αξιολογήσεις και η προπόνηση Football IQ θα εμφανιστούν όταν διατεθεί το εγκεκριμένο υλικό.</p>
+      <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
+    {/if}
+    <button class="legacy" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB</button>
+    <p class="note">Η παλαιά εκπαιδευτική διαδρομή παραμένει ξεχωριστή. Η εγγραφή δεν αποτελεί συμμετοχή σε αγώνα, βαθμολογία ή αυτόματη ολοκλήρωση μαθήματος.</p>
+  </section>
+{/if}
+<style>
+  .training-card{min-width:0;margin:16px 0;padding:20px;border:1px solid #665e43;border-radius:14px;background:#1a1b1b;color:#f4f4f1}
+  h1{font-size:clamp(25px,6vw,36px);margin:8px 0 16px}h2{font-size:20px;margin:12px 0}
+  .kicker{font-size:11px;letter-spacing:.13em;font-weight:700;color:#e4bd67}
+  p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+  button{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 6px 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:#252525;color:inherit;cursor:pointer}
+  .primary{background:#e4bd67;color:#171717;font-weight:700;border-color:#e4bd67}
+  .legacy{display:block;margin-top:18px}.note{font-size:12px;color:#b9b9b9}
+  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
+  .summary div{border:1px solid #555;padding:12px;border-radius:9px;min-width:0}
+  .summary span,.summary strong{display:block;overflow-wrap:anywhere}.summary span{font-size:12px;color:#bbb}.summary strong{margin-top:5px;font-size:18px}
+</style>

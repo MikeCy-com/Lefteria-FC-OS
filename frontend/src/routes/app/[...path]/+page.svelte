@@ -36,6 +36,7 @@
   import MobilePolls from '../../../lib/mobile/components/MobilePolls.svelte';
   import MobilePersonalLearningJourney from '../../../lib/mobile/components/MobilePersonalLearningJourney.svelte';
   import MobilePlayerWeeklyQuiz from '../../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
+  import MobileTrainingHub from '../../../lib/mobile/components/MobileTrainingHub.svelte';
   import MobilePlayerClassrooms from '../../../lib/mobile/components/MobilePlayerClassrooms.svelte';
   import MobilePlayerCoachFeedback from '../../../lib/mobile/components/MobilePlayerCoachFeedback.svelte';
   import MobileCoachFeedbackComposer from '../../../lib/mobile/components/MobileCoachFeedbackComposer.svelte';
@@ -245,6 +246,9 @@
             onLoadCalendar={month=>controller.loadCalendar(month)}
             onNavigate={openTab}
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
+          {#if role==='player'||role==='fan'}
+            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+          {/if}
           {#if role==='player'}
             <MobilePlayerCoachFeedback {controller}/>
           {:else if role==='coach'}
@@ -299,8 +303,15 @@
         {#key user.id+':'+role}
           <MobileTrainingFees {controller}/>
         {/key}
+      {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')&&!composing}
+        {#key user.id+':'+role}
+          <MobileTrainingHub {controller} {role} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+        {/key}
       {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan') && !composing}
         {#key user.id+':'+role}
+          {#if role==='player'||role==='fan'}
+            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+          {/if}
           {#if role === 'player'}
             <MobilePlayerClassrooms {controller}/>
             <div id="hub-player-lesson" aria-hidden="true"></div>
@@ -486,7 +497,7 @@
         <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
         <section class="content-card" aria-labelledby="more-title"><h1 id="more-title">{TAB_NAMES.more}</h1>
           <div class="more-links">
-            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile'].includes(tab)) as tab (tab)}
+            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile', 'traininghub'].includes(tab)) as tab (tab)}
               <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]}</button>
             {/each}
             <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openProfile()}>Το προφίλ μου</button>

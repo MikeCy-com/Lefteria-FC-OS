@@ -10,7 +10,7 @@ export const TAB_NAMES = {
   profile: 'Προφίλ', notifications: 'Ειδοποιήσεις', more: 'Περισσότερα',
   social: 'Lefteria', financials: 'Οικονομικά', reels: 'Στιγμές', gamehub: 'Παιχνίδια',
   news: 'Νέα', announcements: 'Ανακοινώσεις', shop: 'Κατάστημα', team: 'Ομάδα & Ακαδημία',
-  teams: 'Ομάδες', squad: 'Ρόστερ', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'HUB', fixtures: 'Πρόγραμμα αγώνων',
+  teams: 'Ομάδες', squad: 'Ρόστερ', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'HUB', traininghub: 'Training Hub', fixtures: 'Πρόγραμμα αγώνων',
   standings: 'Βαθμολογία', predict: 'Προβλέψεις', potm: 'Παίκτης του μήνα'
 } as const;
 
@@ -33,13 +33,13 @@ export const MOBILE_ROLE_DEFINITIONS = {
     label: ROLE_NAMES.fan,
     defaultTab: 'home',
     primaryTabs: ['home', 'matches', 'gamehub', 'shop'],
-    allowedTabs: [...commonTabs, 'matches', 'gamehub', 'news', 'shop', 'team', 'fixtures', 'standings', 'predict', 'potm', 'hub']
+    allowedTabs: [...commonTabs, 'matches', 'gamehub', 'news', 'shop', 'team', 'fixtures', 'standings', 'predict', 'potm', 'hub', 'traininghub']
   },
   player: {
     label: ROLE_NAMES.player,
     defaultTab: 'home',
     primaryTabs: ['home', 'matches', 'social', 'shop'],
-    allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub']
+    allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub', 'traininghub']
   },
   parent: {
     label: ROLE_NAMES.parent,
