@@ -294,8 +294,13 @@ BEGIN
       SELECT gen_random_uuid(),training_legacy_quiz,n,'Synthetic legacy question '||n,
         '["One","Two","Three","Four"]'::jsonb,0,'Synthetic private explanation'
       FROM generate_series(1,3) n;
-    training_snapshot:=hub.training_legacy_snapshot(learner,'player');
-    IF (training_snapshot->>'has_history')::boolean IS DISTINCT FROM true
+    INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+    training_snapshot:=hub.admin_training_review(super_digest,'legacy_read',learner,'player',NULL,
+      NULL,NULL,NULL,NULL,NULL,NULL);
+    IF training_snapshot->>'status' IS DISTINCT FROM 'snapshot'
+      OR training_snapshot->>'academy_player_id' IS DISTINCT FROM forward_player
+      OR training_snapshot->>'source_identity_id' IS DISTINCT FROM learner::text
+      OR (training_snapshot->>'has_history')::boolean IS DISTINCT FROM true
       OR (training_snapshot->>'quiz_started_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'
       OR (training_snapshot->>'quiz_next_due_at')::timestamptz IS DISTINCT FROM training_legacy_start-interval '2 days'+interval '168 hours'
       OR (training_snapshot->>'attempt_count')::integer IS DISTINCT FROM 1
@@ -315,8 +320,8 @@ BEGIN
         training_snapshot->>'fingerprint',training_review_case,false);
       RAISE EXCEPTION 'training_legacy_unattested_review_accepted';
     EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-    PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',forward_player,
-      training_snapshot->>'fingerprint',training_review_case,true);
+    PERFORM hub.admin_training_review(super_digest,'legacy_verify',learner,'player',NULL,NULL,NULL,
+      training_review_case,forward_player,training_snapshot->>'fingerprint',true);
     -- A changed legacy schedule invalidates the exact reviewed snapshot.
     UPDATE hub.learning_schedules SET next_due_at=training_legacy_due+interval '1 day'
       WHERE identity_id=learner AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player';

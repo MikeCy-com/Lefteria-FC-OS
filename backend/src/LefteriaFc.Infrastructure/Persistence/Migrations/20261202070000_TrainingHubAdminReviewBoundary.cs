@@ -53,6 +53,15 @@ public sealed class TrainingHubAdminReviewBoundary : Migration
             OR _player IS NOT NULL OR _fingerprint IS NOT NULL
           THEN RAISE EXCEPTION 'training_review_invalid' USING ERRCODE='22023'; END IF;
           IF _operation='fan_read' THEN
+            -- Do not enumerate unrelated or First Team-only Fans. Existing
+            -- cases remain inspectable after expiry for withdrawal/review.
+            IF NOT EXISTS(SELECT 1 FROM hub.training_fan_age_reviews r
+              WHERE r.fan_identity_id=_identity AND r.policy_version=_policy) THEN
+              SELECT i.normalized_phone INTO STRICT v_phone FROM identity.mobile_identities i
+                WHERE i.id=_identity AND i.role='fan' AND i.is_active FOR SHARE;
+              PERFORM hub.resolve_training_learner_candidate(_identity,v_phone,'fan',
+                clock_timestamp()+interval '1 minute',v_owner);
+            END IF;
             RETURN hub.admin_training_fan_age_review(_digest,'read',_identity,_policy,_band,NULL,_method,_case,_attested);
           ELSIF _operation='fan_revoke' THEN
             RETURN hub.admin_training_fan_age_review(_digest,'revoke',_identity,_policy,_band,NULL,_method,_case,_attested);

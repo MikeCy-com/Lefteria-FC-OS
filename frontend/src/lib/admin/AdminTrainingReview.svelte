@@ -62,7 +62,7 @@
   }
   async function submit(revoke=false){
     if(busy||!current||!caseValid||!targetValid||!enabled||
-      (revoke?mode!=='fan'||result?.status!=='reviewed':!canVerify))return;
+      (revoke?mode!=='fan'||!['reviewed','expired'].includes(String(result?.status)):!canVerify))return;
     if(!window.confirm(revoke?'Ανάκληση του συγκεκριμένου ελέγχου; Το ιστορικό παραμένει.':'Επιβεβαιώνετε τον ανεξάρτητο ανθρώπινο έλεγχο αυτού του φακέλου;'))return;
     const id=++generation,source=key;busy=true;error='';notice='';
     const prior=result;
@@ -108,15 +108,15 @@
       {:else if result.status==='reviewed'}
         <p>Ηλικιακή κατηγορία: {result.age_band} · Ισχύει έως: {result.valid_until}</p>
       {/if}
-      {#if (mode==='fan'&&['not_reviewed','reviewed'].includes(String(result.status)))||(mode==='legacy'&&result.has_history===true)}
+      {#if (mode==='fan'&&['not_reviewed','reviewed','expired'].includes(String(result.status)))||(mode==='legacy'&&result.has_history===true)}
         <fieldset disabled={busy}>
           <legend>Ανεξάρτητη επαλήθευση</legend>
-          <label>Αναφορά ελεγμένου φακέλου (UUID)<input bind:value={caseReference} maxlength="36" autocomplete="off"/></label>
+          <label>Αναφορά ελεγμένου φακέλου (UUID)<input bind:value={caseReference} oninput={()=>attested=false} maxlength="36" autocomplete="off"/></label>
           {#if mode==='fan'&&result.status==='not_reviewed'}
-            <label>Ηλικιακή κατηγορία<select bind:value={band}>{#each ['U6','U8','U10','U12','U14','U16','U18'] as age}<option value={age}>{age}</option>{/each}</select></label>
-            <label>Μέθοδος<select bind:value={method}><option value="in_person_document">Προσωπικός έλεγχος εγγράφου</option><option value="court_guardianship_order">Δικαστική απόφαση κηδεμονίας</option></select></label>
+            <label>Ηλικιακή κατηγορία<select bind:value={band} onchange={()=>attested=false}>{#each ['U6','U8','U10','U12','U14','U16','U18'] as age}<option value={age}>{age}</option>{/each}</select></label>
+            <label>Μέθοδος<select bind:value={method} onchange={()=>attested=false}><option value="in_person_document">Προσωπικός έλεγχος εγγράφου</option><option value="court_guardianship_order">Δικαστική απόφαση κηδεμονίας</option></select></label>
           {/if}
-          {#if mode==='fan'&&result.status==='reviewed'}
+          {#if mode==='fan'&&['reviewed','expired'].includes(String(result.status))}
             <button type="button" disabled={!caseValid||busy} onclick={()=>void submit(true)}>Ανάκληση έγκρισης</button>
           {:else}
             <label class="attest"><input type="checkbox" bind:checked={attested}/> Επιβεβαιώνω ότι έλεγξα ανεξάρτητα τα πρωτότυπα στοιχεία και την ακριβή αντιστοίχιση του φακέλου.</label>

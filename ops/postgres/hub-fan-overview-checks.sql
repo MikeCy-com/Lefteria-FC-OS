@@ -343,13 +343,32 @@ BEGIN
       'reviewed_guardian','in_person_document',v_review_case,true);
     RAISE EXCEPTION 'training_foreign_super_guardian_attestation_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_retry:=hub.admin_training_review(v_review_token,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+  IF v_retry->>'status' IS DISTINCT FROM 'disabled'
+    THEN RAISE EXCEPTION 'training_admin_review_default_on'; END IF;
+  BEGIN
+    PERFORM hub.admin_training_review(v_review_token,'fan_verify',v_player_fan,'fan',1,'U10',
+      'in_person_document',v_review_case,NULL,NULL,true);
+    RAISE EXCEPTION 'training_admin_review_disabled_write_accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+  INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,v_super,true);
+  v_retry:=hub.admin_training_review(v_review_token,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+  IF v_retry->>'status' IS DISTINCT FROM 'available'
+    THEN RAISE EXCEPTION 'training_admin_review_release_unavailable'; END IF;
+  BEGIN
+    PERFORM hub.admin_training_review(v_manager_token,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+    RAISE EXCEPTION 'training_admin_review_manager_availability_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_retry:=hub.admin_training_review(v_review_token,'fan_read',v_player_fan,'fan',1,NULL,NULL,NULL,NULL,NULL,NULL);
+  IF v_retry->>'status' IS DISTINCT FROM 'not_reviewed'
+    THEN RAISE EXCEPTION 'training_admin_review_initial_read_wrong'; END IF;
   BEGIN
     PERFORM hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
       'reviewed_guardian','in_person_document',v_review_case,false);
     RAISE EXCEPTION 'training_unattested_guardian_review_accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  v_retry:=hub.admin_training_fan_age_review(v_review_token,'verify',v_player_fan,1,'U10',
-    'reviewed_guardian','in_person_document',v_review_case,true);
+  v_retry:=hub.admin_training_review(v_review_token,'fan_verify',v_player_fan,'fan',1,'U10',
+    'in_person_document',v_review_case,NULL,NULL,true);
   IF v_retry->>'status' IS DISTINCT FROM 'reviewed'
     OR v_retry ? 'evidence_reference'
     OR (SELECT count(*) FROM hub.training_fan_review_events
@@ -466,7 +485,7 @@ BEGIN
     PERFORM hub.admin_training_fan_age_review(v_review_token,'revoke',v_player_fan,1,NULL,NULL,NULL,gen_random_uuid(),NULL);
     RAISE EXCEPTION 'training_wrong_case_withdrawal_accepted';
   EXCEPTION WHEN unique_violation THEN NULL; END;
-  v_retry:=hub.admin_training_fan_age_review(v_review_token,'revoke',v_player_fan,1,NULL,NULL,NULL,v_review_case,NULL);
+  v_retry:=hub.admin_training_review(v_review_token,'fan_revoke',v_player_fan,'fan',1,NULL,NULL,v_review_case,NULL,NULL,NULL);
   IF v_retry->>'status' IS DISTINCT FROM 'revoked'
     OR (SELECT count(*) FROM hub.training_fan_review_events WHERE fan_identity_id=v_player_fan)<>2
   THEN RAISE EXCEPTION 'training_guardian_withdrawal_not_recorded'; END IF;
