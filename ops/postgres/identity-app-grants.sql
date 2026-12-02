@@ -766,6 +766,10 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.resolve_training_fan_classification(uuid,bigint,uuid,text,text,timestamptz,text),
   hub.start_training_fan_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)
   FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
+  hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
+  hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz) TO :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
   identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
   identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text),
