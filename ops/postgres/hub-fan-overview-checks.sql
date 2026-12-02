@@ -409,8 +409,11 @@ BEGIN
     '300113','capture',0,1794260002,
     'LFC'||left(replace(v_renew_payment::text,'-',''),27),'',1800,'EUR');
   IF NOT v_capture THEN RAISE EXCEPTION 'synthetic renewal capture failed'; END IF;
-  v_retry:=hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
-    'fan',v_training_exp,'lefteria_fc_academy');
+  v_retry:=hub.read_training_enrollment(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
+  IF v_retry->>'status' IS DISTINCT FROM 'enrolled'
+    OR v_retry->>'learner_id' IS DISTINCT FROM v_enrolled->>'learner_id'
+  THEN RAISE EXCEPTION 'training_renewed_fan_status_missing'; END IF;
+  v_retry:=hub.start_training_enrollment(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
   IF (v_retry->>'created')::boolean IS DISTINCT FROM false
     OR v_retry->>'learner_id' IS DISTINCT FROM v_enrolled->>'learner_id'
     OR v_retry->>'started_at' IS DISTINCT FROM v_enrolled->>'started_at'
