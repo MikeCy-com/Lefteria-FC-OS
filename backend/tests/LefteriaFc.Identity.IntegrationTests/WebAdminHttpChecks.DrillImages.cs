@@ -23,11 +23,12 @@ internal sealed partial class WebAdminHttpChecks
         var coachLogin=await LoginAsync(coachClient,coach);
         var foreignLogin=await LoginAsync(foreignClient,foreign);
         using var create=Mutation(catalogue,JsonContent.Create(new {
-            action="create",expectedVersion=0,title="CI drill image "+Guid.NewGuid().ToString("N"),
-            category="technical",ageBand="all",durationMinutes=15,objective="Passing",instructions="Pass"
+            action="create",expected_version=0,title="CI drill image "+Guid.NewGuid().ToString("N"),
+            category="technical",age_band="all",duration_minutes=15,objective="Passing",instructions="Pass"
         }));
         create.Headers.Add("Cookie",login.Cookie);
         using var created=await client.SendAsync(create);
+        Console.WriteLine($"CHECK drill-image create status {(int)created.StatusCode}");
         var drill=(await ExpectJsonAsync(created,201)).GetProperty("id").GetGuid();
         database.TrackDrillImageFixture(drill);
         string Path(int version)=>catalogue+$"{drill:D}/versions/{version}/images";
@@ -47,6 +48,7 @@ internal sealed partial class WebAdminHttpChecks
         async Task<string> Save(int version)
         {
             using var saved=await Upload(client,login.Cookie,version,sample);
+            Console.WriteLine($"CHECK drill-image upload version {version} status {(int)saved.StatusCode}");
             var body=await ExpectJsonAsync(saved,201);
             var id=body.GetProperty("image_id").GetGuid();
             var url=body.GetProperty("image_url").GetString()!;
@@ -57,6 +59,7 @@ internal sealed partial class WebAdminHttpChecks
         async Task Status(HttpClient target,string cookie,string url,int status)
         {
             using var response=await GetAsync(target,url,cookie);
+            Console.WriteLine($"CHECK drill-image read expected {status} actual {(int)response.StatusCode}");
             await ExpectStatusAsync(response,status);
             if(status==200)
             {
@@ -67,21 +70,24 @@ internal sealed partial class WebAdminHttpChecks
                     "The original image was returned without sanitization.");
             }
         }
+        Console.WriteLine("CHECK drill-image invalid upload boundary");
         using(var denied=await Upload(managerClient,managerLogin.Cookie,1,sample))await ExpectStatusAsync(denied,403);
         using(var denied=await Upload(client,login.Cookie,1,sample,origin:false))await ExpectStatusAsync(denied,403);
         using(var invalid=await Upload(client,login.Cookie,1,sample,"image/jpeg"))await ExpectStatusAsync(invalid,422);
         using(var invalid=await Upload(client,login.Cookie,1,sample,"image/gif"))await ExpectStatusAsync(invalid,422);
         using(var invalid=await Upload(client,login.Cookie,1,sample,extra:true))await ExpectStatusAsync(invalid,422);
         using(var oversized=await Upload(client,login.Cookie,1,new byte[6*1024*1024]))await ExpectStatusAsync(oversized,413);
+        Console.WriteLine("CHECK drill-image draft roundtrip");
         var draft=await Save(1);
         await Status(client,login.Cookie,draft,200);
         await Status(managerClient,managerLogin.Cookie,draft,403);
         await Status(coachClient,coachLogin.Cookie,draft,403);
-        using(var approve=Mutation(catalogue+drill.ToString("D"),JsonContent.Create(new { action="approve",expectedVersion=1 })))
+        using(var approve=Mutation(catalogue+drill.ToString("D"),JsonContent.Create(new { action="approve",expected_version=1 })))
         {
             approve.Method=HttpMethod.Put;
             approve.Headers.Add("Cookie",login.Cookie);
             using var response=await client.SendAsync(approve);
+            Console.WriteLine($"CHECK drill-image approval status {(int)response.StatusCode}");
             await ExpectStatusAsync(response,200);
         }
         using(var stale=await Upload(client,login.Cookie,1,sample))await ExpectStatusAsync(stale,409);
