@@ -463,7 +463,7 @@ BEGIN
   BEGIN
     DELETE FROM hub.training_fan_review_events WHERE fan_identity_id=v_player_fan;
     RAISE EXCEPTION 'training_review_event_deleted';
-  EXCEPTION WHEN check_violation THEN NULL; END;
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   IF NOT EXISTS(SELECT 1 FROM hub.training_enrollments WHERE learner_id=(v_enrolled->>'learner_id')::uuid)
     THEN RAISE EXCEPTION 'training_guardian_withdrawal_destroyed_history'; END IF;
   PERFORM identity.revoke_training_mobile_session(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
