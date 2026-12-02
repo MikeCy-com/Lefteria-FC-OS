@@ -286,6 +286,18 @@ BEGIN
   IF club.read_drill_image(tokens[2],d,2,draft_image) IS DISTINCT FROM jpeg_bytes
     OR club.list_drill_images(tokens[2],d,2,0)->'images' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('image_id',draft_image))
     THEN RAISE EXCEPTION 'drill_image_approval_carry_failed'; END IF;
+  -- A carried image is still private to the new exact version. A
+  -- previous URL or a different drill cannot reveal the association.
+  BEGIN
+    PERFORM club.list_drill_images(tokens[2],d,1,0);
+    RAISE EXCEPTION 'stale_image_list_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF club.list_drill_images(tokens[1],other_drill,1,0)->'images' IS DISTINCT FROM '[]'::jsonb
+    THEN RAISE EXCEPTION 'carried_image_leaked_to_other_drill'; END IF;
+  BEGIN
+    PERFORM club.read_drill_image(tokens[2],other_drill,1,draft_image);
+    RAISE EXCEPTION 'cross_drill_carried_image_read_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM club.write_drill_image(tokens[1],d,2,approved_image,jpeg_bytes);
   FOR i IN 1..3 LOOP
     IF club.read_drill_image(tokens[i],d,2,approved_image) IS DISTINCT FROM jpeg_bytes
