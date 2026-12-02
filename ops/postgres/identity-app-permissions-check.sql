@@ -49,6 +49,8 @@ BEGIN
     OR has_function_privilege(current_user,'hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.resolve_training_academy_scopes(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.resolve_training_academy_classification(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.inspect_training_academy_legacy(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.start_training_academy_enrollment(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
   THEN RAISE EXCEPTION 'training_session_private_authority_exposed'; END IF;
   IF NOT row_security_active('identity.mobile_identities') THEN
     RAISE EXCEPTION 'Mobile identity RLS is not active for the runtime role';
