@@ -77,7 +77,7 @@ internal sealed partial class WebAdminHttpChecks
         using(var invalid=await Upload(client,login.Cookie,1,sample,"image/gif"))await ExpectStatusAsync(invalid,422);
         using(var invalid=await Upload(client,login.Cookie,1,sample,extra:true))await ExpectStatusAsync(invalid,422);
         using(var oversized=await Upload(client,login.Cookie,1,new byte[6*1024*1024]))await ExpectStatusAsync(oversized,413);
-        async Task List(HttpClient target,string cookie,int version,int expected,string? imageUrl=null)
+        async Task List(HttpClient target,string cookie,int version,int expected,params string[] imageUrls)
         {
             using var response=await GetAsync(target,Path(version),cookie);
             Console.WriteLine($"CHECK drill-image list expected {expected} actual {(int)response.StatusCode}");
@@ -86,11 +86,12 @@ internal sealed partial class WebAdminHttpChecks
             Require(body.GetProperty("drill_id").GetGuid()==drill&&body.GetProperty("drill_version").GetInt32()==version,
                 "Image list returned a different drill version.");
             var images=body.GetProperty("images");
-            Require(images.GetArrayLength()==(imageUrl is null?0:1)&&body.GetProperty("next_offset").ValueKind==System.Text.Json.JsonValueKind.Null,
+            Require(images.GetArrayLength()==imageUrls.Length&&body.GetProperty("next_offset").ValueKind==System.Text.Json.JsonValueKind.Null,
                 "Image list count or page differs.");
-            if(imageUrl is not null)
-                Require(images[0].EnumerateObject().Count()==1&&imageUrl==Path(version)+"/"+images[0].GetProperty("image_id").GetGuid().ToString("D"),
-                    "Image list must expose only the authorized image ID.");
+            Require(images.EnumerateArray().All(i=>i.EnumerateObject().Count()==1)&&
+                images.EnumerateArray().Select(i=>Path(version)+"/"+i.GetProperty("image_id").GetGuid().ToString("D")).Order(StringComparer.Ordinal)
+                    .SequenceEqual(imageUrls.Order(StringComparer.Ordinal)),
+                "Image list must expose only the authorized image IDs.");
         }
         await List(client,login.Cookie,1,200);
         Console.WriteLine("CHECK drill-image draft roundtrip");
@@ -112,10 +113,12 @@ internal sealed partial class WebAdminHttpChecks
         using(var stale=await Upload(client,login.Cookie,1,sample))await ExpectStatusAsync(stale,409);
         await Status(client,login.Cookie,draft,403);
         await List(client,login.Cookie,1,403);
-        await List(client,login.Cookie,2,200);
+        var inherited=Path(2)+"/"+draft.Split('/')[^1];
+        await List(client,login.Cookie,2,200,inherited);
+        await Status(coachClient,coachLogin.Cookie,inherited,200);
         var approved=await Save(2);
-        await List(managerClient,managerLogin.Cookie,2,200,approved);
-        await List(coachClient,coachLogin.Cookie,2,200,approved);
+        await List(managerClient,managerLogin.Cookie,2,200,inherited,approved);
+        await List(coachClient,coachLogin.Cookie,2,200,inherited,approved);
         await List(foreignClient,foreignLogin.Cookie,2,403);
         await Status(managerClient,managerLogin.Cookie,approved,200);
         await Status(coachClient,coachLogin.Cookie,approved,200);
