@@ -26,4 +26,14 @@ test('Training Hub reviews are restricted to the Academy Super Admin and require
   assert.ok(sql.includes('hub.admin_review_training_legacy'));
   assert.ok(!sql.includes('INSERT INTO hub.training_review_release'));
   assert.ok(!component.includes('type="file"'));
+  assert.ok(component.includes("operation:'select_learner'"));
+  assert.ok(component.includes("lookup_value:lookupValue.trim()"));
+  assert.ok(component.includes("data.role!==requestedRole"));
+  assert.ok(endpoint.includes("hub.admin_select_training_learner"));
+  const selection=read('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261202111000_TrainingHubLearnerSelection.cs');
+  assert.ok(selection.includes("hub.resolve_training_learner_candidate"));
+  assert.ok(selection.includes("hub.admin_training_review(_digest,'availability'"));
+  assert.ok(selection.includes("p.id=_lookup"));
+  assert.ok(selection.includes("i.normalized_phone=_lookup"));
+  assert.ok(!selection.includes("ILIKE"));
 });

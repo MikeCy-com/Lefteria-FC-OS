@@ -46,6 +46,7 @@ DECLARE
   v_renew_subscription uuid:=gen_random_uuid();
   v_review_token text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_review_case uuid:=gen_random_uuid();
+  v_lookup_phone text;
 BEGIN
   -- Use only synthetic, non-bcrypt fixture credentials and throwaway accounts.
   INSERT INTO identity.admin_accounts
@@ -359,6 +360,23 @@ BEGIN
     PERFORM hub.admin_training_review(v_manager_token,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
     RAISE EXCEPTION 'training_admin_review_manager_availability_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  v_retry:=hub.admin_select_training_learner(v_review_token,'fan','phone','35799670112');
+  IF v_retry->>'status' IS DISTINCT FROM 'selected'
+    OR v_retry->>'identity_id' IS DISTINCT FROM v_player_fan::text
+    OR v_retry->>'role' IS DISTINCT FROM 'fan'
+    OR v_retry->>'academy_player_id' IS NOT NULL
+    OR v_retry->>'current_policy_version' IS DISTINCT FROM '1'
+    OR v_retry ? 'normalized_phone' OR v_retry ? 'payment_request_id'
+  THEN RAISE EXCEPTION 'training_fan_selection_wrong_subject'; END IF;
+  FOREACH v_lookup_phone IN ARRAY ARRAY['35799670102','35799670103','35799670105','35799670110'] LOOP
+    IF hub.admin_select_training_learner(v_review_token,'fan','phone',v_lookup_phone)->>'status'
+      IS DISTINCT FROM 'not_found'
+    THEN RAISE EXCEPTION 'training_ineligible_fan_disclosed'; END IF;
+  END LOOP;
+  BEGIN
+    PERFORM hub.admin_select_training_learner(v_review_token,'fan','phone','3579967');
+    RAISE EXCEPTION 'training_phone_prefix_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   v_retry:=hub.admin_training_review(v_review_token,'fan_read',v_player_fan,'fan',1,NULL,NULL,NULL,NULL,NULL,NULL);
   IF v_retry->>'status' IS DISTINCT FROM 'not_reviewed'
     THEN RAISE EXCEPTION 'training_admin_review_initial_read_wrong'; END IF;

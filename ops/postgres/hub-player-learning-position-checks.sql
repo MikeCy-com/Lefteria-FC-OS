@@ -295,6 +295,23 @@ BEGIN
         '["One","Two","Three","Four"]'::jsonb,0,'Synthetic private explanation'
       FROM generate_series(1,3) n;
     INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+    training_repeat:=hub.admin_select_training_learner(super_digest,'player','roster',forward_player);
+    IF training_repeat->>'status' IS DISTINCT FROM 'selected'
+      OR training_repeat->>'identity_id' IS DISTINCT FROM learner::text
+      OR training_repeat->>'academy_player_id' IS DISTINCT FROM forward_player
+      OR training_repeat->>'display_name' IS DISTINCT FROM 'Synthetic broad Forward'
+      OR training_repeat->>'current_policy_version' IS DISTINCT FROM '1'
+      OR training_repeat ? 'normalized_phone' OR training_repeat ? 'birth_date'
+    THEN RAISE EXCEPTION 'training_roster_selection_wrong_subject'; END IF;
+    IF hub.admin_select_training_learner(super_digest,'player','phone','35799500451')->>'identity_id'
+      IS DISTINCT FROM learner::text
+      OR hub.admin_select_training_learner(super_digest,'player','roster','unknown-fixture-player')->>'status'
+        IS DISTINCT FROM 'not_found'
+    THEN RAISE EXCEPTION 'training_exact_selection_failed'; END IF;
+    BEGIN
+      PERFORM hub.admin_select_training_learner(manager_digest,'player','roster',forward_player);
+      RAISE EXCEPTION 'training_manager_selection_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     training_snapshot:=hub.admin_training_review(super_digest,'legacy_read',learner,'player',NULL,
       NULL,NULL,NULL,NULL,NULL,NULL);
     IF training_snapshot->>'status' IS DISTINCT FROM 'snapshot'
