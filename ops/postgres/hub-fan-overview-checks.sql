@@ -370,6 +370,25 @@ BEGIN
       AND audience='player' AND started_at=transaction_timestamp()-interval '10 days'
       AND next_due_at=transaction_timestamp()+interval '4 days')
   THEN RAISE EXCEPTION 'training_fan_legacy_clock_reset'; END IF;
+  -- Verify independent Fan source attribution and clock before rolling
+  -- back only this synthetic branch to continue the fresh-start test.
+  BEGIN
+    v_retry:=hub.training_legacy_snapshot(v_player_fan,'fan');
+    IF (v_retry->>'has_history')::boolean IS DISTINCT FROM true
+      OR v_retry->>'quiz_started_at' IS NOT NULL
+    THEN RAISE EXCEPTION 'training_fan_legacy_snapshot_invalid'; END IF;
+    PERFORM hub.admin_review_training_legacy(v_review_token,v_player_fan,'fan',NULL,
+      v_retry->>'fingerprint',gen_random_uuid(),true);
+    v_retry:=hub.start_training_enrollment(v_training_sid,1,v_player_fan,'35799670112','fan',v_training_exp);
+    IF v_retry->>'status' IS DISTINCT FROM 'enrolled'
+      OR NOT EXISTS(SELECT 1 FROM hub.training_legacy_links l JOIN hub.training_learners s ON s.id=l.learner_id
+        WHERE l.learner_id=(v_retry->>'learner_id')::uuid AND s.kind='fan_player'
+          AND s.fan_identity_id=v_player_fan AND s.academy_player_id IS NULL
+          AND l.source_identity_id=v_player_fan AND l.quiz_started_at IS NULL
+          AND l.legacy_quiz_id IS NULL AND l.next_unit_not_before=transaction_timestamp()+interval '4 days')
+    THEN RAISE EXCEPTION 'training_fan_legacy_reconciliation_failed'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic Fan reconciliation';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
   DELETE FROM hub.fan_lesson_schedules WHERE identity_id=v_player_fan AND organization_id='lefteria_fc_academy' AND audience='player';
   INSERT INTO hub.fan_lesson_schedules(identity_id,organization_id,audience)
     VALUES(v_player_fan,'lefteria_fc_academy','parent');
