@@ -283,6 +283,9 @@ BEGIN
     PERFORM club.read_drill_image(tokens[1],d,1,draft_image);
     RAISE EXCEPTION 'stale_image_read_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF club.read_drill_image(tokens[2],d,2,draft_image) IS DISTINCT FROM jpeg_bytes
+    OR club.list_drill_images(tokens[2],d,2,0)->'images' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('image_id',draft_image))
+    THEN RAISE EXCEPTION 'drill_image_approval_carry_failed'; END IF;
   PERFORM club.write_drill_image(tokens[1],d,2,approved_image,jpeg_bytes);
   FOR i IN 1..3 LOOP
     IF club.read_drill_image(tokens[i],d,2,approved_image) IS DISTINCT FROM jpeg_bytes
@@ -331,6 +334,21 @@ BEGIN
     PERFORM club.write_drill_image(tokens[1],d,3,gen_random_uuid(),jpeg_bytes);
     RAISE EXCEPTION 'archived_image_upload_accepted';
   EXCEPTION WHEN unique_violation THEN NULL; END;
+  IF club.read_drill_image(tokens[1],d,3,draft_image) IS DISTINCT FROM jpeg_bytes
+    THEN RAISE EXCEPTION 'archived_image_history_not_preserved'; END IF;
+  PERFORM club.write_central_academy_drill(tokens[1],d,3,'restore',NULL,NULL,NULL,NULL,NULL,NULL);
+  IF club.read_drill_image(tokens[1],d,4,approved_image) IS DISTINCT FROM jpeg_bytes
+    THEN RAISE EXCEPTION 'restored_image_not_preserved'; END IF;
+  PERFORM club.write_central_academy_drill(tokens[1],d,4,'edit','CI Image edited','technical','all',15,'Passing','Pass');
+  IF club.read_drill_image(tokens[1],d,5,draft_image) IS DISTINCT FROM jpeg_bytes
+    THEN RAISE EXCEPTION 'edited_image_not_preserved'; END IF;
+  BEGIN
+    INSERT INTO club.academy_drill_image_versions(drill_id,drill_version,image_id)
+      VALUES(other_drill,1,draft_image);
+    RAISE EXCEPTION 'cross_drill_image_link_accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+  IF (SELECT count(*) FROM club.academy_drill_image_versions WHERE drill_id=d)<>9
+    THEN RAISE EXCEPTION 'drill_image_version_links_incomplete'; END IF;
   UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=tokens[1];
   BEGIN
     PERFORM club.write_drill_image(tokens[1],other_drill,1,gen_random_uuid(),jpeg_bytes);
