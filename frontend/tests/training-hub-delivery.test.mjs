@@ -44,5 +44,5 @@ test('delivery is a private exact route; independent release gate and current ac
   assert.ok(component.includes('unit.clock.next_ready'));
   assert.ok(component.includes('document.visibilityState'));
   assert.ok(!component.includes('localStorage')&&!component.includes('correct_index')&&!component.includes('{@html'));
-  assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-delivery','POST',request)"));
+  assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-delivery','POST',request,{'X-Lefteria-Lesson-Notice':'1'})"));
 });
