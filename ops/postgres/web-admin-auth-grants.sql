@@ -153,9 +153,10 @@ REVOKE ALL ON FUNCTION hub.training_record_lesson_ready(),hub.training_project_l
   hub.process_due_training_fan_quiz_notices(integer) FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
-  hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean) FROM PUBLIC, :"admin_auth_role";
+  hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean),
+  hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean) FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON TABLE hub.training_fan_age_reviews,hub.training_fan_review_events,
-  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release,hub.training_lesson_ready_notices,hub.training_quiz_notice_queue,hub.training_quiz_reminder_preferences,hub.training_quiz_reminders,hub.training_passing_scenario_versions,hub.training_passing_scenario_decisions,hub.training_passing_unit_mappings,hub.training_passing_runs
+  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release,hub.training_lesson_ready_notices,hub.training_quiz_notice_queue,hub.training_quiz_reminder_preferences,hub.training_quiz_reminders,hub.training_fan_auto_release,hub.training_passing_scenario_versions,hub.training_passing_scenario_decisions,hub.training_passing_unit_mappings,hub.training_passing_runs
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_training_fan_age_review(text,text,uuid,integer,text,text,text,uuid,boolean),
   hub.training_legacy_snapshot(uuid,text),
@@ -727,4 +728,5 @@ BEGIN
   END IF;
 END
 $boundary$;
+REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fan_authority(uuid,integer,text),hub.process_due_training_fan_auto_release(integer) FROM PUBLIC, :"admin_auth_role";
 COMMIT;

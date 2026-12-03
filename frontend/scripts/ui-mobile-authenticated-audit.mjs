@@ -337,7 +337,7 @@ try {
       const answerSet=[1,2,3].map(n=>({id:fixtureId(10+n),sequence:n,prompt:'Fixture question '+n,
         choices:['First option','Second option','Third option','Fourth option']}));
       const grade={score:1,total:3,submitted_at:at};
-      let reminderOptIn=false,reminderDue=false;
+      let reminderOptIn=false,reminderDue=false,autoOptIn=false;
       const currentUnit=()=>{
         const next=stage==='next';
         return {status:'released',assignment_id:fixtureId(next?6:replacement?20:3),unit_version_id:fixtureId(next?7:replacement?21:4),
@@ -368,9 +368,18 @@ try {
         }
         if(endpoint!=='/api/mobile/hub/training-delivery'||req.method()!=='POST')
           return send(503,{code:'isolated_private_api_unavailable'});
-        assert.equal(req.headers()['x-lefteria-lesson-notice'],'3','Notice projection must be explicitly negotiated');
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
+        if(req.headers()['x-lefteria-lesson-notice']==='4'){
+          assert.equal(role,'fan','Academy must not request the paid Fan worker preference');
+          if(body.operation==='read_auto_release')assert.deepEqual(body,{operation:'read_auto_release'});
+          else {
+            assert.deepEqual(body,{operation:'set_auto_release',auto_release_enabled:!autoOptIn});
+            autoOptIn=body.auto_release_enabled;
+          }
+          return send(200,{status:'auto_release_preferences',available:true,enabled:autoOptIn});
+        }
+        assert.equal(req.headers()['x-lefteria-lesson-notice'],'3','Notice projection must be explicitly negotiated');
         if(body.operation==='set_reminders'){
           assert.deepEqual(body,{operation:'set_reminders',reminders_enabled:!reminderOptIn});
           reminderOptIn=body.reminders_enabled;
@@ -424,6 +433,15 @@ try {
       const initial=await page.goto(origin+'/app?tab=traininghub',{waitUntil:'domcontentloaded'});
       assert.equal(initial?.status(),200);
       const journey=page.getByTestId('training-weekly-learning');
+      const autoPreference=page.getByTestId('training-auto-release');
+      if(role==='fan'){
+        await autoPreference.waitFor();
+        assert.equal(await autoPreference.getAttribute('aria-pressed'),'false');
+        await autoPreference.click();
+        await page.locator('[data-testid="training-auto-release"][aria-pressed="true"]').waitFor();
+        await autoPreference.click();
+        await page.locator('[data-testid="training-auto-release"][aria-pressed="false"]').waitFor();
+      }else assert.equal(await autoPreference.count(),0);
       await journey.getByRole('button',{name:'Έναρξη πρώτης ενότητας'}).click();
       await journey.getByText('Look up before sending the pass.',{exact:true}).waitFor();
       const deliveryNotice=journey.getByTestId('training-lesson-ready');
