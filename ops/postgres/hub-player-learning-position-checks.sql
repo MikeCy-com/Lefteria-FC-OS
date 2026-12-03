@@ -582,6 +582,13 @@ BEGIN
         OR NOT EXISTS(SELECT 1 FROM hub.training_legacy_links h
           WHERE h.learner_id=v_learner AND h.legacy_quiz_id=training_legacy_quiz)
         THEN RAISE EXCEPTION 'academy_cutover_link_not_pinned_to_existing_quiz'; END IF;
+      PERFORM hub.process_due_mobile_lesson_schedules(50);
+      IF NOT EXISTS(SELECT 1 FROM hub.learning_schedules WHERE identity_id=learner
+        AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player'
+        AND enabled AND next_due_at=v_old_lesson_due AND cycle=0)
+        OR EXISTS(SELECT 1 FROM hub.learning_delivery_inbox WHERE identity_id=learner
+          AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player')
+        THEN RAISE EXCEPTION 'academy_cutover_worker_advanced_reserved_legacy_clock'; END IF;
       INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
       IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
         'release','el',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'legacy_transition_required'

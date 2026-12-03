@@ -14,6 +14,7 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
         migrationBuilder.Sql(LegacyQuizStart.Replace("@@FENCE_START@@", LegacyStartFence, StringComparison.Ordinal));
         migrationBuilder.Sql(LegacyLessonStart.Replace("@@FENCE_START@@", LegacyStartFence, StringComparison.Ordinal));
         migrationBuilder.Sql(LegacyQuizRead.Replace("@@FENCE_QUIZ@@", LegacyQuizFence, StringComparison.Ordinal));
+        migrationBuilder.Sql(LegacyLessonWorker.Replace("@@RESERVATION@@", LegacyWorkerFence, StringComparison.Ordinal));
         migrationBuilder.Sql(LearnerUnit.Replace("@@LEGACY_GATE@@", CutoverGate, StringComparison.Ordinal)
             .Replace("@@CUTOVER_WRITE@@", WriteCutover, StringComparison.Ordinal));
     }
@@ -26,6 +27,7 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
         migrationBuilder.Sql(LegacyQuizStart.Replace("@@FENCE_START@@", "", StringComparison.Ordinal));
         migrationBuilder.Sql(LegacyLessonStart.Replace("@@FENCE_START@@", "", StringComparison.Ordinal));
         migrationBuilder.Sql(LegacyQuizRead.Replace("@@FENCE_QUIZ@@", "", StringComparison.Ordinal));
+        migrationBuilder.Sql(LegacyLessonWorker.Replace("@@RESERVATION@@", "", StringComparison.Ordinal));
         migrationBuilder.Sql(DropAuthority);
     }
 
@@ -385,5 +387,93 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
             RETURN jsonb_build_object('organization_id',_owner,
               'started',true,'quiz',v_quiz);
           END $quiz_read$;
+""";
+
+    private const string LegacyWorkerFence = """
+                -- The link is created only by the learner's explicit Start
+                -- after exact source review. It reserves the prior dates while
+                -- grandfathered grading and any fresh review finish.
+                AND NOT (s.organization_id='lefteria_fc_academy'
+                  AND s.viewer_role='player' AND s.audience='player' AND EXISTS(
+                    SELECT 1 FROM hub.training_legacy_links l
+                    JOIN hub.training_legacy_reviews r ON r.source_identity_id=l.source_identity_id
+                      AND r.source_fingerprint=l.source_fingerprint
+                    WHERE l.source_identity_id=s.identity_id AND r.organization_id=s.organization_id
+                      AND r.source_role='player'))
+""";
+
+    private const string LegacyLessonWorker = """
+          CREATE OR REPLACE FUNCTION hub.process_due_mobile_lesson_schedules(_limit integer)
+          RETURNS integer LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+          SET search_path=pg_catalog,pg_temp AS $schedule_work$
+          DECLARE item record; v_phone text; v_page jsonb; v_next jsonb;
+            processed integer:=0; v_now timestamptz:=clock_timestamp();
+          BEGIN
+            IF _limit NOT BETWEEN 1 AND 50 THEN
+              RAISE EXCEPTION 'invalid_schedule_batch' USING ERRCODE='22023';
+            END IF;
+            FOR item IN
+              SELECT s.* FROM hub.learning_schedules s
+              WHERE s.enabled AND s.next_due_at<=v_now AND s.cycle<5200
+@@RESERVATION@@
+              ORDER BY s.next_due_at,s.identity_id
+              LIMIT _limit FOR UPDATE SKIP LOCKED
+            LOOP
+              SELECT i.normalized_phone INTO v_phone
+                FROM identity.mobile_identities i
+                WHERE i.id=item.identity_id AND i.role=item.viewer_role
+                  AND i.is_active;
+              IF v_phone IS NULL THEN
+                UPDATE hub.learning_schedules SET enabled=false
+                  WHERE identity_id=item.identity_id
+                    AND organization_id=item.organization_id
+                    AND viewer_role=item.viewer_role
+                    AND audience=item.audience;
+                CONTINUE;
+              END IF;
+              BEGIN
+                v_page:=hub.current_mobile_education_lesson(
+                  item.identity_id,v_phone,item.viewer_role,
+                  v_now+interval '1 minute',item.organization_id);
+                v_next:=v_page->'next';
+              EXCEPTION WHEN insufficient_privilege THEN
+                -- Roster, guardian delegation, or role was revoked.
+                UPDATE hub.learning_schedules SET enabled=false
+                  WHERE identity_id=item.identity_id
+                    AND organization_id=item.organization_id
+                    AND viewer_role=item.viewer_role
+                    AND audience=item.audience;
+                CONTINUE;
+              END;
+              IF v_next IS NOT NULL AND v_next<>'null'::jsonb THEN
+                INSERT INTO hub.learning_delivery_inbox(
+                  id,identity_id,organization_id,viewer_role,audience,
+                  cycle,content_id,revision_id)
+                VALUES(gen_random_uuid(),item.identity_id,item.organization_id,
+                  item.viewer_role,item.audience,item.cycle+1,
+                  (v_next->>'id')::uuid,(v_next->>'revision_id')::uuid)
+                ON CONFLICT DO NOTHING;
+                UPDATE hub.learning_schedules
+                  SET cycle=cycle+1,
+                    next_due_at=greatest(next_due_at+interval '7 days',
+                      v_now+interval '7 days')
+                  WHERE identity_id=item.identity_id
+                    AND organization_id=item.organization_id
+                    AND viewer_role=item.viewer_role
+                    AND audience=item.audience;
+                processed:=processed+1;
+              ELSE
+                -- No newly approved eligible lesson; check again tomorrow,
+                -- not once per process restart and never skip lessons.
+                UPDATE hub.learning_schedules
+                  SET next_due_at=v_now+interval '1 day'
+                  WHERE identity_id=item.identity_id
+                    AND organization_id=item.organization_id
+                    AND viewer_role=item.viewer_role
+                    AND audience=item.audience;
+              END IF;
+            END LOOP;
+            RETURN processed;
+          END $schedule_work$;
 """;
 }
