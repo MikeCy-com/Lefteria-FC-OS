@@ -119,6 +119,9 @@ internal sealed partial class IdentityHttpChecks
             var replay=await Deliver(new{operation="release",locale="el"});
             Check.Equal(assignmentId,replay.GetProperty("assignment_id").GetGuid(),"Release retry changed assignment.");
             Check.Equal(first.GetProperty("released_at").GetString(),replay.GetProperty("released_at").GetString(),"Release retry changed clock.");
+            var opened=await Deliver(new{operation="read"});
+            Status(opened,"released");
+            Check.Equal(assignmentId,opened.GetProperty("assignment_id").GetGuid(),"Reading replaced the learner assignment.");
             var completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
             Check.True(completed.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,"Lesson completion was not recorded.");
             Status(await Deliver(new{operation="assessment",assignmentId,unitVersionId}),"locked");
@@ -138,6 +141,9 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(3,grade.GetProperty("total").GetInt32(),"Incorrect assessment total.");
             var gradeReplay=await Deliver(new{operation="submit",assignmentId,unitVersionId,answers=answers.Reverse().ToArray()});
             Check.Equal(grade.GetProperty("submitted_at").GetString(),gradeReplay.GetProperty("submitted_at").GetString(),"Retry wrote a second grade.");
+            var gradedUnit=await Deliver(new{operation="read"});
+            Status(gradedUnit,"released");
+            Check.Equal(1,gradedUnit.GetProperty("assessment").GetProperty("score").GetInt32(),"Saved grade disappeared on resume.");
             Status(await Deliver(new{operation="advance",assignmentId,unitVersionId}),"locked");
 
             await AgeSyntheticAssignment(assignmentId,learner,169);
@@ -147,6 +153,10 @@ internal sealed partial class IdentityHttpChecks
             Check.True(next.GetProperty("assignment_id").GetGuid()!=assignmentId &&
                 next.GetProperty("assessment").ValueKind==JsonValueKind.Null &&
                 !next.GetProperty("clock").GetProperty("quiz_ready").GetBoolean(),"New unit reused prior evidence or clock.");
+            var resumed=await Deliver(new{operation="read"});
+            Status(resumed,"released");
+            Check.Equal(next.GetProperty("assignment_id").GetGuid(),resumed.GetProperty("assignment_id").GetGuid(),
+                "Resuming after advancement should open the same successor.");
             return assignmentId;
         }
         Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM hub.training_review_release) OR EXISTS(SELECT 1 FROM hub.training_delivery_release) AS \"Value\"").SingleAsync(),
