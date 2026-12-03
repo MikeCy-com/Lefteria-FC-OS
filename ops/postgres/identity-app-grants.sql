@@ -756,7 +756,7 @@ GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,tex
 -- The internal learner resolvers and session table remain inaccessible.
 REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments,
   hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews,hub.training_fan_review_events,
-  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments FROM PUBLIC, :"app_role";
+  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz),
   hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
   hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text),
@@ -786,10 +786,12 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
   hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
-  hub.read_training_workspace(uuid,bigint,uuid,text,text,timestamptz) FROM PUBLIC, :"app_role";
+  hub.read_training_workspace(uuid,bigint,uuid,text,text,timestamptz),
+  hub.mobile_training_delivery(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
   hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
-  hub.read_training_workspace(uuid,bigint,uuid,text,text,timestamptz) TO :"app_role";
+  hub.read_training_workspace(uuid,bigint,uuid,text,text,timestamptz),
+  hub.mobile_training_delivery(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb) TO :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
   identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
   identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text),

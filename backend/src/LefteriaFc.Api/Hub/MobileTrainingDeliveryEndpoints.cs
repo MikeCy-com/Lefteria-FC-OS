@@ -1,0 +1,167 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LefteriaFc.Api.Identity;
+using LefteriaFc.Api.Release;
+using LefteriaFc.Application.MobileAuth;
+using LefteriaFc.Domain.Identity;
+using LefteriaFc.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace LefteriaFc.Api.Hub;
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TrainingDeliveryAnswer(Guid QuestionId,int SelectedIndex);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TrainingDeliveryRequest(string Operation,string? Locale=null,Guid? AssignmentId=null,
+    Guid? UnitVersionId=null,TrainingDeliveryAnswer[]? Answers=null);
+
+public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConfiguration configuration)
+{
+    private static readonly JsonSerializerOptions Json=new(){PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
+    private static readonly HashSet<string> EmptyStatuses=["not_released","no_approved_unit","legacy_transition_required",
+        "classification_review_required","unit_review_required","locked","no_approved_next_unit"];
+
+    public async Task<JsonElement> ExecuteAsync(MobileSession actor,TrainingDeliveryRequest body,CancellationToken ct)
+    {
+        if(actor.TrainingGeneration<=0 || actor.Role is not (MobileRole.Player or MobileRole.Fan)) throw Denied();
+        if(configuration["TrainingHub:DeliveryEnabled"]!="true" || configuration["TrainingHub:EnrollmentEnabled"]!="true" ||
+           (actor.Role==MobileRole.Fan && (configuration["TrainingHub:FanEnrollmentEnabled"]!="true" ||
+             AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"])))) throw Unavailable();
+        Validate(body);
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                await using var command=new NpgsqlCommand("""
+                  SELECT hub.mobile_training_delivery(@sid,@generation,@identity,@phone,@role,@expires,
+                    @operation,@locale,@assignment,@version,@answers)::text
+                  """,(NpgsqlConnection)database.Database.GetDbConnection());
+                void Param(string name,NpgsqlDbType type,object? value)=>command.Parameters.Add(name,type).Value=value??DBNull.Value;
+                Param("sid",NpgsqlDbType.Uuid,actor.DeviceSessionId);
+                Param("generation",NpgsqlDbType.Bigint,actor.TrainingGeneration);
+                Param("identity",NpgsqlDbType.Uuid,actor.IdentityId);
+                Param("phone",NpgsqlDbType.Text,actor.NormalizedPhone);
+                Param("role",NpgsqlDbType.Text,actor.Role==MobileRole.Player?"player":"fan");
+                Param("expires",NpgsqlDbType.TimestampTz,actor.ExpiresAt);
+                Param("operation",NpgsqlDbType.Text,body.Operation);
+                Param("locale",NpgsqlDbType.Text,body.Locale);
+                Param("assignment",NpgsqlDbType.Uuid,body.AssignmentId);
+                Param("version",NpgsqlDbType.Uuid,body.UnitVersionId);
+                Param("answers",NpgsqlDbType.Jsonb,body.Answers is null?null:JsonSerializer.Serialize(body.Answers,Json));
+                var raw=await command.ExecuteScalarAsync(ct) as string;
+                if(raw is null || raw.Length>150000) throw Unavailable();
+                using var doc=JsonDocument.Parse(raw);
+                var result=doc.RootElement;
+                if(!ValidProjection(result,body)) throw Unavailable();
+                return result.Clone();
+            }
+            finally { await database.Database.CloseConnectionAsync(); }
+        }
+        catch(PostgresException e) when(e.SqlState=="42501") { throw Denied(); }
+        catch(PostgresException e) when(e.SqlState is "22023" or "40001") { throw Invalid(); }
+        catch(NpgsqlException) { throw Unavailable(); }
+        catch(JsonException) { throw Unavailable(); }
+    }
+
+    private static void Validate(TrainingDeliveryRequest b)
+    {
+        if(b.Operation is not ("read" or "release" or "complete" or "assessment" or "submit" or "advance") ||
+          (b.Operation=="release"?b.Locale is not ("el" or "en"):b.Locale is not null) ||
+          (b.Operation is "read" or "release" ? b.AssignmentId is not null || b.UnitVersionId is not null :
+             b.AssignmentId is null || b.UnitVersionId is null || b.AssignmentId==Guid.Empty || b.UnitVersionId==Guid.Empty) ||
+          (b.Operation=="submit" ? b.Answers is null || b.Answers.Length is <3 or >20 ||
+            b.Answers.Any(a=>a is null || a.QuestionId==Guid.Empty || a.SelectedIndex is <0 or >3) ||
+            b.Answers.Select(a=>a.QuestionId).Distinct().Count()!=b.Answers.Length : b.Answers is not null))
+            throw Invalid();
+    }
+
+    // Reject unexpected fields at every nesting level, including accidental
+    // quiz answer keys. The SQL result never becomes an unrestricted DTO.
+    private static bool Shape(JsonElement e,params string[] keys)=>
+        e.ValueKind==JsonValueKind.Object && e.EnumerateObject().Count()==keys.Length &&
+        e.EnumerateObject().Select(p=>p.Name).Distinct().Count()==keys.Length &&
+        keys.All(k=>e.TryGetProperty(k,out _));
+    private static bool Text(JsonElement e,int max)=>e.ValueKind==JsonValueKind.String && e.GetString()!.Length is >0 && e.GetString()!.Length<=max;
+    private static bool Id(JsonElement e)=>e.ValueKind==JsonValueKind.String&&e.TryGetGuid(out var id)&&id!=Guid.Empty;
+    private static bool Time(JsonElement e)=>e.ValueKind==JsonValueKind.String&&e.TryGetDateTimeOffset(out _);
+    private static bool Number(JsonElement e,int min,int max)=>e.ValueKind==JsonValueKind.Number&&e.TryGetInt32(out var n)&&n>=min&&n<=max;
+    private static bool Bool(JsonElement e)=>e.ValueKind is JsonValueKind.True or JsonValueKind.False;
+    private static bool Grade(JsonElement e)=>Number(e.GetProperty("total"),3,20)&&
+        Number(e.GetProperty("score"),0,e.GetProperty("total").GetInt32())&&Time(e.GetProperty("submitted_at"));
+    private static bool ValidProjection(JsonElement e,TrainingDeliveryRequest b)
+    {
+        if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||!Text(status,40))return false;
+        var s=status.GetString()!;
+        if(EmptyStatuses.Contains(s))return Shape(e,"status");
+        if(s=="released")
+        {
+            if(b.Operation is "assessment" or "submit" ||
+              !Shape(e,"status","assignment_id","unit_version_id","unit_number","released_at","locale","objective",
+                 "estimated_minutes","lesson","lesson_completed_at","assessment","clock") ||
+              !Id(e.GetProperty("assignment_id"))||!Id(e.GetProperty("unit_version_id"))||
+              !Number(e.GetProperty("unit_number"),1,520)||!Time(e.GetProperty("released_at"))||
+              !Text(e.GetProperty("locale"),2)||e.GetProperty("locale").GetString() is not ("el" or "en")||
+              !Text(e.GetProperty("objective"),500)||!Number(e.GetProperty("estimated_minutes"),1,30))return false;
+            if(b.Operation=="complete"&&(e.GetProperty("assignment_id").GetGuid()!=b.AssignmentId||
+              e.GetProperty("unit_version_id").GetGuid()!=b.UnitVersionId))return false;
+            var lesson=e.GetProperty("lesson");var clock=e.GetProperty("clock");var grade=e.GetProperty("assessment");
+            return Shape(lesson,"title","body","revision_id")&&Text(lesson.GetProperty("title"),180)&&
+                Text(lesson.GetProperty("body"),20000)&&Id(lesson.GetProperty("revision_id"))&&
+                (e.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.Null||Time(e.GetProperty("lesson_completed_at")))&&
+                (grade.ValueKind==JsonValueKind.Null||(Shape(grade,"score","total","submitted_at")&&Grade(grade)))&&
+                Shape(clock,"practice_at","quiz_at","next_at","quiz_ready","next_ready")&&
+                Time(clock.GetProperty("practice_at"))&&Time(clock.GetProperty("quiz_at"))&&Time(clock.GetProperty("next_at"))&&
+                Bool(clock.GetProperty("quiz_ready"))&&Bool(clock.GetProperty("next_ready"));
+        }
+        if(b.Operation is not ("assessment" or "submit"))return false;
+        if(s=="assessed")
+            return Shape(e,"status","assignment_id","unit_version_id","score","total","submitted_at")&&
+                Matches(e,b)&&Grade(e);
+        if(s!="ready"||b.Operation!="assessment"||!Shape(e,"status","assignment_id","unit_version_id","questions")||!Matches(e,b))
+            return false;
+        var questions=e.GetProperty("questions");
+        if(questions.ValueKind!=JsonValueKind.Array||questions.GetArrayLength() is <3 or >20)return false;
+        var ids=new HashSet<Guid>();var sequence=0;
+        foreach(var q in questions.EnumerateArray())
+        {
+            if(!Shape(q,"id","sequence","prompt","choices")||!Id(q.GetProperty("id"))||
+              !ids.Add(q.GetProperty("id").GetGuid())||!Number(q.GetProperty("sequence"),++sequence,sequence)||
+              !Text(q.GetProperty("prompt"),500))return false;
+            var choices=q.GetProperty("choices");
+            if(choices.ValueKind!=JsonValueKind.Array||choices.GetArrayLength()!=4||
+              choices.EnumerateArray().Any(c=>!Text(c,500)))return false;
+        }
+        return true;
+    }
+    private static bool Matches(JsonElement e,TrainingDeliveryRequest b)=>Id(e.GetProperty("assignment_id"))&&
+      Id(e.GetProperty("unit_version_id"))&&e.GetProperty("assignment_id").GetGuid()==b.AssignmentId&&
+      e.GetProperty("unit_version_id").GetGuid()==b.UnitVersionId;
+    private static MobileAuthException Denied()=>new(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.RoleUnavailable,"Training Hub access denied.");
+    private static MobileAuthException Invalid()=>new(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid or stale learning action.");
+    private static MobileAuthException Unavailable()=>new(MobileAuthFaultKind.ServiceUnavailable,MobileAuthErrorCode.AccountUnavailable,"Training Hub delivery is not available.");
+}
+
+public static class MobileTrainingDeliveryEndpoints
+{
+    public static IEndpointRouteBuilder MapMobileTrainingDelivery(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/api/mobile/hub/training-delivery",
+            (HttpContext context,TrainingDeliveryRequest body,MobileTrainingDeliveryStore store,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(()=>
+                {
+                    if(context.Request.Query.Count!=0 || context.Request.ContentLength is >16384)
+                        throw new MobileAuthException(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid learning request.");
+                    return store.ExecuteAsync(MobilePrincipal.Read(context.User),body,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingDelivery")
+            .ExcludeFromDescription().WithMobileErrors();
+        return endpoints;
+    }
+}

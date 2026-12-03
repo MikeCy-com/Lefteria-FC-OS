@@ -68,7 +68,8 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   assert.deepEqual(reviewedHiddenMobileEntries,[['get','/api/mobile/hub/player-classrooms'],
     ['post','/api/mobile/auth/training-session/logout'],
     ['get','/api/mobile/hub/training-enrollment'],
-    ['post','/api/mobile/hub/training-enrollment/start']]);
+    ['post','/api/mobile/hub/training-enrollment/start'],
+    ['post','/api/mobile/hub/training-delivery']]);
   const contract=JSON.parse(read('contracts/openapi.json'));
   const routes=bearerRouteGroups(contract);
   const permitted=(method,path)=>routes.some(x=>
