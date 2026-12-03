@@ -8,10 +8,12 @@
 \endif
 BEGIN;
 REVOKE ALL ON FUNCTION hub.process_due_fan_lesson_schedules(integer),
-  hub.process_due_training_fan_quiz_notices(integer)
+  hub.process_due_training_fan_quiz_notices(integer),
+  hub.process_due_training_fan_auto_release(integer)
   FROM PUBLIC, :"fan_lesson_worker_role";
 GRANT EXECUTE ON FUNCTION hub.process_due_fan_lesson_schedules(integer),
-  hub.process_due_training_fan_quiz_notices(integer)
+  hub.process_due_training_fan_quiz_notices(integer),
+  hub.process_due_training_fan_auto_release(integer)
   TO :"fan_lesson_worker_role";
 SELECT set_config('lefteria.fan_lesson_worker_role',
   :'fan_lesson_worker_role',false);
@@ -33,13 +35,19 @@ BEGIN
     OR has_table_privilege(name,'hub.fan_lesson_delivery_inbox','DELETE')
     OR NOT has_function_privilege(name,'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(name,'hub.process_due_training_academy_quiz_notices(integer)','EXECUTE')
+    OR has_function_privilege(name,'hub.training_fan_auto_release_gate()','EXECUTE')
+    OR has_function_privilege(name,'hub.training_auto_fan_authority(uuid,integer,text)','EXECUTE')
+    OR NOT has_function_privilege(name,'hub.process_due_training_fan_auto_release(integer)','EXECUTE')
     OR has_function_privilege(name,'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
+    OR has_function_privilege(name,'hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean)','EXECUTE')
     OR has_function_privilege(name,'hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean)','EXECUTE')
     OR has_function_privilege(name,'hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
     OR has_table_privilege(name,'hub.training_quiz_reminder_preferences','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(name,'hub.training_fan_auto_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_table_privilege(name,'hub.training_quiz_reminders','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_table_privilege(name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(name,'hub.training_quiz_reminder_preferences','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(name,'hub.training_fan_auto_release','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(name,'hub.training_quiz_reminders','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'Fan lesson worker role permissions unsafe'; END IF;

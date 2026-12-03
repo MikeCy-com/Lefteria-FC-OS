@@ -16,7 +16,7 @@ namespace LefteriaFc.Api.Hub;
 public sealed record TrainingDeliveryAnswer([property:JsonRequired] Guid QuestionId,[property:JsonRequired] int SelectedIndex);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrainingDeliveryRequest(string Operation,string? Locale=null,Guid? AssignmentId=null,
-    Guid? UnitVersionId=null,TrainingDeliveryAnswer[]? Answers=null,bool? RemindersEnabled=null);
+    Guid? UnitVersionId=null,TrainingDeliveryAnswer[]? Answers=null,bool? RemindersEnabled=null,bool? AutoReleaseEnabled=null);
 
 public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConfiguration configuration)
 {
@@ -30,15 +30,17 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
         if(configuration["TrainingHub:DeliveryEnabled"]!="true" || configuration["TrainingHub:EnrollmentEnabled"]!="true" ||
            (actor.Role==MobileRole.Fan && (configuration["TrainingHub:FanEnrollmentEnabled"]!="true" ||
              AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"])))) throw Unavailable();
+        var autoPreference=body.Operation is "read_auto_release" or "set_auto_release";
+        if(autoPreference&&actor.Role!=MobileRole.Fan)throw Denied();
         Validate(body,noticeVersion);
         try
         {
             await database.Database.OpenConnectionAsync(ct);
             try
             {
-                var args="(@sid,@generation,@identity,@phone,@role,@expires,@operation,@locale,@assignment,@version,@answers"+
+                var args=autoPreference?"(@sid,@generation,@identity,@phone,@role,@expires,@enabled)::text":"(@sid,@generation,@identity,@phone,@role,@expires,@operation,@locale,@assignment,@version,@answers"+
                     (noticeVersion==3?",@enabled":"")+")::text";
-                var function=noticeVersion switch
+                var function=autoPreference?"hub.mobile_training_fan_auto_preference":noticeVersion switch
                 {
                     3=>"hub.mobile_training_delivery_with_reminders",
                     2=>"hub.mobile_training_delivery_with_quiz_notice",
@@ -53,12 +55,16 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
                 Param("phone",NpgsqlDbType.Text,actor.NormalizedPhone);
                 Param("role",NpgsqlDbType.Text,actor.Role==MobileRole.Player?"player":"fan");
                 Param("expires",NpgsqlDbType.TimestampTz,actor.ExpiresAt);
-                Param("operation",NpgsqlDbType.Text,body.Operation);
-                Param("locale",NpgsqlDbType.Text,body.Locale);
-                Param("assignment",NpgsqlDbType.Uuid,body.AssignmentId);
-                Param("version",NpgsqlDbType.Uuid,body.UnitVersionId);
-                Param("answers",NpgsqlDbType.Jsonb,body.Answers is null?null:JsonSerializer.Serialize(body.Answers,Json));
-                if(noticeVersion==3)Param("enabled",NpgsqlDbType.Boolean,body.RemindersEnabled);
+                if(autoPreference)Param("enabled",NpgsqlDbType.Boolean,body.AutoReleaseEnabled);
+                else
+                {
+                    Param("operation",NpgsqlDbType.Text,body.Operation);
+                    Param("locale",NpgsqlDbType.Text,body.Locale);
+                    Param("assignment",NpgsqlDbType.Uuid,body.AssignmentId);
+                    Param("version",NpgsqlDbType.Uuid,body.UnitVersionId);
+                    Param("answers",NpgsqlDbType.Jsonb,body.Answers is null?null:JsonSerializer.Serialize(body.Answers,Json));
+                    if(noticeVersion==3)Param("enabled",NpgsqlDbType.Boolean,body.RemindersEnabled);
+                }
                 var raw=await command.ExecuteScalarAsync(ct) as string;
                 if(raw is null || raw.Length>150000) throw Unavailable();
                 using var doc=JsonDocument.Parse(raw);
@@ -76,6 +82,14 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
 
     private static void Validate(TrainingDeliveryRequest b,int noticeVersion)
     {
+        if(b.Operation is "read_auto_release" or "set_auto_release")
+        {
+            if(noticeVersion!=4||b.RemindersEnabled is not null||b.Locale is not null||b.AssignmentId is not null||
+              b.UnitVersionId is not null||b.Answers is not null||
+              (b.Operation=="set_auto_release")!=(b.AutoReleaseEnabled is not null))throw Invalid();
+            return;
+        }
+        if(noticeVersion==4||b.AutoReleaseEnabled is not null)throw Invalid();
         if(b.Operation=="set_reminders")
         {
             if(noticeVersion!=3||b.RemindersEnabled is null||b.Locale is not null||b.AssignmentId is not null||
@@ -109,6 +123,10 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||!Text(status,40))return false;
         var s=status.GetString()!;
+        if(b.Operation is "read_auto_release" or "set_auto_release")
+            return s=="auto_release_preferences"&&Shape(e,"status","available","enabled")&&
+                Bool(e.GetProperty("available"))&&Bool(e.GetProperty("enabled"))&&
+                (b.AutoReleaseEnabled is null||e.GetProperty("enabled").GetBoolean()==b.AutoReleaseEnabled);
         var hasPreference=e.TryGetProperty("quiz_reminders_enabled",out var preference);
         if(hasPreference&&(noticeVersion!=3||!Bool(preference)))return false;
         if(b.Operation=="set_reminders"&&(!hasPreference||preference.GetBoolean()!=b.RemindersEnabled))return false;
@@ -188,7 +206,7 @@ public static class MobileTrainingDeliveryEndpoints
                         throw new MobileAuthException(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid learning request.");
                     var capability=context.Request.Headers["X-Lefteria-Lesson-Notice"];
                     return store.ExecuteAsync(MobilePrincipal.Read(context.User),body,
-                        capability.Count!=1?0:capability[0] switch {"3"=>3,"2"=>2,"1"=>1,_=>0},ct);
+                        capability.Count!=1?0:capability[0] switch {"4"=>4,"3"=>3,"2"=>2,"1"=>1,_=>0},ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingDelivery")
             .ExcludeFromDescription().WithMobileErrors();
