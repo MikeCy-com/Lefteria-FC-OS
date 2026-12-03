@@ -1229,6 +1229,56 @@ BEGIN
         END LOOP;
         IF hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp)
           IS DISTINCT FROM v_expected THEN RAISE EXCEPTION 'training_recommendation_read_not_repeatable'; END IF;
+        -- Supplemental material requires exact source topic, locale and a
+        -- current independent band approval. Owner-seeded synthetic editorial
+        -- rows are rolled back with the recommendation fixture.
+        DECLARE
+          v_article uuid:=gen_random_uuid();v_article_revision uuid:=gen_random_uuid();
+          v_brief uuid:=gen_random_uuid();v_read jsonb;
+          v_body text:=repeat('Synthetic optional passing guidance. ',4);
+          v_none jsonb:='{"status":"no_material","policy_version":1}'::jsonb;
+        BEGIN
+          IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_unapproved_default'; END IF;
+          INSERT INTO hub.content(id,organization_id,kind,status,title,audience_parent,audience_player,age_min,age_max,
+            provenance,approved_by,approved_at,published_at)
+          VALUES(v_article,'lefteria_fc_academy','article','published','Synthetic supplementary passing article',false,true,9,10,
+            'ai',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
+          INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+            VALUES(v_article_revision,v_article,1,v_body,'passed','passed');
+          INSERT INTO hub.ai_education_briefs(id,organization_id,requested_by,audience,age_min,age_max,topic,language,
+            status,attempts,completed_at,content_id)
+          VALUES(v_brief,'lefteria_fc_academy',super_id,'player',9,10,'passing_decisions','el',
+            'completed',1,clock_timestamp(),v_article);
+          IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_missing_band_review_exposed'; END IF;
+          PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_article,1,'U10','en',
+            v_article_revision,1,0,'passing',v_reason,true);
+          IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_wrong_locale_exposed'; END IF;
+          PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_article,1,'U10','el',
+            v_article_revision,1,0,'passing',v_reason,true);
+          v_read:=hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp);
+          IF v_read IS DISTINCT FROM jsonb_build_object('status','optional_material','policy_version',1,
+            'focus','passing_decisions','assignment_id',v_old_assignment,'unit_version_id',v_unit,
+            'scenario_version_id',v_scenario_version,'content_id',v_article,'revision_id',v_article_revision,
+            'title','Synthetic supplementary passing article','body',v_body)
+            THEN RAISE EXCEPTION 'training_material_exact_reviewed_match_wrong'; END IF;
+          PERFORM hub.admin_manage_training_lesson_band(super_digest,'withdraw',v_article,1,'U10','el',
+            v_article_revision,1,1,'passing',v_reason,true);
+          IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_withdrawn_review_exposed'; END IF;
+        END;
+        BEGIN
+          PERFORM hub.read_training_passing_material(training_sid,1,learner,'35799500451','player',training_exp);
+          RAISE EXCEPTION 'training_material_stale_session_accepted';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        SET LOCAL ROLE ci_training_passing_verifier;
+        BEGIN
+          PERFORM hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp);
+          RAISE EXCEPTION 'training_material_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        RESET ROLE;
         BEGIN
           PERFORM hub.admin_review_training_passing_scenario(super_digest,'withdraw',v_scenario,1,NULL,NULL,NULL,NULL,
             NULL,NULL,NULL,v_scenario_hash,NULL,NULL,v_reason,true);
