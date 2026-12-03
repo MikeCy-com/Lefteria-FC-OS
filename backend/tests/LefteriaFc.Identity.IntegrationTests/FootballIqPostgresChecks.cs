@@ -135,8 +135,14 @@ internal static class FootballIqPostgresChecks
             using(var disabled=await client.GetAsync(historyPath))
                 Check.Equal(503,(int)disabled.StatusCode,"Unconfigured history must fail closed.");
             using(var anonymous=submitHost.CreateClient(new(){AllowAutoRedirect=false}))
-            using(var denied=await anonymous.GetAsync(historyPath))
+            {
+                // The isolated test transport requires a client identifier,
+                // but deliberately do not copy the authenticated bearer.
+                anonymous.DefaultRequestHeaders.TryAddWithoutValidation("X-Identity-Test-Client",
+                    "football-iq-history-anonymous");
+                using var denied=await anonymous.GetAsync(historyPath);
                 Check.Equal(401,(int)denied.StatusCode,"Anonymous history must be denied.");
+            }
             async Task<JsonElement> History(int expected=200,string query="")
             {
                 using var response=await submitClient.GetAsync(historyPath+query);
