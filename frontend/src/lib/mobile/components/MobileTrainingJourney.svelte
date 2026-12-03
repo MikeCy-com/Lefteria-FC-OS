@@ -1,0 +1,140 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import type {MobileAuthController} from '../controller.ts';
+  import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold} from '../training-delivery.ts';
+  let {controller}:{controller:MobileAuthController}=$props();
+  let unit=$state<TrainingUnit|null>(null),status=$state<TrainingHold|null>(null);
+  let busy=$state(true),unavailable=$state(false),error=$state(false),locale=$state<'el'|'en'>('el');
+  let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
+  let alive=false,epoch=0;
+  const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const dates=(value:string)=>date.format(new Date(value));
+  const complete=$derived(questions.length>=3&&questions.every(q=>Object.hasOwn(answers,q.id)));
+  const holds:Record<TrainingHold,string>={
+    not_released:'Η πρώτη ενότητα είναι έτοιμη για έλεγχο διαθεσιμότητας.',
+    no_approved_unit:'Δεν υπάρχει ακόμη εγκεκριμένη πρώτη ενότητα για την κατηγορία και γλώσσα σου.',
+    legacy_transition_required:'Το προηγούμενο ιστορικό χρειάζεται ασφαλή μεταφορά. Δεν ξεκινά δεύτερη διαδρομή.',
+    classification_review_required:'Η νέα ταξινόμηση χρειάζεται επαλήθευση.',
+    unit_review_required:'Η ενότητα χρειάζεται νέα έγκριση. Το ιστορικό σου παραμένει.',
+    locked:'Η επόμενη ενέργεια δεν έχει ξεκλειδώσει ακόμη.',
+    no_approved_next_unit:'Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη. Η πρόοδός σου παραμένει.'
+  };
+  function clear(){epoch++;unit=null;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
+  function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
+    return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
+  }
+  async function perform(request:TrainingDeliveryRequest){
+    if(!alive||busy&&request.operation!=='read')return;
+    const id=++epoch;
+    const prior=unit,oldQuestions=questions,oldAnswers=answers;
+    busy=true;error=false;status=null;unavailable=false;
+    // Do not display stale content while authorization is being checked.
+    unit=null;questions=[];answers={};
+    try{
+      let result=await controller.trainingDelivery(request);
+      if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+      if(result===null){unavailable=true;return;}
+      if(result.status==='assessed'){
+        result=await controller.trainingDelivery({operation:'read'});
+        if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+        if(result===null){unavailable=true;return;}
+      }
+      if(result.status==='released'){
+        unit=result;
+        if(request.operation==='read'&&prior?.assignment_id===result.assignment_id&&prior.unit_version_id===result.unit_version_id&&
+          oldQuestions.length&&result.clock.quiz_ready){
+          const q=await controller.trainingDelivery({operation:'assessment',assignment_id:result.assignment_id,unit_version_id:result.unit_version_id});
+          if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+          if(q===null){unit=null;unavailable=true;return;}
+          if(q.status==='ready'&&JSON.stringify(q.questions)===JSON.stringify(oldQuestions)){questions=q.questions;answers=oldAnswers;}
+          else if(q.status==='ready'){questions=q.questions;}
+          else if(q.status!=='assessed'){unit=null;status=q.status as TrainingHold;}
+        }
+      }else if(result.status==='ready'&&prior&&request.operation==='assessment'){
+        unit=prior;questions=result.questions;
+      }else{
+        status=result.status as TrainingHold;
+        // A locked action or unavailable successor never advances the clock.
+        // Re-read before showing the current lesson again.
+        if(result.status==='locked'||result.status==='no_approved_next_unit'){
+          const current=await controller.trainingDelivery({operation:'read'});
+          if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+          if(current?.status==='released')unit=current;
+        }
+      }
+    }catch{if(alive&&id===epoch){unit=null;questions=[];answers={};error=true;}}
+    finally{if(alive&&id===epoch)busy=false;}
+  }
+  function action(operation:'complete'|'assessment'|'advance'){const r=target(operation);if(r)void perform(r);}
+  function submit(){
+    if(!unit||!complete||busy)return;
+    void perform({operation:'submit',assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id,
+      answers:questions.map(q=>({question_id:q.id,selected_index:answers[q.id]}))});
+  }
+  function visible(){if(document.visibilityState==='hidden')clear();else void perform({operation:'read'});}
+  onMount(()=>{
+    alive=true;void perform({operation:'read'});
+    document.addEventListener('visibilitychange',visible);
+    const timer=window.setInterval(()=>{if(!busy&&document.visibilityState==='visible')void perform({operation:'read'});},60000);
+    return()=>{alive=false;clear();document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
+  });
+</script>
+<section class="journey" data-testid="training-weekly-learning" aria-busy={busy}>
+  <h2>Η εβδομαδιαία μου διαδρομή</h2>
+  {#if busy}<p role="status">Έλεγχος διαδρομής…</p>
+  {:else if unavailable}<p role="status">Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.</p>
+  {:else if error}<p role="alert">Δεν επιβεβαιώθηκε η ενέργεια. Ανανέωσε τη διαδρομή πριν δοκιμάσεις ξανά.</p>
+  {:else}
+    {#if status}<p role="status">{holds[status]}</p>{/if}
+    {#if status==='not_released'||status==='no_approved_unit'}
+      <label>Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
+      <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>Έναρξη πρώτης ενότητας</button>
+    {/if}
+    {#if unit}
+      <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
+      <h3>{unit.lesson.title}</h3>
+      <p><strong>Στόχος:</strong> {unit.objective}</p>
+      <div class="lesson-body">{unit.lesson.body}</div>
+      {#if unit.lesson_completed_at}<p role="status">✓ Μάθημα ολοκληρωμένο</p>
+      {:else}<button class="primary" type="button" onclick={()=>action('complete')}>Ολοκλήρωσα το μάθημα</button>{/if}
+      <div class="steps">
+        <div><strong>Αξιολόγηση · Ημέρα 4</strong><span>{dates(unit.clock.quiz_at)}</span></div>
+        <div><strong>Επόμενη ενότητα · Ημέρα 7</strong><span>{dates(unit.clock.next_at)}</span></div>
+      </div>
+      {#if unit.assessment}
+        <h3>Αποτέλεσμα: {unit.assessment.score}/{unit.assessment.total}</h3>
+        <p>Συνέχισε την προσπάθεια. Η βαθμολογία σε βοηθά να βελτιώνεσαι, δεν εμποδίζει την πρόοδό σου.</p>
+      {:else if unit.clock.quiz_ready&&!questions.length}
+        <button class="primary" type="button" onclick={()=>action('assessment')}>Άνοιγμα αξιολόγησης</button>
+      {:else if !unit.clock.quiz_ready}<p>Η αξιολόγηση ανοίγει μετά την ολοκλήρωση του μαθήματος και την Ημέρα 4.</p>{/if}
+      {#if questions.length}
+        <h3>Αξιολόγηση</h3>
+        {#each questions as question (question.id)}
+          <fieldset>
+            <legend>{question.sequence}. {question.prompt}</legend>
+            {#each question.choices as choice,i}
+              <label class="choice"><input type="radio" name={'training-'+question.id} checked={answers[question.id]===i} onchange={()=>{answers={...answers,[question.id]:i};}}/>{choice}</label>
+            {/each}
+          </fieldset>
+        {/each}
+        <button class="primary" type="button" disabled={!complete} onclick={submit}>Υποβολή αξιολόγησης</button>
+        <p>Μία αξιολογημένη υποβολή ανά ενότητα.</p>
+      {/if}
+      {#if unit.clock.next_ready}<button class="primary" type="button" onclick={()=>action('advance')}>Επόμενη ενότητα</button>{/if}
+    {/if}
+  {/if}
+  <button type="button" disabled={busy} onclick={()=>void perform({operation:'read'})}>Ανανέωση διαδρομής</button>
+</section>
+<style>
+  .journey{border-top:1px solid #665e43;padding-top:16px;min-width:0;margin-top:18px}
+  h2{font-size:20px}h3{font-size:18px}p,label{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+  .kicker{color:#e4bd67;font-size:12px;letter-spacing:.08em;font-weight:700}
+  .lesson-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:14px;border:1px solid #555;border-radius:10px}
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin-block:14px}
+  .steps div{padding:10px;border:1px solid #555;border-radius:8px}.steps span,.steps strong{display:block;font-size:13px}
+  button,select{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 6px 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:#252525;color:inherit;cursor:pointer}
+  .primary{background:#e4bd67;color:#171717;font-weight:700;border-color:#e4bd67}
+  button:disabled{opacity:.5;cursor:default}
+  fieldset{margin:12px 0;padding:12px;border:1px solid #777;border-radius:8px;min-width:0}legend{font-weight:700;overflow-wrap:anywhere}
+  .choice{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 0}.choice input{flex-shrink:0;width:20px;height:20px}
+</style>

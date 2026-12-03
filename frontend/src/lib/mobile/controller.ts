@@ -1,4 +1,5 @@
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
+import {validTrainingDelivery,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
 import { writable } from 'svelte/store';
@@ -1717,6 +1718,18 @@ export function createMobileAuthController(options: {
       }catch(error){
         if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))
           return {state:'unavailable'};
+        throw error;
+      }
+    },
+    async trainingDelivery(request:TrainingDeliveryRequest):Promise<TrainingDelivery|null> {
+      const role=state.user?.role;
+      if((role!=='player'&&role!=='fan')||!state.user?.current_role_available)return null;
+      try{
+        const result=await chatRequest('/api/mobile/hub/training-delivery','POST',request);
+        if(!validTrainingDelivery(result,request))throw new Error('Unverified learning response.');
+        return result;
+      }catch(error){
+        if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
         throw error;
       }
     },

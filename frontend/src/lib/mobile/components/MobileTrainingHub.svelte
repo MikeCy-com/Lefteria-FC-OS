@@ -3,6 +3,7 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingRole,TrainingEnrollment} from '../training-enrollment.ts';
   import {classroomLabels} from '../player-classrooms.ts';
+  import MobileTrainingJourney from './MobileTrainingJourney.svelte';
   import './mobile-theme.css';
   let {controller,role,compact=false,onOpen,onLegacy}:{
     controller:MobileAuthController;role:TrainingRole;compact?:boolean;
@@ -89,8 +90,7 @@
       {:else}
         <p>Δεν έχει διατεθεί ακόμη εγκεκριμένο υλικό για την κατηγορία σου.</p>
       {/if}
-      <h2>Η ποδοσφαιρική μου εκπαίδευση</h2>
-      <p>Η εγγραφή σου επιβεβαιώθηκε. Η νέα εβδομαδιαία διαδρομή, οι αξιολογήσεις και η προπόνηση Football IQ θα εμφανιστούν όταν διατεθεί το εγκεκριμένο υλικό.</p>
+      {#if !enrollment.classification_changed}<MobileTrainingJourney {controller}/>{/if}
       <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
     {/if}
     <button class="legacy" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB</button>
