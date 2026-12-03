@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {reviewedHiddenMobileEntries} from '../../deploy/preview/generate-edge.mjs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
-test('only exact private Football IQ POST routes are exposed in preview edge',()=>{
+test('only exact private Football IQ routes are exposed in preview edge',()=>{
  const entries=reviewedHiddenMobileEntries.filter(([,path])=>path.includes('/football-iq/'));
- assert.deepEqual(entries,[['post','/api/mobile/hub/football-iq/passing'],['post','/api/mobile/hub/football-iq/passing/submit']]);
+ assert.deepEqual(entries,[['post','/api/mobile/hub/football-iq/passing'],['post','/api/mobile/hub/football-iq/passing/submit'],['get','/api/mobile/hub/football-iq/passing/history']]);
 });
 test('weekly journey mounts an authorized game for the exact current unit and suspends normal lesson refresh',()=>{
  const journey=read('../src/lib/mobile/components/MobileTrainingJourney.svelte');
