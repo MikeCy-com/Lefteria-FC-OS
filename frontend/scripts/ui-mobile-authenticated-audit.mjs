@@ -630,8 +630,11 @@ try {
       assert.equal(await journey.count(),0,'Progress must be a separate view');
       assert.equal(await progress.getByTestId('football-iq-progress-sample').count(),2);
       assert.equal(await progress.getByTestId('football-iq-progress-insufficient').count(),1);
-      assert.equal(await progress.getByText('56%',{exact:true}).count(),1);
-      assert.equal(await progress.getByText('88%',{exact:true}).count(),1);
+      // Meter fallback text and the visible strong label can both match
+      // getByText. Assert each accessible metric's value independently.
+      const scored=progress.getByTestId('football-iq-progress-sample').nth(1);
+      assert.deepEqual(await scored.locator('.metric strong').allTextContents(),['56%','88%']);
+      assert.deepEqual(await scored.locator('meter').evaluateAll(nodes=>nodes.map(node=>node.value)),[56,88]);
       const progressWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
       assert.ok(progressWidth[0]<=progressWidth[1]+2,'Progress screen overflows viewport');
       await page.screenshot({path:path.join(artifacts,'authenticated-football-iq-progress-'+role+'-'+viewport.name+'.png'),fullPage:true,animations:'disabled'});
