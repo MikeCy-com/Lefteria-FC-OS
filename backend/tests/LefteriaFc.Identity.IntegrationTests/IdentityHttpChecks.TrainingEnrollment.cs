@@ -9,7 +9,10 @@ namespace LefteriaFc.Identity.IntegrationTests;
 
 internal sealed partial class IdentityHttpChecks
 {
-    private async Task TrainingEnrollmentAcceptanceAsync()
+    private Task TrainingEnrollmentAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false);
+    private Task TrainingLegacyFanAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(true);
+
+    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -40,6 +43,10 @@ internal sealed partial class IdentityHttpChecks
         var order="LFC"+payment.ToString("N")[..27];
         var capture=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
         var reviewCase=Guid.NewGuid();
+        var legacyContent=Guid.NewGuid();var legacyRevision=Guid.NewGuid();
+        var oldStarted=DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).AddDays(-10);
+        var oldDue=oldStarted.AddDays(8);
+        var revisedDue=oldDue.AddHours(1);
         const int version=987654321;
         const string endpoint="/api/mobile/hub/training-enrollment";
         await using var db=database.CreateContext();
@@ -167,6 +174,17 @@ internal sealed partial class IdentityHttpChecks
         }
         Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM hub.training_review_release) OR EXISTS(SELECT 1 FROM hub.training_delivery_release) AS \"Value\"").SingleAsync(),
             "Acceptance requires empty review and delivery gates in the disposable fixture.");
+        async Task ApproveLegacyFan()
+        {
+            var fingerprint=await db.Database.SqlQuery<string>($"""
+                SELECT hub.training_legacy_snapshot({fanIdentity},'fan')->>'fingerprint' AS "Value"
+                """).SingleAsync();
+            await Exec($"SELECT hub.admin_review_training_legacy({adminDigest},{fanIdentity},'fan',NULL,{fingerprint},{Guid.NewGuid()},true)");
+        }
+        async Task<DateTimeOffset> LegacyDue(string audience)=>await db.Database.SqlQuery<DateTimeOffset>($"""
+            SELECT next_due_at AS "Value" FROM hub.fan_lesson_schedules
+            WHERE identity_id={fanIdentity} AND organization_id='lefteria_fc_academy' AND audience={audience}
+            """).SingleAsync();
         try
         {
             await using(var setup=await db.Database.BeginTransactionAsync())
@@ -229,7 +247,17 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'capture',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403); // paid is not guardian verification
             await Exec($"SELECT hub.admin_training_fan_age_review({adminDigest},'verify',{fanIdentity},{version},'U12','reviewed_guardian','in_person_document',{reviewCase},true)");
-            Status(await Read(200),"not_started");
+            if(transferFan)
+            {
+                await Exec($"INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,provenance,approved_by,approved_at,published_at) VALUES({legacyContent},'lefteria_fc_academy','article','published','Synthetic legacy Fan content',true,11,12,'human',{owner},{oldStarted},{oldStarted})");
+                await Exec($"INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review) VALUES({legacyRevision},{legacyContent},1,'Previously completed Fan lesson','passed','passed')");
+                await Exec($"INSERT INTO hub.fan_learning_completions(identity_id,organization_id,audience,content_id,revision_id,completed_at) VALUES({fanIdentity},'lefteria_fc_academy','player',{legacyContent},{legacyRevision},{oldStarted.AddDays(1)})");
+                await Exec($"INSERT INTO hub.fan_lesson_schedules(identity_id,organization_id,audience,started_at,next_due_at) VALUES({fanIdentity},'lefteria_fc_academy','player',{oldStarted},{oldDue}),({fanIdentity},'lefteria_fc_academy','parent',{oldStarted},{oldDue})");
+                Status(await Read(200),"legacy_review_required");
+                Status(await Start(200),"legacy_review_required");
+                await ApproveLegacyFan();
+            }
+            else Status(await Read(200),"not_started");
             var fan=await Start(200);
             Status(fan,"enrolled");
             Check.True(fan.GetProperty("created").GetBoolean(),"Explicit Fan Start did not create an enrollment.");
@@ -237,11 +265,43 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("all",fan.GetProperty("verified_position").GetString(),"Fan inherited a roster position.");
             Check.True(fan.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),"Same phone merged distinct subjects.");
             Stable(fan,await Read(200));Stable(fan,await Start(200));
+            if(transferFan)
+            {
+                await using(var disabled=await db.Database.BeginTransactionAsync())
+                {
+                    await Exec($"UPDATE hub.training_delivery_release SET enabled=false WHERE approved_by={owner}");
+                    await Exec($"SELECT hub.process_due_fan_lesson_schedules(50)");
+                    Check.True(await LegacyDue("player")>oldDue,"Default-off Fan worker wrongly reserved a legacy schedule.");
+                    await disabled.RollbackAsync();
+                }
+                await Exec($"SELECT hub.process_due_fan_lesson_schedules(50)");
+                Check.Equal(oldDue,await LegacyDue("player"),"Worker moved the reviewed Fan player clock.");
+                Check.True(await LegacyDue("parent")>oldDue,"Fan parent delivery was wrongly reserved.");
+                await Exec($"UPDATE hub.fan_lesson_schedules SET next_due_at={revisedDue} WHERE identity_id={fanIdentity} AND organization_id='lefteria_fc_academy' AND audience='player'");
+                Status(await Deliver(new{operation="read"}),"legacy_transition_required");
+                await ApproveLegacyFan();
+            }
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
             await SeedUnit("U12",11,12,1,"all");
             await SeedUnit("U12",11,12,2,"all");
             var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid());
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
+            if(transferFan)
+            {
+                var history=await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM hub.fan_learning_completions WHERE identity_id={fanIdentity}
+                      AND organization_id='lefteria_fc_academy' AND audience='player'
+                      AND content_id={legacyContent} AND revision_id={legacyRevision} AND completed_at={oldStarted.AddDays(1)})
+                    AND EXISTS(SELECT 1 FROM hub.fan_lesson_schedules WHERE identity_id={fanIdentity}
+                      AND organization_id='lefteria_fc_academy' AND audience='player'
+                      AND started_at={oldStarted} AND next_due_at={revisedDue} AND NOT enabled)
+                    AND EXISTS(SELECT 1 FROM hub.training_fan_legacy_cutovers WHERE source_identity_id={fanIdentity}
+                      AND assignment_id={fanAssignment}) AS "Value"
+                    """).SingleAsync();
+                Check.True(history,"Fan transfer changed historical evidence or did not pin the existing subject.");
+                await PostAsync(client,"/api/mobile/hub/fan-learning/schedule",new{organization_id="lefteria_fc_academy",audience="player"},403);
+                await PostAsync(client,"/api/mobile/hub/fan-learning/schedule",new{organization_id="lefteria_fc_academy",audience="parent"},200);
+            }
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
@@ -258,6 +318,27 @@ internal sealed partial class IdentityHttpChecks
             // its trigger before commit, and rolls everything back on failure.
             await using var cleanup=await db.Database.BeginTransactionAsync();
             // All affected rows belong to the synthetic learner or material IDs.
+            if(transferFan)
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE hub.training_fan_legacy_cutovers DISABLE TRIGGER training_fan_legacy_cutover_immutable;
+                    ALTER TABLE hub.training_legacy_links DISABLE TRIGGER training_legacy_link_immutable;
+                    ALTER TABLE hub.training_legacy_reviews DISABLE TRIGGER training_legacy_review_immutable;
+                    """);
+                await Exec($"DELETE FROM hub.training_fan_legacy_cutovers WHERE source_identity_id={fanIdentity}");
+                await Exec($"DELETE FROM hub.training_legacy_links WHERE source_identity_id={fanIdentity}");
+                await Exec($"DELETE FROM hub.training_legacy_reviews WHERE source_identity_id={fanIdentity} AND reviewed_by={owner}");
+                await db.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE hub.training_fan_legacy_cutovers ENABLE TRIGGER training_fan_legacy_cutover_immutable;
+                    ALTER TABLE hub.training_legacy_links ENABLE TRIGGER training_legacy_link_immutable;
+                    ALTER TABLE hub.training_legacy_reviews ENABLE TRIGGER training_legacy_review_immutable;
+                    """);
+                await Exec($"DELETE FROM hub.fan_lesson_delivery_inbox WHERE identity_id={fanIdentity} AND organization_id='lefteria_fc_academy'");
+                await Exec($"DELETE FROM hub.fan_lesson_schedules WHERE identity_id={fanIdentity} AND organization_id='lefteria_fc_academy'");
+                await Exec($"DELETE FROM hub.fan_learning_completions WHERE identity_id={fanIdentity} AND content_id={legacyContent} AND revision_id={legacyRevision}");
+                await Exec($"DELETE FROM hub.revisions WHERE id={legacyRevision} AND content_id={legacyContent}");
+                await Exec($"DELETE FROM hub.content WHERE id={legacyContent} AND approved_by={owner}");
+            }
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE hub.training_unit_assessments DISABLE TRIGGER training_unit_assessment_immutable;
                 ALTER TABLE hub.training_unit_lesson_completions DISABLE TRIGGER training_unit_lesson_completion_immutable;
