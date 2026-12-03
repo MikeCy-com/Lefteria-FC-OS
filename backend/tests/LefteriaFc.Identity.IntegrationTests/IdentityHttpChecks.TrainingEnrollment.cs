@@ -22,7 +22,8 @@ internal sealed partial class IdentityHttpChecks
                     ["MobileAuth:TrainingSessionTrackingEnabled"]="true",
                     ["TrainingHub:EnrollmentEnabled"]="true",
                     ["TrainingHub:FanEnrollmentEnabled"]="true",
-                    ["TrainingHub:DeliveryEnabled"]="true"
+                    ["TrainingHub:DeliveryEnabled"]="true",
+                    ["TrainingHub:PassingGameEnabled"]=beforeFirst?"true":"false"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
         var number=++clientSequence;
@@ -527,7 +528,7 @@ internal sealed partial class IdentityHttpChecks
                 // live mobile session. Exercise the real Npgsql verifier using a
                 // distinct generated login, not the owner or mobile connection.
                 await AgeSyntheticAssignment(first.GetProperty("assignment_id").GetGuid(),learner,49);
-                await FootballIqPostgresChecks.RunAsync(db,database.AppConnectionStringForTest(),owner,
+                await FootballIqPostgresChecks.RunAsync(client,db,database.AppConnectionStringForTest(),owner,
                     adminDigest,passingScenario,version,academyPosition,phone.Digits,playerIdentity,
                     first.GetProperty("assignment_id").GetGuid(),pinned);
                 return;
