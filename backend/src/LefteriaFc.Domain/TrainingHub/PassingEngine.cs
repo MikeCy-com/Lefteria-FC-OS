@@ -61,8 +61,9 @@ public static class PassingEngine
                 var current=positions[player];
                 var next=Clamp(new(current.X+c.X*scenario.MoveSpeed,current.Y+c.Y*scenario.MoveSpeed),scenario);
                 // Collision-free movement: blocked movement is a valid
-                // attempted input, not a fabricated teleport.
-                if(positions.All(p=>p.Key==player||!NearSegment(p.Value,current,next,scenario.ContactRadius*2)))
+                // attempted input, not a fabricated teleport. Legal tangent
+                // starts may separate or slide; only true overlap blocks movement.
+                if(positions.All(p=>p.Key==player||!NearSegment(p.Value,current,next,scenario.ContactRadius*2,touchCounts:false)))
                     positions[player]=next;
                 ball=positions[player];
             }
@@ -88,7 +89,7 @@ public static class PassingEngine
             var press=defenders.OrderBy(d=>DistanceSquared(positions[d],ball)).ThenBy(d=>d).First();
             var defenderStart=positions[press];
             var proposed=StepTowards(defenderStart,ball,scenario.PressureSpeed);
-            if(positions.All(p=>p.Key==press||!NearSegment(p.Value,defenderStart,proposed,scenario.ContactRadius*2)))
+            if(positions.All(p=>p.Key==press||!NearSegment(p.Value,defenderStart,proposed,scenario.ContactRadius*2,touchCounts:false)))
                 positions[press]=proposed;
 
             if(flight is { } pass)
@@ -166,14 +167,18 @@ public static class PassingEngine
     }
     private static long Square(long n)=>n*n;
     private static long DistanceSquared(PitchPoint a,PitchPoint b)=>Square(a.X-b.X)+Square(a.Y-b.Y);
-    private static bool NearSegment(PitchPoint p,PitchPoint a,PitchPoint b,int radius)
+    private static bool NearSegment(PitchPoint p,PitchPoint a,PitchPoint b,int radius,bool touchCounts=true)
     {
+        // Ball interceptions still count exact contact; body movement only
+        // rejects strict overlap so a valid minimum-separation start is usable.
+        bool Within(long distanceSquared,long limitSquared)=>
+            touchCounts?distanceSquared<=limitSquared:distanceSquared<limitSquared;
         long dx=b.X-a.X,dy=b.Y-a.Y,px=p.X-a.X,py=p.Y-a.Y;
         var length=dx*dx+dy*dy;var projection=px*dx+py*dy;
-        if(length==0||projection<=0)return DistanceSquared(p,a)<=Square(radius);
-        if(projection>=length)return DistanceSquared(p,b)<=Square(radius);
+        if(length==0||projection<=0)return Within(DistanceSquared(p,a),Square(radius));
+        if(projection>=length)return Within(DistanceSquared(p,b),Square(radius));
         var cross=px*dy-py*dx;
-        return Square(cross)<=Square(radius)*length;
+        return Within(Square(cross),Square(radius)*length);
     }
     private static ArgumentException Invalid()=>new("Invalid passing scenario or command stream.");
 }
