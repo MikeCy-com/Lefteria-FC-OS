@@ -11,6 +11,9 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql(CreateAuthority);
+        migrationBuilder.Sql(LegacyQuizStart.Replace("@@FENCE_START@@", LegacyStartFence, StringComparison.Ordinal));
+        migrationBuilder.Sql(LegacyLessonStart.Replace("@@FENCE_START@@", LegacyStartFence, StringComparison.Ordinal));
+        migrationBuilder.Sql(LegacyQuizRead.Replace("@@FENCE_QUIZ@@", LegacyQuizFence, StringComparison.Ordinal));
         migrationBuilder.Sql(LearnerUnit.Replace("@@LEGACY_GATE@@", CutoverGate, StringComparison.Ordinal)
             .Replace("@@CUTOVER_WRITE@@", WriteCutover, StringComparison.Ordinal));
     }
@@ -20,6 +23,9 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
         migrationBuilder.Sql(ProtectHistory);
         migrationBuilder.Sql(LearnerUnit.Replace("@@LEGACY_GATE@@", PriorHold, StringComparison.Ordinal)
             .Replace("@@CUTOVER_WRITE@@", "", StringComparison.Ordinal));
+        migrationBuilder.Sql(LegacyQuizStart.Replace("@@FENCE_START@@", "", StringComparison.Ordinal));
+        migrationBuilder.Sql(LegacyLessonStart.Replace("@@FENCE_START@@", "", StringComparison.Ordinal));
+        migrationBuilder.Sql(LegacyQuizRead.Replace("@@FENCE_QUIZ@@", "", StringComparison.Ordinal));
         migrationBuilder.Sql(DropAuthority);
     }
 
@@ -28,7 +34,7 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
         learner_id uuid PRIMARY KEY REFERENCES hub.training_legacy_links(learner_id) ON DELETE RESTRICT,
         assignment_id uuid NOT NULL UNIQUE,
         unit_version_id uuid NOT NULL,
-        source_identity_id uuid NOT NULL,
+        source_identity_id uuid NOT NULL UNIQUE,
         source_fingerprint text NOT NULL,
         FOREIGN KEY(assignment_id,unit_version_id)
           REFERENCES hub.training_learner_units(id,unit_version_id) ON DELETE RESTRICT,
@@ -111,6 +117,10 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
 """;
 
     private const string CutoverGate = """
+        IF _role='player' THEN
+          -- A legacy clock cannot be created between this snapshot and cutover.
+          PERFORM pg_advisory_xact_lock(hashtextextended('training-academy-legacy-source:'||_identity::text,0));
+        END IF;
         v_legacy:=hub.training_legacy_snapshot(_identity,_role);
         IF (v_legacy->>'has_history')::boolean IS DISTINCT FROM false
           OR EXISTS(SELECT 1 FROM hub.training_legacy_links l WHERE l.learner_id=v_learner)
@@ -137,6 +147,10 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
             INSERT INTO hub.training_academy_legacy_cutovers(learner_id,assignment_id,unit_version_id,
               source_identity_id,source_fingerprint)
             VALUES(v_learner,v_assigned.id,v_unit.id,_identity,v_cutover_fingerprint);
+            -- Preserve due/start dates and prior inbox records, but stop the
+            -- migrated Academy player's parallel legacy notification clock.
+            UPDATE hub.learning_schedules SET enabled=false WHERE identity_id=_identity
+              AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player' AND enabled;
           END IF;
 """;
 
@@ -231,5 +245,145 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
       EXCEPTION WHEN no_data_found OR too_many_rows THEN
         RAISE EXCEPTION 'training_assignment_denied' USING ERRCODE='42501';
       END $learner$;
+""";
+
+    private const string LegacyStartFence = """
+            IF _owner='lefteria_fc_academy' AND _role='player' THEN
+              PERFORM pg_advisory_xact_lock(hashtextextended('training-academy-legacy-source:'||_identity::text,0));
+              IF EXISTS(SELECT 1 FROM hub.training_academy_legacy_cutovers WHERE source_identity_id=_identity)
+                THEN RAISE EXCEPTION 'academy_learning_has_transferred' USING ERRCODE='42501'; END IF;
+            END IF;
+""";
+
+    private const string LegacyQuizFence = """
+            -- The legacy grader uses this reader under its track row lock.
+            -- After cutover no old future quiz can bypass the new clock.
+            IF _owner='lefteria_fc_academy' AND _role='player' AND EXISTS(
+              SELECT 1 FROM hub.training_academy_legacy_cutovers WHERE source_identity_id=_identity)
+            THEN RETURN jsonb_build_object('organization_id',_owner,'started',v_started IS NOT NULL,'quiz',NULL); END IF;
+""";
+
+    private const string LegacyQuizStart = """
+          CREATE OR REPLACE FUNCTION hub.start_mobile_player_quiz_track(
+            _identity uuid,_phone text,_role text,_expires timestamptz,_owner text)
+          RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+          SET search_path=pg_catalog,pg_temp
+          AS $quiz_start$
+          DECLARE v_started timestamptz;
+          BEGIN
+            PERFORM hub.assert_current_quiz_player(
+              _identity,_phone,_role,_expires,_owner);
+@@FENCE_START@@
+            INSERT INTO hub.player_quiz_tracks(identity_id,organization_id)
+              VALUES(_identity,_owner) ON CONFLICT DO NOTHING;
+            SELECT started_at INTO v_started FROM hub.player_quiz_tracks
+              WHERE identity_id=_identity AND organization_id=_owner;
+            RETURN jsonb_build_object('organization_id',_owner,
+              'started_at',v_started);
+          END $quiz_start$;
+""";
+
+    private const string LegacyLessonStart = """
+          CREATE OR REPLACE FUNCTION hub.start_mobile_lesson_schedule(
+            _identity uuid,_phone text,_role text,_expires timestamptz,_owner text)
+          RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+          SET search_path=pg_catalog,pg_temp AS $schedule_start$
+          DECLARE v_lesson jsonb; v_started timestamptz; v_due timestamptz;
+          BEGIN
+            -- Performs current identity, roster/guardian and organization
+            -- authorization before creating a schedule. No role from client.
+            v_lesson:=hub.current_mobile_education_lesson(
+              _identity,_phone,_role,_expires,_owner);
+            IF _role NOT IN ('parent','player') THEN
+              RAISE EXCEPTION 'invalid_learning_role' USING ERRCODE='42501';
+            END IF;
+@@FENCE_START@@
+            INSERT INTO hub.learning_schedules(
+              identity_id,organization_id,viewer_role,audience)
+              VALUES(_identity,_owner,_role,_role)
+              ON CONFLICT DO NOTHING;
+            SELECT started_at,next_due_at INTO v_started,v_due
+              FROM hub.learning_schedules WHERE identity_id=_identity
+                AND organization_id=_owner AND viewer_role=_role
+                AND audience=_role AND enabled;
+            IF NOT FOUND THEN
+              RAISE EXCEPTION 'schedule_disabled' USING ERRCODE='42501';
+            END IF;
+            RETURN jsonb_build_object('organization_id',_owner,
+              'audience',_role,'started_at',v_started,'next_due_at',v_due,
+              'cadence_days',7);
+          END $schedule_start$;
+""";
+
+    private const string LegacyQuizRead = """
+          CREATE OR REPLACE FUNCTION hub.read_mobile_player_weekly_quiz(
+            _identity uuid,_phone text,_role text,_expires timestamptz,_owner text)
+          RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+          SET search_path=pg_catalog,pg_temp
+          AS $quiz_read$
+          DECLARE v_started timestamptz; v_quiz jsonb; v_position text;
+          BEGIN
+            v_position:=hub.assert_current_quiz_player(
+              _identity,_phone,_role,_expires,_owner);
+            SELECT started_at INTO v_started FROM hub.player_quiz_tracks
+              WHERE identity_id=_identity AND organization_id=_owner;
+@@FENCE_QUIZ@@
+            IF v_started IS NULL THEN
+              RETURN jsonb_build_object('organization_id',_owner,
+                'started',false,'quiz',NULL);
+            END IF;
+            SELECT jsonb_build_object(
+                'id',q.id,'title',q.title,'topic',q.topic,
+                'position',q.position,'week_number',q.week_number,
+                'questions',(
+                  SELECT jsonb_agg(jsonb_build_object(
+                    'id',qq.id,'sequence',qq.sequence,'prompt',qq.prompt,
+                    'choices',qq.choices) ORDER BY qq.sequence)
+                  FROM hub.player_quiz_questions qq WHERE qq.quiz_id=q.id))
+              INTO v_quiz
+              FROM hub.player_quizzes q
+              WHERE q.organization_id=_owner AND q.status='published'
+                AND q.reviewed_by IS NOT NULL AND q.reviewed_at IS NOT NULL
+                AND q.published_at IS NOT NULL AND q.published_at<=clock_timestamp()
+                AND (q.position=v_position OR
+                     (q.position='all' AND NOT EXISTS (
+                       SELECT 1 FROM hub.player_quizzes specialized
+                       WHERE specialized.organization_id=_owner
+                         AND specialized.week_number=q.week_number
+                         AND specialized.position=v_position
+                         AND specialized.status='published'
+                         AND specialized.reviewed_by IS NOT NULL
+                         AND specialized.reviewed_at IS NOT NULL
+                         AND specialized.published_at<=clock_timestamp()
+                         AND (SELECT count(*) FROM hub.player_quiz_questions sq
+                              WHERE sq.quiz_id=specialized.id) BETWEEN 3 AND 20
+                     )))
+                -- No player can skip an unpublished or withdrawn Week 1.
+                -- Completion count, not public release dates or other players,
+                -- determines the exact next curriculum step.
+                AND q.week_number=1+(
+                  SELECT count(DISTINCT completed.week_number)::integer
+                  FROM hub.player_quiz_attempts a
+                  JOIN hub.player_quizzes completed ON completed.id=a.quiz_id
+                  WHERE a.identity_id=_identity AND a.organization_id=_owner
+                    AND completed.organization_id=_owner)
+                -- Only this learner's own weekly clock unlocks the next step.
+                AND q.week_number<=1+floor(extract(epoch from
+                  (clock_timestamp()-v_started))/604800)::integer
+                AND (SELECT count(*) FROM hub.player_quiz_questions qq
+                     WHERE qq.quiz_id=q.id) BETWEEN 3 AND 20
+                -- One private graded quiz per curriculum week, even if a
+                -- manager later publishes a new position-specific variant.
+                AND NOT EXISTS(
+                  SELECT 1 FROM hub.player_quiz_attempts a
+                  JOIN hub.player_quizzes completed ON completed.id=a.quiz_id
+                  WHERE a.identity_id=_identity AND a.organization_id=_owner
+                    AND completed.organization_id=_owner
+                    AND completed.week_number=q.week_number)
+              ORDER BY q.week_number ASC,q.published_at ASC,q.id ASC
+              LIMIT 1;
+            RETURN jsonb_build_object('organization_id',_owner,
+              'started',true,'quiz',v_quiz);
+          END $quiz_read$;
 """;
 }

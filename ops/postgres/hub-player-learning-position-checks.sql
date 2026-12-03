@@ -645,8 +645,26 @@ BEGIN
             AND score=3 AND total=3)
         OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner AND started_at=v_old_quiz_start)
         OR NOT EXISTS(SELECT 1 FROM hub.learning_schedules
-          WHERE identity_id=learner AND started_at=training_legacy_start AND next_due_at=v_old_lesson_due)
+          WHERE identity_id=learner AND started_at=training_legacy_start AND next_due_at=v_old_lesson_due AND NOT enabled)
         THEN RAISE EXCEPTION 'academy_cutover_reset_legacy_or_duplicate_current_assignment'; END IF;
+      IF hub.read_mobile_player_weekly_quiz(learner,'35799500451','player',training_exp,
+        'lefteria_fc_academy')->'quiz' IS DISTINCT FROM 'null'::jsonb
+        THEN RAISE EXCEPTION 'academy_cutover_left_legacy_week_visible'; END IF;
+      SELECT jsonb_agg(jsonb_build_object('question_id',id,'selected_index',0) ORDER BY sequence)
+        INTO v_answers FROM hub.player_quiz_questions WHERE quiz_id=v_cutover_quiz;
+      BEGIN
+        PERFORM hub.submit_mobile_player_weekly_quiz(learner,'35799500451','player',training_exp,
+          'lefteria_fc_academy',v_cutover_quiz,v_answers);
+        RAISE EXCEPTION 'academy_cutover_allowed_duplicate_legacy_grade';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      BEGIN
+        PERFORM hub.start_mobile_player_quiz_track(learner,'35799500451','player',training_exp,'lefteria_fc_academy');
+        RAISE EXCEPTION 'academy_cutover_allowed_old_quiz_start';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.start_mobile_lesson_schedule(learner,'35799500451','player',training_exp,'lefteria_fc_academy');
+        RAISE EXCEPTION 'academy_cutover_allowed_old_lesson_schedule_restart';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
       BEGIN
         DELETE FROM hub.training_academy_legacy_cutovers WHERE learner_id=v_learner;
         RAISE EXCEPTION 'academy_cutover_evidence_deleted';
