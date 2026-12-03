@@ -153,6 +153,12 @@ internal sealed partial class IdentityHttpChecks
             Check.True(next.GetProperty("assignment_id").GetGuid()!=assignmentId &&
                 next.GetProperty("assessment").ValueKind==JsonValueKind.Null &&
                 !next.GetProperty("clock").GetProperty("quiz_ready").GetBoolean(),"New unit reused prior evidence or clock.");
+            var repeatedAdvance=await Deliver(new{operation="advance",assignmentId,unitVersionId});
+            Status(repeatedAdvance,"released");
+            Check.Equal(next.GetProperty("assignment_id").GetGuid(),repeatedAdvance.GetProperty("assignment_id").GetGuid(),
+                "Repeating advancement should never create another successor.");
+            Check.Equal(next.GetProperty("released_at").GetString(),repeatedAdvance.GetProperty("released_at").GetString(),
+                "Repeating advancement should never restart the next week's clock.");
             var resumed=await Deliver(new{operation="read"});
             Status(resumed,"released");
             Check.Equal(next.GetProperty("assignment_id").GetGuid(),resumed.GetProperty("assignment_id").GetGuid(),
