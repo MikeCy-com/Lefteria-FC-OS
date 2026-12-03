@@ -14,8 +14,8 @@
     not_released:'Η πρώτη ενότητα είναι έτοιμη για έλεγχο διαθεσιμότητας.',
     no_approved_unit:'Δεν υπάρχει ακόμη εγκεκριμένη πρώτη ενότητα για την κατηγορία και γλώσσα σου.',
     legacy_transition_required:'Το προηγούμενο ιστορικό χρειάζεται ασφαλή μεταφορά. Δεν ξεκινά δεύτερη διαδρομή.',
-    classification_review_required:'Η κατηγορία σου άλλαξε. Έλεγξε για την επόμενη ενότητα στη γλώσσα του προηγούμενου μαθήματος.',
-    unit_review_required:'Η ενότητα χρειάζεται νέα έγκριση. Το ιστορικό σου παραμένει.',
+    classification_review_required:'Η κατηγορία σου άλλαξε. Έλεγξε για εγκεκριμένη ενότητα στη γλώσσα του προηγούμενου μαθήματος.',
+    unit_review_required:'Αυτό το υλικό δεν είναι πλέον διαθέσιμο. Έλεγξε για εγκεκριμένη αντικατάσταση στην ίδια γλώσσα. Το ιστορικό σου παραμένει.',
     locked:'Η επόμενη ενέργεια δεν έχει ξεκλειδώσει ακόμη.',
     no_approved_next_unit:'Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη. Η πρόοδός σου παραμένει.'
   };
@@ -94,9 +94,9 @@
       <label>Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
       <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>Έναρξη πρώτης ενότητας</button>
     {/if}
-    {#if !unit&&(status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit')}
+    {#if !unit&&(status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit'||status==='unit_review_required')}
       <label>Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
-      <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>Έλεγχος επόμενης ενότητας</button>
+      <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>{status==='unit_review_required'?'Έλεγχος εγκεκριμένης αντικατάστασης':'Έλεγχος επόμενης ενότητας'}</button>
     {/if}
     {#if unit}
       <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>

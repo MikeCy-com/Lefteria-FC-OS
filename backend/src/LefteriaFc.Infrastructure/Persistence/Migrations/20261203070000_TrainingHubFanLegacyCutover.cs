@@ -25,7 +25,7 @@ public sealed class TrainingHubFanLegacyCutover : Migration
         migrationBuilder.Sql(DropAuthority);
     }
 
-    private static string DeliverySql(bool migrate) => LearnerUnit
+    internal static string DeliverySql(bool migrate) => LearnerUnit
         .Replace("@@FAN_LOCK@@", migrate ? FanLock : "", StringComparison.Ordinal)
         .Replace("@@FAN_GATE@@", migrate ? FanAndAcademyGate : PriorAcademyGate, StringComparison.Ordinal)
         .Replace("@@FAN_WRITE@@", migrate ? FanAndAcademyWrite : PriorAcademyWrite, StringComparison.Ordinal);
