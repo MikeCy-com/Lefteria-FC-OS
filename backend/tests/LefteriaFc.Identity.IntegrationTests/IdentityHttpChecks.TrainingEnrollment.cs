@@ -528,7 +528,7 @@ internal sealed partial class IdentityHttpChecks
                 // distinct generated login, not the owner or mobile connection.
                 await AgeSyntheticAssignment(first.GetProperty("assignment_id").GetGuid(),learner,49);
                 await FootballIqPostgresChecks.RunAsync(db,database.AppConnectionStringForTest(),owner,
-                    adminDigest,passingScenario,version,academyPosition,phone,playerIdentity,
+                    adminDigest,passingScenario,version,academyPosition,phone.Digits,playerIdentity,
                     first.GetProperty("assignment_id").GetGuid(),pinned);
                 return;
             }
