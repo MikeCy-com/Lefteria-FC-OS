@@ -1,0 +1,110 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import type {PassingReplay,PassingScenario} from '../football-iq-engine.ts';
+  import {passingReviewMoments} from '../football-iq-review.ts';
+  let {scenario,replay,onBack}:{scenario:PassingScenario;replay:PassingReplay;onBack:()=>void}=$props();
+  const moments=$derived(passingReviewMoments(scenario,replay));
+  const last=$derived(replay.frames.length-1);
+  let tick=$state(0),selected=$state(-1),playing=$state(false);
+  let timer:ReturnType<typeof setInterval>|undefined;
+  const frame=$derived(replay.frames[Math.min(tick,last)]);
+  const moment=$derived(selected>=0?moments[selected]:undefined);
+  const showLanes=$derived(!!moment&&tick===moment.start);
+  const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.027));
+  function pause(){playing=false;if(timer!==undefined){clearInterval(timer);timer=undefined;}}
+  function seek(value:number){pause();tick=Math.max(0,Math.min(last,Math.trunc(value)));}
+  function choose(index:number){const m=moments[index];if(!m)return;selected=index;seek(m.start);}
+  function play(){
+    if(playing){pause();return;}
+    if(document.visibilityState==='hidden'||last<=0)return;
+    const end=moment?.end??last;
+    if(tick>=end||tick<(moment?.start??0))tick=moment?.start??0;
+    playing=true;
+    timer=setInterval(()=>{
+      if(document.visibilityState==='hidden'||tick>=end){pause();return;}
+      tick++;
+      if(tick>=end)pause();
+    },200);
+  }
+  function full(){selected=-1;seek(0);}
+  onMount(()=>{
+    const visibility=()=>{if(document.visibilityState==='hidden')pause();};
+    document.addEventListener('visibilitychange',visibility);
+    return()=>{pause();document.removeEventListener('visibilitychange',visibility);};
+  });
+</script>
+<section class="review" data-testid="football-iq-review" aria-label="Ανάλυση προσπάθειας">
+  <h3>Δες τις αποφάσεις σου</h3>
+  <p>Επανάληψη της άσκησης που μόλις ολοκλήρωσες. Οι γραμμές δείχνουν τις επιλογές τη στιγμή της πάσας, όχι εγγυημένα αποτελέσματα.</p>
+  <div class="pitch">
+    <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Επανάληψη θέσεων και επιλογών πάσας">
+      <rect width={scenario.width} height={scenario.height} fill="#155c3d"/>
+      {#each [0,2,4,6] as stripe}
+        <rect x={stripe*scenario.width/8} width={scenario.width/8} height={scenario.height} fill="#ffffff" opacity=".045"/>
+      {/each}
+      <g fill="none" stroke="#c7e4c9" stroke-width={Math.max(7,scenario.width/300)} opacity=".75">
+        <rect x={scenario.width*.025} y={scenario.height*.035} width={scenario.width*.95} height={scenario.height*.93}/>
+        <path d={`M ${scenario.width/2} ${scenario.height*.035} V ${scenario.height*.965}`}/>
+        <circle cx={scenario.width/2} cy={scenario.height/2} r={scenario.height*.15}/>
+      </g>
+      {#if showLanes&&moment}
+        <line x1={moment.selected.from.x} y1={moment.selected.from.y} x2={moment.selected.to.x} y2={moment.selected.to.y}
+          stroke="#f8d76d" stroke-width={radius*.3} stroke-dasharray={`${radius*.6} ${radius*.3}`}/>
+        {#each moment.alternatives as lane (lane.target)}
+          <line x1={lane.from.x} y1={lane.from.y} x2={lane.to.x} y2={lane.to.y}
+            stroke="#b8f5d0" stroke-width={radius*.3}/>
+        {/each}
+      {/if}
+      {#each frame.actors as player (player.id)}
+        {@const actor=scenario.actors.find(a=>a.id===player.id)}
+        <g class="dot" style:transform={`translate(${player.position.x}px,${player.position.y}px)`}>
+          {#if frame.carrier===player.id}<circle r={radius*1.35} fill="none" stroke="#f8d76d" stroke-width={radius*.15}/>{/if}
+          <circle r={radius} fill={actor?.attacker?'#f4f4f1':'#d34c51'} stroke="#101c16" stroke-width={radius*.1}/>
+          <text text-anchor="middle" dominant-baseline="central" fill={actor?.attacker?'#101c16':'#fff'} font-size={radius*1.05} font-weight="800">{player.id}</text>
+        </g>
+      {/each}
+      <circle class="dot" r={radius*.43} fill="#f8d76d" stroke="#171717" stroke-width={radius*.11}
+        style:transform={`translate(${frame.ball.x}px,${frame.ball.y}px)`}/>
+    </svg>
+  </div>
+  <div class="transport">
+    <button type="button" onclick={play} disabled={last===0}>{playing?'Παύση':'Αναπαραγωγή'}</button>
+    <button type="button" onclick={()=>seek(tick-1)} disabled={tick===0} aria-label="Προηγούμενο καρέ">←</button>
+    <button type="button" onclick={()=>seek(tick+1)} disabled={tick===last} aria-label="Επόμενο καρέ">→</button>
+    <span data-testid="football-iq-review-tick">{(tick/10).toFixed(1)} / {(last/10).toFixed(1)}″</span>
+  </div>
+  <label for="football-iq-timeline">Χρόνος επανάληψης</label>
+  <input id="football-iq-timeline" type="range" min="0" max={last} step="1" value={tick} oninput={event=>seek(Number(event.currentTarget.value))}/>
+  <div class="moments">
+    <button type="button" aria-pressed={selected===-1} onclick={full}>Όλη η προσπάθεια</button>
+    {#each moments as m,index (index)}
+      <button type="button" aria-pressed={selected===index} data-testid={'football-iq-review-moment-'+index} onclick={()=>choose(index)}>
+        Πάσα {index+1} · {m.outcome==='received'?'Ολοκληρωμένη':'Ανακοπή'}
+      </button>
+    {/each}
+  </div>
+  {#if moment}
+    <article class="advice" data-testid="football-iq-review-advice">
+      <h4>{moment.title}</h4>
+      <p>Επιλογή: #{moment.selected.target}</p>
+      {#if moment.alternatives.length}<p>Ελεύθερες γραμμές εκείνη τη στιγμή: {moment.alternatives.map(a=>'#'+a.target).join(', ')}</p>{:else}<p>Δεν εντοπίστηκε άλλη ελεύθερη γραμμή εκείνη τη στιγμή.</p>{/if}
+      <p>{moment.advice}</p>
+      <p class="legend"><span>– – Επιλεγμένη πάσα</span><span>━━ Εναλλακτική γραμμή</span></p>
+      <button type="button" onclick={()=>seek(moment.start)}>Δες ξανά την απόφαση</button>
+    </article>
+  {:else if !moments.length}
+    <p>Δεν καταγράφηκε ολοκληρωμένη πάσα σε αυτή την προσπάθεια. Δοκίμασε να δημιουργήσεις γωνία και να επιλέξεις συμπαίκτη την επόμενη φορά.</p>
+  {/if}
+  <p class="note">Η επανάληψη είναι τοπική και προσωρινή. Δεν αποτελεί αξιολόγηση της πραγματικής ποδοσφαιρικής ικανότητας.</p>
+  <button type="button" onclick={()=>{pause();onBack();}}>Πίσω στο αποτέλεσμα</button>
+</section>
+<style>
+  .review{min-width:0;max-width:100%}h3,h4{margin:12px 0 6px}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+  .pitch{overflow:hidden;border:1px solid #739a80;border-radius:10px;background:#155c3d}.pitch svg{display:block;width:100%;height:auto;max-height:58vh}
+  .dot{transition:transform 150ms linear}.transport,.moments{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+  button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer}
+  button[aria-pressed=true]{background:#e4bd67;color:#171717;border-color:#e4bd67}button:disabled{opacity:.42}
+  input{display:block;width:100%;max-width:100%;min-height:44px;accent-color:#e4bd67}label{font-size:13px}
+  .advice{border:1px solid #665e43;border-radius:10px;padding:12px}.legend{display:flex;flex-wrap:wrap;gap:12px}.legend span:first-child{color:#f8d76d}.legend span:last-child{color:#b8f5d0}.note{font-size:12px;color:#b9c0ba}
+  @media(prefers-reduced-motion:reduce){.dot{transition:none}}
+</style>
