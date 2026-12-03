@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,untrack} from 'svelte';
+  import MobileFootballIqReview from './MobileFootballIqReview.svelte';
   import {replayPassing,type PassingCommand,type PassingReplay} from '../football-iq-engine.ts';
   import {validPassingReceipt,type PassingRun,type PassingReceipt,type PassingSubmission} from '../football-iq.ts';
   let {run,assignmentId,unitVersionId,submit,onClose}:{
@@ -11,6 +12,7 @@
   let commands=$state<PassingCommand[]>([]);
   let replay=$state<PassingReplay>(untrack(()=>replayPassing(run.definition,[])));
   let receipt=$state<PassingReceipt|null>(null);
+  let reviewing=$state(false);
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let alive=false,epoch=0,timer:ReturnType<typeof setTimeout>|undefined;
   const frame=$derived(replay.frames[replay.frames.length-1]);
@@ -22,7 +24,7 @@
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
   function isExpired(){return Date.now()>=Date.parse(run.expires_at);}
   function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
-  function invalidate(){epoch++;stopTimer();commands=[];replay=replayPassing(run.definition,[]);receipt=null;busy=false;cooldown=false;failed=false;}
+  function invalidate(){epoch++;stopTimer();commands=[];replay=replayPassing(run.definition,[]);receipt=null;reviewing=false;busy=false;cooldown=false;failed=false;}
   function close(){invalidate();onClose();}
   function checkTime(){
     if(!alive||expired)return;
@@ -83,6 +85,8 @@
   </header>
   {#if expired}
     <p role="status">Ο χρόνος της άσκησης έληξε. Άνοιξε νέα διαθέσιμη προσπάθεια.</p>
+  {:else if reviewing&&receipt}
+    <MobileFootballIqReview {scenario} {replay} onBack={()=>{reviewing=false;}}/>
   {:else}
     <p class="objective">{run.objective}</p>
     <div class="game-meta"><span>Χρόνος άσκησης <strong>{elapsed.toFixed(1)} / {(scenario.tick_limit/10).toFixed(1)}″</strong></span>
@@ -137,6 +141,7 @@
         <h3>Μπράβο για την προσπάθειά σου!</h3>
         <p>Επιτυχημένες πάσες: <strong>{receipt.received}/{receipt.opportunities}</strong></p>
         <p>Πόντοι απόφασης: {receipt.decision_points} · Πόντοι εκτέλεσης: {receipt.execution_points}</p>
+        <button type="button" class="primary" data-testid="football-iq-review-open" onclick={()=>{reviewing=true;}}>Ανάλυση προσπάθειας</button>
         <button type="button" onclick={close}>Επιστροφή στο μάθημα</button>
       </div>
     {:else if frame.finished}
