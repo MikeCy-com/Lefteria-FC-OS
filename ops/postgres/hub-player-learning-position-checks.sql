@@ -1020,6 +1020,46 @@ BEGIN
           THEN RAISE EXCEPTION 'training_game_withdrawn_scenario_visible'; END IF;
         RAISE EXCEPTION USING ERRCODE='P7790',MESSAGE='rollback synthetic scenario withdrawal';
       EXCEPTION WHEN SQLSTATE 'P7790' THEN NULL; END;
+      -- Owner-only synthetic summary is the future trusted verifier input.
+      -- Use an exact two-tick intercepted run; never fake client wall time.
+      PERFORM pg_sleep(0.21);
+      BEGIN
+        PERFORM hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
+          v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,1,0,2,2);
+        RAISE EXCEPTION 'training_game_incomplete_result_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
+          v_old_assignment,v_unit,v_run,v_scenario_version,repeat('b',64),repeat('a',64),1,2,1,0,1,0,0);
+        RAISE EXCEPTION 'training_game_wrong_source_result_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.record_training_passing_result(training_sid,1,learner,'35799500451','player',training_exp,
+          v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
+        RAISE EXCEPTION 'training_game_stale_result_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      v_game:=hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
+        v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
+      IF v_game->>'status' IS DISTINCT FROM 'completed' OR v_game->>'intercepted' IS DISTINCT FROM '1'
+        OR v_game->>'decision_points' IS DISTINCT FROM '0' OR v_game->>'execution_points' IS DISTINCT FROM '0'
+        OR v_game ? 'command_digest'
+        THEN RAISE EXCEPTION 'training_game_result_projection_wrong'; END IF;
+      v_game_retry:=hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
+        v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
+      IF v_game_retry IS DISTINCT FROM v_game THEN RAISE EXCEPTION 'training_game_result_retry_reset'; END IF;
+      BEGIN
+        PERFORM hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
+          v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('b',64),1,2,1,0,1,0,0);
+        RAISE EXCEPTION 'training_game_changed_result_digest_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      BEGIN
+        UPDATE hub.training_passing_results SET decision_points=2 WHERE run_id=v_run;
+        RAISE EXCEPTION 'training_game_result_history_mutated';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      v_game_retry:=hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+        'start',v_old_assignment,v_unit,gen_random_uuid(),NULL);
+      IF v_game_retry->>'status' IS DISTINCT FROM 'issued' OR v_game_retry->>'run_id' IS NOT DISTINCT FROM v_run::text
+        THEN RAISE EXCEPTION 'training_game_closed_run_blocks_practice'; END IF;
       SELECT jsonb_agg(jsonb_build_object('question_id',id,'selected_index',1) ORDER BY sequence)
         INTO v_answers FROM hub.player_quiz_questions WHERE quiz_id=v_quiz_id;
       IF hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
