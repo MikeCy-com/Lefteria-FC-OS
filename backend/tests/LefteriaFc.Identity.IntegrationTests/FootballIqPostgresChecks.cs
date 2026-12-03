@@ -139,7 +139,7 @@ internal static class FootballIqPostgresChecks
                 // The isolated test transport requires a client identifier,
                 // but deliberately do not copy the authenticated bearer.
                 anonymous.DefaultRequestHeaders.TryAddWithoutValidation("X-Identity-Test-Client",
-                    "football-iq-history-anonymous");
+                    "249");
                 using var denied=await anonymous.GetAsync(historyPath);
                 Check.Equal(401,(int)denied.StatusCode,"Anonymous history must be denied.");
             }
