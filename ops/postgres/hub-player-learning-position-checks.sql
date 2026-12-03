@@ -906,6 +906,8 @@ BEGIN
     v_content uuid:=gen_random_uuid();v_revision uuid:=gen_random_uuid();v_quiz_id uuid:=gen_random_uuid();
     v_unit uuid;v_assignment uuid;v_result jsonb;v_first jsonb;v_done jsonb;
     v_reason text:='Synthetic reviewed unit suitability';v_learner uuid:=(training_enrollment->>'learner_id')::uuid;
+    v_scenario uuid:=gen_random_uuid();v_scenario_version uuid;v_scenario_hash text;v_mapping_case uuid:=gen_random_uuid();
+    v_definition jsonb:='{"rule_version":1,"width":2400,"height":1600,"tick_limit":40,"move_speed":50,"pressure_speed":10,"ball_speed":400,"contact_radius":40,"initial_carrier":1,"actors":[{"id":1,"attacker":true,"start":{"x":300,"y":800}},{"id":2,"attacker":true,"start":{"x":1500,"y":800}},{"id":3,"attacker":true,"start":{"x":300,"y":1400}},{"id":4,"attacker":false,"start":{"x":900,"y":800}}]}'::jsonb;
   BEGIN
     IF hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
       'read',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'not_released'
@@ -941,6 +943,21 @@ BEGIN
     v_result:=hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',1,0,
       v_content,1,v_quiz_id,hub.training_quiz_fingerprint(v_quiz_id),'Synthetic passing objective',10,v_reason,true);
     v_unit:=(v_result->>'unit_version_id')::uuid;
+    v_result:=hub.admin_review_training_passing_scenario(super_digest,'prepare',v_scenario,0,1,'U10','el','all',
+      'Passing space','Find the free player',v_definition,NULL,NULL,NULL,NULL,NULL);
+    v_scenario_version:=(v_result->>'version_id')::uuid;v_scenario_hash:=v_result->>'fingerprint';
+    BEGIN
+      PERFORM hub.admin_map_training_passing_unit(super_digest,v_unit,v_scenario_version,v_mapping_case,true);
+      RAISE EXCEPTION 'training_game_unapproved_mapping_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM hub.admin_review_training_passing_scenario(super_digest,'approve',v_scenario,1,NULL,NULL,NULL,NULL,
+      NULL,NULL,NULL,v_scenario_hash,gen_random_uuid(),gen_random_uuid(),v_reason,true);
+    BEGIN
+      PERFORM hub.admin_map_training_passing_unit(manager_digest,v_unit,v_scenario_version,v_mapping_case,true);
+      RAISE EXCEPTION 'training_game_manager_mapping_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM hub.admin_map_training_passing_unit(super_digest,v_unit,v_scenario_version,v_mapping_case,true);
+    PERFORM hub.admin_map_training_passing_unit(super_digest,v_unit,v_scenario_version,v_mapping_case,true);
     -- Isolated past-release fixture tests elapsed time without changing the
     -- real clock, weakening immutable triggers or accepting a client date.
     DECLARE
@@ -948,9 +965,61 @@ BEGIN
       v_second_quiz uuid:=gen_random_uuid();v_second_unit uuid;v_second_assignment uuid;
       v_answers jsonb;v_reordered jsonb;v_grade jsonb;v_retry jsonb;v_page jsonb;
       v_release timestamptz:=clock_timestamp()-interval '170 hours';
+      v_game_request uuid:=gen_random_uuid();v_run uuid;v_game jsonb;v_game_retry jsonb;
     BEGIN
       INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
         VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_old_assignment;
+      BEGIN
+        PERFORM hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+          'start',v_old_assignment,v_unit,v_game_request,NULL);
+        RAISE EXCEPTION 'training_game_default_gate_open';
+      EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+      UPDATE hub.training_delivery_release SET passing_game_enabled=true WHERE singleton;
+      v_game:=hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+        'start',v_old_assignment,v_unit,v_game_request,NULL);
+      v_run:=(v_game->>'run_id')::uuid;
+      IF v_game->>'status' IS DISTINCT FROM 'issued' OR v_run IS NULL
+        OR v_game->>'scenario_version_id' IS DISTINCT FROM v_scenario_version::text
+        OR v_game->'definition' IS DISTINCT FROM v_definition OR v_game->>'fingerprint' IS DISTINCT FROM v_scenario_hash
+        OR (v_game->>'expires_at')::timestamptz>(v_game->>'issued_at')::timestamptz+interval '15 minutes'
+        OR (v_game->>'expires_at')::timestamptz>training_exp
+        THEN RAISE EXCEPTION 'training_game_run_projection_wrong'; END IF;
+      v_game_retry:=hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+        'start',v_old_assignment,v_unit,v_game_request,NULL);
+      IF v_game_retry IS DISTINCT FROM v_game OR hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+        'read',v_old_assignment,v_unit,NULL,v_run) IS DISTINCT FROM v_game
+        OR hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+        'start',v_old_assignment,v_unit,gen_random_uuid(),NULL)->>'status' IS DISTINCT FROM 'run_in_progress'
+        THEN RAISE EXCEPTION 'training_game_run_retry_or_concurrency_wrong'; END IF;
+      BEGIN
+        PERFORM hub.training_passing_run(training_sid,1,learner,'35799500451','player',training_exp,
+          'read',v_old_assignment,v_unit,NULL,v_run);
+        RAISE EXCEPTION 'training_game_stale_session_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+          'read',gen_random_uuid(),v_unit,NULL,v_run);
+        RAISE EXCEPTION 'training_game_foreign_assignment_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+          'read',v_old_assignment,v_unit,NULL,gen_random_uuid());
+        RAISE EXCEPTION 'training_game_foreign_run_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        DELETE FROM hub.training_passing_runs WHERE id=v_run;
+        RAISE EXCEPTION 'training_game_run_history_deleted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      -- A withdrawn scenario must not be replayable; roll back the
+      -- synthetic withdrawal to preserve later independent fixture checks.
+      BEGIN
+        PERFORM hub.admin_review_training_passing_scenario(super_digest,'withdraw',v_scenario,1,NULL,NULL,NULL,NULL,
+          NULL,NULL,NULL,v_scenario_hash,NULL,NULL,v_reason,true);
+        IF hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+          'read',v_old_assignment,v_unit,NULL,v_run)->>'status' IS DISTINCT FROM 'no_approved_scenario'
+          THEN RAISE EXCEPTION 'training_game_withdrawn_scenario_visible'; END IF;
+        RAISE EXCEPTION USING ERRCODE='P7790',MESSAGE='rollback synthetic scenario withdrawal';
+      EXCEPTION WHEN SQLSTATE 'P7790' THEN NULL; END;
       SELECT jsonb_agg(jsonb_build_object('question_id',id,'selected_index',1) ORDER BY sequence)
         INTO v_answers FROM hub.player_quiz_questions WHERE quiz_id=v_quiz_id;
       IF hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
@@ -1048,6 +1117,11 @@ BEGIN
     v_first:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
       'release','el',NULL,NULL,NULL);
     v_assignment:=(v_first->>'assignment_id')::uuid;
+    UPDATE hub.training_delivery_release SET passing_game_enabled=true WHERE singleton;
+    IF hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+      'start',v_assignment,v_unit,gen_random_uuid(),NULL)->>'status' IS DISTINCT FROM 'locked'
+      OR EXISTS(SELECT 1 FROM hub.training_passing_runs WHERE learner_id=v_learner)
+      THEN RAISE EXCEPTION 'training_game_d2_gate_wrong'; END IF;
     IF v_first->>'status' IS DISTINCT FROM 'released' OR v_assignment IS NULL
       OR v_first->>'unit_version_id' IS DISTINCT FROM v_unit::text
       OR v_first->'lesson'->>'revision_id' IS DISTINCT FROM v_revision::text
