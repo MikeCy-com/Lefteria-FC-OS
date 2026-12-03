@@ -369,6 +369,99 @@ BEGIN
       RAISE EXCEPTION 'synthetic policy transition rollback' USING ERRCODE='P7780';
     EXCEPTION WHEN SQLSTATE 'P7780' THEN NULL; END;
 
+    -- Scenario review is independently versioned and defaults to no play.
+    DECLARE
+      v_scenario uuid:=gen_random_uuid();v_version uuid;v_result jsonb;v_hash text;
+      v_coaching uuid:=gen_random_uuid();v_technical uuid:=gen_random_uuid();
+      v_reason text:='Synthetic reviewed passing exercise';
+      v_definition jsonb:='{"rule_version":1,"width":2400,"height":1600,"tick_limit":40,"move_speed":50,
+        "pressure_speed":10,"ball_speed":400,"contact_radius":40,"initial_carrier":1,"actors":[
+        {"id":1,"attacker":true,"start":{"x":300,"y":800}},
+        {"id":2,"attacker":true,"start":{"x":1500,"y":800}},
+        {"id":3,"attacker":true,"start":{"x":300,"y":1400}},
+        {"id":4,"attacker":false,"start":{"x":900,"y":800}}]}'::jsonb;
+      v_bad jsonb;
+    BEGIN
+      IF NOT hub.valid_training_passing_definition(v_definition) THEN RAISE EXCEPTION 'training_valid_scenario_rejected'; END IF;
+      FOREACH v_bad IN ARRAY ARRAY[
+        NULL::jsonb,'null'::jsonb,'[]'::jsonb,
+        v_definition||'{"script":"not allowed"}'::jsonb,
+        v_definition||'{"tick_limit":1201}'::jsonb,
+        v_definition||'{"rule_version":2}'::jsonb,
+        v_definition||'{"initial_carrier":4}'::jsonb,
+        v_definition||'{"move_speed":50.5}'::jsonb,
+        v_definition||'{"actors":null}'::jsonb,
+        jsonb_set(v_definition,'{actors,3,id}','1'),
+        jsonb_set(v_definition,'{actors,3,start}',v_definition->'actors'->0->'start'),
+        jsonb_set(v_definition,'{actors,0,start,x}','0'),
+        jsonb_set(v_definition,'{actors,3,attacker}','true')
+      ] LOOP
+        IF hub.valid_training_passing_definition(v_bad) IS DISTINCT FROM false
+          THEN RAISE EXCEPTION 'training_invalid_scenario_accepted'; END IF;
+      END LOOP;
+      BEGIN
+        PERFORM hub.admin_review_training_passing_scenario(manager_digest,'prepare',v_scenario,0,1,'U10','el','all',
+          'Passing space','Find the free player',v_definition,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_scenario_manager_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_review_training_passing_scenario(other_digest,'read',v_scenario,NULL,NULL,NULL,NULL,NULL,
+          NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_scenario_foreign_admin_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      v_result:=hub.admin_review_training_passing_scenario(super_digest,'prepare',v_scenario,0,1,'U10','el','all',
+        'Passing space','Find the free player',v_definition,NULL,NULL,NULL,NULL,NULL);
+      v_version:=(v_result->>'version_id')::uuid;v_hash:=v_result->>'fingerprint';
+      IF v_result->>'status' IS DISTINCT FROM 'prepared' OR v_hash !~ '^[0-9a-f]{64}$'
+        OR hub.current_training_passing_scenario(v_scenario,1,'U10','el','all') IS NOT NULL
+        THEN RAISE EXCEPTION 'training_draft_scenario_visible'; END IF;
+      v_result:=hub.admin_review_training_passing_scenario(super_digest,'read',v_scenario,NULL,NULL,NULL,NULL,NULL,
+        NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+      IF v_result->'definition' IS DISTINCT FROM v_definition OR v_result->>'fingerprint' IS DISTINCT FROM v_hash
+        THEN RAISE EXCEPTION 'training_scenario_inspection_wrong'; END IF;
+      BEGIN
+        PERFORM hub.admin_review_training_passing_scenario(super_digest,'approve',v_scenario,1,NULL,NULL,NULL,NULL,
+          NULL,NULL,NULL,repeat('0',64),v_coaching,v_technical,v_reason,true);
+        RAISE EXCEPTION 'training_stale_scenario_approval_accepted';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_review_training_passing_scenario(super_digest,'approve',v_scenario,1,NULL,NULL,NULL,NULL,
+          NULL,NULL,NULL,v_hash,v_coaching,v_coaching,v_reason,true);
+        RAISE EXCEPTION 'training_scenario_same_review_case_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      PERFORM hub.admin_review_training_passing_scenario(super_digest,'approve',v_scenario,1,NULL,NULL,NULL,NULL,
+        NULL,NULL,NULL,v_hash,v_coaching,v_technical,v_reason,true);
+      IF hub.current_training_passing_scenario(v_scenario,1,'U10','el','all') IS DISTINCT FROM v_version
+        OR hub.current_training_passing_scenario(v_scenario,1,'U8','el','all') IS NOT NULL
+        OR hub.current_training_passing_scenario(v_scenario,1,'U10','en','all') IS NOT NULL
+        OR hub.current_training_passing_scenario(v_scenario,1,'U10','el','striker') IS NOT NULL
+        THEN RAISE EXCEPTION 'training_scenario_scope_wrong'; END IF;
+      v_result:=hub.admin_review_training_passing_scenario(super_digest,'prepare',v_scenario,1,1,'U10','el','all',
+        'Passing space','Find the free player',jsonb_set(v_definition,'{tick_limit}','50'),NULL,NULL,NULL,NULL,NULL);
+      v_hash:=v_result->>'fingerprint';v_version:=(v_result->>'version_id')::uuid;
+      IF hub.current_training_passing_scenario(v_scenario,1,'U10','el','all') IS NOT NULL
+        THEN RAISE EXCEPTION 'training_old_scenario_fallback_accepted'; END IF;
+      BEGIN
+        PERFORM hub.admin_review_training_passing_scenario(super_digest,'approve',v_scenario,2,NULL,NULL,NULL,NULL,
+          NULL,NULL,NULL,v_hash,v_technical,gen_random_uuid(),v_reason,true);
+        RAISE EXCEPTION 'training_reused_scenario_review_case_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      PERFORM hub.admin_review_training_passing_scenario(super_digest,'approve',v_scenario,2,NULL,NULL,NULL,NULL,
+        NULL,NULL,NULL,v_hash,gen_random_uuid(),gen_random_uuid(),v_reason,true);
+      IF hub.current_training_passing_scenario(v_scenario,1,'U10','el','all') IS DISTINCT FROM v_version
+        THEN RAISE EXCEPTION 'training_new_scenario_version_unavailable'; END IF;
+      PERFORM hub.admin_review_training_passing_scenario(super_digest,'withdraw',v_scenario,2,NULL,NULL,NULL,NULL,
+        NULL,NULL,NULL,v_hash,NULL,NULL,v_reason,true);
+      IF hub.current_training_passing_scenario(v_scenario,1,'U10','el','all') IS NOT NULL
+        OR (SELECT count(*) FROM hub.training_passing_scenario_versions WHERE scenario_id=v_scenario)<>2
+        THEN RAISE EXCEPTION 'training_scenario_withdrawal_failed'; END IF;
+      BEGIN
+        DELETE FROM hub.training_passing_scenario_versions WHERE scenario_id=v_scenario;
+        RAISE EXCEPTION 'training_scenario_history_deleted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7788',MESSAGE='rollback synthetic scenario history';
+    EXCEPTION WHEN SQLSTATE 'P7788' THEN NULL; END;
+
     -- Exact revision/band approvals are separate from legacy publication.
     DECLARE
       v_content uuid:=gen_random_uuid();v_revision uuid:=gen_random_uuid();
