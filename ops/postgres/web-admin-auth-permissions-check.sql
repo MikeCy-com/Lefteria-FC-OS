@@ -88,6 +88,8 @@ BEGIN
     OR has_function_privilege(mobile_name,'hub.admin_map_training_passing_unit(text,uuid,uuid,uuid,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_passing_results','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_passing_results','SELECT,INSERT,UPDATE,REFERENCES')

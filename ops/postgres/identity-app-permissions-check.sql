@@ -69,6 +69,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.admin_map_training_passing_unit(text,uuid,uuid,uuid,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_quiz_fingerprint(uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.current_training_unit_version(integer,text,text,text,integer)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_review_training_unit(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)','EXECUTE')

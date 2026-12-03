@@ -3,6 +3,13 @@
 -- Only synthetic, disposable migrated PostgreSQL. No real player, receipt,
 -- external sender, AI worker or production Hostinger connection.
 BEGIN;
+-- This role exists only inside the rollback-only fixture. No password or login
+-- connection is created. SET LOCAL ROLE exercises the real effective ACL.
+CREATE ROLE ci_training_passing_verifier LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+-- Same operator grant boundary; fixture may run before runtime bootstrap.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+\set passing_verifier_role ci_training_passing_verifier
+\ir hub-passing-verifier-grant-boundary.sql
 DO $learning_position_test$
 DECLARE
   super_id uuid:=gen_random_uuid();
@@ -1020,7 +1027,28 @@ BEGIN
           THEN RAISE EXCEPTION 'training_game_withdrawn_scenario_visible'; END IF;
         RAISE EXCEPTION USING ERRCODE='P7790',MESSAGE='rollback synthetic scenario withdrawal';
       EXCEPTION WHEN SQLSTATE 'P7790' THEN NULL; END;
-      -- Owner-only synthetic summary is the future trusted verifier input.
+      -- The actual restricted role can read only issued authority, not
+      -- issue runs or access raw identity/result tables.
+      SET LOCAL ROLE ci_training_passing_verifier;
+      IF hub.read_training_passing_verifier_authority(training_sid,3,learner,'35799500451','player',training_exp,
+        v_old_assignment,v_unit,v_run) IS DISTINCT FROM v_game
+        THEN RAISE EXCEPTION 'verifier_authority_projection_wrong'; END IF;
+      BEGIN
+        PERFORM hub.read_training_passing_verifier_authority(training_sid,1,learner,'35799500451','player',training_exp,
+          v_old_assignment,v_unit,v_run);
+        RAISE EXCEPTION 'verifier_stale_session_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+          'start',v_old_assignment,v_unit,gen_random_uuid(),NULL);
+        RAISE EXCEPTION 'verifier_can_issue_run';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM 1 FROM hub.training_passing_results;
+        RAISE EXCEPTION 'verifier_can_read_raw_results';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RESET ROLE;
+      -- Synthetic summary: SQL tests the closure boundary, not .NET replay.
       -- Use an exact two-tick intercepted run; never fake client wall time.
       PERFORM pg_sleep(0.21);
       BEGIN
@@ -1038,6 +1066,7 @@ BEGIN
           v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
         RAISE EXCEPTION 'training_game_stale_result_accepted';
       EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      SET LOCAL ROLE ci_training_passing_verifier;
       v_game:=hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
         v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
       IF v_game->>'status' IS DISTINCT FROM 'completed' OR v_game->>'intercepted' IS DISTINCT FROM '1'
@@ -1047,6 +1076,7 @@ BEGIN
       v_game_retry:=hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
         v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
       IF v_game_retry IS DISTINCT FROM v_game THEN RAISE EXCEPTION 'training_game_result_retry_reset'; END IF;
+      RESET ROLE;
       BEGIN
         PERFORM hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
           v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('b',64),1,2,1,0,1,0,0);

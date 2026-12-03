@@ -179,6 +179,7 @@ REVOKE ALL ON FUNCTION hub.admin_manage_training_lesson_band(text,text,uuid,inte
   hub.admin_map_training_passing_unit(text,uuid,uuid,uuid,boolean),
   hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid),
   hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer),
+  hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid),
   hub.training_quiz_fingerprint(uuid),
   hub.current_training_unit_version(integer,text,text,text,integer),
   hub.admin_review_training_unit(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean),
