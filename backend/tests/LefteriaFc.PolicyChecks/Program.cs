@@ -15,6 +15,7 @@ var digest = SHA256.HashData("test-only-challenge"u8);
 
 var checks = new (string Name, Action Check)[]
 {
+    ("Football IQ deterministic passing replay and invalid input rejection", FootballIqPassingChecks.Run),
     ("Drill image preparation rejects video and invalid input before decoding", () =>
     {
         var sanitizer = new DrillTestSanitizer();
