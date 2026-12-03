@@ -92,7 +92,9 @@
       {:else}
         <p>Δεν έχει διατεθεί ακόμη εγκεκριμένο υλικό για την κατηγορία σου.</p>
       {/if}
-      {#if !enrollment.classification_changed}<MobileTrainingJourney {controller}/>{/if}
+      {#key enrollment.classification_changed}
+        <MobileTrainingJourney {controller} onClassificationApplied={()=>void refresh(false,true)}/>
+      {/key}
       <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
     {/if}
     <button class="legacy" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB</button>

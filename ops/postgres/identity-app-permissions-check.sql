@@ -72,6 +72,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.training_academy_legacy_start(uuid,uuid)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_academy_legacy_cutovers','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_academy_legacy_cutovers','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'hub.release_training_reclassified_unit(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_unit_assessment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
