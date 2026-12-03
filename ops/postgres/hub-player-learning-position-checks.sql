@@ -582,6 +582,15 @@ BEGIN
         OR NOT EXISTS(SELECT 1 FROM hub.training_legacy_links h
           WHERE h.learner_id=v_learner AND h.legacy_quiz_id=training_legacy_quiz)
         THEN RAISE EXCEPTION 'academy_cutover_link_not_pinned_to_existing_quiz'; END IF;
+      BEGIN
+        PERFORM hub.process_due_mobile_lesson_schedules(50);
+        IF NOT EXISTS(SELECT 1 FROM hub.learning_schedules WHERE identity_id=learner
+          AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player'
+          AND enabled AND next_due_at>v_old_lesson_due)
+          THEN RAISE EXCEPTION 'academy_cutover_default_off_suppressed_legacy_delivery'; END IF;
+        RAISE EXCEPTION USING ERRCODE='P7785',MESSAGE='rollback default-off legacy worker fixture';
+      EXCEPTION WHEN SQLSTATE 'P7785' THEN NULL; END;
+      INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
       PERFORM hub.process_due_mobile_lesson_schedules(50);
       IF NOT EXISTS(SELECT 1 FROM hub.learning_schedules WHERE identity_id=learner
         AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player'
@@ -589,7 +598,6 @@ BEGIN
         OR EXISTS(SELECT 1 FROM hub.learning_delivery_inbox WHERE identity_id=learner
           AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player')
         THEN RAISE EXCEPTION 'academy_cutover_worker_advanced_reserved_legacy_clock'; END IF;
-      INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
       IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
         'release','el',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'legacy_transition_required'
         THEN RAISE EXCEPTION 'academy_cutover_superseded_grandfathered_quiz'; END IF;
@@ -676,6 +684,12 @@ BEGIN
         DELETE FROM hub.training_academy_legacy_cutovers WHERE learner_id=v_learner;
         RAISE EXCEPTION 'academy_cutover_evidence_deleted';
       EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      UPDATE hub.training_delivery_release SET enabled=false WHERE singleton;
+      PERFORM hub.process_due_mobile_lesson_schedules(50);
+      IF NOT EXISTS(SELECT 1 FROM hub.learning_schedules WHERE identity_id=learner
+        AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player'
+        AND NOT enabled AND next_due_at=v_old_lesson_due)
+        THEN RAISE EXCEPTION 'academy_cutover_default_off_restarted_completed_transfer'; END IF;
       RAISE EXCEPTION USING ERRCODE='P7784',MESSAGE='rollback synthetic Academy cutover';
     EXCEPTION WHEN SQLSTATE 'P7784' THEN NULL; END;
 

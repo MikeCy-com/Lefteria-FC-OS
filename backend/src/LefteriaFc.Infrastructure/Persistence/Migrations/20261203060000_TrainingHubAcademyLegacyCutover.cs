@@ -394,7 +394,14 @@ public sealed class TrainingHubAcademyLegacyCutover : Migration
                 -- after exact source review. It reserves the prior dates while
                 -- grandfathered grading and any fresh review finish.
                 AND NOT (s.organization_id='lefteria_fc_academy'
-                  AND s.viewer_role='player' AND s.audience='player' AND EXISTS(
+                  AND s.viewer_role='player' AND s.audience='player'
+                  AND EXISTS(SELECT 1 FROM hub.training_delivery_release gate
+                    JOIN identity.admin_accounts reviewer ON reviewer.id=gate.approved_by
+                    JOIN identity.admin_organization_grants grant_row ON grant_row.admin_account_id=reviewer.id
+                      AND grant_row.organization_id='lefteria_fc_academy'
+                    WHERE gate.singleton AND gate.enabled AND gate.approved_at<=v_now
+                      AND reviewer.is_active AND reviewer.role='super_admin' AND NOT reviewer.invite_pending)
+                  AND EXISTS(
                     SELECT 1 FROM hub.training_legacy_links l
                     JOIN hub.training_legacy_reviews r ON r.source_identity_id=l.source_identity_id
                       AND r.source_fingerprint=l.source_fingerprint
