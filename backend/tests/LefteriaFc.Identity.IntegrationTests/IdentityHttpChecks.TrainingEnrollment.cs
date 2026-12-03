@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using LefteriaFc.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -69,6 +70,87 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(original.GetProperty("learner_id").GetGuid(),value.GetProperty("learner_id").GetGuid(),"Learner changed.");
             Check.Equal(original.GetProperty("started_at").GetString(),value.GetProperty("started_at").GetString(),"Start clock changed.");
         }
+        const string deliveryEndpoint="/api/mobile/hub/training-delivery";
+        const string reviewReason="Synthetic acceptance review";
+        var curriculum=new List<(Guid Content,Guid Revision,Guid Quiz)>();
+        var quizzes=new Dictionary<(int Week,string Position),Guid>();
+        var deliveryJson=new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
+        async Task<JsonElement> Deliver(object request,int expected=200)
+        {
+            using var response=await client.PostAsJsonAsync(deliveryEndpoint,request,deliveryJson);
+            Check.True(response.Headers.CacheControl?.NoStore==true,"Private delivery must not be cached.");
+            return await ExpectAsync(response,expected);
+        }
+        async Task SeedUnit(string band,int ageMin,int ageMax,int week,string position)
+        {
+            var key=(week,position);
+            if(!quizzes.TryGetValue(key,out var quizId))
+            {
+                quizId=Guid.NewGuid();
+                quizzes.Add(key,quizId);
+                await Exec($"INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,reviewed_by,reviewed_at,published_at,created_by) VALUES({quizId},'lefteria_fc_academy',{week},'passing',{position},'Fixture assessment','published',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',{owner})");
+                await Exec($"INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation) SELECT gen_random_uuid(),{quizId},n,'Fixture question '||n,jsonb_build_array('One','Two','Three','Four'),0,'Fixture explanation' FROM generate_series(1,3) n");
+            }
+            var material=(Content:Guid.NewGuid(),Revision:Guid.NewGuid(),Quiz:quizId);
+            curriculum.Add(material);
+            await Exec($"INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,provenance,approved_by,approved_at,published_at) VALUES({material.Content},'lefteria_fc_academy','article','published','Fixture lesson',true,{ageMin},{ageMax},'human',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day')");
+            await Exec($"INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review) VALUES({material.Revision},{material.Content},1,'Fixture lesson body','passed','passed')");
+            await Exec($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{material.Content},{version},{band},'el',{material.Revision},1,0,'passing',{reviewReason},true)");
+            await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},{band},'el',{position},{week},0,{material.Content},1,{material.Quiz},hub.training_quiz_fingerprint({material.Quiz}),'Fixture passing objective',10,{reviewReason},true)");
+        }
+        async Task AgeSyntheticAssignment(Guid assignment,Guid learner,int hours)
+        {
+            // The test runner only allows an exact disposable DB. Keep the
+            // trigger protected outside this transaction and scope to one row.
+            await using var shift=await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units DISABLE TRIGGER training_learner_unit_immutable");
+            var count=await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_learner_units SET released_at=clock_timestamp()-{hours}*interval '1 hour' WHERE id={assignment} AND learner_id={learner} AND unit_number=1");
+            Check.Equal(1,count,"Fixture must age exactly one synthetic assignment.");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units ENABLE TRIGGER training_learner_unit_immutable");
+            await shift.CommitAsync();
+        }
+        async Task<Guid> VerifyJourney(Guid learner)
+        {
+            var first=await Deliver(new{operation="release",locale="el"});
+            Status(first,"released");
+            Check.Equal("Fixture lesson body",first.GetProperty("lesson").GetProperty("body").GetString(),"Wrong lesson body.");
+            var assignmentId=first.GetProperty("assignment_id").GetGuid();
+            var unitVersionId=first.GetProperty("unit_version_id").GetGuid();
+            var replay=await Deliver(new{operation="release",locale="el"});
+            Check.Equal(assignmentId,replay.GetProperty("assignment_id").GetGuid(),"Release retry changed assignment.");
+            Check.Equal(first.GetProperty("released_at").GetString(),replay.GetProperty("released_at").GetString(),"Release retry changed clock.");
+            var completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
+            Check.True(completed.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,"Lesson completion was not recorded.");
+            Status(await Deliver(new{operation="assessment",assignmentId,unitVersionId}),"locked");
+
+            await AgeSyntheticAssignment(assignmentId,learner,97);
+            var quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
+            Status(quiz,"ready");
+            var questions=quiz.GetProperty("questions");
+            Check.Equal(3,questions.GetArrayLength(),"Wrong assessment length.");
+            foreach(var question in questions.EnumerateArray())
+                Check.True(question.EnumerateObject().Select(property=>property.Name).ToHashSet().SetEquals(new[]{"id","sequence","prompt","choices"}),
+                    "Pre-submit question exposed unexpected fields.");
+            var answers=questions.EnumerateArray().Select((question,index)=>new{questionId=question.GetProperty("id").GetGuid(),selectedIndex=index==0?0:1}).ToArray();
+            var grade=await Deliver(new{operation="submit",assignmentId,unitVersionId,answers});
+            Status(grade,"assessed");
+            Check.Equal(1,grade.GetProperty("score").GetInt32(),"Incorrect server-side grade.");
+            Check.Equal(3,grade.GetProperty("total").GetInt32(),"Incorrect assessment total.");
+            var gradeReplay=await Deliver(new{operation="submit",assignmentId,unitVersionId,answers=answers.Reverse().ToArray()});
+            Check.Equal(grade.GetProperty("submitted_at").GetString(),gradeReplay.GetProperty("submitted_at").GetString(),"Retry wrote a second grade.");
+            Status(await Deliver(new{operation="advance",assignmentId,unitVersionId}),"locked");
+
+            await AgeSyntheticAssignment(assignmentId,learner,169);
+            var next=await Deliver(new{operation="advance",assignmentId,unitVersionId});
+            Status(next,"released");
+            Check.Equal(2,next.GetProperty("unit_number").GetInt32(),"Day 7 did not advance a learner with a low assessment score.");
+            Check.True(next.GetProperty("assignment_id").GetGuid()!=assignmentId &&
+                next.GetProperty("assessment").ValueKind==JsonValueKind.Null &&
+                !next.GetProperty("clock").GetProperty("quiz_ready").GetBoolean(),"New unit reused prior evidence or clock.");
+            return assignmentId;
+        }
+        Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM hub.training_review_release) OR EXISTS(SELECT 1 FROM hub.training_delivery_release) AS \"Value\"").SingleAsync(),
+            "Acceptance requires empty review and delivery gates in the disposable fixture.");
         try
         {
             await using(var setup=await db.Database.BeginTransactionAsync())
@@ -113,6 +195,11 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
+            await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            var academyPosition=academy.GetProperty("verified_position").GetString()!;
+            await SeedUnit("U10",9,10,1,academyPosition);
+            await SeedUnit("U10",9,10,2,academyPosition);
+            var academyAssignment=await VerifyJourney(academy.GetProperty("learner_id").GetGuid());
             await Exec($"UPDATE club.football_locations SET is_active=false WHERE id={site}");
             await Read(403);await Start(403);
             await Exec($"UPDATE club.football_locations SET is_active=true WHERE id={site}");
@@ -135,6 +222,10 @@ internal sealed partial class IdentityHttpChecks
             Check.True(fan.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),"Same phone merged distinct subjects.");
             Stable(fan,await Read(200));Stable(fan,await Start(200));
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
+            await SeedUnit("U12",11,12,1,"all");
+            await SeedUnit("U12",11,12,2,"all");
+            var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid());
+            Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
@@ -150,6 +241,37 @@ internal sealed partial class IdentityHttpChecks
             // normally never deleted. This test-only owner transaction restores
             // its trigger before commit, and rolls everything back on failure.
             await using var cleanup=await db.Database.BeginTransactionAsync();
+            // All affected rows belong to the synthetic learner or material IDs.
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE hub.training_unit_assessments DISABLE TRIGGER training_unit_assessment_immutable;
+                ALTER TABLE hub.training_unit_lesson_completions DISABLE TRIGGER training_unit_lesson_completion_immutable;
+                ALTER TABLE hub.training_learner_units DISABLE TRIGGER training_learner_unit_immutable;
+                ALTER TABLE hub.training_unit_versions DISABLE TRIGGER training_unit_version_immutable;
+                ALTER TABLE hub.training_lesson_band_events DISABLE TRIGGER training_lesson_band_events_immutable;
+                """);
+            await Exec($"DELETE FROM hub.training_unit_assessments a USING hub.training_learner_units u,hub.training_learners l WHERE a.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            await Exec($"DELETE FROM hub.training_unit_lesson_completions c USING hub.training_learner_units u,hub.training_learners l WHERE c.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            await Exec($"DELETE FROM hub.training_learner_units u USING hub.training_learners l WHERE u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            foreach(var material in curriculum)
+            {
+                await Exec($"DELETE FROM hub.training_unit_versions WHERE lesson_content_id={material.Content} AND quiz_id={material.Quiz} AND policy_version={version} AND reviewed_by={owner}");
+                await Exec($"DELETE FROM hub.training_lesson_band_events WHERE content_id={material.Content} AND policy_version={version} AND reviewed_by={owner}");
+                await Exec($"DELETE FROM hub.revisions WHERE id={material.Revision} AND content_id={material.Content}");
+                await Exec($"DELETE FROM hub.content WHERE id={material.Content} AND approved_by={owner}");
+            }
+            foreach(var quizId in quizzes.Values)
+            {
+                await Exec($"DELETE FROM hub.player_quiz_questions WHERE quiz_id={quizId}");
+                await Exec($"DELETE FROM hub.player_quizzes WHERE id={quizId} AND created_by={owner}");
+            }
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE hub.training_unit_assessments ENABLE TRIGGER training_unit_assessment_immutable;
+                ALTER TABLE hub.training_unit_lesson_completions ENABLE TRIGGER training_unit_lesson_completion_immutable;
+                ALTER TABLE hub.training_learner_units ENABLE TRIGGER training_learner_unit_immutable;
+                ALTER TABLE hub.training_unit_versions ENABLE TRIGGER training_unit_version_immutable;
+                ALTER TABLE hub.training_lesson_band_events ENABLE TRIGGER training_lesson_band_events_immutable;
+                """);
+            await Exec($"DELETE FROM hub.training_review_release WHERE approved_by={owner}");
             await Exec($"DELETE FROM hub.training_enrollments e USING hub.training_learners l WHERE e.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_learners WHERE academy_player_id={player} OR fan_identity_id={fanIdentity}");
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_fan_review_events DISABLE TRIGGER training_fan_review_event_immutable");
