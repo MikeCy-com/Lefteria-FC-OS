@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LefteriaFc.Application.TrainingHub;
@@ -26,7 +27,7 @@ internal static class FootballIqPostgresChecks
     private const string ReadSignature="hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid)";
     private const string RecordSignature="hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)";
 
-    public static async Task RunAsync(LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
+    public static async Task RunAsync(HttpClient client,LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
         Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit)
     {
         var ownerConnection=db.Database.GetConnectionString()??throw new InvalidOperationException("Missing fixture connection.");
@@ -72,11 +73,29 @@ internal static class FootballIqPostgresChecks
             var fingerprint=prepared.GetProperty("fingerprint").GetString()!;
             await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'approve',{scenario},1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,{fingerprint},{Guid.NewGuid()},{Guid.NewGuid()},'Synthetic replay acceptance',true)::text AS \"Value\"");
             await Query($"SELECT hub.admin_map_training_passing_unit({adminDigest},{unit},{scenarioVersion},{Guid.NewGuid()},true)::text AS \"Value\"");
+            async Task<JsonElement> Game(object body,int expected=200)
+            {
+                using var response=await client.PostAsJsonAsync("/api/mobile/hub/football-iq/passing",body);
+                Check.Equal(expected,(int)response.StatusCode,"Game HTTP status.");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Game response must not be cached.");
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return json.RootElement.Clone();
+            }
+            var requestId=Guid.NewGuid();
+            var start=new{operation="start",assignment_id=assignment,unit_version_id=unit,request_id=requestId};
+            await Game(start,503);
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=true WHERE approved_by={owner}");
             var session=await Query($"SELECT jsonb_build_object('sid',device_session_id,'generation',generation,'expires',expires_at)::text AS \"Value\" FROM identity.training_mobile_sessions WHERE identity_id={identity} AND revoked_at IS NULL");
             var actor=new MobileSession(session.GetProperty("sid").GetGuid(),identity,phone,MobileRole.Player,
                 session.GetProperty("expires").GetDateTimeOffset()){TrainingGeneration=session.GetProperty("generation").GetInt64()};
-            var issued=await Query($"SELECT hub.training_passing_run({actor.DeviceSessionId},{actor.TrainingGeneration},{identity},{phone},'player',{actor.ExpiresAt.ToUniversalTime()},'start',{assignment},{unit},{Guid.NewGuid()},NULL)::text AS \"Value\"");
+            var issued=await Game(start);
+            var same=await Game(start);
+            Check.Equal(issued.GetProperty("run_id").GetGuid(),same.GetProperty("run_id").GetGuid(),"HTTP start retry changed run.");
+            var runId=issued.GetProperty("run_id").GetGuid();
+            var read=new{operation="read",assignment_id=assignment,unit_version_id=unit,run_id=runId};
+            Check.Equal(runId,(await Game(read)).GetProperty("run_id").GetGuid(),"HTTP read changed run.");
+            await Game(new{operation="read",assignment_id=assignment,unit_version_id=unit,run_id=Guid.NewGuid()},403);
+            await Game(new{operation="start",assignment_id=assignment,unit_version_id=unit,request_id=requestId,score=100},422);
             Check.Equal("issued",issued.GetProperty("status").GetString(),"Expected issued game.");
             var target=new PassingSubmissionTarget(assignment,unit,issued.GetProperty("run_id").GetGuid());
             var store=new PostgresPassingResultStore(source);
