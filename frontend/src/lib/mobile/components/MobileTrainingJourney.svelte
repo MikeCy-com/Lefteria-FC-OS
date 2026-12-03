@@ -1,6 +1,8 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import MobileFootballIqJourney from './MobileFootballIqJourney.svelte';
+  import MobileFootballIqRecommendation from './MobileFootballIqRecommendation.svelte';
+  import {matchesPractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold} from '../training-delivery.ts';
   let {controller,onClassificationApplied}:{controller:MobileAuthController;onClassificationApplied:()=>void}=$props();
@@ -10,6 +12,7 @@
   let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
   let alive=false,epoch=0;
   let gameOpen=$state(false);
+  let recommendedPractice=$state<OptionalPassingPractice|null>(null);
   let gameNow=$state(Date.now());
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const dates=(value:string)=>date.format(new Date(value));
@@ -25,7 +28,7 @@
   };
   // A fresh visibility read is required after each await; the page may have changed.
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;gameOpen=false;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
+  function clear(){epoch++;gameOpen=false;recommendedPractice=null;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
   function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
   }
@@ -81,7 +84,12 @@
     void perform({operation:'submit',assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id,
       answers:questions.map(q=>({question_id:q.id,selected_index:answers[q.id]}))});
   }
-  function closeGame(){gameOpen=false;if(alive&&!pageIsHidden())void perform({operation:'read'});}
+  function startRecommended(r:OptionalPassingPractice){
+    if(!alive||pageIsHidden()||busy||gameOpen||questions.length||!unit||!unit.lesson_completed_at||
+      !matchesPractice(r,unit.assignment_id,unit.unit_version_id))return;
+    recommendedPractice=r;gameOpen=true;
+  }
+  function closeGame(){gameOpen=false;recommendedPractice=null;if(alive&&!pageIsHidden())void perform({operation:'read'});}
   function visible(){if(document.visibilityState==='hidden')clear();else void perform({operation:'read'});}
   onMount(()=>{
     alive=true;void perform({operation:'read'});
@@ -94,7 +102,7 @@
   <h2>Η εβδομαδιαία μου διαδρομή</h2>
   {#if gameOpen&&unit}
     {#key unit.assignment_id+':'+unit.unit_version_id}
-      <MobileFootballIqJourney {controller} assignmentId={unit.assignment_id} unitVersionId={unit.unit_version_id} onClose={closeGame}/>
+      <MobileFootballIqJourney {controller} assignmentId={unit.assignment_id} unitVersionId={unit.unit_version_id} {recommendedPractice} onClose={closeGame}/>
     {/key}
   {:else if busy}<p role="status">Έλεγχος διαδρομής…</p>
   {:else if unavailable}<p role="status">Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.</p>
@@ -130,8 +138,13 @@
         <div class="game-entry">
           <h3>Football IQ</h3>
           <p>Δοκίμασε τις αποφάσεις σου στο γήπεδο με την εγκεκριμένη άσκηση της ενότητάς σου.</p>
-          <button class="primary" type="button" data-testid="training-football-iq-start" onclick={()=>{gameOpen=true;}}>Άνοιγμα άσκησης</button>
+          <button class="primary" type="button" data-testid="training-football-iq-start" onclick={()=>{recommendedPractice=null;gameOpen=true;}}>Άνοιγμα άσκησης</button>
         </div>
+        {#if unit.lesson_completed_at}
+          {#key unit.assignment_id+':'+unit.unit_version_id}
+            <MobileFootballIqRecommendation {controller} assignmentId={unit.assignment_id} unitVersionId={unit.unit_version_id} onPractice={startRecommended}/>
+          {/key}
+        {/if}
       {/if}
       <div class="steps">
         <div><strong>Αξιολόγηση · Ημέρα 4</strong><span>{dates(unit.clock.quiz_at)}</span></div>

@@ -330,6 +330,7 @@ try {
       let stage='not_released',revoked=false,classificationReady=false,replacement=false;
       let gameStarts=0,gameReads=0,gameSubmissions=0,gameRevoked=false,gameRun=null;
       let historyRevoked=false,historyReads=0;
+      let recommendationReads=0,recommendationMismatch=true;
       const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
         pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
         actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},
@@ -373,6 +374,12 @@ try {
         if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET'){
           if(stage==='reclassified')return send(200,{...enrollment,classification_changed:true,classrooms:null});
           return send(200,{...enrollment,age_band:role==='player'&&stage==='next'?'U12':enrollment.age_band});
+        }
+        if(endpoint==='/api/mobile/hub/football-iq/passing/recommendation'&&req.method()==='GET'){
+          assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);recommendationReads++;
+          if(stage!=='completed')return send(200,{status:'current_unit_first',policy_version:1});
+          return send(200,{status:'optional_practice',policy_version:1,focus:'passing_decisions',
+            assignment_id:fixtureId(recommendationMismatch?20:3),unit_version_id:fixtureId(4),scenario_version_id:fixtureId(99)});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/history'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);historyReads++;
@@ -515,7 +522,19 @@ try {
       assert.equal(await quizNotice.innerText(),'Η αξιολόγησή σου είναι διαθέσιμη.');
       const gameEntry=journey.getByTestId('training-football-iq-start');
       const pitch=journey.getByTestId('football-iq-pitch');
-      await gameEntry.click();
+      const recommended=journey.getByTestId('football-iq-recommended-start');
+      await page.waitForFunction(()=>document.querySelector('[data-testid="training-football-iq-start"]')!==null);
+      // Wait until the mismatched recommendation was actually requested.
+      for(let i=0;i<100&&recommendationReads===0;i++)await page.waitForTimeout(20);
+      assert.ok(recommendationReads>=1);
+      assert.equal(await recommended.count(),0,'Foreign assignment recommendation must not be shown');
+      recommendationMismatch=false;
+      await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      await recommended.waitFor();
+      const readsBefore=recommendationReads;
+      await recommended.click();
+      await pitch.waitFor({state:'visible'});
+      assert.ok(recommendationReads>=readsBefore+2,'Recommended practice must recheck before opening and issuance');
       await pitch.waitFor({state:'visible'});
       assert.equal(await pitch.getByRole('heading',{name:'Fixture Football IQ'}).count(),1);
       assert.equal(await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).count(),0);
