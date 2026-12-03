@@ -32,6 +32,7 @@ internal sealed partial class IdentityHttpChecks
         var playerIdentity=await database.SeedIdentityAsync(phone,MobileRole.Player);
         var fanIdentity=await database.SeedIdentityAsync(phone,MobileRole.Fan);
         var owner=Guid.NewGuid();
+        var passingScenario=Guid.NewGuid();
         var city=Guid.NewGuid();var site=Guid.NewGuid();var scope=Guid.NewGuid();
         var player="ci-training-player-"+Guid.NewGuid().ToString("N");
         var group="ci-training-group-"+Guid.NewGuid().ToString("N");
@@ -522,6 +523,13 @@ internal sealed partial class IdentityHttpChecks
                         AND v.age_band='U12' AND e.age_band='U10') AS "Value"
                     """).SingleAsync(),"First assignment used stale material or rewrote enrollment evidence.");
                 Stable(academy,await Read(200));
+                // The existing disposable fixture has an actual reviewed U12 unit and
+                // live mobile session. Exercise the real Npgsql verifier using a
+                // distinct generated login, not the owner or mobile connection.
+                await AgeSyntheticAssignment(first.GetProperty("assignment_id").GetGuid(),learner,49);
+                await FootballIqPostgresChecks.RunAsync(db,database.AppConnectionStringForTest(),owner,
+                    adminDigest,passingScenario,version,academyPosition,phone,playerIdentity,
+                    first.GetProperty("assignment_id").GetGuid(),pinned);
                 return;
             }
             await SeedUnit("U10",9,10,1,academyPosition);
@@ -625,6 +633,28 @@ internal sealed partial class IdentityHttpChecks
             // its trigger before commit, and rolls everything back on failure.
             await using var cleanup=await db.Database.BeginTransactionAsync();
             // All affected rows belong to the synthetic learner or material IDs.
+            if(beforeFirst)
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE hub.training_passing_results DISABLE TRIGGER training_passing_result_immutable;
+                    ALTER TABLE hub.training_passing_runs DISABLE TRIGGER training_passing_run_immutable;
+                    ALTER TABLE hub.training_passing_unit_mappings DISABLE TRIGGER training_passing_unit_mapping_immutable;
+                    ALTER TABLE hub.training_passing_scenario_decisions DISABLE TRIGGER training_passing_scenario_decision_immutable;
+                    ALTER TABLE hub.training_passing_scenario_versions DISABLE TRIGGER training_passing_scenario_version_immutable;
+                    """);
+                await Exec($"DELETE FROM hub.training_passing_results r USING hub.training_passing_runs p,hub.training_passing_scenario_versions v WHERE r.run_id=p.id AND p.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND p.identity_id={playerIdentity}");
+                await Exec($"DELETE FROM hub.training_passing_runs p USING hub.training_passing_scenario_versions v WHERE p.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND p.identity_id={playerIdentity}");
+                await Exec($"DELETE FROM hub.training_passing_unit_mappings m USING hub.training_passing_scenario_versions v WHERE m.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND m.reviewed_by={owner}");
+                await Exec($"DELETE FROM hub.training_passing_scenario_decisions d USING hub.training_passing_scenario_versions v WHERE d.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND d.reviewed_by={owner}");
+                await Exec($"DELETE FROM hub.training_passing_scenario_versions WHERE scenario_id={passingScenario} AND prepared_by={owner}");
+                await db.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE hub.training_passing_results ENABLE TRIGGER training_passing_result_immutable;
+                    ALTER TABLE hub.training_passing_runs ENABLE TRIGGER training_passing_run_immutable;
+                    ALTER TABLE hub.training_passing_unit_mappings ENABLE TRIGGER training_passing_unit_mapping_immutable;
+                    ALTER TABLE hub.training_passing_scenario_decisions ENABLE TRIGGER training_passing_scenario_decision_immutable;
+                    ALTER TABLE hub.training_passing_scenario_versions ENABLE TRIGGER training_passing_scenario_version_immutable;
+                    """);
+            }
             if(transferFan)
             {
                 await db.Database.ExecuteSqlRawAsync("""

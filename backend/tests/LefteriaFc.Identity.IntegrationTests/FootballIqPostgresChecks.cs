@@ -1,0 +1,117 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using LefteriaFc.Application.TrainingHub;
+using LefteriaFc.Domain.Identity;
+using LefteriaFc.Infrastructure.Persistence;
+using LefteriaFc.Infrastructure.TrainingHub;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace LefteriaFc.Identity.IntegrationTests;
+
+internal static class FootballIqPostgresChecks
+{
+    private const string Definition = """
+      {"rule_version":1,"width":2400,"height":1600,"tick_limit":40,"move_speed":50,
+       "pressure_speed":10,"ball_speed":400,"contact_radius":40,"initial_carrier":1,
+       "actors":[{"id":1,"attacker":true,"start":{"x":300,"y":800}},
+       {"id":2,"attacker":true,"start":{"x":1500,"y":800}},
+       {"id":3,"attacker":true,"start":{"x":300,"y":1400}},
+       {"id":4,"attacker":false,"start":{"x":900,"y":800}}]}
+      """;
+    private const string Commands = """
+      [{"tick":1,"action":"pass","x":0,"y":0,"target":2},
+       {"tick":2,"action":"wait","x":0,"y":0,"target":0}]
+      """;
+    private const string ReadSignature="hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid)";
+    private const string RecordSignature="hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)";
+
+    public static async Task RunAsync(LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
+        Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit)
+    {
+        var ownerConnection=db.Database.GetConnectionString()??throw new InvalidOperationException("Missing fixture connection.");
+        FixtureConfiguration.ValidateConnection(ownerConnection,"lefteria_tests");
+        var appUser=new NpgsqlConnectionStringBuilder(appConnection).Username??throw new InvalidOperationException("Missing fixture role.");
+        FixtureConfiguration.ValidateConnection(appConnection,appUser);
+        // Role/password are generated exclusively for the verified disposable fixture.
+        var role="ci_passing_"+Guid.NewGuid().ToString("N");
+        var password=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var settings=new NpgsqlConnectionStringBuilder(ownerConnection){Username=role,Password=password,Pooling=false};
+        FixtureConfiguration.ValidateConnection(settings.ConnectionString,role);
+        await using var admin=new NpgsqlConnection(ownerConnection);
+        await admin.OpenAsync();
+        async Task Admin(string sql)
+        {
+            await using var cmd=new NpgsqlCommand(sql,admin);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        async Task<JsonElement> Query(FormattableString sql)
+        {
+            using var json=JsonDocument.Parse(await db.Database.SqlQuery<string>(sql).SingleAsync());
+            return json.RootElement.Clone();
+        }
+        bool created=false;
+        try
+        {
+            // Generated identifiers and hex-only password cannot introduce SQL syntax.
+            await Admin($"CREATE ROLE {role} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '{password}'");
+            created=true;
+            await Admin($"GRANT USAGE ON SCHEMA hub TO {role}; GRANT EXECUTE ON FUNCTION {ReadSignature},{RecordSignature} TO {role}");
+            // The operator grant script itself is independently exercised by the
+            // rollback-only SQL fixture. Here we test real wire authentication.
+            await using var source=NpgsqlDataSource.Create(settings.ConnectionString);
+            await using(var probe=await source.OpenConnectionAsync())
+            {
+                await using var cmd=new NpgsqlCommand("SELECT current_user, current_database(), has_function_privilege(current_user,'hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)','EXECUTE'), has_table_privilege(current_user,'hub.training_passing_results','SELECT')",probe);
+                await using var reader=await cmd.ExecuteReaderAsync();
+                Check.True(await reader.ReadAsync()&&reader.GetString(0)==role&&reader.GetString(1)==FixtureConfiguration.ExpectedDatabase&&
+                    !reader.GetBoolean(2)&&!reader.GetBoolean(3),"Verifier fixture is not isolated.");
+            }
+            var prepared=await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'prepare',{scenario},0,{policy},'U12','el',{position},'Passing space','Find the free player',{Definition}::jsonb,NULL,NULL,NULL,NULL,NULL)::text AS \"Value\"");
+            var scenarioVersion=prepared.GetProperty("version_id").GetGuid();
+            var fingerprint=prepared.GetProperty("fingerprint").GetString()!;
+            await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'approve',{scenario},1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,{fingerprint},{Guid.NewGuid()},{Guid.NewGuid()},'Synthetic replay acceptance',true)::text AS \"Value\"");
+            await Query($"SELECT hub.admin_map_training_passing_unit({adminDigest},{unit},{scenarioVersion},{Guid.NewGuid()},true)::text AS \"Value\"");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=true WHERE approved_by={owner}");
+            var session=await Query($"SELECT jsonb_build_object('sid',device_session_id,'generation',generation,'expires',expires_at)::text AS \"Value\" FROM identity.training_mobile_sessions WHERE identity_id={identity} AND revoked_at IS NULL");
+            var actor=new MobileSession(session.GetProperty("sid").GetGuid(),identity,phone,MobileRole.Player,
+                session.GetProperty("expires").GetDateTimeOffset()){TrainingGeneration=session.GetProperty("generation").GetInt64()};
+            var issued=await Query($"SELECT hub.training_passing_run({actor.DeviceSessionId},{actor.TrainingGeneration},{identity},{phone},'player',{actor.ExpiresAt.ToUniversalTime()},'start',{assignment},{unit},{Guid.NewGuid()},NULL)::text AS \"Value\"");
+            Check.Equal("issued",issued.GetProperty("status").GetString(),"Expected issued game.");
+            var target=new PassingSubmissionTarget(assignment,unit,issued.GetProperty("run_id").GetGuid());
+            var store=new PostgresPassingResultStore(source);
+            var service=new PassingResultSubmission(store,TimeProvider.System);
+            await Reject<UnauthorizedAccessException>(()=>service.SubmitAsync(actor with{TrainingGeneration=actor.TrainingGeneration+1},target,Commands,default));
+            await Reject<UnauthorizedAccessException>(()=>service.SubmitAsync(actor,target with{RunId=Guid.NewGuid()},Commands,default));
+            await Reject<ArgumentException>(()=>service.SubmitAsync(actor,target,"[]",default));
+            await using(var ordinary=NpgsqlDataSource.Create(appConnection))
+            {
+                await Reject<UnauthorizedAccessException>(()=>new PostgresPassingResultStore(ordinary).ReadAuthorityAsync(actor,target,default));
+            }
+            await Task.Delay(250);
+            var result=await service.SubmitAsync(actor,target,Commands,default);
+            Check.True(result.Receipt.RunId==target.RunId&&result.Receipt.Ticks==2&&result.Receipt.Opportunities==1&&
+                result.Receipt.Intercepted==1&&result.Receipt.Received==0&&result.Receipt.DecisionPoints==0&&
+                result.Receipt.ExecutionPoints==0,"Persisted replay summary did not match the engine.");
+            var retry=await service.SubmitAsync(actor,target,Commands,default);
+            Check.Equal(result.Receipt,retry.Receipt,"Retry changed the immutable result.");
+            var persisted=await Query($"SELECT jsonb_build_object('digest',command_digest,'ticks',ticks,'intercepted',intercepted)::text AS \"Value\" FROM hub.training_passing_results WHERE run_id={target.RunId}");
+            Check.True(persisted.GetProperty("digest").GetString()==result.Verified.CommandDigest&&persisted.GetProperty("ticks").GetInt32()==2&&
+                persisted.GetProperty("intercepted").GetInt32()==1,"Persisted result differs from the verified replay.");
+            var different=result.Verified with{CommandDigest=new string('b',64)};
+            await Reject<ArgumentException>(()=>store.RecordAsync(actor,target,different,default));
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=false WHERE approved_by={owner}");
+            await Reject<PostgresException>(()=>service.SubmitAsync(actor,target,Commands,default));
+            Console.WriteLine("PASS Football IQ restricted-login deterministic replay persistence and denial checks.");
+        }
+        finally
+        {
+            if(created) await Admin($"DROP OWNED BY {role}; DROP ROLE {role}");
+        }
+    }
+    private static async Task Reject<T>(Func<Task> action) where T:Exception
+    {
+        try{await action();}catch(T){return;}
+        throw new InvalidOperationException("Invalid Football IQ integration action was accepted.");
+    }
+}
