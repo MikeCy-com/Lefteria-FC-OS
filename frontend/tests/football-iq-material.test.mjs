@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validPassingMaterial,matchesMaterial,sameMaterial} from '../src/lib/mobile/football-iq-material.ts';
+const id=n=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0');
+const p={status:'optional_practice',policy_version:1,focus:'passing_decisions',assignment_id:id(1),unit_version_id:id(2),scenario_version_id:id(3)};
+const r={...p,status:'optional_material',content_id:id(4),revision_id:id(5),title:'Fixture approved article',body:'Look up and check the free passing lanes. '.repeat(4)};
+test('exact material shape, bounds and recommendation match',()=>{
+ assert.ok(validPassingMaterial(r));assert.ok(matchesMaterial(r,p));assert.ok(sameMaterial(r,{...r}));
+ assert.ok(validPassingMaterial({status:'no_material',policy_version:1}));
+ for(const change of [{focus:'passing_execution'},{assignment_id:id(6)},{unit_version_id:id(6)},{scenario_version_id:id(6)}])
+  assert.equal(matchesMaterial({...r,...change},p),false);
+ for(const change of [{revision_id:id(6)},{content_id:id(6)},{body:r.body+'x'}])
+  assert.equal(sameMaterial(r,{...r,...change}),false);
+});
+test('rejects unexpected fields and unsafe text',()=>{
+ for(const bad of [{...r,learner_id:id(7)},{...r,policy_version:2},{...r,title:'<script>'},
+  {...r,body:'x'.repeat(6001)},{...r,body:'short'},{...r,revision_id:'00000000-0000-0000-0000-000000000000'},
+  {status:'no_material',policy_version:1,title:r.title},null,[]])assert.equal(validPassingMaterial(bad),false);
+});
