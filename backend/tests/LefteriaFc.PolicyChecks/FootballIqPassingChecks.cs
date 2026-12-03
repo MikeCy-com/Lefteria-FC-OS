@@ -32,6 +32,19 @@ internal static class FootballIqPassingChecks
         var move=PassingEngine.Replay(scenario,[new(1,PassingAction.Move,X:1)]);
         Require(move.Frames[^1].Ball==new PitchPoint(350,800)&&move.Frames[^1].Actors.Single(a=>a.Id==4).Position.X==890,
             "actual player movement and deterministic defender pressure");
+        var touching=scenario with {Actors=[new(1,true,new(300,800)),new(2,true,new(380,800)),
+            new(3,true,new(300,1400)),new(4,false,new(900,800))]};
+        Require(PassingEngine.Replay(touching,[new(1,PassingAction.Move,X:-1)]).Frames[^1].Ball==new PitchPoint(250,800),
+            "minimum-separation teammates can move directly apart");
+        Require(PassingEngine.Replay(touching,[new(1,PassingAction.Move,Y:1)]).Frames[^1].Ball==new PitchPoint(300,850),
+            "minimum-separation teammates can slide away along a tangent");
+        Require(PassingEngine.Replay(touching,[new(1,PassingAction.Move,X:1)]).Frames[^1].Ball==new PitchPoint(300,800),
+            "moving into another player is still blocked");
+        var pressing=scenario with {Actors=[new(1,true,new(300,800)),new(2,true,new(980,800)),
+            new(3,true,new(300,1400)),new(4,false,new(900,800))]};
+        Require(PassingEngine.Replay(pressing,[new(1,PassingAction.Wait)]).Frames[^1].Actors.Single(a=>a.Id==4).Position.X==890,
+            "at minimum separation a defender can press away from the adjacent player");
+
         Require(PassingEngine.Replay(scenario,[new(1,PassingAction.Pass,Target:3)]).Evidence.Count==0,
             "incomplete opportunity not scored");
         Require(PassingEngine.Replay(scenario,Enumerable.Range(1,40).Select(i=>new PassingCommand(i,PassingAction.Wait)).ToArray()).Finished,
