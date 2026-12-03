@@ -7,9 +7,11 @@
   \quit 2
 \endif
 BEGIN;
-REVOKE ALL ON FUNCTION hub.process_due_fan_lesson_schedules(integer)
+REVOKE ALL ON FUNCTION hub.process_due_fan_lesson_schedules(integer),
+  hub.process_due_training_fan_quiz_notices(integer)
   FROM PUBLIC, :"fan_lesson_worker_role";
-GRANT EXECUTE ON FUNCTION hub.process_due_fan_lesson_schedules(integer)
+GRANT EXECUTE ON FUNCTION hub.process_due_fan_lesson_schedules(integer),
+  hub.process_due_training_fan_quiz_notices(integer)
   TO :"fan_lesson_worker_role";
 SELECT set_config('lefteria.fan_lesson_worker_role',
   :'fan_lesson_worker_role',false);
@@ -29,6 +31,12 @@ BEGIN
     OR has_any_column_privilege(name,'finance.payment_requests',
       'SELECT,INSERT,UPDATE,REFERENCES')
     OR has_table_privilege(name,'hub.fan_lesson_delivery_inbox','DELETE')
+    OR NOT has_function_privilege(name,'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
+    OR has_function_privilege(name,'hub.process_due_training_academy_quiz_notices(integer)','EXECUTE')
+    OR has_function_privilege(name,'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
+    OR has_function_privilege(name,'hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
+    OR has_table_privilege(name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'Fan lesson worker role permissions unsafe'; END IF;
 END $fan_worker_boundary$;
 COMMIT;

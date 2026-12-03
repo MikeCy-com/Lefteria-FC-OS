@@ -9,6 +9,8 @@ namespace LefteriaFc.Api.Hub;
 public sealed class HubFanLessonDeliverySettings
 {
     public bool Enabled { get; }
+    public bool QuizNoticesEnabled { get; }=string.Equals(
+        Environment.GetEnvironmentVariable("LEFTERIA_TRAINING_QUIZ_NOTICES_ENABLED"),"true",StringComparison.OrdinalIgnoreCase);
     public string WorkerConnection { get; }
     public HubFanLessonDeliverySettings()
     {
@@ -45,6 +47,25 @@ public sealed class HubFanLessonDeliveryWorker(
             catch(Exception)
             {
                 logger.LogWarning("Scheduled fan education delivery failed closed.");
+            }
+            // The new in-app queue is isolated from legacy schedule writes.
+            // A missing grant or failed new batch must not roll back those writes.
+            if(settings.QuizNoticesEnabled)
+            {
+                try
+                {
+                    await using var db=new NpgsqlConnection(settings.WorkerConnection);
+                    await db.OpenAsync(stoppingToken);
+                    await using var notice=new NpgsqlCommand("SELECT hub.process_due_training_fan_quiz_notices(@limit)",db);
+                    notice.Parameters.AddWithValue("limit",20);
+                    _=await notice.ExecuteScalarAsync(stoppingToken);
+                }
+                catch(OperationCanceledException)when(stoppingToken.IsCancellationRequested)
+                {break;}
+                catch(Exception)
+                {
+                    logger.LogWarning("Training Hub quiz notice cycle failed closed.");
+                }
             }
             try{await Task.Delay(TimeSpan.FromMinutes(1),stoppingToken);}
             catch(OperationCanceledException)when(stoppingToken.IsCancellationRequested){break;}

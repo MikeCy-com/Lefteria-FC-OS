@@ -8,9 +8,11 @@
   \quit 2
 \endif
 BEGIN;
-REVOKE ALL ON FUNCTION hub.process_due_mobile_lesson_schedules(integer)
+REVOKE ALL ON FUNCTION hub.process_due_mobile_lesson_schedules(integer),
+  hub.process_due_training_academy_quiz_notices(integer)
   FROM PUBLIC, :"learning_worker_role";
-GRANT EXECUTE ON FUNCTION hub.process_due_mobile_lesson_schedules(integer)
+GRANT EXECUTE ON FUNCTION hub.process_due_mobile_lesson_schedules(integer),
+  hub.process_due_training_academy_quiz_notices(integer)
   TO :"learning_worker_role";
 SELECT set_config('lefteria.learning_worker_role', :'learning_worker_role', false);
 DO $worker_least_privilege$
@@ -26,6 +28,12 @@ BEGIN
       'hub.process_due_mobile_lesson_schedules(integer)','EXECUTE')
     OR has_function_privilege(role_name,
       'hub.current_mobile_education_lesson(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR NOT has_function_privilege(role_name,'hub.process_due_training_academy_quiz_notices(integer)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
+    OR has_table_privilege(role_name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(role_name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,REFERENCES')
   THEN
     RAISE EXCEPTION 'Learning worker role is too powerful';
   END IF;

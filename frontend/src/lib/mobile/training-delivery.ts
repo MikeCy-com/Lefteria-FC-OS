@@ -8,7 +8,7 @@ export type TrainingGrade={score:number;total:number;submitted_at:string};
 export type TrainingQuestion={id:string;sequence:number;prompt:string;choices:string[]};
 export type TrainingUnit={status:'released';assignment_id:string;unit_version_id:string;unit_number:number;released_at:string;
   locale:'el'|'en';objective:string;estimated_minutes:number;lesson:{title:string;body:string;revision_id:string};
-  lesson_completed_at:string|null;assessment:TrainingGrade|null;lesson_ready_notice?:boolean;
+  lesson_completed_at:string|null;assessment:TrainingGrade|null;lesson_ready_notice?:boolean;quiz_ready_notice?:boolean;
   clock:{practice_at:string;quiz_at:string;next_at:string;quiz_ready:boolean;next_ready:boolean}};
 const holds=['not_released','no_approved_unit','legacy_transition_required','classification_review_required','unit_review_required','locked','no_approved_next_unit'] as const;
 export type TrainingHold=typeof holds[number];
@@ -29,8 +29,10 @@ export function validTrainingDelivery(x:unknown,request:TrainingDeliveryRequest)
   const matched=()=>('assignment_id' in request&&x.assignment_id===request.assignment_id&&x.unit_version_id===request.unit_version_id);
   if(x.status==='released'){
     const keys=['status','assignment_id','unit_version_id','unit_number','released_at','locale','objective','estimated_minutes','lesson','lesson_completed_at','assessment','clock'];
-    const hasNotice=Object.hasOwn(x,'lesson_ready_notice');
-    if(request.operation==='assessment'||request.operation==='submit'||!shape(x,hasNotice?[...keys,'lesson_ready_notice']:keys)||
+    const hasNotice=Object.hasOwn(x,'lesson_ready_notice'),hasQuizNotice=Object.hasOwn(x,'quiz_ready_notice');
+    if(hasNotice)keys.push('lesson_ready_notice');
+    if(hasQuizNotice)keys.push('quiz_ready_notice');
+    if(request.operation==='assessment'||request.operation==='submit'||!shape(x,keys)||
       (hasNotice&&(typeof x.lesson_ready_notice!=='boolean'||(x.lesson_ready_notice&&x.lesson_completed_at!==null)))||
       !id(x.assignment_id)||!id(x.unit_version_id)||!number(x.unit_number,1,520)||!time(x.released_at)||(x.locale!=='el'&&x.locale!=='en')||
       !text(x.objective,500)||!number(x.estimated_minutes,1,30)||(request.operation==='complete'&&!matched())||
@@ -39,7 +41,8 @@ export function validTrainingDelivery(x:unknown,request:TrainingDeliveryRequest)
     return shape(l,['title','body','revision_id'])&&text(l.title,180)&&text(l.body,20000)&&id(l.revision_id)&&
       (x.lesson_completed_at===null||time(x.lesson_completed_at))&&(g===null||(shape(g,['score','total','submitted_at'])&&grade(g)))&&
       shape(c,['practice_at','quiz_at','next_at','quiz_ready','next_ready'])&&time(c.practice_at)&&time(c.quiz_at)&&time(c.next_at)&&
-      typeof c.quiz_ready==='boolean'&&typeof c.next_ready==='boolean';
+      typeof c.quiz_ready==='boolean'&&typeof c.next_ready==='boolean'&&
+      (!hasQuizNotice||(typeof x.quiz_ready_notice==='boolean'&&(!x.quiz_ready_notice||c.quiz_ready)));
   }
   if(request.operation!=='assessment'&&request.operation!=='submit')return false;
   if(!matched()||!id(x.assignment_id)||!id(x.unit_version_id))return false;
