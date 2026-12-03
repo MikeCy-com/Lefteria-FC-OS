@@ -1,0 +1,175 @@
+<script lang="ts">
+  import {onMount,untrack} from 'svelte';
+  import {replayPassing,type PassingCommand,type PassingReplay} from '../football-iq-engine.ts';
+  import {validPassingReceipt,type PassingRun,type PassingReceipt,type PassingSubmission} from '../football-iq.ts';
+  let {run,assignmentId,unitVersionId,submit,onClose}:{
+    run:PassingRun;assignmentId:string;unitVersionId:string;
+    submit:(request:PassingSubmission)=>Promise<unknown>;onClose:()=>void;
+  }=$props();
+  // Parent must key this component by the authorized run ID and unmount
+  // on actor or assignment changes. Commands exist in memory only.
+  let commands=$state<PassingCommand[]>([]);
+  let replay=$state<PassingReplay>(untrack(()=>replayPassing(run.definition,[])));
+  let receipt=$state<PassingReceipt|null>(null);
+  let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
+  let alive=false,epoch=0,timer:ReturnType<typeof setTimeout>|undefined;
+  const frame=$derived(replay.frames[replay.frames.length-1]);
+  const scenario=$derived(run.definition);
+  const attackers=$derived(scenario.actors.filter(a=>a.attacker));
+  const canAct=$derived(!busy&&!cooldown&&!expired&&!failed&&!receipt&&!frame.finished&&frame.carrier!==null);
+  const elapsed=$derived(frame.tick/10);
+  const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.027));
+  function pageIsHidden():boolean{return document.visibilityState==='hidden';}
+  function isExpired(){return Date.now()>=Date.parse(run.expires_at);}
+  function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
+  function invalidate(){epoch++;stopTimer();commands=[];replay=replayPassing(run.definition,[]);receipt=null;busy=false;cooldown=false;failed=false;}
+  function close(){invalidate();onClose();}
+  function checkTime(){
+    if(!alive||expired)return;
+    if(isExpired()){invalidate();expired=true;}
+  }
+  function apply(action:PassingCommand['action'],x=0,y=0,target=0){
+    if(!alive||busy||expired||failed||receipt||frame.finished||pageIsHidden())return;
+    if(isExpired()){checkTime();return;}
+    const next=[...commands,{tick:commands.length+1,action,x,y,target}];
+    try{
+      replay=replayPassing(scenario,next);commands=next;cooldown=true;stopTimer();
+      // One numbered 100ms tick at a time; while the ball is travelling,
+      // only automatic wait commands are legal. Never rush the server clock.
+      timer=setTimeout(()=>{
+        timer=undefined;cooldown=false;
+        if(!alive||expired||pageIsHidden())return;
+        if(!frame.finished&&frame.carrier===null)apply('wait');
+      },100);
+    }catch{failed=true;}
+  }
+  function move(x:number,y:number){if(canAct)apply('move',x,y);}
+  function pass(id:number){if(canAct&&id!==frame.carrier)apply('pass',0,0,id);}
+  function wait(){if(canAct)apply('wait');}
+  function key(event:KeyboardEvent){
+    if(event.altKey||event.ctrlKey||event.metaKey||event.repeat||!canAct)return;
+    const directions:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+    const direction=directions[event.key];
+    if(direction){event.preventDefault();move(...direction);}
+  }
+  async function save(){
+    if(!alive||busy||cooldown||expired||receipt||!frame.finished||pageIsHidden())return;
+    if(isExpired()){checkTime();return;}
+    const id=++epoch;
+    busy=true;failed=false;
+    try{
+      // Send commands only. No local score, evidence, client time or scenario.
+      const result=await submit({assignment_id:assignmentId,unit_version_id:unitVersionId,run_id:run.run_id,
+        commands:commands.map(c=>({...c}))});
+      if(!alive||id!==epoch||pageIsHidden())return;
+      if(!validPassingReceipt(result,run,replay)){failed=true;return;}
+      receipt=result;
+    }catch{if(alive&&id===epoch)failed=true;}
+    finally{if(alive&&id===epoch)busy=false;}
+  }
+  function visibility(){if(document.visibilityState==='hidden')close();}
+  onMount(()=>{
+    alive=true;checkTime();
+    document.addEventListener('visibilitychange',visibility);
+    const interval=setInterval(checkTime,1000);
+    return()=>{alive=false;invalidate();document.removeEventListener('visibilitychange',visibility);clearInterval(interval);};
+  });
+</script>
+
+<section class="game" aria-label="Football IQ" data-testid="football-iq-pitch">
+  <header class="heading">
+    <div><p class="eyebrow">LEFTERIA FC · FOOTBALL IQ</p><h2>{run.title}</h2></div>
+    <button class="close" type="button" onclick={close} aria-label="Κλείσιμο άσκησης">✕</button>
+  </header>
+  {#if expired}
+    <p role="status">Ο χρόνος της άσκησης έληξε. Άνοιξε νέα διαθέσιμη προσπάθεια.</p>
+  {:else}
+    <p class="objective">{run.objective}</p>
+    <div class="game-meta"><span>Χρόνος άσκησης <strong>{elapsed.toFixed(1)} / {(scenario.tick_limit/10).toFixed(1)}″</strong></span>
+      <span>Πάσες <strong>{replay.evidence.filter(e=>e.outcome==='received').length}</strong></span></div>
+    <div class="pitch">
+      <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας">
+        <rect width={scenario.width} height={scenario.height} fill="#155c3d"/>
+        {#each [0,2,4,6] as stripe}
+          <rect x={stripe*scenario.width/8} y="0" width={scenario.width/8} height={scenario.height} fill="#ffffff" opacity=".045"/>
+        {/each}
+        <g fill="none" stroke="#c7e4c9" stroke-width={Math.max(7,scenario.width/300)} opacity=".75">
+          <rect x={scenario.width*.025} y={scenario.height*.035} width={scenario.width*.95} height={scenario.height*.93}/>
+          <path d={`M ${scenario.width/2} ${scenario.height*.035} V ${scenario.height*.965}`}/>
+          <circle cx={scenario.width/2} cy={scenario.height/2} r={scenario.height*.15}/>
+          <rect x={scenario.width*.025} y={scenario.height*.27} width={scenario.width*.16} height={scenario.height*.46}/>
+          <rect x={scenario.width*.815} y={scenario.height*.27} width={scenario.width*.16} height={scenario.height*.46}/>
+        </g>
+        {#each frame.actors as player (player.id)}
+          {@const actor=scenario.actors.find(a=>a.id===player.id)}
+          <g class="player-dot" style:transform={`translate(${player.position.x}px,${player.position.y}px)`}>
+            {#if frame.carrier===player.id}<circle r={radius*1.35} fill="none" stroke="#f8d76d" stroke-width={radius*.15}/>{/if}
+            <circle r={radius} fill={actor?.attacker?'#f4f4f1':'#d34c51'} stroke="#101c16" stroke-width={radius*.1}/>
+            <text text-anchor="middle" dominant-baseline="central" fill={actor?.attacker?'#101c16':'#fff'} font-size={radius*1.05} font-weight="800">{player.id}</text>
+          </g>
+        {/each}
+        <circle class="ball" cx="0" cy="0" r={radius*.43} fill="#f8d76d" stroke="#171717" stroke-width={radius*.11}
+          style:transform={`translate(${frame.ball.x}px,${frame.ball.y}px)`}/>
+      </svg>
+    </div>
+    <div class="legend"><span>● Συμπαίκτες</span><span class="opponent">● Αντίπαλοι</span><span class="possession">● Μπάλα</span></div>
+    {#if !frame.finished&&!failed}
+      <p class="hint">{frame.carrier===null?'Η μπάλα ταξιδεύει…':'Κινήσου για να δημιουργήσεις χώρο και διάλεξε συμπαίκτη.'}</p>
+      <div class="controls">
+        <div class="movement" role="group" aria-label="Κίνηση παίκτη">
+          <button type="button" class="up" disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
+          <button type="button" disabled={!canAct} onclick={()=>move(-1,0)} onkeydown={key} aria-label="Αριστερά">←</button>
+          <button type="button" disabled={!canAct} onclick={wait} onkeydown={key} aria-label="Αναμονή">•</button>
+          <button type="button" disabled={!canAct} onclick={()=>move(1,0)} onkeydown={key} aria-label="Δεξιά">→</button>
+          <button type="button" class="down" disabled={!canAct} onclick={()=>move(0,1)} onkeydown={key} aria-label="Κάτω">↓</button>
+        </div>
+        <div class="targets" role="group" aria-label="Επιλογή πάσας">
+          <span>ΠΑΣΑ ΠΡΟΣ</span>
+          {#each attackers as actor (actor.id)}
+            <button type="button" class="pass" disabled={!canAct||frame.carrier===actor.id}
+              onclick={()=>pass(actor.id)} aria-label={'Πάσα στον παίκτη '+actor.id}>#{actor.id}</button>
+          {/each}
+        </div>
+      </div>
+    {:else if receipt}
+      <div class="result" role="status">
+        <span class="eyebrow">ΕΠΙΒΕΒΑΙΩΜΕΝΗ ΠΡΟΣΠΑΘΕΙΑ</span>
+        <h3>Μπράβο για την προσπάθειά σου!</h3>
+        <p>Επιτυχημένες πάσες: <strong>{receipt.received}/{receipt.opportunities}</strong></p>
+        <p>Πόντοι απόφασης: {receipt.decision_points} · Πόντοι εκτέλεσης: {receipt.execution_points}</p>
+        <button type="button" onclick={close}>Επιστροφή στο μάθημα</button>
+      </div>
+    {:else if frame.finished}
+      <div class="result">
+        <h3>Η άσκηση ολοκληρώθηκε</h3>
+        <p>{failed?'Το αποτέλεσμα δεν επιβεβαιώθηκε. Μπορείς να δοκιμάσεις ξανά την ίδια υποβολή.':'Υπόβαλε την προσπάθειά σου για επιβεβαίωση.'}</p>
+        <button type="button" class="primary" disabled={busy||cooldown} onclick={()=>void save()}>{busy?'Επαλήθευση…':failed?'Νέα προσπάθεια υποβολής':'Επιβεβαίωση αποτελέσματος'}</button>
+      </div>
+    {:else}
+      <p role="alert">Η άσκηση δεν μπορεί να συνεχιστεί. Επίστρεψε στο μάθημα.</p>
+    {/if}
+    <p class="note">Προπόνηση αποφάσεων σε μικρό γήπεδο. Η τοπική προεπισκόπηση δεν είναι επίσημη βαθμολογία ή αξιολόγηση της πραγματικής ποδοσφαιρικής σου ικανότητας.</p>
+  {/if}
+</section>
+<style>
+  .game{min-width:0;max-width:100%;padding:clamp(10px,3vw,20px);background:#151817;color:#f5f5f2;border:1px solid #444d46;border-radius:14px}
+  .heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.heading div{min-width:0}
+  h2{margin:4px 0;font-size:clamp(20px,5vw,29px);overflow-wrap:anywhere}h3{font-size:18px;margin:6px 0}
+  .eyebrow{font-size:11px;font-weight:800;letter-spacing:.1em;color:#e4bd67;margin:0}
+  p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.objective{margin:8px 0 12px}
+  .game-meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:#c7cec9;margin-bottom:8px}.game-meta strong{display:block;color:white;font-size:17px}
+  .pitch{overflow:hidden;border:1px solid #739a80;border-radius:10px;background:#155c3d}.pitch svg{display:block;width:100%;height:auto;max-height:58vh}
+  .player-dot,.ball{transition:transform 100ms linear}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11px}.opponent{color:#ffb5b5}.possession{color:#f8d76d}
+  .hint{min-height:1.55em;color:#e4e6e2}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+  .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:190px;flex:0 1 190px}
+  button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
+  button:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}
+  button:disabled{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
+  .up,.down{grid-column:2}.up{grid-row:1}.down{grid-row:3}
+  .targets{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 125px}.targets span{flex-basis:100%;font-size:11px;font-weight:700;color:#c6cfc8}
+  .pass,.primary{background:#e4bd67;color:#171717;border-color:#e4bd67;font-weight:800}
+  .result{border-top:1px solid #49554c;margin-top:12px;padding-top:12px}.note{font-size:11px;color:#b9c0ba}
+  @media(prefers-reduced-motion:reduce){.player-dot,.ball{transition:none}}
+</style>
