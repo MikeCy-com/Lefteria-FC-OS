@@ -92,6 +92,20 @@ internal sealed partial class IdentityHttpChecks
                 Check.Equal(1,result.RootElement.GetProperty("policy_version").GetInt32(),"Wrong recommendation policy.");
             }
             catch(PostgresException e) when(expected is null&&e.SqlState=="42501"){ }
+            // The material authority must recheck the same real paid Fan
+            // session, rather than trust a previously fetched recommendation.
+            try
+            {
+                var raw=await db.Database.SqlQuery<string>($"""
+                    SELECT hub.read_training_passing_material({fanSession},{fanGeneration},{fanIdentity},
+                      {phone.Digits},'fan',{fanExpires})::text AS "Value"
+                    """).SingleAsync();
+                using var result=JsonDocument.Parse(raw);
+                Check.True(expected is not null,"Ineligible Fan received material access.");
+                Check.Equal("no_material",result.RootElement.GetProperty("status").GetString(),"Unexpected supplemental material.");
+                Check.Equal(2,result.RootElement.EnumerateObject().Count(),"Material hold leaked private data.");
+            }
+            catch(PostgresException e) when(expected is null&&e.SqlState=="42501"){ }
         }
         async Task<JsonElement> Start(int status)
         {
