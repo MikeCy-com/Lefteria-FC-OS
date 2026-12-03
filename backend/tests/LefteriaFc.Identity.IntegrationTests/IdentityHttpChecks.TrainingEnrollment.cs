@@ -88,7 +88,7 @@ internal sealed partial class IdentityHttpChecks
             Check.True(response.Headers.CacheControl?.NoStore==true,"Private delivery must not be cached.");
             return await ExpectAsync(response,expected);
         }
-        async Task SeedUnit(string band,int ageMin,int ageMax,int week,string position)
+        async Task SeedUnit(string band,int ageMin,int ageMax,int week,string position,int previousVersion=0)
         {
             var key=(week,position);
             if(!quizzes.TryGetValue(key,out var quizId))
@@ -103,7 +103,7 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,provenance,approved_by,approved_at,published_at) VALUES({material.Content},'lefteria_fc_academy','article','published','Fixture lesson',true,{ageMin},{ageMax},'human',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day')");
             await Exec($"INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review) VALUES({material.Revision},{material.Content},1,'Fixture lesson body','passed','passed')");
             await Exec($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{material.Content},{version},{band},'el',{material.Revision},1,0,'passing',{reviewReason},true)");
-            await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},{band},'el',{position},{week},0,{material.Content},1,{material.Quiz},hub.training_quiz_fingerprint({material.Quiz}),'Fixture passing objective',10,{reviewReason},true)");
+            await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},{band},'el',{position},{week},{previousVersion},{material.Content},1,{material.Quiz},hub.training_quiz_fingerprint({material.Quiz}),'Fixture passing objective',10,{reviewReason},true)");
         }
         async Task AgeSyntheticAssignment(Guid assignment,Guid learner,int hours)
         {
@@ -111,18 +111,20 @@ internal sealed partial class IdentityHttpChecks
             // trigger protected outside this transaction and scope to one row.
             await using var shift=await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units DISABLE TRIGGER training_learner_unit_immutable");
-            var count=await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_learner_units SET released_at=clock_timestamp()-{hours}*interval '1 hour' WHERE id={assignment} AND learner_id={learner} AND unit_number=1");
-            Check.Equal(1,count,"Fixture must age exactly one synthetic assignment.");
+            var count=await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_learner_units SET released_at=statement_timestamp()-{hours}*interval '1 hour' WHERE learner_id={learner} AND unit_number=1 AND (id={assignment} OR id=(SELECT replaces_assignment_id FROM hub.training_learner_units WHERE id={assignment}))");
+            Check.True(count is 1 or 2,"Fixture must age only the synthetic original and any replacement.");
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units ENABLE TRIGGER training_learner_unit_immutable");
             await shift.CommitAsync();
         }
-        async Task<Guid> VerifyJourney(Guid learner, bool reclassify=false, string position="all")
+        async Task<Guid> VerifyJourney(Guid learner, bool reclassify=false, string position="all",bool recoverWithdrawn=false)
         {
             var first=await Deliver(new{operation="release",locale="el"});
             Status(first,"released");
             Check.Equal("Fixture lesson body",first.GetProperty("lesson").GetProperty("body").GetString(),"Wrong lesson body.");
-            var assignmentId=first.GetProperty("assignment_id").GetGuid();
-            var unitVersionId=first.GetProperty("unit_version_id").GetGuid();
+            var originalAssignment=first.GetProperty("assignment_id").GetGuid();
+            var assignmentId=originalAssignment;
+            var originalVersion=first.GetProperty("unit_version_id").GetGuid();
+            var unitVersionId=originalVersion;
             var replay=await Deliver(new{operation="release",locale="el"});
             Check.Equal(assignmentId,replay.GetProperty("assignment_id").GetGuid(),"Release retry changed assignment.");
             Check.Equal(first.GetProperty("released_at").GetString(),replay.GetProperty("released_at").GetString(),"Release retry changed clock.");
@@ -136,6 +138,47 @@ internal sealed partial class IdentityHttpChecks
             await AgeSyntheticAssignment(assignmentId,learner,97);
             var quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
             Status(quiz,"ready");
+            if(recoverWithdrawn)
+            {
+                var oldPage=await Deliver(new{operation="read"});
+                var due=oldPage.GetProperty("clock").GetProperty("quiz_at").GetString();
+                var nextDue=oldPage.GetProperty("clock").GetProperty("next_at").GetString();
+                var submitted=quiz.GetProperty("questions").EnumerateArray().Select(question=>new
+                {
+                    questionId=question.GetProperty("id").GetGuid(),selectedIndex=0
+                }).ToArray();
+                await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'withdraw',{version},'U12','el','all',1,1,NULL,NULL,NULL,NULL,NULL,NULL,{reviewReason},true)");
+                Status(await Deliver(new{operation="submit",assignmentId,unitVersionId,answers=submitted}),"unit_review_required");
+                Status(await Deliver(new{operation="release",locale="el"}),"unit_review_required");
+                await SeedUnit("U12",11,12,1,"all",2);
+                Status(await Deliver(new{operation="release",locale="en"}),"unit_review_required");
+                var replacement=await Deliver(new{operation="release",locale="el"});
+                Status(replacement,"released");
+                assignmentId=replacement.GetProperty("assignment_id").GetGuid();
+                unitVersionId=replacement.GetProperty("unit_version_id").GetGuid();
+                Check.True(assignmentId!=originalAssignment&&unitVersionId!=originalVersion,"Replacement did not pin the new revision.");
+                Check.Equal(1,replacement.GetProperty("unit_number").GetInt32(),"Withdrawal skipped a unit.");
+                Check.Equal(due,replacement.GetProperty("clock").GetProperty("quiz_at").GetString(),"Replacement reset the existing D4 clock.");
+                Check.Equal(nextDue,replacement.GetProperty("clock").GetProperty("next_at").GetString(),"Replacement reset the existing D7 clock.");
+                Check.True(replacement.GetProperty("assessment").ValueKind==JsonValueKind.Null&&replacement.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.Null,
+                    "Replacement fabricated completion or assessment.");
+                await Deliver(new{operation="submit",assignmentId=originalAssignment,unitVersionId=originalVersion,answers=submitted},422);
+                Status(await Deliver(new{operation="assessment",assignmentId,unitVersionId}),"locked");
+                var replacementReplay=await Deliver(new{operation="release",locale="el"});
+                Check.Equal(assignmentId,replacementReplay.GetProperty("assignment_id").GetGuid(),"Retry created a duplicate replacement.");
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM hub.training_learner_units a
+                      JOIN hub.training_learner_units b ON b.replaces_assignment_id=a.id AND b.released_at=a.released_at
+                      JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id AND c.unit_version_id=a.unit_version_id
+                      WHERE a.id={originalAssignment} AND b.id={assignmentId} AND a.attempt=0 AND b.attempt=1
+                        AND b.replacement_recorded_at>=b.released_at
+                        AND c.completed_at={completed.GetProperty("lesson_completed_at").GetDateTimeOffset()})
+                    AND NOT EXISTS(SELECT 1 FROM hub.training_unit_assessments g WHERE g.assignment_id={originalAssignment}) AS "Value"
+                    """).SingleAsync(),"Withdrawal erased prior evidence or counted as a failure.");
+                completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
+                quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
+                Status(quiz,"ready");
+            }
             var questions=quiz.GetProperty("questions");
             Check.Equal(3,questions.GetArrayLength(),"Wrong assessment length.");
             foreach(var question in questions.EnumerateArray())
@@ -186,7 +229,7 @@ internal sealed partial class IdentityHttpChecks
                         AND e.age_band='U10' AND g.score=1 AND g.total=3 AND g.submitted_at={grade.GetProperty("submitted_at").GetDateTimeOffset()}
                         AND c.completed_at={completed.GetProperty("lesson_completed_at").GetDateTimeOffset()}) AS "Value"
                     """).SingleAsync(),"Transition changed prior assessment, lesson completion, assignment clock, or enrollment.");
-                return assignmentId;
+                return originalAssignment;
             }
 
             await AgeSyntheticAssignment(assignmentId,learner,169);
@@ -206,7 +249,7 @@ internal sealed partial class IdentityHttpChecks
             Status(resumed,"released");
             Check.Equal(next.GetProperty("assignment_id").GetGuid(),resumed.GetProperty("assignment_id").GetGuid(),
                 "Resuming after advancement should open the same successor.");
-            return assignmentId;
+            return originalAssignment;
         }
         Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM hub.training_review_release) OR EXISTS(SELECT 1 FROM hub.training_delivery_release) AS \"Value\"").SingleAsync(),
             "Acceptance requires empty review and delivery gates in the disposable fixture.");
@@ -327,7 +370,7 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
             await SeedUnit("U12",11,12,1,"all");
             if(transferFan||academyPosition!="all")await SeedUnit("U12",11,12,2,"all");
-            var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid());
+            var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid(),recoverWithdrawn:transferFan);
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
             if(transferFan)
             {

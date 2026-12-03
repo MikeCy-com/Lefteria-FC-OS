@@ -32,7 +32,7 @@ public sealed class TrainingHubProspectiveClassification : Migration
         migrationBuilder.Sql("DROP FUNCTION hub.release_training_reclassified_unit(uuid,bigint,uuid,text,text,timestamptz,text)");
     }
 
-    private static string Enrollment(bool prospective) => EnrollmentTemplate.Replace("@@EFFECTIVE@@",
+    internal static string Enrollment(bool prospective) => EnrollmentTemplate.Replace("@@EFFECTIVE@@",
         prospective ? EffectiveClassification : "", StringComparison.Ordinal)
         .Replace("@@EFFECTIVE_DECLARATION@@",
             prospective ? "        v_effective_policy integer;v_effective_band text;v_effective_position text;" : "", StringComparison.Ordinal)
@@ -40,7 +40,7 @@ public sealed class TrainingHubProspectiveClassification : Migration
         .Replace("@@ENROLLED_BAND@@",prospective ? "v_effective_band" : "v_enrollment.age_band",StringComparison.Ordinal)
         .Replace("@@ENROLLED_POSITION@@",prospective ? "v_effective_position" : "v_enrollment.position",StringComparison.Ordinal);
 
-    private static string Delivery(bool prospective) => DeliveryTemplate.Replace("@@TRANSITION@@",
+    internal static string Delivery(bool prospective) => DeliveryTemplate.Replace("@@TRANSITION@@",
         prospective ? "        IF _operation='release' THEN\n"
             + "          RETURN hub.release_training_reclassified_unit(_sid,_generation,_identity,_phone,_role,_expires,_locale);\n"
             + "        END IF;" : "", StringComparison.Ordinal);
@@ -59,7 +59,7 @@ public sealed class TrainingHubProspectiveClassification : Migration
             END IF;
 """;
 
-    private const string Transition = """
+    internal const string Transition = """
       -- Only the default-closed mobile facade can call this helper.
       CREATE FUNCTION hub.release_training_reclassified_unit(
         _sid uuid,_generation bigint,_identity uuid,_phone text,_role text,_expires timestamptz,_locale text
