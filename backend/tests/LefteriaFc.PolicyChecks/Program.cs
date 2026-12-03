@@ -17,6 +17,7 @@ var checks = new (string Name, Action Check)[]
 {
     ("Football IQ deterministic passing replay and invalid input rejection", FootballIqPassingChecks.Run),
     ("Football IQ trusted replay verifier, canonical digest and bounded input", FootballIqReplayVerifierChecks.Run),
+    ("Football IQ server submission orchestration and fail-closed persistence", FootballIqSubmissionChecks.Run),
     ("Drill image preparation rejects video and invalid input before decoding", () =>
     {
         var sanitizer = new DrillTestSanitizer();
