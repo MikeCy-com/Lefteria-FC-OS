@@ -1264,6 +1264,41 @@ BEGIN
             'scenario_version_id',v_scenario_version,'content_id',v_article,'revision_id',v_article_revision,
             'title','Synthetic supplementary passing article','body',v_body)
             THEN RAISE EXCEPTION 'training_material_exact_reviewed_match_wrong'; END IF;
+          -- Each negative fixture modifies only the synthetic row and
+          -- rolls back before the next independent check.
+          BEGIN
+            UPDATE hub.ai_education_briefs SET topic='passing_execution' WHERE id=v_brief;
+            IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+              IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_wrong_focus_exposed'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7795',MESSAGE='rollback mismatched brief';
+          EXCEPTION WHEN SQLSTATE 'P7795' THEN NULL; END;
+          BEGIN
+            UPDATE hub.ai_education_briefs SET language='en' WHERE id=v_brief;
+            IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+              IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_wrong_brief_language_exposed'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7795',MESSAGE='rollback wrong brief language';
+          EXCEPTION WHEN SQLSTATE 'P7795' THEN NULL; END;
+          BEGIN
+            UPDATE hub.ai_education_briefs SET age_min=8 WHERE id=v_brief;
+            IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+              IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_wrong_brief_age_exposed'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7795',MESSAGE='rollback wrong brief age';
+          EXCEPTION WHEN SQLSTATE 'P7795' THEN NULL; END;
+          BEGIN
+            -- Seed a future curriculum reference using the exact reviewed
+            -- article, not a released assignment or altered current unit.
+            INSERT INTO hub.training_unit_versions(policy_version,age_band,locale,position,unit_number,version,
+              action,lesson_content_id,lesson_decision_version,quiz_id,quiz_fingerprint,objective,
+              estimated_minutes,reviewed_by,review_reason)
+            SELECT policy_version,age_band,locale,position,520,1,'approved',v_article,1,quiz_id,
+              quiz_fingerprint,'Synthetic future unit',10,super_id,v_reason
+              FROM hub.training_unit_versions WHERE id=v_unit;
+            IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+              IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_future_curriculum_exposed'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7795',MESSAGE='rollback future curriculum reference';
+          EXCEPTION WHEN SQLSTATE 'P7795' THEN NULL; END;
+          IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM v_read THEN RAISE EXCEPTION 'training_material_negative_fixture_changed_match'; END IF;
           PERFORM hub.admin_manage_training_lesson_band(super_digest,'withdraw',v_article,1,'U10','el',
             v_article_revision,1,1,'passing',v_reason,true);
           IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
