@@ -27,7 +27,7 @@ BEGIN
   END IF;
   -- Training Hub P1a is intentionally inaccessible until live-session
   -- authorization and reviewed enrollment policy are implemented.
-  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands','hub.training_fan_age_reviews','hub.training_fan_review_events','hub.training_legacy_reviews','hub.training_legacy_links','hub.training_review_release','hub.training_age_policy_events','hub.training_lesson_band_events','hub.training_unit_versions','hub.training_learner_units','hub.training_unit_lesson_completions','hub.training_unit_assessments','hub.training_delivery_release','hub.training_lesson_ready_notices','hub.training_quiz_notice_queue'] LOOP
+  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands','hub.training_fan_age_reviews','hub.training_fan_review_events','hub.training_legacy_reviews','hub.training_legacy_links','hub.training_review_release','hub.training_age_policy_events','hub.training_lesson_band_events','hub.training_unit_versions','hub.training_learner_units','hub.training_unit_lesson_completions','hub.training_unit_assessments','hub.training_delivery_release','hub.training_lesson_ready_notices','hub.training_quiz_notice_queue','hub.training_passing_scenario_versions','hub.training_passing_scenario_decisions'] LOOP
     IF NOT row_security_active(private_table)
        OR has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
        OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
@@ -62,6 +62,10 @@ BEGIN
     OR has_function_privilege(current_user,'hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.current_training_lesson_bands(integer,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.valid_training_passing_definition(jsonb)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.training_passing_policy_available(integer,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_review_training_passing_scenario(text,text,uuid,integer,integer,text,text,text,text,text,jsonb,text,uuid,uuid,text,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.current_training_passing_scenario(uuid,integer,text,text,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_quiz_fingerprint(uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.current_training_unit_version(integer,text,text,text,integer)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_review_training_unit(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)','EXECUTE')
