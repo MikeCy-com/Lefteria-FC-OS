@@ -11,29 +11,31 @@
   }=$props();
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
   let unavailable=$state(false),error=$state(false);
-  let alive=false,epoch=0;
+  let alive=false,epoch=0,checking=false;
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'long',year:'numeric'});
-  async function refresh(start=false){
-    const id=++epoch;
-    enrollment=null;busy=true;unavailable=false;error=false;
+  async function refresh(start=false,quiet=false){
+    if(quiet&&checking)return;
+    const id=++epoch;checking=true;
+    if(!quiet){enrollment=null;busy=true;}
+    unavailable=false;error=false;
     try{
       let data=await controller.trainingEnrollment(start);
       if(start&&data.state==='available'&&data.enrollment.status==='enrolled'&&alive&&epoch===id)
         data=await controller.trainingEnrollment(false);
       if(!alive||epoch!==id||document.visibilityState==='hidden')return;
       if(data.state==='available')enrollment=data.enrollment;
-      else unavailable=true;
-    }catch{if(alive&&epoch===id)error=true;}
-    finally{if(alive&&epoch===id)busy=false;}
+      else {enrollment=null;unavailable=true;}
+    }catch{if(alive&&epoch===id){enrollment=null;error=true;}}
+    finally{if(alive&&epoch===id){busy=false;checking=false;}}
   }
-  function invalidate(){epoch++;enrollment=null;busy=false;unavailable=false;error=false;}
+  function invalidate(){epoch++;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
   function visible(){if(document.visibilityState==='hidden')invalidate();else void refresh();}
-  function focus(){if(document.visibilityState==='visible'&&!busy)void refresh();}
+  function focus(){if(document.visibilityState==='visible'&&!busy)void refresh(false,true);}
   onMount(()=>{
     alive=true;void refresh();
     document.addEventListener('visibilitychange',visible);
     window.addEventListener('focus',focus);
-    const timer=window.setInterval(()=>{if(document.visibilityState==='visible'&&!busy)void refresh();},60000);
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible'&&!busy)void refresh(false,true);},60000);
     return()=>{alive=false;invalidate();document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',focus);window.clearInterval(timer);};
   });
 </script>

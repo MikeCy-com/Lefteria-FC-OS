@@ -687,6 +687,15 @@ BEGIN
       'release','el',NULL,NULL)->>'status' IS DISTINCT FROM 'no_approved_unit'
       OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE learner_id=v_learner)
       THEN RAISE EXCEPTION 'training_unapproved_release_created_assignment'; END IF;
+    BEGIN
+      PERFORM hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'read',NULL,NULL,NULL,NULL);
+      RAISE EXCEPTION 'training_delivery_default_gate_open';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+    IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+      'read',NULL,NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'not_released'
+      THEN RAISE EXCEPTION 'training_delivery_approved_read_wrong'; END IF;
     INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
     INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,
       provenance,approved_by,approved_at,published_at)
@@ -810,8 +819,8 @@ BEGIN
       OR hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
       'release','en',NULL,NULL)->>'status' IS DISTINCT FROM 'no_approved_unit'
       THEN RAISE EXCEPTION 'training_read_or_unreviewed_locale_released'; END IF;
-    v_first:=hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
-      'release','el',NULL,NULL);
+    v_first:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+      'release','el',NULL,NULL,NULL);
     v_assignment:=(v_first->>'assignment_id')::uuid;
     IF v_first->>'status' IS DISTINCT FROM 'released' OR v_assignment IS NULL
       OR v_first->>'unit_version_id' IS DISTINCT FROM v_unit::text
@@ -836,8 +845,8 @@ BEGIN
         'read',NULL,NULL,NULL);
       RAISE EXCEPTION 'training_stale_session_read_unit';
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-    v_done:=hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
-      'complete',NULL,v_assignment,v_unit);
+    v_done:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+      'complete',NULL,v_assignment,v_unit,NULL);
     IF v_done->>'lesson_completed_at' IS NULL OR v_done->'clock'->>'quiz_ready' IS DISTINCT FROM 'false'
       THEN RAISE EXCEPTION 'training_completion_or_d4_gate_wrong'; END IF;
     IF hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
@@ -860,6 +869,12 @@ BEGIN
     IF v_result->>'status' IS DISTINCT FROM 'unit_review_required' OR v_result ? 'lesson'
       OR NOT EXISTS(SELECT 1 FROM hub.training_unit_lesson_completions WHERE assignment_id=v_assignment)
       THEN RAISE EXCEPTION 'training_withdrawal_leaked_content_or_erased_evidence'; END IF;
+    UPDATE hub.training_delivery_release SET enabled=false WHERE singleton;
+    BEGIN
+      PERFORM hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'read',NULL,NULL,NULL,NULL);
+      RAISE EXCEPTION 'training_delivery_disabled_gate_open';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
     RAISE EXCEPTION USING ERRCODE='P7781',MESSAGE='rollback synthetic first unit';
   EXCEPTION WHEN SQLSTATE 'P7781' THEN NULL; END;
   UPDATE club.academy_player_private_profiles SET

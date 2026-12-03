@@ -13,7 +13,7 @@ using NpgsqlTypes;
 namespace LefteriaFc.Api.Hub;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record TrainingDeliveryAnswer(Guid QuestionId,int SelectedIndex);
+public sealed record TrainingDeliveryAnswer([property:JsonRequired] Guid QuestionId,[property:JsonRequired] int SelectedIndex);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrainingDeliveryRequest(string Operation,string? Locale=null,Guid? AssignmentId=null,
     Guid? UnitVersionId=null,TrainingDeliveryAnswer[]? Answers=null);

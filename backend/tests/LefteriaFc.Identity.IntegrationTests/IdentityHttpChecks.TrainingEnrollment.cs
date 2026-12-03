@@ -15,7 +15,8 @@ internal sealed partial class IdentityHttpChecks
                 new Dictionary<string,string?>{
                     ["MobileAuth:TrainingSessionTrackingEnabled"]="true",
                     ["TrainingHub:EnrollmentEnabled"]="true",
-                    ["TrainingHub:FanEnrollmentEnabled"]="true"
+                    ["TrainingHub:FanEnrollmentEnabled"]="true",
+                    ["TrainingHub:DeliveryEnabled"]="true"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
         var number=++clientSequence;
@@ -107,6 +108,10 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(0,academyWorkspace.GetProperty("classrooms").GetArrayLength(),
                 "Unreviewed curriculum must not appear in Training Hub.");
 
+            await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},503);
+            await Exec($"INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
+            Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"UPDATE club.football_locations SET is_active=false WHERE id={site}");
             await Read(403);await Start(403);
@@ -129,8 +134,10 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("all",fan.GetProperty("verified_position").GetString(),"Fan inherited a roster position.");
             Check.True(fan.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),"Same phone merged distinct subjects.");
             Stable(fan,await Read(200));Stable(fan,await Start(200));
+            Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
+            await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
             var returned=(await PostAsync(client,"/api/mobile/auth/switch-role",new{role="player"},200)).GetProperty("token").GetString()!;
             client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",returned);
             Stable(academy,await Read(200));
@@ -167,6 +174,7 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"DELETE FROM club.football_operational_scopes WHERE id={scope}");
             await Exec($"DELETE FROM club.football_locations WHERE id={site} AND city_id={city}");
             await Exec($"DELETE FROM club.football_cities WHERE id={city}");
+            await Exec($"DELETE FROM hub.training_delivery_release WHERE approved_by={owner}");
             await Exec($"DELETE FROM identity.admin_sessions WHERE admin_account_id={owner} AND token_digest={adminDigest}");
             await Exec($"DELETE FROM identity.admin_organization_grants WHERE admin_account_id={owner}");
             await Exec($"DELETE FROM identity.admin_accounts WHERE id={owner}");
