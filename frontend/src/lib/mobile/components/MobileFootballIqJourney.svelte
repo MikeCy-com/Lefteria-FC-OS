@@ -3,8 +3,9 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {PassingRun,PassingHold,PassingSubmission} from '../football-iq.ts';
   import MobileFootballIqPitch from './MobileFootballIqPitch.svelte';
-  let {controller,assignmentId,unitVersionId,onClose}:{
-    controller:MobileAuthController;assignmentId:string;unitVersionId:string;onClose:()=>void;
+  import {samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
+  let {controller,assignmentId,unitVersionId,recommendedPractice=null,onClose}:{
+    controller:MobileAuthController;assignmentId:string;unitVersionId:string;recommendedPractice?:OptionalPassingPractice|null;onClose:()=>void;
   }=$props();
   let run=$state<PassingRun|null>(null),hold=$state<PassingHold|null>(null);
   let busy=$state(true),unavailable=$state(false),failed=$state(false);
@@ -26,10 +27,18 @@
     // A network retry reuses this single request ID, not a new game attempt.
     if(!requestId)requestId=crypto.randomUUID();
     try{
+      if(recommendedPractice){
+        const fresh=await session.recommendation();
+        if(!alive||id!==epoch||hidden()||!session.isCurrent())return;
+        if(!samePractice(recommendedPractice,fresh)){unavailable=true;return;}
+      }
       const data=await session.game({operation:'start',assignment_id:assignmentId,unit_version_id:unitVersionId,request_id:requestId});
       if(!alive||id!==epoch||hidden()||!session.isCurrent())return;
       if(data===null){unavailable=true;return;}
-      if(data.status==='issued')run=data;
+      if(data.status==='issued'){
+        if(recommendedPractice&&data.scenario_version_id!==recommendedPractice.scenario_version_id){unavailable=true;return;}
+        run=data;
+      }
       else hold=data.status;
     }catch{if(alive&&id===epoch)failed=true;}
     finally{if(alive&&id===epoch)busy=false;}

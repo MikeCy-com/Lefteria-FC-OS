@@ -1,6 +1,7 @@
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {validPassingGame,type PassingGameRequest,type PassingGameResult,type PassingSubmission} from './football-iq.ts';
 import {validPassingHistory,type PassingHistory} from './football-iq-history.ts';
+import {validPassingRecommendation,type PassingRecommendation} from './football-iq-recommendation.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
@@ -1746,6 +1747,18 @@ export function createMobileAuthController(options: {
       if(!isCurrent())return null;
       return {
         isCurrent,
+        async recommendation():Promise<PassingRecommendation|null>{
+          if(!isCurrent())return null;
+          try{
+            const data=await chatRequest('/api/mobile/hub/football-iq/passing/recommendation','GET');
+            if(!isCurrent())return null;
+            if(!validPassingRecommendation(data))throw new Error('Unverified Football IQ recommendation.');
+            return data;
+          }catch(error){
+            if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+            throw error;
+          }
+        },
         async history():Promise<PassingHistory|null>{
           if(!isCurrent())return null;
           try{
