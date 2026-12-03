@@ -560,6 +560,100 @@ BEGIN
       -- Keep the approved fixture through the reconciliation checks below.
       -- The enclosing synthetic subtransaction rolls it back.
     END;
+    -- A second isolated legacy history is mature enough to transfer, but
+    -- already unlocked quiz 2 must still run in the old grader.
+    DECLARE
+      v_learner uuid;v_unit uuid;v_assignment uuid;v_body jsonb;v_again jsonb;
+      v_cutover_content uuid:=gen_random_uuid();v_cutover_revision uuid:=gen_random_uuid();
+      v_cutover_quiz uuid:=gen_random_uuid();v_answers jsonb;v_fingerprint text;
+      v_old_quiz_start timestamptz:=clock_timestamp()-interval '30 days';
+      v_old_lesson_due timestamptz:=clock_timestamp()-interval '1 day';
+      v_reason text:='Synthetic legacy transfer authorization';
+    BEGIN
+      UPDATE hub.learning_schedules SET next_due_at=v_old_lesson_due
+        WHERE identity_id=learner AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player';
+      UPDATE hub.player_quiz_tracks SET started_at=v_old_quiz_start
+        WHERE identity_id=learner AND organization_id='lefteria_fc_academy';
+      v_fingerprint:=hub.training_legacy_snapshot(learner,'player')->>'fingerprint';
+      PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',forward_player,v_fingerprint,gen_random_uuid(),true);
+      v_body:=hub.start_training_enrollment(training_sid,3,learner,'35799500451','player',training_exp);
+      v_learner:=(v_body->>'learner_id')::uuid;
+      IF v_body->>'status' IS DISTINCT FROM 'enrolled' OR v_learner IS NULL
+        OR NOT EXISTS(SELECT 1 FROM hub.training_legacy_links h
+          WHERE h.learner_id=v_learner AND h.legacy_quiz_id=training_legacy_quiz)
+        THEN RAISE EXCEPTION 'academy_cutover_link_not_pinned_to_existing_quiz'; END IF;
+      INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+      IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'release','el',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'legacy_transition_required'
+        THEN RAISE EXCEPTION 'academy_cutover_superseded_grandfathered_quiz'; END IF;
+      SELECT jsonb_agg(jsonb_build_object('question_id',id,'selected_index',0) ORDER BY sequence)
+        INTO v_answers FROM hub.player_quiz_questions WHERE quiz_id=training_legacy_quiz;
+      PERFORM hub.submit_mobile_player_weekly_quiz(learner,'35799500451','player',training_exp,
+        'lefteria_fc_academy',training_legacy_quiz,v_answers);
+      IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'release','el',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'legacy_transition_required'
+        THEN RAISE EXCEPTION 'academy_cutover_accepted_stale_legacy_review'; END IF;
+      v_fingerprint:=hub.training_legacy_snapshot(learner,'player')->>'fingerprint';
+      PERFORM hub.admin_review_training_legacy(super_digest,learner,'player',forward_player,v_fingerprint,gen_random_uuid(),true);
+      IF NOT EXISTS(SELECT 1 FROM hub.training_academy_legacy_start(v_learner,learner) c
+        WHERE c.next_unit=3 AND c.source_fingerprint=v_fingerprint)
+        OR EXISTS(SELECT 1 FROM hub.training_academy_legacy_start(v_learner,gen_random_uuid()))
+        THEN RAISE EXCEPTION 'academy_cutover_wrong_learner_or_week'; END IF;
+      IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'release','el',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'no_approved_unit'
+        OR EXISTS(SELECT 1 FROM hub.training_academy_legacy_cutovers WHERE learner_id=v_learner)
+        THEN RAISE EXCEPTION 'academy_cutover_skipped_missing_unit'; END IF;
+      INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,
+        provenance,approved_by,approved_at,published_at)
+        VALUES(v_cutover_content,'lefteria_fc_academy','article','published','Synthetic transfer lesson',
+          true,9,10,'human',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
+      INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+        VALUES(v_cutover_revision,v_cutover_content,1,'Synthetic transfer lesson body','passed','passed');
+      PERFORM hub.admin_manage_training_lesson_band(super_digest,'approve',v_cutover_content,1,'U10','el',
+        v_cutover_revision,1,0,'positioning',v_reason,true);
+      INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
+        reviewed_by,reviewed_at,published_at,created_by)
+        VALUES(v_cutover_quiz,'lefteria_fc_academy',3,'positioning','all','Synthetic transfer assessment',
+          'published',super_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',super_id);
+      INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation)
+        SELECT gen_random_uuid(),v_cutover_quiz,n,'Synthetic transfer question '||n,
+          '["One","Two","Three","Four"]'::jsonb,0,'Synthetic explanation' FROM generate_series(1,3) n;
+      v_body:=hub.admin_review_training_unit(super_digest,'approve',1,'U10','el','all',3,0,v_cutover_content,1,
+        v_cutover_quiz,hub.training_quiz_fingerprint(v_cutover_quiz),'Synthetic positioning objective',10,v_reason,true);
+      v_unit:=(v_body->>'unit_version_id')::uuid;
+      IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'read',NULL,NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'not_released'
+        OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE learner_id=v_learner)
+        THEN RAISE EXCEPTION 'academy_cutover_read_created_assignment'; END IF;
+      v_body:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'release','el',NULL,NULL,NULL);
+      v_assignment:=(v_body->>'assignment_id')::uuid;
+      v_again:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'release','el',NULL,NULL,NULL);
+      IF v_body->>'status' IS DISTINCT FROM 'released' OR v_body->>'unit_number' IS DISTINCT FROM '3'
+        OR v_body->>'unit_version_id' IS DISTINCT FROM v_unit::text
+        OR v_again->>'assignment_id' IS DISTINCT FROM v_assignment::text
+        OR v_again->>'released_at' IS DISTINCT FROM v_body->>'released_at'
+        OR (v_body->'clock'->>'quiz_ready')::boolean IS DISTINCT FROM false
+        OR NOT EXISTS(SELECT 1 FROM hub.training_academy_legacy_cutovers c
+          WHERE c.learner_id=v_learner AND c.assignment_id=v_assignment AND c.source_fingerprint=v_fingerprint)
+        OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_attempts
+          WHERE identity_id=learner AND organization_id='lefteria_fc_academy' AND quiz_id=training_completed_quiz
+            AND score=2 AND total=3 AND submitted_at=training_legacy_start)
+        OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_attempts
+          WHERE identity_id=learner AND organization_id='lefteria_fc_academy' AND quiz_id=training_legacy_quiz
+            AND score=3 AND total=3)
+        OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner AND started_at=v_old_quiz_start)
+        OR NOT EXISTS(SELECT 1 FROM hub.learning_schedules
+          WHERE identity_id=learner AND started_at=training_legacy_start AND next_due_at=v_old_lesson_due)
+        THEN RAISE EXCEPTION 'academy_cutover_reset_legacy_or_duplicate_current_assignment'; END IF;
+      BEGIN
+        DELETE FROM hub.training_academy_legacy_cutovers WHERE learner_id=v_learner;
+        RAISE EXCEPTION 'academy_cutover_evidence_deleted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7784',MESSAGE='rollback synthetic Academy cutover';
+    EXCEPTION WHEN SQLSTATE 'P7784' THEN NULL; END;
+
     training_repeat:=hub.admin_select_training_learner(super_digest,'player','roster',forward_player);
     IF training_repeat->>'status' IS DISTINCT FROM 'selected'
       OR training_repeat->>'identity_id' IS DISTINCT FROM learner::text

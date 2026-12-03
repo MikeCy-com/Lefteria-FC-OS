@@ -1,0 +1,235 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+namespace LefteriaFc.Infrastructure.Persistence.Migrations;
+
+[DbContext(typeof(LefteriaDbContext))]
+[Migration("20261203060000_TrainingHubAcademyLegacyCutover")]
+public sealed class TrainingHubAcademyLegacyCutover : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql(CreateAuthority);
+        migrationBuilder.Sql(LearnerUnit.Replace("@@LEGACY_GATE@@", CutoverGate, StringComparison.Ordinal)
+            .Replace("@@CUTOVER_WRITE@@", WriteCutover, StringComparison.Ordinal));
+    }
+
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql(ProtectHistory);
+        migrationBuilder.Sql(LearnerUnit.Replace("@@LEGACY_GATE@@", PriorHold, StringComparison.Ordinal)
+            .Replace("@@CUTOVER_WRITE@@", "", StringComparison.Ordinal));
+        migrationBuilder.Sql(DropAuthority);
+    }
+
+    private const string CreateAuthority = """
+      CREATE TABLE hub.training_academy_legacy_cutovers (
+        learner_id uuid PRIMARY KEY REFERENCES hub.training_legacy_links(learner_id) ON DELETE RESTRICT,
+        assignment_id uuid NOT NULL UNIQUE,
+        unit_version_id uuid NOT NULL,
+        source_identity_id uuid NOT NULL,
+        source_fingerprint text NOT NULL,
+        FOREIGN KEY(assignment_id,unit_version_id)
+          REFERENCES hub.training_learner_units(id,unit_version_id) ON DELETE RESTRICT,
+        FOREIGN KEY(source_identity_id,source_fingerprint)
+          REFERENCES hub.training_legacy_reviews(source_identity_id,source_fingerprint) ON DELETE RESTRICT
+      );
+      ALTER TABLE hub.training_academy_legacy_cutovers ENABLE ROW LEVEL SECURITY;
+      REVOKE ALL ON hub.training_academy_legacy_cutovers FROM PUBLIC;
+      CREATE TRIGGER training_academy_legacy_cutover_immutable BEFORE UPDATE OR DELETE
+        ON hub.training_academy_legacy_cutovers FOR EACH ROW EXECUTE FUNCTION academy_intake.reject_evidence_mutation();
+
+      -- Used only by the already-authorized, per-learner locked delivery
+      -- function. No public/runtime grant and no write to either legacy clock.
+      CREATE FUNCTION hub.training_academy_legacy_start(_learner uuid,_identity uuid)
+      RETURNS TABLE(next_unit integer,source_fingerprint text)
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $bridge$
+      DECLARE v_link hub.training_legacy_links%ROWTYPE;v_player text;v_source jsonb;
+        v_count integer;v_last integer;v_first integer;v_due timestamptz;
+      BEGIN
+        SELECT l.* INTO v_link FROM hub.training_legacy_links l
+          WHERE l.learner_id=_learner AND l.source_identity_id=_identity;
+        IF NOT FOUND THEN RETURN; END IF;
+        SELECT l.academy_player_id INTO v_player FROM hub.training_learners l
+          WHERE l.id=_learner AND l.kind='academy_player' AND l.organization_id='lefteria_fc_academy';
+        IF NOT FOUND THEN RETURN; END IF;
+        v_source:=hub.training_legacy_snapshot(_identity,'player');
+        IF (v_source->>'has_history')::boolean IS DISTINCT FROM true THEN RETURN; END IF;
+        PERFORM 1 FROM hub.training_legacy_reviews r
+          JOIN identity.admin_accounts a ON a.id=r.reviewed_by
+          JOIN identity.admin_organization_grants g ON g.admin_account_id=a.id AND g.organization_id=r.organization_id
+          WHERE r.source_identity_id=_identity AND r.source_role='player'
+            AND r.organization_id='lefteria_fc_academy' AND r.academy_player_id=v_player
+            AND r.source_fingerprint=v_source->>'fingerprint' AND r.reviewed_at<=clock_timestamp()
+            AND a.is_active AND a.role='super_admin' AND NOT a.invite_pending FOR SHARE OF r,a,g;
+        IF NOT FOUND THEN RETURN; END IF;
+        v_due:=greatest(v_link.next_unit_not_before,(v_source->>'lesson_next_due_at')::timestamptz,
+          (v_source->>'quiz_next_due_at')::timestamptz);
+        IF v_due>clock_timestamp() THEN RETURN; END IF;
+        -- Never replace an already available legacy quiz with the new D4 gate.
+        -- Its week must have been completed in the old authorized grader.
+        IF v_link.legacy_quiz_id IS NOT NULL AND NOT EXISTS(
+          SELECT 1 FROM hub.player_quizzes old_quiz
+          JOIN hub.player_quizzes graded ON graded.organization_id=old_quiz.organization_id
+            AND graded.week_number=old_quiz.week_number
+          JOIN hub.player_quiz_attempts a ON a.quiz_id=graded.id
+            AND a.organization_id=graded.organization_id AND a.identity_id=_identity
+          WHERE old_quiz.id=v_link.legacy_quiz_id AND old_quiz.organization_id='lefteria_fc_academy')
+        THEN RETURN; END IF;
+        SELECT count(DISTINCT q.week_number)::integer,min(q.week_number),max(q.week_number)
+          INTO v_count,v_first,v_last
+          FROM hub.player_quiz_attempts a JOIN hub.player_quizzes q
+            ON q.id=a.quiz_id AND q.organization_id=a.organization_id
+          WHERE a.identity_id=_identity AND a.organization_id='lefteria_fc_academy';
+        -- An inconsistent import must be reconciled, not guessed over.
+        IF v_count>=520 OR (v_count>0 AND (v_first<>1 OR v_last<>v_count)) THEN RETURN; END IF;
+        RETURN QUERY SELECT v_count+1,v_source->>'fingerprint';
+      END $bridge$;
+      REVOKE ALL ON FUNCTION hub.training_academy_legacy_start(uuid,uuid) FROM PUBLIC;
+""";
+
+    private const string ProtectHistory = """
+      DO $protect$ BEGIN
+        IF EXISTS(SELECT 1 FROM hub.training_academy_legacy_cutovers)
+          THEN RAISE EXCEPTION 'training_legacy_cutover_requires_forward_recovery'; END IF;
+      END $protect$;
+""";
+
+    private const string DropAuthority = """
+      DROP FUNCTION hub.training_academy_legacy_start(uuid,uuid);
+      DROP TABLE hub.training_academy_legacy_cutovers;
+""";
+
+    private const string PriorHold = """
+        -- Do not start a parallel weekly clock on top of a legacy track.
+        -- Even a reviewed link waits for explicit transition implementation.
+        v_legacy:=hub.training_legacy_snapshot(_identity,_role);
+        IF (v_legacy->>'has_history')::boolean IS DISTINCT FROM false
+          OR EXISTS(SELECT 1 FROM hub.training_legacy_links l WHERE l.learner_id=v_learner)
+        THEN RETURN jsonb_build_object('status','legacy_transition_required'); END IF;
+""";
+
+    private const string CutoverGate = """
+        v_legacy:=hub.training_legacy_snapshot(_identity,_role);
+        IF (v_legacy->>'has_history')::boolean IS DISTINCT FROM false
+          OR EXISTS(SELECT 1 FROM hub.training_legacy_links l WHERE l.learner_id=v_learner)
+        THEN
+          IF _role<>'player' THEN RETURN jsonb_build_object('status','legacy_transition_required'); END IF;
+          IF EXISTS(SELECT 1 FROM hub.training_academy_legacy_cutovers c WHERE c.learner_id=v_learner) THEN
+            IF NOT EXISTS(SELECT 1 FROM hub.training_academy_legacy_cutovers c
+              WHERE c.learner_id=v_learner AND c.source_identity_id=_identity)
+            THEN RETURN jsonb_build_object('status','legacy_transition_required'); END IF;
+          ELSE
+            -- Do not change the path of a learner who already has a current
+            -- assignment and has subsequently started an unrelated old track.
+            IF EXISTS(SELECT 1 FROM hub.training_learner_units u WHERE u.learner_id=v_learner)
+            THEN RETURN jsonb_build_object('status','legacy_transition_required'); END IF;
+            SELECT c.next_unit,c.source_fingerprint INTO v_first_unit,v_cutover_fingerprint
+              FROM hub.training_academy_legacy_start(v_learner,_identity) c;
+            IF NOT FOUND THEN RETURN jsonb_build_object('status','legacy_transition_required'); END IF;
+          END IF;
+        END IF;
+""";
+
+    private const string WriteCutover = """
+          IF v_cutover_fingerprint IS NOT NULL THEN
+            INSERT INTO hub.training_academy_legacy_cutovers(learner_id,assignment_id,unit_version_id,
+              source_identity_id,source_fingerprint)
+            VALUES(v_learner,v_assigned.id,v_unit.id,_identity,v_cutover_fingerprint);
+          END IF;
+""";
+
+    private const string LearnerUnit = """
+      CREATE OR REPLACE FUNCTION hub.training_learner_unit(
+        _sid uuid,_generation bigint,_identity uuid,_phone text,_role text,_expires timestamptz,
+        _operation text,_locale text,_assignment uuid,_expected_version uuid
+      ) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path=pg_catalog,pg_temp AS $learner$
+      DECLARE v_enrollment jsonb;v_learner uuid;v_policy integer;v_band text;v_position text;
+        v_assigned hub.training_learner_units%ROWTYPE;v_unit hub.training_unit_versions%ROWTYPE;
+        v_lesson hub.training_lesson_band_events%ROWTYPE;v_candidate uuid;v_now timestamptz;
+        v_completed timestamptz;v_title text;v_body text;v_legacy jsonb;
+        v_assessed hub.training_unit_assessments%ROWTYPE;
+        v_first_unit integer:=1;v_cutover_fingerprint text;
+      BEGIN
+        IF _operation IS NULL OR _operation NOT IN ('read','release','complete')
+          OR (_operation='release' AND (_locale IS NULL OR _locale NOT IN ('el','en')))
+          OR (_operation<>'release' AND _locale IS NOT NULL)
+          OR (_operation='complete' AND (_assignment IS NULL OR _expected_version IS NULL))
+          OR (_operation<>'complete' AND (_assignment IS NOT NULL OR _expected_version IS NOT NULL))
+        THEN RAISE EXCEPTION 'training_assignment_invalid' USING ERRCODE='22023'; END IF;
+        v_enrollment:=hub.read_training_enrollment(_sid,_generation,_identity,_phone,_role,_expires);
+        IF v_enrollment->>'status' IS DISTINCT FROM 'enrolled'
+          THEN RAISE EXCEPTION 'training_assignment_denied' USING ERRCODE='42501'; END IF;
+        v_learner:=(v_enrollment->>'learner_id')::uuid;
+        PERFORM pg_advisory_xact_lock(hashtextextended('training-learner-unit:'||v_learner::text,0));
+        -- Recheck after waiting for a competing write.
+        v_enrollment:=hub.read_training_enrollment(_sid,_generation,_identity,_phone,_role,_expires);
+        IF v_enrollment->>'status' IS DISTINCT FROM 'enrolled'
+          OR (v_enrollment->>'learner_id')::uuid IS DISTINCT FROM v_learner
+          THEN RAISE EXCEPTION 'training_assignment_denied' USING ERRCODE='42501'; END IF;
+        IF (v_enrollment->>'classification_changed')::boolean IS DISTINCT FROM false
+          THEN RETURN jsonb_build_object('status','classification_review_required'); END IF;
+@@LEGACY_GATE@@
+        v_policy:=(v_enrollment->>'policy_version')::integer;
+        v_band:=v_enrollment->>'age_band';v_position:=v_enrollment->>'verified_position';
+        SELECT * INTO v_assigned FROM hub.training_learner_units
+          WHERE learner_id=v_learner ORDER BY unit_number DESC LIMIT 1;
+        IF FOUND THEN
+          SELECT * INTO STRICT v_unit FROM hub.training_unit_versions WHERE id=v_assigned.unit_version_id;
+          IF _operation='release' AND _locale<>v_unit.locale
+            THEN RAISE EXCEPTION 'training_assignment_locale_conflict' USING ERRCODE='40001'; END IF;
+          IF _operation='complete' AND (_assignment<>v_assigned.id OR _expected_version<>v_unit.id)
+            THEN RAISE EXCEPTION 'training_assignment_stale' USING ERRCODE='40001'; END IF;
+        ELSE
+          IF _operation='complete' THEN RAISE EXCEPTION 'training_assignment_stale' USING ERRCODE='40001'; END IF;
+          IF _operation='read' THEN RETURN jsonb_build_object('status','not_released'); END IF;
+          -- For a new track this is always Unit 1. A reviewed Academy legacy
+          -- transfer can start at the first unassessed week, never skip it.
+          PERFORM pg_advisory_xact_lock(hashtextextended('training-unit:'||v_policy||':'||v_band||':'||_locale||':'||v_position||':'||v_first_unit,0));
+          v_candidate:=hub.current_training_unit_version(v_policy,v_band,_locale,v_position,v_first_unit);
+          IF v_candidate IS NULL THEN RETURN jsonb_build_object('status','no_approved_unit'); END IF;
+          SELECT * INTO STRICT v_unit FROM hub.training_unit_versions WHERE id=v_candidate;
+        END IF;
+        IF v_unit.policy_version<>v_policy OR v_unit.age_band<>v_band OR v_unit.position<>v_position
+          THEN RETURN jsonb_build_object('status','classification_review_required'); END IF;
+        PERFORM pg_advisory_xact_lock(hashtextextended('training-unit:'||v_policy||':'||v_band||':'||v_unit.locale||':'||v_position||':'||v_unit.unit_number,0));
+        -- Lock the parent source first, then recheck the current decision.
+        -- Withdrawal and source replacement stop delivery without deleting evidence.
+        PERFORM 1 FROM hub.content WHERE id=v_unit.lesson_content_id FOR SHARE;
+        IF hub.current_training_unit_version(v_policy,v_band,v_unit.locale,v_position,v_unit.unit_number)
+          IS DISTINCT FROM v_unit.id
+          THEN RETURN jsonb_build_object('status','unit_review_required'); END IF;
+        SELECT * INTO STRICT v_lesson FROM hub.training_lesson_band_events
+          WHERE content_id=v_unit.lesson_content_id AND policy_version=v_policy AND age_band=v_band
+            AND locale=v_unit.locale AND decision_version=v_unit.lesson_decision_version;
+        SELECT c.title,r.body_text INTO STRICT v_title,v_body FROM hub.content c
+          JOIN hub.revisions r ON r.content_id=c.id AND r.id=v_lesson.revision_id
+          WHERE c.id=v_lesson.content_id AND c.version=v_lesson.content_version FOR SHARE OF c,r;
+        v_now:=clock_timestamp();
+        IF _expires<=v_now THEN RAISE EXCEPTION 'training_assignment_denied' USING ERRCODE='42501'; END IF;
+        IF v_assigned.id IS NULL THEN
+          INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+            VALUES(v_learner,v_unit.id,v_first_unit,v_now) RETURNING * INTO v_assigned;
+@@CUTOVER_WRITE@@
+        END IF;
+        IF _operation='complete' THEN
+          INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+            VALUES(v_assigned.id,v_unit.id,v_now) ON CONFLICT(assignment_id) DO NOTHING;
+        END IF;
+        SELECT completed_at INTO v_completed FROM hub.training_unit_lesson_completions
+          WHERE assignment_id=v_assigned.id AND unit_version_id=v_unit.id;
+        SELECT * INTO v_assessed FROM hub.training_unit_assessments WHERE assignment_id=v_assigned.id;
+        RETURN jsonb_build_object('status','released','assignment_id',v_assigned.id,
+          'unit_version_id',v_unit.id,'unit_number',v_assigned.unit_number,'released_at',v_assigned.released_at,
+          'locale',v_unit.locale,'objective',v_unit.objective,'estimated_minutes',v_unit.estimated_minutes,
+          'lesson',jsonb_build_object('title',v_title,'body',v_body,'revision_id',v_lesson.revision_id),
+          'lesson_completed_at',v_completed,'assessment',CASE WHEN v_assessed.assignment_id IS NULL THEN NULL
+            ELSE jsonb_build_object('score',v_assessed.score,'total',v_assessed.total,'submitted_at',v_assessed.submitted_at) END,
+          'clock',hub.training_unit_clock(v_assigned.released_at,v_completed,v_assessed.submitted_at,v_now));
+      EXCEPTION WHEN no_data_found OR too_many_rows THEN
+        RAISE EXCEPTION 'training_assignment_denied' USING ERRCODE='42501';
+      END $learner$;
+""";
+}
