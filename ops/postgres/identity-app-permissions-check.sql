@@ -69,6 +69,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_unit_assessment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.read_training_workspace(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
