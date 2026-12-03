@@ -1161,6 +1161,26 @@ BEGIN
         IF hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp)
           IS DISTINCT FROM jsonb_build_object('status','no_repeated_difficulty','policy_version',1)
           THEN RAISE EXCEPTION 'training_recommendation_single_small_sample'; END IF;
+        -- Execution is a repeated terminal interception signal, not a
+        -- percentage threshold that Rule V1 makes impossible at this sample size.
+        BEGIN
+          FOR v_index IN 1..2 LOOP
+            INSERT INTO hub.training_passing_runs(learner_id,assignment_id,unit_version_id,scenario_version_id,
+              identity_id,device_session_id,generation,request_id,issued_at,expires_at)
+            VALUES(v_learner,v_old_assignment,v_unit,v_scenario_version,learner,training_sid,3,gen_random_uuid(),
+              clock_timestamp()-interval '10 minutes',clock_timestamp()-interval '5 minutes')
+            RETURNING id INTO v_fixture_run;
+            INSERT INTO hub.training_passing_results(run_id,command_digest,rule_version,ticks,opportunities,
+              received,intercepted,decision_points,execution_points,completed_at)
+            VALUES(v_fixture_run,repeat('d',64),1,40,5,4,1,8,8,clock_timestamp()-interval '9 minutes');
+            v_focus_result:=hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp);
+            IF v_index=1 AND v_focus_result IS DISTINCT FROM jsonb_build_object('status','no_repeated_difficulty','policy_version',1)
+              THEN RAISE EXCEPTION 'training_recommendation_single_interception_selected'; END IF;
+            IF v_index=2 AND v_focus_result IS DISTINCT FROM jsonb_set(v_expected,'{focus}','"passing_execution"'::jsonb)
+              THEN RAISE EXCEPTION 'training_recommendation_repeated_interceptions_not_selected'; END IF;
+          END LOOP;
+          RAISE EXCEPTION USING ERRCODE='P7793',MESSAGE='rollback synthetic terminal-interception aggregates';
+        EXCEPTION WHEN SQLSTATE 'P7793' THEN NULL; END;
         FOR v_index IN 1..3 LOOP
           INSERT INTO hub.training_passing_runs(learner_id,assignment_id,unit_version_id,scenario_version_id,
             identity_id,device_session_id,generation,request_id,issued_at,expires_at)
