@@ -328,6 +328,13 @@ try {
       const at='2026-12-03T08:00:00Z';
       const writes=[],errors=[],failuresSeen=[];
       let stage='not_released',revoked=false,classificationReady=false,replacement=false;
+      let gameStarts=0,gameReads=0,gameSubmissions=0,gameRevoked=false,gameRun=null;
+      const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
+        pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
+        actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},
+          {id:3,attacker:true,start:{x:300,y:1400}},{id:4,attacker:false,start:{x:900,y:800}}]};
+      const expectedCommands=[{tick:1,action:'move',x:1,y:0,target:0},
+        {tick:2,action:'pass',x:0,y:0,target:2},{tick:3,action:'wait',x:0,y:0,target:0}];
       const identity={id:fixtureId(1),phone:'+35799123456',role,name:'Synthetic learning '+role,
         platform:'Web/PWA',created_at:at,last_login:at,available_roles:[role],current_role_available:true,
         avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]};
@@ -365,6 +372,37 @@ try {
         if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET'){
           if(stage==='reclassified')return send(200,{...enrollment,classification_changed:true,classrooms:null});
           return send(200,{...enrollment,age_band:role==='player'&&stage==='next'?'U12':enrollment.age_band});
+        }
+        if(endpoint==='/api/mobile/hub/football-iq/passing'&&req.method()==='POST'){
+          const body=req.postDataJSON();
+          const target={assignment_id:fixtureId(3),unit_version_id:fixtureId(4)};
+          assert.equal(body.assignment_id,target.assignment_id);
+          assert.equal(body.unit_version_id,target.unit_version_id);
+          if(body.operation==='start'){
+            assert.equal(stage,'completed');
+            assert.deepEqual(Object.keys(body).sort(),['assignment_id','operation','request_id','unit_version_id']);
+            assert.match(body.request_id,/^[0-9a-f-]{36}$/i);
+            gameStarts++;
+            const now=Date.now();
+            gameRun={status:'issued',run_id:fixtureId(100+gameStarts),scenario_version_id:fixtureId(99),
+              fingerprint:'a'.repeat(64),definition:gameDefinition,title:'Fixture Football IQ',
+              objective:'Find the clear passing lane.',issued_at:new Date(now-1000).toISOString(),
+              expires_at:new Date(now+600000).toISOString()};
+            return send(200,gameRun);
+          }
+          assert.deepEqual(body,{operation:'read',...target,run_id:gameRun?.run_id});
+          gameReads++;
+          return gameRevoked?send(403,{code:'role_unavailable'}):send(200,gameRun);
+        }
+        if(endpoint==='/api/mobile/hub/football-iq/passing/submit'&&req.method()==='POST'){
+          assert.deepEqual(req.postDataJSON(),{assignment_id:fixtureId(3),unit_version_id:fixtureId(4),
+            run_id:gameRun?.run_id,commands:expectedCommands});
+          gameSubmissions++;
+          // First receipt is deliberately mismatched; it must not be shown
+          // as successful. The identical retry receives a verified summary.
+          return send(200,{status:'completed',run_id:gameRun.run_id,rule_version:1,ticks:3,
+            opportunities:1,received:0,intercepted:1,decision_points:gameSubmissions===1?1:0,
+            execution_points:0,completed_at:new Date().toISOString()});
         }
         if(endpoint!=='/api/mobile/hub/training-delivery'||req.method()!=='POST')
           return send(503,{code:'isolated_private_api_unavailable'});
@@ -464,6 +502,42 @@ try {
       await journey.getByRole('button',{name:'Ολοκλήρωσα το μάθημα'}).click();
       await quizNotice.waitFor();
       assert.equal(await quizNotice.innerText(),'Η αξιολόγησή σου είναι διαθέσιμη.');
+      const gameEntry=journey.getByTestId('training-football-iq-start');
+      const pitch=journey.getByTestId('football-iq-pitch');
+      await gameEntry.click();
+      await pitch.waitFor({state:'visible'});
+      assert.equal(await pitch.getByRole('heading',{name:'Fixture Football IQ'}).count(),1);
+      assert.equal(await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).count(),0);
+      assert.equal(await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).count(),0);
+      const gameWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
+      assert.ok(gameWidth[0]<=gameWidth[1]+2,'Football IQ pitch overflows viewport');
+      const gameScreenshot='authenticated-football-iq-'+role+'-'+viewport.name+'.png';
+      await page.screenshot({path:path.join(artifacts,gameScreenshot),fullPage:true,animations:'disabled'});
+      const right=pitch.getByRole('button',{name:'Δεξιά',exact:true});
+      await right.focus();
+      await page.keyboard.press('ArrowRight');
+      await pitch.getByText('0.1 / 4.0″',{exact:true}).waitFor();
+      await pitch.getByRole('button',{name:'Πάσα στον παίκτη 2',exact:true}).click();
+      const confirm=pitch.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος'});
+      await confirm.click();
+      const retry=pitch.getByRole('button',{name:'Νέα προσπάθεια υποβολής'});
+      await retry.waitFor();
+      assert.equal(await pitch.getByText('ΕΠΙΒΕΒΑΙΩΜΕΝΗ ΠΡΟΣΠΑΘΕΙΑ').count(),0,'Mismatched receipt was accepted');
+      await retry.click();
+      await pitch.getByText('ΕΠΙΒΕΒΑΙΩΜΕΝΗ ΠΡΟΣΠΑΘΕΙΑ').waitFor();
+      assert.equal(gameSubmissions,2);
+      await pitch.getByRole('button',{name:'Επιστροφή στο μάθημα'}).click();
+      await gameEntry.waitFor();
+      await gameEntry.click();
+      await pitch.waitFor({state:'visible'});
+      gameRevoked=true;
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await journey.getByText('Η άσκηση δεν είναι διαθέσιμη για την τρέχουσα συνεδρία.').waitFor();
+      assert.equal(await pitch.count(),0,'Revoked run left pitch visible');
+      assert.ok(gameReads>=1,'Current game authority was not rechecked');
+      await journey.getByRole('button',{name:'Επιστροφή στο μάθημα'}).click();
+      await quizNotice.waitFor();
+      assert.equal(gameStarts,2);
       reminderDue=true;
       await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
       await reminder.waitFor();
@@ -539,7 +613,8 @@ try {
       assert.deepEqual(failuresSeen,[403],'Only the synthetic revoked delivery may fail');
       assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');
       results.push({kind:'synthetic-training-journey',role,viewport:viewport.name,
-        route:'/app?tab=traininghub',screenshot,writes,revokedStatus:403});
+        route:'/app?tab=traininghub',screenshot,writes,revokedStatus:403,
+        footballIq:{gameScreenshot,gameStarts,gameReads,gameSubmissions,kind:'synthetic-game-api-real-browser'}});
     }catch(error){failures.push('Training Hub '+role+'/'+viewport.name+': '+(error.stack||error.message));}
     finally{await context.close();}
   }
