@@ -118,6 +118,7 @@ internal static class FootballIqPostgresChecks
                 config.AddInMemoryCollection(new Dictionary<string,string?>{
                     ["TrainingHub:PassingSubmissionEnabled"]="true",
                     ["TrainingHub:PassingHistoryEnabled"]="true",
+                    ["TrainingHub:PassingRecommendationEnabled"]="true",
                     ["ConnectionStrings:PassingVerifier"]=settings.ConnectionString
                 })));
             using var submitClient=submitHost.CreateClient(new(){AllowAutoRedirect=false});
@@ -130,6 +131,25 @@ internal static class FootballIqPostgresChecks
                 Check.True(response.Headers.CacheControl?.NoStore==true,"Submission response must not be cached.");
                 using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 return json.RootElement.Clone();
+            }
+            const string recommendationPath="/api/mobile/hub/football-iq/passing/recommendation";
+            using(var disabled=await client.GetAsync(recommendationPath))
+                Check.Equal(503,(int)disabled.StatusCode,"Unconfigured recommendation must fail closed.");
+            using(var anonymous=submitHost.CreateClient(new(){AllowAutoRedirect=false}))
+            {
+                anonymous.DefaultRequestHeaders.TryAddWithoutValidation("X-Identity-Test-Client","249");
+                using var denied=await anonymous.GetAsync(recommendationPath);
+                Check.Equal(401,(int)denied.StatusCode,"Anonymous recommendation must be denied.");
+            }
+            using(var invalid=await submitClient.GetAsync(recommendationPath+"?learner_id="+Guid.NewGuid()))
+                Check.Equal(422,(int)invalid.StatusCode,"Client-supplied learner cannot select recommendation.");
+            using(var response=await submitClient.GetAsync(recommendationPath))
+            {
+                Check.Equal(200,(int)response.StatusCode,"Current learner recommendation must be readable.");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Recommendation must not be cached.");
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Check.Equal("current_unit_first",json.RootElement.GetProperty("status").GetString(),"Recommendation bypassed incomplete lesson.");
+                Check.Equal(2,json.RootElement.EnumerateObject().Count(),"Recommendation hold exposed private fields.");
             }
             const string historyPath="/api/mobile/hub/football-iq/passing/history";
             using(var disabled=await client.GetAsync(historyPath))

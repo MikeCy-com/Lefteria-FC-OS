@@ -24,7 +24,8 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:EnrollmentEnabled"]="true",
                     ["TrainingHub:FanEnrollmentEnabled"]="true",
                     ["TrainingHub:DeliveryEnabled"]="true",
-                    ["TrainingHub:PassingGameEnabled"]=beforeFirst?"true":"false"
+                    ["TrainingHub:PassingGameEnabled"]="true",
+                    ["TrainingHub:PassingRecommendationEnabled"]=beforeFirst?"false":"true"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
         var number=++clientSequence;
@@ -68,6 +69,16 @@ internal sealed partial class IdentityHttpChecks
         async Task FanRecommendation(string? expected)
         {
             Check.True(fanSession!=Guid.Empty&&fanGeneration>0,"Missing authenticated Fan session fixture.");
+            using(var response=await client.GetAsync("/api/mobile/hub/football-iq/passing/recommendation"))
+            {
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Private recommendation must not be cached.");
+                var result=await ExpectAsync(response,expected is null?403:200);
+                if(expected is not null)
+                {
+                    Check.Equal(expected,result.GetProperty("status").GetString(),"HTTP recommendation status differs.");
+                    Check.Equal(2,result.EnumerateObject().Count(),"HTTP hold leaked private evidence.");
+                }
+            }
             try
             {
                 var raw=await db.Database.SqlQuery<string>($"""
