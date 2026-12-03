@@ -5,6 +5,7 @@
   let {controller,onClassificationApplied}:{controller:MobileAuthController;onClassificationApplied:()=>void}=$props();
   let unit=$state<TrainingUnit|null>(null),status=$state<TrainingHold|null>(null);
   let busy=$state(true),unavailable=$state(false),error=$state(false),locale=$state<'el'|'en'>('el');
+  let reminderPreference=$state<boolean|undefined>(undefined);
   let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
   let alive=false,epoch=0;
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -21,7 +22,7 @@
   };
   // A fresh visibility read is required after each await; the page may have changed.
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;unit=null;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
+  function clear(){epoch++;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
   function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
   }
@@ -32,7 +33,8 @@
     const wasClassified=status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit';
     busy=true;error=false;status=null;unavailable=false;
     // Do not display stale content while authorization is being checked.
-    unit=null;questions=[];answers={};
+    const oldPreference=reminderPreference;
+    unit=null;questions=[];answers={};reminderPreference=undefined;
     try{
       let result=await controller.trainingDelivery(request);
       if(!alive||id!==epoch||pageIsHidden())return;
@@ -42,6 +44,7 @@
         if(!alive||id!==epoch||pageIsHidden())return;
         if(result===null){unavailable=true;return;}
       }
+      if('quiz_reminders_enabled' in result)reminderPreference=result.quiz_reminders_enabled;
       if(result.status==='released'){
         unit=result;
         if(request.operation==='release'&&wasClassified)onClassificationApplied();
@@ -55,7 +58,7 @@
           else if(q.status!=='assessed'){unit=null;status=q.status as TrainingHold;}
         }
       }else if(result.status==='ready'&&prior&&request.operation==='assessment'){
-        unit=prior;questions=result.questions;
+        unit=prior;questions=result.questions;reminderPreference=oldPreference;
       }else{
         status=result.status as TrainingHold;
         // A locked action or unavailable successor never advances the clock.
@@ -63,7 +66,7 @@
         if(result.status==='locked'||result.status==='no_approved_next_unit'){
           const current=await controller.trainingDelivery({operation:'read'});
           if(!alive||id!==epoch||pageIsHidden())return;
-          if(current?.status==='released')unit=current;
+          if(current?.status==='released'){unit=current;reminderPreference=current.quiz_reminders_enabled;}
         }
       }
     }catch{if(alive&&id===epoch){unit=null;questions=[];answers={};error=true;}}
@@ -98,8 +101,16 @@
       <label>Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
       <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>{status==='unit_review_required'?'Έλεγχος εγκεκριμένης συνέχειας':'Έλεγχος επόμενης ενότητας'}</button>
     {/if}
+    {#if reminderPreference!==undefined&&!questions.length}
+      <button type="button" aria-pressed={reminderPreference} data-testid="training-reminder-preference"
+        onclick={()=>void perform({operation:'set_reminders',reminders_enabled:!reminderPreference})}>
+        Υπενθυμίσεις αξιολόγησης <span aria-hidden="true">· {reminderPreference ? 'Ενεργές' : 'Ανενεργές'}</span>
+      </button>
+      <p>Προαιρετική υπενθύμιση μέσα στην εφαρμογή, αν η αξιολόγηση εκκρεμεί μετά την Ημέρα 6.</p>
+    {/if}
     {#if unit}
-      {#if unit.quiz_ready_notice}<p role="status" class="notice" data-testid="training-quiz-ready">Η αξιολόγησή σου είναι διαθέσιμη.</p>{/if}
+      {#if unit.quiz_reminder}<p role="status" class="notice" data-testid="training-quiz-reminder">Μπορείς να συνεχίσεις το μάθημα ή την αξιολόγηση όποτε σε βολεύει.</p>
+      {:else if unit.quiz_ready_notice}<p role="status" class="notice" data-testid="training-quiz-ready">Η αξιολόγησή σου είναι διαθέσιμη.</p>{/if}
       {#if unit.lesson_ready_notice}<p role="status" class="notice" data-testid="training-lesson-ready">Το μάθημά σου είναι διαθέσιμο.</p>{/if}
       <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
       <h3>{unit.lesson.title}</h3>

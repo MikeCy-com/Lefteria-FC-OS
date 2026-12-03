@@ -31,8 +31,13 @@ BEGIN
     OR NOT has_function_privilege(role_name,'hub.process_due_training_academy_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(role_name,'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(role_name,'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean)','EXECUTE')
     OR has_function_privilege(role_name,'hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
+    OR has_table_privilege(role_name,'hub.training_quiz_reminder_preferences','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_table_privilege(role_name,'hub.training_quiz_reminders','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_table_privilege(role_name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(role_name,'hub.training_quiz_reminder_preferences','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(role_name,'hub.training_quiz_reminders','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(role_name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,REFERENCES')
   THEN
     RAISE EXCEPTION 'Learning worker role is too powerful';
