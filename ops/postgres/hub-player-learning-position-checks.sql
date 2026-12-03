@@ -1077,6 +1077,26 @@ BEGIN
         v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
       IF v_game_retry IS DISTINCT FROM v_game THEN RAISE EXCEPTION 'training_game_result_retry_reset'; END IF;
       RESET ROLE;
+      -- The recommendation engine does not classify one mistake as a
+      -- repeated weakness, nor recommend practice ahead of the lesson.
+      IF hub.training_passing_focus_v1(1,1)<>'none'
+        OR hub.training_passing_focus_v1(2,2)<>'passing_decisions'
+        OR hub.training_passing_focus_v1(1,2)<>'passing_execution'
+        OR hub.training_passing_focus_v1(0,0)<>'none'
+        THEN RAISE EXCEPTION 'training_passing_focus_policy_wrong'; END IF;
+      v_game_retry:=hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp);
+      IF v_game_retry IS DISTINCT FROM jsonb_build_object('status','current_unit_first','policy_version',1)
+        THEN RAISE EXCEPTION 'training_recommendation_bypassed_lesson'; END IF;
+      BEGIN
+        PERFORM hub.read_training_passing_recommendation(training_sid,1,learner,'35799500451','player',training_exp);
+        RAISE EXCEPTION 'training_recommendation_stale_session_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      SET LOCAL ROLE ci_training_passing_verifier;
+      BEGIN
+        PERFORM hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp);
+        RAISE EXCEPTION 'training_recommendation_verifier_access';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RESET ROLE;
       -- Historical evidence is available only through the owner projection.
       -- A single interception is an insufficient sample, not a zero rating.
       v_game_retry:=hub.read_training_passing_history(training_sid,3,learner,'35799500451','player',training_exp);
@@ -1129,6 +1149,51 @@ BEGIN
         THEN RAISE EXCEPTION 'training_missing_lesson_or_assessment_unlocked'; END IF;
       PERFORM hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
         'complete',NULL,v_old_assignment,v_unit);
+      -- Isolated owner-seeded aggregate fixtures exercise the recommendation
+      -- selection logic, not the replay engine (tested independently). Roll
+      -- back these rows so the subsequent assessment tests remain unchanged.
+      DECLARE
+        v_fixture_run uuid;v_index integer;v_focus_result jsonb;
+        v_expected jsonb:=jsonb_build_object('status','optional_practice','policy_version',1,
+          'focus','passing_decisions','assignment_id',v_old_assignment,'unit_version_id',v_unit,
+          'scenario_version_id',v_scenario_version);
+      BEGIN
+        IF hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp)
+          IS DISTINCT FROM jsonb_build_object('status','no_repeated_difficulty','policy_version',1)
+          THEN RAISE EXCEPTION 'training_recommendation_single_small_sample'; END IF;
+        FOR v_index IN 1..3 LOOP
+          INSERT INTO hub.training_passing_runs(learner_id,assignment_id,unit_version_id,scenario_version_id,
+            identity_id,device_session_id,generation,request_id,issued_at,expires_at)
+          VALUES(v_learner,v_old_assignment,v_unit,v_scenario_version,learner,training_sid,3,gen_random_uuid(),
+            clock_timestamp()-interval '10 minutes',clock_timestamp()-interval '5 minutes')
+          RETURNING id INTO v_fixture_run;
+          INSERT INTO hub.training_passing_results(run_id,command_digest,rule_version,ticks,opportunities,
+            received,intercepted,decision_points,execution_points,completed_at)
+          VALUES(v_fixture_run,repeat('c',64),1,40,5,5,0,
+            CASE WHEN v_index=2 THEN 6 ELSE 5 END,10,clock_timestamp()-interval '9 minutes');
+          v_focus_result:=hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp);
+          IF v_index<3 AND v_focus_result IS DISTINCT FROM jsonb_build_object('status','no_repeated_difficulty','policy_version',1)
+            THEN RAISE EXCEPTION 'training_recommendation_insufficient_or_threshold_wrong'; END IF;
+          IF v_index=3 AND v_focus_result IS DISTINCT FROM v_expected
+            THEN RAISE EXCEPTION 'training_recommendation_repeated_decisions_not_selected'; END IF;
+        END LOOP;
+        IF hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp)
+          IS DISTINCT FROM v_expected THEN RAISE EXCEPTION 'training_recommendation_read_not_repeatable'; END IF;
+        BEGIN
+          PERFORM hub.admin_review_training_passing_scenario(super_digest,'withdraw',v_scenario,1,NULL,NULL,NULL,NULL,
+            NULL,NULL,NULL,v_scenario_hash,NULL,NULL,v_reason,true);
+          IF hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM jsonb_build_object('status','no_approved_practice','policy_version',1)
+            THEN RAISE EXCEPTION 'training_recommendation_withdrawn_scenario_selected'; END IF;
+          RAISE EXCEPTION USING ERRCODE='P7792',MESSAGE='rollback recommendation scenario withdrawal';
+        EXCEPTION WHEN SQLSTATE 'P7792' THEN NULL; END;
+        BEGIN
+          UPDATE hub.training_delivery_release SET passing_game_enabled=false WHERE singleton;
+          PERFORM hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp);
+          RAISE EXCEPTION 'training_recommendation_disabled_gate_accepted';
+        EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+        RAISE EXCEPTION USING ERRCODE='P7791',MESSAGE='rollback synthetic recommendation aggregates';
+      EXCEPTION WHEN SQLSTATE 'P7791' THEN NULL; END;
       v_page:=hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
         'read',v_old_assignment,v_unit,NULL);
       IF v_page->>'status' IS DISTINCT FROM 'ready' OR jsonb_array_length(v_page->'questions')<>3
