@@ -1077,6 +1077,34 @@ BEGIN
         v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
       IF v_game_retry IS DISTINCT FROM v_game THEN RAISE EXCEPTION 'training_game_result_retry_reset'; END IF;
       RESET ROLE;
+      -- Historical evidence is available only through the owner projection.
+      -- A single interception is an insufficient sample, not a zero rating.
+      v_game_retry:=hub.read_training_passing_history(training_sid,3,learner,'35799500451','player',training_exp);
+      IF v_game_retry->>'status' IS DISTINCT FROM 'available'
+        OR jsonb_array_length(v_game_retry->'samples')<>1
+        OR v_game_retry->'samples'->0->>'scenario_version_id' IS DISTINCT FROM v_scenario_version::text
+        OR v_game_retry->'samples'->0->>'completed_runs' IS DISTINCT FROM '1'
+        OR v_game_retry->'samples'->0->>'opportunities' IS DISTINCT FROM '1'
+        OR v_game_retry->'samples'->0->>'intercepted' IS DISTINCT FROM '1'
+        OR v_game_retry->'samples'->0->>'evidence_status' IS DISTINCT FROM 'insufficient'
+        OR v_game_retry->'samples'->0->'decision_percent' IS DISTINCT FROM 'null'::jsonb
+        OR v_game_retry->'samples'->0->'execution_percent' IS DISTINCT FROM 'null'::jsonb
+        OR v_game_retry::text LIKE '%command_digest%' OR v_game_retry::text LIKE '%learner_id%'
+        THEN RAISE EXCEPTION 'training_game_history_projection_wrong'; END IF;
+      BEGIN
+        PERFORM hub.read_training_passing_history(training_sid,1,learner,'35799500451','player',training_exp);
+        RAISE EXCEPTION 'training_game_history_stale_session_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_training_passing_history(training_sid,3,gen_random_uuid(),'35799500451','player',training_exp);
+        RAISE EXCEPTION 'training_game_history_foreign_identity_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      SET LOCAL ROLE ci_training_passing_verifier;
+      BEGIN
+        PERFORM hub.read_training_passing_history(training_sid,3,learner,'35799500451','player',training_exp);
+        RAISE EXCEPTION 'training_game_history_verifier_access';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RESET ROLE;
       BEGIN
         PERFORM hub.record_training_passing_result(training_sid,3,learner,'35799500451','player',training_exp,
           v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('b',64),1,2,1,0,1,0,0);
