@@ -385,7 +385,7 @@ export const reviewedHiddenMobileEntries = [
   ['post','/api/mobile/hub/training-delivery'],
   ['post','/api/mobile/hub/football-iq/passing'],
   ['post','/api/mobile/hub/football-iq/passing/submit'],
-  ['get','/api/mobile/hub/football-iq/passing/history'],['get','/api/mobile/hub/football-iq/passing/recommendation']
+  ['get','/api/mobile/hub/football-iq/passing/history'],['get','/api/mobile/hub/football-iq/passing/recommendation'],['get','/api/mobile/hub/football-iq/passing/material']
 ];
 
 export function bearerRouteGroups(document) {

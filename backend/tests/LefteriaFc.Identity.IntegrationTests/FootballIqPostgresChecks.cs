@@ -119,6 +119,7 @@ internal static class FootballIqPostgresChecks
                     ["TrainingHub:PassingSubmissionEnabled"]="true",
                     ["TrainingHub:PassingHistoryEnabled"]="true",
                     ["TrainingHub:PassingRecommendationEnabled"]="true",
+                    ["TrainingHub:PassingMaterialEnabled"]="true",
                     ["ConnectionStrings:PassingVerifier"]=settings.ConnectionString
                 })));
             using var submitClient=submitHost.CreateClient(new(){AllowAutoRedirect=false});
@@ -132,6 +133,27 @@ internal static class FootballIqPostgresChecks
                 using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 return json.RootElement.Clone();
             }
+            const string materialPath="/api/mobile/hub/football-iq/passing/material";
+            using(var disabled=await client.GetAsync(materialPath))
+                Check.Equal(503,(int)disabled.StatusCode,"Unconfigured material must fail closed.");
+            using(var anonymous=submitHost.CreateClient(new(){AllowAutoRedirect=false}))
+            {
+                anonymous.DefaultRequestHeaders.TryAddWithoutValidation("X-Identity-Test-Client","249");
+                using var denied=await anonymous.GetAsync(materialPath);
+                Check.Equal(401,(int)denied.StatusCode,"Anonymous material must be denied.");
+            }
+            async Task<JsonElement> Material(int expected=200,string query="")
+            {
+                using var response=await submitClient.GetAsync(materialPath+query);
+                Check.Equal(expected,(int)response.StatusCode,"Material HTTP status.");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Material must not be cached.");
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return json.RootElement.Clone();
+            }
+            var emptyMaterial=await Material();
+            Check.Equal("no_material",emptyMaterial.GetProperty("status").GetString(),"Incomplete lesson must not expose material.");
+            Check.Equal(2,emptyMaterial.EnumerateObject().Count(),"Empty material leaked data.");
+            await Material(422,"?content_id="+Guid.NewGuid());
             const string recommendationPath="/api/mobile/hub/football-iq/passing/recommendation";
             using(var disabled=await client.GetAsync(recommendationPath))
                 Check.Equal(503,(int)disabled.StatusCode,"Unconfigured recommendation must fail closed.");
@@ -262,6 +284,7 @@ internal static class FootballIqPostgresChecks
             await Submit(submission,503);
             await History(503);
             await Recommendation(503);
+            await Material(503);
             Console.WriteLine("PASS Football IQ restricted-login deterministic replay persistence and denial checks.");
         }
         finally
