@@ -17,11 +17,7 @@ public sealed class MobilePassingGameStore(LefteriaDbContext database,IConfigura
 {
     public async Task<JsonElement> ExecuteAsync(MobileSession actor,PassingGameRequest body,CancellationToken ct)
     {
-        if(actor.TrainingGeneration<=0||actor.Role is not (MobileRole.Player or MobileRole.Fan))throw Denied();
-        if(configuration["TrainingHub:PassingGameEnabled"]!="true"||configuration["TrainingHub:DeliveryEnabled"]!="true"||
-           configuration["TrainingHub:EnrollmentEnabled"]!="true"||
-           (actor.Role==MobileRole.Fan&&(configuration["TrainingHub:FanEnrollmentEnabled"]!="true"||
-            AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"]))))throw Unavailable();
+        Authorize(actor,configuration);
         try
         {
             await database.Database.OpenConnectionAsync(ct);
@@ -59,6 +55,15 @@ public sealed class MobilePassingGameStore(LefteriaDbContext database,IConfigura
         catch(InvalidOperationException){throw Unavailable();}
     }
 
+    internal static void Authorize(MobileSession actor,IConfiguration configuration)
+    {
+        if(actor.TrainingGeneration<=0||actor.Role is not (MobileRole.Player or MobileRole.Fan))throw Denied();
+        if(configuration["TrainingHub:PassingGameEnabled"]!="true"||configuration["TrainingHub:DeliveryEnabled"]!="true"||
+           configuration["TrainingHub:EnrollmentEnabled"]!="true"||
+           (actor.Role==MobileRole.Fan&&(configuration["TrainingHub:FanEnrollmentEnabled"]!="true"||
+            AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"]))))throw Unavailable();
+    }
+
     private static bool ValidProjection(JsonElement e,PassingGameRequest body)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||status.ValueKind!=JsonValueKind.String)return false;
@@ -77,12 +82,12 @@ public sealed class MobilePassingGameStore(LefteriaDbContext database,IConfigura
         return true;
     }
 
-    private static bool Id(JsonElement e,out Guid id)
+    internal static bool Id(JsonElement e,out Guid id)
     {id=Guid.Empty;return e.ValueKind==JsonValueKind.String&&e.TryGetGuid(out id)&&id!=Guid.Empty;}
     private static bool Text(JsonElement e,int max)=>e.ValueKind==JsonValueKind.String&&e.GetString() is {Length:>0} s&&s.Length<=max;
     internal static MobileAuthException Invalid()=>new(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid Football IQ request.");
-    private static MobileAuthException Denied()=>new(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.RoleUnavailable,"Football IQ access denied.");
-    private static MobileAuthException Unavailable()=>new(MobileAuthFaultKind.ServiceUnavailable,MobileAuthErrorCode.AccountUnavailable,"Football IQ unavailable.");
+    internal static MobileAuthException Denied()=>new(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.RoleUnavailable,"Football IQ access denied.");
+    internal static MobileAuthException Unavailable()=>new(MobileAuthFaultKind.ServiceUnavailable,MobileAuthErrorCode.AccountUnavailable,"Football IQ unavailable.");
 
     internal static async Task<PassingGameRequest> ReadRequestAsync(HttpRequest request,CancellationToken ct)
     {

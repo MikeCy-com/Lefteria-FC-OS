@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -27,7 +29,7 @@ internal static class FootballIqPostgresChecks
     private const string ReadSignature="hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid)";
     private const string RecordSignature="hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)";
 
-    public static async Task RunAsync(HttpClient client,LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
+    public static async Task RunAsync(WebApplicationFactory<global::Program> tracked,HttpClient client,LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
         Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit)
     {
         var ownerConnection=db.Database.GetConnectionString()??throw new InvalidOperationException("Missing fixture connection.");
@@ -107,7 +109,37 @@ internal static class FootballIqPostgresChecks
             {
                 await Reject<UnauthorizedAccessException>(()=>new PostgresPassingResultStore(ordinary).ReadAuthorityAsync(actor,target,default));
             }
+            using var commandDoc=JsonDocument.Parse(Commands);
+            var submission=new{assignment_id=assignment,unit_version_id=unit,run_id=runId,commands=commandDoc.RootElement.Clone()};
+            const string submitPath="/api/mobile/hub/football-iq/passing/submit";
+            using(var disabled=await client.PostAsJsonAsync(submitPath,submission))
+                Check.Equal(503,(int)disabled.StatusCode,"Unconfigured submission must fail closed.");
+            using var submitHost=tracked.WithWebHostBuilder(builder=>builder.ConfigureAppConfiguration((_,config)=>
+                config.AddInMemoryCollection(new Dictionary<string,string?>{
+                    ["TrainingHub:PassingSubmissionEnabled"]="true",
+                    ["ConnectionStrings:PassingVerifier"]=settings.ConnectionString
+                })));
+            using var submitClient=submitHost.CreateClient(new(){AllowAutoRedirect=false});
+            foreach(var header in client.DefaultRequestHeaders)
+                submitClient.DefaultRequestHeaders.TryAddWithoutValidation(header.Key,header.Value);
+            async Task<JsonElement> Submit(object body,int expected=200)
+            {
+                using var response=await submitClient.PostAsJsonAsync(submitPath,body);
+                Check.Equal(expected,(int)response.StatusCode,"Submission HTTP status.");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Submission response must not be cached.");
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return json.RootElement.Clone();
+            }
+            await Submit(new{assignment_id=assignment,unit_version_id=unit,run_id=runId,commands=Array.Empty<object>()},422);
+            await Submit(new{assignment_id=assignment,unit_version_id=unit,run_id=Guid.NewGuid(),commands=submission.commands},403);
+            await Submit(new{assignment_id=assignment,unit_version_id=unit,run_id=runId,commands=submission.commands,score=100},422);
             await Task.Delay(250);
+            var completed=await Submit(submission);
+            Check.True(completed.GetProperty("run_id").GetGuid()==runId&&completed.GetProperty("status").GetString()=="completed"&&
+                completed.GetProperty("intercepted").GetInt32()==1&&!completed.TryGetProperty("command_digest",out _)&&
+                !completed.TryGetProperty("commands",out _),"Submission returned an unsafe or incorrect receipt.");
+            var repeated=await Submit(submission);
+            Check.Equal(completed.GetProperty("completed_at").GetString(),repeated.GetProperty("completed_at").GetString(),"HTTP retry changed result.");
             var result=await service.SubmitAsync(actor,target,Commands,default);
             Check.True(result.Receipt.RunId==target.RunId&&result.Receipt.Ticks==2&&result.Receipt.Opportunities==1&&
                 result.Receipt.Intercepted==1&&result.Receipt.Received==0&&result.Receipt.DecisionPoints==0&&
@@ -121,6 +153,7 @@ internal static class FootballIqPostgresChecks
             await Reject<ArgumentException>(()=>store.RecordAsync(actor,target,different,default));
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=false WHERE approved_by={owner}");
             await Reject<PostgresException>(()=>service.SubmitAsync(actor,target,Commands,default));
+            await Submit(submission,503);
             Console.WriteLine("PASS Football IQ restricted-login deterministic replay persistence and denial checks.");
         }
         finally
