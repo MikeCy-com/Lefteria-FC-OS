@@ -204,10 +204,64 @@ internal static class FootballIqPostgresChecks
                 persisted.GetProperty("intercepted").GetInt32()==1,"Persisted result differs from the verified replay.");
             var different=result.Verified with{CommandDigest=new string('b',64)};
             await Reject<ArgumentException>(()=>store.RecordAsync(actor,target,different,default));
+            using(var lesson=await client.PostAsJsonAsync("/api/mobile/hub/training-delivery",
+                new{operation="complete",assignment_id=assignment,unit_version_id=unit}))
+                Check.Equal(200,(int)lesson.StatusCode,"Fixture lesson completion failed.");
+            async Task<JsonElement> Recommendation(int expected=200)
+            {
+                using var response=await submitClient.GetAsync(recommendationPath);
+                Check.Equal(expected,(int)response.StatusCode,"Recommendation HTTP status.");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Recommendation must not be cached.");
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return json.RootElement.Clone();
+            }
+            Check.Equal("no_repeated_difficulty",(await Recommendation()).GetProperty("status").GetString(),
+                "An isolated small attempt must not generate a recommendation.");
+            // This database has already been checked against the disposable
+            // fixture. Seed synthetic trusted aggregates, not client scores.
+            // Existing exact scenario/identity cleanup removes these rows.
+            for(var i=0;i<2;i++)
+            {
+                var fixtureRun=Guid.NewGuid();
+                var inserted=await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    WITH issued AS (
+                        INSERT INTO hub.training_passing_runs(id,learner_id,assignment_id,unit_version_id,scenario_version_id,
+                            identity_id,device_session_id,generation,request_id,issued_at,expires_at)
+                        SELECT {fixtureRun},learner_id,assignment_id,unit_version_id,scenario_version_id,
+                            identity_id,device_session_id,generation,{Guid.NewGuid()},
+                            clock_timestamp()-interval '10 minutes',clock_timestamp()-interval '5 minutes'
+                        FROM hub.training_passing_runs WHERE id={runId}
+                          AND identity_id={identity} AND scenario_version_id={scenarioVersion}
+                        RETURNING id
+                    )
+                    INSERT INTO hub.training_passing_results(run_id,command_digest,rule_version,ticks,opportunities,
+                        received,intercepted,decision_points,execution_points,completed_at)
+                    SELECT id,repeat('c',64),1,40,5,5,0,5,10,clock_timestamp()-interval '9 minutes' FROM issued
+                    """);
+                Check.Equal(1,inserted,"Expected exactly one synthetic aggregate.");
+                var recommendation=await Recommendation();
+                if(i==0)
+                {
+                    Check.Equal("no_repeated_difficulty",recommendation.GetProperty("status").GetString(),
+                        "One substantial weak attempt is insufficient.");
+                    Check.Equal(2,recommendation.EnumerateObject().Count(),"Hold leaked evidence.");
+                }
+                else
+                {
+                    Check.Equal("optional_practice",recommendation.GetProperty("status").GetString(),"Repeated evidence did not select practice.");
+                    Check.Equal("passing_decisions",recommendation.GetProperty("focus").GetString(),"Wrong focus.");
+                    Check.Equal(1,recommendation.GetProperty("policy_version").GetInt32(),"Wrong policy.");
+                    Check.Equal(assignment,recommendation.GetProperty("assignment_id").GetGuid(),"Wrong practice assignment.");
+                    Check.Equal(unit,recommendation.GetProperty("unit_version_id").GetGuid(),"Wrong unit.");
+                    Check.Equal(scenarioVersion,recommendation.GetProperty("scenario_version_id").GetGuid(),"Wrong scenario.");
+                    Check.Equal(6,recommendation.EnumerateObject().Count(),"Optional practice leaked private evidence.");
+                }
+            }
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=false WHERE approved_by={owner}");
             await Reject<PostgresException>(()=>service.SubmitAsync(actor,target,Commands,default));
             await Submit(submission,503);
             await History(503);
+            await Recommendation(503);
             Console.WriteLine("PASS Football IQ restricted-login deterministic replay persistence and denial checks.");
         }
         finally
