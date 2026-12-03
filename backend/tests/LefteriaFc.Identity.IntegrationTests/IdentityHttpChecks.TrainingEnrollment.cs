@@ -4,6 +4,7 @@ using System.Text.Json;
 using LefteriaFc.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 
 namespace LefteriaFc.Identity.IntegrationTests;
 
@@ -61,6 +62,26 @@ internal sealed partial class IdentityHttpChecks
         Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM club.roster_import_state) OR EXISTS(SELECT 1 FROM migration.staff_relationship_import_state) OR EXISTS(SELECT 1 FROM migration.account_import_state) AS \"Value\"").SingleAsync(),
             "Acceptance requires an empty import state in the disposable fixture.");
         async Task Exec(FormattableString sql)=>await db.Database.ExecuteSqlInterpolatedAsync(sql);
+        Guid fanSession=Guid.Empty;long fanGeneration=0;DateTimeOffset fanExpires=default;
+        // Owner-only read: exercise real SQL authority using the actual
+        // authenticated Fan session. No new runtime privilege is granted.
+        async Task FanRecommendation(string? expected)
+        {
+            Check.True(fanSession!=Guid.Empty&&fanGeneration>0,"Missing authenticated Fan session fixture.");
+            try
+            {
+                var raw=await db.Database.SqlQuery<string>($"""
+                    SELECT hub.read_training_passing_recommendation({fanSession},{fanGeneration},{fanIdentity},
+                      {phone.Digits},'fan',{fanExpires})::text AS "Value"
+                    """).SingleAsync();
+                using var result=JsonDocument.Parse(raw);
+                Check.True(expected is not null,"Ineligible Fan received recommendation access.");
+                Check.Equal(expected,result.RootElement.GetProperty("status").GetString(),"Fan recommendation status differs.");
+                Check.Equal(2,result.RootElement.EnumerateObject().Count(),"Hold response leaked recommendation evidence.");
+                Check.Equal(1,result.RootElement.GetProperty("policy_version").GetInt32(),"Wrong recommendation policy.");
+            }
+            catch(PostgresException e) when(expected is null&&e.SqlState=="42501"){ }
+        }
         async Task<JsonElement> Start(int status)
         {
             using var response=await client.PostAsync(endpoint+"/start",null);
@@ -194,6 +215,7 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(0,await PrepareQuizNotices(fanScope),"The worker prepared an early quiz notice.");
 
             await AgeSyntheticAssignment(assignmentId,learner,97);
+            if(fanScope)await FanRecommendation("no_approved_practice");
             Check.Equal(0,await PrepareQuizNotices(!fanScope),"A worker processed another learner track.");
             Check.Equal(1,await PrepareQuizNotices(fanScope),"The eligible quiz did not produce one in-app notice.");
             Check.Equal(0,await PrepareQuizNotices(fanScope),"Repeated worker pass produced a duplicate.");
@@ -546,9 +568,21 @@ internal sealed partial class IdentityHttpChecks
             client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",playerToken);
             await Read(403);await Start(403);
             client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",fanToken);
+            await Exec($"UPDATE hub.training_delivery_release SET passing_game_enabled=true WHERE approved_by={owner}");
+            using(var session=JsonDocument.Parse(await db.Database.SqlQuery<string>($"""
+                SELECT jsonb_build_object('sid',device_session_id,'generation',generation,'expires',expires_at)::text AS "Value"
+                FROM identity.training_mobile_sessions WHERE identity_id={fanIdentity} AND revoked_at IS NULL
+                """).SingleAsync()))
+            {
+                fanSession=session.RootElement.GetProperty("sid").GetGuid();
+                fanGeneration=session.RootElement.GetProperty("generation").GetInt64();
+                fanExpires=session.RootElement.GetProperty("expires").GetDateTimeOffset();
+            }
             await Read(403);await Start(403); // uncaptured payment
+            await FanRecommendation(null);
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'capture',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403); // paid is not guardian verification
+            await FanRecommendation(null);
             await Exec($"SELECT hub.admin_training_fan_age_review({adminDigest},'verify',{fanIdentity},{version},'U12','reviewed_guardian','in_person_document',{reviewCase},true)");
             if(transferFan)
             {
@@ -568,6 +602,7 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("all",fan.GetProperty("verified_position").GetString(),"Fan inherited a roster position.");
             Check.True(fan.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),"Same phone merged distinct subjects.");
             Stable(fan,await Read(200));Stable(fan,await Start(200));
+            await FanRecommendation("current_unit_first");
             if(transferFan)
             {
                 await using(var disabled=await db.Database.BeginTransactionAsync())
@@ -616,6 +651,7 @@ internal sealed partial class IdentityHttpChecks
             }
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
+            await FanRecommendation(null);
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
             await Deliver(new{operation="read"},403,3);
             await Deliver(new{operation="set_reminders",remindersEnabled=false},403,3);
