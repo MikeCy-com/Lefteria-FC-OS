@@ -84,9 +84,11 @@ internal sealed partial class IdentityHttpChecks
         var curriculum=new List<(Guid Content,Guid Revision,Guid Quiz)>();
         var quizzes=new Dictionary<(int Week,string Position),Guid>();
         var deliveryJson=new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
-        async Task<JsonElement> Deliver(object request,int expected=200)
+        async Task<JsonElement> Deliver(object request,int expected=200,bool withNotice=true)
         {
-            using var response=await client.PostAsJsonAsync(deliveryEndpoint,request,deliveryJson);
+            using var http=new HttpRequestMessage(HttpMethod.Post,deliveryEndpoint){Content=JsonContent.Create(request,options:deliveryJson)};
+            if(withNotice)http.Headers.Add("X-Lefteria-Lesson-Notice","1");
+            using var response=await client.SendAsync(http);
             Check.True(response.Headers.CacheControl?.NoStore==true,"Private delivery must not be cached.");
             return await ExpectAsync(response,expected);
         }
@@ -141,6 +143,8 @@ internal sealed partial class IdentityHttpChecks
             var opened=await Deliver(new{operation="read"});
             Status(opened,"released");
             Check.Equal(assignmentId,opened.GetProperty("assignment_id").GetGuid(),"Reading replaced the learner assignment.");
+            var legacyProjection=await Deliver(new{operation="read"},withNotice:false);
+            Check.True(!legacyProjection.TryGetProperty("lesson_ready_notice",out _),"Old clients unexpectedly received new fields.");
             var completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
             Check.True(completed.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,"Lesson completion was not recorded.");
             Check.True(!completed.GetProperty("lesson_ready_notice").GetBoolean(),"Completion did not suppress the notice.");

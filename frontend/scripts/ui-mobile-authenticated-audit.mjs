@@ -364,6 +364,7 @@ try {
         }
         if(endpoint!=='/api/mobile/hub/training-delivery'||req.method()!=='POST')
           return send(503,{code:'isolated_private_api_unavailable'});
+        assert.equal(req.headers()['x-lefteria-lesson-notice'],'1','Notice projection must be explicitly negotiated');
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
         if(body.operation==='read'){

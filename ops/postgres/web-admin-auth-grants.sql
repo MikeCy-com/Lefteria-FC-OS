@@ -146,6 +146,7 @@ GRANT EXECUTE ON FUNCTION identity.admin_academy_guardian_proof(text,text,jsonb)
 -- Fan education human-proof review remains an internal migration-owner
 -- boundary until owner safeguarding approval and the admin UI are reviewed.
 REVOKE ALL ON FUNCTION hub.training_record_lesson_ready(),hub.training_project_lesson_ready(jsonb) FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb) FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON TABLE hub.training_fan_age_reviews,hub.training_fan_review_events,
   hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release,hub.training_lesson_ready_notices
   FROM PUBLIC, :"app_role", :"admin_auth_role";

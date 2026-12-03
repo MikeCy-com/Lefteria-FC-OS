@@ -107,6 +107,7 @@ BEGIN
     OR has_function_privilege(mobile_name,'hub.training_unit_assessment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.mobile_training_delivery(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_delivery_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_delivery_release','SELECT,INSERT,UPDATE,REFERENCES')

@@ -8,25 +8,7 @@ namespace LefteriaFc.Infrastructure.Persistence.Migrations;
 [Migration("20261203110000_TrainingHubLessonReadyNotice")]
 public sealed class TrainingHubLessonReadyNotice : Migration
 {
-    protected override void Up(MigrationBuilder migrationBuilder)
-    {
-        migrationBuilder.Sql(CreateNotices);
-        var delivery=TrainingHubAssignmentRecovery.DeliveryWithRecovery();
-        // Keep the existing default-closed authority and validation; decorate
-        // only a current, already-authorized unit from those existing routes.
-        foreach(var call in new[]{ "recover_training_learner_unit", "training_learner_unit", "advance_training_unit" })
-        {
-            var start="RETURN hub."+call+"(";
-            var at=delivery.IndexOf(start,StringComparison.Ordinal);
-            if(at<0||delivery.IndexOf(start,at+start.Length,StringComparison.Ordinal)>=0)
-                throw new InvalidOperationException("The pinned Training Hub delivery authority no longer matches.");
-            var semicolon=delivery.IndexOf(';',at);
-            if(semicolon<0)
-                throw new InvalidOperationException("The pinned Training Hub delivery return is incomplete.");
-            delivery=delivery.Insert(semicolon,")").Insert(at+"RETURN ".Length,"hub.training_project_lesson_ready(");
-        }
-        migrationBuilder.Sql(delivery);
-    }
+    protected override void Up(MigrationBuilder migrationBuilder)=>migrationBuilder.Sql(CreateNotices);
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
@@ -36,9 +18,9 @@ public sealed class TrainingHubLessonReadyNotice : Migration
             THEN RAISE EXCEPTION 'training_lesson_notice_history_requires_forward_recovery'; END IF;
           END $protect$;
           """);
-        migrationBuilder.Sql(TrainingHubAssignmentRecovery.DeliveryWithRecovery());
         migrationBuilder.Sql("""
           DROP TRIGGER training_lesson_ready_on_release ON hub.training_learner_units;
+          DROP FUNCTION hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb);
           DROP FUNCTION hub.training_record_lesson_ready(),hub.training_project_lesson_ready(jsonb);
           DROP TABLE hub.training_lesson_ready_notices;
           """);
@@ -94,6 +76,18 @@ public sealed class TrainingHubLessonReadyNotice : Migration
             WHERE n.assignment_id=(_page->>'assignment_id')::uuid
               AND n.unit_version_id=(_page->>'unit_version_id')::uuid));
       END $project$;
-      REVOKE ALL ON FUNCTION hub.training_record_lesson_ready(),hub.training_project_lesson_ready(jsonb) FROM PUBLIC;
+      -- Additive facade: old clients and API instances retain the exact
+      -- original projection while the new app negotiates the notice flag.
+      CREATE FUNCTION hub.mobile_training_delivery_with_notice(
+        _sid uuid,_generation bigint,_identity uuid,_phone text,_role text,_expires timestamptz,
+        _operation text,_locale text,_assignment uuid,_version uuid,_answers jsonb
+      ) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path=pg_catalog,pg_temp AS $notice$
+      BEGIN
+        RETURN hub.training_project_lesson_ready(hub.mobile_training_delivery(
+          _sid,_generation,_identity,_phone,_role,_expires,_operation,_locale,_assignment,_version,_answers));
+      END $notice$;
+      REVOKE ALL ON FUNCTION hub.training_record_lesson_ready(),hub.training_project_lesson_ready(jsonb),
+        hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb) FROM PUBLIC;
 """;
 }
