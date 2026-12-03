@@ -42,3 +42,13 @@ test('AI queue table stays inaccessible from mobile and only exact admin routine
  assert.ok(boundary.includes("'"+sig+"'::regprocedure"));
  assert.match(boundary,/has_function_privilege\(mobile_role,ai_brief_writer\.oid,'EXECUTE'\)/);
 });
+
+test('Football IQ editorial topics are scoped to generic Academy player briefs',()=>{
+ const migration=readFileSync(new URL('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261203162000_TrainingHubAiPassingBriefTopics.cs',import.meta.url),'utf8');
+ const provider=readFileSync(new URL('../../backend/src/LefteriaFc.Api/Hub/HubEducationProvider.cs',import.meta.url),'utf8');
+ assert.ok(migration.includes("_owner='lefteria_fc_academy' AND _audience='player' AND _topic IN ('passing_decisions','passing_execution')"));
+ assert.ok(provider.includes('job.OrganizationId=="lefteria_fc_academy"'));
+ assert.ok(provider.includes('do not infer technical weakness or real player performance'));
+ assert.ok(api.includes('organization_id=="lefteria_fc_academy" && body.Topic is ("passing_decisions" or "passing_execution")'));
+ assert.doesNotMatch(migration,/training_passing_results|learner_id|player_id|prompt_text/);
+});
