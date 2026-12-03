@@ -20,12 +20,15 @@ BEGIN
   -- silently stripping or repurposing that account. Column ACLs count too.
   IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema'
-      AND c.relkind IN ('r','p','v','m','f')
-      AND (has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-        OR has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
+      AND CASE WHEN c.relkind IN ('r','p','v','m','f') THEN
+        has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+        ELSE false END)
     OR EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND c.relkind='S'
-      AND has_sequence_privilege(r.oid,c.oid,'USAGE,SELECT,UPDATE'))
+      WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema'
+      AND CASE WHEN c.relkind='S' THEN
+        has_sequence_privilege(r.oid,c.oid,'USAGE,SELECT,UPDATE')
+        ELSE false END)
     OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname !~ '^pg_'
       AND n.nspname<>'information_schema' AND has_schema_privilege(r.oid,n.oid,'CREATE'))
     THEN RAISE EXCEPTION 'Football IQ verifier must not have data or schema write privileges'; END IF;
