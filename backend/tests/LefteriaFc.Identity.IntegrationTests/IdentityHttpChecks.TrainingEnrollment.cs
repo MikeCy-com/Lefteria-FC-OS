@@ -164,8 +164,11 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(0,await PrepareQuizNotices(!fanScope),"A worker processed another learner track.");
             Check.Equal(1,await PrepareQuizNotices(fanScope),"The eligible quiz did not produce one in-app notice.");
             Check.Equal(0,await PrepareQuizNotices(fanScope),"Repeated worker pass produced a duplicate.");
-            var notice=await Deliver(new{operation="read"});
-            Check.True(notice.GetProperty("quiz_ready_notice").GetBoolean(),"Authorized session could not see the ready notice.");
+            if(!recoverWithdrawn)
+            {
+                var notice=await Deliver(new{operation="read"});
+                Check.True(notice.GetProperty("quiz_ready_notice").GetBoolean(),"Authorized session could not see the ready notice.");
+            }
             await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=false WHERE approved_by={owner}");
             var pausedNotice=await Deliver(new{operation="read"});
             Check.True(pausedNotice.GetProperty("clock").GetProperty("quiz_ready").GetBoolean()&&
@@ -175,7 +178,7 @@ internal sealed partial class IdentityHttpChecks
             Status(quiz,"ready");
             if(recoverWithdrawn)
             {
-                var oldPage=await Deliver(new{operation="read"});
+                var oldPage=await Deliver(new{operation="read"},noticeVersion:1);
                 var due=oldPage.GetProperty("clock").GetProperty("quiz_at").GetString();
                 var nextDue=oldPage.GetProperty("clock").GetProperty("next_at").GetString();
                 var submitted=quiz.GetProperty("questions").EnumerateArray().Select(question=>new
@@ -212,8 +215,15 @@ internal sealed partial class IdentityHttpChecks
                     AND NOT EXISTS(SELECT 1 FROM hub.training_unit_assessments g WHERE g.assignment_id={originalAssignment}) AS "Value"
                     """).SingleAsync(),"Withdrawal erased prior evidence or counted as a failure.");
                 completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
-                Check.Equal(0,await PrepareQuizNotices(true),"Same-week replacement prepared a second quiz notice.");
-                Check.True(!completed.GetProperty("quiz_ready_notice").GetBoolean(),"Replacement displayed the withdrawn notice.");
+                Check.True(!completed.GetProperty("quiz_ready_notice").GetBoolean(),"Replacement displayed the withdrawn notice before its own worker pass.");
+                Check.Equal(1,await PrepareQuizNotices(true),"An unseen withdrawn notice wrongly blocked the replacement.");
+                var replacementNotice=await Deliver(new{operation="read"});
+                Check.True(replacementNotice.GetProperty("quiz_ready_notice").GetBoolean(),"The approved replacement lost its quiz-ready notice.");
+                Check.Equal(0,await PrepareQuizNotices(true),"Replacement worker pass produced a duplicate.");
+                Check.Equal(1,await db.Database.SqlQuery<int>($"""
+                    SELECT count(*)::integer AS "Value" FROM hub.training_quiz_notice_queue
+                    WHERE learner_id={learner} AND unit_number=1 AND surfaced_at IS NOT NULL
+                    """).SingleAsync(),"A notice was surfaced twice in the replacement week.");
                 quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
                 Status(quiz,"ready");
             }
