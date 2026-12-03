@@ -195,7 +195,10 @@ internal sealed partial class IdentityHttpChecks
             var pausedNotice=await Deliver(new{operation="read"});
             Check.True(pausedNotice.GetProperty("clock").GetProperty("quiz_ready").GetBoolean()&&
               !pausedNotice.GetProperty("quiz_ready_notice").GetBoolean(),"Turning off notices should not disable the quiz.");
-            await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
+            // Keep the original Fan Day 4 candidate unseen while independently
+            // exercising the Day 6 card; the replacement test below owns Day 4.
+            if(!recoverWithdrawn)
+                await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
             await AgeSyntheticAssignment(assignmentId,learner,145);
             await Exec($"UPDATE hub.training_delivery_release SET quiz_reminders_enabled=false WHERE approved_by={owner}");
             var pausedReminders=await Deliver(new{operation="read"},noticeVersion:3);
@@ -259,6 +262,7 @@ internal sealed partial class IdentityHttpChecks
                         AND c.completed_at={completed.GetProperty("lesson_completed_at").GetDateTimeOffset()})
                     AND NOT EXISTS(SELECT 1 FROM hub.training_unit_assessments g WHERE g.assignment_id={originalAssignment}) AS "Value"
                     """).SingleAsync(),"Withdrawal erased prior evidence or counted as a failure.");
+                await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
                 completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
                 Check.True(!completed.GetProperty("quiz_ready_notice").GetBoolean(),"Replacement displayed the withdrawn notice before its own worker pass.");
                 Check.Equal(1,await PrepareQuizNotices(true),"An unseen withdrawn notice wrongly blocked the replacement.");
