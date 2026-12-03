@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import MobileFootballIqJourney from './MobileFootballIqJourney.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold} from '../training-delivery.ts';
   let {controller,onClassificationApplied}:{controller:MobileAuthController;onClassificationApplied:()=>void}=$props();
@@ -8,6 +9,8 @@
   let reminderPreference=$state<boolean|undefined>(undefined);
   let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
   let alive=false,epoch=0;
+  let gameOpen=$state(false);
+  let gameNow=$state(Date.now());
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const dates=(value:string)=>date.format(new Date(value));
   const complete=$derived(questions.length>=3&&questions.every(q=>Object.hasOwn(answers,q.id)));
@@ -22,12 +25,12 @@
   };
   // A fresh visibility read is required after each await; the page may have changed.
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
+  function clear(){epoch++;gameOpen=false;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
   function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
   }
   async function perform(request:TrainingDeliveryRequest){
-    if(!alive||busy&&request.operation!=='read')return;
+    if(!alive||gameOpen||busy&&request.operation!=='read')return;
     const id=++epoch;
     const prior=unit,oldQuestions=questions,oldAnswers=answers;
     const wasClassified=status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit';
@@ -78,17 +81,22 @@
     void perform({operation:'submit',assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id,
       answers:questions.map(q=>({question_id:q.id,selected_index:answers[q.id]}))});
   }
+  function closeGame(){gameOpen=false;if(alive&&!pageIsHidden())void perform({operation:'read'});}
   function visible(){if(document.visibilityState==='hidden')clear();else void perform({operation:'read'});}
   onMount(()=>{
     alive=true;void perform({operation:'read'});
     document.addEventListener('visibilitychange',visible);
-    const timer=window.setInterval(()=>{if(!busy&&document.visibilityState==='visible')void perform({operation:'read'});},60000);
+    const timer=window.setInterval(()=>{gameNow=Date.now();if(!busy&&!gameOpen&&document.visibilityState==='visible')void perform({operation:'read'});},60000);
     return()=>{alive=false;clear();document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
   });
 </script>
 <section class="journey" data-testid="training-weekly-learning" aria-busy={busy}>
   <h2>Η εβδομαδιαία μου διαδρομή</h2>
-  {#if busy}<p role="status">Έλεγχος διαδρομής…</p>
+  {#if gameOpen&&unit}
+    {#key unit.assignment_id+':'+unit.unit_version_id}
+      <MobileFootballIqJourney {controller} assignmentId={unit.assignment_id} unitVersionId={unit.unit_version_id} onClose={closeGame}/>
+    {/key}
+  {:else if busy}<p role="status">Έλεγχος διαδρομής…</p>
   {:else if unavailable}<p role="status">Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.</p>
   {:else if error}<p role="alert">Δεν επιβεβαιώθηκε η ενέργεια. Ανανέωσε τη διαδρομή πριν δοκιμάσεις ξανά.</p>
   {:else}
@@ -118,6 +126,13 @@
       <div class="lesson-body">{unit.lesson.body}</div>
       {#if unit.lesson_completed_at}<p role="status">✓ Μάθημα ολοκληρωμένο</p>
       {:else}<button class="primary" type="button" onclick={()=>action('complete')}>Ολοκλήρωσα το μάθημα</button>{/if}
+      {#if gameNow>=Date.parse(unit.clock.practice_at)&&!questions.length}
+        <div class="game-entry">
+          <h3>Football IQ</h3>
+          <p>Δοκίμασε τις αποφάσεις σου στο γήπεδο με την εγκεκριμένη άσκηση της ενότητάς σου.</p>
+          <button class="primary" type="button" data-testid="training-football-iq-start" onclick={()=>{gameOpen=true;}}>Άνοιγμα άσκησης</button>
+        </div>
+      {/if}
       <div class="steps">
         <div><strong>Αξιολόγηση · Ημέρα 4</strong><span>{dates(unit.clock.quiz_at)}</span></div>
         <div><strong>Επόμενη ενότητα · Ημέρα 7</strong><span>{dates(unit.clock.next_at)}</span></div>
@@ -144,7 +159,7 @@
       {#if unit.clock.next_ready}<button class="primary" type="button" onclick={()=>action('advance')}>Επόμενη ενότητα</button>{/if}
     {/if}
   {/if}
-  <button type="button" disabled={busy} onclick={()=>void perform({operation:'read'})}>Ανανέωση διαδρομής</button>
+  {#if !gameOpen}<button type="button" disabled={busy} onclick={()=>void perform({operation:'read'})}>Ανανέωση διαδρομής</button>{/if}
 </section>
 <style>
   .journey{border-top:1px solid #665e43;padding-top:16px;min-width:0;margin-top:18px}
@@ -152,6 +167,7 @@
   .kicker{color:#e4bd67;font-size:12px;letter-spacing:.08em;font-weight:700}
   .notice{border-inline-start:3px solid #e4bd67;padding-inline-start:10px;font-weight:600}
   .lesson-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:14px;border:1px solid #555;border-radius:10px}
+  .game-entry{margin-block:14px;padding:12px;border:1px solid #665e43;border-radius:10px}
   .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin-block:14px}
   .steps div{padding:10px;border:1px solid #555;border-radius:8px}.steps span,.steps strong{display:block;font-size:13px}
   button,select{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 6px 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:#252525;color:inherit;cursor:pointer}

@@ -1,4 +1,5 @@
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
+import {validPassingGame,type PassingGameRequest,type PassingGameResult,type PassingSubmission} from './football-iq.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
@@ -1732,6 +1733,37 @@ export function createMobileAuthController(options: {
         if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
         throw error;
       }
+    },
+    // A game capability is bound to the exact current authenticated actor,
+    // token and controller generation. It cannot be reused after a role switch.
+    passingGameSession() {
+      const current=state.user,sessionToken=token,sessionRevision=revision;
+      const isCurrent=()=>!!current&&!!sessionToken&&state.status==='authenticated'&&
+        (current.role==='player'||current.role==='fan')&&state.user?.id===current.id&&
+        state.user.role===current.role&&state.user.current_role_available&&
+        token===sessionToken&&revision===sessionRevision;
+      if(!isCurrent())return null;
+      return {
+        isCurrent,
+        async game(request:PassingGameRequest):Promise<PassingGameResult|null>{
+          if(!isCurrent())return null;
+          try{
+            const data=await chatRequest('/api/mobile/hub/football-iq/passing','POST',request);
+            if(!isCurrent())return null;
+            if(!validPassingGame(data,request))throw new Error('Unverified Football IQ game.');
+            return data;
+          }catch(error){
+            if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+            throw error;
+          }
+        },
+        async submit(request:PassingSubmission):Promise<unknown>{
+          if(!isCurrent())throw new Error('Football IQ session changed.');
+          const data=await chatRequest('/api/mobile/hub/football-iq/passing/submit','POST',request);
+          if(!isCurrent())throw new Error('Football IQ session changed.');
+          return data;
+        }
+      };
     },
     async trainingAutoRelease(wanted?:boolean):Promise<TrainingAutoReleasePreference|null> {
       const current=state.user;
