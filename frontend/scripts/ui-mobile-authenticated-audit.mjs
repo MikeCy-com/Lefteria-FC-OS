@@ -337,6 +337,7 @@ try {
       const answerSet=[1,2,3].map(n=>({id:fixtureId(10+n),sequence:n,prompt:'Fixture question '+n,
         choices:['First option','Second option','Third option','Fourth option']}));
       const grade={score:1,total:3,submitted_at:at};
+      let reminderOptIn=false,reminderDue=false;
       const currentUnit=()=>{
         const next=stage==='next';
         return {status:'released',assignment_id:fixtureId(next?6:replacement?20:3),unit_version_id:fixtureId(next?7:replacement?21:4),
@@ -346,6 +347,8 @@ try {
           lesson_completed_at:stage==='completed'||stage==='assessed'?at:null,
           lesson_ready_notice:stage==='next'||(stage==='released'&&!replacement),
           quiz_ready_notice:stage==='completed'&&!replacement,
+          quiz_reminders_enabled:reminderOptIn,
+          quiz_reminder:reminderOptIn&&reminderDue&&!next&&!replacement&&stage!=='assessed',
           assessment:stage==='assessed'?grade:null,clock:{practice_at:at,quiz_at:at,next_at:at,
             quiz_ready:stage==='completed'||stage==='assessed',next_ready:stage==='assessed'}};
       };
@@ -365,9 +368,15 @@ try {
         }
         if(endpoint!=='/api/mobile/hub/training-delivery'||req.method()!=='POST')
           return send(503,{code:'isolated_private_api_unavailable'});
-        assert.equal(req.headers()['x-lefteria-lesson-notice'],'2','Notice projection must be explicitly negotiated');
+        assert.equal(req.headers()['x-lefteria-lesson-notice'],'3','Notice projection must be explicitly negotiated');
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
+        if(body.operation==='set_reminders'){
+          assert.deepEqual(body,{operation:'set_reminders',reminders_enabled:!reminderOptIn});
+          reminderOptIn=body.reminders_enabled;
+          writes.push(body.operation);
+          return send(200,currentUnit());
+        }
         if(body.operation==='read'){
           assert.deepEqual(body,{operation:'read'});
           return send(200,stage==='not_released'?{status:'not_released'}:
@@ -419,6 +428,13 @@ try {
       await journey.getByText('Look up before sending the pass.',{exact:true}).waitFor();
       const deliveryNotice=journey.getByTestId('training-lesson-ready');
       const quizNotice=journey.getByTestId('training-quiz-ready');
+      const reminder=journey.getByTestId('training-quiz-reminder');
+      const reminders=journey.getByTestId('training-reminder-preference');
+      await reminders.waitFor();
+      assert.equal(await reminders.getAttribute('aria-pressed'),'false');
+      await reminders.click();
+      await journey.locator('[data-testid="training-reminder-preference"][aria-pressed="true"]').waitFor();
+      assert.equal(await reminder.count(),0,'The reminder appeared before Day 6');
       assert.equal(await quizNotice.count(),0);
       await deliveryNotice.waitFor();
       assert.equal(await deliveryNotice.innerText(),'Το μάθημά σου είναι διαθέσιμο.');
@@ -430,6 +446,15 @@ try {
       await journey.getByRole('button',{name:'Ολοκλήρωσα το μάθημα'}).click();
       await quizNotice.waitFor();
       assert.equal(await quizNotice.innerText(),'Η αξιολόγησή σου είναι διαθέσιμη.');
+      reminderDue=true;
+      await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      await reminder.waitFor();
+      assert.equal(await reminder.count(),1);
+      await reminders.click();
+      await journey.locator('[data-testid="training-reminder-preference"][aria-pressed="false"]').waitFor();
+      assert.equal(await reminder.count(),0,'Opt-out left a reminder visible');
+      await reminders.click();
+      await reminder.waitFor();
       await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).click();
       assert.equal(await deliveryNotice.count(),0,'Completed lesson still showed a lesson-ready notice');
       const submit=journey.getByRole('button',{name:'Υποβολή αξιολόγησης'});
@@ -440,6 +465,7 @@ try {
         const recover=journey.getByRole('button',{name:'Έλεγχος εγκεκριμένης συνέχειας'});
         await recover.waitFor();
         assert.equal(await submit.count(),0,'Withdrawn quiz still exposed submit controls');
+        assert.equal(await reminder.count(),0,'Withdrawn quiz still showed a reminder');
         assert.equal(await journey.getByRole('heading',{name:'Fixture passing lesson'}).count(),0);
         await recover.click();
         await journey.getByRole('heading',{name:'Fixture replacement lesson'}).waitFor();
@@ -454,6 +480,7 @@ try {
       for(const [i,q] of answerSet.entries())
         await journey.getByRole('group',{name:i+1+'. '+q.prompt}).getByRole('radio',{name:q.choices[i===0?0:1]}).check();
       await submit.click();
+      await reminder.waitFor({state:'hidden'});
       await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).waitFor();
       assert.equal(await quizNotice.count(),0,'An assessed quiz still showed a ready notice');
       if(role==='player'){
@@ -488,7 +515,9 @@ try {
       await journey.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).count(),0);
       assert.equal(await deliveryNotice.count(),0,'Revocation left a private notice visible');
-      assert.deepEqual(writes,['release','complete','assessment',...(role==='fan'?['release','complete','assessment']:[]),'submit',...(role==='player'?['release','release']:['release'])]);
+      assert.equal(await reminder.count(),0,'Revocation left a private reminder visible');
+      assert.equal(await reminders.count(),0,'Revocation left private preferences visible');
+      assert.deepEqual(writes,['release','set_reminders','complete','set_reminders','set_reminders','assessment',...(role==='fan'?['release','complete','assessment']:[]),'submit',...(role==='player'?['release','release']:['release'])]);
       assert.deepEqual(failuresSeen,[403],'Only the synthetic revoked delivery may fail');
       assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');
       results.push({kind:'synthetic-training-journey',role,viewport:viewport.name,

@@ -87,7 +87,7 @@ internal sealed partial class IdentityHttpChecks
         async Task<JsonElement> Deliver(object request,int expected=200,int noticeVersion=2)
         {
             using var http=new HttpRequestMessage(HttpMethod.Post,deliveryEndpoint){Content=JsonContent.Create(request,options:deliveryJson)};
-            if(noticeVersion>0)http.Headers.Add("X-Lefteria-Lesson-Notice",noticeVersion==2?"2":"1");
+            if(noticeVersion>0)http.Headers.Add("X-Lefteria-Lesson-Notice",noticeVersion.ToString(System.Globalization.CultureInfo.InvariantCulture));
             using var response=await client.SendAsync(http);
             Check.True(response.Headers.CacheControl?.NoStore==true,"Private delivery must not be cached.");
             return await ExpectAsync(response,expected);
@@ -152,6 +152,28 @@ internal sealed partial class IdentityHttpChecks
             var lessonOnly=await Deliver(new{operation="read"},noticeVersion:1);
             Check.True(lessonOnly.TryGetProperty("lesson_ready_notice",out _)&&!lessonOnly.TryGetProperty("quiz_ready_notice",out _),
                 "Existing lesson-only clients received a different contract.");
+            var current=await Deliver(new{operation="read"},noticeVersion:3);
+            Check.True(!current.GetProperty("quiz_reminders_enabled").GetBoolean()&&
+              !current.GetProperty("quiz_reminder").GetBoolean(),"Reminder preference did not default off.");
+            Check.True(!opened.TryGetProperty("quiz_reminders_enabled",out _)&&!opened.TryGetProperty("quiz_reminder",out _),
+              "A v2 client received new reminder fields.");
+            await Deliver(new{operation="set_reminders",remindersEnabled=true},422,2);
+            await Deliver(new{operation="set_reminders"},422,3);
+            await Deliver(new{operation="set_reminders",remindersEnabled=true,assignmentId},422,3);
+            await AgeSyntheticAssignment(assignmentId,learner,143);
+            var earlyReminder=await Deliver(new{operation="set_reminders",remindersEnabled=true},noticeVersion:3);
+            Check.True(earlyReminder.GetProperty("quiz_reminders_enabled").GetBoolean()&&
+              !earlyReminder.GetProperty("quiz_reminder").GetBoolean(),"The reminder appeared before Day 6.");
+            if(recoverWithdrawn)
+            {
+                await AgeSyntheticAssignment(assignmentId,learner,145);
+                var reminder=await Deliver(new{operation="read"},noticeVersion:3);
+                Check.True(reminder.GetProperty("quiz_reminder").GetBoolean()&&
+                  reminder.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.Null,
+                  "Incomplete lesson incorrectly prevented a Day 6 reminder.");
+            }
+            // Continue the existing first-release and Day 4 verification from its original clock.
+            await AgeSyntheticAssignment(assignmentId,learner,1);
             var completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
             Check.True(completed.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,"Lesson completion was not recorded.");
             Check.True(!completed.GetProperty("lesson_ready_notice").GetBoolean(),"Completion did not suppress the notice.");
@@ -174,6 +196,23 @@ internal sealed partial class IdentityHttpChecks
             Check.True(pausedNotice.GetProperty("clock").GetProperty("quiz_ready").GetBoolean()&&
               !pausedNotice.GetProperty("quiz_ready_notice").GetBoolean(),"Turning off notices should not disable the quiz.");
             await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
+            await AgeSyntheticAssignment(assignmentId,learner,145);
+            await Exec($"UPDATE hub.training_delivery_release SET quiz_reminders_enabled=false WHERE approved_by={owner}");
+            var pausedReminders=await Deliver(new{operation="read"},noticeVersion:3);
+            Check.True(!pausedReminders.TryGetProperty("quiz_reminder",out _)&&
+                pausedReminders.GetProperty("clock").GetProperty("quiz_ready").GetBoolean(),
+                "The reminder kill switch disabled quiz access or still exposed the notice.");
+            await Exec($"UPDATE hub.training_delivery_release SET quiz_reminders_enabled=true WHERE approved_by={owner}");
+            var dueReminder=await Deliver(new{operation="read"},noticeVersion:3);
+            Check.True(dueReminder.GetProperty("quiz_reminder").GetBoolean(),"Day 6 reminder missing for an opted-in learner.");
+            var disabledReminder=await Deliver(new{operation="set_reminders",remindersEnabled=false},noticeVersion:3);
+            Check.True(!disabledReminder.GetProperty("quiz_reminders_enabled").GetBoolean()&&
+                !disabledReminder.GetProperty("quiz_reminder").GetBoolean(),"Opt-out did not take effect immediately.");
+            var resumedReminder=await Deliver(new{operation="set_reminders",remindersEnabled=true},noticeVersion:3);
+            Check.True(resumedReminder.GetProperty("quiz_reminder").GetBoolean(),"Opt-in did not restore the current reminder card.");
+            Check.Equal(1,await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM hub.training_quiz_reminders WHERE learner_id={learner} AND unit_number=1
+                """).SingleAsync(),"Repeated reads or toggles generated duplicate reminders.");
             var quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
             Status(quiz,"ready");
             if(recoverWithdrawn)
@@ -190,6 +229,12 @@ internal sealed partial class IdentityHttpChecks
                 Status(await Deliver(new{operation="release",locale="el"}),"unit_review_required");
                 await SeedUnit("U12",11,12,1,"all",2);
                 Status(await Deliver(new{operation="release",locale="en"}),"unit_review_required");
+                var heldReminder=await Deliver(new{operation="read"},noticeVersion:3);
+                Check.True(heldReminder.GetProperty("quiz_reminders_enabled").GetBoolean()&&
+                    !heldReminder.TryGetProperty("quiz_reminder",out _),"Withdrawal left a reminder visible or removed the preference control.");
+                Check.True(!(await Deliver(new{operation="set_reminders",remindersEnabled=false},noticeVersion:3))
+                    .GetProperty("quiz_reminders_enabled").GetBoolean(),"Cannot turn reminders off during withdrawal.");
+                await Deliver(new{operation="set_reminders",remindersEnabled=true},noticeVersion:3);
                 var replacement=await Deliver(new{operation="release",locale="el"});
                 Status(replacement,"released");
                 Check.True(!replacement.GetProperty("lesson_ready_notice").GetBoolean(),"Same-week replacement produced another lesson notice.");
@@ -224,6 +269,9 @@ internal sealed partial class IdentityHttpChecks
                     SELECT count(*)::integer AS "Value" FROM hub.training_quiz_notice_queue
                     WHERE learner_id={learner} AND unit_number=1 AND surfaced_at IS NOT NULL
                     """).SingleAsync(),"A notice was surfaced twice in the replacement week.");
+                await AgeSyntheticAssignment(assignmentId,learner,145);
+                Check.True(!(await Deliver(new{operation="read"},noticeVersion:3)).GetProperty("quiz_reminder").GetBoolean(),
+                    "A same-week replacement generated a second Day 6 reminder.");
                 quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
                 Status(quiz,"ready");
             }
@@ -239,7 +287,8 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(3,grade.GetProperty("total").GetInt32(),"Incorrect assessment total.");
             var gradeReplay=await Deliver(new{operation="submit",assignmentId,unitVersionId,answers=answers.Reverse().ToArray()});
             Check.Equal(grade.GetProperty("submitted_at").GetString(),gradeReplay.GetProperty("submitted_at").GetString(),"Retry wrote a second grade.");
-            var gradedUnit=await Deliver(new{operation="read"});
+            var gradedUnit=await Deliver(new{operation="read"},noticeVersion:3);
+            Check.True(!gradedUnit.GetProperty("quiz_reminder").GetBoolean(),"A submitted quiz still showed a reminder.");
             Status(gradedUnit,"released");
             Check.True(!gradedUnit.GetProperty("quiz_ready_notice").GetBoolean(),"Completed assessment notice reappeared.");
             Check.Equal(1,gradedUnit.GetProperty("assessment").GetProperty("score").GetInt32(),"Saved grade disappeared on resume.");
@@ -374,6 +423,8 @@ internal sealed partial class IdentityHttpChecks
 
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},503);
             await Exec($"INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            await Deliver(new{operation="set_reminders",remindersEnabled=true},503,3);
+            await Exec($"UPDATE hub.training_delivery_release SET quiz_reminders_enabled=true WHERE approved_by={owner}");
             Check.Equal(0,await PrepareQuizNotices(false),"Default-off notice worker unexpectedly processed work.");
             await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
@@ -467,6 +518,8 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
             await SeedUnit("U12",11,12,1,"all");
             if(transferFan||academyPosition!="all")await SeedUnit("U12",11,12,2,"all");
+            var fanPreference=await Deliver(new{operation="read"},noticeVersion:3);
+            Check.True(!fanPreference.GetProperty("quiz_reminders_enabled").GetBoolean(),"Switching from Academy inherited its opt-in on the Fan track.");
             var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid(),recoverWithdrawn:transferFan,fanScope:true);
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
             if(transferFan)
@@ -488,6 +541,8 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
+            await Deliver(new{operation="read"},403,3);
+            await Deliver(new{operation="set_reminders",remindersEnabled=false},403,3);
             var returned=(await PostAsync(client,"/api/mobile/auth/switch-role",new{role="player"},200)).GetProperty("token").GetString()!;
             client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",returned);
             Stable(academy,await Read(200));
@@ -523,6 +578,7 @@ internal sealed partial class IdentityHttpChecks
                 await Exec($"DELETE FROM hub.content WHERE id={legacyContent} AND approved_by={owner}");
             }
             await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE hub.training_quiz_reminders DISABLE TRIGGER training_quiz_reminder_immutable;
                 ALTER TABLE hub.training_unit_assessments DISABLE TRIGGER training_unit_assessment_immutable;
                 ALTER TABLE hub.training_unit_lesson_completions DISABLE TRIGGER training_unit_lesson_completion_immutable;
                 ALTER TABLE hub.training_lesson_ready_notices DISABLE TRIGGER training_lesson_ready_notice_immutable;
@@ -531,6 +587,8 @@ internal sealed partial class IdentityHttpChecks
                 ALTER TABLE hub.training_lesson_band_events DISABLE TRIGGER training_lesson_band_events_immutable;
                 """);
             await Exec($"DELETE FROM hub.training_unit_assessments a USING hub.training_learner_units u,hub.training_learners l WHERE a.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            await Exec($"DELETE FROM hub.training_quiz_reminders n USING hub.training_learners l WHERE n.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            await Exec($"DELETE FROM hub.training_quiz_reminder_preferences p USING hub.training_learners l WHERE p.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_quiz_notice_queue n USING hub.training_learners l WHERE n.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_unit_lesson_completions c USING hub.training_learner_units u,hub.training_learners l WHERE c.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_lesson_ready_notices n USING hub.training_learner_units u,hub.training_learners l WHERE n.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
@@ -548,6 +606,7 @@ internal sealed partial class IdentityHttpChecks
                 await Exec($"DELETE FROM hub.player_quizzes WHERE id={quizId} AND created_by={owner}");
             }
             await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE hub.training_quiz_reminders ENABLE TRIGGER training_quiz_reminder_immutable;
                 ALTER TABLE hub.training_unit_assessments ENABLE TRIGGER training_unit_assessment_immutable;
                 ALTER TABLE hub.training_unit_lesson_completions ENABLE TRIGGER training_unit_lesson_completion_immutable;
                 ALTER TABLE hub.training_lesson_ready_notices ENABLE TRIGGER training_lesson_ready_notice_immutable;
