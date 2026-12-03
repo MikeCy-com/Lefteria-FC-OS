@@ -789,6 +789,8 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid),
   hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer),
   hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid),
+  hub.read_training_passing_history(uuid,bigint,uuid,text,text,timestamptz),
+  hub.mobile_training_passing_history(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_game(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid),
   hub.training_quiz_fingerprint(uuid),
   hub.current_training_unit_version(integer,text,text,text,integer),
@@ -815,7 +817,8 @@ GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,tex
   hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean),
   hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean),
-  hub.mobile_training_passing_game(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid) TO :"app_role";
+  hub.mobile_training_passing_game(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid),
+  hub.mobile_training_passing_history(uuid,bigint,uuid,text,text,timestamptz) TO :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
   identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
   identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text),

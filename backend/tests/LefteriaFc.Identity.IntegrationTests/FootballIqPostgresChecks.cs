@@ -117,6 +117,7 @@ internal static class FootballIqPostgresChecks
             using var submitHost=tracked.WithWebHostBuilder(builder=>builder.ConfigureAppConfiguration((_,config)=>
                 config.AddInMemoryCollection(new Dictionary<string,string?>{
                     ["TrainingHub:PassingSubmissionEnabled"]="true",
+                    ["TrainingHub:PassingHistoryEnabled"]="true",
                     ["ConnectionStrings:PassingVerifier"]=settings.ConnectionString
                 })));
             using var submitClient=submitHost.CreateClient(new(){AllowAutoRedirect=false});
@@ -130,6 +131,28 @@ internal static class FootballIqPostgresChecks
                 using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 return json.RootElement.Clone();
             }
+            const string historyPath="/api/mobile/hub/football-iq/passing/history";
+            using(var disabled=await client.GetAsync(historyPath))
+                Check.Equal(503,(int)disabled.StatusCode,"Unconfigured history must fail closed.");
+            using(var anonymous=submitHost.CreateClient(new(){AllowAutoRedirect=false}))
+            {
+                // The isolated test transport requires a client identifier,
+                // but deliberately do not copy the authenticated bearer.
+                anonymous.DefaultRequestHeaders.TryAddWithoutValidation("X-Identity-Test-Client",
+                    "249");
+                using var denied=await anonymous.GetAsync(historyPath);
+                Check.Equal(401,(int)denied.StatusCode,"Anonymous history must be denied.");
+            }
+            async Task<JsonElement> History(int expected=200,string query="")
+            {
+                using var response=await submitClient.GetAsync(historyPath+query);
+                Check.Equal(expected,(int)response.StatusCode,"History HTTP status.");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"History response must not be cached.");
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return json.RootElement.Clone();
+            }
+            Check.Equal(0,(await History()).GetProperty("samples").GetArrayLength(),"Open game is not learning evidence.");
+            await History(422,"?learner_id="+Guid.NewGuid());
             await Submit(new{assignment_id=assignment,unit_version_id=unit,run_id=runId,commands=Array.Empty<object>()},422);
             await Submit(new{assignment_id=assignment,unit_version_id=unit,run_id=Guid.NewGuid(),commands=submission.commands},403);
             await Submit(new{assignment_id=assignment,unit_version_id=unit,run_id=runId,commands=submission.commands,score=100},422);
@@ -140,6 +163,16 @@ internal static class FootballIqPostgresChecks
                 !completed.TryGetProperty("commands",out _),"Submission returned an unsafe or incorrect receipt.");
             var repeated=await Submit(submission);
             Check.Equal(completed.GetProperty("completed_at").GetString(),repeated.GetProperty("completed_at").GetString(),"HTTP retry changed result.");
+            var history=await History();
+            var samples=history.GetProperty("samples");
+            Check.Equal(1,samples.GetArrayLength(),"History must count the completed attempt once.");
+            var sample=samples[0];
+            Check.True(sample.GetProperty("scenario_version_id").GetGuid()==scenarioVersion&&
+                sample.GetProperty("completed_runs").GetInt32()==1&&sample.GetProperty("opportunities").GetInt32()==1&&
+                sample.GetProperty("intercepted").GetInt32()==1&&sample.GetProperty("evidence_status").GetString()=="insufficient"&&
+                sample.GetProperty("decision_percent").ValueKind==JsonValueKind.Null&&
+                !sample.TryGetProperty("learner_id",out _)&&!sample.TryGetProperty("command_digest",out _),
+                "History projection is incorrect or exposes private fields.");
             var result=await service.SubmitAsync(actor,target,Commands,default);
             Check.True(result.Receipt.RunId==target.RunId&&result.Receipt.Ticks==2&&result.Receipt.Opportunities==1&&
                 result.Receipt.Intercepted==1&&result.Receipt.Received==0&&result.Receipt.DecisionPoints==0&&
@@ -154,6 +187,7 @@ internal static class FootballIqPostgresChecks
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=false WHERE approved_by={owner}");
             await Reject<PostgresException>(()=>service.SubmitAsync(actor,target,Commands,default));
             await Submit(submission,503);
+            await History(503);
             Console.WriteLine("PASS Football IQ restricted-login deterministic replay persistence and denial checks.");
         }
         finally
