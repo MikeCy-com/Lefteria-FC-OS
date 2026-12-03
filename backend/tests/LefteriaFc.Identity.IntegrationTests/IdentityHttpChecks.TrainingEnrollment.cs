@@ -37,6 +37,7 @@ internal sealed partial class IdentityHttpChecks
         var fanIdentity=await database.SeedIdentityAsync(phone,MobileRole.Fan);
         var owner=Guid.NewGuid();
         var passingScenario=Guid.NewGuid();
+        var passingArticle=Guid.NewGuid();var passingArticleRevision=Guid.NewGuid();var passingArticleBrief=Guid.NewGuid();
         var city=Guid.NewGuid();var site=Guid.NewGuid();var scope=Guid.NewGuid();
         var player="ci-training-player-"+Guid.NewGuid().ToString("N");
         var group="ci-training-group-"+Guid.NewGuid().ToString("N");
@@ -588,7 +589,7 @@ internal sealed partial class IdentityHttpChecks
                 await AgeSyntheticAssignment(first.GetProperty("assignment_id").GetGuid(),learner,49);
                 await FootballIqPostgresChecks.RunAsync(tracked,client,db,database.AppConnectionStringForTest(),owner,
                     adminDigest,passingScenario,version,academyPosition,phone.Digits,playerIdentity,
-                    first.GetProperty("assignment_id").GetGuid(),pinned);
+                    first.GetProperty("assignment_id").GetGuid(),pinned,passingArticle,passingArticleRevision,passingArticleBrief);
                 return;
             }
             await SeedUnit("U10",9,10,1,academyPosition);
@@ -766,6 +767,15 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"DELETE FROM hub.training_unit_lesson_completions c USING hub.training_learner_units u,hub.training_learners l WHERE c.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_lesson_ready_notices n USING hub.training_learner_units u,hub.training_learners l WHERE n.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_learner_units u USING hub.training_learners l WHERE u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            // Exact IDs allocated before the HTTP fixture executes, including
+            // failures partway through article preparation or review.
+            if(beforeFirst)
+            {
+                await Exec($"DELETE FROM hub.training_lesson_band_events WHERE content_id={passingArticle} AND revision_id={passingArticleRevision} AND policy_version={version} AND reviewed_by={owner}");
+                await Exec($"DELETE FROM hub.ai_education_briefs WHERE id={passingArticleBrief} AND content_id={passingArticle} AND requested_by={owner}");
+                await Exec($"DELETE FROM hub.revisions WHERE id={passingArticleRevision} AND content_id={passingArticle}");
+                await Exec($"DELETE FROM hub.content WHERE id={passingArticle} AND approved_by={owner}");
+            }
             foreach(var material in curriculum)
             {
                 await Exec($"DELETE FROM hub.training_unit_versions WHERE lesson_content_id={material.Content} AND quiz_id={material.Quiz} AND policy_version={version} AND reviewed_by={owner}");

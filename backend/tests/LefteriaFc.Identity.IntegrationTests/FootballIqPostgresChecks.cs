@@ -30,7 +30,8 @@ internal static class FootballIqPostgresChecks
     private const string RecordSignature="hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)";
 
     public static async Task RunAsync(WebApplicationFactory<global::Program> tracked,HttpClient client,LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
-        Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit)
+        Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit,
+        Guid articleId,Guid articleRevision,Guid briefId)
     {
         var ownerConnection=db.Database.GetConnectionString()??throw new InvalidOperationException("Missing fixture connection.");
         FixtureConfiguration.ValidateConnection(ownerConnection,"lefteria_tests");
@@ -281,7 +282,6 @@ internal static class FootballIqPostgresChecks
             }
             // Synthetic approved article in the isolated fixture. The
             // HTTP response must carry the exact current revision and focus.
-            var articleId=Guid.NewGuid();var articleRevision=Guid.NewGuid();var briefId=Guid.NewGuid();
             const string articleTitle="Fixture approved passing guidance";
             var articleBody=string.Concat(Enumerable.Repeat("Look up and check the available passing lanes. ",4)).Trim();
             Check.Equal("no_material",(await Material()).GetProperty("status").GetString(),"No approved supplemental article exists.");
