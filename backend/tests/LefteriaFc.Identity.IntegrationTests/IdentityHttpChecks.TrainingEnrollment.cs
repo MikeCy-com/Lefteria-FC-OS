@@ -162,7 +162,7 @@ internal sealed partial class IdentityHttpChecks
                 Check.Equal(nextDue,replacement.GetProperty("clock").GetProperty("next_at").GetString(),"Replacement reset the existing D7 clock.");
                 Check.True(replacement.GetProperty("assessment").ValueKind==JsonValueKind.Null&&replacement.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.Null,
                     "Replacement fabricated completion or assessment.");
-                await Deliver(new{operation="submit",assignmentId=originalAssignment,unitVersionId=originalVersion,answers=submitted},409);
+                await Deliver(new{operation="submit",assignmentId=originalAssignment,unitVersionId=originalVersion,answers=submitted},422);
                 Status(await Deliver(new{operation="assessment",assignmentId,unitVersionId}),"locked");
                 var replacementReplay=await Deliver(new{operation="release",locale="el"});
                 Check.Equal(assignmentId,replacementReplay.GetProperty("assignment_id").GetGuid(),"Retry created a duplicate replacement.");
