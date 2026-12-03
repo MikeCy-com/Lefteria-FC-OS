@@ -15,9 +15,11 @@ public sealed class TrainingHubAssignmentRecovery : Migration
         migrationBuilder.Sql(AttemptOrder(TrainingHubProspectiveClassification.Enrollment(true)));
         migrationBuilder.Sql(AttemptOrder(AsReplace(TrainingHubProspectiveClassification.Transition)));
         migrationBuilder.Sql(Recover);
-        migrationBuilder.Sql(ReplaceExact(TrainingHubProspectiveClassification.Delivery(true),
-            "RETURN hub.release_training_reclassified_unit(", "RETURN hub.recover_training_learner_unit("));
+        migrationBuilder.Sql(DeliveryWithRecovery());
     }
+
+    internal static string DeliveryWithRecovery()=>ReplaceExact(TrainingHubProspectiveClassification.Delivery(true),
+        "RETURN hub.release_training_reclassified_unit(", "RETURN hub.recover_training_learner_unit(");
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {

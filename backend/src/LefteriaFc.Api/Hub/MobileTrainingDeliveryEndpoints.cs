@@ -99,9 +99,13 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
         if(EmptyStatuses.Contains(s))return Shape(e,"status");
         if(s=="released")
         {
+            string[] keys=["status","assignment_id","unit_version_id","unit_number","released_at","locale","objective",
+                 "estimated_minutes","lesson","lesson_completed_at","assessment","clock"];
+            var hasNotice=e.TryGetProperty("lesson_ready_notice",out var notice);
             if(b.Operation is "assessment" or "submit" ||
-              !Shape(e,"status","assignment_id","unit_version_id","unit_number","released_at","locale","objective",
-                 "estimated_minutes","lesson","lesson_completed_at","assessment","clock") ||
+              !Shape(e,hasNotice?[..keys,"lesson_ready_notice"]:keys) ||
+              (hasNotice&&(!Bool(notice)||(notice.ValueKind==JsonValueKind.True&&
+                e.GetProperty("lesson_completed_at").ValueKind!=JsonValueKind.Null))) ||
               !Id(e.GetProperty("assignment_id"))||!Id(e.GetProperty("unit_version_id"))||
               !Number(e.GetProperty("unit_number"),1,520)||!Time(e.GetProperty("released_at"))||
               !Text(e.GetProperty("locale"),2)||e.GetProperty("locale").GetString() is not ("el" or "en")||

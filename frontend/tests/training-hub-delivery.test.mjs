@@ -9,6 +9,11 @@ const page={status:'released',assignment_id:id,unit_version_id:v,unit_number:1,r
   lesson_completed_at:null,assessment:null,clock:{practice_at:date,quiz_at:date,next_at:date,quiz_ready:false,next_ready:false}};
 test('delivery decoder rejects unexpected source fields, answer keys and mismatched assignment',()=>{
   assert.equal(validTrainingDelivery(page,{operation:'read'}),true);
+  assert.equal(validTrainingDelivery({...page,lesson_ready_notice:true},{operation:'read'}),true);
+  assert.equal(validTrainingDelivery({...page,lesson_ready_notice:false},{operation:'read'}),true);
+  assert.equal(validTrainingDelivery({...page,lesson_ready_notice:true,lesson_completed_at:date},{operation:'read'}),false);
+  assert.equal(validTrainingDelivery({...page,lesson_ready_notice:{title:'private data'}},{operation:'read'}),false);
+  assert.equal(validTrainingDelivery({status:'unit_review_required',lesson_ready_notice:true},{operation:'read'}),false);
   assert.equal(validTrainingDelivery({...page,lesson:{...page.lesson,correct_index:0}},{operation:'read'}),false);
   assert.equal(validTrainingDelivery(page,{operation:'release',locale:'en'}),false);
   assert.equal(validTrainingDelivery(page,{operation:'complete',assignment_id:v,unit_version_id:v}),false);

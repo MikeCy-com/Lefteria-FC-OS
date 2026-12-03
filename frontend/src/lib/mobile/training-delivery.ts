@@ -8,7 +8,7 @@ export type TrainingGrade={score:number;total:number;submitted_at:string};
 export type TrainingQuestion={id:string;sequence:number;prompt:string;choices:string[]};
 export type TrainingUnit={status:'released';assignment_id:string;unit_version_id:string;unit_number:number;released_at:string;
   locale:'el'|'en';objective:string;estimated_minutes:number;lesson:{title:string;body:string;revision_id:string};
-  lesson_completed_at:string|null;assessment:TrainingGrade|null;
+  lesson_completed_at:string|null;assessment:TrainingGrade|null;lesson_ready_notice?:boolean;
   clock:{practice_at:string;quiz_at:string;next_at:string;quiz_ready:boolean;next_ready:boolean}};
 const holds=['not_released','no_approved_unit','legacy_transition_required','classification_review_required','unit_review_required','locked','no_approved_next_unit'] as const;
 export type TrainingHold=typeof holds[number];
@@ -28,7 +28,10 @@ export function validTrainingDelivery(x:unknown,request:TrainingDeliveryRequest)
   if(holds.includes(x.status as TrainingHold))return shape(x,['status']);
   const matched=()=>('assignment_id' in request&&x.assignment_id===request.assignment_id&&x.unit_version_id===request.unit_version_id);
   if(x.status==='released'){
-    if(request.operation==='assessment'||request.operation==='submit'||!shape(x,['status','assignment_id','unit_version_id','unit_number','released_at','locale','objective','estimated_minutes','lesson','lesson_completed_at','assessment','clock'])||
+    const keys=['status','assignment_id','unit_version_id','unit_number','released_at','locale','objective','estimated_minutes','lesson','lesson_completed_at','assessment','clock'];
+    const hasNotice=Object.hasOwn(x,'lesson_ready_notice');
+    if(request.operation==='assessment'||request.operation==='submit'||!shape(x,hasNotice?[...keys,'lesson_ready_notice']:keys)||
+      (hasNotice&&(typeof x.lesson_ready_notice!=='boolean'||(x.lesson_ready_notice&&x.lesson_completed_at!==null)))||
       !id(x.assignment_id)||!id(x.unit_version_id)||!number(x.unit_number,1,520)||!time(x.released_at)||(x.locale!=='el'&&x.locale!=='en')||
       !text(x.objective,500)||!number(x.estimated_minutes,1,30)||(request.operation==='complete'&&!matched())||
       (request.operation==='release'&&x.locale!==request.locale))return false;
