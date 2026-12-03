@@ -53,7 +53,7 @@
   let showPreview=$state<string|null>(null);
   const topics=$derived(audience==='parent'?
     ['support','communication','development','wellbeing']:
-    ['confidence','teamwork','resilience','learning','wellbeing']);
+    ['confidence','teamwork','resilience','learning','wellbeing',...(organization==='lefteria_fc_academy'?['passing_decisions','passing_execution']:[])]);
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     const selected=scopedAdminOrganization($auth.session?.user??null,permitted);
@@ -391,7 +391,7 @@
                 </select>
               </label>
               <label>Θέμα
-                <select bind:value={topic}>{#each topics as item}<option value={item}>{item}</option>{/each}</select>
+                <select bind:value={topic}>{#each topics as item}<option value={item}>{item==='passing_decisions'?'Επιλογές πάσας':item==='passing_execution'?'Αποφυγή ανακοπών':item}</option>{/each}</select>
               </label>
               <label>Γλώσσα
                 <select bind:value={language}><option value="el">Ελληνικά</option><option value="en">English</option></select>

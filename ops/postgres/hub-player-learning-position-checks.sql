@@ -60,6 +60,32 @@ BEGIN
         (gen_random_uuid(),other_digest,other_id,repeat('a',64),
            clock_timestamp(),clock_timestamp()+interval '1 hour');
 
+  -- Generic AI curriculum briefs, no learner data.
+  DECLARE v_brief uuid:=gen_random_uuid();v_topic text;v_projection jsonb;
+  BEGIN
+    FOREACH v_topic IN ARRAY ARRAY['passing_decisions','passing_execution'] LOOP
+      v_projection:=hub.request_admin_ai_education(super_digest,'lefteria_fc_academy',gen_random_uuid(),
+        'player',9::smallint,10::smallint,v_topic,'el');
+      IF v_projection->>'status' IS DISTINCT FROM 'pending' OR v_projection->>'topic' IS DISTINCT FROM v_topic
+        OR v_projection->>'audience' IS DISTINCT FROM 'player'
+        OR (SELECT count(*) FROM jsonb_object_keys(v_projection))<>8
+        THEN RAISE EXCEPTION 'training_passing_brief_projection_wrong'; END IF;
+    END LOOP;
+    BEGIN
+      PERFORM hub.request_admin_ai_education(other_digest,'lefteria_fc',v_brief,'player',9::smallint,10::smallint,'passing_decisions','el');
+      RAISE EXCEPTION 'training_passing_brief_first_team_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    BEGIN
+      PERFORM hub.request_admin_ai_education(super_digest,'lefteria_fc_academy',v_brief,'parent',9::smallint,10::smallint,'passing_execution','el');
+      RAISE EXCEPTION 'training_passing_brief_parent_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    BEGIN
+      PERFORM hub.request_admin_ai_education(other_digest,'lefteria_fc_academy',v_brief,'player',9::smallint,10::smallint,'passing_decisions','el');
+      RAISE EXCEPTION 'training_passing_brief_foreign_editor_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic passing briefs';
+  EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+
   INSERT INTO identity.mobile_identities(
     id,normalized_phone,role,display_name,is_active,platform,created_at)
   VALUES(learner,'35799500451','player','Synthetic verified winger',true,'mobile',clock_timestamp()),

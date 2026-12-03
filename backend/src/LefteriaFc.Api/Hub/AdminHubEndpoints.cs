@@ -46,7 +46,8 @@ public static class AdminHubEndpoints
                 var parent = body.Audience == "parent" &&
                     body.Topic is "support" or "communication" or "development" or "wellbeing";
                 var player = body.Audience == "player" &&
-                    body.Topic is "confidence" or "teamwork" or "resilience" or "learning" or "wellbeing";
+                    (body.Topic is "confidence" or "teamwork" or "resilience" or "learning" or "wellbeing" ||
+                     (organization_id=="lefteria_fc_academy" && body.Topic is ("passing_decisions" or "passing_execution")));
                 if (!(parent || player) || body.AgeMin < 6 || body.AgeMax > 18 ||
                     body.AgeMax < body.AgeMin || body.Language is not ("el" or "en"))
                     return Failure(422, "invalid_ai_education_brief");

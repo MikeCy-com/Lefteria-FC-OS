@@ -18,7 +18,8 @@ public sealed class HubEducationProvider(HttpClient http,HubAiEducationSettings 
     public static bool AllowedTopic(AiEducationJob job) => job.Audience switch
     {
         "parent" => job.Topic is "support" or "communication" or "development" or "wellbeing",
-        "player" => job.Topic is "confidence" or "teamwork" or "resilience" or "learning" or "wellbeing",
+        "player" => job.Topic is "confidence" or "teamwork" or "resilience" or "learning" or "wellbeing" ||
+            (job.OrganizationId=="lefteria_fc_academy" && job.Topic is ("passing_decisions" or "passing_execution")),
         _ => false
     };
 
@@ -31,9 +32,15 @@ public sealed class HubEducationProvider(HttpClient http,HubAiEducationSettings 
 
         var audience=job.Audience=="parent" ? "PARENTS/GUARDIANS" : "YOUNG PLAYERS";
         var language=job.Language=="el" ? "Modern Greek" : "English";
+        var focus=job.Topic switch
+        {
+            "passing_decisions"=>"Explain looking up, checking available passing lanes and choosing when to pass. Use a simple age-appropriate example and a reflection question.",
+            "passing_execution"=>"Explain creating a safe passing angle and observing moving defenders. Use an age-appropriate example of avoiding interceptions; do not infer technical weakness or real player performance.",
+            _=>""
+        };
         return $"Write an original youth football education article for {audience}. "+
             $"Age range: {job.AgeMin}-{job.AgeMax}. "+
-            $"Educational topic: {job.Topic}. Language: {language}. "+
+            $"Educational topic: {job.Topic}. Language: {language}. "+focus+" "+
             "Use an age-sensitive, positive, practical tone. Explain a skill or "+
             "a healthy approach with one small action and one reflection question. "+
             "Parents must receive parental guidance; players must receive direct "+
