@@ -5,6 +5,7 @@
   import type {TrainingRole,TrainingEnrollment} from '../training-enrollment.ts';
   import {classroomLabels} from '../player-classrooms.ts';
   import MobileTrainingJourney from './MobileTrainingJourney.svelte';
+  import MobileFootballIqProgress from './MobileFootballIqProgress.svelte';
   import './mobile-theme.css';
   let {controller,role,compact=false,onOpen,onLegacy}:{
     controller:MobileAuthController;role:TrainingRole;compact?:boolean;
@@ -13,6 +14,7 @@
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
   let unavailable=$state(false),error=$state(false);
   let alive=false,epoch=0,checking=false;
+  let progressOpen=$state(false);
   let autoPreference=$state<TrainingAutoReleasePreference|null>(null),autoBusy=$state(false),autoError=$state(false);
   let preferenceEpoch=0;
   async function checkAutomaticRelease(wanted?:boolean){
@@ -45,7 +47,7 @@
     }catch{if(alive&&epoch===id){enrollment=null;error=true;}}
     finally{if(alive&&epoch===id){busy=false;checking=false;}}
   }
-  function invalidate(){epoch++;preferenceEpoch++;autoPreference=null;autoBusy=false;autoError=false;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
+  function invalidate(){progressOpen=false;epoch++;preferenceEpoch++;autoPreference=null;autoBusy=false;autoError=false;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
   function visible(){if(document.visibilityState==='hidden')invalidate();else void refresh();}
   function focus(){if(document.visibilityState==='visible'&&!busy)void refresh(false,true);}
   onMount(()=>{
@@ -94,6 +96,10 @@
       {#if enrollment.classification_changed}
         <p role="status">Η τρέχουσα ταξινόμηση έχει αλλάξει. Το ιστορικό παραμένει στην αρχική εγκεκριμένη έκδοση.</p>
       {/if}
+      {#if progressOpen}
+        <MobileFootballIqProgress {controller} onClose={()=>{progressOpen=false;}}/>
+      {:else}
+      <button type="button" class="primary" data-testid="training-progress-open" onclick={()=>{progressOpen=true;}}>Η πρόοδός μου · Football IQ</button>
       <h2>Ποδοσφαιρική τάξη</h2>
       {#if enrollment.classification_changed}
         <p>Η νέα ταξινόμηση θα εφαρμοστεί σε επόμενη εγκεκριμένη ενότητα.</p>
@@ -121,6 +127,7 @@
       {/if}
       {#if autoError}<p role="alert">Δεν επιβεβαιώθηκε η ρύθμιση της αυτόματης διάθεσης.</p>{/if}
       <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
+      {/if}
     {/if}
     <button class="legacy" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB</button>
     <p class="note">Η παλαιά εκπαιδευτική διαδρομή παραμένει ξεχωριστή. Η εγγραφή δεν αποτελεί συμμετοχή σε αγώνα, βαθμολογία ή αυτόματη ολοκλήρωση μαθήματος.</p>

@@ -329,6 +329,7 @@ try {
       const writes=[],errors=[],failuresSeen=[];
       let stage='not_released',revoked=false,classificationReady=false,replacement=false;
       let gameStarts=0,gameReads=0,gameSubmissions=0,gameRevoked=false,gameRun=null;
+      let historyRevoked=false,historyReads=0;
       const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
         pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
         actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},
@@ -372,6 +373,16 @@ try {
         if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET'){
           if(stage==='reclassified')return send(200,{...enrollment,classification_changed:true,classrooms:null});
           return send(200,{...enrollment,age_band:role==='player'&&stage==='next'?'U12':enrollment.age_band});
+        }
+        if(endpoint==='/api/mobile/hub/football-iq/passing/history'&&req.method()==='GET'){
+          assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);historyReads++;
+          if(historyRevoked)return send(403,{code:'role_unavailable'});
+          return send(200,{status:'available',window_days:30,sample_limit:100,samples:[
+            {scenario_version_id:fixtureId(99),rule_version:1,completed_runs:1,substantial_runs:0,opportunities:1,
+              received:0,intercepted:1,decision_points:0,execution_points:0,evidence_status:'insufficient',decision_percent:null,execution_percent:null},
+            {scenario_version_id:fixtureId(98),rule_version:1,completed_runs:2,substantial_runs:0,opportunities:8,
+              received:7,intercepted:1,decision_points:9,execution_points:14,evidence_status:'sufficient',decision_percent:56,execution_percent:88}
+          ]});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing'&&req.method()==='POST'){
           const body=req.postDataJSON();
@@ -613,6 +624,24 @@ try {
       await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).waitFor();
       await deliveryNotice.waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).count(),0);
+      await page.getByTestId('training-progress-open').click();
+      const progress=page.getByTestId('football-iq-progress');
+      await progress.getByTestId('football-iq-progress-summary').waitFor();
+      assert.equal(await journey.count(),0,'Progress must be a separate view');
+      assert.equal(await progress.getByTestId('football-iq-progress-sample').count(),2);
+      assert.equal(await progress.getByTestId('football-iq-progress-insufficient').count(),1);
+      assert.equal(await progress.getByText('56%',{exact:true}).count(),1);
+      assert.equal(await progress.getByText('88%',{exact:true}).count(),1);
+      const progressWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
+      assert.ok(progressWidth[0]<=progressWidth[1]+2,'Progress screen overflows viewport');
+      await page.screenshot({path:path.join(artifacts,'authenticated-football-iq-progress-'+role+'-'+viewport.name+'.png'),fullPage:true,animations:'disabled'});
+      historyRevoked=true;
+      await progress.getByRole('button',{name:'Ανανέωση προόδου'}).click();
+      await progress.getByText('Η προσωπική πρόοδος δεν είναι διαθέσιμη για την τρέχουσα συνεδρία.').waitFor();
+      assert.equal(await progress.getByTestId('football-iq-progress-summary').count(),0);
+      assert.ok(historyReads>=2);
+      await progress.getByRole('button',{name:'Πίσω στο Training Hub'}).click();
+      await deliveryNotice.waitFor();
       const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
       assert.ok(dimensions[0]<=dimensions[1]+2,'Training Hub screen overflows viewport');
       const screenshot='authenticated-training-journey-'+role+'-'+viewport.name+'.png';
