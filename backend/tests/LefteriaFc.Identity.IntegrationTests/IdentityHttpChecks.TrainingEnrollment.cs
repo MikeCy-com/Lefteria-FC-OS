@@ -116,7 +116,7 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units ENABLE TRIGGER training_learner_unit_immutable");
             await shift.CommitAsync();
         }
-        async Task<Guid> VerifyJourney(Guid learner)
+        async Task<Guid> VerifyJourney(Guid learner, bool reclassify=false, string position="all")
         {
             var first=await Deliver(new{operation="release",locale="el"});
             Status(first,"released");
@@ -152,6 +152,42 @@ internal sealed partial class IdentityHttpChecks
             Status(gradedUnit,"released");
             Check.Equal(1,gradedUnit.GetProperty("assessment").GetProperty("score").GetInt32(),"Saved grade disappeared on resume.");
             Status(await Deliver(new{operation="advance",assignmentId,unitVersionId}),"locked");
+
+            if(reclassify)
+            {
+                await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date WHERE player_id={player}");
+                Check.True((await Read(200)).GetProperty("classification_changed").GetBoolean(),"Canonical age correction did not hold old material.");
+                Status(await Deliver(new{operation="read"}),"classification_review_required");
+                Status(await Deliver(new{operation="assessment",assignmentId,unitVersionId}),"classification_review_required");
+                Status(await Deliver(new{operation="release",locale="el"}),"locked");
+                // Test-only clock shift for the Day 7 acceptance boundary.
+                await AgeSyntheticAssignment(assignmentId,learner,169);
+                var historicalRelease=await db.Database.SqlQuery<DateTimeOffset>($"SELECT released_at AS \"Value\" FROM hub.training_learner_units WHERE id={assignmentId}").SingleAsync();
+                Status(await Deliver(new{operation="release",locale="el"}),"no_approved_next_unit");
+                await SeedUnit("U12",11,12,2,position);
+                Status(await Deliver(new{operation="release",locale="en"}),"classification_review_required");
+                var transitioned=await Deliver(new{operation="release",locale="el"});
+                Status(transitioned,"released");
+                Check.Equal(2,transitioned.GetProperty("unit_number").GetInt32(),"Classification restarted or skipped the learner's sequence.");
+                Check.True(transitioned.GetProperty("assessment").ValueKind==JsonValueKind.Null&&!transitioned.GetProperty("clock").GetProperty("quiz_ready").GetBoolean(),
+                    "A prospective transition reused a score or inherited a previously unlocked quiz.");
+                var retry=await Deliver(new{operation="release",locale="el"});
+                Check.Equal(transitioned.GetProperty("assignment_id").GetGuid(),retry.GetProperty("assignment_id").GetGuid(),"Classification release retry created a second successor.");
+                Check.Equal(transitioned.GetProperty("released_at").GetString(),retry.GetProperty("released_at").GetString(),"Retry restarted the new clock.");
+                var snapshot=await Read(200);
+                Check.True(!snapshot.GetProperty("classification_changed").GetBoolean(),"Effective classification did not follow the newly assigned revision.");
+                Check.Equal("U12",snapshot.GetProperty("age_band").GetString(),"The new effective classification was not used.");
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM hub.training_learner_units u
+                      JOIN hub.training_unit_assessments g ON g.assignment_id=u.id AND g.unit_version_id=u.unit_version_id
+                      JOIN hub.training_unit_lesson_completions c ON c.assignment_id=u.id AND c.unit_version_id=u.unit_version_id
+                      JOIN hub.training_enrollments e ON e.learner_id=u.learner_id
+                      WHERE u.id={assignmentId} AND u.unit_version_id={unitVersionId} AND u.released_at={historicalRelease}
+                        AND e.age_band='U10' AND g.score=1 AND g.total=3 AND g.submitted_at={grade.GetProperty("submitted_at").GetDateTimeOffset()}
+                        AND c.completed_at={completed.GetProperty("lesson_completed_at").GetDateTimeOffset()}) AS "Value"
+                    """).SingleAsync(),"Transition changed prior assessment, lesson completion, assignment clock, or enrollment.");
+                return assignmentId;
+            }
 
             await AgeSyntheticAssignment(assignmentId,learner,169);
             var next=await Deliver(new{operation="advance",assignmentId,unitVersionId});
@@ -233,7 +269,7 @@ internal sealed partial class IdentityHttpChecks
             var academyPosition=academy.GetProperty("verified_position").GetString()!;
             await SeedUnit("U10",9,10,1,academyPosition);
             await SeedUnit("U10",9,10,2,academyPosition);
-            var academyAssignment=await VerifyJourney(academy.GetProperty("learner_id").GetGuid());
+            var academyAssignment=await VerifyJourney(academy.GetProperty("learner_id").GetGuid(),!transferFan,academyPosition);
             await Exec($"UPDATE club.football_locations SET is_active=false WHERE id={site}");
             await Read(403);await Start(403);
             await Exec($"UPDATE club.football_locations SET is_active=true WHERE id={site}");
@@ -290,7 +326,7 @@ internal sealed partial class IdentityHttpChecks
             }
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
             await SeedUnit("U12",11,12,1,"all");
-            await SeedUnit("U12",11,12,2,"all");
+            if(transferFan||academyPosition!="all")await SeedUnit("U12",11,12,2,"all");
             var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid());
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
             if(transferFan)

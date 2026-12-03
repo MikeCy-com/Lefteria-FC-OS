@@ -327,7 +327,7 @@ try {
       const token='synthetic-training-journey-'+role;
       const at='2026-12-03T08:00:00Z';
       const writes=[],errors=[],failuresSeen=[];
-      let stage='not_released',revoked=false;
+      let stage='not_released',revoked=false,classificationReady=false;
       const identity={id:fixtureId(1),phone:'+35799123456',role,name:'Synthetic learning '+role,
         platform:'Web/PWA',created_at:at,last_login:at,available_roles:[role],current_role_available:true,
         avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]};
@@ -357,18 +357,26 @@ try {
           headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(body)});
         if(req.headers().authorization!=='Bearer '+token)return send(401,{code:'invalid_bearer'});
         if(endpoint==='/api/mobile/auth/me'&&req.method()==='GET')return send(200,identity);
-        if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET')return send(200,enrollment);
+        if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET'){
+          if(stage==='reclassified')return send(200,{...enrollment,classification_changed:true,classrooms:null});
+          return send(200,{...enrollment,age_band:role==='player'&&stage==='next'?'U12':enrollment.age_band});
+        }
         if(endpoint!=='/api/mobile/hub/training-delivery'||req.method()!=='POST')
           return send(503,{code:'isolated_private_api_unavailable'});
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
         if(body.operation==='read'){
           assert.deepEqual(body,{operation:'read'});
-          return send(200,stage==='not_released'?{status:'not_released'}:currentUnit());
+          return send(200,stage==='not_released'?{status:'not_released'}:
+            stage==='reclassified'?{status:'classification_review_required'}:currentUnit());
         }
         writes.push(body.operation);
         if(body.operation==='release'){
           assert.deepEqual(body,{operation:'release',locale:'el'});
+          if(stage==='reclassified'){
+            if(!classificationReady)return send(200,{status:'no_approved_next_unit'});
+            stage='next';return send(200,currentUnit());
+          }
           assert.equal(stage,'not_released');
           stage='released';return send(200,currentUnit());
         }
@@ -413,7 +421,18 @@ try {
         await journey.getByRole('group',{name:i+1+'. '+q.prompt}).getByRole('radio',{name:q.choices[i===0?0:1]}).check();
       await submit.click();
       await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).waitFor();
-      await journey.getByRole('button',{name:'Επόμενη ενότητα',exact:true}).click();
+      if(role==='player'){
+        stage='reclassified';
+        await page.getByTestId('training-hub-workspace').getByRole('button',{name:'Ανανέωση',exact:true}).click();
+        const transition=journey.getByRole('button',{name:'Έλεγχος επόμενης ενότητας'});
+        await transition.waitFor();
+        assert.equal(await journey.getByRole('heading',{name:'Fixture passing lesson'}).count(),0);
+        await transition.click();
+        await journey.getByText('Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη. Η πρόοδός σου παραμένει.').waitFor();
+        classificationReady=true;
+        await transition.click();
+        await page.getByTestId('training-hub-workspace').getByText('U12',{exact:true}).waitFor();
+      }else await journey.getByRole('button',{name:'Επόμενη ενότητα',exact:true}).click();
       await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).count(),0);
       const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
@@ -424,7 +443,7 @@ try {
       await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
       await journey.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).count(),0);
-      assert.deepEqual(writes,['release','complete','assessment','submit','advance']);
+      assert.deepEqual(writes,['release','complete','assessment','submit',...(role==='player'?['release','release']:['advance'])]);
       assert.deepEqual(failuresSeen,[403],'Only the synthetic revoked delivery may fail');
       assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');
       results.push({kind:'synthetic-training-journey',role,viewport:viewport.name,

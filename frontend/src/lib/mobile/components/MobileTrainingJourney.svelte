@@ -2,7 +2,7 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold} from '../training-delivery.ts';
-  let {controller}:{controller:MobileAuthController}=$props();
+  let {controller,onClassificationApplied}:{controller:MobileAuthController;onClassificationApplied:()=>void}=$props();
   let unit=$state<TrainingUnit|null>(null),status=$state<TrainingHold|null>(null);
   let busy=$state(true),unavailable=$state(false),error=$state(false),locale=$state<'el'|'en'>('el');
   let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
@@ -14,7 +14,7 @@
     not_released:'Η πρώτη ενότητα είναι έτοιμη για έλεγχο διαθεσιμότητας.',
     no_approved_unit:'Δεν υπάρχει ακόμη εγκεκριμένη πρώτη ενότητα για την κατηγορία και γλώσσα σου.',
     legacy_transition_required:'Το προηγούμενο ιστορικό χρειάζεται ασφαλή μεταφορά. Δεν ξεκινά δεύτερη διαδρομή.',
-    classification_review_required:'Η νέα ταξινόμηση χρειάζεται επαλήθευση.',
+    classification_review_required:'Η κατηγορία σου άλλαξε. Έλεγξε για την επόμενη ενότητα στη γλώσσα του προηγούμενου μαθήματος.',
     unit_review_required:'Η ενότητα χρειάζεται νέα έγκριση. Το ιστορικό σου παραμένει.',
     locked:'Η επόμενη ενέργεια δεν έχει ξεκλειδώσει ακόμη.',
     no_approved_next_unit:'Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη. Η πρόοδός σου παραμένει.'
@@ -29,6 +29,7 @@
     if(!alive||busy&&request.operation!=='read')return;
     const id=++epoch;
     const prior=unit,oldQuestions=questions,oldAnswers=answers;
+    const wasClassified=status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit';
     busy=true;error=false;status=null;unavailable=false;
     // Do not display stale content while authorization is being checked.
     unit=null;questions=[];answers={};
@@ -43,6 +44,7 @@
       }
       if(result.status==='released'){
         unit=result;
+        if(request.operation==='release'&&wasClassified)onClassificationApplied();
         if(request.operation==='read'&&prior?.assignment_id===result.assignment_id&&prior.unit_version_id===result.unit_version_id&&
           oldQuestions.length&&result.clock.quiz_ready){
           const q=await controller.trainingDelivery({operation:'assessment',assignment_id:result.assignment_id,unit_version_id:result.unit_version_id});
@@ -91,6 +93,10 @@
     {#if status==='not_released'||status==='no_approved_unit'}
       <label>Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
       <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>Έναρξη πρώτης ενότητας</button>
+    {/if}
+    {#if !unit&&(status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit')}
+      <label>Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
+      <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>Έλεγχος επόμενης ενότητας</button>
     {/if}
     {#if unit}
       <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
