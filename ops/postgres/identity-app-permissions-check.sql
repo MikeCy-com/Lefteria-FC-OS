@@ -27,7 +27,7 @@ BEGIN
   END IF;
   -- Training Hub P1a is intentionally inaccessible until live-session
   -- authorization and reviewed enrollment policy are implemented.
-  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands','hub.training_fan_age_reviews','hub.training_fan_review_events','hub.training_legacy_reviews','hub.training_legacy_links','hub.training_review_release','hub.training_age_policy_events','hub.training_lesson_band_events','hub.training_unit_versions','hub.training_learner_units','hub.training_unit_lesson_completions','hub.training_unit_assessments','hub.training_delivery_release'] LOOP
+  FOREACH private_table IN ARRAY ARRAY['hub.training_learners','hub.training_enrollments','hub.training_age_policies','hub.training_age_policy_bands','hub.training_fan_age_reviews','hub.training_fan_review_events','hub.training_legacy_reviews','hub.training_legacy_links','hub.training_review_release','hub.training_age_policy_events','hub.training_lesson_band_events','hub.training_unit_versions','hub.training_learner_units','hub.training_unit_lesson_completions','hub.training_unit_assessments','hub.training_delivery_release','hub.training_lesson_ready_notices'] LOOP
     IF NOT row_security_active(private_table)
        OR has_table_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
        OR has_any_column_privilege(current_user,private_table,'SELECT,INSERT,UPDATE,REFERENCES')
@@ -72,6 +72,8 @@ BEGIN
     OR has_function_privilege(current_user,'hub.training_academy_legacy_start(uuid,uuid)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_academy_legacy_cutovers','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_academy_legacy_cutovers','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'hub.training_project_lesson_ready(jsonb)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.training_record_lesson_ready()','EXECUTE')
     OR has_function_privilege(current_user,'hub.recover_training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.release_training_reclassified_unit(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)','EXECUTE')
@@ -79,6 +81,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.advance_training_unit(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.read_training_workspace(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_delivery(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')

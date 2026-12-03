@@ -99,6 +99,7 @@
       <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>{status==='unit_review_required'?'Έλεγχος εγκεκριμένης συνέχειας':'Έλεγχος επόμενης ενότητας'}</button>
     {/if}
     {#if unit}
+      {#if unit.lesson_ready_notice}<p role="status" class="notice" data-testid="training-lesson-ready">Το μάθημά σου είναι διαθέσιμο.</p>{/if}
       <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
       <h3>{unit.lesson.title}</h3>
       <p><strong>Στόχος:</strong> {unit.objective}</p>
@@ -137,6 +138,7 @@
   .journey{border-top:1px solid #665e43;padding-top:16px;min-width:0;margin-top:18px}
   h2{font-size:20px}h3{font-size:18px}p,label{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
   .kicker{color:#e4bd67;font-size:12px;letter-spacing:.08em;font-weight:700}
+  .notice{border-inline-start:3px solid #e4bd67;padding-inline-start:10px;font-weight:600}
   .lesson-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:14px;border:1px solid #555;border-radius:10px}
   .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin-block:14px}
   .steps div{padding:10px;border:1px solid #555;border-radius:8px}.steps span,.steps strong{display:block;font-size:13px}

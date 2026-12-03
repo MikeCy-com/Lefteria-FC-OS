@@ -24,7 +24,7 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
     private static readonly HashSet<string> EmptyStatuses=["not_released","no_approved_unit","legacy_transition_required",
         "classification_review_required","unit_review_required","locked","no_approved_next_unit"];
 
-    public async Task<JsonElement> ExecuteAsync(MobileSession actor,TrainingDeliveryRequest body,CancellationToken ct)
+    public async Task<JsonElement> ExecuteAsync(MobileSession actor,TrainingDeliveryRequest body,bool withLessonNotice,CancellationToken ct)
     {
         if(actor.TrainingGeneration<=0 || actor.Role is not (MobileRole.Player or MobileRole.Fan)) throw Denied();
         if(configuration["TrainingHub:DeliveryEnabled"]!="true" || configuration["TrainingHub:EnrollmentEnabled"]!="true" ||
@@ -36,10 +36,9 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
             await database.Database.OpenConnectionAsync(ct);
             try
             {
-                await using var command=new NpgsqlCommand("""
-                  SELECT hub.mobile_training_delivery(@sid,@generation,@identity,@phone,@role,@expires,
-                    @operation,@locale,@assignment,@version,@answers)::text
-                  """,(NpgsqlConnection)database.Database.GetDbConnection());
+                const string args="(@sid,@generation,@identity,@phone,@role,@expires,@operation,@locale,@assignment,@version,@answers)::text";
+                var function=withLessonNotice?"hub.mobile_training_delivery_with_notice":"hub.mobile_training_delivery";
+                await using var command=new NpgsqlCommand("SELECT "+function+args,(NpgsqlConnection)database.Database.GetDbConnection());
                 void Param(string name,NpgsqlDbType type,object? value)=>command.Parameters.Add(name,type).Value=value??DBNull.Value;
                 Param("sid",NpgsqlDbType.Uuid,actor.DeviceSessionId);
                 Param("generation",NpgsqlDbType.Bigint,actor.TrainingGeneration);
@@ -56,7 +55,7 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
                 if(raw is null || raw.Length>150000) throw Unavailable();
                 using var doc=JsonDocument.Parse(raw);
                 var result=doc.RootElement;
-                if(!ValidProjection(result,body)) throw Unavailable();
+                if(!ValidProjection(result,body,withLessonNotice)) throw Unavailable();
                 return result.Clone();
             }
             finally { await database.Database.CloseConnectionAsync(); }
@@ -92,16 +91,20 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
     private static bool Bool(JsonElement e)=>e.ValueKind is JsonValueKind.True or JsonValueKind.False;
     private static bool Grade(JsonElement e)=>Number(e.GetProperty("total"),3,20)&&
         Number(e.GetProperty("score"),0,e.GetProperty("total").GetInt32())&&Time(e.GetProperty("submitted_at"));
-    private static bool ValidProjection(JsonElement e,TrainingDeliveryRequest b)
+    private static bool ValidProjection(JsonElement e,TrainingDeliveryRequest b,bool withLessonNotice)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||!Text(status,40))return false;
         var s=status.GetString()!;
         if(EmptyStatuses.Contains(s))return Shape(e,"status");
         if(s=="released")
         {
-            if(b.Operation is "assessment" or "submit" ||
-              !Shape(e,"status","assignment_id","unit_version_id","unit_number","released_at","locale","objective",
-                 "estimated_minutes","lesson","lesson_completed_at","assessment","clock") ||
+            string[] keys=["status","assignment_id","unit_version_id","unit_number","released_at","locale","objective",
+                 "estimated_minutes","lesson","lesson_completed_at","assessment","clock"];
+            var hasNotice=e.TryGetProperty("lesson_ready_notice",out var notice);
+            if(hasNotice!=withLessonNotice||b.Operation is "assessment" or "submit" ||
+              !Shape(e,hasNotice?[..keys,"lesson_ready_notice"]:keys) ||
+              (hasNotice&&(!Bool(notice)||(notice.ValueKind==JsonValueKind.True&&
+                e.GetProperty("lesson_completed_at").ValueKind!=JsonValueKind.Null))) ||
               !Id(e.GetProperty("assignment_id"))||!Id(e.GetProperty("unit_version_id"))||
               !Number(e.GetProperty("unit_number"),1,520)||!Time(e.GetProperty("released_at"))||
               !Text(e.GetProperty("locale"),2)||e.GetProperty("locale").GetString() is not ("el" or "en")||
@@ -158,7 +161,9 @@ public static class MobileTrainingDeliveryEndpoints
                 {
                     if(context.Request.Query.Count!=0 || context.Request.ContentLength is >16384)
                         throw new MobileAuthException(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid learning request.");
-                    return store.ExecuteAsync(MobilePrincipal.Read(context.User),body,ct);
+                    var capability=context.Request.Headers["X-Lefteria-Lesson-Notice"];
+                    return store.ExecuteAsync(MobilePrincipal.Read(context.User),body,
+                        capability.Count==1&&capability[0]=="1",ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingDelivery")
             .ExcludeFromDescription().WithMobileErrors();

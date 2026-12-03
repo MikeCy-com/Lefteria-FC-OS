@@ -344,6 +344,7 @@ try {
           estimated_minutes:10,lesson:{title:next?'Fixture follow-up lesson':replacement?'Fixture replacement lesson':'Fixture passing lesson',
             body:next?'Follow-up passing practice.':replacement?'Protect the ball before the pass.':'Look up before sending the pass.',revision_id:fixtureId(next?8:replacement?22:5)},
           lesson_completed_at:stage==='completed'||stage==='assessed'?at:null,
+          lesson_ready_notice:stage==='next'||(stage==='released'&&!replacement),
           assessment:stage==='assessed'?grade:null,clock:{practice_at:at,quiz_at:at,next_at:at,
             quiz_ready:stage==='completed'||stage==='assessed',next_ready:stage==='assessed'}};
       };
@@ -363,6 +364,7 @@ try {
         }
         if(endpoint!=='/api/mobile/hub/training-delivery'||req.method()!=='POST')
           return send(503,{code:'isolated_private_api_unavailable'});
+        assert.equal(req.headers()['x-lefteria-lesson-notice'],'1','Notice projection must be explicitly negotiated');
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
         if(body.operation==='read'){
@@ -414,9 +416,17 @@ try {
       const journey=page.getByTestId('training-weekly-learning');
       await journey.getByRole('button',{name:'Έναρξη πρώτης ενότητας'}).click();
       await journey.getByText('Look up before sending the pass.',{exact:true}).waitFor();
+      const deliveryNotice=journey.getByTestId('training-lesson-ready');
+      await deliveryNotice.waitFor();
+      assert.equal(await deliveryNotice.innerText(),'Το μάθημά σου είναι διαθέσιμο.');
+      assert.equal(await deliveryNotice.count(),1);
+      await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      await deliveryNotice.waitFor();
+      assert.equal(await deliveryNotice.count(),1,'Refreshing duplicated the in-app notice');
       assert.equal(await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).count(),0);
       await journey.getByRole('button',{name:'Ολοκλήρωσα το μάθημα'}).click();
       await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).click();
+      assert.equal(await deliveryNotice.count(),0,'Completed lesson still showed a lesson-ready notice');
       const submit=journey.getByRole('button',{name:'Υποβολή αξιολόγησης'});
       if(role==='fan'){
         await submit.waitFor();
@@ -428,6 +438,7 @@ try {
         assert.equal(await journey.getByRole('heading',{name:'Fixture passing lesson'}).count(),0);
         await recover.click();
         await journey.getByRole('heading',{name:'Fixture replacement lesson'}).waitFor();
+        assert.equal(await deliveryNotice.count(),0,'Same-week replacement created another lesson notice');
         assert.equal(await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).count(),0,'Replacement reused a completion');
         await journey.getByRole('button',{name:'Ολοκλήρωσα το μάθημα'}).click();
         await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).click();
@@ -460,6 +471,7 @@ try {
         await recover.click();
       }
       await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).waitFor();
+      await deliveryNotice.waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).count(),0);
       const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
       assert.ok(dimensions[0]<=dimensions[1]+2,'Training Hub screen overflows viewport');
@@ -469,6 +481,7 @@ try {
       await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
       await journey.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).count(),0);
+      assert.equal(await deliveryNotice.count(),0,'Revocation left a private notice visible');
       assert.deepEqual(writes,['release','complete','assessment',...(role==='fan'?['release','complete','assessment']:[]),'submit',...(role==='player'?['release','release']:['release'])]);
       assert.deepEqual(failuresSeen,[403],'Only the synthetic revoked delivery may fail');
       assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');

@@ -84,9 +84,11 @@ internal sealed partial class IdentityHttpChecks
         var curriculum=new List<(Guid Content,Guid Revision,Guid Quiz)>();
         var quizzes=new Dictionary<(int Week,string Position),Guid>();
         var deliveryJson=new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
-        async Task<JsonElement> Deliver(object request,int expected=200)
+        async Task<JsonElement> Deliver(object request,int expected=200,bool withNotice=true)
         {
-            using var response=await client.PostAsJsonAsync(deliveryEndpoint,request,deliveryJson);
+            using var http=new HttpRequestMessage(HttpMethod.Post,deliveryEndpoint){Content=JsonContent.Create(request,options:deliveryJson)};
+            if(withNotice)http.Headers.Add("X-Lefteria-Lesson-Notice","1");
+            using var response=await client.SendAsync(http);
             Check.True(response.Headers.CacheControl?.NoStore==true,"Private delivery must not be cached.");
             return await ExpectAsync(response,expected);
         }
@@ -123,6 +125,7 @@ internal sealed partial class IdentityHttpChecks
             var first=await Deliver(new{operation="release",locale="el"});
             Status(first,"released");
             Check.Equal("Fixture lesson body",first.GetProperty("lesson").GetProperty("body").GetString(),"Wrong lesson body.");
+            Check.True(first.GetProperty("lesson_ready_notice").GetBoolean(),"First release did not produce the private lesson-ready notice.");
             var originalAssignment=first.GetProperty("assignment_id").GetGuid();
             var assignmentId=originalAssignment;
             var originalVersion=first.GetProperty("unit_version_id").GetGuid();
@@ -130,11 +133,22 @@ internal sealed partial class IdentityHttpChecks
             var replay=await Deliver(new{operation="release",locale="el"});
             Check.Equal(assignmentId,replay.GetProperty("assignment_id").GetGuid(),"Release retry changed assignment.");
             Check.Equal(first.GetProperty("released_at").GetString(),replay.GetProperty("released_at").GetString(),"Release retry changed clock.");
+            Check.True(replay.GetProperty("lesson_ready_notice").GetBoolean(),"Release replay lost the pending notice.");
+            var noticeCount=await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM hub.training_lesson_ready_notices n
+                  JOIN hub.training_learner_units a ON a.id=n.assignment_id AND a.unit_version_id=n.unit_version_id
+                  WHERE a.learner_id={learner} AND a.unit_number=1
+                """).SingleAsync();
+            Check.Equal(1,noticeCount,"Release retry produced duplicate notices.");
             var opened=await Deliver(new{operation="read"});
             Status(opened,"released");
             Check.Equal(assignmentId,opened.GetProperty("assignment_id").GetGuid(),"Reading replaced the learner assignment.");
+            var legacyProjection=await Deliver(new{operation="read"},withNotice:false);
+            Check.True(!legacyProjection.TryGetProperty("lesson_ready_notice",out _),"Old clients unexpectedly received new fields.");
             var completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
             Check.True(completed.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,"Lesson completion was not recorded.");
+            Check.True(!completed.GetProperty("lesson_ready_notice").GetBoolean(),"Completion did not suppress the notice.");
+            Check.True(!(await Deliver(new{operation="read"})).GetProperty("lesson_ready_notice").GetBoolean(),"Notice reappeared after refresh.");
             Status(await Deliver(new{operation="assessment",assignmentId,unitVersionId}),"locked");
 
             await AgeSyntheticAssignment(assignmentId,learner,97);
@@ -156,6 +170,7 @@ internal sealed partial class IdentityHttpChecks
                 Status(await Deliver(new{operation="release",locale="en"}),"unit_review_required");
                 var replacement=await Deliver(new{operation="release",locale="el"});
                 Status(replacement,"released");
+                Check.True(!replacement.GetProperty("lesson_ready_notice").GetBoolean(),"Same-week replacement produced another lesson notice.");
                 assignmentId=replacement.GetProperty("assignment_id").GetGuid();
                 unitVersionId=replacement.GetProperty("unit_version_id").GetGuid();
                 Check.True(assignmentId!=originalAssignment&&unitVersionId!=originalVersion,"Replacement did not pin the new revision.");
@@ -256,6 +271,7 @@ internal sealed partial class IdentityHttpChecks
                 Check.Equal(next.GetProperty("assignment_id").GetGuid(),retry.GetProperty("assignment_id").GetGuid(),"Graded withdrawal released an extra week.");
             }
             Status(next,"released");
+            Check.True(next.GetProperty("lesson_ready_notice").GetBoolean(),"Successor did not receive a new notice.");
             Check.Equal(2,next.GetProperty("unit_number").GetInt32(),"Day 7 did not advance a learner with a low assessment score.");
             Check.True(next.GetProperty("assignment_id").GetGuid()!=assignmentId &&
                 next.GetProperty("assessment").ValueKind==JsonValueKind.Null &&
@@ -475,12 +491,14 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE hub.training_unit_assessments DISABLE TRIGGER training_unit_assessment_immutable;
                 ALTER TABLE hub.training_unit_lesson_completions DISABLE TRIGGER training_unit_lesson_completion_immutable;
+                ALTER TABLE hub.training_lesson_ready_notices DISABLE TRIGGER training_lesson_ready_notice_immutable;
                 ALTER TABLE hub.training_learner_units DISABLE TRIGGER training_learner_unit_immutable;
                 ALTER TABLE hub.training_unit_versions DISABLE TRIGGER training_unit_version_immutable;
                 ALTER TABLE hub.training_lesson_band_events DISABLE TRIGGER training_lesson_band_events_immutable;
                 """);
             await Exec($"DELETE FROM hub.training_unit_assessments a USING hub.training_learner_units u,hub.training_learners l WHERE a.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_unit_lesson_completions c USING hub.training_learner_units u,hub.training_learners l WHERE c.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            await Exec($"DELETE FROM hub.training_lesson_ready_notices n USING hub.training_learner_units u,hub.training_learners l WHERE n.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_learner_units u USING hub.training_learners l WHERE u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             foreach(var material in curriculum)
             {
@@ -497,6 +515,7 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE hub.training_unit_assessments ENABLE TRIGGER training_unit_assessment_immutable;
                 ALTER TABLE hub.training_unit_lesson_completions ENABLE TRIGGER training_unit_lesson_completion_immutable;
+                ALTER TABLE hub.training_lesson_ready_notices ENABLE TRIGGER training_lesson_ready_notice_immutable;
                 ALTER TABLE hub.training_learner_units ENABLE TRIGGER training_learner_unit_immutable;
                 ALTER TABLE hub.training_unit_versions ENABLE TRIGGER training_unit_version_immutable;
                 ALTER TABLE hub.training_lesson_band_events ENABLE TRIGGER training_lesson_band_events_immutable;

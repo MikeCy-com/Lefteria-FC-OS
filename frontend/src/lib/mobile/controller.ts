@@ -320,14 +320,14 @@ export function createMobileAuthController(options: {
     return { Authorization: `Bearer ${token}` };
   }
 
-  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown):Promise<unknown> {
+  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>):Promise<unknown> {
     const current=state.user;
     if(state.status!=='authenticated' || !current?.current_role_available || !token)
       throw new ApiFailure(401,'Απαιτείται ενεργή σύνδεση.');
     const sessionToken=token, opRevision=revision;
     const reply=await (options.fetch??globalThis.fetch)(options.baseUrl+path,{
       method,cache:'no-store',
-      headers:{...authorization(),...(content===undefined?{}:{'Content-Type':'application/json'})},
+      headers:{...requestHeaders,...authorization(),...(content===undefined?{}:{'Content-Type':'application/json'})},
       ...(content===undefined?{}:{body:JSON.stringify(content)})
     });
     // The network request and JSON stream can each resolve after a role,
@@ -1725,7 +1725,7 @@ export function createMobileAuthController(options: {
       const role=state.user?.role;
       if((role!=='player'&&role!=='fan')||!state.user?.current_role_available)return null;
       try{
-        const result=await chatRequest('/api/mobile/hub/training-delivery','POST',request);
+        const result=await chatRequest('/api/mobile/hub/training-delivery','POST',request,{'X-Lefteria-Lesson-Notice':'1'});
         if(!validTrainingDelivery(result,request))throw new Error('Unverified learning response.');
         return result;
       }catch(error){
