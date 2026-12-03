@@ -369,12 +369,13 @@ try {
           assert.deepEqual(body,{operation:'read'});
           return send(200,stage==='not_released'?{status:'not_released'}:
             stage==='reclassified'?{status:'classification_review_required'}:
-            stage==='withdrawn'?{status:'unit_review_required'}:currentUnit());
+            stage==='withdrawn'||stage==='graded-withdrawn'?{status:'unit_review_required'}:currentUnit());
         }
         writes.push(body.operation);
         if(body.operation==='release'){
           assert.deepEqual(body,{operation:'release',locale:'el'});
           if(stage==='withdrawn'){replacement=true;stage='released';return send(200,currentUnit());}
+          if(stage==='graded-withdrawn'){stage='next';return send(200,currentUnit());}
           if(stage==='reclassified'){
             if(!classificationReady)return send(200,{status:'no_approved_next_unit'});
             stage='next';return send(200,currentUnit());
@@ -421,7 +422,7 @@ try {
         await submit.waitFor();
         stage='withdrawn';
         await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
-        const recover=journey.getByRole('button',{name:'Έλεγχος εγκεκριμένης αντικατάστασης'});
+        const recover=journey.getByRole('button',{name:'Έλεγχος εγκεκριμένης συνέχειας'});
         await recover.waitFor();
         assert.equal(await submit.count(),0,'Withdrawn quiz still exposed submit controls');
         assert.equal(await journey.getByRole('heading',{name:'Fixture passing lesson'}).count(),0);
@@ -449,7 +450,15 @@ try {
         classificationReady=true;
         await transition.click();
         await page.getByTestId('training-hub-workspace').getByText('U12',{exact:true}).waitFor();
-      }else await journey.getByRole('button',{name:'Επόμενη ενότητα',exact:true}).click();
+      }else{
+        stage='graded-withdrawn';
+        await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+        const recover=journey.getByRole('button',{name:'Έλεγχος εγκεκριμένης συνέχειας'});
+        await recover.waitFor();
+        assert.equal(await journey.getByRole('heading',{name:'Fixture replacement lesson'}).count(),0);
+        assert.equal(await submit.count(),0);
+        await recover.click();
+      }
       await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).count(),0);
       const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
@@ -460,7 +469,7 @@ try {
       await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
       await journey.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).count(),0);
-      assert.deepEqual(writes,['release','complete','assessment',...(role==='fan'?['release','complete','assessment']:[]),'submit',...(role==='player'?['release','release']:['advance'])]);
+      assert.deepEqual(writes,['release','complete','assessment',...(role==='fan'?['release','complete','assessment']:[]),'submit',...(role==='player'?['release','release']:['release'])]);
       assert.deepEqual(failuresSeen,[403],'Only the synthetic revoked delivery may fail');
       assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');
       results.push({kind:'synthetic-training-journey',role,viewport:viewport.name,

@@ -12,7 +12,9 @@ internal sealed partial class IdentityHttpChecks
     private Task TrainingEnrollmentAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false);
     private Task TrainingLegacyFanAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(true);
 
-    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan)
+    private Task TrainingFirstUnitClassificationAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,true);
+
+    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -232,8 +234,27 @@ internal sealed partial class IdentityHttpChecks
                 return originalAssignment;
             }
 
+            if(recoverWithdrawn)
+            {
+                await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'withdraw',{version},'U12','el','all',1,3,NULL,NULL,NULL,NULL,NULL,NULL,{reviewReason},true)");
+                Status(await Deliver(new{operation="read"}),"unit_review_required");
+                Status(await Deliver(new{operation="release",locale="el"}),"locked");
+                Status(await Deliver(new{operation="release",locale="en"}),"unit_review_required");
+            }
             await AgeSyntheticAssignment(assignmentId,learner,169);
-            var next=await Deliver(new{operation="advance",assignmentId,unitVersionId});
+            var next=recoverWithdrawn?await Deliver(new{operation="release",locale="el"}):
+                await Deliver(new{operation="advance",assignmentId,unitVersionId});
+            if(recoverWithdrawn)
+            {
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM hub.training_unit_assessments g
+                      WHERE g.assignment_id={assignmentId} AND g.unit_version_id={unitVersionId} AND g.score=1
+                        AND g.total=3 AND g.submitted_at={grade.GetProperty("submitted_at").GetDateTimeOffset()})
+                    AND (SELECT count(*) FROM hub.training_learner_units WHERE learner_id={learner} AND unit_number=1)=2 AS "Value"
+                    """).SingleAsync(),"Withdrawing assessed material changed the earned grade or created another attempt.");
+                var retry=await Deliver(new{operation="release",locale="el"});
+                Check.Equal(next.GetProperty("assignment_id").GetGuid(),retry.GetProperty("assignment_id").GetGuid(),"Graded withdrawal released an extra week.");
+            }
             Status(next,"released");
             Check.Equal(2,next.GetProperty("unit_number").GetInt32(),"Day 7 did not advance a learner with a low assessment score.");
             Check.True(next.GetProperty("assignment_id").GetGuid()!=assignmentId &&
@@ -310,6 +331,32 @@ internal sealed partial class IdentityHttpChecks
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
             var academyPosition=academy.GetProperty("verified_position").GetString()!;
+            if(beforeFirst)
+            {
+                await SeedUnit("U10",9,10,1,academyPosition);
+                await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date WHERE player_id={player}");
+                var updated=await Read(200);
+                Stable(academy,updated);
+                Check.True(!updated.GetProperty("classification_changed").GetBoolean(),"First unit cannot be held by a stale classification.");
+                Check.Equal("U12",updated.GetProperty("age_band").GetString(),"Before the first unit, canonical age should win.");
+                Status(await Deliver(new{operation="read"}),"not_released");
+                Status(await Deliver(new{operation="release",locale="el"}),"no_approved_unit");
+                await SeedUnit("U12",11,12,1,academyPosition);
+                var first=await Deliver(new{operation="release",locale="el"});
+                Status(first,"released");
+                Check.Equal(1,first.GetProperty("unit_number").GetInt32(),"Before-first reclassification skipped a unit.");
+                var pinned=first.GetProperty("unit_version_id").GetGuid();
+                var learner=updated.GetProperty("learner_id").GetGuid();
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM hub.training_learner_units a
+                      JOIN hub.training_unit_versions v ON v.id=a.unit_version_id
+                      JOIN hub.training_enrollments e ON e.learner_id=a.learner_id
+                      WHERE a.learner_id={learner} AND a.unit_number=1 AND v.id={pinned}
+                        AND v.age_band='U12' AND e.age_band='U10') AS "Value"
+                    """).SingleAsync(),"First assignment used stale material or rewrote enrollment evidence.");
+                Stable(academy,await Read(200));
+                return;
+            }
             await SeedUnit("U10",9,10,1,academyPosition);
             await SeedUnit("U10",9,10,2,academyPosition);
             var academyAssignment=await VerifyJourney(academy.GetProperty("learner_id").GetGuid(),!transferFan,academyPosition);

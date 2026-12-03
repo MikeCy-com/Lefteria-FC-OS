@@ -44,7 +44,7 @@ public sealed class TrainingHubAssignmentRecovery : Migration
 
     // Reuse the versioned migration bodies without changing the historical SQL
     // they emit. If a body drifts, fail rather than silently ignoring a patch.
-    private static string AttemptOrder(string sql) =>
+    internal static string AttemptOrder(string sql) =>
         sql.Contains("ORDER BY a.unit_number DESC LIMIT 1", StringComparison.Ordinal)
             ? ReplaceExact(sql, "ORDER BY a.unit_number DESC LIMIT 1", "ORDER BY a.unit_number DESC,a.attempt DESC LIMIT 1")
             : ReplaceExact(sql, "ORDER BY unit_number DESC LIMIT 1", "ORDER BY unit_number DESC,attempt DESC LIMIT 1");
@@ -82,7 +82,7 @@ public sealed class TrainingHubAssignmentRecovery : Migration
           REFERENCES hub.training_learner_units(id,learner_id,unit_number,released_at,attempt);
 """;
 
-    private const string Recover = """
+    internal const string Recover = """
       CREATE FUNCTION hub.recover_training_learner_unit(
         _sid uuid,_generation bigint,_identity uuid,_phone text,_role text,_expires timestamptz,_locale text
       ) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
