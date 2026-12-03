@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,untrack} from 'svelte';
   import {replayPassing,type PassingCommand,type PassingReplay} from '../football-iq-engine.ts';
   import {validPassingReceipt,type PassingRun,type PassingReceipt,type PassingSubmission} from '../football-iq.ts';
   let {run,assignmentId,unitVersionId,submit,onClose}:{
@@ -9,7 +9,7 @@
   // Parent must key this component by the authorized run ID and unmount
   // on actor or assignment changes. Commands exist in memory only.
   let commands=$state<PassingCommand[]>([]);
-  let replay=$state<PassingReplay>(replayPassing(run.definition,[]));
+  let replay=$state<PassingReplay>(untrack(()=>replayPassing(run.definition,[])));
   let receipt=$state<PassingReceipt|null>(null);
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let alive=false,epoch=0,timer:ReturnType<typeof setTimeout>|undefined;
@@ -19,6 +19,7 @@
   const canAct=$derived(!busy&&!cooldown&&!expired&&!failed&&!receipt&&!frame.finished&&frame.carrier!==null);
   const elapsed=$derived(frame.tick/10);
   const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.027));
+  function pageIsHidden():boolean{return document.visibilityState==='hidden';}
   function isExpired(){return Date.now()>=Date.parse(run.expires_at);}
   function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
   function invalidate(){epoch++;stopTimer();commands=[];replay=replayPassing(run.definition,[]);receipt=null;busy=false;cooldown=false;failed=false;}
@@ -28,7 +29,7 @@
     if(isExpired()){invalidate();expired=true;}
   }
   function apply(action:PassingCommand['action'],x=0,y=0,target=0){
-    if(!alive||busy||expired||failed||receipt||frame.finished||document.visibilityState==='hidden')return;
+    if(!alive||busy||expired||failed||receipt||frame.finished||pageIsHidden())return;
     if(isExpired()){checkTime();return;}
     const next=[...commands,{tick:commands.length+1,action,x,y,target}];
     try{
@@ -37,7 +38,7 @@
       // only automatic wait commands are legal. Never rush the server clock.
       timer=setTimeout(()=>{
         timer=undefined;cooldown=false;
-        if(!alive||expired||document.visibilityState==='hidden')return;
+        if(!alive||expired||pageIsHidden())return;
         if(!frame.finished&&frame.carrier===null)apply('wait');
       },100);
     }catch{failed=true;}
@@ -52,7 +53,7 @@
     if(direction){event.preventDefault();move(...direction);}
   }
   async function save(){
-    if(!alive||busy||cooldown||expired||receipt||!frame.finished||document.visibilityState==='hidden')return;
+    if(!alive||busy||cooldown||expired||receipt||!frame.finished||pageIsHidden())return;
     if(isExpired()){checkTime();return;}
     const id=++epoch;
     busy=true;failed=false;
@@ -60,7 +61,7 @@
       // Send commands only. No local score, evidence, client time or scenario.
       const result=await submit({assignment_id:assignmentId,unit_version_id:unitVersionId,run_id:run.run_id,
         commands:commands.map(c=>({...c}))});
-      if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+      if(!alive||id!==epoch||pageIsHidden())return;
       if(!validPassingReceipt(result,run,replay)){failed=true;return;}
       receipt=result;
     }catch{if(alive&&id===epoch)failed=true;}
@@ -86,7 +87,7 @@
     <p class="objective">{run.objective}</p>
     <div class="game-meta"><span>Χρόνος άσκησης <strong>{elapsed.toFixed(1)} / {(scenario.tick_limit/10).toFixed(1)}″</strong></span>
       <span>Πάσες <strong>{replay.evidence.filter(e=>e.outcome==='received').length}</strong></span></div>
-    <div class="pitch" role="group" aria-label="Γήπεδο · χρησιμοποίησε τα βέλη για κίνηση" tabindex="0" onkeydown={key}>
+    <div class="pitch">
       <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας">
         <rect width={scenario.width} height={scenario.height} fill="#155c3d"/>
         {#each [0,2,4,6] as stripe}
@@ -116,11 +117,11 @@
       <p class="hint">{frame.carrier===null?'Η μπάλα ταξιδεύει…':'Κινήσου για να δημιουργήσεις χώρο και διάλεξε συμπαίκτη.'}</p>
       <div class="controls">
         <div class="movement" role="group" aria-label="Κίνηση παίκτη">
-          <button type="button" class="up" disabled={!canAct} onclick={()=>move(0,-1)} aria-label="Πάνω">↑</button>
-          <button type="button" disabled={!canAct} onclick={()=>move(-1,0)} aria-label="Αριστερά">←</button>
-          <button type="button" disabled={!canAct} onclick={wait} aria-label="Αναμονή">•</button>
-          <button type="button" disabled={!canAct} onclick={()=>move(1,0)} aria-label="Δεξιά">→</button>
-          <button type="button" class="down" disabled={!canAct} onclick={()=>move(0,1)} aria-label="Κάτω">↓</button>
+          <button type="button" class="up" disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
+          <button type="button" disabled={!canAct} onclick={()=>move(-1,0)} onkeydown={key} aria-label="Αριστερά">←</button>
+          <button type="button" disabled={!canAct} onclick={wait} onkeydown={key} aria-label="Αναμονή">•</button>
+          <button type="button" disabled={!canAct} onclick={()=>move(1,0)} onkeydown={key} aria-label="Δεξιά">→</button>
+          <button type="button" class="down" disabled={!canAct} onclick={()=>move(0,1)} onkeydown={key} aria-label="Κάτω">↓</button>
         </div>
         <div class="targets" role="group" aria-label="Επιλογή πάσας">
           <span>ΠΑΣΑ ΠΡΟΣ</span>
@@ -164,7 +165,7 @@
   .controls{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
   .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:190px;flex:0 1 190px}
   button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
-  button:focus-visible,.pitch:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}
+  button:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}
   button:disabled{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
   .up,.down{grid-column:2}.up{grid-row:1}.down{grid-row:3}
   .targets{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 125px}.targets span{flex-basis:100%;font-size:11px;font-weight:700;color:#c6cfc8}
