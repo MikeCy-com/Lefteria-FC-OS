@@ -84,10 +84,10 @@ internal sealed partial class IdentityHttpChecks
         var curriculum=new List<(Guid Content,Guid Revision,Guid Quiz)>();
         var quizzes=new Dictionary<(int Week,string Position),Guid>();
         var deliveryJson=new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
-        async Task<JsonElement> Deliver(object request,int expected=200,bool withNotice=true)
+        async Task<JsonElement> Deliver(object request,int expected=200,int noticeVersion=2)
         {
             using var http=new HttpRequestMessage(HttpMethod.Post,deliveryEndpoint){Content=JsonContent.Create(request,options:deliveryJson)};
-            if(withNotice)http.Headers.Add("X-Lefteria-Lesson-Notice","1");
+            if(noticeVersion>0)http.Headers.Add("X-Lefteria-Lesson-Notice",noticeVersion==2?"2":"1");
             using var response=await client.SendAsync(http);
             Check.True(response.Headers.CacheControl?.NoStore==true,"Private delivery must not be cached.");
             return await ExpectAsync(response,expected);
@@ -117,10 +117,14 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units DISABLE TRIGGER training_learner_unit_immutable");
             var count=await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_learner_units SET released_at=statement_timestamp()-{hours}*interval '1 hour' WHERE learner_id={learner} AND unit_number=1 AND (id={assignment} OR id=(SELECT replaces_assignment_id FROM hub.training_learner_units WHERE id={assignment}))");
             Check.True(count is 1 or 2,"Fixture must age only the synthetic original and any replacement.");
+            await Exec($"UPDATE hub.training_quiz_notice_queue n SET next_check_at=greatest(a.released_at+interval '96 hours',c.completed_at) FROM hub.training_learner_units a JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id WHERE n.assignment_id=a.id AND a.learner_id={learner} AND a.id={assignment} AND n.ready_at IS NULL");
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units ENABLE TRIGGER training_learner_unit_immutable");
             await shift.CommitAsync();
         }
-        async Task<Guid> VerifyJourney(Guid learner, bool reclassify=false, string position="all",bool recoverWithdrawn=false)
+        Task<int> PrepareQuizNotices(bool forFan)=>db.Database.SqlQueryRaw<int>(forFan
+            ? "SELECT hub.process_due_training_fan_quiz_notices(20) AS \"Value\""
+            : "SELECT hub.process_due_training_academy_quiz_notices(20) AS \"Value\"").SingleAsync();
+        async Task<Guid> VerifyJourney(Guid learner, bool reclassify=false, string position="all",bool recoverWithdrawn=false,bool fanScope=false)
         {
             var first=await Deliver(new{operation="release",locale="el"});
             Status(first,"released");
@@ -143,15 +147,30 @@ internal sealed partial class IdentityHttpChecks
             var opened=await Deliver(new{operation="read"});
             Status(opened,"released");
             Check.Equal(assignmentId,opened.GetProperty("assignment_id").GetGuid(),"Reading replaced the learner assignment.");
-            var legacyProjection=await Deliver(new{operation="read"},withNotice:false);
+            var legacyProjection=await Deliver(new{operation="read"},noticeVersion:0);
             Check.True(!legacyProjection.TryGetProperty("lesson_ready_notice",out _),"Old clients unexpectedly received new fields.");
+            var lessonOnly=await Deliver(new{operation="read"},noticeVersion:1);
+            Check.True(lessonOnly.TryGetProperty("lesson_ready_notice",out _)&&!lessonOnly.TryGetProperty("quiz_ready_notice",out _),
+                "Existing lesson-only clients received a different contract.");
             var completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
             Check.True(completed.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,"Lesson completion was not recorded.");
             Check.True(!completed.GetProperty("lesson_ready_notice").GetBoolean(),"Completion did not suppress the notice.");
             Check.True(!(await Deliver(new{operation="read"})).GetProperty("lesson_ready_notice").GetBoolean(),"Notice reappeared after refresh.");
             Status(await Deliver(new{operation="assessment",assignmentId,unitVersionId}),"locked");
+            Check.True(!completed.GetProperty("quiz_ready_notice").GetBoolean(),"The Day 4 notice bypassed the lesson clock.");
+            Check.Equal(0,await PrepareQuizNotices(fanScope),"The worker prepared an early quiz notice.");
 
             await AgeSyntheticAssignment(assignmentId,learner,97);
+            Check.Equal(0,await PrepareQuizNotices(!fanScope),"A worker processed another learner track.");
+            Check.Equal(1,await PrepareQuizNotices(fanScope),"The eligible quiz did not produce one in-app notice.");
+            Check.Equal(0,await PrepareQuizNotices(fanScope),"Repeated worker pass produced a duplicate.");
+            var notice=await Deliver(new{operation="read"});
+            Check.True(notice.GetProperty("quiz_ready_notice").GetBoolean(),"Authorized session could not see the ready notice.");
+            await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=false WHERE approved_by={owner}");
+            var pausedNotice=await Deliver(new{operation="read"});
+            Check.True(pausedNotice.GetProperty("clock").GetProperty("quiz_ready").GetBoolean()&&
+              !pausedNotice.GetProperty("quiz_ready_notice").GetBoolean(),"Turning off notices should not disable the quiz.");
+            await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
             var quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
             Status(quiz,"ready");
             if(recoverWithdrawn)
@@ -193,6 +212,8 @@ internal sealed partial class IdentityHttpChecks
                     AND NOT EXISTS(SELECT 1 FROM hub.training_unit_assessments g WHERE g.assignment_id={originalAssignment}) AS "Value"
                     """).SingleAsync(),"Withdrawal erased prior evidence or counted as a failure.");
                 completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
+                Check.Equal(0,await PrepareQuizNotices(true),"Same-week replacement prepared a second quiz notice.");
+                Check.True(!completed.GetProperty("quiz_ready_notice").GetBoolean(),"Replacement displayed the withdrawn notice.");
                 quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
                 Status(quiz,"ready");
             }
@@ -210,6 +231,7 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(grade.GetProperty("submitted_at").GetString(),gradeReplay.GetProperty("submitted_at").GetString(),"Retry wrote a second grade.");
             var gradedUnit=await Deliver(new{operation="read"});
             Status(gradedUnit,"released");
+            Check.True(!gradedUnit.GetProperty("quiz_ready_notice").GetBoolean(),"Completed assessment notice reappeared.");
             Check.Equal(1,gradedUnit.GetProperty("assessment").GetProperty("score").GetInt32(),"Saved grade disappeared on resume.");
             Status(await Deliver(new{operation="advance",assignmentId,unitVersionId}),"locked");
 
@@ -342,6 +364,8 @@ internal sealed partial class IdentityHttpChecks
 
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},503);
             await Exec($"INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            Check.Equal(0,await PrepareQuizNotices(false),"Default-off notice worker unexpectedly processed work.");
+            await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
@@ -433,7 +457,7 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200),"not_released");
             await SeedUnit("U12",11,12,1,"all");
             if(transferFan||academyPosition!="all")await SeedUnit("U12",11,12,2,"all");
-            var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid(),recoverWithdrawn:transferFan);
+            var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid(),recoverWithdrawn:transferFan,fanScope:true);
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
             if(transferFan)
             {
@@ -497,6 +521,7 @@ internal sealed partial class IdentityHttpChecks
                 ALTER TABLE hub.training_lesson_band_events DISABLE TRIGGER training_lesson_band_events_immutable;
                 """);
             await Exec($"DELETE FROM hub.training_unit_assessments a USING hub.training_learner_units u,hub.training_learners l WHERE a.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            await Exec($"DELETE FROM hub.training_quiz_notice_queue n USING hub.training_learners l WHERE n.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_unit_lesson_completions c USING hub.training_learner_units u,hub.training_learners l WHERE c.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_lesson_ready_notices n USING hub.training_learner_units u,hub.training_learners l WHERE n.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_learner_units u USING hub.training_learners l WHERE u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");

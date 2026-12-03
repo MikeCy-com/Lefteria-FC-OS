@@ -11,6 +11,9 @@ test('delivery decoder rejects unexpected source fields, answer keys and mismatc
   assert.equal(validTrainingDelivery(page,{operation:'read'}),true);
   assert.equal(validTrainingDelivery({...page,lesson_ready_notice:true},{operation:'read'}),true);
   assert.equal(validTrainingDelivery({...page,lesson_ready_notice:false},{operation:'read'}),true);
+  assert.equal(validTrainingDelivery({...page,quiz_ready_notice:true},{operation:'read'}),false);
+  assert.equal(validTrainingDelivery({...page,quiz_ready_notice:'true'},{operation:'read'}),false);
+  assert.equal(validTrainingDelivery({...page,quiz_ready_notice:true,lesson_completed_at:date,clock:{...page.clock,quiz_ready:true}},{operation:'read'}),true);
   assert.equal(validTrainingDelivery({...page,lesson_ready_notice:true,lesson_completed_at:date},{operation:'read'}),false);
   assert.equal(validTrainingDelivery({...page,lesson_ready_notice:{title:'private data'}},{operation:'read'}),false);
   assert.equal(validTrainingDelivery({status:'unit_review_required',lesson_ready_notice:true},{operation:'read'}),false);
@@ -44,5 +47,5 @@ test('delivery is a private exact route; independent release gate and current ac
   assert.ok(component.includes('unit.clock.next_ready'));
   assert.ok(component.includes('document.visibilityState'));
   assert.ok(!component.includes('localStorage')&&!component.includes('correct_index')&&!component.includes('{@html'));
-  assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-delivery','POST',request,{'X-Lefteria-Lesson-Notice':'1'})"));
+  assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-delivery','POST',request,{'X-Lefteria-Lesson-Notice':'2'})"));
 });

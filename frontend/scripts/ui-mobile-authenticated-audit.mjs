@@ -345,6 +345,7 @@ try {
             body:next?'Follow-up passing practice.':replacement?'Protect the ball before the pass.':'Look up before sending the pass.',revision_id:fixtureId(next?8:replacement?22:5)},
           lesson_completed_at:stage==='completed'||stage==='assessed'?at:null,
           lesson_ready_notice:stage==='next'||(stage==='released'&&!replacement),
+          quiz_ready_notice:stage==='completed'&&!replacement,
           assessment:stage==='assessed'?grade:null,clock:{practice_at:at,quiz_at:at,next_at:at,
             quiz_ready:stage==='completed'||stage==='assessed',next_ready:stage==='assessed'}};
       };
@@ -364,7 +365,7 @@ try {
         }
         if(endpoint!=='/api/mobile/hub/training-delivery'||req.method()!=='POST')
           return send(503,{code:'isolated_private_api_unavailable'});
-        assert.equal(req.headers()['x-lefteria-lesson-notice'],'1','Notice projection must be explicitly negotiated');
+        assert.equal(req.headers()['x-lefteria-lesson-notice'],'2','Notice projection must be explicitly negotiated');
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
         if(body.operation==='read'){
@@ -417,6 +418,8 @@ try {
       await journey.getByRole('button',{name:'Έναρξη πρώτης ενότητας'}).click();
       await journey.getByText('Look up before sending the pass.',{exact:true}).waitFor();
       const deliveryNotice=journey.getByTestId('training-lesson-ready');
+      const quizNotice=journey.getByTestId('training-quiz-ready');
+      assert.equal(await quizNotice.count(),0);
       await deliveryNotice.waitFor();
       assert.equal(await deliveryNotice.innerText(),'Το μάθημά σου είναι διαθέσιμο.');
       assert.equal(await deliveryNotice.count(),1);
@@ -425,6 +428,8 @@ try {
       assert.equal(await deliveryNotice.count(),1,'Refreshing duplicated the in-app notice');
       assert.equal(await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).count(),0);
       await journey.getByRole('button',{name:'Ολοκλήρωσα το μάθημα'}).click();
+      await quizNotice.waitFor();
+      assert.equal(await quizNotice.innerText(),'Η αξιολόγησή σου είναι διαθέσιμη.');
       await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).click();
       assert.equal(await deliveryNotice.count(),0,'Completed lesson still showed a lesson-ready notice');
       const submit=journey.getByRole('button',{name:'Υποβολή αξιολόγησης'});
@@ -450,6 +455,7 @@ try {
         await journey.getByRole('group',{name:i+1+'. '+q.prompt}).getByRole('radio',{name:q.choices[i===0?0:1]}).check();
       await submit.click();
       await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).waitFor();
+      assert.equal(await quizNotice.count(),0,'An assessed quiz still showed a ready notice');
       if(role==='player'){
         stage='reclassified';
         await page.getByTestId('training-hub-workspace').getByRole('button',{name:'Ανανέωση',exact:true}).click();

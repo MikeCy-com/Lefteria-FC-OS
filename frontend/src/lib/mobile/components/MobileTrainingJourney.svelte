@@ -99,6 +99,7 @@
       <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>{status==='unit_review_required'?'Έλεγχος εγκεκριμένης συνέχειας':'Έλεγχος επόμενης ενότητας'}</button>
     {/if}
     {#if unit}
+      {#if unit.quiz_ready_notice}<p role="status" class="notice" data-testid="training-quiz-ready">Η αξιολόγησή σου είναι διαθέσιμη.</p>{/if}
       {#if unit.lesson_ready_notice}<p role="status" class="notice" data-testid="training-lesson-ready">Το μάθημά σου είναι διαθέσιμο.</p>{/if}
       <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
       <h3>{unit.lesson.title}</h3>
