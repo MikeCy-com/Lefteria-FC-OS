@@ -19,6 +19,8 @@
     locked:'Η επόμενη ενέργεια δεν έχει ξεκλειδώσει ακόμη.',
     no_approved_next_unit:'Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη. Η πρόοδός σου παραμένει.'
   };
+  // A fresh visibility read is required after each await; the page may have changed.
+  function pageIsHidden():boolean{return document.visibilityState==='hidden';}
   function clear(){epoch++;unit=null;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
   function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
@@ -32,11 +34,11 @@
     unit=null;questions=[];answers={};
     try{
       let result=await controller.trainingDelivery(request);
-      if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+      if(!alive||id!==epoch||pageIsHidden())return;
       if(result===null){unavailable=true;return;}
       if(result.status==='assessed'){
         result=await controller.trainingDelivery({operation:'read'});
-        if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+        if(!alive||id!==epoch||pageIsHidden())return;
         if(result===null){unavailable=true;return;}
       }
       if(result.status==='released'){
@@ -44,7 +46,7 @@
         if(request.operation==='read'&&prior?.assignment_id===result.assignment_id&&prior.unit_version_id===result.unit_version_id&&
           oldQuestions.length&&result.clock.quiz_ready){
           const q=await controller.trainingDelivery({operation:'assessment',assignment_id:result.assignment_id,unit_version_id:result.unit_version_id});
-          if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+          if(!alive||id!==epoch||pageIsHidden())return;
           if(q===null){unit=null;unavailable=true;return;}
           if(q.status==='ready'&&JSON.stringify(q.questions)===JSON.stringify(oldQuestions)){questions=q.questions;answers=oldAnswers;}
           else if(q.status==='ready'){questions=q.questions;}
@@ -58,7 +60,7 @@
         // Re-read before showing the current lesson again.
         if(result.status==='locked'||result.status==='no_approved_next_unit'){
           const current=await controller.trainingDelivery({operation:'read'});
-          if(!alive||id!==epoch||document.visibilityState==='hidden')return;
+          if(!alive||id!==epoch||pageIsHidden())return;
           if(current?.status==='released')unit=current;
         }
       }
