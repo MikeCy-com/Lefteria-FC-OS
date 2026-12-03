@@ -16,9 +16,14 @@ export type TrainingHold=typeof holds[number];
 export type TrainingDelivery=TrainingUnit|{status:TrainingHold;quiz_reminders_enabled?:boolean}|
   {status:'ready';assignment_id:string;unit_version_id:string;questions:TrainingQuestion[]}|
   ({status:'assessed';assignment_id:string;unit_version_id:string}&TrainingGrade);
+export type TrainingAutoReleasePreference={status:'auto_release_preferences';available:boolean;enabled:boolean};
 type Obj=Record<string,unknown>;
 const obj=(x:unknown):x is Obj=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const shape=(x:unknown,keys:string[]):x is Obj=>obj(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+export function validTrainingAutoRelease(x:unknown,wanted?:boolean):x is TrainingAutoReleasePreference{
+  return shape(x,['status','available','enabled'])&&x.status==='auto_release_preferences'&&
+    typeof x.available==='boolean'&&typeof x.enabled==='boolean'&&(wanted===undefined||x.enabled===wanted);
+}
 const id=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x)&&x!=='00000000-0000-0000-0000-000000000000';
 const text=(x:unknown,max:number):x is string=>typeof x==='string'&&x.length>0&&x.length<=max;
 const number=(x:unknown,min:number,max:number):x is number=>typeof x==='number'&&Number.isInteger(x)&&x>=min&&x<=max;

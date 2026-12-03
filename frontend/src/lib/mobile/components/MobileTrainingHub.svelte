@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
+  import type {TrainingAutoReleasePreference} from '../training-delivery.ts';
   import type {TrainingRole,TrainingEnrollment} from '../training-enrollment.ts';
   import {classroomLabels} from '../player-classrooms.ts';
   import MobileTrainingJourney from './MobileTrainingJourney.svelte';
@@ -12,6 +13,20 @@
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
   let unavailable=$state(false),error=$state(false);
   let alive=false,epoch=0,checking=false;
+  let autoPreference=$state<TrainingAutoReleasePreference|null>(null),autoBusy=$state(false),autoError=$state(false);
+  let preferenceEpoch=0;
+  async function checkAutomaticRelease(wanted?:boolean){
+    if(role!=='fan'||compact||!alive||autoBusy)return;
+    const id=++preferenceEpoch;
+    autoBusy=true;autoError=false;
+    try{
+      const data=await controller.trainingAutoRelease(wanted);
+      if(!alive||id!==preferenceEpoch||document.visibilityState==='hidden')return;
+      autoPreference=data;
+      autoError=data===null&&wanted!==undefined;
+    }catch{if(alive&&id===preferenceEpoch){autoPreference=null;autoError=wanted!==undefined;}}
+    finally{if(alive&&id===preferenceEpoch)autoBusy=false;}
+  }
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'long',year:'numeric'});
   async function refresh(start=false,quiet=false){
     if(quiet&&checking)return;
@@ -23,12 +38,14 @@
       if(start&&data.state==='available'&&data.enrollment.status==='enrolled'&&alive&&epoch===id)
         data=await controller.trainingEnrollment(false);
       if(!alive||epoch!==id||document.visibilityState==='hidden')return;
-      if(data.state==='available')enrollment=data.enrollment;
-      else {enrollment=null;unavailable=true;}
+      if(data.state==='available'){
+        enrollment=data.enrollment;
+        if(enrollment.status==='enrolled')void checkAutomaticRelease();
+      }else {enrollment=null;autoPreference=null;unavailable=true;}
     }catch{if(alive&&epoch===id){enrollment=null;error=true;}}
     finally{if(alive&&epoch===id){busy=false;checking=false;}}
   }
-  function invalidate(){epoch++;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
+  function invalidate(){epoch++;preferenceEpoch++;autoPreference=null;autoBusy=false;autoError=false;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
   function visible(){if(document.visibilityState==='hidden')invalidate();else void refresh();}
   function focus(){if(document.visibilityState==='visible'&&!busy)void refresh(false,true);}
   onMount(()=>{
@@ -95,6 +112,14 @@
       {#key enrollment.classification_changed}
         <MobileTrainingJourney {controller} onClassificationApplied={()=>void refresh(false,true)}/>
       {/key}
+      {#if autoPreference?.available||autoPreference?.enabled}
+        <button type="button" aria-pressed={autoPreference.enabled} disabled={autoBusy} data-testid="training-auto-release"
+          onclick={()=>void checkAutomaticRelease(!autoPreference?.enabled)}>Αυτόματη διάθεση επόμενης ενότητας
+          <span aria-hidden="true">· {autoPreference.enabled?'Ενεργή':'Ανενεργή'}</span>
+        </button>
+        <p class="note">Η επόμενη εγκεκριμένη ενότητα εμφανίζεται μετά την Ημέρα 7, αν έχεις ολοκληρώσει το μάθημα και την αξιολόγηση.</p>
+      {/if}
+      {#if autoError}<p role="alert">Δεν επιβεβαιώθηκε η ρύθμιση της αυτόματης διάθεσης.</p>{/if}
       <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
     {/if}
     <button class="legacy" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB</button>

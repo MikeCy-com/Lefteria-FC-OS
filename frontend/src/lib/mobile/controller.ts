@@ -1,5 +1,5 @@
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
-import {validTrainingDelivery,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
+import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
 import { writable } from 'svelte/store';
@@ -1730,6 +1730,24 @@ export function createMobileAuthController(options: {
         return result;
       }catch(error){
         if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+        throw error;
+      }
+    },
+    async trainingAutoRelease(wanted?:boolean):Promise<TrainingAutoReleasePreference|null> {
+      const current=state.user;
+      if(current?.role!=='fan'||!current.current_role_available)return null;
+      const expectedToken=token,expectedRevision=revision;
+      try{
+        const result=await chatRequest('/api/mobile/hub/training-delivery','POST',wanted===undefined
+          ? {operation:'read_auto_release'}:{operation:'set_auto_release',auto_release_enabled:wanted},
+          {'X-Lefteria-Lesson-Notice':'4'});
+        if(state.user?.id!==current.id||state.user.role!=='fan'||!state.user.current_role_available||
+          token!==expectedToken||revision!==expectedRevision)return null;
+        if(!validTrainingAutoRelease(result,wanted))throw new Error('Unverified automatic delivery preference.');
+        return result;
+      }catch(error){
+        if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503||
+          (wanted===undefined&&error.status===422)))return null;
         throw error;
       }
     },
