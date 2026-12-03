@@ -25,7 +25,8 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:FanEnrollmentEnabled"]="true",
                     ["TrainingHub:DeliveryEnabled"]="true",
                     ["TrainingHub:PassingGameEnabled"]="true",
-                    ["TrainingHub:PassingRecommendationEnabled"]=beforeFirst?"false":"true"
+                    ["TrainingHub:PassingRecommendationEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:PassingMaterialEnabled"]=beforeFirst?"false":"true"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
         var number=++clientSequence;
@@ -92,6 +93,16 @@ internal sealed partial class IdentityHttpChecks
                 Check.Equal(1,result.RootElement.GetProperty("policy_version").GetInt32(),"Wrong recommendation policy.");
             }
             catch(PostgresException e) when(expected is null&&e.SqlState=="42501"){ }
+            using(var response=await client.GetAsync("/api/mobile/hub/football-iq/passing/material"))
+            {
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Private material must not be cached.");
+                var result=await ExpectAsync(response,expected is null?403:200);
+                if(expected is not null)
+                {
+                    Check.Equal("no_material",result.GetProperty("status").GetString(),"Unexpected Fan material.");
+                    Check.Equal(2,result.EnumerateObject().Count(),"Material hold leaked evidence.");
+                }
+            }
             // The material authority must recheck the same real paid Fan
             // session, rather than trust a previously fetched recommendation.
             try
