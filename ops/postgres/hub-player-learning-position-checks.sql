@@ -82,7 +82,11 @@ BEGIN
     BEGIN
       PERFORM hub.request_admin_ai_education(other_digest,'lefteria_fc_academy',v_brief,'player',9::smallint,10::smallint,'passing_decisions','el');
       RAISE EXCEPTION 'training_passing_brief_foreign_editor_accepted';
-    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+      -- The existing grant-lock routine reports this specific authorization
+      -- denial before the brief writer reaches its own permission check.
+      IF SQLERRM IS DISTINCT FROM 'admin_club_grant_lock_missing' THEN RAISE; END IF;
+    END;
     RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic passing briefs';
   EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
 
