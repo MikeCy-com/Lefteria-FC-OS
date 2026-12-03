@@ -1077,6 +1077,26 @@ BEGIN
         v_old_assignment,v_unit,v_run,v_scenario_version,v_scenario_hash,repeat('a',64),1,2,1,0,1,0,0);
       IF v_game_retry IS DISTINCT FROM v_game THEN RAISE EXCEPTION 'training_game_result_retry_reset'; END IF;
       RESET ROLE;
+      -- The recommendation engine does not classify one mistake as a
+      -- repeated weakness, nor recommend practice ahead of the lesson.
+      IF hub.training_passing_focus_v1(1,1)<>'none'
+        OR hub.training_passing_focus_v1(2,2)<>'passing_decisions'
+        OR hub.training_passing_focus_v1(1,2)<>'passing_execution'
+        OR hub.training_passing_focus_v1(0,0)<>'none'
+        THEN RAISE EXCEPTION 'training_passing_focus_policy_wrong'; END IF;
+      v_game_retry:=hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp);
+      IF v_game_retry IS DISTINCT FROM jsonb_build_object('status','current_unit_first','policy_version',1)
+        THEN RAISE EXCEPTION 'training_recommendation_bypassed_lesson'; END IF;
+      BEGIN
+        PERFORM hub.read_training_passing_recommendation(training_sid,1,learner,'35799500451','player',training_exp);
+        RAISE EXCEPTION 'training_recommendation_stale_session_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      SET LOCAL ROLE ci_training_passing_verifier;
+      BEGIN
+        PERFORM hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp);
+        RAISE EXCEPTION 'training_recommendation_verifier_access';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RESET ROLE;
       -- Historical evidence is available only through the owner projection.
       -- A single interception is an insufficient sample, not a zero rating.
       v_game_retry:=hub.read_training_passing_history(training_sid,3,learner,'35799500451','player',training_exp);
