@@ -4,6 +4,6 @@ P3E2 connects the reviewed Academy paid Fan **player education** subject, not a 
 
 The old Fan path recorded lessons, not assessments. Real legacy lesson completions and dates stay in their original tables; the new assessed track starts with the first unassessed unit and does not invent a completion or grade. The new clock and immutable evidence are written once. After transfer, only the old Academy Fan player notification clock stops; the old lesson archive and any parent-subscription track remain independent.
 
-Pending reservation is effective only while authorized database delivery and Fan season eligibility are enabled. Default-off leaves the old worker unchanged and an existing completed transfer stays paused. No application or database feature flags are enabled by this migration.
+Pending reservation is effective only while authorized database delivery and the Fan’s unchanged season classification and active age review and captured player entitlement are valid. An expired or revoked age review leaves a still-paid legacy schedule alone. Default-off leaves the old worker unchanged and an existing completed transfer stays paused. No application or database feature flags are enabled by this migration.
 
 An empty cutover table allows downgrade to the exact prior Academy behavior. With cutover evidence present, use forward recovery without dropping assignments, reversing history, or automatically restarting old notifications. Regression tests use disposable synthetic data and exercise both Fan tracks and refund revocation.

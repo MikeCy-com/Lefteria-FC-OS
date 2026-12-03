@@ -274,6 +274,13 @@ internal sealed partial class IdentityHttpChecks
                     Check.True(await LegacyDue("player")>oldDue,"Default-off Fan worker wrongly reserved a legacy schedule.");
                     await disabled.RollbackAsync();
                 }
+                await using(var revoked=await db.Database.BeginTransactionAsync())
+                {
+                    await Exec($"SELECT hub.admin_training_fan_age_review({adminDigest},'revoke',{fanIdentity},{version},NULL,NULL,NULL,{reviewCase},NULL)");
+                    await Exec($"SELECT hub.process_due_fan_lesson_schedules(50)");
+                    Check.True(await LegacyDue("player")>oldDue,"A revoked age review wrongly paused the still-paid legacy schedule.");
+                    await revoked.RollbackAsync();
+                }
                 await Exec($"SELECT hub.process_due_fan_lesson_schedules(50)");
                 Check.Equal(oldDue,await LegacyDue("player"),"Worker moved the reviewed Fan player clock.");
                 Check.True(await LegacyDue("parent")>oldDue,"Fan parent delivery was wrongly reserved.");

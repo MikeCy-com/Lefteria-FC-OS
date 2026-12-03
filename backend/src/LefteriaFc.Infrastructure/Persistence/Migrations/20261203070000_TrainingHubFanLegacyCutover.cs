@@ -201,18 +201,48 @@ public sealed class TrainingHubFanLegacyCutover : Migration
                       AND grant_row.organization_id='lefteria_fc_academy'
                     WHERE gate.singleton AND gate.enabled AND gate.approved_at<=v_now
                       AND reviewer.is_active AND reviewer.role='super_admin' AND NOT reviewer.invite_pending)
-                  AND EXISTS(SELECT 1 FROM hub.training_age_policies policy
-                    JOIN identity.admin_accounts reviewer ON reviewer.id=policy.reviewed_by
-                    JOIN identity.admin_organization_grants grant_row ON grant_row.admin_account_id=reviewer.id
-                      AND grant_row.organization_id='lefteria_fc_academy'
-                    WHERE policy.enabled AND policy.fan_enrollment_enabled AND policy.reviewed_at<=v_now
-                      AND (v_now AT TIME ZONE 'Asia/Nicosia')::date BETWEEN policy.season_start AND policy.season_end
-                      AND reviewer.is_active AND reviewer.role='super_admin' AND NOT reviewer.invite_pending)
                   AND EXISTS(SELECT 1 FROM hub.training_legacy_links l
                     JOIN hub.training_legacy_reviews r ON r.source_identity_id=l.source_identity_id
                       AND r.source_fingerprint=l.source_fingerprint
+                    JOIN hub.training_enrollments e ON e.learner_id=l.learner_id
+                    JOIN hub.training_age_policies policy ON policy.version=e.policy_version
+                    JOIN hub.training_fan_age_reviews age ON age.fan_identity_id=s.identity_id
+                      AND age.policy_version=policy.version AND age.age_band=e.age_band
+                    JOIN identity.admin_accounts reviewer ON reviewer.id=policy.reviewed_by
+                    JOIN identity.admin_organization_grants grant_row ON grant_row.admin_account_id=reviewer.id
+                      AND grant_row.organization_id=s.organization_id
+                    JOIN identity.admin_accounts age_reviewer ON age_reviewer.id=age.reviewed_by
+                    JOIN identity.admin_organization_grants age_grant ON age_grant.admin_account_id=age_reviewer.id
+                      AND age_grant.organization_id=s.organization_id
                     WHERE l.source_identity_id=s.identity_id AND r.organization_id=s.organization_id
-                      AND r.source_role='fan'))
+                      AND r.source_role='fan' AND e.position='all'
+                      AND policy.enabled AND policy.fan_enrollment_enabled AND policy.reviewed_at<=v_now
+                      AND (v_now AT TIME ZONE 'Asia/Nicosia')::date BETWEEN policy.season_start AND policy.season_end
+                      AND reviewer.is_active AND reviewer.role='super_admin' AND NOT reviewer.invite_pending
+                      AND age_reviewer.is_active AND age_reviewer.role='super_admin' AND NOT age_reviewer.invite_pending
+                      AND age.reviewed_at<=v_now AND age.valid_until>v_now AND age.revoked_at IS NULL
+                      AND EXISTS(SELECT 1 FROM hub.training_age_policy_bands band WHERE band.policy_version=policy.version AND band.age_band=age.age_band)
+                      AND (SELECT count(*) FROM hub.training_age_policy_bands band WHERE band.policy_version=policy.version)=13
+                      AND EXISTS(SELECT 1 FROM hub.training_fan_review_events evidence
+                        WHERE evidence.fan_identity_id=age.fan_identity_id AND evidence.policy_version=age.policy_version
+                          AND evidence.event_type='verified' AND evidence.actor_id=age.reviewed_by
+                          AND evidence.evidence_reference=age.evidence_reference)
+                      AND NOT EXISTS(SELECT 1 FROM hub.training_fan_review_events evidence
+                        WHERE evidence.fan_identity_id=age.fan_identity_id AND evidence.policy_version=age.policy_version
+                          AND evidence.event_type='revoked'))
+                  AND EXISTS(SELECT 1 FROM hub.fan_subscriptions sub
+                    JOIN hub.fan_checkout_links checkout ON checkout.subscription_id=sub.id
+                    JOIN finance.payment_requests payment ON payment.id=checkout.payment_request_id
+                    WHERE sub.subscriber_identity_id=s.identity_id AND sub.organization_id=s.organization_id
+                      AND sub.status='active' AND sub.cancelled_at IS NULL AND sub.verified_at IS NOT NULL
+                      AND sub.expires_at>v_now AND sub.provider='payabl' AND sub.audience_player
+                      AND checkout.track IN ('player','both') AND payment.actor_id=s.identity_id
+                      AND payment.organization_id=s.organization_id AND payment.status='paid'
+                      AND payment.captured_transaction_id IS NOT NULL AND payment.captured_transaction_id=sub.provider_reference
+                      AND payment.currency='EUR' AND payment.purpose='fan_hub_'||checkout.track
+                      AND payment.amount_cents BETWEEN 100 AND 1000000
+                      AND NOT EXISTS(SELECT 1 FROM finance.payment_notifications notice WHERE notice.request_id=payment.id
+                        AND notice.event_type IN ('refund','reversal') AND notice.error_code=0)))
 """;
 
     private const string FanScheduleStart = """
