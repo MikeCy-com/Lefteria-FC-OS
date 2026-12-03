@@ -381,7 +381,8 @@ export const reviewedHiddenMobileEntries = [
   ['get','/api/mobile/hub/player-classrooms'],
   ['post','/api/mobile/auth/training-session/logout'],
   ['get','/api/mobile/hub/training-enrollment'],
-  ['post','/api/mobile/hub/training-enrollment/start']
+  ['post','/api/mobile/hub/training-enrollment/start'],
+  ['post','/api/mobile/hub/training-delivery']
 ];
 
 export function bearerRouteGroups(document) {

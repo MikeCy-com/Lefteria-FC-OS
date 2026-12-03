@@ -68,7 +68,8 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   assert.deepEqual(reviewedHiddenMobileEntries,[['get','/api/mobile/hub/player-classrooms'],
     ['post','/api/mobile/auth/training-session/logout'],
     ['get','/api/mobile/hub/training-enrollment'],
-    ['post','/api/mobile/hub/training-enrollment/start']]);
+    ['post','/api/mobile/hub/training-enrollment/start'],
+    ['post','/api/mobile/hub/training-delivery']]);
   const contract=JSON.parse(read('contracts/openapi.json'));
   const routes=bearerRouteGroups(contract);
   const permitted=(method,path)=>routes.some(x=>
@@ -85,6 +86,9 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   assert.equal(permitted('POST','/api/mobile/hub/training-enrollment'),false);
   assert.equal(permitted('GET','/api/mobile/hub/training-enrollment/start'),false);
   assert.equal(permitted('POST','/api/mobile/hub/training-enrollment/other'),false);
+  assert.equal(permitted('POST','/api/mobile/hub/training-delivery'),true);
+  assert.equal(permitted('GET','/api/mobile/hub/training-delivery'),false);
+  assert.equal(permitted('POST','/api/mobile/hub/training-delivery/other'),false);
 });
 
 test('PostgreSQL never authorizes classroom through role hint, parent or other organization',()=>{

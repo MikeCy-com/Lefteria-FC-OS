@@ -317,6 +317,121 @@ try {
     results.push({kind:'synthetic-potm-ballot-lifecycle',writes,publicReads,pickerReads,revision:ballot.revision});
   }catch(error){failures.push('POTM ballot lifecycle: '+(error.stack||error.message));}
   finally{await ballotContext.close();}
+  // Exercise the real Training Hub route and controls against a synthetic,
+  // stateful server. Database/OTP authority is covered by separate HTTP CI.
+  for(const [role,viewport] of [['player',viewports[0]],['fan',viewports[1]]]){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},
+      locale:'el-GR',colorScheme:'dark',reducedMotion:'reduce'});
+    try{
+      const fixtureId=n=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0');
+      const token='synthetic-training-journey-'+role;
+      const at='2026-12-03T08:00:00Z';
+      const writes=[],errors=[],failuresSeen=[];
+      let stage='not_released',revoked=false;
+      const identity={id:fixtureId(1),phone:'+35799123456',role,name:'Synthetic learning '+role,
+        platform:'Web/PWA',created_at:at,last_login:at,available_roles:[role],current_role_available:true,
+        avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]};
+      const enrollment={status:'enrolled',created:false,learner_id:fixtureId(2),started_at:at,
+        policy_version:1,age_band:role==='player'?'U10':'U12',verified_position:'all',
+        classification_changed:false,classrooms:[{topic:'passing',locale:'el',reviewed_lessons:2}]};
+      const answerSet=[1,2,3].map(n=>({id:fixtureId(10+n),sequence:n,prompt:'Fixture question '+n,
+        choices:['First option','Second option','Third option','Fourth option']}));
+      const grade={score:1,total:3,submitted_at:at};
+      const currentUnit=()=>{
+        const next=stage==='next';
+        return {status:'released',assignment_id:fixtureId(next?6:3),unit_version_id:fixtureId(next?7:4),
+          unit_number:next?2:1,released_at:at,locale:'el',objective:'Fixture passing objective',
+          estimated_minutes:10,lesson:{title:next?'Fixture follow-up lesson':'Fixture passing lesson',
+            body:next?'Follow-up passing practice.':'Look up before sending the pass.',revision_id:fixtureId(next?8:5)},
+          lesson_completed_at:stage==='completed'||stage==='assessed'?at:null,
+          assessment:stage==='assessed'?grade:null,clock:{practice_at:at,quiz_at:at,next_at:at,
+            quiz_ready:stage==='completed'||stage==='assessed',next_ready:stage==='assessed'}};
+      };
+      await context.addInitScript(({token,role})=>{
+        localStorage.setItem('mobile_token',token);
+        localStorage.setItem('mobile_available_roles',JSON.stringify([role]));
+      },{token,role});
+      await context.route('**/api/mobile/**',async route=>{
+        const req=route.request(), endpoint=new URL(req.url()).pathname;
+        const send=(status,body)=>route.fulfill({status,contentType:'application/json',
+          headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(body)});
+        if(req.headers().authorization!=='Bearer '+token)return send(401,{code:'invalid_bearer'});
+        if(endpoint==='/api/mobile/auth/me'&&req.method()==='GET')return send(200,identity);
+        if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET')return send(200,enrollment);
+        if(endpoint!=='/api/mobile/hub/training-delivery'||req.method()!=='POST')
+          return send(503,{code:'isolated_private_api_unavailable'});
+        if(revoked)return send(403,{code:'role_unavailable'});
+        const body=req.postDataJSON();
+        if(body.operation==='read'){
+          assert.deepEqual(body,{operation:'read'});
+          return send(200,stage==='not_released'?{status:'not_released'}:currentUnit());
+        }
+        writes.push(body.operation);
+        if(body.operation==='release'){
+          assert.deepEqual(body,{operation:'release',locale:'el'});
+          assert.equal(stage,'not_released');
+          stage='released';return send(200,currentUnit());
+        }
+        const target={assignment_id:fixtureId(3),unit_version_id:fixtureId(4)};
+        assert.equal(body.assignment_id,target.assignment_id);
+        assert.equal(body.unit_version_id,target.unit_version_id);
+        if(body.operation==='complete'){
+          assert.equal(stage,'released');
+          stage='completed';return send(200,currentUnit());
+        }
+        if(body.operation==='assessment'){
+          assert.equal(stage,'completed');
+          return send(200,{status:'ready',...target,questions:answerSet});
+        }
+        if(body.operation==='submit'){
+          assert.equal(stage,'completed');
+          assert.deepEqual(body.answers,answerSet.map((q,i)=>({question_id:q.id,selected_index:i===0?0:1})));
+          stage='assessed';return send(200,{status:'assessed',...target,...grade});
+        }
+        assert.equal(body.operation,'advance');
+        assert.equal(stage,'assessed');
+        stage='next';return send(200,currentUnit());
+      });
+      const page=await context.newPage();
+      page.on('pageerror',error=>errors.push(error.message));
+      page.on('response',response=>{
+        if(new URL(response.url()).pathname==='/api/mobile/hub/training-delivery'&&response.status()>=400)
+          failuresSeen.push(response.status());
+      });
+      const initial=await page.goto(origin+'/app?tab=traininghub',{waitUntil:'domcontentloaded'});
+      assert.equal(initial?.status(),200);
+      const journey=page.getByTestId('training-weekly-learning');
+      await journey.getByRole('button',{name:'Έναρξη πρώτης ενότητας'}).click();
+      await journey.getByText('Look up before sending the pass.',{exact:true}).waitFor();
+      assert.equal(await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).count(),0);
+      await journey.getByRole('button',{name:'Ολοκλήρωσα το μάθημα'}).click();
+      await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).click();
+      const submit=journey.getByRole('button',{name:'Υποβολή αξιολόγησης'});
+      await submit.waitFor();
+      assert.ok(await submit.isDisabled(),'An incomplete assessment must not be submitted');
+      for(const [i,q] of answerSet.entries())
+        await journey.getByRole('group',{name:i+1+'. '+q.prompt}).getByRole('radio',{name:q.choices[i===0?0:1]}).check();
+      await submit.click();
+      await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).waitFor();
+      await journey.getByRole('button',{name:'Επόμενη ενότητα',exact:true}).click();
+      await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).waitFor();
+      assert.equal(await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).count(),0);
+      const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
+      assert.ok(dimensions[0]<=dimensions[1]+2,'Training Hub screen overflows viewport');
+      const screenshot='authenticated-training-journey-'+role+'-'+viewport.name+'.png';
+      await page.screenshot({path:path.join(artifacts,screenshot),fullPage:true,animations:'disabled'});
+      revoked=true;
+      await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      await journey.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
+      assert.equal(await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).count(),0);
+      assert.deepEqual(writes,['release','complete','assessment','submit','advance']);
+      assert.deepEqual(failuresSeen,[403],'Only the synthetic revoked delivery may fail');
+      assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');
+      results.push({kind:'synthetic-training-journey',role,viewport:viewport.name,
+        route:'/app?tab=traininghub',screenshot,writes,revokedStatus:403});
+    }catch(error){failures.push('Training Hub '+role+'/'+viewport.name+': '+(error.stack||error.message));}
+    finally{await context.close();}
+  }
   await writeFile(path.join(artifacts,'authenticated-role-results.json'),
     JSON.stringify({kind:'real-app-controller-with-synthetic-identity-not-real-backend-auth',
       results,failures},null,2)+'\n');
