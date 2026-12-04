@@ -330,7 +330,7 @@ try {
       let stage='not_released',revoked=false,classificationReady=false,replacement=false;
       let gameStarts=0,gameReads=0,gameSubmissions=0,gameRevoked=false,gameRun=null;
       let historyRevoked=false,historyReads=0;
-      let recommendationReads=0,recommendationMismatch=true;
+      let recommendationReads=0,recommendationMismatch=true,cohortSignals=0;
       let materialReads=0,materialMismatch=true,materialRevoked=false;
       let awardsRevoked=false,awardReads=0;
       let pendingCelebrations=['first_lesson'],celebrationReads=0,celebrationWrites=0,shareReads=0,shareRevoked=false,downloads=0;
@@ -411,6 +411,13 @@ try {
           if(stage!=='completed')return send(200,{status:'current_unit_first',policy_version:1});
           return send(200,{status:'optional_practice',policy_version:1,focus:'passing_decisions',
             assignment_id:fixtureId(recommendationMismatch?20:3),unit_version_id:fixtureId(4),scenario_version_id:fixtureId(99)});
+        }
+        if(endpoint==='/api/mobile/hub/football-iq/passing/cohort-demand'&&req.method()==='POST'){
+          assert.equal(role,'player','Fans must not contribute Academy cohort signals');
+          assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);
+          cohortSignals++;
+          // Simulate disabled rollout; approved learning must remain usable.
+          return send(503,{code:'unavailable'});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/material'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);materialReads++;
@@ -586,12 +593,17 @@ try {
       for(let i=0;i<100&&recommendationReads===0;i++)await page.waitForTimeout(20);
       assert.ok(recommendationReads>=1);
       assert.equal(await recommended.count(),0,'Foreign assignment recommendation must not be shown');
+      assert.equal(cohortSignals,0,'Mismatched recommendation triggered cohort demand');
       recommendationMismatch=false;
       await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
       await recommended.waitFor();
       const materialOpen=journey.getByTestId('football-iq-material-open');
       const materialArticle=journey.getByTestId('football-iq-material');
       const materialUnavailable=journey.getByTestId('football-iq-material-unavailable');
+      if(role==='player'){
+        for(let i=0;i<100&&cohortSignals===0;i++)await page.waitForTimeout(20);
+        assert.equal(cohortSignals,1,'Exact recommendation must trigger one internal signal');
+      }else assert.equal(cohortSignals,0,'Fan must not signal Academy demand');
       assert.equal(materialReads,0,'Material must not be fetched before explicit request');
       await materialOpen.click();
       await materialUnavailable.waitFor();
@@ -607,6 +619,7 @@ try {
       await materialUnavailable.waitFor();
       assert.equal(await materialArticle.count(),0,'Revoked material remained visible');
       assert.ok(materialReads>=3);
+      assert.equal(cohortSignals,role==='player'?1:0,'Repeated recommendation refresh must not spam the signal endpoint');
       await recommended.waitFor();
       const readsBefore=recommendationReads;
       await recommended.click();
