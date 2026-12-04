@@ -202,7 +202,7 @@ class PreviewEnvironmentChecks(unittest.TestCase):
             PurePosixPath("/srv/lefteria-os-preview/tls"), credentials, "$2a$14$" + "a" * 53)[".env"].decode()
         flags = ("EnrollmentEnabled", "FanEnrollmentEnabled", "AdminReviewEnabled", "DeliveryEnabled", "PassingGameEnabled", "PassingSubmissionEnabled", "PassingHistoryEnabled", "PassingRecommendationEnabled", "PassingMaterialEnabled", "EducationalAchievementsEnabled", "EducationalCelebrationsEnabled", "EducationalSharingEnabled", "GuardianEducationalSharingEnabled", "EducationalReleaseAdminEnabled", "Player360ProgressEnabled")
         for flag in flags:
-            name = "PREVIEW_TRAINING_HUB_" + re.sub(r"([a-z])([A-Z])", r"\1_\2", flag).upper()
+            name = "PREVIEW_TRAINING_HUB_" + re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", flag).upper()
             with self.subTest(flag=flag):
                 self.assertIn('TrainingHub__' + flag + ': "${' + name + ':-false}"', api)
                 self.assertIn(name + "=false\n", example)
