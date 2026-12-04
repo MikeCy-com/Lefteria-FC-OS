@@ -4,7 +4,7 @@
   import type {ShareCapability} from '../training-achievement-browser-share.ts';
   import type {MobileAuthController} from '../controller.ts';
   import {educationalCatalog,type EducationalAchievements,type EducationCode} from '../training-achievements.ts';
-  let {controller,onClose}:{controller:MobileAuthController;onClose:()=>void}=$props();
+  let {controller,onClose,initialCode}:{controller:MobileAuthController;onClose:()=>void;initialCode?:EducationCode}=$props();
   let collection=$state<EducationalAchievements|null>(null),busy=$state(true),selected=$state<EducationCode|null>(null);
   let sharing=$state<ShareCapability|null>(null),shareCode=$state<EducationCode|null>(null);
   let alive=false,epoch=0,session:ReturnType<MobileAuthController['educationalAchievementSession']>=null;
@@ -34,7 +34,7 @@
   function focus(){if(!busy&&!shareCode&&document.visibilityState!=='hidden')void refresh();}
   function visibility(){if(document.visibilityState==='hidden')clear();else void refresh();}
   onMount(()=>{
-    alive=true;session=controller.educationalAchievementSession();void refresh();
+    alive=true;selected=initialCode??null;session=controller.educationalAchievementSession();void refresh();
     const unsubscribe=controller.subscribe(()=>{if(alive&&session&&!session.isCurrent())clear();});
     window.addEventListener('focus',focus);document.addEventListener('visibilitychange',visibility);
     const interval=window.setInterval(focus,30000);

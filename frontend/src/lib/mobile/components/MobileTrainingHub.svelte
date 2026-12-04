@@ -7,15 +7,18 @@
   import MobileTrainingJourney from './MobileTrainingJourney.svelte';
   import MobileFootballIqProgress from './MobileFootballIqProgress.svelte';
   import MobileTrainingAchievements from './MobileTrainingAchievements.svelte';
+  import MobileEducationalCelebration from './MobileEducationalCelebration.svelte';
+  import type {EducationCode} from '../training-achievements.ts';
   import './mobile-theme.css';
-  let {controller,role,compact=false,onOpen,onLegacy}:{
-    controller:MobileAuthController;role:TrainingRole;compact?:boolean;
+  let {controller,role,compact=false,learnerName='',onOpen,onLegacy}:{
+    controller:MobileAuthController;role:TrainingRole;compact?:boolean;learnerName?:string;
     onOpen:()=>void|Promise<void>;onLegacy:()=>void|Promise<void>;
   }=$props();
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
   let unavailable=$state(false),error=$state(false);
   let alive=false,epoch=0,checking=false;
-  let progressOpen=$state(false),achievementsOpen=$state(false);
+  let progressOpen=$state(false),achievementsOpen=$state(false),achievementTarget=$state<EducationCode|undefined>(undefined);
+  function openAchievements(code?:EducationCode){progressOpen=false;achievementTarget=code;achievementsOpen=true;}
   let autoPreference=$state<TrainingAutoReleasePreference|null>(null),autoBusy=$state(false),autoError=$state(false);
   let preferenceEpoch=0;
   async function checkAutomaticRelease(wanted?:boolean){
@@ -97,13 +100,14 @@
       {#if enrollment.classification_changed}
         <p role="status">Η τρέχουσα ταξινόμηση έχει αλλάξει. Το ιστορικό παραμένει στην αρχική εγκεκριμένη έκδοση.</p>
       {/if}
+      <MobileEducationalCelebration {controller} {learnerName} onAchievements={openAchievements}/>
       {#if achievementsOpen}
-        <MobileTrainingAchievements {controller} onClose={()=>{achievementsOpen=false;}}/>
+        {#key achievementTarget}<MobileTrainingAchievements {controller} initialCode={achievementTarget} onClose={()=>{achievementsOpen=false;achievementTarget=undefined;}}/>{/key}
       {:else if progressOpen}
         <MobileFootballIqProgress {controller} onClose={()=>{progressOpen=false;}}/>
       {:else}
       <button type="button" class="primary" data-testid="training-progress-open" onclick={()=>{progressOpen=true;}}>Η πρόοδός μου · Football IQ</button>
-      <button type="button" class="primary" data-testid="training-achievements-open" onclick={()=>{achievementsOpen=true;}}>Τα εκπαιδευτικά μου επιτεύγματα</button>
+      <button type="button" class="primary" data-testid="training-achievements-open" onclick={()=>openAchievements()}>Τα εκπαιδευτικά μου επιτεύγματα</button>
       <h2>Ποδοσφαιρική τάξη</h2>
       {#if enrollment.classification_changed}
         <p>Η νέα ταξινόμηση θα εφαρμοστεί σε επόμενη εγκεκριμένη ενότητα.</p>

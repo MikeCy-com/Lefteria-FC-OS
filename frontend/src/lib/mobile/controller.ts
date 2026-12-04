@@ -4,6 +4,7 @@ import {validPassingHistory,type PassingHistory} from './football-iq-history.ts'
 import {validPassingRecommendation,type PassingRecommendation} from './football-iq-recommendation.ts';
 import {validPassingMaterial,type PassingMaterial} from './football-iq-material.ts';
 import {validEducationalAchievements,type EducationalAchievements,type EducationCode} from './training-achievements.ts';
+import {validEducationalCelebrations,type EducationalCelebrations} from './training-educational-celebrations.ts';
 import {authorizedEducationalShareCard,type ShareCardFormat} from './training-achievement-share-card.ts';
 import {validGuardianShareConsent,type GuardianShareConsent,type GuardianShareDecision} from './training-guardian-share.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
@@ -1742,6 +1743,27 @@ export function createMobileAuthController(options: {
     },
     // A game capability is bound to the exact current authenticated actor,
     // token and controller generation. It cannot be reused after a role switch.
+    educationalCelebrationSession() {
+      const current=state.user,sessionToken=token,sessionRevision=revision;
+      const isCurrent=()=>!!current&&!!sessionToken&&state.status==='authenticated'&&
+        (current.role==='player'||current.role==='fan')&&state.user?.id===current.id&&
+        state.user.role===current.role&&state.user.current_role_available&&
+        token===sessionToken&&revision===sessionRevision;
+      if(!isCurrent())return null;
+      return {isCurrent,async read(code?:EducationCode):Promise<EducationalCelebrations|null>{
+        if(!isCurrent())return null;
+        try{
+          const base='/api/mobile/hub/training-achievements/celebrations';
+          const data=code===undefined?await chatRequest(base,'GET'):
+            await chatRequest(base+'/acknowledge','POST',{code});
+          if(!isCurrent()||!validEducationalCelebrations(data,code))return null;
+          return data;
+        }catch(error){
+          if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+          throw error;
+        }
+      }};
+    },
     educationalAchievementSession() {
       const current=state.user,sessionToken=token,sessionRevision=revision;
       const isCurrent=()=>!!current&&!!sessionToken&&state.status==='authenticated'&&
