@@ -31,7 +31,8 @@ BEGIN
         'identity.has_pending_academy_guardian_proof(text,uuid)'::regprocedure,
         'identity.confirm_academy_guardian_otp(text,uuid,bytea)'::regprocedure,
         'identity.current_academy_guardian_claims(text)'::regprocedure,
-        'identity.current_phone_granted_children(uuid,text,text,timestamptz)'::regprocedure)
+        'identity.current_phone_granted_children(uuid,text,text,timestamptz)'::regprocedure,
+        'hub.training_guardian_share_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,uuid)'::regprocedure)
         AND x.grantee=0 AND x.privilege_type='EXECUTE'
   ) THEN RAISE EXCEPTION 'guardian_permission_public_execute_detected'; END IF;
 END $guard$;
@@ -83,6 +84,11 @@ BEGIN
       'SELECT,INSERT,UPDATE,DELETE')
     OR has_table_privilege(role_name,'identity.academy_guardian_otp_claims',
       'SELECT,INSERT,UPDATE,DELETE')
+    OR has_function_privilege(role_name,
+      'hub.training_guardian_share_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,uuid)','EXECUTE')
+    OR has_table_privilege(role_name,'hub.training_guardian_share_decisions',
+      'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(role_name,'hub.training_guardian_share_decisions','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'guardian_permission_scope_invalid'; END IF;
 END $verify$;
 COMMIT;

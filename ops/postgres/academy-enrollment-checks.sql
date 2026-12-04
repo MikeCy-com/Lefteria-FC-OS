@@ -18,6 +18,11 @@ DECLARE
   proof_request uuid:=gen_random_uuid();
   otp_challenge uuid:=gen_random_uuid();
   original_parent_id uuid:=gen_random_uuid();
+  share_parent_sid uuid:=gen_random_uuid();
+  share_delegate_sid uuid:=gen_random_uuid();
+  share_exp timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
+  share_grant_request uuid:=gen_random_uuid();
+  share_withdraw_request uuid:=gen_random_uuid();
   second_guardian_id uuid:=gen_random_uuid();
   root_guardian_grant uuid:=gen_random_uuid();
   nested_guardian_grant uuid:=gen_random_uuid();
@@ -734,6 +739,46 @@ BEGIN
       clock_timestamp()+interval '1 hour'))
   THEN RAISE EXCEPTION 'Guardian could change signed phone to steal children'; END IF;
 
+  -- Explicit, separate Training Hub sharing consent. No export or
+  -- child self-sharing permission is created by this private operation.
+  PERFORM identity.register_training_mobile_session(share_parent_sid,original_parent_id,
+    '35799123456','parent',share_exp);
+  result:=hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
+  IF result IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
+  THEN RAISE EXCEPTION 'Guardian sharing must start with no consent'; END IF;
+  result:=hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id,'grant',0,share_grant_request);
+  IF result IS DISTINCT FROM '{"status":"granted","revision":1,"policy_version":1}'::jsonb
+  THEN RAISE EXCEPTION 'Explicit verified guardian opt-in failed'; END IF;
+  BEGIN
+    PERFORM hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,unrelated_player_id,'read',NULL,NULL);
+    RAISE EXCEPTION 'Guardian sharing accepted unrelated child';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.training_guardian_share_consent(share_parent_sid,2,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
+    RAISE EXCEPTION 'Guardian sharing accepted wrong session generation';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  result:=hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id,'withdraw',1,share_withdraw_request);
+  IF result IS DISTINCT FROM '{"status":"not_granted","revision":2,"policy_version":1}'::jsonb
+  THEN RAISE EXCEPTION 'Guardian sharing withdrawal failed'; END IF;
+  result:=hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id,'grant',0,share_grant_request);
+  IF result IS DISTINCT FROM '{"status":"not_granted","revision":2,"policy_version":1}'::jsonb
+  THEN RAISE EXCEPTION 'Old grant replay undid guardian withdrawal'; END IF;
+  BEGIN
+    PERFORM hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'grant',0,gen_random_uuid());
+    RAISE EXCEPTION 'Stale guardian consent revision accepted';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  result:=hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id,'grant',2,gen_random_uuid());
+  IF result IS DISTINCT FROM '{"status":"granted","revision":3,"policy_version":1}'::jsonb
+  THEN RAISE EXCEPTION 'New explicit consent after withdrawal failed'; END IF;
+
   -- A read reports actual exact-child access, never mere proof or OTP.
   result:=identity.admin_academy_guardian_proof(admin_digest,'read',
     jsonb_build_object('registration_id',application));
@@ -893,6 +938,14 @@ BEGIN
       WHERE player_id=fixture_player_id AND organization_id='lefteria_fc_academy')<>1
   THEN RAISE EXCEPTION 'Second verified parent not linked to exact child'; END IF;
 
+  PERFORM identity.register_training_mobile_session(share_delegate_sid,second_guardian_id,
+    '35799123459','parent',share_exp);
+  BEGIN
+    PERFORM hub.training_guardian_share_consent(share_delegate_sid,1,second_guardian_id,
+      '35799123459','parent',share_exp,fixture_player_id,'grant',0,gen_random_uuid());
+    RAISE EXCEPTION 'Delegated family access became social sharing consent';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   -- A phone-delegated parent must reference their own permission ID. No
   -- caller, even the DB owner, may silently manufacture another root.
   BEGIN
@@ -966,6 +1019,11 @@ BEGIN
       clock_timestamp()+interval '1 hour'))
     OR identity.has_current_guardian_phone_grant('35799123456')
   THEN RAISE EXCEPTION 'Revoked original guardian retained child scope'; END IF;
+  BEGIN
+    PERFORM hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
+    RAISE EXCEPTION 'Revoked original proof retained sharing consent access';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   -- Original proof revocation also kills a freshly reissued grant:
   -- no stale mobile token or surviving delegated Parent identity can revive it.
   IF identity.has_current_guardian_phone_grant('35799123459')
