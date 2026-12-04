@@ -102,7 +102,7 @@ BEGIN
     OR NOT has_function_privilege(current_user,'hub.read_admin_player_training_progress(text,text,text)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.read_admin_player_training_progress(text,text,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)','EXECUTE')
-    OR has_function_privilege(current_user,'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_staff_release_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_staff_release_events','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(mobile_name,'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)','EXECUTE')
@@ -326,6 +326,7 @@ BEGIN
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
                   'hub.read_admin_scoped_training_progress(text,text,text)'::regprocedure,
                   'hub.read_admin_player_training_progress(text,text,text)'::regprocedure,
+                  'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,
