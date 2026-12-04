@@ -5,6 +5,7 @@ import {validPassingRecommendation,type PassingRecommendation} from './football-
 import {validPassingMaterial,type PassingMaterial} from './football-iq-material.ts';
 import {validEducationalAchievements,type EducationalAchievements,type EducationCode} from './training-achievements.ts';
 import {authorizedEducationalShareCard,type ShareCardFormat} from './training-achievement-share-card.ts';
+import {validGuardianShareConsent,type GuardianShareConsent,type GuardianShareDecision} from './training-guardian-share.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
@@ -1754,6 +1755,39 @@ export function createMobileAuthController(options: {
           const data=await chatRequest('/api/mobile/hub/training-achievements','GET');
           if(!isCurrent())return null;
           if(!validEducationalAchievements(data))throw new Error('Unverified educational achievements.');
+          return data;
+        }catch(error){
+          if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+          throw error;
+        }
+      }};
+    },
+    guardianEducationalShareSession(playerId:string) {
+      const current=state.user,sessionToken=token,sessionRevision=revision;
+      const isCurrent=()=>!!current&&!!sessionToken&&state.status==='authenticated'&&
+        current.role==='parent'&&state.user?.id===current.id&&state.user.role===current.role&&
+        state.user.current_role_available&&token===sessionToken&&revision===sessionRevision&&
+        state.familyStatus==='ready'&&!!state.family?.children.some(ch=>ch.id===playerId&&
+          ch.organization_id==='lefteria_fc_academy'&&ch.team_type==='Academy');
+      if(!isCurrent())return null;
+      async function consent(decision?:GuardianShareDecision):Promise<GuardianShareConsent|null>{
+        if(!isCurrent())return null;
+        try{
+          const body=decision?{player_id:playerId,operation:decision.operation,revision:decision.revision,request_id:decision.request_id}:
+            {player_id:playerId,operation:'read'};
+          const data=await chatRequest('/api/mobile/hub/training-achievements/guardian/consent','POST',body);
+          if(!isCurrent()||!validGuardianShareConsent(data))return null;
+          return data;
+        }catch(error){
+          if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+          throw error;
+        }
+      }
+      return {isCurrent,consent,async authorize(code:EducationCode,format:ShareCardFormat):Promise<unknown>{
+        if(!isCurrent())return null;
+        try{
+          const data=await chatRequest('/api/mobile/hub/training-achievements/guardian/share','POST',{player_id:playerId,code,format});
+          if(!isCurrent()||!authorizedEducationalShareCard(data,code,format))return null;
           return data;
         }catch(error){
           if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
