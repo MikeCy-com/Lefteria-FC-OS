@@ -78,6 +78,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Web-admin mutation origins, JSON types, methods and bounded streamed bodies", RequestBoundaryAsync),
         ("Training Hub admin reviews fail closed by default and require Academy Super Admin", TrainingReviewBoundaryAsync),
         ("Educational sharing release API requires current Academy Super Admin and explicit writer enablement", EducationalReleaseBoundaryAsync),
+        ("Player 360 digital progress requires Academy Super Admin and an enabled release", PlayerTrainingProgressBoundaryAsync),
         ("Admin profile photos are private, sanitized, actor-bound and revoked on session expiry", AdminOwnProfilePhotoAsync),
         ("Drill images require fresh academy authority, exact versions and sanitized private bytes", AdminDrillImagesAsync),
         ("Web-admin role permissions and organization union follow current grants", FreshAuthorityAsync),
@@ -193,6 +194,38 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
                 "An unavailable two-factor flow issued authority.");
         }
         Require(factory.Sms.Calls == 0, "Two-factor fallback attempted an SMS call.");
+    }
+
+    private async Task PlayerTrainingProgressBoundaryAsync()
+    {
+        const string path="/api/admin/hub/players/fictional-player/training-progress";
+        using var client=Client();
+        using(var response=await client.GetAsync(path))
+            await ExpectStatusAsync(response,401);
+        foreach(var (role,organization) in new[]{
+            ("manager","lefteria_fc_academy"),("super_admin","lefteria_fc"),("super_admin","lefteria_fc_academy")})
+        {
+            var account=await database.SeedAsync(role:role,organizations:[organization]);
+            var login=await LoginAsync(client,account);
+            using(var request=new HttpRequestMessage(HttpMethod.Get,path))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                if(role=="super_admin"&&organization=="lefteria_fc_academy")
+                {
+                    await ExpectJsonAsync(response,503,"training_progress_disabled");
+                    Require(response.Headers.CacheControl?.NoStore==true,"Progress must not be cached.");
+                }
+                else await ExpectStatusAsync(response,403);
+            }
+            if(role!="super_admin"||organization!="lefteria_fc_academy")continue;
+            using(var request=new HttpRequestMessage(HttpMethod.Get,path+"?organization_id=lefteria_fc"))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                await ExpectJsonAsync(response,422,"training_progress_invalid");
+            }
+        }
     }
 
     private async Task EducationalReleaseBoundaryAsync()
