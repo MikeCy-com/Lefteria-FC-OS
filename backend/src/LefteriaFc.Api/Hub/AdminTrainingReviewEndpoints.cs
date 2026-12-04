@@ -66,7 +66,7 @@ public static class AdminTrainingReviewEndpoints
         if(context.Request.Query.Count!=0 ||
             body.ExpectedActiveVersion is not null || body.SeasonStart is not null || body.SeasonEnd is not null ||
             body.AgeReferenceDate is not null || body.Bands is not null || body.FanRequested is not null || body.FanCaseReference is not null ||
-            body.Operation is not ("availability" or "fan_read" or "fan_verify" or "fan_revoke" or "legacy_read" or "legacy_verify" or "select_learner") ||
+            body.Operation is not ("availability" or "fan_read" or "fan_verify" or "fan_verify_adult" or "fan_revoke" or "legacy_read" or "legacy_verify" or "select_learner") ||
             body.ExpectedPlayerId is {Length:>128} || body.Fingerprint is {Length:>64} ||
             body.AgeBand is {Length:>3} || body.Role is {Length:>8} || body.ProofMethod is {Length:>32} ||
             body.LookupKind is {Length:>8} || body.LookupValue is {Length:>128} ||
