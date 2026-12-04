@@ -258,6 +258,7 @@ def configuration_files(source_sha: str, images: dict[str, str], manifests: Path
         "PREVIEW_TRAINING_HUB_DELEGATED_PROGRESS_ENABLED": "false",
         "PREVIEW_TRAINING_HUB_STAFF_RELEASE_ADMIN_ENABLED": "false",
         "PREVIEW_TRAINING_HUB_COHORT_DEMAND_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_COHORT_QUEUE_ADMIN_ENABLED": "false",
     }
     content = "# Dedicated preview only. Keep private; do not source as a shell script.\n"
     content += "".join(f"{name}={dotenv_value(value)}\n" for name, value in environment.items())

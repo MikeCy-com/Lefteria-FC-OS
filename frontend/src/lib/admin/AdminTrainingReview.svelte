@@ -5,6 +5,7 @@
   import AdminTrainingCurriculum from './AdminTrainingCurriculum.svelte';
   import AdminTrainingEducationalRelease from './AdminTrainingEducationalRelease.svelte';
   import AdminTrainingStaffRelease from './AdminTrainingStaffRelease.svelte';
+  import AdminTrainingCohortQueue from './AdminTrainingCohortQueue.svelte';
   const endpoint='/api/admin/hub/training-reviews';
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   type Result=Record<string,unknown>;
@@ -128,6 +129,7 @@
   <h2>Training Hub · Έλεγχοι πρόσβασης</h2>
   <AdminTrainingEducationalRelease/>
   <AdminTrainingStaffRelease/>
+  <AdminTrainingCohortQueue/>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if !enabled}

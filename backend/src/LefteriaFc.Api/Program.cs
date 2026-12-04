@@ -281,6 +281,7 @@ app.MapAdminHub();
 app.MapAdminTrainingReviews();
 app.MapAdminTrainingEducationalRelease();
 app.MapAdminTrainingStaffRelease();
+app.MapAdminTrainingCohortQueue();
 app.MapAdminPlayerTrainingProgress();
 app.MapAdminScopedTrainingProgress();
 app.MapAdminPlayerWeeklyQuiz();
