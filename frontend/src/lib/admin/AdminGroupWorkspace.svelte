@@ -96,6 +96,7 @@
           <AdminRosterPlayersPanel owner={organization} actorId={user.id} {groups} focusGroupId={group.id}
             allowPrivate={canPrivate} allowEvaluationWrite={canEvaluate} allowFinance={canFinance} allowFinanceWrite={canFinance&&hasAdminPermission(user.permissions,'finance:write')} allowAssignments={access.profileWrite}
             canReadAttendance={access.attendance} canWriteAttendance={canAttendanceWrite}
+            allowTrainingProgress={organization==='lefteria_fc_academy'&&user.role==='super_admin'}
             allowGuardianReview={organization==='lefteria_fc_academy'&&user.role==='super_admin'&&canEvaluate}
             allowGoalManagement={user.role==='super_admin'}
             allowGoalRead={user.role==='manager' && organization==='lefteria_fc_academy'}
