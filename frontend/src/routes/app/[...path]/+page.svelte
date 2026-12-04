@@ -27,6 +27,7 @@
   import type {AppNotification} from '../../../lib/mobile/notification-inbox.ts';
   import {createNotificationBadgeRefresher} from '../../../lib/mobile/notification-badge.ts';
   import MobileFamily from '../../../lib/mobile/components/MobileFamily.svelte';
+  import MobileGuardianEducationalSharing from '../../../lib/mobile/components/MobileGuardianEducationalSharing.svelte';
   import MobileParentHome from '../../../lib/mobile/components/MobileParentHome.svelte';
   import MobileRoleHome from '../../../lib/mobile/components/MobileRoleHome.svelte';
   import MobileTrainingFees from '../../../lib/mobile/components/MobileTrainingFees.svelte';
@@ -362,6 +363,14 @@
             onCancelOutgoing={(id) => controller.cancelOutgoingInvitation(id)}
             onLoadOutgoing={() => controller.loadOutgoingInvitations()}
             onLoad={() => controller.loadFamily()} onCalendar={(childId) => openTab('calendar', childId)} />
+          {#if $controller.familyStatus==='ready'&&$controller.family}
+            {#each $controller.family.children.filter(child=>child.organization_id==='lefteria_fc_academy'&&child.team_type==='Academy') as child (child.id)}
+              <section class="content-card">
+                <h2>{child.name}</h2>
+                <MobileGuardianEducationalSharing {controller} playerId={child.id}/>
+              </section>
+            {/each}
+          {/if}
         {/key}
       {:else if activeTab === 'announcements' && role !== 'fan' && !composing}
         {#if role==='management' && (!$controller.organization?.organization_id || $controller.organization.requires_organization_selection)}
