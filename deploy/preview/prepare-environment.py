@@ -240,6 +240,20 @@ def configuration_files(source_sha: str, images: dict[str, str], manifests: Path
         "PREVIEW_SIGNING_KEY": credentials["signing"], "PREVIEW_OTP_KEY": credentials["otp"], "PREVIEW_GATE_HASH": bcrypt_hash,
         "PREVIEW_WEB_ADMIN_ENABLED": "false", "PREVIEW_ADMIN_AUTH_PASSWORD": credentials["admin_password"],
         "PREVIEW_ADMIN_THROTTLE_KEY": credentials["admin_throttle"],
+        "PREVIEW_TRAINING_HUB_ENROLLMENT_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_FAN_ENROLLMENT_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_ADMIN_REVIEW_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_DELIVERY_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_PASSING_GAME_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_PASSING_SUBMISSION_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_PASSING_HISTORY_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_PASSING_RECOMMENDATION_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_PASSING_MATERIAL_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_EDUCATIONAL_ACHIEVEMENTS_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_EDUCATIONAL_CELEBRATIONS_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_EDUCATIONAL_SHARING_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_GUARDIAN_EDUCATIONAL_SHARING_ENABLED": "false",
+        "PREVIEW_TRAINING_HUB_EDUCATIONAL_RELEASE_ADMIN_ENABLED": "false",
     }
     content = "# Dedicated preview only. Keep private; do not source as a shell script.\n"
     content += "".join(f"{name}={dotenv_value(value)}\n" for name, value in environment.items())

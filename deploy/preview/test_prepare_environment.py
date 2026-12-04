@@ -189,6 +189,26 @@ class PreviewEnvironmentChecks(unittest.TestCase):
             self.assertTrue(address.is_loopback)
             self.assertEqual(str(address), values[variable])
 
+    def test_training_hub_preview_flags_are_explicit_and_default_closed(self):
+        directory = Path(__file__).parent
+        compose = (directory / "compose.yaml").read_text(encoding="utf-8")
+        api = compose.split("  api:\n", 1)[1].split("\n  postgres:", 1)[0]
+        example = (directory / ".env.example").read_text(encoding="utf-8")
+        credentials = {"owner": "owner-only", "application": "app-only", "signing": "signing-only",
+                       "otp": "otp-only", "gate": "gate-only", "admin_password": "admin-only", "admin_throttle": "admin-key-only"}
+        images = {name: value["id"] for name, value in image_manifest()["images"].items()}
+        environment = prepare.configuration_files("a" * 40, images,
+            PurePosixPath("/srv/lefteria-os-preview/manifests/20261031t174927z"),
+            PurePosixPath("/srv/lefteria-os-preview/tls"), credentials, "$2a$14$" + "a" * 53)[".env"].decode()
+        flags = ("EnrollmentEnabled", "FanEnrollmentEnabled", "AdminReviewEnabled", "DeliveryEnabled", "PassingGameEnabled", "PassingSubmissionEnabled", "PassingHistoryEnabled", "PassingRecommendationEnabled", "PassingMaterialEnabled", "EducationalAchievementsEnabled", "EducationalCelebrationsEnabled", "EducationalSharingEnabled", "GuardianEducationalSharingEnabled", "EducationalReleaseAdminEnabled")
+        for flag in flags:
+            name = "PREVIEW_TRAINING_HUB_" + re.sub(r"([a-z])([A-Z])", r"\1_\2", flag).upper()
+            with self.subTest(flag=flag):
+                self.assertIn('TrainingHub__' + flag + ': "${' + name + ':-false}"', api)
+                self.assertIn(name + "=false\n", example)
+                self.assertIn(name + "='false'\n", environment)
+        self.assertEqual(len(flags), len(re.findall(r"^      TrainingHub__\w+:", api, re.M)))
+
     def test_errors_never_log_lower_level_output_or_secret_material(self):
         arguments = ["--source-sha", "a" * 40, "--bundle-manifest", str(prepare.ROOT / "bundle/manifest.json"),
                      "--output-directory", str(prepare.ROOT / "config"), "--manifests-directory", str(prepare.ROOT / "manifests/20261031t174927z"),

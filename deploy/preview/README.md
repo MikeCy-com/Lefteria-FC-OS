@@ -203,6 +203,48 @@ that ID before the commands below; it must never identify the legacy database.
    requires a separate controlled recovery procedure. Never restore it into
    legacy production or alter its domain/services during this upgrade.
 
+## Training Hub acceptance (isolated preview only)
+
+The `PREVIEW_TRAINING_HUB_*` environment entries are individually false by
+default. They pass exact lower-case boolean values to API configuration.
+They do not seed or approve database release rows. Never enable them in a
+live environment as part of this procedure.
+
+Before acceptance, verify the exact merged commit and image bundle, take and
+restore-test the preview backup, run migrations, both runtime grant probes,
+and regenerate and reload the preview edge from the same commit. Preserve all
+existing secrets, role bindings and provider restrictions. Do not rerun
+fresh-install configuration against the existing volume.
+
+Use explicitly approved synthetic Academy fixtures in a disposable isolated
+database (not imported child accounts). For a controlled preview acceptance,
+require an authorized operator to review the database delivery and safeguarding
+gates first, then opt in only to the API capabilities under test. For the
+Academy learning/celebration journey the required flags are ENROLLMENT_ENABLED,
+DELIVERY_ENABLED, EDUCATIONAL_ACHIEVEMENTS_ENABLED and
+EDUCATIONAL_CELEBRATIONS_ENABLED (all prefixed PREVIEW_TRAINING_HUB_).
+Football IQ requires the corresponding passing flags. Fan enrollment requires
+a verified eligible subscription and age review; do not bypass either or
+call a real payment provider. Guardian and adult export flags stay off until
+the corresponding reviewed policy and individual authorization are in place.
+The release admin writer is a separate optional flag.
+
+Acceptance evidence:
+- Confirm anonymous and wrong-role requests fail; check exact private routes
+  through the preview edge, not just directly against the API.
+- Verify earned educational badges, personalized celebration and durable
+  acknowledgment after reloading and switching authorized devices.
+- Verify the original guardian's opt-in and withdrawal, cross-child denial,
+  locked badge denial, and emergency release stop. Verify adult sharing
+  requires current adult review. No child's account self-shares.
+- Verify local 1080 x 1920 and 1080 x 1080 exports, no private data in
+  the artwork or caption, and explicit download/copy fallback. Exercise
+  the native share sheet on supported Android and iOS devices without
+  publishing to an external account. Record actual browser/device versions.
+- Turn feature flags back off when acceptance is complete; preserve
+  consent and audit evidence. Never claim real-device or staging success
+  from synthetic browser CI alone.
+
 ## Backup and derived import
 
 Back up the original database through read-only operations. Record the exact
