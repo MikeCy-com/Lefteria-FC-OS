@@ -1267,6 +1267,61 @@ BEGIN
           RAISE EXCEPTION 'training_achievement_verifier_access';
         EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         RESET ROLE;
+        -- One verified learner can signal one curriculum gap in a week,
+        -- regardless of refreshes or repeated practice. No single-child brief.
+        DECLARE
+          cohort_week date:=date_trunc('week',clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
+          cohort_player text;cohort_learner uuid;cohort_index integer;
+          cohort_before integer;cohort_brief uuid;
+        BEGIN
+          IF hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM '{"status":"disabled"}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_signal_default_on'; END IF;
+          UPDATE hub.training_delivery_release SET cohort_ai_demand_enabled=true WHERE singleton;
+          IF hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM '{"status":"recorded"}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_signal_not_recorded'; END IF;
+          PERFORM hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp);
+          IF (SELECT count(*) FROM hub.training_cohort_demand_signals WHERE learner_id=v_learner AND week_start=cohort_week)<>1
+            THEN RAISE EXCEPTION 'cohort_signal_duplicate'; END IF;
+          IF hub.admin_queue_training_cohort_brief(super_digest,'U10','el','passing_decisions')
+            IS DISTINCT FROM '{"status":"insufficient_demand"}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_single_child_brief'; END IF;
+          BEGIN
+            PERFORM hub.record_training_cohort_demand(training_sid,1,learner,'35799500451','player',training_exp);
+            RAISE EXCEPTION 'cohort_stale_session_accepted';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+          -- Synthetic owner-seeded signals exercise aggregate privacy and
+          -- queue deduplication, not the player recommendation verifier.
+          FOR cohort_index IN 1..4 LOOP
+            cohort_player:='ci_cohort_'||replace(gen_random_uuid()::text,'-','');
+            cohort_learner:=gen_random_uuid();
+            INSERT INTO club.players(id,organization_id,name,number,position,team_type,team_id,
+              primary_academy_group_id,image_url,is_active,is_archived,is_transferred,has_explicit_picker_fields)
+              VALUES(cohort_player,'lefteria_fc_academy','Synthetic cohort player',10,'Forward','Academy',NULL,NULL,NULL,true,false,false,true);
+            INSERT INTO hub.training_learners(id,organization_id,kind,academy_player_id)
+              VALUES(cohort_learner,'lefteria_fc_academy','academy_player',cohort_player);
+            INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
+              VALUES(cohort_learner,1,'U10','all');
+            INSERT INTO hub.training_cohort_demand_signals(learner_id,week_start,policy_version,age_band,locale,focus)
+              VALUES(cohort_learner,cohort_week,1,'U10','el','passing_decisions');
+          END LOOP;
+          SELECT count(*) INTO cohort_before FROM hub.ai_education_briefs;
+          IF hub.admin_queue_training_cohort_brief(super_digest,'U10','el','passing_decisions')
+            IS DISTINCT FROM '{"status":"queued"}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_threshold_queue_failed'; END IF;
+          SELECT brief_id INTO STRICT cohort_brief FROM hub.training_cohort_demand_briefs
+            WHERE week_start=cohort_week AND policy_version=1 AND age_band='U10' AND locale='el' AND focus='passing_decisions';
+          IF NOT EXISTS(SELECT 1 FROM hub.ai_education_briefs WHERE id=cohort_brief AND organization_id='lefteria_fc_academy'
+            AND audience='player' AND topic='passing_decisions' AND language='el' AND status='pending')
+            OR (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
+            THEN RAISE EXCEPTION 'cohort_generic_brief_invalid'; END IF;
+          IF hub.admin_queue_training_cohort_brief(super_digest,'U10','el','passing_decisions')
+            IS DISTINCT FROM '{"status":"already_requested"}'::jsonb
+            OR (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
+            THEN RAISE EXCEPTION 'cohort_brief_duplicate'; END IF;
+          RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback synthetic cohort demand';
+        EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
         -- Supplemental material requires exact source topic, locale and a
         -- current independent band approval. Owner-seeded synthetic editorial
         -- rows are rolled back with the recommendation fixture.
