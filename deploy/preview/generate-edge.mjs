@@ -241,6 +241,7 @@ export const reviewedHiddenAdminEntries = [
   ['get','/api/admin/hub/fan-subscriptions/overview'],
   ['post','/api/admin/hub/training-reviews'],
   ['post','/api/admin/hub/training-educational-release'],
+  ['get','/api/admin/hub/players/{playerId}/training-progress'],
   ['get','/api/admin/hub/classroom-curriculum'],
   ['put','/api/admin/hub/classroom-curriculum/{contentId}'],
   ['get','/api/admin/hub/players/{playerId}/learning-position'],

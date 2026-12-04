@@ -86,6 +86,7 @@ services:
       TrainingHub__EducationalSharingEnabled: "${PREVIEW_TRAINING_HUB_EDUCATIONAL_SHARING_ENABLED:-false}"
       TrainingHub__GuardianEducationalSharingEnabled: "${PREVIEW_TRAINING_HUB_GUARDIAN_EDUCATIONAL_SHARING_ENABLED:-false}"
       TrainingHub__EducationalReleaseAdminEnabled: "${PREVIEW_TRAINING_HUB_EDUCATIONAL_RELEASE_ADMIN_ENABLED:-false}"
+      TrainingHub__Player360ProgressEnabled: "${PREVIEW_TRAINING_HUB_PLAYER360_PROGRESS_ENABLED:-false}"
       SocialMeta__Enabled: "${PREVIEW_SOCIAL_META_ENABLED:-false}"
       SocialMeta__GraphVersion: "${PREVIEW_SOCIAL_META_GRAPH_VERSION:-}"
       SocialMeta__AppId: "${PREVIEW_SOCIAL_META_APP_ID:-}"

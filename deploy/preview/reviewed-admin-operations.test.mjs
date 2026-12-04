@@ -107,7 +107,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,90);
+  assert.equal(reviewedHiddenAdminEntries.length,91);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -157,6 +157,7 @@ test('hidden admin routes are pinned to independently authorized source instead 
     'backend/src/LefteriaFc.Api/WebAdmin/AdminSelfServiceEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingReviewEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingEducationalReleaseEndpoints.cs',
+    'backend/src/LefteriaFc.Api/Hub/AdminPlayerTrainingProgressEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminHubEndpoints.cs'
   ];
   const sources=await Promise.all(files.map(repoFile));
@@ -238,6 +239,17 @@ test('educational sharing release is an exact private POST route',async()=>{
     assert.equal(permitted(verb,path),false);
   for(const suffix of ['/','/extra','/update'])assert.equal(permitted('POST',path+suffix),false);
   const source=await repoFile('backend/src/LefteriaFc.Api/Hub/AdminTrainingEducationalReleaseEndpoints.cs');
+  assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
+  assert.match(source,/ExcludeFromDescription\(\)/);
+});
+
+test('Player 360 educational progress exposes only the exact authorized GET',async()=>{
+  const path='/api/admin/hub/players/ci-player/training-progress';
+  assert.equal(permitted('GET',path),true);
+  for(const method of ['POST','PUT','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(permitted(method,path),false);
+  assert.equal(permitted('GET',path+'/extra'),false);
+  assert.equal(permitted('GET','/api/admin/hub/players//training-progress'),false);
+  const source=await repoFile('backend/src/LefteriaFc.Api/Hub/AdminPlayerTrainingProgressEndpoints.cs');
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/ExcludeFromDescription\(\)/);
 });
