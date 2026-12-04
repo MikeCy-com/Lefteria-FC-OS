@@ -3,6 +3,7 @@
   import AdminTrainingAgePolicy from './AdminTrainingAgePolicy.svelte';
   import AdminTrainingLessonBand from './AdminTrainingLessonBand.svelte';
   import AdminTrainingCurriculum from './AdminTrainingCurriculum.svelte';
+  import AdminTrainingEducationalRelease from './AdminTrainingEducationalRelease.svelte';
   const endpoint='/api/admin/hub/training-reviews';
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   type Result=Record<string,unknown>;
@@ -123,6 +124,7 @@
 
 <section class="review-panel" data-testid="training-hub-admin-reviews">
   <h2>Training Hub · Έλεγχοι πρόσβασης</h2>
+  <AdminTrainingEducationalRelease/>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if !enabled}
