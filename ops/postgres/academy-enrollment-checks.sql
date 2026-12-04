@@ -891,7 +891,32 @@ BEGIN
       PERFORM hub.read_admin_scoped_training_progress(manager_digest,fixture_group_id,fixture_player_id);
       RAISE EXCEPTION 'Delegated progress defaulted on';
     EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
-    UPDATE hub.training_delivery_release SET delegated_educational_progress_enabled=true WHERE singleton;
+    IF hub.admin_manage_training_staff_release(admin_digest,'read',NULL,NULL,NULL,NULL)
+      IS DISTINCT FROM '{"status":"available","revision":0,"enabled":false}'::jsonb
+      THEN RAISE EXCEPTION 'Staff release must default off'; END IF;
+    BEGIN
+      PERFORM hub.admin_manage_training_staff_release(manager_digest,'update',0,true,gen_random_uuid(),true);
+      RAISE EXCEPTION 'Manager changed staff release';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+      BEGIN
+        PERFORM hub.admin_manage_training_staff_release(admin_digest,'update',0,true,gen_random_uuid(),true);
+        RAISE EXCEPTION 'Staff enabled without safeguarding approval';
+      EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback safeguard fixture';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+    BEGIN
+      PERFORM hub.admin_manage_training_staff_release(admin_digest,'update',0,true,gen_random_uuid(),false);
+      RAISE EXCEPTION 'Unattested staff release accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    IF hub.admin_manage_training_staff_release(admin_digest,'update',0,true,gen_random_uuid(),true)
+      IS DISTINCT FROM '{"status":"available","revision":1,"enabled":true}'::jsonb
+      THEN RAISE EXCEPTION 'Staff release transition failed'; END IF;
+    BEGIN
+      PERFORM hub.admin_manage_training_staff_release(admin_digest,'update',0,false,gen_random_uuid(),true);
+      RAISE EXCEPTION 'Stale staff revision accepted';
+    EXCEPTION WHEN serialization_failure THEN NULL; END;
     expected:=jsonb_build_object('organization_id','lefteria_fc_academy','player_id',fixture_player_id,
       'group_id',fixture_group_id,'status','available','scope','location',
       'released_units',1,'completed_lessons',1,'assessed_units',0,'practice_units',0);
@@ -952,6 +977,24 @@ BEGIN
         THEN RAISE EXCEPTION 'Transfer leaked historical site evidence'; END IF;
       RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic transfer';
     EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+    UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+    BEGIN
+      PERFORM hub.read_admin_scoped_training_progress(manager_digest,fixture_group_id,fixture_player_id);
+      RAISE EXCEPTION 'Staff read survived safeguarding withdrawal';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    IF hub.admin_manage_training_staff_release(admin_digest,'update',1,false,gen_random_uuid(),true)
+      IS DISTINCT FROM '{"status":"available","revision":2,"enabled":false}'::jsonb
+      THEN RAISE EXCEPTION 'Staff emergency stop failed'; END IF;
+    IF (SELECT count(*) FROM hub.training_staff_release_events)<>2
+      THEN RAISE EXCEPTION 'Staff release audit missing'; END IF;
+    BEGIN
+      UPDATE hub.training_staff_release_events SET enabled=false WHERE revision=1;
+      RAISE EXCEPTION 'Staff release history mutable';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM hub.read_admin_scoped_training_progress(coach_digest,fixture_group_id,fixture_player_id);
+      RAISE EXCEPTION 'Coach read survived stop';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
     RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback scoped staff fixtures';
   EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
   -- Player 360 consumes verified digital evidence only; no learner identifier,
