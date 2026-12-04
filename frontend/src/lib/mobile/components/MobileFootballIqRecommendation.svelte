@@ -20,6 +20,10 @@
       const data=await capability.recommendation();
       if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
       if(!matchesPractice(data,assignmentId,unitVersionId)){notice=open||read||!!previousArticle;return;}
+      // Only a freshly verified recommendation for the current unit may
+      // trigger an internal demand check. The server chooses the cohort;
+      // no learner identifier, score, topic or other payload is sent.
+      void capability.signalCohortDemand();
       if(open&&previous){
         if(!samePractice(previous,data)){practice=data;notice=true;return;}
         onPractice(data);return;
