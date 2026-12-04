@@ -332,6 +332,7 @@ try {
       let historyRevoked=false,historyReads=0;
       let recommendationReads=0,recommendationMismatch=true;
       let materialReads=0,materialMismatch=true,materialRevoked=false;
+      let awardsRevoked=false,awardReads=0;
       const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
         pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
         actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},
@@ -375,6 +376,15 @@ try {
         if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET'){
           if(stage==='reclassified')return send(200,{...enrollment,classification_changed:true,classrooms:null});
           return send(200,{...enrollment,age_band:role==='player'&&stage==='next'?'U12':enrollment.age_band});
+        }
+        if(endpoint==='/api/mobile/hub/training-achievements'&&req.method()==='GET'){
+          assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);awardReads++;
+          if(awardsRevoked)return send(403,{code:'role_unavailable'});
+          return send(200,{status:'available',catalog_version:1,items:[
+            {code:'first_lesson',target:1,progress:1,earned:true},{code:'first_assessment',target:1,progress:1,earned:true},
+            {code:'learning_consistency',target:4,progress:1,earned:false},{code:'football_scholar',target:10,progress:1,earned:false},
+            {code:'first_football_iq',target:1,progress:1,earned:true},{code:'football_iq_explorer',target:5,progress:1,earned:false},
+            {code:'football_iq_scholar',target:10,progress:1,earned:false}]});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/recommendation'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);recommendationReads++;
@@ -671,6 +681,22 @@ try {
       await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).waitFor();
       await deliveryNotice.waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).count(),0);
+      await page.getByTestId('training-achievements-open').click();
+      const badges=page.getByTestId('training-achievements');
+      await badges.getByTestId('training-achievements-count').waitFor();
+      assert.equal(await journey.count(),0,'Educational badge collection must be separate');
+      await badges.getByTestId('educational-badge-football_scholar').click();
+      await badges.getByTestId('educational-badge-detail').waitFor();
+      assert.equal(await badges.locator('meter').evaluate(node=>node.value),1);
+      const badgeWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
+      assert.ok(badgeWidth[0]<=badgeWidth[1]+2,'Educational badge collection overflows viewport');
+      await page.screenshot({path:path.join(artifacts,'authenticated-training-achievements-'+role+'-'+viewport.name+'.png'),fullPage:true,animations:'disabled'});
+      awardsRevoked=true;
+      await badges.getByRole('button',{name:'Ανανέωση επιτευγμάτων'}).click();
+      await badges.getByText('Τα εκπαιδευτικά επιτεύγματα δεν είναι διαθέσιμα για την τρέχουσα συνεδρία.').waitFor();
+      assert.equal(await badges.getByTestId('training-achievements-count').count(),0);
+      assert.ok(awardReads>=2);
+      await badges.getByRole('button',{name:'Πίσω στο Training Hub'}).click();
       await page.getByTestId('training-progress-open').click();
       const progress=page.getByTestId('football-iq-progress');
       await progress.getByTestId('football-iq-progress-summary').waitFor();

@@ -26,7 +26,8 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:DeliveryEnabled"]="true",
                     ["TrainingHub:PassingGameEnabled"]="true",
                     ["TrainingHub:PassingRecommendationEnabled"]=beforeFirst?"false":"true",
-                    ["TrainingHub:PassingMaterialEnabled"]=beforeFirst?"false":"true"
+                    ["TrainingHub:PassingMaterialEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:EducationalAchievementsEnabled"]=beforeFirst?"false":"true"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
         var number=++clientSequence;
@@ -101,6 +102,12 @@ internal sealed partial class IdentityHttpChecks
                         item.GetProperty("progress").GetInt32()<=item.GetProperty("target").GetInt32()&&
                         item.GetProperty("earned").GetBoolean()==(item.GetProperty("progress").GetInt32()==item.GetProperty("target").GetInt32()),
                         "Educational award exposed unexpected fields or inconsistent progress.");
+                // The caller's actual current authenticated session must
+                // receive exactly the same minimal collection, never a target ID.
+                using var response=await client.GetAsync("/api/mobile/hub/training-achievements");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Educational badges must not be cached.");
+                var http=await ExpectAsync(response,200);
+                Check.True(JsonElement.DeepEquals(value,http),"HTTP award projection differs from database authority.");
                 return value.Clone();
             }
             catch(PostgresException e) when(!allowed&&e.SqlState=="42501"){return null;}
@@ -651,6 +658,8 @@ internal sealed partial class IdentityHttpChecks
             await SeedUnit("U10",9,10,2,academyPosition);
             await Deliver(new{operation="read_auto_release"},403,4);
             var academyAssignment=await VerifyJourney(academy.GetProperty("learner_id").GetGuid(),!transferFan,academyPosition);
+            using(var rejected=await client.GetAsync("/api/mobile/hub/training-achievements?learner_id="+Guid.NewGuid()))
+                await ExpectAsync(rejected,422);
             var academyAwards=await EducationalAwards(playerIdentity,"player",true);
             AwardProgress(academyAwards,"first_assessment",1);
             await Exec($"UPDATE club.football_locations SET is_active=false WHERE id={site}");
@@ -754,6 +763,8 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
             await EducationalAwards(fanIdentity,"fan",false);
+            using(var denied=await client.GetAsync("/api/mobile/hub/training-achievements"))
+                await ExpectAsync(denied,403);
             await FanRecommendation(null);
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
             await Deliver(new{operation="read"},403,3);

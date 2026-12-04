@@ -3,6 +3,7 @@ import {validPassingGame,type PassingGameRequest,type PassingGameResult,type Pas
 import {validPassingHistory,type PassingHistory} from './football-iq-history.ts';
 import {validPassingRecommendation,type PassingRecommendation} from './football-iq-recommendation.ts';
 import {validPassingMaterial,type PassingMaterial} from './football-iq-material.ts';
+import {validEducationalAchievements,type EducationalAchievements} from './training-achievements.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
@@ -1739,6 +1740,26 @@ export function createMobileAuthController(options: {
     },
     // A game capability is bound to the exact current authenticated actor,
     // token and controller generation. It cannot be reused after a role switch.
+    educationalAchievementSession() {
+      const current=state.user,sessionToken=token,sessionRevision=revision;
+      const isCurrent=()=>!!current&&!!sessionToken&&state.status==='authenticated'&&
+        (current.role==='player'||current.role==='fan')&&state.user?.id===current.id&&
+        state.user.role===current.role&&state.user.current_role_available&&
+        token===sessionToken&&revision===sessionRevision;
+      if(!isCurrent())return null;
+      return {isCurrent,async read():Promise<EducationalAchievements|null>{
+        if(!isCurrent())return null;
+        try{
+          const data=await chatRequest('/api/mobile/hub/training-achievements','GET');
+          if(!isCurrent())return null;
+          if(!validEducationalAchievements(data))throw new Error('Unverified educational achievements.');
+          return data;
+        }catch(error){
+          if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+          throw error;
+        }
+      }};
+    },
     passingGameSession() {
       const current=state.user,sessionToken=token,sessionRevision=revision;
       const isCurrent=()=>!!current&&!!sessionToken&&state.status==='authenticated'&&
