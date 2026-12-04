@@ -159,7 +159,8 @@ REVOKE ALL ON FUNCTION hub.mobile_training_delivery_with_notice(uuid,bigint,uuid
   hub.mobile_training_passing_history(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
-  hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz) FROM PUBLIC, :"admin_auth_role";
+  hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
+  hub.mobile_training_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text) FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON TABLE hub.training_fan_age_reviews,hub.training_fan_review_events,
   hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release,hub.training_lesson_ready_notices,hub.training_quiz_notice_queue,hub.training_quiz_reminder_preferences,hub.training_quiz_reminders,hub.training_fan_auto_release,hub.training_passing_scenario_versions,hub.training_passing_scenario_decisions,hub.training_passing_unit_mappings,hub.training_passing_runs,hub.training_passing_results
   FROM PUBLIC, :"app_role", :"admin_auth_role";

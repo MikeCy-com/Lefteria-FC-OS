@@ -82,6 +82,7 @@ BEGIN
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.mobile_training_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_game(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_quiz_fingerprint(uuid)','EXECUTE')
     OR has_function_privilege(current_user,'hub.current_training_unit_version(integer,text,text,text,integer)','EXECUTE')
