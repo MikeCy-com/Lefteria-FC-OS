@@ -811,9 +811,34 @@ BEGIN
   INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
     VALUES(share_learner,share_policy,'U12','all');
   INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled,guardian_educational_sharing_enabled)
-    VALUES(true,admin_id,true,true)
+    VALUES(true,admin_id,true,false)
     ON CONFLICT(singleton) DO UPDATE SET approved_by=excluded.approved_by,approved_at=clock_timestamp(),
-      enabled=true,guardian_educational_sharing_enabled=true;
+      enabled=true,guardian_educational_sharing_enabled=false,educational_sharing_enabled=false;
+  result:=hub.admin_manage_training_educational_release(admin_digest,'read',NULL,NULL,NULL,NULL,NULL);
+  IF result IS DISTINCT FROM '{"status":"available","revision":0,"adult_enabled":false,"guardian_enabled":false}'::jsonb
+  THEN RAISE EXCEPTION 'Educational release must default off'; END IF;
+  BEGIN
+    PERFORM hub.admin_manage_training_educational_release(manager_digest,'update',0,false,true,gen_random_uuid(),true);
+    RAISE EXCEPTION 'Manager changed educational release';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,admin_id,false)
+    ON CONFLICT(singleton) DO UPDATE SET approved_by=excluded.approved_by,enabled=false;
+  BEGIN
+    PERFORM hub.admin_manage_training_educational_release(admin_digest,'update',0,false,true,gen_random_uuid(),true);
+    RAISE EXCEPTION 'Sharing activated without safeguarding release';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+  UPDATE hub.training_review_release SET enabled=true,approved_at=clock_timestamp() WHERE singleton;
+  BEGIN
+    PERFORM hub.admin_manage_training_educational_release(admin_digest,'update',0,false,true,gen_random_uuid(),false);
+    RAISE EXCEPTION 'Unattested release decision accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  result:=hub.admin_manage_training_educational_release(admin_digest,'update',0,false,true,gen_random_uuid(),true);
+  IF result IS DISTINCT FROM '{"status":"available","revision":1,"adult_enabled":false,"guardian_enabled":true}'::jsonb
+  THEN RAISE EXCEPTION 'Guardian release transition failed'; END IF;
+  BEGIN
+    PERFORM hub.admin_manage_training_educational_release(admin_digest,'update',0,true,true,gen_random_uuid(),true);
+    RAISE EXCEPTION 'Stale release revision accepted';
+  EXCEPTION WHEN serialization_failure THEN NULL; END;
   result:=hub.mobile_training_guardian_earned_badges(share_parent_sid,1,original_parent_id,
     '35799123456','parent',share_exp,fixture_player_id);
   IF result IS DISTINCT FROM '{"status":"available","catalog_version":1,"earned":[]}'::jsonb
@@ -834,6 +859,20 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id,'first_lesson','square');
   IF result IS DISTINCT FROM '{"status":"authorized","catalog_version":1,"code":"first_lesson","format":"square"}'::jsonb
   THEN RAISE EXCEPTION 'Earned guardian square export denied'; END IF;
+  UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+  result:=hub.admin_manage_training_educational_release(admin_digest,'update',1,false,false,gen_random_uuid(),true);
+  IF result IS DISTINCT FROM '{"status":"available","revision":2,"adult_enabled":false,"guardian_enabled":false}'::jsonb
+  THEN RAISE EXCEPTION 'Emergency stop failed after review withdrawal'; END IF;
+  BEGIN
+    PERFORM hub.mobile_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
+    RAISE EXCEPTION 'Export survived release stop';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+  UPDATE hub.training_review_release SET enabled=true WHERE singleton;
+  PERFORM hub.admin_manage_training_educational_release(admin_digest,'update',2,false,true,gen_random_uuid(),true);
+  IF (SELECT count(*) FROM hub.training_educational_release_events WHERE actor_id=admin_id)<>3
+  THEN RAISE EXCEPTION 'Educational release decisions not recorded'; END IF;
+
   BEGIN
     PERFORM hub.mobile_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
       '35799123456','parent',share_exp,fixture_player_id,'first_assessment','story');
