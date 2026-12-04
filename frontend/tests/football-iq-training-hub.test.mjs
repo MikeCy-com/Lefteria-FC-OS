@@ -19,3 +19,14 @@ test('weekly journey mounts an authorized game for the exact current unit and su
    assert.ok(controller.includes(expected),expected);
  for(const forbidden of ['localStorage','sessionStorage','{@html','fetch('])assert.ok(!game.includes(forbidden),forbidden);
 });
+
+test('cohort demand is bodyless, session-bound, throttled and non-blocking',()=>{
+ const controller=read('../src/lib/mobile/controller.ts');
+ const panel=read('../src/lib/mobile/components/MobileFootballIqRecommendation.svelte');
+ assert.ok(controller.includes("if(current?.role!=='player'||!isCurrent())return;"));
+ assert.ok(controller.includes('cohortSignalRevision===sessionRevision&&time<cohortSignalAfter'));
+ assert.ok(controller.includes('cohortSignalAfter=time+15*60*1000'));
+ assert.ok(controller.includes("chatRequest('/api/mobile/hub/football-iq/passing/cohort-demand','POST')"));
+ assert.ok(panel.indexOf('if(!matchesPractice(data,assignmentId,unitVersionId))')<panel.indexOf('void capability.signalCohortDemand();'));
+ assert.ok(!panel.includes('await capability.signalCohortDemand()'));
+});
