@@ -851,6 +851,47 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id);
   IF result IS DISTINCT FROM '{"status":"available","catalog_version":1,"earned":["first_lesson"]}'::jsonb
   THEN RAISE EXCEPTION 'Guardian did not receive exact earned-only projection'; END IF;
+  -- Player 360 consumes verified digital evidence only; no learner identifier,
+  -- guardian consent or sporting award is returned.
+  result:=hub.read_admin_player_training_progress(admin_digest,'lefteria_fc_academy',fixture_player_id);
+  IF result->>'status' IS DISTINCT FROM 'available'
+    OR result->>'player_id' IS DISTINCT FROM fixture_player_id
+    OR result->>'organization_id' IS DISTINCT FROM 'lefteria_fc_academy'
+    OR result->>'catalog_version' IS DISTINCT FROM '1'
+    OR jsonb_array_length(result->'items')<>7
+    OR (SELECT count(*) FROM jsonb_object_keys(result))<>5
+    OR result->'items'->0 IS DISTINCT FROM '{"code":"first_lesson","target":1,"progress":1,"earned":true}'::jsonb
+    OR result->'items'->1 IS DISTINCT FROM '{"code":"first_assessment","target":1,"progress":0,"earned":false}'::jsonb
+  THEN RAISE EXCEPTION 'Player 360 digital progress projection invalid'; END IF;
+  BEGIN
+    PERFORM hub.read_admin_player_training_progress(manager_digest,'lefteria_fc_academy',fixture_player_id);
+    RAISE EXCEPTION 'Unapproved manager digital progress read';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.read_admin_player_training_progress(admin_digest,'lefteria_fc',fixture_player_id);
+    RAISE EXCEPTION 'First Team digital progress scope accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM hub.read_admin_player_training_progress(admin_digest,'lefteria_fc_academy','missing-player-fixture');
+    RAISE EXCEPTION 'Missing player digital progress accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=admin_digest;
+    BEGIN
+      PERFORM hub.read_admin_player_training_progress(admin_digest,'lefteria_fc_academy',fixture_player_id);
+      RAISE EXCEPTION 'Revoked session digital progress accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic session revocation';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+  BEGIN
+    UPDATE hub.training_delivery_release SET enabled=false WHERE singleton;
+    BEGIN
+      PERFORM hub.read_admin_player_training_progress(admin_digest,'lefteria_fc_academy',fixture_player_id);
+      RAISE EXCEPTION 'Disabled delivery digital progress accepted';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic release disabling';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+
   result:=hub.mobile_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
     '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
   IF result IS DISTINCT FROM '{"status":"authorized","catalog_version":1,"code":"first_lesson","format":"story"}'::jsonb
