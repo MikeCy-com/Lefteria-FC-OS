@@ -306,7 +306,7 @@
         {/key}
       {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')&&!composing}
         {#key user.id+':'+role}
-          <MobileTrainingHub {controller} {role} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+          <MobileTrainingHub {controller} {role} learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
         {/key}
       {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan') && !composing}
         {#key user.id+':'+role}
