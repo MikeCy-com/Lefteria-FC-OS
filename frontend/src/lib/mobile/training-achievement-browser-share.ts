@@ -21,24 +21,26 @@ export async function prepareEducationalShare(capability:ShareCapability,code:Ed
   let png:Blob|null;
   try{png=await renderAuthorizedEducationalSharePng(response,code,format);}catch{return null;}
   if(!png||png.size===0||png.type!=='image/png'||!capability.isCurrent())return null;
-  const file=new File([png],card.filename,{type:'image/png',lastModified:0});
+  const {filename,caption,width,height}=card;
+  const file=new File([png],filename,{type:'image/png',lastModified:0});
+  const hidden=()=>document.visibilityState==='hidden';
   const previewUrl=URL.createObjectURL(file);
   let disposed=false,busy=false;
   function dispose(){
     if(!disposed){disposed=true;URL.revokeObjectURL(previewUrl);}
   }
   async function perform(action:ShareAction):Promise<ShareResult>{
-    if(disposed||busy||!capability.isCurrent()||document.visibilityState==='hidden')return 'denied';
+    if(disposed||busy||!capability.isCurrent()||hidden())return 'denied';
     if(action!=='share'&&action!=='download'&&action!=='copy')return 'denied';
     busy=true;
     try{
       // Revalidate immediately before EVERY outward action, even if a
       // previous preview was authorized. Withdrawal or a role switch wins.
       const current=await capability.authorize(code,format);
-      if(disposed||!capability.isCurrent()||document.visibilityState==='hidden'||
+      if(disposed||!capability.isCurrent()||hidden()||
         !authorizedEducationalShareCard(current,code,format)){dispose();return 'denied';}
       if(action==='share'){
-        const data:ShareData={files:[file],text:card.caption};
+        const data:ShareData={files:[file],text:caption};
         if(typeof navigator.share!=='function'||typeof navigator.canShare!=='function'||!navigator.canShare(data))return 'unsupported';
         await navigator.share(data);
         // This is completion of the native sheet, not proof of publication.
@@ -46,11 +48,11 @@ export async function prepareEducationalShare(capability:ShareCapability,code:Ed
       }
       if(action==='copy'){
         if(!navigator.clipboard?.writeText)return 'unsupported';
-        await navigator.clipboard.writeText(card.caption);
+        await navigator.clipboard.writeText(caption);
         return 'caption-copied';
       }
       const link=document.createElement('a');
-      link.href=previewUrl;link.download=card.filename;
+      link.href=previewUrl;link.download=filename;
       link.rel='noopener';link.click();
       return 'download-requested';
     }catch(error){
@@ -60,5 +62,5 @@ export async function prepareEducationalShare(capability:ShareCapability,code:Ed
   }
   // The host must dispose on unmount, session/role change or navigation.
   // Never auto-download after a cancelled/unsupported native share.
-  return Object.freeze({previewUrl,caption:card.caption,width:card.width,height:card.height,perform,dispose});
+  return Object.freeze({previewUrl,caption,width,height,perform,dispose});
 }
