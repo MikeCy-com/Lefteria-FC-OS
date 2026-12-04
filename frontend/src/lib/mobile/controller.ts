@@ -6,7 +6,7 @@ import {validPassingMaterial,type PassingMaterial} from './football-iq-material.
 import {validEducationalAchievements,type EducationalAchievements,type EducationCode} from './training-achievements.ts';
 import {validEducationalCelebrations,type EducationalCelebrations} from './training-educational-celebrations.ts';
 import {authorizedEducationalShareCard,type ShareCardFormat} from './training-achievement-share-card.ts';
-import {validGuardianShareConsent,type GuardianShareConsent,type GuardianShareDecision} from './training-guardian-share.ts';
+import {validGuardianShareConsent,validGuardianEarnedBadges,type GuardianEarnedBadges,type GuardianShareConsent,type GuardianShareDecision} from './training-guardian-share.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
@@ -1805,7 +1805,17 @@ export function createMobileAuthController(options: {
           throw error;
         }
       }
-      return {isCurrent,consent,async authorize(code:EducationCode,format:ShareCardFormat):Promise<unknown>{
+      return {isCurrent,consent,async earned():Promise<GuardianEarnedBadges|null>{
+        if(!isCurrent())return null;
+        try{
+          const data=await chatRequest('/api/mobile/hub/training-achievements/guardian/earned','POST',{player_id:playerId});
+          if(!isCurrent()||!validGuardianEarnedBadges(data))return null;
+          return data;
+        }catch(error){
+          if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+          throw error;
+        }
+      },async authorize(code:EducationCode,format:ShareCardFormat):Promise<unknown>{
         if(!isCurrent())return null;
         try{
           const data=await chatRequest('/api/mobile/hub/training-achievements/guardian/share','POST',{player_id:playerId,code,format});
