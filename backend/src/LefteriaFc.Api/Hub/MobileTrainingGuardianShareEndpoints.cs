@@ -14,7 +14,7 @@ public sealed class MobileTrainingGuardianShareStore(LefteriaDbContext database,
     private static bool ValidCode(string? code)=>code is "first_lesson" or "first_assessment" or "learning_consistency" or
         "football_scholar" or "first_football_iq" or "football_iq_explorer" or "football_iq_scholar";
     private static bool ValidFormat(string? format)=>format is "story" or "square";
-    internal static async Task<Request> ReadAsync(HttpRequest request,bool export,CancellationToken ct)
+    internal static async Task<Request> ReadAsync(HttpRequest request,bool export,CancellationToken ct,bool list=false)
     {
         const int limit=1024;
         if(request.QueryString.HasValue||!request.HasJsonContentType()||request.ContentLength is >limit)
@@ -34,6 +34,11 @@ public sealed class MobileTrainingGuardianShareStore(LefteriaDbContext database,
             if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("player_id",out var p)||p.ValueKind!=JsonValueKind.String||
                 p.GetString() is not {Length:>0 and <=128} player||string.IsNullOrWhiteSpace(player))
                 throw MobilePassingGameStore.Invalid();
+            if(list)
+            {
+                if(e.EnumerateObject().Count()!=1)throw MobilePassingGameStore.Invalid();
+                return new(player,"list",null,null,null,null);
+            }
             if(export)
             {
                 if(e.EnumerateObject().Count()!=3||!e.TryGetProperty("code",out var c)||c.ValueKind!=JsonValueKind.String||
@@ -56,6 +61,22 @@ public sealed class MobileTrainingGuardianShareStore(LefteriaDbContext database,
     internal static bool ValidProjection(JsonElement e,Request request)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var s)||s.ValueKind!=JsonValueKind.String)return false;
+        if(request.Operation=="list")
+        {
+            if(e.EnumerateObject().Count()!=3||s.GetString()!="available"||
+                !e.TryGetProperty("catalog_version",out var cv)||cv.ValueKind!=JsonValueKind.Number||!cv.TryGetInt32(out var catalog)||catalog!=1||
+                !e.TryGetProperty("earned",out var earned)||earned.ValueKind!=JsonValueKind.Array||earned.GetArrayLength()>7)return false;
+            string[] codes=["first_lesson","first_assessment","learning_consistency","football_scholar","first_football_iq","football_iq_explorer","football_iq_scholar"];
+            var previous=-1;
+            foreach(var item in earned.EnumerateArray())
+            {
+                if(item.ValueKind!=JsonValueKind.String)return false;
+                var index=Array.IndexOf(codes,item.GetString());
+                if(index<=previous)return false;
+                previous=index;
+            }
+            return true;
+        }
         if(request.Operation=="export")
             return e.EnumerateObject().Count()==4&&s.GetString()=="authorized"&&
                 e.TryGetProperty("catalog_version",out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetInt32(out var version)&&version==1&&
@@ -71,7 +92,7 @@ public sealed class MobileTrainingGuardianShareStore(LefteriaDbContext database,
     {
         if(actor.TrainingGeneration<=0||actor.Role!=MobileRole.Parent)throw MobilePassingGameStore.Denied();
         // Withdrawal must remain possible when sharing or delivery is disabled.
-        if(request.Operation!="withdraw"&&(configuration["TrainingHub:GuardianEducationalSharingEnabled"]!="true"||
+        if(request.Operation is not ("withdraw" or "read")&&(configuration["TrainingHub:GuardianEducationalSharingEnabled"]!="true"||
            configuration["TrainingHub:EducationalAchievementsEnabled"]!="true"||
            configuration["TrainingHub:DeliveryEnabled"]!="true"||
            configuration["TrainingHub:EnrollmentEnabled"]!="true"))throw MobilePassingGameStore.Unavailable();
@@ -81,7 +102,9 @@ public sealed class MobileTrainingGuardianShareStore(LefteriaDbContext database,
             try
             {
                 var export=request.Operation=="export";
-                await using var command=new NpgsqlCommand(export?
+                var list=request.Operation=="list";
+                await using var command=new NpgsqlCommand(list?
+                    "SELECT hub.mobile_training_guardian_earned_badges(@sid,@generation,@identity,@phone,'parent',@expires,@player)::text":export?
                     "SELECT hub.mobile_training_guardian_educational_share(@sid,@generation,@identity,@phone,'parent',@expires,@player,@code,@format)::text":
                     "SELECT hub.mobile_training_guardian_share_consent(@sid,@generation,@identity,@phone,'parent',@expires,@player,@operation,@revision,@request)::text",
                     (NpgsqlConnection)database.Database.GetDbConnection()){CommandTimeout=10};
@@ -96,7 +119,7 @@ public sealed class MobileTrainingGuardianShareStore(LefteriaDbContext database,
                     command.Parameters.Add("code",NpgsqlDbType.Text).Value=request.Code!;
                     command.Parameters.Add("format",NpgsqlDbType.Text).Value=request.Format!;
                 }
-                else
+                else if(!list)
                 {
                     command.Parameters.Add("operation",NpgsqlDbType.Text).Value=request.Operation;
                     command.Parameters.Add("revision",NpgsqlDbType.Integer).Value=(object?)request.Revision??DBNull.Value;
@@ -122,9 +145,9 @@ public static class MobileTrainingGuardianShareEndpoints
 {
     public static IEndpointRouteBuilder MapMobileTrainingGuardianShare(this IEndpointRouteBuilder endpoints)
     {
-        foreach(var export in new[]{false,true})
+        foreach(var mode in new[]{"consent","share","earned"})
         {
-            endpoints.MapPost(export?"/api/mobile/hub/training-achievements/guardian/share":"/api/mobile/hub/training-achievements/guardian/consent",
+            endpoints.MapPost("/api/mobile/hub/training-achievements/guardian/"+mode,
                 (HttpContext context,MobileTrainingGuardianShareStore store,CancellationToken ct)=>
                 {
                     context.Response.Headers.CacheControl="private, no-store";
@@ -132,11 +155,11 @@ public static class MobileTrainingGuardianShareEndpoints
                     return MobileIdentityEndpoints.Execute(async ()=>
                     {
                         var actor=MobilePrincipal.Read(context.User);
-                        var request=await MobileTrainingGuardianShareStore.ReadAsync(context.Request,export,ct);
+                        var request=await MobileTrainingGuardianShareStore.ReadAsync(context.Request,mode=="share",ct,mode=="earned");
                         return await store.ExecuteAsync(actor,request,ct);
                     },context);
                 }).RequireAuthorization(IdentityServices.Policy)
-                .WithName(export?"MobileTrainingGuardianEducationalShare":"MobileTrainingGuardianShareConsent")
+                .WithName(mode=="share"?"MobileTrainingGuardianEducationalShare":mode=="earned"?"MobileTrainingGuardianEarnedBadges":"MobileTrainingGuardianShareConsent")
                 .ExcludeFromDescription().WithMobileErrors();
         }
         return endpoints;

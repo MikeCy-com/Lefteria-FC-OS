@@ -23,6 +23,14 @@ DECLARE
   share_exp timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
   share_grant_request uuid:=gen_random_uuid();
   share_withdraw_request uuid:=gen_random_uuid();
+  share_learner uuid:=gen_random_uuid();
+  share_content uuid:=gen_random_uuid();
+  share_revision uuid:=gen_random_uuid();
+  share_quiz uuid:=gen_random_uuid();
+  share_unit uuid:=gen_random_uuid();
+  share_assignment uuid:=gen_random_uuid();
+  share_policy integer:=2147483600;
+
   second_guardian_id uuid:=gen_random_uuid();
   root_guardian_grant uuid:=gen_random_uuid();
   nested_guardian_grant uuid:=gen_random_uuid();
@@ -747,6 +755,12 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
   THEN RAISE EXCEPTION 'Guardian sharing must start with no consent'; END IF;
+  BEGIN
+    PERFORM hub.mobile_training_guardian_earned_badges(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id);
+    RAISE EXCEPTION 'Guardian earned badge list bypassed consent';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   result:=hub.mobile_training_guardian_share_consent(share_parent_sid,1,original_parent_id,
     '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
@@ -771,6 +785,66 @@ BEGIN
       '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
     RAISE EXCEPTION 'Guardian export bypassed default-off release';
   EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+  -- Positive path against genuine relational learning evidence. All fixture
+  -- rows and the temporary release decision are inside this rolled-back test.
+  INSERT INTO hub.training_age_policies(version,season_start,season_end,age_reference_date,reviewed_by,enabled)
+    VALUES(share_policy,current_date-30,current_date+100,current_date,admin_id,false);
+  INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,
+    provenance,approved_by,approved_at,published_at)
+    VALUES(share_content,'lefteria_fc_academy','article','published','Synthetic sharing lesson',
+      true,10,12,'human',admin_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day');
+  INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+    VALUES(share_revision,share_content,1,'Synthetic lesson evidence','passed','passed');
+  INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,
+    reviewed_by,reviewed_at,published_at,created_by)
+    VALUES(share_quiz,'lefteria_fc_academy',520,'passing','all','Synthetic sharing assessment','published',
+      admin_id,clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',admin_id);
+  INSERT INTO hub.training_lesson_band_events(content_id,policy_version,age_band,locale,decision_version,
+    revision_id,content_version,topic,action,reviewed_by,reason)
+    VALUES(share_content,share_policy,'U12','el',1,share_revision,1,'passing','approved',admin_id,'Synthetic sharing fixture');
+  INSERT INTO hub.training_unit_versions(id,policy_version,age_band,locale,position,unit_number,version,action,
+    lesson_content_id,lesson_decision_version,quiz_id,quiz_fingerprint,objective,estimated_minutes,reviewed_by,review_reason)
+    VALUES(share_unit,share_policy,'U12','el','all',1,1,'approved',share_content,1,share_quiz,
+      repeat('a',64),'Synthetic learning objective',10,admin_id,'Synthetic sharing fixture');
+  INSERT INTO hub.training_learners(id,organization_id,kind,academy_player_id)
+    VALUES(share_learner,'lefteria_fc_academy','academy_player',fixture_player_id);
+  INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
+    VALUES(share_learner,share_policy,'U12','all');
+  INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled,guardian_educational_sharing_enabled)
+    VALUES(true,admin_id,true,true)
+    ON CONFLICT(singleton) DO UPDATE SET approved_by=excluded.approved_by,approved_at=clock_timestamp(),
+      enabled=true,guardian_educational_sharing_enabled=true;
+  result:=hub.mobile_training_guardian_earned_badges(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id);
+  IF result IS DISTINCT FROM '{"status":"available","catalog_version":1,"earned":[]}'::jsonb
+  THEN RAISE EXCEPTION 'Uncompleted learner received earned badge'; END IF;
+  INSERT INTO hub.training_learner_units(id,learner_id,unit_version_id,unit_number,released_at)
+    VALUES(share_assignment,share_learner,share_unit,1,clock_timestamp()-interval '1 minute');
+  INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+    VALUES(share_assignment,share_unit,clock_timestamp());
+  result:=hub.mobile_training_guardian_earned_badges(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id);
+  IF result IS DISTINCT FROM '{"status":"available","catalog_version":1,"earned":["first_lesson"]}'::jsonb
+  THEN RAISE EXCEPTION 'Guardian did not receive exact earned-only projection'; END IF;
+  result:=hub.mobile_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
+  IF result IS DISTINCT FROM '{"status":"authorized","catalog_version":1,"code":"first_lesson","format":"story"}'::jsonb
+  THEN RAISE EXCEPTION 'Earned guardian Story export denied'; END IF;
+  result:=hub.mobile_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id,'first_lesson','square');
+  IF result IS DISTINCT FROM '{"status":"authorized","catalog_version":1,"code":"first_lesson","format":"square"}'::jsonb
+  THEN RAISE EXCEPTION 'Earned guardian square export denied'; END IF;
+  BEGIN
+    PERFORM hub.mobile_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'first_assessment','story');
+    RAISE EXCEPTION 'Locked badge export authorized';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM hub.mobile_training_guardian_earned_badges(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,unrelated_player_id);
+    RAISE EXCEPTION 'Guardian list crossed child scope';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   BEGIN
     PERFORM hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
       '35799123456','parent',share_exp,unrelated_player_id,'read',NULL,NULL);
@@ -785,6 +859,12 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id,'withdraw',1,share_withdraw_request);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":2,"policy_version":1}'::jsonb
   THEN RAISE EXCEPTION 'Guardian sharing withdrawal failed'; END IF;
+  BEGIN
+    PERFORM hub.mobile_training_guardian_earned_badges(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id);
+    RAISE EXCEPTION 'Guardian list survived consent withdrawal';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   BEGIN
     PERFORM hub.authorize_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
       '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
