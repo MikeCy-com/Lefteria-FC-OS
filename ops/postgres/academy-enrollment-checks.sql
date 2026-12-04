@@ -845,6 +845,35 @@ BEGIN
   THEN RAISE EXCEPTION 'Uncompleted learner received earned badge'; END IF;
   INSERT INTO hub.training_learner_units(id,learner_id,unit_version_id,unit_number,released_at)
     VALUES(share_assignment,share_learner,share_unit,1,clock_timestamp()-interval '1 minute');
+  IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units u WHERE u.id=share_assignment
+    AND u.origin_scope_id=scope AND u.origin_city_id=city AND u.origin_location_id=location
+    AND u.origin_group_id=fixture_group_id AND u.origin_recorded_at IS NOT NULL)
+    THEN RAISE EXCEPTION 'Training assignment origin missing'; END IF;
+  BEGIN
+    UPDATE hub.training_learner_units SET origin_group_id=NULL WHERE id=share_assignment;
+    RAISE EXCEPTION 'Training assignment origin could be changed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    INSERT INTO hub.training_learner_units(id,learner_id,unit_version_id,unit_number,released_at,
+      origin_scope_id,origin_city_id,origin_location_id,origin_group_id,origin_recorded_at)
+      VALUES(gen_random_uuid(),share_learner,share_unit,2,clock_timestamp(),
+        second_scope,second_city,second_location,second_group,clock_timestamp());
+    RAISE EXCEPTION 'Caller forged training origin';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    INSERT INTO club.player_academy_groups(organization_id,player_id,academy_group_id)
+      VALUES('lefteria_fc_academy',fixture_player_id,second_group);
+    INSERT INTO hub.training_learner_units(id,learner_id,unit_version_id,unit_number,released_at)
+      VALUES(gen_random_uuid(),share_learner,share_unit,2,clock_timestamp());
+    IF EXISTS(SELECT 1 FROM hub.training_learner_units u WHERE u.learner_id=share_learner AND u.unit_number=2
+      AND u.origin_recorded_at IS NOT NULL)
+      THEN RAISE EXCEPTION 'Ambiguous cross-location learning origin was inferred'; END IF;
+    IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units u WHERE u.id=share_assignment
+      AND u.origin_location_id=location AND u.origin_group_id=fixture_group_id)
+      THEN RAISE EXCEPTION 'Membership change altered historical learning origin'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic ambiguous membership';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+
   INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
     VALUES(share_assignment,share_unit,clock_timestamp());
   result:=hub.mobile_training_guardian_earned_badges(share_parent_sid,1,original_parent_id,
