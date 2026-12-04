@@ -121,6 +121,7 @@ internal static class FootballIqPostgresChecks
                     ["TrainingHub:PassingHistoryEnabled"]="true",
                     ["TrainingHub:PassingRecommendationEnabled"]="true",
                     ["TrainingHub:PassingMaterialEnabled"]="true",
+                    ["TrainingHub:CohortDemandEnabled"]="true",
                     ["ConnectionStrings:PassingVerifier"]=settings.ConnectionString
                 })));
             using var submitClient=submitHost.CreateClient(new(){AllowAutoRedirect=false});
@@ -133,6 +134,27 @@ internal static class FootballIqPostgresChecks
                 Check.True(response.Headers.CacheControl?.NoStore==true,"Submission response must not be cached.");
                 using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 return json.RootElement.Clone();
+            }
+            const string demandPath="/api/mobile/hub/football-iq/passing/cohort-demand";
+            using(var disabled=await client.PostAsync(demandPath,null))
+                Check.Equal(503,(int)disabled.StatusCode,"Unconfigured cohort signals must fail closed.");
+            using(var anonymous=submitHost.CreateClient(new(){AllowAutoRedirect=false}))
+            {
+                anonymous.DefaultRequestHeaders.TryAddWithoutValidation("X-Identity-Test-Client","249");
+                using var denied=await anonymous.PostAsync(demandPath,null);
+                Check.Equal(401,(int)denied.StatusCode,"Anonymous cohort signals must be denied.");
+            }
+            using(var invalid=await submitClient.PostAsync(demandPath+"?focus=passing_decisions",null))
+                Check.Equal(422,(int)invalid.StatusCode,"Client cannot select cohort focus.");
+            using(var invalid=await submitClient.PostAsJsonAsync(demandPath,new{learner_id=Guid.NewGuid()}))
+                Check.Equal(422,(int)invalid.StatusCode,"Client cannot submit a learner.");
+            using(var accepted=await submitClient.PostAsync(demandPath,null))
+            {
+                Check.Equal(200,(int)accepted.StatusCode,"Authorized signal ingress should be opaque.");
+                Check.True(accepted.Headers.CacheControl?.NoStore==true,"Signal response must not be cached.");
+                using var json=JsonDocument.Parse(await accepted.Content.ReadAsStringAsync());
+                Check.Equal(1,json.RootElement.EnumerateObject().Count(),"Signal response exposed private evidence.");
+                Check.Equal("accepted",json.RootElement.GetProperty("status").GetString(),"Unexpected signal status.");
             }
             const string materialPath="/api/mobile/hub/football-iq/passing/material";
             using(var disabled=await client.GetAsync(materialPath))
