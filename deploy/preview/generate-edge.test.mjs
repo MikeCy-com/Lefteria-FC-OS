@@ -422,3 +422,29 @@ test('registration and exact private-document upload paths reach the API only vi
   bad.paths['/api/public/academy/registration'].post.security=[{WebAdmin:[]}];
   assert.throws(()=>reviewedRegistrationIngress(bad),/explicit contract review/);
 });
+
+test('educational celebrations and guardian sharing require exact private Mobile paths and verbs',async()=>{
+  const base='/api/mobile/hub/training-achievements';
+  const reviewed=[
+    ['GET',base],['POST',base+'/share'],
+    ['POST',base+'/guardian/consent'],['POST',base+'/guardian/share'],
+    ['POST',base+'/guardian/earned'],['GET',base+'/celebrations'],
+    ['POST',base+'/celebrations/acknowledge']
+  ];
+  for(const [verb,path] of reviewed){
+    for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']){
+      assert.equal(permits(contract,method,path),method===verb,method+' '+path);
+      assert.equal(permits(contract,method,path+'/extra'),false);
+      assert.equal(permits(contract,method,path+'/'),false);
+    }
+    assert.equal(entryRouteGroups(contract).some(g=>new RegExp(g.expression).test(path)),false,
+      'Private educational path leaked into anonymous entry routing');
+  }
+  for(const path of [base+'/guardian',base+'/guardian/unknown',base+'/publish',base+'/celebrations/unknown'])
+    for(const method of ['GET','POST'])assert.equal(permits(contract,method,path),false);
+  for(const file of ['MobileTrainingAchievementEndpoints.cs','MobileTrainingShareEndpoints.cs','MobileTrainingGuardianShareEndpoints.cs','MobileTrainingCelebrationEndpoints.cs']){
+    const source=await readFile(new URL('../../backend/src/LefteriaFc.Api/Hub/'+file,import.meta.url),'utf8');
+    assert.match(source,/RequireAuthorization\(IdentityServices\.Policy\)/);
+    assert.match(source,/ExcludeFromDescription\(\)/);
+  }
+});
