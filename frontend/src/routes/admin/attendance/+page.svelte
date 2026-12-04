@@ -6,6 +6,7 @@
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import AdminScopedTrainingProgress from '../../../lib/admin/AdminScopedTrainingProgress.svelte';
   import {summarizeAcademyAttendance} from '../../../lib/admin/attendance-summary.ts';
 
   type Group={id:string;name:string;kind:'academy_group';active_players:number};
@@ -44,6 +45,7 @@
   let sessions=$state<SessionList|null>(null);
   let selected=$state<string|null>(null);
   let register=$state<Register|null>(null);
+  let progressPlayer=$state<string|null>(null);
   const summary=$derived(register?summarizeAcademyAttendance(register.players):null);
   let start=$state('');
   let end=$state('');
@@ -200,7 +202,7 @@
     const allowed=permitted;const event=selected;
     void registerReload;void actor;
     let active=true;
-    register=null;loadingRegister=false;
+    register=null;progressPlayer=null;loadingRegister=false;
     if(!browser||!allowed||!idValid(event))return;
     loadingRegister=true;error='';
     untrack(()=>{void(async()=>{
@@ -362,6 +364,15 @@
                       <small>Καταχώριση διαχείρισης · έκδοση {player.version}</small>
                     {/if}
                   </div>
+                  {#if coachMode&&$auth.session&&hasAdminPermission($auth.session.user.permissions,'training:read_assigned')&&groups.some(g=>g.id===groupId)}
+                    <button class="admin-secondary" type="button" aria-expanded={progressPlayer===player.player_id}
+                      onclick={()=>progressPlayer=progressPlayer===player.player_id?null:player.player_id} data-testid="coach-training-progress-toggle">Training Hub</button>
+                    {#if progressPlayer===player.player_id}
+                      {#key $auth.session.user.id+':'+groupId+':'+selected+':'+player.player_id}
+                        <AdminScopedTrainingProgress playerId={player.player_id} {groupId} actorId={$auth.session.user.id} scope="group" onExpired={()=>void auth.bootstrap()}/>
+                      {/key}
+                    {/if}
+                  {/if}
                   {#if canWrite&&register.writable}
                     <div class="attendance-actions">
                       <button type="button" disabled={saving!==null}
