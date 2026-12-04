@@ -1,14 +1,23 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import MobileEducationalSharePanel from './MobileEducationalSharePanel.svelte';
+  import type {ShareCapability} from '../training-achievement-browser-share.ts';
   import type {MobileAuthController} from '../controller.ts';
   import {educationalCatalog,type EducationalAchievements,type EducationCode} from '../training-achievements.ts';
   let {controller,onClose}:{controller:MobileAuthController;onClose:()=>void}=$props();
   let collection=$state<EducationalAchievements|null>(null),busy=$state(true),selected=$state<EducationCode|null>(null);
+  let sharing=$state<ShareCapability|null>(null),shareCode=$state<EducationCode|null>(null);
   let alive=false,epoch=0,session:ReturnType<MobileAuthController['educationalAchievementSession']>=null;
   const detail=$derived(educationalCatalog.find(x=>x.code===selected));
   const selectedBadge=$derived(collection?.items.find(x=>x.code===selected));
   function hidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;collection=null;selected=null;busy=false;}
+  function closeShare(){shareCode=null;sharing=null;}
+  function clear(){epoch++;closeShare();collection=null;selected=null;busy=false;}
+  function openShare(code:EducationCode){
+    if(!collection?.items.some(x=>x.code===code&&x.earned)||!session?.isCurrent())return;
+    const capability=controller.educationalShareSession();
+    if(capability?.isCurrent()){sharing=capability;shareCode=code;}
+  }
   async function refresh(){
     const capability=session,previous=selected;
     clear();const id=epoch;
@@ -22,7 +31,7 @@
     }catch{if(alive&&id===epoch)collection=null;}
     finally{if(alive&&id===epoch)busy=false;}
   }
-  function focus(){if(!busy&&document.visibilityState!=='hidden')void refresh();}
+  function focus(){if(!busy&&!shareCode&&document.visibilityState!=='hidden')void refresh();}
   function visibility(){if(document.visibilityState==='hidden')clear();else void refresh();}
   onMount(()=>{
     alive=true;session=controller.educationalAchievementSession();void refresh();
@@ -44,7 +53,7 @@
       {#each collection.items as badge,i (badge.code)}
         {@const meta=educationalCatalog[i]}
         <button type="button" class:earned={badge.earned} data-testid={'educational-badge-'+badge.code}
-          aria-pressed={selected===badge.code} onclick={()=>{selected=selected===badge.code?null:badge.code;}}>
+          aria-pressed={selected===badge.code} onclick={()=>{closeShare();selected=selected===badge.code?null:badge.code;}}>
           <svg class:locked={!badge.earned} width="68" height="68" viewBox="0 0 64 64" aria-hidden="true">
             <path d="M32 3 55 15v31L32 61 9 46V15Z" fill="#22252b" stroke="currentColor" stroke-width="2"/>
             <g stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -66,7 +75,13 @@
         <h3>{detail.title}</h3><p>{detail.instruction}</p>
         <p>{selectedBadge.earned?'Το έχεις κατακτήσει!':'Συνέχισε τη μάθησή σου με τον δικό σου ρυθμό.'}</p>
         <meter min="0" max={selectedBadge.target} value={selectedBadge.progress} aria-label="Πρόοδος επιτεύγματος">{selectedBadge.progress}/{selectedBadge.target}</meter>
+        {#if selectedBadge.earned&&controller.educationalShareSession()}
+          <button type="button" class="action" onclick={()=>openShare(selectedBadge.code)}>Κοινοποίηση επιτεύγματος</button>
+        {/if}
       </div>
+    {/if}
+    {#if shareCode&&sharing}
+      {#key shareCode}<MobileEducationalSharePanel capability={sharing} code={shareCode} onClose={closeShare}/>{/key}
     {/if}
   {:else}<p role="status">Τα εκπαιδευτικά επιτεύγματα δεν είναι διαθέσιμα για την τρέχουσα συνεδρία.</p>{/if}
   <button type="button" class="action" disabled={busy} onclick={()=>void refresh()}>Ανανέωση επιτευγμάτων</button>

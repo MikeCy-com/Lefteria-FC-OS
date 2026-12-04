@@ -3,7 +3,8 @@ import {validPassingGame,type PassingGameRequest,type PassingGameResult,type Pas
 import {validPassingHistory,type PassingHistory} from './football-iq-history.ts';
 import {validPassingRecommendation,type PassingRecommendation} from './football-iq-recommendation.ts';
 import {validPassingMaterial,type PassingMaterial} from './football-iq-material.ts';
-import {validEducationalAchievements,type EducationalAchievements} from './training-achievements.ts';
+import {validEducationalAchievements,type EducationalAchievements,type EducationCode} from './training-achievements.ts';
+import {authorizedEducationalShareCard,type ShareCardFormat} from './training-achievement-share-card.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
@@ -1753,6 +1754,24 @@ export function createMobileAuthController(options: {
           const data=await chatRequest('/api/mobile/hub/training-achievements','GET');
           if(!isCurrent())return null;
           if(!validEducationalAchievements(data))throw new Error('Unverified educational achievements.');
+          return data;
+        }catch(error){
+          if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+          throw error;
+        }
+      }};
+    },
+    educationalShareSession() {
+      const current=state.user,sessionToken=token,sessionRevision=revision;
+      const isCurrent=()=>!!current&&!!sessionToken&&state.status==='authenticated'&&
+        current.role==='fan'&&state.user?.id===current.id&&state.user.role===current.role&&
+        state.user.current_role_available&&token===sessionToken&&revision===sessionRevision;
+      if(!isCurrent())return null;
+      return {isCurrent,async authorize(code:EducationCode,format:ShareCardFormat):Promise<unknown>{
+        if(!isCurrent())return null;
+        try{
+          const data=await chatRequest('/api/mobile/hub/training-achievements/share','POST',{code,format});
+          if(!isCurrent()||!authorizedEducationalShareCard(data,code,format))return null;
           return data;
         }catch(error){
           if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
