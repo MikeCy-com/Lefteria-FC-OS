@@ -761,6 +761,55 @@ internal sealed partial class IdentityHttpChecks
             Check.True(!fanPreference.GetProperty("quiz_reminders_enabled").GetBoolean(),"Switching from Academy inherited its opt-in on the Fan track.");
             var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid(),recoverWithdrawn:transferFan,fanScope:true);
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
+            // Exercise the share authority against earned Fan evidence in an
+            // isolated, rolled-back owner transaction. Replace only this synthetic
+            // review's classification to model an adult; the normal admin review
+            // lifecycle is tested separately and never overwrites a real case.
+            await using(var sharing=await db.Database.BeginTransactionAsync())
+            {
+                await Exec($"UPDATE hub.training_fan_age_reviews SET authorization_kind='reviewed_adult',age_band='U18' WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
+                async Task<string> Share(string code,string format,long generation,DateTimeOffset expires)
+                    =>await db.Database.SqlQuery<string>($"""
+                        SELECT hub.authorize_training_educational_share({fanSession},{generation},{fanIdentity},
+                          {phone.Digits},'fan',{expires},{code},{format})::text AS "Value"
+                        """).SingleAsync();
+                async Task Denied(string code,string format,long generation,DateTimeOffset expires,string state)
+                {
+                    await sharing.CreateSavepointAsync("share_denial");
+                    try
+                    {
+                        await Share(code,format,generation,expires);
+                        throw new Exception("Invalid educational share unexpectedly authorized: "+code);
+                    }
+                    catch(PostgresException e) when(e.SqlState==state)
+                    {
+                        await sharing.RollbackToSavepointAsync("share_denial");
+                        await sharing.ReleaseSavepointAsync("share_denial");
+                    }
+                }
+                await Denied("first_lesson","story",fanGeneration,fanExpires,"55000");
+                await Exec($"UPDATE hub.training_delivery_release SET educational_sharing_enabled=true WHERE approved_by={owner}");
+                foreach(var format in new[]{"story","square"})
+                {
+                    using var authorized=JsonDocument.Parse(await Share("first_lesson",format,fanGeneration,fanExpires));
+                    var result=authorized.RootElement;
+                    Check.True(result.EnumerateObject().Select(x=>x.Name).ToHashSet().SetEquals(new[]{"status","catalog_version","code","format"}),
+                        "Educational share authority leaked private fields.");
+                    Check.Equal("authorized",result.GetProperty("status").GetString(),"Earned adult badge not authorized.");
+                    Check.Equal(1,result.GetProperty("catalog_version").GetInt32(),"Wrong share catalog.");
+                    Check.Equal("first_lesson",result.GetProperty("code").GetString(),"Wrong authorized badge.");
+                    Check.Equal(format,result.GetProperty("format").GetString(),"Wrong authorized format.");
+                }
+                await Denied("football_scholar","story",fanGeneration,fanExpires,"42501");
+                await Denied("mvp","story",fanGeneration,fanExpires,"22023");
+                await Denied("first_lesson","landscape",fanGeneration,fanExpires,"22023");
+                await Denied("first_lesson","story",fanGeneration+1,fanExpires,"42501");
+                await Denied("first_lesson","story",fanGeneration,DateTimeOffset.UtcNow.AddMinutes(-1),"42501");
+                await Exec($"UPDATE hub.training_fan_age_reviews SET revoked_at=clock_timestamp() WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
+                await Denied("first_lesson","story",fanGeneration,fanExpires,"42501");
+                await sharing.RollbackAsync();
+            }
+
             if(transferFan)
             {
                 var history=await db.Database.SqlQuery<bool>($"""
