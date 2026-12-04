@@ -3,6 +3,7 @@
   import {player360GroupChoices,player360ActiveGroup} from './player360-group-context.ts';
   import { browser } from '$app/env';
   import AdminPlayerPrivateRecordsPanel from './AdminPlayerPrivateRecordsPanel.svelte';
+  import AdminPlayerTrainingProgress from './AdminPlayerTrainingProgress.svelte';
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
   import AdminPlayerPrivateProfilePanel from './AdminPlayerPrivateProfilePanel.svelte';
   import AdminGroupAttendancePanel from './AdminGroupAttendancePanel.svelte';
@@ -14,10 +15,10 @@
   type Player = {id:string;name:string;team_id:string|null;academy_group_ids:string[]};
   type Page = {organization_id:Owner;group_id?:string;ready:true;offset:number;limit:number;total:number;players:Player[]};
 
-  let {owner,actorId,groups,focusGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowFinanceWrite=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,canReadAttendance=false,canWriteAttendance=false,onExpired,onRevoked,onChanged}: {
+  let {owner,actorId,groups,focusGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowFinanceWrite=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,allowTrainingProgress=false,canReadAttendance=false,canWriteAttendance=false,onExpired,onRevoked,onChanged}: {
     owner:Owner;actorId:string;groups:Audience[];focusGroupId?:string|null;requestedPlayerId?:string|null;requestedSection?:string|null;
     allowPrivate:boolean;allowEvaluationWrite:boolean;allowFinance?:boolean;allowFinanceWrite?:boolean;allowGuardianReview?:boolean;allowAssignments?:boolean;allowGoalManagement?:boolean;
-    allowGoalRead?:boolean;
+    allowGoalRead?:boolean;allowTrainingProgress?:boolean;
     canReadAttendance?:boolean;canWriteAttendance?:boolean;
     onExpired:()=>void;onRevoked:()=>void;onChanged:()=>void;
   } = $props();
@@ -94,7 +95,7 @@
   let inspectedProfile = $state<string|null>(null);
   let selectedPlayer360=$state<string|null>(null);
   const focusedPlayer360=$derived(page?.players.find(player=>player.id===selectedPlayer360)??null);
-  type Player360Tab='overview'|'profile'|'guardians'|'registration'|'documents'|'development'|'goals'|'attendance'|'finance';
+  type Player360Tab='overview'|'profile'|'guardians'|'registration'|'documents'|'development'|'goals'|'attendance'|'finance'|'training';
   let player360Tab=$state<Player360Tab>('overview');
   let attendanceGroupSelection=$state<string|null>(null);
   const attendanceGroupChoices=$derived(focusedPlayer360?player360GroupChoices(currentGroups(focusedPlayer360),groups.map(g=>g.id),currentGroup):[]);
@@ -111,6 +112,7 @@
     if(selectedPlayer360!==player.id)return;
     if(tab==='profile'&&!(allowPrivate&&owner==='lefteria_fc_academy'))return;
     if((tab==='guardians'||tab==='registration')&&!(allowPrivate&&owner==='lefteria_fc_academy'))return;
+    if(tab==='training'&&!(allowTrainingProgress&&owner==='lefteria_fc_academy'))return;
     if(tab==='finance'&&!(allowFinance && owner === 'lefteria_fc_academy'))return;
     if((tab==='documents'||tab==='development')&&!(allowPrivate&&currentGroups(player).length>0))return;
     if(tab==='goals'&&!(allowGoalRead&&currentGroup&&currentGroups(player).includes(currentGroup)))return;
@@ -284,7 +286,7 @@
             page=single;selectedPlayer360=requested;
             const player=single.players[0] as Player;
             selectPlayer360Tab(player,'profile');
-            if(section==='profile'||section==='guardians'||section==='registration'||section==='documents'||section==='development'||section==='overview'||section==='goals'||section==='attendance'||section==='finance')selectPlayer360Tab(player,section);
+            if(section==='profile'||section==='guardians'||section==='registration'||section==='documents'||section==='development'||section==='overview'||section==='goals'||section==='attendance'||section==='finance'||section==='training')selectPlayer360Tab(player,section);
           }
           return;
         }
@@ -489,6 +491,9 @@
                     <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='documents'} onclick={()=>selectPlayer360Tab(player,'documents')}>Έγγραφα</button>
                     <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='development'} onclick={()=>selectPlayer360Tab(player,'development')}>Ανάπτυξη & αξιολογήσεις</button>
                   {/if}
+                  {#if allowTrainingProgress&&owner==='lefteria_fc_academy'}
+                    <button type="button" data-testid="admin-player360-training-tab" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='training'} onclick={()=>selectPlayer360Tab(player,'training')}>Training Hub</button>
+                  {/if}
                   {#if allowGoalRead && currentGroup && currentGroups(player).includes(currentGroup)}
                     <button type="button" data-testid="admin-manager-goal-reader-toggle" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='goals'} onclick={()=>selectPlayer360Tab(player,'goals')}>Ατομικοί στόχοι</button>
                   {/if}
@@ -535,6 +540,9 @@
                       onNameChanged={name=>{if(page&&selectedPlayer360===player.id)page={...page,players:page.players.map(p=>p.id===player.id?{...p,name}:p)};}}
                       {onExpired} {onRevoked}/>
                   </div>
+                {/if}
+                {#if player360Tab==='training'&&allowTrainingProgress&&owner==='lefteria_fc_academy'}
+                  <AdminPlayerTrainingProgress playerId={player.id} {actorId} {onExpired}/>
                 {/if}
                 {#if player360Tab==='finance' && allowFinance && owner === 'lefteria_fc_academy'}
                   <div data-testid="admin-player-finance-workspace">
