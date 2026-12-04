@@ -229,6 +229,8 @@ call a real payment provider. Guardian and adult export flags stay off until
 the corresponding reviewed policy and individual authorization are in place.
 The release admin writer is a separate optional flag.
 
+After the preview edge is reloaded, run `python3 deploy/preview/check-training-hub-ingress.py` from the exact deployed source. It checks all eight educational Mobile/admin routes without credentials and rejects unexpected success, redirects, Basic challenges or missing private headers. This is a negative ingress smoke only, not authenticated acceptance or release approval.
+
 Acceptance evidence:
 - Confirm anonymous and wrong-role requests fail; check exact private routes
   through the preview edge, not just directly against the API.
