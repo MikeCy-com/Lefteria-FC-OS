@@ -79,6 +79,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Training Hub admin reviews fail closed by default and require Academy Super Admin", TrainingReviewBoundaryAsync),
         ("Educational sharing release API requires current Academy Super Admin and explicit writer enablement", EducationalReleaseBoundaryAsync),
         ("Player 360 digital progress requires Academy Super Admin and an enabled release", PlayerTrainingProgressBoundaryAsync),
+        ("Scoped staff progress requires exact Academy role and enabled release", ScopedTrainingProgressBoundaryAsync),
         ("Admin profile photos are private, sanitized, actor-bound and revoked on session expiry", AdminOwnProfilePhotoAsync),
         ("Drill images require fresh academy authority, exact versions and sanitized private bytes", AdminDrillImagesAsync),
         ("Web-admin role permissions and organization union follow current grants", FreshAuthorityAsync),
@@ -194,6 +195,41 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
                 "An unavailable two-factor flow issued authority.");
         }
         Require(factory.Sms.Calls == 0, "Two-factor fallback attempted an SMS call.");
+    }
+
+    private async Task ScopedTrainingProgressBoundaryAsync()
+    {
+        const string path="/api/admin/hub/groups/fictional-group/players/fictional-player/training-progress";
+        using var client=Client();
+        using(var response=await client.GetAsync(path))
+            await ExpectStatusAsync(response,401);
+        foreach(var (role,organization) in new[]{
+            ("super_admin","lefteria_fc_academy"),("editor","lefteria_fc_academy"),
+            ("manager","lefteria_fc"),("manager","lefteria_fc_academy"),
+            ("coach","lefteria_fc_academy")})
+        {
+            var account=await database.SeedAsync(role:role,organizations:[organization]);
+            var login=await LoginAsync(client,account);
+            var allowed=organization=="lefteria_fc_academy"&&(role=="manager"||role=="coach");
+            using(var request=new HttpRequestMessage(HttpMethod.Get,path))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                if(allowed)
+                {
+                    await ExpectJsonAsync(response,503,"scoped_training_progress_disabled");
+                    Require(response.Headers.CacheControl?.NoStore==true,"Scoped progress must not be cached.");
+                }
+                else await ExpectStatusAsync(response,403);
+            }
+            if(!allowed)continue;
+            using(var request=new HttpRequestMessage(HttpMethod.Get,path+"?scope=all"))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                await ExpectJsonAsync(response,422,"scoped_training_progress_invalid");
+            }
+        }
     }
 
     private async Task PlayerTrainingProgressBoundaryAsync()

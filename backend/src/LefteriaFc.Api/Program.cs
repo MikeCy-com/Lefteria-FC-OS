@@ -280,6 +280,7 @@ app.MapAdminHub();
 app.MapAdminTrainingReviews();
 app.MapAdminTrainingEducationalRelease();
 app.MapAdminPlayerTrainingProgress();
+app.MapAdminScopedTrainingProgress();
 app.MapAdminPlayerWeeklyQuiz();
 app.MapAdminPlayerLearningPositions();
 app.MapAdminClassroomCurriculum();
