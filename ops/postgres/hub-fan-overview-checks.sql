@@ -385,6 +385,50 @@ BEGIN
       'reviewed_guardian','in_person_document',v_review_case,false);
     RAISE EXCEPTION 'training_unattested_guardian_review_accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  -- Adult verification has a separate default-off sharing release and
+  -- cannot silently convert a guardian review. Roll back this synthetic
+  -- branch before running the existing minor workflow.
+  BEGIN
+    PERFORM hub.admin_training_review(v_review_token,'fan_verify_adult',v_player_fan,'fan',1,'U18',
+      'in_person_document',v_review_case,NULL,NULL,true);
+    RAISE EXCEPTION 'adult_review_without_sharing_release_accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+  BEGIN
+    INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled)
+      VALUES(true,v_super,true);
+    PERFORM hub.admin_manage_training_educational_release(v_review_token,'update',0,true,false,gen_random_uuid(),true);
+    BEGIN
+      PERFORM hub.admin_training_review(v_manager_token,'fan_verify_adult',v_player_fan,'fan',1,'U18',
+        'in_person_document',v_review_case,NULL,NULL,true);
+      RAISE EXCEPTION 'manager_adult_review_accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM hub.admin_training_review(v_review_token,'fan_verify_adult',v_player_fan,'fan',1,'U16',
+        'in_person_document',v_review_case,NULL,NULL,true);
+      RAISE EXCEPTION 'underage_adult_review_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    BEGIN
+      PERFORM hub.admin_training_review(v_review_token,'fan_verify_adult',v_player_fan,'fan',1,'U18',
+        'court_guardianship_order',v_review_case,NULL,NULL,true);
+      RAISE EXCEPTION 'guardian_document_adult_review_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    BEGIN
+      PERFORM hub.admin_training_review(v_review_token,'fan_verify_adult',v_player_fan,'fan',1,'U18',
+        'in_person_document',v_review_case,NULL,NULL,false);
+      RAISE EXCEPTION 'unattested_adult_review_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    v_retry:=hub.admin_training_review(v_review_token,'fan_verify_adult',v_player_fan,'fan',1,'U18',
+      'in_person_document',v_review_case,NULL,NULL,true);
+    IF v_retry->>'status' IS DISTINCT FROM 'reviewed'
+       OR v_retry->>'authorization_kind' IS DISTINCT FROM 'reviewed_adult'
+       OR v_retry ? 'evidence_reference'
+    THEN RAISE EXCEPTION 'adult_review_projection_invalid'; END IF;
+    v_retry:=hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+      'fan',v_training_exp,'lefteria_fc_academy');
+    IF v_retry->>'status' IS DISTINCT FROM 'enrolled' OR v_retry->>'age_band' IS DISTINCT FROM 'U18'
+    THEN RAISE EXCEPTION 'reviewed_adult_enrollment_failed'; END IF;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic adult review';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
   v_retry:=hub.admin_training_review(v_review_token,'fan_verify',v_player_fan,'fan',1,'U10',
     'in_person_document',v_review_case,NULL,NULL,true);
   IF v_retry->>'status' IS DISTINCT FROM 'reviewed'
