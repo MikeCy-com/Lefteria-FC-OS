@@ -28,7 +28,8 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:PassingGameEnabled"]="true",
                     ["TrainingHub:PassingRecommendationEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:PassingMaterialEnabled"]=beforeFirst?"false":"true",
-                    ["TrainingHub:EducationalAchievementsEnabled"]=beforeFirst?"false":"true"
+                    ["TrainingHub:EducationalAchievementsEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:EducationalSharingEnabled"]=beforeFirst?"false":"true"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
         var number=++clientSequence;
@@ -731,6 +732,20 @@ internal sealed partial class IdentityHttpChecks
             AwardProgress(newFanAwards,"first_lesson",0);
             AwardProgress(newFanAwards,"first_assessment",0);
             AwardProgress(newFanAwards,"learning_consistency",0);
+            const string shareEndpoint="/api/mobile/hub/training-achievements/share";
+            using(var response=await client.PostAsJsonAsync(shareEndpoint,new{code="first_lesson",format="story"}))
+            {
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Sharing authority must never be cached.");
+                await ExpectAsync(response,403);
+            }
+            await PostAsync(client,shareEndpoint,new{code="mvp",format="story"},400);
+            await PostAsync(client,shareEndpoint,new{code="first_lesson",format="landscape"},400);
+            await PostAsync(client,shareEndpoint,new{code="first_lesson",format="story",player_id=player},400);
+            await PostAsync(client,shareEndpoint+"?identity="+fanIdentity,new{code="first_lesson",format="story"},400);
+            client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",playerToken);
+            await PostAsync(client,shareEndpoint,new{code="first_lesson",format="story"},403);
+            client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",fanToken);
+
             await FanRecommendation("current_unit_first");
             if(transferFan)
             {
@@ -846,6 +861,7 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
             await EducationalAwards(fanIdentity,"fan",false);
+            await PostAsync(client,shareEndpoint,new{code="first_lesson",format="story"},403);
             using(var denied=await client.GetAsync("/api/mobile/hub/training-achievements"))
                 await ExpectAsync(denied,403);
             await FanRecommendation(null);
