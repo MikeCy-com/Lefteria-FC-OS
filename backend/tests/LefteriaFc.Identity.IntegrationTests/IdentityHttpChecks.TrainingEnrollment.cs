@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using LefteriaFc.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -768,11 +769,23 @@ internal sealed partial class IdentityHttpChecks
             await using(var sharing=await db.Database.BeginTransactionAsync())
             {
                 await Exec($"UPDATE hub.training_fan_age_reviews SET authorization_kind='reviewed_adult',age_band='U18' WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
+                // The raw command deliberately preserves PostgreSQL SQLSTATE
+                // for expected denials; EF may wrap provider transient errors.
                 async Task<string> Share(string code,string format,long generation,DateTimeOffset expires)
-                    =>await db.Database.SqlQuery<string>($"""
-                        SELECT hub.authorize_training_educational_share({fanSession},{generation},{fanIdentity},
-                          {phone.Digits},'fan',{expires},{code},{format})::text AS "Value"
-                        """).SingleAsync();
+                {
+                    await using var command=new NpgsqlCommand(
+                        "SELECT hub.authorize_training_educational_share(@sid,@generation,@identity,@phone,'fan',@expires,@code,@format)::text",
+                        (NpgsqlConnection)db.Database.GetDbConnection(),
+                        (NpgsqlTransaction)sharing.GetDbTransaction());
+                    command.Parameters.AddWithValue("sid",fanSession);
+                    command.Parameters.AddWithValue("generation",generation);
+                    command.Parameters.AddWithValue("identity",fanIdentity);
+                    command.Parameters.AddWithValue("phone",phone.Digits);
+                    command.Parameters.AddWithValue("expires",expires.ToUniversalTime());
+                    command.Parameters.AddWithValue("code",code);
+                    command.Parameters.AddWithValue("format",format);
+                    return (string)(await command.ExecuteScalarAsync())!;
+                }
                 async Task Denied(string code,string format,long generation,DateTimeOffset expires,string state)
                 {
                     await sharing.CreateSavepointAsync("share_denial");
@@ -785,6 +798,10 @@ internal sealed partial class IdentityHttpChecks
                     {
                         await sharing.RollbackToSavepointAsync("share_denial");
                         await sharing.ReleaseSavepointAsync("share_denial");
+                    }
+                    catch(PostgresException e)
+                    {
+                        throw new Exception("Unexpected educational share SQLSTATE: "+e.SqlState+"; expected "+state,e);
                     }
                 }
                 await Denied("first_lesson","story",fanGeneration,fanExpires,"55000");
