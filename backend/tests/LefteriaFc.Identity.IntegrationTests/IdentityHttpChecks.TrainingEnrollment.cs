@@ -108,6 +108,23 @@ internal sealed partial class IdentityHttpChecks
                 Check.True(response.Headers.CacheControl?.NoStore==true,"Educational badges must not be cached.");
                 var http=await ExpectAsync(response,200);
                 Check.True(JsonElement.DeepEquals(value,http),"HTTP award projection differs from database authority.");
+                // Academy and guardian-reviewed Fan fixtures cannot self-share,
+                // even when a verified educational badge has been earned.
+                var earnedItem=value.GetProperty("items").EnumerateArray()
+                    .FirstOrDefault(x=>x.GetProperty("earned").GetBoolean());
+                if(earnedItem.ValueKind==JsonValueKind.Object)
+                {
+                    var earnedCode=earnedItem.GetProperty("code").GetString();
+                    try
+                    {
+                        await db.Database.SqlQuery<string>($"""
+                            SELECT hub.authorize_training_educational_share({sid},{generation},{subject},
+                              {phone.Digits},{role},{expires},{earnedCode},'story')::text AS "Value"
+                            """).SingleAsync();
+                        throw new Exception("Underage or academy learner unexpectedly authorized to self-share.");
+                    }
+                    catch(PostgresException e) when(e.SqlState=="42501"){}
+                }
                 return value.Clone();
             }
             catch(PostgresException e) when(!allowed&&e.SqlState=="42501"){return null;}
