@@ -18,13 +18,17 @@ export function educationalShareCard(collection:unknown,code:unknown,format:unkn
   if((format!=='story'&&format!=='square')||!validEducationalAchievements(collection))return null;
   const badge=collection.items.find(x=>x.code===code&&x.earned);
   if(!badge)return null;
-  const meta=educationalCatalog.find(x=>x.code===badge.code);
+  return fixedShareCard(badge.code,format);
+}
+
+function fixedShareCard(code:unknown,format:ShareCardFormat){
+  const meta=educationalCatalog.find(x=>x.code===code);
   if(!meta)return null;
   return Object.freeze({
     width:1080,height:format==='story'?1920:1080,
     brand:'ΛΕΥΤΕΡΙΑ FC ACADEMY',label:'TRAINING HUB · ΨΗΦΙΑΚΗ ΜΑΘΗΣΗ',
-    title:meta.title, milestone:captions[badge.code],url:'https://lefteriafc.cy/',
-    caption:captions[badge.code]+' | Training Hub · Ψηφιακή μάθηση | https://lefteriafc.cy/',
+    title:meta.title, milestone:captions[meta.code],url:'https://lefteriafc.cy/',
+    caption:captions[meta.code]+' | Training Hub · Ψηφιακή μάθηση | https://lefteriafc.cy/',
     filename:format==='story'?'training-hub-story.png':'training-hub-square.png'
   });
 }
@@ -32,7 +36,24 @@ export function educationalShareCard(collection:unknown,code:unknown,format:unkn
 // Render using local canvas primitives only: no remote images, SDKs,
 // device/account metadata, network requests or automatic publication.
 export async function renderEducationalSharePng(collection:unknown,code:unknown,format:unknown):Promise<Blob|null>{
-  const card=educationalShareCard(collection,code,format);
+  return renderCard(educationalShareCard(collection,code,format));
+}
+
+// Strict server-response decoder for the future consent-gated export API.
+// This is presentation-only validation, not a substitute for server authority.
+export function authorizedEducationalShareCard(value:unknown,code:unknown,format:unknown){
+  if((format!=='story'&&format!=='square')||typeof value!=='object'||value===null||Array.isArray(value))return null;
+  const r=value as Record<string,unknown>;
+  if(Object.keys(r).length!==4||!['status','catalog_version','code','format'].every(k=>Object.hasOwn(r,k))||
+    r.status!=='authorized'||r.catalog_version!==1||r.code!==code||r.format!==format)return null;
+  return fixedShareCard(code,format);
+}
+
+export async function renderAuthorizedEducationalSharePng(value:unknown,code:unknown,format:unknown):Promise<Blob|null>{
+  return renderCard(authorizedEducationalShareCard(value,code,format));
+}
+
+async function renderCard(card:ReturnType<typeof fixedShareCard>):Promise<Blob|null>{
   if(!card||typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');
   canvas.width=card.width;canvas.height=card.height;
