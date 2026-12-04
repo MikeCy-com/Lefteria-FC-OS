@@ -762,7 +762,7 @@ REVOKE ALL ON FUNCTION hub.training_record_lesson_ready(),hub.training_project_l
   hub.process_due_training_fan_quiz_notices(integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON TABLE identity.training_mobile_sessions,hub.training_learners,hub.training_enrollments,
   hub.training_age_policies,hub.training_age_policy_bands,hub.training_fan_age_reviews,hub.training_fan_review_events,
-  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release,hub.training_lesson_ready_notices,hub.training_quiz_notice_queue,hub.training_quiz_reminder_preferences,hub.training_quiz_reminders,hub.training_fan_auto_release,hub.training_passing_scenario_versions,hub.training_passing_scenario_decisions,hub.training_passing_unit_mappings,hub.training_passing_runs,hub.training_passing_results FROM PUBLIC, :"app_role";
+  hub.training_legacy_reviews,hub.training_legacy_links,hub.training_review_release,hub.training_age_policy_events,hub.training_lesson_band_events,hub.training_unit_versions,hub.training_learner_units,hub.training_unit_lesson_completions,hub.training_unit_assessments,hub.training_delivery_release,hub.training_lesson_ready_notices,hub.training_quiz_notice_queue,hub.training_quiz_reminder_preferences,hub.training_quiz_reminders,hub.training_fan_auto_release,hub.training_passing_scenario_versions,hub.training_passing_scenario_decisions,hub.training_passing_unit_mappings,hub.training_passing_runs,hub.training_passing_results,hub.training_educational_achievement_seen FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,text,timestamptz),
   hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text),
   hub.resolve_training_session_candidate(uuid,bigint,uuid,text,text,timestamptz,text),
@@ -793,6 +793,7 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.read_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz),
   hub.read_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
   hub.read_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
+  hub.training_educational_celebrations(uuid,bigint,uuid,text,text,timestamptz,text,text),
   hub.training_passing_focus_v1(integer,integer),
   hub.mobile_training_passing_history(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz),

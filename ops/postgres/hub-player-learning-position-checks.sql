@@ -1404,6 +1404,43 @@ BEGIN
           {"code":"learning_consistency","target":4,"progress":1,"earned":false},
           {"code":"football_scholar","target":10,"progress":1,"earned":false}]'::jsonb)
         THEN RAISE EXCEPTION 'training_achievement_assessment_effort_wrong'; END IF;
+      -- Owner-only educational acknowledgement authority. Roll back the
+      -- fixture rows so no persistent celebration data affects other tests.
+      DECLARE v_pending jsonb;v_acked jsonb;
+      BEGIN
+        v_pending:=hub.training_educational_celebrations(training_sid,3,learner,'35799500451','player',training_exp,'read',NULL);
+        IF v_pending->>'status' IS DISTINCT FROM 'available' OR v_pending->>'catalog_version' IS DISTINCT FROM '1'
+          OR (SELECT count(*) FROM jsonb_object_keys(v_pending))<>3
+          OR NOT (v_pending->'unseen' @> '["first_lesson","first_assessment"]'::jsonb)
+          OR v_pending->'unseen' ? 'football_scholar'
+          OR EXISTS(SELECT 1 FROM hub.training_educational_achievement_seen WHERE learner_id=v_learner)
+          THEN RAISE EXCEPTION 'training_celebration_read_wrong_or_mutating'; END IF;
+        BEGIN
+          PERFORM hub.training_educational_celebrations(training_sid,3,learner,'35799500451','player',training_exp,'ack','football_scholar');
+          RAISE EXCEPTION 'training_celebration_locked_badge_accepted';
+        EXCEPTION WHEN serialization_failure THEN NULL; END;
+        BEGIN
+          PERFORM hub.training_educational_celebrations(training_sid,3,learner,'35799500451','player',training_exp,'ack','mvp');
+          RAISE EXCEPTION 'training_celebration_real_trophy_accepted';
+        EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+        BEGIN
+          PERFORM hub.training_educational_celebrations(training_sid,1,learner,'35799500451','player',training_exp,'ack','first_lesson');
+          RAISE EXCEPTION 'training_celebration_stale_session_accepted';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        v_acked:=hub.training_educational_celebrations(training_sid,3,learner,'35799500451','player',training_exp,'ack','first_lesson');
+        IF v_acked->'unseen' ? 'first_lesson'
+          OR NOT (v_acked->'unseen' ? 'first_assessment')
+          OR v_acked IS DISTINCT FROM hub.training_educational_celebrations(training_sid,3,learner,'35799500451','player',training_exp,'ack','first_lesson')
+          OR v_acked IS DISTINCT FROM hub.training_educational_celebrations(training_sid,3,learner,'35799500451','player',training_exp,'read',NULL)
+          OR (SELECT count(*) FROM hub.training_educational_achievement_seen WHERE learner_id=v_learner)<>1
+          THEN RAISE EXCEPTION 'training_celebration_ack_not_idempotent'; END IF;
+        BEGIN
+          UPDATE hub.training_educational_achievement_seen SET seen_at=clock_timestamp()
+            WHERE learner_id=v_learner AND code='first_lesson';
+          RAISE EXCEPTION 'training_celebration_mutable';
+        EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+        RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback synthetic educational celebration';
+      EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
       BEGIN
         PERFORM hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
           'submit',v_old_assignment,v_unit,jsonb_set(v_answers,'{0,selected_index}','0'::jsonb));
