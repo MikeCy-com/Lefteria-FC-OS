@@ -738,10 +738,10 @@ internal sealed partial class IdentityHttpChecks
                 Check.True(response.Headers.CacheControl?.NoStore==true,"Sharing authority must never be cached.");
                 await ExpectAsync(response,403);
             }
-            await PostAsync(client,shareEndpoint,new{code="mvp",format="story"},400);
-            await PostAsync(client,shareEndpoint,new{code="first_lesson",format="landscape"},400);
-            await PostAsync(client,shareEndpoint,new{code="first_lesson",format="story",player_id=player},400);
-            await PostAsync(client,shareEndpoint+"?identity="+fanIdentity,new{code="first_lesson",format="story"},400);
+            await PostAsync(client,shareEndpoint,new{code="mvp",format="story"},422);
+            await PostAsync(client,shareEndpoint,new{code="first_lesson",format="landscape"},422);
+            await PostAsync(client,shareEndpoint,new{code="first_lesson",format="story",player_id=player},422);
+            await PostAsync(client,shareEndpoint+"?identity="+fanIdentity,new{code="first_lesson",format="story"},422);
             client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",playerToken);
             await PostAsync(client,shareEndpoint,new{code="first_lesson",format="story"},403);
             client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",fanToken);
