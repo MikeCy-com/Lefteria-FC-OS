@@ -80,6 +80,8 @@ BEGIN
     OR has_function_privilege(current_user,'hub.training_passing_focus_v1(integer,integer)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_history(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.mobile_training_guardian_share_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,uuid)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.mobile_training_guardian_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_game(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)','EXECUTE')
