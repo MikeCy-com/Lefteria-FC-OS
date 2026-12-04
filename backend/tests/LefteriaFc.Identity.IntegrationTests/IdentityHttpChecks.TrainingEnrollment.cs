@@ -131,6 +131,21 @@ internal sealed partial class IdentityHttpChecks
             }
             catch(PostgresException e) when(!allowed&&e.SqlState=="42501"){return null;}
         }
+        async Task<JsonElement> Celebration(Guid subject,string role,string operation,string? code=null)
+        {
+            var (sid,generation,expires)=awardSessions[subject];
+            var raw=await db.Database.SqlQuery<string>($"""
+                SELECT hub.training_educational_celebrations({sid},{generation},{subject},
+                  {phone.Digits},{role},{expires},{operation},{code})::text AS "Value"
+                """).SingleAsync();
+            using var doc=JsonDocument.Parse(raw);
+            var result=doc.RootElement;
+            Check.True(result.EnumerateObject().Select(x=>x.Name).ToHashSet().SetEquals(new[]{"status","catalog_version","pending"})&&
+                result.GetProperty("status").GetString()=="available"&&result.GetProperty("catalog_version").GetInt32()==1,
+                "Invalid celebration projection or private fields exposed.");
+            return result.Clone();
+        }
+        static bool Pending(JsonElement result,string code)=>result.GetProperty("pending").EnumerateArray().Any(x=>x.GetString()==code);
         static void AwardProgress(JsonElement? collection,string code,int expected)
         {
             var item=collection!.Value.GetProperty("items").EnumerateArray().Single(x=>x.GetProperty("code").GetString()==code);
@@ -680,6 +695,22 @@ internal sealed partial class IdentityHttpChecks
             using(var rejected=await client.GetAsync("/api/mobile/hub/training-achievements?learner_id="+Guid.NewGuid()))
                 await ExpectAsync(rejected,422);
             var academyAwards=await EducationalAwards(playerIdentity,"player",true);
+            var initialCelebrations=await Celebration(playerIdentity,"player","read");
+            Check.True(Pending(initialCelebrations,"first_lesson")&&Pending(initialCelebrations,"first_assessment"),
+                "Earned educational milestones must be pending before acknowledgment.");
+            Check.True(!Pending(initialCelebrations,"football_scholar"),"Locked badge entered celebration queue.");
+            var acknowledged=await Celebration(playerIdentity,"player","acknowledge","first_lesson");
+            Check.True(!Pending(acknowledged,"first_lesson")&&Pending(acknowledged,"first_assessment"),
+                "Acknowledgment must remove only the selected earned badge.");
+            var replayed=await Celebration(playerIdentity,"player","acknowledge","first_lesson");
+            Check.True(JsonElement.DeepEquals(acknowledged,replayed),"Celebration acknowledgment was not idempotent.");
+            try
+            {
+                await Celebration(playerIdentity,"player","acknowledge","football_scholar");
+                throw new Exception("Locked badge was acknowledged.");
+            }
+            catch(PostgresException ex) when(ex.SqlState=="42501"){}
+
             AwardProgress(academyAwards,"first_assessment",1);
             await Exec($"UPDATE club.football_locations SET is_active=false WHERE id={site}");
             await Read(403);await Start(403);
@@ -732,6 +763,9 @@ internal sealed partial class IdentityHttpChecks
             AwardProgress(newFanAwards,"first_lesson",0);
             AwardProgress(newFanAwards,"first_assessment",0);
             AwardProgress(newFanAwards,"learning_consistency",0);
+            var fanCelebrations=await Celebration(fanIdentity,"fan","read");
+            Check.Equal(0,fanCelebrations.GetProperty("pending").GetArrayLength(),"Fan inherited Academy celebration evidence.");
+
             const string shareEndpoint="/api/mobile/hub/training-achievements/share";
             using(var response=await client.PostAsJsonAsync(shareEndpoint,new{code="first_lesson",format="story"}))
             {
@@ -874,6 +908,10 @@ internal sealed partial class IdentityHttpChecks
             client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",returned);
             Stable(academy,await Read(200));
             var returnedAwards=await EducationalAwards(playerIdentity,"player",true);
+            var returnedCelebrations=await Celebration(playerIdentity,"player","read");
+            Check.True(!Pending(returnedCelebrations,"first_lesson")&&Pending(returnedCelebrations,"first_assessment"),
+                "Role switching resurrected an acknowledged Academy celebration.");
+
             Check.True(academyAwards!.Value.GetRawText()==returnedAwards!.Value.GetRawText(),"Fan learning changed the Academy badge collection.");
             await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);
             await Read(403);await Start(403);
@@ -978,6 +1016,7 @@ internal sealed partial class IdentityHttpChecks
                 """);
             await Exec($"DELETE FROM hub.training_review_release WHERE approved_by={owner}");
             await Exec($"DELETE FROM hub.training_enrollments e USING hub.training_learners l WHERE e.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            await Exec($"DELETE FROM hub.training_educational_celebration_receipts r USING hub.training_learners l WHERE r.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_learners WHERE academy_player_id={player} OR fan_identity_id={fanIdentity}");
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_fan_review_events DISABLE TRIGGER training_fan_review_event_immutable");
             await Exec($"DELETE FROM hub.training_fan_review_events WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
