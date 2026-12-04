@@ -11,6 +11,7 @@
   let mode=$state<'fan'|'legacy'>('fan'),role=$state<'player'|'fan'>('player');
   let identity=$state(''),policy=$state<number|undefined>(1),band=$state('U10');
   let method=$state('in_person_document'),caseReference=$state(''),attested=$state(false);
+  let adultReview=$state(false);
   let result=$state<Result|null>(null);
   let generation=0;
   let loadedKey=$state('');
@@ -28,7 +29,7 @@
   const canVerify=$derived(enabled&&current&&targetValid&&caseValid&&attested&&
     (mode==='fan'?result?.status==='not_reviewed':result?.status==='snapshot'&&result.has_history===true));
   function clear(){
-    result=null;loadedKey='';attested=false;caseReference='';notice='';error='';
+    result=null;loadedKey='';attested=false;caseReference='';notice='';error='';adultReview=false;
   }
   async function request(body:Record<string,unknown>):Promise<Result>{
     const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',
@@ -108,8 +109,8 @@
     const id=++generation,source=key;busy=true;error='';notice='';
     const prior=result;
     try{
-      const body={...base(),case_reference:caseReference.trim(),operation:revoke?'fan_revoke':mode==='fan'?'fan_verify':'legacy_verify',
-        ...(!revoke?(mode==='fan'?{age_band:band,proof_method:method,attested:true}:
+      const body={...base(),case_reference:caseReference.trim(),operation:revoke?'fan_revoke':mode==='fan'?(adultReview?'fan_verify_adult':'fan_verify'):'legacy_verify',
+        ...(!revoke?(mode==='fan'?{age_band:adultReview?'U18':band,proof_method:adultReview?'in_person_document':method,attested:true}:
           {expected_player_id:prior?.academy_player_id,fingerprint:prior?.fingerprint,attested:true}):{})};
       const data=await request(body);
       if(id!==generation||source!==key)return;
@@ -160,19 +161,23 @@
         <p>Οι βαθμοί και οι ημερομηνίες παραμένουν στα αρχικά αρχεία.</p>
       {:else if result.status==='reviewed'}
         <p>Ηλικιακή κατηγορία: {result.age_band} · Ισχύει έως: {result.valid_until}</p>
+        <p>Είδος επαλήθευσης: {result.authorization_kind==='reviewed_adult'?'Ενήλικος':'Κηδεμόνας'}</p>
       {/if}
       {#if (mode==='fan'&&['not_reviewed','reviewed','expired'].includes(String(result.status)))||(mode==='legacy'&&result.has_history===true)}
         <fieldset disabled={busy}>
           <legend>Ανεξάρτητη επαλήθευση</legend>
           <label>Αναφορά ελεγμένου φακέλου (UUID)<input bind:value={caseReference} oninput={()=>attested=false} maxlength="36" autocomplete="off"/></label>
           {#if mode==='fan'&&result.status==='not_reviewed'}
+            <label>Είδος επαλήθευσης<select bind:value={adultReview} onchange={()=>attested=false}><option value={false}>Επαληθευμένος κηδεμόνας</option><option value={true}>Ενήλικος (18+)</option></select></label>
+            {#if adultReview}<p>Απαιτείται προσωπικός έλεγχος πρωτότυπου εγγράφου που αποδεικνύει ηλικία 18+ και αντιστοιχεί στον συγκεκριμένο συνδρομητή. Η έγκριση κοινοποίησης ενηλίκων πρέπει να είναι ενεργή. Μην καταχωρίζετε το έγγραφο ή ημερομηνία γέννησης.</p>{:else}
             <label>Ηλικιακή κατηγορία<select bind:value={band} onchange={()=>attested=false}>{#each ['U6','U8','U10','U12','U14','U16','U18'] as age}<option value={age}>{age}</option>{/each}</select></label>
             <label>Μέθοδος<select bind:value={method} onchange={()=>attested=false}><option value="in_person_document">Προσωπικός έλεγχος εγγράφου</option><option value="court_guardianship_order">Δικαστική απόφαση κηδεμονίας</option></select></label>
+            {/if}
           {/if}
           {#if mode==='fan'&&['reviewed','expired'].includes(String(result.status))}
             <button type="button" disabled={!caseValid||busy} onclick={()=>void submit(true)}>Ανάκληση έγκρισης</button>
           {:else}
-            <label class="attest"><input type="checkbox" bind:checked={attested}/> Επιβεβαιώνω ότι έλεγξα ανεξάρτητα τα πρωτότυπα στοιχεία και την ακριβή αντιστοίχιση του φακέλου.</label>
+            <label class="attest"><input type="checkbox" bind:checked={attested}/> {adultReview&&mode==='fan'?'Επιβεβαιώνω με προσωπικό έλεγχο ότι ο συγκεκριμένος συνδρομητής είναι ενήλικος (18+) και το πρωτότυπο έγγραφο αντιστοιχεί στον λογαριασμό του.':'Επιβεβαιώνω ότι έλεγξα ανεξάρτητα τα πρωτότυπα στοιχεία και την ακριβή αντιστοίχιση του φακέλου.'}</label>
             <button type="button" disabled={!canVerify||busy} onclick={()=>void submit()}>Καταχώριση έγκρισης</button>
           {/if}
         </fieldset>
