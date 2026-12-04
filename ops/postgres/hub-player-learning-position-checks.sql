@@ -1277,6 +1277,10 @@ BEGIN
           IF hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
             IS DISTINCT FROM '{"status":"disabled"}'::jsonb
             THEN RAISE EXCEPTION 'cohort_signal_default_on'; END IF;
+          BEGIN
+            PERFORM hub.admin_manage_training_cohort_release(manager_digest,'update',0,true,gen_random_uuid(),true);
+            RAISE EXCEPTION 'cohort_manager_release_accepted';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
           IF hub.admin_manage_training_cohort_release(super_digest,'read',NULL,NULL,NULL,NULL)
             IS DISTINCT FROM '{"status":"available","revision":0,"enabled":false}'::jsonb
             THEN RAISE EXCEPTION 'cohort_release_default_invalid'; END IF;
