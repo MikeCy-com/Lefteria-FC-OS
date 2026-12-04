@@ -29,6 +29,7 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:PassingRecommendationEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:PassingMaterialEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalAchievementsEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:EducationalCelebrationsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalSharingEnabled"]=beforeFirst?"false":"true"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
@@ -696,10 +697,27 @@ internal sealed partial class IdentityHttpChecks
                 await ExpectAsync(rejected,422);
             var academyAwards=await EducationalAwards(playerIdentity,"player",true);
             var initialCelebrations=await Celebration(playerIdentity,"player","read");
+            const string celebrationsEndpoint="/api/mobile/hub/training-achievements/celebrations";
+            using(var response=await client.GetAsync(celebrationsEndpoint))
+            {
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Celebrations must never be cached.");
+                Check.True(JsonElement.DeepEquals(initialCelebrations,await ExpectAsync(response,200)),
+                    "Mobile celebration projection differs from owner authority.");
+            }
+            using(var response=await client.GetAsync(celebrationsEndpoint+"?learner_id="+player))
+                await ExpectAsync(response,422);
+            await PostAsync(client,celebrationsEndpoint+"/acknowledge",new{code="mvp"},422);
+            await PostAsync(client,celebrationsEndpoint+"/acknowledge",new{code="first_lesson",learner_id=player},422);
+            await PostAsync(client,celebrationsEndpoint+"/acknowledge",new{code="football_scholar"},403);
+            var acknowledgedHttp=await PostAsync(client,celebrationsEndpoint+"/acknowledge",new{code="first_lesson"},200);
+
             Check.True(Pending(initialCelebrations,"first_lesson")&&Pending(initialCelebrations,"first_assessment"),
                 "Earned educational milestones must be pending before acknowledgment.");
             Check.True(!Pending(initialCelebrations,"football_scholar"),"Locked badge entered celebration queue.");
             var acknowledged=await Celebration(playerIdentity,"player","acknowledge","first_lesson");
+            Check.True(JsonElement.DeepEquals(acknowledged,acknowledgedHttp),
+                "HTTP acknowledgment did not preserve the exact pending queue.");
+
             Check.True(!Pending(acknowledged,"first_lesson")&&Pending(acknowledged,"first_assessment"),
                 "Acknowledgment must remove only the selected earned badge.");
             var replayed=await Celebration(playerIdentity,"player","acknowledge","first_lesson");

@@ -161,6 +161,7 @@ REVOKE ALL ON FUNCTION hub.mobile_training_delivery_with_notice(uuid,bigint,uuid
   hub.mobile_training_guardian_share_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,uuid),
   hub.mobile_training_guardian_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
   hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
+  hub.mobile_training_educational_celebrations(uuid,bigint,uuid,text,text,timestamptz,text,text),
   hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text) FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON TABLE hub.training_fan_age_reviews,hub.training_fan_review_events,
