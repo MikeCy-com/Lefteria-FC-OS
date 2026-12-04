@@ -66,6 +66,44 @@ internal sealed partial class IdentityHttpChecks
             "Acceptance requires an empty import state in the disposable fixture.");
         async Task Exec(FormattableString sql)=>await db.Database.ExecuteSqlInterpolatedAsync(sql);
         Guid fanSession=Guid.Empty;long fanGeneration=0;DateTimeOffset fanExpires=default;
+        async Task<JsonElement?> EducationalAwards(Guid subject,string role,bool allowed)
+        {
+            // Resolve the session created by real authentication in this
+            // isolated fixture, including revoked sessions for denial checks.
+            using var session=JsonDocument.Parse(await db.Database.SqlQuery<string>($"""
+                SELECT jsonb_build_object('sid',device_session_id,'generation',generation,'expires',expires_at)::text AS "Value"
+                FROM identity.training_mobile_sessions WHERE identity_id={subject}
+                ORDER BY generation DESC LIMIT 1
+                """).SingleAsync());
+            var sid=session.RootElement.GetProperty("sid").GetGuid();
+            var generation=session.RootElement.GetProperty("generation").GetInt64();
+            var expires=session.RootElement.GetProperty("expires").GetDateTimeOffset();
+            try
+            {
+                var raw=await db.Database.SqlQuery<string>($"""
+                    SELECT hub.read_training_educational_achievements({sid},{generation},{subject},
+                      {phone.Digits},{role},{expires})::text AS "Value"
+                    """).SingleAsync();
+                Check.True(allowed,"Ineligible or revoked learner received educational awards.");
+                using var result=JsonDocument.Parse(raw);
+                var value=result.RootElement;
+                Check.True(value.EnumerateObject().Select(x=>x.Name).ToHashSet().SetEquals(new[]{"status","catalog_version","items"})&&
+                    value.GetProperty("status").GetString()=="available"&&value.GetProperty("catalog_version").GetInt32()==1&&
+                    value.GetProperty("items").GetArrayLength()==7,"Invalid educational award projection.");
+                foreach(var item in value.GetProperty("items").EnumerateArray())
+                    Check.True(item.EnumerateObject().Select(x=>x.Name).ToHashSet().SetEquals(new[]{"code","target","progress","earned"})&&
+                        item.GetProperty("progress").GetInt32()<=item.GetProperty("target").GetInt32()&&
+                        item.GetProperty("earned").GetBoolean()==(item.GetProperty("progress").GetInt32()==item.GetProperty("target").GetInt32()),
+                        "Educational award exposed unexpected fields or inconsistent progress.");
+                return value.Clone();
+            }
+            catch(PostgresException e) when(!allowed&&e.SqlState=="42501"){return null;}
+        }
+        static void AwardProgress(JsonElement? collection,string code,int expected)
+        {
+            var item=collection!.Value.GetProperty("items").EnumerateArray().Single(x=>x.GetProperty("code").GetString()==code);
+            Check.Equal(expected,item.GetProperty("progress").GetInt32(),"Wrong educational award progress: "+code);
+        }
         // Owner-only read: exercise real SQL authority using the actual
         // authenticated Fan session. No new runtime privilege is granted.
         async Task FanRecommendation(string? expected)
@@ -251,6 +289,10 @@ internal sealed partial class IdentityHttpChecks
             Check.True(!completed.GetProperty("quiz_ready_notice").GetBoolean(),"The Day 4 notice bypassed the lesson clock.");
             Check.Equal(0,await PrepareQuizNotices(fanScope),"The worker prepared an early quiz notice.");
 
+            var lessonAwards=await EducationalAwards(fanScope?fanIdentity:playerIdentity,fanScope?"fan":"player",true);
+            AwardProgress(lessonAwards,"first_lesson",1);
+            AwardProgress(lessonAwards,"first_assessment",0);
+            AwardProgress(lessonAwards,"learning_consistency",0);
             await AgeSyntheticAssignment(assignmentId,learner,97);
             if(fanScope)await FanRecommendation("no_approved_practice");
             Check.Equal(0,await PrepareQuizNotices(!fanScope),"A worker processed another learner track.");
@@ -334,6 +376,8 @@ internal sealed partial class IdentityHttpChecks
                     """).SingleAsync(),"Withdrawal erased prior evidence or counted as a failure.");
                 await Exec($"UPDATE hub.training_delivery_release SET quiz_notices_enabled=true WHERE approved_by={owner}");
                 completed=await Deliver(new{operation="complete",assignmentId,unitVersionId});
+                var recoveredAwards=await EducationalAwards(fanIdentity,"fan",true);
+                Check.True(lessonAwards!.Value.GetRawText()==recoveredAwards!.Value.GetRawText(),"Replacement lesson inflated or reset earned badges.");
                 Check.True(!completed.GetProperty("quiz_ready_notice").GetBoolean(),"Replacement displayed the withdrawn notice before its own worker pass.");
                 Check.Equal(1,await PrepareQuizNotices(true),"An unseen withdrawn notice wrongly blocked the replacement.");
                 var replacementNotice=await Deliver(new{operation="read"});
@@ -361,6 +405,11 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(3,grade.GetProperty("total").GetInt32(),"Incorrect assessment total.");
             var gradeReplay=await Deliver(new{operation="submit",assignmentId,unitVersionId,answers=answers.Reverse().ToArray()});
             Check.Equal(grade.GetProperty("submitted_at").GetString(),gradeReplay.GetProperty("submitted_at").GetString(),"Retry wrote a second grade.");
+            var assessedAwards=await EducationalAwards(fanScope?fanIdentity:playerIdentity,fanScope?"fan":"player",true);
+            AwardProgress(assessedAwards,"first_assessment",1);
+            AwardProgress(assessedAwards,"learning_consistency",1);
+            AwardProgress(assessedAwards,"football_scholar",1);
+            AwardProgress(assessedAwards,"first_football_iq",0);
             var gradedUnit=await Deliver(new{operation="read"},noticeVersion:3);
             Check.True(!gradedUnit.GetProperty("quiz_reminder").GetBoolean(),"A submitted quiz still showed a reminder.");
             Status(gradedUnit,"released");
@@ -596,8 +645,11 @@ internal sealed partial class IdentityHttpChecks
             await SeedUnit("U10",9,10,2,academyPosition);
             await Deliver(new{operation="read_auto_release"},403,4);
             var academyAssignment=await VerifyJourney(academy.GetProperty("learner_id").GetGuid(),!transferFan,academyPosition);
+            var academyAwards=await EducationalAwards(playerIdentity,"player",true);
+            AwardProgress(academyAwards,"first_assessment",1);
             await Exec($"UPDATE club.football_locations SET is_active=false WHERE id={site}");
             await Read(403);await Start(403);
+            await EducationalAwards(playerIdentity,"player",false);
             await Exec($"UPDATE club.football_locations SET is_active=true WHERE id={site}");
             Stable(academy,await Read(200));
 
@@ -616,9 +668,12 @@ internal sealed partial class IdentityHttpChecks
                 fanExpires=session.RootElement.GetProperty("expires").GetDateTimeOffset();
             }
             await Read(403);await Start(403); // uncaptured payment
+            await EducationalAwards(playerIdentity,"player",false);
+            await EducationalAwards(fanIdentity,"fan",false);
             await FanRecommendation(null);
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'capture',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403); // paid is not guardian verification
+            await EducationalAwards(fanIdentity,"fan",false);
             await FanRecommendation(null);
             await Exec($"SELECT hub.admin_training_fan_age_review({adminDigest},'verify',{fanIdentity},{version},'U12','reviewed_guardian','in_person_document',{reviewCase},true)");
             if(transferFan)
@@ -639,6 +694,10 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("all",fan.GetProperty("verified_position").GetString(),"Fan inherited a roster position.");
             Check.True(fan.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),"Same phone merged distinct subjects.");
             Stable(fan,await Read(200));Stable(fan,await Start(200));
+            var newFanAwards=await EducationalAwards(fanIdentity,"fan",true);
+            AwardProgress(newFanAwards,"first_lesson",0);
+            AwardProgress(newFanAwards,"first_assessment",0);
+            AwardProgress(newFanAwards,"learning_consistency",0);
             await FanRecommendation("current_unit_first");
             if(transferFan)
             {
@@ -688,6 +747,7 @@ internal sealed partial class IdentityHttpChecks
             }
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
+            await EducationalAwards(fanIdentity,"fan",false);
             await FanRecommendation(null);
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
             await Deliver(new{operation="read"},403,3);
@@ -697,8 +757,11 @@ internal sealed partial class IdentityHttpChecks
             var returned=(await PostAsync(client,"/api/mobile/auth/switch-role",new{role="player"},200)).GetProperty("token").GetString()!;
             client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",returned);
             Stable(academy,await Read(200));
+            var returnedAwards=await EducationalAwards(playerIdentity,"player",true);
+            Check.True(academyAwards!.Value.GetRawText()==returnedAwards!.Value.GetRawText(),"Fan learning changed the Academy badge collection.");
             await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);
             await Read(403);await Start(403);
+            await EducationalAwards(playerIdentity,"player",false);
         }
         finally
         {
