@@ -798,6 +798,7 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
+  hub.mobile_training_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text),
   hub.mobile_training_passing_game(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid),
   hub.training_quiz_fingerprint(uuid),
   hub.current_training_unit_version(integer,text,text,text,integer),
@@ -828,7 +829,8 @@ GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,tex
   hub.mobile_training_passing_history(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
-  hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz) TO :"app_role";
+  hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
+  hub.mobile_training_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text) TO :"app_role";
 REVOKE ALL ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid,uuid,text,text,timestamptz),
   identity.assert_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz),
   identity.rotate_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz,uuid,text),
