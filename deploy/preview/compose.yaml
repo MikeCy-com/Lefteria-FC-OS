@@ -71,6 +71,21 @@ services:
       Database__Username: lefteria_os_preview_app
       Database__Password: ${PREVIEW_APP_PASSWORD:?Set a fresh runtime password}
       WebAdmin__Enabled: "${PREVIEW_WEB_ADMIN_ENABLED:-false}"
+      # Preview-only opt-in; database release approvals remain mandatory.
+      TrainingHub__EnrollmentEnabled: "${PREVIEW_TRAINING_HUB_ENROLLMENT_ENABLED:-false}"
+      TrainingHub__FanEnrollmentEnabled: "${PREVIEW_TRAINING_HUB_FAN_ENROLLMENT_ENABLED:-false}"
+      TrainingHub__AdminReviewEnabled: "${PREVIEW_TRAINING_HUB_ADMIN_REVIEW_ENABLED:-false}"
+      TrainingHub__DeliveryEnabled: "${PREVIEW_TRAINING_HUB_DELIVERY_ENABLED:-false}"
+      TrainingHub__PassingGameEnabled: "${PREVIEW_TRAINING_HUB_PASSING_GAME_ENABLED:-false}"
+      TrainingHub__PassingSubmissionEnabled: "${PREVIEW_TRAINING_HUB_PASSING_SUBMISSION_ENABLED:-false}"
+      TrainingHub__PassingHistoryEnabled: "${PREVIEW_TRAINING_HUB_PASSING_HISTORY_ENABLED:-false}"
+      TrainingHub__PassingRecommendationEnabled: "${PREVIEW_TRAINING_HUB_PASSING_RECOMMENDATION_ENABLED:-false}"
+      TrainingHub__PassingMaterialEnabled: "${PREVIEW_TRAINING_HUB_PASSING_MATERIAL_ENABLED:-false}"
+      TrainingHub__EducationalAchievementsEnabled: "${PREVIEW_TRAINING_HUB_EDUCATIONAL_ACHIEVEMENTS_ENABLED:-false}"
+      TrainingHub__EducationalCelebrationsEnabled: "${PREVIEW_TRAINING_HUB_EDUCATIONAL_CELEBRATIONS_ENABLED:-false}"
+      TrainingHub__EducationalSharingEnabled: "${PREVIEW_TRAINING_HUB_EDUCATIONAL_SHARING_ENABLED:-false}"
+      TrainingHub__GuardianEducationalSharingEnabled: "${PREVIEW_TRAINING_HUB_GUARDIAN_EDUCATIONAL_SHARING_ENABLED:-false}"
+      TrainingHub__EducationalReleaseAdminEnabled: "${PREVIEW_TRAINING_HUB_EDUCATIONAL_RELEASE_ADMIN_ENABLED:-false}"
       SocialMeta__Enabled: "${PREVIEW_SOCIAL_META_ENABLED:-false}"
       SocialMeta__GraphVersion: "${PREVIEW_SOCIAL_META_GRAPH_VERSION:-}"
       SocialMeta__AppId: "${PREVIEW_SOCIAL_META_APP_ID:-}"
