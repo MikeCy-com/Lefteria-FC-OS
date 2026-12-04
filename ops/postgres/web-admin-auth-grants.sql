@@ -181,6 +181,8 @@ REVOKE ALL ON FUNCTION hub.admin_manage_training_educational_release(text,text,i
 GRANT EXECUTE ON FUNCTION hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_queue_training_cohort_brief(text,text,text,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_queue_training_cohort_brief(text,text,text,text) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_progress(text,text,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_progress(text,text,text) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.read_admin_scoped_training_progress(text,text,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
@@ -621,6 +623,7 @@ BEGIN
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
                   'hub.read_admin_scoped_training_progress(text,text,text)'::regprocedure,
                   'hub.read_admin_player_training_progress(text,text,text)'::regprocedure,
+                  'hub.admin_queue_training_cohort_brief(text,text,text,text)'::regprocedure,
                   'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
