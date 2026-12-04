@@ -1281,6 +1281,18 @@ BEGIN
           IF hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
             IS DISTINCT FROM '{"status":"recorded"}'::jsonb
             THEN RAISE EXCEPTION 'cohort_signal_not_recorded'; END IF;
+          IF hub.mobile_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
+            IS DISTINCT FROM '{"status":"accepted"}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_runtime_projection_exposed'; END IF;
+          BEGIN
+            UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+            DELETE FROM hub.training_cohort_demand_signals WHERE learner_id=v_learner;
+            IF hub.mobile_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
+              IS DISTINCT FROM '{"status":"accepted"}'::jsonb
+              OR EXISTS(SELECT 1 FROM hub.training_cohort_demand_signals WHERE learner_id=v_learner)
+              THEN RAISE EXCEPTION 'cohort_signal_survived_safeguarding_withdrawal'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback safeguarding withdrawal';
+          EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
           PERFORM hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp);
           IF (SELECT count(*) FROM hub.training_cohort_demand_signals WHERE learner_id=v_learner AND week_start=cohort_week)<>1
             THEN RAISE EXCEPTION 'cohort_signal_duplicate'; END IF;

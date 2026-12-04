@@ -89,6 +89,7 @@ services:
       TrainingHub__Player360ProgressEnabled: "${PREVIEW_TRAINING_HUB_PLAYER360_PROGRESS_ENABLED:-false}"
       TrainingHub__DelegatedProgressEnabled: "${PREVIEW_TRAINING_HUB_DELEGATED_PROGRESS_ENABLED:-false}"
       TrainingHub__StaffReleaseAdminEnabled: "${PREVIEW_TRAINING_HUB_STAFF_RELEASE_ADMIN_ENABLED:-false}"
+      TrainingHub__CohortDemandEnabled: "${PREVIEW_TRAINING_HUB_COHORT_DEMAND_ENABLED:-false}"
       SocialMeta__Enabled: "${PREVIEW_SOCIAL_META_ENABLED:-false}"
       SocialMeta__GraphVersion: "${PREVIEW_SOCIAL_META_GRAPH_VERSION:-}"
       SocialMeta__AppId: "${PREVIEW_SOCIAL_META_APP_ID:-}"
