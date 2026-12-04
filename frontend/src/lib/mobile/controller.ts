@@ -223,6 +223,9 @@ export function createMobileAuthController(options: {
   let token: string | null = null;
   let pendingCode: string | null = null;
   let revision = 0;
+  // In-memory throttle only, scoped to the current authentication revision.
+  // The database independently deduplicates per learner/week.
+  let cohortSignalRevision=-1,cohortSignalAfter=0;
   let playerOptionsRevision = 0;
   let familyRevision = 0;
   let activeFamilyRevision = 0;
@@ -1854,6 +1857,19 @@ export function createMobileAuthController(options: {
       if(!isCurrent())return null;
       return {
         isCurrent,
+        async signalCohortDemand():Promise<void>{
+          if(current?.role!=='player'||!isCurrent())return;
+          const time=now();
+          if(cohortSignalRevision===sessionRevision&&time<cohortSignalAfter)return;
+          // Set before the request to coalesce concurrent checks and failures.
+          cohortSignalRevision=sessionRevision;cohortSignalAfter=time+15*60*1000;
+          try{
+            const data=await chatRequest('/api/mobile/hub/football-iq/passing/cohort-demand','POST');
+            if(!isCurrent())return;
+            if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||
+              !('status' in data)||data.status!=='accepted')return;
+          }catch{/* Optional internal signal: never block the approved learning activity. */}
+        },
         async material():Promise<PassingMaterial|null>{
           if(!isCurrent())return null;
           try{
