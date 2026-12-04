@@ -77,6 +77,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.authorize_training_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_educational_achievement_evidence(uuid,timestamptz)','EXECUTE')
     OR has_function_privilege(current_user,'hub.capture_training_unit_origin()','EXECUTE')
+    OR has_function_privilege(current_user,'hub.read_admin_scoped_training_progress(text,text,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.read_admin_player_training_progress(text,text,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_educational_release_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
