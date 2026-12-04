@@ -957,7 +957,21 @@ BEGIN
         'read',NULL,NULL,NULL,NULL);
       RAISE EXCEPTION 'training_delivery_default_gate_open';
     EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    BEGIN
+      PERFORM hub.read_training_educational_achievements(training_sid,3,learner,'35799500451','player',training_exp);
+      RAISE EXCEPTION 'training_achievement_default_gate_open';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
     INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+    DECLARE v_badges jsonb;
+    BEGIN
+      v_badges:=hub.read_training_educational_achievements(training_sid,3,learner,'35799500451','player',training_exp);
+      IF v_badges->>'status' IS DISTINCT FROM 'available' OR v_badges->>'catalog_version' IS DISTINCT FROM '1'
+        OR jsonb_array_length(v_badges->'items')<>7
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_badges->'items') a
+          WHERE a->>'earned' IS DISTINCT FROM 'false' OR a->>'progress' IS DISTINCT FROM '0'
+            OR (SELECT count(*) FROM jsonb_object_keys(a))<>4)
+        THEN RAISE EXCEPTION 'training_achievement_empty_catalog_wrong'; END IF;
+    END;
     IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
       'read',NULL,NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'not_released'
       THEN RAISE EXCEPTION 'training_delivery_approved_read_wrong'; END IF;
@@ -1229,6 +1243,30 @@ BEGIN
         END LOOP;
         IF hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp)
           IS DISTINCT FROM v_expected THEN RAISE EXCEPTION 'training_recommendation_read_not_repeatable'; END IF;
+        -- Several verified runs in one unit must not inflate practice
+        -- milestones, and lesson completion does not equal assessment.
+        DECLARE v_badges jsonb;
+        BEGIN
+          v_badges:=hub.read_training_educational_achievements(training_sid,3,learner,'35799500451','player',training_exp);
+          IF NOT (v_badges->'items' @> '[{"code":"first_lesson","target":1,"progress":1,"earned":true},
+            {"code":"first_assessment","target":1,"progress":0,"earned":false},
+            {"code":"first_football_iq","target":1,"progress":1,"earned":true},
+            {"code":"football_iq_explorer","target":5,"progress":1,"earned":false},
+            {"code":"football_iq_scholar","target":10,"progress":1,"earned":false}]'::jsonb)
+            THEN RAISE EXCEPTION 'training_achievement_repeated_practice_inflated'; END IF;
+          IF v_badges IS DISTINCT FROM hub.read_training_educational_achievements(training_sid,3,learner,'35799500451','player',training_exp)
+            THEN RAISE EXCEPTION 'training_achievement_read_not_repeatable'; END IF;
+        END;
+        BEGIN
+          PERFORM hub.read_training_educational_achievements(training_sid,1,learner,'35799500451','player',training_exp);
+          RAISE EXCEPTION 'training_achievement_stale_session_accepted';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        SET LOCAL ROLE ci_training_passing_verifier;
+        BEGIN
+          PERFORM hub.read_training_educational_achievements(training_sid,3,learner,'35799500451','player',training_exp);
+          RAISE EXCEPTION 'training_achievement_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        RESET ROLE;
         -- Supplemental material requires exact source topic, locale and a
         -- current independent band approval. Owner-seeded synthetic editorial
         -- rows are rolled back with the recommendation fixture.
@@ -1359,6 +1397,13 @@ BEGIN
       v_retry:=hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
         'submit',v_old_assignment,v_unit,v_reordered);
       IF v_retry IS DISTINCT FROM v_grade THEN RAISE EXCEPTION 'training_assessment_retry_changed_grade'; END IF;
+      -- Even an assessment scoring zero is a learning milestone. Retried
+      -- submissions never create a second completed unit.
+      IF NOT (hub.read_training_educational_achievements(training_sid,3,learner,'35799500451','player',training_exp)->'items'
+        @> '[{"code":"first_assessment","target":1,"progress":1,"earned":true},
+          {"code":"learning_consistency","target":4,"progress":1,"earned":false},
+          {"code":"football_scholar","target":10,"progress":1,"earned":false}]'::jsonb)
+        THEN RAISE EXCEPTION 'training_achievement_assessment_effort_wrong'; END IF;
       BEGIN
         PERFORM hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
           'submit',v_old_assignment,v_unit,jsonb_set(v_answers,'{0,selected_index}','0'::jsonb));
