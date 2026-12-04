@@ -747,6 +747,12 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
   THEN RAISE EXCEPTION 'Guardian sharing must start with no consent'; END IF;
+  BEGIN
+    PERFORM hub.mobile_training_guardian_earned_badges(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id);
+    RAISE EXCEPTION 'Guardian earned badge list bypassed consent';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   result:=hub.mobile_training_guardian_share_consent(share_parent_sid,1,original_parent_id,
     '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
