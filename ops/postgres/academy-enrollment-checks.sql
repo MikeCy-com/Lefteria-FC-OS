@@ -747,10 +747,20 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
   THEN RAISE EXCEPTION 'Guardian sharing must start with no consent'; END IF;
+  BEGIN
+    PERFORM hub.authorize_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
+    RAISE EXCEPTION 'Guardian export without consent succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   result:=hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
     '35799123456','parent',share_exp,fixture_player_id,'grant',0,share_grant_request);
   IF result IS DISTINCT FROM '{"status":"granted","revision":1,"policy_version":1}'::jsonb
   THEN RAISE EXCEPTION 'Explicit verified guardian opt-in failed'; END IF;
+  BEGIN
+    PERFORM hub.authorize_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
+    RAISE EXCEPTION 'Guardian export bypassed default-off release';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
   BEGIN
     PERFORM hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
       '35799123456','parent',share_exp,unrelated_player_id,'read',NULL,NULL);
@@ -765,6 +775,11 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id,'withdraw',1,share_withdraw_request);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":2,"policy_version":1}'::jsonb
   THEN RAISE EXCEPTION 'Guardian sharing withdrawal failed'; END IF;
+  BEGIN
+    PERFORM hub.authorize_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
+    RAISE EXCEPTION 'Guardian export succeeded after withdrawal';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   result:=hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
     '35799123456','parent',share_exp,fixture_player_id,'grant',0,share_grant_request);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":2,"policy_version":1}'::jsonb
