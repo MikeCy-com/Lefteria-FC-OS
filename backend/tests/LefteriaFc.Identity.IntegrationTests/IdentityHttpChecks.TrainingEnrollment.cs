@@ -66,18 +66,24 @@ internal sealed partial class IdentityHttpChecks
             "Acceptance requires an empty import state in the disposable fixture.");
         async Task Exec(FormattableString sql)=>await db.Database.ExecuteSqlInterpolatedAsync(sql);
         Guid fanSession=Guid.Empty;long fanGeneration=0;DateTimeOffset fanExpires=default;
+        var awardSessions=new Dictionary<Guid,(Guid Sid,long Generation,DateTimeOffset Expires)>();
         async Task<JsonElement?> EducationalAwards(Guid subject,string role,bool allowed)
         {
-            // Resolve the session created by real authentication in this
-            // isolated fixture, including revoked sessions for denial checks.
-            using var session=JsonDocument.Parse(await db.Database.SqlQuery<string>($"""
-                SELECT jsonb_build_object('sid',device_session_id,'generation',generation,'expires',expires_at)::text AS "Value"
-                FROM identity.training_mobile_sessions WHERE identity_id={subject}
-                ORDER BY generation DESC LIMIT 1
-                """).SingleAsync());
-            var sid=session.RootElement.GetProperty("sid").GetGuid();
-            var generation=session.RootElement.GetProperty("generation").GetInt64();
-            var expires=session.RootElement.GetProperty("expires").GetDateTimeOffset();
+            // A role switch rotates the same database row to a different
+            // identity. Preserve the previously observed exact credential
+            // for denial tests, never infer a stale credential from a new row.
+            if(allowed||!awardSessions.ContainsKey(subject))
+            {
+                using var session=JsonDocument.Parse(await db.Database.SqlQuery<string>($"""
+                    SELECT jsonb_build_object('sid',device_session_id,'generation',generation,'expires',expires_at)::text AS "Value"
+                    FROM identity.training_mobile_sessions WHERE identity_id={subject} AND revoked_at IS NULL
+                    ORDER BY generation DESC LIMIT 1
+                    """).SingleAsync());
+                awardSessions[subject]=(session.RootElement.GetProperty("sid").GetGuid(),
+                    session.RootElement.GetProperty("generation").GetInt64(),
+                    session.RootElement.GetProperty("expires").GetDateTimeOffset());
+            }
+            var (sid,generation,expires)=awardSessions[subject];
             try
             {
                 var raw=await db.Database.SqlQuery<string>($"""
