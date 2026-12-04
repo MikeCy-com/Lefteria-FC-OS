@@ -747,6 +747,16 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
   IF result IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
   THEN RAISE EXCEPTION 'Guardian sharing must start with no consent'; END IF;
+  result:=hub.mobile_training_guardian_share_consent(share_parent_sid,1,original_parent_id,
+    '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
+  IF result IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
+  THEN RAISE EXCEPTION 'Mobile consent boundary projection differs'; END IF;
+  BEGIN
+    PERFORM hub.mobile_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
+    RAISE EXCEPTION 'Mobile guardian export bypassed consent';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   BEGIN
     PERFORM hub.authorize_training_guardian_educational_share(share_parent_sid,1,original_parent_id,
       '35799123456','parent',share_exp,fixture_player_id,'first_lesson','story');
