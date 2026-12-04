@@ -279,6 +279,7 @@ app.MapAdminAnnouncementDrafts();
 app.MapAdminHub();
 app.MapAdminTrainingReviews();
 app.MapAdminTrainingEducationalRelease();
+app.MapAdminPlayerTrainingProgress();
 app.MapAdminPlayerWeeklyQuiz();
 app.MapAdminPlayerLearningPositions();
 app.MapAdminClassroomCurriculum();
