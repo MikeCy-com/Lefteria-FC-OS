@@ -46,7 +46,7 @@ public sealed class TrainingHubGuardianSharingConsent : Migration
         IF _player IS NULL OR length(_player) NOT BETWEEN 1 AND 128
           OR _operation IS NULL OR _operation NOT IN ('read','grant','withdraw')
           OR (_operation='read' AND (_revision IS NOT NULL OR _request IS NOT NULL))
-          OR (_operation<>'read' AND (_revision IS NULL OR _revision<0 OR
+          OR (_operation<>'read' AND (_revision IS NULL OR _revision NOT BETWEEN 0 AND 2147483645 OR
             _request IS NULL OR _request='00000000-0000-0000-0000-000000000000'))
           THEN RAISE EXCEPTION 'training_guardian_share_invalid' USING ERRCODE='22023'; END IF;
 
@@ -56,10 +56,12 @@ public sealed class TrainingHubGuardianSharingConsent : Migration
           FROM identity.current_academy_guardian_claims(_phone) c
           JOIN identity.academy_guardian_otp_claims claim ON claim.registration_id=c.registration_id
             AND claim.normalized_phone=_phone
+          JOIN academy_intake.guardian_proof_reviews proof ON proof.registration_id=c.registration_id
+            AND proof.normalized_phone=_phone AND proof.status='verified_proof'
           JOIN club.players p ON p.id=c.player_id AND p.organization_id=c.organization_id
           WHERE c.player_id=_player AND c.organization_id='lefteria_fc_academy'
             AND p.team_type='Academy' AND p.is_active AND NOT p.is_archived AND NOT p.is_transferred
-          FOR SHARE OF claim,p;
+          FOR SHARE OF claim,proof,p;
         PERFORM pg_advisory_xact_lock(hashtextextended('training-guardian-share:'||v_registration::text||':'||_identity::text,0));
         -- Recheck after a potentially blocking lock; an expired or withdrawn
         -- proof cannot be used to record a new opt-in.
