@@ -880,6 +880,80 @@ BEGIN
     '35799123456','parent',share_exp,fixture_player_id);
   IF result IS DISTINCT FROM '{"status":"available","catalog_version":1,"earned":["first_lesson"]}'::jsonb
   THEN RAISE EXCEPTION 'Guardian did not receive exact earned-only projection'; END IF;
+  -- Scoped staff summary never returns the learner's global badges.
+  DECLARE
+    coach_id uuid:=gen_random_uuid();
+    coach_digest text:=repeat('d',64);
+    coach_staff text:='ci_coach_'||replace(gen_random_uuid()::text,'-','');
+    expected jsonb;
+  BEGIN
+    BEGIN
+      PERFORM hub.read_admin_scoped_training_progress(manager_digest,fixture_group_id,fixture_player_id);
+      RAISE EXCEPTION 'Delegated progress defaulted on';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    UPDATE hub.training_delivery_release SET delegated_educational_progress_enabled=true WHERE singleton;
+    expected:=jsonb_build_object('organization_id','lefteria_fc_academy','player_id',fixture_player_id,
+      'group_id',fixture_group_id,'status','available','scope','location',
+      'released_units',1,'completed_lessons',1,'assessed_units',0,'practice_units',0);
+    IF hub.read_admin_scoped_training_progress(manager_digest,fixture_group_id,fixture_player_id) IS DISTINCT FROM expected
+      THEN RAISE EXCEPTION 'Manager progress projection invalid'; END IF;
+    INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
+      VALUES(coach_id,'ci-scoped-progress-coach','CI coach','coach',true,'fixture_only');
+    INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id)
+      VALUES(coach_id,'lefteria_fc_academy');
+    INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
+      VALUES(gen_random_uuid(),coach_digest,coach_id,repeat('b',64),clock_timestamp(),clock_timestamp()+interval '1 hour');
+    INSERT INTO club.staff(id,name,job_role,team_type,is_active,is_archived,has_explicit_active,has_explicit_archived)
+      VALUES(coach_staff,'CI scoped coach','Youth Coach','Academy',true,false,true,true);
+    INSERT INTO identity.admin_staff_links(admin_account_id,staff_id) VALUES(coach_id,coach_staff);
+    INSERT INTO club.staff_academy_groups(staff_id,academy_group_id,organization_id,from_plural,from_singular,from_group_coach,from_admin)
+      VALUES(coach_staff,fixture_group_id,'lefteria_fc_academy',false,false,false,true);
+    IF hub.read_admin_scoped_training_progress(coach_digest,fixture_group_id,fixture_player_id)
+      IS DISTINCT FROM jsonb_set(expected,'{scope}','"group"'::jsonb)
+      THEN RAISE EXCEPTION 'Coach progress projection invalid'; END IF;
+    BEGIN
+      PERFORM hub.read_admin_scoped_training_progress(coach_digest,second_group,fixture_player_id);
+      RAISE EXCEPTION 'Unassigned coach group accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM hub.read_admin_scoped_training_progress(manager_digest,second_group,fixture_player_id);
+      RAISE EXCEPTION 'Unassigned manager location accepted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      DELETE FROM club.staff_academy_groups WHERE staff_id=coach_staff AND academy_group_id=fixture_group_id;
+      BEGIN
+        PERFORM hub.read_admin_scoped_training_progress(coach_digest,fixture_group_id,fixture_player_id);
+        RAISE EXCEPTION 'Revoked coach assignment accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback coach revocation';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+    BEGIN
+      DELETE FROM club.football_location_admin_grants WHERE admin_account_id=manager_id AND location_id=location;
+      BEGIN
+        PERFORM hub.read_admin_scoped_training_progress(manager_digest,fixture_group_id,fixture_player_id);
+        RAISE EXCEPTION 'Revoked manager grant accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback manager revocation';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+    BEGIN
+      DELETE FROM club.player_academy_groups WHERE organization_id='lefteria_fc_academy' AND player_id=fixture_player_id;
+      UPDATE club.players SET primary_academy_group_id=second_group WHERE id=fixture_player_id;
+      INSERT INTO club.player_academy_groups(organization_id,player_id,academy_group_id)
+        VALUES('lefteria_fc_academy',fixture_player_id,second_group);
+      INSERT INTO club.football_location_admin_grants(admin_account_id,location_id,role)
+        VALUES(manager_id,second_location,'location_manager') ON CONFLICT DO NOTHING;
+      BEGIN
+        PERFORM hub.read_admin_scoped_training_progress(manager_digest,fixture_group_id,fixture_player_id);
+        RAISE EXCEPTION 'Old membership retained access';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      result:=hub.read_admin_scoped_training_progress(manager_digest,second_group,fixture_player_id);
+      IF result->>'released_units' IS DISTINCT FROM '0' OR result->>'completed_lessons' IS DISTINCT FROM '0'
+        OR result->>'assessed_units' IS DISTINCT FROM '0' OR result->>'practice_units' IS DISTINCT FROM '0'
+        THEN RAISE EXCEPTION 'Transfer leaked historical site evidence'; END IF;
+      RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback synthetic transfer';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
+    RAISE EXCEPTION USING ERRCODE='P7777', MESSAGE='rollback scoped staff fixtures';
+  EXCEPTION WHEN SQLSTATE 'P7777' THEN NULL; END;
   -- Player 360 consumes verified digital evidence only; no learner identifier,
   -- guardian consent or sporting award is returned.
   result:=hub.read_admin_player_training_progress(admin_digest,'lefteria_fc_academy',fixture_player_id);
