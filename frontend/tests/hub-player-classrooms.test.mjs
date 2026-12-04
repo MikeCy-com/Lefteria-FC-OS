@@ -72,7 +72,7 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
     ['post','/api/mobile/hub/training-delivery'],
     ['post','/api/mobile/hub/football-iq/passing'],
     ['post','/api/mobile/hub/football-iq/passing/submit'],
-    ['get','/api/mobile/hub/football-iq/passing/history'],['get','/api/mobile/hub/football-iq/passing/recommendation'],['get','/api/mobile/hub/football-iq/passing/material'],['get','/api/mobile/hub/training-achievements']]);
+    ['get','/api/mobile/hub/football-iq/passing/history'],['get','/api/mobile/hub/football-iq/passing/recommendation'],['get','/api/mobile/hub/football-iq/passing/material'],['get','/api/mobile/hub/training-achievements'],['get','/api/mobile/hub/training-celebrations'],['post','/api/mobile/hub/training-celebrations']]);
   const contract=JSON.parse(read('contracts/openapi.json'));
   const routes=bearerRouteGroups(contract);
   const permitted=(method,path)=>routes.some(x=>

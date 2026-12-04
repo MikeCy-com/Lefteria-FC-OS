@@ -21,3 +21,10 @@ export function validEducationalAchievements(x:unknown):x is EducationalAchievem
       typeof r.progress==='number'&&Number.isInteger(r.progress)&&r.progress>=0&&r.progress<=def.target&&r.earned===(r.progress===def.target);
   });
 }
+
+export type EducationalCelebrations={status:'available';catalog_version:1;unseen:EducationCode[]};
+export function validEducationalCelebrations(x:unknown):x is EducationalCelebrations{
+  if(!object(x)||!exact(x,['status','catalog_version','unseen'])||x.status!=='available'||x.catalog_version!==1||!Array.isArray(x.unseen)||x.unseen.length>educationalCatalog.length)return false;
+  let previous=-1;
+  return x.unseen.every(code=>{const index=educationalCatalog.findIndex(c=>c.code===code);if(index<=previous)return false;previous=index;return true;});
+}

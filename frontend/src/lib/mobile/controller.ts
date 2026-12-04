@@ -3,7 +3,7 @@ import {validPassingGame,type PassingGameRequest,type PassingGameResult,type Pas
 import {validPassingHistory,type PassingHistory} from './football-iq-history.ts';
 import {validPassingRecommendation,type PassingRecommendation} from './football-iq-recommendation.ts';
 import {validPassingMaterial,type PassingMaterial} from './football-iq-material.ts';
-import {validEducationalAchievements,type EducationalAchievements} from './training-achievements.ts';
+import {validEducationalAchievements,validEducationalCelebrations,type EducationCode,type EducationalAchievements,type EducationalCelebrations} from './training-achievements.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
@@ -1747,7 +1747,18 @@ export function createMobileAuthController(options: {
         state.user.role===current.role&&state.user.current_role_available&&
         token===sessionToken&&revision===sessionRevision;
       if(!isCurrent())return null;
-      return {isCurrent,async read():Promise<EducationalAchievements|null>{
+      return {isCurrent,async celebrations(code?:EducationCode):Promise<EducationalCelebrations|null>{
+        if(!isCurrent())return null;
+        try{
+          const data=await chatRequest('/api/mobile/hub/training-celebrations',code?'POST':'GET',code?{code}:undefined);
+          if(!isCurrent())return null;
+          if(!validEducationalCelebrations(data)||code&&data.unseen.includes(code))throw new Error('Unverified educational celebration.');
+          return data;
+        }catch(error){
+          if(error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===503))return null;
+          throw error;
+        }
+      },async read():Promise<EducationalAchievements|null>{
         if(!isCurrent())return null;
         try{
           const data=await chatRequest('/api/mobile/hub/training-achievements','GET');

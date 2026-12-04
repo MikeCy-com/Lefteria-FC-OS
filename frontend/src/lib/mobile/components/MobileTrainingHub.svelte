@@ -7,6 +7,7 @@
   import MobileTrainingJourney from './MobileTrainingJourney.svelte';
   import MobileFootballIqProgress from './MobileFootballIqProgress.svelte';
   import MobileTrainingAchievements from './MobileTrainingAchievements.svelte';
+  import MobileTrainingCelebration from './MobileTrainingCelebration.svelte';
   import './mobile-theme.css';
   let {controller,role,compact=false,onOpen,onLegacy}:{
     controller:MobileAuthController;role:TrainingRole;compact?:boolean;
@@ -96,6 +97,9 @@
       </div>
       {#if enrollment.classification_changed}
         <p role="status">Η τρέχουσα ταξινόμηση έχει αλλάξει. Το ιστορικό παραμένει στην αρχική εγκεκριμένη έκδοση.</p>
+      {/if}
+      {#if !achievementsOpen&&!progressOpen}
+        <MobileTrainingCelebration {controller} onCollection={()=>{achievementsOpen=true;}}/>
       {/if}
       {#if achievementsOpen}
         <MobileTrainingAchievements {controller} onClose={()=>{achievementsOpen=false;}}/>

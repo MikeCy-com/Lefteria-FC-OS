@@ -1438,7 +1438,7 @@ BEGIN
           UPDATE hub.training_educational_achievement_seen SET seen_at=clock_timestamp()
             WHERE learner_id=v_learner AND code='first_lesson';
           RAISE EXCEPTION 'training_celebration_mutable';
-        EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback synthetic educational celebration';
       EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
       BEGIN

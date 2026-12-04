@@ -332,7 +332,7 @@ try {
       let historyRevoked=false,historyReads=0;
       let recommendationReads=0,recommendationMismatch=true;
       let materialReads=0,materialMismatch=true,materialRevoked=false;
-      let awardsRevoked=false,awardReads=0;
+      let awardsRevoked=false,awardReads=0,celebrationAcked=false;
       const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
         pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
         actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},
@@ -376,6 +376,11 @@ try {
         if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET'){
           if(stage==='reclassified')return send(200,{...enrollment,classification_changed:true,classrooms:null});
           return send(200,{...enrollment,age_band:role==='player'&&stage==='next'?'U12':enrollment.age_band});
+        }
+        if(endpoint==='/api/mobile/hub/training-celebrations'){
+          assert.equal(new URL(req.url()).search,'');
+          if(req.method()==='POST'){assert.deepEqual(req.postDataJSON(),{code:'first_lesson'});celebrationAcked=true;}
+          return send(200,{status:'available',catalog_version:1,unseen:celebrationAcked?[]:['first_lesson']});
         }
         if(endpoint==='/api/mobile/hub/training-achievements'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);awardReads++;
@@ -681,8 +686,11 @@ try {
       await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).waitFor();
       await deliveryNotice.waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).count(),0);
-      await page.getByTestId('training-achievements-open').click();
+      const celebration=page.getByTestId('training-celebration');
+      await celebration.waitFor();
+      await celebration.getByRole('button',{name:'Τα επιτεύγματά μου'}).click();
       const badges=page.getByTestId('training-achievements');
+      assert.ok(celebrationAcked,'Educational celebration was not acknowledged');
       await badges.getByTestId('training-achievements-count').waitFor();
       assert.equal(await journey.count(),0,'Educational badge collection must be separate');
       await badges.getByTestId('educational-badge-football_scholar').click();
