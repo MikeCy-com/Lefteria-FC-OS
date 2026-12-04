@@ -95,7 +95,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.read_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR has_function_privilege(current_user,'hub.authorize_training_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_educational_achievement_evidence(uuid,timestamptz)','EXECUTE')
-    OR has_function_privilege(current_user,'hub.read_admin_player_training_progress(text,text,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.read_admin_player_training_progress(text,text,text)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.read_admin_player_training_progress(text,text,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_educational_release_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -314,6 +314,7 @@ BEGIN
                   'identity.admin_academy_office(text,text,jsonb)'::regprocedure,
                   'identity.enroll_admin_academy_registration(text,jsonb)'::regprocedure,
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
+                  'hub.read_admin_player_training_progress(text,text,text)'::regprocedure,
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,
