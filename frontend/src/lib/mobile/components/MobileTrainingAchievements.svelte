@@ -7,15 +7,16 @@
   let alive=false,epoch=0,session:ReturnType<MobileAuthController['educationalAchievementSession']>=null;
   const detail=$derived(educationalCatalog.find(x=>x.code===selected));
   const selectedBadge=$derived(collection?.items.find(x=>x.code===selected));
+  function hidden():boolean{return document.visibilityState==='hidden';}
   function clear(){epoch++;collection=null;selected=null;busy=false;}
   async function refresh(){
     const capability=session,previous=selected;
     clear();const id=epoch;
-    if(!alive||document.visibilityState==='hidden'||!capability?.isCurrent())return;
+    if(!alive||hidden()||!capability?.isCurrent())return;
     busy=true;
     try{
       const data=await capability.read();
-      if(alive&&id===epoch&&document.visibilityState!=='hidden'&&capability.isCurrent()){
+      if(alive&&id===epoch&&!hidden()&&capability.isCurrent()){
         collection=data;selected=data?previous:null;
       }
     }catch{if(alive&&id===epoch)collection=null;}
