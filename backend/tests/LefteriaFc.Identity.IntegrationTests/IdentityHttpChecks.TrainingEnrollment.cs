@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using LefteriaFc.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -108,6 +109,23 @@ internal sealed partial class IdentityHttpChecks
                 Check.True(response.Headers.CacheControl?.NoStore==true,"Educational badges must not be cached.");
                 var http=await ExpectAsync(response,200);
                 Check.True(JsonElement.DeepEquals(value,http),"HTTP award projection differs from database authority.");
+                // Academy and guardian-reviewed Fan fixtures cannot self-share,
+                // even when a verified educational badge has been earned.
+                var earnedItem=value.GetProperty("items").EnumerateArray()
+                    .FirstOrDefault(x=>x.GetProperty("earned").GetBoolean());
+                if(earnedItem.ValueKind==JsonValueKind.Object)
+                {
+                    var earnedCode=earnedItem.GetProperty("code").GetString();
+                    try
+                    {
+                        await db.Database.SqlQuery<string>($"""
+                            SELECT hub.authorize_training_educational_share({sid},{generation},{subject},
+                              {phone.Digits},{role},{expires},{earnedCode},'story')::text AS "Value"
+                            """).SingleAsync();
+                        throw new Exception("Underage or academy learner unexpectedly authorized to self-share.");
+                    }
+                    catch(PostgresException e) when(e.SqlState=="42501"){}
+                }
                 return value.Clone();
             }
             catch(PostgresException e) when(!allowed&&e.SqlState=="42501"){return null;}
@@ -744,6 +762,71 @@ internal sealed partial class IdentityHttpChecks
             Check.True(!fanPreference.GetProperty("quiz_reminders_enabled").GetBoolean(),"Switching from Academy inherited its opt-in on the Fan track.");
             var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid(),recoverWithdrawn:transferFan,fanScope:true);
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
+            // Exercise the share authority against earned Fan evidence in an
+            // isolated, rolled-back owner transaction. Replace only this synthetic
+            // review's classification to model an adult; the normal admin review
+            // lifecycle is tested separately and never overwrites a real case.
+            await using(var sharing=await db.Database.BeginTransactionAsync())
+            {
+                await Exec($"UPDATE hub.training_fan_age_reviews SET authorization_kind='reviewed_adult',age_band='U18' WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
+                // The raw command deliberately preserves PostgreSQL SQLSTATE
+                // for expected denials; EF may wrap provider transient errors.
+                async Task<string> Share(string code,string format,long generation,DateTimeOffset expires)
+                {
+                    await using var command=new NpgsqlCommand(
+                        "SELECT hub.authorize_training_educational_share(@sid,@generation,@identity,@phone,'fan',@expires,@code,@format)::text",
+                        (NpgsqlConnection)db.Database.GetDbConnection(),
+                        (NpgsqlTransaction)sharing.GetDbTransaction());
+                    command.Parameters.AddWithValue("sid",fanSession);
+                    command.Parameters.AddWithValue("generation",generation);
+                    command.Parameters.AddWithValue("identity",fanIdentity);
+                    command.Parameters.AddWithValue("phone",phone.Digits);
+                    command.Parameters.AddWithValue("expires",expires.ToUniversalTime());
+                    command.Parameters.AddWithValue("code",code);
+                    command.Parameters.AddWithValue("format",format);
+                    return (string)(await command.ExecuteScalarAsync())!;
+                }
+                async Task Denied(string code,string format,long generation,DateTimeOffset expires,string state)
+                {
+                    await sharing.CreateSavepointAsync("share_denial");
+                    try
+                    {
+                        await Share(code,format,generation,expires);
+                        throw new Exception("Invalid educational share unexpectedly authorized: "+code);
+                    }
+                    catch(PostgresException e) when(e.SqlState==state)
+                    {
+                        await sharing.RollbackToSavepointAsync("share_denial");
+                        await sharing.ReleaseSavepointAsync("share_denial");
+                    }
+                    catch(PostgresException e)
+                    {
+                        throw new Exception("Unexpected educational share SQLSTATE: "+e.SqlState+"; expected "+state,e);
+                    }
+                }
+                await Denied("first_lesson","story",fanGeneration,fanExpires,"55000");
+                await Exec($"UPDATE hub.training_delivery_release SET educational_sharing_enabled=true WHERE approved_by={owner}");
+                foreach(var format in new[]{"story","square"})
+                {
+                    using var authorized=JsonDocument.Parse(await Share("first_lesson",format,fanGeneration,fanExpires));
+                    var result=authorized.RootElement;
+                    Check.True(result.EnumerateObject().Select(x=>x.Name).ToHashSet().SetEquals(new[]{"status","catalog_version","code","format"}),
+                        "Educational share authority leaked private fields.");
+                    Check.Equal("authorized",result.GetProperty("status").GetString(),"Earned adult badge not authorized.");
+                    Check.Equal(1,result.GetProperty("catalog_version").GetInt32(),"Wrong share catalog.");
+                    Check.Equal("first_lesson",result.GetProperty("code").GetString(),"Wrong authorized badge.");
+                    Check.Equal(format,result.GetProperty("format").GetString(),"Wrong authorized format.");
+                }
+                await Denied("football_scholar","story",fanGeneration,fanExpires,"42501");
+                await Denied("mvp","story",fanGeneration,fanExpires,"22023");
+                await Denied("first_lesson","landscape",fanGeneration,fanExpires,"22023");
+                await Denied("first_lesson","story",fanGeneration+1,fanExpires,"42501");
+                await Denied("first_lesson","story",fanGeneration,DateTimeOffset.UtcNow.AddMinutes(-1),"42501");
+                await Exec($"UPDATE hub.training_fan_age_reviews SET revoked_at=clock_timestamp() WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
+                await Denied("first_lesson","story",fanGeneration,fanExpires,"42501");
+                await sharing.RollbackAsync();
+            }
+
             if(transferFan)
             {
                 var history=await db.Database.SqlQuery<bool>($"""
