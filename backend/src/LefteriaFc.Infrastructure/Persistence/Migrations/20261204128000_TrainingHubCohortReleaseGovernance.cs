@@ -224,6 +224,61 @@ public sealed class TrainingHubCohortReleaseGovernance : Migration
       EXCEPTION WHEN no_data_found OR too_many_rows THEN
         RAISE EXCEPTION 'training_cohort_queue_denied' USING ERRCODE='42501';
       END $queue$;
+            CREATE OR REPLACE FUNCTION hub.claim_ai_education_brief(_lease uuid)
+            RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+            SET search_path=pg_catalog,pg_temp
+            AS $claim_brief$
+            DECLARE v_job hub.ai_education_briefs%ROWTYPE;v_cohort_enabled boolean;
+            BEGIN
+              IF _lease IS NULL THEN
+                RAISE EXCEPTION 'invalid_ai_lease' USING ERRCODE='22023';
+              END IF;
+              -- Serialize claims to enforce global and per-organization caps
+              -- even when many worker instances are accidentally started.
+              PERFORM pg_advisory_xact_lock(520261112);
+              v_cohort_enabled:=hub.training_cohort_release_current();
+              UPDATE hub.ai_education_briefs SET
+                status='failed',lease_id=NULL,leased_until=NULL,
+                last_error='lease_exhausted'
+                WHERE status='processing' AND attempts>=3
+                  AND leased_until<clock_timestamp();
+              SELECT * INTO v_job
+                FROM hub.ai_education_briefs b
+                WHERE (b.status='pending'
+                    OR (b.status='processing' AND b.leased_until<clock_timestamp()))
+                  AND b.attempts<3
+                  AND (v_cohort_enabled OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_demand_briefs c WHERE c.brief_id=b.id))
+                  AND (SELECT count(*)
+                       FROM hub.ai_education_job_events e
+                       WHERE e.organization_id=b.organization_id
+                         AND e.event='claimed'
+                         AND e.occurred_at>=date_trunc('day',clock_timestamp())) < 10
+                  AND (SELECT count(*)
+                       FROM hub.ai_education_job_events e
+                       WHERE e.event='claimed'
+                         AND e.occurred_at>=date_trunc('day',clock_timestamp())) < 20
+                ORDER BY b.created_at,b.id
+                LIMIT 1 FOR UPDATE SKIP LOCKED;
+              IF NOT FOUND THEN RETURN 'null'::jsonb; END IF;
+
+              UPDATE hub.ai_education_briefs
+                SET status='processing',attempts=attempts+1,
+                  started_at=clock_timestamp(),lease_id=_lease,
+                  leased_until=clock_timestamp()+interval '90 seconds',
+                  last_error=NULL
+                WHERE id=v_job.id;
+              INSERT INTO hub.ai_education_job_events(id,brief_id,organization_id,event)
+              VALUES(gen_random_uuid(),v_job.id,v_job.organization_id,'claimed');
+
+              -- Never return requested_by, member/player names, private
+              -- rosters, billing info, device tokens, or coach observations.
+              RETURN jsonb_build_object('id',v_job.id,
+                'organization_id',v_job.organization_id,
+                'audience',v_job.audience,
+                'age_min',v_job.age_min,'age_max',v_job.age_max,
+                'topic',v_job.topic,'language',v_job.language,
+                'lease_id',_lease,'attempts',v_job.attempts+1);
+            END $claim_brief$;
       """);
 
     protected override void Down(MigrationBuilder migrationBuilder)=>migrationBuilder.Sql("""
@@ -357,6 +412,59 @@ public sealed class TrainingHubCohortReleaseGovernance : Migration
       EXCEPTION WHEN no_data_found OR too_many_rows THEN
         RAISE EXCEPTION 'training_cohort_queue_denied' USING ERRCODE='42501';
       END $queue$;
+            CREATE OR REPLACE FUNCTION hub.claim_ai_education_brief(_lease uuid)
+            RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+            SET search_path=pg_catalog,pg_temp
+            AS $claim_brief$
+            DECLARE v_job hub.ai_education_briefs%ROWTYPE;
+            BEGIN
+              IF _lease IS NULL THEN
+                RAISE EXCEPTION 'invalid_ai_lease' USING ERRCODE='22023';
+              END IF;
+              -- Serialize claims to enforce global and per-organization caps
+              -- even when many worker instances are accidentally started.
+              PERFORM pg_advisory_xact_lock(520261112);
+              UPDATE hub.ai_education_briefs SET
+                status='failed',lease_id=NULL,leased_until=NULL,
+                last_error='lease_exhausted'
+                WHERE status='processing' AND attempts>=3
+                  AND leased_until<clock_timestamp();
+              SELECT * INTO v_job
+                FROM hub.ai_education_briefs b
+                WHERE (b.status='pending'
+                    OR (b.status='processing' AND b.leased_until<clock_timestamp()))
+                  AND b.attempts<3
+                  AND (SELECT count(*)
+                       FROM hub.ai_education_job_events e
+                       WHERE e.organization_id=b.organization_id
+                         AND e.event='claimed'
+                         AND e.occurred_at>=date_trunc('day',clock_timestamp())) < 10
+                  AND (SELECT count(*)
+                       FROM hub.ai_education_job_events e
+                       WHERE e.event='claimed'
+                         AND e.occurred_at>=date_trunc('day',clock_timestamp())) < 20
+                ORDER BY b.created_at,b.id
+                LIMIT 1 FOR UPDATE SKIP LOCKED;
+              IF NOT FOUND THEN RETURN 'null'::jsonb; END IF;
+
+              UPDATE hub.ai_education_briefs
+                SET status='processing',attempts=attempts+1,
+                  started_at=clock_timestamp(),lease_id=_lease,
+                  leased_until=clock_timestamp()+interval '90 seconds',
+                  last_error=NULL
+                WHERE id=v_job.id;
+              INSERT INTO hub.ai_education_job_events(id,brief_id,organization_id,event)
+              VALUES(gen_random_uuid(),v_job.id,v_job.organization_id,'claimed');
+
+              -- Never return requested_by, member/player names, private
+              -- rosters, billing info, device tokens, or coach observations.
+              RETURN jsonb_build_object('id',v_job.id,
+                'organization_id',v_job.organization_id,
+                'audience',v_job.audience,
+                'age_min',v_job.age_min,'age_max',v_job.age_max,
+                'topic',v_job.topic,'language',v_job.language,
+                'lease_id',_lease,'attempts',v_job.attempts+1);
+            END $claim_brief$;
       DROP FUNCTION hub.training_cohort_release_current();
       DROP FUNCTION hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean);
       DROP TABLE hub.training_cohort_release_events;
