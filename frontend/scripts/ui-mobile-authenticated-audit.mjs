@@ -333,6 +333,8 @@ try {
       let recommendationReads=0,recommendationMismatch=true;
       let materialReads=0,materialMismatch=true,materialRevoked=false;
       let awardsRevoked=false,awardReads=0;
+      let pendingCelebrations=['first_lesson'],celebrationReads=0,celebrationWrites=0,shareReads=0,shareRevoked=false,downloads=0;
+
       const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
         pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
         actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},
@@ -376,6 +378,24 @@ try {
         if(endpoint==='/api/mobile/hub/training-enrollment'&&req.method()==='GET'){
           if(stage==='reclassified')return send(200,{...enrollment,classification_changed:true,classrooms:null});
           return send(200,{...enrollment,age_band:role==='player'&&stage==='next'?'U12':enrollment.age_band});
+        }
+        if(endpoint==='/api/mobile/hub/training-achievements/celebrations'&&req.method()==='GET'){
+          assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);celebrationReads++;
+          return send(200,{status:'available',catalog_version:1,pending:pendingCelebrations});
+        }
+        if(endpoint==='/api/mobile/hub/training-achievements/celebrations/acknowledge'&&req.method()==='POST'){
+          assert.deepEqual(req.postDataJSON(),{code:'first_lesson'});celebrationWrites++;
+          pendingCelebrations=[];
+          return send(200,{status:'available',catalog_version:1,pending:[]});
+        }
+        if(endpoint==='/api/mobile/hub/training-achievements/share'&&req.method()==='POST'){
+          shareReads++;
+          const body=req.postDataJSON();
+          assert.deepEqual(Object.keys(body).sort(),['code','format']);
+          assert.equal(body.code,'first_lesson');
+          assert.ok(['story','square'].includes(body.format));
+          if(role!=='fan'||shareRevoked)return send(403,{code:'role_unavailable'});
+          return send(200,{status:'authorized',catalog_version:1,...body});
         }
         if(endpoint==='/api/mobile/hub/training-achievements'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);awardReads++;
@@ -507,6 +527,25 @@ try {
       });
       const initial=await page.goto(origin+'/app?tab=traininghub',{waitUntil:'domcontentloaded'});
       assert.equal(initial?.status(),200);
+      page.on('download',()=>downloads++);
+      const celebration=page.getByTestId('educational-celebration');
+      await celebration.waitFor({state:'visible'});
+      assert.match(await celebration.getByRole('heading',{level:2}).innerText(),new RegExp(identity.name));
+      assert.equal(celebrationWrites,0,'Displaying a celebration must not acknowledge it');
+      await page.screenshot({path:path.join(artifacts,'authenticated-educational-celebration-'+role+'-'+viewport.name+'.png'),animations:'disabled'});
+      await celebration.getByRole('button',{name:'Πώς θα κερδίσω το επόμενο;'}).click();
+      const nextBadge=page.getByTestId('training-achievements');
+      await nextBadge.getByTestId('educational-badge-detail').waitFor();
+      assert.match(await nextBadge.getByTestId('educational-badge-detail').innerText(),/Συνέπεια στη μάθηση/);
+      assert.equal(celebrationWrites,1);
+      await celebration.waitFor({state:'hidden'});
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.getByTestId('training-hub-workspace').waitFor();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="training-achievements-open"]')!==null);
+      for(let i=0;i<100&&celebrationReads<2;i++)await page.waitForTimeout(20);
+      assert.ok(celebrationReads>=2);
+      assert.equal(await celebration.isVisible(),false,'Acknowledged celebration reappeared on reload');
+      assert.equal(celebrationWrites,1);
       const journey=page.getByTestId('training-weekly-learning');
       const autoPreference=page.getByTestId('training-auto-release');
       if(role==='fan'){
@@ -691,6 +730,32 @@ try {
       const badgeWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
       assert.ok(badgeWidth[0]<=badgeWidth[1]+2,'Educational badge collection overflows viewport');
       await page.screenshot({path:path.join(artifacts,'authenticated-training-achievements-'+role+'-'+viewport.name+'.png'),fullPage:true,animations:'disabled'});
+      assert.equal(await badges.getByRole('button',{name:'Κοινοποίηση επιτεύγματος'}).count(),0,'Locked badge offered a share action');
+      await badges.getByTestId('educational-badge-first_lesson').click();
+      if(role==='fan'){
+        await badges.getByRole('button',{name:'Κοινοποίηση επιτεύγματος'}).click();
+        const panel=badges.getByTestId('educational-share-panel');
+        const image=panel.locator('img');
+        await image.waitFor();
+        await image.evaluate(img=>img.decode());
+        assert.deepEqual(await image.evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1080,1920]);
+        await panel.getByRole('button',{name:'Post · 1:1'}).click();
+        await panel.getByRole('button',{name:'Αποθήκευση εικόνας'}).waitFor();
+        await image.evaluate(img=>img.decode());
+        assert.deepEqual(await image.evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1080,1080]);
+        await page.screenshot({path:path.join(artifacts,'authenticated-educational-share-'+viewport.name+'.png'),animations:'disabled'});
+        shareRevoked=true;
+        const before=shareReads;
+        await panel.getByRole('button',{name:'Αποθήκευση εικόνας'}).click();
+        await panel.getByText('Η άδεια κοινοποίησης δεν είναι πλέον διαθέσιμη.').waitFor();
+        assert.equal(await image.count(),0,'Revocation left a private preview visible');
+        assert.equal(shareReads,before+1,'Export did not reauthorize');
+        assert.equal(downloads,0,'Revoked export initiated a download');
+        await panel.getByRole('button',{name:'Κλείσιμο κοινοποίησης'}).click();
+      }else{
+        assert.equal(await badges.getByRole('button',{name:'Κοινοποίηση επιτεύγματος'}).count(),0,'Academy child received a self-share control');
+        assert.equal(shareReads,0);
+      }
       awardsRevoked=true;
       await badges.getByRole('button',{name:'Ανανέωση επιτευγμάτων'}).click();
       await badges.getByText('Τα εκπαιδευτικά επιτεύγματα δεν είναι διαθέσιμα για την τρέχουσα συνεδρία.').waitFor();
@@ -734,6 +799,7 @@ try {
       assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');
       results.push({kind:'synthetic-training-journey',role,viewport:viewport.name,
         route:'/app?tab=traininghub',screenshot,writes,revokedStatus:403,
+        educational:{celebrationReads,celebrationWrites,shareReads,downloads,kind:'synthetic-educational-api-real-browser'},
         footballIq:{gameScreenshot,gameStarts,gameReads,gameSubmissions,kind:'synthetic-game-api-real-browser'}});
     }catch(error){failures.push('Training Hub '+role+'/'+viewport.name+': '+(error.stack||error.message));}
     finally{await context.close();}
