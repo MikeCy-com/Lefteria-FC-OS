@@ -30,7 +30,8 @@ internal static class FootballIqPostgresChecks
     private const string RecordSignature="hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)";
 
     public static async Task RunAsync(WebApplicationFactory<global::Program> tracked,HttpClient client,LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
-        Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit)
+        Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit,
+        Guid articleId,Guid articleRevision,Guid briefId)
     {
         var ownerConnection=db.Database.GetConnectionString()??throw new InvalidOperationException("Missing fixture connection.");
         FixtureConfiguration.ValidateConnection(ownerConnection,"lefteria_tests");
@@ -279,6 +280,37 @@ internal static class FootballIqPostgresChecks
                     Check.Equal(6,recommendation.EnumerateObject().Count(),"Optional practice leaked private evidence.");
                 }
             }
+            // Synthetic approved article in the isolated fixture. The
+            // HTTP response must carry the exact current revision and focus.
+            const string articleTitle="Fixture approved passing guidance";
+            var articleBody=string.Concat(Enumerable.Repeat("Look up and check the available passing lanes. ",4)).Trim();
+            Check.Equal("no_material",(await Material()).GetProperty("status").GetString(),"No approved supplemental article exists.");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO hub.content(id,organization_id,kind,status,title,audience_parent,audience_player,age_min,age_max,
+                    provenance,approved_by,approved_at,published_at)
+                VALUES({articleId},'lefteria_fc_academy','article','published',{articleTitle},false,true,11,12,
+                    'ai',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day')
+                """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review)
+                VALUES({articleRevision},{articleId},1,{articleBody},'passed','passed')
+                """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO hub.ai_education_briefs(id,organization_id,requested_by,audience,age_min,age_max,topic,language,status,attempts,completed_at,content_id)
+                VALUES({briefId},'lefteria_fc_academy',{owner},'player',11,12,'passing_decisions','el','completed',1,clock_timestamp(),{articleId})
+                """);
+            Check.Equal("no_material",(await Material()).GetProperty("status").GetString(),"Unreviewed age-band material was exposed.");
+            await Query($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{articleId},{policy},'U12','el',{articleRevision},1,0,'passing','Synthetic material acceptance',true)::text AS \"Value\"");
+            var matched=await Material();
+            Check.True(matched.GetProperty("status").GetString()=="optional_material"&&
+                matched.GetProperty("policy_version").GetInt32()==1&&matched.GetProperty("focus").GetString()=="passing_decisions"&&
+                matched.GetProperty("assignment_id").GetGuid()==assignment&&matched.GetProperty("unit_version_id").GetGuid()==unit&&
+                matched.GetProperty("scenario_version_id").GetGuid()==scenarioVersion&&matched.GetProperty("content_id").GetGuid()==articleId&&
+                matched.GetProperty("revision_id").GetGuid()==articleRevision&&matched.GetProperty("title").GetString()==articleTitle&&
+                matched.GetProperty("body").GetString()==articleBody&&matched.EnumerateObject().Count()==10,
+                "Exact approved article projection failed.");
+            await Query($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'withdraw',{articleId},{policy},'U12','el',{articleRevision},1,1,'passing','Synthetic material withdrawal',true)::text AS \"Value\"");
+            Check.Equal("no_material",(await Material()).GetProperty("status").GetString(),"Withdrawn material must no longer be delivered.");
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=false WHERE approved_by={owner}");
             await Reject<PostgresException>(()=>service.SubmitAsync(actor,target,Commands,default));
             await Submit(submission,503);

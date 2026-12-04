@@ -331,6 +331,7 @@ try {
       let gameStarts=0,gameReads=0,gameSubmissions=0,gameRevoked=false,gameRun=null;
       let historyRevoked=false,historyReads=0;
       let recommendationReads=0,recommendationMismatch=true;
+      let materialReads=0,materialMismatch=true,materialRevoked=false;
       const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
         pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
         actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},
@@ -380,6 +381,14 @@ try {
           if(stage!=='completed')return send(200,{status:'current_unit_first',policy_version:1});
           return send(200,{status:'optional_practice',policy_version:1,focus:'passing_decisions',
             assignment_id:fixtureId(recommendationMismatch?20:3),unit_version_id:fixtureId(4),scenario_version_id:fixtureId(99)});
+        }
+        if(endpoint==='/api/mobile/hub/football-iq/passing/material'&&req.method()==='GET'){
+          assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);materialReads++;
+          if(materialRevoked)return send(403,{code:'role_unavailable'});
+          return send(200,{status:'optional_material',policy_version:1,focus:'passing_decisions',
+            assignment_id:fixtureId(3),unit_version_id:fixtureId(4),scenario_version_id:fixtureId(materialMismatch?98:99),
+            content_id:fixtureId(77),revision_id:fixtureId(78),title:'Fixture approved passing article',
+            body:'Look up and check the passing lanes. '.repeat(5)});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/history'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);historyReads++;
@@ -530,6 +539,25 @@ try {
       assert.equal(await recommended.count(),0,'Foreign assignment recommendation must not be shown');
       recommendationMismatch=false;
       await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      await recommended.waitFor();
+      const materialOpen=journey.getByTestId('football-iq-material-open');
+      const materialArticle=journey.getByTestId('football-iq-material');
+      const materialUnavailable=journey.getByTestId('football-iq-material-unavailable');
+      assert.equal(materialReads,0,'Material must not be fetched before explicit request');
+      await materialOpen.click();
+      await materialUnavailable.waitFor();
+      assert.equal(await materialArticle.count(),0,'Mismatched scenario material was exposed');
+      materialMismatch=false;
+      await materialOpen.click();
+      await materialArticle.getByRole('heading',{name:'Fixture approved passing article'}).waitFor();
+      const materialWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
+      assert.ok(materialWidth[0]<=materialWidth[1]+2,'Material overflows viewport');
+      await page.screenshot({path:path.join(artifacts,'authenticated-football-iq-material-'+role+'-'+viewport.name+'.png'),fullPage:true,animations:'disabled'});
+      materialRevoked=true;
+      await materialArticle.getByTestId('football-iq-material-refresh').click();
+      await materialUnavailable.waitFor();
+      assert.equal(await materialArticle.count(),0,'Revoked material remained visible');
+      assert.ok(materialReads>=3);
       await recommended.waitFor();
       const readsBefore=recommendationReads;
       await recommended.click();

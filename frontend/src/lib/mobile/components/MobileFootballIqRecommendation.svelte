@@ -2,28 +2,39 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
+  import {matchesMaterial,sameMaterial,type OptionalPassingMaterial} from '../football-iq-material.ts';
   let {controller,assignmentId,unitVersionId,onPractice}:{
     controller:MobileAuthController;assignmentId:string;unitVersionId:string;onPractice:(r:OptionalPassingPractice)=>void;
   }=$props();
   let practice=$state<OptionalPassingPractice|null>(null),busy=$state(false),notice=$state(false);
+  let article=$state<OptionalPassingMaterial|null>(null),readingNotice=$state(false);
   let alive=false,epoch=0,session:ReturnType<MobileAuthController['passingGameSession']>=null;
   function hidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;practice=null;busy=false;notice=false;}
-  async function check(open=false){
-    const previous=practice,capability=session;
+  function clear(){epoch++;practice=null;article=null;readingNotice=false;busy=false;notice=false;}
+  async function check(open=false,read=false){
+    const previous=practice,previousArticle=article,capability=session;
     if(!alive||hidden()||!capability?.isCurrent())return;
-    if(open&&!previous)return;
+    if((open||read)&&!previous)return;
     clear();const id=epoch;busy=true;
     try{
       const data=await capability.recommendation();
       if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
-      if(!matchesPractice(data,assignmentId,unitVersionId)){notice=open;return;}
+      if(!matchesPractice(data,assignmentId,unitVersionId)){notice=open||read||!!previousArticle;return;}
       if(open&&previous){
         if(!samePractice(previous,data)){practice=data;notice=true;return;}
         onPractice(data);return;
       }
       practice=data;
-    }catch{if(alive&&id===epoch)notice=open;}
+      if(read||previousArticle){
+        if(!previous||!samePractice(previous,data)){readingNotice=true;return;}
+        const material=await capability.material();
+        if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+        if(!matchesMaterial(material,data)||previousArticle&&!sameMaterial(previousArticle,material)){
+          readingNotice=true;return;
+        }
+        article=material;
+      }
+    }catch{if(alive&&id===epoch){notice=open;readingNotice=read||!!previousArticle;}}
     finally{if(alive&&id===epoch)busy=false;}
   }
   function focus(){if(!busy&&!hidden())void check();}
@@ -45,7 +56,19 @@
       <p>{practice.focus==='passing_decisions'?'Σήκωσε το βλέμμα, δες τις ελεύθερες γραμμές πάσας και επίλεξε πότε θα πασάρεις.':'Δες πώς κινούνται οι αντίπαλοι και αναζήτησε χώρο πριν την πάσα.'}</p>
       <p class="note">Προαιρετική εξάσκηση με βάση τις πρόσφατες προσπάθειες στο παιχνίδι. Δεν αλλάζει τη βαθμολογία ή τη σειρά μαθημάτων σου.</p>
       <button type="button" disabled={busy} data-testid="football-iq-recommended-start" onclick={()=>void check(true)}>Άνοιγμα προτεινόμενης άσκησης</button>
+      {#if article}
+        <article class="reading" data-testid="football-iq-material">
+          <p class="kicker">ΠΡΟΑΙΡΕΤΙΚΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
+          <h3>{article.title}</h3>
+          <p class="article-body">{article.body}</p>
+          <button type="button" disabled={busy} data-testid="football-iq-material-refresh" onclick={()=>void check(false,true)}>Έλεγχος διαθεσιμότητας</button>
+          <button type="button" disabled={busy} onclick={()=>{article=null;readingNotice=false;}}>Κλείσιμο ανάγνωσης</button>
+        </article>
+      {:else}
+        <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Διάβασε σχετικό υλικό</button>
+      {/if}
     {/if}
+    {#if readingNotice}<p role="status" data-testid="football-iq-material-unavailable">Το σχετικό υλικό δεν είναι διαθέσιμο ή άλλαξε. Μπορείς να συνεχίσεις την εξάσκηση.</p>{/if}
     {#if notice}<p role="status">Η πρόταση άλλαξε ή δεν είναι διαθέσιμη. Μπορείς να συνεχίσεις το μάθημά σου.</p>{/if}
   </section>
 {/if}
@@ -54,5 +77,6 @@
   .kicker{color:#e4bd67;font-size:11px;font-weight:700;letter-spacing:.08em}h3{margin:8px 0;font-size:18px}
   p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.note{font-size:12px;color:#c5c5c5}
   button{font:inherit;font-weight:700;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid #e4bd67;border-radius:8px;background:#e4bd67;color:#171717;cursor:pointer}
+  .reading{border-top:1px solid #665e43;padding-top:12px;margin-top:12px;min-width:0}.article-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}button{margin:4px 4px 4px 0}
   button:disabled{opacity:.5;cursor:default}
 </style>
