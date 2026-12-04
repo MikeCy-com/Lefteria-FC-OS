@@ -176,6 +176,8 @@ REVOKE ALL ON FUNCTION hub.admin_training_fan_age_review(text,text,uuid,integer,
 REVOKE ALL ON FUNCTION hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_select_training_learner(text,text,text,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_select_training_learner(text,text,text,text) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
