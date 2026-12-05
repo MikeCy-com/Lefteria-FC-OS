@@ -45,6 +45,85 @@ public sealed class MobilePassingMaterialStore(LefteriaDbContext database,IConfi
         catch(InvalidOperationException){throw MobilePassingGameStore.Unavailable();}
     }
 
+    public sealed record Acknowledgment(Guid AssignmentId,Guid UnitVersionId,Guid RevisionId);
+
+    internal static async Task<Acknowledgment> ReadAcknowledgmentAsync(HttpRequest request,CancellationToken ct)
+    {
+        const int limit=256;
+        if(request.QueryString.HasValue||!request.HasJsonContentType()||request.ContentLength is >limit)
+            throw MobilePassingGameStore.Invalid();
+        var buffer=new byte[limit+1];var total=0;
+        while(total<buffer.Length)
+        {
+            var n=await request.Body.ReadAsync(buffer.AsMemory(total),ct);
+            if(n==0)break;
+            total+=n;
+        }
+        if(total==0||total>limit)throw MobilePassingGameStore.Invalid();
+        try
+        {
+            using var doc=JsonDocument.Parse(buffer.AsMemory(0,total),new JsonDocumentOptions{MaxDepth=2});
+            var e=doc.RootElement;
+            if(e.ValueKind!=JsonValueKind.Object||e.EnumerateObject().Count()!=3||
+               !e.TryGetProperty("assignment_id",out var a)||!MobilePassingGameStore.Id(a,out var assignment)||
+               !e.TryGetProperty("unit_version_id",out var u)||!MobilePassingGameStore.Id(u,out var unit)||
+               !e.TryGetProperty("revision_id",out var v)||!MobilePassingGameStore.Id(v,out var revision))
+                throw MobilePassingGameStore.Invalid();
+            return new Acknowledgment(assignment,unit,revision);
+        }
+        catch(JsonException){throw MobilePassingGameStore.Invalid();}
+    }
+
+    public async Task<JsonElement> AcknowledgeAsync(MobileSession actor,Acknowledgment? target,CancellationToken ct)
+    {
+        MobilePassingGameStore.Authorize(actor,configuration);
+        if(configuration["TrainingHub:PassingRecommendationEnabled"]!="true"||configuration["TrainingHub:PassingMaterialEnabled"]!="true")
+            throw MobilePassingGameStore.Unavailable();
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                await using var command=new NpgsqlCommand(
+                    "SELECT hub.mobile_training_passing_material_acknowledgment(@sid,@generation,@identity,@phone,@role,@expires,@operation,@assignment,@unit,@revision)::text",
+                    (NpgsqlConnection)database.Database.GetDbConnection()){CommandTimeout=10};
+                command.Parameters.Add("sid",NpgsqlDbType.Uuid).Value=actor.DeviceSessionId;
+                command.Parameters.Add("generation",NpgsqlDbType.Bigint).Value=actor.TrainingGeneration;
+                command.Parameters.Add("identity",NpgsqlDbType.Uuid).Value=actor.IdentityId;
+                command.Parameters.Add("phone",NpgsqlDbType.Text).Value=actor.NormalizedPhone;
+                command.Parameters.Add("role",NpgsqlDbType.Text).Value=actor.Role==MobileRole.Player?"player":"fan";
+                command.Parameters.Add("expires",NpgsqlDbType.TimestampTz).Value=actor.ExpiresAt.ToUniversalTime();
+                command.Parameters.Add("operation",NpgsqlDbType.Text).Value=target is null?"read":"acknowledge";
+                command.Parameters.Add("assignment",NpgsqlDbType.Uuid).Value=(object?)target?.AssignmentId??DBNull.Value;
+                command.Parameters.Add("unit",NpgsqlDbType.Uuid).Value=(object?)target?.UnitVersionId??DBNull.Value;
+                command.Parameters.Add("revision",NpgsqlDbType.Uuid).Value=(object?)target?.RevisionId??DBNull.Value;
+                var raw=await command.ExecuteScalarAsync(ct) as string;
+                if(string.IsNullOrEmpty(raw)||raw.Length>512)throw MobilePassingGameStore.Unavailable();
+                using var doc=JsonDocument.Parse(raw,new JsonDocumentOptions{MaxDepth=2});
+                if(!ValidAcknowledgment(doc.RootElement,target))throw MobilePassingGameStore.Unavailable();
+                return doc.RootElement.Clone();
+            }
+            finally{await database.Database.CloseConnectionAsync();}
+        }
+        catch(PostgresException e)when(e.SqlState=="42501"){throw MobilePassingGameStore.Denied();}
+        catch(PostgresException e)when(e.SqlState=="22023"){throw MobilePassingGameStore.Invalid();}
+        catch(NpgsqlException){throw MobilePassingGameStore.Unavailable();}
+        catch(JsonException){throw MobilePassingGameStore.Unavailable();}
+        catch(InvalidOperationException){throw MobilePassingGameStore.Unavailable();}
+    }
+
+    internal static bool ValidAcknowledgment(JsonElement e,Acknowledgment? target)
+    {
+        if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||status.ValueKind!=JsonValueKind.String)return false;
+        if(status.GetString()=="no_material")return target is null&&e.EnumerateObject().Count()==1;
+        return status.GetString()=="available"&&e.EnumerateObject().Count()==5&&
+            e.TryGetProperty("assignment_id",out var a)&&MobilePassingGameStore.Id(a,out var assignment)&&
+            e.TryGetProperty("unit_version_id",out var u)&&MobilePassingGameStore.Id(u,out var unit)&&
+            e.TryGetProperty("revision_id",out var v)&&MobilePassingGameStore.Id(v,out var revision)&&
+            e.TryGetProperty("acknowledged",out var ack)&&(ack.ValueKind is JsonValueKind.True or JsonValueKind.False)&&
+            (target is null||(ack.GetBoolean()&&target.AssignmentId==assignment&&target.UnitVersionId==unit&&target.RevisionId==revision));
+    }
+
     internal static bool ValidProjection(JsonElement e)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||status.ValueKind!=JsonValueKind.String||
@@ -101,6 +180,32 @@ public static class MobilePassingMaterialEndpoints
                     return await store.ExecuteAsync(MobilePrincipal.Read(context.User),ct,availabilityOnly:true);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileFootballIqPassingMaterialAvailability")
+            .ExcludeFromDescription().WithMobileErrors();
+        endpoints.MapGet("/api/mobile/hub/football-iq/passing/material/acknowledgment",
+            (HttpContext context,MobilePassingMaterialStore store,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(async ()=>
+                {
+                    if(context.Request.QueryString.HasValue||context.Request.ContentLength is >0||
+                        context.Request.Headers.ContainsKey("Transfer-Encoding"))throw MobilePassingGameStore.Invalid();
+                    return await store.AcknowledgeAsync(MobilePrincipal.Read(context.User),null,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileFootballIqMaterialAcknowledgmentRead")
+            .ExcludeFromDescription().WithMobileErrors();
+        endpoints.MapPost("/api/mobile/hub/football-iq/passing/material/acknowledgment",
+            (HttpContext context,MobilePassingMaterialStore store,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(async ()=>
+                {
+                    var actor=MobilePrincipal.Read(context.User);
+                    var target=await MobilePassingMaterialStore.ReadAcknowledgmentAsync(context.Request,ct);
+                    return await store.AcknowledgeAsync(actor,target,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileFootballIqMaterialAcknowledgmentWrite")
             .ExcludeFromDescription().WithMobileErrors();
         return endpoints;
     }

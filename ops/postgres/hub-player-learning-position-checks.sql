@@ -1550,6 +1550,33 @@ BEGIN
             'scenario_version_id',v_scenario_version,'content_id',v_article,'revision_id',v_article_revision,
             'title','Synthetic supplementary passing article','body',v_body)
             THEN RAISE EXCEPTION 'training_material_exact_reviewed_match_wrong'; END IF;
+          IF hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+            'read',NULL,NULL,NULL) IS DISTINCT FROM jsonb_build_object('status','available',
+            'assignment_id',v_old_assignment,'unit_version_id',v_unit,'revision_id',v_article_revision,'acknowledged',false)
+            THEN RAISE EXCEPTION 'training_material_ack_default_wrong'; END IF;
+          BEGIN
+            PERFORM hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+              'acknowledge',v_old_assignment,v_unit,gen_random_uuid());
+            RAISE EXCEPTION 'training_material_ack_wrong_revision_accepted';
+          EXCEPTION WHEN serialization_failure THEN
+            IF SQLERRM<>'training_material_ack_stale' THEN RAISE; END IF;
+          END;
+          BEGIN
+            PERFORM hub.training_passing_material_acknowledgment(training_sid,1,learner,'35799500451','player',training_exp,
+              'acknowledge',v_old_assignment,v_unit,v_article_revision);
+            RAISE EXCEPTION 'training_material_ack_stale_session_accepted';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+          IF hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+            'acknowledge',v_old_assignment,v_unit,v_article_revision)->>'acknowledged' IS DISTINCT FROM 'true'
+            THEN RAISE EXCEPTION 'training_material_ack_not_recorded'; END IF;
+          PERFORM hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+            'acknowledge',v_old_assignment,v_unit,v_article_revision);
+          IF (SELECT count(*) FROM hub.training_material_acknowledgments
+            WHERE assignment_id=v_old_assignment AND revision_id=v_article_revision)<>1
+            THEN RAISE EXCEPTION 'training_material_ack_duplicate'; END IF;
+          IF hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+            'read',NULL,NULL,NULL)->>'acknowledged' IS DISTINCT FROM 'true'
+            THEN RAISE EXCEPTION 'training_material_ack_not_persistent'; END IF;
           -- Each negative fixture modifies only the synthetic row and
           -- rolls back before the next independent check.
           BEGIN
@@ -1589,6 +1616,16 @@ BEGIN
             v_article_revision,1,1,'passing',v_reason,true);
           IF hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp)
             IS DISTINCT FROM v_none THEN RAISE EXCEPTION 'training_material_withdrawn_review_exposed'; END IF;
+          IF hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+            'read',NULL,NULL,NULL) IS DISTINCT FROM '{"status":"no_material"}'::jsonb
+            THEN RAISE EXCEPTION 'training_material_ack_withdrawn_projection'; END IF;
+          BEGIN
+            PERFORM hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+              'acknowledge',v_old_assignment,v_unit,v_article_revision);
+            RAISE EXCEPTION 'training_material_ack_withdrawn_accepted';
+          EXCEPTION WHEN serialization_failure THEN
+            IF SQLERRM<>'training_material_ack_stale' THEN RAISE; END IF;
+          END;
         END;
         BEGIN
           PERFORM hub.read_training_passing_material(training_sid,1,learner,'35799500451','player',training_exp);
@@ -1598,6 +1635,15 @@ BEGIN
         BEGIN
           PERFORM hub.read_training_passing_material(training_sid,3,learner,'35799500451','player',training_exp);
           RAISE EXCEPTION 'training_material_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+            'read',NULL,NULL,NULL);
+          RAISE EXCEPTION 'training_material_ack_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM 1 FROM hub.training_material_acknowledgments;
+          RAISE EXCEPTION 'training_material_ack_verifier_table_access';
         EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         RESET ROLE;
         BEGIN
