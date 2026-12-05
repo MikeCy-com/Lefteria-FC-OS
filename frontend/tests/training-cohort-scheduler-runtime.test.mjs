@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../../'+p,import.meta.url),'utf8');
+test('cohort scheduler is opt-in, isolated and invokes only approved evaluation',()=>{
+ const worker=read('backend/src/LefteriaFc.Api/Hub/HubCohortSchedulerWorker.cs');
+ const grants=read('ops/postgres/hub-cohort-scheduler-grant-boundary.sql');
+ assert.match(worker,/if\(!settings\.Enabled\)return/);
+ assert.ok(worker.includes('cs.Database!="lefteria_os_preview"'));
+ assert.ok(worker.includes('cs.Username!="lefteria_os_preview_cohort_scheduler"'));
+ assert.ok(worker.includes('cs.Host!="postgres"'));
+ assert.match(worker,/SELECT hub\.run_training_cohort_schedule\(\)::text/);
+ assert.match(worker,/Task\.Delay\(TimeSpan\.FromMinutes\(15\),stoppingToken\)/);
+ assert.match(worker,/n is >=0 and <=28/);
+ assert.doesNotMatch(worker,/HttpClient|api\.openai\.com|hub\.claim_ai_education_brief|logger\.LogWarning\(e,/);
+ assert.match(grants,/GRANT EXECUTE ON FUNCTION hub\.run_training_cohort_schedule\(\) TO/);
+ assert.match(grants,/has_any_column_privilege/);
+ assert.match(grants,/pg_auth_members/);
+ assert.match(grants,/p\.prosecdef/);
+ assert.doesNotMatch(grants,/GRANT SELECT|GRANT ALL|GRANT EXECUTE ON ALL/);
+ assert.match(read('backend/src/LefteriaFc.Api/Program.cs'),/AddHostedService<HubCohortSchedulerWorker>/);
+});

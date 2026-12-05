@@ -154,6 +154,8 @@ builder.Services.AddHttpClient("hub-ai",client=>
         PooledConnectionLifetime=TimeSpan.FromMinutes(5)
     });
 builder.Services.AddHostedService<HubAiEducationWorker>();
+builder.Services.AddSingleton<HubCohortSchedulerSettings>();
+builder.Services.AddHostedService<HubCohortSchedulerWorker>();
 builder.Services.AddScoped<PostgresMobilePrivateChatStore>();
 builder.Services.AddMobileIdentity(builder.Configuration);
 builder.Services.AddWebAdmin(builder.Configuration);
