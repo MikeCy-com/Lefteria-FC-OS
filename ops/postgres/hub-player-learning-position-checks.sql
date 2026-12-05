@@ -1595,6 +1595,150 @@ BEGIN
             IF (SELECT count(*) FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub)<>1
               OR NOT hub.recheck_training_material_push(v_queue)
               THEN RAISE EXCEPTION 'training_material_queue_dedup_or_target'; END IF;
+            -- Exercise owner-only leasing against the same real synthetic
+            -- consent/assignment/session verifier, never against a provider.
+            DECLARE
+              v_first record;v_reclaimed record;v_deadline timestamptz;
+            BEGIN
+              SELECT expires_at INTO STRICT v_deadline
+                FROM hub.training_material_push_queue WHERE id=v_queue;
+              SELECT * INTO STRICT v_first FROM hub.claim_training_material_push(1);
+              IF v_first.queue_id IS DISTINCT FROM v_queue OR v_first.lease_token IS NULL
+                OR v_first.lease_until<=clock_timestamp() OR v_first.lease_until>v_deadline
+                OR (to_jsonb(v_first)-ARRAY['queue_id','lease_token','lease_until']) IS DISTINCT FROM '{}'::jsonb
+                OR EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_duplicate_or_unbounded_claim'; END IF;
+              UPDATE hub.training_material_push_queue SET lease_until=clock_timestamp()-interval '1 second'
+                WHERE id=v_queue;
+              SELECT * INTO STRICT v_reclaimed FROM hub.claim_training_material_push(1);
+              IF v_reclaimed.queue_id IS DISTINCT FROM v_queue
+                OR v_reclaimed.lease_token IS NOT DISTINCT FROM v_first.lease_token
+                THEN RAISE EXCEPTION 'training_material_push_expired_claim_not_rotated'; END IF;
+              IF hub.finish_training_material_push(v_queue,v_first.lease_token,'complete') IS DISTINCT FROM false
+                THEN RAISE EXCEPTION 'training_material_push_expired_claim_not_fenced'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='pending' AND lease_token=v_reclaimed.lease_token AND expires_at=v_deadline)
+                THEN RAISE EXCEPTION 'training_material_push_stale_token_changed_current_lease'; END IF;
+              UPDATE hub.training_material_push_queue SET lease_until=clock_timestamp()-interval '1 second'
+                WHERE id=v_queue;
+              SELECT * INTO STRICT v_reclaimed FROM hub.claim_training_material_push(1);
+              UPDATE hub.training_material_push_queue SET lease_until=clock_timestamp()-interval '1 second'
+                WHERE id=v_queue;
+              IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_expired_lease_exceeded_attempt_cap'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='cancelled' AND attempt_count=3 AND lease_token IS NULL
+                  AND lease_until IS NULL AND expires_at=v_deadline)
+                THEN RAISE EXCEPTION 'training_material_push_exhausted_lease_not_terminal'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic stale push lease';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            BEGIN
+              PERFORM hub.claim_training_material_push(26);
+              RAISE EXCEPTION 'training_material_push_claim_unbounded';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            DECLARE
+              v_claim record;v_old_token uuid;v_deadline timestamptz;
+              v_retry_floor timestamptz;v_attempt integer;
+            BEGIN
+              SELECT expires_at INTO STRICT v_deadline
+                FROM hub.training_material_push_queue WHERE id=v_queue;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND expires_at=queued_at+interval '48 hours')
+                THEN RAISE EXCEPTION 'training_material_push_initial_deadline_wrong'; END IF;
+              FOR v_attempt IN 1..3 LOOP
+                SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+                IF v_claim.queue_id IS DISTINCT FROM v_queue OR v_claim.lease_token IS NULL
+                  OR v_claim.lease_token IS NOT DISTINCT FROM v_old_token
+                  OR v_claim.lease_until>v_deadline
+                  OR NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                    WHERE id=v_queue AND attempt_count=v_attempt AND expires_at=v_deadline)
+                  THEN RAISE EXCEPTION 'training_material_push_retry_claim_wrong'; END IF;
+                v_old_token:=v_claim.lease_token;
+                v_retry_floor:=clock_timestamp()+interval '5 minutes';
+                IF hub.finish_training_material_push(v_queue,v_old_token,'retry') IS DISTINCT FROM true
+                  THEN RAISE EXCEPTION 'training_material_push_current_retry_denied'; END IF;
+                IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                  THEN RAISE EXCEPTION 'training_material_push_retry_claimed_before_delay'; END IF;
+                IF v_attempt<3 THEN
+                  IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                    WHERE id=v_queue AND status='pending' AND next_attempt_at>=v_retry_floor
+                      AND next_attempt_at<=clock_timestamp()+interval '5 minutes'
+                      AND lease_token IS NULL AND lease_until IS NULL AND expires_at=v_deadline)
+                    THEN RAISE EXCEPTION 'training_material_push_retry_delay_or_deadline_wrong'; END IF;
+                  -- Advance only the synthetic row's retry clock, not the
+                  -- current approval, original queue age or 48-hour deadline.
+                  UPDATE hub.training_material_push_queue
+                    SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=v_queue;
+                ELSIF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                  WHERE id=v_queue AND status='cancelled' AND attempt_count=3
+                    AND lease_token IS NULL AND lease_until IS NULL AND next_attempt_at IS NULL
+                    AND expires_at=v_deadline)
+                  THEN RAISE EXCEPTION 'training_material_push_retry_not_terminal_after_attempt_cap'; END IF;
+              END LOOP;
+              PERFORM hub.enqueue_training_material_push('player',v_sub);
+              IF (SELECT count(*) FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub)<>1
+                OR EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_terminated_attempts_requeued'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic bounded push retries';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            DECLARE
+              v_claim record;v_deadline timestamptz;
+            BEGIN
+              v_deadline:=clock_timestamp()+interval '90 seconds';
+              UPDATE hub.training_material_push_queue
+                SET queued_at=v_deadline-interval '48 hours',expires_at=v_deadline WHERE id=v_queue;
+              SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+              IF v_claim.queue_id IS DISTINCT FROM v_queue OR v_claim.lease_until IS DISTINCT FROM v_deadline
+                THEN RAISE EXCEPTION 'training_material_push_lease_not_capped_at_deadline'; END IF;
+              IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'retry') IS DISTINCT FROM true
+                THEN RAISE EXCEPTION 'training_material_push_deadline_retry_not_consumed'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='cancelled' AND expires_at=v_deadline
+                  AND lease_token IS NULL AND lease_until IS NULL AND next_attempt_at IS NULL)
+                THEN RAISE EXCEPTION 'training_material_push_retry_crossed_deadline'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic push deadline';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            DECLARE
+              v_claim record;v_revocation integer;
+            BEGIN
+              FOR v_revocation IN 1..4 LOOP
+                BEGIN
+                  SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+                  IF v_revocation=1 THEN
+                    PERFORM hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+                      'acknowledge',v_old_assignment,v_unit,v_article_revision);
+                  ELSIF v_revocation=2 THEN
+                    PERFORM hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,false);
+                  ELSIF v_revocation=3 THEN
+                    UPDATE club.mobile_push_subscriptions SET revoked_at=clock_timestamp() WHERE id=v_sub;
+                  ELSE
+                    PERFORM identity.revoke_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+                  END IF;
+                  IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'complete') IS DISTINCT FROM false
+                    THEN RAISE EXCEPTION 'training_material_push_finish_ignored_revoked_authority_%',v_revocation; END IF;
+                  IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                    WHERE id=v_queue AND status='cancelled' AND lease_token IS NULL AND lease_until IS NULL)
+                    THEN RAISE EXCEPTION 'training_material_push_finish_retained_revoked_lease_%',v_revocation; END IF;
+                  RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic push authority revocation';
+                EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+              END LOOP;
+            END;
+            DECLARE
+              v_claim record;
+            BEGIN
+              SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+              IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'complete') IS DISTINCT FROM true
+                THEN RAISE EXCEPTION 'training_material_push_current_completion_denied'; END IF;
+              IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'complete') IS DISTINCT FROM false
+                THEN RAISE EXCEPTION 'training_material_push_completion_replayed'; END IF;
+              PERFORM hub.enqueue_training_material_push('player',v_sub);
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='completed' AND lease_token IS NULL AND lease_until IS NULL)
+                OR (SELECT count(*) FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub)<>1
+                OR EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_completed_marker_not_durable'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic push completion';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
             BEGIN
               UPDATE hub.training_material_push_queue SET queued_at=clock_timestamp()-interval '49 hours',
                 expires_at=clock_timestamp()-interval '1 hour' WHERE id=v_queue;
@@ -1753,6 +1897,14 @@ BEGIN
         BEGIN
           PERFORM 1 FROM hub.training_material_push_queue;
           RAISE EXCEPTION 'training_material_queue_verifier_table_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM 1 FROM hub.claim_training_material_push(1);
+          RAISE EXCEPTION 'training_material_push_claim_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.finish_training_material_push(gen_random_uuid(),gen_random_uuid(),'complete');
+          RAISE EXCEPTION 'training_material_push_finish_verifier_access';
         EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         BEGIN
           PERFORM hub.scan_training_material_push(1);

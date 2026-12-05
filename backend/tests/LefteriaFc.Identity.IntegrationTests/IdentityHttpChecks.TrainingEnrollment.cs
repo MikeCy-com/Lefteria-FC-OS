@@ -699,6 +699,8 @@ internal sealed partial class IdentityHttpChecks
                 await FootballIqPostgresChecks.RunAsync(tracked,client,db,database.AppConnectionStringForTest(),owner,
                     adminDigest,passingScenario,version,academyPosition,phone.Digits,playerIdentity,
                     first.GetProperty("assignment_id").GetGuid(),pinned,passingArticle,passingArticleRevision,passingArticleBrief);
+                await CheckTrainingMaterialPushClaimContentionAsync(first.GetProperty("assignment_id").GetGuid(),
+                    pinned,curriculum[^1].Revision);
                 return;
             }
             await SeedUnit("U10",9,10,1,academyPosition);
