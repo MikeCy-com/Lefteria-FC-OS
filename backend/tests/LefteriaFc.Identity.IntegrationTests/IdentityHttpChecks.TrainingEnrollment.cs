@@ -30,6 +30,8 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:PassingMaterialEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:MaterialPushPreferenceEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:MaterialPushQuietHoursEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:FanMaterialPushQuietHoursEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:FanMaterialPushRegistrationEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalAchievementsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalCelebrationsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalSharingEnabled"]=beforeFirst?"false":"true"
@@ -63,6 +65,9 @@ internal sealed partial class IdentityHttpChecks
         var revisedDue=oldDue.AddHours(1);
         const int version=987654321;
         const string endpoint="/api/mobile/hub/training-enrollment";
+        var fanQuietEndpoint="https://fcm.googleapis.com/fcm/send/ci-"+Guid.NewGuid().ToString("N");
+        var fanQuietForeignEndpoint="https://fcm.googleapis.com/fcm/send/ci-"+Guid.NewGuid().ToString("N");
+        var fanQuietHash=FanQuietHash(fanQuietEndpoint);var fanQuietForeignHash=FanQuietHash(fanQuietForeignEndpoint);
         await using var db=database.CreateContext();
         // The runner verified both connections against the exact localhost
         // disposable fixture. Never switch off a real club's policy.
@@ -669,7 +674,11 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
-            if(!beforeFirst&&!transferFan)await CheckTrainingPushQuietPreferenceAsync(client,playerIdentity,fanIdentity);
+            if(!beforeFirst&&!transferFan)
+            {
+                await CheckTrainingPushQuietPreferenceAsync(client,playerIdentity,fanIdentity);
+                await FanQuietPreference(client,new{hash=fanQuietHash,operation="read"},403);
+            }
             var academyPosition=academy.GetProperty("verified_position").GetString()!;
             if(beforeFirst)
             {
@@ -795,6 +804,9 @@ internal sealed partial class IdentityHttpChecks
             Check.True(fan.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),"Same phone merged distinct subjects.");
             Stable(fan,await Read(200));Stable(fan,await Start(200));
             if(!transferFan)await QuietPreference(client,new{hash=new string('a',64),operation="read"},403);
+            if(!transferFan)
+                await CheckFanTrainingPushQuietPreferenceAsync(client,fanIdentity,fanSession,fanGeneration,
+                    fanQuietEndpoint,fanQuietForeignEndpoint);
             // Separate educational fan device consent; no actual browser or provider.
             await using(var push=await db.Database.BeginTransactionAsync())
             {
@@ -991,6 +1003,7 @@ internal sealed partial class IdentityHttpChecks
             }
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);
+            if(!transferFan)await CheckFanQuietAfterRefundAsync(client,fanQuietHash);
             await EducationalAwards(fanIdentity,"fan",false);
             await PostAsync(client,shareEndpoint,new{code="first_lesson",format="story"},403);
             using(var denied=await client.GetAsync("/api/mobile/hub/training-achievements"))
@@ -1021,6 +1034,15 @@ internal sealed partial class IdentityHttpChecks
             // its trigger before commit, and rolls everything back on failure.
             await using var cleanup=await db.Database.BeginTransactionAsync();
             // All affected rows belong to the synthetic learner or material IDs.
+            if(!beforeFirst&&!transferFan)
+            {
+                await Exec($"""
+                    DELETE FROM hub.training_material_push_quiet_hours q
+                    USING hub.training_fan_material_push_devices d
+                    WHERE q.device_kind='fan' AND q.device_id=d.id AND d.endpoint_hash IN ({fanQuietHash},{fanQuietForeignHash})
+                    """);
+                await Exec($"DELETE FROM hub.training_fan_material_push_devices WHERE endpoint_hash IN ({fanQuietHash},{fanQuietForeignHash})");
+            }
             if(beforeFirst)
             {
                 await db.Database.ExecuteSqlRawAsync("""

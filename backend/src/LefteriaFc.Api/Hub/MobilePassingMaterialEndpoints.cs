@@ -324,6 +324,58 @@ public sealed class MobilePassingMaterialStore(LefteriaDbContext database,IConfi
         catch(InvalidOperationException){throw MobilePassingGameStore.Unavailable();}
     }
 
+    internal static void AuthorizeFanQuietHoursActor(MobileSession actor)
+    {
+        if(actor.Role!=MobileRole.Fan||actor.TrainingGeneration<=0)throw MobilePassingGameStore.Denied();
+    }
+
+    public async Task<JsonElement> FanPushQuietHoursAsync(MobileSession actor,PushQuietHours request,CancellationToken ct)
+    {
+        AuthorizeFanQuietHoursActor(actor);
+        // Keep removal possible when any rollout flag is off; the database rechecks
+        // the tracked Fan session and dedicated device binding for every operation.
+        if(request.Operation!="clear")
+        {
+            MobilePassingGameStore.Authorize(actor,configuration);
+            if(configuration["TrainingHub:FanMaterialPushQuietHoursEnabled"]!="true"||
+               configuration["TrainingHub:FanMaterialPushRegistrationEnabled"]!="true"||
+               configuration["TrainingHub:PassingMaterialEnabled"]!="true"||
+               configuration["TrainingHub:PassingRecommendationEnabled"]!="true")throw MobilePassingGameStore.Unavailable();
+        }
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                await using var command=new NpgsqlCommand(
+                    "SELECT hub.mobile_training_fan_material_push_quiet_preference(@sid,@generation,@identity,@phone,@role,@expires,@hash,@operation,@timezone,@start_minute,@end_minute)::text",
+                    (NpgsqlConnection)database.Database.GetDbConnection()){CommandTimeout=10};
+                command.Parameters.Add("sid",NpgsqlDbType.Uuid).Value=actor.DeviceSessionId;
+                command.Parameters.Add("generation",NpgsqlDbType.Bigint).Value=actor.TrainingGeneration;
+                command.Parameters.Add("identity",NpgsqlDbType.Uuid).Value=actor.IdentityId;
+                command.Parameters.Add("phone",NpgsqlDbType.Text).Value=actor.NormalizedPhone;
+                command.Parameters.Add("role",NpgsqlDbType.Text).Value="fan";
+                command.Parameters.Add("expires",NpgsqlDbType.TimestampTz).Value=actor.ExpiresAt.ToUniversalTime();
+                command.Parameters.Add("hash",NpgsqlDbType.Text).Value=request.Hash;
+                command.Parameters.Add("operation",NpgsqlDbType.Text).Value=request.Operation;
+                command.Parameters.Add("timezone",NpgsqlDbType.Text).Value=(object?)request.TimezoneName??DBNull.Value;
+                command.Parameters.Add("start_minute",NpgsqlDbType.Integer).Value=(object?)request.StartMinute??DBNull.Value;
+                command.Parameters.Add("end_minute",NpgsqlDbType.Integer).Value=(object?)request.EndMinute??DBNull.Value;
+                var raw=await command.ExecuteScalarAsync(ct) as string;
+                if(string.IsNullOrEmpty(raw)||raw.Length>384)throw MobilePassingGameStore.Unavailable();
+                using var doc=JsonDocument.Parse(raw,new JsonDocumentOptions{MaxDepth=2});
+                if(!ValidPushQuietHours(doc.RootElement,request))throw MobilePassingGameStore.Unavailable();
+                return doc.RootElement.Clone();
+            }
+            finally{await database.Database.CloseConnectionAsync();}
+        }
+        catch(PostgresException e)when(e.SqlState=="42501"){throw MobilePassingGameStore.Denied();}
+        catch(PostgresException e)when(e.SqlState=="22023"){throw MobilePassingGameStore.Invalid();}
+        catch(NpgsqlException){throw MobilePassingGameStore.Unavailable();}
+        catch(JsonException){throw MobilePassingGameStore.Unavailable();}
+        catch(InvalidOperationException){throw MobilePassingGameStore.Unavailable();}
+    }
+
     public sealed record FanPushRegistration(string Hash,bool? Enabled,string? Endpoint);
     internal static async Task<FanPushRegistration> ReadFanPushRegistrationAsync(HttpRequest request,CancellationToken ct)
     {
@@ -531,6 +583,20 @@ public static class MobilePassingMaterialEndpoints
                     return await store.PushQuietHoursAsync(actor,request,ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingMaterialPushQuietHours")
+            .ExcludeFromDescription().WithMobileErrors();
+        endpoints.MapPost("/api/mobile/hub/football-iq/passing/material/fan-push-quiet-hours",
+            (HttpContext context,MobilePassingMaterialStore store,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(async ()=>
+                {
+                    var actor=MobilePrincipal.Read(context.User);
+                    MobilePassingMaterialStore.AuthorizeFanQuietHoursActor(actor);
+                    var request=await MobilePassingMaterialStore.ReadPushQuietHoursAsync(context.Request,ct);
+                    return await store.FanPushQuietHoursAsync(actor,request,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingFanMaterialPushQuietHours")
             .ExcludeFromDescription().WithMobileErrors();
         endpoints.MapPost("/api/mobile/hub/football-iq/passing/material/fan-push-device",
             (HttpContext context,MobilePassingMaterialStore store,CancellationToken ct)=>
