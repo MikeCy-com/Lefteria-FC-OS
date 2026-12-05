@@ -75,3 +75,52 @@ export async function disableBrowserPush(
     throw new Error('Δεν επιβεβαιώθηκε η διαγραφή της συσκευής.');
   return subscription.unsubscribe();
 }
+
+/** Educational-only registration, never falls back to the announcement scope. */
+export const EDUCATIONAL_PUSH_SCOPE='/mobile/education-push/';
+export async function educationalPushSubscription():Promise<PushSubscription|null>{
+  if(!hasDevicePushSupport())return null;
+  const reg=await navigator.serviceWorker.getRegistration(EDUCATIONAL_PUSH_SCOPE);
+  return reg?.scope===new URL(EDUCATIONAL_PUSH_SCOPE,window.location.origin).href?
+    reg.pushManager.getSubscription():null;
+}
+export async function educationalPushHash(endpoint:string):Promise<string>{
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+}
+async function waitForEducationalActivation(reg:ServiceWorkerRegistration):Promise<void>{
+  if(reg.active?.state==='activated')return;
+  const worker=reg.installing??reg.waiting??reg.active;
+  if(!worker)throw new Error('Δεν ενεργοποιήθηκε η εκπαιδευτική υπηρεσία.');
+  await new Promise<void>((resolve,reject)=>{
+    const done=(error?:Error)=>{window.clearTimeout(timer);worker.removeEventListener('statechange',changed);error?reject(error):resolve();};
+    const changed=()=>{if(worker.state==='activated')done();else if(worker.state==='redundant')done(new Error('Η υπηρεσία δεν ενεργοποιήθηκε.'));};
+    const timer=window.setTimeout(()=>done(new Error('Η υπηρεσία δεν είναι έτοιμη. Δοκίμασε ξανά.')),10000);
+    worker.addEventListener('statechange',changed);changed();
+  });
+}
+export async function enableEducationalPush(publicKey:string,
+  persist:(endpoint:string)=>Promise<boolean>,isCurrent:()=>boolean):Promise<boolean>{
+  if(!hasDevicePushSupport()||!isCurrent())return false;
+  const key=decodeBase64Url(publicKey);
+  if(key.length!==65||key[0]!==4)throw new Error('Μη έγκυρο δημόσιο κλειδί.');
+  // Called directly from a click, never on mount or focus.
+  if(await Notification.requestPermission()!=='granted'||!isCurrent())return false;
+  const reg=await navigator.serviceWorker.register(EDUCATIONAL_PUSH_SCOPE+'push-service-worker.js',
+    {scope:EDUCATIONAL_PUSH_SCOPE,updateViaCache:'none'});
+  if(reg.scope!==new URL(EDUCATIONAL_PUSH_SCOPE,window.location.origin).href||!isCurrent())return false;
+  await waitForEducationalActivation(reg);
+  if(!isCurrent())return false;
+  const existing=await reg.pushManager.getSubscription();
+  if(!isCurrent())return false;
+  const current=existing??await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  try{
+    if(!isCurrent()||!current.endpoint||!await persist(current.endpoint)||!isCurrent())
+      throw new Error('Δεν επιβεβαιώθηκε η εκπαιδευτική συσκευή.');
+    return true;
+  }catch(error){
+    // Never unsubscribe an existing device belonging to a different account.
+    if(!existing)await current.unsubscribe().catch(()=>false);
+    throw error;
+  }
+}

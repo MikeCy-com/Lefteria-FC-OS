@@ -164,6 +164,7 @@ REVOKE ALL ON FUNCTION hub.mobile_training_delivery_with_notice(uuid,bigint,uuid
   hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_material_acknowledgment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid),
   hub.mobile_training_material_push_preference(uuid,bigint,uuid,text,text,timestamptz,text,boolean),
+  hub.mobile_training_fan_material_push_registration(uuid,bigint,uuid,text,text,timestamptz,text,boolean,text),
   hub.mobile_training_cohort_demand(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_educational_celebrations(uuid,bigint,uuid,text,text,timestamptz,text,text),
   hub.mobile_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
