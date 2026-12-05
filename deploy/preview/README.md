@@ -329,3 +329,26 @@ cutover gates. A preview deployment does not authorize production cutover.
 ### Preview SMS configuration
 
 The preview API accepts only the distinct `PREVIEW_TWILIO_ACCOUNT_SID`, `PREVIEW_TWILIO_AUTH_TOKEN` and `PREVIEW_TWILIO_FROM_NUMBER` variables. They default to empty and must not be copied from production. Configure a separate approved preview account and verified test recipients before any external test; keep values in the protected server configuration, never Git. The Super Admin diagnostics now apply the actual adapter's credential and sender checks, including invalid nonblank role overrides. A configured status is not a delivery receipt. OTP transport disallows redirects and cookies and suppresses request logging. No SMS is sent by configuration alone. Existing OTP request throttles and authorization remain authoritative. Admin-side credential editing remains a separate secure storage implementation.
+
+
+### Optional Training Hub cohort scheduler (default off)
+
+The scheduler is an isolated preview-only draft-queue evaluator, not a publisher.
+Leave `PREVIEW_TRAINING_HUB_COHORT_SCHEDULER_ENABLED=false` and
+leave `PREVIEW_COHORT_SCHEDULER_CONNECTION` unset during normal preview upgrades.
+Only after migrations and a reviewed safeguarding/delivery/cohort release:
+provision a fresh non-inheriting login named `lefteria_os_preview_cohort_scheduler`
+in `lefteria_os_preview`, with no memberships, ownership, direct data grants
+or schema creation rights. Apply `ops/postgres/hub-cohort-scheduler-grants.sql`
+as the database owner with `cohort_scheduler_role` set to that login.
+Store the dedicated connection securely in the preview environment, using
+host `postgres`, database `lefteria_os_preview`, and the dedicated login;
+never substitute a database owner, API or AI provider worker account.
+An independent scheduling approval for the current cohort release revision
+is required before the worker can enqueue anything. A 15-minute polling
+interval retries failures; PostgreSQL permits one successful evaluation
+per Cyprus-local day and deduplicates drafts within each week.
+The AI provider worker remains independently disabled. No automatic publication.
+For rollback or investigation, switch the scheduler flag off and remove its
+dedicated connection from the preview configuration; preserve the immutable
+approval/run ledger. Do not copy these settings into production.
