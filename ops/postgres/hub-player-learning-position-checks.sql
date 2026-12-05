@@ -1571,6 +1571,21 @@ BEGIN
               IS DISTINCT FROM '{"enabled":true}'::jsonb THEN RAISE EXCEPTION 'training_material_push_optin_failed'; END IF;
             IF NOT hub.training_material_push_eligible(v_sub)
               THEN RAISE EXCEPTION 'training_material_push_unread_not_eligible'; END IF;
+            BEGIN
+              PERFORM hub.scan_training_material_push(26);
+              RAISE EXCEPTION 'training_material_scan_unbounded';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            UPDATE hub.training_material_push_scan_state SET player_after=NULL,fan_after=NULL,queue_after=NULL WHERE singleton;
+            IF hub.scan_training_material_push(1) IS DISTINCT FROM true
+              THEN RAISE EXCEPTION 'training_material_scan_projection'; END IF;
+            IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_scan_state WHERE singleton AND player_after=v_sub)
+              THEN RAISE EXCEPTION 'training_material_scan_cursor_not_advanced'; END IF;
+            IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub AND status='pending')
+              THEN RAISE EXCEPTION 'training_material_scan_no_queue'; END IF;
+            PERFORM hub.scan_training_material_push(1);
+            IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_scan_state WHERE singleton AND player_after IS NULL)
+              THEN RAISE EXCEPTION 'training_material_scan_cursor_not_wrapped'; END IF;
+            PERFORM hub.scan_training_material_push(1);
             PERFORM hub.enqueue_training_material_push('player',v_sub);
             PERFORM hub.enqueue_training_material_push('player',v_sub);
             SELECT id INTO STRICT v_queue FROM hub.training_material_push_queue
@@ -1620,6 +1635,8 @@ BEGIN
               IS DISTINCT FROM '{"enabled":false}'::jsonb THEN RAISE EXCEPTION 'training_material_push_optout_failed'; END IF;
             IF hub.training_material_push_eligible(v_sub)
               THEN RAISE EXCEPTION 'training_material_push_optout_eligible'; END IF;
+            UPDATE hub.training_material_push_scan_state SET queue_after=NULL WHERE singleton;
+            PERFORM hub.scan_training_material_push(1);
             IF hub.recheck_training_material_push(v_queue)
               THEN RAISE EXCEPTION 'training_material_queue_optout_eligible'; END IF;
             IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE id=v_queue AND status='cancelled')
@@ -1736,6 +1753,14 @@ BEGIN
         BEGIN
           PERFORM 1 FROM hub.training_material_push_queue;
           RAISE EXCEPTION 'training_material_queue_verifier_table_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.scan_training_material_push(1);
+          RAISE EXCEPTION 'training_material_scan_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM 1 FROM hub.training_material_push_scan_state;
+          RAISE EXCEPTION 'training_material_scan_verifier_table_access';
         EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         RESET ROLE;
         BEGIN
