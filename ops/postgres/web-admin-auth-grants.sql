@@ -213,6 +213,8 @@ REVOKE ALL ON FUNCTION hub.admin_manage_training_lesson_band(text,text,uuid,inte
   hub.training_passing_material_acknowledgment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid),
   hub.training_material_push_preference(uuid,bigint,uuid,text,text,timestamptz,text,boolean),
   hub.training_material_push_eligible(uuid),
+  hub.training_fan_material_push_registration(uuid,bigint,uuid,text,text,timestamptz,text,boolean,text),
+  hub.training_fan_material_push_eligible(uuid),
   hub.read_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
   hub.training_passing_focus_v1(integer,integer),
   hub.training_quiz_fingerprint(uuid),
