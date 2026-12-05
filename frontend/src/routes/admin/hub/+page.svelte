@@ -1,7 +1,9 @@
 <script lang="ts">
-  import {getContext} from 'svelte';
+  import {getContext,onMount,untrack} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
+  import {page} from '$app/state';
+  import {resolveWorkspaceSection} from '../../../lib/admin/workspace-sections.ts';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../lib/admin/controller.ts';
   import {hasAdminPermission} from '../../../lib/admin/permissions.ts';
   import {isHubOrganization,validHubList,validHubDetail,validHubTransition,
@@ -25,6 +27,21 @@
     hasAdminPermission($auth.session?.user.permissions??[],'news:write')&&
     (manager||$auth.session?.user.role==='editor'));
   let organization=$state<HubOrganization|null>(null);
+  type Section='hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-fans';
+  const sections=$derived<Section[]>(['hub-library',...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[]),...(organization==='lefteria_fc_academy'&&$auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')?['hub-review' as const]:[]),'hub-fans']);
+  let sectionHash=$state(browser?window.location.hash:'');
+  onMount(()=>{
+    const sync=()=>{sectionHash=window.location.hash;};sync();
+    window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);
+    return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync);};
+  });
+  $effect(()=>{void page.url.href;if(browser)sectionHash=window.location.hash;});
+  const activeSection=$derived(resolveWorkspaceSection(sectionHash,sections,'hub-library'));
+  function selectSection(event:MouseEvent,section:Section){
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    event.preventDefault();if(!sections.includes(section))return;
+    window.location.hash=section;sectionHash=window.location.hash;
+  }
   let items=$state<HubEditorialItem[]>([]);
   let detail=$state<HubEditorialDetail|null>(null);
   let loading=$state(false),busy=$state(false);
@@ -56,7 +73,8 @@
     ['confidence','teamwork','resilience','learning','wellbeing',...(organization==='lefteria_fc_academy'?['passing_decisions','passing_execution']:[])]);
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
-    const selected=scopedAdminOrganization($auth.session?.user??null,permitted);
+    const selected=organization&&permitted.includes(organization)?organization:
+      scopedAdminOrganization($auth.session?.user??null,permitted);
     if(organization!==selected){
       organization=selected;
       // Never carry unsaved First Team text or audience settings into Academy,
@@ -66,11 +84,24 @@
       humanAgeMin=6;humanAgeMax=18;statusFilter='all';
     }
   });
+  function changeOrganization(event:Event){
+    const input=event.currentTarget as HTMLSelectElement;
+    const next=input.value as HubOrganization;
+    if(next===organization)return;
+    if(busy||!permitted.includes(next)||!window.confirm('Αλλαγή οργανισμού; Οι μη αποθηκευμένες αλλαγές θα χαθούν.')){
+      input.value=organization??'';return;
+    }
+    humanTitle='';humanBody='';humanKind='article';humanParent=true;humanPlayer=false;
+    humanAgeRestricted=false;humanAgeMin=6;humanAgeMax=18;statusFilter='all';
+    success=null;error=null;detail=null;organization=next;
+  }
   $effect(()=>{
     const owner=organization,actor=$auth.session?.user.id,generation=reload;
     void actor;void generation;
     items=[];detail=null;detailRequest++;inspected=[];showPreview=null;error=null;
-    revisionTitle='';revisionBody='';imageFile=null;imageAlt='';imageInputKey++;
+    revisionTitle='';revisionBody='';imageFile=null;imageAlt='';
+    // The file-input remount counter is an output, never a load dependency.
+    untrack(()=>{imageInputKey++;});
     if(!browser||!owner||!permitted.includes(owner))return;
     const abort=new AbortController();
     loading=true;
@@ -337,15 +368,24 @@
       </header>
       {#if permitted.length}
         <div class="toolbar">
-          <span class="admin-organization-context-label" data-testid="admin-hub-organization">{organization==='lefteria_fc'?'Lefteria FC':organization==='lefteria_fc_academy'?'Lefteria FC Academy':'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
+          {#if permitted.length>1}
+            <label>Οργανισμός<select data-testid="admin-hub-organization-select" value={organization??''} onchange={changeOrganization} disabled={busy}>
+              {#each permitted as org}<option value={org}>{org==='lefteria_fc'?'Λευτεριά FC · Πρώτη ομάδα':'Λευτεριά FC Academy'}</option>{/each}
+            </select></label>
+          {:else}<span class="admin-organization-context-label" data-testid="admin-hub-organization">{organization==='lefteria_fc'?'Lefteria FC':organization==='lefteria_fc_academy'?'Lefteria FC Academy':'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>{/if}
           <button type="button" disabled={busy||loading} onclick={()=>reload++}>Ανανέωση</button>
         </div>
 
+        <nav class="admin-workspace-tabs" aria-label="Εργασίες εκπαιδευτικού HUB" data-testid="admin-hub-workspace-navigation">
+          {#each sections as section}
+            <a href={'#'+section} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{({ 'hub-library':'Υλικό & εγκρίσεις','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI','hub-curriculum':'Μαθήματα','hub-review':'Ρυθμίσεις εκπαίδευσης','hub-fans':'Συνδρομές' })[section]}</a>
+          {/each}
+        </nav>
         {#if organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')}
-          {#key $auth.session.user.id}<AdminTrainingReview/>{/key}
+          <div id="hub-review" data-workspace-panel hidden={activeSection!=='hub-review'}>{#key $auth.session.user.id}<AdminTrainingReview/>{/key}</div>
         {/if}
         {#if canWrite}
-          <section class="panel" aria-labelledby="human-draft-title">
+          <section id="hub-create" data-workspace-panel hidden={activeSection!=='hub-create'} class="panel" aria-labelledby="human-draft-title">
             <h2 id="human-draft-title">Νέο ανθρώπινο πρόχειρο</h2>
             <p>Δημιουργία κειμένου στο επιλεγμένο τμήμα. Αποθηκεύεται ιδιωτικά και δεν φτάνει σε μέλη χωρίς έλεγχο, έγκριση και δημοσίευση.</p>
             <div class="fields">
@@ -381,7 +421,7 @@
           </section>
         {/if}
         {#if canWrite}
-          <section class="panel">
+          <section id="hub-ai" data-workspace-panel hidden={activeSection!=='hub-ai'} class="panel">
             <h2>Δημιουργία εκπαιδευτικής εντολής AI</h2>
             <p>Η εντολή δεν δημοσιεύει άρθρο και δεν περιέχει στοιχεία παιδιών ή προπονητών.</p>
             <div class="fields">
@@ -402,7 +442,7 @@
             <button type="button" disabled={busy||loading} onclick={()=>void requestAiBrief()}>Καταχώριση πρόχειρης εντολής</button>
           </section>
         {/if}
-        <div class="layout">
+        <div id="hub-library" data-workspace-panel hidden={activeSection!=='hub-library'} class="layout">
           <section class="panel" aria-labelledby="editor-list-title">
             <h2 id="editor-list-title">Πρόχειρα & δημοσιεύσεις</h2>
             <p class="hint">Τελευταίες έως 100 εγγραφές του επιλεγμένου οργανισμού · ο έλεγχος εκτελείται στον εξυπηρετητή.</p>
@@ -512,13 +552,13 @@
           </section>
         </div>
         {#if $auth.session.user.role==='super_admin' && organization}
-          {#key $auth.session.user.id+':'+organization}
+          <div id="hub-curriculum" data-workspace-panel hidden={activeSection!=='hub-curriculum'}>{#key $auth.session.user.id+':'+organization}
             <AdminClassroomCurriculum {organization} actorId={$auth.session.user.id}
               onExpired={()=>auth.invalidateSession()}
               onRevoked={()=>void auth.bootstrap()}/>
-          {/key}
+          {/key}</div>
         {/if}
-        <section class="panel fan-note" aria-labelledby="fan-title">
+        <section id="hub-fans" data-workspace-panel hidden={activeSection!=='hub-fans'} class="panel fan-note" aria-labelledby="fan-title">
           <h2 id="fan-title">Συνδρομές HUB φιλάθλων</h2>
           {#if $auth.session.user.role==='super_admin'&&
             hasAdminPermission($auth.session.user.permissions,'finance:read')}
@@ -543,6 +583,7 @@
   .hub-editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text,#f4f4f4)}
   .hub-editor h1{font-size:clamp(27px,4vw,42px)}
   .hub-editor p{line-height:1.6}
+  [data-workspace-panel][hidden]{display:none!important}
   .eyebrow{font-size:11px;letter-spacing:.12em;color:#dbaa4f;font-weight:700}
   .toolbar,.fields{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:16px 0}
   label{display:grid;gap:7px;font-size:13px}
