@@ -122,6 +122,12 @@ internal sealed class GuardianEducationAuthorityFixture(string player,string pho
             DELETE FROM academy_intake.guardian_proof_reviews WHERE registration_id={registration}
               AND request_id={proofRequest} AND reviewed_by={owner} AND normalized_phone={phone} AND player_id={player};
             ALTER TABLE academy_intake.guardian_proof_reviews ENABLE TRIGGER guardian_proof_review_immutable;
+            DELETE FROM academy_intake.placement_workflow_outbox o USING academy_intake.registration_placements p
+              WHERE o.registration_id={registration} AND o.registration_id=p.registration_id
+                AND o.organization_id='lefteria_fc_academy' AND o.organization_id=p.organization_id
+                AND o.player_id={player} AND o.player_id=p.player_id AND o.group_id=p.group_id AND p.enrolled_by={owner}
+                AND o.stage='welcome' AND o.delivery_state='blocked_verification'
+                AND NOT o.consent_verified AND NOT o.provider_enabled;
             ALTER TABLE academy_intake.registration_placements DISABLE TRIGGER registration_placements_immutable;
             DELETE FROM academy_intake.registration_placements WHERE registration_id={registration} AND player_id={player} AND enrolled_by={owner};
             ALTER TABLE academy_intake.registration_placements ENABLE TRIGGER registration_placements_immutable;
