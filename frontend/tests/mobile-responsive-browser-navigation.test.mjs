@@ -18,4 +18,5 @@ test('desktop browser uses a full-width grid with one navigation landmark and co
  assert.match(css,/@media\(min-width:1024px\)/);
  assert.match(css,/grid-template-columns:var\(--lf-browser-nav-width\) minmax\(0,1fr\)/);
  assert.doesNotMatch(css,/max-width: 1280px/);
+ for(const role of ['fan','player'])assert.ok(primaryTabs(role).includes('more'));
 });

@@ -453,8 +453,6 @@
     box-shadow:inset 3px 0 var(--lf-gold);
   }
   .lf-mobile-theme.mobile-shell .bottom-items > button[aria-current='location'] {color:var(--lf-text);}
-  .lf-mobile-theme.mobile-shell .bottom-items > .create-post {justify-content:center;min-height:48px;background:#1a1b18;}
-  .lf-mobile-theme.mobile-shell .bottom-items > .create-post > span {width:34px;height:34px;}
   .lf-mobile-theme.mobile-shell .mobile-content {
     grid-column:2;
     grid-row:2;

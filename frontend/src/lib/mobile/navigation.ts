@@ -33,13 +33,13 @@ export const MOBILE_ROLE_DEFINITIONS = {
   fan: {
     label: ROLE_NAMES.fan,
     defaultTab: 'home',
-    primaryTabs: ['home', 'matches', 'gamehub', 'shop'],
+    primaryTabs: ['home', 'matches', 'gamehub', 'shop', 'more'],
     allowedTabs: [...commonTabs, 'matches', 'gamehub', 'news', 'shop', 'team', 'fixtures', 'standings', 'predict', 'potm', 'hub', 'traininghub','academy','events','about','contact']
   },
   player: {
     label: ROLE_NAMES.player,
     defaultTab: 'home',
-    primaryTabs: ['home', 'matches', 'social', 'shop'],
+    primaryTabs: ['home', 'matches', 'social', 'shop', 'more'],
     allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub', 'traininghub']
   },
   parent: {
@@ -135,6 +135,8 @@ export function fanPublicDestination(tab: string, role: MobileRole | null): stri
 // A secondary destination may highlight its *own* parent section, but never
 // borrow another role's tab. Header destinations remain intentionally unselected.
 const CONTEXTUAL_PRIMARY_TABS: Readonly<Partial<Record<MobileRole, Partial<Record<MobileTab, MobileTab>>>>> = {
+  fan: {news:'more',team:'matches',fixtures:'matches',standings:'matches',academy:'more',events:'more',about:'more',contact:'more',hub:'more',traininghub:'gamehub',potm:'gamehub',predict:'gamehub'},
+  player: {calendar:'more',chat:'more',announcements:'more',hub:'more',traininghub:'more'},
   parent: { financials: 'more', education: 'more', hub: 'more', announcements: 'chat' },
   coach: { announcements: 'chat' },
   management: { announcements: 'more' }

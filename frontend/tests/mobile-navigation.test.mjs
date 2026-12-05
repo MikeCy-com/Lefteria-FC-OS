@@ -24,8 +24,8 @@ test('role and tab labels retain the Greek source navigation contract', () => {
 });
 
 test('primary tabs preserve the role-specific source order', () => {
-  assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop']);
-  assert.deepEqual(primaryTabs('player'), ['home', 'matches', 'social', 'shop']);
+  assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop', 'more']);
+  assert.deepEqual(primaryTabs('player'), ['home', 'matches', 'social', 'shop', 'more']);
   assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'children', 'chat', 'more']);
   assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'more']);
   assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'more']);
@@ -176,7 +176,9 @@ test('contextual destinations highlight only their own role-specific parent sect
   assert.equal(contextualBottomTabFor('financials', 'player'), null);
   assert.equal(contextualBottomTabFor('children', 'coach'), null);
   assert.equal(contextualBottomTabFor('announcements', 'fan'), null);
-  assert.equal(contextualBottomTabFor('hub', 'fan'), null);
+  assert.equal(contextualBottomTabFor('hub', 'fan'), 'more');
+  assert.equal(contextualBottomTabFor('traininghub','fan'),'gamehub');
+  assert.equal(contextualBottomTabFor('traininghub','player'),'more');
 });
 
 test('cross-role deep links never select or highlight a destination outside the active role', () => {

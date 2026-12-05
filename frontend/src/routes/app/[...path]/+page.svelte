@@ -510,7 +510,7 @@
         <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
         <section class="content-card" aria-labelledby="more-title"><h1 id="more-title">{TAB_NAMES.more}</h1>
           <div class="more-links">
-            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile', 'traininghub'].includes(tab)) as tab (tab)}
+            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile'].includes(tab)) as tab (tab)}
               <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]}</button>
             {/each}
             <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openProfile()}>Το προφίλ μου</button>
@@ -564,7 +564,7 @@
   .os-install-card h2{margin:0;font-size:20px}
   .os-install-card p{margin:0;font-size:13px}
   .os-install-card :global(.public-app-open){justify-self:start;min-height:44px;padding:10px 14px}
-  .more-links { display:grid; gap:9px; }
+  .more-links { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:9px; }
   .more-links button { text-align:left; }
   .app-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; background:#080808; color:#fff; font-family:'Fira Sans',sans-serif; }
   .app-status p { max-width:32rem; text-align:center; }

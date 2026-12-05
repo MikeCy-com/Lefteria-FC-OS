@@ -169,6 +169,27 @@ try {
         assert.equal(await choices.count(),1,'Forged role hints unlocked extra choices');
         await page.keyboard.press('Escape');
         assert.equal(await switcher.getAttribute('aria-expanded'),'false');
+        if(role==='fan'){
+          // Exercise actual menu interactions rather than only asserting URL strings.
+          // Public data may be unavailable in the isolated preview; the screen
+          // and navigation must still render inside the authenticated app.
+          const more=page.getByTestId('bottom-tab-more');
+          await more.click();
+          await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
+          await page.getByRole('button',{name:'Νέα',exact:true}).click();
+          await page.getByTestId('mobile-public-screen').waitFor({state:'visible',timeout:20000});
+          assert.equal(new URL(page.url()).pathname,'/app');
+          assert.equal(await page.getByTestId('mobile-public-screen').getAttribute('data-public-tab'),'news');
+          assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'),'fan');
+          await page.goBack();
+          await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
+          await page.getByTestId('bottom-tab-shop').click();
+          await page.getByTestId('mobile-public-screen').waitFor({state:'visible',timeout:20000});
+          await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='shop');
+          assert.equal(await page.getByTestId('mobile-public-screen').getAttribute('data-public-tab'),'shop');
+          await page.getByTestId('bottom-tab-home').click();
+          await page.getByTestId('fan-dashboard-home').waitFor({state:'visible',timeout:20000});
+        }
         const screenshot='authenticated-app-'+role+'-'+viewport.name+'.png';
         await page.screenshot({path:path.join(artifacts,screenshot),
           fullPage:true,animations:'disabled',timeout:30000});
