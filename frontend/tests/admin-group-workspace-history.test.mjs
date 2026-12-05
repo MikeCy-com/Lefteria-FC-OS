@@ -17,5 +17,5 @@ test('all group tabs are links with current page state; calendar shortcuts use s
   assert.ok(page.includes("href={tabHref('"+tab+"')} aria-current={tab==='"+tab+"'?'page':undefined}"),tab);
  assert.ok(page.includes("resolveWorkspaceSection(page.url.searchParams.get('tab')??'',visibleTabs,'players')"));
  assert.ok(page.includes('if(!visibleTabs.includes(next)||next===tab)return;'));
- assert.ok(page.includes('goto(tabHref(next),{keepFocus:true,noScroll:true})'));
+ assert.ok(page.includes('goto(tabHref(next),{noScroll:true})'));
 });

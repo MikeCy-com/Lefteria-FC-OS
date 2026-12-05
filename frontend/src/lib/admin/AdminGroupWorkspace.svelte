@@ -47,7 +47,7 @@
   function tabHref(next:Tab){return groupWorkspaceHref(organization,group.id,next);}
   function openTab(next:Tab){
     if(!visibleTabs.includes(next)||next===tab)return;
-    void goto(tabHref(next),{keepFocus:true,noScroll:true});
+    void goto(tabHref(next),{noScroll:true});
   }
 </script>
 
