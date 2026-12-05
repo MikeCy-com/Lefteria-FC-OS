@@ -353,6 +353,7 @@ internal sealed partial class IdentityHttpChecks
             AwardProgress(lessonAwards,"first_lesson",1);
             AwardProgress(lessonAwards,"first_assessment",0);
             AwardProgress(lessonAwards,"learning_consistency",0);
+            AwardProgress(lessonAwards,"first_football_iq",0);
             await AgeSyntheticAssignment(assignmentId,learner,97);
             if(fanScope)await FanRecommendation("no_approved_practice");
             if(fanScope&&!transferFan)
@@ -487,7 +488,8 @@ internal sealed partial class IdentityHttpChecks
             AwardProgress(assessedAwards,"first_assessment",1);
             AwardProgress(assessedAwards,"learning_consistency",1);
             AwardProgress(assessedAwards,"football_scholar",1);
-            AwardProgress(assessedAwards,"first_football_iq",0);
+            // Only the fresh paid Fan HTTP fixture records trusted practice.
+            AwardProgress(assessedAwards,"first_football_iq",fanScope&&!transferFan?1:0);
             var gradedUnit=await Deliver(new{operation="read"},noticeVersion:3);
             Check.True(!gradedUnit.GetProperty("quiz_reminder").GetBoolean(),"A submitted quiz still showed a reminder.");
             Status(gradedUnit,"released");
