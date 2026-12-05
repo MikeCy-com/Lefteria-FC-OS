@@ -335,7 +335,7 @@ The preview API accepts only the distinct `PREVIEW_TWILIO_ACCOUNT_SID`, `PREVIEW
 
 The scheduler is an isolated preview-only draft-queue evaluator, not a publisher.
 Leave `PREVIEW_TRAINING_HUB_COHORT_SCHEDULER_ENABLED=false` and
-`PREVIEW_COHORT_SCHEDULER_CONNECTION=` empty during normal preview upgrades.
+leave `PREVIEW_COHORT_SCHEDULER_CONNECTION` unset during normal preview upgrades.
 Only after migrations and a reviewed safeguarding/delivery/cohort release:
 provision a fresh non-inheriting login named `lefteria_os_preview_cohort_scheduler`
 in `lefteria_os_preview`, with no memberships, ownership, direct data grants
