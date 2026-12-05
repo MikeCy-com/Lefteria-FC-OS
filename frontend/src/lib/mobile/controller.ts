@@ -2,7 +2,7 @@ import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment
 import {validPassingGame,type PassingGameRequest,type PassingGameResult,type PassingSubmission} from './football-iq.ts';
 import {validPassingHistory,type PassingHistory} from './football-iq-history.ts';
 import {validPassingRecommendation,type PassingRecommendation} from './football-iq-recommendation.ts';
-import {validPassingMaterial,validPassingMaterialAvailability,type PassingMaterial,type PassingMaterialAvailability} from './football-iq-material.ts';
+import {validPassingMaterial,validPassingMaterialAvailability,validMaterialAcknowledgment,acknowledgedFor,type PassingMaterial,type PassingMaterialAvailability,type MaterialAcknowledgment,type MaterialAcknowledgmentTarget} from './football-iq-material.ts';
 import {validEducationalAchievements,type EducationalAchievements,type EducationCode} from './training-achievements.ts';
 import {validEducationalCelebrations,type EducationalCelebrations} from './training-educational-celebrations.ts';
 import {authorizedEducationalShareCard,type ShareCardFormat} from './training-achievement-share-card.ts';
@@ -1869,6 +1869,20 @@ export function createMobileAuthController(options: {
             if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||
               !('status' in data)||data.status!=='accepted')return;
           }catch{/* Optional internal signal: never block the approved learning activity. */}
+        },
+        async materialAcknowledgment(target?:MaterialAcknowledgmentTarget):Promise<MaterialAcknowledgment|null>{
+          if(!isCurrent())return null;
+          try{
+            const data=target?await chatRequest('/api/mobile/hub/football-iq/passing/material/acknowledgment','POST',target):
+              await chatRequest('/api/mobile/hub/football-iq/passing/material/acknowledgment','GET');
+            if(!isCurrent())return null;
+            if(!validMaterialAcknowledgment(data)||target&&acknowledgedFor(data,target)!==true)
+              throw new Error('Unverified Football IQ material acknowledgment.');
+            return data;
+          }catch(error){
+            if(error instanceof ApiFailure&&[401,403,404,409,503].includes(error.status))return null;
+            throw error;
+          }
         },
         async materialAvailability():Promise<PassingMaterialAvailability|null>{
           if(!isCurrent())return null;

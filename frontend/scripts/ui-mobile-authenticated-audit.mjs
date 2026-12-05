@@ -332,6 +332,7 @@ try {
       let historyRevoked=false,historyReads=0;
       let recommendationReads=0,recommendationMismatch=true,cohortSignals=0;
       let materialReads=0,availabilityReads=0,materialMismatch=true,materialRevoked=false,materialRevision=78;
+      let materialAckWrites=0,materialAckRevision=null,materialAckFail=true;
       let awardsRevoked=false,awardReads=0;
       let pendingCelebrations=['first_lesson'],celebrationReads=0,celebrationWrites=0,shareReads=0,shareRevoked=false,downloads=0;
 
@@ -428,6 +429,18 @@ try {
             assignment_id:fixtureId(3),unit_version_id:fixtureId(4),scenario_version_id:fixtureId(materialMismatch?98:99),
             content_id:fixtureId(77),revision_id:fixtureId(materialRevision),title:'Fixture approved passing article'};
           return send(200,availability?metadata:{...metadata,body:'Look up and check the passing lanes. '.repeat(5)});
+        }
+        if(endpoint==='/api/mobile/hub/football-iq/passing/material/acknowledgment'){
+          assert.equal(new URL(req.url()).search,'');
+          if(materialRevoked)return send(403,{code:'role_unavailable'});
+          if(materialMismatch)return send(200,{status:'no_material'});
+          const target={assignment_id:fixtureId(3),unit_version_id:fixtureId(4),revision_id:fixtureId(materialRevision)};
+          if(req.method()==='POST'){
+            assert.deepEqual(req.postDataJSON(),target);materialAckWrites++;
+            if(materialAckFail)return send(503,{code:'unavailable'});
+            materialAckRevision=materialRevision;
+          }else{assert.equal(req.method(),'GET');assert.equal(req.postData(),null);}
+          return send(200,{status:'available',...target,acknowledged:materialAckRevision===materialRevision});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/history'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);historyReads++;
@@ -627,6 +640,25 @@ try {
       await materialNotice.waitFor();
       await materialOpen.click();
       await materialArticle.getByRole('heading',{name:'Fixture approved passing article'}).waitFor();
+      const ackButton=materialArticle.getByTestId('football-iq-material-acknowledge');
+      const ackConfirmed=materialArticle.getByTestId('football-iq-material-acknowledged');
+      await ackButton.waitFor();
+      assert.equal(materialAckWrites,0,'Opening material must not claim acknowledgment');
+      await ackButton.click();
+      await journey.getByTestId('football-iq-material-ack-error').waitFor();
+      assert.equal(await ackConfirmed.count(),0,'Failed write appeared confirmed');
+      materialAckFail=false;
+      await materialOpen.click();
+      await ackButton.click();
+      await ackConfirmed.waitFor();
+      assert.equal(materialAckWrites,2);
+      await materialArticle.getByRole('button',{name:'Κλείσιμο ανάγνωσης'}).click();
+      await journey.getByTestId('football-iq-material-reading-state').getByText('✓ Επιβεβαιωμένη ανάγνωση').waitFor();
+      await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      await journey.getByTestId('football-iq-material-reading-state').getByText('✓ Επιβεβαιωμένη ανάγνωση').waitFor();
+      await materialOpen.click();
+      await ackConfirmed.waitFor();
+      assert.equal(materialAckWrites,2,'Refresh must not repeat acknowledgment');
       const materialWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
       assert.ok(materialWidth[0]<=materialWidth[1]+2,'Material overflows viewport');
       await page.screenshot({path:path.join(artifacts,'authenticated-football-iq-material-'+role+'-'+viewport.name+'.png'),fullPage:true,animations:'disabled'});

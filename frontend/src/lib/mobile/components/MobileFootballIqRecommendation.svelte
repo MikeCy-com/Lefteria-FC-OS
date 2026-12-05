@@ -2,16 +2,17 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
-  import {matchesMaterial,sameMaterial,passingMaterialPreview,availabilityPreview,matchesMaterialPreview,type OptionalPassingMaterial,type PassingMaterialPreview} from '../football-iq-material.ts';
+  import {matchesMaterial,sameMaterial,passingMaterialPreview,availabilityPreview,matchesMaterialPreview,acknowledgmentTarget,acknowledgedFor,type OptionalPassingMaterial,type PassingMaterialPreview} from '../football-iq-material.ts';
   let {controller,assignmentId,unitVersionId,onPractice}:{
     controller:MobileAuthController;assignmentId:string;unitVersionId:string;onPractice:(r:OptionalPassingPractice)=>void;
   }=$props();
   let practice=$state<OptionalPassingPractice|null>(null),busy=$state(false),notice=$state(false);
   let article=$state<OptionalPassingMaterial|null>(null),readingNotice=$state(false);
   let preview=$state<PassingMaterialPreview|null>(null);
+  let acknowledged=$state<boolean|null>(null),ackError=$state(false);
   let alive=false,epoch=0,session:ReturnType<MobileAuthController['passingGameSession']>=null;
   function hidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;practice=null;article=null;preview=null;readingNotice=false;busy=false;notice=false;}
+  function clear(){epoch++;practice=null;article=null;preview=null;acknowledged=null;ackError=false;readingNotice=false;busy=false;notice=false;}
   async function check(open=false,read=false){
     const previous=practice,previousArticle=article,previousPreview=preview,capability=session;
     if(!alive||hidden()||!capability?.isCurrent())return;
@@ -36,6 +37,7 @@
         const availability=await capability.materialAvailability();
         if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
         preview=availabilityPreview(availability,data);
+        if(preview)await loadAcknowledgment(data,preview.revision_id,id,capability);
         return;
       }
       const material=await capability.material();
@@ -48,9 +50,34 @@
           readingNotice=true;return;
         }
         article=material;
+        await loadAcknowledgment(data,material.revision_id,id,capability);
       }
     }catch{if(alive&&id===epoch){notice=open;readingNotice=read||!!previousArticle;}}
     finally{if(alive&&id===epoch)busy=false;}
+  }
+  async function loadAcknowledgment(p:OptionalPassingPractice,revisionId:string,id:number,
+    capability:NonNullable<typeof session>){
+    try{
+      const data=await capability.materialAcknowledgment();
+      if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+      acknowledged=acknowledgedFor(data,acknowledgmentTarget(p,revisionId));
+    }catch{if(alive&&id===epoch&&!hidden()&&capability.isCurrent())acknowledged=null;}
+  }
+  async function acknowledge(){
+    const capability=session,current=article,p=practice;
+    if(!alive||hidden()||busy||acknowledged!==false||!current||!p||!capability?.isCurrent())return;
+    const target=acknowledgmentTarget(p,current.revision_id),id=++epoch;
+    busy=true;ackError=false;
+    try{
+      const result=await capability.materialAcknowledgment(target);
+      if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+      if(acknowledgedFor(result,target)===true){acknowledged=true;return;}
+      article=null;preview=null;acknowledged=null;readingNotice=true;ackError=true;
+    }catch{
+      if(alive&&id===epoch&&!hidden()&&capability.isCurrent()){
+        article=null;preview=null;acknowledged=null;readingNotice=true;ackError=true;
+      }
+    }finally{if(alive&&id===epoch)busy=false;}
   }
   function focus(){if(!busy&&!hidden())void check();}
   function visibility(){if(hidden())clear();else void check();}
@@ -76,6 +103,12 @@
           <p class="kicker">ΠΡΟΑΙΡΕΤΙΚΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
           <h3>{article.title}</h3>
           <p class="article-body">{article.body}</p>
+          {#if acknowledged===true}
+            <p role="status" data-testid="football-iq-material-acknowledged">✓ Καταχωρίστηκε η ανάγνωσή σου</p>
+          {:else if acknowledged===false}
+            <button type="button" disabled={busy} data-testid="football-iq-material-acknowledge" onclick={()=>void acknowledge()}>Το διάβασα</button>
+            <p class="note">Η επιβεβαίωση είναι προαιρετική και δεν επηρεάζει τη βαθμολογία σου.</p>
+          {/if}
           <button type="button" disabled={busy} data-testid="football-iq-material-refresh" onclick={()=>void check(false,true)}>Έλεγχος διαθεσιμότητας</button>
           <button type="button" disabled={busy} onclick={()=>{article=null;readingNotice=false;}}>Κλείσιμο ανάγνωσης</button>
         </article>
@@ -83,12 +116,14 @@
         <div class="reading" data-testid="football-iq-material-available">
           <p class="kicker" role="status" data-testid="football-iq-material-notice">ΔΙΑΘΕΣΙΜΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
           <h3>{preview.title}</h3>
+          {#if acknowledged!==null}<p data-testid="football-iq-material-reading-state">{acknowledged?'✓ Επιβεβαιωμένη ανάγνωση':'Προς ανάγνωση'}</p>{/if}
           <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Διάβασε σχετικό υλικό</button>
         </div>
       {:else}
         <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Έλεγχος σχετικού υλικού</button>
       {/if}
     {/if}
+    {#if ackError}<p role="status" data-testid="football-iq-material-ack-error">Δεν επιβεβαιώθηκε η καταχώριση. Έλεγξε ξανά το υλικό.</p>{/if}
     {#if readingNotice}<p role="status" data-testid="football-iq-material-unavailable">Το σχετικό υλικό δεν είναι διαθέσιμο ή άλλαξε. Μπορείς να συνεχίσεις την εξάσκηση.</p>{/if}
     {#if notice}<p role="status">Η πρόταση άλλαξε ή δεν είναι διαθέσιμη. Μπορείς να συνεχίσεις το μάθημά σου.</p>{/if}
   </section>

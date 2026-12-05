@@ -44,3 +44,22 @@ export function availabilityPreview(r:PassingMaterialAvailability|null,p:Optiona
     r.unit_version_id===p.unit_version_id&&r.scenario_version_id===p.scenario_version_id?
     {content_id:r.content_id,revision_id:r.revision_id,title:r.title}:null;
 }
+
+export type MaterialAcknowledgmentTarget=Pick<OptionalPassingMaterial,'assignment_id'|'unit_version_id'|'revision_id'>;
+export type MaterialAcknowledgment={status:'available';acknowledged:boolean}&MaterialAcknowledgmentTarget|{status:'no_material'};
+export function validMaterialAcknowledgment(x:unknown):x is MaterialAcknowledgment{
+  if(!x||typeof x!=='object'||Array.isArray(x))return false;
+  const r=x as Record<string,unknown>;
+  if(!Object.hasOwn(r,'status'))return false;
+  if(r.status==='no_material')return Object.keys(r).length===1;
+  return r.status==='available'&&Object.keys(r).length===5&&
+    ['assignment_id','unit_version_id','revision_id','acknowledged'].every(k=>Object.hasOwn(r,k))&&
+    guid(r.assignment_id)&&guid(r.unit_version_id)&&guid(r.revision_id)&&typeof r.acknowledged==='boolean';
+}
+export function acknowledgmentTarget(p:OptionalPassingPractice,revision:string):MaterialAcknowledgmentTarget{
+  return {assignment_id:p.assignment_id,unit_version_id:p.unit_version_id,revision_id:revision};
+}
+export function acknowledgedFor(r:MaterialAcknowledgment|null,target:MaterialAcknowledgmentTarget):boolean|null{
+  return r?.status==='available'&&r.assignment_id===target.assignment_id&&
+    r.unit_version_id===target.unit_version_id&&r.revision_id===target.revision_id?r.acknowledged:null;
+}
