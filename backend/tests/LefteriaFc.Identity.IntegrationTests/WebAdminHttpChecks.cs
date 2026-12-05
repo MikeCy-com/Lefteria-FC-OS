@@ -80,6 +80,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Educational sharing release API requires current Academy Super Admin and explicit writer enablement", EducationalReleaseBoundaryAsync),
         ("Staff release governance requires Academy Super Admin and explicit authorization", StaffReleaseBoundaryAsync),
         ("AI cohort release requires Academy Super Admin and explicit authorization", CohortReleaseBoundaryAsync),
+        ("AI cohort release audits real enable and emergency stop without queuing work", CohortReleaseLifecycleAsync),
         ("AI schedule approval is restricted to Academy Super Admin", CohortScheduleBoundaryAsync),
         ("Cohort editorial queue is Academy Super Admin only and default off", CohortQueueBoundaryAsync),
         ("Player 360 digital progress requires Academy Super Admin and an enabled release", PlayerTrainingProgressBoundaryAsync),
