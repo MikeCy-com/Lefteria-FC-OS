@@ -353,16 +353,26 @@ internal sealed partial class IdentityHttpChecks
             AwardProgress(lessonAwards,"first_lesson",1);
             AwardProgress(lessonAwards,"first_assessment",0);
             AwardProgress(lessonAwards,"learning_consistency",0);
+            AwardProgress(lessonAwards,"first_football_iq",0);
             await AgeSyntheticAssignment(assignmentId,learner,97);
             if(fanScope)await FanRecommendation("no_approved_practice");
             if(fanScope&&!transferFan)
             {
                 var actor=new MobileSession(fanSession,fanIdentity,phone.Digits,MobileRole.Fan,fanExpires)
                     {TrainingGeneration=fanGeneration};
-                await FanMaterialAuthorityFixture.RehearseAsync(db,actor,learner,assignmentId,unitVersionId,
-                    owner,adminDigest,version,fanQuietHash,fanQuietForeignHash,
+                var material=await FanMaterialAuthorityFixture.SeedAsync(db,actor,learner,assignmentId,unitVersionId,
+                    owner,adminDigest,version,passingScenario,passingArticle,passingArticleRevision,passingArticleBrief);
+                await FanMaterialAuthorityFixture.RehearseAsync(db,actor,assignmentId,unitVersionId,passingArticleRevision,
+                    fanQuietHash,fanQuietForeignHash,
                     ()=>Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')"));
-                await FanRecommendation("no_approved_practice");
+                await FanMaterialHttpChecks.VerifyAsync(client,assignmentId,unitVersionId,passingArticle,passingArticleRevision,
+                    material.ScenarioVersion,material.Title,material.Body,
+                    ()=>Exec($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'withdraw',{passingArticle},{version},'U12','el',{passingArticleRevision},1,1,'passing','Synthetic Fan material HTTP withdrawal',true)"));
+                Check.Equal(1,await db.Database.SqlQuery<int>($"""
+                    SELECT count(*)::integer AS "Value" FROM hub.training_material_acknowledgments
+                    WHERE assignment_id={assignmentId} AND unit_version_id={unitVersionId}
+                        AND revision_id={passingArticleRevision}
+                    """).SingleAsync(),"Paid Fan HTTP acknowledgment did not persist exactly once through withdrawal.");
             }
             Check.Equal(0,await PrepareQuizNotices(!fanScope),"A worker processed another learner track.");
             Check.Equal(1,await PrepareQuizNotices(fanScope),"The eligible quiz did not produce one in-app notice.");
@@ -478,7 +488,8 @@ internal sealed partial class IdentityHttpChecks
             AwardProgress(assessedAwards,"first_assessment",1);
             AwardProgress(assessedAwards,"learning_consistency",1);
             AwardProgress(assessedAwards,"football_scholar",1);
-            AwardProgress(assessedAwards,"first_football_iq",0);
+            // Only the fresh paid Fan HTTP fixture records trusted practice.
+            AwardProgress(assessedAwards,"first_football_iq",fanScope&&!transferFan?1:0);
             var gradedUnit=await Deliver(new{operation="read"},noticeVersion:3);
             Check.True(!gradedUnit.GetProperty("quiz_reminder").GetBoolean(),"A submitted quiz still showed a reminder.");
             Status(gradedUnit,"released");
@@ -1054,6 +1065,7 @@ internal sealed partial class IdentityHttpChecks
             using(var denied=await client.GetAsync("/api/mobile/hub/training-achievements"))
                 await ExpectAsync(denied,403);
             await FanRecommendation(null);
+            if(!transferFan)await FanMaterialHttpChecks.VerifyRefundDeniedAsync(client);
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
             await Deliver(new{operation="read"},403,3);
             await Deliver(new{operation="set_reminders",remindersEnabled=false},403,3);
@@ -1088,8 +1100,9 @@ internal sealed partial class IdentityHttpChecks
                     """);
                 await Exec($"DELETE FROM hub.training_fan_material_push_devices WHERE endpoint_hash IN ({fanQuietHash},{fanQuietForeignHash})");
             }
-            if(beforeFirst)
+            if(beforeFirst||!transferFan)
             {
+                var passingIdentity=beforeFirst?playerIdentity:fanIdentity;
                 await db.Database.ExecuteSqlRawAsync("""
                     ALTER TABLE hub.training_passing_results DISABLE TRIGGER training_passing_result_immutable;
                     ALTER TABLE hub.training_passing_runs DISABLE TRIGGER training_passing_run_immutable;
@@ -1097,8 +1110,8 @@ internal sealed partial class IdentityHttpChecks
                     ALTER TABLE hub.training_passing_scenario_decisions DISABLE TRIGGER training_passing_scenario_decision_immutable;
                     ALTER TABLE hub.training_passing_scenario_versions DISABLE TRIGGER training_passing_scenario_version_immutable;
                     """);
-                await Exec($"DELETE FROM hub.training_passing_results r USING hub.training_passing_runs p,hub.training_passing_scenario_versions v WHERE r.run_id=p.id AND p.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND p.identity_id={playerIdentity}");
-                await Exec($"DELETE FROM hub.training_passing_runs p USING hub.training_passing_scenario_versions v WHERE p.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND p.identity_id={playerIdentity}");
+                await Exec($"DELETE FROM hub.training_passing_results r USING hub.training_passing_runs p,hub.training_passing_scenario_versions v WHERE r.run_id=p.id AND p.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND p.identity_id={passingIdentity}");
+                await Exec($"DELETE FROM hub.training_passing_runs p USING hub.training_passing_scenario_versions v WHERE p.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND p.identity_id={passingIdentity}");
                 await Exec($"DELETE FROM hub.training_passing_unit_mappings m USING hub.training_passing_scenario_versions v WHERE m.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND m.reviewed_by={owner}");
                 await Exec($"DELETE FROM hub.training_passing_scenario_decisions d USING hub.training_passing_scenario_versions v WHERE d.scenario_version_id=v.id AND v.scenario_id={passingScenario} AND v.prepared_by={owner} AND d.reviewed_by={owner}");
                 await Exec($"DELETE FROM hub.training_passing_scenario_versions WHERE scenario_id={passingScenario} AND prepared_by={owner}");
@@ -1152,11 +1165,11 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"DELETE FROM hub.training_learner_units u USING hub.training_learners l WHERE u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             // Exact IDs allocated before the HTTP fixture executes, including
             // failures partway through article preparation or review.
-            if(beforeFirst)
+            if(beforeFirst||!transferFan)
             {
                 await Exec($"DELETE FROM hub.training_lesson_band_events WHERE content_id={passingArticle} AND revision_id={passingArticleRevision} AND policy_version={version} AND reviewed_by={owner}");
                 await Exec($"DELETE FROM hub.ai_education_briefs WHERE id={passingArticleBrief} AND content_id={passingArticle} AND requested_by={owner}");
-                await Exec($"DELETE FROM hub.revisions WHERE id={passingArticleRevision} AND content_id={passingArticle}");
+                await Exec($"DELETE FROM hub.revisions r USING hub.content c WHERE r.id={passingArticleRevision} AND r.content_id={passingArticle} AND c.id=r.content_id AND c.approved_by={owner}");
                 await Exec($"DELETE FROM hub.content WHERE id={passingArticle} AND approved_by={owner}");
             }
             foreach(var material in curriculum)
