@@ -69,7 +69,7 @@
   <div class="stadium-header-edition" aria-hidden="true"><span>LEFTERIA FOOTBALL CLUB</span><small>LIMASSOL · CYPRUS</small></div>
   <div class="public-header-tools"><a href="/academy/registration" class="stadium-join-link" data-testid="stadium-register-shortcut">ΕΓΓΡΑΦΕΣ <Icon name="arrow" size={16}/></a><SiteSearch {groups} {organization} navigation={websiteNavigation} />
     <button type="button" class="public-icon-button" disabled aria-label="Ειδοποιήσεις · προσωρινά μη διαθέσιμες" title="Οι ειδοποιήσεις δεν είναι ακόμη διαθέσιμες σε αυτή την προεπισκόπηση." data-testid="push-toggle"><Icon name="bell" size={19} /></button>
-    <a href="/app" class="public-icon-button" aria-label="Άνοιγμα επίσημης εφαρμογής" title="Άνοιγμα επίσημης εφαρμογής" data-testid="public-account-link"><Icon name="user" size={21} /></a>
+    <a href="/app" class="public-icon-button" aria-label="Άνοιγμα επίσημης εφαρμογής" title="Άνοιγμα επίσημης εφαρμογής" data-testid="public-account-link"><Icon name="user" size={21} /><span class="public-app-label" aria-hidden="true">ΕΦΑΡΜΟΓΗ</span></a>
     <a href="/cart" class="public-icon-button public-cart" aria-label="Καλάθι" title="Καλάθι" data-testid="public-cart-link"><Icon name="bag" size={20} /></a>
     <a href="/shop" class="public-button public-ticket-link" data-testid="public-tickets-link">ΚΑΤΑΣΤΗΜΑ <Icon name="arrow" size={18} /></a>
   </div>
@@ -78,6 +78,7 @@
   <h2 bind:this={title} tabindex="-1" class="public-menu-title" id="public-menu-heading" data-testid="public-menu-heading"><PublicImage src={club?.logo_url} alt="" />{category?.label || 'ΛΕΥΤΕΡΙΑ FC'}</h2>
   <p class="stadium-menu-edition" aria-hidden="true">ONE TEAM <span>●</span> ONE DREAM</p>
   <p class="sr-only" id="public-menu-description">{category ? `Σύνδεσμοι ενότητας ${category.label}` : 'Πλοήγηση σε όλες τις σελίδες του συλλόγου'}</p>
+  {#if !category}<a class="public-menu-app-entry" href="/app" onclick={() => close(false)} data-testid="public-menu-account"><Icon name="user" size={21}/><span>Επίσημη εφαρμογή</span><Icon name="arrow" size={16}/></a>{/if}
   <nav aria-label={category?.label || 'Όλες οι σελίδες'} data-testid="public-menu-navigation">
     {#if category}<button class="public-menu-back" type="button" onclick={() => void open()}><Icon name="back" size={16} />Όλες οι ενότητες</button>
       <div class="public-submenu public-submenu-only" data-testid={`public-submenu-${category.id}`}>{#each items as [id, label, path] (id)}<a href={path} aria-current={navigationLinkCurrent(path, page.url, groups)} onclick={() => close(false)} data-testid={`public-submenu-${category.id}-${id}`}>{label}<Icon name="arrow" size={14} /></a>{/each}</div>
@@ -86,7 +87,7 @@
       {:else}<a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups)} onclick={() => close(false)} class="public-menu-row" class:is-current={navigationActive(item, page.url, organization)} data-testid={`public-menu-${item.id}`}><Icon name={item.icon} size={21} /><span>{item.label}</span></a>{/if}
     </div>{/each}{/if}
   </nav>
-  {#if !category}<div class="public-menu-account"><p class="stadium-menu-account-label">Η ΚΟΙΝΟΤΗΤΑ ΜΑΣ</p><a href="/app" onclick={() => close(false)} data-testid="public-menu-account">Άνοιγμα εφαρμογής</a><a href="/academy/registration" onclick={() => close(false)} data-testid="public-menu-register">Εγγραφή αθλητή <Icon name="arrow" size={16} /></a><a href="/cart" onclick={() => close(false)} data-testid="public-menu-cart">Καλάθι</a></div>{/if}
+  {#if !category}<div class="public-menu-account"><p class="stadium-menu-account-label">Η ΚΟΙΝΟΤΗΤΑ ΜΑΣ</p><a href="/academy/registration" onclick={() => close(false)} data-testid="public-menu-register">Εγγραφή αθλητή <Icon name="arrow" size={16} /></a><a href="/cart" onclick={() => close(false)} data-testid="public-menu-cart">Καλάθι</a></div>{/if}
   <button type="button" class="public-dialog-close" onclick={() => close()} aria-label="Κλείσιμο μενού" data-testid="public-menu-close"><Icon name="close" size={16} /></button>
 </dialog>
 

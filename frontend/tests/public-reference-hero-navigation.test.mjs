@@ -53,3 +53,10 @@ test('homepage hero starts with the main title, without repeated branding or a n
   assert.match(hero,/data-testid="hero-slide-toggle"/);
   assert.match(hero,/data-testid="public-hero-countdown"/);
 });
+
+test('public app entry is a primary same-context destination and compact header preserves it',()=>{
+ assert.match(navigation,/data-testid="public-account-link"><Icon name="user" size=\{21\} \/><span class="public-app-label"/);
+ assert.ok(navigation.indexOf('data-testid="public-menu-account"')<navigation.indexOf('data-testid="public-menu-navigation"'));
+ assert.match(navigation,/class="public-menu-app-entry" href="\/app"/);
+ assert.doesNotMatch(navigation,/href="\/app"[^>]*target="_blank"/);
+});

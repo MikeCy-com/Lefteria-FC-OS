@@ -263,3 +263,34 @@
   .public-site[data-experience="stadium"] .stadium-footer-signature strong{font-size:var(--lf-h2-mobile,clamp(22px,6vw,32px))}
   .public-site[data-experience="stadium"] .stadium-footer-signature>span{font-size:var(--lf-caption-mobile,11px)}
 }
+
+/* Public website → independent member app. Prioritize the real app link,
+   keeping the existing CMS navigation, palette and typography intact. */
+.public-site .public-app-label{display:none}
+.public-site .public-header-brand>div{min-width:0}
+.public-site .public-header-brand strong{overflow:hidden;text-overflow:ellipsis}
+.public-site .public-header-tools{flex-shrink:0}
+.public-site .public-header-tools > [data-testid="public-account-link"]{flex-shrink:0;color:var(--stadium-gold,var(--public-gold))}
+.public-site .public-menu-app-entry{
+  display:flex;align-items:center;gap:12px;min-height:48px;
+  padding:12px;margin:12px 0 16px;border:1px solid var(--stadium-gold,var(--public-gold));
+  border-radius:var(--stadium-radius,4px);color:var(--stadium-gold,var(--public-gold));
+  font-family:var(--lf-nav-family,inherit);font-weight:var(--lf-nav-weight,700);
+  background:color-mix(in srgb,var(--stadium-gold,var(--public-gold)) 8%,transparent);
+  text-decoration:none;min-width:0
+}
+.public-site .public-menu-app-entry span{flex:1;min-width:0;overflow-wrap:anywhere}
+.public-site .public-menu-app-entry svg{flex-shrink:0}
+@media(min-width:1440px){
+  .public-site .public-header-tools > [data-testid="public-account-link"]{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    width:auto;padding-inline:12px;border:1px solid var(--stadium-edge);
+  }
+  .public-site .public-app-label{display:inline;font-family:var(--lf-nav-family,inherit);font-weight:var(--lf-nav-weight,700);font-size:var(--lf-nav-desktop,13px)}
+}
+@media(max-width:767px){
+  .public-site .public-header-brand{flex:1 1 0;overflow:hidden}
+  .public-site .public-header-tools{gap:2px}
+  .public-site .public-header-tools > [data-testid="push-toggle"]{display:none}
+  .public-site .public-header-tools > [data-testid="public-account-link"]{width:44px;min-width:44px;min-height:44px}
+}
