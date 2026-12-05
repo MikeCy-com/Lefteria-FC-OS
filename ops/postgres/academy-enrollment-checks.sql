@@ -810,6 +810,22 @@ BEGIN
     VALUES(share_learner,'lefteria_fc_academy','academy_player',fixture_player_id);
   INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
     VALUES(share_learner,share_policy,'U12','all');
+  -- Retention runs without a reviewed age policy, cohort release or
+  -- scheduler approval. Preserve current-week signals; purge old ones.
+  DECLARE v_week date:=date_trunc('week',clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
+  BEGIN
+    INSERT INTO hub.training_cohort_demand_signals(learner_id,week_start,policy_version,age_band,locale,focus)
+      VALUES(share_learner,v_week-7,share_policy,'U12','el','passing_decisions'),
+            (share_learner,v_week,share_policy,'U12','el','passing_execution');
+    IF hub.expire_training_cohort_demand() IS DISTINCT FROM '{"status":"complete"}'::jsonb
+      OR EXISTS(SELECT 1 FROM hub.training_cohort_demand_signals WHERE learner_id=share_learner AND week_start<v_week)
+      OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_demand_signals WHERE learner_id=share_learner AND week_start=v_week)
+      THEN RAISE EXCEPTION 'Independent cohort retention failed'; END IF;
+    IF hub.expire_training_cohort_demand() IS DISTINCT FROM '{"status":"complete"}'::jsonb
+      OR (SELECT count(*) FROM hub.training_cohort_demand_signals WHERE learner_id=share_learner)<>1
+      THEN RAISE EXCEPTION 'Cohort retention repeat altered current week'; END IF;
+    DELETE FROM hub.training_cohort_demand_signals WHERE learner_id=share_learner;
+  END;
   INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled,guardian_educational_sharing_enabled)
     VALUES(true,admin_id,true,false)
     ON CONFLICT(singleton) DO UPDATE SET approved_by=excluded.approved_by,approved_at=clock_timestamp(),
