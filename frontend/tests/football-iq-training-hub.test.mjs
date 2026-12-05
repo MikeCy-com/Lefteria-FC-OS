@@ -5,7 +5,7 @@ import {reviewedHiddenMobileEntries} from '../../deploy/preview/generate-edge.mj
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 test('only exact private Football IQ routes are exposed in preview edge',()=>{
  const entries=reviewedHiddenMobileEntries.filter(([,path])=>path.includes('/football-iq/'));
- assert.deepEqual(entries,[['post','/api/mobile/hub/football-iq/passing'],['post','/api/mobile/hub/football-iq/passing/submit'],['get','/api/mobile/hub/football-iq/passing/history'],['get','/api/mobile/hub/football-iq/passing/recommendation'],['get','/api/mobile/hub/football-iq/passing/material'],['post','/api/mobile/hub/football-iq/passing/cohort-demand']]);
+ assert.deepEqual(entries,[['post','/api/mobile/hub/football-iq/passing'],['post','/api/mobile/hub/football-iq/passing/submit'],['get','/api/mobile/hub/football-iq/passing/history'],['get','/api/mobile/hub/football-iq/passing/recommendation'],['get','/api/mobile/hub/football-iq/passing/material'],['get','/api/mobile/hub/football-iq/passing/material/availability'],['post','/api/mobile/hub/football-iq/passing/cohort-demand']]);
 });
 test('weekly journey mounts an authorized game for the exact current unit and suspends normal lesson refresh',()=>{
  const journey=read('../src/lib/mobile/components/MobileTrainingJourney.svelte');
@@ -29,4 +29,18 @@ test('cohort demand is bodyless, session-bound, throttled and non-blocking',()=>
  assert.ok(controller.includes("chatRequest('/api/mobile/hub/football-iq/passing/cohort-demand','POST')"));
  assert.ok(panel.indexOf('if(!matchesPractice(data,assignmentId,unitVersionId))')<panel.indexOf('void capability.signalCohortDemand();'));
  assert.ok(!panel.includes('await capability.signalCohortDemand()'));
+});
+
+test('material availability is private and full body is opened separately',()=>{
+ const panel=read('../src/lib/mobile/components/MobileFootballIqRecommendation.svelte');
+ const controller=read('../src/lib/mobile/controller.ts');
+ const api=read('../../backend/src/LefteriaFc.Api/Hub/MobilePassingMaterialEndpoints.cs');
+ assert.ok(panel.includes('if(!read&&!previousArticle)'));
+ assert.ok(panel.indexOf('await capability.materialAvailability()')<panel.indexOf('await capability.material()'));
+ assert.ok(panel.includes('data-testid="football-iq-material-notice"'));
+ assert.ok(controller.includes("chatRequest('/api/mobile/hub/football-iq/passing/material/availability','GET')"));
+ assert.ok(api.includes('availabilityOnly:true'));
+ assert.ok(api.includes('.Where(p=>p.Name!="body")'));
+ assert.ok(api.includes('private, no-store'));
+ assert.ok(api.includes('RequireAuthorization(IdentityServices.Policy)'));
 });

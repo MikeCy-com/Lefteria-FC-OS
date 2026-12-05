@@ -2,7 +2,7 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
-  import {matchesMaterial,sameMaterial,passingMaterialPreview,matchesMaterialPreview,type OptionalPassingMaterial,type PassingMaterialPreview} from '../football-iq-material.ts';
+  import {matchesMaterial,sameMaterial,passingMaterialPreview,availabilityPreview,matchesMaterialPreview,type OptionalPassingMaterial,type PassingMaterialPreview} from '../football-iq-material.ts';
   let {controller,assignmentId,unitVersionId,onPractice}:{
     controller:MobileAuthController;assignmentId:string;unitVersionId:string;onPractice:(r:OptionalPassingPractice)=>void;
   }=$props();
@@ -30,8 +30,14 @@
         onPractice(data);return;
       }
       practice=data;
-      // Detect newly reviewed material on normal refresh as well as on
-      // demand. Keep only the title and exact revision in the closed state.
+      // A private in-app availability notice never transfers article text.
+      // Retrieve the full article only on explicit open or open-reader recheck.
+      if(!read&&!previousArticle){
+        const availability=await capability.materialAvailability();
+        if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+        preview=availabilityPreview(availability,data);
+        return;
+      }
       const material=await capability.material();
       if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
       preview=passingMaterialPreview(material,data);
@@ -75,7 +81,7 @@
         </article>
       {:else if preview}
         <div class="reading" data-testid="football-iq-material-available">
-          <p class="kicker">ΔΙΑΘΕΣΙΜΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
+          <p class="kicker" role="status" data-testid="football-iq-material-notice">ΔΙΑΘΕΣΙΜΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
           <h3>{preview.title}</h3>
           <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Διάβασε σχετικό υλικό</button>
         </div>
