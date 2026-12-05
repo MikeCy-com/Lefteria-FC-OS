@@ -177,6 +177,34 @@ internal static class FootballIqPostgresChecks
             Check.Equal("no_material",emptyMaterial.GetProperty("status").GetString(),"Incomplete lesson must not expose material.");
             Check.Equal(2,emptyMaterial.EnumerateObject().Count(),"Empty material leaked data.");
             await Material(422,"?content_id="+Guid.NewGuid());
+            const string ackPath=materialPath+"/acknowledgment";
+            const string availabilityPath=materialPath+"/availability";
+            using(var disabled=await client.GetAsync(ackPath))
+                Check.Equal(503,(int)disabled.StatusCode,"Disabled acknowledgment must fail closed.");
+            using(var anonymous=submitHost.CreateClient(new(){AllowAutoRedirect=false}))
+            {
+                anonymous.DefaultRequestHeaders.TryAddWithoutValidation("X-Identity-Test-Client","249");
+                using var denied=await anonymous.GetAsync(ackPath);
+                Check.Equal(401,(int)denied.StatusCode,"Anonymous acknowledgment must be denied.");
+                using var deniedWrite=await anonymous.PostAsJsonAsync(ackPath,new{assignment_id=assignment,unit_version_id=unit,revision_id=articleRevision});
+                Check.Equal(401,(int)deniedWrite.StatusCode,"Anonymous acknowledgment write must be denied.");
+            }
+            async Task<JsonElement> Ack(object? target=null,int expected=200)
+            {
+                using var response=target is null?await submitClient.GetAsync(ackPath):await submitClient.PostAsJsonAsync(ackPath,target);
+                Check.Equal(expected,(int)response.StatusCode,"Acknowledgment HTTP status.");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Acknowledgment must not be cached.");
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return json.RootElement.Clone();
+            }
+            var emptyAck=await Ack();
+            Check.True(emptyAck.GetProperty("status").GetString()=="no_material"&&emptyAck.EnumerateObject().Count()==1,
+                "Incomplete lesson acknowledgment exposed data.");
+            await Ack(new{assignment_id=assignment,unit_version_id=unit},422);
+            await Ack(new{assignment_id=assignment,unit_version_id=unit,revision_id=articleRevision,learner_id=identity},422);
+            await Ack(new{assignment_id=Guid.Empty,unit_version_id=unit,revision_id=articleRevision},422);
+            using(var invalid=await submitClient.GetAsync(ackPath+"?revision_id="+articleRevision))
+                Check.Equal(422,(int)invalid.StatusCode,"Acknowledgment read cannot select another revision.");
             const string recommendationPath="/api/mobile/hub/football-iq/passing/recommendation";
             using(var disabled=await client.GetAsync(recommendationPath))
                 Check.Equal(503,(int)disabled.StatusCode,"Unconfigured recommendation must fail closed.");
@@ -331,14 +359,45 @@ internal static class FootballIqPostgresChecks
                 matched.GetProperty("revision_id").GetGuid()==articleRevision&&matched.GetProperty("title").GetString()==articleTitle&&
                 matched.GetProperty("body").GetString()==articleBody&&matched.EnumerateObject().Count()==10,
                 "Exact approved article projection failed.");
+            using(var response=await submitClient.GetAsync(availabilityPath))
+            {
+                Check.Equal(200,(int)response.StatusCode,"Approved material availability HTTP status.");
+                Check.True(response.Headers.CacheControl?.NoStore==true,"Availability must not be cached.");
+                using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                var metadata=json.RootElement;
+                Check.True(metadata.GetProperty("revision_id").GetGuid()==articleRevision&&
+                    metadata.GetProperty("assignment_id").GetGuid()==assignment&&metadata.GetProperty("title").GetString()==articleTitle&&
+                    metadata.EnumerateObject().Count()==9&&!metadata.TryGetProperty("body",out _),
+                    "Availability must expose metadata only.");
+            }
+            var initialAck=await Ack();
+            Check.True(initialAck.GetProperty("status").GetString()=="available"&&initialAck.EnumerateObject().Count()==5&&
+                initialAck.GetProperty("assignment_id").GetGuid()==assignment&&initialAck.GetProperty("unit_version_id").GetGuid()==unit&&
+                initialAck.GetProperty("revision_id").GetGuid()==articleRevision&&!initialAck.GetProperty("acknowledged").GetBoolean(),
+                "Opening article must not acknowledge it.");
+            await Ack(new{assignment_id=assignment,unit_version_id=unit,revision_id=Guid.NewGuid()},503);
+            await Ack(new{assignment_id=Guid.NewGuid(),unit_version_id=unit,revision_id=articleRevision},503);
+            var ackTarget=new{assignment_id=assignment,unit_version_id=unit,revision_id=articleRevision};
+            Check.True((await Ack(ackTarget)).GetProperty("acknowledged").GetBoolean(),"Explicit acknowledgment was not confirmed.");
+            Check.True((await Ack(ackTarget)).GetProperty("acknowledged").GetBoolean(),"Repeated acknowledgment did not remain idempotent.");
+            Check.True((await Ack()).GetProperty("acknowledged").GetBoolean(),"Acknowledgment did not persist.");
+            Check.Equal(1,await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::integer AS "Value" FROM hub.training_material_acknowledgments
+                WHERE assignment_id={assignment} AND unit_version_id={unit} AND revision_id={articleRevision}
+                """).SingleAsync(),"Duplicate material acknowledgment rows.");
             await Query($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'withdraw',{articleId},{policy},'U12','el',{articleRevision},1,1,'passing','Synthetic material withdrawal',true)::text AS \"Value\"");
             Check.Equal("no_material",(await Material()).GetProperty("status").GetString(),"Withdrawn material must no longer be delivered.");
+            var withdrawnAck=await Ack();
+            Check.True(withdrawnAck.GetProperty("status").GetString()=="no_material"&&withdrawnAck.EnumerateObject().Count()==1,
+                "Withdrawn material acknowledgment leaked history.");
+            await Ack(ackTarget,503);
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=false WHERE approved_by={owner}");
             await Reject<PostgresException>(()=>service.SubmitAsync(actor,target,Commands,default));
             await Submit(submission,503);
             await History(503);
             await Recommendation(503);
             await Material(503);
+            await Ack(expected:503);
             Console.WriteLine("PASS Football IQ restricted-login deterministic replay persistence and denial checks.");
         }
         finally

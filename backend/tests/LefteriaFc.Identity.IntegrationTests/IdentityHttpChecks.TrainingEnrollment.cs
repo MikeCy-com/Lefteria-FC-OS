@@ -994,6 +994,7 @@ internal sealed partial class IdentityHttpChecks
                 ALTER TABLE hub.training_unit_versions DISABLE TRIGGER training_unit_version_immutable;
                 ALTER TABLE hub.training_lesson_band_events DISABLE TRIGGER training_lesson_band_events_immutable;
                 """);
+            await Exec($"DELETE FROM hub.training_material_acknowledgments a USING hub.training_learner_units u,hub.training_learners l WHERE a.assignment_id=u.id AND a.unit_version_id=u.unit_version_id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_unit_assessments a USING hub.training_learner_units u,hub.training_learners l WHERE a.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_fan_auto_release p USING hub.training_learners l WHERE p.learner_id=l.id AND l.fan_identity_id={fanIdentity}");
             await Exec($"DELETE FROM hub.training_quiz_reminders n USING hub.training_learners l WHERE n.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
