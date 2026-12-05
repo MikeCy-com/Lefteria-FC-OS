@@ -2,17 +2,18 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
-  import {matchesMaterial,sameMaterial,type OptionalPassingMaterial} from '../football-iq-material.ts';
+  import {matchesMaterial,sameMaterial,passingMaterialPreview,matchesMaterialPreview,type OptionalPassingMaterial,type PassingMaterialPreview} from '../football-iq-material.ts';
   let {controller,assignmentId,unitVersionId,onPractice}:{
     controller:MobileAuthController;assignmentId:string;unitVersionId:string;onPractice:(r:OptionalPassingPractice)=>void;
   }=$props();
   let practice=$state<OptionalPassingPractice|null>(null),busy=$state(false),notice=$state(false);
   let article=$state<OptionalPassingMaterial|null>(null),readingNotice=$state(false);
+  let preview=$state<PassingMaterialPreview|null>(null);
   let alive=false,epoch=0,session:ReturnType<MobileAuthController['passingGameSession']>=null;
   function hidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;practice=null;article=null;readingNotice=false;busy=false;notice=false;}
+  function clear(){epoch++;practice=null;article=null;preview=null;readingNotice=false;busy=false;notice=false;}
   async function check(open=false,read=false){
-    const previous=practice,previousArticle=article,capability=session;
+    const previous=practice,previousArticle=article,previousPreview=preview,capability=session;
     if(!alive||hidden()||!capability?.isCurrent())return;
     if((open||read)&&!previous)return;
     clear();const id=epoch;busy=true;
@@ -29,11 +30,15 @@
         onPractice(data);return;
       }
       practice=data;
+      // Detect newly reviewed material on normal refresh as well as on
+      // demand. Keep only the title and exact revision in the closed state.
+      const material=await capability.material();
+      if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+      preview=passingMaterialPreview(material,data);
       if(read||previousArticle){
-        if(!previous||!samePractice(previous,data)){readingNotice=true;return;}
-        const material=await capability.material();
-        if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
-        if(!matchesMaterial(material,data)||previousArticle&&!sameMaterial(previousArticle,material)){
+        if(!previous||!samePractice(previous,data)||!matchesMaterial(material,data)||
+          (previousArticle&&!sameMaterial(previousArticle,material))||
+          (read&&!previousArticle&&previousPreview&&!matchesMaterialPreview(previousPreview,material))){
           readingNotice=true;return;
         }
         article=material;
@@ -68,8 +73,14 @@
           <button type="button" disabled={busy} data-testid="football-iq-material-refresh" onclick={()=>void check(false,true)}>Έλεγχος διαθεσιμότητας</button>
           <button type="button" disabled={busy} onclick={()=>{article=null;readingNotice=false;}}>Κλείσιμο ανάγνωσης</button>
         </article>
+      {:else if preview}
+        <div class="reading" data-testid="football-iq-material-available">
+          <p class="kicker">ΔΙΑΘΕΣΙΜΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
+          <h3>{preview.title}</h3>
+          <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Διάβασε σχετικό υλικό</button>
+        </div>
       {:else}
-        <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Διάβασε σχετικό υλικό</button>
+        <button type="button" disabled={busy} data-testid="football-iq-material-open" onclick={()=>void check(false,true)}>Έλεγχος σχετικού υλικού</button>
       {/if}
     {/if}
     {#if readingNotice}<p role="status" data-testid="football-iq-material-unavailable">Το σχετικό υλικό δεν είναι διαθέσιμο ή άλλαξε. Μπορείς να συνεχίσεις την εξάσκηση.</p>{/if}

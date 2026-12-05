@@ -20,3 +20,13 @@ export function matchesMaterial(r:PassingMaterial|null,p:OptionalPassingPractice
 export function sameMaterial(a:OptionalPassingMaterial,b:OptionalPassingMaterial):boolean{
   return a.content_id===b.content_id&&a.revision_id===b.revision_id&&a.title===b.title&&a.body===b.body;
 }
+
+/** A private availability projection only; the article body is never retained
+ * in preview state. Opening requires a fresh authorized material request. */
+export type PassingMaterialPreview=Pick<OptionalPassingMaterial,'content_id'|'revision_id'|'title'>;
+export function passingMaterialPreview(r:PassingMaterial|null,p:OptionalPassingPractice):PassingMaterialPreview|null{
+  return matchesMaterial(r,p)?{content_id:r.content_id,revision_id:r.revision_id,title:r.title}:null;
+}
+export function matchesMaterialPreview(a:PassingMaterialPreview,b:OptionalPassingMaterial):boolean{
+  return a.content_id===b.content_id&&a.revision_id===b.revision_id&&a.title===b.title;
+}
