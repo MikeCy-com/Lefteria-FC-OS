@@ -375,6 +375,7 @@ internal static class FootballIqPostgresChecks
                 initialAck.GetProperty("assignment_id").GetGuid()==assignment&&initialAck.GetProperty("unit_version_id").GetGuid()==unit&&
                 initialAck.GetProperty("revision_id").GetGuid()==articleRevision&&!initialAck.GetProperty("acknowledged").GetBoolean(),
                 "Opening article must not acknowledge it.");
+            await TrainingMaterialPushRehearsal.CheckAcademyAsync(db,actor,assignment,unit,articleRevision);
             await Ack(new{assignment_id=assignment,unit_version_id=unit,revision_id=Guid.NewGuid()},503);
             await Ack(new{assignment_id=Guid.NewGuid(),unit_version_id=unit,revision_id=articleRevision},503);
             var ackTarget=new{assignment_id=assignment,unit_version_id=unit,revision_id=articleRevision};
