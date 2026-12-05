@@ -147,6 +147,7 @@ BEGIN
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_passing_material_acknowledgment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_material_push_preference(uuid,bigint,uuid,text,text,timestamptz,text,boolean)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.mobile_training_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_fan_material_push_registration(uuid,bigint,uuid,text,text,timestamptz,text,boolean,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_cohort_demand(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_educational_celebrations(uuid,bigint,uuid,text,text,timestamptz,text,text)','EXECUTE')
