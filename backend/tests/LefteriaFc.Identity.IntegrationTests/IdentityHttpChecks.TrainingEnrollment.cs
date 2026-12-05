@@ -16,7 +16,9 @@ internal sealed partial class IdentityHttpChecks
 
     private Task TrainingFirstUnitClassificationAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,true);
 
-    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false)
+    private Task TrainingFanLearningRenewalAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,renewFan:true);
+
+    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -40,6 +42,15 @@ internal sealed partial class IdentityHttpChecks
         var number=++clientSequence;
         database.TrackClient(number);
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
+        await using var db=database.CreateContext();
+        if(renewFan)
+        {
+            FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT (current_database()={FixtureConfiguration.ExpectedDatabase} AND host(inet_server_addr())='127.0.0.1'
+                    AND inet_server_port()={FixtureConfiguration.ExpectedPort} AND current_user='lefteria_tests') AS "Value"
+                """).SingleAsync(),"Fan learning renewal refused a non-fixture server.");
+        }
         var phone=database.NewPhone();
         var playerIdentity=await database.SeedIdentityAsync(phone,MobileRole.Player);
         var fanIdentity=await database.SeedIdentityAsync(phone,MobileRole.Fan);
@@ -58,6 +69,8 @@ internal sealed partial class IdentityHttpChecks
         var sourceCommit=new string('a',40);
         var order="LFC"+payment.ToString("N")[..27];
         var capture=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+        var parentRenewal=(Payment:Guid.NewGuid(),Subscription:Guid.NewGuid(),Digest:Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N"),Capture:capture+"1");
+        var playerRenewal=(Payment:Guid.NewGuid(),Subscription:Guid.NewGuid(),Digest:Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N"),Capture:capture+"2");
         var reviewCase=Guid.NewGuid();
         var legacyContent=Guid.NewGuid();var legacyRevision=Guid.NewGuid();
         var oldStarted=DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).AddDays(-10);
@@ -68,7 +81,6 @@ internal sealed partial class IdentityHttpChecks
         var fanQuietEndpoint="https://fcm.googleapis.com/fcm/send/ci-"+Guid.NewGuid().ToString("N");
         var fanQuietForeignEndpoint="https://fcm.googleapis.com/fcm/send/ci-"+Guid.NewGuid().ToString("N");
         var fanQuietHash=FanQuietHash(fanQuietEndpoint);var fanQuietForeignHash=FanQuietHash(fanQuietForeignEndpoint);
-        await using var db=database.CreateContext();
         // The runner verified both connections against the exact localhost
         // disposable fixture. Never switch off a real club's policy.
         Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM hub.training_age_policies WHERE enabled) AS \"Value\"").SingleAsync(),
@@ -76,6 +88,37 @@ internal sealed partial class IdentityHttpChecks
         Check.True(!await db.Database.SqlQueryRaw<bool>("SELECT EXISTS(SELECT 1 FROM club.roster_import_state) OR EXISTS(SELECT 1 FROM migration.staff_relationship_import_state) OR EXISTS(SELECT 1 FROM migration.account_import_state) AS \"Value\"").SingleAsync(),
             "Acceptance requires an empty import state in the disposable fixture.");
         async Task Exec(FormattableString sql)=>await db.Database.ExecuteSqlInterpolatedAsync(sql);
+        async Task SeedRenewal((Guid Payment,Guid Subscription,string Digest,string Capture) entry,string track)
+        {
+            Check.True(renewFan&&track is "parent" or "player","Renewal writes must target the isolated Fan mode and a single track.");
+            var renewalOrder="LFC"+entry.Payment.ToString("N")[..27];
+            var purpose="fan_hub_"+track;
+            await using var pending=await db.Database.BeginTransactionAsync();
+            await Exec($"INSERT INTO finance.payment_requests(id,organization_id,actor_id,client_request_id,order_id,purpose,amount_cents,currency,payer_email,payer_first_name,payer_last_name,callback_digest,status) VALUES({entry.Payment},'lefteria_fc_academy',{fanIdentity},{entry.Payment},{renewalOrder},{purpose},1800,'EUR','ci@example.invalid','CI','Fan',{entry.Digest},'ready')");
+            await Exec($"INSERT INTO hub.fan_subscriptions(id,subscriber_identity_id,organization_id,status,audience_parent,audience_player,provider,consent_at) VALUES({entry.Subscription},{fanIdentity},'lefteria_fc_academy','pending',{track=="parent"},{track=="player"},'payabl',clock_timestamp())");
+            await Exec($"INSERT INTO hub.fan_checkout_links(subscription_id,payment_request_id,track) VALUES({entry.Subscription},{entry.Payment},{track})");
+            await pending.CommitAsync();
+        }
+        async Task VerifyRenewalPayment((Guid Payment,Guid Subscription,string Digest,string Capture) entry,string track,string kind)
+        {
+            var renewalOrder="LFC"+entry.Payment.ToString("N")[..27];
+            await using var settlement=await db.Database.BeginTransactionAsync();
+            await Exec($"SELECT finance.apply_payabl_notification({entry.Payment},{entry.Digest},{entry.Capture},{kind},0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{renewalOrder},'',1800,'EUR')");
+            await Exec($"SELECT hub.sync_mobile_fan_payabl({fanIdentity},'lefteria_fc_academy')");
+            var state=kind=="capture"?"active":"cancelled";
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS(SELECT 1 FROM hub.fan_subscriptions s JOIN hub.fan_checkout_links l ON l.subscription_id=s.id
+                    JOIN finance.payment_requests p ON p.id=l.payment_request_id
+                    JOIN finance.payment_notifications n ON n.request_id=p.id
+                    WHERE s.id={entry.Subscription} AND s.subscriber_identity_id={fanIdentity}
+                      AND s.organization_id='lefteria_fc_academy' AND p.organization_id=s.organization_id
+                      AND p.actor_id={fanIdentity} AND p.id={entry.Payment} AND l.track={track}
+                      AND s.audience_parent={track!="player"} AND s.audience_player={track!="parent"}
+                      AND s.status={state} AND p.status='paid' AND p.captured_transaction_id={entry.Capture}
+                      AND n.event_type={kind} AND n.error_code=0) AS "Value"
+                """).SingleAsync(),"Native settlement failed to establish the exact synthetic payment state.");
+            await settlement.CommitAsync();
+        }
         Guid fanSession=Guid.Empty;long fanGeneration=0;DateTimeOffset fanExpires=default;
         var awardSessions=new Dictionary<Guid,(Guid Sid,long Generation,DateTimeOffset Expires)>();
         async Task<JsonElement?> EducationalAwards(Guid subject,string role,bool allowed)
@@ -496,7 +539,43 @@ internal sealed partial class IdentityHttpChecks
             Check.True(!gradedUnit.GetProperty("quiz_ready_notice").GetBoolean(),"Completed assessment notice reappeared.");
             Check.Equal(1,gradedUnit.GetProperty("assessment").GetProperty("score").GetInt32(),"Saved grade disappeared on resume.");
             Status(await Deliver(new{operation="advance",assignmentId,unitVersionId}),"locked");
-            var exerciseAutoRelease=!reclassify&&!recoverWithdrawn;
+            if(fanScope&&renewFan)
+            {
+                async Task<string> Snapshot()=>await db.Database.SqlQuery<string>($"""
+                    SELECT jsonb_build_object(
+                        'learner',to_jsonb(l),'enrollment',to_jsonb(e),
+                        'assignment',to_jsonb(u),'completion',to_jsonb(c),'assessment',to_jsonb(g),
+                        'unit_count',(SELECT count(*) FROM hub.training_learner_units a WHERE a.learner_id=l.id),
+                        'acknowledgments',(SELECT jsonb_agg(to_jsonb(k) ORDER BY k.revision_id)
+                          FROM hub.training_material_acknowledgments k
+                          WHERE k.assignment_id=u.id AND k.unit_version_id=u.unit_version_id
+                            AND k.revision_id={passingArticleRevision}))::text AS "Value"
+                    FROM hub.training_learners l JOIN hub.training_enrollments e ON e.learner_id=l.id
+                    JOIN hub.training_learner_units u ON u.learner_id=l.id
+                    JOIN hub.training_unit_lesson_completions c ON c.assignment_id=u.id AND c.unit_version_id=u.unit_version_id
+                    JOIN hub.training_unit_assessments g ON g.assignment_id=u.id AND g.unit_version_id=u.unit_version_id
+                    WHERE l.id={learner} AND l.fan_identity_id={fanIdentity}
+                      AND u.id={assignmentId} AND u.unit_version_id={unitVersionId}
+                    """).SingleAsync();
+                var initial=await Snapshot();
+                using(var evidence=JsonDocument.Parse(initial))
+                    Check.True(evidence.RootElement.GetProperty("unit_count").GetInt32()==1&&
+                        evidence.RootElement.GetProperty("acknowledgments").GetArrayLength()==1,
+                        "Renewal fixture must have one assessed unit, one historical acknowledgment, and no successor.");
+                await FanLearningRenewalHttpChecks.VerifyAsync(client,new{operation="submit",assignmentId,unitVersionId,answers},
+                    ()=>VerifyRenewalPayment((payment,subscription,digest,capture),"both","refund"),
+                    ()=>SeedRenewal(parentRenewal,"parent"),
+                    ()=>VerifyRenewalPayment(parentRenewal,"parent","capture"),
+                    async ()=>{
+                        // The native one-current-subscription rule requires closing
+                        // this exact Parent plan before preparing the Player plan.
+                        await VerifyRenewalPayment(parentRenewal,"parent","refund");
+                        await SeedRenewal(playerRenewal,"player");
+                    },
+                    ()=>VerifyRenewalPayment(playerRenewal,"player","capture"),
+                    async ()=>Check.Equal(initial,await Snapshot(),"Fan renewal rewrote immutable learning evidence or created a successor."));
+            }
+            var exerciseAutoRelease=!reclassify&&!recoverWithdrawn&&!(fanScope&&renewFan);
             var autoVersion=fanScope?4:5;
             if(exerciseAutoRelease)
             {
@@ -976,6 +1055,7 @@ internal sealed partial class IdentityHttpChecks
             await Deliver(new{operation="read_auto_release"},403,5);
             var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid(),recoverWithdrawn:transferFan,fanScope:true);
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
+            if(renewFan)return; // The existing separate fixture still tests permanent refund.
             // Exercise the share authority against earned Fan evidence in an
             // isolated, rolled-back owner transaction. Replace only this synthetic
             // review's classification to model an adult; the normal admin review
@@ -1203,6 +1283,16 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"DELETE FROM hub.training_fan_age_reviews WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
             await Exec($"DELETE FROM hub.training_age_policy_bands WHERE policy_version={version} AND EXISTS(SELECT 1 FROM hub.training_age_policies WHERE version={version} AND reviewed_by={owner})");
             await Exec($"DELETE FROM hub.training_age_policies WHERE version={version} AND reviewed_by={owner}");
+            if(renewFan)
+            {
+                foreach(var entry in new[]{parentRenewal,playerRenewal})
+                {
+                    await Exec($"DELETE FROM hub.fan_checkout_links l USING hub.fan_subscriptions s,finance.payment_requests p WHERE l.subscription_id=s.id AND l.payment_request_id=p.id AND s.id={entry.Subscription} AND s.subscriber_identity_id={fanIdentity} AND s.organization_id='lefteria_fc_academy' AND p.id={entry.Payment} AND p.actor_id={fanIdentity} AND p.organization_id=s.organization_id");
+                    await Exec($"DELETE FROM hub.fan_subscriptions WHERE id={entry.Subscription} AND subscriber_identity_id={fanIdentity} AND organization_id='lefteria_fc_academy'");
+                    await Exec($"DELETE FROM finance.payment_notifications n USING finance.payment_requests p WHERE n.request_id=p.id AND p.id={entry.Payment} AND p.actor_id={fanIdentity} AND p.organization_id='lefteria_fc_academy'");
+                    await Exec($"DELETE FROM finance.payment_requests WHERE id={entry.Payment} AND actor_id={fanIdentity} AND organization_id='lefteria_fc_academy'");
+                }
+            }
             await Exec($"DELETE FROM hub.fan_checkout_links WHERE subscription_id={subscription} AND payment_request_id={payment}");
             await Exec($"DELETE FROM hub.fan_subscriptions WHERE id={subscription} AND subscriber_identity_id={fanIdentity}");
             await Exec($"DELETE FROM finance.payment_notifications WHERE request_id={payment}");
