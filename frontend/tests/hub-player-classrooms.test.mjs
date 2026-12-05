@@ -77,6 +77,7 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   ['post','/api/mobile/hub/training-achievements/guardian/consent'],
   ['post','/api/mobile/hub/training-achievements/guardian/share'],
   ['post','/api/mobile/hub/training-achievements/guardian/earned'],
+  ['post','/api/mobile/hub/training-guardian-learning/summary'],
   ['get','/api/mobile/hub/training-achievements/celebrations'],
   ['post','/api/mobile/hub/training-achievements/celebrations/acknowledge']]);
   const contract=JSON.parse(read('contracts/openapi.json'));
