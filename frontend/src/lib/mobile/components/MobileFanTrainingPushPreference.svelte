@@ -1,16 +1,42 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
+  import type {TrainingPushQuietHoursRequest} from '../training-push-quiet-hours.ts';
+  import MobileTrainingPushQuietHours from './MobileTrainingPushQuietHours.svelte';
   import {hasDevicePushSupport,educationalPushSubscription,educationalPushHash,enableEducationalPush} from '../web-push.ts';
   let {controller}:{controller:MobileAuthController}=$props();
   let key=$state<string|null>(null),enabled=$state<boolean|null>(null),hasDevice=$state(false),busy=$state(false),error=$state(false);
+  let quietHash=$state<string|null>(null);
   let alive=false,epoch=0,session:ReturnType<MobileAuthController['passingGameSession']>=null;
   function hidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;key=null;enabled=null;hasDevice=false;busy=false;error=false;}
+  function clear(){epoch++;quietHash=null;key=null;enabled=null;hasDevice=false;busy=false;error=false;}
+  function isQuietCurrent(hash:string):boolean{
+    return alive&&!hidden()&&enabled===true&&hash===quietHash&&!!session?.isCurrent();
+  }
+  async function hasQuietDevice(hash:string,capability:NonNullable<typeof session>):Promise<boolean>{
+    if(!isQuietCurrent(hash)||!capability.isCurrent())return false;
+    const device=await educationalPushSubscription();
+    if(!isQuietCurrent(hash)||!capability.isCurrent())return false;
+    const currentHash=device?await educationalPushHash(device.endpoint):null;
+    if(!isQuietCurrent(hash)||!capability.isCurrent())return false;
+    if(currentHash!==hash){quietHash=null;return false;}
+    return true;
+  }
+  async function operateQuietHours(hash:string,request:TrainingPushQuietHoursRequest){
+    const capability=session;
+    if(!capability||!await hasQuietDevice(hash,capability))return null;
+    try{
+      const response=await capability.fanMaterialPushQuietHours(hash,request);
+      return await hasQuietDevice(hash,capability)?response:null;
+    }catch(error){
+      if(!await hasQuietDevice(hash,capability))return null;
+      throw error;
+    }
+  }
   async function check(){
     const capability=session;
     if(!alive||busy||hidden()||!capability?.isCurrent()||!hasDevicePushSupport())return;
-    const id=++epoch;busy=true;key=null;enabled=null;hasDevice=false;error=false;
+    const id=++epoch;busy=true;quietHash=null;key=null;enabled=null;hasDevice=false;error=false;
     const current=()=>alive&&id===epoch&&!hidden()&&capability.isCurrent();
     try{
       const device=await educationalPushSubscription();
@@ -23,24 +49,27 @@
       const hash=await educationalPushHash(device.endpoint);
       if(!current())return;
       const result=await capability.fanMaterialPushDevice(hash,null,null);
-      if(current())enabled=result;
+      if(current()){enabled=result;quietHash=result===true?hash:null;}
     }catch{if(current())error=true;}
     finally{if(current())busy=false;}
   }
   async function change(wanted:boolean){
     const capability=session,publicKey=key;
     if(!alive||busy||hidden()||!capability?.isCurrent()||(wanted&&!publicKey))return;
-    const id=++epoch;busy=true;error=false;
+    const id=++epoch;busy=true;quietHash=null;error=false;
     const current=()=>alive&&id===epoch&&!hidden()&&capability.isCurrent();
     try{
       if(wanted&&publicKey){
+        let confirmedHash:string|null=null;
         const saved=await enableEducationalPush(publicKey,async endpoint=>{
           const hash=await educationalPushHash(endpoint);
-          return current()&&await capability.fanMaterialPushDevice(hash,true,endpoint)===true;
+          if(!current()||await capability.fanMaterialPushDevice(hash,true,endpoint)!==true||!current())return false;
+          confirmedHash=hash;
+          return true;
         },current);
         if(!current())return;
         if(!saved)throw new Error('Unconfirmed opt-in');
-        enabled=true;hasDevice=true;
+        enabled=true;hasDevice=true;quietHash=confirmedHash;
       }else{
         const device=await educationalPushSubscription();
         if(!current())return;
@@ -56,7 +85,7 @@
         try{await device.unsubscribe();}catch{/* server has disabled delivery */}
         if(current())hasDevice=!!await educationalPushSubscription();
       }
-    }catch{if(current()){enabled=null;error=true;}}
+    }catch{if(current()){enabled=null;quietHash=null;error=true;}}
     finally{if(current())busy=false;}
   }
   function visible(){if(hidden())clear();else void check();}
@@ -79,6 +108,11 @@
     {/if}
     {#if hasDevice}
       <button type="button" disabled={busy} onclick={()=>void change(false)}>Απενεργοποίηση εκπαιδευτικών ειδοποιήσεων</button>
+    {/if}
+    {#if enabled===true&&quietHash}
+      {#key quietHash}
+        <MobileTrainingPushQuietHours track="fan" hash={quietHash} isCurrent={isQuietCurrent} operate={operateQuietHours}/>
+      {/key}
     {/if}
     {#if error}<p role="status">Δεν επιβεβαιώθηκε η ρύθμιση.</p><button type="button" disabled={busy} onclick={()=>void check()}>Έλεγχος ρύθμισης</button>{/if}
   </section>

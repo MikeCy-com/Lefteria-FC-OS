@@ -1,4 +1,6 @@
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
+import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
+  type TrainingPushQuietHours,type TrainingPushQuietHoursRequest} from './training-push-quiet-hours.ts';
 import {validPassingGame,type PassingGameRequest,type PassingGameResult,type PassingSubmission} from './football-iq.ts';
 import {validPassingHistory,type PassingHistory} from './football-iq-history.ts';
 import {validPassingRecommendation,type PassingRecommendation} from './football-iq-recommendation.ts';
@@ -1855,7 +1857,27 @@ export function createMobileAuthController(options: {
         state.user.role===current.role&&state.user.current_role_available&&
         token===sessionToken&&revision===sessionRevision;
       if(!isCurrent())return null;
-      return {
+      async function quietHours(role:'player'|'fan',path:string,hash:string,request:TrainingPushQuietHoursRequest):Promise<TrainingPushQuietHours|null>{
+        if(current?.role!==role||!isCurrent()||typeof hash!=='string'||hash.length!==64||!/^[a-f0-9]{64}$/.test(hash)||
+          !validTrainingPushQuietHoursRequest(request))return null;
+        // Copy the exact fields before awaiting. A draft mutated during
+        // the request must not change the expected server projection.
+        const sent:TrainingPushQuietHoursRequest=request.operation==='set'
+          ?{operation:'set',timezone_name:request.timezone_name,quiet_start_minute:request.quiet_start_minute,
+            quiet_end_minute:request.quiet_end_minute}
+          :{operation:request.operation};
+        try{
+          const data=await chatRequest(path,'POST',{hash,...sent});
+          if(!isCurrent())return null;
+          if(!validTrainingPushQuietHours(data,sent))throw new Error('Unverified educational notification quiet hours.');
+          return data;
+        }catch(error){
+          if(!isCurrent()||error instanceof ApiFailure&&
+            ([401,403,404].includes(error.status)||error.status===503&&sent.operation==='read'))return null;
+          throw error;
+        }
+      }
+      return Object.freeze({
         isCurrent,
         async signalCohortDemand():Promise<void>{
           if(current?.role!=='player'||!isCurrent())return;
@@ -1927,6 +1949,12 @@ export function createMobileAuthController(options: {
             throw error;
           }
         },
+        materialPushQuietHours(hash:string,request:TrainingPushQuietHoursRequest):Promise<TrainingPushQuietHours|null>{
+          return quietHours('player','/api/mobile/hub/football-iq/passing/material/push-quiet-hours',hash,request);
+        },
+        fanMaterialPushQuietHours(hash:string,request:TrainingPushQuietHoursRequest):Promise<TrainingPushQuietHours|null>{
+          return quietHours('fan','/api/mobile/hub/football-iq/passing/material/fan-push-quiet-hours',hash,request);
+        },
         async materialAvailability():Promise<PassingMaterialAvailability|null>{
           if(!isCurrent())return null;
           try{
@@ -1993,7 +2021,7 @@ export function createMobileAuthController(options: {
           if(!isCurrent())throw new Error('Football IQ session changed.');
           return data;
         }
-      };
+      });
     },
     async trainingAutoRelease(wanted?:boolean):Promise<TrainingAutoReleasePreference|null> {
       const current=state.user;

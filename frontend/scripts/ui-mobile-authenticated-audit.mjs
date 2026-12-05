@@ -15,6 +15,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {primaryTabs,allowedTabs} from '../src/lib/mobile/navigation.ts';
+import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs';
 
 const frontend=fileURLToPath(new URL('../',import.meta.url));
 const artifacts=process.env.LEFTERIA_UI_ARTIFACTS;
@@ -54,6 +55,9 @@ try {
   }
   assert.ok(ready,'Isolated app routes did not start: '+logs);
   browser=await chromium.launch({headless:true});
+  if(process.argv.includes('--quiet-hours-only')){
+    await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
+  }else{
   for(const viewport of viewports){
     for(const role of roles){
       const context=await browser.newContext({
@@ -906,6 +910,8 @@ try {
         footballIq:{gameScreenshot,gameStarts,gameReads,gameSubmissions,kind:'synthetic-game-api-real-browser'}});
     }catch(error){failures.push('Training Hub '+role+'/'+viewport.name+': '+(error.stack||error.message));}
     finally{await context.close();}
+  }
+  await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
   }
   await writeFile(path.join(artifacts,'authenticated-role-results.json'),
     JSON.stringify({kind:'real-app-controller-with-synthetic-identity-not-real-backend-auth',
