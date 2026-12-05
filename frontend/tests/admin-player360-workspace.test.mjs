@@ -44,3 +44,14 @@ test('direct Player 360 attendance only resolves verified player and visible gro
  assert.ok(directory.includes("canWriteAttendance={canSeeAcademyAttendance&&hasAdminPermission($auth.session.user.permissions,'attendance:write')}"));
  assert.ok(directory.includes("allowGoalManagement={organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'}"));
 });
+
+test('direct Player 360 return uses its verified roster and cannot bypass unsaved changes',async()=>{
+ const {player360ReturnHref,mayLeaveProfile}=await import('../src/lib/admin/player360-edit-guard.ts');
+ assert.equal(player360ReturnHref('lefteria_fc_academy',null),'/admin/groups?organization_id=lefteria_fc_academy&view=players');
+ assert.equal(player360ReturnHref('lefteria_fc','group & 1'),'/admin/groups?organization_id=lefteria_fc&group_id=group+%26+1&tab=players');
+ assert.equal(mayLeaveProfile('saving',()=>true),false);
+ assert.equal(mayLeaveProfile('dirty',()=>false),false);
+ assert.match(roster,/href=\{returnHref\} onclick=\{returnToDirectory\}/);
+ assert.match(roster,/if\(!mayCloseProfile\(\)\)\{event\.preventDefault\(\);return;\}/);
+ assert.match(roster,/onbeforeunload=\{protectPageExit\}/);
+});

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {mayLeaveProfile,type ProfileEditState} from './player360-edit-guard.ts';
+  import {mayLeaveProfile,player360ReturnHref,type ProfileEditState} from './player360-edit-guard.ts';
   import {player360GroupChoices,player360ActiveGroup} from './player360-group-context.ts';
   import { browser } from '$app/env';
   import AdminPlayerPrivateRecordsPanel from './AdminPlayerPrivateRecordsPanel.svelte';
@@ -104,6 +104,17 @@
   let pendingProfileEdits=$state<ProfileEditState>('clean');
   function mayCloseProfile(){return !allowPrivate||mayLeaveProfile(pendingProfileEdits,()=>window.confirm('Να απορριφθούν οι μη αποθηκευμένες αλλαγές του παίκτη;'));}
   function closePlayer360ByUser(){if(mayCloseProfile())closePlayer360();}
+  const returnHref=$derived(player360ReturnHref(owner,currentGroup));
+  function returnToDirectory(event:MouseEvent){
+    // Modified clicks open a separate context and do not discard edits.
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    if(!mayCloseProfile()){event.preventDefault();return;}
+    pendingProfileEdits='clean';
+  }
+  function protectPageExit(event:BeforeUnloadEvent){
+    if(pendingProfileEdits==='clean')return;
+    event.preventDefault();event.returnValue='';
+  }
   function closePlayer360(){
     pendingProfileEdits='clean';
     selectedPlayer360=null;player360Tab='overview';attendanceGroupSelection=null;
@@ -321,6 +332,8 @@
   });
 </script>
 
+<svelte:window onbeforeunload={protectPageExit}/>
+
 <section class="admin-panel admin-player-directory" data-testid="admin-private-player-directory"
   aria-labelledby="admin-private-player-heading">
   {#if !focusedPlayer360 && requestedPlayerId===null}
@@ -377,7 +390,7 @@
     <div role="alert" data-testid="admin-players-error">
       <p>Τα στοιχεία του ρόστερ δεν είναι διαθέσιμα.</p>
       <button type="button" class="admin-secondary" onclick={()=>refresh++}>Επανάληψη</button>
-      {#if requestedPlayerId}<a data-sveltekit-reload href="/admin/groups?organization_id=lefteria_fc_academy&view=players">Επιστροφή στον κατάλογο</a>{/if}
+      {#if requestedPlayerId}<a data-sveltekit-reload href={returnHref} onclick={returnToDirectory}>Επιστροφή στον κατάλογο</a>{/if}
     </div>
   {:else}
     {#if !focusedPlayer360}<div class="admin-player-total" role="status">
@@ -478,7 +491,7 @@
                     <div><p class="admin-eyebrow">PLAYER 360 · {owner==='lefteria_fc_academy'?'ΑΚΑΔΗΜΙΑ':'ΠΡΩΤΗ ΟΜΑΔΑ'}</p>
                       <h3>{player.name}</h3><p class="admin-muted">{groupLabels(player)}</p></div>
                   </div>
-                  {#if requestedPlayerId}<a class="admin-secondary" data-sveltekit-reload href="/admin/groups?organization_id=lefteria_fc_academy&view=players">Πίσω στους παίκτες</a>{:else}<button type="button" class="admin-secondary" disabled={pendingProfileEdits==='saving'} onclick={closePlayer360ByUser}>Πίσω στους παίκτες</button>{/if}
+                  {#if requestedPlayerId}<a class="admin-secondary" data-sveltekit-reload href={returnHref} onclick={returnToDirectory} aria-disabled={pendingProfileEdits==='saving'} data-testid="admin-player360-return">Πίσω στους παίκτες</a>{:else}<button type="button" class="admin-secondary" disabled={pendingProfileEdits==='saving'} onclick={closePlayer360ByUser}>Πίσω στους παίκτες</button>{/if}
                 </header>
                 {#if pendingProfileEdits!=='clean'}<p role="status" data-testid="player360-unsaved-status">{pendingProfileEdits==='saving'?'Αποθήκευση σε εξέλιξη…':'Υπάρχουν μη αποθηκευμένες αλλαγές.'}</p>{/if}
                 <div class="admin-player360-tabs admin-workspace-tabs" role="group" aria-label="Ενότητες αθλητή" data-testid="admin-player-context-navigation">
