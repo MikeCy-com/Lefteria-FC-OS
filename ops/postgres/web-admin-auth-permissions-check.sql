@@ -126,7 +126,7 @@ BEGIN
     OR has_function_privilege(mobile_name,'hub.authorize_training_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.read_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.read_training_passing_material(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
-    OR has_function_privilege(current_user,'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_cohort_release_current()','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_cohort_release_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_cohort_release_events','SELECT,INSERT,UPDATE,REFERENCES')
@@ -349,6 +349,7 @@ BEGIN
                   'hub.read_admin_scoped_training_progress(text,text,text)'::regprocedure,
                   'hub.read_admin_player_training_progress(text,text,text)'::regprocedure,
                   'hub.admin_queue_training_cohort_brief(text,text,text,text)'::regprocedure,
+                  'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
