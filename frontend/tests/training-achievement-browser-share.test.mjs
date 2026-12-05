@@ -61,3 +61,112 @@ test('preview never exports automatically; each explicit action rechecks authori
     assert.equal(shares.length,1);assert.equal(downloads.length,1);
   }finally{for(const undo of restore.reverse())undo();}
 });
+
+test('deferred authority can expire only native activation without exporting or discarding the preview',async()=>{
+  const effects={shares:0,downloads:0,copies:0,revocations:[]};
+  const restore=[];
+  function install(object,key,value){
+    const original=Object.getOwnPropertyDescriptor(object,key);
+    Object.defineProperty(object,key,{configurable:true,value});
+    restore.push(()=>original?Object.defineProperty(object,key,original):delete object[key]);
+  }
+  let active=true,visible='visible',current=true,supported=true,allowed=true;
+  let activationReads=0,authorizations=0,nativeError=null,deferred;
+  const canvas={getContext:()=>({fillRect(){},strokeRect(){},beginPath(){},arc(){},stroke(){},moveTo(){},lineTo(){},fillText(){}}),
+    toBlob(callback,type){callback(new Blob(['png-fixture'],{type}));}};
+  const browser={canShare(){return supported;},async share(){
+    effects.shares++;
+    // A native API can reject for reasons unrelated to expired activation.
+    // Its eventual error must not be reclassified from a later reading.
+    if(nativeError){active=false;throw new DOMException('Native rejection',nativeError);}
+  },clipboard:{async writeText(){effects.copies++;}}};
+  const activation={configurable:true,get(){activationReads++;return {isActive:active};}};
+  Object.defineProperty(browser,'userActivation',activation);
+  install(globalThis,'navigator',browser);
+  install(globalThis,'document',{get visibilityState(){return visible;},createElement(tag){
+    if(tag==='canvas')return canvas;
+    assert.equal(tag,'a');return {click(){effects.downloads++;}};
+  }});
+  install(URL,'createObjectURL',()=> 'blob:quiet-gesture-fixture');
+  install(URL,'revokeObjectURL',value=>effects.revocations.push(value));
+  const capability={isCurrent:()=>current,authorize(code,format){
+    authorizations++;
+    if(deferred){
+      const promised=deferred.promise;
+      deferred=null;
+      return promised;
+    }
+    return Promise.resolve(allowed?auth(code,format):null);
+  }};
+  function deferAuthorization(){
+    let resolve;
+    const promise=new Promise(done=>{resolve=done;});
+    deferred={promise};
+    return resolve;
+  }
+
+  try{
+    const preview=await prepareEducationalShare(capability,'first_lesson','story');
+    assert.ok(preview);
+    assert.equal(authorizations,1);
+    assert.equal(activationReads,0,'Preparing a preview must not inspect transient activation');
+    const resolve=deferAuthorization();
+    const sharing=preview.perform('share');
+    assert.equal(authorizations,2,'A native share must still start with an independent authorization');
+    assert.equal(activationReads,0,'Do not inspect activation while server authority is pending');
+    active=false;
+    resolve(auth());
+    assert.equal(await sharing,'gesture-expired');
+    assert.equal(activationReads,1);
+    assert.deepEqual(effects,{shares:0,downloads:0,copies:0,revocations:[]});
+    assert.equal(preview.previewUrl,'blob:quiet-gesture-fixture');
+
+    assert.equal(await preview.perform('download'),'download-requested');
+    assert.equal(await preview.perform('copy'),'caption-copied');
+    assert.equal(authorizations,4,'Each explicitly chosen fallback must revalidate the preview');
+    assert.equal(activationReads,1,'Fallback does not require a Web Share activation check');
+
+    allowed=false;
+    assert.equal(await preview.perform('download'),'denied','Explicit fallback must honor a newly revoked authorization');
+    assert.equal(authorizations,5);
+    assert.deepEqual(effects,{shares:0,downloads:1,copies:1,revocations:['blob:quiet-gesture-fixture']});
+
+    allowed=true;
+    for(const kind of ['superseded-session','hidden-document','withdrawn-authorization']){
+      active=true;current=true;visible='visible';
+      const pending=await prepareEducationalShare(capability,'first_lesson','story');
+      assert.ok(pending);
+      const resolvePending=deferAuthorization();
+      const action=pending.perform('share');
+      const prior=activationReads;
+      active=false;
+      if(kind==='superseded-session')current=false;
+      if(kind==='hidden-document')visible='hidden';
+      resolvePending(kind==='withdrawn-authorization'?null:auth());
+      assert.equal(await action,'denied',kind+' must never surface as gesture expiration');
+      assert.equal(activationReads,prior,kind+' must not read activation before denial');
+      assert.equal(effects.shares,0);
+    }
+    current=true;visible='visible';active=false;
+    const legacy=await prepareEducationalShare(capability,'first_lesson','story');
+    assert.ok(legacy);
+    supported=false;
+    const beforeUnsupported=activationReads;
+    assert.equal(await legacy.perform('share'),'unsupported');
+    assert.equal(activationReads,beforeUnsupported,'Browser support check precedes gesture status');
+    supported=true;
+    delete browser.userActivation;
+    assert.equal(await legacy.perform('share'),'share-sheet-completed','Missing activation API must retain native share compatibility');
+    assert.equal(effects.shares,1);
+    Object.defineProperty(browser,'userActivation',activation);
+    for(const [name,outcome] of [['NotAllowedError','failed'],['AbortError','cancelled']]){
+      active=true;
+      nativeError=name;
+      assert.equal(await legacy.perform('share'),outcome);
+    }
+    assert.equal(effects.shares,3);
+    assert.equal(effects.downloads,1);
+    assert.equal(effects.copies,1);
+    legacy.dispose();
+  }finally{for(const undo of restore.reverse())undo();}
+});
