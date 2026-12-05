@@ -49,10 +49,14 @@
   function pass(id:number){if(canAct&&id!==frame.carrier)apply('pass',0,0,id);}
   function wait(){if(canAct)apply('wait');}
   function key(event:KeyboardEvent){
-    if(event.altKey||event.ctrlKey||event.metaKey||event.repeat||!canAct)return;
-    const directions:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
-    const direction=directions[event.key];
-    if(direction){event.preventDefault();move(...direction);}
+    if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    const direction:[number,number]|null=event.key==='ArrowUp'?[0,-1]:
+      event.key==='ArrowDown'?[0,1]:event.key==='ArrowLeft'?[-1,0]:event.key==='ArrowRight'?[1,0]:null;
+    if(!direction)return;
+    // Focus stays on the movement pad between ticks. Consume focused arrows
+    // even while commands are blocked so cooldown cannot scroll the page.
+    event.preventDefault();
+    if(!event.repeat)move(...direction);
   }
   async function save(){
     if(!alive||busy||cooldown||expired||receipt||!frame.finished||pageIsHidden())return;
@@ -121,11 +125,11 @@
       <p class="hint">{frame.carrier===null?'Η μπάλα ταξιδεύει…':'Κινήσου για να δημιουργήσεις χώρο και διάλεξε συμπαίκτη.'}</p>
       <div class="controls">
         <div class="movement" role="group" aria-label="Κίνηση παίκτη">
-          <button type="button" class="up" disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
-          <button type="button" disabled={!canAct} onclick={()=>move(-1,0)} onkeydown={key} aria-label="Αριστερά">←</button>
-          <button type="button" disabled={!canAct} onclick={wait} onkeydown={key} aria-label="Αναμονή">•</button>
-          <button type="button" disabled={!canAct} onclick={()=>move(1,0)} onkeydown={key} aria-label="Δεξιά">→</button>
-          <button type="button" class="down" disabled={!canAct} onclick={()=>move(0,1)} onkeydown={key} aria-label="Κάτω">↓</button>
+          <button type="button" class="up" aria-disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
+          <button type="button" aria-disabled={!canAct} onclick={()=>move(-1,0)} onkeydown={key} aria-label="Αριστερά">←</button>
+          <button type="button" aria-disabled={!canAct} onclick={wait} onkeydown={key} aria-label="Αναμονή">•</button>
+          <button type="button" aria-disabled={!canAct} onclick={()=>move(1,0)} onkeydown={key} aria-label="Δεξιά">→</button>
+          <button type="button" class="down" aria-disabled={!canAct} onclick={()=>move(0,1)} onkeydown={key} aria-label="Κάτω">↓</button>
         </div>
         <div class="targets" role="group" aria-label="Επιλογή πάσας">
           <span>ΠΑΣΑ ΠΡΟΣ</span>
@@ -171,7 +175,7 @@
   .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:190px;flex:0 1 190px}
   button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
   button:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}
-  button:disabled{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
+  button:disabled,.movement button[aria-disabled="true"]{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
   .up,.down{grid-column:2}.up{grid-row:1}.down{grid-row:3}
   .targets{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 125px}.targets span{flex-basis:100%;font-size:11px;font-weight:700;color:#c6cfc8}
   .pass,.primary{background:#e4bd67;color:#171717;border-color:#e4bd67;font-weight:800}

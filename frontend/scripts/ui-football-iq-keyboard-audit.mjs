@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {createServer} from 'vite';
+import {svelte, vitePreprocess} from '@sveltejs/vite-plugin-svelte';
+import {fileURLToPath} from 'node:url';
+
+const path='/__football-iq-keyboard';
+const moduleId='virtual:football-iq-keyboard-fixture';
+const moduleUrl='/@id/'+moduleId;
+const definition={rule_version:1,width:2400,height:1600,tick_limit:10,move_speed:50,pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
+  actors:[{id:1,attacker:true,start:{x:300,y:800}},{id:2,attacker:true,start:{x:1500,y:800}},
+    {id:3,attacker:true,start:{x:300,y:1400}},{id:4,attacker:false,start:{x:900,y:800}}]};
+const run={status:'issued',run_id:'12345678-1234-1234-1234-123456789012',
+  scenario_version_id:'12345678-1234-1234-1234-123456789013',fingerprint:'a'.repeat(64),definition,
+  title:'Passing',objective:'Choose a teammate',issued_at:'2026-12-03T08:00:00Z',expires_at:'2026-12-03T08:15:00Z'};
+const server=await createServer({
+  root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,oxc:{tsconfig:false},
+  server:{host:'127.0.0.1',port:0,hmr:false},
+  plugins:[svelte({preprocess:vitePreprocess()}),{
+    name:'synthetic-football-iq-fixture',
+    resolveId(id){if(id===moduleId)return '\0'+id;},
+    load(id){if(id==='\0'+moduleId)return `
+      import {mount} from 'svelte';
+      import Pitch from '/src/lib/mobile/components/MobileFootballIqPitch.svelte';
+      window.submissions=[];
+      mount(Pitch,{target:document.querySelector('main'),props:{
+        run:${JSON.stringify(run)},assignmentId:'fixture-assignment',unitVersionId:'fixture-revision',
+        submit:async request=>{window.submissions.push(request);return new Promise(()=>{});},onClose:()=>{}
+      }});
+    `;},
+    configureServer(vite){vite.middlewares.use((request,response,next)=>{
+      if(request.url!==path)return next();
+      response.setHeader('content-type','text/html');
+      response.end(`<!doctype html><meta charset="utf-8"><style>body{min-height:3200px}main{max-width:640px}</style>
+        <main></main><script type="module">import '${moduleUrl}'</script>`);
+    });}
+  }]
+});
+
+let browser;
+try{
+  await server.listen();
+  browser=await chromium.launch();
+  const origin=new URL(server.resolvedUrls.local[0]).origin;
+  const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await page.clock.install({time:new Date('2026-12-03T08:00:01Z')});
+  await page.clock.pauseAt(new Date('2026-12-03T08:00:02Z'));
+  await page.goto(origin+path);
+  const movement=page.getByRole('group',{name:'Κίνηση παίκτη'});
+  const right=movement.getByRole('button',{name:'Δεξιά',exact:true});
+  await right.waitFor({timeout:5000});
+  // Start with keyboard navigation, not a programmatic focus repair.
+  for(let i=0;i<5;i++)await page.keyboard.press('Tab');
+  const focused=()=>right.evaluate(node=>document.activeElement===node);
+  const elapsed=async()=>Number((await page.locator('.game-meta strong').first().textContent()).split('/')[0]);
+  assert.equal(await focused(),true,'keyboard reached movement button');
+  const scrollY=()=>page.evaluate(()=>window.scrollY);
+  const originalScroll=await scrollY();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight-innerHeight>scrollY+900),'fixture can scroll down');
+  await page.keyboard.down('ArrowDown');
+  assert.equal(await elapsed(),0.1,'first deliberate arrow generated exactly one command');
+  assert.equal(await focused(),true,'movement focus survives cooldown');
+  assert.equal(await right.getAttribute('aria-disabled'),'true','movement exposes cooldown semantics without native focus loss');
+
+  // A held arrow remains a repeat even once the cooldown has expired.
+  await page.keyboard.down('ArrowDown');
+  await page.clock.runFor(100);
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.up('ArrowDown');
+  await page.clock.runFor(250);
+  assert.equal(await elapsed(),0.1,'repeated arrows during and after cooldown emit no command');
+  assert.equal(await scrollY(),originalScroll,'blocked/repeated arrows do not scroll the page');
+
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await elapsed(),0.2,'second deliberate arrow works without refocusing');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(100);
+  assert.equal(await elapsed(),0.2,'fresh arrow and native activation are blocked while cooling down');
+  assert.equal(await scrollY(),originalScroll,'blocked deliberate arrow does not scroll the page');
+  await page.keyboard.press('Shift+ArrowUp');
+  assert.equal(await elapsed(),0.2,'modified arrow does not generate a move');
+  // Route changes are not needed to hit the real terminal-state boundary.
+  for(let tick=3;tick<=10;tick++){
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await elapsed(),tick/10);
+    await page.clock.runFor(100);
+  }
+  assert.equal(await movement.count(),0,'finished game has no movement controls');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await elapsed(),1,'terminal arrow cannot append a command');
+  assert.deepEqual(await page.evaluate(()=>window.submissions),[],'keyboard movement never auto-submits');
+  await page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.submissions),[{
+    assignment_id:'fixture-assignment',unit_version_id:'fixture-revision',run_id:run.run_id,
+    commands:Array.from({length:10},(_,i)=>({tick:i+1,action:'move',x:0,y:1,target:0}))
+  }],'terminal confirmation submits only the ten deliberate commands');
+  console.log('Football IQ Chromium keyboard audit passed');
+}finally{
+  await browser?.close();
+  await server.close();
+}
