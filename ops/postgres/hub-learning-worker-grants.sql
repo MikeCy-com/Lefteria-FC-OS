@@ -13,7 +13,8 @@ REVOKE ALL ON FUNCTION hub.claim_training_material_push(integer),
   hub.may_dispatch_training_material_push(uuid,uuid),
   hub.training_material_push_quiet_open(text,integer,integer,timestamptz),
   hub.training_material_push_timezone_valid(text),hub.training_material_push_policy_open(uuid),
-  hub.mobile_training_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer) FROM PUBLIC, :"learning_worker_role";
+  hub.mobile_training_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer),
+  hub.mobile_training_fan_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer) FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON FUNCTION hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean), hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"learning_worker_role";
@@ -56,6 +57,7 @@ BEGIN
     OR has_function_privilege(role_name,'hub.training_material_push_timezone_valid(text)','EXECUTE')
     OR has_function_privilege(role_name,'hub.training_material_push_policy_open(uuid)','EXECUTE')
     OR has_function_privilege(role_name,'hub.mobile_training_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.mobile_training_fan_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer)','EXECUTE')
     OR has_table_privilege(role_name,'hub.training_material_push_quiet_hours','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(role_name,'hub.training_material_push_quiet_hours','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(role_name,'hub.training_auto_fan_authority(uuid,integer,text)','EXECUTE')
