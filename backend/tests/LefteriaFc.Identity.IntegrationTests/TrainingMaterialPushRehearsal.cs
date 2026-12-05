@@ -19,11 +19,21 @@ internal static class TrainingMaterialPushRehearsal
         public FakeOutcome Attempt()=>++Calls==1?FakeOutcome.TransientFailure:FakeOutcome.Accepted;
     }
 
-    public static async Task CheckAcademyAsync(LefteriaDbContext db,MobileSession actor,Guid assignment,Guid unit,Guid revision)
+    public static Task CheckAcademyAsync(LefteriaDbContext db,MobileSession actor,Guid assignment,Guid unit,Guid revision)
+        =>CheckAsync(db,actor,assignment,unit,revision,null);
+
+    public static Task CheckFanAsync(LefteriaDbContext db,MobileSession actor,Guid assignment,Guid unit,Guid revision,
+        Func<Task> revokePaidEntitlement)
+        =>CheckAsync(db,actor,assignment,unit,revision,revokePaidEntitlement
+            ??throw new ArgumentNullException(nameof(revokePaidEntitlement)));
+
+    private static async Task CheckAsync(LefteriaDbContext db,MobileSession actor,Guid assignment,Guid unit,Guid revision,
+        Func<Task>? revokePaidEntitlement)
     {
+        var fan=revokePaidEntitlement is not null;
         FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
-        Check.True(actor.Role==MobileRole.Player&&actor.TrainingGeneration>0&&assignment!=Guid.Empty&&
-            unit!=Guid.Empty&&revision!=Guid.Empty,"Rehearsal needs an exact tracked synthetic Academy material target.");
+        Check.True(actor.Role==(fan?MobileRole.Fan:MobileRole.Player)&&actor.TrainingGeneration>0&&assignment!=Guid.Empty&&
+            unit!=Guid.Empty&&revision!=Guid.Empty,"Rehearsal needs an exact tracked synthetic material target.");
         Task<T> Value<T>(FormattableString sql)=>db.Database.SqlQuery<T>(sql).SingleAsync();
         async Task<JsonElement> Json(FormattableString sql)
         {
@@ -35,7 +45,13 @@ internal static class TrainingMaterialPushRehearsal
             SELECT (current_database()={FixtureConfiguration.ExpectedDatabase} AND host(inet_server_addr())='127.0.0.1'
                 AND inet_server_port()={FixtureConfiguration.ExpectedPort} AND current_user='lefteria_tests') AS "Value"
             """),"Material push rehearsal refused a non-fixture server.");
-        await using var tx=await db.Database.BeginTransactionAsync();
+        var fixtureTransaction=db.Database.CurrentTransaction;
+        Check.True(fan==(fixtureTransaction is not null),
+            "Fan rehearsal needs the existing rollback-only material fixture; Academy owns its disposable transaction.");
+        await using var ownedTransaction=fan?null:await db.Database.BeginTransactionAsync();
+        var tx=fixtureTransaction??ownedTransaction??throw new InvalidOperationException("Missing push rehearsal transaction.");
+        const string fanSavepoint="fan_material_push_rehearsal";
+        if(fan)await tx.CreateSavepointAsync(fanSavepoint);
         try
         {
             await db.Database.ExecuteSqlRawAsync(
@@ -48,28 +64,55 @@ internal static class TrainingMaterialPushRehearsal
             await db.Database.ExecuteSqlRawAsync(
                 "UPDATE hub.training_material_push_scan_state SET player_after=NULL,fan_after=NULL,queue_after=NULL,claim_after=NULL WHERE singleton");
 
-            const string role="player";
+            var role=fan?"fan":"player";
             var actorId=actor.IdentityId;
             var sid=actor.DeviceSessionId;
             var generation=actor.TrainingGeneration;
             var phone=actor.NormalizedPhone;
             var expires=actor.ExpiresAt;
-            // Deliberately unroutable fixture only; the fake never receives even this string.
-            var fixtureAddress="https://rehearsal.invalid/"+Guid.NewGuid().ToString("N");
-            var hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fixtureAddress))).ToLowerInvariant();
-            var registered=await Json($"""
-                SELECT club.save_mobile_push_subscription({actorId},{phone},{role},{expires},
-                    {hash},{fixtureAddress},repeat('a',90),repeat('b',22))::text AS "Value"
-                """);
-            Check.True(registered.GetProperty("subscribed").GetBoolean(),"Synthetic Academy registration was refused.");
-            var device=await Value<Guid>($"""
-                SELECT id AS "Value" FROM club.mobile_push_subscriptions WHERE endpoint_hash={hash} AND identity_id={actorId}
-                """);
-            Task<JsonElement> Consent(bool enabled)=>Json($"""
+            // Fan authority requires its provider-shaped URL and matching hash
+            // even in this fixture. Nothing opens it; the fake sees no URL.
+            var fixtureAddress=(fan?"https://fcm.googleapis.com/fcm/send/ci-rehearsal-":"https://rehearsal.invalid/")+
+                Guid.NewGuid().ToString("N");
+            var hash=Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(fixtureAddress)));
+            Guid device;
+            Task<JsonElement> FanConsent(bool enabled)=>enabled
+                ?Json($"""
+                    SELECT hub.mobile_training_fan_material_push_registration({sid},{generation},{actorId},{phone},{role},
+                        {expires},{hash},true,{fixtureAddress})::text AS "Value"
+                    """)
+                :Json($"""
+                    SELECT hub.mobile_training_fan_material_push_registration({sid},{generation},{actorId},{phone},{role},
+                        {expires},{hash},false,NULL::text)::text AS "Value"
+                    """);
+            if(fan)
+            {
+                Check.True((await FanConsent(true)).GetProperty("enabled").GetBoolean(),
+                    "Synthetic reviewed paid Fan registration was refused.");
+                device=await Value<Guid>($"""
+                    SELECT id AS "Value" FROM hub.training_fan_material_push_devices
+                    WHERE endpoint_hash={hash} AND identity_id={actorId} AND device_session_id={sid} AND generation={generation}
+                    """);
+                Check.True(!await Value<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM club.mobile_push_subscriptions WHERE endpoint_hash={hash}) AS "Value"
+                    """),"Fan rehearsal used the club announcement subscription store.");
+            }
+            else
+            {
+                var registered=await Json($"""
+                    SELECT club.save_mobile_push_subscription({actorId},{phone},{role},{expires},
+                        {hash},{fixtureAddress},repeat('a',90),repeat('b',22))::text AS "Value"
+                    """);
+                Check.True(registered.GetProperty("subscribed").GetBoolean(),"Synthetic Academy registration was refused.");
+                device=await Value<Guid>($"""
+                    SELECT id AS "Value" FROM club.mobile_push_subscriptions WHERE endpoint_hash={hash} AND identity_id={actorId}
+                    """);
+                Check.True((await Consent(true)).GetProperty("enabled").GetBoolean(),"Synthetic educational opt-in was refused.");
+            }
+            Task<JsonElement> Consent(bool enabled)=>fan?FanConsent(enabled):Json($"""
                 SELECT hub.mobile_training_material_push_preference({sid},{generation},{actorId},{phone},{role},
                     {expires},{hash},{enabled})::text AS "Value"
                 """);
-            Check.True((await Consent(true)).GetProperty("enabled").GetBoolean(),"Synthetic educational opt-in was refused.");
             Task<bool> Scan()=>Value<bool>($"""SELECT hub.scan_training_material_push(25) AS "Value" """);
             Check.True(await Scan(),"Synthetic scanner did not complete.");
             var queue=await Value<Guid>($"""
@@ -106,7 +149,10 @@ internal static class TrainingMaterialPushRehearsal
                 """);
             async Task SetQuiet(int start,int end)
             {
-                var window=await Json($"""
+                var window=fan?await Json($"""
+                    SELECT hub.mobile_training_fan_material_push_quiet_preference({sid},{generation},{actorId},{phone},{role},
+                      {expires},{hash},'set','UTC',{start},{end})::text AS "Value"
+                    """):await Json($"""
                     SELECT hub.mobile_training_material_push_quiet_preference({sid},{generation},{actorId},{phone},{role},
                       {expires},{hash},'set','UTC',{start},{end})::text AS "Value"
                     """);
@@ -115,10 +161,10 @@ internal static class TrainingMaterialPushRehearsal
             Check.True(await Claim() is null,"Missing quiet hours still issued a lease.");
             Check.Equal(0,await Attempts(),"Missing quiet hours consumed an attempt.");
             await SetQuiet((minute+1380)%1440,(minute+60)%1440);
-            Check.True(await Claim() is null,"A quiet Academy device still received a lease.");
+            Check.True(await Claim() is null,"A quiet device still received a lease.");
             Check.Equal(0,await Attempts(),"Quiet hours consumed an attempt.");
             await SetQuiet((minute+60)%1440,(minute+120)%1440);
-            var original=await Claim()??throw new InvalidOperationException("Eligible open Academy target never received a lease.");
+            var original=await Claim()??throw new InvalidOperationException("Eligible open target never received a lease.");
 
             var fake=new MemoryWakeFake();
             var finishes=0;
@@ -172,6 +218,8 @@ internal static class TrainingMaterialPushRehearsal
                     """),"Synthetic exact lease expiry fixture did not apply.");
             },"pending");
             await ProveBlocked("rehearsal_quiet",()=>SetQuiet((minute+1380)%1440,(minute+60)%1440),"pending");
+            if(revokePaidEntitlement is not null)
+                await ProveBlocked("rehearsal_fan_refund",revokePaidEntitlement,"cancelled");
 
             Check.Equal(FakeOutcome.TransientFailure,await Rehearse(original),"The first authorized fake attempt must be transient.");
             Check.True(await Value<bool>($"""
@@ -204,7 +252,12 @@ internal static class TrainingMaterialPushRehearsal
         {
             // Queue, cursor, fixture registration, preference, and all
             // temporary authority changes are rolled back, even on failure.
-            await tx.RollbackAsync();
+            if(fan)
+            {
+                await tx.RollbackToSavepointAsync(fanSavepoint);
+                await tx.ReleaseSavepointAsync(fanSavepoint);
+            }
+            else await tx.RollbackAsync();
         }
     }
 }

@@ -4,4 +4,6 @@ The rehearsal runs only in the identity integration suite against the verified d
 
 An initial missing or quiet schedule must not use a retry. The fixture checks that a confirmed transient fake failure follows the real backoff, gets a fresh token on retry and settles once. Fresh revocation or another preflight denial must not call the recorder or invent successful settlement. Terminal deduplication is verified within the rollback-only database fixture; it is not an external provider exactly-once guarantee.
 
-Paid Fan refusal is tested separately with real paid Player-track enrollment and consent but no authorized unread material. A separate positive Fan rehearsal with real reviewed material is still required. No runtime grant, new scheduled job, provider SDK, external call, deployment or production switch is included.
+The paid Fan suite exercises both refusal without unread material and positive eligibility. Its positive fixture uses a captured Player-track payment, a reviewed age band, an authenticated Fan session, a completed core lesson, and an exact approved Football IQ scenario. Fixture-only trusted practice aggregates select a reviewed supplemental revision through the normal material authority. The Fan device uses its own educational subscription and never joins club announcements. Refund denial and all queue state changes are verified inside the rollback-only fixture.
+
+No runtime grant, new scheduled job, provider SDK, external call, deployment or production switch is included.
