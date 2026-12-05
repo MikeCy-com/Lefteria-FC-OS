@@ -1,4 +1,7 @@
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
+using LefteriaFc.Api.Messaging;
 using LefteriaFc.Api.Identity;
 using LefteriaFc.Domain.Identity;
 using LefteriaFc.Infrastructure.Persistence;
@@ -199,6 +202,104 @@ public sealed class MobilePassingMaterialStore(LefteriaDbContext database,IConfi
         catch(InvalidOperationException){throw MobilePassingGameStore.Unavailable();}
     }
 
+    public sealed record FanPushRegistration(string Hash,bool? Enabled,string? Endpoint);
+    internal static async Task<FanPushRegistration> ReadFanPushRegistrationAsync(HttpRequest request,CancellationToken ct)
+    {
+        const int limit=2400;
+        if(request.QueryString.HasValue||!request.HasJsonContentType()||request.ContentLength is >limit)
+            throw MobilePassingGameStore.Invalid();
+        var buffer=new byte[limit+1];var total=0;
+        while(total<buffer.Length)
+        {
+            var n=await request.Body.ReadAsync(buffer.AsMemory(total),ct);
+            if(n==0)break;
+            total+=n;
+        }
+        if(total==0||total>limit)throw MobilePassingGameStore.Invalid();
+        try
+        {
+            using var doc=JsonDocument.Parse(buffer.AsMemory(0,total),new JsonDocumentOptions{MaxDepth=2});
+            var e=doc.RootElement;
+            if(e.ValueKind!=JsonValueKind.Object||e.EnumerateObject().Count()!=3||
+               !e.TryGetProperty("endpoint_hash",out var hash)||hash.ValueKind!=JsonValueKind.String||
+               hash.GetString() is not {Length:64} value||!value.All(c=>c is >= '0' and <= '9' or >= 'a' and <= 'f')||
+               !e.TryGetProperty("enabled",out var enabled)||enabled.ValueKind is not (JsonValueKind.Null or JsonValueKind.True or JsonValueKind.False)||
+               !e.TryGetProperty("endpoint",out var endpoint))throw MobilePassingGameStore.Invalid();
+            if(enabled.ValueKind==JsonValueKind.True)
+            {
+                if(endpoint.ValueKind!=JsonValueKind.String||endpoint.GetString() is not { } url||
+                   !WebPushEndpointPolicy.TryEndpoint(url,out _)||
+                   !string.Equals(value,Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url))),StringComparison.Ordinal))
+                    throw MobilePassingGameStore.Invalid();
+                return new FanPushRegistration(value,true,url);
+            }
+            if(endpoint.ValueKind!=JsonValueKind.Null)throw MobilePassingGameStore.Invalid();
+            return new FanPushRegistration(value,enabled.ValueKind==JsonValueKind.Null?null:false,null);
+        }
+        catch(JsonException){throw MobilePassingGameStore.Invalid();}
+    }
+
+    public async Task<JsonElement> FanPushRegistrationAsync(MobileSession actor,FanPushRegistration request,CancellationToken ct)
+    {
+        if(actor.Role!=MobileRole.Fan||actor.TrainingGeneration<=0)throw MobilePassingGameStore.Denied();
+        // Withdrawal remains possible when the rollout or paid/age entitlement ends.
+        if(request.Enabled!=false)
+        {
+            MobilePassingGameStore.Authorize(actor,configuration);
+            if(configuration["TrainingHub:FanMaterialPushRegistrationEnabled"]!="true"||
+               configuration["TrainingHub:PassingMaterialEnabled"]!="true"||
+               configuration["TrainingHub:PassingRecommendationEnabled"]!="true")throw MobilePassingGameStore.Unavailable();
+        }
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                await using var command=new NpgsqlCommand(
+                    "SELECT hub.mobile_training_fan_material_push_registration(@sid,@generation,@identity,@phone,@role,@expires,@hash,@enabled,@endpoint)::text",
+                    (NpgsqlConnection)database.Database.GetDbConnection()){CommandTimeout=10};
+                command.Parameters.Add("sid",NpgsqlDbType.Uuid).Value=actor.DeviceSessionId;
+                command.Parameters.Add("generation",NpgsqlDbType.Bigint).Value=actor.TrainingGeneration;
+                command.Parameters.Add("identity",NpgsqlDbType.Uuid).Value=actor.IdentityId;
+                command.Parameters.Add("phone",NpgsqlDbType.Text).Value=actor.NormalizedPhone;
+                command.Parameters.Add("role",NpgsqlDbType.Text).Value="fan";
+                command.Parameters.Add("expires",NpgsqlDbType.TimestampTz).Value=actor.ExpiresAt.ToUniversalTime();
+                command.Parameters.Add("hash",NpgsqlDbType.Text).Value=request.Hash;
+                command.Parameters.Add("enabled",NpgsqlDbType.Boolean).Value=(object?)request.Enabled??DBNull.Value;
+                command.Parameters.Add("endpoint",NpgsqlDbType.Text).Value=(object?)request.Endpoint??DBNull.Value;
+                var raw=await command.ExecuteScalarAsync(ct) as string;
+                if(string.IsNullOrEmpty(raw)||raw.Length>128)throw MobilePassingGameStore.Unavailable();
+                using var doc=JsonDocument.Parse(raw,new JsonDocumentOptions{MaxDepth=2});
+                var result=doc.RootElement;
+                if(result.ValueKind!=JsonValueKind.Object||result.EnumerateObject().Count()!=1||
+                   !result.TryGetProperty("enabled",out var enabled)||enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)||
+                   (request.Enabled.HasValue&&enabled.GetBoolean()!=request.Enabled.Value))
+                    throw MobilePassingGameStore.Unavailable();
+                return result.Clone();
+            }
+            finally{await database.Database.CloseConnectionAsync();}
+        }
+        catch(PostgresException e)when(e.SqlState=="42501"){throw MobilePassingGameStore.Denied();}
+        catch(PostgresException e)when(e.SqlState is "22023" or "54000"){throw MobilePassingGameStore.Invalid();}
+        catch(NpgsqlException){throw MobilePassingGameStore.Unavailable();}
+        catch(JsonException){throw MobilePassingGameStore.Unavailable();}
+        catch(InvalidOperationException){throw MobilePassingGameStore.Unavailable();}
+    }
+
+    public async Task<JsonElement> FanPushConfigAsync(MobileSession actor,MobileTrainingEnrollmentStore enrollment,
+        WebPushDeliverySettings settings,CancellationToken ct)
+    {
+        if(actor.Role!=MobileRole.Fan||actor.TrainingGeneration<=0)throw MobilePassingGameStore.Denied();
+        MobilePassingGameStore.Authorize(actor,configuration);
+        if(configuration["TrainingHub:FanMaterialPushRegistrationEnabled"]!="true"||
+           configuration["TrainingHub:PassingMaterialEnabled"]!="true"||
+           configuration["TrainingHub:PassingRecommendationEnabled"]!="true"||
+           !settings.Enabled||settings.PublicKey is null)throw MobilePassingGameStore.Unavailable();
+        var current=await enrollment.ExecuteAsync(actor,false,ct);
+        if(current.Status!="enrolled"||current.ClassificationChanged!=false)throw MobilePassingGameStore.Denied();
+        return JsonSerializer.SerializeToElement(new{public_key=settings.PublicKey});
+    }
+
     internal static bool ValidProjection(JsonElement e)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||status.ValueKind!=JsonValueKind.String||
@@ -294,6 +395,33 @@ public static class MobilePassingMaterialEndpoints
                     return await store.PushPreferenceAsync(actor,request,ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingMaterialPushPreference")
+            .ExcludeFromDescription().WithMobileErrors();
+        endpoints.MapPost("/api/mobile/hub/football-iq/passing/material/fan-push-device",
+            (HttpContext context,MobilePassingMaterialStore store,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(async ()=>
+                {
+                    var actor=MobilePrincipal.Read(context.User);
+                    var request=await MobilePassingMaterialStore.ReadFanPushRegistrationAsync(context.Request,ct);
+                    return await store.FanPushRegistrationAsync(actor,request,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingFanMaterialPushDevice")
+            .ExcludeFromDescription().WithMobileErrors();
+        endpoints.MapGet("/api/mobile/hub/football-iq/passing/material/fan-push-config",
+            (HttpContext context,MobilePassingMaterialStore store,MobileTrainingEnrollmentStore enrollment,
+                WebPushDeliverySettings settings,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(async ()=>
+                {
+                    if(context.Request.QueryString.HasValue||context.Request.ContentLength is >0||
+                        context.Request.Headers.ContainsKey("Transfer-Encoding"))throw MobilePassingGameStore.Invalid();
+                    return await store.FanPushConfigAsync(MobilePrincipal.Read(context.User),enrollment,settings,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingFanMaterialPushConfig")
             .ExcludeFromDescription().WithMobileErrors();
         return endpoints;
     }

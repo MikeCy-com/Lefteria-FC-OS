@@ -1898,6 +1898,35 @@ export function createMobileAuthController(options: {
             throw error;
           }
         },
+        async fanMaterialPushConfig():Promise<string|null>{
+          if(current?.role!=='fan'||!isCurrent())return null;
+          try{
+            const data=await chatRequest('/api/mobile/hub/football-iq/passing/material/fan-push-config','GET');
+            if(!isCurrent())return null;
+            if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||
+               !('public_key' in data)||typeof data.public_key!=='string'||!/^[A-Za-z0-9_-]{80,128}$/.test(data.public_key))
+              throw new Error('Unverified educational device configuration.');
+            return data.public_key;
+          }catch(error){
+            if(error instanceof ApiFailure&&[401,403,404,503].includes(error.status))return null;
+            throw error;
+          }
+        },
+        async fanMaterialPushDevice(hash:string,enabled:boolean|null,endpoint:string|null):Promise<boolean|null>{
+          if(current?.role!=='fan'||!isCurrent()||!/^[a-f0-9]{64}$/.test(hash)||
+            (enabled===true?(typeof endpoint!=='string'||endpoint.length>2048):endpoint!==null))return null;
+          try{
+            const data=await chatRequest('/api/mobile/hub/football-iq/passing/material/fan-push-device','POST',{endpoint_hash:hash,enabled,endpoint});
+            if(!isCurrent())return null;
+            if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||
+              !('enabled' in data)||typeof data.enabled!=='boolean'||enabled!==null&&data.enabled!==enabled)
+              throw new Error('Unverified educational notification preference.');
+            return data.enabled;
+          }catch(error){
+            if(error instanceof ApiFailure&&[401,403,404,503].includes(error.status))return null;
+            throw error;
+          }
+        },
         async materialAvailability():Promise<PassingMaterialAvailability|null>{
           if(!isCurrent())return null;
           try{
