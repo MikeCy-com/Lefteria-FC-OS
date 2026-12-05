@@ -28,6 +28,8 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:PassingGameEnabled"]="true",
                     ["TrainingHub:PassingRecommendationEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:PassingMaterialEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:MaterialPushPreferenceEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:MaterialPushQuietHoursEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalAchievementsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalCelebrationsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalSharingEnabled"]=beforeFirst?"false":"true"
@@ -667,6 +669,7 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            if(!beforeFirst&&!transferFan)await CheckTrainingPushQuietPreferenceAsync(client,playerIdentity,fanIdentity);
             var academyPosition=academy.GetProperty("verified_position").GetString()!;
             if(beforeFirst)
             {
@@ -791,6 +794,7 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("all",fan.GetProperty("verified_position").GetString(),"Fan inherited a roster position.");
             Check.True(fan.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),"Same phone merged distinct subjects.");
             Stable(fan,await Read(200));Stable(fan,await Start(200));
+            if(!transferFan)await QuietPreference(client,new{hash=new string('a',64),operation="read"},403);
             // Separate educational fan device consent; no actual browser or provider.
             await using(var push=await db.Database.BeginTransactionAsync())
             {
