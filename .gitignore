@@ -12,8 +12,7 @@ frontend/build/
 .runtime/
 frontend/yarn.lock
 backend/__pycache__/
-.cursor/hooks/__pycache__/
-.cursor/hooks/state/
+ops/agents/portable/**/__pycache__/
 *.env
 credentials.json
 *.pem

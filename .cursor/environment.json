@@ -1,9 +1,0 @@
-{
-  "name": "Lefteria FC OS",
-  "user": "ubuntu",
-  "ports": [
-    { "name": "web", "port": 3000 }
-  ],
-  "install": "[ ! -d '/agent/repos/lefteria-fc-os' ] || cd '/agent/repos/lefteria-fc-os' || exit $?\nbash .cursor/cloud-agent-install.sh",
-  "start": "[ ! -d '/agent/repos/lefteria-fc-os' ] || cd '/agent/repos/lefteria-fc-os' || exit $?\nbash .cursor/cloud-agent-start.sh"
-}
