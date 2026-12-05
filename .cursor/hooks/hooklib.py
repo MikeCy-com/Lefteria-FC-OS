@@ -33,6 +33,29 @@ SPECIALISTS = {
     "release-reviewer": {"writes": False},
 }
 
+# Reference material may appear in many specialist prompts; it must not claim a write lock.
+OVERLAP_IGNORE_PREFIXES = (
+    "docs/",
+    ".cursor/agents/",
+    ".cursor/skills/",
+    ".cursor/rules/",
+)
+
+# When a task does not use OWNED PATHS, only paths under these prefixes count for overlap.
+SPECIALIST_WRITE_PREFIXES: dict[str, tuple[str, ...]] = {
+    "frontend-engineer": ("frontend/",),
+    "backend-engineer": ("backend/", "contracts/", "ops/postgres/", "ops/rls/"),
+    "ui-ux-designer": ("frontend/",),
+    "qa-engineer": ("frontend/tests/", "backend/tests/", "deploy/preview/", "e2e/"),
+    "security-engineer": ("backend/", "frontend/", "ops/", "contracts/"),
+    "performance-engineer": ("frontend/", "backend/", "ops/", "deploy/"),
+    "devops-engineer": ("deploy/", ".github/", ".cursor/hooks/", "docker-compose"),
+}
+
+OWNED_PATHS_LINE = re.compile(
+    r"(?im)^(?:OWNED\s+PATHS?|WRITE\s+PATHS?|ASSIGNMENT)\s*:\s*(.+)$"
+)
+
 BUILTINS = {
     "generalPurpose",
     "explore",
@@ -331,12 +354,40 @@ def evaluate_edit(payload: dict) -> dict:
     return {}
 
 
-def claimed_paths(task: str) -> list[str]:
-    return sorted(set(PATH_TOKEN.findall(task or "")))
+def _paths_from_tokens(tokens: list[str]) -> list[str]:
+    return sorted({token for token in tokens if not any(token.startswith(prefix) for prefix in OVERLAP_IGNORE_PREFIXES)})
+
+
+def claimed_paths(task: str, specialist: str = "") -> list[str]:
+    text = task or ""
+    explicit: list[str] = []
+    for match in OWNED_PATHS_LINE.finditer(text):
+        explicit.extend(PATH_TOKEN.findall(match.group(1)))
+    if explicit:
+        return sorted(set(explicit))
+    raw = _paths_from_tokens(PATH_TOKEN.findall(text))
+    prefixes = SPECIALIST_WRITE_PREFIXES.get(specialist)
+    if not prefixes:
+        return raw
+    scoped = [path for path in raw if any(path.startswith(prefix) for prefix in prefixes)]
+    return scoped
 
 
 def reviewer_is_writing(task: str) -> bool:
-    return bool(re.search(r"\b(implement|edit|commit|deploy|modify|write)\b", task or "", re.I))
+    text = task or ""
+    if re.search(r"\b(read[- ]only|independent review|approve or reject|accept or reject)\b", text, re.I):
+        return False
+    if re.search(r"^\s*(implement|edit|commit|deploy|modify|write)\b", text, re.I):
+        return True
+    if re.search(
+        r"\b(you must|you should|your (?:job|task) is to)\s+(implement|edit|commit|deploy|modify|write)\b",
+        text,
+        re.I,
+    ):
+        return True
+    if re.search(r"\b(implement the|implement missing|implement fixes|write the fix)\b", text, re.I):
+        return True
+    return False
 
 
 def forbidden_assignment(task: str) -> str | None:
@@ -344,6 +395,16 @@ def forbidden_assignment(task: str) -> str | None:
     if re.search(r"\b(force[\s-]push|production database|drop database|read \.env)\b", lowered, re.I):
         return "The assignment asks for a blocked production, secret, or destructive action."
     return None
+
+
+def task_is_read_only(task: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(read[- ]only|audit only|investigate only|do not edit|no file edits)\b",
+            task or "",
+            re.I,
+        )
+    )
 
 
 def evaluate_subagent_start(payload: dict) -> dict:
@@ -359,7 +420,7 @@ def evaluate_subagent_start(payload: dict) -> dict:
         return deny("The release reviewer is read-only and cannot implement this task.")
     if kind not in SPECIALISTS and kind not in BUILTINS:
         return deny("Unknown specialist. Delegate to a project subagent or a supported built-in.")
-    paths = claimed_paths(task)
+    paths = [] if task_is_read_only(task) else claimed_paths(task, specialist=kind)
     current = cycle(payload)
     active = current["active"]
     if SPECIALISTS.get(kind, {}).get("writes") and paths:

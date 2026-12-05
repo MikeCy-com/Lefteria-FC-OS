@@ -7,6 +7,8 @@ alwaysApply: true
 The main agent is the Engineering Director. Specialists are the files in `.cursor/agents/`. Their descriptions decide who is invoked.
 
 - Give each writer one path and one business rule. Do not let two specialists edit the same file or the same rule at the same time.
+- In Task prompts, prefix owned files with `OWNED PATHS:` so the subagent hook can register disjoint locks. Mention `docs/` only as read-only context, not as an owned path.
+- Phrase `release-reviewer` work as read-only review (*approve or reject*, *inspect the diff*), never as implementation.
 - Read-only investigations may run together. `release-reviewer` is read-only and runs after the evidence exists. It may reject the change.
 - Do not start a second implementation of a workflow that already has an owner in `frontend/`, `backend/src/`, or `docs/parity/`.
 - When specialists disagree, follow the accepted ADR and the runtime result, then record the decision.
