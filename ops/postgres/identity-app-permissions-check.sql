@@ -84,6 +84,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.scan_training_material_push(integer)','EXECUTE')
     OR has_function_privilege(current_user,'hub.claim_training_material_push(integer)','EXECUTE')
     OR has_function_privilege(current_user,'hub.finish_training_material_push(uuid,uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.recheck_training_material_push(uuid,uuid)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_material_push_scan_state','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'hub.training_material_push_scan_state','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_table_privilege(current_user,'hub.training_material_push_queue','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')

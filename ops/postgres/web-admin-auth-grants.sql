@@ -222,6 +222,7 @@ REVOKE ALL ON FUNCTION hub.admin_manage_training_lesson_band(text,text,uuid,inte
   hub.scan_training_material_push(integer),
   hub.claim_training_material_push(integer),
   hub.finish_training_material_push(uuid,uuid,text),
+  hub.recheck_training_material_push(uuid,uuid),
   hub.read_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
   hub.training_passing_focus_v1(integer,integer),
   hub.training_quiz_fingerprint(uuid),

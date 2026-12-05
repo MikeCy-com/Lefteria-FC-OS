@@ -48,5 +48,71 @@ internal sealed partial class IdentityHttpChecks
                 DELETE FROM hub.training_material_push_queue WHERE id={entry} AND assignment_id={assignment}
                 """);
         }
+        await CheckTrainingMaterialPushExpiryDuringLockAsync(assignment,unit,revision);
+    }
+
+    private async Task CheckTrainingMaterialPushExpiryDuringLockAsync(Guid assignment,Guid unit,Guid revision)
+    {
+        await using var lockOwner=database.CreateContext();
+        await using var finisher=database.CreateContext();
+        var entry=Guid.NewGuid();
+        var token=Guid.NewGuid();
+        await finisher.Database.OpenConnectionAsync();
+        var finisherPid=await finisher.Database.SqlQueryRaw<int>("""
+            SELECT pg_backend_pid() AS "Value"
+            """).SingleAsync();
+        try
+        {
+            await lockOwner.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO hub.training_material_push_queue(id,device_kind,device_id,device_session_id,generation,
+                    assignment_id,unit_version_id,revision_id,expires_at,lease_token,lease_until,attempt_count)
+                VALUES({entry},'player',gen_random_uuid(),gen_random_uuid(),1,{assignment},{unit},{revision},
+                    clock_timestamp()+interval '1 hour',{token},clock_timestamp()+interval '5 seconds',1)
+                """);
+            Task<bool> finish;
+            var waitedForQueueLock=false;
+            await using(var firstSession=await lockOwner.Database.BeginTransactionAsync())
+            {
+                await lockOwner.Database.ExecuteSqlInterpolatedAsync($"""
+                    SELECT id FROM hub.training_material_push_queue WHERE id={entry} FOR UPDATE
+                    """);
+                finish=finisher.Database.SqlQuery<bool>($"""
+                    SELECT hub.finish_training_material_push({entry},{token},'complete') AS "Value"
+                    """).SingleAsync();
+                for(var i=0;i<30&&!finish.IsCompleted;i++)
+                {
+                    if(await lockOwner.Database.SqlQuery<bool>($"""
+                        SELECT cardinality(pg_blocking_pids({finisherPid}))>0 AS "Value"
+                        """).SingleAsync())
+                    {
+                        waitedForQueueLock=true;
+                        break;
+                    }
+                    await Task.Delay(50);
+                }
+                if(waitedForQueueLock)
+                    await lockOwner.Database.ExecuteSqlInterpolatedAsync($"""
+                        SELECT pg_sleep(greatest(0,extract(epoch FROM
+                            (lease_until+interval '200 milliseconds'-clock_timestamp())))::double precision)
+                        FROM hub.training_material_push_queue WHERE id={entry}
+                        """);
+                await firstSession.RollbackAsync();
+            }
+            Check.True(!await finish,"A token that expired while waiting completed a queue entry.");
+            Check.True(waitedForQueueLock,"The finisher never waited on the database row lock.");
+            Check.True(await lockOwner.Database.SqlQuery<bool>($"""
+                SELECT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE id={entry} AND status='pending'
+                    AND lease_token={token} AND lease_until<=clock_timestamp()) AS "Value"
+                """).SingleAsync(),"An expired finisher cancelled or changed the queue entry.");
+            Check.True(!await lockOwner.Database.SqlQuery<bool>($"""
+                SELECT hub.recheck_training_material_push({entry}) AS "Value"
+                """).SingleAsync(),"The scanner accepted a deliberately unbound device after the stale finish.");
+        }
+        finally
+        {
+            await lockOwner.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM hub.training_material_push_queue WHERE id={entry} AND assignment_id={assignment}
+                """);
+        }
     }
 }

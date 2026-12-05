@@ -28,7 +28,7 @@ public sealed class TrainingHubMaterialPushLease : Migration
       CREATE INDEX training_material_push_claim_due
         ON hub.training_material_push_queue((coalesce(next_attempt_at,queued_at)),id)
         WHERE status='pending';
-      """+Recheck.Replace("/*LEASE_CLEAR*/",",lease_token=NULL,lease_until=NULL,next_attempt_at=NULL",StringComparison.Ordinal)+"""
+      """+BuildRecheck(leaseColumns:true)+BuildRecheck(leaseColumns:true,tokenAware:true)+"""
 
       -- Returns only opaque handles, not identity, endpoint or material data.
       -- Owner-only; this is not a provider handoff.
@@ -86,7 +86,7 @@ public sealed class TrainingHubMaterialPushLease : Migration
           WHERE q.id=_id AND q.status='pending' AND q.lease_token=_token
             AND q.lease_until>clock_timestamp() AND q.expires_at>clock_timestamp();
         IF NOT FOUND THEN RETURN false; END IF;
-        IF NOT hub.recheck_training_material_push(_id) THEN RETURN false; END IF;
+        IF NOT hub.recheck_training_material_push(_id,_token) THEN RETURN false; END IF;
         v_now:=clock_timestamp();
         v_retry:=v_now+interval '5 minutes';
         UPDATE hub.training_material_push_queue q SET
@@ -100,7 +100,8 @@ public sealed class TrainingHubMaterialPushLease : Migration
         RETURN FOUND;
       END $finish$;
 
-      REVOKE ALL ON FUNCTION hub.claim_training_material_push(integer),
+      REVOKE ALL ON FUNCTION hub.recheck_training_material_push(uuid,uuid),
+        hub.claim_training_material_push(integer),
         hub.finish_training_material_push(uuid,uuid,text) FROM PUBLIC;
       """);
 
@@ -110,9 +111,10 @@ public sealed class TrainingHubMaterialPushLease : Migration
         IF EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE attempt_count>0 OR status='completed')
           THEN RAISE EXCEPTION 'training_material_push_lease_requires_forward_recovery'; END IF;
       END $protect$;
-      DROP FUNCTION hub.finish_training_material_push(uuid,uuid,text),hub.claim_training_material_push(integer);
+      DROP FUNCTION hub.finish_training_material_push(uuid,uuid,text),hub.claim_training_material_push(integer),
+        hub.recheck_training_material_push(uuid,uuid);
       DROP INDEX hub.training_material_push_claim_due;
-      """+Recheck.Replace("/*LEASE_CLEAR*/","",StringComparison.Ordinal)+"""
+      """+BuildRecheck(leaseColumns:false)+"""
       ALTER TABLE hub.training_material_push_queue
         DROP CONSTRAINT training_material_push_lease_shape,
         DROP CONSTRAINT training_material_push_queue_status_check,
@@ -120,9 +122,21 @@ public sealed class TrainingHubMaterialPushLease : Migration
         DROP COLUMN next_attempt_at,DROP COLUMN attempt_count,DROP COLUMN lease_until,DROP COLUMN lease_token;
       """);
 
+    // Keep authority and lock order identical across both signatures. Only
+    // finish fences cancellation on a still-live token after those locks.
+    private static string BuildRecheck(bool leaseColumns,bool tokenAware=false)=>Recheck
+        .Replace("/*TOKEN_ARG*/",tokenAware?",_token uuid":"",StringComparison.Ordinal)
+        .Replace("/*TOKEN_FENCE*/",tokenAware
+          ? "IF _token IS NULL OR v_row.lease_token IS DISTINCT FROM _token OR v_row.lease_until IS NULL OR v_row.lease_until<=clock_timestamp() THEN RETURN false; END IF;"
+          : "",StringComparison.Ordinal)
+        .Replace("/*LEASE_CLEAR*/",leaseColumns?",lease_token=NULL,lease_until=NULL,next_attempt_at=NULL":"",StringComparison.Ordinal)
+        .Replace("/*TOKEN_UPDATE_FENCE*/",tokenAware
+          ? " AND lease_token=_token AND lease_until>clock_timestamp()"
+          : "",StringComparison.Ordinal);
+
     // Same authority and lock order as the queue's original recheck.
     private const string Recheck = """
-      CREATE OR REPLACE FUNCTION hub.recheck_training_material_push(_id uuid)
+      CREATE OR REPLACE FUNCTION hub.recheck_training_material_push(_id uuid/*TOKEN_ARG*/)
       RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER
       SET search_path=pg_catalog,pg_temp AS $recheck$
       DECLARE v_row hub.training_material_push_queue%ROWTYPE;v_target jsonb;
@@ -136,10 +150,11 @@ public sealed class TrainingHubMaterialPushLease : Migration
         -- Never trust a stale candidate after another worker cancels it.
         SELECT * INTO v_row FROM hub.training_material_push_queue WHERE id=_id AND status='pending' FOR UPDATE;
         IF NOT FOUND THEN RETURN false; END IF;
+        /*TOKEN_FENCE*/
         IF v_row.expires_at<=clock_timestamp() OR v_target IS DISTINCT FROM jsonb_build_object(
           'session',v_row.device_session_id,'generation',v_row.generation,'assignment',v_row.assignment_id,
           'unit',v_row.unit_version_id,'revision',v_row.revision_id) THEN
-          UPDATE hub.training_material_push_queue SET status='cancelled'/*LEASE_CLEAR*/ WHERE id=_id;
+          UPDATE hub.training_material_push_queue SET status='cancelled'/*LEASE_CLEAR*/ WHERE id=_id/*TOKEN_UPDATE_FENCE*/;
           RETURN false;
         END IF;
         RETURN true;
