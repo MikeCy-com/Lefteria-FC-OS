@@ -44,6 +44,7 @@ internal sealed partial class WebAdminHttpChecks
             operation = "update", expected_revision = expected, enabled, approval_reference = approval, attested
         };
 
+        var phase = "prepare disposable controls";
         async Task<JsonElement> SendAsync(HttpClient client, string cookie, object body, int expected,
             string? error = null, bool wrongOrigin = false)
         {
@@ -55,6 +56,8 @@ internal sealed partial class WebAdminHttpChecks
                 request.Headers.Add("Origin", "https://foreign-fixture.invalid");
             }
             using var response = await client.SendAsync(request);
+            if ((int)response.StatusCode != expected)
+                Console.Error.WriteLine($"Cohort release fixture: {phase}; expected HTTP {expected}, got {(int)response.StatusCode}.");
             // The origin guard responds before the private endpoint is reached.
             var cache = response.Headers.CacheControl;
             Require(cache is { NoStore: true } && (wrongOrigin || cache.Private),
@@ -89,12 +92,14 @@ internal sealed partial class WebAdminHttpChecks
         {
             await database.PrepareTrainingCohortReleaseAsync(super);
             prepared = true;
+            phase = "unavailable safeguards and initial read";
             var read = new { operation = "read" };
             AssertRelease(await SendAsync(enabledClient, superLogin.Cookie, read, 200), 0, false);
             await SendAsync(enabledClient, superLogin.Cookie, Update(0, true, raise), 503,
                 "training_cohort_release_rejected");
             await database.AssertTrainingCohortReleaseAsync(super, 0, false, false);
 
+            phase = "role, origin and attestation denial";
             await database.SetTrainingCohortSafeguardAsync(super, true);
             await SendAsync(offClient, offLogin.Cookie, Update(0, true, denied), 503,
                 "training_cohort_release_disabled");
@@ -108,6 +113,7 @@ internal sealed partial class WebAdminHttpChecks
                 "request_origin_denied", wrongOrigin: true);
             await database.AssertTrainingCohortReleaseAsync(super, 0, false, false);
 
+            phase = "enable and reject stale or repeated approval";
             AssertRelease(await SendAsync(enabledClient, superLogin.Cookie, Update(0, true, raise), 200), 1, true);
             AssertRelease(await SendAsync(enabledClient, superLogin.Cookie, read, 200), 1, true);
             await SendAsync(enabledClient, superLogin.Cookie, Update(0, false, stale), 409,
@@ -116,6 +122,7 @@ internal sealed partial class WebAdminHttpChecks
                 "training_cohort_release_rejected");
             await database.AssertTrainingCohortReleaseAsync(super, 1, true, true, raise);
 
+            phase = "withdraw safeguards and stop on default-off host";
             await database.SetTrainingCohortSafeguardAsync(super, false);
             // The stored decision is still on, but fresh safeguards have
             // already made its effective gate false. The default-off host
@@ -126,6 +133,12 @@ internal sealed partial class WebAdminHttpChecks
             AssertRelease(await SendAsync(offClient, offLogin.Cookie, read, 200), 2, false);
             AssertRelease(await SendAsync(enabledClient, superLogin.Cookie, read, 200), 2, false);
             await database.AssertTrainingCohortReleaseAsync(super, 2, false, false, raise, stop);
+        }
+        catch
+        {
+            // Fixed test stage only: never print exception text, requests, or DB identifiers.
+            Console.Error.WriteLine("Cohort release HTTP fixture failed at: " + phase);
+            throw;
         }
         finally
         {
