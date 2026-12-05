@@ -154,7 +154,7 @@ internal static class TestRunner
                     Console.Error.WriteLine($"FAIL {name}: {exception.GetType().Name}: {exception.Message}{reason}");
                 }
             }
-            try { if (!sectionsOnly) await WebAdminHttpChecks.RunAsync(fixturePath, fixture); }
+            try { if (!sectionsOnly) await WebAdminHttpChecks.RunAsync(fixturePath, fixture, database.SnapshotFixtureAdminIds()); }
             catch (Exception error)
             {
                 failures++;
