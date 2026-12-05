@@ -145,3 +145,10 @@ export function contextualBottomTabFor(activeTab: MobileTab, role: MobileRole): 
   const contextual = CONTEXTUAL_PRIMARY_TABS[role]?.[activeTab];
   return contextual && primaryTabs(role).includes(contextual) ? contextual : null;
 }
+
+// Desktop exposes more of the verified active role's navigation without
+// changing the role's capabilities. Header account actions stay in the header.
+export function desktopSecondaryTabs(role: MobileRole): readonly MobileTab[] {
+  const primary = primaryTabs(role);
+  return allowedTabs(role).filter(tab => !primary.includes(tab) && tab !== 'profile' && tab !== 'notifications');
+}

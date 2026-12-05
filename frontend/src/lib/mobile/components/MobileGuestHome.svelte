@@ -80,7 +80,7 @@
 </MobileShell>
 
 <style>
-  .guest-content {max-width:960px;margin:0 auto;display:grid;gap:14px;color:var(--lf-text,#fff)}
+  .guest-content {width:100%;max-width:none;margin:0;display:grid;gap:14px;color:var(--lf-text,#fff)}
   .guest-welcome,.guest-section {padding:18px;border:1px solid #343331;border-radius:10px;background:linear-gradient(145deg,#191a1b,#101112)}
   .guest-welcome {border-color:#695227;background:linear-gradient(145deg,#2c2416,#101112 70%)}
   .guest-content h1 {font:700 26px/1.1 'Fira Sans Extra Condensed',sans-serif;margin:0 0 10px}

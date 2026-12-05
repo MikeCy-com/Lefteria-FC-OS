@@ -499,8 +499,8 @@
         {/key}
         <section class="content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
-          <h2 id="os-install-title">Η επίσημη εφαρμογή Lefteria FC OS</h2>
-          <p>Εγκατέστησε το OS στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
+          <h2 id="os-install-title">Η επίσημη εφαρμογή Lefteria FC</h2>
+          <p>Εγκατέστησε την εφαρμογή στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
           <AppInstallButton />
         </section>
         <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />

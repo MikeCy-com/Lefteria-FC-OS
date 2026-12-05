@@ -133,6 +133,20 @@ try {
         assert.deepEqual(snapshot.tabs,primaryTabs(role),
           'Actual /app bottom tabs must reflect only verified role');
         assert.equal(snapshot.mainLandmarks,1);
+        const desktop=viewport.width>=1024;
+        const extra=page.getByTestId('desktop-extra-nav');
+        assert.equal(await extra.isVisible(),desktop,'Desktop-only role navigation must be responsive');
+        const secondaryTabs=await extra.locator('[data-testid^="desktop-tab-"]').evaluateAll(
+          buttons=>buttons.map(button=>button.getAttribute('data-testid').slice('desktop-tab-'.length)));
+        assert.deepEqual(secondaryTabs,allowedTabs(role).filter(tab=>!primaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications'));
+        if(desktop){
+          const rect=await shell.evaluate(el=>{
+            const nav=el.querySelector('[data-testid="bottom-nav"]').getBoundingClientRect();
+            const main=el.querySelector('main').getBoundingClientRect();
+            return {navRight:nav.right,mainLeft:main.left,mainRight:main.right,clientWidth:document.documentElement.clientWidth};
+          });
+          assert.ok(Math.abs(rect.navRight-rect.mainLeft)<=2&&Math.abs(rect.mainRight-rect.clientWidth)<=2,'Desktop app must fill viewport beside sidebar');
+        }
         assert.ok(snapshot.scrollWidth<=snapshot.clientWidth+2,
           viewport.name+'/'+role+' : authenticated mobile screen overflows horizontally');
         assert.equal(snapshot.cachedRoles,JSON.stringify([role]),

@@ -33,7 +33,7 @@
 {#if $controller.status === 'anonymous'}
   <aside class="os-install-entry" data-testid="mobile-login-os-install">
     <div>
-      <strong>Lefteria FC OS</strong>
+      <strong>Lefteria FC</strong>
       {#if returnTab && returnTab !== 'home'}
         <span data-testid="login-intended-tab">Συνδέσου με τον διαθέσιμο ρόλο για πρόσβαση: <strong>{TAB_NAMES[returnTab]}</strong></span>
       {:else}
