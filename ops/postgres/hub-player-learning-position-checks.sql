@@ -1554,6 +1554,49 @@ BEGIN
             'read',NULL,NULL,NULL) IS DISTINCT FROM jsonb_build_object('status','available',
             'assignment_id',v_old_assignment,'unit_version_id',v_unit,'revision_id',v_article_revision,'acknowledged',false)
             THEN RAISE EXCEPTION 'training_material_ack_default_wrong'; END IF;
+          -- No real endpoint, provider or outbound delivery. Exercise the
+          -- actual consent and candidate authority in a rollback subtransaction.
+          DECLARE
+            v_sub uuid:=gen_random_uuid();v_hash text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
+          BEGIN
+            INSERT INTO club.mobile_push_subscriptions(id,identity_id,endpoint_hash,endpoint,p256dh,auth_secret)
+              VALUES(v_sub,learner,v_hash,'https://fcm.googleapis.com/fcm/send/synthetic',repeat('a',87),repeat('b',22));
+            IF hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,NULL)
+              IS DISTINCT FROM '{"enabled":false}'::jsonb OR hub.training_material_push_eligible(v_sub)
+              THEN RAISE EXCEPTION 'training_material_push_default_on'; END IF;
+            IF hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,true)
+              IS DISTINCT FROM '{"enabled":true}'::jsonb THEN RAISE EXCEPTION 'training_material_push_optin_failed'; END IF;
+            IF NOT hub.training_material_push_eligible(v_sub)
+              THEN RAISE EXCEPTION 'training_material_push_unread_not_eligible'; END IF;
+            BEGIN
+              PERFORM hub.training_material_push_preference(training_sid,1,learner,'35799500451','player',training_exp,v_hash,true);
+              RAISE EXCEPTION 'training_material_push_stale_session_accepted';
+            EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+            BEGIN
+              UPDATE hub.training_material_push_preferences SET generation=1 WHERE subscription_id=v_sub;
+              IF hub.training_material_push_eligible(v_sub)
+                THEN RAISE EXCEPTION 'training_material_push_stale_generation_eligible'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback stale generation';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            BEGIN
+              UPDATE club.mobile_push_subscriptions SET revoked_at=clock_timestamp() WHERE id=v_sub;
+              IF hub.training_material_push_eligible(v_sub)
+                THEN RAISE EXCEPTION 'training_material_push_revoked_device_eligible'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback device revocation';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            BEGIN
+              PERFORM hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+                'acknowledge',v_old_assignment,v_unit,v_article_revision);
+              IF hub.training_material_push_eligible(v_sub)
+                THEN RAISE EXCEPTION 'training_material_push_acknowledged_eligible'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback temporary acknowledgment';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            IF hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,false)
+              IS DISTINCT FROM '{"enabled":false}'::jsonb THEN RAISE EXCEPTION 'training_material_push_optout_failed'; END IF;
+            IF hub.training_material_push_eligible(v_sub)
+              THEN RAISE EXCEPTION 'training_material_push_optout_eligible'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic push consent';
+          EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
           BEGIN
             PERFORM hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
               'acknowledge',v_old_assignment,v_unit,gen_random_uuid());
@@ -1644,6 +1687,14 @@ BEGIN
         BEGIN
           PERFORM 1 FROM hub.training_material_acknowledgments;
           RAISE EXCEPTION 'training_material_ack_verifier_table_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.training_material_push_eligible(gen_random_uuid());
+          RAISE EXCEPTION 'training_material_push_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM 1 FROM hub.training_material_push_preferences;
+          RAISE EXCEPTION 'training_material_push_verifier_table_access';
         EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         RESET ROLE;
         BEGIN
