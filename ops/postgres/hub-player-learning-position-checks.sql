@@ -1557,17 +1557,53 @@ BEGIN
           -- No real endpoint, provider or outbound delivery. Exercise the
           -- actual consent and candidate authority in a rollback subtransaction.
           DECLARE
-            v_sub uuid:=gen_random_uuid();v_hash text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
+            v_sub uuid:=gen_random_uuid();v_hash text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);v_queue uuid;
           BEGIN
             INSERT INTO club.mobile_push_subscriptions(id,identity_id,endpoint_hash,endpoint,p256dh,auth_secret)
               VALUES(v_sub,learner,v_hash,'https://fcm.googleapis.com/fcm/send/synthetic',repeat('a',87),repeat('b',22));
             IF hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,NULL)
               IS DISTINCT FROM '{"enabled":false}'::jsonb OR hub.training_material_push_eligible(v_sub)
               THEN RAISE EXCEPTION 'training_material_push_default_on'; END IF;
+            PERFORM hub.enqueue_training_material_push('player',v_sub);
+            IF EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub)
+              THEN RAISE EXCEPTION 'training_material_queue_without_consent'; END IF;
             IF hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,true)
               IS DISTINCT FROM '{"enabled":true}'::jsonb THEN RAISE EXCEPTION 'training_material_push_optin_failed'; END IF;
             IF NOT hub.training_material_push_eligible(v_sub)
               THEN RAISE EXCEPTION 'training_material_push_unread_not_eligible'; END IF;
+            BEGIN
+              PERFORM hub.scan_training_material_push(26);
+              RAISE EXCEPTION 'training_material_scan_unbounded';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            UPDATE hub.training_material_push_scan_state SET player_after=NULL,fan_after=NULL,queue_after=NULL WHERE singleton;
+            IF hub.scan_training_material_push(1) IS DISTINCT FROM true
+              THEN RAISE EXCEPTION 'training_material_scan_projection'; END IF;
+            IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_scan_state WHERE singleton AND player_after=v_sub)
+              THEN RAISE EXCEPTION 'training_material_scan_cursor_not_advanced'; END IF;
+            IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub AND status='pending')
+              THEN RAISE EXCEPTION 'training_material_scan_no_queue'; END IF;
+            PERFORM hub.scan_training_material_push(1);
+            IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_scan_state WHERE singleton AND player_after IS NULL)
+              THEN RAISE EXCEPTION 'training_material_scan_cursor_not_wrapped'; END IF;
+            PERFORM hub.scan_training_material_push(1);
+            PERFORM hub.enqueue_training_material_push('player',v_sub);
+            PERFORM hub.enqueue_training_material_push('player',v_sub);
+            SELECT id INTO STRICT v_queue FROM hub.training_material_push_queue
+              WHERE device_kind='player' AND device_id=v_sub AND assignment_id=v_old_assignment
+                AND unit_version_id=v_unit AND revision_id=v_article_revision AND status='pending'
+                AND device_session_id=training_sid AND generation=3;
+            IF (SELECT count(*) FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub)<>1
+              OR NOT hub.recheck_training_material_push(v_queue)
+              THEN RAISE EXCEPTION 'training_material_queue_dedup_or_target'; END IF;
+            BEGIN
+              UPDATE hub.training_material_push_queue SET queued_at=clock_timestamp()-interval '49 hours',
+                expires_at=clock_timestamp()-interval '1 hour' WHERE id=v_queue;
+              IF hub.recheck_training_material_push(v_queue)
+                THEN RAISE EXCEPTION 'training_material_queue_expired_eligible'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE id=v_queue AND status='cancelled')
+                THEN RAISE EXCEPTION 'training_material_queue_expired_not_cancelled'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback queue expiration';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
             BEGIN
               PERFORM hub.training_material_push_preference(training_sid,1,learner,'35799500451','player',training_exp,v_hash,true);
               RAISE EXCEPTION 'training_material_push_stale_session_accepted';
@@ -1576,6 +1612,8 @@ BEGIN
               UPDATE hub.training_material_push_preferences SET generation=1 WHERE subscription_id=v_sub;
               IF hub.training_material_push_eligible(v_sub)
                 THEN RAISE EXCEPTION 'training_material_push_stale_generation_eligible'; END IF;
+              IF hub.recheck_training_material_push(v_queue)
+                THEN RAISE EXCEPTION 'training_material_queue_stale_generation_eligible'; END IF;
               RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback stale generation';
             EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
             BEGIN
@@ -1589,12 +1627,24 @@ BEGIN
                 'acknowledge',v_old_assignment,v_unit,v_article_revision);
               IF hub.training_material_push_eligible(v_sub)
                 THEN RAISE EXCEPTION 'training_material_push_acknowledged_eligible'; END IF;
+              IF hub.recheck_training_material_push(v_queue)
+                THEN RAISE EXCEPTION 'training_material_queue_acknowledged_eligible'; END IF;
               RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback temporary acknowledgment';
             EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
             IF hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,false)
               IS DISTINCT FROM '{"enabled":false}'::jsonb THEN RAISE EXCEPTION 'training_material_push_optout_failed'; END IF;
             IF hub.training_material_push_eligible(v_sub)
               THEN RAISE EXCEPTION 'training_material_push_optout_eligible'; END IF;
+            UPDATE hub.training_material_push_scan_state SET queue_after=NULL WHERE singleton;
+            PERFORM hub.scan_training_material_push(1);
+            IF hub.recheck_training_material_push(v_queue)
+              THEN RAISE EXCEPTION 'training_material_queue_optout_eligible'; END IF;
+            IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE id=v_queue AND status='cancelled')
+              THEN RAISE EXCEPTION 'training_material_queue_optout_not_cancelled'; END IF;
+            PERFORM hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,true);
+            PERFORM hub.enqueue_training_material_push('player',v_sub);
+            IF EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE device_id=v_sub AND status='pending')
+              THEN RAISE EXCEPTION 'training_material_queue_cancelled_revived'; END IF;
             RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic push consent';
           EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
           BEGIN
@@ -1695,6 +1745,22 @@ BEGIN
         BEGIN
           PERFORM 1 FROM hub.training_material_push_preferences;
           RAISE EXCEPTION 'training_material_push_verifier_table_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.enqueue_training_material_push('player',gen_random_uuid());
+          RAISE EXCEPTION 'training_material_queue_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM 1 FROM hub.training_material_push_queue;
+          RAISE EXCEPTION 'training_material_queue_verifier_table_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.scan_training_material_push(1);
+          RAISE EXCEPTION 'training_material_scan_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM 1 FROM hub.training_material_push_scan_state;
+          RAISE EXCEPTION 'training_material_scan_verifier_table_access';
         EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         RESET ROLE;
         BEGIN
