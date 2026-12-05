@@ -8,6 +8,9 @@
   \quit 2
 \endif
 BEGIN;
+REVOKE ALL ON FUNCTION hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean), hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"learning_worker_role";
+REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"learning_worker_role";
+GRANT EXECUTE ON FUNCTION hub.process_due_training_academy_auto_release(integer) TO :"learning_worker_role";
 REVOKE ALL ON FUNCTION hub.process_due_mobile_lesson_schedules(integer),
   hub.process_due_training_academy_quiz_notices(integer)
   FROM PUBLIC, :"learning_worker_role";
@@ -30,6 +33,13 @@ BEGIN
       'hub.current_mobile_education_lesson(uuid,text,text,timestamptz,text)','EXECUTE')
     OR NOT has_function_privilege(role_name,'hub.process_due_training_academy_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(role_name,'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
+    OR NOT has_function_privilege(role_name,'hub.process_due_training_academy_auto_release(integer)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.training_academy_auto_release_gate()','EXECUTE')
+    OR has_function_privilege(role_name,'hub.training_auto_academy_authority(text,integer,text,text)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.training_academy_auto_legacy_clear(uuid,uuid)','EXECUTE')
+    OR has_table_privilege(role_name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(role_name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(role_name,'hub.training_fan_auto_release_gate()','EXECUTE')
     OR has_function_privilege(role_name,'hub.training_auto_fan_authority(uuid,integer,text)','EXECUTE')
     OR has_function_privilege(role_name,'hub.process_due_training_fan_auto_release(integer)','EXECUTE')

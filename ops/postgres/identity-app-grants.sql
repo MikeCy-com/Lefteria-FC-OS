@@ -834,6 +834,7 @@ REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,t
   hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean),
+  hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean),
   hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
   hub.start_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
@@ -842,6 +843,7 @@ GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,tex
   hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean),
+  hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean),
   hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean),
   hub.mobile_training_passing_game(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid),
   hub.mobile_training_passing_history(uuid,bigint,uuid,text,text,timestamptz),
@@ -868,4 +870,6 @@ GRANT EXECUTE ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid
   identity.revoke_training_mobile_session(uuid,bigint,uuid,text,text,timestamptz)
   TO :"app_role";
 REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fan_authority(uuid,integer,text),hub.process_due_training_fan_auto_release(integer) FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"app_role";
+REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"app_role";
 COMMIT;

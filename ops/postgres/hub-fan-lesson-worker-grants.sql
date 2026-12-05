@@ -7,6 +7,8 @@
   \quit 2
 \endif
 BEGIN;
+REVOKE ALL ON FUNCTION hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean), hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"fan_lesson_worker_role";
+REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"fan_lesson_worker_role";
 REVOKE ALL ON FUNCTION hub.process_due_fan_lesson_schedules(integer),
   hub.process_due_training_fan_quiz_notices(integer),
   hub.process_due_training_fan_auto_release(integer)
@@ -37,6 +39,13 @@ BEGIN
     OR has_function_privilege(name,'hub.process_due_training_academy_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(name,'hub.training_fan_auto_release_gate()','EXECUTE')
     OR has_function_privilege(name,'hub.training_auto_fan_authority(uuid,integer,text)','EXECUTE')
+    OR has_function_privilege(name,'hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean)','EXECUTE')
+    OR has_function_privilege(name,'hub.training_academy_auto_release_gate()','EXECUTE')
+    OR has_function_privilege(name,'hub.training_auto_academy_authority(text,integer,text,text)','EXECUTE')
+    OR has_function_privilege(name,'hub.training_academy_auto_legacy_clear(uuid,uuid)','EXECUTE')
+    OR has_function_privilege(name,'hub.process_due_training_academy_auto_release(integer)','EXECUTE')
+    OR has_table_privilege(name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,REFERENCES')
     OR NOT has_function_privilege(name,'hub.process_due_training_fan_auto_release(integer)','EXECUTE')
     OR has_function_privilege(name,'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
     OR has_function_privilege(name,'hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean)','EXECUTE')

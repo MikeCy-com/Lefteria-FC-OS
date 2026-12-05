@@ -31,7 +31,8 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
            (actor.Role==MobileRole.Fan && (configuration["TrainingHub:FanEnrollmentEnabled"]!="true" ||
              AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"])))) throw Unavailable();
         var autoPreference=body.Operation is "read_auto_release" or "set_auto_release";
-        if(autoPreference&&actor.Role!=MobileRole.Fan)throw Denied();
+        if(autoPreference && ((noticeVersion==4&&actor.Role!=MobileRole.Fan) ||
+                           (noticeVersion==5&&actor.Role!=MobileRole.Player)))throw Denied();
         Validate(body,noticeVersion);
         try
         {
@@ -40,7 +41,9 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
             {
                 var args=autoPreference?"(@sid,@generation,@identity,@phone,@role,@expires,@enabled)::text":"(@sid,@generation,@identity,@phone,@role,@expires,@operation,@locale,@assignment,@version,@answers"+
                     (noticeVersion==3?",@enabled":"")+")::text";
-                var function=autoPreference?"hub.mobile_training_fan_auto_preference":noticeVersion switch
+                var function=autoPreference
+                    ? (noticeVersion==5?"hub.mobile_training_academy_auto_preference":"hub.mobile_training_fan_auto_preference")
+                    : noticeVersion switch
                 {
                     3=>"hub.mobile_training_delivery_with_reminders",
                     2=>"hub.mobile_training_delivery_with_quiz_notice",
@@ -84,12 +87,12 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
     {
         if(b.Operation is "read_auto_release" or "set_auto_release")
         {
-            if(noticeVersion!=4||b.RemindersEnabled is not null||b.Locale is not null||b.AssignmentId is not null||
+            if(noticeVersion is not (4 or 5)||b.RemindersEnabled is not null||b.Locale is not null||b.AssignmentId is not null||
               b.UnitVersionId is not null||b.Answers is not null||
               (b.Operation=="set_auto_release")!=(b.AutoReleaseEnabled is not null))throw Invalid();
             return;
         }
-        if(noticeVersion==4||b.AutoReleaseEnabled is not null)throw Invalid();
+        if(noticeVersion is 4 or 5||b.AutoReleaseEnabled is not null)throw Invalid();
         if(b.Operation=="set_reminders")
         {
             if(noticeVersion!=3||b.RemindersEnabled is null||b.Locale is not null||b.AssignmentId is not null||
@@ -206,7 +209,7 @@ public static class MobileTrainingDeliveryEndpoints
                         throw new MobileAuthException(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid learning request.");
                     var capability=context.Request.Headers["X-Lefteria-Lesson-Notice"];
                     return store.ExecuteAsync(MobilePrincipal.Read(context.User),body,
-                        capability.Count!=1?0:capability[0] switch {"4"=>4,"3"=>3,"2"=>2,"1"=>1,_=>0},ct);
+                        capability.Count!=1?0:capability[0] switch {"5"=>5,"4"=>4,"3"=>3,"2"=>2,"1"=>1,_=>0},ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingDelivery")
             .ExcludeFromDescription().WithMobileErrors();

@@ -528,8 +528,9 @@ try {
           return send(503,{code:'isolated_private_api_unavailable'});
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
-        if(req.headers()['x-lefteria-lesson-notice']==='4'){
-          assert.equal(role,'fan','Academy must not request the paid Fan worker preference');
+        const noticeCapability=req.headers()['x-lefteria-lesson-notice'];
+        if(noticeCapability==='4'||noticeCapability==='5'){
+          assert.equal(noticeCapability,role==='fan'?'4':'5','Automatic release preference used the wrong learner track');
           if(body.operation==='read_auto_release')assert.deepEqual(body,{operation:'read_auto_release'});
           else {
             assert.deepEqual(body,{operation:'set_auto_release',auto_release_enabled:!autoOptIn});
@@ -611,14 +612,14 @@ try {
       assert.equal(celebrationWrites,1);
       const journey=page.getByTestId('training-weekly-learning');
       const autoPreference=page.getByTestId('training-auto-release');
-      if(role==='fan'){
+      {
         await autoPreference.waitFor();
         assert.equal(await autoPreference.getAttribute('aria-pressed'),'false');
         await autoPreference.click();
         await page.locator('[data-testid="training-auto-release"][aria-pressed="true"]').waitFor();
         await autoPreference.click();
         await page.locator('[data-testid="training-auto-release"][aria-pressed="false"]').waitFor();
-      }else assert.equal(await autoPreference.count(),0);
+      }
       await journey.getByRole('button',{name:'Έναρξη πρώτης ενότητας'}).click();
       await journey.getByText('Look up before sending the pass.',{exact:true}).waitFor();
       const deliveryNotice=journey.getByTestId('training-lesson-ready');

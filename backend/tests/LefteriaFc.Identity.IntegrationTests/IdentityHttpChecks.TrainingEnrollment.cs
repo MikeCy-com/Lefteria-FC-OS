@@ -270,15 +270,20 @@ internal sealed partial class IdentityHttpChecks
         Task<int> PrepareQuizNotices(bool forFan)=>db.Database.SqlQueryRaw<int>(forFan
             ? "SELECT hub.process_due_training_fan_quiz_notices(20) AS \"Value\""
             : "SELECT hub.process_due_training_academy_quiz_notices(20) AS \"Value\"").SingleAsync();
-        async Task<int> AutoRelease()
+        const string AcademyAutoSql="SELECT hub.process_due_training_academy_auto_release(20) AS \"Value\"";
+        const string FanAutoSql="SELECT hub.process_due_training_fan_auto_release(20) AS \"Value\"";
+        async Task<int> AutoRelease(bool forFan)
         {
             await using var worker=database.CreateContext();
-            return await worker.Database.SqlQueryRaw<int>(
-                "SELECT hub.process_due_training_fan_auto_release(20) AS \"Value\"").SingleAsync();
+            return await worker.Database.SqlQueryRaw<int>(forFan?FanAutoSql:AcademyAutoSql).SingleAsync();
         }
-        Task<int> AutoReleaseInFixtureTransaction()=>db.Database.SqlQueryRaw<int>(
-            "SELECT hub.process_due_training_fan_auto_release(20) AS \"Value\"").SingleAsync();
-        async Task TriggerNextAutoCheck(Guid subject)=>await Exec($"UPDATE hub.training_fan_auto_release SET next_check_at=clock_timestamp() WHERE learner_id={subject}");
+        Task<int> AutoReleaseInFixtureTransaction(bool forFan)=>db.Database.SqlQueryRaw<int>(
+            forFan?FanAutoSql:AcademyAutoSql).SingleAsync();
+        async Task TriggerNextAutoCheck(Guid subject,bool forFan)
+        {
+            if(forFan)await Exec($"UPDATE hub.training_fan_auto_release SET next_check_at=clock_timestamp() WHERE learner_id={subject}");
+            else await Exec($"UPDATE hub.training_academy_auto_release SET next_check_at=clock_timestamp() WHERE learner_id={subject}");
+        }
         async Task<Guid> VerifyJourney(Guid learner, bool reclassify=false, string position="all",bool recoverWithdrawn=false,bool fanScope=false)
         {
             var first=await Deliver(new{operation="release",locale="el"});
@@ -464,21 +469,24 @@ internal sealed partial class IdentityHttpChecks
             Check.True(!gradedUnit.GetProperty("quiz_ready_notice").GetBoolean(),"Completed assessment notice reappeared.");
             Check.Equal(1,gradedUnit.GetProperty("assessment").GetProperty("score").GetInt32(),"Saved grade disappeared on resume.");
             Status(await Deliver(new{operation="advance",assignmentId,unitVersionId}),"locked");
-            if(fanScope&&!recoverWithdrawn)
+            var exerciseAutoRelease=!reclassify&&!recoverWithdrawn;
+            var autoVersion=fanScope?4:5;
+            if(exerciseAutoRelease)
             {
-                var off=await Deliver(new{operation="read_auto_release"},noticeVersion:4);
+                var off=await Deliver(new{operation="read_auto_release"},noticeVersion:autoVersion);
                 Check.True(!off.GetProperty("available").GetBoolean()&&!off.GetProperty("enabled").GetBoolean(),
                     "Release consent is not closed by default.");
-                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true},503,4);
-                await Exec($"UPDATE hub.training_delivery_release SET auto_fan_release_enabled=true WHERE approved_by={owner}");
-                var available=await Deliver(new{operation="read_auto_release"},noticeVersion:4);
+                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true},503,autoVersion);
+                if(fanScope)await Exec($"UPDATE hub.training_delivery_release SET auto_fan_release_enabled=true WHERE approved_by={owner}");
+                else await Exec($"UPDATE hub.training_delivery_release SET auto_academy_release_enabled=true WHERE approved_by={owner}");
+                var available=await Deliver(new{operation="read_auto_release"},noticeVersion:autoVersion);
                 Check.True(available.GetProperty("available").GetBoolean()&&!available.GetProperty("enabled").GetBoolean(),
                     "The worker must not be enabled without learner choice.");
-                await Deliver(new{operation="set_auto_release"},422,4);
-                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true,assignmentId},422,4);
+                await Deliver(new{operation="set_auto_release"},422,autoVersion);
+                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true,assignmentId},422,autoVersion);
                 await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true},422,3);
-                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true},noticeVersion:4);
-                Check.Equal(0,await AutoRelease(),"The worker released the following unit earlier than Day 7.");
+                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true},noticeVersion:autoVersion);
+                Check.Equal(0,await AutoRelease(fanScope),"The worker released the following unit earlier than Day 7.");
             }
 
             if(reclassify)
@@ -525,30 +533,34 @@ internal sealed partial class IdentityHttpChecks
                 Status(await Deliver(new{operation="release",locale="en"}),"unit_review_required");
             }
             await AgeSyntheticAssignment(assignmentId,learner,169);
-            if(fanScope&&!recoverWithdrawn)
+            if(exerciseAutoRelease)
             {
                 // Both negative cases use the disposable owner transaction;
                 // neither changes the paid learner or successor after rollback.
-                await using(var refunded=await db.Database.BeginTransactionAsync())
+                await using(var noAuthority=await db.Database.BeginTransactionAsync())
                 {
-                    await TriggerNextAutoCheck(learner);
-                    await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
-                    Check.Equal(0,await AutoReleaseInFixtureTransaction(),"Refunded learners cannot receive a successor.");
-                    await refunded.RollbackAsync();
+                    await TriggerNextAutoCheck(learner,fanScope);
+                    if(fanScope)
+                        await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
+                    else
+                        await Exec($"UPDATE club.football_locations SET is_active=false WHERE id={site}");
+                    Check.Equal(0,await AutoReleaseInFixtureTransaction(fanScope),"A learner with revoked authorization received a successor.");
+                    await noAuthority.RollbackAsync();
                 }
                 await using(var noSuccessor=await db.Database.BeginTransactionAsync())
                 {
-                    await TriggerNextAutoCheck(learner);
-                    await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'withdraw',{version},'U12','el','all',2,1,NULL,NULL,NULL,NULL,NULL,NULL,{reviewReason},true)");
-                    Check.Equal(0,await AutoReleaseInFixtureTransaction(),"The worker used a withdrawn or mismatched successor.");
+                    await TriggerNextAutoCheck(learner,fanScope);
+                    var band=fanScope?"U12":"U10";
+                    await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'withdraw',{version},{band},'el',{position},2,1,NULL,NULL,NULL,NULL,NULL,NULL,{reviewReason},true)");
+                    Check.Equal(0,await AutoReleaseInFixtureTransaction(fanScope),"The worker used a withdrawn or mismatched successor.");
                     await noSuccessor.RollbackAsync();
                 }
-                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=false},noticeVersion:4);
-                await TriggerNextAutoCheck(learner);
-                Check.Equal(0,await AutoRelease(),"The worker ignored the learner opting out.");
-                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true},noticeVersion:4);
+                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=false},noticeVersion:autoVersion);
+                await TriggerNextAutoCheck(learner,fanScope);
+                Check.Equal(0,await AutoRelease(fanScope),"The worker ignored the learner opting out.");
+                await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true},noticeVersion:autoVersion);
                 var actualRelease=DateTimeOffset.UtcNow;
-                var runs=await Task.WhenAll(AutoRelease(),AutoRelease());
+                var runs=await Task.WhenAll(AutoRelease(fanScope),AutoRelease(fanScope));
                 Check.Equal(1,runs.Sum(),"Concurrent worker retries did not issue exactly one successor.");
                 var automatic=await Deliver(new{operation="read"});
                 Status(automatic,"released");
@@ -887,6 +899,7 @@ internal sealed partial class IdentityHttpChecks
             if(transferFan||academyPosition!="all")await SeedUnit("U12",11,12,2,"all");
             var fanPreference=await Deliver(new{operation="read"},noticeVersion:3);
             Check.True(!fanPreference.GetProperty("quiz_reminders_enabled").GetBoolean(),"Switching from Academy inherited its opt-in on the Fan track.");
+            await Deliver(new{operation="read_auto_release"},403,5);
             var fanAssignment=await VerifyJourney(fan.GetProperty("learner_id").GetGuid(),recoverWithdrawn:transferFan,fanScope:true);
             Check.True(academyAssignment!=fanAssignment,"Fan and Academy journeys reused the same assignment.");
             // Exercise the share authority against earned Fan evidence in an
@@ -1056,6 +1069,7 @@ internal sealed partial class IdentityHttpChecks
                 """);
             await Exec($"DELETE FROM hub.training_material_acknowledgments a USING hub.training_learner_units u,hub.training_learners l WHERE a.assignment_id=u.id AND a.unit_version_id=u.unit_version_id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_unit_assessments a USING hub.training_learner_units u,hub.training_learners l WHERE a.assignment_id=u.id AND u.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
+            await Exec($"DELETE FROM hub.training_academy_auto_release p USING hub.training_learners l WHERE p.learner_id=l.id AND l.academy_player_id={player}");
             await Exec($"DELETE FROM hub.training_fan_auto_release p USING hub.training_learners l WHERE p.learner_id=l.id AND l.fan_identity_id={fanIdentity}");
             await Exec($"DELETE FROM hub.training_quiz_reminders n USING hub.training_learners l WHERE n.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
             await Exec($"DELETE FROM hub.training_quiz_reminder_preferences p USING hub.training_learners l WHERE p.learner_id=l.id AND (l.academy_player_id={player} OR l.fan_identity_id={fanIdentity})");
