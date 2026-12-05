@@ -858,6 +858,42 @@ internal sealed partial class IdentityHttpChecks
                     SELECT hub.training_fan_material_push_eligible(id) AS "Value"
                     FROM hub.training_fan_material_push_devices WHERE endpoint_hash={hash}
                     """).SingleAsync(),"Fan without available supplemental reading was eligible for a wake.");
+                // Empty Fan path must also hold with an eligible quiet window:
+                // consent + reviewed payment must not synthesize a wake.
+                var pushDevice=await db.Database.SqlQuery<Guid>($"""
+                    SELECT id AS "Value" FROM hub.training_fan_material_push_devices
+                    WHERE endpoint_hash={hash} AND identity_id={fanIdentity}
+                      AND device_session_id={fanSession} AND generation={fanGeneration}
+                    """).SingleAsync();
+                var utcMinute=await db.Database.SqlQueryRaw<int>("""
+                    SELECT (extract(hour FROM clock_timestamp() AT TIME ZONE 'UTC')::integer*60+
+                      extract(minute FROM clock_timestamp() AT TIME ZONE 'UTC')::integer) AS "Value"
+                    """).SingleAsync();
+                var quietStart=(utcMinute+120)%1440;var quietEnd=(utcMinute+180)%1440;
+                var configured=await db.Database.SqlQuery<string>($"""
+                    SELECT hub.mobile_training_fan_material_push_quiet_preference({fanSession},{fanGeneration},
+                      {fanIdentity},{phone.Digits},'fan',{fanExpires},{hash},'set','UTC',{quietStart},{quietEnd})::text AS "Value"
+                    """).SingleAsync();
+                using(var quiet=JsonDocument.Parse(configured))
+                    Check.True(quiet.RootElement.GetProperty("configured").GetBoolean(),
+                        "Paid Fan no-material rehearsal did not configure the exact device.");
+                await Exec($"UPDATE hub.training_material_push_scan_state SET fan_after=NULL,queue_after=NULL,claim_after=NULL WHERE singleton");
+                Check.True(await db.Database.SqlQueryRaw<bool>("SELECT hub.scan_training_material_push(25) AS \"Value\"").SingleAsync(),
+                    "Owner scan did not complete in the paid Fan rehearsal.");
+                await Exec($"SELECT hub.enqueue_training_material_push('fan',{pushDevice})");
+                Check.True(!await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                      WHERE device_kind='fan' AND device_id={pushDevice}) AS "Value"
+                    """).SingleAsync(),"Paid Fan no-material rehearsal created a queue row.");
+                var otherPending=await db.Database.SqlQueryRaw<bool>("""
+                    SELECT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE status='pending') AS "Value"
+                    """).SingleAsync();
+                var claims=await db.Database.SqlQuery<Guid>($"""
+                    SELECT c.queue_id AS "Value" FROM hub.claim_training_material_push(25) c
+                    LEFT JOIN hub.training_material_push_queue q ON q.id=c.queue_id
+                    WHERE NOT {otherPending} OR (q.device_kind='fan' AND q.device_id={pushDevice})
+                    """).ToArrayAsync();
+                Check.Equal(0,claims.Length,"Owner claim returned the Fan without reviewed material or a row from an otherwise empty queue.");
                 await Exec($"UPDATE hub.training_fan_age_reviews SET revoked_at=clock_timestamp() WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
                 await RejectPreference(()=>Preference(true,fanPushEndpoint),"42501");
                 await RejectPreference(()=>Preference(null),"42501");
