@@ -1,0 +1,4 @@
+# Optional ASGI bridge for the isolated development workspace only.
+uvicorn==0.34.2
+starlette==0.46.2
+httpx==0.28.1

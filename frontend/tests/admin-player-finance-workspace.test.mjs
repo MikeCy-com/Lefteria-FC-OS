@@ -8,7 +8,7 @@ test('player finance stays in exact player workspace and uses existing finance w
  const panel=read('lib/admin/AdminPlayerFinanceWorkspace.svelte'),fees=read('lib/admin/AdminTrainingFees.svelte');
  for(const [name,source] of [['panel',panel],['fees',fees],['roster',roster]])assert.doesNotThrow(()=>compile(source,{filename:name+'.svelte',generate:'server'}));
  assert.match(roster,/allowFinanceWrite=false/);
- assert.match(groups,/allowFinanceWrite=\{organization==='lefteria_fc_academy' &&\s*\$auth.session.user.role==='super_admin' &&\s*hasAdminPermission\(\$auth.session.user.permissions,'finance:read'\) &&\s*hasAdminPermission\(\$auth.session.user.permissions,'finance:write'\)/);
+ assert.match(groups,/allowFinanceWrite=\{organization==='lefteria_fc_academy' &&\s*signedInUser.role==='super_admin' &&\s*hasAdminPermission\(signedInUser.permissions,'finance:read'\) &&\s*hasAdminPermission\(signedInUser.permissions,'finance:write'\)/);
  assert.match(group,/allowFinanceWrite=\{canFinance&&hasAdminPermission\(user.permissions,'finance:write'\)\}/);
  assert.match(panel,/focusPlayerId=\{playerId\} embedded=\{true\}/);
  assert.match(panel,/status.environment==='sandbox'/);

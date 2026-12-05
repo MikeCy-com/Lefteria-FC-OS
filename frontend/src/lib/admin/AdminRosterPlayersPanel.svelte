@@ -1,7 +1,9 @@
 <script lang="ts">
-  import {mayLeaveProfile,type ProfileEditState} from './player360-edit-guard.ts';
+  import {getContext,onMount} from 'svelte';
+  import {mayLeaveProfile,player360ReturnHref,verifiedPlayer360ReturnGroup,PLAYER360_WORKSPACE_GUARDS,type Player360WorkspaceGuards,type ProfileEditState} from './player360-edit-guard.ts';
   import {player360GroupChoices,player360ActiveGroup} from './player360-group-context.ts';
   import { browser } from '$app/env';
+  import {beforeNavigate} from '$app/navigation';
   import AdminPlayerPrivateRecordsPanel from './AdminPlayerPrivateRecordsPanel.svelte';
   import AdminPlayerTrainingProgress from './AdminPlayerTrainingProgress.svelte';
   import AdminScopedTrainingProgress from './AdminScopedTrainingProgress.svelte';
@@ -16,8 +18,8 @@
   type Player = {id:string;name:string;team_id:string|null;academy_group_ids:string[]};
   type Page = {organization_id:Owner;group_id?:string;ready:true;offset:number;limit:number;total:number;players:Player[]};
 
-  let {owner,actorId,groups,focusGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowFinanceWrite=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,allowTrainingProgress=false,allowScopedTrainingProgress=false,canReadAttendance=false,canWriteAttendance=false,onExpired,onRevoked,onChanged}: {
-    owner:Owner;actorId:string;groups:Audience[];focusGroupId?:string|null;requestedPlayerId?:string|null;requestedSection?:string|null;
+  let {owner,actorId,groups,focusGroupId=null,returnGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowFinanceWrite=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,allowTrainingProgress=false,allowScopedTrainingProgress=false,canReadAttendance=false,canWriteAttendance=false,onExpired,onRevoked,onChanged}: {
+    owner:Owner;actorId:string;groups:Audience[];focusGroupId?:string|null;returnGroupId?:string|null;requestedPlayerId?:string|null;requestedSection?:string|null;
     allowPrivate:boolean;allowEvaluationWrite:boolean;allowFinance?:boolean;allowFinanceWrite?:boolean;allowGuardianReview?:boolean;allowAssignments?:boolean;allowGoalManagement?:boolean;
     allowGoalRead?:boolean;allowTrainingProgress?:boolean;allowScopedTrainingProgress?:boolean;
     canReadAttendance?:boolean;canWriteAttendance?:boolean;
@@ -79,8 +81,8 @@
         const response=await fetch('/api/admin/football/territories?organization_id=lefteria_fc_academy',{
           credentials:'same-origin',cache:'no-store',signal:controller.signal});
         if(controller.signal.aborted||actorId!==actor||owner!==currentOwner||editing!==target)return;
-        if(response.status===401){onExpired();return;}
-        if(response.status===403){onRevoked();return;}
+        if(response.status===401){sessionExpired();return;}
+        if(response.status===403){accessRevoked();return;}
         if(!response.ok)return;
         const raw:unknown=await response.json();
         if(controller.signal.aborted||actorId!==actor||owner!==currentOwner||editing!==target)return;
@@ -104,6 +106,41 @@
   let pendingProfileEdits=$state<ProfileEditState>('clean');
   function mayCloseProfile(){return !allowPrivate||mayLeaveProfile(pendingProfileEdits,()=>window.confirm('Να απορριφθούν οι μη αποθηκευμένες αλλαγές του παίκτη;'));}
   function closePlayer360ByUser(){if(mayCloseProfile())closePlayer360();}
+  const returnHref=$derived(player360ReturnHref(owner,verifiedPlayer360ReturnGroup(owner,returnGroupId,
+    groups.map(group=>group.id),focusedPlayer360?.academy_group_ids??[])));
+  const workspaceGuards=getContext<Player360WorkspaceGuards|undefined>(PLAYER360_WORKSPACE_GUARDS);
+  onMount(()=>{
+    workspaceGuards?.add(leaveProfileInPlace);
+    return ()=>{workspaceGuards?.delete(leaveProfileInPlace);};
+  });
+  function leaveProfileInPlace(){
+    if(!mayCloseProfile())return false;
+    pendingProfileEdits='clean';
+    return true;
+  }
+  function clearPrivateDetails(){
+    closePlayer360();
+    page=null;failed=true;
+  }
+  function sessionExpired(){clearPrivateDetails();onExpired();}
+  function accessRevoked(){clearPrivateDetails();onRevoked();}
+  function returnToDirectory(event:MouseEvent){
+    // Modified clicks open a separate context and do not discard edits.
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    if(!leaveProfileInPlace())event.preventDefault();
+  }
+  // The enclosing workspace owns the guard; its embedded editor reports
+  // edit state instead of registering a second competing prompt.
+  beforeNavigate(navigation=>{
+    if(!browser)return;
+    if(navigation.to?.url.pathname==='/admin/login'){clearPrivateDetails();return;}
+    if(navigation.willUnload)return;
+    if(!mayCloseProfile())navigation.cancel();
+  });
+  function protectPageExit(event:BeforeUnloadEvent){
+    if(pendingProfileEdits==='clean')return;
+    event.preventDefault();event.returnValue='';
+  }
   function closePlayer360(){
     pendingProfileEdits='clean';
     selectedPlayer360=null;player360Tab='overview';attendanceGroupSelection=null;
@@ -182,8 +219,8 @@
         body:JSON.stringify({player_id:player.id,expected_group_ids:previous,group_ids:desired})
       });
       if (owner!==selectedOwner || actorId!==selectedActor) return;
-      if(response.status===401){onExpired();throw new Error('Η σύνδεση έληξε.');}
-      if(response.status===403){onRevoked();throw new Error('Η πρόσβαση άλλαξε.');}
+      if(response.status===401){sessionExpired();throw new Error('Η σύνδεση έληξε.');}
+      if(response.status===403){accessRevoked();throw new Error('Η πρόσβαση άλλαξε.');}
       if(response.status===409){
         editing=null;
         refresh++;
@@ -274,8 +311,8 @@
           if(currentOwner!=='lefteria_fc_academy'||!allowPrivate||requested.length<1||requested.length>128||/[\x00-\x1f\x7f]/.test(requested))throw Error('Invalid player reference');
           const response=await fetch('/api/admin/football/players/'+encodeURIComponent(requested)+'/private-profile?organization_id=lefteria_fc_academy',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
           if(controller.signal.aborted)return;
-          if(response.status===401){onExpired();return;}
-          if(response.status===403){onRevoked();return;}
+          if(response.status===401){sessionExpired();return;}
+          if(response.status===403){accessRevoked();return;}
           if(!response.ok)throw Error('Player profile unavailable');
           const raw:unknown=await response.json();
           if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid player response');
@@ -307,8 +344,8 @@
               method:'GET',credentials:'same-origin',cache:'no-store',signal:controller.signal
             });
         if(controller.signal.aborted)return;
-        if(response.status===401){onExpired();return;}
-        if(response.status===403){onRevoked();return;}
+        if(response.status===401){sessionExpired();return;}
+        if(response.status===403){accessRevoked();return;}
         if(!response.ok)throw new Error('Roster directory unavailable.');
         const json:unknown=await response.json();
         if(!verified(json,currentOwner,currentOffset,group))throw new Error('Invalid roster response.');
@@ -320,6 +357,8 @@
     return ()=>controller.abort();
   });
 </script>
+
+<svelte:window onbeforeunload={protectPageExit}/>
 
 <section class="admin-panel admin-player-directory" data-testid="admin-private-player-directory"
   aria-labelledby="admin-private-player-heading">
@@ -377,7 +416,7 @@
     <div role="alert" data-testid="admin-players-error">
       <p>Τα στοιχεία του ρόστερ δεν είναι διαθέσιμα.</p>
       <button type="button" class="admin-secondary" onclick={()=>refresh++}>Επανάληψη</button>
-      {#if requestedPlayerId}<a data-sveltekit-reload href="/admin/groups?organization_id=lefteria_fc_academy&view=players">Επιστροφή στον κατάλογο</a>{/if}
+      {#if requestedPlayerId}<a data-sveltekit-reload href={returnHref} onclick={returnToDirectory}>Επιστροφή στον κατάλογο</a>{/if}
     </div>
   {:else}
     {#if !focusedPlayer360}<div class="admin-player-total" role="status">
@@ -478,7 +517,7 @@
                     <div><p class="admin-eyebrow">PLAYER 360 · {owner==='lefteria_fc_academy'?'ΑΚΑΔΗΜΙΑ':'ΠΡΩΤΗ ΟΜΑΔΑ'}</p>
                       <h3>{player.name}</h3><p class="admin-muted">{groupLabels(player)}</p></div>
                   </div>
-                  {#if requestedPlayerId}<a class="admin-secondary" data-sveltekit-reload href="/admin/groups?organization_id=lefteria_fc_academy&view=players">Πίσω στους παίκτες</a>{:else}<button type="button" class="admin-secondary" disabled={pendingProfileEdits==='saving'} onclick={closePlayer360ByUser}>Πίσω στους παίκτες</button>{/if}
+                  {#if requestedPlayerId}<a class="admin-secondary" data-sveltekit-reload href={returnHref} onclick={returnToDirectory} aria-disabled={pendingProfileEdits==='saving'} data-testid="admin-player360-return">Πίσω στους παίκτες</a>{:else}<button type="button" class="admin-secondary" disabled={pendingProfileEdits==='saving'} onclick={closePlayer360ByUser}>Πίσω στους παίκτες</button>{/if}
                 </header>
                 {#if pendingProfileEdits!=='clean'}<p role="status" data-testid="player360-unsaved-status">{pendingProfileEdits==='saving'?'Αποθήκευση σε εξέλιξη…':'Υπάρχουν μη αποθηκευμένες αλλαγές.'}</p>{/if}
                 <div class="admin-player360-tabs admin-workspace-tabs" role="group" aria-label="Ενότητες αθλητή" data-testid="admin-player-context-navigation">
@@ -537,36 +576,37 @@
                     <AdminPlayerPrivateProfilePanel playerId={player.id} playerName={player.name}
                       {actorId} allowWrite={allowEvaluationWrite} {allowGuardianReview}
                       section={player360Tab==='guardians'?'guardians':player360Tab==='registration'?'registration':'profile'}
+                      manageNavigationGuard={false}
                       onEditState={state=>{if(selectedPlayer360===player.id)pendingProfileEdits=state;}}
                       onNameChanged={name=>{if(page&&selectedPlayer360===player.id)page={...page,players:page.players.map(p=>p.id===player.id?{...p,name}:p)};}}
-                      {onExpired} {onRevoked}/>
+                      onExpired={sessionExpired} onRevoked={accessRevoked}/>
                   </div>
                 {/if}
                 {#if player360Tab==='training'&&allowTrainingProgress&&owner==='lefteria_fc_academy'}
-                  <AdminPlayerTrainingProgress playerId={player.id} {actorId} {onExpired}/>
+                  <AdminPlayerTrainingProgress playerId={player.id} {actorId} onExpired={sessionExpired}/>
                 {:else if player360Tab==='training'&&allowScopedTrainingProgress&&owner==='lefteria_fc_academy'&&currentGroup&&currentGroups(player).includes(currentGroup)}
                   {#key currentGroup+':'+actorId+':'+player.id}
-                    <AdminScopedTrainingProgress playerId={player.id} groupId={currentGroup} {actorId} scope="location" {onExpired}/>
+                    <AdminScopedTrainingProgress playerId={player.id} groupId={currentGroup} {actorId} scope="location" onExpired={sessionExpired}/>
                   {/key}
                 {/if}
                 {#if player360Tab==='finance' && allowFinance && owner === 'lefteria_fc_academy'}
                   <div data-testid="admin-player-finance-workspace">
                     <a href={`/admin/finance?organization_id=lefteria_fc_academy&player_id=${encodeURIComponent(player.id)}#academy-fees`}
                       class="admin-secondary admin-player-finance-link" data-testid="admin-player-billing-link">Διαχείριση χρεώσεων & πληρωμών ›</a>
-                    <AdminPlayerFinanceWorkspace playerId={player.id} {actorId} canWrite={allowFinanceWrite} {onExpired} {onRevoked}/>
+                    <AdminPlayerFinanceWorkspace playerId={player.id} {actorId} canWrite={allowFinanceWrite} onExpired={sessionExpired} onRevoked={accessRevoked}/>
                   </div>
                 {/if}
                 {#if inspectedGoals===player.id && allowGoalRead && currentGroup &&
                   currentGroups(player).includes(currentGroup)}
                   <div data-testid="admin-manager-player-goals-workspace">
                     <AdminPlayerDevelopmentGoals {owner} playerId={player.id}
-                      playerName={player.name} {actorId} readOnly {onExpired} {onRevoked}/>
+                      playerName={player.name} {actorId} readOnly onExpired={sessionExpired} onRevoked={accessRevoked}/>
                   </div>
                 {/if}
                 {#if inspectedPlayer===player.id && allowPrivate && currentGroups(player).length>0}
                   <div data-testid="admin-player-individual-workspace">
                     <AdminPlayerPrivateRecordsPanel {owner} playerId={player.id}
-                      playerName={player.name} {actorId} allowCreate={allowEvaluationWrite} {allowGoalManagement} section={player360Tab==='documents'?'documents':'development'} {onExpired} {onRevoked}/>
+                      playerName={player.name} {actorId} allowCreate={allowEvaluationWrite} {allowGoalManagement} section={player360Tab==='documents'?'documents':'development'} onExpired={sessionExpired} onRevoked={accessRevoked}/>
                   </div>
                 {/if}
                 {#if player360Tab==='attendance' && allowPrivate && owner==='lefteria_fc_academy' && canReadAttendance && attendanceGroupChoices.length>0}

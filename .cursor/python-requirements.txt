@@ -1,4 +1,0 @@
-# Workspace bridge only. The product API is ASP.NET Core.
-uvicorn==0.34.2
-starlette==0.46.2
-httpx==0.28.1

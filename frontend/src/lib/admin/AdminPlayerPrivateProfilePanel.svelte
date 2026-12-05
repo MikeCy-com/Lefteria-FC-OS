@@ -41,10 +41,10 @@
     verified_match_statistics?:VerifiedMatchStatistics;
   };
 
-  let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,section='all',onNameChanged=()=>{},onEditState=()=>{},onExpired,onRevoked}:{
+  let {playerId,playerName,actorId,allowWrite=false,allowGuardianReview=false,section='all',onNameChanged=()=>{},onEditState=()=>{},manageNavigationGuard=true,onExpired,onRevoked}:{
     playerId:string;playerName:string;actorId:string;allowWrite?:boolean;allowGuardianReview?:boolean;
     section?:'all'|'profile'|'guardians'|'registration';
-    onNameChanged?:(name:string)=>void;onEditState?:(state:ProfileEditState)=>void;onExpired:()=>void;onRevoked:()=>void;
+    onNameChanged?:(name:string)=>void;onEditState?:(state:ProfileEditState)=>void;manageNavigationGuard?:boolean;onExpired:()=>void;onRevoked:()=>void;
   }=$props();
   let profile=$state<Profile|null>(null);
   let biography=$state('');
@@ -87,8 +87,8 @@
   const editState=$derived(profileEditState(allowWrite,!!profile&&(sportingDirty||editingName||editingContact||editingOfficialSporting||selectedFile!==null),saving||uploading||savingName||savingContact||savingOfficialSporting));
   $effect(()=>{const state=editState;untrack(()=>onEditState(state));});
   function confirmDiscard(){return window.confirm('Να απορριφθούν οι μη αποθηκευμένες αλλαγές του παίκτη;');}
-  beforeNavigate(navigation=>{if(!browser||navigation.willUnload||navigation.to?.url.pathname==='/admin/login')return;if(!mayLeaveProfile(editState,confirmDiscard))navigation.cancel();});
-  function handleUnload(event:BeforeUnloadEvent){if(editState!=='clean'){event.preventDefault();event.returnValue='';}}
+  beforeNavigate(navigation=>{if(!manageNavigationGuard||!browser||navigation.willUnload||navigation.to?.url.pathname==='/admin/login')return;if(!mayLeaveProfile(editState,confirmDiscard))navigation.cancel();});
+  function handleUnload(event:BeforeUnloadEvent){if(manageNavigationGuard&&editState!=='clean'){event.preventDefault();event.returnValue='';}}
   function cancelContact(){if(!savingContact){editingContact=false;contactConfirmation='';}}
   const base=$derived('/api/admin/football/players/'+encodeURIComponent(playerId)+
     '/private-profile');

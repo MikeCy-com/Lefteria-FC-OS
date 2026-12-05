@@ -12,7 +12,9 @@ test('management group CRUD permits a local Club/Academy choice for exactly gran
   assert.ok(compile(groups,{filename:'admin/groups/+page.svelte',generate:'server'}).js.code.length>100);
   assert.match(groups,/assignments\.length > 1/);
   assert.match(groups,/data-testid="admin-groups-organization"/);
-  assert.match(groups,/if \(assignments\.some\(org => org\.id === next\)\) organization = next as Organization/);
+  assert.match(groups,/assignments\.find\(org=>org\.id===select\.value\)\?\.id/);
+  assert.match(groups,/!mayLeaveCurrentRoster\(\)/);
+  assert.match(groups,/organization=next;/);
   assert.match(groups,/data-testid="admin-group-create-form"/);
   assert.match(groups,/admin-groups-organization-choice/);
   assert.match(groups,/profile=selected==='lefteria_fc'/);

@@ -15,7 +15,7 @@ test('Svelte compiles group player manager-only goals read UI without editor con
   assert.match(group,/allowGoalManagement=\{user\.role==='super_admin'\}/);
   assert.match(roster,/allowGoalRead && currentGroup && currentGroups\(player\)\.includes\(currentGroup\)/);
   assert.match(roster,/inspectedGoals===player\.id && allowGoalRead && currentGroup/);
-  assert.match(roster,/readOnly \{onExpired\} \{onRevoked\}/);
+  assert.match(roster,/readOnly onExpired=\{sessionExpired\} onRevoked=\{accessRevoked\}/);
   assert.doesNotMatch(roster,/localStorage|sessionStorage|\@html/);
 });
 test('read-only mode never offers mutation controls, including stale open dialogs',()=>{
