@@ -780,8 +780,8 @@ internal sealed partial class IdentityHttpChecks
             // Separate educational fan device consent; no actual browser or provider.
             await using(var push=await db.Database.BeginTransactionAsync())
             {
-                var endpoint="https://fcm.googleapis.com/fcm/send/ci-"+Guid.NewGuid().ToString("N");
-                var hash=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(endpoint)));
+                var fanPushEndpoint="https://fcm.googleapis.com/fcm/send/ci-"+Guid.NewGuid().ToString("N");
+                var hash=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fanPushEndpoint)));
                 async Task<bool> Preference(bool? enabled,string? url=null,long? generation=null,string role="fan",string? overrideHash=null)
                 {
                     await using var cmd=new NpgsqlCommand(
@@ -811,15 +811,15 @@ internal sealed partial class IdentityHttpChecks
                     }
                 }
                 Check.True(!await Preference(null),"Fan educational push was enabled by default.");
-                await RejectPreference(()=>Preference(true,endpoint,generation:fanGeneration+1),"42501");
-                await RejectPreference(()=>Preference(true,endpoint,role:"player"),"42501");
-                await RejectPreference(()=>Preference(true,endpoint,overrideHash:new string('a',64)),"22023");
-                Check.True(await Preference(true,endpoint),"Reviewed paid Fan could not explicitly register.");
-                Check.True(await Preference(true,endpoint),"Identical registration was not idempotent.");
+                await RejectPreference(()=>Preference(true,fanPushEndpoint,generation:fanGeneration+1),"42501");
+                await RejectPreference(()=>Preference(true,fanPushEndpoint,role:"player"),"42501");
+                await RejectPreference(()=>Preference(true,fanPushEndpoint,overrideHash:new string('a',64)),"22023");
+                Check.True(await Preference(true,fanPushEndpoint),"Reviewed paid Fan could not explicitly register.");
+                Check.True(await Preference(true,fanPushEndpoint),"Identical registration was not idempotent.");
                 Check.True(await Preference(null),"Confirmed Fan preference did not persist.");
                 Check.Equal(1,await db.Database.SqlQuery<int>($"""
                     SELECT count(*)::integer AS "Value" FROM hub.training_fan_material_push_devices
-                    WHERE endpoint_hash={hash} AND identity_id={fanIdentity} AND endpoint={endpoint}
+                    WHERE endpoint_hash={hash} AND identity_id={fanIdentity} AND endpoint={fanPushEndpoint}
                     """).SingleAsync(),"Fan device registration duplicated or changed identity.");
                 Check.True(!await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS(SELECT 1 FROM club.mobile_push_subscriptions WHERE endpoint_hash={hash}) AS "Value"
@@ -829,12 +829,12 @@ internal sealed partial class IdentityHttpChecks
                     FROM hub.training_fan_material_push_devices WHERE endpoint_hash={hash}
                     """).SingleAsync(),"Fan without available supplemental reading was eligible for a wake.");
                 await Exec($"UPDATE hub.training_fan_age_reviews SET revoked_at=clock_timestamp() WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
-                await RejectPreference(()=>Preference(true,endpoint),"42501");
+                await RejectPreference(()=>Preference(true,fanPushEndpoint),"42501");
                 await RejectPreference(()=>Preference(null),"42501");
                 Check.True(!await Preference(false),"Fan could not opt out after eligibility ended.");
                 Check.True(await db.Database.SqlQuery<bool>($"""
                     SELECT endpoint IS NULL AS "Value" FROM hub.training_fan_material_push_devices WHERE endpoint_hash={hash}
-                    """).SingleAsync(),"Fan opt-out retained the raw endpoint.");
+                    """).SingleAsync(),"Fan opt-out retained the raw fanPushEndpoint.");
                 await push.RollbackAsync();
             }
             var newFanAwards=await EducationalAwards(fanIdentity,"fan",true);
