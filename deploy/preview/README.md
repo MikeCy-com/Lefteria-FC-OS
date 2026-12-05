@@ -348,6 +348,7 @@ An independent scheduling approval for the current cohort release revision
 is required before the worker can enqueue anything. A 15-minute polling
 interval retries failures; PostgreSQL permits one successful evaluation
 per Cyprus-local day and deduplicates drafts within each week.
+Before each evaluation attempt, the same isolated runtime expires signals from previous Cyprus-local weeks in a separate transaction, even if scheduling approval has been withdrawn. Current-week signals and immutable approval, brief and run history are preserved. Reapply the scheduler grants after this migration before enabling the runtime. If the runtime is switched off, periodic expiration also stops; keep it enabled in an approved preview to enforce periodic retention, with generation approval revoked if evaluation must stop.
 The AI provider worker remains independently disabled. No automatic publication.
 For rollback or investigation, switch the scheduler flag off and remove its
 dedicated connection from the preview configuration; preserve the immutable

@@ -10,6 +10,8 @@ test('cohort scheduler is opt-in, isolated and invokes only approved evaluation'
  assert.ok(worker.includes('cs.Username!="lefteria_os_preview_cohort_scheduler"'));
  assert.ok(worker.includes('cs.Host!="postgres"'));
  assert.match(worker,/SELECT hub\.run_training_cohort_schedule\(\)::text/);
+ assert.ok(worker.indexOf('SELECT hub.expire_training_cohort_demand()') < worker.indexOf('SELECT hub.run_training_cohort_schedule()'));
+ assert.match(grants,/GRANT EXECUTE ON FUNCTION hub\.expire_training_cohort_demand\(\) TO/);
  assert.match(worker,/Task\.Delay\(TimeSpan\.FromMinutes\(15\),stoppingToken\)/);
  assert.match(worker,/n is >=0 and <=28/);
  assert.doesNotMatch(worker,/HttpClient|api\.openai\.com|hub\.claim_ai_education_brief|logger\.LogWarning\(e,/);
