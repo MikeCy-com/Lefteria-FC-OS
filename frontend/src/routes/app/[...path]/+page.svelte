@@ -475,6 +475,14 @@
           <button type="button" class="secondary" onclick={()=>void openTab('potm')}>Παίκτης του μήνα</button>
         </section>
       {:else if activeTab === 'more' && !composing}
+        <section class="content-card more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace"><h1 id="more-title">{TAB_NAMES.more}</h1>
+          <nav class="more-links" aria-label="Ενότητες εφαρμογής">
+            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile'].includes(tab)) as tab (tab)}
+              <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]}</button>
+            {/each}
+          </nav>
+          <div class="more-account-actions"><button class="secondary" type="button" disabled={$controller.busy} onclick={()=>void openProfile()}>Το προφίλ μου</button><button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button></div>
+        </section>
         {#if publicClubBrand}
           <section class="content-card club-mobile-contact" aria-labelledby="mobile-club-contact-heading"
             data-testid="mobile-club-contact">
@@ -508,15 +516,7 @@
           <AppInstallButton />
         </section>
         <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
-        <section class="content-card" aria-labelledby="more-title"><h1 id="more-title">{TAB_NAMES.more}</h1>
-          <div class="more-links">
-            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile'].includes(tab)) as tab (tab)}
-              <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]}</button>
-            {/each}
-            <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openProfile()}>Το προφίλ μου</button>
-            <button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button>
-          </div>
-        </section>
+
       {:else}
         <section class="content-card development" aria-labelledby="development-title" data-testid="under-developments">
           <p class="context">{ROLE_NAMES[role] + ($controller.organization?.organization_name ? ` · ${$controller.organization.organization_name}` : '')}</p>
@@ -566,6 +566,8 @@
   .os-install-card :global(.public-app-open){justify-self:start;min-height:44px;padding:10px 14px}
   .more-links { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:9px; }
   .more-links button { text-align:left; }
+  .more-account-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid #383c3e}
+  .more-workspace{min-width:0}
   .app-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; background:#080808; color:#fff; font-family:'Fira Sans',sans-serif; }
   .app-status p { max-width:32rem; text-align:center; }
   .fan-public-link{display:inline-flex;gap:14px;align-items:center;min-height:48px;padding:12px 18px;border:1px solid #f6bb38;border-radius:8px;background:linear-gradient(120deg,#ffda68,#f6bb38);color:#080808;font-weight:700;text-decoration:none}

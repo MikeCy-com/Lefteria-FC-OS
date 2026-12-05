@@ -176,7 +176,7 @@ try {
           const more=page.getByTestId('bottom-tab-more');
           await more.click();
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
-          await page.getByRole('button',{name:'Νέα',exact:true}).click();
+          await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Νέα',exact:true}).click();
           await page.getByTestId('mobile-public-screen').waitFor({state:'visible',timeout:20000});
           assert.equal(new URL(page.url()).pathname,'/app');
           assert.equal(await page.getByTestId('mobile-public-screen').getAttribute('data-public-tab'),'news');
