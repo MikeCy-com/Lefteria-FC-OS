@@ -49,6 +49,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Training Hub follows verified classification before the first assignment", TrainingFirstUnitClassificationAcceptanceAsync),
         ("Training Hub paid Fan transfer and withdrawn work preserve attempts, grades and dates", TrainingLegacyFanAcceptanceAsync),
         ("Training Hub paid Fan renewal resumes assessed learning only after verified Player capture", TrainingFanLearningRenewalAcceptanceAsync),
+        ("Training Hub verified original guardian consent, earned export and revocation through HTTP", TrainingGuardianEducationShareAcceptanceAsync),
         ("Revoked formal role exposes no links and can recover only active fan", RevocationAsync),
         ("Fan registration changes remain staged until OTP verification", FanStagingAsync),
         ("Own profile preference validates input, binds current identity and isolates roles", ProfilePreferenceAsync),

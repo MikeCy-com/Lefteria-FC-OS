@@ -18,7 +18,9 @@ internal sealed partial class IdentityHttpChecks
 
     private Task TrainingFanLearningRenewalAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,renewFan:true);
 
-    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false)
+    private Task TrainingGuardianEducationShareAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,guardianShare:true);
+
+    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,bool guardianShare=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -36,13 +38,15 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:FanMaterialPushRegistrationEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalAchievementsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalCelebrationsEnabled"]=beforeFirst?"false":"true",
-                    ["TrainingHub:EducationalSharingEnabled"]=beforeFirst?"false":"true"
+                    ["TrainingHub:EducationalSharingEnabled"]=beforeFirst?"false":"true",
+                    ["TrainingHub:GuardianEducationalSharingEnabled"]=guardianShare?"true":"false"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
         var number=++clientSequence;
         database.TrackClient(number);
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
+        if(guardianShare)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
         if(renewFan)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
@@ -60,6 +64,7 @@ internal sealed partial class IdentityHttpChecks
         var city=Guid.NewGuid();var site=Guid.NewGuid();var scope=Guid.NewGuid();
         var player="ci-training-player-"+Guid.NewGuid().ToString("N");
         var group="ci-training-group-"+Guid.NewGuid().ToString("N");
+        GuardianEducationAuthorityFixture? guardianFixture=null;
         var payment=Guid.NewGuid();var subscription=Guid.NewGuid();
         var digest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
         var adminDigest=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");
@@ -773,6 +778,31 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            if(guardianShare)
+            {
+                var parentPhone=database.NewPhone();
+                var guardian=new GuardianEducationAuthorityFixture(player,parentPhone.Digits,owner,adminDigest);
+                var position=academy.GetProperty("verified_position").GetString()!;
+                await SeedUnit("U10",9,10,1,position);
+                var release=await Deliver(new{operation="release",locale="el"});
+                Status(release,"released");
+                var assignmentId=release.GetProperty("assignment_id").GetGuid();
+                var unitVersionId=release.GetProperty("unit_version_id").GetGuid();
+                var complete=await Deliver(new{operation="complete",assignmentId,unitVersionId});
+                Check.True(complete.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,
+                    "The real Academy learner did not complete the exact reviewed first lesson.");
+                await guardian.SeedAsync(db,city,site,scope,group);
+                guardianFixture=guardian;
+                using var parentClient=tracked.CreateClient(new(){AllowAutoRedirect=false});
+                var parentNumber=++clientSequence;
+                database.TrackClient(parentNumber);
+                parentClient.DefaultRequestHeaders.Add("X-Identity-Test-Client",parentNumber.ToString());
+                var parent=await LoginAsync(parentClient,parentPhone,"parent");
+                await guardian.AssertTrackedOriginalParentAsync(db);
+                await GuardianEducationalShareHttpChecks.CheckAsync(parentClient,parent.GetProperty("token").GetString()!,
+                    player,guardian.UnrelatedPlayer,playerToken,()=>guardian.RevokeProofAsync(db));
+                return;
+            }
             if(!beforeFirst&&!transferFan)
             {
                 await CheckTrainingPushQuietPreferenceAsync(client,playerIdentity,fanIdentity);
@@ -1170,6 +1200,7 @@ internal sealed partial class IdentityHttpChecks
             // normally never deleted. This test-only owner transaction restores
             // its trigger before commit, and rolls everything back on failure.
             await using var cleanup=await db.Database.BeginTransactionAsync();
+            if(guardianFixture is not null)await guardianFixture.CleanupAsync(db);
             // All affected rows belong to the synthetic learner or material IDs.
             if(!beforeFirst&&!transferFan)
             {
