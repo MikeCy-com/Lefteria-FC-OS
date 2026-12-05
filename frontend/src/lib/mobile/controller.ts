@@ -1997,13 +1997,13 @@ export function createMobileAuthController(options: {
     },
     async trainingAutoRelease(wanted?:boolean):Promise<TrainingAutoReleasePreference|null> {
       const current=state.user;
-      if(current?.role!=='fan'||!current.current_role_available)return null;
+      if(!current||(current.role!=='fan'&&current.role!=='player')||!current.current_role_available)return null;
       const expectedToken=token,expectedRevision=revision;
       try{
         const result=await chatRequest('/api/mobile/hub/training-delivery','POST',wanted===undefined
           ? {operation:'read_auto_release'}:{operation:'set_auto_release',auto_release_enabled:wanted},
-          {'X-Lefteria-Lesson-Notice':'4'});
-        if(state.user?.id!==current.id||state.user.role!=='fan'||!state.user.current_role_available||
+          {'X-Lefteria-Lesson-Notice':current.role==='player'?'5':'4'});
+        if(state.user?.id!==current.id||state.user.role!==current.role||!state.user.current_role_available||
           token!==expectedToken||revision!==expectedRevision)return null;
         if(!validTrainingAutoRelease(result,wanted))throw new Error('Unverified automatic delivery preference.');
         return result;

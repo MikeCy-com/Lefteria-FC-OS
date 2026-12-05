@@ -780,4 +780,6 @@ BEGIN
 END
 $boundary$;
 REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fan_authority(uuid,integer,text),hub.process_due_training_fan_auto_release(integer) FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean), hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"admin_auth_role";
 COMMIT;
