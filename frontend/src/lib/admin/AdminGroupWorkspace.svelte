@@ -1,5 +1,8 @@
 <script lang="ts">
   import {page} from '$app/state';
+  import {goto} from '$app/navigation';
+  import {resolveWorkspaceSection} from './workspace-sections.ts';
+  import {groupWorkspaceHref} from './group-workspace-navigation.ts';
   import {hasAdminPermission} from './permissions.ts';
   import {groupWorkspaceAccess} from './workspace-access.ts';
   import type {WebAdminSession} from './controller.ts';
@@ -25,7 +28,6 @@
     canCreate:boolean;canReadAttendance:boolean;
     onExpired:()=>void;onRevoked:()=>void;onChanged:()=>void;
   }=$props();
-  let tab=$state<Tab>('players');
   let matchRevision=$state(0);
   let month=$state(new Intl.DateTimeFormat('en-CA',{
     timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit'
@@ -39,39 +41,31 @@
   const canAnnounce=$derived(access.announcements);
   const canFinance=$derived(access.finance);
   const visibleTabs=$derived((['players','calendar','training','attendance','matches','coaches','insights','settings'] as Tab[]).filter(item=>item==='insights'?access.matches||access.settings:access[item]));
-  let lastRequestedTab:string|null|undefined;
-  $effect(()=>{
-    const requested=page.url.searchParams.get('tab');
-    const allowed=visibleTabs;
-    // Apply a deep link once per URL change; revoked access always falls back.
-    if(requested!==lastRequestedTab){
-      lastRequestedTab=requested;
-      if(allowed.includes(requested as Tab))tab=requested as Tab;
-      else if(allowed.length)tab=allowed[0];
-    }else if(!allowed.includes(tab)&&allowed.length)tab=allowed[0];
-  });
+  // URL is the single source of truth for navigation. Access is still
+  // checked independently on every data request.
+  const tab=$derived(resolveWorkspaceSection(page.url.searchParams.get('tab')??'',visibleTabs,'players'));
+  function tabHref(next:Tab){return groupWorkspaceHref(organization,group.id,next);}
+  function openTab(next:Tab){
+    if(!visibleTabs.includes(next)||next===tab)return;
+    void goto(tabHref(next));
+  }
 </script>
 
 <section class="group-operating-space" data-testid="admin-group-embedded-workspace">
-  <div class="group-operation-tabs admin-workspace-tabs" role="group" aria-label={'Ενότητες '+group.name}
+  <nav class="group-operation-tabs admin-workspace-tabs" aria-label={'Ενότητες '+group.name}
     data-testid="admin-group-tabs">
-    {#if access.players}<button type="button" aria-pressed={tab==='players'} onclick={()=>tab='players'}
-      data-testid="admin-group-players-link">Ρόστερ ({group.active_players})</button>{/if}
-    {#if access.calendar}<button type="button" aria-pressed={tab==='calendar'} onclick={()=>tab='calendar'} data-testid="admin-group-calendar-link">Ημερολόγιο</button>{/if}
+    {#if access.players}<a href={tabHref('players')} aria-current={tab==='players'?'page':undefined} data-testid="admin-group-players-link">Ρόστερ ({group.active_players})</a>{/if}
+    {#if access.calendar}<a href={tabHref('calendar')} aria-current={tab==='calendar'?'page':undefined} data-testid="admin-group-calendar-link">Ημερολόγιο</a>{/if}
     {#if access.training}
-      <button type="button" aria-pressed={tab==='training'} onclick={()=>tab='training'}
-        data-testid="admin-group-training-link">Προπονήσεις</button>
+      <a href={tabHref('training')} aria-current={tab==='training'?'page':undefined} data-testid="admin-group-training-link">Προπονήσεις</a>
     {/if}
     {#if access.attendance}
-      <button type="button" aria-pressed={tab==='attendance'} onclick={()=>tab='attendance'}
-        data-testid="admin-group-attendance-link">Παρουσίες</button>
+      <a href={tabHref('attendance')} aria-current={tab==='attendance'?'page':undefined} data-testid="admin-group-attendance-link">Παρουσίες</a>
     {/if}
-    {#if access.matches}<button type="button" aria-pressed={tab==='matches'} onclick={()=>tab='matches'}
-      data-testid="admin-group-matches-link">Αγώνες & αποτελέσματα</button>{/if}
-    {#if access.matches||access.settings}<button type="button" aria-pressed={tab==='insights'} onclick={()=>tab='insights'} data-testid="admin-group-insights-link">Στατιστικά & γκαλερί</button>{/if}
+    {#if access.matches}<a href={tabHref('matches')} aria-current={tab==='matches'?'page':undefined} data-testid="admin-group-matches-link">Αγώνες & αποτελέσματα</a>{/if}
+    {#if access.matches||access.settings}<a href={tabHref('insights')} aria-current={tab==='insights'?'page':undefined} data-testid="admin-group-insights-link">Στατιστικά & γκαλερί</a>{/if}
     {#if access.coaches}
-      <button type="button" aria-pressed={tab==='coaches'} onclick={()=>tab='coaches'}
-        data-testid="admin-group-coaches-link">Προπονητές</button>
+      <a href={tabHref('coaches')} aria-current={tab==='coaches'?'page':undefined} data-testid="admin-group-coaches-link">Προπονητές</a>
     {/if}
     {#if canAnnounce}
       <a class="group-notice-link" data-testid="admin-group-app-announcements-link"
@@ -81,10 +75,9 @@
       </a>
     {/if}
     {#if access.settings}
-      <button type="button" aria-pressed={tab==='settings'} onclick={()=>tab='settings'}
-        data-testid="admin-group-settings-link">Ρυθμίσεις</button>
+      <a href={tabHref('settings')} aria-current={tab==='settings'?'page':undefined} data-testid="admin-group-settings-link">Ρυθμίσεις</a>
     {/if}
-  </div>
+  </nav>
 
   {#key organization+':'+group.id+':'+user.id+':'+tab}
     <div class="group-operation-content" data-testid="admin-group-tab-content">
@@ -107,7 +100,7 @@
         {/if}
       {:else if tab==='calendar' && access.calendar}
         <AdminGroupCalendar {organization} groupId={group.id} actorId={user.id} training={access.training} attendance={access.attendance} matches={access.matches} matchDrafts={access.matchWrite} {month}
-          onMonthChanged={value=>month=value} onTraining={()=>tab=access.training?'training':'attendance'} onMatches={()=>tab='matches'} {onExpired} {onRevoked}/>
+          onMonthChanged={value=>month=value} onTraining={()=>openTab(access.training?'training':'attendance')} onMatches={()=>openTab('matches')} {onExpired} {onRevoked}/>
       {:else if tab==='training' && access.training && range}
         {#if organization==='lefteria_fc_academy'&&(hasAdminPermission(user.permissions,'training:read')||hasAdminPermission(user.permissions,'training:read_assigned'))}
           <a href="/admin/drills">Βιβλιοθήκη ασκήσεων · Κεντρική Ακαδημίας</a>
@@ -159,9 +152,10 @@
   .group-operation-tabs button,.group-operation-tabs a{display:inline-flex;align-items:center;justify-content:center;
     min-height:40px;padding:9px 12px;color:#d8dde0;background:#121516;border:1px solid #343637;
     border-radius:6px;cursor:pointer;font:700 13px/1.25 'Fira Sans',sans-serif}
-  .group-operation-tabs button[aria-pressed='true']{background:#272012;color:#f8c65a;border-color:#d39722}
+  .group-operation-tabs a[aria-current='page']{background:#272012;color:#f8c65a;border-color:#d39722}
   .group-operation-tabs button:focus-visible,.group-operation-tabs a:focus-visible{outline:3px solid #ffd164;outline-offset:3px}
-  .group-operation-tabs a{text-decoration:none;border-style:dashed;gap:8px}
+  .group-operation-tabs a{text-decoration:none;gap:8px}
+  .group-operation-tabs .group-notice-link{border-style:dashed}
   .group-operation-tabs a:hover{border-color:#ffcc65;background:#27271e}
   .group-operation-content{display:grid;gap:15px;min-width:0}
   .group-operation-content>.admin-muted{margin:0}

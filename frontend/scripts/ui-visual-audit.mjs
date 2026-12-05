@@ -433,6 +433,15 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             (editorialReads.hub++,{organization_id:owner,items:[]});
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
         }
+        if(pathname==='/api/admin/football/audiences'){
+          const owner=new URL(route.request().url()).searchParams.get('organization_id');
+          return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+            organization_id:owner,ready:true,unassigned_players:0,groups:[{
+              id:'11111111-1111-4111-8111-111111111119',name:'Synthetic Group',
+              kind:owner==='lefteria_fc_academy'?'academy_group':'team',active_players:0
+            }]
+          })});
+        }
         if (pathname === '/api/admin/pos/catalog') {
           const owner=new URL(route.request().url()).searchParams.get('organization_id');
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
@@ -633,6 +642,25 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'HUB horizontal overflow');
         await page.screenshot({path:path.join(artifacts,'admin-hub-create-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         measurements.push({viewport:viewport.name,route:'news-and-hub-editorial-navigation',status:'passed'});
+        const groupPath='/admin/groups?organization_id=lefteria_fc_academy&group_id=11111111-1111-4111-8111-111111111119';
+        await page.goto(base+groupPath+'&tab=players',{waitUntil:'domcontentloaded'});
+        const groupNav=page.getByTestId('admin-group-tabs');
+        await groupNav.waitFor({state:'visible',timeout:20000});
+        const roster=groupNav.getByTestId('admin-group-players-link');
+        assert.equal(await roster.getAttribute('aria-current'),'page');
+        const matches=groupNav.getByTestId('admin-group-matches-link');
+        await matches.click();
+        await page.waitForURL(url=>url.searchParams.get('tab')==='matches');
+        await page.waitForFunction(()=>document.querySelector('[data-testid="admin-group-matches-link"]')?.getAttribute('aria-current')==='page');
+        assert.equal(new URL(page.url()).searchParams.get('group_id'),'11111111-1111-4111-8111-111111111119');
+        await page.goBack();
+        await page.waitForFunction(()=>document.querySelector('[data-testid="admin-group-players-link"]')?.getAttribute('aria-current')==='page');
+        await page.goForward();
+        await page.waitForFunction(()=>document.querySelector('[data-testid="admin-group-matches-link"]')?.getAttribute('aria-current')==='page');
+        await page.reload({waitUntil:'domcontentloaded'});
+        await page.waitForFunction(()=>document.querySelector('[data-testid="admin-group-matches-link"]')?.getAttribute('aria-current')==='page');
+        assert.deepEqual(editorialErrors,[],'Group workspace navigation must not crash');
+        measurements.push({viewport:viewport.name,route:'group-workspace-history',status:'passed'});
       }
       if(viewport.name==='desktop'){
         await page.goto(base+'/admin/finance?organization_id=lefteria_fc_academy#finance-supplier-bills',{waitUntil:'domcontentloaded'});
