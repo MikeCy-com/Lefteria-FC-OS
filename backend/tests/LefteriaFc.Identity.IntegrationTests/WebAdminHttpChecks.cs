@@ -79,6 +79,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Training Hub admin reviews fail closed by default and require Academy Super Admin", TrainingReviewBoundaryAsync),
         ("Educational sharing release API requires current Academy Super Admin and explicit writer enablement", EducationalReleaseBoundaryAsync),
         ("Staff release governance requires Academy Super Admin and explicit authorization", StaffReleaseBoundaryAsync),
+        ("AI cohort release requires Academy Super Admin and explicit authorization", CohortReleaseBoundaryAsync),
         ("Cohort editorial queue is Academy Super Admin only and default off", CohortQueueBoundaryAsync),
         ("Player 360 digital progress requires Academy Super Admin and an enabled release", PlayerTrainingProgressBoundaryAsync),
         ("Scoped staff progress requires exact Academy role and enabled release", ScopedTrainingProgressBoundaryAsync),
@@ -303,6 +304,57 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
             }
         }
     }
+
+    private async Task CohortReleaseBoundaryAsync()
+    {
+        const string path="/api/admin/hub/training-cohort-release";
+        using var client=Client();
+        using(var anonymous=Mutation(path,JsonContent.Create(new{operation="read"})))
+        using(var response=await client.SendAsync(anonymous))
+            await ExpectStatusAsync(response,401);
+        foreach(var (role,organization) in new[]{
+            ("manager","lefteria_fc_academy"),("super_admin","lefteria_fc"),("super_admin","lefteria_fc_academy")})
+        {
+            var account=await database.SeedAsync(role:role,organizations:[organization]);
+            var login=await LoginAsync(client,account);
+            using(var request=Mutation(path,JsonContent.Create(new{operation="read"})))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                if(role=="super_admin"&&organization=="lefteria_fc_academy")
+                {
+                    var value=await ExpectJsonAsync(response,200);
+                    Require(value.EnumerateObject().Select(x=>x.Name).ToHashSet().SetEquals(
+                        new[]{"status","revision","enabled"}),"Unexpected release projection.");
+                    Require(response.Headers.CacheControl?.NoStore==true,"Release state must not be cached.");
+                }
+                else await ExpectStatusAsync(response,403);
+            }
+            if(role!="super_admin"||organization!="lefteria_fc_academy")continue;
+            using(var request=Mutation(path,JsonContent.Create(new{
+                operation="update",expected_revision=0,enabled=true,
+                approval_reference=Guid.NewGuid(),attested=true})))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                await ExpectJsonAsync(response,503,"training_cohort_release_disabled");
+            }
+            using(var request=Mutation(path,JsonContent.Create(new{operation="read",enabled=true})))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                using var response=await client.SendAsync(request);
+                await ExpectJsonAsync(response,422,"training_cohort_release_invalid");
+            }
+            using(var request=Mutation(path,JsonContent.Create(new{operation="read"})))
+            {
+                request.Headers.Add("Cookie",login.Cookie);
+                request.Headers.Remove("X-Lefteria-Admin");
+                using var response=await client.SendAsync(request);
+                await ExpectJsonAsync(response,403,"request_origin_denied");
+            }
+        }
+    }
+
 
     private async Task StaffReleaseBoundaryAsync()
     {
