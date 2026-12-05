@@ -93,6 +93,7 @@ services:
       TrainingHub__CohortQueueAdminEnabled: "${PREVIEW_TRAINING_HUB_COHORT_QUEUE_ADMIN_ENABLED:-false}"
       TrainingHub__CohortReleaseAdminEnabled: "${PREVIEW_TRAINING_HUB_COHORT_RELEASE_ADMIN_ENABLED:-false}"
       TrainingHub__CohortSchedulerEnabled: "${PREVIEW_TRAINING_HUB_COHORT_SCHEDULER_ENABLED:-false}"
+      TrainingHub__CohortScheduleAdminEnabled: "${PREVIEW_TRAINING_HUB_COHORT_SCHEDULE_ADMIN_ENABLED:-false}"
       LEFTERIA_COHORT_SCHEDULER_CONNECTION: "${PREVIEW_COHORT_SCHEDULER_CONNECTION:-}"
       SocialMeta__Enabled: "${PREVIEW_SOCIAL_META_ENABLED:-false}"
       SocialMeta__GraphVersion: "${PREVIEW_SOCIAL_META_GRAPH_VERSION:-}"

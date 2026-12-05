@@ -1355,8 +1355,32 @@ BEGIN
           END LOOP;
           IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"disabled"}'::jsonb
             THEN RAISE EXCEPTION 'cohort_scheduler_without_separate_approval'; END IF;
-          INSERT INTO hub.training_cohort_schedule_approvals(release_revision,approved_by,approval_reference)
-            VALUES(1,super_id,gen_random_uuid());
+          IF hub.admin_manage_training_cohort_schedule(super_digest,'read',NULL,NULL,NULL)
+            IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"not_approved","eligible":false,"evaluated_today":false}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_schedule_initial_status_invalid'; END IF;
+          BEGIN
+            PERFORM hub.admin_manage_training_cohort_schedule(manager_digest,'approve',1,gen_random_uuid(),true);
+            RAISE EXCEPTION 'cohort_schedule_manager_approval_accepted';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+          BEGIN
+            PERFORM hub.admin_manage_training_cohort_schedule(super_digest,'approve',2,gen_random_uuid(),true);
+            RAISE EXCEPTION 'cohort_schedule_stale_approval_accepted';
+          EXCEPTION WHEN serialization_failure THEN NULL; END;
+          IF hub.admin_manage_training_cohort_schedule(super_digest,'approve',1,gen_random_uuid(),true)
+            IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"approved","eligible":true,"evaluated_today":false}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_schedule_approval_failed'; END IF;
+          BEGIN
+            IF hub.admin_manage_training_cohort_schedule(super_digest,'revoke',1,gen_random_uuid(),true)
+              IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"revoked","eligible":false,"evaluated_today":false}'::jsonb
+              OR hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"disabled"}'::jsonb
+              THEN RAISE EXCEPTION 'cohort_schedule_revocation_failed'; END IF;
+            BEGIN
+              PERFORM hub.admin_manage_training_cohort_schedule(super_digest,'approve',1,gen_random_uuid(),true);
+              RAISE EXCEPTION 'cohort_schedule_revoked_revision_reapproved';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            IF NOT hub.training_cohort_release_current() THEN RAISE EXCEPTION 'schedule_stop_disabled_manual_queue'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback schedule revocation fixture';
+          EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
           -- Exercise the scheduled path in a rollback-only subtransaction,
           -- then prove the original manual path still works independently.
           BEGIN
@@ -1378,6 +1402,9 @@ BEGIN
               RAISE EXCEPTION 'cohort_scheduler_read_individual_signals';
             EXCEPTION WHEN insufficient_privilege THEN NULL; END;
             RESET ROLE;
+            IF hub.admin_manage_training_cohort_schedule(super_digest,'read',NULL,NULL,NULL)
+              IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"approved","eligible":true,"evaluated_today":true}'::jsonb
+              THEN RAISE EXCEPTION 'cohort_schedule_status_did_not_record_daily_run'; END IF;
             IF (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
               OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_schedule_runs
                 WHERE run_day=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date

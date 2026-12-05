@@ -127,6 +127,12 @@ BEGIN
     OR has_function_privilege(mobile_name,'hub.read_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.read_training_passing_material(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.admin_manage_training_cohort_schedule(text,text,integer,uuid,boolean)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.training_cohort_schedule_revocations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_cohort_schedule_revocations','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(mobile_name,'hub.admin_manage_training_cohort_schedule(text,text,integer,uuid,boolean)','EXECUTE')
+    OR has_table_privilege(mobile_name,'hub.training_cohort_schedule_revocations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(mobile_name,'hub.training_cohort_schedule_revocations','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(current_user,'hub.run_training_cohort_schedule()','EXECUTE')
     OR has_function_privilege(current_user,'hub.queue_training_cohort_brief_internal(uuid,text,text,text,text)','EXECUTE')
     OR has_table_privilege(current_user,'hub.training_cohort_schedule_approvals','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -361,6 +367,7 @@ BEGIN
                   'hub.read_admin_scoped_training_progress(text,text,text)'::regprocedure,
                   'hub.read_admin_player_training_progress(text,text,text)'::regprocedure,
                   'hub.admin_queue_training_cohort_brief(text,text,text,text)'::regprocedure,
+                  'hub.admin_manage_training_cohort_schedule(text,text,integer,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,

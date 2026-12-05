@@ -7,6 +7,7 @@
   import AdminTrainingStaffRelease from './AdminTrainingStaffRelease.svelte';
   import AdminTrainingCohortQueue from './AdminTrainingCohortQueue.svelte';
   import AdminTrainingCohortRelease from './AdminTrainingCohortRelease.svelte';
+  import AdminTrainingCohortSchedule from './AdminTrainingCohortSchedule.svelte';
   const endpoint='/api/admin/hub/training-reviews';
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   type Result=Record<string,unknown>;
@@ -131,6 +132,7 @@
   <AdminTrainingEducationalRelease/>
   <AdminTrainingStaffRelease/>
   <AdminTrainingCohortRelease/>
+  <AdminTrainingCohortSchedule/>
   <AdminTrainingCohortQueue/>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
