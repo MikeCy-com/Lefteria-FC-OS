@@ -19,6 +19,19 @@ The autonomous engineering automation has standing authorization, recorded in it
 
 Delegate with the files in `.cursor/agents/`. Use `software-architect` for the slice boundary, then the implementing specialist. Use `qa-engineer` and `release-reviewer` before any release claim. Use `devops-engineer` only after review. The autonomous engineering automation's standing authorization covers Hostinger staging. Every other caller still needs an explicit authorization for that action.
 
+### Hook-visible delegation
+
+The `subagentStart` hook prevents two writing specialists from claiming the same file path. Put shared context in prose; name owned files explicitly so parallel workers can start.
+
+```text
+OWNED PATHS: frontend/src/lib/public/PublicShell.svelte
+CONTEXT: Read docs/fc-parity-audit.md and restore FC navigation styling.
+```
+
+- One writer per path. Run `frontend-engineer` and `backend-engineer` together when their owned paths live under different trees.
+- Ask `release-reviewer` with read-only language: *independent review*, *approve or reject*, *inspect the diff*. Do not phrase review as *implement* or *edit*.
+- Read-only specialists (`software-architect`, `release-reviewer`) may run together with writers. Stop a writer before assigning the same `OWNED PATHS` entry to another writer.
+
 ## Steps
 
 1. Read `AGENTS.md`, the relevant ADR, and the current callers. Map the slice to an existing module. Do not open a second implementation.
