@@ -22,7 +22,7 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="media" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <div class="media-admin" data-testid="admin-media-library">
-      <header class="media-head">
+      <header class="media-head admin-workspace-intro">
         <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΠΟΛΥΜΕΣΑ</p>
         <h1>Βιβλιοθήκη εικόνων</h1>
         <p class="admin-muted">Αναζητήστε ήδη δημοσιευμένες φωτογραφίες, εικόνες νέων, χορηγών, συνεργατών και εκδηλώσεων ανά οργανισμό. Αντιγράψτε διευθύνσεις για τον Visual Builder.</p>

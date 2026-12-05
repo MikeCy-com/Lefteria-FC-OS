@@ -35,7 +35,7 @@ test('public match resolves both explicit organizations, preserves legacy IDs, d
   const academyFixture = { ...fixture,id:'Academy-ID',organization_id:'lefteria_fc_academy',academy_group_id:'group',status:'Scheduled',home_score:null,away_score:null,match_time:null };
   const exact = { ...fixture, id:'exact--ID' };
   const fc = { organization_id:'lefteria_fc',club:null,teams:[],academy_groups:[],fixtures:[fixture,exact],news:[],fixture_clock:[{id:fixture.id,kickoff_at:'2026-11-07T13:00:00Z'}],time_zone:'Asia/Nicosia',generated_at:'2026-11-02T12:00:00Z' };
-  const academy = { ...fc,organization_id:'lefteria_fc_academy',fixtures:[academyFixture],academy_groups:[{id:'group',name:'U12'}],fixture_clock:[{id:academyFixture.id,kickoff_at:null}] };
+  const academy = { ...fc,organization_id:'lefteria_fc_academy',fixtures:[academyFixture],academy_groups:[{id:'group',organization_id:'lefteria_fc_academy',name:'U12'}],fixture_clock:[{id:academyFixture.id,kickoff_at:null}] };
   let unavailable = false;
   const requests = [];
   const server = createServer((request,response) => {

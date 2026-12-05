@@ -95,9 +95,9 @@
 </PublicShell>
 
 <style>
-  :global(.public-site[data-experience="club"]) .news-index-heading { padding-block-end: 0; }
+  :global(.public-site[data-experience="club"]) .news-index-heading { padding-block-end: 14px; }
   .news-index-filters { min-width: 0; margin-top: clamp(14px, 2vw, 26px); }
-  .news-index-filters nav { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .news-index-filters nav { display: flex; flex-wrap: wrap; gap: 0 clamp(8px, 1.6vw, 22px); }
   .news-index-filters a {
     display: inline-flex;
     align-items: center;
@@ -125,6 +125,7 @@
     min-width: 0;
     align-items: stretch;
     border: 1px solid var(--lf-color-border, #383838);
+    border-block-start: 3px solid var(--public-gold);
     border-radius: var(--lf-layout-card-radius, 0);
     overflow: hidden;
     background: var(--lf-color-surface, #171717);
@@ -162,7 +163,7 @@
     overflow-wrap: anywhere;
   }
   .news-feature-label, .news-feature-read { color: var(--public-gold); font-weight: 700; }
-  .news-feature-label { width: fit-content; border-top: 2px solid currentColor; padding-top: 7px; }
+  .news-feature-label { width: fit-content; letter-spacing: .065em; text-transform: uppercase; }
   .public-section .news-feature h2 {
     margin: 0;
     font-size: clamp(1.65rem, 3.25vw, 3rem);
@@ -179,7 +180,9 @@
   .news-feature-read { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .news-index-content .news-list-title { margin: clamp(26px, 4vw, 52px) 0 18px; }
   @media (min-width: 768px) {
-    .news-feature > a:has(.news-feature-image) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+    .news-feature > a:has(.news-feature-image) { grid-template-columns: minmax(0, .87fr) minmax(0, 1.13fr); }
+    .news-feature-image { grid-area: 1 / 2; }
+    .news-feature-copy { grid-area: 1 / 1; }
     .news-index-content :global(.public-news-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (min-width: 1120px) {

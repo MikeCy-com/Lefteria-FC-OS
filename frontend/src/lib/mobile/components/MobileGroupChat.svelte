@@ -1,16 +1,20 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {GroupChatRoom,GroupChatMessage} from '../group-chat.ts';
   import {validTextMessage} from '../group-chat.ts';
   import type {MobileRole} from '../navigation.ts';
   import MobileHoldAction from './MobileHoldAction.svelte';
   import MobileMessageActionMenu from './MobileMessageActionMenu.svelte';
+  import MobileIcon from './MobileIcon.svelte';
   import type {ChatReaction} from '../chat-actions.ts';
 
   let {controller,actorId,role,onReadConfirmed,initialOrganization=null,initialGroup=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;initialOrganization?:string|null;initialGroup?:string|null}=$props();
   let rooms=$state.raw<GroupChatRoom[]>([]);
   let selected=$state.raw<GroupChatRoom|null>(null);
+  let threadOpen=$state(false);
+  let threadHeading=$state<HTMLHeadingElement>();
+  let listHeading=$state<HTMLHeadingElement>();
   let messages=$state<GroupChatMessage[]>([]);
   let nextOffset=$state<number|null>(null);
   let draft=$state('');
@@ -56,8 +60,19 @@
     // Invalidate any in-flight read before changing rooms. A response from
     // the previous group must never appear in the newly selected room.
     ++requestNumber;messageBusy=false;
-    selected=room;messages=[];nextOffset=null;error=null;sendError=null;draft='';
+    selected=room;threadOpen=true;messages=[];nextOffset=null;error=null;sendError=null;draft='';
     await loadMessages(false);
+  }
+  async function showRoom(room:GroupChatRoom){
+    if(selected===room)threadOpen=true;
+    else void chooseRoom(room);
+    await tick();
+    threadHeading?.focus();
+  }
+  async function showRooms(){
+    threadOpen=false;
+    await tick();
+    listHeading?.focus();
   }
   async function loadMessages(more:boolean){
     const room=selected;
@@ -178,9 +193,9 @@
     <button type="button" class="outline" disabled={directoryBusy||sending||mutationBusy}
       onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων">Ανανέωση</button>
   </header>
-  <div class="app-split-pane">
-    <aside class="chat-directory app-surface" aria-label="Ομάδες">
-      <h2>Οι ομάδες μου</h2>
+  <div class="app-split-pane chat-views" class:thread-open={threadOpen&&!!selected}>
+    <aside class="chat-directory app-surface chat-list-view" aria-label="Ομάδες">
+      <h2 bind:this={listHeading} tabindex="-1">Οι ομάδες μου</h2>
   {#if directoryBusy}<p role="status">Φόρτωση ομάδων…</p>
   {:else if !rooms.length && !error}
     <p class="empty" role="status">Δεν βρέθηκαν ενεργές ομάδες για αυτόν τον ρόλο.</p>
@@ -190,7 +205,7 @@
       {#each rooms as room (room.organization_id+':'+room.group_id)}
         <button type="button" class:active={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
-          disabled={sending||mutationBusy} onclick={()=>void chooseRoom(room)}>
+          disabled={sending||mutationBusy} onclick={()=>void showRoom(room)}>
           <span class="room-mark" aria-hidden="true">{room.name.trim().charAt(0)}</span>
           <span><strong>{room.name}</strong><small>{room.kind==='team'?'Πρώτη ομάδα':'Ακαδημία'}</small></span>
         </button>
@@ -199,8 +214,9 @@
   {/if}
     </aside>
   {#if selected}
-    <section class="thread app-surface" aria-label={'Συζήτηση '+selected.name}>
-      <header><h2>{selected.name}</h2><button type="button" class="outline" disabled={messageBusy||sending||mutationBusy}
+    <section class="thread app-surface chat-thread-view" aria-label={'Συζήτηση '+selected.name}>
+      <header><button type="button" class="outline thread-list-button" onclick={()=>void showRooms()}><MobileIcon name="back" size={17}/>Ομάδες</button>
+        <h2 bind:this={threadHeading} tabindex="-1">{selected.name}</h2><button type="button" class="outline" disabled={messageBusy||sending||mutationBusy}
         onclick={()=>void loadMessages(false)}>Ανανέωση</button></header>
       {#if nextOffset!==null}
         <button type="button" class="outline load-more" disabled={messageBusy||sending}
@@ -270,9 +286,9 @@
   .chat-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
   .thread header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--lf-line)}
   .outline{border:1px solid var(--lf-brand-edge);border-radius:8px;background:transparent;color:var(--lf-gold-light);min-height:44px;padding:7px 12px;cursor:pointer}
-  .rooms{display:grid;gap:8px;margin:12px 0 0}
-  .rooms button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--lf-elevated);border:1px solid var(--lf-line);color:white;border-radius:12px;min-height:58px;padding:9px 12px;cursor:pointer}
-  .rooms button.active{border-color:var(--lf-gold);box-shadow:inset 0 0 0 1px var(--lf-gold)}
+  .rooms{display:grid;gap:1px;margin:12px 0 0;background:var(--lf-line);border:1px solid var(--lf-line)}
+  .rooms button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--lf-bg);border:0;border-inline-start:3px solid transparent;color:white;min-height:58px;padding:9px 12px;cursor:pointer}
+  .rooms button.active{border-inline-start-color:var(--lf-gold);background:var(--lf-accent-wash)}
   .room-mark{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:8px;background:var(--lf-accent-wash);color:var(--lf-accent-bright);font-size:20px;font-weight:700}
   .rooms strong,.rooms small{display:block;overflow-wrap:anywhere}.rooms small{color:var(--lf-muted);font-size:12px;margin-top:4px}
   .thread{min-width:0}

@@ -153,9 +153,8 @@
 <svelte:head><title>Εβδομαδιαία κουίζ · HUB Admin | Lefteria FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="hub" busy={$auth.busy||busy} onLogout={()=>void auth.logout()}>
-    <main class="editor" data-testid="weekly-quiz-admin">
-      <header>
-        
+    <div class="editor" data-testid="weekly-quiz-admin">
+      <header class="admin-workspace-intro">
         <h1>Εβδομαδιαία ποδοσφαιρικά κουίζ</h1>
         <p>Κάθε αθλητής προχωρά με δική του σειρά. Οι ερωτήσεις απαιτούν ανθρώπινη έγκριση
           από διαφορετικό υπεύθυνο και ξεχωριστή δημοσίευση.</p>
@@ -292,7 +291,7 @@
       {/if}
       {#if error}<p role="alert" class="error">{error}</p>{/if}
       {#if success}<p role="status" class="success">{success}</p>{/if}
-    </main>
+    </div>
   </AdminFrame>
 {/if}
 

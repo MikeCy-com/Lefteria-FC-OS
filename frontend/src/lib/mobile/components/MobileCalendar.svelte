@@ -87,7 +87,7 @@
 </script>
 
 <section class="calendar-page" aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="page-heading"><h1 id={`${id}-title`}>{initialFilter === 'match' ? 'Οι αγώνες μας' : 'Το πρόγραμμά μας'}</h1></header>
+  <header class="app-workspace-heading"><h1 id={`${id}-title`}>{initialFilter === 'match' ? 'Οι αγώνες μας' : 'Το πρόγραμμά μας'}</h1></header>
 
   <div class="calendar-controls app-surface">
   {#if role === 'parent' && calendar && calendar.players.length > 0}
@@ -220,9 +220,8 @@
 </section>
 
 <style>
-  .calendar-page { display:grid; gap:16px; max-width:1180px; margin-inline:auto; }
-  .page-heading { grid-column:1/-1; padding-bottom:12px; border-bottom:1px solid var(--lf-line); }
-  .page-heading h1 { margin:0; font-size:clamp(34px,4.6vw,50px); line-height:1.06; }
+  .calendar-page { display:grid; gap:clamp(14px,2.4vw,25px); margin-inline:auto; }
+  .calendar-controls { border-top:3px solid var(--lf-accent); }
   .time-zone,.player-name { color:var(--lf-muted); font-size:13px; }
   .calendar-agenda { min-width:0; }
   .player-picker { display:grid; gap:7px; margin-bottom:16px; }

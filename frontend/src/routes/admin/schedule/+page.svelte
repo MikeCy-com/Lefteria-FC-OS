@@ -88,9 +88,10 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="schedule" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="academy-schedule" aria-labelledby="academy-schedule-title" data-testid="admin-academy-schedule">
-      
-      <h1 id="academy-schedule-title">{coachMode?'Τα τμήματά μου':'Πρόγραμμα προπονήσεων'}</h1>
-      <p class="intro">{coachMode?'Προετοιμάστε προπονήσεις, ασκήσεις και παρουσίες μόνο για τα ανατεθειμένα τμήματά σας.':'Εγκεκριμένο ημερολόγιο και ιδιωτικός σχεδιασμός προπονήσεων.'}</p>
+      <header class="admin-workspace-intro">
+        <h1 id="academy-schedule-title">{coachMode?'Τα τμήματά μου':'Πρόγραμμα προπονήσεων'}</h1>
+        <p class="intro">{coachMode?'Προετοιμάστε προπονήσεις, ασκήσεις και παρουσίες μόνο για τα ανατεθειμένα τμήματά σας.':'Εγκεκριμένο ημερολόγιο και ιδιωτικός σχεδιασμός προπονήσεων.'}</p>
+      </header>
       {#if !permitted}
         <p role="alert">Η προβολή επιτρέπεται μόνο στην εξουσιοδοτημένη διαχείριση της Ακαδημίας.</p>
       {:else}

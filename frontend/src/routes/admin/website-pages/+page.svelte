@@ -558,7 +558,7 @@
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="pages" busy={$auth.busy || saving} onLogout={logout}>
     <div class="cms" data-testid="website-page-builder">
-      <header class="cms-header">
+      <header class="admin-page-heading cms-header">
         <h1>Σχεδιαστής ιστοσελίδας</h1>
         {#if permitted.length}<div class="cms-scope"><label>Οργανισμός
             <select value={organization ?? ''} disabled={saving} onchange={event=>{
@@ -578,7 +578,7 @@
         <div class="cms-grid">
           <aside class="cms-library" id="cms-page-library" data-open={libraryOpen} aria-label="Σελίδες οργανισμού">
             <div class="cms-library-heading"><h2>Σελίδες</h2>
-              {#if canWrite}<button type="button" class="admin-primary" disabled={saving} onclick={newPage}>+ Νέα</button>{/if}
+              {#if canWrite}<button type="button" class="admin-secondary" disabled={saving} onclick={newPage}>+ Νέα</button>{/if}
             </div>
             {#if canWrite}
               <details class="cms-library-group" open>
@@ -698,7 +698,6 @@
                         onclick={()=>void publication(!selected?.published)}>
                         {selected.published?'Απόσυρση':'Έγκριση & δημοσίευση'}
                       </button>
-                      {#if selected.published && dirty}<span class="admin-muted">Αποθηκεύστε και εγκρίνετε τις νέες αλλαγές χωριστά.</span>{/if}
                       {#if selected.published && !dirty}<button type="button" class="admin-secondary" disabled={saving}
                         onclick={()=>void publication(true)}>Επαναδημοσίευση πρόχειρου</button>{/if}
                     {/if}
@@ -706,6 +705,7 @@
                       <a class="admin-secondary" href={publicPreviewHref} target="_blank" rel="noopener noreferrer">Δημόσια προβολή ↗</a>
                     {/if}
                   </div>
+                {#if selected?.published && dirty}<p class="admin-muted cms-action-hint">Αποθηκεύστε και εγκρίνετε τις νέες αλλαγές χωριστά.</p>{/if}
                 {#if notice}<p role="status" class="cms-success">{notice}</p>{/if}
                 {#if problem}<p role="alert" class="cms-error">{problem}</p>{/if}
               </header>
@@ -724,7 +724,7 @@
                     </div>
                     <a class="cms-inspector-link" href="#cms-editor-form">Ιδιότητες</a>
                   </div>
-                  <div class="cms-stage-scroll">
+                  <div class="cms-stage-scroll" class:cms-stage-preview={canvasMode==='preview'}>
                     <div class="cms-artboard" class:cms-phone={viewportMode==='mobile'} style={globalDesignCssVars(publishedDesign)}>
                       <header class="cms-preview-heading">
                         <span class="cms-preview-status">{canvasMode==='preview'?'Ιδιωτική προεπισκόπηση':!canWrite?'Μόνο ανάγνωση':isLockedRegion?'Επεξεργασία κειμένου':'Σύρετε ή επιλέξτε ενότητες στον καμβά'}</span>
@@ -747,6 +747,7 @@
                 </section>
               {/if}
               <section class="cms-editor" aria-label="Ιδιότητες σελίδας και ενοτήτων">
+                <header class="cms-editor-heading"><h2>Ιδιότητες</h2></header>
                 <form id="cms-editor-form" tabindex="-1" novalidate aria-busy={saving} onsubmit={e=>{e.preventDefault();void save();}}>
                   <details class="cms-page-settings" open={isGlobalDesign || isNavigationDesign || (creating && !isLockedRegion && !isNativeRegion)}>
                     <summary>Ιδιότητες σελίδας</summary>
@@ -912,72 +913,70 @@
 
 <style>
 .cms { min-width:0;color:var(--admin-text);container:cms-workspace / inline-size; }
-.cms-header {
-  display:flex;align-items:end;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;
-  padding-block-end:19px;border-block-end:1px solid var(--admin-line);margin-block-end:17px;
-}
-.cms-header h1 { margin:0;font-size:clamp(2rem,4vw,3.8rem); }
 .cms-scope label { display:grid;gap:4px;min-width:min(100%,13rem);font-size:.77rem; }
 .cms-scope select { min-width:12rem; }
 .cms-library-toggle { display:none; }
-.cms-grid { display:grid;grid-template-columns:minmax(0,218px) minmax(0,1fr);align-items:start;gap:14px; }
+.cms-grid { display:grid;grid-template-columns:minmax(0,195px) minmax(0,1fr);align-items:start;gap:10px; }
 .cms-library,.cms-stage,.cms-editor,.cms-publication-bar {
   min-width:0;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:var(--admin-surface);
 }
-.cms-library { position:sticky;inset-block-start:calc(var(--admin-header-height) + 10px);max-height:calc(100dvh - var(--admin-header-height) - 20px);overflow:auto;scrollbar-width:thin;padding:12px; }
+.cms-library { position:sticky;inset-block-start:calc(var(--admin-header-height) + 9px);max-height:calc(100dvh - var(--admin-header-height) - 18px);overflow:auto;scrollbar-width:thin;padding:0 8px 9px; }
 .cms-library-heading,.cms-block-heading {
   display:flex;justify-content:space-between;align-items:center;gap:8px;
 }
 .cms-library-heading h2,.cms-block-heading h3 { margin:0; }
-.cms-library-heading h2 { font-size:1.26rem; }
-.cms-library-heading button { padding:7px 10px; }
-.cms-library-group { margin-block-start:9px;border-block-start:1px solid var(--admin-line); }
-.cms-library-group summary,.cms-page-settings summary,.cms-seo summary { min-height:44px;padding:10px 0;cursor:pointer;font-weight:750; }
+.cms-library-heading { margin-inline:-8px;padding:7px 9px;background:var(--admin-soft); }
+.cms-library-heading h2 { font-size:1.35rem; }
+.cms-library-heading button { padding:5px 8px;font-size:.81rem; }
+.cms-library-group { margin-block-start:3px;border-block-start:1px solid var(--admin-line); }
+.cms-library-group summary,.cms-page-settings summary,.cms-seo summary { min-height:44px;padding:10px 0;cursor:pointer;font-weight:700; }
 .cms-library-group summary::marker,.cms-page-settings summary::marker,.cms-seo summary::marker { color:var(--admin-accent); }
-.cms-library-actions,.cms-canonical-routes,.cms-page-list { display:grid;gap:5px;margin-block-end:6px; }
+.cms-library-actions,.cms-canonical-routes,.cms-page-list { display:grid;gap:1px;margin-block-end:6px; }
 .cms-library-actions p,.cms-library-group p { font-size:.78rem;margin:5px 0; }
 .cms-library-actions button,.cms-page-list button,.cms-canonical-link {
   min-height:44px;min-width:0;width:100%;padding:8px;
-  border:1px solid var(--admin-line);border-radius:5px;background:var(--admin-soft);
+  border:1px solid transparent;border-radius:var(--admin-radius);background:var(--admin-rail);
   color:var(--admin-text);text-align:start;font-size:.81rem;overflow-wrap:anywhere;
 }
 .cms-canonical-link,.cms-page-list button { display:grid;gap:2px;text-decoration:none; }
 .cms-canonical-link small,.cms-page-list small { color:var(--admin-muted); }
-.cms-page-list button.cms-selected { border-color:var(--admin-accent);background:var(--admin-tint); }
+.cms-page-list button.cms-selected { box-shadow:inset 3px 0 var(--admin-gold);background:var(--admin-tint); }
 .cms-page-search { display:grid;margin-block:0 6px;gap:4px;font-size:.8rem; }
 .cms-reload { width:100%;font-size:.8rem; }
 .cms-workspace { min-width:0; }
 .cms-publication-bar {
   position:sticky;inset-block-start:calc(var(--admin-header-height) + 6px);z-index:20;
   display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 14px;
-  margin-block-end:12px;padding:11px 15px;box-shadow:0 5px 14px #0005;
+  margin-block-end:10px;padding:9px 11px;border-block-start:2px solid var(--admin-gold);
+  background:var(--admin-soft);box-shadow:0 4px 12px #0006;
 }
 .cms-draft-meta { display:grid;gap:3px;min-width:0;overflow-wrap:anywhere; }
 .cms-draft-meta span { color:var(--admin-gold);font-size:.76rem; }
 .cms-draft-meta strong { font-size:1rem; }
 .cms-action-row,.cms-add-block { display:flex;align-items:center;flex-wrap:wrap;gap:6px; }
 .cms-action-row :is(a,button) { font-size:.82rem; }
-.cms-action-row span { flex-basis:100%;font-size:.78rem; }
+.cms-action-hint { flex-basis:100%;margin:0;font-size:.78rem; }
 .cms-success,.cms-error { flex-basis:100%;margin:0;padding:7px 10px;border-radius:5px;font-size:.88rem; }
 .cms-success { background:var(--admin-success-fill);color:var(--admin-success-ink); }
 .cms-error { background:var(--admin-error-fill);color:var(--admin-error-ink); }
-.cms-editing-layout { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);align-items:start;gap:12px; }
+.cms-editing-layout { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,285px);align-items:start;gap:10px; }
 .cms-editing-layout.cms-design-layout { grid-template-columns:minmax(0,1fr); }
 .cms-stage-toolbar {
   display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-  padding:10px;border-block-end:1px solid var(--admin-line);
+  padding:8px;border-block-end:1px solid var(--admin-line);background:var(--admin-soft);
 }
-.cms-view-switch { display:flex;gap:3px;flex-wrap:wrap; }
+.cms-view-switch { display:flex;flex-wrap:wrap;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:var(--admin-canvas); }
 .cms-view-switch button {
-  min-height:44px;padding:5px 9px;border:1px solid var(--admin-line);border-radius:5px;
-  background:var(--admin-rail);color:var(--admin-muted);font-size:.79rem;
+  min-height:44px;padding:5px 9px;border:1px solid transparent;border-radius:var(--admin-radius);
+  background:transparent;color:var(--admin-muted);font-size:.79rem;
 }
-.cms-view-switch button[aria-pressed='true'] { border-color:var(--admin-gold);background:var(--admin-tint);color:var(--admin-gold); }
+.cms-view-switch button[aria-pressed='true'] { background:var(--admin-tint);color:var(--admin-gold);box-shadow:inset 0 -2px var(--admin-gold); }
 .cms-inspector-link { display:none; }
 .cms-stage-scroll {
-  min-height:460px;padding:clamp(10px,2.1vw,27px);
-  background:repeating-linear-gradient(45deg,#0d0d0d,#0d0d0d 7px,#101010 7px,#101010 14px);
+  min-height:435px;padding:clamp(10px,1.3vw,18px);
+  background:radial-gradient(circle,#414141 1px,transparent 1px) var(--admin-rail) 0 0 / 11px 11px;
 }
+.cms-stage-preview { background:var(--admin-rail); }
 .cms-artboard {
   container: cms-preview / inline-size;
   min-width:0;width:100%;margin-inline:auto;padding-block:15px;
@@ -1011,6 +1010,8 @@
   .cms-rendered-page :global(.website-blocks h6) { font-size:var(--lf-h6-mobile,1rem); }
 }
 .cms-editor,.cms-start { padding:13px; }
+.cms-editor-heading { margin:-13px -13px 10px;padding:11px 12px;border-block-end:1px solid var(--admin-line);background:var(--admin-soft); }
+.cms-editor-heading h2 { margin:0;font-size:1.35rem; }
 .cms-editor form { display:grid;gap:12px;margin:0; }
 .cms-page-settings { border-block-end:1px solid var(--admin-line); }
 .cms-page-settings-fields,.cms-field-grid { display:grid;gap:10px;min-width:0; }
@@ -1043,7 +1044,7 @@
 .cms-media-chooser { display:grid;gap:8px;padding:8px;border:1px solid var(--admin-line);border-radius:6px; }
 .cms-media-chooser h3,.cms-media-chooser p { margin:0; }
 .cms-media-open { justify-self:start;font-size:.8rem; }
-.cms-start { min-height:220px;display:grid;align-content:center;justify-items:start;gap:8px; }
+.cms-start { min-height:260px;display:grid;align-content:center;justify-items:center;gap:10px;text-align:center;border-style:dashed; }
 .cms-start :is(h2,p) { margin:0; }
 .cms :is(button,a,input,textarea,select,summary):focus-visible { outline:2px solid var(--admin-gold);outline-offset:2px; }
 @container cms-workspace (width < 1050px) {

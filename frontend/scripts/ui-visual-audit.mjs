@@ -63,7 +63,7 @@ async function verifyPublishedThemeControls(browser, base) {
       const header=document.querySelector('.public-header');
       const heading=document.querySelector('.club-hero-copy h1');
       const headingTwo=document.querySelector('[data-testid="public-home-news"] h2');
-      const heroPanel=document.querySelector('.club-hero-panel');
+      const heroLayout=document.querySelector('.club-hero-layout');
       const heroFixture=document.querySelector('.club-fixture-strip');
       const homeInner=document.querySelector('.club-home-inner');
       const paragraph=document.querySelector('[data-testid="public-hero-description"]');
@@ -73,7 +73,7 @@ async function verifyPublishedThemeControls(browser, base) {
       const footerLink=document.querySelector('.public-footer-account a');
       const footerAppButton=document.querySelector('.public-footer-app .public-app-open');
       const footerAppHeading=document.querySelector('.public-footer-app h4');
-      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!heroPanel||!heroFixture||!homeInner||!paragraph||!navigation||!navButton||!footerHeading||!footerLink||!footerAppButton||!footerAppHeading)
+      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!heroLayout||!heroFixture||!homeInner||!paragraph||!navigation||!navButton||!footerHeading||!footerLink||!footerAppButton||!footerAppHeading)
         throw Error('missing real public UI nodes');
       site.setAttribute('data-global-design','true');
       for(const [key,value] of Object.entries({
@@ -125,7 +125,7 @@ async function verifyPublishedThemeControls(browser, base) {
         headerBackground:style(header).backgroundColor,
         accent:style(site).getPropertyValue('--public-gold').trim(),
         bodyBackground:style(site).backgroundColor,
-        sectionGutter:style(heroPanel).paddingRight,
+        sectionGutter:style(heroLayout).columnGap,
         sectionGap:style(homeInner).rowGap,
         nativePageTop:style(document.querySelector('.public-main')).paddingTop,
         nativePageBottom:style(document.querySelector('.public-main')).paddingBottom,
@@ -155,7 +155,7 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.tilesGap,'40px','Published card spacing must override redesign');
     assert.equal(computed.buttonRadius,'16px','Published button radius must override redesign');
     assert.equal(computed.mottoHeight,'160px','Published motto height must override redesign');
-    assert.equal(computed.sectionGutter,'40px','Hero panel uses the published section gutter');
+    assert.equal(computed.sectionGutter,'40px','Hero columns use the published section gutter');
     assert.equal(computed.sectionGap,'48px','Homepage uses the published section gap');
     assert.equal(computed.pageGap,'32px','Published CMS block gap is inherited');
     assert.equal(computed.nativePageTop,'48px','Native public page must follow global top margin');
@@ -182,7 +182,7 @@ async function verifyNativeThemePages(browser, base) {
     for(const {route,selector,property,expected,centered} of [
       {route:'/academy',selector:'.academy-key-figures',property:'backgroundColor',expected:'rgb(255, 255, 255)'},
       {route:'/academy/registration',selector:'.registration-card',property:'backgroundColor',expected:'rgb(255, 255, 255)'},
-      {route:'/contact',selector:'.contact-lead',property:'color',expected:'rgb(77, 77, 77)'},
+      {route:'/contact',selector:'.contact-masthead h1',property:'color',expected:'rgb(21, 21, 21)'},
       {route:'/team?tab=schedule',selector:'.team-tabs a[aria-current="page"]',property:'borderBottomColor',expected:'rgb(20, 93, 179)'},
       {route:'/about',selector:'.source-about .max-w-7xl',property:'maxWidth',expected:'1120px'},
       {route:'/shop',selector:'.club-store',property:'width',expected:'1120px'},
@@ -610,7 +610,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       assert.ok(values.sidebarScrollWidth <= values.sidebarClientWidth + 2,
         viewport.name+' admin menu should not scroll horizontally');
       if (viewport.width > 760) {
-        assert.ok(values.sidebarWidth >= 224 && values.sidebarWidth <= 267,
+        assert.ok(values.sidebarWidth >= 204 && values.sidebarWidth <= 249,
           viewport.name+' admin sidebar must fit the shared work area');
       }
       const news = page.getByTestId('admin-news-link');
@@ -650,7 +650,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         });
         assert.ok(Math.abs(metrics.left)<=2&&Math.abs(metrics.right)<=2,viewport.name+' '+route+' mismatched inner workspace gutters: '+JSON.stringify(metrics));
         assert.ok(metrics.headingFont.includes('Fira Sans'),route+' heading typography');
-        assert.ok(metrics.bodyFont.includes('Manrope'),route+' body typography');
+        assert.ok(metrics.bodyFont.includes('Fira Sans')&&!metrics.bodyFont.includes('Fira Sans Extra Condensed'),route+' body typography');
         assert.ok(metrics.documentWidth<=metrics.viewportWidth+2,viewport.name+' '+route+' document overflow');
         const image='admin-'+testid+'-'+viewport.name+'.png';
         await page.screenshot({path:path.join(artifacts,image),fullPage:true,animations:'disabled',timeout:30000});
@@ -1003,10 +1003,11 @@ try {
             if(top.right>viewport.width+2||navigation.width<=0||navigation.height<=navigation.width||
                navigation.right>hero.x+2)
               failures.push('home: desktop sidebar must fit beside the page content');
-            if(hero.y<top.bottom-2||copy.right>image.x+2||image.height<300||image.right>viewport.width+2)
-              failures.push('home: the editorial image and headline must occupy their own columns '+JSON.stringify({hero,copy,image}));
-            if(fixture.x<image.x-2||fixture.right>image.right+2||fixture.y<image.y-2||fixture.bottom>hero.bottom+2)
-              failures.push('home: the next match must sit inside the right-hand hero column '+JSON.stringify({fixture,hero,image}));
+            if(hero.y<top.bottom-2||Math.abs(image.x-hero.x)>2||Math.abs(image.right-hero.right)>2||
+               Math.abs(image.y-hero.y)>2||Math.abs(image.bottom-hero.bottom)>2||image.height<300||image.right>viewport.width+2)
+              failures.push('home: the editorial image must span the hero '+JSON.stringify({hero,copy,image}));
+            if(fixture.x<copy.right-2||fixture.right>image.right+2||fixture.y<image.y-2||fixture.bottom>hero.bottom+2)
+              failures.push('home: the next match must sit beside the headline inside the hero '+JSON.stringify({fixture,hero,copy,image}));
             if(tiles.y<hero.bottom-2||news.y<tiles.bottom-2)
               failures.push('home: the destination cards and news must follow the hero in sequence');
             if(motto.y<news.bottom-2||supporter.y<motto.bottom-2||supporter.height<120)
@@ -1027,8 +1028,8 @@ try {
           const {adminHeader:header,adminStory:story,adminPanel:panel,adminAction:action,adminFooter:footer} = referenceLayout;
           if (!header||!story||!panel||!action||!footer)
             failures.push('admin login: missing sign-in, club artwork or support links');
-          else if (story.height<240 || story.right>panel.x+2 || panel.width<300 ||
-            panel.right>viewport.width+2 || panel.y<header.bottom-2 ||
+          else if (story.height<240 || panel.right>story.x+2 || panel.width<300 ||
+            story.right>viewport.width+2 || panel.right>viewport.width+2 || panel.y<header.bottom-2 ||
             action.bottom>viewport.height || footer.y<panel.bottom-2)
             failures.push('admin login: desktop artwork and sign-in controls must fit adjacent columns');
         }

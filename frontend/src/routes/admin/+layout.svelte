@@ -3,6 +3,7 @@
   import { browser } from '$app/env';
   import { ADMIN_AUTH_CONTEXT, createAdminAuthController } from '../../lib/admin/controller.ts';
   import '../../lib/admin/admin.css';
+  import '../../lib/admin/admin-shell.css';
   import '../../lib/admin/admin-workspaces.css';
 
   let { children }: { children: Snippet } = $props();

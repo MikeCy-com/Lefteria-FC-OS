@@ -101,10 +101,12 @@ test('admin navigation exposes real operational destinations without five orphan
 
 test('admin typography and workspace rail adapt independently to the viewport', () => {
   const admin = read('admin.css');
-  assert.match(admin,/font:\s*750 clamp\(2\.15rem,4\.35vw,4rem\).*'Fira Sans'/);
-  assert.match(admin,/--admin-nav-width:\s*clamp\(226px,18vw,265px\)/);
-  assert.match(admin,/grid-template-columns:var\(--admin-nav-width\) minmax\(0,1fr\)/);
-  assert.match(admin,/@media \(max-width: 760px\)/);
+  const shell = read('admin-shell.css');
+  assert.match(admin,/--admin-type: 'Fira Sans'/);
+  assert.match(admin,/--admin-display: 'Fira Sans Extra Condensed'/);
+  assert.match(admin,/--admin-nav-width:\s*clamp\(/);
+  assert.match(shell,/grid-template-columns:\s*var\(--admin-nav-width\) minmax\(0, 1fr\)/);
+  assert.match(shell,/@media \(max-width: 760px\)/);
 });
 
 test('one canonical live groups module removes duplicate team/Academy admin links',()=>{

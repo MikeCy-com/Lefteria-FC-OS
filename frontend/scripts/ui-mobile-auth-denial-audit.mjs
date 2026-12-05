@@ -62,6 +62,10 @@ try {
   assert.equal(await guestPage.getByTestId('mobile-app').count(),0);
   assert.equal(await guestPage.getByTestId('mobile-create-post').count(),0);
   assert.equal(await guestPage.locator('[data-mobile-role]').count(),0);
+  await guestPage.getByTestId('mobile-club-preview').waitFor();
+  assert.equal(await guestPage.getByTestId('guest-public-potm').count(),0,'Guest home is a club preview');
+  await guestPage.getByTestId('bottom-tab-more').click();
+  await guestPage.waitForURL(url=>url.searchParams.get('tab')==='more');
   assert.equal(await guestPage.getByTestId('guest-public-news').getAttribute('href'),'/app?tab=news');
   assert.equal(await guestPage.getByTestId('guest-public-matches').getAttribute('href'),'/app?tab=matches');
   assert.equal(await guestPage.getByTestId('guest-public-potm').getAttribute('href'),'/app?tab=potm');

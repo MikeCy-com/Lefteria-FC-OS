@@ -95,8 +95,7 @@
 
   <main class="login-content">
     <aside class="login-welcome app-hero has-photo">
-      <p class="app-kicker">Εφαρμογή συλλόγου</p>
-      <h2>Η ομάδα σου, κοντά σου.</h2>
+      <h2>ΛΕΥΤΕΡΙΑ FC</h2>
       <p>Πρόγραμμα, ενημερώσεις και νέα της Λευτεριάς FC.</p>
     </aside>
     <div class="login-form-panel app-surface">
@@ -198,19 +197,19 @@
 
 <style>
   .login-page { display:flex; flex-direction:column; min-height:100dvh; padding-bottom:env(safe-area-inset-bottom,0px); }
-  .login-topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:calc(68px + env(safe-area-inset-top,0px)); padding:env(safe-area-inset-top,0px) clamp(14px,4vw,48px) 0; border-bottom:1px solid var(--lf-line); }
+  .login-topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:calc(68px + env(safe-area-inset-top,0px)); padding:env(safe-area-inset-top,0px) clamp(14px,4vw,48px) 0; border-bottom:1px solid var(--lf-line); box-shadow:inset 0 2px var(--lf-accent); }
   .brand, .guest-login-link { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--lf-text); text-decoration:none; }
   .brand { white-space:nowrap; font:800 clamp(18px,4vw,26px)/1 var(--lf-heading); }
   .brand img { object-fit:contain; }
   .guest-login-link { color:var(--lf-accent-bright); font-size:clamp(12px,2.7vw,15px); font-weight:700; }
   .guest-login-link :global(svg) { flex-shrink:0; }
   .guest-login-link:hover { text-decoration:underline; }
-  .login-content { display:grid; align-items:start; gap:24px; width:min(100%,1080px); margin:auto; padding:clamp(16px,4vw,42px); }
-  .login-welcome { min-height:100%; align-content:end; background-image:linear-gradient(0deg,#0b0b0cf9 12%,#0b0b0c5c 80%),url('/club/sideline-background.webp'); background-position:58% center; }
-  .login-welcome h2 { max-width:9ch; margin:0 0 12px; font-size:clamp(46px,6.1vw,76px); line-height:.97; }
+  .login-content { display:grid; align-items:start; gap:0; width:min(100%,1120px); margin:auto; padding:clamp(13px,4vw,42px); }
+  .login-welcome { min-height:100%; align-content:end; background-image:linear-gradient(0deg,#0b0b0cf9 6%,#0b0b0c36 78%),url('/club/sideline-background.webp'); background-position:58% center; }
+  .login-welcome h2 { max-width:9ch; margin:0 0 12px; font-size:clamp(46px,7vw,100px); line-height:.87; }
   .login-welcome p:last-child { margin-bottom:0; }
-  .login-form-panel { padding:clamp(18px,3vw,34px); }
-  .login-form-panel h1 { font-size:clamp(29px,4.2vw,40px); overflow-wrap:anywhere; }
+  .login-form-panel { padding:clamp(20px,4vw,45px); border-top:3px solid var(--lf-accent); background:linear-gradient(150deg,#201b13,var(--lf-surface) 40%); }
+  .login-form-panel h1 { font-size:clamp(34px,4.8vw,52px); line-height:.97; overflow-wrap:anywhere; }
   h2 { margin:20px 0 6px; font-size:25px; }
   .intro, .return-intent { margin:0 0 16px; }
   .intro strong, .return-intent strong { color:var(--lf-text); }

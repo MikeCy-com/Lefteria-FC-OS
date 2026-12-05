@@ -227,7 +227,7 @@
 {#if $auth.status==='authenticated' && $auth.session && user}
   <AdminFrame {user} active="profile" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <div class="admin-my-profile" data-testid="admin-my-profile">
-      <header class="admin-profile-page-header">
+      <header class="admin-profile-page-header admin-page-heading">
         <div><p class="admin-eyebrow">ΠΡΟΣΩΠΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΣ</p>
           <h1>Το προφίλ μου</h1>
           <p class="admin-muted">Τα στοιχεία αυτά ανήκουν στον συνδεδεμένο, επαληθευμένο λογαριασμό διαχείρισης.</p>

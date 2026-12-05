@@ -86,8 +86,8 @@
   <header class="parent-greeting app-hero has-photo" data-testid="parent-photo-hero"
     style:background-image={`linear-gradient(90deg,#080808f7 0%,#080808d9 42%,#08080866 100%),linear-gradient(0deg,#080808e0,transparent 80%),url("${publicImages.hero}"),url('/club/sideline-background.webp')`}>
     <p class="app-kicker">Οικογενειακή πρόσβαση</p>
-    <h1 id={id + '-home-heading'}>Καλώς ήρθες{parentName ? ', ' + parentName : ''}</h1>
-    <p class="parent-hero-description">Το πρόγραμμα, οι αγώνες και η πορεία των παιδιών σου.</p>
+    <h1 id={id + '-home-heading'}>Η οικογένειά μου</h1>
+    {#if parentName}<p class="parent-hero-description">{parentName}</p>{/if}
     <div class="parent-hero-actions">
       {#if activeChild}
         <button class="app-hero-action" type="button" onclick={() => void onCalendar(activeChild.id)} disabled={busy}
@@ -298,8 +298,8 @@
 </section>
 
 <style>
-  .parent-home { display:grid; gap:16px; }
-  .parent-greeting { grid-column:1/-1; min-height:clamp(222px,27vw,318px); background-position:65% 42%; }
+  .parent-home { display:grid; gap:clamp(15px,2.4vw,27px); }
+  .parent-greeting { grid-column:1/-1; min-height:clamp(240px,27vw,345px); background-position:65% 42%; }
   .parent-greeting .parent-hero-description { max-width:32ch; color:var(--lf-paper); font-size:15px; }
   .parent-hero-actions { display:flex; flex-wrap:wrap; gap:8px; }
   .parent-hero-actions button { margin:0; }
@@ -324,7 +324,7 @@
   .parent-notice { margin:8px 0 0; color:var(--lf-muted); font-size:15px; line-height:1.55; }
   .parent-error p { color:#ffc2bf; font-size:15px; }
   .parent-child-list, .parent-schedule-list { display:grid; gap:8px; margin-top:10px; }
-  .parent-child-card { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:center; gap:6px 9px; min-width:0; padding:10px; border:1px solid var(--lf-line); border-radius:10px; background:var(--lf-bg); }
+  .parent-child-card { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:center; gap:6px 9px; min-width:0; padding:12px; border-inline-start:2px solid var(--lf-accent); background:var(--lf-bg); }
   .parent-child-avatar { display:grid; place-items:center; width:42px; height:42px; border-radius:9px; background:var(--lf-elevated); color:var(--lf-accent-bright); font-size:18px; font-weight:700; }
   .parent-child-copy h3 { margin:0 0 3px; font-size:20px; overflow-wrap:anywhere; }
   .parent-child-copy p, .parent-scope { margin:0; color:var(--lf-muted); font-size:14px; }

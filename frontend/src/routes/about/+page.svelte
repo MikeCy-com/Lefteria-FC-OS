@@ -25,7 +25,8 @@
 <PublicShell site={data.site} organization={data.organization} navigationGroups={data.navigationGroups} branding={data.branding}>
   <div class="source-about pt-24 min-h-screen" data-testid="about-page">
 
-    <section class="py-10 md:py-20 px-4 md:px-6 about-dark-surface">
+    <section class="about-intro about-dark-surface">
+      <PublicImage src="/club/sideline-background.webp" alt="" class="about-intro-photo" eager />
       <div class="max-w-7xl mx-auto">
         <span class="badge badge-secondary mb-4">Η Ιστορια μας</span>
         <h1 class="text-4xl md:text-5xl about-copy-primary mb-6">
@@ -34,6 +35,10 @@
         <p class="text-xl about-copy-body max-w-3xl">
           {data.aboutIntro?.description ?? 'Ιδρύθηκε το 2024, η ΛΕΥΤΕΡΙΑ FC ενσαρκώνει το πνεύμα του πάθους, της αριστείας και της κοινότητας στο κυπριακό ποδόσφαιρο.'}
         </p>
+        <div class="about-community-actions">
+          <a class="public-button" href="/join">Γίνε μέλος <PublicIcon name="external" size={17} /></a>
+          <a class="public-button public-button-outline" href="/events">Εκδηλώσεις <PublicIcon name="arrow" size={17} /></a>
+        </div>
       </div>
     </section>
 
@@ -146,6 +151,25 @@
   .about-copy-primary { color:var(--lf-color-text,#ffffff); }
   .about-copy-body { color:var(--lf-color-muted,#d4d4d8); }
   .about-copy-dim { color:var(--lf-color-muted,#a1a1aa); }
+  .source-about .about-intro {
+    display:grid;
+    grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);
+    background:var(--lf-color-surface);
+    border-block-end:3px solid var(--lf-color-accent);
+  }
+  .about-intro > div {
+    grid-area:1/1;min-width:0;margin:0;
+    padding:clamp(28px,6vw,82px) var(--club-page-padding);
+  }
+  .about-intro > :global(.about-intro-photo) {
+    grid-area:1/2;width:100%;height:100%;
+    min-height:310px;max-height:520px;object-fit:cover;
+  }
+  .about-intro h1 {
+    font:800 clamp(38px,6vw,86px)/.93 var(--club-display);
+    letter-spacing:-.03em;overflow-wrap:anywhere;
+  }
+  .about-community-actions {display:flex;flex-wrap:wrap;gap:8px;margin-block-start:18px}
   /* About used a legacy text-4xl utility without a matching public sizing
      rule, leaving section H2 at 16–18px. Use the shared Academy section
      hierarchy, without changing body copy, imagery or page layout. */
@@ -168,5 +192,8 @@
   }
   .about-values .card {border-radius:var(--club-card-radius);text-align:start}
   .about-values .card :global(svg) {color:var(--lf-color-accent);margin-inline:0;margin-block-end:16px}
-  @media(max-width:767px){.about-history>.max-w-7xl{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:767px){
+    .about-history>.max-w-7xl,.source-about .about-intro{grid-template-columns:minmax(0,1fr)}
+    .about-intro > :global(.about-intro-photo) {grid-area:2/1;min-height:0;max-height:210px}
+  }
 </style>

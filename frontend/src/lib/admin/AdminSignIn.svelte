@@ -1,6 +1,5 @@
 <script lang="ts">
   import PublicIcon from '../public/PublicIcon.svelte';
-  import { publicImages } from '../public/images.ts';
   import type { AdminRememberDays } from './controller.ts';
 
   let { busy = false, error = null, onLogin }: {
@@ -22,15 +21,10 @@
 
 <main class="admin-signin admin-signin-editorial" data-testid="admin-login-page">
   <header class="admin-access-header">
-    <a href="/" class="admin-access-brand"><img src="/mobile/club-logo.png" alt="" width="37" height="44" /><span>ΛΕΥΤΕΡΙΑ FC <small>OS</small></span></a>
+    <a href="/" class="admin-access-brand"><img src="/mobile/club-logo.png" alt="" width="37" height="44" /><span>Λευτεριά FC</span></a>
     <a class="admin-home-link" href="/"><PublicIcon name="back" size={17} /> Ιστοσελίδα συλλόγου</a>
   </header>
   <div class="admin-signin-grid">
-    <section class="admin-signin-story" style:background-image={`linear-gradient(180deg,#0808084d,#080808f5),url("${publicImages.hero}"),url("/club/sideline-background.webp")`} aria-labelledby="admin-welcome-title">
-      <img src="/mobile/club-logo.png" alt="" width="76" height="88" />
-      <h2 id="admin-welcome-title">Διαχείριση<br />συλλόγου</h2>
-      <p>Ο χώρος εργασίας για τη διοίκηση, το προπονητικό επιτελείο και το προσωπικό της Λευτεριάς FC.</p>
-    </section>
     <section class="admin-panel" aria-labelledby="admin-login-title">
       <div class="admin-signin-heading">
         <span class="admin-signin-icon"><PublicIcon name="lock" size={22} /></span>
@@ -62,6 +56,10 @@
         </button>
       </form>
     </section>
+    <aside class="admin-signin-story" aria-hidden="true">
+      <img src="/club/sideline-background.webp" alt="" />
+      <span>Διαχείριση<br />συλλόγου</span>
+    </aside>
   </div>
   <footer class="admin-access-footer"><a href="/privacy">Πολιτική απορρήτου</a><a href="/contact">Επικοινωνήστε με τον σύλλογο <PublicIcon name="external" size={15} /></a></footer>
 </main>

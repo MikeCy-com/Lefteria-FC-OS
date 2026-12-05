@@ -13,8 +13,8 @@ test('first-team trials retain original Lefteria branding and closed state',()=>
   assert.ok(page.includes('navigationGroups={data.navigationGroups}'));
   assert.ok(page.includes('organization="lefteria_fc"'));
   assert.doesNotMatch(page,/<main\b/);
-  assert.ok(page.includes('ΠΡΩΤΗ ΟΜΑΔΑ'));
-  assert.ok(page.includes('Γίνε μέλος της πρώτης ομάδας LEFTERIA FC'));
+  assert.match(page,/<p class="team-badge">Πρώτη ομάδα<\/p>/);
+  assert.match(page,/data\.trialSettings\.subtitle \|\| "Επίσημες πληροφορίες για τα δοκιμαστικά της πρώτης ομάδας\."/);
   assert.ok(page.includes('Οι εγγραφές για δοκιμαστικά είναι προσωρινά κλειστές. Παρακαλούμε δοκιμάστε ξανά σύντομα.'));
   assert.match(page,/id="trials-closed-heading">ΟΙ ΑΙΤΗΣΕΙΣ ΔΕΝ ΕΙΝΑΙ ΑΚΟΜΗ ΑΝΟΙΧΤΕΣ/);
   assert.ok(css.includes('#f6bb38'));

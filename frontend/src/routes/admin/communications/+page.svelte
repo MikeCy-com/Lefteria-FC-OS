@@ -93,12 +93,12 @@
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="communications" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
-    <div class="comms-intro" data-testid="app-communications-centre">
+    <header class="comms-intro admin-workspace-intro" data-testid="app-communications-centre">
       <p class="admin-eyebrow">ΙΔΙΩΤΙΚΗ ΕΦΑΡΜΟΓΗ · ΕΠΙΚΟΙΝΩΝΙΑ</p>
       <h1>Επικοινωνία μελών</h1>
       <p class="admin-muted">Ανακοινώσεις, συνομιλίες, ειδοποιήσεις και προστατευμένα αρχεία.
         Αφορά αποκλειστικά την εφαρμογή μελών, όχι τη δημόσια ιστοσελίδα ή το CRM.</p>
-    </div>
+    </header>
 
     {#if permitted.length===0}
       <section class="admin-panel" data-testid="communications-access-denied">

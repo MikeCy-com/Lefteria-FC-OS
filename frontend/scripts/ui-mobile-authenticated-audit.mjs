@@ -123,11 +123,8 @@ try {
         });
         await page.evaluate(()=>document.fonts.ready);
         if(role==='fan'){
-          assert.equal(await page.getByTestId('fan-home-potm').getAttribute('href'),'/app?tab=potm');
-          for(const tab of ['matches','news','shop','team','fixtures','standings']){
-            const link=page.getByTestId('fan-home-'+tab);
-            if(await link.count())assert.equal(await link.getAttribute('href'),'/app?tab='+tab);
-          }
+          await page.getByTestId('mobile-club-preview').waitFor();
+          assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
         }
         const snapshot=await page.evaluate(()=>({
           pathname:location.pathname,
@@ -351,7 +348,8 @@ try {
     });
     const page=await ballotContext.newPage();
     await page.goto(origin+'/app?tab=home',{waitUntil:'domcontentloaded'});
-    await page.getByTestId('fan-home-potm').click();
+    await page.getByTestId('bottom-tab-more').click();
+    await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Παίκτης του μήνα',exact:true}).click();
     const screen=page.getByTestId('mobile-potm-ballot');
     await screen.getByTestId('mobile-potm-closed').waitFor();
     assert.equal(writes,0);assert.equal(pickerReads,0);assert.equal(publicReads,0);

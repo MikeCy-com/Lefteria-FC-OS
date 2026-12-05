@@ -35,13 +35,17 @@
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups} {canonicalPath}>
   <article class="catalog catalog-detail club-directory-profile" data-kind={data.kind} data-testid={`public-${data.kind}-detail`}>
-    <header class="catalog-heading directory-profile-heading">
-      <a class="directory-back" href={back}><Icon name="back" size={18}/>{catalogTitles[data.kind]}</a>
-      <h1>{data.title}</h1>
-      {#if data.event}<p>{eventTypeLabel(data.event.event_type)} · {catalogScopeLabel(data.event.organization_id)}</p>{/if}
-      {#if data.partner?.tagline}<p>{data.partner.tagline}</p>{/if}
-    </header>
-    {#if image}<div class="catalog-detail-image"><PublicImage src={image} alt="" eager /></div>{/if}
+    <div class="directory-masthead" class:with-image={!!image}>
+      <header class="catalog-heading directory-profile-heading">
+        <a class="directory-back" href={back}><Icon name="back" size={18}/>{catalogTitles[data.kind]}</a>
+        <div>
+          <h1>{data.title}</h1>
+          {#if data.event}<p>{eventTypeLabel(data.event.event_type)} · {catalogScopeLabel(data.event.organization_id)}</p>{/if}
+          {#if data.partner?.tagline}<p>{data.partner.tagline}</p>{/if}
+        </div>
+      </header>
+      {#if image}<div class="catalog-detail-image"><PublicImage src={image} alt="" eager /></div>{/if}
+    </div>
     {#if data.event}{@const event = data.event}<div class="catalog-detail-columns"><section class="catalog-prose"><p class="public-eyebrow">{eventTypeLabel(event.event_type)} · {catalogScopeLabel(event.organization_id)}</p><h2>Η ΕΚΔΗΛΩΣΗ</h2>{#if event.description}<MarkdownContent content={event.description} />{/if}</section><aside class="catalog-facts"><h2>ΜΕ ΜΙΑ ΜΑΤΙΑ</h2><dl><dt>Έναρξη</dt><dd><time datetime={event.start_at}>{dateTime(event.start_at)}</time></dd>{#if event.end_at}<dt>Λήξη</dt><dd><time datetime={event.end_at}>{dateTime(event.end_at)}</time></dd>{/if}<dt>Ζώνη ώρας</dt><dd>Κύπρος · Asia/Nicosia</dd>{#if event.location}<dt>Τοποθεσία</dt><dd>{event.location}</dd>{/if}{#if event.price_eur !== null}<dt>Τιμή</dt><dd>{Number(event.price_eur) === 0 ? 'Δωρεάν' : price(event.price_eur)}</dd>{/if}{#if event.capacity !== null}<dt>Χωρητικότητα</dt><dd>{event.capacity}</dd>{/if}<dt>Κατάσταση</dt><dd>{event.status === 'cancelled' ? 'Ακυρώθηκε' : event.status === 'completed' ? 'Ολοκληρώθηκε' : 'Δημοσιευμένη'}</dd></dl>{#if event.status === 'live'}
     {#if safe(event.registration_url)}
       {@render link(event.registration_url, 'ΠΛΗΡΟΦΟΡΙΕΣ & ΕΓΓΡΑΦΗ')}
@@ -69,28 +73,39 @@
 </PublicShell>
 
 <style>
+  .directory-masthead {
+    display:grid;border-block-start:3px solid var(--lf-color-accent);
+    border-block-end:1px solid var(--lf-color-border);margin-block-end:clamp(20px,4vw,48px);
+  }
+  .directory-masthead.with-image { grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);background:var(--lf-color-surface); }
   :global(.public-site[data-experience="club"]) .club-directory-profile .directory-profile-heading {
     display:grid;
+    align-content:center;
     justify-items:start;
-    gap:10px;
+    gap:16px;
     padding:clamp(24px,5vw,56px) 0;
+    margin:0;
+    border:none;
     background:transparent;
   }
+  :global(.public-site[data-experience="club"]) .directory-masthead.with-image .directory-profile-heading { padding-inline:clamp(16px,4vw,48px); }
+  .directory-profile-heading h1 { margin:0;text-wrap:balance;overflow-wrap:anywhere; }
+  .directory-profile-heading p { max-width:42ch;margin:9px 0 0;color:var(--lf-color-muted); }
   .directory-back {
     display:inline-flex;align-items:center;gap:6px;min-height:44px;
     color:var(--lf-color-link);font-weight:700;
   }
-  .club-directory-profile .catalog-detail-image {
-    border-radius:var(--club-card-radius);
-    overflow:hidden;
+  .club-directory-profile .catalog-detail-image { position:relative;min-block-size:clamp(185px,24vw,355px);margin:0;border:0;border-radius:0;overflow:hidden; }
+  .club-directory-profile .catalog-detail-image :global(img) { inset:0;position:absolute;display:block;width:100%;height:100%;object-fit:cover; }
+  .club-directory-profile:is([data-kind="sponsors"],[data-kind="partners"]) .catalog-detail-image :global(img) {
+    object-fit:contain;padding:clamp(14px,3vw,34px);
   }
   .club-directory-profile .catalog-detail-columns {
     gap:var(--lf-layout-section-gap,32px);
   }
   .club-directory-profile :is(.catalog-facts,.catalog-feature-grid article,.catalog-archive-highlight) {
-    border:1px solid var(--lf-color-border);
-    border-radius:var(--club-card-radius);
-    background:var(--lf-color-surface);
+    border:0;border-block-start:1px solid var(--lf-color-border);
+    border-radius:var(--lf-layout-card-radius,0);background:var(--lf-color-surface);
   }
   .club-directory-profile[data-kind="events"] .catalog-facts {
     align-self:start;
@@ -107,6 +122,8 @@
     overflow-wrap:anywhere;
   }
   @media(max-width:767px){
+    .directory-masthead.with-image { grid-template-columns:minmax(0,1fr); }
+    .club-directory-profile .catalog-detail-image { min-block-size:clamp(158px,55vw,250px); }
     .club-directory-profile[data-kind="events"] .catalog-facts { grid-row:1; }
   }
   .event-registration-status{font-size:14px;color:var(--lf-color-text,#dddddd);line-height:1.65;border-left:3px solid var(--public-gold);padding:10px 0 10px 14px;margin:20px 0}

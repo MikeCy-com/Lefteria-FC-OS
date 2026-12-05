@@ -69,8 +69,8 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame active="hub-subscriptions" user={$auth.session.user} busy={$auth.busy||loading}
     onLogout={()=>void auth.logout()}>
-    <main class="fan-admin" data-testid="hub-fan-overview-workspace">
-      <header>
+    <div class="fan-admin" data-testid="hub-fan-overview-workspace">
+      <header class="admin-workspace-intro">
         <p class="eyebrow">ΔΙΑΧΕΙΡΙΣΗ · HUB</p>
         <h1>Συνδρομές φιλάθλων</h1>
         <p class="intro">Επαληθευμένη, συγκεντρωτική εικόνα ανά οργανισμό.
@@ -175,7 +175,7 @@
       {:else}
         <p>Η συγκεντρωτική διαχείριση συνδρομών είναι διαθέσιμη μόνο σε εξουσιοδοτημένο Super Admin.</p>
       {/if}
-    </main>
+    </div>
   </AdminFrame>
 {:else}
   <AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy}

@@ -10,9 +10,10 @@
 </section>
 
 <style>
-  .policy-section { padding-block:clamp(20px,4vw,34px); border-bottom:1px solid var(--policy-line,#3d3d3d); scroll-margin-top:115px; }
-  header { display:flex; align-items:flex-start; gap:10px; }
-  header :global(svg) { flex-shrink:0; margin-top:3px; color:var(--policy-accent,#f6bb38); }
+  .policy-section { padding-block:clamp(20px,4vw,34px);border-bottom:1px solid var(--policy-line,#3d3d3d);scroll-margin-top:calc(var(--public-header,76px) + 16px); }
+  .policy-section:target { border-block-start:2px solid var(--policy-accent,#f6bb38); }
+  header { display:flex;align-items:flex-start;gap:10px; }
+  header :global(svg) { flex-shrink:0;margin-top:3px;color:var(--policy-accent,#f6bb38); }
   h2 { margin:0; font:750 clamp(22px,3.6vw,33px)/1.1 var(--lf-h2-family,'Fira Sans Extra Condensed',sans-serif); }
   .policy-section-copy { margin-top:11px; color:var(--policy-muted,#ccc); font-size:clamp(15px,1.8vw,17px); line-height:1.7; overflow-wrap:anywhere; }
   .policy-section-copy :global(p) { margin:0 0 10px; }

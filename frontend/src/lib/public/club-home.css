@@ -4,12 +4,15 @@
 }
 
 .club-hero-layout {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
+  grid-template-columns: minmax(0, 1fr) minmax(270px, .7fr);
+  column-gap: var(--lf-layout-gutter, clamp(12px, 2vw, 32px));
   isolation: isolate;
-  min-height: clamp(450px, 42vw, 650px);
+  min-height: clamp(500px, 43vw, 680px);
   color: var(--lf-color-text);
   background: var(--lf-color-bg);
+  border-block-end: 1px solid var(--lf-color-border);
 }
 
 .club-hero-panel {
@@ -17,9 +20,10 @@
   grid-row: 1;
   min-width: 0;
   display: grid;
-  align-content: space-between;
+  align-content: end;
+  z-index: 1;
   gap: var(--lf-layout-section-gap, 32px);
-  padding: clamp(32px, 5vw, 76px) var(--club-gutter) clamp(20px, 3vw, 36px)
+  padding: clamp(32px, 6vw, 92px) 0 clamp(28px, 4vw, 58px)
     max(var(--club-page-padding), calc((100vw - var(--public-rail) - var(--club-page-width)) / 2));
 }
 
@@ -31,20 +35,25 @@
 }
 
 .public-site[data-experience="club"] .club-hero-copy h1 {
-  font: 800 clamp(42px, 5.3vw, 88px)/.98 var(--club-display);
-  letter-spacing: -.025em;
+  font: 800 clamp(46px, 6.1vw, 88px)/.9 var(--club-display);
+  letter-spacing: -.038em;
   color: var(--lf-color-text);
   overflow-wrap: anywhere;
   margin-block-end: 20px;
 }
 
-.club-slide-stack { display: grid; }
-.club-slide-stack > span { grid-area: 1 / 1; }
-.club-slide-stack > [aria-hidden="true"] { visibility: hidden; }
+.club-slide-stack > [aria-hidden="true"] { display: none; }
 .club-hero-copy em { color: var(--lf-color-accent); font-style: normal; }
+.club-hero-copy::before {
+  content: "";
+  width: 42px;
+  height: 3px;
+  margin-block-end: 18px;
+  background: var(--lf-color-accent);
+}
 .club-hero-description {
   max-width: 48ch;
-  color: var(--lf-color-muted);
+  color: var(--lf-color-text);
   font-size: 15px;
   overflow-wrap: anywhere;
 }
@@ -60,6 +69,8 @@
   align-items: center;
   justify-self: start;
   gap: 4px;
+  padding-block-start: 9px;
+  border-block-start: 1px solid color-mix(in srgb, var(--lf-color-text) 32%, transparent);
 }
 .club-hero-controls button {
   display: inline-flex;
@@ -79,21 +90,17 @@
 .club-hero-controls [data-testid="hero-slide-toggle"][aria-pressed] { border-color: transparent; }
 
 .club-hero-media {
-  position: relative;
-  grid-column: 2;
-  grid-row: 1;
+  position: absolute;
+  inset: 0;
   min-width: 0;
   width: 100%;
   min-height: 220px;
   overflow: hidden;
   isolation: isolate;
   background-color: var(--lf-color-surface);
-  background-image:
-    url('/club/logo512.png'),
-    radial-gradient(ellipse at 60% 48%, color-mix(in srgb, var(--lf-color-accent) 15%, transparent), transparent 68%),
-    repeating-linear-gradient(123deg, transparent 0 42px, color-mix(in srgb, var(--lf-color-border) 50%, transparent) 42px 43px, transparent 43px 78px);
-  background-position: center 27%, center, center;
-  background-size: min(45%, 230px) auto, cover, cover;
+  background-image: url('/club/sideline-background.webp');
+  background-position: center 42%;
+  background-size: cover;
   background-repeat: no-repeat;
 }
 .club-hero-image {
@@ -101,7 +108,7 @@
   inset: 0;
   opacity: 0;
   background-size: cover;
-  background-position: center;
+  background-position: center 42%;
   transform: scale(1.035);
   transition: opacity .45s ease, transform .65s ease;
 }
@@ -111,7 +118,9 @@
   inset: 0;
   content: "";
   pointer-events: none;
-  background: linear-gradient(0deg, color-mix(in srgb, var(--lf-color-bg) 70%, transparent), transparent 66%);
+  background:
+    linear-gradient(90deg, var(--lf-color-bg) 0%, color-mix(in srgb, var(--lf-color-bg) 90%, transparent) 16%, color-mix(in srgb, var(--lf-color-bg) 72%, transparent) 39%, transparent 76%),
+    linear-gradient(0deg, color-mix(in srgb, var(--lf-color-bg) 90%, transparent), transparent 52%);
 }
 
 .club-fixture-strip {
@@ -119,11 +128,11 @@
   grid-column: 2;
   grid-row: 1;
   z-index: 1;
-  align-self: end;
+  align-self: center;
   justify-self: end;
-  width: min(100%, 440px);
+  width: min(100%, 390px);
   margin-inline-end: max(0px, calc((100vw - var(--public-rail) - var(--club-page-width)) / 2 - var(--club-page-padding)));
-  padding: 18px var(--club-page-padding) clamp(20px, 3vw, 36px) 18px;
+  padding: 18px var(--club-page-padding) 18px 18px;
 }
 .public-site[data-experience="club"] .club-fixture-strip .public-hero-fixture {
   display: grid;
@@ -134,10 +143,10 @@
   margin: 0;
   padding: clamp(13px, 1.65vw, 23px);
   border: 1px solid var(--lf-color-border);
-  border-block-start: 2px solid var(--lf-color-accent);
+  border-block-start: 4px solid var(--lf-color-accent);
   border-radius: var(--club-card-radius);
-  background: color-mix(in srgb, var(--lf-color-surface) 96%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--lf-color-bg);
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--lf-color-bg) 42%, transparent);
 }
 .public-site[data-experience="club"] .club-fixture-strip .public-fixture-heading {
   border: 0;
@@ -154,7 +163,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font: 800 24px/1.1 var(--lf-h2-family, var(--club-display));
+  font: 800 clamp(21px, 2.4vw, 32px)/1.1 var(--lf-h2-family, var(--club-display));
   overflow-wrap: anywhere;
 }
 .club-fixture-strip .public-fixture-heading svg { flex: none; color: var(--lf-color-accent); }
@@ -234,55 +243,48 @@
 .club-quicklinks {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--club-card-gap);
+  gap: var(--lf-layout-card-gap, clamp(8px, 1vw, 14px));
 }
 .public-site[data-experience="club"] .club-quicklink {
   position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: end;
+  display: grid;
+  align-content: start;
+  grid-template-rows: auto 1fr;
   color: var(--lf-color-text);
   border: 1px solid var(--lf-color-border);
   background: var(--lf-color-surface);
   border-radius: var(--club-card-radius);
-  padding: clamp(10px, 1.25vw, 20px);
-  min-height: clamp(165px, 18vw, 238px);
+  padding: 0;
   min-width: 0;
   text-decoration: none;
 }
 .public-site[data-experience="club"] .club-quicklink:is(:hover, :focus-visible) { border-color: var(--lf-color-link); }
 .club-quicklink-photo {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
+  display: block;
+  aspect-ratio: 2.05;
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
   overflow: hidden;
   background: linear-gradient(142deg, color-mix(in srgb, var(--lf-color-accent) 15%, var(--lf-color-surface)), var(--lf-color-bg));
 }
 .club-quicklink-photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .42s ease; }
 .club-quicklink[data-destination="schedule"] .club-quicklink-photo img { object-position: 72% center; }
-.club-quicklink-photo img[data-fallback="true"] { object-fit: contain; padding: 16px 12px 58px; opacity: .46; }
-.club-quicklink-photo::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(0deg, var(--lf-color-bg) 0%, color-mix(in srgb, var(--lf-color-bg) 87%, transparent) 28%, transparent 76%);
-}
+.club-quicklink-photo img[data-fallback="true"] { object-fit: contain; padding: 8px; opacity: .68; }
 .club-quicklink-copy {
   width: 100%;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
-  padding-block-start: 14px;
-  border-block-start: 1px solid color-mix(in srgb, var(--lf-color-border) 84%, transparent);
+  padding: clamp(10px, 1.15vw, 17px);
+  border-block-start: 2px solid var(--lf-color-accent);
   overflow-wrap: anywhere;
 }
 .club-quicklink-icon {
   display: grid;
   place-items: center;
-  width: 39px;
-  height: 39px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--club-button-radius);
   color: var(--lf-color-link);
   background: color-mix(in srgb, var(--lf-color-accent) 9%, var(--lf-color-surface));
@@ -315,18 +317,29 @@
 .club-home-news .public-news-filters button[aria-pressed="true"] { border-color: var(--lf-color-accent); }
 .public-site[data-experience="club"] .club-home-news .public-news-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--club-card-gap);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  gap: 0 var(--club-card-gap);
 }
 .public-site[data-experience="club"] .club-home-news .public-news-grid > .public-news-card {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(74px, .34fr) minmax(0, 1fr);
   min-height: 0;
-  grid-area: auto;
-  background: var(--lf-color-surface);
+  background: var(--lf-color-bg);
+  border-radius: 0;
+  border-width: 1px 0 0;
+  padding-block: 10px;
 }
+.public-site[data-experience="club"] .club-home-news .public-news-grid > .public-news-card:first-child:not(:only-child) {
+  grid-row: span 3;
+  display: flex;
+  padding: 0;
+  border-width: 0 0 3px;
+  border-color: var(--lf-color-accent);
+}
+.public-site[data-experience="club"] .club-home-news .public-news-grid > .public-news-card:only-child { grid-column: 1 / -1; }
 .public-site[data-experience="club"] .club-home-news .public-news-grid .public-news-card::after { content: none; }
 .public-site[data-experience="club"] .club-home-news .public-news-grid .public-news-image {
-  aspect-ratio: 1.65;
+  aspect-ratio: 1.56;
   height: auto;
   position: static;
   opacity: 1;
@@ -334,13 +347,19 @@
 .public-site[data-experience="club"] .club-home-news .public-news-grid .public-news-body {
   position: static;
   margin: 0;
-  padding: clamp(14px, 1.8vw, 22px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 4px clamp(10px, 1.4vw, 18px);
   color: var(--lf-color-text);
   background: none;
 }
 .public-site[data-experience="club"] .club-home-news .public-news-grid .public-news-body h3 {
-  font-size: clamp(22px, 2.3vw, 30px);
+  font-size: clamp(19px, 2vw, 28px);
   color: var(--lf-color-text);
+}
+.club-home-news .public-news-card:not(:first-child) .public-news-body p { display: none; }
+.public-site[data-experience="club"] .club-home-news .public-news-card:first-child .public-news-body h3 {
+  font-size: clamp(26px, 3vw, 42px);
 }
 .club-home-news .public-news-grid .public-empty { grid-column: 1 / -1; }
 .club-home-community {
@@ -382,29 +401,31 @@
 
 @media (max-width: 1050px) {
   .club-quicklinks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .public-site[data-experience="club"] .club-home-news .public-news-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 767px) {
   .club-hero-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  .club-hero-panel { gap: 15px; padding: 26px var(--club-page-padding) 14px; }
+  .club-hero-panel { gap: 15px; padding: clamp(62px, 15vw, 104px) var(--club-page-padding) 14px; }
   .club-hero-copy { padding: 0; }
   .public-site[data-experience="club"] .club-hero-copy h1 {
     font-size: clamp(36px, 9.4vw, 64px);
     margin-block-end: 12px;
   }
-  .club-hero-media { grid-column: 1; grid-row: 2; aspect-ratio: 2; min-height: 0; background-position: center; background-size: min(47%, 180px) auto, cover, cover; }
-  .club-fixture-strip { grid-column: 1; grid-row: 3; width: 100%; padding: 0 var(--club-page-padding); margin-block-start: -24px; margin-inline-end: 0; }
+  .club-hero-media { grid-area: 1 / 1 / 2 / 2; min-height: 0; background-position: 64% center; }
+  .club-hero-media::after {
+    background: linear-gradient(0deg, var(--lf-color-bg) 2%, color-mix(in srgb, var(--lf-color-bg) 76%, transparent) 55%, color-mix(in srgb, var(--lf-color-bg) 32%, transparent));
+  }
+  .club-fixture-strip { grid-column: 1; grid-row: 2; width: 100%; padding: 14px var(--club-page-padding) 24px; margin-inline-end: 0; }
   .club-hero-actions { margin-block-start: 16px; }
   .club-hero-layout .club-slide-arrow { display: none; }
   .club-home-community { grid-template-columns: minmax(0, 1fr); }
+  .public-site[data-experience="club"] .club-home-news .public-news-grid { grid-template-columns: minmax(0, 1fr); }
+  .public-site[data-experience="club"] .club-home-news .public-news-grid > .public-news-card:first-child:not(:only-child) { grid-row: auto; }
 }
 
 @media (max-width: 460px) {
-  .public-site[data-experience="club"] .club-quicklink { padding: 10px; min-height: 161px; }
   .club-quicklink-copy { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
   .club-quicklink-icon { display: none; }
-  .public-site[data-experience="club"] .club-home-news .public-news-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

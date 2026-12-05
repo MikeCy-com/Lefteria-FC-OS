@@ -103,7 +103,7 @@
   <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
     <div class="provider-settings" data-testid="admin-provider-settings">
-      <header class="provider-title">
+      <header class="provider-title admin-page-heading">
         <div>
           <h1>SMS / OTP & Πληρωμές</h1>
           <p class="admin-muted">Κεντρικές διασυνδέσεις, επαληθευμένη κατάσταση και ασφαλής λειτουργία.</p>

@@ -86,7 +86,7 @@
 {#if $auth.status==='authenticated'&&$auth.session}
  <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy} onLogout={()=>void auth.logout()}>
   <section class="social-settings" data-testid="admin-social-settings">
-   <header class="social-toolbar"><div><a href="/admin/settings">‹ Ρυθμίσεις</a><h1>Συνδέσεις κοινωνικών δικτύων</h1></div><button type="button" class="admin-secondary" disabled={!!busy} onclick={()=>revision++}>Ανανέωση</button></header>
+   <header class="social-toolbar admin-page-heading"><div><a href="/admin/settings">‹ Ρυθμίσεις</a><h1>Συνδέσεις κοινωνικών δικτύων</h1></div><button type="button" class="admin-secondary" disabled={!!busy} onclick={()=>revision++}>Ανανέωση</button></header>
    {#if !owners.length}<p role="alert">Απαιτείται πρόσβαση Super Admin στον οργανισμό.</p>
    {:else}
     {#if failure}<p role="alert">{failure}</p>{/if}

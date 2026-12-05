@@ -24,41 +24,46 @@
 
 <AdminFrame {user} {busy} {onLogout}>
   <div class="admin-dashboard-top" data-testid="admin-dashboard-heading">
-    <div>
-      <p class="admin-dashboard-kicker">Επισκόπηση</p>
-      <h1>Καλώς ήρθες, {user.name || user.username}</h1>
-    </div>
+    <h1>Επισκόπηση</h1>
     <button type="button" class="admin-secondary" disabled={busy}
       onclick={onRefresh} data-testid="admin-dashboard-refresh"><span aria-hidden="true">↻</span> Ανανέωση</button>
   </div>
-  <AdminRoleWorkboard {user}/>
-  {#if canSeeOverviewMetrics}
-    <section class="admin-dashboard-metrics" aria-label="Επιβεβαιωμένα στοιχεία οργανισμών">
-      <header class="admin-dashboard-metrics-title"><PublicIcon name="file" size={21}/><h2>Στοιχεία οργανισμών</h2></header>
-      <div class="admin-dashboard-metrics-list">
-        {#each adminOrganizationsFor(user) as organization (organization)}
-          <AdminClubMetrics {user} {organization}/>
-        {/each}
-      </div>
-    </section>
-  {:else if availableTasks.length===0}
-    <section class="admin-panel" data-testid="admin-no-modules">
-      <p class="admin-muted">Δεν υπάρχουν διαθέσιμα στοιχεία επισκόπησης για τον ρόλο σας.</p>
-    </section>
-  {/if}
+  <div class="admin-dashboard-body" class:with-metrics={canSeeOverviewMetrics}>
+    <AdminRoleWorkboard {user}/>
+    {#if canSeeOverviewMetrics}
+      <section class="admin-dashboard-metrics" aria-label="Επιβεβαιωμένα στοιχεία οργανισμών">
+        <header class="admin-dashboard-metrics-title"><PublicIcon name="file" size={20}/><h2>Στοιχεία οργανισμών</h2></header>
+        <div class="admin-dashboard-metrics-list">
+          {#each adminOrganizationsFor(user) as organization (organization)}
+            <AdminClubMetrics {user} {organization}/>
+          {/each}
+        </div>
+      </section>
+    {:else if availableTasks.length===0}
+      <section class="admin-panel" data-testid="admin-no-modules">
+        <p class="admin-muted">Δεν υπάρχουν διαθέσιμα στοιχεία επισκόπησης για τον ρόλο σας.</p>
+      </section>
+    {/if}
+  </div>
 </AdminFrame>
 
 <style>
   .admin-dashboard-top {
-    display:flex;align-items:end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;
-    padding-block:8px 26px;margin-block-end:26px;border-block-end:1px solid var(--admin-line);
+    display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;
+    padding-block:0 15px;margin-block-end:18px;border-block-end:1px solid var(--admin-line);
   }
   .admin-dashboard-top h1 { margin:0;overflow-wrap:anywhere; }
-  .admin-dashboard-kicker { color:var(--admin-muted);font-size:.875rem;font-weight:750;margin:0 0 6px; }
   .admin-dashboard-top button { display:inline-flex;align-items:center;gap:7px; }
   .admin-dashboard-top button span { font-size:1.15rem;line-height:1; }
-  .admin-dashboard-metrics { display:grid;gap:16px; }
-  .admin-dashboard-metrics-title { display:flex;align-items:center;gap:9px; }
+  .admin-dashboard-body { display:grid;align-items:start;gap:18px; }
+  .admin-dashboard-body:not(.with-metrics) { max-width:52rem; }
+  .admin-dashboard-metrics { display:grid;gap:0;min-width:0; }
+  .admin-dashboard-metrics-title { display:flex;align-items:center;gap:9px;min-height:44px;padding:8px 0 10px; }
   .admin-dashboard-metrics-title h2 { margin:0; }
-  .admin-dashboard-metrics-list { display:grid;gap:13px; }
+  .admin-dashboard-metrics-title :global(svg) { color:var(--admin-gold); }
+  .admin-dashboard-metrics-list { display:grid;gap:10px; }
+  .admin-dashboard-metrics-list :global(.admin-panel + .admin-panel) { margin-block-start:0; }
+  @media (min-width:1100px) {
+    .admin-dashboard-body.with-metrics { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:22px; }
+  }
 </style>

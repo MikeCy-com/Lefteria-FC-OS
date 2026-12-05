@@ -10,6 +10,7 @@
   import type {MobilePublicView} from '../../../lib/server/mobile-public-content';
   import { guestRequestedTab, isGuestPublicTab, guestLoginHref } from '../../../lib/mobile/guest-navigation.ts';
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
+  import {readClubHome,type ClubHomePreview} from '../../../lib/mobile/club-home.ts';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
   import MobileProfile from '../../../lib/mobile/components/MobileProfile.svelte';
   import MobileMatchdayAwards from '../../../lib/mobile/components/MobileMatchdayAwards.svelte';
@@ -58,6 +59,18 @@
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
   const guestTab = $derived(guestRequestedTab(page.url));
   const activeTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
+  const directoryGroups = [
+    { title: 'Ομάδα & αγώνες', tabs: ['calendar','matches','fixtures','standings','team','squad','teams','traininghub'] },
+    { title: 'Επικοινωνία', tabs: ['chat','announcements','notifications','social','news','contact'] },
+    { title: 'Υπηρεσίες μελών', tabs: ['children','financials','education','hub','shop'] },
+    { title: 'Ο σύλλογος', tabs: ['academy','about','events','gamehub','predict','potm'] }
+  ] as const satisfies readonly { title: string; tabs: readonly MobileTab[] }[];
+  const directory = $derived.by(()=>{
+    if(!role)return [];
+    const tabs=allowedTabs(role);
+    return directoryGroups.map(group=>({title:group.title,tabs:group.tabs.filter(tab=>tabs.includes(tab))}))
+      .filter(group=>group.tabs.length);
+  });
   type MobileHistoryState = { mobileBackScope?: string };
   const backScope = $derived(user?.current_role_available && role
     ? JSON.stringify([user.id, role, role === 'management' ? $controller.organization?.organization_id : null])
@@ -68,12 +81,18 @@
   const brandOwner=$derived($controller.status==='anonymous' ? 'lefteria_fc' : brandOwnerForRole(role,
     $controller.organization?.organization_id??null));
   const brandActor=$derived($controller.status==='anonymous' ? 'guest' : user?.id);
+  const canShowClubHome=$derived($controller.status==='anonymous'||role==='fan');
   let publicClubBrand=$state<ClubBrand|null>(null);
+  let clubHome=$state<ClubHomePreview|null>(null);
+  let clubHomeLoading=$state(false);
   $effect(()=>{
-    const owner=brandOwner,actor=brandActor;
+    const owner=brandOwner,actor=brandActor,includeClubHome=canShowClubHome;
     publicClubBrand=null;
+    clubHome=null;
+    clubHomeLoading=false;
     if(!browser||!owner||!actor)return;
     const request=new AbortController();
+    clubHomeLoading=includeClubHome;
     void(async()=>{
       try{
         // Public organization data only. No mobile access token or account
@@ -85,9 +104,12 @@
         if(!response.ok)return;
         const raw:unknown=await response.json();
         const verified=readPublicBrand(raw,owner);
-        if(!request.signal.aborted&&brandOwner===owner&&brandActor===actor)
+        if(!request.signal.aborted&&brandOwner===owner&&brandActor===actor){
           publicClubBrand=verified;
+          if(includeClubHome)clubHome=readClubHome(raw);
+        }
       }catch{/* An unavailable public profile must not block authenticated app use. */}
+      finally{if(!request.signal.aborted&&brandOwner===owner&&brandActor===actor)clubHomeLoading=false;}
     })();
     return()=>request.abort();
   });
@@ -255,6 +277,7 @@
       {:else if activeTab === 'home' && role !== 'parent' && !composing}
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
           <MobileRoleHome {role} identityId={user.id} userName={user.name}
+            {clubHome} {clubHomeLoading}
             organizationId={role==='management' && !$controller.organization?.requires_organization_selection
               ? $controller.organization?.organization_id : null}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
@@ -514,10 +537,16 @@
           </div>
         </section>
       {:else if activeTab === 'more' && !composing}
-        <section class="app-surface content-card more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace"><h1 id="more-title">{TAB_NAMES.more}</h1>
+        <section class="app-destination more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace">
+          <header class="app-workspace-heading"><h1 id="more-title">{TAB_NAMES.more}</h1></header>
           <nav class="more-links" aria-label="Ενότητες εφαρμογής">
-            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile'].includes(tab)) as tab (tab)}
-              <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]} <MobileIcon name="arrow" size={17} /></button>
+            {#each directory as group (group.title)}
+              <section class="app-surface directory-group">
+                <h2>{group.title}</h2>
+                {#each group.tabs as tab (tab)}
+                  <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]} <MobileIcon name="arrow" size={17} /></button>
+                {/each}
+              </section>
             {/each}
           </nav>
           <div class="more-account-actions"><button class="secondary" type="button" disabled={$controller.busy} onclick={()=>void openProfile()}>Το προφίλ μου</button><button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button></div>
@@ -594,7 +623,7 @@
     {/if}
   </MobileShell>
 {:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab)}
-  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}/>
+  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView} {clubHome} {clubHomeLoading}/>
 {:else}
   <div class="lf-mobile-theme app-status">
     {#if $controller.status === 'unavailable'}
@@ -620,10 +649,12 @@
   .club-mobile-contact h2, .club-mobile-contact p, .os-install-card h2, .os-install-card p { margin:0; }
   .club-mobile-contact-links { display:flex; flex-wrap:wrap; gap:8px; }
   .club-mobile-contact-links a { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
-  .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; }
-  .more-links button { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:start; }
+  .more-workspace { margin-bottom:16px; }
+  .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); align-items:start; gap:14px; }
+  .directory-group { display:grid; align-content:start; }
+  .directory-group button { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0; padding-inline:0; min-height:49px; border:0; border-top:1px solid var(--lf-line); border-radius:0; background:transparent; text-align:start; }
   .more-links button :global(svg) { flex-shrink:0; color:var(--lf-accent); }
-  .more-account-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; padding-top:16px; border-top:1px solid var(--lf-line); }
+  .more-account-actions { display:flex; flex-wrap:wrap; gap:8px; padding-top:12px; border-top:1px solid var(--lf-line); }
   .notification-columns,.notification-columns > div,.member-hub-columns,.member-hub-columns > div,.game-options { display:grid; gap:16px; min-width:0; align-items:start; }
   .notification-board :global(.actions-panel), .notification-board :global(.invitation-actions), .notification-board :global(.unread-actions) { margin:0; }
   .game-options :global(svg) { margin-bottom:12px; color:var(--lf-accent); }
@@ -644,7 +675,7 @@
   .app-guide :global(.number) { border-color:var(--lf-brand-edge); color:var(--lf-accent-bright); }
   .app-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; }
   .app-status p { max-width:32rem; margin:0; text-align:center; }
-  .chat-mode-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:14px; padding:6px; border:1px solid var(--lf-line); border-radius:12px; background:var(--lf-surface); }
-  .chat-mode-tabs button { border-color:transparent; background:transparent; }
-  .chat-mode-tabs button.current { background:var(--lf-accent-wash); color:var(--lf-accent-bright); }
+  .chat-mode-tabs { display:flex; gap:12px; margin-bottom:14px; border-bottom:1px solid var(--lf-line); }
+  .chat-mode-tabs button { min-width:min(42%,160px); border:0; border-bottom:3px solid transparent; border-radius:0; background:transparent; }
+  .chat-mode-tabs button.current { border-bottom-color:var(--lf-accent); color:var(--lf-accent-bright); }
 </style>

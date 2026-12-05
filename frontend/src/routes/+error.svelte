@@ -3,6 +3,10 @@
 
   const missing = $derived(page.status === 404);
   const title = $derived(missing ? 'Η σελίδα δεν βρέθηκε' : 'Προσωρινό πρόβλημα');
+  const protectedRoot = $derived(
+    /^\/app(?:\/|$)/.test(page.url.pathname) ? '/app'
+      : /^\/admin(?:\/|$)/.test(page.url.pathname) ? '/admin' : null
+  );
 </script>
 
 <svelte:head>
@@ -11,49 +15,50 @@
 </svelte:head>
 
 <main class="recovery">
-  <a class="brand" href="/" data-sveltekit-reload>
+  <a class="brand" href={protectedRoot ?? '/'} data-sveltekit-reload>
     <img src="/club/logo512.png" alt="" width="44" height="44" />
     <span>ΛΕΥΤΕΡΙΑ FC</span>
   </a>
   <section aria-labelledby="recovery-title">
-    <p class="status">{page.status}</p>
-    <h1 id="recovery-title">{missing ? 'ΔΕΝ ΒΡΗΚΑΜΕ ΑΥΤΗ ΤΗ ΣΕΛΙΔΑ.' : 'ΑΣ ΤΟ ΔΟΚΙΜΑΣΟΥΜΕ ΞΑΝΑ.'}</h1>
-    <p class="description">{missing ? 'Ο σύνδεσμος μπορεί να έχει αλλάξει. Επίλεξε μια ενότητα για να συνεχίσεις.' : 'Η σελίδα δεν φορτώθηκε σωστά. Μπορείς να τη φορτώσεις ξανά ή να επιστρέψεις στην αρχική.'}</p>
-    <div class="actions">
-      {#if !missing}<button type="button" onclick={() => window.location.reload()}>Φόρτωση ξανά</button>{/if}
-      <a href="/" data-sveltekit-reload>Στην αρχική <span aria-hidden="true">→</span></a>
+    <p class="status" aria-label={`Κωδικός κατάστασης ${page.status}`}>{page.status}</p>
+    <div class="recovery-copy">
+      <h1 id="recovery-title">{title}</h1>
+      <p class="description">{missing ? 'Ο σύνδεσμος μπορεί να έχει αλλάξει.' : 'Η φόρτωση της σελίδας δεν ολοκληρώθηκε.'}</p>
+      <div class="actions">
+        {#if !missing}<button type="button" onclick={() => window.location.reload()}>Φόρτωση ξανά</button>{/if}
+        <a href={protectedRoot ?? '/'} data-sveltekit-reload>Στην αρχική <span aria-hidden="true">→</span></a>
+      </div>
+      {#if !protectedRoot}
+        <nav aria-label="Συνέχεια πλοήγησης">
+          <a href="/academy" data-sveltekit-reload>Ακαδημία</a>
+          <a href="/team" data-sveltekit-reload>Πρώτη ομάδα</a>
+          <a href="/news" data-sveltekit-reload>Νέα</a>
+        </nav>
+      {/if}
     </div>
-    <nav aria-label="Συνέχεια πλοήγησης">
-      <a href="/academy" data-sveltekit-reload>Ακαδημία</a>
-      <a href="/team" data-sveltekit-reload>Πρώτη ομάδα</a>
-      <a href="/news" data-sveltekit-reload>Νέα</a>
-    </nav>
   </section>
 </main>
 
 <style>
   .recovery {
     min-height: 100svh;
-    padding: clamp(1.25rem, 5vw, 5rem);
-    background: var(--club-ink);
-    color: var(--club-paper);
+    padding:clamp(1.25rem,5vw,4rem);
+    color:var(--lf-color-text,var(--club-paper));
+    background:var(--lf-color-bg,var(--club-ink));
   }
   .brand { display: inline-flex; align-items: center; gap: .75rem; color: inherit; text-decoration: none; font-weight: 700; }
   .brand img { object-fit: contain; }
   section {
-    max-width: 62rem;
-    margin: clamp(2.5rem, 7vw, 6rem) auto 0;
-    padding: clamp(1.5rem, 6vw, 5rem);
-    border-radius: .5rem;
-    border: 1px solid #303030;
-    background: #141414;
-    color: var(--club-paper);
+    display:grid;grid-template-columns:minmax(0,.27fr) minmax(0,1fr);align-items:start;gap:clamp(15px,4vw,48px);
+    max-width:64rem;margin:clamp(2rem,7vw,6rem) auto 0;padding:clamp(1.2rem,4vw,3rem) 0;
+    border-block-start:3px solid var(--club-accent);border-block-end:1px solid color-mix(in srgb,var(--club-paper) 19%,transparent);
   }
-  .status { margin: 0 0 1rem; color: var(--club-accent); font-weight: 700; }
-  h1 { margin: 0; font: 800 clamp(2.25rem, 7vw, 5.5rem) / .95 'Fira Sans Extra Condensed', 'Fira Sans', sans-serif; }
-  .description { max-width: 52ch; margin: 1.25rem 0 0; color: #c9c9c9; line-height: 1.6; }
+  .status { margin:0;color:var(--club-accent);font:800 clamp(2.4rem,8vw,4.7rem)/.95 'Fira Sans Extra Condensed',sans-serif; }
+  .recovery-copy { min-width:0; }
+  h1 { margin:0;font:800 clamp(2.05rem,6vw,4.6rem)/1 'Fira Sans Extra Condensed','Fira Sans',sans-serif;text-wrap:balance; }
+  .description { max-width:52ch;margin:.8rem 0 0;color:color-mix(in srgb,var(--club-paper) 80%,transparent);line-height:1.55; }
   .actions, nav { display: flex; flex-wrap: wrap; gap: 1rem; }
-  .actions { margin: 1.75rem 0; }
+  .actions { margin:1.35rem 0; }
   .actions a, .actions button {
     display: inline-flex;
     align-items: center;
@@ -62,7 +67,7 @@
     min-height: 2.75rem;
     padding: .65rem 1rem;
     border: 1px solid var(--club-accent);
-    border-radius: .25rem;
+    border-radius:var(--lf-layout-button-radius,0);
     background: var(--club-accent);
     color: var(--club-ink);
     font: inherit;
@@ -71,8 +76,9 @@
     cursor: pointer;
   }
   .actions button { background: transparent; color: var(--club-paper); }
-  nav { padding-top: 1rem; border-top: 1px solid #383838; }
+  nav { padding-top:.35rem;border-top:1px solid color-mix(in srgb,var(--club-paper) 19%,transparent); }
   nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: inherit; text-underline-offset: .25em; }
   a:focus-visible, button:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
   .actions a:focus-visible { outline-color: var(--club-accent); }
+  @media(max-width:550px) { section { grid-template-columns:minmax(0,1fr); } }
 </style>

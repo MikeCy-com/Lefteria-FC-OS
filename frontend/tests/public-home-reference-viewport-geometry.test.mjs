@@ -29,7 +29,8 @@ test('homepage puts the principal club journeys ahead of editorial and supporter
 test('masthead and hero remain usable across the inspected desktop and compact viewports',()=>{
   assert.match(frame,/\.club-masthead\s*\{/);
   assert.match(frame,/\.club-rail-links :is\(a, button\)/);
-  assert.match(css,/grid-template-columns: minmax\(0, 47fr\) minmax\(0, 53fr\)/);
+  assert.match(css,/\.club-hero-media\s*\{[^}]*position: absolute;[^}]*inset: 0;/);
+  assert.match(css,/\.club-fixture-strip\s*\{[^}]*grid-column: 2;/);
   assert.match(frame,/@media \(min-width: 1024px\)[\s\S]*?--public-rail: 116px/);
   assert.match(css,/min-height: var\(--lf-layout-motto-height, 120px\)/);
   assert.match(css,/\.club-home-community/);

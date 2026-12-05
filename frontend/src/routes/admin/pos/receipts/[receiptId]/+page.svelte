@@ -116,12 +116,12 @@
 {#if $auth.status==='authenticated'&&$auth.session}
 <AdminFrame user={$auth.session.user} active="pos" busy={$auth.busy}
   onLogout={()=>void auth.logout()}>
-  <section class="pos-receipt-page mx-auto max-w-2xl space-y-4 p-5">
+  <section class="pos-receipt-page admin-record-workspace">
+    <header class="admin-workspace-intro no-print">
+      <h1>Προβολή εκδοθείσας απόδειξης</h1>
+      <p class="admin-muted">Εκτύπωση της αποθηκευμένης απόδειξης.</p>
+    </header>
     <div class="no-print">
-      <h1 class="text-2xl font-bold">Προβολή εκδοθείσας απόδειξης</h1>
-      <p>Η εκτύπωση εμφανίζει μόνο την αποθηκευμένη απόδειξη. Δεν δημιουργεί νέα συναλλαγή.</p>
-      <AdminSessionStatus unavailable={isUnavailable} busy={$auth.busy} error={$auth.error}
-    onRetry={() => void auth.bootstrap()} onLogout={() => void auth.logout()}/>
       {#if allowed}
       <label>Οργανισμός
         <select bind:value={owner}>
@@ -132,7 +132,7 @@
       </label>
       {/if}
       {#if loading}<p role="status">Φόρτωση απόδειξης…</p>{/if}
-      {#if error}<p role="alert">{error}</p>{/if}
+      {#if error}<p role="alert" class="admin-error">{error}</p>{/if}
     </div>
     {#if receipt}
       <article class="pos-print-receipt" aria-label="Εκδοθείσα απόδειξη">
@@ -179,7 +179,8 @@
 {/if}
 
 <style>
-.pos-print-receipt{padding:24px;border:1px solid #777;background:white;color:black;font:14px system-ui}
+.pos-receipt-page{max-width:52rem}
+.pos-print-receipt{padding:clamp(10px,2.4vw,24px);border:1px solid #777;background:white;color:black;font:14px system-ui}
 .pos-print-receipt table{width:100%;border-collapse:collapse}
 .pos-print-receipt td,.pos-print-receipt th{padding:8px 4px;text-align:left;border-bottom:1px solid #ddd}
 .pos-print-receipt .total{font-weight:700;font-size:18px}
@@ -187,6 +188,9 @@
 @media print{
   :global(body){background:white!important;color:black!important}
   :global(header),:global(nav),:global(aside),:global(footer){display:none!important}
+  :global(.admin-workspace:has(.pos-receipt-page) .admin-brand),:global(.admin-workspace:has(.pos-receipt-page) .admin-skip){display:none!important}
+  :global(.admin-workspace:has(.pos-receipt-page)),:global(.admin-workspace:has(.pos-receipt-page) .admin-workspace-body){display:block!important;background:white!important}
+  :global(.admin-workspace:has(.pos-receipt-page) .admin-content){padding:0!important}
   .no-print{display:none!important}
   .pos-receipt-page{padding:0!important;max-width:none!important}
   .pos-print-receipt{border:0;padding:0}

@@ -8,18 +8,18 @@
   import { adminSectionsFor } from './module-catalog.ts';
   import { workspaceDirectoryFor } from './workspace-directory.ts';
   import { ADMIN_ROLE_NAMES,isAdminRole,hasAdminPermission } from './permissions.ts';
+  import { ADMIN_AREAS, type AdminWorkspaceId } from './workspace-areas.ts';
 
   let {user,active='account',busy=false,workspaceOwner=null,playerView=false,archiveView=false,onLogout,children}:{
     user:WebAdminSession['user'];
-    active?:'drills'|'account'|'profile'|'settings'|'club'|'news'|'pos'|'trials'|'groups'|'announcements'|'communications'|
-      'onboarding'|'leads'|'referrals'|'campaigns'|'finance'|'attendance'|'evaluations'|'documents'|'academy-office'|
-      'schedule'|'hub'|'hub-subscriptions'|'matches'|'staff'|'users'|'territories'|'pages'|'media'|'sponsors'|'polls';
+    active?:AdminWorkspaceId;
     busy?:boolean;workspaceOwner?:'lefteria_fc'|'lefteria_fc_academy'|null;playerView?:boolean;archiveView?:boolean;onLogout:()=>void;children:Snippet;
   }=$props();
   let navigationOpen = $state(false);
   let navigationToggle: HTMLButtonElement;
   let navigation: HTMLElement;
   let profileMenu: HTMLDetailsElement;
+
 
   function closeMenuOnEscape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Node)) return;
@@ -52,6 +52,8 @@
   const canManageFirstTeamPlayers=$derived(firstTeamGroups&&user.role==='super_admin'&&hasAdminPermission(user.permissions,'teams:write'));
   const selectedOwner=$derived(workspaceOwner??user.organizations.find(org=>(org.id==='lefteria_fc'&&firstTeamGroups)||(org.id==='lefteria_fc_academy'&&academyGroups))?.id??null);
   const footballActive=$derived(['groups','territories','matches','evaluations','documents'].includes(active));
+  const area=$derived(playerView ? ADMIN_AREAS.leads : ADMIN_AREAS[active]);
+  const workspaceName=$derived(workspaceOwner && user.organizations.find(organization=>organization.id===workspaceOwner)?.name);
   // The club profile is reachable from Settings. An editorial menu is shown
   // only when it contains at least one real, authorized editorial destination.
   const hasWebsite=$derived(liveIds.has('pages')||liveIds.has('news')||liveIds.has('media')||liveIds.has('sponsors'));
@@ -59,18 +61,21 @@
 
 <svelte:window onkeydown={closeMenuOnEscape}/>
 
-<div class="admin-workspace">
+<div class="admin-workspace" data-admin-workspace={active}>
   <a class="admin-skip" href="#admin-main">Μετάβαση στο περιεχόμενο</a>
   <a class="admin-brand" href="/admin" aria-label="Λευτεριά FC · Κέντρο διαχείρισης">
     <img src="/mobile/club-logo.png" alt="" width="36" height="42" />
-    <span>ΛΕΥΤΕΡΙΑ FC <small>OS</small></span>
+    <span>Λευτεριά FC</span>
   </a>
   <header class="admin-header">
     <button class="admin-navigation-toggle" type="button" aria-controls="admin-navigation" aria-expanded={navigationOpen}
       bind:this={navigationToggle} onclick={() => navigationOpen = !navigationOpen}>
       <PublicIcon name={navigationOpen ? 'close' : 'menu'} size={21}/><span>Μενού</span>
     </button>
-    <span class="admin-header-title">Διαχείριση συλλόγου</span>
+    <div class="admin-header-context">
+      <span class="admin-header-title"><PublicIcon name={area.icon} size={19}/>{area.title}</span>
+      {#if workspaceName}<span class="admin-header-scope">{workspaceName}</span>{/if}
+    </div>
     <div class="admin-actions">
       <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Ιστοσελίδα <PublicIcon name="external" size={15}/></a>
       <a class="admin-public-link" href="/app" aria-label="Εφαρμογή μελών">Εφαρμογή <PublicIcon name="external" size={15}/></a>
@@ -98,6 +103,7 @@
   <div class="admin-workspace-body">
     <nav class="admin-sidebar" id="admin-navigation" data-navigation-open={navigationOpen} bind:this={navigation}
       aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
+      <div class="admin-navigation-heading">Χώροι εργασίας</div>
       <!-- Only the work areas are visible by default. A native disclosure
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->

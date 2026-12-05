@@ -7,12 +7,12 @@ import { catalogListHref } from '../src/lib/public/PublicCatalog.ts';
 
 const read = name => readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
 
-test('Contact layout restores original information cards and accessible form, without a fake sent confirmation',()=>{
+test('Contact keeps the selected organization directory and accessible form with verified receipt',()=>{
   const page=read('routes/contact/+page.svelte');
   assert.doesNotThrow(()=>compile(page,{filename:'contact/+page.svelte',generate:'server'}));
   for(const id of ['contact-page','contact-details','contact-form','contact-name','contact-email','contact-subject','contact-message','contact-submit'])
     assert.match(page,new RegExp('data-testid="'+id+'"'));
-  for(const label of ['ΠΛΗΡΟΦΟΡΙΕΣ ΣΥΛΛΟΓΟΥ','ΣΤΕΙΛΤΕ ΜΗΝΥΜΑ','ΔΙΕΥΘΥΝΣΗ','ΤΗΛΕΦΩΝΟ','EMAIL'])
+  for(const label of ['<h2>{owner}</h2>','Στείλτε μήνυμα','ΔΙΕΥΘΥΝΣΗ','ΤΗΛΕΦΩΝΟ','EMAIL'])
     assert.ok(page.includes(label),label);
   assert.match(page,/organization_id=lefteria_fc_academy/);
   assert.match(page,/safeContactEmail\(club\?\.email\)/);

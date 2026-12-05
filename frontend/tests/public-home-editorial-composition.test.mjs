@@ -29,9 +29,9 @@ test('homepage preserves its working news CMS, filters, navigation and Academy C
   assert.doesNotMatch(spotlight,/href="\/team"|hardcoded.*sponsor|localStorage/);
 });
 test('news cards fit desktop, tablet and phone without narrowing the empty state',()=>{
-  assert.match(css,/\.club-home-news \.public-news-grid\s*\{[^}]*repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(css,/@media \(max-width: 1050px\)[\s\S]*?\.club-home-news \.public-news-grid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
-  assert.match(css,/@media \(max-width: 460px\)[\s\S]*?\.club-home-news \.public-news-grid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css,/\.club-home-news \.public-news-grid\s*\{[^}]*grid-template-columns: minmax\(0, 1\.15fr\) minmax\(0, \.85fr\)/);
+  assert.match(css,/\.public-news-card:first-child:not\(:only-child\)\s*\{[^}]*grid-row: span 3/);
+  assert.match(css,/@media \(max-width: 767px\)[\s\S]*?\.club-home-news \.public-news-grid\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(css,/\.public-news-grid \.public-empty\s*\{\s*grid-column: 1 \/ -1/);
 });
 test('Academy spotlight presents a real scoped Academy link without sponsor guesses',()=>{

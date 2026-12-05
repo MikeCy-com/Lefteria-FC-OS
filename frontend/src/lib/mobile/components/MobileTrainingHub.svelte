@@ -166,7 +166,7 @@
   </section>
 {/if}
 <style>
-  .training-card{margin-block:14px;color:var(--lf-text)}
+  .training-card{margin-block:14px;color:var(--lf-text);border-inline-start:3px solid var(--lf-accent)}
   .training-main .training-card{margin:0}
   h2{font-size:25px;margin:0 0 10px}
   p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}

@@ -1,8 +1,8 @@
 .lf-mobile-theme {
   --lf-bg: var(--club-ink, #080808);
-  --lf-surface: #151517;
-  --lf-elevated: #212124;
-  --lf-line: #404043;
+  --lf-surface: #141414;
+  --lf-elevated: #202020;
+  --lf-line: #3c3a36;
   --lf-text: var(--club-paper, #ffffff);
   --lf-muted: #c1bfc1;
   --lf-accent: var(--club-accent, #f6bb38);
@@ -11,7 +11,7 @@
   --lf-on-accent: #181105;
   --lf-brand-edge: #8d7442;
   --lf-paper: var(--lf-text);
-  --lf-radius: 14px;
+  --lf-radius: 4px;
   --lf-body: 'Fira Sans', sans-serif;
   --lf-heading: 'Fira Sans Extra Condensed', sans-serif;
   --lf-type-display: 26px;
@@ -52,7 +52,7 @@
 
 .lf-mobile-theme .app-surface {
   min-width: 0;
-  padding: clamp(16px, 2.4vw, 26px);
+  padding: clamp(15px, 2.05vw, 25px);
   border: 1px solid var(--lf-line);
   border-radius: var(--lf-radius);
   background: var(--lf-surface);
@@ -78,32 +78,63 @@
 
 .lf-mobile-theme .app-destination {
   display: grid;
-  gap: 16px;
+  gap: clamp(16px, 2.2vw, 26px);
   min-width: 0;
   margin-inline: auto;
 }
 .lf-mobile-theme .app-workspace-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: start;
-  gap: 8px 14px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  gap: 8px;
   grid-column: 1 / -1;
   min-width: 0;
-  padding-bottom: 12px;
+  min-height: clamp(106px, 12vw, 162px);
+  padding: clamp(17px, 3vw, 37px);
+  overflow: hidden;
+  border-top: 3px solid var(--lf-accent);
   border-bottom: 1px solid var(--lf-line);
+  background: linear-gradient(110deg, #1d1b16 0%, var(--lf-surface) 52%);
+}
+
+.lf-mobile-theme .app-workspace-heading::before {
+  position: absolute;
+  z-index: -1;
+  inset: -70% -22px auto auto;
+  width: min(42%, 310px);
+  height: 245%;
+  transform: skewX(-23deg);
+  background: linear-gradient(90deg, transparent 0 15%, #ebae352e 15% 16%, transparent 16% 26%, #ebae351b 26% 27%, transparent 27% 44%, #ebae351f 44% 88%, transparent 88%);
+  content: '';
+  pointer-events: none;
 }
 .lf-mobile-theme .app-workspace-heading :where(h1) {
   margin: 0;
-  font-size: clamp(32px, 4.5vw, 48px);
+  font-size: clamp(37px, 5.2vw, 68px);
+  line-height: .96;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .lf-mobile-theme .app-workspace-heading > :where(p) {
-  flex: 0 0 100%;
   margin: 0;
+  max-width: 56ch;
   color: var(--lf-muted);
 }
+
+.lf-mobile-theme .app-workspace-heading > :where(button) { justify-self: start; }
+@media (min-width: 640px) {
+  .lf-mobile-theme .app-workspace-heading:has(> button) { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .lf-mobile-theme .app-workspace-heading > :where(p) { grid-column: 1 / -1; }
+}
 .lf-mobile-theme .app-split-pane { display: grid; align-items: start; gap: 16px; }
+.lf-mobile-theme .thread-list-button { display: none; }
+@media (max-width: 779px) {
+  .lf-mobile-theme .thread-list-button { display: inline-flex; align-items: center; gap: 8px; }
+  .lf-mobile-theme .chat-views.thread-open > .chat-list-view,
+  .lf-mobile-theme .chat-views:not(.thread-open) > .chat-thread-view { display: none; }
+}
 @media (min-width: 780px) and (max-width: 1023px), (min-width: 1180px) {
   .lf-mobile-theme .app-split-pane { grid-template-columns: minmax(240px, .7fr) minmax(0, 1.3fr); }
 }
@@ -114,11 +145,11 @@
   display: grid;
   align-content: end;
   justify-items: start;
-  min-height: clamp(230px, 30vw, 354px);
+  min-height: clamp(234px, 31vw, 375px);
   min-width: 0;
   padding: clamp(20px, 4vw, 44px);
-  border: 1px solid var(--lf-line);
-  border-radius: var(--lf-radius);
+  border: 0;
+  border-bottom: 4px solid var(--lf-accent);
   overflow: hidden;
   background-color: var(--lf-surface);
   background-image: linear-gradient(110deg, var(--lf-bg) 24%, var(--lf-elevated) 100%);
@@ -130,18 +161,16 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 14% -24% 14% auto;
-  width: 64%;
-  border: 1px solid #f6bb3845;
-  border-radius: 100%;
-  transform: rotate(-25deg);
-  box-shadow: 0 0 0 22px #f6bb3813, 0 0 0 66px #f6bb380d;
+  inset: -20% -22% -20% auto;
+  width: 68%;
+  transform: skewX(-23deg);
+  background: linear-gradient(90deg, transparent 0 18%, #ebae353d 18% 19%, transparent 19% 23%, #ebae3527 23% 24%, transparent 24% 32%, #ebae3517 32% 80%, transparent 80%);
   pointer-events: none;
 }
 .lf-mobile-theme .app-hero h1 {
   max-width: 21ch;
   margin: 0 0 9px;
-  font-size: clamp(34px, 5vw, 60px);
+  font-size: clamp(40px, 6vw, 80px);
   line-height: 1;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -167,7 +196,7 @@
   margin-top: 15px;
   padding: 8px 13px;
   border: 1px solid var(--lf-accent);
-  border-radius: 8px;
+  border-radius: 3px;
   background: var(--lf-accent);
   color: var(--lf-on-accent);
   font-weight: 700;

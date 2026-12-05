@@ -146,9 +146,8 @@
 {#if $auth.status === 'authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="matches" busy={$auth.busy} onLogout={() => void auth.logout()}>
     <section class="admin-matches" data-testid="admin-matches-page">
-      <header class="admin-matches-heading">
-        
-        <h1>ΑΓΩΝΕΣ <span>&amp; ΑΠΟΤΕΛΕΣΜΑΤΑ</span></h1>
+      <header class="admin-matches-heading admin-workspace-intro">
+        <h1>Αγώνες &amp; αποτελέσματα</h1>
         {#if team!=='all' && choices.some(item=>item.id===team)}
           <a class="admin-match-back-to-group"
              href={`/admin/groups?group_id=${encodeURIComponent(team)}`}
@@ -166,7 +165,7 @@
           <div><span>ΑΠΟΤΕΛΕΣΜΑΤΑ</span><strong>{loading || unavailable ? '—' : resultsCount}</strong></div>
           <div><span>ΚΥΠΕΛΛΟ</span><strong>{loading || unavailable ? '—' : cupCount}</strong></div>
         </div>
-        <div class="admin-matches-tabs" role="group" aria-label="Κατηγορία αγώνων">
+        <div class="admin-matches-tabs admin-workspace-tabs" role="group" aria-label="Κατηγορία αγώνων">
           {#each tabs as item (item.id)}
             <button type="button" aria-pressed={tab === item.id}
               onclick={() => tab = item.id}>{item.label}</button>
@@ -249,14 +248,12 @@
 
 <style>
   .admin-matches{width:100%;max-width:none;min-width:0;margin:0 auto;padding:0 0 60px;color:var(--admin-text)}
-  .admin-matches-heading{padding:28px 0 24px;border-bottom:1px solid var(--admin-line)}
-  .admin-matches-heading h1{font:italic 900 clamp(37px,4.4vw,67px)/1 'Fira Sans Extra Condensed',sans-serif;letter-spacing:.01em;margin:6px 0 12px}
-  .admin-matches-heading h1 span{color:var(--admin-accent)}
-  .admin-matches-heading>p:last-child{color:var(--admin-muted);font-size:14px;max-width:750px}
-  .admin-matches-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0}
-  .admin-matches-overview>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:17px;border:1px solid var(--admin-line);border-top:2px solid var(--admin-accent-border);background:linear-gradient(145deg,var(--admin-soft),var(--admin-surface))}
-  .admin-matches-overview span{font:800 17px/1.1 'Fira Sans Extra Condensed',sans-serif;color:var(--admin-muted)}
-  .admin-matches-overview strong{font:900 39px/1 'Fira Sans Extra Condensed',sans-serif;color:var(--admin-accent)}
+  .admin-matches-heading>p:last-child{margin:8px 0 0;color:var(--admin-muted);max-width:72ch}
+  .admin-matches-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0;border:1px solid var(--admin-line);background:var(--admin-surface)}
+  .admin-matches-overview>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 15px}
+  .admin-matches-overview>div+div{border-inline-start:1px solid var(--admin-line)}
+  .admin-matches-overview span{font:680 1rem/1.1 var(--admin-display);color:var(--admin-muted)}
+  .admin-matches-overview strong{font:750 2rem/1 var(--admin-display);color:var(--admin-gold)}
   .admin-matches-tabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:2px solid var(--admin-accent-border);margin:0 0 21px}
   .admin-matches-tabs button{min-height:47px;padding:11px 17px;border:1px solid var(--admin-line);border-bottom:0;border-radius:0;color:white;background:var(--admin-surface);font:800 15px/1.2 'Fira Sans Extra Condensed',sans-serif}
   .admin-matches-tabs button[aria-pressed=true]{background:var(--admin-gold);color:#090909;border-color:var(--admin-accent-border)}
@@ -269,7 +266,7 @@
   .admin-matches-filters button{color:var(--admin-accent)}
   .admin-matches-state{margin:0;padding:27px 20px;color:var(--admin-muted)}
   .admin-matches-state button{display:block;margin-top:15px;color:var(--admin-accent)}
-  .admin-match-card{display:grid;grid-template-columns:150px minmax(0,1fr) 180px 124px;align-items:center;gap:15px;min-height:111px;padding:17px 20px;border-bottom:1px solid var(--admin-line)}
+  .admin-match-card{display:grid;grid-template-columns:minmax(102px,.68fr) minmax(0,2fr) minmax(110px,.9fr) auto;align-items:center;gap:12px;min-height:82px;padding:12px 15px;border-bottom:1px solid var(--admin-line)}
   .admin-match-card:last-child{border-bottom:0}
   .admin-match-date{display:flex;flex-direction:column;gap:7px;font-size:13px;color:var(--admin-text)}
   .admin-match-date span{color:var(--admin-accent);font-size:12px}
@@ -286,7 +283,6 @@
   @media(max-width:1100px){.admin-match-card{grid-template-columns:125px minmax(0,1fr);}.admin-match-meta{grid-column:1}.admin-match-detail{grid-column:2;justify-self:end}}
   @media(max-width:700px){
     .admin-matches-heading h1{font-size:36px}
-    .admin-matches-overview{gap:7px}
     .admin-matches-overview>div{padding:11px;flex-direction:column;align-items:start}
     .admin-matches-overview span{font-size:12px}.admin-matches-overview strong{font-size:31px}
     .admin-matches-tabs button{flex:1 1 40%;font-size:13px;padding:8px}

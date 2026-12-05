@@ -16,7 +16,8 @@ test('Academy hero keeps its organization image, fallback and registration actio
   assert.match(source,/href="\/academy\/registration" data-testid="academy-hero-register"/);
   assert.match(source,/class="academy-program-overview"/);
   assert.match(source,/data-testid="academy-age-groups"/);
-  assert.match(source,/@media\(max-width:767px\)\s*\{\s*:global\([^\n]*\) \.academy-intro \{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(source,/\.academy-intro-copy\s*\{[^}]*grid-area:1\/1/);
+  assert.match(source,/<nav class="academy-actions" aria-label="Υπηρεσίες Ακαδημίας">/);
 });
 test('Academy still provides verified group cards, linked training, local matches and sponsors',()=>{
   assert.match(source,/data-testid="academy-landing-page"/);

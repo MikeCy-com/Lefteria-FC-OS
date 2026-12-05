@@ -30,7 +30,7 @@
   <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
     <div class="admin-settings-home" data-testid="admin-settings-home">
-      <header>
+      <header class="admin-page-heading">
         <h1>Ρυθμίσεις συλλόγου</h1>
       </header>
       <div class="admin-settings-grid">
@@ -112,16 +112,17 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .admin-settings-home{display:grid;gap:14px;width:100%;min-width:0}
+  .admin-settings-home{display:grid;width:100%;min-width:0}
   .admin-settings-home header{display:grid;gap:6px}
   .admin-settings-home header h1{margin:0}
-  .admin-settings-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
-  .admin-settings-grid .admin-panel{margin:0;display:grid;gap:12px}
+  .admin-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+  .admin-settings-grid .admin-panel{margin:0;display:grid;gap:9px}
   .admin-settings-grid h2{margin:0}
   .admin-settings-grid p{margin:0;line-height:1.55;color:var(--admin-muted)}
   .admin-settings-link{display:flex;align-items:center;justify-content:space-between;gap:12px;
-    min-height:42px;padding:8px 12px;border:1px solid var(--admin-accent-border);
-    color:var(--admin-accent);text-decoration:none;font-weight:750;background:var(--admin-soft)}
+    min-height:44px;padding:7px 3px;border-block-start:1px solid var(--admin-line);
+    color:var(--admin-text);text-decoration:none;font-weight:600;background:transparent}
+  .admin-settings-link span{color:var(--admin-accent)}
   .admin-settings-link:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
   .admin-settings-link:hover{border-color:var(--admin-accent-border);background:var(--admin-tint)}
   .admin-settings-note{font-size:12px!important;color:var(--admin-muted)!important}
@@ -130,6 +131,5 @@
     padding:12px;border:1px solid var(--admin-line);background:var(--admin-surface)}
   .admin-organization-list strong{font-weight:750}
   .admin-organization-list small{color:var(--admin-accent);font-size:12px}
-  @media(max-width:1100px){.admin-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:800px){.admin-settings-grid{grid-template-columns:1fr}}
 </style>

@@ -95,7 +95,7 @@
 {#if $auth.status==='authenticated'&&$auth.session}
  <AdminFrame user={$auth.session.user} active="campaigns" busy={$auth.busy} onLogout={()=>void auth.logout()}>
   <section class="campaign-workspace" data-testid="admin-campaign-workspace">
-   <header class="campaign-toolbar"><h1>Καμπάνιες · Σχεδιασμός</h1>{#if canWrite}<button type="button" class="admin-primary" disabled={busy||loading} onclick={()=>open(null)}>+ Νέα καμπάνια</button>{/if}</header>
+   <header class="campaign-toolbar admin-page-heading"><h1>Καμπάνιες · Σχεδιασμός</h1>{#if canWrite}<button type="button" class="admin-primary" disabled={busy||loading} onclick={()=>open(null)}>+ Νέα καμπάνια</button>{/if}</header>
    {#if !owner||!owners.length}<p role="alert">Δεν έχετε πρόσβαση σε καμπάνιες.</p>
    {:else}
     <div class="campaign-toolbar admin-panel">

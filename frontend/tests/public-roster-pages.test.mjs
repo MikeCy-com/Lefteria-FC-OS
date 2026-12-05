@@ -103,7 +103,9 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     const {default:Profile}=await import('../src/lib/public/PublicPersonProfile.svelte');
     const profile=render(Profile,{props:{player:loaded.player}}).body;
     assert.match(profile,/&lt;script>Recorded Player&lt;\/script>/);assert.doesNotMatch(profile,/<script>|sentinel-private|sentinel-academy/);
-    assert.match(profile,/Recorded public biography/);assert.match(profile,/>0<\/dd>/);assert.match(profile,/>—<\/dd>/);assert.match(profile,/href="\/team\?tab=roster"/);
+    assert.match(profile,/Recorded public biography/);assert.match(profile,/>0<\/dd>/);
+    assert.doesNotMatch(profile,/>—<\/dd>|<dt>ΑΣΙΣΤ<\/dt>|<dt>ΛΕΠΤΑ<\/dt>/);
+    assert.match(profile,/href="\/team\?tab=roster"/);
     const academyProfile=render(Profile,{props:{player:academy.player}}).body;
     assert.ok(academyProfile.includes('href="/academy/groups"'));
     assert.match(academyProfile,/Τα τμήματα της Ακαδημίας/);

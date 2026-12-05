@@ -222,7 +222,7 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="sponsors" busy={$auth.busy||saving} onLogout={()=>void auth.logout()}>
     <div class="sponsorship-admin" data-testid="admin-sponsorship-editor">
-      <header class="sponsorship-header">
+      <header class="sponsorship-header admin-workspace-intro">
         <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΣΥΝΕΡΓΑΣΙΕΣ</p>
         <h1>Χορηγοί & συνεργάτες</h1>
         <p class="admin-muted">Διαχείριση εγκεκριμένων συνεργασιών Πρώτης Ομάδας και Ακαδημίας με χωριστές άδειες, ιδιωτικά πρόχειρα και ελεγχόμενη δημοσίευση.</p>

@@ -21,7 +21,8 @@ test('public person profile keeps the roster link and semantic facts', () => {
 
 test('player statistics use readable responsive cards without inventing unknown values', () => {
   const source = read('lib/public/PlayerStatistics.svelte');
-  assert.match(source, /value \?\? '—'/);
+  assert.match(source, /value !== null && value !== undefined && value !== ''/);
+  assert.match(source, /Δεν έχουν δημοσιευτεί στατιστικά για τον παίκτη\./);
   assert.match(css, /font-size:13px;line-height:1\.45/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /@media\(max-width:480px\)/);

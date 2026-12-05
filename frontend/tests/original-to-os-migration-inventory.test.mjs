@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 const original = JSON.parse(readFileSync(new URL('../../docs/parity/original-admin-functionality-map.json', import.meta.url),'utf8'));
 const home = readFileSync(new URL('../src/lib/public/HomeHero.svelte',import.meta.url),'utf8');
 const admin = readFileSync(new URL('../src/lib/admin/admin.css',import.meta.url),'utf8');
+const adminShell = readFileSync(new URL('../src/lib/admin/admin-shell.css',import.meta.url),'utf8');
 const mobile = readFileSync(new URL('../src/lib/mobile/components/MobileShell.svelte',import.meta.url),'utf8');
 
 test('source admin action inventory accounts for all 58 nonheading original actions', () => {
@@ -30,7 +31,7 @@ test('homepage keeps a fixture slot alongside club information', () => {
 
 test('admin work areas use a keyboard focus treatment and compact navigation control', () => {
   assert.match(admin,/focus-visible/);
-  assert.match(admin,/\.admin-navigation-toggle/);
+  assert.match(adminShell,/\.admin-navigation-toggle[^}]*display:\s*inline-flex/);
 });
 
 test('member app shell keeps the role switcher and primary navigation', () => {

@@ -11,6 +11,7 @@ const navigation=read('frontend/src/lib/admin/module-catalog.ts');
 
 test('the admin design is scoped to the admin application and respects user preferences',()=>{
   assert.match(layout,/import '\.\.\/\.\.\/lib\/admin\/admin\.css';/);
+  assert.match(layout,/import '\.\.\/\.\.\/lib\/admin\/admin-shell\.css';/);
   assert.match(layout,/import '\.\.\/\.\.\/lib\/admin\/admin-workspaces\.css';/);
   assert.match(layout,/class="admin-app"/);
   assert.match(css,/\.admin-app \{/);
@@ -28,7 +29,7 @@ test('admin role, session, menu, and photograph owners remain the original compo
   assert.match(frame,/data-testid="admin-profile-menu"/);
   assert.match(frame,/href="\/admin\/settings"/);
   assert.match(frame,/src="\/mobile\/club-logo.png"/);
-  assert.match(login,/publicImages\.hero/);
+  assert.match(login,/src="\/club\/sideline-background\.webp"/);
   assert.match(login,/data-testid="admin-login-username"/);
   assert.match(login,/data-testid="admin-login-password"/);
   assert.match(login,/data-testid="admin-login-submit"/);

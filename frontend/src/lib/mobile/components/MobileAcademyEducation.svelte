@@ -211,7 +211,7 @@
   .education-result-count { margin:0 0 8px; color:var(--lf-muted); font-size:14px; }
   .education-empty { padding:12px 15px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-text); }
   .education-card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:11px; }
-  .education-card { min-width:0; padding:16px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
+  .education-card { min-width:0; padding:18px; border:1px solid var(--lf-line); border-top:3px solid var(--lf-brand-edge); border-radius:var(--lf-radius); background:linear-gradient(150deg,#211c14,var(--lf-surface) 65%); }
   .education-card-heading { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:11px; color:var(--lf-accent-bright); font-size:12px; }
   .education-card-heading > span { padding:3px 7px; border:1px solid var(--lf-line); border-radius:7px; background:var(--lf-bg); }
   .education-card h3 { margin:0 0 9px; font-size:24px; }

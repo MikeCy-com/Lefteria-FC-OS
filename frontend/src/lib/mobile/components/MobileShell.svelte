@@ -112,7 +112,7 @@
 {/snippet}
 
 <svelte:window onpointerdown={dismissRoles} />
-<div class="lf-mobile-theme mobile-shell" data-mobile-role={guest ? undefined : role} data-testid={guest ? "mobile-guest-app" : "mobile-app"} aria-busy={busy}>
+<div class="lf-mobile-theme mobile-shell" data-mobile-role={guest ? undefined : role} data-mobile-tab={activeTab} data-testid={guest ? "mobile-guest-app" : "mobile-app"} aria-busy={busy}>
   <a class="skip-link" href={`#${id}-content`}>Μετάβαση στο περιεχόμενο</a>
   <header class="mobile-header">
     <div class="header-inner">
@@ -204,7 +204,7 @@
 
 <style>
   .mobile-shell { --app-bar: 68px; min-height:100dvh; }
-  .mobile-header { position:sticky; top:0; z-index:50; height:calc(var(--app-bar) + env(safe-area-inset-top,0px)); border-bottom:1px solid var(--lf-line); background:var(--lf-bg); }
+  .mobile-header { position:sticky; top:0; z-index:50; height:calc(var(--app-bar) + env(safe-area-inset-top,0px)); border-bottom:1px solid var(--lf-line); background:var(--lf-bg); box-shadow:inset 0 2px var(--lf-accent); }
   .header-inner { position:relative; display:flex; align-items:center; gap:10px; height:100%; margin-inline:auto; padding:env(safe-area-inset-top,0px) clamp(12px,3vw,34px) 0; }
   .brand { display:flex; flex:1; align-items:center; gap:10px; min-width:0; }
   .role-trigger { display:flex; align-items:center; gap:8px; max-width:100%; min-width:0; min-height:48px; padding:3px 4px; border:1px solid transparent; border-radius:9px; background:none; color:inherit; text-align:start; cursor:pointer; }
@@ -212,10 +212,10 @@
   .club-crest { flex:0 0 34px; width:34px; height:42px; object-fit:contain; }
   .brand-lockup { display:block; min-width:0; }
   .brand-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; font:800 clamp(16px,5vw,25px)/1 var(--lf-heading); overflow-wrap:anywhere; }
-  .brand-role { display:flex; align-items:center; gap:5px; margin-top:3px; color:var(--lf-accent-bright); font-size:12px; line-height:1.15; }
+  .brand-role { display:flex; align-items:center; gap:5px; margin-top:3px; color:var(--lf-accent-bright); font-size:12px; line-height:1.15; font-weight:600; }
   .brand-role :global(svg) { flex-shrink:0; }
   .header-actions { display:flex; align-items:center; gap:6px; }
-  .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:0 0 auto; width:44px; height:44px; padding:0; border:1px solid var(--lf-line); border-radius:12px; background:var(--lf-surface); color:var(--lf-text); cursor:pointer; }
+  .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:0 0 auto; width:44px; height:44px; padding:0; border:1px solid var(--lf-line); border-radius:3px; background:var(--lf-surface); color:var(--lf-text); cursor:pointer; }
   .header-action:hover:not(:disabled), .profile-action:hover:not(:disabled), .header-action[aria-current='page'] { border-color:var(--lf-brand-edge); color:var(--lf-accent); }
   .profile-action { overflow:hidden; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .profile-action:hover:not(:disabled) { background:var(--lf-accent-bright); color:var(--lf-on-accent); }
@@ -227,15 +227,15 @@
   .role-menu button { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:46px; padding:10px; border:0; border-radius:8px; background:transparent; color:var(--lf-text); text-align:left; cursor:pointer; }
   .role-menu button:hover:not(:disabled) { background:var(--lf-elevated); }
   .role-menu button[aria-pressed='true'] { background:var(--lf-accent-wash); color:var(--lf-accent-bright); }
-  .mobile-content { display:block; width:100%; min-width:0; min-height:calc(100dvh - var(--app-bar)); padding:clamp(14px,3vw,32px) clamp(14px,3vw,34px) calc(94px + env(safe-area-inset-bottom,0px)); outline:none; }
+  .mobile-content { display:block; width:100%; min-width:0; min-height:calc(100dvh - var(--app-bar)); padding:clamp(13px,3vw,32px) clamp(13px,3vw,38px) calc(94px + env(safe-area-inset-bottom,0px)); outline:none; }
   .mobile-content:focus-visible { outline:2px solid var(--lf-accent); outline-offset:-2px; }
-  .bottom-nav { position:fixed; z-index:40; inset:auto 0 0; padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--lf-line); background:var(--lf-bg); }
+  .bottom-nav { position:fixed; z-index:40; inset:auto 0 0; padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--lf-line); background:#101010; }
   .bottom-items { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; min-height:68px; padding:5px max(5px,env(safe-area-inset-right,0px)) 5px max(5px,env(safe-area-inset-left,0px)); }
-  .bottom-items > button { display:grid; justify-items:center; align-content:center; gap:4px; min-width:0; min-height:56px; padding:3px 1px; border:0; border-radius:10px; background:transparent; color:var(--lf-muted); cursor:pointer; }
-  .nav-icon { display:grid; place-items:center; width:42px; height:27px; border-radius:9px; }
+  .bottom-items > button { display:grid; justify-items:center; align-content:center; gap:4px; min-width:0; min-height:56px; padding:3px 1px; border:0; border-radius:0; border-top:2px solid transparent; background:transparent; color:var(--lf-muted); cursor:pointer; }
+  .nav-icon { display:grid; place-items:center; width:42px; height:27px; }
   .nav-label { width:100%; font-size:clamp(11px,3vw,13px); font-weight:700; line-height:1.15; text-align:center; overflow-wrap:anywhere; }
-  .bottom-items > button.active, .bottom-items > button:hover:not(:disabled) { background:var(--lf-surface); color:var(--lf-text); }
-  .bottom-items > button.active .nav-icon { background:var(--lf-accent); color:var(--lf-on-accent); }
+  .bottom-items > button:hover:not(:disabled) { background:var(--lf-surface); color:var(--lf-text); }
+  .bottom-items > button.active { border-top-color:var(--lf-accent); background:#231c12; color:var(--lf-accent-bright); }
   .composer-action { color:var(--lf-accent); }
   .desktop-extra-nav, .desktop-website { display:none; }
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }

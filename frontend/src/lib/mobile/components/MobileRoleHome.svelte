@@ -1,7 +1,7 @@
 <script lang="ts">
   import {untrack} from 'svelte';
   import type {MobileRole,MobileTab} from '../navigation.ts';
-  import {TAB_NAMES,ROLE_NAMES,fanPublicDestination} from '../navigation.ts';
+  import {TAB_NAMES,ROLE_NAMES} from '../navigation.ts';
   import type {MobileCalendar,MobileCalendarItem,AvailabilityStatus} from '../calendar.ts';
   import {clubToday,CALENDAR_KIND_LABELS,formatCalendarDate,isCalendarKind} from '../calendar.ts';
   import {ROLE_HOME_SHORTCUTS,trustedRoleHomeEvents,trustedNextRoleMatch,
@@ -10,6 +10,8 @@
   import './mobile-theme.css';
   import { publicImages } from '../../public/images.ts';
   import MobileIcon from './MobileIcon.svelte';
+  import MobileClubPreview from './MobileClubPreview.svelte';
+  import type {ClubHomePreview} from '../club-home.ts';
 
   type HomeRole=Exclude<MobileRole,'parent'>;
   interface Props {
@@ -17,12 +19,13 @@
     organizationId?:string|null;calendar:MobileCalendar|null;
     calendarStatus:'idle'|'loading'|'ready'|'error';calendarError:string|null;
     busy?:boolean;today?:string;
+    clubHome?:ClubHomePreview|null;clubHomeLoading?:boolean;
     onLoadCalendar:(month:string)=>Promise<boolean>|boolean;
     onNavigate:(tab:MobileTab)=>Promise<void>|void;
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
   let {role,identityId,userName,organizationId=null,calendar,calendarStatus,
-    calendarError,busy=false,today=clubToday(),onLoadCalendar,onNavigate,onRespond}:Props=$props();
+    calendarError,busy=false,today=clubToday(),clubHome=null,clubHomeLoading=false,onLoadCalendar,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
   const contextIsCurrent=$derived(calendarStatus==='ready'&&role!=='fan'&&
@@ -44,6 +47,12 @@
     ?(nextMatch.responses.find(r=>r.player_id===calendar?.selected_player_id)?.status??null):null);
   const trainingResponsesNeeded=$derived(role==='player'&&contextIsCurrent&&onRespond
     ?trustedPlayerTrainingResponsesNeeded(calendar,identityId,today):[]);
+  const homeTitles = {
+    fan: 'ΛΕΥΤΕΡΙΑ FC',
+    player: 'Η ομάδα μου',
+    coach: 'Το προπονητήριό μου',
+    management: 'Διοίκηση συλλόγου'
+  } as const;
   let requestedScope=$state('');
   $effect(()=>{
     const scope=identityId+':'+role+':'+(organizationId??'')+':'+today.slice(0,7);
@@ -54,36 +63,25 @@
 </script>
 {#snippet shortcutPanel()}
   <section class="panel app-surface shortcut-panel" aria-labelledby={id+'-tools'}>
-    <h2 id={id+'-tools'}>{role==='fan'?'Ο σύλλογός μου':'Γρήγορη πρόσβαση'}</h2>
+    <h2 id={id+'-tools'}>Γρήγορη πρόσβαση</h2>
     <div class="shortcuts">
       {#each shortcuts as tab (tab)}
-        {@const publicHref = role==='fan'&&tab==='potm'?'/app?tab=potm':fanPublicDestination(tab, role)}
-        {#if publicHref}
-          <a class="shortcut" href={publicHref}
-            data-testid={'fan-home-'+tab}><strong>{TAB_NAMES[tab]}</strong><MobileIcon name="arrow" size={17} /></a>
-        {:else}
-          <button type="button" class="shortcut" disabled={busy||(needsOrganization&&role==='management')}
-            onclick={()=>void onNavigate(tab)}><strong>{TAB_NAMES[tab]}</strong><MobileIcon name="arrow" size={17} /></button>
-        {/if}
+        <button type="button" class="shortcut" disabled={busy||(needsOrganization&&role==='management')}
+          onclick={()=>void onNavigate(tab)}><strong>{TAB_NAMES[tab]}</strong><MobileIcon name="arrow" size={17} /></button>
       {/each}
     </div>
   </section>
 {/snippet}
 
 <section class="role-home" data-testid={role+'-dashboard-home'} data-home-role={role} aria-labelledby={id+'-title'}>
-  <header class="hero app-hero" class:has-photo={role==='player'||role==='coach'} class:hero-photographic={role==='player'||role==='coach'}
+  <header class="hero app-hero" class:has-photo={role!=='management'} class:hero-photographic={role==='player'||role==='coach'}
     data-testid="mobile-role-photo-hero"
     style:background-image={role==='player'||role==='coach'
       ? `linear-gradient(90deg,#080808f7 0%,#080808d9 42%,#08080866 100%),linear-gradient(0deg,#080808e0,transparent 80%),url("${publicImages.hero}"),url('/club/sideline-background.webp')`
-      : undefined}>
-    <p class="app-kicker">ΛΕΥΤΕΡΙΑ FC · {ROLE_NAMES[role]}</p>
-    <h1 id={id+'-title'}>Καλώς ήρθες, <span>{userName}</span></h1>
-    <p class="intro">
-      {#if role==='player'}Το ποδόσφαιρό μου · πρόγραμμα και ενημερώσεις της ομάδας μου.
-      {:else if role==='coach'}Οι προπονήσεις, οι αθλητές μου και η επικοινωνία με την ομάδα.
-      {:else if role==='management'}Οι δραστηριότητες του επιλεγμένου οργανισμού και τα εργαλεία διοίκησης.
-      {:else}Τα νέα, οι αγώνες και οι ψηφοφορίες της Λευτεριάς FC.{/if}
-    </p>
+      : role==='fan' ? "linear-gradient(90deg,#080808f5,#08080880 64%,#08080821),url('/club/sideline-background.webp')" : undefined}>
+    {#if role!=='fan'}<p class="app-kicker">{ROLE_NAMES[role]}</p>{/if}
+    <h1 id={id+'-title'}>{homeTitles[role]}</h1>
+    <p class="intro">{userName}</p>
     {#if role==='fan'}
       <a class="app-hero-action" href="/app?tab=matches">Αγώνες <MobileIcon name="arrow" size={17} /></a>
     {:else if !needsOrganization}
@@ -93,12 +91,7 @@
     {/if}
   </header>
   {#if role==='fan'}
-    {@render shortcutPanel()}
-    <section class="panel app-surface" aria-labelledby={id+'-fan'}>
-      <h2 id={id+'-fan'}>Η Λευτεριά κοντά σου</h2>
-      <p>Εξερεύνησε τα επίσημα νέα και τους αγώνες. Το εκπαιδευτικό HUB για φιλάθλους απαιτεί ξεχωριστή επαληθευμένη συνδρομή· η επιλογή ενδιαφέροντος δεν δίνει πρόσβαση σε παιδικά δεδομένα.</p>
-      <a class="standalone-link" href="/app?tab=news">Τελευταία νέα ›</a>
-    </section>
+    <MobileClubPreview preview={clubHome} loading={clubHomeLoading} />
   {:else}
     {#if cancellations.length}
       <section class="panel app-surface cancellations" role="status"
@@ -221,10 +214,11 @@
   {/if}
 </section>
 <style>
-  .role-home { display:grid; gap:16px; }
-  .hero { grid-column:1/-1; min-height:clamp(222px,27vw,318px); }
+  .role-home { display:grid; gap:clamp(15px,2.4vw,27px); }
+  .hero { grid-column:1/-1; min-height:clamp(216px,26vw,340px); }
+  .role-home[data-home-role='fan'] .hero { min-height:clamp(270px,32vw,455px); }
+  .role-home[data-home-role='management'] .hero { min-height:clamp(190px,23vw,255px); }
   .hero.hero-photographic { background-position:65% 42%; }
-  .hero h1 span { color:var(--lf-accent); }
   .hero .intro { max-width:42ch; margin:0; color:var(--lf-paper); font-size:15px; }
   .panel h2 { font-size:clamp(23px,3vw,30px); }
   .panel-heading { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:4px 12px; }
@@ -245,12 +239,11 @@
   }
   .notice { margin:0 0 10px; font-size:15px; }
   .notice.error { color:#ffc2bf; }
-  .shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-  .shortcut { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:52px; padding:9px 10px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-bg); color:var(--lf-text); text-align:left; text-decoration:none; cursor:pointer; }
+  .shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; border:1px solid var(--lf-line); background:var(--lf-line); }
+  .shortcut { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:56px; padding:11px 12px; border:0; background:var(--lf-bg); color:var(--lf-text); text-align:left; text-decoration:none; cursor:pointer; }
   .shortcut strong { font-size:15px; overflow-wrap:anywhere; }
   .shortcut :global(svg) { flex-shrink:0; color:var(--lf-accent); }
   .shortcut:hover:not(:disabled) { border-color:var(--lf-brand-edge); background:var(--lf-elevated); }
-  .standalone-link { display:inline-flex; align-items:center; min-height:44px; color:var(--lf-accent-bright); font-weight:700; }
 
   .cancellations { border-color:#9c654f; background:#332820; }
   .cancellations h2 { color:#ffcbab; }
@@ -267,8 +260,8 @@
   .player-training-copy small { color:var(--lf-muted); font-size:13px; }
   .player-training-buttons, .match-rsvp { display:flex; flex-wrap:wrap; gap:6px; }
 
-  .matchday { background:var(--lf-elevated); }
-  .matchday h3 { margin:6px 0; font-size:25px; }
+  .matchday { border-top:3px solid var(--lf-accent); background:linear-gradient(140deg,#2c2619,var(--lf-surface) 52%); }
+  .matchday h3 { margin:6px 0; font-size:clamp(26px,4vw,54px); }
   .match-date { margin:8px 0 0; color:var(--lf-accent-bright); font-weight:700; }
   .match-meta { margin:4px 0; font-size:14px; }
   .match-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }

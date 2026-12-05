@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 const read=p=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
-const frame=read('lib/admin/AdminFrame.svelte'),css=read('lib/admin/admin.css');
+const frame=read('lib/admin/AdminFrame.svelte'),css=read('lib/admin/admin-shell.css');
 const settings=read('routes/admin/settings/+page.svelte');
 
 test('all admin roles share compact one-level navigation and one account header',()=>{
@@ -20,11 +20,10 @@ test('all admin roles share compact one-level navigation and one account header'
   assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,8);
   assert.doesNotMatch(frame,/data-testid="admin-settings-submenu"/);
   assert.doesNotMatch(frame,/class="admin-nav-settings-details"/);
-  assert.match(css,/\.admin-app \.admin-sidebar :is\(\.admin-nav-category,\.admin-nav-home,\.admin-nav-settings-home\)/);
-  assert.match(css,/font:750 \.875rem\/1\.35 'Manrope'/);
-  assert.match(css,/font:600 13px\/1\.4 'Manrope'/);
+  assert.match(css,/\.admin-app \.admin-sidebar :is\(\.admin-nav-category, \.admin-nav-home, \.admin-nav-settings-home\)/);
+  assert.match(css,/font:\s*600 \.875rem\/1\.25 var\(--admin-type\)/);
   assert.match(css,/@media \(max-width: 760px\)/);
-  assert.match(css,/\.admin-app \.admin-sidebar :is\(\.admin-nav-category,a\):focus-visible/);
+  assert.match(css,/\.admin-app \.admin-sidebar :is\(\.admin-nav-category, a\):focus-visible/);
   assert.doesNotMatch(frame,/href="\/admin\/(?:matches|evaluations|documents)"/);
   assert.match(frame,/\{#if academyCoachTools\}[\s\S]*?href="\/admin\/schedule"/);
 });

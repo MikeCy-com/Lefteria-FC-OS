@@ -5,21 +5,26 @@
   --order-line: var(--lf-color-border, #3e3e3e);
   --order-muted: var(--lf-color-muted, #c8c8c8);
   display: grid;
-  gap: clamp(20px, 4vw, 46px);
-  width: min(100%, 900px);
+  gap: clamp(20px, 4vw, 38px);
+  width: min(100%, 1020px);
   min-height: min(60vh, 530px);
   align-content: center;
   margin-inline: auto;
   padding: clamp(28px, 6vw, 80px) clamp(16px, 4vw, 50px);
   color: var(--order-text);
 }
-.order-state-heading { display: grid; gap: 8px; padding-bottom: 15px; border-bottom: 1px solid var(--order-line); }
+.order-state-heading { display:grid;gap:8px;padding:12px 0 16px;border-block-start:3px solid var(--order-accent);border-block-end:1px solid var(--order-line); }
 .order-state .order-state-back { display: inline-flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; color: var(--order-accent); font-weight: 700; text-decoration: none; }
 .order-state h1 { margin: 0; font: 800 clamp(34px, 6vw, 66px)/1 var(--lf-h1-family, 'Fira Sans Extra Condensed', sans-serif); overflow-wrap: anywhere; }
-.order-state-card { display: grid; gap: 19px; min-width: 0; padding: clamp(17px, 4vw, 32px); border: 1px solid var(--order-line); border-inline-start: 4px solid var(--order-accent); border-radius: 12px; background: var(--lf-color-surface, #171717); }
+.order-state-card { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:20px;min-width:0;
+  padding:0 0 20px;border-block-end:1px solid var(--order-line); }
 .order-state-card h2 { margin: 0; font-size: clamp(23px, 3.5vw, 34px); }
 .order-state-card p { margin: 9px 0 0; color: var(--order-muted); overflow-wrap: anywhere; }
-.order-state-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-.order-state-actions a { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid var(--order-line); border-radius: 8px; color: var(--order-text); font-weight: 700; text-decoration: none; }
+.order-state-actions { display:grid;gap:9px; }
+.order-state-actions a { display:inline-flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--order-line);border-radius:var(--lf-layout-button-radius,0);color:var(--order-text);font-weight:700;text-decoration:none; }
 .order-state-actions a:hover { border-color: var(--order-accent); }
 .order-state-actions .order-state-primary { border-color: var(--order-accent); background: var(--order-accent); color: var(--order-ink); }
+@media(max-width:680px) {
+  .order-state-card { grid-template-columns:minmax(0,1fr); }
+  .order-state-actions { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+}

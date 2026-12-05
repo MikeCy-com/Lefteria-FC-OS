@@ -152,7 +152,7 @@
   <AdminFrame user={$auth.session.user} active="news" busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if allowedOrganizations.length}
       <div class="admin-news" data-testid="admin-news-readonly">
-        <header class="admin-news-heading">
+        <header class="admin-news-heading admin-page-heading">
           <div>
             <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΔΗΜΟΣΙΕΥΜΕΝΟ ΠΕΡΙΕΧΟΜΕΝΟ</p>
             <h1>Άρθρα & νέα</h1>

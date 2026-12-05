@@ -461,8 +461,8 @@
   .family-error button:disabled, .family-calendar-link:disabled { opacity: .55; cursor: wait; }
   .family-error button:focus-visible, .family-calendar-link:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
   .family-children { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; }
-  .family-child { display: flex; align-items: start; gap: 14px; }
-  .family-child-avatar { display: grid; place-items: center; flex: 0 0 43px; width: 43px; height: 43px; background: var(--lf-accent-wash); border: 1px solid var(--lf-brand-edge); border-radius: 9px; color: var(--lf-accent-bright); font-size: 21px; font-weight: 700; }
+  .family-child { display: flex; align-items: start; gap: 14px; border-top:3px solid var(--lf-accent); }
+  .family-child-avatar { display: grid; place-items: center; flex: 0 0 48px; width: 48px; height: 48px; background: var(--lf-accent); color: var(--lf-on-accent); font:800 25px/1 var(--lf-heading); }
   .family-child-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
   .family-organization { margin: 1px 0 7px; color: var(--lf-accent-bright); font-size: 11px; font-weight: 700; }
   .family-child h2 { font-family: 'Fira Sans Extra Condensed', sans-serif; font-size: 25px; margin: 0 0 7px; }

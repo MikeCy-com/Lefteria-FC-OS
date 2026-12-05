@@ -7,6 +7,7 @@
   import PublicImage from '../../public/PublicImage.svelte';
   let {tab,view,guest=false}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
+  const featuredMatch=$derived(matches[0]);
   const scopeParams=(scope:string|null):Record<string,string>=>scope?{organization_id:scope}:{};
   const newsScopes=[{id:null,label:'Όλα'},{id:'lefteria_fc',label:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',label:'Ακαδημία'}] as const;
   const footballTabs=['matches','fixtures','standings','team'] as const;
@@ -17,7 +18,7 @@
   {/each}
 {/snippet}
 <section class="in-app-public" data-testid="mobile-public-screen" data-public-tab={tab}>
-  <header class="app-workspace-heading"><h1>{TAB_NAMES[tab]}</h1></header>
+  <header class="app-workspace-heading"><h1>{view.kind==='article'?view.article.title:TAB_NAMES[tab]}</h1></header>
   {#if view.kind==='none'||view.kind==='unavailable'}
     <div class="panel" role="status"><p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p><a href={publicAppHref(tab)} data-sveltekit-reload>Δοκίμασε ξανά</a></div>
   {:else if view.kind==='news'}
@@ -27,10 +28,10 @@
       {/each}
     </nav>
     <div class="cards">
-      {#each view.news.items as article (article.id)}
-        <a class="panel news-card" href={publicAppHref('news',{article:article.id,organization_id:article.organization_id})} data-testid="mobile-public-article-link">
+      {#each view.news.items as article, index (article.id)}
+        <a class="panel news-card" class:news-lead={index===0&&view.page===1} href={publicAppHref('news',{article:article.id,organization_id:article.organization_id})} data-testid="mobile-public-article-link">
           {#if article.image_url}<PublicImage src={article.image_url} alt=""/>{/if}
-          <small>{article.category} · {greekDate(article.created_at)}</small><h2>{article.title}</h2><p>{article.excerpt}</p>
+          <div class="news-copy"><small>{article.category} · {greekDate(article.created_at)}</small><h2>{article.title}</h2><p>{article.excerpt}</p></div>
         </a>
       {:else}<p>Δεν υπάρχουν δημοσιευμένα νέα.</p>{/each}
     </div>
@@ -42,7 +43,7 @@
     <article class="panel article" data-testid="mobile-public-article">
       <a href={publicAppHref('news',scopeParams(view.scope))}>‹ Όλα τα νέα</a>
       {#if view.article.image_url}<PublicImage src={view.article.image_url} alt=""/>{/if}
-      <small>{view.article.category} · {greekDate(view.article.created_at)}</small><h2>{view.article.title}</h2>
+      <small>{view.article.category} · {greekDate(view.article.created_at)}</small>
       {#if view.article.excerpt}<p>{view.article.excerpt}</p>{/if}
       {#each markdownBlocks(view.article.content) as block}
         {#if block.kind==='heading'}<h3>{@render text(block.text)}</h3>
@@ -79,8 +80,8 @@
         <h3>#{player.number} · {player.name}</h3><p>{player.position??''}</p>
       </article>{:else}<p>Δεν έχουν δημοσιευτεί παίκτες.</p>{/each}</div>{/if}
     {:else}
-      <div class="cards match-cards">{#each matches as match (match.id)}<article class="panel match">
-        <small>{greekDate(match.match_date)} · {fixtureStatus(match)}</small>
+      <div class="cards match-cards">{#each matches as match (match.id)}<article class="panel match" class:featured-match={match===featuredMatch}>
+        <small><time datetime={match.match_date}>{greekDate(match.match_date)}</time> <span>{fixtureStatus(match)}</span></small>
         <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
       </article>{:else}<p>Δεν υπάρχουν δημοσιευμένοι αγώνες.</p>{/each}</div>
     {/if}
@@ -135,12 +136,13 @@
   {/if}
 </section>
 <style>
-  .in-app-public { display:grid; gap:16px; min-width:0; width:100%; color:var(--lf-text); }
-  nav { display:flex; flex-wrap:wrap; gap:7px; }
+  .in-app-public { display:grid; gap:clamp(15px,2.4vw,27px); min-width:0; width:100%; color:var(--lf-text); }
+  nav { display:flex; flex-wrap:wrap; gap:0 12px; border-bottom:1px solid var(--lf-line); }
   a { color:inherit; text-decoration:none; }
   nav a, .in-app-public > a, .article > a, .panel > a { display:inline-flex; align-items:center; justify-self:start; width:fit-content; min-height:44px; padding:8px 13px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-text); font-weight:600; }
   nav a:hover, .in-app-public > a:hover, .article > a:hover, .panel > a:hover { border-color:var(--lf-brand-edge); color:var(--lf-accent-bright); }
-  nav a[aria-current='page'] { border-color:var(--lf-accent); background:var(--lf-accent); color:var(--lf-on-accent); }
+  nav a { border:0; border-radius:0; border-bottom:3px solid transparent; }
+  nav a[aria-current='page'] { border-bottom-color:var(--lf-accent); color:var(--lf-accent-bright); }
   .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr)); gap:14px; min-width:0; }
   .panel { display:grid; align-content:start; gap:9px; min-width:0; padding:16px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); overflow-wrap:anywhere; }
   .panel :global(img) { display:block; width:100%; max-height:310px; object-fit:contain; border-radius:7px; }
@@ -148,19 +150,26 @@
   .panel h2 { font-size:25px; }
   .panel small { color:var(--lf-muted); }
   .panel p { white-space:pre-line; line-height:1.55; }
-  .news-card { background:var(--lf-paper); color:var(--lf-bg); }
+  .news-card { overflow:hidden; padding:0; gap:0; background:var(--lf-paper); color:var(--lf-bg); }
+  .news-copy { display:grid; align-content:center; gap:9px; padding:16px; }
   .news-card small { color:#4b4b50; }
   .news-card:hover h2 { text-decoration:underline; }
-  .news-card :global(img) { aspect-ratio:16/9; object-fit:cover; }
+  .news-card :global(img) { aspect-ratio:16/9; object-fit:cover; border-radius:0; }
+  .news-lead { grid-column:1/-1; border-top:3px solid var(--lf-accent); }
+  .news-lead h2 { font-size:clamp(30px,5vw,58px); line-height:.97; }
+  .news-lead .news-copy { padding:clamp(17px,3vw,34px); }
   .article { gap:16px; max-width:860px; }
-  .article h2 { font-size:clamp(27px,4vw,39px); }
   .article p { max-width:72ch; font-size:16px; }
   .table-wrap { overflow-x:auto; }
   table { width:100%; border-collapse:collapse; }
   th, td { padding:9px; border-bottom:1px solid var(--lf-line); text-align:left; }
   .match-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); }
-  .match h2 { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:9px; text-align:center; font-size:clamp(18px,4vw,24px); }
-  .match h2 strong { padding:5px 7px; border-radius:7px; background:var(--lf-bg); color:var(--lf-accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .match small { display:flex; align-items:start; justify-content:space-between; gap:12px; }
+  .match small span { color:var(--lf-accent-bright); }
+  .match h2 { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:9px; text-align:center; font-size:clamp(18px,4vw,26px); }
+  .match h2 strong { padding:5px 9px; background:var(--lf-bg); color:var(--lf-accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .featured-match { grid-column:1/-1; gap:19px; padding:clamp(18px,4vw,40px); border-top:3px solid var(--lf-accent); background:linear-gradient(130deg,#2c2619,var(--lf-surface)); }
+  .featured-match h2 { font-size:clamp(23px,5.3vw,58px); }
   .roster-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr)); }
   .roster-card :global(img) { aspect-ratio:1; object-fit:cover; }
   .catalog-item { align-content:stretch; }
@@ -169,4 +178,8 @@
   .catalog-details strong { color:var(--lf-accent-bright); font-size:19px; font-variant-numeric:tabular-nums; }
   .catalog-details span { padding:3px 6px; border:1px solid var(--lf-line); border-radius:6px; color:var(--lf-muted); font-size:12px; }
   .catalog-details .available { border-color:var(--lf-brand-edge); color:var(--lf-text); }
+  @media(min-width:730px) and (max-width:1023px), (min-width:1180px) {
+    .news-lead:has(:global(img)) { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); align-items:stretch; }
+    .news-lead :global(img) { height:100%; max-height:430px; }
+  }
 </style>

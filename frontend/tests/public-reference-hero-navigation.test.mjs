@@ -16,7 +16,7 @@ test('homepage hero uses canonical editorial asset independent of academy groups
   assert.match(hero,/data-testid="hero-carousel"/);
   assert.match(hero,/data-testid="public-hero-fixture"/);
   assert.match(hero,/data-testid="hero-slide-controls"/);
-  assert.match(reference,/\.club-hero-layout\s*\{\s*display: grid/);
+  assert.match(reference,/\.club-hero-layout\s*\{[^}]*display: grid/);
   assert.match(reference,/\.club-hero-image\.is-active\s*\{\s*opacity: 1/);
   assert.match(reference,/\.club-fixture-strip \.public-hero-fixture/);
 });
@@ -35,7 +35,7 @@ test('one next-match panel occupies the hero media column and stacks below the p
   assert.match(hero, /href="\/team\?tab=schedule" class="club-fixture-overview" aria-label="Όλο το πρόγραμμα της πρώτης ομάδας"/);
   assert.match(hero, /class="club-hero-layout"[\s\S]*class="club-hero-media"[\s\S]*class="club-fixture-strip"/);
   assert.match(reference, /\.club-fixture-strip \{\s*position: relative;\s*grid-column: 2;\s*grid-row: 1;/);
-  assert.match(reference, /@media \(max-width: 767px\)[\s\S]*?\.club-fixture-strip \{ grid-column: 1; grid-row: 3;/);
+  assert.match(reference, /@media \(max-width: 767px\)[\s\S]*?\.club-fixture-strip \{ grid-column: 1; grid-row: 2;/);
 });
 
 test('compact masthead preserves a usable menu trigger while desktop shows a labeled side rail',()=>{

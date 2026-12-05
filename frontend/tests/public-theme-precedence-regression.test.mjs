@@ -81,7 +81,7 @@ test('native page width and insets have one owner instead of conflicting theme a
   assert.match(native,/\.catalog\{max-width:var\(--public-content-width,1400px\)/);
   assert.match(native,/\.match-detail\{max-width:var\(--lf-layout-page-max-width,1200px\)/);
   assert.match(native,/\.person-content\{max-width:var\(--public-content-width,1400px\)/);
-  assert.match(read('routes/shop/+page.svelte'),/width:min\(100%,var\(--lf-layout-page-max-width,1520px\)\)/);
+  assert.match(read('routes/shop/+page.svelte'),/max-width:var\(--lf-layout-page-max-width,/);
   assert.ok(tokens.includes('.public-section:not(.public-embedded-page):not(.team-cms-region)'),
     'Native sections must not apply their centered inset to CMS-only team sections');
   assert.match(tokens,/\.public-section\.team-cms-region\s*\{\s*padding-inline:0;/,

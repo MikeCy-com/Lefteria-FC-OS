@@ -270,12 +270,10 @@
     busy={$auth.busy} onLogout={()=>void auth.logout()}>
     {#if permitted}
       <div class="academy-attendance" data-testid="admin-academy-attendance">
-        <p class="admin-eyebrow">ΑΚΑΔΗΜΙΑ · ΠΡΟΠΟΝΗΣΕΙΣ · ΠΑΡΟΥΣΙΟΛΟΓΙΟ</p>
-        <h1>Παρουσίες προπονήσεων</h1>
-        <p class="admin-muted">Οι απαντήσεις συμμετοχής γονέων είναι διαφορετικές
-          από την πραγματική παρουσία. Διατηρούμε τα αρχικά ιστορικά δεδομένα
-          χωρίς τροποποίηση. Η καταχώριση παρουσίας απαιτεί ενεργό
-          και εξουσιοδοτημένο διαχειριστή.</p>
+        <header class="admin-workspace-intro">
+          <h1>Παρουσίες προπονήσεων</h1>
+          <p class="admin-muted">Η πραγματική παρουσία καταχωρίζεται χωριστά από τις απαντήσεις συμμετοχής των γονέων.</p>
+        </header>
         <section class="admin-panel attendance-filters">
           <label>Τμήμα
             <select value={groupId} disabled={loadingGroups}
@@ -406,7 +404,6 @@
 
 <style>
   .academy-attendance{width:100%;max-width:none;min-width:0}.academy-attendance h1{margin:0 0 12px}
-  .academy-attendance>.admin-muted{max-width:85ch;margin-bottom:20px}
   .attendance-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
   .attendance-filters label{display:grid;gap:7px;color:var(--admin-muted);font-size:12px}
   .attendance-filters select{min-width:min(310px,100%)}

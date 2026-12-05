@@ -643,7 +643,7 @@
     {#if assignments.length}
       <div class="admin-audiences" data-testid="admin-live-audiences">
         {#if !focusedGroup||directoryView==='players'||archiveRequested}
-        <header class="admin-directory-header">
+        <header class="admin-directory-header admin-page-heading">
           <h1>{archiveRequested?'CRM · Αρχείο αθλητών':directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
           {#if canCreate&&directoryView==='groups'&&!archiveRequested&&!showCreate}
             <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>+ Νέα ομάδα / τμήμα</button>
@@ -1189,11 +1189,12 @@
   .admin-inline-location button{justify-self:start}
   @media(max-width:620px){.admin-academy-placement,.admin-inline-location{grid-template-columns:1fr}}
   .admin-group-error{color:var(--admin-error-ink);margin-top:12px}
-  .admin-audiences-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin:0 0 16px}
+  .admin-audiences-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0 14px;border:1px solid var(--admin-line);background:var(--admin-surface)}
   .admin-scoped-empty{display:grid;gap:12px;justify-items:start;margin:12px 0 18px}
   .admin-scoped-empty h3,.admin-scoped-empty p{margin:0}
   .admin-scoped-empty a.admin-secondary{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
-  .admin-audiences-stats>div{padding:16px;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:12px;display:flex;flex-direction:column;gap:7px}
+  .admin-audiences-stats>div{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+  .admin-audiences-stats>div+div{border-inline-start:1px solid var(--admin-line)}
   .admin-audiences-stats span,.admin-audiences-caption,.admin-audiences-count span{font-size:12px;color:var(--admin-muted)}
   .admin-audiences-stats strong{font-family:'Fira Sans Extra Condensed',sans-serif;font-size:29px;color:var(--admin-accent)}
   .admin-audiences-stats .admin-audiences-scope-text{font-family:inherit;font-size:14px;line-height:1.35;color:var(--admin-accent);overflow-wrap:anywhere}
@@ -1229,5 +1230,5 @@
     font-weight:800;text-decoration:none}
   .admin-group-next-link:hover{background:var(--admin-tint)}
   .admin-audiences-note{max-width:80ch;color:var(--admin-muted);font-size:12px;margin-top:18px}
-  @media(max-width:650px){.admin-audiences-stats{grid-template-columns:1fr}.admin-audiences-list li{align-items:start}.admin-audiences-count{flex-direction:column;align-items:flex-end;gap:2px}}
+  @media(max-width:650px){.admin-audiences-stats{grid-template-columns:1fr}.admin-audiences-stats>div{flex-direction:row;align-items:center;justify-content:space-between}.admin-audiences-stats>div+div{border-inline-start:0;border-block-start:1px solid var(--admin-line)}.admin-audiences-list li{align-items:start}.admin-audiences-count{flex-direction:column;align-items:flex-end;gap:2px}}
 </style>

@@ -284,10 +284,12 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
-    <main class="pos-vat-settings" data-testid="admin-pos-vat-settings">
-      <p class="admin-eyebrow">ΟΙΚΟΝΟΜΙΚΑ · ΡΥΘΜΙΣΕΙΣ</p>
-      <h1>ΦΠΑ ανά προϊόν / παραλλαγή</h1>
-      <p class="admin-muted">Προετοιμασία φορολογικής ταξινόμησης για κάθε προϊόν. Διαχωρίζονται 0% και απαλλαγή. Οι προτάσεις δεν αλλάζουν τιμές, πληρωμές, αποδείξεις ή εγκεκριμένες φορολογικές πολιτικές.</p>
+    <div class="pos-vat-settings" data-testid="admin-pos-vat-settings">
+      <header class="admin-workspace-intro">
+        <p class="admin-eyebrow">ΟΙΚΟΝΟΜΙΚΑ · ΡΥΘΜΙΣΕΙΣ</p>
+        <h1>ΦΠΑ ανά προϊόν / παραλλαγή</h1>
+        <p class="admin-muted">Προετοιμασία φορολογικής ταξινόμησης για κάθε προϊόν. Διαχωρίζονται 0% και απαλλαγή. Οι προτάσεις δεν αλλάζουν τιμές, πληρωμές, αποδείξεις ή εγκεκριμένες φορολογικές πολιτικές.</p>
+      </header>
       {#if !authorized||!organizations.length}
         <p role="alert">Απαιτείται εξουσιοδότηση οικονομικών στον οργανισμό.</p>
       {:else}
@@ -421,7 +423,7 @@
           {/if}
         {/if}
       {/if}
-    </main>
+    </div>
   </AdminFrame>
 {/if}
 <style>

@@ -14,9 +14,6 @@
 
 <PublicShell site={data.site} branding={data.branding} navigationGroups={data.navigationGroups} organization="lefteria_fc">
   <div class="club-access">
-    <div class="club-access-photo" aria-hidden="true">
-      <img src={welcomeImage} alt="" />
-    </div>
     <section class="club-access-panel" aria-labelledby="app-access-heading">
       <img class="club-access-crest" src={data.branding?.logo_url || '/mobile/club-logo.png'} alt="" width="68" height="68" />
       <h1 id="app-access-heading">Η εφαρμογή της Λευτεριάς</h1>
@@ -24,19 +21,21 @@
       <a class="club-access-action" href="/app/login">
         Σύνδεση με κινητό <span aria-hidden="true">→</span>
       </a>
-      <p class="club-access-family">Οι γονείς μπορούν να διαχειρίζονται τους λογαριασμούς των παιδιών τους μέσα από την εφαρμογή.</p>
+      <a class="club-access-guest" href="/app">Συνέχεια ως επισκέπτης <span aria-hidden="true">→</span></a>
     </section>
+    <div class="club-access-photo" aria-hidden="true"><img src={welcomeImage} alt="" /></div>
   </div>
 </PublicShell>
 
 <style>
   .club-access {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns:minmax(0, .87fr) minmax(0, 1.13fr);
     max-width: var(--lf-layout-page-max-width, 90rem);
     margin-inline: auto;
-    background: var(--lf-color-surface, var(--club-ink));
+    background:var(--lf-color-bg,var(--club-ink));
     color: var(--lf-color-text, var(--club-paper));
+    border-block-end:1px solid var(--lf-color-border);
   }
   .club-access-photo {
     position: relative;
@@ -50,9 +49,15 @@
     height: 100%;
     object-fit: cover;
   }
+  .club-access-photo::after {
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#080808) 38%,transparent),transparent 36%);
+  }
   .club-access-panel {
     min-width: 0;
-    padding: clamp(2rem, 7vw, 7rem);
+    align-self:center;
+    padding:clamp(1.7rem,5vw,5.25rem);
+    border-block-start:3px solid var(--lf-color-accent);
   }
   .club-access-crest {
     display: block;
@@ -75,7 +80,8 @@
     gap: 1rem;
     min-height: 3.25rem;
     padding: .8rem 1rem;
-    margin-block: 1.75rem;
+    max-width:26rem;
+    margin-block:1.55rem .65rem;
     border-radius: var(--lf-layout-button-radius, .25rem);
     background: var(--public-gold);
     color: var(--lf-color-on-accent, var(--club-ink));
@@ -83,13 +89,9 @@
     text-decoration: none;
   }
   .club-access-action:hover { box-shadow: inset 0 0 0 2px currentColor; }
-  p.club-access-family {
-    padding-top: 1rem;
-    border-top: 1px solid var(--lf-color-border, currentColor);
-    font-size: .9rem;
-  }
+  .club-access-guest { display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--lf-color-link);font-weight:700; }
   @media (max-width: 720px) {
     .club-access { grid-template-columns: minmax(0, 1fr); }
-    .club-access-photo { min-height: clamp(9rem, 36vw, 15rem); }
+    .club-access-photo { min-height:clamp(10rem,49vw,15rem); }
   }
 </style>

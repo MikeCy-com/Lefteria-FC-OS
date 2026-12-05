@@ -2,6 +2,8 @@
   import MobileShell from './MobileShell.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import MobilePublicContent from './MobilePublicContent.svelte';
+  import MobileClubPreview from './MobileClubPreview.svelte';
+  import type { ClubHomePreview } from '../club-home.ts';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import { GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
   import { TAB_NAMES, type MobileTab } from '../navigation.ts';
@@ -9,7 +11,10 @@
   import AppInstallButton from '../../public/AppInstallButton.svelte';
   import { goto } from '$app/navigation';
 
-  let { activeTab, brand, publicView }: { activeTab: MobileTab; brand: ClubBrand | null; publicView:MobilePublicView } = $props();
+  let { activeTab, brand, publicView, clubHome=null, clubHomeLoading=false }: {
+    activeTab: MobileTab; brand: ClubBrand | null; publicView:MobilePublicView;
+    clubHome?:ClubHomePreview|null; clubHomeLoading?:boolean
+  } = $props();
   const destination = $derived(guestPublicLink(activeTab));
   const restrictedTabs = ['profile', 'notifications', 'hub', 'gamehub', 'potm'] as const;
 
@@ -35,14 +40,16 @@
   onNotifications={() => openTab('notifications')} onProfile={() => openTab('profile')}
   onCreatePost={() => openTab('profile')}>
   <div class="guest-content" data-testid="guest-home">
-    {#if activeTab === 'home' || activeTab === 'more'}
-      <section class="app-hero guest-welcome" class:has-photo={activeTab === 'home'} aria-labelledby="guest-heading">
-        <p class="app-kicker">Εφαρμογή συλλόγου</p>
-        <h1 id="guest-heading">{activeTab === 'home' ? 'Η Λευτεριά στο κινητό σου' : 'Περισσότερα'}</h1>
-        <p>Δες νέα και αγώνες. Συνδέσου για πρόσβαση στο προφίλ σου και στις υπηρεσίες μελών.</p>
-        <a class="sign-in" href={guestLoginHref('home')} data-testid="guest-login">Σύνδεση ή εγγραφή <MobileIcon name="arrow" size={19} /></a>
+    {#if activeTab === 'home'}
+      <section class="app-hero guest-welcome has-photo" aria-labelledby="guest-heading">
+        <h1 id="guest-heading">Λευτεριά FC</h1>
+        <div class="guest-actions">
+          <a class="sign-in" href={guestLoginHref('home')} data-testid="guest-login">Σύνδεση ή εγγραφή <MobileIcon name="arrow" size={19} /></a>
+        </div>
       </section>
-
+      <MobileClubPreview preview={clubHome} loading={clubHomeLoading} />
+    {:else if activeTab === 'more'}
+      <header class="app-workspace-heading"><h1>Περισσότερα</h1></header>
       <section class="app-surface guest-public" aria-labelledby="guest-public-heading">
         <h2 id="guest-public-heading">Ο σύλλογός μας</h2>
         <ul class="guest-links">
@@ -55,7 +62,6 @@
       <div class="guest-side">
         <section class="app-surface guest-member" aria-labelledby="guest-member-heading">
           <h2 id="guest-member-heading">Για μέλη & φιλάθλους</h2>
-          <p>Συνδέσου για να συνεχίσεις.</p>
           <ul class="guest-links">
             {#each restrictedTabs as tab (tab)}
               <li><a href={guestLoginHref(tab)} data-testid={'guest-restricted-'+tab}>{TAB_NAMES[tab]}<MobileIcon name="arrow" size={17} /></a></li>
@@ -76,16 +82,15 @@
 
 <style>
   .guest-content, .guest-side { display:grid; gap:16px; }
-  .guest-welcome { grid-column:1/-1; }
-  .guest-welcome.has-photo { background-image:linear-gradient(90deg,#0b0b0cf9 12%,#0b0b0ce8 34%,#0b0b0c5c 78%), url('/club/sideline-background.webp'); }
+  .guest-welcome { grid-column:1/-1; min-height:clamp(310px,40vw,520px); background-image:linear-gradient(0deg,#080808f0 4%,#0808088a 37%,#08080812 84%),url('/club/sideline-background.webp'); }
   .guest-content h2 { font-size:clamp(23px,3vw,30px); }
-  .guest-member p { margin:0 0 8px; }
   .guest-links { list-style:none; display:grid; gap:0 16px; margin:0; padding:0; }
   .guest-links a, .sign-in { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; font-size:15px; font-weight:600; text-decoration:none; }
   .guest-links a { min-height:49px; padding:8px 0; border-top:1px solid var(--lf-line); color:var(--lf-text); }
   .guest-links a :global(svg) { flex-shrink:0; color:var(--lf-accent); }
   .guest-links a:hover { color:var(--lf-accent-bright); }
-  .sign-in { width:fit-content; padding:8px 14px; border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
+  .guest-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .sign-in { width:fit-content; padding:8px 14px; border:1px solid var(--lf-accent); border-radius:3px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .sign-in:hover { background:var(--lf-accent-bright); }
   @media(min-width:660px) and (max-width:1023px), (min-width:1220px) {
     .guest-public .guest-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -94,6 +99,6 @@
     .guest-content:has(.guest-public) { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); align-items:start; }
   }
   @media(max-width:550px) {
-    .guest-welcome.has-photo { background-image:linear-gradient(90deg,#0b0b0ced 4%,#0b0b0ca1 58%,#0b0b0c55),linear-gradient(0deg,#0b0b0cec 0%,transparent 90%),url('/club/sideline-background.webp'); }
+    .guest-welcome { background-position:65% center; }
   }
 </style>
