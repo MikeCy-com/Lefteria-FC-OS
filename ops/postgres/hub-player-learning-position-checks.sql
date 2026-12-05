@@ -10,6 +10,9 @@ CREATE ROLE ci_training_passing_verifier LOGIN NOINHERIT NOSUPERUSER NOCREATEDB 
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 \set passing_verifier_role ci_training_passing_verifier
 \ir hub-passing-verifier-grant-boundary.sql
+CREATE ROLE ci_training_cohort_scheduler LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+\set cohort_scheduler_role ci_training_cohort_scheduler
+\ir hub-cohort-scheduler-grant-boundary.sql
 DO $learning_position_test$
 DECLARE
   super_id uuid:=gen_random_uuid();
@@ -1358,9 +1361,23 @@ BEGIN
           -- then prove the original manual path still works independently.
           BEGIN
             SELECT count(*) INTO cohort_before FROM hub.ai_education_briefs;
+            SET LOCAL ROLE ci_training_cohort_scheduler;
             IF hub.run_training_cohort_schedule()
               IS DISTINCT FROM '{"status":"evaluated","queued_briefs":1}'::jsonb
               THEN RAISE EXCEPTION 'cohort_scheduler_did_not_queue'; END IF;
+            BEGIN
+              PERFORM hub.claim_ai_education_brief(gen_random_uuid());
+              RAISE EXCEPTION 'cohort_scheduler_claimed_ai_job';
+            EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+            BEGIN
+              PERFORM hub.queue_training_cohort_brief_internal(super_id,NULL,'U10','el','passing_decisions');
+              RAISE EXCEPTION 'cohort_scheduler_bypassed_daily_authority';
+            EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+            BEGIN
+              PERFORM 1 FROM hub.training_cohort_demand_signals;
+              RAISE EXCEPTION 'cohort_scheduler_read_individual_signals';
+            EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+            RESET ROLE;
             IF (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
               OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_schedule_runs
                 WHERE run_day=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date
