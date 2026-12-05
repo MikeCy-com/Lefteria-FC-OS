@@ -209,6 +209,9 @@ class PreviewEnvironmentChecks(unittest.TestCase):
                 self.assertIn(name + "='false'\n", environment)
         self.assertIn('LEFTERIA_COHORT_SCHEDULER_CONNECTION: "${PREVIEW_COHORT_SCHEDULER_CONNECTION:-}"', api)
         self.assertIn("PREVIEW_COHORT_SCHEDULER_CONNECTION=\n", example)
+        self.assertNotIn("PREVIEW_COHORT_SCHEDULER_CONNECTION=", environment)
+        with self.assertRaises(prepare.PreparationRefused):
+            prepare.dotenv_value("")
         self.assertEqual(len(flags), len(re.findall(r"^      TrainingHub__\w+:", api, re.M)))
 
     def test_errors_never_log_lower_level_output_or_secret_material(self):
