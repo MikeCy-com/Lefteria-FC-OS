@@ -8,6 +8,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { territorySlug } from '../../../lib/admin/territory-slug.ts';
   import AdminCrmWorkspaceNav from '../../../lib/admin/AdminCrmWorkspaceNav.svelte';
+  import {academyArchiveRequested,canOpenAcademyArchive} from '../../../lib/admin/crm-archive-navigation.ts';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminGroupWorkspace from '../../../lib/admin/AdminGroupWorkspace.svelte';
@@ -54,6 +55,8 @@
   let cityFilter=$state('');
   let siteFilter=$state('');
   let directoryView=$state<'groups'|'players'>('groups');
+  const archiveRequested=$derived(academyArchiveRequested(page.url.searchParams.get('view'),browser?page.url.hash:''));
+  const archiveAllowed=$derived(Boolean($auth.session&&canOpenAcademyArchive($auth.session.user,organization)));
   const requestedPlayerId=$derived(organization==='lefteria_fc_academy'?page.url.searchParams.get('player_id'):null);
   const requestedSection=$derived(requestedPlayerId?page.url.searchParams.get('section'):null);
   let academyCardProfiles=$state<Record<string,AcademyCardProfile>>({});
@@ -138,7 +141,7 @@
   let lastRequestedView:string|undefined;
   $effect(()=>{
     const owner=organization,actor=$auth.session?.user.id;
-    const requestedView=page.url.searchParams.get('view');
+    const requestedView=archiveRequested?'archive':page.url.searchParams.get('view');
     const requestedPlayer=page.url.searchParams.get('player_id');
     const requestedGroup=page.url.searchParams.get('group_id');
     if(!browser||!owner||!actor||!canCreate){
@@ -149,7 +152,7 @@
     const key=JSON.stringify([owner,actor,requestedView,requestedPlayer,requestedGroup]);
     if(key===lastRequestedView)return;
     lastRequestedView=key;
-    directoryView=requestedView==='players'||(owner==='lefteria_fc_academy'&&requestedPlayer!==null)
+    directoryView=requestedView==='archive'||requestedView==='players'||(owner==='lefteria_fc_academy'&&requestedPlayer!==null)
       ?'players':'groups';
   });
   $effect(()=>{
@@ -616,17 +619,17 @@
 <svelte:head><title>Ομάδες & τμήματα | Διαχείριση Λευτεριά FC</title></svelte:head>
 
 {#if $auth.status === 'authenticated' && $auth.session}
-  <AdminFrame user={$auth.session.user} active="groups" workspaceOwner={organization} playerView={directoryView==='players'} busy={$auth.busy} onLogout={() => void auth.logout()}>
+  <AdminFrame user={$auth.session.user} active="groups" workspaceOwner={organization} playerView={directoryView==='players'||archiveRequested} archiveView={archiveRequested&&archiveAllowed} busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if assignments.length}
       <div class="admin-audiences" data-testid="admin-live-audiences">
-        {#if !focusedGroup||directoryView==='players'}
+        {#if !focusedGroup||directoryView==='players'||archiveRequested}
         <header class="admin-directory-header">
-          <h1>{directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
-          {#if canCreate&&directoryView==='groups'&&!showCreate}
+          <h1>{archiveRequested?'CRM · Αρχείο αθλητών':directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
+          {#if canCreate&&directoryView==='groups'&&!archiveRequested&&!showCreate}
             <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>+ Νέα ομάδα / τμήμα</button>
           {/if}
         </header>
-        {#if directoryView==='players' && organization}<AdminCrmWorkspaceNav user={$auth.session.user} active={organization==='lefteria_fc'?'first_team_players':'academy_players'}/>{/if}
+        {#if (directoryView==='players'||archiveRequested) && organization}<AdminCrmWorkspaceNav user={$auth.session.user} active={archiveRequested?'archive':organization==='lefteria_fc'?'first_team_players':'academy_players'}/>{/if}
 
         {#if assignments.length>1&&!organization}
           <section class="admin-panel" aria-labelledby="combined-football-heading" data-testid="admin-combined-football">
@@ -677,7 +680,15 @@
         {/if}
         {/if}
 
-        {#if loading}
+        {#if archiveRequested}
+          {#if archiveAllowed && $auth.session}
+            {#key $auth.session.user.id}
+              <AdminArchivedPlayersPanel actorId={$auth.session.user.id} onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+            {/key}
+          {:else}
+            <section class="admin-panel" role="alert" data-testid="admin-archive-access-denied">Δεν υπάρχει εξουσιοδότηση για το αρχείο αθλητών.</section>
+          {/if}
+        {:else if loading}
           <section class="admin-panel" role="status" data-testid="admin-audiences-loading">Φόρτωση πραγματικών τμημάτων…</section>
         {:else if unavailable || !directory}
           <section class="admin-panel" role="alert" data-testid="admin-audiences-unavailable">
@@ -723,11 +734,6 @@
                 hasAdminPermission($auth.session.user.permissions,'finance:write')}
               onExpired={()=>auth.invalidateSession()}
               onRevoked={()=>void auth.bootstrap()} onChanged={()=>retry++}/>
-            {#if organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'finance:read')&&!requestedPlayerId}
-              {#key $auth.session.user.id}
-                <AdminArchivedPlayersPanel actorId={$auth.session.user.id}/>
-              {/key}
-            {/if}
           {/if}
           {#if directoryView==='groups'}
           {#if !focusedGroup && lastCreatedGroupId && lastCreatedOrganization===organization}
