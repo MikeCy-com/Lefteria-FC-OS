@@ -25,8 +25,10 @@ internal sealed partial class IdentityHttpChecks
 
     private Task TrainingAcademyFourWeekJourneyAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,academyFourWeeks:true);
 
+    private Task TrainingFanFourWeekJourneyAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,paidFanFourWeeks:true);
+
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
-        bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false)
+        bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -54,14 +56,14 @@ internal sealed partial class IdentityHttpChecks
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
         if(guardianShare||guardianSummary)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
-        if(academyFourWeeks)
+        if(academyFourWeeks||paidFanFourWeeks)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
             Check.True(await db.Database.SqlQuery<bool>($"""
                 SELECT (current_database()={FixtureConfiguration.ExpectedDatabase} AND host(inet_server_addr())='127.0.0.1'
                     AND inet_server_port()={FixtureConfiguration.ExpectedPort} AND current_user='lefteria_tests'
                     AND session_user='lefteria_tests') AS "Value"
-                """).SingleAsync(),"Academy four-week journey refused a non-fixture server.");
+                """).SingleAsync(),"Four-week journey refused a non-fixture server.");
         }
         if(renewFan)
         {
@@ -92,6 +94,7 @@ internal sealed partial class IdentityHttpChecks
         var capture=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
         var parentRenewal=(Payment:Guid.NewGuid(),Subscription:Guid.NewGuid(),Digest:Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N"),Capture:capture+"1");
         var playerRenewal=(Payment:Guid.NewGuid(),Subscription:Guid.NewGuid(),Digest:Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N"),Capture:capture+"2");
+        var mainPlayerCheckout=(Payment:payment,Subscription:subscription,Digest:digest,Capture:capture);
         var reviewCase=Guid.NewGuid();
         var legacyContent=Guid.NewGuid();var legacyRevision=Guid.NewGuid();
         var oldStarted=DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).AddDays(-10);
@@ -111,7 +114,8 @@ internal sealed partial class IdentityHttpChecks
         async Task Exec(FormattableString sql)=>await db.Database.ExecuteSqlInterpolatedAsync(sql);
         async Task SeedRenewal((Guid Payment,Guid Subscription,string Digest,string Capture) entry,string track)
         {
-            Check.True(renewFan&&track is "parent" or "player","Renewal writes must target the isolated Fan mode and a single track.");
+            Check.True((renewFan&&(track is "parent" or "player"))||(paidFanFourWeeks&&((track=="parent"&&entry==parentRenewal)||(track=="player"&&entry==mainPlayerCheckout))),
+                "Synthetic single-track checkout must match its isolated Fan fixture.");
             var renewalOrder="LFC"+entry.Payment.ToString("N")[..27];
             var purpose="fan_hub_"+track;
             await using var pending=await db.Database.BeginTransactionAsync();
@@ -766,9 +770,12 @@ internal sealed partial class IdentityHttpChecks
                 await Exec($"INSERT INTO club.academy_player_private_profiles(player_id,organization_id,birth_date_override,updated_by) VALUES({player},'lefteria_fc_academy',((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date,{owner})");
                 await Exec($"INSERT INTO hub.training_age_policies(version,season_start,season_end,age_reference_date,reviewed_by,enabled,fan_enrollment_enabled) VALUES({version},(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-30,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date+100,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date,{owner},true,true)");
                 await Exec($"INSERT INTO hub.training_age_policy_bands(policy_version,age_years,age_band) SELECT {version},y,CASE WHEN y=6 THEN 'U6' WHEN y<=8 THEN 'U8' WHEN y<=10 THEN 'U10' WHEN y<=12 THEN 'U12' WHEN y<=14 THEN 'U14' WHEN y<=16 THEN 'U16' ELSE 'U18' END FROM generate_series(6,18) y");
-                await Exec($"INSERT INTO finance.payment_requests(id,organization_id,actor_id,client_request_id,order_id,purpose,amount_cents,currency,payer_email,payer_first_name,payer_last_name,callback_digest,status) VALUES({payment},'lefteria_fc_academy',{fanIdentity},{payment},{order},'fan_hub_both',1800,'EUR','ci@example.invalid','CI','Fan',{digest},'ready')");
-                await Exec($"INSERT INTO hub.fan_subscriptions(id,subscriber_identity_id,organization_id,status,audience_parent,audience_player,provider,consent_at) VALUES({subscription},{fanIdentity},'lefteria_fc_academy','pending',true,true,'payabl',clock_timestamp())");
-                await Exec($"INSERT INTO hub.fan_checkout_links(subscription_id,payment_request_id,track) VALUES({subscription},{payment},'both')");
+                if(!paidFanFourWeeks)
+                {
+                    await Exec($"INSERT INTO finance.payment_requests(id,organization_id,actor_id,client_request_id,order_id,purpose,amount_cents,currency,payer_email,payer_first_name,payer_last_name,callback_digest,status) VALUES({payment},'lefteria_fc_academy',{fanIdentity},{payment},{order},'fan_hub_both',1800,'EUR','ci@example.invalid','CI','Fan',{digest},'ready')");
+                    await Exec($"INSERT INTO hub.fan_subscriptions(id,subscriber_identity_id,organization_id,status,audience_parent,audience_player,provider,consent_at) VALUES({subscription},{fanIdentity},'lefteria_fc_academy','pending',true,true,'payabl',clock_timestamp())");
+                    await Exec($"INSERT INTO hub.fan_checkout_links(subscription_id,payment_request_id,track) VALUES({subscription},{payment},'both')");
+                }
                 await setup.CommitAsync();
             }
             var login=await LoginAsync(client,phone,"player");
@@ -794,17 +801,56 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
-            if(academyFourWeeks)
+            if(academyFourWeeks||paidFanFourWeeks)
             {
-                var learner=academy.GetProperty("learner_id").GetGuid();
-                var position=academy.GetProperty("verified_position").GetString()!;
+                var subjectEnrollment=academy;
+                var band=paidFanFourWeeks?"U12":"U10";
+                if(paidFanFourWeeks)
+                {
+                    var fanTokenResult=await PostAsync(client,"/api/mobile/auth/switch-role",new{role="fan"},200);
+                    client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",fanTokenResult.GetProperty("token").GetString()!);
+                    using(var session=JsonDocument.Parse(await db.Database.SqlQuery<string>($"""
+                        SELECT jsonb_build_object('sid',device_session_id,'generation',generation)::text AS "Value"
+                        FROM identity.training_mobile_sessions WHERE identity_id={fanIdentity} AND revoked_at IS NULL
+                        """).SingleAsync()))
+                    {
+                        fanSession=session.RootElement.GetProperty("sid").GetGuid();
+                        fanGeneration=session.RootElement.GetProperty("generation").GetInt64();
+                    }
+                    Check.True(fanSession!=Guid.Empty&&fanGeneration>0,"Fan journey requires a tracked session.");
+                    await Exec($"SELECT hub.admin_training_fan_age_review({adminDigest},'verify',{fanIdentity},{version},'U12','reviewed_guardian','in_person_document',{reviewCase},true)");
+                    await SeedRenewal(parentRenewal,"parent");
+                    await VerifyRenewalPayment(parentRenewal,"parent","capture");
+                    await Read(403);await Start(403); // Captured Parent-only track cannot open learner classroom.
+                    await Deliver(new{operation="read"},403);
+                    await VerifyRenewalPayment(parentRenewal,"parent","refund");
+                    await SeedRenewal(mainPlayerCheckout,"player");
+                    await Read(403);await Start(403); // Independently reviewed, but Player payment still pending.
+                    await Deliver(new{operation="read"},403);
+                    Check.True(!await db.Database.SqlQuery<bool>($"""
+                        SELECT EXISTS(SELECT 1 FROM hub.training_learners WHERE fan_identity_id={fanIdentity}) AS "Value"
+                        """).SingleAsync(),"Denied Fan track checks created a learner.");
+                    await VerifyRenewalPayment(mainPlayerCheckout,"player","capture");
+                    Status(await Read(200),"not_started");
+                    subjectEnrollment=await Start(200);
+                    Status(subjectEnrollment,"enrolled");
+                    Check.True(subjectEnrollment.GetProperty("created").GetBoolean()&&
+                        subjectEnrollment.GetProperty("age_band").GetString()=="U12"&&
+                        subjectEnrollment.GetProperty("verified_position").GetString()=="all"&&
+                        subjectEnrollment.GetProperty("policy_version").GetInt32()==version&&
+                        subjectEnrollment.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),
+                        "Captured synthetic Player checkout did not open the independently reviewed Fan classroom.");
+                    Stable(subjectEnrollment,await Read(200));
+                }
+                var learner=subjectEnrollment.GetProperty("learner_id").GetGuid();
+                var position=subjectEnrollment.GetProperty("verified_position").GetString()!;
                 for(var week=1;week<=4;week++)
-                    await SeedUnit("U10",9,10,week,position);
+                    await SeedUnit(band,paidFanFourWeeks?11:9,paidFanFourWeeks?12:10,week,position);
 
                 async Task ShiftCurrent(Guid assignment,Guid subject,int week,int hours)
                 {
                     Check.True(subject==learner&&week is >=1 and <=4&&hours is >=0 and <=170,
-                        "Clock shift must target the current synthetic Academy unit.");
+                        "Clock shift must target the current synthetic four-week unit.");
                     // Keep the shipped trigger active outside this isolated fixture
                     // transaction; never move any previous week's evidence.
                     await using var shift=await db.Database.BeginTransactionAsync();
@@ -815,9 +861,10 @@ internal sealed partial class IdentityHttpChecks
                         FROM hub.training_learners l,hub.training_unit_versions v
                         WHERE a.id={assignment} AND a.learner_id={subject} AND a.unit_number={week}
                             AND l.id=a.learner_id AND l.organization_id='lefteria_fc_academy'
-                            AND l.kind='academy_player' AND l.academy_player_id={player} AND l.fan_identity_id IS NULL
+                            AND ((NOT {paidFanFourWeeks} AND l.kind='academy_player' AND l.academy_player_id={player} AND l.fan_identity_id IS NULL)
+                                OR ({paidFanFourWeeks} AND l.kind='fan_player' AND l.fan_identity_id={fanIdentity} AND l.academy_player_id IS NULL))
                             AND v.id=a.unit_version_id AND v.policy_version={version} AND v.reviewed_by={owner}
-                            AND v.age_band='U10' AND v.locale='el' AND v.position={position}
+                            AND v.age_band={band} AND v.locale='el' AND v.position={position}
                             AND NOT EXISTS(SELECT 1 FROM hub.training_learner_units later
                                 WHERE later.learner_id=a.learner_id AND later.unit_number>a.unit_number)
                         """);
@@ -837,11 +884,26 @@ internal sealed partial class IdentityHttpChecks
                     WHERE a.learner_id={learner} AND a.unit_number<={week}
                     """).SingleAsync();
 
-                await VerifyAcademyFourWeekJourneyAsync(academy,Deliver,()=>Read(200),ShiftCurrent,SnapshotThrough,
+                await VerifyFourWeekJourneyAsync(paidFanFourWeeks?"Paid Fan":"Academy",subjectEnrollment,Deliver,()=>Read(200),ShiftCurrent,SnapshotThrough,
                     async ()=>
                     {
-                        await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);
-                        await Read(403);
+                        if(paidFanFourWeeks)
+                        {
+                            await VerifyRenewalPayment(mainPlayerCheckout,"player","refund");
+                            Check.True(await db.Database.SqlQuery<bool>($"""
+                                SELECT EXISTS(SELECT 1 FROM identity.training_mobile_sessions s
+                                    JOIN identity.mobile_identities i ON i.id=s.identity_id
+                                    WHERE s.identity_id={fanIdentity} AND s.device_session_id={fanSession}
+                                        AND s.generation={fanGeneration} AND i.role='fan' AND i.is_active AND s.revoked_at IS NULL
+                                        AND s.expires_at>clock_timestamp()) AS "Value"
+                                """).SingleAsync(),"Fan refund test unexpectedly revoked the tracked session.");
+                            await Read(403);await Start(403);
+                        }
+                        else
+                        {
+                            await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);
+                            await Read(403);
+                        }
                     });
                 Check.True(await db.Database.SqlQuery<bool>($"""
                     SELECT count(*)=4 AND count(c.assignment_id)=4 AND count(g.assignment_id)=4 AS "Value"
@@ -1442,9 +1504,9 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"DELETE FROM hub.training_fan_age_reviews WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
             await Exec($"DELETE FROM hub.training_age_policy_bands WHERE policy_version={version} AND EXISTS(SELECT 1 FROM hub.training_age_policies WHERE version={version} AND reviewed_by={owner})");
             await Exec($"DELETE FROM hub.training_age_policies WHERE version={version} AND reviewed_by={owner}");
-            if(renewFan)
+            if(renewFan||paidFanFourWeeks)
             {
-                foreach(var entry in new[]{parentRenewal,playerRenewal})
+                foreach(var entry in renewFan?new[]{parentRenewal,playerRenewal}:new[]{parentRenewal})
                 {
                     await Exec($"DELETE FROM hub.fan_checkout_links l USING hub.fan_subscriptions s,finance.payment_requests p WHERE l.subscription_id=s.id AND l.payment_request_id=p.id AND s.id={entry.Subscription} AND s.subscriber_identity_id={fanIdentity} AND s.organization_id='lefteria_fc_academy' AND p.id={entry.Payment} AND p.actor_id={fanIdentity} AND p.organization_id=s.organization_id");
                     await Exec($"DELETE FROM hub.fan_subscriptions WHERE id={entry.Subscription} AND subscriber_identity_id={fanIdentity} AND organization_id='lefteria_fc_academy'");
