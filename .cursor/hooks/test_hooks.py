@@ -244,6 +244,36 @@ class HookContractTest(unittest.TestCase):
         )
         self.assertEqual(second["permission"], "allow")
 
+    def test_subagent_start_allows_parallel_read_only_audits_on_same_file(self):
+        first, _, _ = run_hook(
+            "subagent-start.py",
+            {
+                "conversation_id": "run-audit",
+                "subagent_id": "be",
+                "subagent_type": "backend-engineer",
+                "task": (
+                    "Read-only audit only: trace backend/src/LefteriaFc.Domain/AdminAuth/AdminPermissions.cs "
+                    "against docs/fc-parity-audit.md."
+                ),
+            },
+            self.state,
+        )
+        self.assertEqual(first["permission"], "allow")
+        second, _, _ = run_hook(
+            "subagent-start.py",
+            {
+                "conversation_id": "run-audit",
+                "subagent_id": "se",
+                "subagent_type": "security-engineer",
+                "task": (
+                    "Read-only audit only: cross-organization scope for "
+                    "backend/src/LefteriaFc.Domain/AdminAuth/AdminPermissions.cs."
+                ),
+            },
+            self.state,
+        )
+        self.assertEqual(second["permission"], "allow")
+
     def test_subagent_start_release_reviewer_allows_read_only_review_prompts(self):
         review, _, _ = run_hook(
             "subagent-start.py",

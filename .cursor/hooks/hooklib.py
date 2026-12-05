@@ -397,6 +397,16 @@ def forbidden_assignment(task: str) -> str | None:
     return None
 
 
+def task_is_read_only(task: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(read[- ]only|audit only|investigate only|do not edit|no file edits)\b",
+            task or "",
+            re.I,
+        )
+    )
+
+
 def evaluate_subagent_start(payload: dict) -> dict:
     kind = str(payload.get("subagent_type") or "")
     task = str(payload.get("task") or "")
@@ -410,7 +420,7 @@ def evaluate_subagent_start(payload: dict) -> dict:
         return deny("The release reviewer is read-only and cannot implement this task.")
     if kind not in SPECIALISTS and kind not in BUILTINS:
         return deny("Unknown specialist. Delegate to a project subagent or a supported built-in.")
-    paths = claimed_paths(task, specialist=kind)
+    paths = [] if task_is_read_only(task) else claimed_paths(task, specialist=kind)
     current = cycle(payload)
     active = current["active"]
     if SPECIALISTS.get(kind, {}).get("writes") and paths:

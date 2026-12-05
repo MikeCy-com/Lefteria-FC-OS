@@ -31,6 +31,7 @@ CONTEXT: Read docs/fc-parity-audit.md and restore FC navigation styling.
 - One writer per path. Run `frontend-engineer` and `backend-engineer` together when their owned paths live under different trees.
 - Ask `release-reviewer` with read-only language: *independent review*, *approve or reject*, *inspect the diff*. Do not phrase review as *implement* or *edit*.
 - Read-only specialists (`software-architect`, `release-reviewer`) may run together with writers. Stop a writer before assigning the same `OWNED PATHS` entry to another writer.
+- For parallel investigations by writing specialists, include `read-only` or `audit only` in the task so the hook does not register a file lock.
 
 ## Steps
 
