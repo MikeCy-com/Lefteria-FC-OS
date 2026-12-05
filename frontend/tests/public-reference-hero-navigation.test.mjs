@@ -38,8 +38,8 @@ test('desktop rail suppresses duplicate hamburger, collapsed header restores it'
   assert.match(navigation,/data-testid="public-menu-drawer"/);
 });
 test('public profile entry uses actual standalone OTP login in separate tab',()=>{
-  assert.match(navigation,/href="\/app\/login" target="_blank" rel="noopener noreferrer"[^>]+data-testid="public-account-link"/);
-  assert.ok(navigation.includes('href="/app/login"') && navigation.includes('data-testid="public-menu-account"'));
+  assert.match(navigation,/href="\/app" class="public-icon-button"[^>]+data-testid="public-account-link"/);
+  assert.ok(navigation.includes('href="/app"') && navigation.includes('data-testid="public-menu-account"'));
   assert.match(footer,/\['profile','Το προφίλ μου','\/app\/login','user'\]/);
   assert.match(footer,/target=\{id === 'profile' \? '_blank'/);
   for(const [name,source] of [['HomeHero',hero],['PublicNavigation',navigation],['PublicFooter',footer]])

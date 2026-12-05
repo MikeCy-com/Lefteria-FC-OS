@@ -62,7 +62,7 @@
       <div class="public-app-download-identity">
         <img src="/os/icon-192.png" alt="" width="72" height="72" loading="lazy" decoding="async" class="public-app-icon"/>
         <div class="public-app-download-copy">
-          <span class="public-app-kicker">LEFTERIA FC OS</span>
+          <span class="public-app-kicker">LEFTERIA FC · ΕΦΑΡΜΟΓΗ</span>
           <h4 id="footer-app-heading">Η ΕΠΙΣΗΜΗ ΜΑΣ ΕΦΑΡΜΟΓΗ</h4>
           <p>Η ομάδα σου, παντού μαζί σου. Πρόσβαση από κινητό, tablet ή υπολογιστή.</p>
         </div>

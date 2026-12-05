@@ -50,7 +50,7 @@ test('entry waits for server enrollment and does not start legacy lesson or quiz
   assert.ok(!workspace.includes('startPlayerWeeklyQuiz'));
   assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-enrollment'+(start?'/start':''),start?'POST':'GET')"));
   assert.ok(route.includes("activeTab==='traininghub'&&(role==='player'||role==='fan')"));
-  assert.ok(route.includes("!['home', 'more', 'profile', 'traininghub'].includes(tab)"));
+  assert.ok(route.includes("!['home', 'more', 'profile'].includes(tab)"));
   assert.ok(route.includes('MobilePlayerWeeklyQuiz {controller}'));
 });
 

@@ -54,4 +54,10 @@ test('direct Player 360 return uses its verified roster and cannot bypass unsave
  assert.match(roster,/href=\{returnHref\} onclick=\{returnToDirectory\}/);
  assert.match(roster,/if\(!mayCloseProfile\(\)\)\{event\.preventDefault\(\);return;\}/);
  assert.match(roster,/onbeforeunload=\{protectPageExit\}/);
+ assert.match(roster,/manageNavigationGuard=\{false\}/);
+ assert.match(roster,/beforeNavigate\(navigation=>/);
+ const profile=read('AdminPlayerPrivateProfilePanel.svelte');
+ assert.match(profile,/manageNavigationGuard=true/);
+ assert.match(profile,/if\(!manageNavigationGuard\|\|!browser/);
+ assert.match(profile,/if\(manageNavigationGuard&&editState!=='clean'\)/);
 });

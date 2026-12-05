@@ -105,11 +105,14 @@ test('installed OS manifest is distinct from original app and has valid PWA icon
   assert.equal(manifest.scope, '/');
   assert.equal(manifest.id, '/lefteria-fc-os');
   assert.equal(manifest.display, 'standalone');
-  assert.match(manifest.name, /OS/);
+  assert.equal(manifest.name, 'Lefteria FC · Επίσημη Εφαρμογή');
+  assert.equal(manifest.short_name, 'Lefteria FC');
+  assert.doesNotMatch(manifest.description, /\bOS\b/);
   for (const size of ['192x192','512x512'])
     assert.ok(manifest.icons.some(icon => icon.sizes === size && icon.src.startsWith('/os/')),size);
   const component = readFileSync(new URL('../src/lib/public/AppInstallButton.svelte', import.meta.url), 'utf8');
-  assert.match(component, /Εγκατάσταση επίσημης εφαρμογής OS/);
+  assert.match(component, /Εγκατάσταση επίσημης εφαρμογής/);
+  assert.doesNotMatch(component, /Εγκατάσταση επίσημης εφαρμογής OS|εφαρμογή (?:Λευτεριά|Lefteria) FC OS/);
   assert.match(component, /<dialog[^>]*aria-labelledby="app-install-title"/);
   assert.match(component, /Προσθήκη στην οθόνη Αφετηρίας/);
   assert.ok(component.includes('lockPageScroll(document)'));

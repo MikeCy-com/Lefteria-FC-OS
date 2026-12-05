@@ -24,8 +24,8 @@ test('role and tab labels retain the Greek source navigation contract', () => {
 });
 
 test('primary tabs preserve the role-specific source order', () => {
-  assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop']);
-  assert.deepEqual(primaryTabs('player'), ['home', 'matches', 'social', 'shop']);
+  assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop', 'more']);
+  assert.deepEqual(primaryTabs('player'), ['home', 'matches', 'social', 'shop', 'more']);
   assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'children', 'chat', 'more']);
   assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'more']);
   assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'more']);
@@ -135,12 +135,12 @@ test('header and nested destinations do not select another bottom tab', () => {
 
 test('fan public tabs use their existing API-backed club destinations', () => {
   const destinations = {
-    matches:'/team?tab=results',
-    fixtures:'/team?tab=schedule',
-    standings:'/team?tab=overview#standings',
-    news:'/news',
-    team:'/team',
-    shop:'/shop'
+    matches:'/app?tab=matches',
+    fixtures:'/app?tab=fixtures',
+    standings:'/app?tab=standings',
+    news:'/app?tab=news',
+    team:'/app?tab=team',
+    shop:'/app?tab=shop'
   };
   for (const [tab,href] of Object.entries(destinations)) {
     assert.equal(fanPublicDestination(tab,'fan'),href);
@@ -176,7 +176,9 @@ test('contextual destinations highlight only their own role-specific parent sect
   assert.equal(contextualBottomTabFor('financials', 'player'), null);
   assert.equal(contextualBottomTabFor('children', 'coach'), null);
   assert.equal(contextualBottomTabFor('announcements', 'fan'), null);
-  assert.equal(contextualBottomTabFor('hub', 'fan'), null);
+  assert.equal(contextualBottomTabFor('hub', 'fan'), 'more');
+  assert.equal(contextualBottomTabFor('traininghub','fan'),'gamehub');
+  assert.equal(contextualBottomTabFor('traininghub','player'),'more');
 });
 
 test('cross-role deep links never select or highlight a destination outside the active role', () => {

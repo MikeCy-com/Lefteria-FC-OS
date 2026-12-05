@@ -1,8 +1,8 @@
 <script lang="ts">
   import {browser} from '$app/env';
-  let {actorId}:{actorId:string}=$props();
+  let {actorId,onExpired,onRevoked}:{actorId:string;onExpired:()=>void;onRevoked:()=>void}=$props();
   type Player={id:string;name:string;state:'archived'|'transferred'|'review';groups:string[]};
-  let open=$state(false),search=$state(''),applied=$state(''),offset=$state(0),total=$state(0);
+  let search=$state(''),applied=$state(''),offset=$state(0),total=$state(0);
   let rows=$state<Player[]>([]),loading=$state(false),error=$state(''),revision=$state(0);
   const limit=25;
   function verify(raw:unknown,skip:number):raw is {organization_id:string;offset:number;limit:number;total:number;players:Player[]}{
@@ -16,15 +16,18 @@
   $effect(()=>{
     const actor=actorId,term=applied,skip=offset;void revision;
     rows=[];total=0;error='';loading=false;
-    if(!browser||!open||!actor)return;
+    if(!browser||!actor)return;
     const controller=new AbortController();loading=true;
     void(async()=>{
       try{
         const query=new URLSearchParams({organization_id:'lefteria_fc_academy',search:term,offset:String(skip),limit:String(limit)});
         const response=await fetch('/api/admin/football/players/archived?'+query,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+        if(controller.signal.aborted||actorId!==actor)return;
+        if(response.status===401){onExpired();return;}
+        if(response.status===403){onRevoked();return;}
         if(!response.ok)throw Error('Το αρχείο δεν είναι διαθέσιμο ή η πρόσβαση έχει ανακληθεί.');
         const raw:unknown=await response.json();
-        if(controller.signal.aborted||actorId!==actor||!open)return;
+        if(controller.signal.aborted||actorId!==actor)return;
         if(!verify(raw,skip))throw Error('Μη επαληθευμένο αρχείο αθλητών.');
         rows=raw.players;total=raw.total;
       }catch(e){if(!controller.signal.aborted&&actorId===actor)error=e instanceof Error?e.message:'Σφάλμα.';}
@@ -37,8 +40,7 @@
 <section id="archived-players" class="admin-panel archive-directory" data-testid="admin-archived-player-directory">
   <h2>Αρχείο αθλητών Ακαδημίας</h2>
   <p>Αναζητήστε υπάρχοντα μη ενεργό αθλητή πριν δημιουργήσετε νέα εγγραφή. Το αρχείο δεν εμφανίζεται στο ενεργό ρόστερ.</p>
-  <button type="button" class="admin-secondary" aria-expanded={open} onclick={()=>open=!open}>{open?'Κλείσιμο αρχείου':'Άνοιγμα αρχείου'}</button>
-  {#if open}
+  <a class="admin-secondary" href="/admin/groups?organization_id=lefteria_fc_academy&view=players">Ενεργοί αθλητές ›</a>
     <form onsubmit={submit}><label>Όνομα ή ID αθλητή <input type="search" bind:value={search} maxlength="100"/></label>
       <button type="submit" class="admin-secondary">Αναζήτηση</button></form>
     {#if loading}<p role="status">Φόρτωση…</p>
@@ -53,7 +55,6 @@
       <div class="archive-paging"><button type="button" class="admin-secondary" disabled={offset===0} onclick={()=>offset=Math.max(0,offset-limit)}>Προηγούμενα</button>
         <button type="button" class="admin-secondary" disabled={offset+limit>=total||offset+limit>20000} onclick={()=>offset+=limit}>Επόμενα</button></div>
     {/if}
-  {/if}
 </section>
 <style>
 .archive-directory{display:grid;gap:12px}

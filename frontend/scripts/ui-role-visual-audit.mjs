@@ -93,6 +93,20 @@ try {
       );
       if(JSON.stringify(actualTabs)!==JSON.stringify(primaryTabs(role)))
         failures.push(prefix+': primary tabs differ from permitted role navigation');
+      const wide=viewport.width>=1024;
+      const dimensions=await page.evaluate(()=>{
+        const nav=document.querySelector('[data-testid="bottom-nav"]'),main=document.querySelector('.mobile-content');
+        const n=nav.getBoundingClientRect(),m=main.getBoundingClientRect();
+        return {navLeft:n.left,navRight:n.right,navTop:n.top,navBottom:n.bottom,
+          mainLeft:m.left,mainRight:m.right,mainWidth:m.width,clientWidth:document.documentElement.clientWidth,
+          viewportHeight:window.innerHeight,extraVisible:getComputedStyle(document.querySelector('[data-testid="desktop-extra-nav"]')).display!=='none'};
+      });
+      if(wide){
+        if(Math.abs(dimensions.navLeft)>2||Math.abs(dimensions.navRight-dimensions.mainLeft)>2||
+          Math.abs(dimensions.mainRight-dimensions.clientWidth)>2||!dimensions.extraVisible)
+          failures.push(prefix+': desktop sidebar/content must fill available width '+JSON.stringify(dimensions));
+      }else if(dimensions.extraVisible||Math.abs(dimensions.navBottom-dimensions.viewportHeight)>2)
+        failures.push(prefix+': compact viewport must retain bottom navigation');
       const active=await page.locator('[data-testid^="bottom-tab-"][aria-current="page"]').count();
       if(active!==1)failures.push(prefix+': expected exactly one active navigation tab');
       const composer=await page.getByTestId('mobile-create-post').count();

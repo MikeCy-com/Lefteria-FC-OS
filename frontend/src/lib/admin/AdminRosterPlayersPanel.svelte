@@ -2,6 +2,7 @@
   import {mayLeaveProfile,player360ReturnHref,type ProfileEditState} from './player360-edit-guard.ts';
   import {player360GroupChoices,player360ActiveGroup} from './player360-group-context.ts';
   import { browser } from '$app/env';
+  import {beforeNavigate} from '$app/navigation';
   import AdminPlayerPrivateRecordsPanel from './AdminPlayerPrivateRecordsPanel.svelte';
   import AdminPlayerTrainingProgress from './AdminPlayerTrainingProgress.svelte';
   import AdminScopedTrainingProgress from './AdminScopedTrainingProgress.svelte';
@@ -111,6 +112,12 @@
     if(!mayCloseProfile()){event.preventDefault();return;}
     pendingProfileEdits='clean';
   }
+  // The enclosing workspace owns the guard; its embedded editor reports
+  // edit state instead of registering a second competing prompt.
+  beforeNavigate(navigation=>{
+    if(!browser||navigation.willUnload||navigation.to?.url.pathname==='/admin/login')return;
+    if(!mayCloseProfile())navigation.cancel();
+  });
   function protectPageExit(event:BeforeUnloadEvent){
     if(pendingProfileEdits==='clean')return;
     event.preventDefault();event.returnValue='';
@@ -550,6 +557,7 @@
                     <AdminPlayerPrivateProfilePanel playerId={player.id} playerName={player.name}
                       {actorId} allowWrite={allowEvaluationWrite} {allowGuardianReview}
                       section={player360Tab==='guardians'?'guardians':player360Tab==='registration'?'registration':'profile'}
+                      manageNavigationGuard={false}
                       onEditState={state=>{if(selectedPlayer360===player.id)pendingProfileEdits=state;}}
                       onNameChanged={name=>{if(page&&selectedPlayer360===player.id)page={...page,players:page.players.map(p=>p.id===player.id?{...p,name}:p)};}}
                       {onExpired} {onRevoked}/>

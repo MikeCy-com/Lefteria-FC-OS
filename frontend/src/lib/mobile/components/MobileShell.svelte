@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { ROLE_NAMES, TAB_NAMES, canComposePost, primaryTabs, contextualBottomTabFor } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, canComposePost, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs } from '../navigation.ts';
+  import { GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { MobileIconName, UiAction } from './component-types.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -43,7 +44,8 @@
   const guestTabs: readonly MobileTab[] = ['home', 'matches', 'news', 'shop', 'more'];
   const roles = $derived(guest ? [] : [...new Set(availableRoles)]);
   const tabs = $derived(guest ? guestTabs : primaryTabs(role));
-  const selectedPrimaryTab = $derived(guest ? (guestTabs.includes(activeTab) ? activeTab : null) : contextualBottomTabFor(activeTab, role));
+  const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!guestTabs.includes(tab)) : desktopSecondaryTabs(role));
+  const selectedPrimaryTab = $derived(guest ? (guestTabs.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab)?'more':null) : contextualBottomTabFor(activeTab, role));
   const hasComposer = $derived(!guest && canComposePost(role));
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
 
@@ -69,6 +71,8 @@
     if (tab === 'shop') return 'cart';
     if (tab === 'matches' || tab === 'gamehub' || tab === 'potm') return 'trophy';
     if (tab === 'profile') return 'user';
+    if (tab === 'announcements') return 'bell';
+    if (tab === 'hub' || tab === 'traininghub' || tab === 'education' || tab === 'news') return 'grid';
     return 'users';
   }
 </script>
@@ -90,6 +94,11 @@
     {/if}
     <div class="brand-lockup"><p data-testid="mobile-club-brand-name">{clubName}</p><span>{guest ? "Επισκέπτης · Φίλαθλος" : ROLE_NAMES[role]}</span></div>
     <div class="header-actions">
+      {#if hasComposer}
+        <button type="button" class="header-action composer-action" aria-label="Δημιουργία ανάρτησης" disabled={busy} onclick={()=>void onCreatePost()} data-testid="mobile-create-post">
+          <MobileIcon name="plus" size={23}/>
+        </button>
+      {/if}
       <button type="button" class="header-action bell" disabled={busy}
         aria-label={notificationCount > 0 ? `Ειδοποιήσεις: ${notificationCount} μη αναγνωσμένες` : 'Ειδοποιήσεις'}
         onclick={() => { roleMenuOpen = false; void onNotifications(); }} data-testid="mobile-notifications">
@@ -114,23 +123,28 @@
     {/if}
   </header>
 
-  <main class="mobile-content" id={`${id}-content`} tabindex="-1">{@render children()}</main>
-
   <nav class="bottom-nav" aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
     <div class="bottom-items">
-      {#each tabs as tab, index (tab)}
-        {#if hasComposer && index === 2}
-          <button class="create-post" type="button" aria-label="Δημιουργία ανάρτησης" disabled={busy} onclick={() => void onCreatePost()} data-testid="mobile-create-post">
-            <span><MobileIcon name="plus" size={29} /></span>
-          </button>
-        {/if}
+      {#each tabs as tab (tab)}
         <button type="button" class:active={selectedPrimaryTab === tab} aria-current={selectedPrimaryTab === tab ? (activeTab === tab ? 'page' : 'location') : undefined}
           disabled={busy} onclick={() => void onTabChange(tab)} data-testid={`bottom-tab-${tab}`}>
           <MobileIcon name={iconForTab(tab)} size={24} /><span>{TAB_NAMES[tab]}</span>
         </button>
       {/each}
     </div>
+    {#if desktopTabs.length}
+      <div class="desktop-extra-nav" data-testid="desktop-extra-nav">
+        <p>Περισσότερες ενότητες</p>
+        {#each desktopTabs as tab (tab)}
+          <button type="button" aria-current={activeTab===tab?'page':undefined} disabled={busy}
+            onclick={()=>void onTabChange(tab)} data-testid={`desktop-tab-${tab}`}>
+            <MobileIcon name={iconForTab(tab)} size={21}/><span>{TAB_NAMES[tab]}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
   </nav>
+  <main class="mobile-content" id={`${id}-content`} tabindex="-1">{@render children()}</main>
 </div>
 
 <style>
@@ -162,9 +176,15 @@
   .bottom-items > button > span { max-width:100%; font-family:var(--lf-heading); font-size:14px; font-weight:600; line-height:1.15; }
   .bottom-items > button.active { color:var(--lf-gold-light); }
   .bottom-items > button:hover:not(:disabled) { color:var(--lf-gold); }
-  .bottom-items > .create-post { gap:0; }
-  .create-post > span { display:grid; place-items:center; width:48px; height:48px; border-radius:50%; background:linear-gradient(125deg,#ffcc43,#f6bb38); color:#080808; box-shadow:0 1px 0 #ffd565 inset; }
+  .composer-action{border:1px solid #695227;border-radius:8px;color:var(--lf-gold-light);width:40px;height:40px;min-width:40px;min-height:40px}
+  @media(max-width:359px){.composer-action{width:34px;min-width:34px}}
   .skip-link { position:fixed; z-index:100; left:12px; top:-100px; padding:10px 14px; border-radius:5px; background:var(--lf-gold); color:#080808; font-weight:600; }
   .skip-link:focus { top:8px; }
+  .desktop-extra-nav { display:none; }
+  .desktop-extra-nav button { display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px 12px;border:0;border-radius:7px;background:transparent;color:var(--lf-text);text-align:left;cursor:pointer; }
+  .desktop-extra-nav button span { min-width:0;overflow-wrap:anywhere; }
+  .desktop-extra-nav button[aria-current='page'] { color:var(--lf-gold-light);background:#f6bb3817;box-shadow:inset 3px 0 var(--lf-gold); }
+  .desktop-extra-nav > p { font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--lf-muted);margin:14px 12px 8px; }
+  @media(min-width:1024px){.desktop-extra-nav{display:grid;gap:3px}}
   @media (max-width:359px) { .mobile-header{gap:8px;padding-inline:12px}.header-action{width:34px}.brand-lockup p{font-size:22px}.header-actions{gap:0}.profile-action{width:35px;height:35px}.bottom-items > button > span{font-size:13px} }
 </style>

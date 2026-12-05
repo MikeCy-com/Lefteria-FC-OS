@@ -3,13 +3,15 @@
   import {adminSectionsFor} from './module-catalog.ts';
   import {footballNavigationFor} from './football-navigation.ts';
   import {hasAdminPermission} from './permissions.ts';
-  let {user,active}:{user:WebAdminSession['user'];active:'registrations'|'leads'|'referrals'|'academy_players'|'first_team_players'}=$props();
+  import {academyArchiveHref,canOpenAcademyArchive} from './crm-archive-navigation.ts';
+  let {user,active}:{user:WebAdminSession['user'];active:'registrations'|'leads'|'referrals'|'academy_players'|'first_team_players'|'archive'}=$props();
   const live=$derived(new Set(adminSectionsFor(user).flatMap(s=>s.modules).filter(m=>m.status==='live').map(m=>m.id)));
   const football=$derived(footballNavigationFor(user));
   const links=$derived([
     {id:'registrations',label:'Εγγραφές',href:'/admin/academy-office',allowed:live.has('registrations')},
     {id:'academy_players',label:'Παίκτες Ακαδημίας',href:'/admin/groups?organization_id=lefteria_fc_academy&view=players',allowed:live.has('groups')&&football.academyGroups&&hasAdminPermission(user.permissions,'academy:write')},
     {id:'first_team_players',label:'Παίκτες Πρώτης Ομάδας',href:'/admin/groups?organization_id=lefteria_fc&view=players',allowed:live.has('groups')&&football.firstTeamGroups&&user.role==='super_admin'&&hasAdminPermission(user.permissions,'teams:write')},
+    {id:'archive',label:'Αρχείο αθλητών',href:academyArchiveHref,allowed:live.has('groups')&&football.academyGroups&&canOpenAcademyArchive(user,'lefteria_fc_academy')},
     {id:'leads',label:'Ενδιαφερόμενοι',href:'/admin/leads',allowed:live.has('leads')},
     {id:'referrals',label:'Συστάσεις',href:'/admin/referrals',allowed:live.has('referrals')}
   ].filter(link=>link.allowed));

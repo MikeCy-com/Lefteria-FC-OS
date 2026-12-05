@@ -27,7 +27,7 @@
 {#if $appInstall.installed}
   <a href="/app" class="public-app-open footer-app-open" data-testid="official-app-open"><Icon name="external" size={18} /><span>Άνοιγμα εφαρμογής</span></a>
 {:else}
-  <button type="button" class="public-app-open footer-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" aria-label="Εγκατάσταση επίσημης εφαρμογής OS" data-testid="official-app-install"><Icon name="download" size={18} /><span>{$appInstall.busy ? 'Αναμονή…' : 'Εγκατάσταση εφαρμογής'}</span></button>
+  <button type="button" class="public-app-open footer-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" aria-label="Εγκατάσταση επίσημης εφαρμογής" data-testid="official-app-install"><Icon name="download" size={18} /><span>{$appInstall.busy ? 'Αναμονή…' : 'Εγκατάσταση εφαρμογής'}</span></button>
   <a href="/app" class="public-app-browser" data-testid="official-app-browser">Άνοιγμα στον browser <Icon name="arrow" size={14}/></a>
 {/if}
 
@@ -35,18 +35,18 @@
 {#if $appInstall.installed}
   <a href="/app" class="public-app-open" data-testid="official-app-open"><Icon name="external" size={21} />Άνοιξε την επίσημη εφαρμογή</a>
 {:else}
-  <button type="button" class="public-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" data-testid="official-app-install"><Icon name="download" size={21} />{$appInstall.busy ? 'Αναμονή επιβεβαίωσης…' : 'Εγκατάσταση επίσημης εφαρμογής OS'}</button>
+  <button type="button" class="public-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" data-testid="official-app-install"><Icon name="download" size={21} />{$appInstall.busy ? 'Αναμονή επιβεβαίωσης…' : 'Εγκατάσταση επίσημης εφαρμογής'}</button>
 {/if}
 
 {/if}
 
 <dialog bind:this={dialog} onclose={restoreScroll} aria-labelledby="app-install-title" aria-describedby="app-install-description">
-  <div class="install-heading"><h2 id="app-install-title">Η επίσημη εφαρμογή Λευτεριά FC OS</h2><button type="button" onclick={() => dialog.close()} aria-label="Κλείσιμο οδηγιών εγκατάστασης">×</button></div>
-  <p id="app-install-description">Εγκατέστησε την εφαρμογή του Lefteria FC OS στην αρχική οθόνη για γρήγορη πρόσβαση. Η εγκατάσταση αφορά αυτόν τον ιστότοπο.</p>
+  <div class="install-heading"><h2 id="app-install-title">Η επίσημη εφαρμογή Λευτεριά FC</h2><button type="button" onclick={() => dialog.close()} aria-label="Κλείσιμο οδηγιών εγκατάστασης">×</button></div>
+  <p id="app-install-description">Εγκατέστησε την εφαρμογή του Lefteria FC στην αρχική οθόνη για γρήγορη πρόσβαση. Η εγκατάσταση αφορά αυτόν τον ιστότοπο.</p>
   {#if $appInstall.android}
-    <section aria-label="Εγκατάσταση Lefteria FC OS στο Android">
-      <h3>Επίσημη εφαρμογή Lefteria FC OS</h3>
-      <p>Εγκατέστησε το OS που χρησιμοποιείς τώρα. Δεν απαιτείται λήψη APK από άλλη ιστοσελίδα.</p>
+    <section aria-label="Εγκατάσταση Lefteria FC στο Android">
+      <h3>Επίσημη εφαρμογή Lefteria FC</h3>
+      <p>Εγκατέστησε την εφαρμογή που χρησιμοποιείς τώρα. Δεν απαιτείται λήψη APK από άλλη ιστοσελίδα.</p>
       {#if $appInstall.available}
         <button type="button" class="install-open" onclick={installCurrentSite}
           disabled={$appInstall.busy} data-testid="current-site-install">

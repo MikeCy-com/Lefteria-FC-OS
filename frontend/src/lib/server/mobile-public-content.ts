@@ -1,0 +1,79 @@
+import {guestRequestedTab} from '../mobile/guest-navigation';
+import {isPublicAppTab,type PublicAppTab} from '../mobile/navigation';
+import {loadPublicSite,loadPublicNews,loadPublicArticle} from './public-content';
+import {loadSectionPage} from './public-sections';
+import {loadPublicShop} from './public-shop';
+import {loadPublicCatalog} from './public-catalog';
+import {projectPotm} from '../public/potm';
+import type {PublicPageData,PublicArticle,PublicNews,PublicNewsScope,PublicFixture,PublicGroup,PublicTeam,PublicClub} from '../public/types';
+import type {PublicSections,SectionPlayer} from '../public/sections-types';
+import type {PublicShopData} from './public-shop';
+import type {CatalogCard} from './public-catalog';
+import type {PotmView} from '../public/potm';
+
+export type MobilePublicView=
+ | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab}
+ | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
+ | {kind:'article';article:PublicArticle;scope:PublicNewsScope}
+ | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team';fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
+ | {kind:'shop';catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
+ | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
+ | {kind:'events';cards:CatalogCard[];when:'upcoming'|'past'|'all'}
+ | {kind:'about'|'contact';club:PublicClub|null;organization:PublicPageData['organization']}
+ | {kind:'potm';result:PotmView};
+
+/** Server uses only existing public API projections and never forwards
+ * mobile bearer, cookies, or caller-controlled upstream URLs. */
+export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>{
+ const tab=guestRequestedTab(url);
+ if(!isPublicAppTab(tab))return {kind:'none'};
+ const unavailable:MobilePublicView={kind:'unavailable',tab};
+ const request=new URL('/',url.origin);
+ const owner=url.searchParams.get('organization_id');
+ if(owner==='lefteria_fc'||owner==='lefteria_fc_academy')request.searchParams.set('organization_id',owner);
+ try{
+  if(tab==='news'){
+   const article=url.searchParams.get('article');
+   if(article){
+    if(article.length>128)return unavailable;
+    const value=await loadPublicArticle(request,article);
+    if(!value.articleAvailable||!value.article||value.newsScope&&value.article.organization_id!==value.newsScope)return unavailable;
+    return {kind:'article',article:value.article,scope:value.newsScope};
+   }
+   const page=url.searchParams.get('page');
+   if(page&&/^[1-9][0-9]{0,3}$/.test(page)&&Number(page)<=1667)request.searchParams.set('page',page);
+   const value=await loadPublicNews(request);
+   return value.newsAvailable&&value.news?{kind:'news',scope:value.newsScope,page:value.page,news:value.news}:unavailable;
+  }
+  if(tab==='matches'||tab==='fixtures'||tab==='standings'||tab==='team'){
+   const value=await loadSectionPage(request,'lefteria_fc');
+   if(!value.available||!value.site)return unavailable;
+   return {kind:'football',tab,fixtures:value.site.fixtures.filter(row=>row.organization_id==='lefteria_fc'),
+    teams:value.site.teams.filter(row=>row.organization_id==='lefteria_fc'),
+    players:(value.sections?.players??[]).filter(row=>row.organization_id==='lefteria_fc'),
+    standings:(value.sections?.standings??[]).filter(row=>row.organization_id==='lefteria_fc'),
+    sectionsAvailable:value.sectionsAvailable};
+  }
+  if(tab==='shop'){
+   if(url.searchParams.get('catalog')==='merchandise')request.searchParams.set('tab','merchandise');
+   const value=await loadPublicShop(request);
+   return value.catalogAvailable?{kind:'shop',catalog:{tab:value.tab,products:value.products,tickets:value.tickets}}:unavailable;
+  }
+  if(tab==='academy'){
+   const value=await loadPublicSite(request,'lefteria_fc_academy');
+   return value.available&&value.site?{kind:'academy',groups:value.site.academy_groups.filter(row=>row.organization_id==='lefteria_fc_academy'),club:value.site.club}:unavailable;
+  }
+  if(tab==='events'){
+   const when=url.searchParams.get('when');
+   if(when==='past'||when==='all')request.searchParams.set('when',when);
+   const value=await loadPublicCatalog(request,'events');
+   return value.available?{kind:'events',cards:value.cards,when:value.when}:unavailable;
+  }
+  if(tab==='potm'){
+   const value=await loadSectionPage(request,'lefteria_fc');
+   return {kind:'potm',result:projectPotm(value.sectionsAvailable?value.sections:null)};
+  }
+  const value=await loadPublicSite(request);
+  return value.available&&value.site?{kind:tab,club:value.site.club,organization:value.organization}:unavailable;
+ }catch{return unavailable;}
+}

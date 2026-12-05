@@ -1,12 +1,14 @@
 <script lang="ts">
   import MobileShell from './MobileShell.svelte';
+  import MobilePublicContent from './MobilePublicContent.svelte';
+  import type {MobilePublicView} from '../../server/mobile-public-content';
   import { GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
   import { TAB_NAMES, type MobileTab } from '../navigation.ts';
   import type { ClubBrand } from '../club-branding.ts';
   import AppInstallButton from '../../public/AppInstallButton.svelte';
   import { goto } from '$app/navigation';
 
-  let { activeTab, brand }: { activeTab: MobileTab; brand: ClubBrand | null } = $props();
+  let { activeTab, brand, publicView }: { activeTab: MobileTab; brand: ClubBrand | null; publicView:MobilePublicView } = $props();
   const destination = $derived(guestPublicLink(activeTab));
   const restrictedTabs = ['profile', 'notifications', 'hub', 'gamehub', 'potm'] as const;
 
@@ -46,10 +48,6 @@
           {#each GUEST_PUBLIC_LINKS as link (link.tab)}
             <a href={link.href} data-testid={'guest-public-'+link.tab}>{link.label}<span aria-hidden="true">›</span></a>
           {/each}
-          <a href="/academy">Ακαδημία<span aria-hidden="true">›</span></a>
-          <a href="/events">Εκδηλώσεις<span aria-hidden="true">›</span></a>
-          <a href="/about">Ο σύλλογος<span aria-hidden="true">›</span></a>
-          <a href="/contact">Επικοινωνία<span aria-hidden="true">›</span></a>
         </div>
       </section>
 
@@ -68,19 +66,13 @@
         <AppInstallButton />
       </section>
     {:else if destination}
-      <section class="guest-section">
-        <h1>{destination.label}</h1>
-        <p>Δες το δημοσιευμένο περιεχόμενο του συλλόγου χωρίς σύνδεση.</p>
-        <a class="sign-in" href={destination.href}>Άνοιγμα: {destination.label}</a>
-        {#if activeTab==='potm'}<a class="back" href={guestLoginHref('potm')} data-testid="guest-potm-sign-in">Σύνδεση για ψηφοφορία</a>{/if}
-        <a class="back" href="/app">Επιστροφή στην εφαρμογή</a>
-      </section>
+      <MobilePublicContent tab={destination.tab} view={publicView} guest={true}/>
     {/if}
   </div>
 </MobileShell>
 
 <style>
-  .guest-content {max-width:960px;margin:0 auto;display:grid;gap:14px;color:var(--lf-text,#fff)}
+  .guest-content {width:100%;max-width:none;margin:0;display:grid;gap:14px;color:var(--lf-text,#fff)}
   .guest-welcome,.guest-section {padding:18px;border:1px solid #343331;border-radius:10px;background:linear-gradient(145deg,#191a1b,#101112)}
   .guest-welcome {border-color:#695227;background:linear-gradient(145deg,#2c2416,#101112 70%)}
   .guest-content h1 {font:700 26px/1.1 'Fira Sans Extra Condensed',sans-serif;margin:0 0 10px}
