@@ -26,6 +26,7 @@
   const canWrite=$derived(permitted.length>0&&
     hasAdminPermission($auth.session?.user.permissions??[],'news:write')&&
     (manager||$auth.session?.user.role==='editor'));
+  let organization=$state<HubOrganization|null>(null);
   type Section='hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-fans';
   const sections=$derived<Section[]>(['hub-library',...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[]),...(organization==='lefteria_fc_academy'&&$auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')?['hub-review' as const]:[]),'hub-fans']);
   let sectionHash=$state(browser?window.location.hash:'');
@@ -41,7 +42,6 @@
     event.preventDefault();if(!sections.includes(section))return;
     window.location.hash=section;sectionHash=window.location.hash;
   }
-  let organization=$state<HubOrganization|null>(null);
   let items=$state<HubEditorialItem[]>([]);
   let detail=$state<HubEditorialDetail|null>(null);
   let loading=$state(false),busy=$state(false);
