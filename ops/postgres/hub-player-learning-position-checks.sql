@@ -10,6 +10,9 @@ CREATE ROLE ci_training_passing_verifier LOGIN NOINHERIT NOSUPERUSER NOCREATEDB 
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 \set passing_verifier_role ci_training_passing_verifier
 \ir hub-passing-verifier-grant-boundary.sql
+CREATE ROLE ci_training_cohort_scheduler LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+\set cohort_scheduler_role ci_training_cohort_scheduler
+\ir hub-cohort-scheduler-grant-boundary.sql
 DO $learning_position_test$
 DECLARE
   super_id uuid:=gen_random_uuid();
@@ -1350,17 +1353,70 @@ BEGIN
             INSERT INTO hub.training_cohort_demand_signals(learner_id,week_start,policy_version,age_band,locale,focus)
               VALUES(cohort_learner,cohort_week,1,'U10','el','passing_decisions');
           END LOOP;
+          -- Expiration needs no generation approval and exposes no row count.
+          INSERT INTO hub.training_cohort_demand_signals(learner_id,week_start,policy_version,age_band,locale,focus)
+            VALUES(v_learner,cohort_week-7,1,'U10','el','passing_decisions');
+          SET LOCAL ROLE ci_training_cohort_scheduler;
+          IF hub.expire_training_cohort_demand() IS DISTINCT FROM true
+            THEN RAISE EXCEPTION 'cohort_expiry_failed'; END IF;
+          IF hub.expire_training_cohort_demand() IS DISTINCT FROM true
+            THEN RAISE EXCEPTION 'cohort_repeat_expiry_failed'; END IF;
           IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"disabled"}'::jsonb
-            THEN RAISE EXCEPTION 'cohort_scheduler_without_separate_approval'; END IF;
-          INSERT INTO hub.training_cohort_schedule_approvals(release_revision,approved_by,approval_reference)
-            VALUES(1,super_id,gen_random_uuid());
+            THEN RAISE EXCEPTION 'cohort_expiry_or_approval_boundary_failed'; END IF;
+          RESET ROLE;
+          IF EXISTS(SELECT 1 FROM hub.training_cohort_demand_signals WHERE week_start<cohort_week)
+            OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_demand_signals WHERE learner_id=v_learner AND week_start=cohort_week)
+            THEN RAISE EXCEPTION 'cohort_expiry_deleted_wrong_week'; END IF;
+          IF hub.admin_manage_training_cohort_schedule(super_digest,'read',NULL,NULL,NULL)
+            IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"not_approved","eligible":false,"evaluated_today":false}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_schedule_initial_status_invalid'; END IF;
+          BEGIN
+            PERFORM hub.admin_manage_training_cohort_schedule(manager_digest,'approve',1,gen_random_uuid(),true);
+            RAISE EXCEPTION 'cohort_schedule_manager_approval_accepted';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+          BEGIN
+            PERFORM hub.admin_manage_training_cohort_schedule(super_digest,'approve',2,gen_random_uuid(),true);
+            RAISE EXCEPTION 'cohort_schedule_stale_approval_accepted';
+          EXCEPTION WHEN serialization_failure THEN NULL; END;
+          IF hub.admin_manage_training_cohort_schedule(super_digest,'approve',1,gen_random_uuid(),true)
+            IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"approved","eligible":true,"evaluated_today":false}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_schedule_approval_failed'; END IF;
+          BEGIN
+            IF hub.admin_manage_training_cohort_schedule(super_digest,'revoke',1,gen_random_uuid(),true)
+              IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"revoked","eligible":false,"evaluated_today":false}'::jsonb
+              OR hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"disabled"}'::jsonb
+              THEN RAISE EXCEPTION 'cohort_schedule_revocation_failed'; END IF;
+            BEGIN
+              PERFORM hub.admin_manage_training_cohort_schedule(super_digest,'approve',1,gen_random_uuid(),true);
+              RAISE EXCEPTION 'cohort_schedule_revoked_revision_reapproved';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            IF NOT hub.training_cohort_release_current() THEN RAISE EXCEPTION 'schedule_stop_disabled_manual_queue'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback schedule revocation fixture';
+          EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
           -- Exercise the scheduled path in a rollback-only subtransaction,
           -- then prove the original manual path still works independently.
           BEGIN
             SELECT count(*) INTO cohort_before FROM hub.ai_education_briefs;
+            SET LOCAL ROLE ci_training_cohort_scheduler;
             IF hub.run_training_cohort_schedule()
               IS DISTINCT FROM '{"status":"evaluated","queued_briefs":1}'::jsonb
               THEN RAISE EXCEPTION 'cohort_scheduler_did_not_queue'; END IF;
+            BEGIN
+              PERFORM hub.claim_ai_education_brief(gen_random_uuid());
+              RAISE EXCEPTION 'cohort_scheduler_claimed_ai_job';
+            EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+            BEGIN
+              PERFORM hub.queue_training_cohort_brief_internal(super_id,NULL,'U10','el','passing_decisions');
+              RAISE EXCEPTION 'cohort_scheduler_bypassed_daily_authority';
+            EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+            BEGIN
+              PERFORM 1 FROM hub.training_cohort_demand_signals;
+              RAISE EXCEPTION 'cohort_scheduler_read_individual_signals';
+            EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+            RESET ROLE;
+            IF hub.admin_manage_training_cohort_schedule(super_digest,'read',NULL,NULL,NULL)
+              IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"approved","eligible":true,"evaluated_today":true}'::jsonb
+              THEN RAISE EXCEPTION 'cohort_schedule_status_did_not_record_daily_run'; END IF;
             IF (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
               OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_schedule_runs
                 WHERE run_day=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date

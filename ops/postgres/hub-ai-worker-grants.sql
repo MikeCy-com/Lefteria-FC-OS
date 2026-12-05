@@ -67,7 +67,9 @@ BEGIN
       'hub.review_admin_text(text,text,uuid,bigint,text)','EXECUTE')
     OR has_function_privilege(v_name,
       'hub.reject_admin_hub_image(text,text,uuid,bigint,uuid)','EXECUTE')
+    OR has_function_privilege(v_name,'hub.admin_manage_training_cohort_schedule(text,text,integer,uuid,boolean)','EXECUTE')
     OR has_function_privilege(v_name,'hub.run_training_cohort_schedule()','EXECUTE')
+    OR has_function_privilege(v_name,'hub.expire_training_cohort_demand()','EXECUTE')
     OR has_function_privilege(v_name,'hub.queue_training_cohort_brief_internal(uuid,text,text,text,text)','EXECUTE')
     OR has_function_privilege(v_name,'hub.training_cohort_release_current()','EXECUTE')
     OR has_function_privilege(v_name,'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)','EXECUTE')

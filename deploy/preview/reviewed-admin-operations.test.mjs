@@ -107,7 +107,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,95);
+  assert.equal(reviewedHiddenAdminEntries.length,96);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -159,6 +159,7 @@ test('hidden admin routes are pinned to independently authorized source instead 
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingEducationalReleaseEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingStaffReleaseEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingCohortReleaseEndpoints.cs',
+    'backend/src/LefteriaFc.Api/Hub/AdminTrainingCohortScheduleEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingCohortQueueEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminPlayerTrainingProgressEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminScopedTrainingProgressEndpoints.cs',
@@ -295,6 +296,16 @@ test('AI cohort release requires exact private POST',async()=>{
   for(const method of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(permitted(method,path),false);
   assert.equal(permitted('POST',path+'/extra'),false);
   const source=await repoFile('backend/src/LefteriaFc.Api/Hub/AdminTrainingCohortReleaseEndpoints.cs');
+  assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
+  assert.match(source,/ExcludeFromDescription\(\)/);
+});
+
+test('AI cohort schedule requires exact private POST',async()=>{
+  const path='/api/admin/hub/training-cohort-schedule';
+  assert.equal(permitted('POST',path),true);
+  for(const method of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(permitted(method,path),false);
+  assert.equal(permitted('POST',path+'/extra'),false);
+  const source=await repoFile('backend/src/LefteriaFc.Api/Hub/AdminTrainingCohortScheduleEndpoints.cs');
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/ExcludeFromDescription\(\)/);
 });

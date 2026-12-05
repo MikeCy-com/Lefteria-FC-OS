@@ -243,6 +243,7 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/hub/training-educational-release'],
   ['post','/api/admin/hub/training-staff-release'],
   ['post','/api/admin/hub/training-cohort-release'],
+  ['post','/api/admin/hub/training-cohort-schedule'],
   ['post','/api/admin/hub/training-cohort-brief'],
   ['get','/api/admin/hub/players/{playerId}/training-progress'],
   ['get','/api/admin/hub/groups/{groupId}/players/{playerId}/training-progress'],
