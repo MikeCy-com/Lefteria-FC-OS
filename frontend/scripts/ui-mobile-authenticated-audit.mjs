@@ -331,7 +331,7 @@ try {
       let gameStarts=0,gameReads=0,gameSubmissions=0,gameRevoked=false,gameRun=null;
       let historyRevoked=false,historyReads=0;
       let recommendationReads=0,recommendationMismatch=true,cohortSignals=0;
-      let materialReads=0,materialMismatch=true,materialRevoked=false;
+      let materialReads=0,availabilityReads=0,materialMismatch=true,materialRevoked=false,materialRevision=78;
       let awardsRevoked=false,awardReads=0;
       let pendingCelebrations=['first_lesson'],celebrationReads=0,celebrationWrites=0,shareReads=0,shareRevoked=false,downloads=0;
 
@@ -419,13 +419,15 @@ try {
           // Simulate disabled rollout; approved learning must remain usable.
           return send(503,{code:'unavailable'});
         }
-        if(endpoint==='/api/mobile/hub/football-iq/passing/material'&&req.method()==='GET'){
-          assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);materialReads++;
+        if((endpoint==='/api/mobile/hub/football-iq/passing/material'||endpoint==='/api/mobile/hub/football-iq/passing/material/availability')&&req.method()==='GET'){
+          assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);
+          const availability=endpoint.endsWith('/availability');
+          if(availability)availabilityReads++;else materialReads++;
           if(materialRevoked)return send(403,{code:'role_unavailable'});
-          return send(200,{status:'optional_material',policy_version:1,focus:'passing_decisions',
+          const metadata={status:'optional_material',policy_version:1,focus:'passing_decisions',
             assignment_id:fixtureId(3),unit_version_id:fixtureId(4),scenario_version_id:fixtureId(materialMismatch?98:99),
-            content_id:fixtureId(77),revision_id:fixtureId(78),title:'Fixture approved passing article',
-            body:'Look up and check the passing lanes. '.repeat(5)});
+            content_id:fixtureId(77),revision_id:fixtureId(materialRevision),title:'Fixture approved passing article'};
+          return send(200,availability?metadata:{...metadata,body:'Look up and check the passing lanes. '.repeat(5)});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/history'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);historyReads++;
@@ -604,11 +606,25 @@ try {
         for(let i=0;i<100&&cohortSignals===0;i++)await page.waitForTimeout(20);
         assert.equal(cohortSignals,1,'Exact recommendation must trigger one internal signal');
       }else assert.equal(cohortSignals,0,'Fan must not signal Academy demand');
-      assert.equal(materialReads,0,'Material must not be fetched before explicit request');
+      const materialNotice=journey.getByTestId('football-iq-material-notice');
+      for(let i=0;i<100&&availabilityReads===0;i++)await page.waitForTimeout(20);
+      assert.ok(availabilityReads>0,'Current recommendation must check private material availability');
+      assert.equal(materialReads,0,'Full article must not be fetched before explicit request');
+      assert.equal(await materialNotice.count(),0,'Mismatched material availability was exposed');
       await materialOpen.click();
       await materialUnavailable.waitFor();
       assert.equal(await materialArticle.count(),0,'Mismatched scenario material was exposed');
       materialMismatch=false;
+      const beforeAvailability=materialReads;
+      await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      await materialNotice.waitFor();
+      assert.equal(materialReads,beforeAvailability,'Availability refresh downloaded article body');
+      assert.equal(await materialArticle.count(),0,'Availability opened article automatically');
+      materialRevision=79;
+      await materialOpen.click();
+      await materialUnavailable.waitFor();
+      assert.equal(await materialArticle.count(),0,'Changed revision opened without fresh consent');
+      await materialNotice.waitFor();
       await materialOpen.click();
       await materialArticle.getByRole('heading',{name:'Fixture approved passing article'}).waitFor();
       const materialWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);

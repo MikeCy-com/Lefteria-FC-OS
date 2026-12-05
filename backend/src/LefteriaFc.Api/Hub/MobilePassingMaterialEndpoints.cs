@@ -10,7 +10,7 @@ namespace LefteriaFc.Api.Hub;
 
 public sealed class MobilePassingMaterialStore(LefteriaDbContext database,IConfiguration configuration)
 {
-    public async Task<JsonElement> ExecuteAsync(MobileSession actor,CancellationToken ct)
+    public async Task<JsonElement> ExecuteAsync(MobileSession actor,CancellationToken ct,bool availabilityOnly=false)
     {
         MobilePassingGameStore.Authorize(actor,configuration);
         if(configuration["TrainingHub:PassingRecommendationEnabled"]!="true"||configuration["TrainingHub:PassingMaterialEnabled"]!="true")throw MobilePassingGameStore.Unavailable();
@@ -32,6 +32,9 @@ public sealed class MobilePassingMaterialStore(LefteriaDbContext database,IConfi
                 if(string.IsNullOrEmpty(raw)||raw.Length>40000)throw MobilePassingGameStore.Unavailable();
                 using var doc=JsonDocument.Parse(raw,new JsonDocumentOptions{MaxDepth=3});
                 if(!ValidProjection(doc.RootElement))throw MobilePassingGameStore.Unavailable();
+                if(availabilityOnly)
+                    return JsonSerializer.SerializeToElement(doc.RootElement.EnumerateObject()
+                        .Where(p=>p.Name!="body").ToDictionary(p=>p.Name,p=>p.Value.Clone()));
                 return doc.RootElement.Clone();
             }
             finally{await database.Database.CloseConnectionAsync();}
@@ -85,6 +88,19 @@ public static class MobilePassingMaterialEndpoints
                     return await store.ExecuteAsync(MobilePrincipal.Read(context.User),ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileFootballIqPassingMaterial")
+            .ExcludeFromDescription().WithMobileErrors();
+        endpoints.MapGet("/api/mobile/hub/football-iq/passing/material/availability",
+            (HttpContext context,MobilePassingMaterialStore store,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(async ()=>
+                {
+                    if(context.Request.QueryString.HasValue||context.Request.ContentLength is >0||
+                        context.Request.Headers.ContainsKey("Transfer-Encoding"))throw MobilePassingGameStore.Invalid();
+                    return await store.ExecuteAsync(MobilePrincipal.Read(context.User),ct,availabilityOnly:true);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileFootballIqPassingMaterialAvailability")
             .ExcludeFromDescription().WithMobileErrors();
         return endpoints;
     }
