@@ -124,6 +124,81 @@ public sealed class MobilePassingMaterialStore(LefteriaDbContext database,IConfi
             (target is null||(ack.GetBoolean()&&target.AssignmentId==assignment&&target.UnitVersionId==unit&&target.RevisionId==revision));
     }
 
+    public sealed record PushPreference(string Hash,bool? Enabled);
+    internal static async Task<PushPreference> ReadPushPreferenceAsync(HttpRequest request,CancellationToken ct)
+    {
+        const int limit=160;
+        if(request.QueryString.HasValue||!request.HasJsonContentType()||request.ContentLength is >limit)
+            throw MobilePassingGameStore.Invalid();
+        var buffer=new byte[limit+1];var total=0;
+        while(total<buffer.Length)
+        {
+            var n=await request.Body.ReadAsync(buffer.AsMemory(total),ct);
+            if(n==0)break;
+            total+=n;
+        }
+        if(total==0||total>limit)throw MobilePassingGameStore.Invalid();
+        try
+        {
+            using var doc=JsonDocument.Parse(buffer.AsMemory(0,total),new JsonDocumentOptions{MaxDepth=2});
+            var e=doc.RootElement;
+            if(e.ValueKind!=JsonValueKind.Object||e.EnumerateObject().Count()!=2||
+               !e.TryGetProperty("endpoint_hash",out var hash)||hash.ValueKind!=JsonValueKind.String||
+               hash.GetString() is not {Length:64} value||!value.All(c=>c is >= '0' and <= '9' or >= 'a' and <= 'f')||
+               !e.TryGetProperty("enabled",out var enabled)||enabled.ValueKind is not (JsonValueKind.Null or JsonValueKind.True or JsonValueKind.False))
+                throw MobilePassingGameStore.Invalid();
+            return new PushPreference(value,enabled.ValueKind==JsonValueKind.Null?null:enabled.GetBoolean());
+        }
+        catch(JsonException){throw MobilePassingGameStore.Invalid();}
+    }
+
+    public async Task<JsonElement> PushPreferenceAsync(MobileSession actor,PushPreference request,CancellationToken ct)
+    {
+        // Existing generic subscription registration is member-only. Do not
+        // widen it to fans or inherit announcement consent.
+        if(actor.Role!=MobileRole.Player||actor.TrainingGeneration<=0)throw MobilePassingGameStore.Denied();
+        if(request.Enabled!=false)
+        {
+            MobilePassingGameStore.Authorize(actor,configuration);
+            if(configuration["TrainingHub:MaterialPushPreferenceEnabled"]!="true"||
+               configuration["TrainingHub:PassingMaterialEnabled"]!="true"||
+               configuration["TrainingHub:PassingRecommendationEnabled"]!="true")throw MobilePassingGameStore.Unavailable();
+        }
+        try
+        {
+            await database.Database.OpenConnectionAsync(ct);
+            try
+            {
+                await using var command=new NpgsqlCommand(
+                    "SELECT hub.mobile_training_material_push_preference(@sid,@generation,@identity,@phone,@role,@expires,@hash,@enabled)::text",
+                    (NpgsqlConnection)database.Database.GetDbConnection()){CommandTimeout=10};
+                command.Parameters.Add("sid",NpgsqlDbType.Uuid).Value=actor.DeviceSessionId;
+                command.Parameters.Add("generation",NpgsqlDbType.Bigint).Value=actor.TrainingGeneration;
+                command.Parameters.Add("identity",NpgsqlDbType.Uuid).Value=actor.IdentityId;
+                command.Parameters.Add("phone",NpgsqlDbType.Text).Value=actor.NormalizedPhone;
+                command.Parameters.Add("role",NpgsqlDbType.Text).Value="player";
+                command.Parameters.Add("expires",NpgsqlDbType.TimestampTz).Value=actor.ExpiresAt.ToUniversalTime();
+                command.Parameters.Add("hash",NpgsqlDbType.Text).Value=request.Hash;
+                command.Parameters.Add("enabled",NpgsqlDbType.Boolean).Value=(object?)request.Enabled??DBNull.Value;
+                var raw=await command.ExecuteScalarAsync(ct) as string;
+                if(string.IsNullOrEmpty(raw)||raw.Length>128)throw MobilePassingGameStore.Unavailable();
+                using var doc=JsonDocument.Parse(raw,new JsonDocumentOptions{MaxDepth=2});
+                var result=doc.RootElement;
+                if(result.ValueKind!=JsonValueKind.Object||result.EnumerateObject().Count()!=1||
+                   !result.TryGetProperty("enabled",out var enabled)||enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)||
+                   (request.Enabled.HasValue&&enabled.GetBoolean()!=request.Enabled.Value))
+                    throw MobilePassingGameStore.Unavailable();
+                return result.Clone();
+            }
+            finally{await database.Database.CloseConnectionAsync();}
+        }
+        catch(PostgresException e)when(e.SqlState=="42501"){throw MobilePassingGameStore.Denied();}
+        catch(PostgresException e)when(e.SqlState=="22023"){throw MobilePassingGameStore.Invalid();}
+        catch(NpgsqlException){throw MobilePassingGameStore.Unavailable();}
+        catch(JsonException){throw MobilePassingGameStore.Unavailable();}
+        catch(InvalidOperationException){throw MobilePassingGameStore.Unavailable();}
+    }
+
     internal static bool ValidProjection(JsonElement e)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||status.ValueKind!=JsonValueKind.String||
@@ -206,6 +281,19 @@ public static class MobilePassingMaterialEndpoints
                     return await store.AcknowledgeAsync(actor,target,ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileFootballIqMaterialAcknowledgmentWrite")
+            .ExcludeFromDescription().WithMobileErrors();
+        endpoints.MapPost("/api/mobile/hub/football-iq/passing/material/push-preference",
+            (HttpContext context,MobilePassingMaterialStore store,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(async ()=>
+                {
+                    var actor=MobilePrincipal.Read(context.User);
+                    var request=await MobilePassingMaterialStore.ReadPushPreferenceAsync(context.Request,ct);
+                    return await store.PushPreferenceAsync(actor,request,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingMaterialPushPreference")
             .ExcludeFromDescription().WithMobileErrors();
         return endpoints;
     }
