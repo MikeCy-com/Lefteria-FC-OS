@@ -805,6 +805,9 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.claim_training_material_push(integer),
   hub.finish_training_material_push(uuid,uuid,text),
   hub.recheck_training_material_push(uuid,uuid),
+  hub.may_dispatch_training_material_push(uuid,uuid),
+  hub.training_material_push_quiet_open(text,integer,integer,timestamptz),
+  hub.training_material_push_timezone_valid(text),hub.training_material_push_policy_open(uuid),
   hub.read_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
   hub.training_passing_focus_v1(integer,integer),
   hub.mobile_training_passing_history(uuid,bigint,uuid,text,text,timestamptz),
@@ -875,4 +878,5 @@ GRANT EXECUTE ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid
 REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fan_authority(uuid,integer,text),hub.process_due_training_fan_auto_release(integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"app_role";
+REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"app_role";
 COMMIT;
