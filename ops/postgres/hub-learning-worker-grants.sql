@@ -8,6 +8,8 @@
   \quit 2
 \endif
 BEGIN;
+REVOKE ALL ON FUNCTION hub.claim_training_material_push(integer),
+  hub.finish_training_material_push(uuid,uuid,text),hub.recheck_training_material_push(uuid,uuid) FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON FUNCTION hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean), hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"learning_worker_role";
 GRANT EXECUTE ON FUNCTION hub.process_due_training_academy_auto_release(integer) TO :"learning_worker_role";
@@ -41,6 +43,9 @@ BEGIN
     OR has_table_privilege(role_name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(role_name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(role_name,'hub.training_fan_auto_release_gate()','EXECUTE')
+    OR has_function_privilege(role_name,'hub.claim_training_material_push(integer)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.finish_training_material_push(uuid,uuid,text)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.recheck_training_material_push(uuid,uuid)','EXECUTE')
     OR has_function_privilege(role_name,'hub.training_auto_fan_authority(uuid,integer,text)','EXECUTE')
     OR has_function_privilege(role_name,'hub.process_due_training_fan_auto_release(integer)','EXECUTE')
     OR has_function_privilege(role_name,'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
