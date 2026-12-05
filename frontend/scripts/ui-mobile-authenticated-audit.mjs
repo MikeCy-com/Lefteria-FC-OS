@@ -113,7 +113,13 @@ try {
           state:'visible',timeout:25000
         });
         await page.evaluate(()=>document.fonts.ready);
-        if(role==='fan')assert.equal(await page.getByTestId('fan-home-potm').getAttribute('href'),'/app?tab=potm');
+        if(role==='fan'){
+          assert.equal(await page.getByTestId('fan-home-potm').getAttribute('href'),'/app?tab=potm');
+          for(const tab of ['matches','news','shop','team','fixtures','standings']){
+            const link=page.getByTestId('fan-home-'+tab);
+            if(await link.count())assert.equal(await link.getAttribute('href'),'/app?tab='+tab);
+          }
+        }
         const snapshot=await page.evaluate(()=>({
           pathname:location.pathname,
           tab:new URLSearchParams(location.search).get('tab'),

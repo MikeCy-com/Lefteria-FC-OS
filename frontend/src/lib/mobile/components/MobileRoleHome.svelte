@@ -67,7 +67,7 @@
         {@const publicHref = role==='fan'&&tab==='potm'?'/app?tab=potm':fanPublicDestination(tab, role)}
         {#if publicHref}
           <a class="shortcut" href={publicHref}
-            data-testid={'fan-home-'+tab}><strong>{TAB_NAMES[tab]}</strong><span aria-hidden="true">↗</span></a>
+            data-testid={'fan-home-'+tab}><strong>{TAB_NAMES[tab]}</strong><span aria-hidden="true">›</span></a>
         {:else}
           <button type="button" class="shortcut" disabled={busy||(needsOrganization&&role==='management')}
             onclick={()=>void onNavigate(tab)}><strong>{TAB_NAMES[tab]}</strong><span aria-hidden="true">›</span></button>
@@ -79,7 +79,7 @@
     <section class="panel" aria-labelledby={id+'-fan'}>
       <h2 id={id+'-fan'}>Η Λευτεριά κοντά σου</h2>
       <p>Εξερεύνησε τα επίσημα νέα και τους αγώνες. Το εκπαιδευτικό HUB για φιλάθλους απαιτεί ξεχωριστή επαληθευμένη συνδρομή· η επιλογή ενδιαφέροντος δεν δίνει πρόσβαση σε παιδικά δεδομένα.</p>
-      <a class="standalone-link" href="/news">Διάβασε τα τελευταία δημοσιευμένα νέα ›</a>
+      <a class="standalone-link" href="/app?tab=news">Διάβασε τα τελευταία δημοσιευμένα νέα ›</a>
     </section>
   {:else}
     {#if cancellations.length}

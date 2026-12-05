@@ -11,7 +11,8 @@ export const TAB_NAMES = {
   social: 'Lefteria', financials: 'Οικονομικά', reels: 'Στιγμές', gamehub: 'Παιχνίδια',
   news: 'Νέα', announcements: 'Ανακοινώσεις', shop: 'Κατάστημα', team: 'Ομάδα & Ακαδημία',
   teams: 'Ομάδες', squad: 'Ρόστερ', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'HUB', traininghub: 'Training Hub', fixtures: 'Πρόγραμμα αγώνων',
-  standings: 'Βαθμολογία', predict: 'Προβλέψεις', potm: 'Παίκτης του μήνα'
+  standings: 'Βαθμολογία', predict: 'Προβλέψεις', potm: 'Παίκτης του μήνα',
+  academy:'Ακαδημία', events:'Εκδηλώσεις', about:'Ο σύλλογος', contact:'Επικοινωνία'
 } as const;
 
 export type MobileTab = keyof typeof TAB_NAMES;
@@ -33,7 +34,7 @@ export const MOBILE_ROLE_DEFINITIONS = {
     label: ROLE_NAMES.fan,
     defaultTab: 'home',
     primaryTabs: ['home', 'matches', 'gamehub', 'shop'],
-    allowedTabs: [...commonTabs, 'matches', 'gamehub', 'news', 'shop', 'team', 'fixtures', 'standings', 'predict', 'potm', 'hub', 'traininghub']
+    allowedTabs: [...commonTabs, 'matches', 'gamehub', 'news', 'shop', 'team', 'fixtures', 'standings', 'predict', 'potm', 'hub', 'traininghub','academy','events','about','contact']
   },
   player: {
     label: ROLE_NAMES.player,
@@ -113,21 +114,22 @@ export function bottomTabFor(activeTab: string, role: MobileRole): MobileTab | n
 }
 
 
-// Fan public reads already exist on the club website. Member match/calendar
-// routes stay private and must never inherit this navigation shortcut.
-export function fanPublicDestination(tab: string, role: MobileRole | null): string | null {
-  if (role !== 'fan') return null;
-  switch (tab) {
-    case 'matches': return '/team?tab=results';
-    case 'fixtures': return '/team?tab=schedule';
-    case 'standings': return '/team?tab=overview#standings';
-    case 'news': return '/news';
-    case 'team': return '/team';
-    // Published catalogue only; this does not enable checkout or payments.
-    case 'shop': return '/shop';
-    // POTM is an authenticated in-app workflow; guests retain /vote separately.
-    default: return null;
+// Public screens stay inside the app. A route is never an authorization grant.
+export const PUBLIC_APP_TABS = ['news','matches','fixtures','standings','team','shop','potm','academy','events','about','contact'] as const;
+export type PublicAppTab=typeof PUBLIC_APP_TABS[number];
+export function isPublicAppTab(tab:unknown):tab is PublicAppTab {
+  return typeof tab==='string'&&(PUBLIC_APP_TABS as readonly string[]).includes(tab);
+}
+export function publicAppHref(tab:PublicAppTab,parameters:Record<string,string>={}):string {
+  const query=new URLSearchParams({tab});
+  for(const key of ['article','organization_id','page','catalog','when']){
+    const value=parameters[key];
+    if(typeof value==='string'&&value.length<=210)query.set(key,value);
   }
+  return '/app?'+query.toString();
+}
+export function fanPublicDestination(tab: string, role: MobileRole | null): string | null {
+  return role==='fan'&&isPublicAppTab(tab)&&tab!=='potm'?publicAppHref(tab):null;
 }
 
 // A secondary destination may highlight its *own* parent section, but never

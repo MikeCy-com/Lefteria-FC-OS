@@ -5,6 +5,8 @@
   import { browser } from '$app/env';
   import MobileShell from '../../../lib/mobile/components/MobileShell.svelte';
   import MobileGuestHome from '../../../lib/mobile/components/MobileGuestHome.svelte';
+  import MobilePublicContent from '../../../lib/mobile/components/MobilePublicContent.svelte';
+  import type {MobilePublicView} from '../../../lib/server/mobile-public-content';
   import { guestRequestedTab, isGuestPublicTab, guestLoginHref } from '../../../lib/mobile/guest-navigation.ts';
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
@@ -46,8 +48,9 @@
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
-  import { ROLE_NAMES, TAB_NAMES, allowedTabs, isMobileRole, tabFromLocation, fanPublicDestination, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, allowedTabs, isMobileRole, tabFromLocation, fanPublicDestination, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
 
+  let {data}: {data:{publicView:MobilePublicView}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   let composing = $state(false);
   const user = $derived($controller.user);
@@ -151,8 +154,7 @@
 
   async function openTab(tab: MobileTab, childId?: string) {
     composing = false;
-    const destination = fanPublicDestination(tab, role);
-    if (destination) { await goto(destination); return; }
+    if(role&&!allowedTabs(role).includes(tab))return;
     // Caller-supplied child selection never replaces the server's current
     // guardian authorization check.
     const query = new URLSearchParams({ tab });
@@ -463,12 +465,14 @@
         {#key user.id+':'+role}
           <MobilePotmBallot {controller}/>
         {/key}
-      {:else if publicDestination && !composing}
-        <section class="content-card fan-public-destination" aria-labelledby="fan-public-title" data-testid="fan-public-destination">
-          <p class="context">ΛΕΥΤΕΡΙΑ FC · {ROLE_NAMES.fan}</p>
-          <h1 id="fan-public-title">{TAB_NAMES[activeTab]}</h1>
-          <p>Δες το ενημερωμένο περιεχόμενο στην επίσημη ιστοσελίδα της ομάδας.</p>
-          <a class="fan-public-link" href={publicDestination}>Άνοιγμα: {TAB_NAMES[activeTab]} <span aria-hidden="true">↗</span></a>
+      {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
+        <MobilePublicContent tab={activeTab} view={data.publicView}/>
+      {:else if activeTab==='gamehub'&&role==='fan'&&!composing}
+        <section class="content-card" data-testid="mobile-gamehub">
+          <h1>Παιχνίδια</h1>
+          <p>Εκπαίδευση και Football IQ μέσα στην εφαρμογή. Η πρόσβαση στο εκπαιδευτικό υλικό ελέγχεται από τη συνδρομή σου.</p>
+          <button type="button" class="primary" onclick={()=>void openTab('traininghub')}>Training Hub</button>
+          <button type="button" class="secondary" onclick={()=>void openTab('potm')}>Παίκτης του μήνα</button>
         </section>
       {:else if activeTab === 'more' && !composing}
         {#if publicClubBrand}
@@ -524,7 +528,7 @@
     {/if}
   </MobileShell>
 {:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab)}
-  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand}/>
+  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}/>
 {:else}
   <div class="app-status">
     {#if $controller.status === 'unavailable'}

@@ -135,12 +135,12 @@ test('header and nested destinations do not select another bottom tab', () => {
 
 test('fan public tabs use their existing API-backed club destinations', () => {
   const destinations = {
-    matches:'/team?tab=results',
-    fixtures:'/team?tab=schedule',
-    standings:'/team?tab=overview#standings',
-    news:'/news',
-    team:'/team',
-    shop:'/shop'
+    matches:'/app?tab=matches',
+    fixtures:'/app?tab=fixtures',
+    standings:'/app?tab=standings',
+    news:'/app?tab=news',
+    team:'/app?tab=team',
+    shop:'/app?tab=shop'
   };
   for (const [tab,href] of Object.entries(destinations)) {
     assert.equal(fanPublicDestination(tab,'fan'),href);
