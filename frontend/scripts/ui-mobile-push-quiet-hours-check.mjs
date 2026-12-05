@@ -41,11 +41,22 @@ export async function verifyMobilePushQuietHours(browser,origin,viewports,result
         let hidden=false;
         Object.defineProperty(document,'visibilityState',{get:()=>hidden?'hidden':'visible'});
         window.__quietSetHidden=value=>{hidden=value;document.dispatchEvent(new Event('visibilitychange'));};
-        const counters=window.__quietPushAudit={scopes:[],registered:[],subscribe:0,prompt:0,unsubscribe:0};
+        const counters=window.__quietPushAudit={scopes:[],registered:[],subscribe:0,prompt:0,unsubscribe:0,holdingSubscription:false};
+        const targetScope=role==='fan'?'/mobile/education-push/':'/mobile/';
+        let holdSubscription=false,releaseSubscription;
+        window.__quietHoldSubscription=()=>{holdSubscription=true;};
+        window.__quietReleaseSubscription=()=>{releaseSubscription?.();};
         const fake=(scope,endpoint)=>({
           scope:new URL(scope,location.origin).href,
           pushManager:{
-            async getSubscription(){return {endpoint,async unsubscribe(){counters.unsubscribe++;return true;}};},
+            async getSubscription(){
+              if(scope===targetScope&&holdSubscription){
+                holdSubscription=false;
+                await new Promise(resolve=>{releaseSubscription=resolve;counters.holdingSubscription=true;});
+                counters.holdingSubscription=false;
+              }
+              return {endpoint,async unsubscribe(){counters.unsubscribe++;return true;}};
+            },
             async subscribe(){counters.subscribe++;throw new Error('invisible subscribe');}
           }
         });
@@ -167,6 +178,27 @@ export async function verifyMobilePushQuietHours(browser,origin,viewports,result
       assert.equal(await zone.inputValue(),'Europe/London');
       assert.equal(await start.inputValue(),'22:15');
       assert.equal(await end.inputValue(),'06:45');
+      // Block the old writable native lookup before an HTTP request exists.
+      // Refocus remounts the same device/editor; it must not revive the old
+      // click based only on equal role, token and subscription hash.
+      await start.fill('21:00');
+      await page.evaluate(()=>window.__quietHoldSubscription());
+      await save.click();
+      await page.waitForFunction(()=>window.__quietPushAudit.holdingSubscription);
+      assert.deepEqual(quietWrites,[saved,saved]);
+      await page.evaluate(()=>window.__quietSetHidden(true));
+      await quiet.waitFor({state:'hidden'});
+      await page.evaluate(()=>window.__quietSetHidden(false));
+      await zone.waitFor({state:'visible'});
+      assert.equal(await zone.inputValue(),'Europe/London');
+      assert.equal(await start.inputValue(),'22:15','Refocus must show the saved policy, not the old draft');
+      const obsoleteWrite=page.waitForRequest(request=>
+        new URL(request.url()).pathname===quietPath&&request.method()==='POST'&&
+        ['set','clear'].includes(request.postDataJSON().operation),{timeout:1000})
+        .then(()=>true,error=>{if(error.name==='TimeoutError')return false;throw error;});
+      await page.evaluate(()=>window.__quietReleaseSubscription());
+      assert.equal(await obsoleteWrite,false,'Stale native preflight must not issue an HTTP write after refocus');
+      assert.deepEqual(quietWrites,[saved,saved]);
       await clear.click();
       await clear.waitFor({state:'hidden'});
       assert.deepEqual(quietWrites,[saved,saved,{hash,operation:'clear'}]);

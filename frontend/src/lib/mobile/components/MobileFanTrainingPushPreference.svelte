@@ -13,23 +13,30 @@
   function isQuietCurrent(hash:string):boolean{
     return alive&&!hidden()&&enabled===true&&hash===quietHash&&!!session?.isCurrent();
   }
-  async function hasQuietDevice(hash:string,capability:NonNullable<typeof session>):Promise<boolean>{
-    if(!isQuietCurrent(hash)||!capability.isCurrent())return false;
+  async function hasQuietDevice(hash:string,current:()=>boolean):Promise<boolean>{
+    if(!current())return false;
     const device=await educationalPushSubscription();
-    if(!isQuietCurrent(hash)||!capability.isCurrent())return false;
+    if(!current())return false;
     const currentHash=device?await educationalPushHash(device.endpoint):null;
-    if(!isQuietCurrent(hash)||!capability.isCurrent())return false;
+    if(!current())return false;
     if(currentHash!==hash){quietHash=null;return false;}
     return true;
   }
   async function operateQuietHours(hash:string,request:TrainingPushQuietHoursRequest){
-    const capability=session;
-    if(!capability||!await hasQuietDevice(hash,capability))return null;
+    // A later mount/check may confirm the same hash and actor; it must not
+    // revive an operation from an earlier visibility or consent lifetime.
+    const capability=session,lifecycle=epoch;
+    if(!capability)return null;
+    const current=()=>epoch===lifecycle&&session===capability&&isQuietCurrent(hash)&&capability.isCurrent();
     try{
+      if(!await hasQuietDevice(hash,current)||!current())return null;
       const response=await capability.fanMaterialPushQuietHours(hash,request);
-      return await hasQuietDevice(hash,capability)?response:null;
+      if(!current()||!await hasQuietDevice(hash,current)||!current())return null;
+      return response;
     }catch(error){
-      if(!await hasQuietDevice(hash,capability))return null;
+      if(!current())return null;
+      try{if(!await hasQuietDevice(hash,current)||!current())return null;}
+      catch{if(!current())return null;}
       throw error;
     }
   }
