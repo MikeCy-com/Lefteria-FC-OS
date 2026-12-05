@@ -1454,7 +1454,45 @@ BEGIN
             THEN RAISE EXCEPTION 'cohort_brief_duplicate'; END IF;
           IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"evaluated","queued_briefs":0}'::jsonb
             THEN RAISE EXCEPTION 'cohort_scheduler_duplicate_manual_brief'; END IF;
-          UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+          -- Simulate a provider request already in flight with a valid lease.
+          -- Exercise the real completion function, without provider traffic.
+          DECLARE
+            inflight_lease uuid:=gen_random_uuid();
+            inflight_content uuid:=gen_random_uuid();
+            inflight_revision uuid:=gen_random_uuid();
+            inflight_result jsonb;
+          BEGIN
+            UPDATE hub.ai_education_briefs SET status='processing',attempts=1,
+              started_at=clock_timestamp(),lease_id=inflight_lease,
+              leased_until=clock_timestamp()+interval '90 seconds' WHERE id=cohort_brief;
+            BEGIN
+              inflight_result:=hub.complete_ai_education_brief(cohort_brief,inflight_lease,
+                inflight_content,inflight_revision,'Synthetic passing practice',
+                btrim(repeat('Synthetic optional passing guidance. ',4)),'test-model','education-v1');
+              IF inflight_result->>'draft_status' IS DISTINCT FROM 'ai_draft'
+                OR inflight_result->>'text_review' IS DISTINCT FROM 'pending'
+                OR inflight_result->>'visual_review' IS DISTINCT FROM 'pending'
+                THEN RAISE EXCEPTION 'cohort_completion_not_reviewable_draft'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7795',MESSAGE='rollback synthetic permitted draft';
+            EXCEPTION WHEN SQLSTATE 'P7795' THEN NULL; END;
+            UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+            BEGIN
+              PERFORM hub.complete_ai_education_brief(cohort_brief,inflight_lease,
+                inflight_content,inflight_revision,'Synthetic passing practice',
+                btrim(repeat('Synthetic optional passing guidance. ',4)),'test-model','education-v1');
+              RAISE EXCEPTION 'cohort_completion_survived_safeguarding_withdrawal';
+            EXCEPTION WHEN object_not_in_prerequisite_state THEN
+              IF SQLERRM<>'training_cohort_completion_disabled' THEN RAISE; END IF;
+            END;
+            IF EXISTS(SELECT 1 FROM hub.content WHERE id=inflight_content)
+              OR NOT EXISTS(SELECT 1 FROM hub.ai_education_briefs
+                WHERE id=cohort_brief AND status='processing' AND lease_id=inflight_lease)
+              THEN RAISE EXCEPTION 'cohort_denied_completion_changed_state'; END IF;
+            -- Restore the pending synthetic job for the existing stopped
+            -- worker-claim regression below.
+            UPDATE hub.ai_education_briefs SET status='pending',attempts=0,
+              started_at=NULL,lease_id=NULL,leased_until=NULL WHERE id=cohort_brief;
+          END;
           IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"disabled"}'::jsonb
             THEN RAISE EXCEPTION 'cohort_scheduler_survived_safeguarding_withdrawal'; END IF;
           IF hub.admin_queue_training_cohort_brief(super_digest,'U10','el','passing_decisions')
