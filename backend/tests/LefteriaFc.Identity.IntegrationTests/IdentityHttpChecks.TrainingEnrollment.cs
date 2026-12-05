@@ -777,6 +777,66 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("all",fan.GetProperty("verified_position").GetString(),"Fan inherited a roster position.");
             Check.True(fan.GetProperty("learner_id").GetGuid()!=academy.GetProperty("learner_id").GetGuid(),"Same phone merged distinct subjects.");
             Stable(fan,await Read(200));Stable(fan,await Start(200));
+            // Separate educational fan device consent; no actual browser or provider.
+            await using(var push=await db.Database.BeginTransactionAsync())
+            {
+                var fanPushEndpoint="https://fcm.googleapis.com/fcm/send/ci-"+Guid.NewGuid().ToString("N");
+                var hash=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fanPushEndpoint)));
+                async Task<bool> Preference(bool? enabled,string? url=null,long? generation=null,string role="fan",string? overrideHash=null)
+                {
+                    await using var cmd=new NpgsqlCommand(
+                        "SELECT hub.training_fan_material_push_registration(@sid,@generation,@identity,@phone,@role,@expires,@hash,@enabled,@endpoint)::text",
+                        (NpgsqlConnection)db.Database.GetDbConnection(),(NpgsqlTransaction)push.GetDbTransaction());
+                    cmd.Parameters.AddWithValue("sid",fanSession);
+                    cmd.Parameters.AddWithValue("generation",generation??fanGeneration);
+                    cmd.Parameters.AddWithValue("identity",fanIdentity);
+                    cmd.Parameters.AddWithValue("phone",phone.Digits);
+                    cmd.Parameters.AddWithValue("role",role);
+                    cmd.Parameters.AddWithValue("expires",fanExpires.ToUniversalTime());
+                    cmd.Parameters.AddWithValue("hash",overrideHash??hash);
+                    cmd.Parameters.Add("enabled",NpgsqlTypes.NpgsqlDbType.Boolean).Value=(object?)enabled??DBNull.Value;
+                    cmd.Parameters.Add("endpoint",NpgsqlTypes.NpgsqlDbType.Text).Value=(object?)url??DBNull.Value;
+                    using var json=JsonDocument.Parse((string)(await cmd.ExecuteScalarAsync())!);
+                    Check.Equal(1,json.RootElement.EnumerateObject().Count(),"Fan push preference leaked private data.");
+                    return json.RootElement.GetProperty("enabled").GetBoolean();
+                }
+                async Task RejectPreference(Func<Task<bool>> action,string state)
+                {
+                    await push.CreateSavepointAsync("fan_push_denial");
+                    try{await action();throw new InvalidOperationException("Unauthorized fan push preference was accepted.");}
+                    catch(PostgresException e) when(e.SqlState==state)
+                    {
+                        await push.RollbackToSavepointAsync("fan_push_denial");
+                        await push.ReleaseSavepointAsync("fan_push_denial");
+                    }
+                }
+                Check.True(!await Preference(null),"Fan educational push was enabled by default.");
+                await RejectPreference(()=>Preference(true,fanPushEndpoint,generation:fanGeneration+1),"42501");
+                await RejectPreference(()=>Preference(true,fanPushEndpoint,role:"player"),"42501");
+                await RejectPreference(()=>Preference(true,fanPushEndpoint,overrideHash:new string('a',64)),"22023");
+                Check.True(await Preference(true,fanPushEndpoint),"Reviewed paid Fan could not explicitly register.");
+                Check.True(await Preference(true,fanPushEndpoint),"Identical registration was not idempotent.");
+                Check.True(await Preference(null),"Confirmed Fan preference did not persist.");
+                Check.Equal(1,await db.Database.SqlQuery<int>($"""
+                    SELECT count(*)::integer AS "Value" FROM hub.training_fan_material_push_devices
+                    WHERE endpoint_hash={hash} AND identity_id={fanIdentity} AND endpoint={fanPushEndpoint}
+                    """).SingleAsync(),"Fan device registration duplicated or changed identity.");
+                Check.True(!await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT 1 FROM club.mobile_push_subscriptions WHERE endpoint_hash={hash}) AS "Value"
+                    """).SingleAsync(),"Fan was subscribed to club announcements.");
+                Check.True(!await db.Database.SqlQuery<bool>($"""
+                    SELECT hub.training_fan_material_push_eligible(id) AS "Value"
+                    FROM hub.training_fan_material_push_devices WHERE endpoint_hash={hash}
+                    """).SingleAsync(),"Fan without available supplemental reading was eligible for a wake.");
+                await Exec($"UPDATE hub.training_fan_age_reviews SET revoked_at=clock_timestamp() WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
+                await RejectPreference(()=>Preference(true,fanPushEndpoint),"42501");
+                await RejectPreference(()=>Preference(null),"42501");
+                Check.True(!await Preference(false),"Fan could not opt out after eligibility ended.");
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT endpoint IS NULL AS "Value" FROM hub.training_fan_material_push_devices WHERE endpoint_hash={hash}
+                    """).SingleAsync(),"Fan opt-out retained the raw fanPushEndpoint.");
+                await push.RollbackAsync();
+            }
             var newFanAwards=await EducationalAwards(fanIdentity,"fan",true);
             AwardProgress(newFanAwards,"first_lesson",0);
             AwardProgress(newFanAwards,"first_assessment",0);
