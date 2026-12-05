@@ -42,11 +42,18 @@ try{
   await server.listen();
   browser=await chromium.launch();
   const origin=new URL(server.resolvedUrls.local[0]).origin;
-  const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
-  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
-  await page.clock.install({time:new Date('2026-12-03T08:00:01Z')});
-  await page.clock.pauseAt(new Date('2026-12-03T08:00:02Z'));
-  await page.goto(origin+path);
+  async function openFixture(){
+    const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.clock.install({time:new Date('2026-12-03T08:00:01Z')});
+    await page.clock.pauseAt(new Date('2026-12-03T08:00:02Z'));
+    await page.goto(origin+path);
+    return page;
+  }
+  const completion=(page)=>page.getByRole('heading',{name:'Η άσκηση ολοκληρώθηκε',exact:true});
+  const confirm=(page)=>page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος',exact:true});
+  const hasFocus=(control)=>control.evaluate(node=>document.activeElement===node);
+  const page=await openFixture();
   const movement=page.getByRole('group',{name:'Κίνηση παίκτη'});
   const right=movement.getByRole('button',{name:'Δεξιά',exact:true});
   await right.waitFor({timeout:5000});
@@ -89,14 +96,50 @@ try{
     await page.clock.runFor(100);
   }
   assert.equal(await movement.count(),0,'finished game has no movement controls');
+  assert.equal(await hasFocus(completion(page)),true,'completion heading receives focus from removed movement');
+  assert.equal(await completion(page).getAttribute('tabindex'),'-1','completion heading is not a permanent Tab stop');
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   assert.equal(await elapsed(),1,'terminal arrow cannot append a command');
-  assert.deepEqual(await page.evaluate(()=>window.submissions),[],'keyboard movement never auto-submits');
-  await page.getByRole('button',{name:'Επιβεβαίωση αποτελέσματος'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.submissions),[],'keyboard movement and Enter on the heading never auto-submit');
+  await page.keyboard.press('Tab');
+  assert.equal(await hasFocus(confirm(page)),true,'Tab from completion heading reaches explicit confirmation');
+  assert.deepEqual(await page.evaluate(()=>window.submissions),[],'tabbing onto confirmation never submits');
+  await page.keyboard.press('Enter');
   assert.deepEqual(await page.evaluate(()=>window.submissions),[{
     assignment_id:'fixture-assignment',unit_version_id:'fixture-revision',run_id:run.run_id,
     commands:Array.from({length:10},(_,i)=>({tick:i+1,action:'move',x:0,y:1,target:0}))
   }],'terminal confirmation submits only the ten deliberate commands');
+  // Launch a pass at tick nine so the existing 100ms automatic wait is
+  // the terminal tick. Move focus while in flight to exercise both branches.
+  for(const preserveClose of [false,true]){
+    const flight=await openFixture();
+    const flightMovement=flight.getByRole('group',{name:'Κίνηση παίκτη'});
+    const flightRight=flightMovement.getByRole('button',{name:'Δεξιά',exact:true});
+    const close=flight.getByRole('button',{name:'Κλείσιμο άσκησης',exact:true});
+    await flightRight.waitFor({timeout:5000});
+    for(let i=0;i<5;i++)await flight.keyboard.press('Tab');
+    assert.equal(await hasFocus(flightRight),true);
+    for(let i=0;i<8;i++){
+      await flight.keyboard.press('ArrowDown');
+      await flight.clock.runFor(100);
+    }
+    await flight.getByRole('button',{name:'Πάσα στον παίκτη 2',exact:true}).click();
+    assert.match(await flight.locator('.game-meta strong').first().textContent(),/^0\.9 /);
+    await flight.getByText('Η μπάλα ταξιδεύει…',{exact:true}).waitFor();
+    const chosen=preserveClose?close:flightRight;
+    // Explicitly place focus during flight. The real automatic wait performs
+    // the transition with no input, and must respect current focus ownership.
+    await chosen.focus();
+    assert.equal(await hasFocus(chosen),true);
+    await flight.clock.runFor(100);
+    await completion(flight).waitFor();
+    assert.equal(await flightMovement.count(),0);
+    assert.equal(await hasFocus(preserveClose?close:completion(flight)),true,
+      preserveClose?'completion does not steal focus from Close':'terminal automatic wait transfers disappearing movement focus');
+    assert.deepEqual(await flight.evaluate(()=>window.submissions),[],'automatic terminal wait cannot auto-submit');
+    await flight.close();
+  }
   console.log('Football IQ Chromium keyboard audit passed');
 }finally{
   await browser?.close();

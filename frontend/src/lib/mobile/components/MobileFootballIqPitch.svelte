@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount,untrack} from 'svelte';
+  import {onMount,tick,untrack} from 'svelte';
   import MobileFootballIqReview from './MobileFootballIqReview.svelte';
   import {replayPassing,type PassingCommand,type PassingReplay} from '../football-iq-engine.ts';
   import {validPassingReceipt,type PassingRun,type PassingReceipt,type PassingSubmission} from '../football-iq.ts';
@@ -13,6 +13,8 @@
   let replay=$state<PassingReplay>(untrack(()=>replayPassing(run.definition,[])));
   let receipt=$state<PassingReceipt|null>(null);
   let reviewing=$state(false);
+  let movement:HTMLDivElement|undefined=$state();
+  let completionHeading:HTMLHeadingElement|undefined=$state();
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let alive=false,epoch=0,timer:ReturnType<typeof setTimeout>|undefined;
   const frame=$derived(replay.frames[replay.frames.length-1]);
@@ -26,6 +28,14 @@
   function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
   function invalidate(){epoch++;stopTimer();commands=[];replay=replayPassing(run.definition,[]);receipt=null;reviewing=false;busy=false;cooldown=false;failed=false;}
   function close(){invalidate();onClose();}
+  async function focusCompletion(previous:HTMLElement,curEpoch:number,curRun:PassingRun){
+    await tick();
+    // Only replace focus lost with the removed pad, not focus moved elsewhere.
+    if(!alive||epoch!==curEpoch||run!==curRun||expired||isExpired()||pageIsHidden()||
+      !frame.finished||previous.isConnected||!document.hasFocus()||
+      document.activeElement!==document.body||!completionHeading?.isConnected)return;
+    completionHeading.focus();
+  }
   function checkTime(){
     if(!alive||expired)return;
     if(isExpired()){invalidate();expired=true;}
@@ -35,7 +45,12 @@
     if(isExpired()){checkTime();return;}
     const next=[...commands,{tick:commands.length+1,action,x,y,target}];
     try{
-      replay=replayPassing(scenario,next);commands=next;cooldown=true;stopTimer();
+      const nextReplay=replayPassing(scenario,next);
+      const focused=document.activeElement;
+      if(nextReplay.finished&&focused instanceof HTMLButtonElement&&focused.isConnected&&movement?.contains(focused)){
+        void focusCompletion(focused,epoch,run);
+      }
+      replay=nextReplay;commands=next;cooldown=true;stopTimer();
       // One numbered 100ms tick at a time; while the ball is travelling,
       // only automatic wait commands are legal. Never rush the server clock.
       timer=setTimeout(()=>{
@@ -124,7 +139,7 @@
     {#if !frame.finished&&!failed}
       <p class="hint">{frame.carrier===null?'Η μπάλα ταξιδεύει…':'Κινήσου για να δημιουργήσεις χώρο και διάλεξε συμπαίκτη.'}</p>
       <div class="controls">
-        <div class="movement" role="group" aria-label="Κίνηση παίκτη">
+        <div class="movement" bind:this={movement} role="group" aria-label="Κίνηση παίκτη">
           <button type="button" class="up" aria-disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
           <button type="button" aria-disabled={!canAct} onclick={()=>move(-1,0)} onkeydown={key} aria-label="Αριστερά">←</button>
           <button type="button" aria-disabled={!canAct} onclick={wait} onkeydown={key} aria-label="Αναμονή">•</button>
@@ -150,7 +165,7 @@
       </div>
     {:else if frame.finished}
       <div class="result">
-        <h3>Η άσκηση ολοκληρώθηκε</h3>
+        <h3 tabindex="-1" bind:this={completionHeading}>Η άσκηση ολοκληρώθηκε</h3>
         <p>{failed?'Το αποτέλεσμα δεν επιβεβαιώθηκε. Μπορείς να δοκιμάσεις ξανά την ίδια υποβολή.':'Υπόβαλε την προσπάθειά σου για επιβεβαίωση.'}</p>
         <button type="button" class="primary" disabled={busy||cooldown} onclick={()=>void save()}>{busy?'Επαλήθευση…':failed?'Νέα προσπάθεια υποβολής':'Επιβεβαίωση αποτελέσματος'}</button>
       </div>
