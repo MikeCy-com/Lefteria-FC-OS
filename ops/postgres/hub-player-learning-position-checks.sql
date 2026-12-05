@@ -1350,6 +1350,38 @@ BEGIN
             INSERT INTO hub.training_cohort_demand_signals(learner_id,week_start,policy_version,age_band,locale,focus)
               VALUES(cohort_learner,cohort_week,1,'U10','el','passing_decisions');
           END LOOP;
+          IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"disabled"}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_scheduler_without_separate_approval'; END IF;
+          INSERT INTO hub.training_cohort_schedule_approvals(release_revision,approved_by,approval_reference)
+            VALUES(1,super_id,gen_random_uuid());
+          -- Exercise the scheduled path in a rollback-only subtransaction,
+          -- then prove the original manual path still works independently.
+          BEGIN
+            SELECT count(*) INTO cohort_before FROM hub.ai_education_briefs;
+            IF hub.run_training_cohort_schedule()
+              IS DISTINCT FROM '{"status":"evaluated","queued_briefs":1}'::jsonb
+              THEN RAISE EXCEPTION 'cohort_scheduler_did_not_queue'; END IF;
+            IF (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
+              OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_schedule_runs
+                WHERE run_day=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date
+                  AND release_revision=1 AND queued_briefs=1)
+              OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_demand_briefs c
+                JOIN hub.ai_education_briefs b ON b.id=c.brief_id
+                WHERE c.week_start=cohort_week AND c.policy_version=1 AND c.age_band='U10'
+                  AND c.locale='el' AND c.focus='passing_decisions' AND b.requested_by=super_id
+                  AND b.status='pending')
+              THEN RAISE EXCEPTION 'cohort_scheduler_provenance_invalid'; END IF;
+            IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"already_evaluated"}'::jsonb
+              OR hub.admin_queue_training_cohort_brief(super_digest,'U10','el','passing_decisions')
+                IS DISTINCT FROM '{"status":"already_requested"}'::jsonb
+              OR (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
+              THEN RAISE EXCEPTION 'cohort_scheduler_duplicate'; END IF;
+            BEGIN
+              UPDATE hub.training_cohort_schedule_runs SET queued_briefs=0;
+              RAISE EXCEPTION 'cohort_schedule_history_mutated';
+            EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+            RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback scheduled queue fixture';
+          EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
           SELECT count(*) INTO cohort_before FROM hub.ai_education_briefs;
           IF hub.admin_queue_training_cohort_brief(super_digest,'U10','el','passing_decisions')
             IS DISTINCT FROM '{"status":"queued"}'::jsonb
@@ -1364,7 +1396,11 @@ BEGIN
             IS DISTINCT FROM '{"status":"already_requested"}'::jsonb
             OR (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
             THEN RAISE EXCEPTION 'cohort_brief_duplicate'; END IF;
+          IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"evaluated","queued_briefs":0}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_scheduler_duplicate_manual_brief'; END IF;
           UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+          IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"disabled"}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_scheduler_survived_safeguarding_withdrawal'; END IF;
           IF hub.admin_queue_training_cohort_brief(super_digest,'U10','el','passing_decisions')
             IS DISTINCT FROM '{"status":"disabled"}'::jsonb OR hub.training_cohort_release_current()
             THEN RAISE EXCEPTION 'cohort_queue_survived_safeguarding_withdrawal'; END IF;
