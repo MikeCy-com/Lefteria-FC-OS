@@ -355,6 +355,15 @@ internal sealed partial class IdentityHttpChecks
             AwardProgress(lessonAwards,"learning_consistency",0);
             await AgeSyntheticAssignment(assignmentId,learner,97);
             if(fanScope)await FanRecommendation("no_approved_practice");
+            if(fanScope&&!transferFan)
+            {
+                var actor=new MobileSession(fanSession,fanIdentity,phone.Digits,MobileRole.Fan,fanExpires)
+                    {TrainingGeneration=fanGeneration};
+                await FanMaterialAuthorityFixture.RehearseAsync(db,actor,learner,assignmentId,unitVersionId,
+                    owner,adminDigest,version,fanQuietHash,fanQuietForeignHash,
+                    ()=>Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')"));
+                await FanRecommendation("no_approved_practice");
+            }
             Check.Equal(0,await PrepareQuizNotices(!fanScope),"A worker processed another learner track.");
             Check.Equal(1,await PrepareQuizNotices(fanScope),"The eligible quiz did not produce one in-app notice.");
             Check.Equal(0,await PrepareQuizNotices(fanScope),"Repeated worker pass produced a duplicate.");
