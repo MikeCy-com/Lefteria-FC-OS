@@ -55,7 +55,7 @@
   let cityFilter=$state('');
   let siteFilter=$state('');
   let directoryView=$state<'groups'|'players'>('groups');
-  const archiveRequested=$derived(academyArchiveRequested(page.url.searchParams.get('view'),page.url.hash));
+  const archiveRequested=$derived(academyArchiveRequested(page.url.searchParams.get('view'),browser?page.url.hash:''));
   const archiveAllowed=$derived(Boolean($auth.session&&canOpenAcademyArchive($auth.session.user,organization)));
   const requestedPlayerId=$derived(organization==='lefteria_fc_academy'?page.url.searchParams.get('player_id'):null);
   const requestedSection=$derived(requestedPlayerId?page.url.searchParams.get('section'):null);
@@ -619,13 +619,13 @@
 <svelte:head><title>Ομάδες & τμήματα | Διαχείριση Λευτεριά FC</title></svelte:head>
 
 {#if $auth.status === 'authenticated' && $auth.session}
-  <AdminFrame user={$auth.session.user} active="groups" workspaceOwner={organization} playerView={directoryView==='players'||archiveRequested} busy={$auth.busy} onLogout={() => void auth.logout()}>
+  <AdminFrame user={$auth.session.user} active="groups" workspaceOwner={organization} playerView={directoryView==='players'||archiveRequested} archiveView={archiveRequested&&archiveAllowed} busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if assignments.length}
       <div class="admin-audiences" data-testid="admin-live-audiences">
         {#if !focusedGroup||directoryView==='players'||archiveRequested}
         <header class="admin-directory-header">
           <h1>{archiveRequested?'CRM · Αρχείο αθλητών':directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
-          {#if canCreate&&directoryView==='groups'&&!showCreate}
+          {#if canCreate&&directoryView==='groups'&&!archiveRequested&&!showCreate}
             <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>+ Νέα ομάδα / τμήμα</button>
           {/if}
         </header>

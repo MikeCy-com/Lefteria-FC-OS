@@ -8,12 +8,12 @@
   import { workspaceDirectoryFor } from './workspace-directory.ts';
   import { ADMIN_ROLE_NAMES,isAdminRole,hasAdminPermission } from './permissions.ts';
 
-  let {user,active='account',busy=false,workspaceOwner=null,playerView=false,onLogout,children}:{
+  let {user,active='account',busy=false,workspaceOwner=null,playerView=false,archiveView=false,onLogout,children}:{
     user:WebAdminSession['user'];
     active?:'drills'|'account'|'profile'|'settings'|'club'|'news'|'pos'|'trials'|'groups'|'announcements'|'communications'|
       'onboarding'|'leads'|'referrals'|'campaigns'|'finance'|'attendance'|'evaluations'|'documents'|'academy-office'|
       'schedule'|'hub'|'hub-subscriptions'|'matches'|'staff'|'users'|'territories'|'pages'|'media'|'sponsors'|'polls';
-    busy?:boolean;workspaceOwner?:'lefteria_fc'|'lefteria_fc_academy'|null;playerView?:boolean;onLogout:()=>void;children:Snippet;
+    busy?:boolean;workspaceOwner?:'lefteria_fc'|'lefteria_fc_academy'|null;playerView?:boolean;archiveView?:boolean;onLogout:()=>void;children:Snippet;
   }=$props();
   const roleName=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'—');
   const sections=$derived(adminSectionsFor(user));
@@ -96,7 +96,7 @@
           <div class="admin-nav-links">
               {#if canManagePlayerCrm}
                 <a class="admin-nav-tool" href="/admin/groups?organization_id=lefteria_fc_academy&view=players" data-sveltekit-reload
-                  aria-current={active==='groups'&&selectedOwner==='lefteria_fc_academy'&&playerView?'page':undefined}
+                  aria-current={active==='groups'&&selectedOwner==='lefteria_fc_academy'&&playerView&&!archiveView?'page':undefined}
                   data-testid="admin-player-crm-link">Παίκτες Ακαδημίας</a>
               {/if}
               {#if canManageFirstTeamPlayers}
@@ -119,7 +119,7 @@
               <a class="admin-nav-tool" href="/admin/campaigns" aria-current={active==='campaigns'?'page':undefined} data-testid="admin-crm-campaigns-link">Καμπάνιες · Σχεδιασμός</a>
             {/if}
             {#each linksFor('crm',['archive']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} data-sveltekit-reload data-testid={'workspace-link-'+link.id}>{link.name}</a>
+              <a class="admin-nav-tool" href={link.href} data-sveltekit-reload aria-current={active==='groups'&&archiveView?'page':undefined} data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
           </div>
         </details>

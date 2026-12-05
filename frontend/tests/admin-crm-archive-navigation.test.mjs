@@ -33,3 +33,13 @@ test('archive route renders a separate authorized workspace, not active player r
  assert.doesNotMatch(panel,/open=\$state\(false\)/);
  assert.ok(nav.includes('href:academyArchiveHref'));
 });
+
+test('legacy fragment is client-only and the sidebar marks only the archive link active',()=>{
+ const groups=readFileSync(new URL('../src/routes/admin/groups/+page.svelte',import.meta.url),'utf8');
+ const frame=readFileSync(new URL('../src/lib/admin/AdminFrame.svelte',import.meta.url),'utf8');
+ assert.ok(groups.includes("browser?page.url.hash:''"));
+ assert.ok(groups.includes('archiveView={archiveRequested&&archiveAllowed}'));
+ assert.ok(frame.includes("playerView&&!archiveView?'page'"));
+ assert.ok(frame.includes("active==='groups'&&archiveView?'page'"));
+ assert.doesNotThrow(()=>compile(frame,{filename:'AdminFrame.svelte',generate:'server'}));
+});
