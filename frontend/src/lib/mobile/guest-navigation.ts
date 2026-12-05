@@ -1,15 +1,19 @@
-import { allowedTabs, isMobileRole, TAB_NAMES, type MobileTab } from './navigation.ts';
+import { allowedTabs, isMobileRole, TAB_NAMES, publicAppHref, type MobileTab } from './navigation.ts';
 
 // A guest is an anonymous visitor, never an identity or an API principal.
 // Only these destinations are safe to browse without a mobile session.
 export const GUEST_PUBLIC_LINKS = [
-  { tab: 'news', href: '/news', label: 'Νέα & άρθρα' },
-  { tab: 'matches', href: '/team?tab=results', label: 'Αποτελέσματα αγώνων' },
-  { tab: 'fixtures', href: '/team?tab=schedule', label: 'Πρόγραμμα αγώνων' },
-  { tab: 'standings', href: '/team?tab=overview#standings', label: 'Βαθμολογία' },
-  { tab: 'team', href: '/team', label: 'Ομάδα & ρόστερ' },
-  { tab: 'shop', href: '/shop', label: 'Επίσημο κατάστημα' },
-  { tab: 'potm', href: '/vote', label: 'Παίκτης του μήνα · αποτελέσματα' },
+  { tab: 'news', href: publicAppHref('news'), label: 'Νέα & άρθρα' },
+  { tab: 'matches', href: publicAppHref('matches'), label: 'Αποτελέσματα αγώνων' },
+  { tab: 'fixtures', href: publicAppHref('fixtures'), label: 'Πρόγραμμα αγώνων' },
+  { tab: 'standings', href: publicAppHref('standings'), label: 'Βαθμολογία' },
+  { tab: 'team', href: publicAppHref('team'), label: 'Ομάδα & ρόστερ' },
+  { tab: 'shop', href: publicAppHref('shop'), label: 'Επίσημο κατάστημα' },
+  { tab: 'potm', href: publicAppHref('potm'), label: 'Παίκτης του μήνα · αποτελέσματα' },
+  { tab: 'academy', href: publicAppHref('academy'), label: 'Ακαδημία' },
+  { tab: 'events', href: publicAppHref('events'), label: 'Εκδηλώσεις' },
+  { tab: 'about', href: publicAppHref('about'), label: 'Ο σύλλογος' },
+  { tab: 'contact', href: publicAppHref('contact'), label: 'Επικοινωνία' },
 ] as const satisfies readonly { tab: MobileTab; href: string; label: string }[];
 
 const aliases: Readonly<Record<string, MobileTab>> = {

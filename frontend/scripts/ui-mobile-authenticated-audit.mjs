@@ -113,7 +113,13 @@ try {
           state:'visible',timeout:25000
         });
         await page.evaluate(()=>document.fonts.ready);
-        if(role==='fan')assert.equal(await page.getByTestId('fan-home-potm').getAttribute('href'),'/app?tab=potm');
+        if(role==='fan'){
+          assert.equal(await page.getByTestId('fan-home-potm').getAttribute('href'),'/app?tab=potm');
+          for(const tab of ['matches','news','shop','team','fixtures','standings']){
+            const link=page.getByTestId('fan-home-'+tab);
+            if(await link.count())assert.equal(await link.getAttribute('href'),'/app?tab='+tab);
+          }
+        }
         const snapshot=await page.evaluate(()=>({
           pathname:location.pathname,
           tab:new URLSearchParams(location.search).get('tab'),
@@ -133,6 +139,20 @@ try {
         assert.deepEqual(snapshot.tabs,primaryTabs(role),
           'Actual /app bottom tabs must reflect only verified role');
         assert.equal(snapshot.mainLandmarks,1);
+        const desktop=viewport.width>=1024;
+        const extra=page.getByTestId('desktop-extra-nav');
+        assert.equal(await extra.isVisible(),desktop,'Desktop-only role navigation must be responsive');
+        const secondaryTabs=await extra.locator('[data-testid^="desktop-tab-"]').evaluateAll(
+          buttons=>buttons.map(button=>button.getAttribute('data-testid').slice('desktop-tab-'.length)));
+        assert.deepEqual(secondaryTabs,allowedTabs(role).filter(tab=>!primaryTabs(role).includes(tab)&&tab!=='profile'&&tab!=='notifications'));
+        if(desktop){
+          const rect=await shell.evaluate(el=>{
+            const nav=el.querySelector('[data-testid="bottom-nav"]').getBoundingClientRect();
+            const main=el.querySelector('main').getBoundingClientRect();
+            return {navRight:nav.right,mainLeft:main.left,mainRight:main.right,clientWidth:document.documentElement.clientWidth};
+          });
+          assert.ok(Math.abs(rect.navRight-rect.mainLeft)<=2&&Math.abs(rect.mainRight-rect.clientWidth)<=2,'Desktop app must fill viewport beside sidebar');
+        }
         assert.ok(snapshot.scrollWidth<=snapshot.clientWidth+2,
           viewport.name+'/'+role+' : authenticated mobile screen overflows horizontally');
         assert.equal(snapshot.cachedRoles,JSON.stringify([role]),
@@ -149,6 +169,27 @@ try {
         assert.equal(await choices.count(),1,'Forged role hints unlocked extra choices');
         await page.keyboard.press('Escape');
         assert.equal(await switcher.getAttribute('aria-expanded'),'false');
+        if(role==='fan'){
+          // Exercise actual menu interactions rather than only asserting URL strings.
+          // Public data may be unavailable in the isolated preview; the screen
+          // and navigation must still render inside the authenticated app.
+          const more=page.getByTestId('bottom-tab-more');
+          await more.click();
+          await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
+          await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Νέα',exact:true}).click();
+          await page.getByTestId('mobile-public-screen').waitFor({state:'visible',timeout:20000});
+          assert.equal(new URL(page.url()).pathname,'/app');
+          assert.equal(await page.getByTestId('mobile-public-screen').getAttribute('data-public-tab'),'news');
+          assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'),'fan');
+          await page.goBack();
+          await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
+          await page.getByTestId('bottom-tab-shop').click();
+          await page.getByTestId('mobile-public-screen').waitFor({state:'visible',timeout:20000});
+          await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='shop');
+          assert.equal(await page.getByTestId('mobile-public-screen').getAttribute('data-public-tab'),'shop');
+          await page.getByTestId('bottom-tab-home').click();
+          await page.getByTestId('fan-dashboard-home').waitFor({state:'visible',timeout:20000});
+        }
         const screenshot='authenticated-app-'+role+'-'+viewport.name+'.png';
         await page.screenshot({path:path.join(artifacts,screenshot),
           fullPage:true,animations:'disabled',timeout:30000});

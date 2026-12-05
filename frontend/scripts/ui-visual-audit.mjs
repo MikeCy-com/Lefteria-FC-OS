@@ -234,7 +234,7 @@ async function verifyAppInstall(browser, base, artifacts) {
       padding:document.body.style.getPropertyValue('padding-right')
     }));
     await install.click();
-    const dialog = page.getByRole('dialog', { name:'Η επίσημη εφαρμογή Λευτεριά FC OS' });
+    const dialog = page.getByRole('dialog', { name:'Η επίσημη εφαρμογή Λευτεριά FC' });
     await dialog.waitFor({state:'visible'});
     assert.equal(await dialog.getByRole('link', { name:'Συνέχεια στην εφαρμογή →' }).getAttribute('href'), '/app');
     assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden');
@@ -319,7 +319,7 @@ async function verifyAppInstall(browser, base, artifacts) {
     await page.getByTestId('consent-decline').click();
     await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
     await page.getByTestId('official-app-install').click();
-    const dialog = page.getByRole('dialog', {name:'Η επίσημη εφαρμογή Λευτεριά FC OS'});
+    const dialog = page.getByRole('dialog', {name:'Η επίσημη εφαρμογή Λευτεριά FC'});
     await dialog.waitFor({state:'visible'});
     assert.match(await dialog.innerText(), /Safari/);
     assert.match(await dialog.innerText(), /Προσθήκη στην οθόνη Αφετηρίας/);

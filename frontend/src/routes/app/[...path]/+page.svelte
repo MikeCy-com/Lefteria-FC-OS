@@ -5,6 +5,8 @@
   import { browser } from '$app/env';
   import MobileShell from '../../../lib/mobile/components/MobileShell.svelte';
   import MobileGuestHome from '../../../lib/mobile/components/MobileGuestHome.svelte';
+  import MobilePublicContent from '../../../lib/mobile/components/MobilePublicContent.svelte';
+  import type {MobilePublicView} from '../../../lib/server/mobile-public-content';
   import { guestRequestedTab, isGuestPublicTab, guestLoginHref } from '../../../lib/mobile/guest-navigation.ts';
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
@@ -46,8 +48,9 @@
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
-  import { ROLE_NAMES, TAB_NAMES, allowedTabs, isMobileRole, tabFromLocation, fanPublicDestination, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, allowedTabs, isMobileRole, tabFromLocation, fanPublicDestination, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
 
+  let {data}: {data:{publicView:MobilePublicView}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   let composing = $state(false);
   const user = $derived($controller.user);
@@ -151,8 +154,7 @@
 
   async function openTab(tab: MobileTab, childId?: string) {
     composing = false;
-    const destination = fanPublicDestination(tab, role);
-    if (destination) { await goto(destination); return; }
+    if(role&&!allowedTabs(role).includes(tab))return;
     // Caller-supplied child selection never replaces the server's current
     // guardian authorization check.
     const query = new URLSearchParams({ tab });
@@ -463,14 +465,24 @@
         {#key user.id+':'+role}
           <MobilePotmBallot {controller}/>
         {/key}
-      {:else if publicDestination && !composing}
-        <section class="content-card fan-public-destination" aria-labelledby="fan-public-title" data-testid="fan-public-destination">
-          <p class="context">ΛΕΥΤΕΡΙΑ FC · {ROLE_NAMES.fan}</p>
-          <h1 id="fan-public-title">{TAB_NAMES[activeTab]}</h1>
-          <p>Δες το ενημερωμένο περιεχόμενο στην επίσημη ιστοσελίδα της ομάδας.</p>
-          <a class="fan-public-link" href={publicDestination}>Άνοιγμα: {TAB_NAMES[activeTab]} <span aria-hidden="true">↗</span></a>
+      {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
+        <MobilePublicContent tab={activeTab} view={data.publicView}/>
+      {:else if activeTab==='gamehub'&&role==='fan'&&!composing}
+        <section class="content-card" data-testid="mobile-gamehub">
+          <h1>Παιχνίδια</h1>
+          <p>Εκπαίδευση και Football IQ μέσα στην εφαρμογή. Η πρόσβαση στο εκπαιδευτικό υλικό ελέγχεται από τη συνδρομή σου.</p>
+          <button type="button" class="primary" onclick={()=>void openTab('traininghub')}>Training Hub</button>
+          <button type="button" class="secondary" onclick={()=>void openTab('potm')}>Παίκτης του μήνα</button>
         </section>
       {:else if activeTab === 'more' && !composing}
+        <section class="content-card more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace"><h1 id="more-title">{TAB_NAMES.more}</h1>
+          <nav class="more-links" aria-label="Ενότητες εφαρμογής">
+            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile'].includes(tab)) as tab (tab)}
+              <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]}</button>
+            {/each}
+          </nav>
+          <div class="more-account-actions"><button class="secondary" type="button" disabled={$controller.busy} onclick={()=>void openProfile()}>Το προφίλ μου</button><button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button></div>
+        </section>
         {#if publicClubBrand}
           <section class="content-card club-mobile-contact" aria-labelledby="mobile-club-contact-heading"
             data-testid="mobile-club-contact">
@@ -499,20 +511,12 @@
         {/key}
         <section class="content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
-          <h2 id="os-install-title">Η επίσημη εφαρμογή Lefteria FC OS</h2>
-          <p>Εγκατέστησε το OS στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
+          <h2 id="os-install-title">Η επίσημη εφαρμογή Lefteria FC</h2>
+          <p>Εγκατέστησε την εφαρμογή στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
           <AppInstallButton />
         </section>
         <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
-        <section class="content-card" aria-labelledby="more-title"><h1 id="more-title">{TAB_NAMES.more}</h1>
-          <div class="more-links">
-            {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile', 'traininghub'].includes(tab)) as tab (tab)}
-              <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]}</button>
-            {/each}
-            <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openProfile()}>Το προφίλ μου</button>
-            <button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button>
-          </div>
-        </section>
+
       {:else}
         <section class="content-card development" aria-labelledby="development-title" data-testid="under-developments">
           <p class="context">{ROLE_NAMES[role] + ($controller.organization?.organization_name ? ` · ${$controller.organization.organization_name}` : '')}</p>
@@ -524,7 +528,7 @@
     {/if}
   </MobileShell>
 {:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab)}
-  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand}/>
+  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}/>
 {:else}
   <div class="app-status">
     {#if $controller.status === 'unavailable'}
@@ -560,8 +564,10 @@
   .os-install-card h2{margin:0;font-size:20px}
   .os-install-card p{margin:0;font-size:13px}
   .os-install-card :global(.public-app-open){justify-self:start;min-height:44px;padding:10px 14px}
-  .more-links { display:grid; gap:9px; }
+  .more-links { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:9px; }
   .more-links button { text-align:left; }
+  .more-account-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid #383c3e}
+  .more-workspace{min-width:0}
   .app-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; background:#080808; color:#fff; font-family:'Fira Sans',sans-serif; }
   .app-status p { max-width:32rem; text-align:center; }
   .fan-public-link{display:inline-flex;gap:14px;align-items:center;min-height:48px;padding:12px 18px;border:1px solid #f6bb38;border-radius:8px;background:linear-gradient(120deg,#ffda68,#f6bb38);color:#080808;font-weight:700;text-decoration:none}

@@ -12,7 +12,7 @@
 
 <svelte:head>
   <link rel="manifest" href={posTerminal?'/pos.webmanifest':'/manifest.webmanifest'}/>
-  <meta name="apple-mobile-web-app-title" content={posTerminal?'Lefteria POS':'Lefteria FC OS'}/>
+  <meta name="apple-mobile-web-app-title" content={posTerminal?'Lefteria POS':'Lefteria FC'}/>
 </svelte:head>
 
 {@render children()}

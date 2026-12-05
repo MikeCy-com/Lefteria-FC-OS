@@ -565,7 +565,7 @@ test('legacy family settings links resolve only for parents and private matches 
     assert.equal(tabFromLocation({ pathname: '/app', search: '?tab=family' }, role), expected);
     assert.equal(tabFromLocation({ pathname: '/app/family', search: '' }, role), expected);
     assert.equal(normalizeTab('matches', role), 'matches');
-    assert.equal(fanPublicDestination('matches', role), role === 'fan' ? '/team?tab=results' : null);
+    assert.equal(fanPublicDestination('matches', role), role === 'fan' ? '/app?tab=matches' : null);
   }
 });
 
