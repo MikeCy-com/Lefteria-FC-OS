@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import { getContext, onMount } from 'svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
+  import {page} from '$app/state';
+  import {resolveWorkspaceSection} from '../../../lib/admin/workspace-sections.ts';
   import type { components } from '../../../lib/api/schema';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
@@ -16,6 +18,21 @@
   type Organization = 'lefteria_fc' | 'lefteria_fc_academy';
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const pageSize = 20;
+  type Section='news-published'|'news-drafts';
+  const sections:readonly Section[]=['news-published','news-drafts'];
+  let sectionHash=$state(browser?window.location.hash:'');
+  onMount(()=>{
+    const sync=()=>{sectionHash=window.location.hash;};sync();
+    window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);
+    return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync);};
+  });
+  $effect(()=>{void page.url.href;if(browser)sectionHash=window.location.hash;});
+  const activeSection=$derived(resolveWorkspaceSection(sectionHash,sections,'news-published'));
+  function selectSection(event:MouseEvent,section:Section){
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    event.preventDefault();if(!sections.includes(section))return;
+    window.location.hash=section;sectionHash=window.location.hash;
+  }
   const allowedOrganizations = $derived(
     $auth.status === 'authenticated' && $auth.session &&
     hasAdminPermission($auth.session.user.permissions, 'news:read')
@@ -139,7 +156,7 @@
           <div>
             <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΔΗΜΟΣΙΕΥΜΕΝΟ ΠΕΡΙΕΧΟΜΕΝΟ</p>
             <h1>Άρθρα & νέα</h1>
-            <p class="admin-muted">Προβολή πραγματικών δημοσιευμένων άρθρων, διορθώσεις με έλεγχο έκδοσης και ιδιωτικά νέα πρόχειρα. Η δημοσίευση νέων άρθρων, οι εγκρίσεις και ο προγραμματισμός δεν έχουν ενεργοποιηθεί.</p>
+            <p class="admin-muted">Δημοσιευμένα άρθρα και ιδιωτικά πρόχειρα. Η νέα δημοσίευση και ο προγραμματισμός δεν είναι ακόμη διαθέσιμα.</p>
           </div>
           <a class="admin-news-public" href="/news">Δημόσια νέα <span aria-hidden="true">↗</span></a>
         </header>
@@ -159,9 +176,16 @@
             <span class="admin-organization-context-label" data-testid="admin-news-organization">{allowedOrganizations[0]?.name ?? 'Δεν υπάρχει πρόσβαση σε περιεχόμενο'}</span>
           {/if}
         </section>
-        {#if organization}
-          <AdminNewsDraftWorkspace owner={organization} {canWrite} />
-        {/if}
+        <nav class="admin-workspace-tabs" aria-label="Εργασίες άρθρων" data-testid="admin-news-workspace-navigation">
+          <a href="#news-published" aria-current={activeSection==='news-published'?'page':undefined} onclick={event=>selectSection(event,'news-published')}>Δημοσιευμένα άρθρα</a>
+          <a href="#news-drafts" aria-current={activeSection==='news-drafts'?'page':undefined} onclick={event=>selectSection(event,'news-drafts')}>Πρόχειρα & δημιουργία</a>
+        </nav>
+        <div id="news-drafts" data-workspace-panel hidden={activeSection!=='news-drafts'}>
+          {#if organization}
+            <AdminNewsDraftWorkspace owner={organization} {canWrite} />
+          {/if}
+        </div>
+        <div id="news-published" data-workspace-panel hidden={activeSection!=='news-published'}>
         {#if editingId && organization}
           <AdminNewsEditor owner={organization} articleId={editingId} {canWrite}
             onClose={() => editingId = null} onSaved={() => retry++} />
@@ -215,6 +239,7 @@
               onclick={() => { offset += pageSize; }}>Επόμενη</button>
           </nav>
         {/if}
+        </div>
       </div>
     {:else}
       <section class="admin-panel" data-testid="admin-news-denied">

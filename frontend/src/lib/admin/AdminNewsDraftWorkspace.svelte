@@ -61,7 +61,9 @@
     const organization = owner, actor = $auth.session?.user.id;
     const canRead = allowed, generation = reload;
     void actor; void generation;
-    drafts = []; selectedId = null; form = empty(); baseline = JSON.stringify(form);
+    // Serialize the plain reset value, not the reactive form just assigned.
+    const initial = empty();
+    drafts = []; selectedId = null; form = initial; baseline = JSON.stringify(initial);
     editorOpen = false; currentVersion = null; loading = false;
     error = ''; notice = ''; conflict = false;
     if (!canRead) return;

@@ -406,6 +406,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
     try {
       const page = await context.newPage();
       let savedDrill=null;
+      const editorialErrors=[];const editorialReads={news:0,drafts:0,hub:0};
+      page.on('pageerror',error=>editorialErrors.push(error.message));
       await page.route('**/api/admin/**',route => {
         const pathname = new URL(route.request().url()).pathname;
         if (pathname === '/api/admin/auth/me') {
@@ -423,6 +425,13 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           const query=new URL(route.request().url()).searchParams;
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
             organization_id:'lefteria_fc_academy',drills:savedDrill&&query.get('status')==='draft'?[savedDrill]:[],next_offset:null})});
+        }
+        if(pathname==='/api/admin/website/news'||pathname==='/api/admin/website/news-drafts'||pathname==='/api/admin/hub/editorial'){
+          const q=new URL(route.request().url()).searchParams,owner=q.get('organization_id');
+          const body=pathname.endsWith('/news')?(editorialReads.news++,{items:[],total:0,offset:Number(q.get('offset')),limit:Number(q.get('limit'))}):
+            pathname.endsWith('/news-drafts')?(editorialReads.drafts++,{organization_id:owner,drafts:[]}):
+            (editorialReads.hub++,{organization_id:owner,items:[]});
+          return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
         }
         if (pathname === '/api/admin/pos/catalog') {
           const owner=new URL(route.request().url()).searchParams.get('organization_id');
@@ -590,6 +599,40 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.deepEqual(savedDrill.coaching_content.animation.frames[1].positions[1],{x:80,y:70});
         await page.getByText('Synthetic passing diagram',{exact:true}).waitFor({state:'visible'});
         measurements.push({viewport:viewport.name,route:'drill-animation-editor',status:'passed'});
+      }
+      if(viewport.name==='phone'||viewport.name==='desktop'){
+        editorialErrors.length=0;
+        await page.goto(base+'/admin/news#news-drafts',{waitUntil:'domcontentloaded'});
+        await page.getByTestId('admin-news-drafts-empty').waitFor({state:'visible',timeout:20000});
+        const newsNav=page.getByTestId('admin-news-workspace-navigation');
+        await page.getByRole('button',{name:'+ ΝΕΟ ΠΡΟΧΕΙΡΟ',exact:true}).click();
+        const draft=page.getByTestId('admin-news-draft-form');
+        await draft.getByLabel('Τίτλος',{exact:true}).fill('Synthetic unsaved news');
+        const priorDraftReads=editorialReads.drafts;
+        await newsNav.locator('a[href="#news-published"]').click();
+        await page.getByTestId('admin-news-empty').waitFor({state:'visible'});
+        assert.equal(await draft.isVisible(),false);
+        await page.goBack();await draft.waitFor({state:'visible'});
+        assert.equal(await draft.getByLabel('Τίτλος',{exact:true}).inputValue(),'Synthetic unsaved news');
+        assert.equal(editorialReads.drafts,priorDraftReads,'Editing/tab navigation must not reload draft list');
+        await page.screenshot({path:path.join(artifacts,'admin-news-drafts-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
+        await page.goto(base+'/admin/hub',{waitUntil:'domcontentloaded'});
+        await page.getByText('Δεν υπάρχουν καταχωρίσεις.',{exact:true}).waitFor({state:'visible',timeout:20000});
+        const hubNav=page.getByTestId('admin-hub-workspace-navigation');
+        const priorHubReads=editorialReads.hub;
+        await hubNav.locator('a[href="#hub-create"]').click();
+        await page.locator('#hub-create').waitFor({state:'visible'});
+        assert.equal(await page.locator('#hub-library').isVisible(),false);
+        await page.locator('#hub-create input[maxlength="180"]').fill('Synthetic unsaved lesson');
+        await hubNav.locator('a[href="#hub-ai"]').click();
+        await page.locator('#hub-ai').waitFor({state:'visible'});
+        await page.goBack();await page.locator('#hub-create').waitFor({state:'visible'});
+        assert.equal(await page.locator('#hub-create input[maxlength="180"]').inputValue(),'Synthetic unsaved lesson');
+        assert.equal(editorialReads.hub,priorHubReads,'HUB tabs must not reissue list reads');
+        assert.deepEqual(editorialErrors,[],'Authenticated editorial routes must not crash');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'HUB horizontal overflow');
+        await page.screenshot({path:path.join(artifacts,'admin-hub-create-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
+        measurements.push({viewport:viewport.name,route:'news-and-hub-editorial-navigation',status:'passed'});
       }
       if(viewport.name==='desktop'){
         await page.goto(base+'/admin/finance?organization_id=lefteria_fc_academy#finance-supplier-bills',{waitUntil:'domcontentloaded'});
