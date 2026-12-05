@@ -1277,7 +1277,39 @@ BEGIN
           IF hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
             IS DISTINCT FROM '{"status":"disabled"}'::jsonb
             THEN RAISE EXCEPTION 'cohort_signal_default_on'; END IF;
-          UPDATE hub.training_delivery_release SET cohort_ai_demand_enabled=true WHERE singleton;
+          BEGIN
+            PERFORM hub.admin_manage_training_cohort_release(manager_digest,'update',0,true,gen_random_uuid(),true);
+            RAISE EXCEPTION 'cohort_manager_release_accepted';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+          IF hub.admin_manage_training_cohort_release(super_digest,'read',NULL,NULL,NULL,NULL)
+            IS DISTINCT FROM '{"status":"available","revision":0,"enabled":false}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_release_default_invalid'; END IF;
+          BEGIN
+            UPDATE hub.training_delivery_release SET cohort_ai_demand_enabled=true WHERE singleton;
+            IF hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
+              IS DISTINCT FROM '{"status":"disabled"}'::jsonb
+              THEN RAISE EXCEPTION 'cohort_unaudited_gate_accepted'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback unaudited gate';
+          EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
+          BEGIN
+            PERFORM hub.admin_manage_training_cohort_release(super_digest,'update',0,true,gen_random_uuid(),false);
+            RAISE EXCEPTION 'cohort_unattested_release_accepted';
+          EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+          BEGIN
+            UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+            BEGIN
+              PERFORM hub.admin_manage_training_cohort_release(super_digest,'update',0,true,gen_random_uuid(),true);
+              RAISE EXCEPTION 'cohort_release_without_safeguarding';
+            EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+            RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback revoked review';
+          EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
+          IF hub.admin_manage_training_cohort_release(super_digest,'update',0,true,gen_random_uuid(),true)
+            IS DISTINCT FROM '{"status":"available","revision":1,"enabled":true}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_release_transition_failed'; END IF;
+          BEGIN
+            PERFORM hub.admin_manage_training_cohort_release(super_digest,'update',0,false,gen_random_uuid(),true);
+            RAISE EXCEPTION 'cohort_release_stale_revision_accepted';
+          EXCEPTION WHEN serialization_failure THEN NULL; END;
           IF hub.record_training_cohort_demand(training_sid,3,learner,'35799500451','player',training_exp)
             IS DISTINCT FROM '{"status":"recorded"}'::jsonb
             THEN RAISE EXCEPTION 'cohort_signal_not_recorded'; END IF;
@@ -1332,6 +1364,25 @@ BEGIN
             IS DISTINCT FROM '{"status":"already_requested"}'::jsonb
             OR (SELECT count(*) FROM hub.ai_education_briefs)<>cohort_before+1
             THEN RAISE EXCEPTION 'cohort_brief_duplicate'; END IF;
+          UPDATE hub.training_review_release SET enabled=false WHERE singleton;
+          IF hub.admin_queue_training_cohort_brief(super_digest,'U10','el','passing_decisions')
+            IS DISTINCT FROM '{"status":"disabled"}'::jsonb OR hub.training_cohort_release_current()
+            THEN RAISE EXCEPTION 'cohort_queue_survived_safeguarding_withdrawal'; END IF;
+          IF hub.admin_manage_training_cohort_release(super_digest,'update',1,false,gen_random_uuid(),true)
+            IS DISTINCT FROM '{"status":"available","revision":2,"enabled":false}'::jsonb
+            THEN RAISE EXCEPTION 'cohort_emergency_stop_failed'; END IF;
+          IF EXISTS(SELECT 1 FROM hub.training_cohort_demand_signals)
+            OR (SELECT count(*) FROM hub.training_cohort_release_events)<>2
+            THEN RAISE EXCEPTION 'cohort_emergency_stop_retained_signals_or_lost_audit'; END IF;
+          -- Claim only through the existing worker authority, never a provider.
+          -- A stopped cohort brief remains pending even if a generic job is claimed.
+          PERFORM hub.claim_ai_education_brief(gen_random_uuid());
+          IF NOT EXISTS(SELECT 1 FROM hub.ai_education_briefs WHERE id=cohort_brief AND status='pending')
+            THEN RAISE EXCEPTION 'cohort_worker_claim_survived_stop'; END IF;
+          BEGIN
+            UPDATE hub.training_cohort_release_events SET enabled=false WHERE revision=1;
+            RAISE EXCEPTION 'cohort_release_history_mutated';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
           RAISE EXCEPTION USING ERRCODE='P7796',MESSAGE='rollback synthetic cohort demand';
         EXCEPTION WHEN SQLSTATE 'P7796' THEN NULL; END;
         -- Supplemental material requires exact source topic, locale and a

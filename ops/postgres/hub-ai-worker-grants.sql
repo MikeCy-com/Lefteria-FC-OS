@@ -67,6 +67,10 @@ BEGIN
       'hub.review_admin_text(text,text,uuid,bigint,text)','EXECUTE')
     OR has_function_privilege(v_name,
       'hub.reject_admin_hub_image(text,text,uuid,bigint,uuid)','EXECUTE')
+    OR has_function_privilege(v_name,'hub.training_cohort_release_current()','EXECUTE')
+    OR has_function_privilege(v_name,'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(v_name,'hub.admin_queue_training_cohort_brief(text,text,text,text)','EXECUTE')
+    OR has_function_privilege(v_name,'hub.record_training_cohort_demand(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
   THEN RAISE EXCEPTION 'AI worker effective function permissions unsafe';
   END IF;
 END $verify$;
