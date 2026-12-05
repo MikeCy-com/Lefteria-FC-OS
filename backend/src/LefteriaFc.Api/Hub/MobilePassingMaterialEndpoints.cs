@@ -286,6 +286,20 @@ public sealed class MobilePassingMaterialStore(LefteriaDbContext database,IConfi
         catch(InvalidOperationException){throw MobilePassingGameStore.Unavailable();}
     }
 
+    public async Task<JsonElement> FanPushConfigAsync(MobileSession actor,MobileTrainingEnrollmentStore enrollment,
+        WebPushDeliverySettings settings,CancellationToken ct)
+    {
+        if(actor.Role!=MobileRole.Fan||actor.TrainingGeneration<=0)throw MobilePassingGameStore.Denied();
+        MobilePassingGameStore.Authorize(actor,configuration);
+        if(configuration["TrainingHub:FanMaterialPushRegistrationEnabled"]!="true"||
+           configuration["TrainingHub:PassingMaterialEnabled"]!="true"||
+           configuration["TrainingHub:PassingRecommendationEnabled"]!="true"||
+           !settings.Enabled||settings.PublicKey is null)throw MobilePassingGameStore.Unavailable();
+        var current=await enrollment.ExecuteAsync(actor,false,ct);
+        if(current.Status!="enrolled"||current.ClassificationChanged!=false)throw MobilePassingGameStore.Denied();
+        return JsonSerializer.SerializeToElement(new{public_key=settings.PublicKey});
+    }
+
     internal static bool ValidProjection(JsonElement e)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||status.ValueKind!=JsonValueKind.String||
@@ -394,6 +408,20 @@ public static class MobilePassingMaterialEndpoints
                     return await store.FanPushRegistrationAsync(actor,request,ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingFanMaterialPushDevice")
+            .ExcludeFromDescription().WithMobileErrors();
+        endpoints.MapGet("/api/mobile/hub/football-iq/passing/material/fan-push-config",
+            (HttpContext context,MobilePassingMaterialStore store,MobileTrainingEnrollmentStore enrollment,
+                WebPushDeliverySettings settings,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(async ()=>
+                {
+                    if(context.Request.QueryString.HasValue||context.Request.ContentLength is >0||
+                        context.Request.Headers.ContainsKey("Transfer-Encoding"))throw MobilePassingGameStore.Invalid();
+                    return await store.FanPushConfigAsync(MobilePrincipal.Read(context.User),enrollment,settings,ct);
+                },context);
+            }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingFanMaterialPushConfig")
             .ExcludeFromDescription().WithMobileErrors();
         return endpoints;
     }

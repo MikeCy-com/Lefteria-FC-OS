@@ -9,6 +9,7 @@
   import MobileTrainingAchievements from './MobileTrainingAchievements.svelte';
   import MobileEducationalCelebration from './MobileEducationalCelebration.svelte';
   import MobileTrainingPushPreference from './MobileTrainingPushPreference.svelte';
+  import MobileFanTrainingPushPreference from './MobileFanTrainingPushPreference.svelte';
   import type {EducationCode} from '../training-achievements.ts';
   import './mobile-theme.css';
   let {controller,role,compact=false,learnerName='',onOpen,onLegacy}:{
@@ -127,7 +128,7 @@
       {#key enrollment.classification_changed}
         <MobileTrainingJourney {controller} onClassificationApplied={()=>void refresh(false,true)}/>
       {/key}
-      {#if role==='player'}<MobileTrainingPushPreference {controller}/>{/if}
+      {#if role==='player'}<MobileTrainingPushPreference {controller}/>{:else if role==='fan'}<MobileFanTrainingPushPreference {controller}/>{/if}
       {#if autoPreference?.available||autoPreference?.enabled}
         <button type="button" aria-pressed={autoPreference.enabled} disabled={autoBusy} data-testid="training-auto-release"
           onclick={()=>void checkAutomaticRelease(!autoPreference?.enabled)}>Αυτόματη διάθεση επόμενης ενότητας
