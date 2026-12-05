@@ -23,8 +23,10 @@ internal sealed partial class IdentityHttpChecks
 
     private Task TrainingGuardianLearningSummaryAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,guardianSummary:true);
 
+    private Task TrainingAcademyFourWeekJourneyAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,academyFourWeeks:true);
+
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
-        bool guardianShare=false,bool guardianSummary=false)
+        bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -52,6 +54,15 @@ internal sealed partial class IdentityHttpChecks
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
         if(guardianShare||guardianSummary)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
+        if(academyFourWeeks)
+        {
+            FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT (current_database()={FixtureConfiguration.ExpectedDatabase} AND host(inet_server_addr())='127.0.0.1'
+                    AND inet_server_port()={FixtureConfiguration.ExpectedPort} AND current_user='lefteria_tests'
+                    AND session_user='lefteria_tests') AS "Value"
+                """).SingleAsync(),"Academy four-week journey refused a non-fixture server.");
+        }
         if(renewFan)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
@@ -783,6 +794,64 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            if(academyFourWeeks)
+            {
+                var learner=academy.GetProperty("learner_id").GetGuid();
+                var position=academy.GetProperty("verified_position").GetString()!;
+                for(var week=1;week<=4;week++)
+                    await SeedUnit("U10",9,10,week,position);
+
+                async Task ShiftCurrent(Guid assignment,Guid subject,int week,int hours)
+                {
+                    Check.True(subject==learner&&week is >=1 and <=4&&hours is >=0 and <=170,
+                        "Clock shift must target the current synthetic Academy unit.");
+                    // Keep the shipped trigger active outside this isolated fixture
+                    // transaction; never move any previous week's evidence.
+                    await using var shift=await db.Database.BeginTransactionAsync();
+                    await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units DISABLE TRIGGER training_learner_unit_immutable");
+                    var updated=await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        UPDATE hub.training_learner_units a
+                        SET released_at=statement_timestamp()-{hours}*interval '1 hour'
+                        FROM hub.training_learners l,hub.training_unit_versions v
+                        WHERE a.id={assignment} AND a.learner_id={subject} AND a.unit_number={week}
+                            AND l.id=a.learner_id AND l.organization_id='lefteria_fc_academy'
+                            AND l.kind='academy_player' AND l.academy_player_id={player} AND l.fan_identity_id IS NULL
+                            AND v.id=a.unit_version_id AND v.policy_version={version} AND v.reviewed_by={owner}
+                            AND v.age_band='U10' AND v.locale='el' AND v.position={position}
+                            AND NOT EXISTS(SELECT 1 FROM hub.training_learner_units later
+                                WHERE later.learner_id=a.learner_id AND later.unit_number>a.unit_number)
+                        """);
+                    Check.Equal(1,updated,"Clock shift did not match exactly one current synthetic unit.");
+                    await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_learner_units ENABLE TRIGGER training_learner_unit_immutable");
+                    await shift.CommitAsync();
+                }
+
+                Task<string> SnapshotThrough(int week)=>db.Database.SqlQuery<string>($"""
+                    SELECT jsonb_build_object(
+                        'enrollment',(SELECT to_jsonb(e) FROM hub.training_enrollments e WHERE e.learner_id={learner}),
+                        'units',coalesce(jsonb_agg(jsonb_build_array(to_jsonb(a),to_jsonb(c),to_jsonb(g))
+                            ORDER BY a.unit_number,a.attempt,a.id),'[]'::jsonb))::text AS "Value"
+                    FROM hub.training_learner_units a
+                    LEFT JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id
+                    LEFT JOIN hub.training_unit_assessments g ON g.assignment_id=a.id
+                    WHERE a.learner_id={learner} AND a.unit_number<={week}
+                    """).SingleAsync();
+
+                await VerifyAcademyFourWeekJourneyAsync(academy,Deliver,()=>Read(200),ShiftCurrent,SnapshotThrough,
+                    async ()=>
+                    {
+                        await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);
+                        await Read(403);
+                    });
+                Check.True(await db.Database.SqlQuery<bool>($"""
+                    SELECT count(*)=4 AND count(c.assignment_id)=4 AND count(g.assignment_id)=4 AS "Value"
+                    FROM hub.training_learner_units a
+                    LEFT JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id
+                    LEFT JOIN hub.training_unit_assessments g ON g.assignment_id=a.id
+                    WHERE a.learner_id={learner}
+                    """).SingleAsync(),"Exact four-week fixture must retain just four lessons and grades.");
+                return;
+            }
             if(guardianShare||guardianSummary)
             {
                 var parentPhone=database.NewPhone();
