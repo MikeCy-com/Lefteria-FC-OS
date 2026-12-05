@@ -5,7 +5,7 @@ import {reviewedHiddenMobileEntries} from '../../deploy/preview/generate-edge.mj
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 test('only exact private Football IQ routes are exposed in preview edge',()=>{
  const entries=reviewedHiddenMobileEntries.filter(([,path])=>path.includes('/football-iq/'));
- assert.deepEqual(entries,[['post','/api/mobile/hub/football-iq/passing'],['post','/api/mobile/hub/football-iq/passing/submit'],['get','/api/mobile/hub/football-iq/passing/history'],['get','/api/mobile/hub/football-iq/passing/recommendation'],['get','/api/mobile/hub/football-iq/passing/material'],['get','/api/mobile/hub/football-iq/passing/material/availability'],['get','/api/mobile/hub/football-iq/passing/material/acknowledgment'],['post','/api/mobile/hub/football-iq/passing/material/acknowledgment'],['post','/api/mobile/hub/football-iq/passing/cohort-demand']]);
+ assert.deepEqual(entries,[['post','/api/mobile/hub/football-iq/passing'],['post','/api/mobile/hub/football-iq/passing/submit'],['get','/api/mobile/hub/football-iq/passing/history'],['get','/api/mobile/hub/football-iq/passing/recommendation'],['get','/api/mobile/hub/football-iq/passing/material'],['get','/api/mobile/hub/football-iq/passing/material/availability'],['get','/api/mobile/hub/football-iq/passing/material/acknowledgment'],['post','/api/mobile/hub/football-iq/passing/material/acknowledgment'],['post','/api/mobile/hub/football-iq/passing/material/push-preference'],['post','/api/mobile/hub/football-iq/passing/cohort-demand']]);
 });
 test('weekly journey mounts an authorized game for the exact current unit and suspends normal lesson refresh',()=>{
  const journey=read('../src/lib/mobile/components/MobileTrainingJourney.svelte');
@@ -55,4 +55,18 @@ test('material acknowledgment uses exact private revision and bounded explicit w
  assert.ok(api.includes('hub.mobile_training_passing_material_acknowledgment'));
  assert.ok(api.includes('MapPost("/api/mobile/hub/football-iq/passing/material/acknowledgment"'));
  assert.ok(grants.includes('hub.mobile_training_passing_material_acknowledgment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid)'));
+});
+
+test('educational push preference is separate and uses only the owned browser hash',()=>{
+ const api=read('../../backend/src/LefteriaFc.Api/Hub/MobilePassingMaterialEndpoints.cs');
+ const panel=read('../src/lib/mobile/components/MobileTrainingPushPreference.svelte');
+ const controller=read('../src/lib/mobile/controller.ts');
+ assert.ok(api.includes('TrainingHub:MaterialPushPreferenceEnabled'));
+ assert.ok(api.includes('actor.Role!=MobileRole.Player'));
+ assert.ok(api.includes('const int limit=160'));
+ assert.ok(panel.includes("crypto.subtle.digest('SHA-256'"));
+ assert.ok(panel.includes('capability.isCurrent()'));
+ assert.ok(!panel.includes('requestPermission'));
+ assert.ok(!panel.includes('enableBrowserPush'));
+ assert.ok(controller.includes('{endpoint_hash:hash,enabled}'));
 });

@@ -1884,6 +1884,20 @@ export function createMobileAuthController(options: {
             throw error;
           }
         },
+        async materialPushPreference(hash:string,enabled:boolean|null):Promise<boolean|null>{
+          if(current?.role!=='player'||!isCurrent()||!/^[a-f0-9]{64}$/.test(hash))return null;
+          try{
+            const data=await chatRequest('/api/mobile/hub/football-iq/passing/material/push-preference','POST',{endpoint_hash:hash,enabled});
+            if(!isCurrent())return null;
+            if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||
+              !('enabled' in data)||typeof data.enabled!=='boolean'||enabled!==null&&data.enabled!==enabled)
+              throw new Error('Unverified educational notification preference.');
+            return data.enabled;
+          }catch(error){
+            if(error instanceof ApiFailure&&[401,403,404,503].includes(error.status))return null;
+            throw error;
+          }
+        },
         async materialAvailability():Promise<PassingMaterialAvailability|null>{
           if(!isCurrent())return null;
           try{
