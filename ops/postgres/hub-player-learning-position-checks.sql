@@ -1353,8 +1353,20 @@ BEGIN
             INSERT INTO hub.training_cohort_demand_signals(learner_id,week_start,policy_version,age_band,locale,focus)
               VALUES(cohort_learner,cohort_week,1,'U10','el','passing_decisions');
           END LOOP;
+          -- Expiration needs no generation approval and exposes no row count.
+          INSERT INTO hub.training_cohort_demand_signals(learner_id,week_start,policy_version,age_band,locale,focus)
+            VALUES(v_learner,cohort_week-7,1,'U10','el','passing_decisions');
+          SET LOCAL ROLE ci_training_cohort_scheduler;
+          IF hub.expire_training_cohort_demand() IS DISTINCT FROM true
+            THEN RAISE EXCEPTION 'cohort_expiry_failed'; END IF;
+          IF hub.expire_training_cohort_demand() IS DISTINCT FROM true
+            THEN RAISE EXCEPTION 'cohort_repeat_expiry_failed'; END IF;
           IF hub.run_training_cohort_schedule() IS DISTINCT FROM '{"status":"disabled"}'::jsonb
-            THEN RAISE EXCEPTION 'cohort_scheduler_without_separate_approval'; END IF;
+            THEN RAISE EXCEPTION 'cohort_expiry_or_approval_boundary_failed'; END IF;
+          RESET ROLE;
+          IF EXISTS(SELECT 1 FROM hub.training_cohort_demand_signals WHERE week_start<cohort_week)
+            OR NOT EXISTS(SELECT 1 FROM hub.training_cohort_demand_signals WHERE learner_id=v_learner AND week_start=cohort_week)
+            THEN RAISE EXCEPTION 'cohort_expiry_deleted_wrong_week'; END IF;
           IF hub.admin_manage_training_cohort_schedule(super_digest,'read',NULL,NULL,NULL)
             IS DISTINCT FROM '{"status":"available","release_revision":1,"approval":"not_approved","eligible":false,"evaluated_today":false}'::jsonb
             THEN RAISE EXCEPTION 'cohort_schedule_initial_status_invalid'; END IF;

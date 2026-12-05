@@ -5,7 +5,7 @@ namespace LefteriaFc.Api.Hub;
 
 /// <summary>
 /// Isolated preview-only cohort evaluator. It can queue a generic brief via
-/// one database function, but cannot read learners or generate/publish drafts.
+/// the approved database function and expire stale signals, but cannot read learners or generate/publish drafts.
 /// </summary>
 public sealed class HubCohortSchedulerSettings
 {
@@ -51,6 +51,13 @@ public sealed class HubCohortSchedulerWorker(
             {
                 await using var db=new NpgsqlConnection(settings.WorkerConnection);
                 await db.OpenAsync(stoppingToken);
+                // Separate autocommit operation: expiry must survive a disabled
+                // release, withdrawn scheduling approval or failed evaluation.
+                await using(var expiry=new NpgsqlCommand("SELECT hub.expire_training_cohort_demand()",db){CommandTimeout=45})
+                {
+                    if(await expiry.ExecuteScalarAsync(stoppingToken) is not true)
+                        throw new InvalidOperationException();
+                }
                 await using var command=new NpgsqlCommand(
                     "SELECT hub.run_training_cohort_schedule()::text",db){CommandTimeout=45};
                 var raw=await command.ExecuteScalarAsync(stoppingToken) as string;

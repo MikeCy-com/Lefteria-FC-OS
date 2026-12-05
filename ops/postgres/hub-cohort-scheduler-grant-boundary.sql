@@ -36,20 +36,25 @@ BEGIN
       WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema'
       AND p.prosecdef AND has_schema_privilege(r.oid,n.oid,'USAGE')
       AND has_function_privilege(r.oid,p.oid,'EXECUTE')
-      AND p.oid <> 'hub.run_training_cohort_schedule()'::regprocedure)
+      AND p.oid NOT IN ('hub.run_training_cohort_schedule()'::regprocedure,
+        'hub.expire_training_cohort_demand()'::regprocedure))
     THEN RAISE EXCEPTION 'AI cohort scheduler has unrelated privileged function access'; END IF;
 END $guard$;
 GRANT USAGE ON SCHEMA hub TO :"cohort_scheduler_role";
 REVOKE ALL ON FUNCTION hub.run_training_cohort_schedule() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hub.run_training_cohort_schedule() TO :"cohort_scheduler_role";
+REVOKE ALL ON FUNCTION hub.expire_training_cohort_demand() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION hub.expire_training_cohort_demand() TO :"cohort_scheduler_role";
 DO $verify$
 DECLARE r oid:=(SELECT oid FROM pg_roles WHERE rolname=current_setting('lefteria.cohort_scheduler_role'));
 BEGIN
   IF NOT has_function_privilege(r,'hub.run_training_cohort_schedule()','EXECUTE')
+    OR NOT has_function_privilege(r,'hub.expire_training_cohort_demand()','EXECUTE')
     OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema'
       AND p.prosecdef AND has_schema_privilege(r,n.oid,'USAGE')
       AND has_function_privilege(r,p.oid,'EXECUTE')
-      AND p.oid <> 'hub.run_training_cohort_schedule()'::regprocedure)
+      AND p.oid NOT IN ('hub.run_training_cohort_schedule()'::regprocedure,
+        'hub.expire_training_cohort_demand()'::regprocedure))
     THEN RAISE EXCEPTION 'AI cohort scheduler permission boundary unsafe'; END IF;
 END $verify$;
