@@ -2,6 +2,7 @@ import type {WebAdminSession} from './controller.ts';
 import {adminSectionsFor} from './module-catalog.ts';
 import {hasAdminPermission} from './permissions.ts';
 import {footballNavigationFor} from './football-navigation.ts';
+import {academyArchiveHref,canOpenAcademyArchive} from './crm-archive-navigation.ts';
 type User=WebAdminSession['user'];
 type Link={id:string;name:string;href:string};
 type Area={id:string;name:string;links:Link[]};
@@ -28,7 +29,7 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(football.academyGroups&&has('academy:write'),'academy-players','Παίκτες Ακαδημίας','/admin/groups?organization_id=lefteria_fc_academy&view=players'),
     custom(football.firstTeamGroups&&admin&&has('teams:write'),'first-team-players','Παίκτες Πρώτης Ομάδας','/admin/groups?organization_id=lefteria_fc&view=players'),
     entry('registrations'),entry('leads'),
-    custom(football.academyGroups&&has('academy:write')&&admin&&has('finance:read'),'archive','Αρχείο & επανενεργοποίηση αθλητών','/admin/groups?organization_id=lefteria_fc_academy&view=players#archived-players')
+    custom(football.academyGroups&&canOpenAcademyArchive(user,'lefteria_fc_academy'),'archive','Αρχείο & επανενεργοποίηση αθλητών',academyArchiveHref)
   ]);
   section('football','Ομάδες & Ακαδημία',[
     custom(football.firstTeamGroups,'first-team','Πρώτη ομάδα','/admin/groups?organization_id=lefteria_fc'),
