@@ -48,7 +48,7 @@ internal sealed partial class IdentityHttpChecks
                       ({foreignDevice},{otherIdentity},{foreignHash},{foreignEndpoint},repeat('c',87),repeat('d',22))
                 """);
             await QuietPreference(client,read,403);
-            var consent=await PostAsync(client,TrainingPushConsent,new{hash,enabled=true},200);
+            var consent=await PostAsync(client,TrainingPushConsent,new{endpoint_hash=hash,enabled=true},200);
             Check.True(consent.GetProperty("enabled").GetBoolean(),"Synthetic Academy device did not opt in.");
             QuietProjection(await QuietPreference(client,read,200),false);
             await QuietPreference(client,new{hash=foreignHash,operation="read"},403);
@@ -82,7 +82,7 @@ internal sealed partial class IdentityHttpChecks
             Check.True(parent.GetProperty("role").GetString()=="parent","Parent denial fixture is not authenticated as Parent.");
             await QuietPreference(client,read,403);
             client.DefaultRequestHeaders.Authorization=original;
-            var disabled=await PostAsync(client,TrainingPushConsent,new{hash,enabled=false},200);
+            var disabled=await PostAsync(client,TrainingPushConsent,new{endpoint_hash=hash,enabled=false},200);
             Check.True(!disabled.GetProperty("enabled").GetBoolean(),"Synthetic Academy device did not opt out.");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE club.mobile_push_subscriptions SET revoked_at=clock_timestamp() WHERE id={ownDevice}
