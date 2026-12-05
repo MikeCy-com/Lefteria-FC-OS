@@ -21,7 +21,7 @@ internal sealed class GuardianEducationAuthorityFixture(string player,string pho
             """).SingleAsync(),"Guardian educational fixture refused a non-fixture server.");
     }
 
-    public async Task SeedAsync(LefteriaDbContext db,Guid city,Guid site,Guid scope,string group)
+    public async Task SeedAsync(LefteriaDbContext db,Guid city,Guid site,Guid scope,string group,bool enableSharing=true)
     {
         await VerifyDatabaseAsync(db);
         Check.True(player.StartsWith("ci-training-player-",StringComparison.Ordinal)
@@ -68,11 +68,14 @@ internal sealed class GuardianEducationAuthorityFixture(string player,string pho
         Check.True(!await db.Database.SqlQuery<bool>($"""
             SELECT identity.has_current_guardian_phone_grant({phone}) AS "Value"
             """).SingleAsync(),"Original guardian became entitled before the OTP.");
-        var release=await db.Database.SqlQuery<bool>($"""
-            SELECT (hub.admin_manage_training_educational_release({adminDigest},'update',0,false,true,{releaseApproval},true)
-              ->>'guardian_enabled')::boolean AS "Value"
-            """).SingleAsync();
-        Check.True(release,"Native guardian educational release did not activate inside the fixture.");
+        if(enableSharing)
+        {
+            var release=await db.Database.SqlQuery<bool>($"""
+                SELECT (hub.admin_manage_training_educational_release({adminDigest},'update',0,false,true,{releaseApproval},true)
+                  ->>'guardian_enabled')::boolean AS "Value"
+                """).SingleAsync();
+            Check.True(release,"Native guardian educational release did not activate inside the fixture.");
+        }
         await tx.CommitAsync();
     }
 
@@ -89,6 +92,21 @@ internal sealed class GuardianEducationAuthorityFixture(string player,string pho
             AND NOT EXISTS (SELECT 1 FROM identity.mobile_record_links WHERE record_id IN ({player},{UnrelatedPlayer}) AND role='parent')
             AS "Value"
             """).SingleAsync(),"Real OTP did not create an exact tracked original Parent without a bare role link.");
+    }
+
+    public async Task<string> SummaryStateAsync(LefteriaDbContext db,Guid learner)
+    {
+        return await db.Database.SqlQuery<string>($"""
+            SELECT jsonb_build_object(
+                'learners',(SELECT count(*) FROM hub.training_learners WHERE academy_player_id={player}),
+                'enrollments',(SELECT count(*) FROM hub.training_enrollments WHERE learner_id={learner}),
+                'assignments',(SELECT count(*) FROM hub.training_learner_units WHERE learner_id={learner}),
+                'lessons',(SELECT count(*) FROM hub.training_unit_lesson_completions c JOIN hub.training_learner_units u ON u.id=c.assignment_id WHERE u.learner_id={learner}),
+                'assessments',(SELECT count(*) FROM hub.training_unit_assessments a JOIN hub.training_learner_units u ON u.id=a.assignment_id WHERE u.learner_id={learner}),
+                'consent_decisions',(SELECT count(*) FROM hub.training_guardian_share_decisions WHERE registration_id={registration}),
+                'sharing_enabled',(SELECT guardian_educational_sharing_enabled FROM hub.training_delivery_release WHERE approved_by={owner})
+            )::text AS "Value"
+            """).SingleAsync();
     }
 
     public async Task RevokeProofAsync(LefteriaDbContext db)

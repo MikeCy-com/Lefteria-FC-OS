@@ -5,6 +5,7 @@ using LefteriaFc.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace LefteriaFc.Identity.IntegrationTests;
@@ -20,7 +21,10 @@ internal sealed partial class IdentityHttpChecks
 
     private Task TrainingGuardianEducationShareAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,guardianShare:true);
 
-    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,bool guardianShare=false)
+    private Task TrainingGuardianLearningSummaryAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,guardianSummary:true);
+
+    private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
+        bool guardianShare=false,bool guardianSummary=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -39,14 +43,15 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:EducationalAchievementsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalCelebrationsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalSharingEnabled"]=beforeFirst?"false":"true",
-                    ["TrainingHub:GuardianEducationalSharingEnabled"]=guardianShare?"true":"false"
+                    ["TrainingHub:GuardianEducationalSharingEnabled"]=guardianShare?"true":"false",
+                    ["TrainingHub:GuardianLearningSummaryEnabled"]=guardianSummary?"true":"false"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
         var number=++clientSequence;
         database.TrackClient(number);
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
-        if(guardianShare)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
+        if(guardianShare||guardianSummary)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
         if(renewFan)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
@@ -778,20 +783,12 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
-            if(guardianShare)
+            if(guardianShare||guardianSummary)
             {
                 var parentPhone=database.NewPhone();
                 var guardian=new GuardianEducationAuthorityFixture(player,parentPhone.Digits,owner,adminDigest);
                 var position=academy.GetProperty("verified_position").GetString()!;
-                await SeedUnit("U10",9,10,1,position);
-                var release=await Deliver(new{operation="release",locale="el"});
-                Status(release,"released");
-                var assignmentId=release.GetProperty("assignment_id").GetGuid();
-                var unitVersionId=release.GetProperty("unit_version_id").GetGuid();
-                var complete=await Deliver(new{operation="complete",assignmentId,unitVersionId});
-                Check.True(complete.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,
-                    "The real Academy learner did not complete the exact reviewed first lesson.");
-                await guardian.SeedAsync(db,city,site,scope,group);
+                await guardian.SeedAsync(db,city,site,scope,group,enableSharing:guardianShare);
                 guardianFixture=guardian;
                 using var parentClient=tracked.CreateClient(new(){AllowAutoRedirect=false});
                 var parentNumber=++clientSequence;
@@ -799,8 +796,70 @@ internal sealed partial class IdentityHttpChecks
                 parentClient.DefaultRequestHeaders.Add("X-Identity-Test-Client",parentNumber.ToString());
                 var parent=await LoginAsync(parentClient,parentPhone,"parent");
                 await guardian.AssertTrackedOriginalParentAsync(db);
-                await GuardianEducationalShareHttpChecks.CheckAsync(parentClient,parent.GetProperty("token").GetString()!,
-                    player,guardian.UnrelatedPlayer,playerToken,()=>guardian.RevokeProofAsync(db));
+                var parentToken=parent.GetProperty("token").GetString()!;
+                var learner=academy.GetProperty("learner_id").GetGuid();
+                var summary=new GuardianLearningSummaryHttpChecks(parentClient,parentToken,player,guardian.UnrelatedPlayer,playerToken);
+                if(guardianSummary)
+                {
+                    await summary.DeniedAsync(503);
+                    await Exec($"UPDATE hub.training_delivery_release SET guardian_learning_summary_enabled=true WHERE approved_by={owner} AND enabled");
+                    // Turn off only the host override while the exact disposable DB gate is on.
+                    var testConfiguration=tracked.Services.GetRequiredService<IConfiguration>();
+                    const string summaryFlag="TrainingHub:GuardianLearningSummaryEnabled";
+                    try
+                    {
+                        testConfiguration[summaryFlag]="false";
+                        await summary.DeniedAsync(503);
+                    }
+                    finally {testConfiguration[summaryFlag]="true";}
+                    var before=await guardian.SummaryStateAsync(db,learner);
+                    using(var state=JsonDocument.Parse(before))
+                    {
+                        Check.Equal(0,state.RootElement.GetProperty("consent_decisions").GetInt32(),"Summary fixture must have no sharing consent.");
+                        Check.True(!state.RootElement.GetProperty("sharing_enabled").GetBoolean(),"Summary must be tested with sharing disabled.");
+                        Check.Equal(0,state.RootElement.GetProperty("assignments").GetInt32(),"Summary fixture must begin before assignment.");
+                    }
+                    await summary.VerifyReadBoundaryAsync();
+                    await summary.ProjectionAsync("not_started");
+                    Check.Equal(before,await guardian.SummaryStateAsync(db,learner),"Summary created learning or consent data.");
+                }
+                await SeedUnit("U10",9,10,1,position);
+                var release=await Deliver(new{operation="release",locale="el"});
+                Status(release,"released");
+                var assignmentId=release.GetProperty("assignment_id").GetGuid();
+                var unitVersionId=release.GetProperty("unit_version_id").GetGuid();
+                if(guardianSummary)await summary.ProjectionAsync("available",1,false,false);
+                var complete=await Deliver(new{operation="complete",assignmentId,unitVersionId});
+                Check.True(complete.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,
+                    "The real Academy learner did not complete the exact reviewed first lesson.");
+                if(guardianShare)
+                    await GuardianEducationalShareHttpChecks.CheckAsync(parentClient,parentToken,player,
+                        guardian.UnrelatedPlayer,playerToken,()=>guardian.RevokeProofAsync(db));
+                else
+                {
+                    await summary.ProjectionAsync("available",1,true,false);
+                    await AgeSyntheticAssignment(assignmentId,learner,97);
+                    var quiz=await Deliver(new{operation="assessment",assignmentId,unitVersionId});
+                    Status(quiz,"ready");
+                    var answers=quiz.GetProperty("questions").EnumerateArray().Select((question,index)=>
+                        new{questionId=question.GetProperty("id").GetGuid(),selectedIndex=index==0?0:1}).ToArray();
+                    var grade=await Deliver(new{operation="submit",assignmentId,unitVersionId,answers});
+                    Status(grade,"assessed");
+                    Check.Equal(1,grade.GetProperty("score").GetInt32(),"Synthetic quiz must have an actual private grade.");
+                    var assessed=await guardian.SummaryStateAsync(db,learner);
+                    await summary.ProjectionAsync("available",1,true,true);
+                    await summary.ProjectionAsync("available",1,true,true);
+                    Check.Equal(assessed,await guardian.SummaryStateAsync(db,learner),"Repeated summary read changed assignment, progress, or consent.");
+                    await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date WHERE player_id={player}");
+                    await summary.ProjectionAsync("on_hold");
+                    await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date WHERE player_id={player}");
+                    await summary.ProjectionAsync("available",1,true,true);
+                    await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'withdraw',{version},'U10','el',{position},1,1,NULL,NULL,NULL,NULL,NULL,NULL,{reviewReason},true)");
+                    await summary.ProjectionAsync("on_hold");
+                    await guardian.RevokeProofAsync(db);
+                    await summary.DeniedAsync(403);
+                    Check.Equal(assessed,await guardian.SummaryStateAsync(db,learner),"Guardian summary changed progress or created consent on hold or revocation.");
+                }
                 return;
             }
             if(!beforeFirst&&!transferFan)
