@@ -12,6 +12,7 @@ internal sealed partial class TestDatabase(FixtureConfiguration fixture, string 
 {
     private readonly HashSet<string> phones = new(StringComparer.Ordinal);
     private readonly List<Guid> adminIds = [];
+    internal IReadOnlyCollection<Guid> SnapshotFixtureAdminIds() => adminIds.ToArray();
     private readonly HashSet<int> clients = [];
     private readonly string phoneRunPrefix = "999" + RandomNumberGenerator.GetInt32(100_000_000, 999_999_999);
     private int phoneSequence;

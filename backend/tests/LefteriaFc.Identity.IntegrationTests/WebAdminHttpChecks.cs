@@ -19,7 +19,8 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
     private const string LogoutPath = "/api/admin/auth/logout";
     private int clientSequence;
 
-    public static async Task RunAsync(string fixturePath, FixtureConfiguration fixture)
+    public static async Task RunAsync(string fixturePath, FixtureConfiguration fixture,
+        IReadOnlyCollection<Guid>? existingIdentityFixtureAdminIds = null)
     {
         await fixture.VerifyServerAsync();
         var metadata = JsonSerializer.Deserialize<AuthFixtureDocument>(await File.ReadAllTextAsync(fixturePath),
@@ -37,7 +38,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         await VerifyAuthServerAsync(metadata.AdminAuthConnectionString!, metadata.AdminAuthUsername);
 
         var factory = new WebAdminApplicationFactory(fixture, metadata.AdminAuthConnectionString!, metadata.AdminAuthUsername);
-        var database = new WebAdminDatabaseFixture(fixture, factory);
+        var database = new WebAdminDatabaseFixture(fixture, factory, existingIdentityFixtureAdminIds);
         var checks = new WebAdminHttpChecks(factory, database);
         var failures = 0;
         try

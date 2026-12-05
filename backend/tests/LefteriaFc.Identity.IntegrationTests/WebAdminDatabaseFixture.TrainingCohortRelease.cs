@@ -34,7 +34,7 @@ internal sealed partial class WebAdminDatabaseFixture
                 WHERE a.id=@actor AND a.username=@username AND a.role='super_admin' AND a.is_active
                   AND NOT a.invite_pending AND g.organization_id='lefteria_fc_academy')
             """);
-        check.Parameters.AddWithValue("accounts", accounts.ToArray());
+        check.Parameters.AddWithValue("accounts", accounts.Concat(preexistingFixtureAdminIds).Distinct().ToArray());
         Check.True(await check.ExecuteScalarAsync() is true,
             "Cohort release HTTP fixture requires empty control and data-plane state and an exact scoped synthetic Academy reviewer.");
         await using var seed = CohortCommand(connection, transaction, actor, """
