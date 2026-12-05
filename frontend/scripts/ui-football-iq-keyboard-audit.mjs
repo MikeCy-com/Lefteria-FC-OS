@@ -42,8 +42,8 @@ try{
   await server.listen();
   browser=await chromium.launch();
   const origin=new URL(server.resolvedUrls.local[0]).origin;
-  async function openFixture(){
-    const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+  async function openFixture(width=1280){
+    const page=await browser.newPage({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.clock.install({time:new Date('2026-12-03T08:00:01Z')});
     await page.clock.pauseAt(new Date('2026-12-03T08:00:02Z'));
@@ -112,7 +112,7 @@ try{
   }],'terminal confirmation submits only the ten deliberate commands');
   // Launch a pass at tick nine so the existing 100ms automatic wait is
   // the terminal tick. Move focus while in flight to exercise both branches.
-  for(const preserveClose of [false,true]){
+  for(const focusedControl of ['movement','pass','close']){
     const flight=await openFixture();
     const flightMovement=flight.getByRole('group',{name:'Κίνηση παίκτη'});
     const flightRight=flightMovement.getByRole('button',{name:'Δεξιά',exact:true});
@@ -127,7 +127,8 @@ try{
     await flight.getByRole('button',{name:'Πάσα στον παίκτη 2',exact:true}).click();
     assert.match(await flight.locator('.game-meta strong').first().textContent(),/^0\.9 /);
     await flight.getByText('Η μπάλα ταξιδεύει…',{exact:true}).waitFor();
-    const chosen=preserveClose?close:flightRight;
+    const preserveClose=focusedControl==='close';
+    const chosen=preserveClose?close:focusedControl==='pass'?flight.getByRole('button',{name:'Πάσα στον παίκτη 2',exact:true}):flightRight;
     // Explicitly place focus during flight. The real automatic wait performs
     // the transition with no input, and must respect current focus ownership.
     await chosen.focus();
@@ -136,9 +137,58 @@ try{
     await completion(flight).waitFor();
     assert.equal(await flightMovement.count(),0);
     assert.equal(await hasFocus(preserveClose?close:completion(flight)),true,
-      preserveClose?'completion does not steal focus from Close':'terminal automatic wait transfers disappearing movement focus');
+      preserveClose?'completion does not steal focus from Close':`terminal automatic wait transfers disappearing ${focusedControl} focus`);
     assert.deepEqual(await flight.evaluate(()=>window.submissions),[],'automatic terminal wait cannot auto-submit');
     await flight.close();
+  }
+  for(const width of [390,1280]){
+    const passing=await openFixture(width);
+    const target=(id)=>passing.getByRole('button',{name:'Πάσα στον παίκτη '+id,exact:true});
+    const passingTime=async()=>Number((await passing.locator('.game-meta strong').first().textContent()).split('/')[0]);
+    const ballInFlight=passing.getByText('Η μπάλα ταξιδεύει…',{exact:true});
+    await target(3).waitFor({timeout:5000});
+    for(let i=0;i<9&&!await hasFocus(target(3));i++)await passing.keyboard.press('Tab');
+    assert.equal(await hasFocus(target(3)),true,'keyboard can navigate to a playable teammate');
+    await passing.keyboard.press('Enter');
+    assert.equal(await passingTime(),0.1,'first explicit keyboard pass advances one tick');
+    await ballInFlight.waitFor();
+    assert.equal(await hasFocus(target(3)),true,'recipient keeps focus during a nonterminal flight');
+    assert.equal(await target(3).getAttribute('aria-disabled'),'true','passing is unavailable during flight');
+    await passing.keyboard.press('Enter');
+    await passing.keyboard.press('Space');
+    assert.equal(await passingTime(),0.1,'in-flight activation adds no command');
+    for(let i=0;i<5&&await ballInFlight.count();i++)await passing.clock.runFor(100);
+    assert.equal(await ballInFlight.count(),0,'first pass lands before expiry or terminal state');
+    await passing.clock.runFor(100);
+    assert.equal(await hasFocus(target(3)),true,'same recipient retains focus after gaining possession');
+    assert.equal(await target(3).getAttribute('aria-disabled'),'true','current holder cannot pass to themself');
+    const beforeSecond=await passingTime();
+    await passing.keyboard.press('Enter');
+    await passing.keyboard.press('Space');
+    assert.equal(await passingTime(),beforeSecond,'self-target keyboard activation is ignored');
+    await passing.keyboard.press('Shift+Tab');
+    assert.equal(await hasFocus(target(2)),true,'normal keyboard order reaches another teammate');
+    await passing.keyboard.press('Space');
+    assert.equal(await passingTime(),(Math.round(beforeSecond*10)+1)/10,'one deliberate second pass advances exactly one tick');
+    await passing.clock.runFor(1000);
+    if(!await completion(passing).count()){
+      await target(2).focus();
+      await passing.keyboard.press('Shift+Tab');
+      await passing.keyboard.press('Shift+Tab');
+      for(let ticks=0;ticks<10&&!await completion(passing).count();ticks++){
+        await passing.keyboard.press('ArrowDown');
+        await passing.clock.runFor(100);
+      }
+    }
+    await completion(passing).waitFor({timeout:5000});
+    assert.deepEqual(await passing.evaluate(()=>window.submissions),[],'passes never auto-submit');
+    await confirm(passing).click();
+    const [submission]=await passing.evaluate(()=>window.submissions);
+    assert.deepEqual(submission.commands.filter(c=>c.action==='pass'),[
+      {tick:1,action:'pass',x:0,y:0,target:3},
+      {tick:Math.round(beforeSecond*10)+1,action:'pass',x:0,y:0,target:2}
+    ],'confirmation contains only the two deliberate passes');
+    await passing.close();
   }
   console.log('Football IQ Chromium keyboard audit passed');
 }finally{

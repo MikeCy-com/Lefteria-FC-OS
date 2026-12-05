@@ -13,7 +13,7 @@
   let replay=$state<PassingReplay>(untrack(()=>replayPassing(run.definition,[])));
   let receipt=$state<PassingReceipt|null>(null);
   let reviewing=$state(false);
-  let movement:HTMLDivElement|undefined=$state();
+  let controls:HTMLDivElement|undefined=$state();
   let completionHeading:HTMLHeadingElement|undefined=$state();
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let alive=false,epoch=0,timer:ReturnType<typeof setTimeout>|undefined;
@@ -47,7 +47,7 @@
     try{
       const nextReplay=replayPassing(scenario,next);
       const focused=document.activeElement;
-      if(nextReplay.finished&&focused instanceof HTMLButtonElement&&focused.isConnected&&movement?.contains(focused)){
+      if(nextReplay.finished&&focused instanceof HTMLButtonElement&&focused.isConnected&&controls?.contains(focused)){
         void focusCompletion(focused,epoch,run);
       }
       replay=nextReplay;commands=next;cooldown=true;stopTimer();
@@ -138,8 +138,8 @@
     <div class="legend"><span>● Συμπαίκτες</span><span class="opponent">● Αντίπαλοι</span><span class="possession">● Μπάλα</span></div>
     {#if !frame.finished&&!failed}
       <p class="hint">{frame.carrier===null?'Η μπάλα ταξιδεύει…':'Κινήσου για να δημιουργήσεις χώρο και διάλεξε συμπαίκτη.'}</p>
-      <div class="controls">
-        <div class="movement" bind:this={movement} role="group" aria-label="Κίνηση παίκτη">
+      <div class="controls" bind:this={controls}>
+        <div class="movement" role="group" aria-label="Κίνηση παίκτη">
           <button type="button" class="up" aria-disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
           <button type="button" aria-disabled={!canAct} onclick={()=>move(-1,0)} onkeydown={key} aria-label="Αριστερά">←</button>
           <button type="button" aria-disabled={!canAct} onclick={wait} onkeydown={key} aria-label="Αναμονή">•</button>
@@ -149,7 +149,7 @@
         <div class="targets" role="group" aria-label="Επιλογή πάσας">
           <span>ΠΑΣΑ ΠΡΟΣ</span>
           {#each attackers as actor (actor.id)}
-            <button type="button" class="pass" disabled={!canAct||frame.carrier===actor.id}
+            <button type="button" class="pass" aria-disabled={!canAct||frame.carrier===actor.id}
               onclick={()=>pass(actor.id)} aria-label={'Πάσα στον παίκτη '+actor.id}>#{actor.id}</button>
           {/each}
         </div>
@@ -190,7 +190,7 @@
   .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:190px;flex:0 1 190px}
   button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
   button:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}
-  button:disabled,.movement button[aria-disabled="true"]{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
+  button:disabled,.controls button[aria-disabled="true"]{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
   .up,.down{grid-column:2}.up{grid-row:1}.down{grid-row:3}
   .targets{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 125px}.targets span{flex-basis:100%;font-size:11px;font-weight:700;color:#c6cfc8}
   .pass,.primary{background:#e4bd67;color:#171717;border-color:#e4bd67;font-weight:800}
