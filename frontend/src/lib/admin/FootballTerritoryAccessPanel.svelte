@@ -226,22 +226,22 @@
 </section>
 
 <style>
-  .delegation{padding:1.25rem;border:1px solid rgba(173,137,93,.45);
+  .delegation{padding:1.25rem;border:1px solid color-mix(in srgb, var(--admin-accent-border) 45%, transparent);
     border-radius:1rem}
   h2{font-size:1.2rem}
   h3{font-size:1.02rem;margin:1rem 0}
   .access-form{display:grid;gap:.9rem;margin:1rem 0;max-width:650px;
-    padding:1rem 0;border-block:1px solid rgba(173,137,93,.35)}
+    padding:1rem 0;border-block:1px solid color-mix(in srgb, var(--admin-accent-border) 35%, transparent)}
   label{display:grid;gap:.4rem;font-weight:600}
   select{width:100%;min-height:44px;padding:.6rem;color:inherit;background:transparent;
-    border:1px solid #8c806b;border-radius:.5rem}
+    border:1px solid var(--admin-accent-border);border-radius:.5rem}
   button{min-height:44px;padding:.6rem .9rem;cursor:pointer}
   button:disabled{opacity:.55;cursor:not-allowed}
-  select:focus-visible,button:focus-visible{outline:3px solid #bd9763;outline-offset:2px}
+  select:focus-visible,button:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
   .focused-account-heading{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.focused-account-heading a{color:inherit;min-height:44px;display:inline-flex;align-items:center;text-decoration:underline}
   .grant-list{list-style:none;display:grid;gap:.6rem;padding:0;margin:0}
   .grant-list li{display:flex;gap:.8rem;justify-content:space-between;
-    align-items:center;flex-wrap:wrap;border:1px solid rgba(173,137,93,.35);
+    align-items:center;flex-wrap:wrap;border:1px solid color-mix(in srgb, var(--admin-accent-border) 35%, transparent);
     border-radius:.5rem;padding:.7rem}
   .grant-list small{display:block;margin-top:.25rem}
   [role="alert"]{font-weight:700}

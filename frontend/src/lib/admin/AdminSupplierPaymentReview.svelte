@@ -388,15 +388,15 @@
 <style>
   .settlement-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));
     gap:.7rem;margin:1rem 0}
-  .settlement-cards>div{border:1px solid var(--border-color,#9ca3af);
+  .settlement-cards>div{border:1px solid var(--border-color,var(--admin-border));
     border-radius:.6rem;padding:.9rem;display:grid;gap:.35rem}
   .settlement-cards strong{font-size:1.2rem;font-variant-numeric:tabular-nums}
   .settlement-cards span,.settlement-list small{opacity:.8}
   .settlement-form{display:grid;gap:.5rem;max-width:40rem;margin:1rem 0}
-  input,select{padding:.7rem;min-height:44px;border:1px solid var(--border-color,#9ca3af);
+  input,select{padding:.7rem;min-height:44px;border:1px solid var(--border-color,var(--admin-border));
     border-radius:.5rem;background:var(--surface,#fff);color:inherit;max-width:40rem}
   .settlement-form button{padding:.75rem;min-height:44px}
   .settlement-list{padding:0;list-style:none;display:grid;gap:.7rem}
   .settlement-list li{display:grid;gap:.25rem;padding:.8rem;
-    border:1px solid var(--border-color,#9ca3af);border-radius:.5rem}
+    border:1px solid var(--border-color,var(--admin-border));border-radius:.5rem}
 </style>

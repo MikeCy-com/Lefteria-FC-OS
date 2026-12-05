@@ -99,19 +99,12 @@ test('admin navigation exposes real operational destinations without five orphan
   assert.doesNotMatch(workspace,/fetch\(|\bPOST\b|\bPUT\b|\bDELETE\b/);
 });
 
-test('admin font scale and high-density sizing match the original parent dashboard', () => {
+test('admin typography and workspace rail adapt independently to the viewport', () => {
   const admin = read('admin.css');
-  const parent = readFileSync(new URL('../src/lib/mobile/components/mobile-theme.css', import.meta.url), 'utf8');
-  for (const [name, pixels] of Object.entries({display:26,title:16,card:14,body:13,label:12,caption:10})) {
-    assert.ok(parent.includes(`--lf-type-${name}: ${pixels}px`));
-    assert.ok(admin.includes(`--admin-type-${name}:${pixels}px`));
-  }
-  assert.match(admin,/font-size:clamp\(32px,4vw,43px\)/);
-  assert.match(admin,/@media\(min-width:2560px\)\{[\s\S]*?\.admin-app h1\{font-size:43px\}/);
-  assert.match(admin,/\.admin-app h2\{font-size:21px/);
-  assert.match(admin,/\.admin-app \.admin-tool-copy strong\{[^}]*font-size:19px/);
-  assert.match(admin,/\.admin-app \.admin-hub-grid\{display:grid/);
-  assert.match(admin,/@media\(max-width:720px\)/);
+  assert.match(admin,/font:\s*750 clamp\(2\.15rem,4\.35vw,4rem\).*'Fira Sans'/);
+  assert.match(admin,/--admin-nav-width:\s*clamp\(226px,18vw,265px\)/);
+  assert.match(admin,/grid-template-columns:var\(--admin-nav-width\) minmax\(0,1fr\)/);
+  assert.match(admin,/@media \(max-width: 760px\)/);
 });
 
 test('one canonical live groups module removes duplicate team/Academy admin links',()=>{

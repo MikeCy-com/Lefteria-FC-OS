@@ -63,7 +63,7 @@ test('Academy education SSR includes age filters, educational disclaimers and sa
   const html=render(Education).body;
   for(const value of ['parent-education-hub','education-editorial-status','education-materials',
     '6–9 ετών','10–12 ετών','13–15 ετών','16–18 ετών',
-    'Μαθαίνουμε μαζί','Εκπαιδευτικό υλικό για γονείς','Όλα τα θέματα','Διάβασε περισσότερα',
+    'Εκπαιδευτική βιβλιοθήκη HUB','Εκπαιδευτικό υλικό για γονείς','Όλα τα θέματα','Διάβασε περισσότερα',
     'επίσημη δημοσίευση']){
     assert.ok(html.includes(value),value);
   }

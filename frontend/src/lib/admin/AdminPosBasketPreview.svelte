@@ -95,6 +95,6 @@
 .admin-pos-basket-fields label{display:grid;gap:6px;flex:1 1 180px}
 .admin-pos-basket-fields input,.admin-pos-basket-fields select{width:100%}
 .admin-pos-basket-lines{list-style:none;padding:0}
-.admin-pos-basket-lines li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-top:1px solid #383838;padding:12px 0}
-.admin-pos-basket-total{font-size:18px;color:#ffca46}
+.admin-pos-basket-lines li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-top:1px solid var(--admin-line);padding:12px 0}
+.admin-pos-basket-total{font-size:18px;color:var(--admin-accent)}
 </style>

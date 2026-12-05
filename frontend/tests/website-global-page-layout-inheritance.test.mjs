@@ -84,7 +84,8 @@ test('WYSIWYG page only persists override fields, with per-field reset-to-global
   assert.match(builder,/e\.currentTarget\.value===''?\s*\?/);
   assert.match(builder,/if\(value===null\)delete next\[key\]/);
   assert.match(builder,/draft\.layout=Object\.keys\(next\)\.length\?next:null/);
-  assert.match(builder,/publishedPageDefaults=\$derived\(globalPageDefaults\(parseGlobalDesign/);
+  assert.match(builder,/publishedDesign=\$derived\(parseGlobalDesign\(/);
+  assert.match(builder,/publishedPageDefaults=\$derived\(globalPageDefaults\(publishedDesign\)\)/);
   assert.match(builder,/resolveWebsitePageLayout\(draft\.layout,publishedPageDefaults\)/);
   for(const key of Object.keys(PAGE_LAYOUT_CHOICES))
     assert.ok(builder.includes('key as keyof WebsitePageLayout'),'Editor must support '+key);

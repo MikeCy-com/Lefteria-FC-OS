@@ -7,6 +7,7 @@
     busy:boolean;
     maxBlocks?:number;
     pageLayout?:WebsitePageLayout;
+    selected?:number|null;
     onLayout?:(index:number,layout:WebsiteBlockLayout)=>void;
     onLevel?:(index:number,level:2|3|4|5|6)=>void;
     onEdit:(index:number,text:string)=>void;
@@ -14,7 +15,7 @@
     onInsert:(index:number,type:WebsiteBlock['type'])=>void;
     onSelect:(index:number)=>void;
   };
-  let {blocks,editable,locked,busy,maxBlocks=40,pageLayout,onLayout,onLevel,onEdit,onMove,onInsert,onSelect}:Props=$props();
+  let {blocks,editable,locked,busy,maxBlocks=40,pageLayout,selected=null,onLayout,onLevel,onEdit,onMove,onInsert,onSelect}:Props=$props();
   const resolvedPage=$derived(resolveWebsitePageLayout(pageLayout));
   const blockLayout=(block:WebsiteBlock)=>validBlockLayout(block.layout)&&block.layout?block.layout:DEFAULT_BLOCK_LAYOUT;
   function setLayout(index:number,key:keyof WebsiteBlockLayout,value:number|string){
@@ -22,8 +23,7 @@
     const next={...blockLayout(block),[key]:value} as WebsiteBlockLayout;
     if(validBlockLayout(next))onLayout(index,next);
   }
-  let selected=$state<number|null>(null);
-  let dragged=$state<number|null>(null);
+  let drag=$state<{kind:'reorder';index:number}|{kind:'insert';type:WebsiteBlock['type']}|null>(null);
   let hover=$state<number|null>(null);
   const types: {kind:WebsiteBlock['type'];label:string}[]=[
     {kind:'heading',label:'Τίτλος'},
@@ -32,7 +32,7 @@
     {kind:'button',label:'Κουμπί'}
   ];
   function choose(index:number){
-    selected=index;onSelect(index);
+    onSelect(index);
   }
   function validImage(value:string|null):string|null{
     if(!value||value.length>2048||value.includes('\\'))return null;
@@ -41,36 +41,58 @@
   }
   function start(event:DragEvent,index:number){
     if(!editable||locked||busy){event.preventDefault();return;}
-    dragged=index;
+    drag={kind:'reorder',index};
     if(event.dataTransfer){
       event.dataTransfer.effectAllowed='move';
       event.dataTransfer.setData('text/plain','lf-cms-block');
     }
   }
+  function startInsert(event:DragEvent,type:WebsiteBlock['type']){
+    if(!editable||locked||busy||blocks.length>=maxBlocks){event.preventDefault();return;}
+    drag={kind:'insert',type};
+    if(event.dataTransfer){
+      event.dataTransfer.effectAllowed='copy';
+      event.dataTransfer.setData('text/plain','lf-cms-palette');
+    }
+  }
   function over(event:DragEvent,index:number){
-    if(dragged===null||locked||busy||!editable)return;
+    if(!drag||locked||busy||!editable)return;
     event.preventDefault();hover=index;
-    if(event.dataTransfer)event.dataTransfer.dropEffect='move';
+    if(event.dataTransfer)event.dataTransfer.dropEffect=drag.kind==='insert'?'copy':'move';
   }
   function drop(event:DragEvent,index:number){
-    if(dragged===null||locked||busy||!editable)return;
+    if(!drag||locked||busy||!editable)return;
     event.preventDefault();
-    const from=dragged;dragged=null;hover=null;
-    if(from!==index){onMove(from,index);selected=index;onSelect(index);}
+    const operation=drag;end();
+    if(operation.kind==='insert'){
+      if(blocks.length<maxBlocks)onInsert(index,operation.type);
+    }else{
+      const target=Math.min(index,blocks.length-1);
+      if(operation.index!==target)onMove(operation.index,target);
+    }
   }
-  function end(){dragged=null;hover=null;}
+  function end(){drag=null;hover=null;}
 </script>
 
-<div class="visual-canvas" data-testid="website-visual-canvas"
+<div class="visual-workspace" data-testid="website-visual-canvas">
+  {#if editable&&!locked}
+    <div class="visual-palette" role="group" aria-label="Ενότητες περιεχομένου">
+      {#each types as tool (tool.kind)}
+        <button type="button" draggable={!busy&&blocks.length<maxBlocks} disabled={busy||blocks.length>=maxBlocks}
+          ondragstart={event=>startInsert(event,tool.kind)} ondragend={end}
+          onclick={()=>onInsert(selected===null?blocks.length:Math.min(selected+1,blocks.length),tool.kind)}
+          data-testid={'website-palette-'+tool.kind}>+ {tool.label}</button>
+      {/each}
+    </div>
+  {/if}
+<div class="visual-canvas"
   style={`--cms-max-width:${resolvedPage.max_width}px;--cms-gap:${resolvedPage.gap}px;--cms-side:${resolvedPage.side_padding}px`}>
-  <div class="visual-canvas-top"><strong>ΚΑΜΒΑΣ ΣΕΛΙΔΑΣ · LIVE</strong>
-    <span>Κάντε κλικ σε κείμενο για άμεση επεξεργασία · σύρετε μια ενότητα για αλλαγή σειράς</span>
-  </div>
   {#each blocks as block,index (block)}
     <div class="visual-slot" data-width={blockLayout(block).width}
+      role="group" aria-label={'Ενότητα '+(index+1)}
       style={`--cms-min-height:${blockLayout(block).min_height}px;--cms-mt:${blockLayout(block).margin_top}px;--cms-mb:${blockLayout(block).margin_bottom}px`}
       class:selected={selected===index}
-      class:over={hover===index&&dragged!==index}
+      class:over={hover===index&&(drag?.kind==='insert'||drag?.index!==index)}
       ondragover={e=>over(e,index)} ondrop={e=>drop(e,index)}
       data-testid="website-visual-section">
       {#if editable&&!locked}
@@ -90,9 +112,15 @@
             {block.type==='heading'?'Τίτλος':block.type==='paragraph'?'Κείμενο':block.type==='image'?'Εικόνα':'Κουμπί'} · {index+1}
           </button>
           {#if editable&&!locked}
-            <button type="button" draggable={!busy} class="visual-grip"
-              disabled={busy} ondragstart={e=>start(e,index)} ondragend={end}
-              aria-label={'Σύρετε την ενότητα '+(index+1)} title="Σύρετε για μετακίνηση">⠿ Μετακίνηση</button>
+            <div class="visual-reorder" role="group" aria-label="Μετακίνηση ενότητας">
+              <button type="button" title="Πάνω" aria-label="Μετακίνηση ενότητας προς τα πάνω"
+                disabled={busy||index===0} onclick={()=>onMove(index,index-1)}>↑</button>
+              <button type="button" title="Κάτω" aria-label="Μετακίνηση ενότητας προς τα κάτω"
+                disabled={busy||index===blocks.length-1} onclick={()=>onMove(index,index+1)}>↓</button>
+              <button type="button" draggable={!busy} class="visual-grip"
+                disabled={busy} ondragstart={e=>start(e,index)} ondragend={end}
+                aria-label={'Σύρετε την ενότητα '+(index+1)} title="Σύρετε για μετακίνηση">⠿</button>
+            </div>
           {/if}
         </div>
         {#if editable&&!locked&&!busy&&selected===index&&block.type==='heading'&&onLevel}
@@ -134,13 +162,14 @@
         {#if editable&&!busy&&selected===index&&(block.type==='paragraph'||block.type==='heading')}
           <label class="visual-edit-label" for={'visual-text-'+index}>Επεξεργασία κειμένου πάνω στον καμβά
             <textarea id={'visual-text-'+index} rows={block.type==='heading'?2:5}
-              maxlength="5000" value={block.text}
-              oninput={e=>onEdit(index,e.currentTarget.value)} data-testid="website-visual-inline-text"/>
+              maxlength={locked&&block.type==='heading'?180:5000} value={block.text}
+              placeholder={block.type==='heading'?'Τίτλος ενότητας':'Κείμενο ενότητας'}
+              oninput={e=>onEdit(index,e.currentTarget.value)} data-testid="website-visual-inline-text"></textarea>
           </label>
         {:else if block.type==='heading'}
-          <button type="button" class="visual-heading" onclick={()=>choose(index)}>{block.text}</button>
+          <button type="button" class="visual-heading" onclick={()=>choose(index)}>{block.text||'Τίτλος ενότητας'}</button>
         {:else if block.type==='paragraph'}
-          <button type="button" class="visual-paragraph" onclick={()=>choose(index)}>{block.text}</button>
+          <button type="button" class="visual-paragraph" onclick={()=>choose(index)}>{block.text||'Κείμενο ενότητας'}</button>
         {:else if block.type==='image'}
           {#if validImage(block.url)}
             <button type="button" class="visual-image" onclick={()=>choose(index)}
@@ -157,57 +186,71 @@
     </div>
   {/each}
   {#if editable&&!locked}
-    <div class="visual-insert-row last">
-      <span>+ Προσθήκη στο τέλος</span>
-      {#each types as kind (kind.kind)}
-        <button type="button" disabled={busy||blocks.length>=maxBlocks}
-          onclick={()=>onInsert(blocks.length,kind.kind)}>+ {kind.label}</button>
-      {/each}
+    <div class="visual-insert-row last" class:over={hover===blocks.length} data-testid="website-canvas-append"
+      role="group" aria-label="Προσθήκη στο τέλος"
+      ondragover={event=>over(event,blocks.length)} ondrop={event=>drop(event,blocks.length)}>
+      Σύρετε εδώ για προσθήκη ή μετακίνηση στο τέλος
     </div>
   {/if}
 </div>
+</div>
 
 <style>
-  .visual-canvas{background:#090b0c;border:1px solid #4a4b45;border-radius:10px;
-    padding:clamp(12px,2vw,20px);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--cms-gap);max-width:var(--cms-max-width);padding-inline:var(--cms-side);margin-inline:auto}
-  .visual-canvas-top,.visual-insert-row.last{grid-column:1/-1}
-  .visual-slot{grid-column:span 6;min-height:var(--cms-min-height);margin-top:var(--cms-mt);margin-bottom:var(--cms-mb)}
-  @media(min-width:768px){.visual-slot[data-width="half"]{grid-column:span 3}.visual-slot[data-width="third"]{grid-column:span 2}}
-  @media(max-width:767px){.visual-canvas{grid-template-columns:minmax(0,1fr)}.visual-slot{grid-column:span 1}}
-  .visual-layout-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px}
-  .visual-layout-controls label{display:grid;gap:5px;font-size:11px;color:#e9c26c}
-  .visual-layout-controls select{width:100%;min-height:36px;border:1px solid #766341;background:#161a1c;color:#fff;border-radius:5px;padding:5px}
-  .visual-canvas-top{display:flex;align-items:center;justify-content:space-between;
-    gap:8px;flex-wrap:wrap;margin-bottom:8px;color:#e7bd68;font-size:11px}
-  .visual-canvas-top span{color:#a6adb1;font-size:11px}
-  .visual-slot{border:1px solid transparent;border-radius:9px;min-width:0}
-  .visual-slot.selected{border-color:#c39336;background:#251e1040}
-  .visual-slot.over{border:2px dashed #d7ad55}
-  .visual-block{padding:16px;min-width:0;display:grid;gap:10px}
-  .visual-tools{display:flex;gap:8px;align-items:center;justify-content:space-between}
-  .visual-tools button{background:#23282a;color:#eee5ce;border:1px solid #5f5a44;
-    border-radius:5px;min-height:38px;padding:7px 10px;font-size:12px}
-  .visual-grip{cursor:grab}
-  .visual-heading,.visual-paragraph,.visual-image{border:0;background:transparent;
-    color:#f9f9f4;text-align:left;padding:5px;min-width:0;white-space:pre-wrap;
-    overflow-wrap:anywhere;cursor:text}
-  .visual-heading{font:800 clamp(24px,3.5vw,48px)/1.14 'Fira Sans Extra Condensed',sans-serif}
-  .visual-paragraph{font:400 15px/1.65 'Fira Sans',sans-serif}
-  .visual-image img{max-width:100%;max-height:440px;object-fit:contain;border-radius:5px}
-  .visual-button{justify-self:start;min-height:44px;padding:10px 18px;
-    background:#f6bb38;color:#101112;border:0;border-radius:6px;font-weight:750}
-  .visual-placeholder{padding:24px;border:1px dashed #746140;background:#1a1d1d;
-    color:#e8ce9d;cursor:pointer}
-  .visual-edit-label{display:grid;gap:8px;font-size:12px;color:#f9d17b}
-  .visual-edit-label textarea{width:100%;min-height:85px;padding:10px;resize:vertical;
-    border:2px solid #e7bb59!important;border-radius:6px;background:#15191b;color:#fff;
-    font-size:15px;line-height:1.5}
-  .visual-insert-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;
-    padding:5px;border-top:1px dashed #454646;color:#a8adac;font-size:10px}
-  .visual-insert-row span{margin-right:auto}
-  .visual-insert-row button{font-size:11px;padding:5px 9px;min-height:32px;
-    border:1px solid #534e3b;border-radius:5px;background:#171c1d;color:#f7d389;cursor:pointer}
-  .visual-insert-row.last{margin-top:10px}
-  .visual-canvas button:focus-visible{outline:2px solid #ffce68;outline-offset:2px}
-  .visual-canvas button:disabled{opacity:.5;cursor:not-allowed}
+.visual-workspace { min-width:0; }
+.visual-palette {
+  display:flex;flex-wrap:wrap;gap:5px;padding:9px 10px;margin-block-end:8px;border-block:1px solid var(--admin-line);
+  background:var(--admin-rail);color:var(--admin-text);
+}
+.visual-palette button,.visual-insert-row button,.visual-tools button {
+  color:var(--admin-text);border:1px solid var(--admin-line);border-radius:5px;background:var(--admin-soft);
+  min-height:44px;padding:6px 9px;font-size:.79rem;
+}
+.visual-palette button[draggable='true'],.visual-grip { cursor:grab; }
+.visual-palette button[draggable='true']:active,.visual-grip:active { cursor:grabbing; }
+.visual-canvas {
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--cms-gap);
+  width:100%;max-width:var(--cms-max-width);padding-inline:min(var(--cms-side),5%);margin-inline:auto;
+}
+.visual-slot {
+  grid-column:span 6;min-width:0;min-height:var(--cms-min-height);
+  margin-block:var(--cms-mt) var(--cms-mb);border:1px solid var(--admin-line);border-radius:6px;
+}
+.visual-slot[data-width='half'] { grid-column:span 3; }
+.visual-slot[data-width='third'] { grid-column:span 2; }
+@container cms-preview (width < 650px) {
+  .visual-canvas { grid-template-columns:minmax(0,1fr); }
+  .visual-slot,.visual-slot[data-width] { grid-column:span 1; }
+}
+.visual-slot.selected { border-color:var(--admin-accent-border); }
+.visual-slot.over,.visual-insert-row.last.over { outline:2px dashed var(--admin-gold);outline-offset:2px; }
+.visual-block { display:grid;gap:8px;min-width:0;padding:10px; }
+.visual-tools { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px; }
+.visual-reorder { display:flex;flex-wrap:wrap;gap:3px; }
+.visual-tools .visual-select[aria-pressed='true'] { background:var(--admin-tint);border-color:var(--admin-accent-border);color:var(--admin-gold); }
+.visual-layout-controls { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:6px; }
+.visual-edit-label,.visual-heading-level,.visual-layout-controls label {
+  display:grid;gap:4px;min-width:0;font-size:.78rem;color:var(--admin-muted);
+}
+.visual-edit-label textarea,.visual-layout-controls select,.visual-heading-level select {
+  max-width:100%;min-width:0;background:var(--admin-rail);color:var(--admin-text);border-color:var(--admin-border);
+}
+.visual-heading,.visual-paragraph,.visual-image {
+  min-width:0;padding:5px;border:0;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer;
+  background:transparent;color:inherit;
+}
+.visual-heading { font:var(--lf-h2-weight,850) var(--lf-h2-desktop,clamp(1.55rem,4vw,2.65rem))/var(--lf-h2-line,1.14) var(--lf-h2-family,'Fira Sans',sans-serif); }
+.visual-paragraph { font-weight:400; }
+.visual-image img { display:block;max-width:100%;max-height:440px;object-fit:contain; }
+.visual-button {
+  justify-self:start;min-height:44px;padding:8px 14px;border:0;
+  background:var(--lf-color-accent,var(--admin-gold));color:var(--lf-color-on-accent,var(--admin-ink));
+}
+.visual-placeholder { border:1px dashed var(--admin-border);background:var(--admin-rail);color:var(--admin-muted); }
+.visual-insert-row {
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px;
+  padding:6px;border-block-end:1px dashed var(--admin-line);font-size:.75rem;color:var(--admin-muted);
+  background:var(--admin-rail);
+}
+.visual-insert-row span { min-width:100%; }
+.visual-insert-row.last { grid-column:1/-1;justify-content:center;min-height:45px;border:1px dashed var(--admin-border);border-radius:6px; }
 </style>

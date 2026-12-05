@@ -408,35 +408,35 @@
   .academy-attendance{width:100%;max-width:none;min-width:0}.academy-attendance h1{margin:0 0 12px}
   .academy-attendance>.admin-muted{max-width:85ch;margin-bottom:20px}
   .attendance-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
-  .attendance-filters label{display:grid;gap:7px;color:#bbc0c3;font-size:12px}
+  .attendance-filters label{display:grid;gap:7px;color:var(--admin-muted);font-size:12px}
   .attendance-filters select{min-width:min(310px,100%)}
   .attendance-filters input{max-width:180px}
-  .attendance-notice{color:#b8e7bb}.attendance-error{color:#ffb1a4}
+  .attendance-notice{color:var(--admin-success-ink)}.attendance-error{color:var(--admin-error-ink)}
   .attendance-events{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
-  .attendance-events button{border:1px solid #3c3f41;background:#151719;color:inherit;
+  .attendance-events button{border:1px solid var(--admin-line);background:var(--admin-surface);color:inherit;
     border-radius:12px;display:grid;text-align:left;gap:9px;padding:14px;cursor:pointer}
-  .attendance-events button.selected{border-color:#f6bb38;box-shadow:0 0 0 1px #f6bb38}
-  .attendance-events button span{font-size:12px;color:#b8babb}
+  .attendance-events button.selected{border-color:var(--admin-accent-border);box-shadow:0 0 0 1px color-mix(in srgb, var(--admin-accent) 25%, transparent)}
+  .attendance-events button span{font-size:12px;color:var(--admin-muted)}
   .attendance-register{margin-top:16px}
   .attendance-register-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
-  .attendance-register-head h2{margin:0}.attendance-register-head p{font-size:13px;color:#aaa}
-  .attendance-warning{color:#ffc989}
+  .attendance-register-head h2{margin:0}.attendance-register-head p{font-size:13px;color:var(--admin-muted)}
+  .attendance-warning{color:var(--admin-warning-ink)}
   .attendance-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
-  .attendance-summary>div{padding:15px;background:#181b1d;border:1px solid #444;border-radius:10px}
-  .attendance-summary h3{margin:0 0 12px;color:#ffca46;font-size:15px}
-  .attendance-summary p{font-size:12px;color:#d3d3d3;margin:7px 0;display:flex;justify-content:space-between;gap:10px}
-  .attendance-summary strong{color:#fff}
-  .attendance-summary-note{font-size:12px;color:#bfc6c8}
+  .attendance-summary>div{padding:15px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:10px}
+  .attendance-summary h3{margin:0 0 12px;color:var(--admin-accent);font-size:15px}
+  .attendance-summary p{font-size:12px;color:var(--admin-muted);margin:7px 0;display:flex;justify-content:space-between;gap:10px}
+  .attendance-summary strong{color:var(--admin-text)}
+  .attendance-summary-note{font-size:12px;color:var(--admin-muted)}
   @media(max-width:580px){.attendance-summary{grid-template-columns:1fr}}
   .attendance-players{list-style:none;margin:0;padding:0}
   .attendance-players li{display:flex;justify-content:space-between;flex-wrap:wrap;
-    gap:12px;align-items:center;border-top:1px solid #303335;padding:16px 0}
+    gap:12px;align-items:center;border-top:1px solid var(--admin-line);padding:16px 0}
   .attendance-player{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
-  .attendance-player span,.attendance-player small{font-size:12px;color:#b9bdc0}
+  .attendance-player span,.attendance-player small{font-size:12px;color:var(--admin-muted)}
   .attendance-actions{display:flex;gap:8px;flex-wrap:wrap}
-  .attendance-actions button{border:1px solid #777;color:#eee;padding:9px 13px;
+  .attendance-actions button{border:1px solid var(--admin-border);color:var(--admin-text);padding:9px 13px;
     border-radius:9px;background:transparent;cursor:pointer}
-  .attendance-actions button.chosen{background:#423319;border-color:#f6bb38;color:#ffd777}
+  .attendance-actions button.chosen{background:var(--admin-tint);border-color:var(--admin-accent-border);color:var(--admin-accent)}
   .attendance-actions button:disabled{opacity:.55;cursor:not-allowed}
   @media(max-width:620px){.attendance-filters label{width:100%}.attendance-filters select{width:100%}}
 </style>

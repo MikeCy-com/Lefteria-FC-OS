@@ -310,10 +310,10 @@
   header,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
   h4{font-size:17px;margin:0}h5{font-size:15px;margin:4px 0}p{margin:0;line-height:1.55}.hint,small,header p{font-size:12px;color:var(--lf-muted)}
   button,input,select,textarea{min-height:44px;box-sizing:border-box;font:inherit;border:1px solid var(--lf-line);border-radius:7px;background:var(--lf-surface);color:var(--lf-text);padding:8px}
-  button{cursor:pointer;color:var(--lf-gold-light)}button:disabled{opacity:.5;cursor:default}.primary{background:#f6bb38;color:#111;font-weight:700}
-  :is(button,input,select,textarea):focus-visible{outline:2px solid #f6bb38;outline-offset:2px}
+  button{cursor:pointer;color:var(--lf-gold-light)}button:disabled{opacity:.5;cursor:default}.primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}
+  :is(button,input,select,textarea):focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}
   label{display:grid;gap:5px;min-width:0}label input,label select,label textarea{width:100%;min-width:0}textarea{resize:vertical}
-  .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.totals span{display:grid;gap:4px;overflow-wrap:anywhere;border:1px solid var(--lf-line);padding:8px;border-radius:6px;color:var(--lf-muted);font-size:11px}.totals strong{color:#f6bb38;font-size:20px}
+  .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.totals span{display:grid;gap:4px;overflow-wrap:anywhere;border:1px solid var(--lf-line);padding:8px;border-radius:6px;color:var(--lf-muted);font-size:11px}.totals strong{color:var(--lf-accent);font-size:20px}
   .rotation{display:grid;gap:8px}.roster{display:grid;gap:8px;list-style:none;padding:0;margin:0}.roster li{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--lf-line);min-width:0}.player{display:grid;gap:4px;overflow-wrap:anywhere}.sr{font-size:11px;color:var(--lf-muted)}
   .error{color:#fca5a5}.stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}fieldset{min-width:0;margin:0;padding:8px;border:1px solid var(--lf-line);border-radius:6px}legend{overflow-wrap:anywhere;max-width:100%}.confirm{display:flex;align-items:center;gap:8px}.confirm input{width:20px;min-height:20px}
   .stats-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}td,th{padding:7px 5px;border-bottom:1px solid var(--lf-line)}

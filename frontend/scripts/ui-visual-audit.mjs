@@ -56,29 +56,32 @@ async function verifyPublishedThemeControls(browser, base) {
     await page.goto(base+'/',{waitUntil:'domcontentloaded'});
     const computed=await page.evaluate(()=>{
       const site=document.querySelector('[data-testid="public-site"]');
-      const tile=document.querySelector('[data-testid="public-destinations"] .public-destination');
+      const tile=document.querySelector('[data-testid="public-destinations"] .club-quicklink');
       const tiles=document.querySelector('[data-testid="public-destinations"]');
-      const button=document.querySelector('.public-hero-actions .public-button');
+      const button=document.querySelector('.club-hero-actions .public-button');
       const motto=document.querySelector('[data-testid="home-brand-interval"]');
       const header=document.querySelector('.public-header');
-      const heading=document.querySelector('.public-hero-copy h1');
-      const headingTwo=document.querySelector('[data-testid="public-destinations"] h2');
+      const heading=document.querySelector('.club-hero-copy h1');
+      const headingTwo=document.querySelector('[data-testid="public-home-news"] h2');
+      const heroPanel=document.querySelector('.club-hero-panel');
+      const heroFixture=document.querySelector('.club-fixture-strip');
+      const homeInner=document.querySelector('.club-home-inner');
       const paragraph=document.querySelector('[data-testid="public-hero-description"]');
-      const navigation=document.querySelector('.public-rail nav a');
-      const navButton=document.querySelector('.public-rail nav button');
+      const navigation=document.querySelector('.club-main-navigation a');
+      const navButton=document.querySelector('.club-main-navigation button');
       const footerHeading=document.querySelector('.public-footer-grid h2');
       const footerLink=document.querySelector('.public-footer-account a');
       const footerAppButton=document.querySelector('.public-footer-app .public-app-open');
       const footerAppHeading=document.querySelector('.public-footer-app h4');
-      const footerAppKicker=document.querySelector('.public-app-kicker');
-      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!paragraph||!navigation||!navButton||!footerHeading||!footerLink||!footerAppButton||!footerAppHeading||!footerAppKicker)
+      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!heroPanel||!heroFixture||!homeInner||!paragraph||!navigation||!navButton||!footerHeading||!footerLink||!footerAppButton||!footerAppHeading)
         throw Error('missing real public UI nodes');
       site.setAttribute('data-global-design','true');
       for(const [key,value] of Object.entries({
         '--lf-color-bg':'#f5f5f0','--lf-color-text':'#151515',
         '--lf-color-accent':'#145db3','--lf-color-surface':'#ffffff',
         '--lf-color-border':'#666666','--lf-color-muted':'#4d4d4d',
-        '--lf-color-link':'#145db3','--lf-layout-card-radius':'24px',
+        '--lf-color-link':'#145db3','--lf-color-on-accent':'#fff','--lf-layout-card-radius':'24px',
+        '--lf-layout-gutter':'40px','--lf-layout-section-gap':'48px','--lf-layout-page-gap':'32px',
         '--lf-layout-button-radius':'16px','--lf-layout-card-gap':'40px',
         '--lf-layout-motto-height':'160px','--lf-layout-page-max-width':'1120px',
         '--lf-layout-page-side-padding':'32px','--lf-layout-page-margin-top':'48px',
@@ -112,7 +115,6 @@ async function verifyPublishedThemeControls(browser, base) {
         navButtonSize:style(navButton).fontSize,navButtonFamily:style(navButton).fontFamily,
         footerHeadingSize:style(footerHeading).fontSize,footerLinkSize:style(footerLink).fontSize,
         footerAppHeadingSize:style(footerAppHeading).fontSize,footerAppButtonSize:style(footerAppButton).fontSize,
-        footerAppKickerSize:style(footerAppKicker).fontSize,
         buttonSize:style(button).fontSize,buttonFamily:style(button).fontFamily,
         tileRadius:style(tile).borderTopLeftRadius,
         tilesGap:style(tiles).columnGap,
@@ -123,17 +125,20 @@ async function verifyPublishedThemeControls(browser, base) {
         headerBackground:style(header).backgroundColor,
         accent:style(site).getPropertyValue('--public-gold').trim(),
         bodyBackground:style(site).backgroundColor,
+        sectionGutter:style(heroPanel).paddingRight,
+        sectionGap:style(homeInner).rowGap,
         nativePageTop:style(document.querySelector('.public-main')).paddingTop,
         nativePageBottom:style(document.querySelector('.public-main')).paddingBottom,
         globalWidth:style(site).getPropertyValue('--public-content-width').trim(),
-        globalSide:style(site).getPropertyValue('--public-page-gutter').trim()
+        globalSide:style(heroFixture).paddingRight,
+        pageGap:style(site).getPropertyValue('--lf-layout-page-gap').trim()
       };
     });
     assert.equal(computed.tileRadius,'24px','Published card radius must override redesign');
     assert.equal(computed.legacyCardRadius,'24px','Original generic cards must inherit global card radius');
     assert.equal(computed.legacyButtonRadius,'16px','Original generic buttons must inherit global button radius');
     assert.equal(computed.nativeInputRadius,'16px','Native inputs must inherit global control radius');
-    assert.equal(computed.h2Size,'33px','Published H2 role must override original destination heading');
+    assert.equal(computed.h2Size,'33px','Published H2 role must override the section heading');
     assert.match(computed.h2Family,/Georgia/,'Published H2 font family must override original');
     assert.equal(computed.paragraphSize,'17px','Published paragraph size must override original');
     assert.match(computed.paragraphFamily,/Georgia/,'Published paragraph family must override original');
@@ -144,13 +149,15 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.footerHeadingSize,'19px','Footer navigation uses the compact published heading role');
     assert.equal(computed.footerAppHeadingSize,'19px','Footer app title uses the same compact heading role');
     assert.equal(computed.footerAppButtonSize,'16px','Footer app action uses the published button role');
-    assert.equal(computed.footerAppKickerSize,'11px','Footer app kicker uses the published caption role');
     assert.equal(computed.footerLinkSize,'16px','Account links use the same published navigation role');
     assert.equal(computed.buttonSize,'16px','Published button size must override original');
     assert.match(computed.buttonFamily,/Georgia/,'Published button font must override original');
     assert.equal(computed.tilesGap,'40px','Published card spacing must override redesign');
     assert.equal(computed.buttonRadius,'16px','Published button radius must override redesign');
     assert.equal(computed.mottoHeight,'160px','Published motto height must override redesign');
+    assert.equal(computed.sectionGutter,'40px','Hero panel uses the published section gutter');
+    assert.equal(computed.sectionGap,'48px','Homepage uses the published section gap');
+    assert.equal(computed.pageGap,'32px','Published CMS block gap is inherited');
     assert.equal(computed.nativePageTop,'48px','Native public page must follow global top margin');
     assert.equal(computed.nativePageBottom,'64px','Native public page must follow global bottom margin');
     assert.equal(computed.globalWidth,'1120px','Native content width must inherit published global setting');
@@ -158,6 +165,7 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.headingSize,'44px','Published H1 size must override redesign');
     assert.match(computed.headingFamily,/Georgia/,'Published H1 family must override redesign');
     assert.equal(computed.bodyBackground,'rgb(245, 245, 240)');
+    assert.equal(computed.headerBackground,'rgb(245, 245, 240)');
     assert.ok(computed.accent.includes('#145db3')||computed.accent.includes('20, 93, 179'),
       'Brand accent must resolve from published WYSIWYG setting');
     return computed;
@@ -175,9 +183,9 @@ async function verifyNativeThemePages(browser, base) {
       {route:'/academy',selector:'.academy-key-figures',property:'backgroundColor',expected:'rgb(255, 255, 255)'},
       {route:'/academy/registration',selector:'.registration-card',property:'backgroundColor',expected:'rgb(255, 255, 255)'},
       {route:'/contact',selector:'.contact-lead',property:'color',expected:'rgb(77, 77, 77)'},
-      {route:'/team?tab=schedule',selector:'.matches-reference-tabs a[aria-current="page"]',property:'backgroundColor',expected:'rgb(20, 93, 179)'},
+      {route:'/team?tab=schedule',selector:'.team-tabs a[aria-current="page"]',property:'borderBottomColor',expected:'rgb(20, 93, 179)'},
       {route:'/about',selector:'.source-about .max-w-7xl',property:'maxWidth',expected:'1120px'},
-      {route:'/shop',selector:'.shop-container',property:'width',expected:'1120px'},
+      {route:'/shop',selector:'.club-store',property:'width',expected:'1120px'},
       {route:'/team',selector:'.public-page-heading.team-heading',property:'paddingLeft',centered:true}
     ]) {
       await page.goto(base+route,{waitUntil:'domcontentloaded'});
@@ -209,6 +217,71 @@ async function verifyNativeThemePages(browser, base) {
     }
     return checked;
   }finally{await context.close();}
+}
+
+async function verifyPublicNavigation(browser, base) {
+  for (const viewport of [viewports[0], viewports[2]]) {
+    const context = await browser.newContext({viewport, reducedMotion:'reduce'});
+    try {
+      const page = await context.newPage();
+      await page.goto(base + '/', {waitUntil:'domcontentloaded'});
+      const consent = page.getByTestId('consent-decline');
+      if (await consent.isVisible()) await consent.click();
+      const masthead = page.getByTestId('main-navigation');
+      const navigation = page.getByTestId('public-sidebar');
+      const desktop = viewport.name === 'desktop';
+      assert.equal(await navigation.isVisible(), desktop, viewport.name + ' sidebar visibility');
+      if (desktop) {
+        const navBox = await navigation.boundingBox();
+        const mainBox = await page.getByTestId('public-main').boundingBox();
+        assert.ok(navBox && mainBox && navBox.height > navBox.width &&
+          navBox.x + navBox.width <= mainBox.x + 2, 'Desktop navigation must be beside the page content');
+      }
+      assert.equal(await masthead.getByTestId('public-account-link').getAttribute('href'), '/app');
+      assert.equal(await masthead.getByTestId('public-cart-link').getAttribute('href'), '/cart');
+      const trigger = masthead.getByTestId('public-menu-open');
+      await trigger.click();
+      const menu = page.getByTestId('public-menu-drawer');
+      await menu.waitFor();
+      assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'none');
+      assert.equal(await menu.getByTestId('public-menu-matches').count(), 0);
+      await menu.getByTestId('public-menu-team').click();
+      await page.waitForFunction(() => document.activeElement?.id === 'public-menu-heading');
+      for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings']]) {
+        assert.equal(await menu.getByTestId('public-submenu-team-'+tab).getAttribute('href'),path);
+      }
+      await menu.getByRole('button',{name:'Όλες οι ενότητες'}).click();
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-team');
+      await menu.getByTestId('public-menu-academy').click();
+      assert.equal(await menu.getByTestId('public-submenu-academy-registration').getAttribute('href'), '/academy/registration');
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-open');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.setViewportSize({width:viewport.width,height:420});
+      await trigger.click();
+      await menu.waitFor();
+      assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'club-menu-enter');
+      await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+      const dismiss = menu.getByTestId('public-menu-close');
+      const before = await dismiss.boundingBox();
+      // The drawer can scroll independently of its heading and close button.
+      const scrollTop = await menu.locator('.club-menu-body').evaluate(element => {
+        element.scrollTop = element.scrollHeight;
+        return element.scrollTop;
+      });
+      assert.ok(scrollTop > 0);
+      assert.deepEqual(await dismiss.boundingBox(), before);
+      await dismiss.click();
+      await page.setViewportSize({width:viewport.width,height:viewport.height});
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.getByTestId('hero-slide-select-1').click();
+      assert.equal(await page.getByTestId('hero-carousel').getAttribute('data-slide'), 'first-team');
+      assert.equal(await page.getByTestId('hero-first-team-link').getAttribute('href'), '/team');
+      assert.equal(await page.getByTestId('footer-privacy-link').getAttribute('href'), '/privacy');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2), true);
+    } finally { await context.close(); }
+  }
 }
 
 async function verifyAppInstall(browser, base, artifacts) {
@@ -454,6 +527,14 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const response = await page.goto(base+'/admin',{waitUntil:'domcontentloaded',timeout:30000});
       assert.equal(response?.status(),200);
       const sidebar = page.getByTestId('admin-structured-navigation');
+      if (viewport.width <= 760) {
+        const toggle = page.locator('button[aria-controls="admin-navigation"]');
+        await toggle.waitFor({state:'visible',timeout:20000});
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        assert.equal(await sidebar.isVisible(), false);
+        await toggle.click();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+      }
       await sidebar.waitFor({state:'visible',timeout:20000});
       // The new sidebar is deliberately compact: only work-area headers show
       // until a user opens a permission-scoped, single-level disclosure.
@@ -477,6 +558,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           fontSize:parseFloat(linkCss.fontSize),
           sectionSize:parseFloat(getComputedStyle(section).fontSize),
           categorySize:parseFloat(getComputedStyle(category).fontSize),
+          categoryWeight:parseInt(getComputedStyle(category).fontWeight,10),
+          linkWeight:parseInt(linkCss.fontWeight,10),
           linkHeight:tool.getBoundingClientRect().height,
           categoryHeight:category.getBoundingClientRect().height,
           linkColor:linkCss.color,navColor:navCss.backgroundColor,
@@ -508,14 +591,14 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         viewport.name+' admin left and right gutters differ');
       assert.equal(contentMetrics.boxSizing,'border-box');
       assert.ok(contentMetrics.width>0);
-      assert.ok(values.fontSize >= 14,
+      assert.ok(values.fontSize >= 13,
         viewport.name+' nav child link font is too small');
-      assert.ok(values.sectionSize >= 14,
+      assert.ok(values.sectionSize >= 13,
         viewport.name+' nav section link font is too small');
-      assert.ok(values.categorySize >= (viewport.width <= 720 ? 16 : 17),
+      assert.ok(values.categorySize >= 14,
         viewport.name+' nav category heading is too small');
-      assert.ok(values.categorySize > values.fontSize,
-        viewport.name+' category heading must be larger than its links');
+      assert.ok(values.categorySize >= values.fontSize && values.categoryWeight > values.linkWeight,
+        viewport.name+' category heading must stand out from its links');
       assert.ok(values.linkHeight >= 44 && values.categoryHeight >= 44,
         viewport.name+' navigation targets must reach 44px');
       assert.equal(values.openCount,1,viewport.name+' only the selected work area should be open');
@@ -524,15 +607,11 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         viewport.name+' navigation contrast below WCAG AA');
       assert.ok(values.pageWidth <= values.viewportWidth + 2,
         viewport.name+' authenticated admin overflows document');
-      if (viewport.width <= 720)
-        assert.ok(values.sidebarScrollWidth <= values.sidebarClientWidth + 2,
-          'Mobile admin menu should not depend on an overflowing horizontal link rail');
-      else assert.ok(values.sidebarWidth >= (viewport.width <= 920 ? 250 : 260),
-        'Sidebar rail became too narrow');
-      if (viewport.width > 720) {
-        const expectedWidth = viewport.width >= 2560 ? 280 : viewport.width <= 920 ? 250 : 260;
-        assert.ok(Math.abs(values.sidebarWidth - expectedWidth) <= 2,
-          viewport.name+' admin sidebar width no longer matches shared compact rail');
+      assert.ok(values.sidebarScrollWidth <= values.sidebarClientWidth + 2,
+        viewport.name+' admin menu should not scroll horizontally');
+      if (viewport.width > 760) {
+        assert.ok(values.sidebarWidth >= 224 && values.sidebarWidth <= 267,
+          viewport.name+' admin sidebar must fit the shared work area');
       }
       const news = page.getByTestId('admin-news-link');
       // :focus-visible intentionally follows keyboard modality. A synthetic
@@ -545,7 +624,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         const css = getComputedStyle(link);
         return {focused:document.activeElement === link, outlineWidth:parseFloat(css.outlineWidth),outlineStyle:css.outlineStyle};
       });
-      assert.ok(focus.focused && focus.outlineWidth >= 3 && focus.outlineStyle !== 'none',
+      assert.ok(focus.focused && focus.outlineWidth >= 2 && focus.outlineStyle !== 'none',
         viewport.name + ' nav keyboard focus is not visible');
       await page.keyboard.press('Tab');
       assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'A',
@@ -570,7 +649,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             headingColor:h.color,documentWidth:document.documentElement.scrollWidth,viewportWidth:document.documentElement.clientWidth};
         });
         assert.ok(Math.abs(metrics.left)<=2&&Math.abs(metrics.right)<=2,viewport.name+' '+route+' mismatched inner workspace gutters: '+JSON.stringify(metrics));
-        assert.ok(metrics.headingFont.includes('Fira Sans Extra Condensed'),route+' heading typography');
+        assert.ok(metrics.headingFont.includes('Fira Sans'),route+' heading typography');
         assert.ok(metrics.bodyFont.includes('Manrope'),route+' body typography');
         assert.ok(metrics.documentWidth<=metrics.viewportWidth+2,viewport.name+' '+route+' document overflow');
         const image='admin-'+testid+'-'+viewport.name+'.png';
@@ -735,10 +814,13 @@ try {
     serverLogs = (serverLogs + chunk.toString()).slice(-4000);
   });
   let ready = false;
-  for (let attempt = 0; attempt < 120; attempt++) {
+  const readyDeadline = Date.now() + 180000;
+  while (Date.now() < readyDeadline) {
     assert.equal(server.exitCode, null, 'Dev server exited: ' + serverLogs);
     try {
-      const response = await fetch(base + '/app/login', { signal:AbortSignal.timeout(1500) });
+      const response = await fetch(base + '/app/login', {
+        signal: AbortSignal.timeout(Math.max(1, Math.min(60000, readyDeadline - Date.now())))
+      });
       if (response.ok) { ready = true; break; }
     } catch { /* Starting */ }
     await delay(250);
@@ -766,7 +848,16 @@ try {
       }
       const response = await page.goto(url, { waitUntil:'domcontentloaded', timeout:30000 });
       await page.locator('body').waitFor();
+      const status = response?.status() ?? 0;
+      if (status !== route.expectedStatus) {
+        failures.push(`${route.path} ${viewport.name}: HTTP ${status}, expected ${route.expectedStatus}`);
+        await page.screenshot({path:path.join(artifacts,`${route.name}-${viewport.name}-error.png`),animations:'disabled'});
+        await page.close();
+        continue;
+      }
       if (route.name === 'admin-login') await page.getByTestId('admin-login-username').waitFor();
+      if (route.name === 'admin-login' && viewport.width <= 760 && await page.locator('.admin-signin-story').isVisible())
+        failures.push('admin login: artwork overlaps the compact sign-in layout');
       if (route.name === 'app-login') await page.getByTestId('phone-step').waitFor();
       await page.evaluate(() => document.fonts.ready);
       const typography = await page.evaluate(async () => {
@@ -794,14 +885,13 @@ try {
         } : null;
       });
       if(publicFont) {
-        if(await page.getByTestId('public-site').getAttribute('data-experience')!=='stadium')
-          failures.push(route.path+' '+viewport.name+': public page missing Stadium experience');
+        if(await page.getByTestId('public-site').getAttribute('data-experience')!=='club')
+          failures.push(route.path+' '+viewport.name+': public page missing the club frame');
         if(!publicFont.family.replace(/^['\"]/, '').startsWith('Fira Sans') || publicFont.size !== 16)
           failures.push(route.path+' '+viewport.name+': source public Fira Sans 16px mismatch: '+JSON.stringify(publicFont));
         if(publicFont.headlineSize !== null) {
-          const originalSize = viewport.width <= 650 ? 38 : 58;
-          if(Math.abs(publicFont.headlineSize-originalSize) > .5)
-            failures.push(route.path+' '+viewport.name+': measured original heading '+originalSize+'px vs '+publicFont.headlineSize+'px');
+          if(publicFont.headlineSize < 32 || publicFont.headlineSize > 76)
+            failures.push(route.path+' '+viewport.name+': catalog heading outside the display type range '+publicFont.headlineSize+'px');
         }
       }
       // Public footer navigation is contextual: Academy pages cannot inherit
@@ -809,15 +899,15 @@ try {
       if(route.name === 'academy' || route.name === 'first-team'){
         const footer = page.getByTestId('footer');
         const footerScope = await footer.getAttribute('data-organization');
-        const bannerLabel = (await page.getByTestId('public-city-banner').locator('strong').innerText()).trim();
+        const bannerDestination = await page.getByTestId('public-city-banner').locator('a').getAttribute('href');
         if(route.name === 'academy'){
-          if(footerScope !== 'lefteria_fc_academy' || bannerLabel !== 'ΑΚΑΔΗΜΙΑ' ||
+          if(footerScope !== 'lefteria_fc_academy' || bannerDestination !== '/academy/groups' ||
               await page.getByTestId('footer-nav-team').count() !== 0 ||
               await page.getByTestId('footer-nav-groups').count() !== 1)
-            failures.push('Academy: footer must keep verified Academy city/link scope '+JSON.stringify({footerScope,bannerLabel}));
-        }else if(footerScope !== 'lefteria_fc' || bannerLabel !== 'ΛΕΜΕΣΟΣ' ||
+            failures.push('Academy: footer must keep verified Academy link scope '+JSON.stringify({footerScope,bannerDestination}));
+        }else if(footerScope !== 'lefteria_fc' || bannerDestination !== '/about' ||
             await page.getByTestId('footer-nav-team').count() !== 1){
-          failures.push('First Team: footer must keep First Team navigation '+JSON.stringify({footerScope,bannerLabel}));
+          failures.push('First Team: footer must keep First Team navigation '+JSON.stringify({footerScope,bannerDestination}));
         }
       }
       const metrics = await page.evaluate(() => ({
@@ -831,11 +921,11 @@ try {
       // phone and 4K. Body text and the fixed Academy groups baseline stay intact.
       const displayType = await page.evaluate(kind => {
         const selectors = {
-          home:'.home-reference .public-hero-copy h1',
+          home:'.club-hero-copy h1',
           academy:'.academy-intro h1',
-          'first-team':'.team-heading:not(.matches-reference-heading) > h1',
-          'team-schedule':'.matches-reference-banner h1',
-          'app-login':'.login-welcome h2'
+          'first-team':'.team-heading:not(.team-secondary-page) .team-identity h1',
+          'team-schedule':'.team-secondary-page .team-identity h1',
+          'app-login':'.login-form-panel h1'
         };
         const selector = selectors[kind];
         if (!selector) return null;
@@ -847,9 +937,9 @@ try {
       },route.name);
       if(displayType) {
         const caps = {
-          home:viewport.width<=767?47:80,
-          academy:viewport.width<=767?55:76,
-          'first-team':viewport.width<=767?55:76,
+          home:viewport.width<=767?64:88,
+          academy:viewport.width<=767?55:82,
+          'first-team':viewport.width<=767?55:84,
           'team-schedule':viewport.width<=767?40:68,
           'app-login':viewport.width<=720?35:57
         };
@@ -880,114 +970,76 @@ try {
             adminPanel:rect('.admin-signin-grid>.admin-panel'),
             adminAction:rect('[data-testid="admin-login-submit"]'),
             adminFooter:rect('.admin-access-footer'),
-            memberSidebar:rect('.login-sidebar'),
             memberTopbar:rect('.login-topbar'),
+            memberContent:rect('.login-content'),
             memberWelcome:rect('.login-welcome'),
             memberPanel:rect('.login-form-panel'),
-            memberRoles:rect('.login-audience-grid'),
+            memberPhone:rect('[data-testid="phone-input"]'),
             memberAction:rect('[data-testid="request-otp-btn"]'),
-            memberBenefits:rect('.login-benefits'),
             registrationSteps:rect('[data-testid="step-indicator"]'),
             registrationCard:rect('[data-testid="form-card"]'),
-            hero:rect('.public-hero-stage,.home-hero,.hero,.public-hero'),
-            heroCopy:rect('.home-reference .public-hero-copy'),
-            publicRail:rect('.public-rail'),
+            hero:rect('.club-hero-layout'),
+            heroCopy:rect('.club-hero-copy'),
+            heroImage:rect('.club-hero-media'),
+            publicNavigation:rect('[data-testid="public-sidebar"]'),
             publicTopbar:rect('.public-header'),
             homeFixture:rect('[data-testid="public-hero-fixture"]'),
             homeTiles:rect('[data-testid="public-destinations"]'),
             homeMotto:rect('[data-testid="home-brand-interval"]'),
             homeSupporter:rect('[data-testid="public-supporter-banner"]'),
             homeNews:rect('[data-testid="public-home-news"]'),
-            homeMatchShowcase:rect('[data-testid="home-match-showcase"]'),
-            teamHeading:rect('.team-heading:not(.matches-reference-heading)'),
+            teamHeading:rect('.team-heading:not(.team-secondary-page)'),
             teamCover:rect('[data-testid="team-heading-photo"]'),
             teamTabs:rect('.team-heading .team-tabs')
           };
-          if (kind === 'app-login') result.roleButtons =
-            document.querySelectorAll('.login-audience-grid button').length;
           return result;
         },route.name);
         if (route.name==='home') {
-          const {hero,heroCopy:copy,homeFixture:fixture,publicRail:rail,publicTopbar:top,homeTiles:tiles,
-            homeMotto:motto,homeSupporter:supporter,homeNews:news,homeMatchShowcase:showcase}=referenceLayout;
-          if(!hero||!rail||!top||!tiles||!motto||!supporter||!news){
-            failures.push('home 1672×941: one or more reference sections are missing');
+          const {hero,heroCopy:copy,heroImage:image,homeFixture:fixture,publicNavigation:navigation,publicTopbar:top,homeTiles:tiles,
+            homeMotto:motto,homeSupporter:supporter,homeNews:news}=referenceLayout;
+          if(!hero||!copy||!image||!fixture||!navigation||!top||!tiles||!motto||!supporter||!news){
+            failures.push('home 1672×941: one or more club sections are missing');
           }else{
-            if(rail.width<150||rail.width>160)
-              failures.push('home: club rail should be 154px wide (actual '+rail.width+')');
-            if(top.height<60||top.height>68)
-              failures.push('home: reference topbar should be 64px tall (actual '+top.height+')');
-            if(hero.y<59||hero.y>70||hero.height<590||hero.height>950)
-              failures.push('home: Stadium editorial hero must be spacious, responsive and contained '+JSON.stringify(hero));
-            if(tiles.y<hero.bottom-2||tiles.y>hero.bottom+12||tiles.height<210||tiles.height>380)
-              failures.push('home: immersive photo destinations should follow the hero '+JSON.stringify(tiles));
-            if(!fixture || !copy || fixture.width<290 || fixture.width>410 ||
-               fixture.height<200 || fixture.right > hero.right+2 ||
-               fixture.x < copy.right+12)
-              failures.push('home: next-match must not overlap the editorial headline '+JSON.stringify({fixture,hero,copy}));
-            if(motto.y<tiles.bottom-2 || motto.y>tiles.bottom+4 || motto.height<120 || motto.height>400)
-              failures.push('home: club identity and live-data pulse must follow destinations '+JSON.stringify(motto));
-            if(supporter.y<motto.bottom-2||supporter.y>motto.bottom+100||supporter.height<120)
-              failures.push('home: original supporter artwork must follow the retained identity band '+JSON.stringify({supporter,motto}));
-            if(news.y<supporter.bottom-2||news.y>supporter.bottom+100)
-              failures.push('home: CMS news must follow the original supporter banner '+JSON.stringify({news,supporter}));
-            if(showcase&&showcase.y<news.bottom-2)
-              failures.push('home: original next/last match showcase must follow news');
-            if(Math.abs(top.x-rail.width)>2)
-              failures.push('home: topbar should begin at the rail boundary');
+            if(top.right>viewport.width+2||navigation.width<=0||navigation.height<=navigation.width||
+               navigation.right>hero.x+2)
+              failures.push('home: desktop sidebar must fit beside the page content');
+            if(hero.y<top.bottom-2||copy.right>image.x+2||image.height<300||image.right>viewport.width+2)
+              failures.push('home: the editorial image and headline must occupy their own columns '+JSON.stringify({hero,copy,image}));
+            if(fixture.x<image.x-2||fixture.right>image.right+2||fixture.y<image.y-2||fixture.bottom>hero.bottom+2)
+              failures.push('home: the next match must sit inside the right-hand hero column '+JSON.stringify({fixture,hero,image}));
+            if(tiles.y<hero.bottom-2||news.y<tiles.bottom-2)
+              failures.push('home: the destination cards and news must follow the hero in sequence');
+            if(motto.y<news.bottom-2||supporter.y<motto.bottom-2||supporter.height<120)
+              failures.push('home: club activity and supporter artwork must be visible in order');
           }
         }
         if (route.name==='first-team') {
           const {teamHeading,teamCover,teamTabs}=referenceLayout;
           if(!teamHeading||!teamCover||!teamTabs ||
-            teamHeading.height<320 ||
-            teamCover.height<teamHeading.height-2 ||
-            teamCover.width<teamHeading.width-2 ||
+            teamHeading.height<180 || teamCover.height<120 ||
+            teamCover.right>viewport.width+2 ||
             teamTabs.height<44 ||
             teamTabs.bottom>teamHeading.bottom+4) {
             failures.push('first-team: photographic club hero and working tabs are not aligned '+JSON.stringify({teamHeading,teamCover,teamTabs}));
           }
         }
         if (route.name==='admin-login') {
-          const {adminHeader:header,adminPanel:panel,adminAction:action,adminFooter:footer,documentHeight} = referenceLayout;
-          if (!header||!panel||!action||!footer)
-            failures.push('admin login 1672×941: missing reference sections');
-          else {
-            if (header.height<50||header.height>85)
-              failures.push('admin login: reference topbar differs sharply in height');
-            if (panel.x<825 || panel.width<560 || panel.x+panel.width>1680)
-              failures.push('admin login: right login panel is not in the reference column');
-            if (panel.y>150 || panel.bottom>875)
-              failures.push('admin login: panel obscured below the reference viewport');
-            if (action.bottom>890)
-              failures.push('admin login: submit action requires the user to scroll');
-            if (footer.y>910)
-              failures.push('admin login: bottom support/footer strip is below the viewport');
-            if (documentHeight>viewport.height+3)
-              failures.push('admin login: page scrolls in reference desktop viewport ('+documentHeight+' > '+viewport.height+')');
-          }
+          const {adminHeader:header,adminStory:story,adminPanel:panel,adminAction:action,adminFooter:footer} = referenceLayout;
+          if (!header||!story||!panel||!action||!footer)
+            failures.push('admin login: missing sign-in, club artwork or support links');
+          else if (story.height<240 || story.right>panel.x+2 || panel.width<300 ||
+            panel.right>viewport.width+2 || panel.y<header.bottom-2 ||
+            action.bottom>viewport.height || footer.y<panel.bottom-2)
+            failures.push('admin login: desktop artwork and sign-in controls must fit adjacent columns');
         }
         if (route.name==='app-login') {
-          const {memberSidebar:rail,memberTopbar:top,memberWelcome:welcome,
-            memberPanel:panel,memberRoles:roles,memberAction:action,memberBenefits:benefits,roleButtons} = referenceLayout;
-          if(!rail||!top||!welcome||!panel||!roles||!action||!benefits)
-            failures.push('member login: missing photographic/role or benefits reference sections');
-          else {
-            if(rail.width<140||rail.width>160)
-              failures.push('member login: reference vertical club navigation is not ~154px');
-            if(top.height<50||top.height>85)
-              failures.push('member login: top header height is not the reference size');
-            if(panel.x<800||panel.width<570||panel.right>1672)
-              failures.push('member login: role/OTP form outside the reference right column');
-            if(panel.y>180||roles.y>410)
-              failures.push('member login: role choices not visible at top of form');
-            if(roleButtons!==3)
-              failures.push('member login: missing one of the three photographic audience cards');
-            if(action.bottom>850)
-              failures.push('member login: OTP request is below first reference viewport');
-            if(benefits.y>960)
-              failures.push('member login: reference app benefits section pushed below the fold');
-          }
+          const {memberTopbar:top,memberContent:content,memberWelcome:welcome,
+            memberPanel:panel,memberPhone:phone,memberAction:action} = referenceLayout;
+          if(!top||!content||!welcome||!panel||!phone||!action)
+            failures.push('member login: missing welcome or phone sign-in controls');
+          else if(panel.x<welcome.right-2||panel.right>content.right+2||phone.y<panel.y||
+             action.y<phone.bottom-2||action.bottom>viewport.height)
+            failures.push('member login: phone entry and OTP request must be visible within the sign-in panel');
         }
       }
       // Record real computed styles per public page and section; a single
@@ -1012,7 +1064,7 @@ try {
           };
         };
         const candidates = [
-          '.public-header','.public-rail','.public-main','.public-footer',
+          '.public-header','.club-main-navigation','.public-main','.public-footer',
           '.public-page-heading','.public-section','.section-heading',
           '.public-news-grid','.public-group-grid','.public-group-card',
           '.article-body','.public-hero-stage'
@@ -1040,11 +1092,7 @@ try {
       }
       const screenshot = `${route.name}-${viewport.name}.png`;
       await page.screenshot({path:path.join(artifacts,screenshot),fullPage:true,animations:'disabled',timeout:30000});
-      const status = response?.status() ?? 0;
       results.push({route:route.path,viewport:viewport.name,width:viewport.width,status,...metrics,typography,publicFont,displayType,referenceLayout,sectionDesign,screenshot});
-      // Status assertions distinguish real rendering from a redirect, missing page, or server error.
-      // The isolated backend is intentionally absent: the roster must render its explicit 503 fallback.
-      if (status !== route.expectedStatus) failures.push(`${route.path} ${viewport.name}: HTTP ${status}, expected ${route.expectedStatus}`);
       if (metrics.scrollWidth > metrics.clientWidth + 2) failures.push(`${route.path} ${viewport.name}: horizontal overflow ${metrics.scrollWidth} > ${metrics.clientWidth}`);
       if (metrics.main < 1 && route.name !== 'app-login') failures.push(`${route.path} ${viewport.name}: missing main landmark`);
       if (!metrics.title.trim()) failures.push(`${route.path} ${viewport.name}: empty document title`);
@@ -1111,6 +1159,8 @@ try {
   let nativeThemePages=[];
   try {nativeThemePages=await verifyNativeThemePages(browser,base);}
   catch(error){failures.push('Native WYSIWYG palette override: '+(error.stack??error.message));}
+  try {await verifyPublicNavigation(browser,base);}
+  catch(error){failures.push('Public menu and homepage navigation: '+(error.stack??error.message));}
   let installation = [];
   try { installation = await verifyAppInstall(browser, base, artifacts); }
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }

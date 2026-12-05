@@ -57,12 +57,12 @@
   {/if}
 </section>
 <style>
-  .cohort-panel{border:1px solid var(--admin-border,#555);padding:12px;margin-block:12px;min-width:0}
+  .cohort-panel{border:1px solid var(--admin-border,var(--admin-line));padding:12px;margin-block:12px;min-width:0}
   header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
   h3{margin:0;font-size:16px}p{line-height:1.55;overflow-wrap:anywhere}
   fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;border:0;padding:0;min-width:0}
   label{display:grid;gap:5px;font-size:14px;min-width:0}
   .attest{grid-column:1/-1;display:flex;align-items:center;gap:10px}.attest input{width:20px;height:20px;flex-shrink:0}
-  select,button{box-sizing:border-box;font:inherit;min-height:44px;padding:8px 12px;color:inherit;background:var(--admin-surface,#181818);border:1px solid #777;border-radius:6px;max-width:100%}
-  button{font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}.submit{background:#e4bd67;color:#17191d;border-color:#e4bd67}.note{font-size:13px}
+  select,button{box-sizing:border-box;font:inherit;min-height:44px;padding:8px 12px;color:inherit;background:var(--admin-surface,var(--admin-surface));border:1px solid var(--admin-border);border-radius:6px;max-width:100%}
+  button{font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}.submit{background:var(--admin-gold);color:#17191d;border-color:var(--admin-accent-border)}.note{font-size:13px}
 </style>

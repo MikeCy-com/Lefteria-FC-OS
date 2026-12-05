@@ -57,12 +57,11 @@
   }
 </script>
 
-<section class="ballot-panel" data-testid="mobile-potm-ballot" aria-labelledby={id+'-title'}>
-  <header>
-    <p class="eyebrow">ΛΕΥΤΕΡΙΑ FC · ΠΡΩΤΗ ΟΜΑΔΑ</p>
+<section class="ballot-panel app-destination" data-testid="mobile-potm-ballot" aria-labelledby={id+'-title'}>
+  <header class="app-workspace-heading">
     <h1 id={id+'-title'}>Παίκτης του μήνα</h1>
-    <p>Μία ψήφος ανά επαληθευμένο λογαριασμό φιλάθλου και μήνα, με δυνατότητα αλλαγής ή απόσυρσης όσο η ψηφοφορία είναι ανοικτή.</p>
     {#if ballot}<p class="month" data-testid="mobile-potm-month">{potmMonthLabel(ballot.month_key)}</p>{/if}
+    <p>Μία ψήφος ανά επαληθευμένο λογαριασμό φιλάθλου και μήνα, με δυνατότητα αλλαγής ή απόσυρσης όσο η ψηφοφορία είναι ανοικτή.</p>
   </header>
   <div class="toolbar">
     <a href="/vote" data-testid="mobile-potm-results">Δημοσιευμένα αποτελέσματα ↗</a>
@@ -72,8 +71,8 @@
   {#if error}<p class="error" role="alert" data-testid="mobile-potm-error">{error}</p>{/if}
   {#if success}<p class="success" role="status" data-testid="mobile-potm-success">{success}</p>{/if}
   {#if ballot}
-    <div class="current" data-testid="mobile-potm-current">
-      <strong>Η ψήφος μου</strong>
+    <div class="current app-surface" data-testid="mobile-potm-current">
+      <h2>Η ψήφος μου</h2>
       <p>{ballot.my_vote_player_id===null?'Δεν έχεις ενεργή ψήφο.':currentName??'Έχεις καταχωρημένη ψήφο.'}</p>
     </div>
     {#if !ballot.voting_open}
@@ -101,7 +100,7 @@
         {/if}
       </div>
       {#if confirmation}
-        <section class="confirm" aria-labelledby={id+'-confirm'} data-testid="mobile-potm-confirmation">
+        <section class="confirm app-surface" aria-labelledby={id+'-confirm'} data-testid="mobile-potm-confirmation">
           <h2 id={id+'-confirm'}>Επιβεβαίωση</h2>
           <p>{confirmation==='withdraw'?'Θέλεις να αποσύρεις την ψήφο σου;':'Επιβεβαιώνεις την ψήφο σου για '+(selected?.name??'')+';'}</p>
           <div class="toolbar">
@@ -115,27 +114,25 @@
 </section>
 
 <style>
-  .ballot-panel{min-width:0;display:grid;gap:14px;padding:18px;border:1px solid var(--lf-line);border-radius:10px;background:var(--lf-surface);color:var(--lf-text)}
-  h1{font-size:var(--lf-type-display);line-height:1.15;margin:6px 0}
-  h2{margin:0 0 8px}p{margin:0;overflow-wrap:anywhere;line-height:1.5}
-  .eyebrow,.month{color:var(--lf-gold);font-weight:700;letter-spacing:.04em}
-  .month{margin-top:8px;text-transform:capitalize}
+  .ballot-panel{max-width:1180px;color:var(--lf-text)}
+  h2{font-size:25px;margin:0 0 8px}p{margin:0;overflow-wrap:anywhere;line-height:1.5}
+  .app-workspace-heading .month{flex:0 1 auto;padding:5px 9px;border-radius:7px;background:var(--lf-accent-wash);color:var(--lf-accent-bright);font-weight:700;text-transform:capitalize}
   .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .toolbar a,.toolbar button{min-height:44px;padding:10px 14px;border:1px solid var(--lf-line);border-radius:6px;text-decoration:none;box-sizing:border-box;font:inherit;font-weight:600;overflow-wrap:anywhere}
   .toolbar a,.secondary{color:var(--lf-text);background:var(--lf-elevated)}
   .primary{color:var(--lf-bg);background:var(--lf-gold);border-color:var(--lf-gold)!important}
-  .current,.notice,.confirm{padding:12px;border:1px solid var(--lf-line);border-radius:8px;background:var(--lf-elevated)}
-  .notice,.confirm{border-color:var(--lf-gold)}
+  .current,.confirm{border-left:3px solid var(--lf-accent)}
+  .notice{padding:12px;border:1px solid var(--lf-brand-edge);border-radius:8px;background:var(--lf-accent-wash)}
   .confirm .toolbar{margin-top:12px}
-  .choices{margin:0;padding:0;border:0;min-width:0;display:grid;gap:8px}
+  .choices{margin:0;padding:0;border:0;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}
   legend{font-weight:700;margin-bottom:8px}
-  .candidate{display:grid;grid-template-columns:20px 46px minmax(0,1fr);align-items:center;gap:10px;padding:10px;border:1px solid var(--lf-line);border-radius:8px;min-width:0;background:var(--lf-elevated);cursor:pointer}
-  .candidate.chosen{border-color:var(--lf-gold)}
+  .candidate{display:grid;grid-template-columns:20px 54px minmax(0,1fr);align-items:center;gap:10px;padding:12px;border:1px solid var(--lf-line);border-radius:8px;min-width:0;background:var(--lf-surface);cursor:pointer}
+  .candidate.chosen{border-color:var(--lf-accent);background:var(--lf-accent-wash)}
   input[type=radio]{accent-color:var(--lf-gold);width:18px;height:18px}
-  .portrait{width:46px;height:46px;overflow:hidden;border-radius:6px}
+  .portrait{width:54px;height:54px;overflow:hidden;border-radius:7px;background:var(--lf-bg)}
   .portrait :global(img){width:100%;height:100%;object-fit:cover}
   .details{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
   .details small{color:var(--lf-muted)}
-  .success{color:var(--lf-gold);font-weight:600}
-  .error{border:1px solid var(--lf-gold);padding:10px;border-radius:6px}
+  .success{color:#a5e0bb;font-weight:600}
+  .error{border:1px solid #aa5a53;color:#ffc2bf;background:#372023;padding:10px;border-radius:6px}
 </style>

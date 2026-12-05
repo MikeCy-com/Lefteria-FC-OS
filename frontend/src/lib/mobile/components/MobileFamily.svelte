@@ -165,11 +165,10 @@
   }
 </script>
 
-<section class="family-page" aria-labelledby={id + '-title'} data-testid="mobile-family">
-  <header class="family-heading">
-    <p>ΟΙΚΟΓΕΝΕΙΑ · ΛΕΥΤΕΡΙΑ FC</p>
+<section class="family-page app-destination" aria-labelledby={id + '-title'} data-testid="mobile-family">
+  <header class="app-workspace-heading">
     <h1 id={id + '-title'}>Τα παιδιά μου</h1>
-    <span>Επαληθευμένες συνδέσεις γονέα και αθλητών</span>
+    <p>Πρόγραμμα παιδιών και διαχείριση των οικογενειακών αδειών πρόσβασης.</p>
   </header>
 
   {#if status === 'loading' || status === 'idle'}
@@ -180,8 +179,49 @@
       <button type="button" disabled={busy} onclick={() => void onLoad()}>Δοκιμή ξανά</button>
     </div>
   {:else if family}
+    {#if family.children.length === 0}
+      <p class="family-notice" data-testid="family-empty">Δεν υπάρχουν επαληθευμένες συνδέσεις παιδιών για αυτόν τον λογαριασμό.</p>
+    {:else}
+      <div class="family-children" data-testid="family-children">
+        {#each family.children as child (child.id)}
+          <article class="family-child app-surface" data-testid="family-child">
+            <div class="family-child-avatar" aria-hidden="true">{child.name.trim().charAt(0).toLocaleUpperCase('el-GR')}</div>
+            <div class="family-child-body">
+              <p class="family-organization">{organizationLabel(child.organization_id)}</p>
+              <h2>{child.name}</h2>
+              <p>{teamTypeLabel(child.team_type)}</p>
+              <button type="button" disabled={busy} onclick={() => void onCalendar(child.id)}
+                class="family-calendar-link" aria-label={`Πρόγραμμα για ${child.name}`} data-testid="family-child-calendar">
+                Το πρόγραμμα <span aria-hidden="true">→</span>
+              </button>
+              {#if onRevokeDelegation && activeStatus === 'ready' && activeDelegations?.items.some(item => item.player_id === child.id && item.organization_id === child.organization_id)}
+                {#if confirmingRevokeId === child.id}
+                  <div class="family-cancel-confirm" data-testid="family-revoke-confirm">
+                    <p>Να ανακληθεί η ενεργή πρόσβαση οικογενειακής σύνδεσης για {child.name};</p>
+                    <div class="family-cancel-actions">
+                      <button type="button" disabled={busy || !!revokingPlayerId}
+                        data-testid="family-revoke-back" onclick={() => { confirmingRevokeId = null; }}>Όχι</button>
+                      <button type="button" disabled={busy || !!revokingPlayerId}
+                        data-testid="family-revoke-submit" onclick={() => void confirmRevoke(child.id)}>
+                        {revokingPlayerId === child.id ? 'Ανάκληση…' : 'Ναι, ανάκληση'}
+                      </button>
+                    </div>
+                  </div>
+                {:else}
+                  <button type="button" class="family-cancel-start"
+                    disabled={busy || !!revokingPlayerId} data-testid="family-revoke-start"
+                    aria-label={'Ανάκληση οικογενειακής πρόσβασης για ' + child.name}
+                    onclick={() => { confirmingRevokeId = child.id; }}>Ανάκληση οικογενειακής πρόσβασης</button>
+                {/if}
+              {/if}
+            </div>
+          </article>
+        {/each}
+      </div>
+    {/if}
     {#if family.children.length>0}
-      <section class="family-invitations family-permission-editor"
+      <div class="app-split-pane">
+      <section class="family-invitations app-surface family-permission-editor"
         aria-labelledby={id+'-permissions'} data-testid="family-permission-editor">
         <h2 id={id+'-permissions'}>Δώσε άδεια πρόσβασης</h2>
         <p>Πρόσθεσε ξεχωριστή πρόσβαση για παιδί ή δεύτερο γονέα / κηδεμόνα.</p>
@@ -227,7 +267,7 @@
         {#if permissionNotice}<p role="status">{permissionNotice}</p>{/if}
         {#if guardianError}<p role="alert">{guardianError}</p>{/if}
       </section>
-      <section class="family-invitations" data-testid="family-guardian-permissions">
+      <section class="family-invitations app-surface" data-testid="family-guardian-permissions">
         <h2>Όλες οι άδειες πρόσβασης</h2>
         <p>Άδειες παίκτη και γονέα / κηδεμόνα για κάθε παιδί, με ξεχωριστή ανάκληση.</p>
         {#if outgoingStatus==='ready' && outgoingInvitations}
@@ -325,45 +365,6 @@
           </div>
         {/if}
       </section>
-    {/if}
-    {#if family.children.length === 0}
-      <p class="family-notice" data-testid="family-empty">Δεν υπάρχουν επαληθευμένες συνδέσεις παιδιών για αυτόν τον λογαριασμό.</p>
-    {:else}
-      <div class="family-children" data-testid="family-children">
-        {#each family.children as child (child.id)}
-          <article class="family-child" data-testid="family-child">
-            <div class="family-child-avatar" aria-hidden="true">{child.name.trim().charAt(0).toLocaleUpperCase('el-GR')}</div>
-            <div class="family-child-body">
-              <p class="family-organization">{organizationLabel(child.organization_id)}</p>
-              <h2>{child.name}</h2>
-              <p>{teamTypeLabel(child.team_type)}</p>
-              <button type="button" disabled={busy} onclick={() => void onCalendar(child.id)}
-                class="family-calendar-link" aria-label={`Πρόγραμμα για ${child.name}`} data-testid="family-child-calendar">
-                Το πρόγραμμα <span aria-hidden="true">→</span>
-              </button>
-              {#if onRevokeDelegation && activeStatus === 'ready' && activeDelegations?.items.some(item => item.player_id === child.id && item.organization_id === child.organization_id)}
-                {#if confirmingRevokeId === child.id}
-                  <div class="family-cancel-confirm" data-testid="family-revoke-confirm">
-                    <p>Να ανακληθεί η ενεργή πρόσβαση οικογενειακής σύνδεσης για {child.name};</p>
-                    <div class="family-cancel-actions">
-                      <button type="button" disabled={busy || !!revokingPlayerId}
-                        data-testid="family-revoke-back" onclick={() => { confirmingRevokeId = null; }}>Όχι</button>
-                      <button type="button" disabled={busy || !!revokingPlayerId}
-                        data-testid="family-revoke-submit" onclick={() => void confirmRevoke(child.id)}>
-                        {revokingPlayerId === child.id ? 'Ανάκληση…' : 'Ναι, ανάκληση'}
-                      </button>
-                    </div>
-                  </div>
-                {:else}
-                  <button type="button" class="family-cancel-start"
-                    disabled={busy || !!revokingPlayerId} data-testid="family-revoke-start"
-                    aria-label={'Ανάκληση οικογενειακής πρόσβασης για ' + child.name}
-                    onclick={() => { confirmingRevokeId = child.id; }}>Ανάκληση οικογενειακής πρόσβασης</button>
-                {/if}
-              {/if}
-            </div>
-          </article>
-        {/each}
       </div>
     {/if}
     {#if onLoadActive && (activeStatus === 'loading' || activeStatus === 'idle')}
@@ -381,7 +382,7 @@
       <p class="family-notice" role="status" data-testid="family-revoke-success">{revokeSuccess}</p>
     {/if}
     {#if onLoadOutgoing}
-      <section class="family-invitations" aria-labelledby={id + '-outgoing'} data-testid="family-outgoing-invitations">
+      <section class="family-invitations app-surface" aria-labelledby={id + '-outgoing'} data-testid="family-outgoing-invitations">
         <h2 id={id + '-outgoing'}>Εκκρεμείς προσκλήσεις</h2>
         {#if outgoingStatus === 'idle' || outgoingStatus === 'loading'}
           <p class="family-outgoing-status" role="status" data-testid="family-outgoing-loading">Έλεγχος εκκρεμών αιτημάτων…</p>
@@ -449,38 +450,33 @@
   .family-permission-fields label{display:grid;gap:6px;color:#eee}
   .family-permission-fields input,.family-permission-fields select{
     min-height:44px;max-width:100%;padding:10px;border-radius:6px;
-    border:1px solid #55462a;background:#151717;color:#fff}
+    border:1px solid var(--lf-line);background:var(--lf-bg);color:var(--lf-text)}
   .family-permission-fields button{min-height:44px;padding:10px;border-radius:6px;
-    background:#372911;color:#ffca46;border:1px solid #a77520}
-  .family-page { max-width: 850px; margin: 0 auto; color: #f4f4f4; }
-  .family-heading { margin: 0 0 26px; }
-  .family-heading > p { color: #ffca46; font-size: 11px; font-weight: 700; letter-spacing: .10em; margin: 0 0 8px; }
-  .family-heading h1 { font-family: 'Fira Sans Extra Condensed', sans-serif; font-size: clamp(31px, 6vw, 43px); line-height: 1.1; margin: 0 0 8px; }
-  .family-heading span { font-size: 14px; color: #adb2b3; }
-  .family-notice { padding: 22px; border: 1px solid #303333; border-radius: 8px; background: #141717; color: #c5c8c9; line-height: 1.6; }
+    background:var(--lf-accent);color:var(--lf-on-accent);border:1px solid var(--lf-accent);font-weight:700;cursor:pointer}
+  .family-page { max-width: 1180px; color: var(--lf-text); }
+  .family-notice { margin:0; padding: 18px; border: 1px solid var(--lf-line); border-radius: var(--lf-radius); background: var(--lf-surface); color: var(--lf-muted); }
   .family-error { border-color: #bc5c4f; }
   .family-error p { margin: 0 0 16px; }
-  .family-error button, .family-calendar-link { min-height: 44px; border: 1px solid #a77520; padding: 10px 16px; background: #251d11; color: #ffca46; border-radius: 5px; cursor: pointer; font-weight: 600; }
+  .family-error button, .family-calendar-link { min-height: 44px; border: 1px solid var(--lf-brand-edge); padding: 10px 16px; background: var(--lf-elevated); color: var(--lf-accent-bright); border-radius: 5px; cursor: pointer; font-weight: 600; }
   .family-error button:disabled, .family-calendar-link:disabled { opacity: .55; cursor: wait; }
-  .family-error button:focus-visible, .family-calendar-link:focus-visible { outline: 2px solid #ffca46; outline-offset: 3px; }
+  .family-error button:focus-visible, .family-calendar-link:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
   .family-children { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; }
-  .family-child { min-width: 0; display: flex; align-items: start; gap: 15px; padding: 21px; border: 1px solid #38332a; border-radius: 10px; background: linear-gradient(145deg, #1c1c1b, #101313); }
-  .family-child-avatar { display: grid; place-items: center; flex: 0 0 48px; width: 48px; height: 48px; background: #332612; border: 1px solid #8b681e; border-radius: 50%; color: #ffca46; font-size: 21px; font-weight: 700; }
+  .family-child { display: flex; align-items: start; gap: 14px; }
+  .family-child-avatar { display: grid; place-items: center; flex: 0 0 43px; width: 43px; height: 43px; background: var(--lf-accent-wash); border: 1px solid var(--lf-brand-edge); border-radius: 9px; color: var(--lf-accent-bright); font-size: 21px; font-weight: 700; }
   .family-child-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-  .family-organization { margin: 1px 0 7px; color: #ffca46; font-size: 11px; font-weight: 700; }
+  .family-organization { margin: 1px 0 7px; color: var(--lf-accent-bright); font-size: 11px; font-weight: 700; }
   .family-child h2 { font-family: 'Fira Sans Extra Condensed', sans-serif; font-size: 25px; margin: 0 0 7px; }
-  .family-child-body > p:not(.family-organization) { font-size: 13px; color: #c2c5c6; margin: 0 0 14px; }
+  .family-child-body > p:not(.family-organization) { font-size: 14px; color: var(--lf-muted); margin: 0 0 13px; }
   .family-calendar-link { padding: 10px 13px; font-size: 13px; }
-  .family-invitations { margin-top: 22px; padding: 22px; border: 1px solid #343435; border-radius: 8px; background: #121415; }
-  .family-invitations h2 { font-size: 20px; margin: 0 0 8px; }
+  .family-invitations h2 { font-size: 25px; margin: 0 0 8px; }
   .family-outgoing-list { display: grid; gap: 10px; margin: 14px 0 20px; }
-  .family-outgoing-row { border: 1px solid #4e3b20; background: #211a10; padding: 14px; border-radius: 8px; }
+  .family-outgoing-row { border: 1px solid var(--lf-line); background: var(--lf-bg); padding: 14px; border-radius: 8px; }
   .family-outgoing-row strong { color: #f6f6f6; font-size: 14px; }
-  .family-outgoing-row p { color: #ffca46; font-size: 12px; margin: 7px 0; }
+  .family-outgoing-row p { color: var(--lf-accent-bright); font-size: 12px; margin: 7px 0; }
   .family-outgoing-row span { color: #bcb4a7; font-size: 12px; }
   .family-outgoing-status { color: #b8bdbe; font-size: 13px; line-height: 1.65; }
   .family-outgoing-error { border: 1px solid #934840; border-radius: 6px; padding: 12px; }
-  .family-outgoing-error button { min-height: 44px; border: 1px solid #a77520; background: #251d11; color: #ffca46; border-radius: 5px; cursor: pointer; padding: 9px 14px; }
+  .family-outgoing-error button { min-height: 44px; border: 1px solid var(--lf-brand-edge); background: var(--lf-elevated); color: var(--lf-accent-bright); border-radius: 5px; cursor: pointer; padding: 9px 14px; }
   .family-invitations-pending { margin-top: 15px; border-top: 1px solid #303333; padding-top: 16px; }
   .family-cancel-start { display: block; margin-top: 14px; min-height: 44px; border: 1px solid #82513c; border-radius: 6px; background: #302018; padding: 10px 14px; color: #f7b9a3; cursor: pointer; font-size: 12px; }
   .family-cancel-confirm { margin-top: 14px; padding: 12px; border: 1px solid #925844; border-radius: 6px; }
@@ -489,8 +485,8 @@
   .family-cancel-actions button { min-height: 44px; padding: 9px 14px; border: 1px solid #775c3f; border-radius: 6px; color: #f7e1ba; background: #201c16; cursor: pointer; }
   .family-cancel-actions button:last-child { border-color: #ae5f49; background: #3c1c17; color: #ffd0c5; }
   .family-cancel-actions button:disabled,.family-cancel-start:disabled { opacity: .6; cursor: wait; }
-  .family-cancel-start:focus-visible,.family-cancel-actions button:focus-visible { outline: 2px solid #ffca46; outline-offset: 3px; }
+  .family-cancel-start:focus-visible,.family-cancel-actions button:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
 
-  .family-invitations p { margin: 0 0 8px; font-size: 13px; color: #ffca46; font-weight: 700; }
+  .family-invitations p { margin: 0 0 8px; font-size: 13px; color: var(--lf-accent-bright); font-weight: 700; }
   .family-invitations span { font-size: 13px; color: #a6abac; line-height: 1.65; }
 </style>

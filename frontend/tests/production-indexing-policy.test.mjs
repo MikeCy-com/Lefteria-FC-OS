@@ -10,6 +10,20 @@ test('private shells including missing routes, data requests, case aliases and e
   for(const status of [200,302,401,404,503])assert.deepEqual(indexingHeaders(new URL('https://lefteriafc.cy'+path),status),{'x-robots-tag':'noindex, nofollow, noarchive','cache-control':'private, no-store'});
  }
 });
+test('academy intake receipts and document routes stay private without blocking public API projections',()=>{
+ const origin='https://lefteriafc.cy';
+ for(const path of ['/api/public/academy/registration','/api/public/academy/registration/example/documents']){
+  for(const status of [202,403,405,503]){
+   assert.deepEqual(indexingHeaders(new URL(path,origin),status),{
+    'x-robots-tag':'noindex, nofollow, noarchive',
+    'cache-control':'private, no-store'
+   },`${path} ${status}`);
+  }
+ }
+ for(const path of ['/api/public/site','/api/public/news','/api/public/academy/registrations']){
+  assert.deepEqual(indexingHeaders(new URL(path,origin),200),{},path);
+ }
+});
 test('indexable public production pages retain cache policy; preview and errors do not index',()=>{
  for(const path of ['/','/academy','/academy/groups','/news','/apple','/administration','/sitemap.xml','/robots.txt']){
   assert.deepEqual(indexingHeaders(new URL('https://lefteriafc.cy'+path),200),{},path);

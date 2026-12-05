@@ -27,5 +27,5 @@
 .workspace-directory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
 .workspace-directory-area{border:1px solid var(--admin-line);border-radius:8px;padding:12px;display:grid;gap:2px;align-content:start}
 .workspace-directory-area a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;text-decoration:none;padding:6px 8px;border-radius:4px;color:inherit}
-.workspace-directory-area a:hover,.workspace-directory-area a:focus-visible{outline:1px solid var(--admin-gold);color:var(--admin-gold)}
+.workspace-directory-area a:hover,.workspace-directory-area a:focus-visible{outline:1px solid var(--admin-accent-border);color:var(--admin-accent)}
 </style>

@@ -323,27 +323,27 @@
   {/each}
 </section>
 <style>
-  .development-goals{display:grid;gap:12px;border:1px solid #66512e;border-radius:10px;padding:14px;background:#151819}
-  .development-timeline{border:1px solid #504634;border-radius:8px;padding:10px 12px}
-  .development-timeline summary{cursor:pointer;min-height:28px;font-weight:750;color:#f6c95f}
-  .development-timeline summary:focus-visible{outline:3px solid #ffcc45;outline-offset:2px}
+  .development-goals{display:grid;gap:12px;border:1px solid var(--admin-line);border-radius:10px;padding:14px;background:var(--admin-surface)}
+  .development-timeline{border:1px solid var(--admin-line);border-radius:8px;padding:10px 12px}
+  .development-timeline summary{cursor:pointer;min-height:28px;font-weight:750;color:var(--admin-accent)}
+  .development-timeline summary:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
   .timeline-entries{display:grid;gap:12px;list-style:none;padding:0;margin:12px 0}
-  .timeline-entries li{display:grid;gap:3px;padding:9px 10px;border-left:3px solid #ba9b52;background:#1f2424}
-  .timeline-entries time{font-size:12px;color:#c9bc9e}
-  .timeline-entries a{color:#f2c365;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
-  .timeline-entries a:focus-visible{outline:3px solid #ffcc45;outline-offset:2px}
+  .timeline-entries li{display:grid;gap:3px;padding:9px 10px;border-left:3px solid var(--admin-accent-border);background:var(--admin-soft)}
+  .timeline-entries time{font-size:12px;color:var(--admin-accent)}
+  .timeline-entries a{color:var(--admin-accent);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+  .timeline-entries a:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
   .timeline-entries span{font-size:13px;overflow-wrap:anywhere}
   .goals-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
-  .goals-heading h4{margin:0;color:#ffca46}
-  .goal-form{display:grid;gap:10px;border:1px solid #49453d;border-radius:8px;padding:12px}
+  .goals-heading h4{margin:0;color:var(--admin-accent)}
+  .goal-form{display:grid;gap:10px;border:1px solid var(--admin-line);border-radius:8px;padding:12px}
   .goal-form label,.goal-row label{display:grid;gap:5px;font-size:13px}
-  .goal-form input,.goal-form select,.goal-form textarea{min-height:40px;border:1px solid #756445;border-radius:6px;padding:8px;color:#fff;background:#151819}
+  .goal-form input,.goal-form select,.goal-form textarea{min-height:40px;border:1px solid var(--admin-line);border-radius:6px;padding:8px;color:var(--admin-text);background:var(--admin-surface)}
   .goal-form textarea{min-height:66px}
   .archive-choice{display:flex!important;align-items:center}
   .archive-choice input{min-height:unset}
-  .goal-row{display:grid;gap:8px;padding:12px;border:1px solid #4b463b;border-radius:8px}
+  .goal-row{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-line);border-radius:8px}
   .goal-row p,.goal-row span{font-size:13px;overflow-wrap:anywhere}
   .goal-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .goal-row progress{width:100%;height:10px;accent-color:#f5bd43}
+  .goal-row progress{width:100%;height:10px;accent-color:var(--admin-accent)}
   .goal-row details{font-size:13px}
 </style>

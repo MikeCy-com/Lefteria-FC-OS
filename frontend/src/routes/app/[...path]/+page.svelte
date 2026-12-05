@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import { browser } from '$app/env';
   import MobileShell from '../../../lib/mobile/components/MobileShell.svelte';
+  import MobileIcon from '../../../lib/mobile/components/MobileIcon.svelte';
   import MobileGuestHome from '../../../lib/mobile/components/MobileGuestHome.svelte';
   import MobilePublicContent from '../../../lib/mobile/components/MobilePublicContent.svelte';
   import type {MobilePublicView} from '../../../lib/server/mobile-public-content';
@@ -48,7 +49,7 @@
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
-  import { ROLE_NAMES, TAB_NAMES, allowedTabs, isMobileRole, tabFromLocation, fanPublicDestination, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, fanPublicDestination, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
 
   let {data}: {data:{publicView:MobilePublicView}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
@@ -57,6 +58,11 @@
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
   const guestTab = $derived(guestRequestedTab(page.url));
   const activeTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
+  type MobileHistoryState = { mobileBackScope?: string };
+  const backScope = $derived(user?.current_role_available && role
+    ? JSON.stringify([user.id, role, role === 'management' ? $controller.organization?.organization_id : null])
+    : undefined);
+  const hasBack = $derived(!!backScope && !!role && !primaryTabs(role).includes(activeTab));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   const publicDestination = $derived(fanPublicDestination(activeTab, role));
   const brandOwner=$derived($controller.status==='anonymous' ? 'lefteria_fc' : brandOwnerForRole(role,
@@ -130,15 +136,28 @@
     // An announcement-page response is only an invalidation, never the total.
     if(scope&&scope===notificationScope)refreshNotificationBadge();
   }
+  async function navigateFromApp(href: string) {
+    if (href === page.url.pathname + page.url.search) return;
+    const state: MobileHistoryState = { mobileBackScope: backScope };
+    await goto(href, { reset: true, state });
+  }
+  async function goBack() {
+    const state = page.state as MobileHistoryState;
+    if (backScope && state.mobileBackScope === backScope) {
+      window.history.back();
+      return;
+    }
+    await goto('/app', { replaceState: true });
+  }
   async function openActivity(item:NotificationActivity){
     if(!notificationScope||item.kind==='private_message'&&!canOpenPrivateChat(role))return;
-    await goto(activityDestination(item),{reset:true});
+    await navigateFromApp(activityDestination(item));
   }
   async function openNotification(notice:AppNotification){
     const query=new URLSearchParams({tab:'announcements',
       organization_id:notice.organization_id,
       group:notice.group_id,notice:notice.announcement_id});
-    await goto('/app?'+query.toString(),{reset:true});
+    await navigateFromApp('/app?'+query.toString());
   }
   let signingOut = $state(false);
   $effect(() => {
@@ -159,14 +178,16 @@
     // guardian authorization check.
     const query = new URLSearchParams({ tab });
     if (role === 'parent' && tab === 'calendar' && childId) query.set('player_id', childId);
-    await goto('/app?' + query.toString(), { reset: true });
+    await navigateFromApp('/app?' + query.toString());
   }
   async function openAchievements(code?:AchievementCode){
     composing=false;
-    await goto('/app?'+new URLSearchParams({tab:'profile',achievement:code??'all'}).toString(),{reset:true});
+    await navigateFromApp('/app?'+new URLSearchParams({tab:'profile',achievement:code??'all'}).toString());
   }
   async function changeRole(nextRole: MobileRole, destination: 'home' | 'profile' = 'home') {
-    if (await controller.switchRole(nextRole)) await openTab(destination);
+    if (await controller.switchRole(nextRole)) {
+      await goto('/app?tab=' + destination, { reset: true, replaceState: true });
+    }
   }
   async function openProfile() {
     // Own-profile updates are supported for the current mobile identity.
@@ -189,11 +210,12 @@
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={openTab} onRoleChange={changeRole}
+    onBack={hasBack && !composing ? goBack : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={() => { composing = true; }}>
     {#if $controller.error && $controller.error !== $controller.organizationError && !(activeTab === 'profile' && role === 'fan' && user.current_role_available && !composing)}<p class="error" role="alert">{$controller.error}</p>{/if}
     {#if !user.current_role_available}
-      <section class="content-card" aria-labelledby="revoked-title" data-testid="revoked-role">
+      <section class="app-surface content-card" aria-labelledby="revoked-title" data-testid="revoked-role">
         <h1 id="revoked-title">Ο ρόλος δεν είναι πλέον διαθέσιμος</h1>
         <p>Η πρόσβαση με αυτόν τον ρόλο έχει αφαιρεθεί.</p>
         {#if $controller.availableRoles.includes('fan')}
@@ -210,19 +232,10 @@
             busy={$controller.busy} error={$controller.organizationError}
             onSelect={async (id) => { await controller.selectOrganization(id); }} />
         {:else if $controller.organizationError}
-          <section class="content-card"><p class="error" role="alert">{$controller.organizationError}</p>
+          <section class="app-surface content-card"><p class="error" role="alert">{$controller.organizationError}</p>
             <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void controller.refreshOrganization()}>Δοκιμή ξανά</button>
           </section>
         {/if}
-      {/if}
-      {#if activeTab === 'home' && !composing}
-        {#key user.id+':'+role}
-          <GuidedSetup
-            steps={mobileGuide({...user,role})}
-            scope={'mobile:'+user.id+':'+role}
-            title="Πρώτα βήματα στον ρόλο μου"
-            onNavigate={async href=>{await goto(href);}}/>
-        {/key}
       {/if}
       {#if activeTab === 'home' && role === 'parent' && !composing}
         {#key `${user.id}:${role}`}
@@ -312,26 +325,37 @@
         {/key}
       {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan') && !composing}
         {#key user.id+':'+role}
-          {#if role==='player'||role==='fan'}
-            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
-          {/if}
-          {#if role === 'player'}
-            <MobilePlayerClassrooms {controller}/>
-            <div id="hub-player-lesson" aria-hidden="true"></div>
-          {/if}
-          {#if role === 'parent' || role === 'player'}
-            <MobilePersonalLearningJourney {controller} viewerRole={role}/>
-          {/if}
           {#if role === 'fan'}
             <MobileAcademyEducation viewerRole={role} />
-          {/if}
-          {#if role === 'fan'}
             <MobileFanPayablHub {controller} />
-          {/if}
-          {#if role === 'player'}
-            <div id="hub-player-quiz" aria-hidden="true"></div>
-            <MobilePlayerWeeklyQuiz {controller} />
-            <MobilePlayerCoachFeedback {controller} />
+            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+          {:else}
+            <section class="app-destination" aria-labelledby="member-hub-title">
+              <header class="app-workspace-heading">
+                <h1 id="member-hub-title">{role === 'parent' ? 'Εκπαίδευση γονέων' : 'Εκπαίδευση παίκτη'}</h1>
+              </header>
+              {#if role === 'player'}
+                <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+              {/if}
+              <div class="member-hub-columns" class:player-hub={role === 'player'}>
+                <div>
+                  {#if role === 'player'}<div id="hub-player-lesson" aria-hidden="true"></div>{/if}
+                  {#if role === 'parent' || role === 'player'}
+                    <MobilePersonalLearningJourney {controller} viewerRole={role}/>
+                  {/if}
+                  {#if role === 'player'}
+                    <div id="hub-player-quiz" aria-hidden="true"></div>
+                    <MobilePlayerWeeklyQuiz {controller} />
+                  {/if}
+                </div>
+                {#if role === 'player'}
+                  <div>
+                    <MobilePlayerClassrooms {controller}/>
+                    <MobilePlayerCoachFeedback {controller} />
+                  </div>
+                {/if}
+              </div>
+            </section>
           {/if}
         {/key}
       {:else if activeTab === 'children' && role === 'parent' && !composing}
@@ -367,7 +391,7 @@
             onLoad={() => controller.loadFamily()} onCalendar={(childId) => openTab('calendar', childId)} />
           {#if $controller.familyStatus==='ready'&&$controller.family}
             {#each $controller.family.children.filter(child=>child.organization_id==='lefteria_fc_academy'&&child.team_type==='Academy') as child (child.id)}
-              <section class="content-card">
+              <section class="app-surface content-card">
                 <h2>{child.name}</h2>
                 <MobileGuardianEducationalSharing {controller} playerId={child.id}/>
               </section>
@@ -376,7 +400,7 @@
         {/key}
       {:else if activeTab === 'announcements' && role !== 'fan' && !composing}
         {#if role==='management' && (!$controller.organization?.organization_id || $controller.organization.requires_organization_selection)}
-          <section class="content-card" data-testid="announcements-organization-required">
+          <section class="app-surface content-card" data-testid="announcements-organization-required">
             <h1>Ανακοινώσεις</h1><p>Επίλεξε πρώτα οργανισμό.</p>
           </section>
         {:else}
@@ -391,41 +415,45 @@
           {/key}
         {/if}
       {:else if activeTab === 'notifications' && !composing}
+        <section class="app-destination notification-board" aria-labelledby="notification-board-title">
+          <header class="app-workspace-heading"><h1 id="notification-board-title">Ειδοποιήσεις</h1></header>
         {#if role==='fan'}
-          <section class="content-card" aria-labelledby="fan-notification-title">
-            <h1 id="fan-notification-title">Ειδοποιήσεις</h1>
-            <p>Οι ομαδικές ανακοινώσεις είναι διαθέσιμες μόνο στα ενεργά
-              μέλη ομάδων και Ακαδημίας.</p>
-          </section>
+          <p class="app-surface">Εδώ θα βρεις τις προσκλήσεις οικογενειακής πρόσβασης για τον λογαριασμό σου.</p>
           {#key JSON.stringify([user.id,user.phone,role])}
             <MobileInvitationActions {controller} {role} onOpen={()=>openTab('profile')}/>
           {/key}
         {:else if role==='management' &&
             (!$controller.organization?.organization_id ||
              $controller.organization.requires_organization_selection)}
-          <section class="content-card"><h1>Ειδοποιήσεις</h1>
-            <p>Επίλεξε πρώτα οργανισμό.</p></section>
+          <p class="app-surface">Επίλεξε πρώτα οργανισμό.</p>
         {:else}
           {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')}
-            <MobileNotificationActivity {controller} privateAllowed={canOpenPrivateChat(role)}
-              onOpen={openActivity} onRefresh={()=>refreshNotificationBadge()}/>
-            <MobileAppNotificationInbox {controller}
-              scopeKey={notificationScope}
-              onUnreadChange={acceptInboxCount}
-              onOpen={openNotification}/>
-            <MobileGroupUnreadActions {controller} onOpen={()=>openChatMode('groups')}/>
-            <MobileMemberActions {controller} {role}
-              onCalendar={childId=>openTab('calendar',childId)}
-              onFinancials={()=>openTab('financials')}/>
-            {#if canOpenPrivateChat(role)}
-              <MobileGroupUnreadActions {controller} privateMode={true} onOpen={()=>openChatMode('private')}/>
-              <MobileInvitationActions {controller} {role} onOpen={()=>openChatMode('private')}/>
-            {/if}
+            <div class="notification-columns">
+              <div>
+                <MobileNotificationActivity {controller} privateAllowed={canOpenPrivateChat(role)}
+                  onOpen={openActivity} onRefresh={()=>refreshNotificationBadge()}/>
+                <MobileAppNotificationInbox {controller}
+                  scopeKey={notificationScope}
+                  onUnreadChange={acceptInboxCount}
+                  onOpen={openNotification}/>
+              </div>
+              <div>
+                <MobileMemberActions {controller} {role}
+                  onCalendar={childId=>openTab('calendar',childId)}
+                  onFinancials={()=>openTab('financials')}/>
+                <MobileGroupUnreadActions {controller} onOpen={()=>openChatMode('groups')}/>
+                {#if canOpenPrivateChat(role)}
+                  <MobileGroupUnreadActions {controller} privateMode={true} onOpen={()=>openChatMode('private')}/>
+                  <MobileInvitationActions {controller} {role} onOpen={()=>openChatMode('private')}/>
+                {/if}
+              </div>
+            </div>
           {/key}
         {/if}
+        </section>
       {:else if activeTab === 'chat' && role !== 'fan' && !composing}
         {#if role === 'management' && (!$controller.organization?.organization_id || $controller.organization.requires_organization_selection)}
-          <section class="content-card" data-testid="chat-organization-required"><h1>Μηνύματα</h1><p>Επίλεξε οργανισμό για να δεις τις συνομιλίες.</p></section>
+          <section class="app-surface content-card" data-testid="chat-organization-required"><h1>Μηνύματα</h1><p>Επίλεξε οργανισμό για να δεις τις συνομιλίες.</p></section>
         {:else}
           {#if role==='parent'||role==='coach'||role==='management'}
             <div class="chat-mode-tabs" role="group" aria-label="Τύπος συνομιλίας">
@@ -445,7 +473,7 @@
         {/if}
       {:else if (activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan' && !composing}
         {#if role === 'management' && (!$controller.organization?.organization_id || $controller.organization.requires_organization_selection)}
-          <section class="content-card" data-testid="calendar-organization-required"><h1>Πρόγραμμα</h1><p>Επίλεξε οργανισμό για να δεις το πρόγραμμά του.</p></section>
+          <section class="app-surface content-card" data-testid="calendar-organization-required"><h1>Πρόγραμμα</h1><p>Επίλεξε οργανισμό για να δεις το πρόγραμμά του.</p></section>
         {:else}
           {#key `${user.id}:${role}:${activeTab}:${role === 'management' ? $controller.organization?.organization_id : ''}`}
             <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : 'all'} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
@@ -468,23 +496,34 @@
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
         <MobilePublicContent tab={activeTab} view={data.publicView}/>
       {:else if activeTab==='gamehub'&&role==='fan'&&!composing}
-        <section class="content-card" data-testid="mobile-gamehub">
-          <h1>Παιχνίδια</h1>
-          <p>Εκπαίδευση και Football IQ μέσα στην εφαρμογή. Η πρόσβαση στο εκπαιδευτικό υλικό ελέγχεται από τη συνδρομή σου.</p>
-          <button type="button" class="primary" onclick={()=>void openTab('traininghub')}>Training Hub</button>
-          <button type="button" class="secondary" onclick={()=>void openTab('potm')}>Παίκτης του μήνα</button>
+        <section class="app-destination" data-testid="mobile-gamehub" aria-labelledby="game-hub-title">
+          <header class="app-workspace-heading"><h1 id="game-hub-title">Παιχνίδια</h1></header>
+          <div class="game-options">
+            <article class="app-surface">
+              <MobileIcon name="grid" size={27}/>
+              <h2>Training Hub</h2>
+              <p>Ασκήσεις Football IQ, μαθήματα και πρόοδος για εγγεγραμμένους συνδρομητές.</p>
+              <button type="button" class="primary" onclick={()=>void openTab('traininghub')}>Άνοιγμα Training Hub</button>
+            </article>
+            <article class="app-surface">
+              <MobileIcon name="trophy" size={27}/>
+              <h2>Παίκτης του μήνα</h2>
+              <p>Δες την τρέχουσα ψηφοφορία ή τα δημοσιευμένα αποτελέσματα.</p>
+              <button type="button" class="secondary" onclick={()=>void openTab('potm')}>Άνοιγμα ψηφοφορίας</button>
+            </article>
+          </div>
         </section>
       {:else if activeTab === 'more' && !composing}
-        <section class="content-card more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace"><h1 id="more-title">{TAB_NAMES.more}</h1>
+        <section class="app-surface content-card more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace"><h1 id="more-title">{TAB_NAMES.more}</h1>
           <nav class="more-links" aria-label="Ενότητες εφαρμογής">
             {#each allowedTabs(role).filter((tab) => !['home', 'more', 'profile'].includes(tab)) as tab (tab)}
-              <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]}</button>
+              <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{TAB_NAMES[tab]} <MobileIcon name="arrow" size={17} /></button>
             {/each}
           </nav>
           <div class="more-account-actions"><button class="secondary" type="button" disabled={$controller.busy} onclick={()=>void openProfile()}>Το προφίλ μου</button><button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button></div>
         </section>
         {#if publicClubBrand}
-          <section class="content-card club-mobile-contact" aria-labelledby="mobile-club-contact-heading"
+          <section class="app-surface content-card club-mobile-contact" aria-labelledby="mobile-club-contact-heading"
             data-testid="mobile-club-contact">
             <h2 id="mobile-club-contact-heading">{publicClubBrand.name} · Επικοινωνία</h2>
             {#if publicClubBrand.address}<p>{publicClubBrand.address}</p>{/if}
@@ -503,13 +542,15 @@
           </section>
         {/if}
         {#key user.id+':'+role}
-          <GuidedSetup
-            steps={mobileGuide({...user,role})}
-            scope={'mobile:'+user.id+':'+role}
-            title="Οδηγός χρήσης εφαρμογής"
-            onNavigate={async href=>{await goto(href);}}/>
+          <div class="app-guide">
+            <GuidedSetup
+              steps={mobileGuide({...user,role})}
+              scope={'mobile:'+user.id+':'+role}
+              title="Οδηγός χρήσης εφαρμογής"
+              onNavigate={async href=>{await goto(href);}}/>
+          </div>
         {/key}
-        <section class="content-card os-install-card" aria-labelledby="os-install-title"
+        <section class="app-surface content-card os-install-card" aria-labelledby="os-install-title"
           data-testid="mobile-more-os-install">
           <h2 id="os-install-title">Η επίσημη εφαρμογή Lefteria FC</h2>
           <p>Εγκατέστησε την εφαρμογή στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
@@ -518,19 +559,44 @@
         <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
 
       {:else}
-        <section class="content-card development" aria-labelledby="development-title" data-testid="under-developments">
+        <section class="app-surface content-card development" aria-labelledby="development-title" data-testid="under-developments">
           <p class="context">{ROLE_NAMES[role] + ($controller.organization?.organization_name ? ` · ${$controller.organization.organization_name}` : '')}</p>
           <h1 id="development-title">{composing ? 'Δημιουργία ανάρτησης' : TAB_NAMES[activeTab]}</h1>
           <p class="development-label">Under Developments</p>
-          {#if composing}<button class="secondary" type="button" onclick={() => { composing = false; }}>Πίσω</button>{/if}
+          {#if composing}
+            <p>Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.</p>
+            <button class="secondary" type="button" onclick={() => { composing = false; }}>Πίσω</button>
+          {:else if activeTab==='social'}
+            <p>Για τις νεότερες ενημερώσεις της ομάδας σου, άνοιξε τις επίσημες ανακοινώσεις ή τη συζήτηση της ομάδας.</p>
+            <button class="secondary" type="button" onclick={()=>void openTab('announcements')}>Ανακοινώσεις</button>
+            <button class="secondary" type="button" onclick={()=>void openTab('chat')}>Μηνύματα ομάδας</button>
+          {:else if activeTab==='predict'}
+            <p>Η υποβολή προβλέψεων δεν είναι ακόμη διαθέσιμη.</p>
+            <button class="secondary" type="button" onclick={()=>void openTab('fixtures')}>Πρόγραμμα αγώνων</button>
+          {:else if role==='management' && (activeTab==='teams'||activeTab==='financials')}
+            <p>Για αυτή την εργασία χρησιμοποίησε τον ξεχωριστό λογαριασμό διαχείρισης.</p>
+            <a class="workspace-link" href={activeTab==='teams' ? '/admin/groups' : '/admin/finance'}>Άνοιγμα διαχείρισης <MobileIcon name="arrow" size={17}/></a>
+          {/if}
         </section>
+      {/if}
+      {#if activeTab === 'home' && !composing}
+        {#key user.id+':'+role}
+          <div class="app-guide">
+            <GuidedSetup
+              steps={mobileGuide({...user,role})}
+              scope={'mobile:'+user.id+':'+role}
+              title="Πρώτα βήματα στον ρόλο μου"
+              initiallyOpen={false}
+              onNavigate={async href=>{await goto(href);}}/>
+          </div>
+        {/key}
       {/if}
     {/if}
   </MobileShell>
 {:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab)}
   <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}/>
 {:else}
-  <div class="app-status">
+  <div class="lf-mobile-theme app-status">
     {#if $controller.status === 'unavailable'}
       <p role="alert">{$controller.error}</p>
       <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void controller.bootstrap()}>Δοκιμή ξανά</button>
@@ -540,41 +606,45 @@
 {/if}
 
 <style>
-  .content-card { margin:0 0 16px; padding:20px; border:1px solid #292b2c; border-radius:8px; background:linear-gradient(135deg,#17191a,#101112); }
-  .content-card h1 { max-width:none; margin:0 0 14px; font-family:'Fira Sans Extra Condensed',sans-serif; font-size:28px; line-height:1.15; }
-  .content-card p { color:#a6aaad; }
-  .content-card .context { margin:0 0 8px; color:#ffca46; font-size:12px; }
-  .development { margin-top:16px; min-height:180px; }
-  .development-label { font-size:16px; }
-  .error { margin:0 0 16px; padding:12px; border:1px solid #ef444455; border-radius:6px; background:#ef444411; color:#fca5a5!important; overflow-wrap:anywhere; }
-  button { min-height:44px; padding:10px 16px; border:1px solid #383c3e; border-radius:6px; font:inherit; cursor:pointer; }
-  .primary { margin:8px 8px 0 0; border-color:#f6bb38; background:#f6bb38; color:#080808; }
-  .secondary { background:#151718; color:#ffca46; }
-  button:disabled { opacity:.55; cursor:wait; }
-  button:focus-visible { outline:2px solid #ffca46; outline-offset:3px; }
-  .club-mobile-contact{display:grid;gap:10px}
-  .club-mobile-contact h2{margin:0;font:750 20px/1.25 'Fira Sans Extra Condensed',sans-serif}
-  .club-mobile-contact p{font-size:13px;margin:0}
-  .club-mobile-contact-links{display:flex;flex-wrap:wrap;gap:8px}
-  .club-mobile-contact-links a{display:inline-flex;align-items:center;min-height:40px;padding:8px 12px;
-    border:1px solid #5b4929;border-radius:6px;color:#f3c45e;text-decoration:none;
-    font-size:12px;overflow-wrap:anywhere}
-  .club-mobile-contact-links a:focus-visible{outline:2px solid #f7c655;outline-offset:2px}
-  .os-install-card{display:grid;gap:9px}
-  .os-install-card h2{margin:0;font-size:20px}
-  .os-install-card p{margin:0;font-size:13px}
-  .os-install-card :global(.public-app-open){justify-self:start;min-height:44px;padding:10px 14px}
-  .more-links { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:9px; }
-  .more-links button { text-align:left; }
-  .more-account-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid #383c3e}
-  .more-workspace{min-width:0}
-  .app-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; background:#080808; color:#fff; font-family:'Fira Sans',sans-serif; }
-  .app-status p { max-width:32rem; text-align:center; }
-  .fan-public-link{display:inline-flex;gap:14px;align-items:center;min-height:48px;padding:12px 18px;border:1px solid #f6bb38;border-radius:8px;background:linear-gradient(120deg,#ffda68,#f6bb38);color:#080808;font-weight:700;text-decoration:none}
-  .fan-public-link:focus-visible{outline:2px solid #ffca46;outline-offset:3px}
-  .chat-mode-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 14px 0}
-  .chat-mode-tabs button{min-height:44px;background:#202325;border:1px solid #525252;
-    color:#f0e0bd;border-radius:10px;font-family:var(--lf-body);font-weight:700;cursor:pointer}
-  .chat-mode-tabs button.current{background:#3b301e;border-color:var(--lf-gold);color:var(--lf-gold-light)}
-  .chat-mode-tabs button:focus-visible{outline:2px solid var(--lf-gold);outline-offset:2px}
+  .content-card { margin-bottom:16px; }
+  .content-card h1 { font-size:clamp(28px,4vw,40px); }
+  .content-card h2 { font-size:clamp(22px,3vw,30px); }
+  .content-card .context { margin:0 0 8px; color:var(--lf-accent); font-size:13px; font-weight:700; }
+  .development { min-height:170px; }
+  .error { margin:0 0 16px; padding:10px 12px; border:1px solid #c26660; border-radius:8px; background:#44252a; color:#ffe4e1; overflow-wrap:anywhere; }
+  button { min-height:44px; padding:8px 13px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-bg); color:var(--lf-text); font-weight:600; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--lf-brand-edge); color:var(--lf-accent-bright); }
+  .primary { margin:8px 8px 0 0; border-color:var(--lf-accent); background:var(--lf-accent); color:var(--lf-on-accent); }
+  .primary:hover:not(:disabled) { background:var(--lf-accent-bright); color:var(--lf-on-accent); }
+  .club-mobile-contact, .os-install-card { display:grid; gap:9px; }
+  .club-mobile-contact h2, .club-mobile-contact p, .os-install-card h2, .os-install-card p { margin:0; }
+  .club-mobile-contact-links { display:flex; flex-wrap:wrap; gap:8px; }
+  .club-mobile-contact-links a { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
+  .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; }
+  .more-links button { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:start; }
+  .more-links button :global(svg) { flex-shrink:0; color:var(--lf-accent); }
+  .more-account-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; padding-top:16px; border-top:1px solid var(--lf-line); }
+  .notification-columns,.notification-columns > div,.member-hub-columns,.member-hub-columns > div,.game-options { display:grid; gap:16px; min-width:0; align-items:start; }
+  .notification-board :global(.actions-panel), .notification-board :global(.invitation-actions), .notification-board :global(.unread-actions) { margin:0; }
+  .game-options :global(svg) { margin-bottom:12px; color:var(--lf-accent); }
+  .workspace-link { display:inline-flex; align-items:center; gap:10px; min-height:44px; color:var(--lf-accent-bright); font-weight:700; }
+  @media(min-width:730px) and (max-width:1023px), (min-width:1180px) {
+    .notification-columns { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+    .member-hub-columns.player-hub { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
+    .game-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  .app-guide { margin-top:16px; }
+  .app-guide :global(.setup) { border-color:var(--lf-line); background:var(--lf-surface); color:var(--lf-text); }
+  .app-guide :global(.setup-eyebrow) { display:none; }
+  .app-guide :global(.setup-count), .app-guide :global(.setup-verified) { color:var(--lf-accent-bright); }
+  .app-guide :global(.setup-progress), .app-guide :global(.setup-desc) { color:var(--lf-muted); }
+  .app-guide :global(.setup-primary), .app-guide :global(.setup-bar span) { border-color:var(--lf-accent); background:var(--lf-accent); color:var(--lf-on-accent); }
+  .app-guide :global(.setup-toggle), .app-guide :global(.setup-secondary) { border-color:var(--lf-line); background:var(--lf-bg); color:var(--lf-text); }
+  .app-guide :global(.setup-steps button.current) { border-color:var(--lf-brand-edge); background:var(--lf-elevated); }
+  .app-guide :global(.number) { border-color:var(--lf-brand-edge); color:var(--lf-accent-bright); }
+  .app-status { display:grid; align-content:center; justify-items:center; gap:12px; min-height:100dvh; padding:24px; }
+  .app-status p { max-width:32rem; margin:0; text-align:center; }
+  .chat-mode-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:14px; padding:6px; border:1px solid var(--lf-line); border-radius:12px; background:var(--lf-surface); }
+  .chat-mode-tabs button { border-color:transparent; background:transparent; }
+  .chat-mode-tabs button.current { background:var(--lf-accent-wash); color:var(--lf-accent-bright); }
 </style>

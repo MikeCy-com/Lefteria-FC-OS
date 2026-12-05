@@ -271,5 +271,5 @@
 .pos-cashier-shifts label:not(.pos-cashier-confirm){display:grid;gap:6px;max-width:450px}
 .pos-cashier-shifts select,.pos-cashier-shifts input[type=text]{width:100%}
 .pos-cashier-confirm{display:flex;gap:8px;align-items:center}
-.pos-reconciliation{border:1px solid #50452c;border-radius:10px;padding:12px}
+.pos-reconciliation{border:1px solid var(--admin-line);border-radius:10px;padding:12px}
 </style>

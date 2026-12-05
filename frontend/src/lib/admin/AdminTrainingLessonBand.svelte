@@ -92,12 +92,12 @@
   {/if}
 </section>
 <style>
-  .band-panel{border:1px solid var(--admin-border,#555);padding:12px;margin-block:12px;min-width:0}
+  .band-panel{border:1px solid var(--admin-border,var(--admin-line));padding:12px;margin-block:12px;min-width:0}
   h3{margin:0 0 10px;font-size:16px}p{overflow-wrap:anywhere;line-height:1.5;font-size:14px}
   fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;border:0;padding:12px 0;margin:0;min-width:0}
   label{display:grid;gap:5px;min-width:0;font-size:14px}legend{font-weight:700}
-  input,select,button,textarea{box-sizing:border-box;min-width:0;min-height:44px;font:inherit;padding:8px;border:1px solid #777;background:var(--admin-surface,#181818);color:inherit}
+  input,select,button,textarea{box-sizing:border-box;min-width:0;min-height:44px;font:inherit;padding:8px;border:1px solid var(--admin-border);background:var(--admin-surface,var(--admin-surface));color:inherit}
   button{font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}
   .attest{grid-column:1/-1;display:flex;align-items:center;gap:8px}.attest input{width:20px;flex-shrink:0}
-  .lesson-body{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #777;padding:12px}
+  .lesson-body{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--admin-border);padding:12px}
 </style>

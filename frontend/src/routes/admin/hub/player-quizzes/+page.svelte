@@ -297,28 +297,28 @@
 {/if}
 
 <style>
-  .editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--lf-text,#f0f0ee)}
-  header{padding:25px;border:1px solid #785b24;border-radius:14px;background:#1b1d1c}
-  .eyebrow{font-size:11px;letter-spacing:.13em;color:#f5bb44;font-weight:700}
+  .editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--lf-text,var(--admin-text))}
+  header{padding:25px;border:1px solid var(--admin-line);border-radius:14px;background:var(--admin-soft)}
+  .eyebrow{font-size:11px;letter-spacing:.13em;color:var(--admin-accent);font-weight:700}
   h1{font-size:clamp(28px,5vw,42px);margin:7px 0}h2{font-size:22px;margin:0 0 15px}
-  header p,.panel p{font-size:14px;line-height:1.7;color:#c2c6c4}
-  a{color:#f3bc50}
+  header p,.panel p{font-size:14px;line-height:1.7;color:var(--admin-muted)}
+  a{color:var(--admin-accent)}
   .toolbar,.actions{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:18px 0}
   .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:17px}
-  .panel{padding:22px;border:1px solid #414542;border-radius:14px;background:#1b1e1e;margin:16px 0}
+  .panel{padding:22px;border:1px solid var(--admin-line);border-radius:14px;background:var(--admin-soft);margin:16px 0}
   label{display:grid;gap:7px;font-size:13px;font-weight:700;min-width:0;margin:10px 0}
   .fields,.answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  input,select,textarea{width:100%;min-height:44px;background:#121515;color:#f4f2ec;border:1px solid #626463;border-radius:9px;padding:10px;font:inherit}
-  fieldset{border:1px solid #5b5449;border-radius:10px;padding:15px;margin:15px 0}
+  input,select,textarea{width:100%;min-height:44px;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:9px;padding:10px;font:inherit}
+  fieldset{border:1px solid var(--admin-line);border-radius:10px;padding:15px;margin:15px 0}
   legend{font-weight:700;font-size:14px;padding:0 6px}
-  button{min-height:44px;border:1px solid #947331;border-radius:9px;background:#30281b;color:#ffe1a0;padding:10px 15px;cursor:pointer}
+  button{min-height:44px;border:1px solid var(--admin-accent-border);border-radius:9px;background:var(--admin-tint);color:var(--admin-accent);padding:10px 15px;cursor:pointer}
   button:disabled{opacity:.55;cursor:default}
-  .primary{background:#c89426;color:#151512;font-weight:700}
-  button:focus-visible,a:focus-visible{outline:2px solid #ffd36d;outline-offset:3px}
+  .primary{background:var(--admin-warning-fill);color:#151512;font-weight:700}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
   .list{list-style:none;padding:0}.list li{margin:9px 0}
   .list button{width:100%;display:grid;gap:7px;text-align:left}.list span{font-size:12px}
-  .review-question{padding:13px 0;border-top:1px solid #414542;font-size:14px;line-height:1.7}
-  .review-question li.correct{color:#d4ecaa;font-weight:700}
-  .error{color:#ffcdbe}.success{color:#d4ecaa}
+  .review-question{padding:13px 0;border-top:1px solid var(--admin-line);font-size:14px;line-height:1.7}
+  .review-question li.correct{color:var(--admin-success-ink);font-weight:700}
+  .error{color:var(--admin-error-ink)}.success{color:var(--admin-success-ink)}
   @media(max-width:800px){.layout,.fields,.answers{grid-template-columns:1fr}.editor{padding:12px}}
 </style>

@@ -273,11 +273,11 @@
   .academy-profile-form label{display:grid;gap:6px;font-size:13px}
   .academy-profile-form input,.academy-profile-form textarea{width:100%}
   .academy-profile-actions{display:flex;gap:10px;align-items:center;grid-column:1/-1}
-  .academy-publication{display:grid;gap:10px;grid-column:1/-1;padding:17px;border:1px solid #80662b;background:#15130e}
+  .academy-publication{display:grid;gap:10px;grid-column:1/-1;padding:17px;border:1px solid var(--admin-accent-border);background:var(--admin-surface)}
   .academy-publication .academy-visibility-choice{display:flex;gap:12px;align-items:center;font-size:16px;font-weight:800}
-  .academy-visibility-choice input{width:20px;height:20px;accent-color:#eac15f;flex-shrink:0}
-  .academy-publication>p{line-height:1.55;color:#d0d0d0;font-size:13px;margin:0}
-  .academy-publication .academy-visibility-status{font-weight:800;color:#eac15f}
+  .academy-visibility-choice input{width:20px;height:20px;accent-color:var(--admin-accent);flex-shrink:0}
+  .academy-publication>p{line-height:1.55;color:var(--admin-muted);font-size:13px;margin:0}
+  .academy-publication .academy-visibility-status{font-weight:800;color:var(--admin-accent)}
   .academy-publication button{justify-self:start;min-height:44px}
   @media(max-width:700px){.academy-profile-form{grid-template-columns:1fr}.academy-publication button{width:100%}}
 .group-banner-preview{grid-column:1/-1;display:grid;gap:8px;max-width:100%;min-width:0}

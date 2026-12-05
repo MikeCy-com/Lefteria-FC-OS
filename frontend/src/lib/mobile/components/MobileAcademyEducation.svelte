@@ -37,15 +37,10 @@
   const id = $props.id();
 </script>
 
-<section class="academy-learning" aria-labelledby={id+'-title'} data-testid="parent-education-hub" data-hub-role={viewerRole}>
-  <header class="education-hero">
-    <p class="education-kicker">ΛΕΥΤΕΡΙΑ FC · ΑΚΑΔΗΜΙΑ</p>
-    <h1 id={id+'-title'}>HUB · Μαθαίνουμε μαζί</h1>
+<section class="academy-learning app-destination" aria-labelledby={id+'-title'} data-testid="parent-education-hub" data-hub-role={viewerRole}>
+  <header class="app-workspace-heading">
+    <h1 id={id+'-title'}>Εκπαιδευτική βιβλιοθήκη HUB</h1>
     <p>{viewerRole === 'player' ? 'Μικρά βήματα για να μαθαίνεις, να συνεργάζεσαι και να χαίρεσαι το παιχνίδι.' : 'Μικρές ιδέες για τη στήριξη των νεαρών αθλητών και την ψυχολογία κάθε ηλικίας.'}</p>
-    <div class="education-hero-art" aria-hidden="true">
-      <span class="education-art-ball">⚽</span><span class="education-art-heart">♥</span>
-      <span class="education-art-star">✦</span>
-    </div>
   </header>
 
   {#if viewerRole === 'fan'}
@@ -62,6 +57,8 @@
     ή έγκριση της Ακαδημίας. Δεν αντικαθιστά εξατομικευμένη υποστήριξη από επαγγελματία.
   </div>
 
+  <div class="education-workspace app-split-pane">
+  <aside class="education-controls app-surface" aria-label="Φίλτρα βιβλιοθήκης">
   <section class="education-filters" aria-labelledby={id+'-age'}>
     <h2 id={id+'-age'}>Επίλεξε ηλικιακή ομάδα</h2>
     <p>Η επιλογή δεν συνδέεται με τα προσωπικά στοιχεία των παιδιών σου.</p>
@@ -118,8 +115,9 @@
         aria-label="Καθαρισμός αναζήτησης">Καθαρισμός</button>
     {/if}
   </div>
+  </aside>
   {#if viewerRole === 'fan'}
-    <section class="education-subscription-gate" aria-labelledby={id+'-subscription'} data-testid="hub-subscription-required">
+    <section class="education-subscription-gate app-surface" aria-labelledby={id+'-subscription'} data-testid="hub-subscription-required">
       <h2 id={id+'-subscription'}>Συνδρομή HUB</h2>
       <p>Το εκπαιδευτικό περιεχόμενο για φιλάθλους παρέχεται με ξεχωριστή συνδρομή HUB. Μπορείς να επιλέξεις ενδιαφέρον για γονείς, αθλητές ή και τα δύο, χωρίς να αποκτάς αντίστοιχο ρόλο.</p>
       <p role="status">Επιλεγμένο ενδιαφέρον: {fanInterest==='both'?'Γονείς και αθλητές':fanInterest==='parent'?'Γονείς':'Αθλητές'} (μόνο σε αυτή την οθόνη).</p>
@@ -176,7 +174,8 @@
     </div>
   </section>
   {/if}
-  <aside class="education-boundary">
+  </div>
+  <aside class="education-boundary app-surface">
     <h2>Έχεις κάποια ανησυχία;</h2>
     <p>Για δυσκολίες που επιμένουν, μίλησε με έναν έμπιστο ενήλικα,
       τον προπονητή ή έναν κατάλληλο επαγγελματία. Η προσωπική εμπειρία του παιδιού έχει σημασία.</p>
@@ -186,41 +185,45 @@
 </section>
 
 <style>
-  .academy-learning{width:min(100%,930px);margin:0 auto;padding-bottom:35px;color:#f2f2f2}
-  .education-hero{position:relative;overflow:hidden;padding:29px 30px 40px;border-radius:15px;border:1px solid #665022;background:linear-gradient(125deg,#35230b,#181b1b 70%);margin-bottom:15px}
-  .education-kicker{margin:0 0 10px;color:#f5b329;font-size:11px;font-weight:700;letter-spacing:.12em}
-  .education-hero h1{font-family:'Fira Sans Extra Condensed',sans-serif;font-size:clamp(36px,7vw,54px);margin:0 0 12px}
-  .education-hero>p:not(.education-kicker){max-width:530px;font-size:15px;line-height:1.7;color:#e0dcce;margin:0;position:relative;z-index:1}
-  .education-hero-art{position:absolute;right:20px;top:4px;display:flex;align-items:center;gap:10px;opacity:.22;font-size:65px;transform:rotate(-14deg)}
-  .education-art-heart{font-size:30px;color:#f8ba36}.education-art-star{font-size:35px}
-  .education-editorial{padding:13px 16px;border:1px solid #45413a;border-radius:9px;color:#b9bbba;background:#171a1b;font-size:12px;line-height:1.65;margin-bottom:26px}
-  .education-filters h2,.education-articles h2,.education-boundary h2{font-size:22px;margin:0 0 9px}
-  .education-filters>p{color:#b6bbbd;font-size:13px;line-height:1.5}
-  .education-age-tabs,.education-audiences,.education-topics{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
-  .education-age-tabs button,.education-audiences button,.education-topics button{min-height:44px;padding:10px 15px;border:1px solid #383d3d;border-radius:8px;background:#202323;color:#d2d6d5;cursor:pointer;font-size:13px}
-  .education-age-tabs button.chosen,.education-audiences button.chosen,.education-topics button.chosen{border-color:#f0ad29;color:#f9c64d;background:#302514}
-  .education-role-scope{color:#f8cb74;font-size:13px;font-weight:700;margin:14px 0}\n  .education-stage-hint{color:#f8cb74!important;font-size:13px!important}
-  .education-search{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:20px 0}\n  .education-search label{flex:0 0 100%;font-size:13px;font-weight:700;color:#e8e8e8}\n  .education-search input{flex:1;min-width:180px;min-height:44px;background:#181a1b;color:#fff;border:1px solid #5b5e60;border-radius:8px;padding:10px 12px;font:inherit}\n  .education-search button{min-height:44px;padding:10px 14px;border:1px solid #695329;border-radius:8px;background:#2c2519;color:#ffd47a;cursor:pointer}\n  .education-subscription-gate{margin:24px 0;padding:22px;border:1px solid #7b6237;border-radius:12px;background:linear-gradient(145deg,#302413,#171a1b);color:#eee}\n  .education-subscription-gate h2{font-size:23px;margin:0 0 10px}\n  .education-subscription-gate p{font-size:13px;line-height:1.7}\n  .education-articles{margin:28px 0}
-  .education-result-count{color:#c8ceca;font-size:13px;line-height:1.5;margin:0 0 10px}
-  .education-empty{padding:12px 15px;border:1px solid #48433b;border-radius:8px;color:#e1d5ba;font-size:13px}
-  .education-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:15px}
-  .education-card{min-width:0;padding:20px;border:1px solid #3a3b37;border-radius:12px;background:linear-gradient(145deg,#202323,#151718)}
-  .education-card-heading{display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:#f8b844;margin-bottom:14px}
-  .education-card-heading>span{padding:5px 9px;border:1px solid #615031;border-radius:15px}
-  .education-card h3{font-size:21px;margin:0 0 12px}
-  .education-card>p{font-size:13px;line-height:1.75;color:#c9c9c7}
-  .education-expand{display:flex;align-items:center;justify-content:space-between;gap:15px;min-height:44px;width:100%;padding:10px 0;margin-top:13px;border:0;border-top:1px solid #41403a;background:transparent;color:#ffca45;font-weight:700;text-align:left;cursor:pointer}
-  .education-expand span{font-size:21px}
-  .education-details{border-top:1px solid #41403a;padding:12px 0 0;font-size:13px;line-height:1.7}
-  .education-details h4{margin:0 0 8px}
-  .education-details ul{padding-left:22px;margin:0 0 18px;color:#d8d9d6}
-  .education-details li{margin-bottom:8px}
-  .education-complete{display:block;min-height:44px;margin:12px 0;padding:10px 14px;border:1px solid #5a6b4b;border-radius:8px;background:#1c2b1d;color:#e1efc5;cursor:pointer}
-  .education-complete[aria-pressed='true']{border-color:#9bbb78;background:#273e2c}
-  .education-conversation{border-left:3px solid #efae31;padding:10px 13px;background:#2b261d}
-  .education-conversation p{margin:5px 0 0}
-  .education-boundary{border:1px solid #48433b;border-radius:12px;background:#1a1d1d;padding:22px}
-  .education-boundary p{font-size:13px;line-height:1.7;color:#c7c7c6}
-  button:focus-visible{outline:2px solid #f5bd43;outline-offset:3px}
-  @media(max-width:650px){.education-card-grid{grid-template-columns:1fr}.education-hero{padding:24px}.education-hero-art{font-size:42px}}
+  .academy-learning { max-width:1180px; color:var(--lf-text); }
+  .education-editorial { padding:13px 15px; border-left:3px solid var(--lf-brand-edge); background:var(--lf-surface); color:var(--lf-muted); font-size:14px; line-height:1.55; }
+  .education-editorial strong { color:var(--lf-text); }
+  .education-controls h2, .education-articles h2, .education-boundary h2, .education-subscription-gate h2 { margin:0 0 9px; font-size:25px; }
+  .education-controls p, .education-subscription-gate p, .education-boundary p { margin:8px 0; color:var(--lf-muted); font-size:14px; }
+  .education-age-tabs, .education-audiences, .education-topics { display:flex; flex-wrap:wrap; gap:7px; margin:9px 0 14px; }
+  .education-controls button, .education-complete {
+    min-height:44px;
+    padding:8px 11px;
+    border:1px solid var(--lf-line);
+    border-radius:8px;
+    background:var(--lf-bg);
+    color:var(--lf-text);
+    font-size:14px;
+    cursor:pointer;
+  }
+  .education-controls button.chosen { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-weight:700; }
+  .education-controls button:hover, .education-complete:hover { border-color:var(--lf-accent); }
+  .education-controls .education-stage-hint, .education-controls .education-role-scope { color:var(--lf-accent-bright); }
+  .education-search { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding-top:13px; border-top:1px solid var(--lf-line); }
+  .education-search label { flex:0 0 100%; color:var(--lf-text); font-size:14px; font-weight:700; }
+  .education-search input { flex:1 1 165px; min-width:0; max-width:100%; min-height:44px; padding:8px 10px; border:1px solid var(--lf-brand-edge); border-radius:8px; background:var(--lf-bg); color:var(--lf-text); }
+  .education-articles { min-width:0; }
+  .education-result-count { margin:0 0 8px; color:var(--lf-muted); font-size:14px; }
+  .education-empty { padding:12px 15px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-text); }
+  .education-card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:11px; }
+  .education-card { min-width:0; padding:16px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
+  .education-card-heading { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:11px; color:var(--lf-accent-bright); font-size:12px; }
+  .education-card-heading > span { padding:3px 7px; border:1px solid var(--lf-line); border-radius:7px; background:var(--lf-bg); }
+  .education-card h3 { margin:0 0 9px; font-size:24px; }
+  .education-card > p, .education-details { margin:0; color:var(--lf-muted); font-size:14px; line-height:1.6; }
+  .education-expand { display:flex; align-items:center; justify-content:space-between; gap:9px; width:100%; min-height:44px; margin-top:12px; padding:8px 0; border:0; border-top:1px solid var(--lf-line); background:transparent; color:var(--lf-accent-bright); font-weight:700; text-align:left; cursor:pointer; }
+  .education-expand span { font-size:20px; }
+  .education-details { padding-top:10px; border-top:1px solid var(--lf-line); }
+  .education-details h4 { margin:0 0 8px; color:var(--lf-text); }
+  .education-details ul { padding-left:20px; margin:0 0 11px; }
+  .education-details li { margin-bottom:7px; }
+  .education-complete { margin-bottom:10px; }
+  .education-complete[aria-pressed='true'] { border-color:#6b976f; background:#1b2820; color:#b5e5bb; }
+  .education-conversation { padding:9px 12px; border-left:3px solid var(--lf-accent); background:var(--lf-bg); }
+  .education-conversation p { margin:4px 0 0; }
 </style>

@@ -25,7 +25,7 @@ function scan(root, results = []) {
   return results;
 }
 
-test('all active Lefteria FC screens and backend visuals use the new gold', () => {
+test('active source excludes the retired gold and preserves existing document and stored defaults', () => {
   assert.deepEqual([...scan(frontend), ...scan(backend), ...scan(sql)], [],
     'Retired #f5a623 or its RGB equivalent remains in active source.');
   const birthdayMigration = readFileSync(join(backend, 'LefteriaFc.Infrastructure/Persistence/Migrations/20261114193000_BrandGoldAccent.cs'), 'utf8');
@@ -33,12 +33,18 @@ test('all active Lefteria FC screens and backend visuals use the new gold', () =
   assert.match(birthdayMigration, /ALTER COLUMN background_color SET DEFAULT '#F6BB38'/);
   assert.match(birthdayMigration, /ELSE '#F6BB38' END/);
   assert.ok(invoice.includes('Gold = Color(246,187,56)'));
-  const css = readFileSync(join(frontend, 'lib/public/public.css'), 'utf8');
-  const admin = readFileSync(join(frontend, 'lib/admin/admin.css'), 'utf8');
-  const mobile = readFileSync(join(frontend, 'lib/mobile/components/mobile-theme.css'), 'utf8');
-  for (const [name, source, token] of [
-    ['public', css, '--public-gold:var(--lf-color-accent,#f6bb38)'],
-    ['admin', admin, '--admin-gold:#f6bb38'],
-    ['mobile', mobile, '--lf-gold: #f6bb38']
-  ]) assert.ok(source.includes(token), name + ' gold token is missing');
+});
+
+test('the installed member app uses the same launch color as the web shell', () => {
+  const styles = readFileSync(join(frontend, 'routes/app.css'), 'utf8');
+  const layout = readFileSync(join(frontend, 'routes/+layout.svelte'), 'utf8');
+  const manifest = JSON.parse(readFileSync(join(frontend, '../static/manifest.webmanifest'), 'utf8'));
+  const launchColor = styles.match(/--club-ink:\s*(#[\da-f]{6})/i)?.[1];
+  assert.equal(launchColor, '#080808');
+  assert.match(styles, /--club-paper:\s*#ffffff/);
+  assert.match(styles, /--club-accent:\s*#f6bb38/);
+  assert.equal(manifest.theme_color, launchColor);
+  assert.equal(manifest.background_color, launchColor);
+  assert.ok(layout.includes(launchColor));
+  assert.equal(manifest.start_url, '/app');
 });

@@ -213,7 +213,7 @@
   .recipient-delegation-status { padding: 15px; margin: 0 0 18px; background: #171d1c; border: 1px solid #47544a; border-radius: 8px; }
   .recipient-delegation-status h3 { font-size: 16px; margin: 0 0 8px; }
   .recipient-delegation-status p { font-size: 13px; line-height: 1.6; color: #c7d8ce; margin: 7px 0; }
-  .recipient-eyebrow { color: #f6bb38; font-size: 10px; font-weight: 700;
+  .recipient-eyebrow { color: var(--lf-accent); font-size: 10px; font-weight: 700;
     letter-spacing: .1em; margin: 0 0 9px; }
   .recipient-heading h2 { font-size: clamp(21px,4vw,26px); line-height: 1.2; margin: 0 0 7px; }
   .recipient-heading>p:last-child { color: #afb5b6; font-size: 13px; line-height: 1.6; margin: 0; }
@@ -222,11 +222,11 @@
   .recipient-error { border-color: #a85c53; }
   .recipient-error>p { margin: 0 0 13px; }
   .recipient-error button,.recipient-refresh { min-height: 44px; padding: 10px 15px;
-    background: #2a2115; color: #ffcf62; border: 1px solid #84652f; border-radius: 7px; cursor: pointer; }
+    background: #2a2115; color: var(--lf-accent-bright); border: 1px solid #84652f; border-radius: 7px; cursor: pointer; }
   .recipient-list { display: grid; gap: 12px; margin: 16px 0; }
   .recipient-card { padding: 18px; border: 1px solid #645027; border-radius: 10px;
     background: linear-gradient(115deg,#2c2315,#151719); }
-  .recipient-card-label { color: #ffcf62; font-size: 10px; letter-spacing: .09em; font-weight: 700; }
+  .recipient-card-label { color: var(--lf-accent-bright); font-size: 10px; letter-spacing: .09em; font-weight: 700; }
   .recipient-card h3 { font-size: 19px; margin: 8px 0; }
   .recipient-card>p { color: #c5c6c4; font-size: 12px; margin: 6px 0; }
   .recipient-card .recipient-note { color: #cbbca1; }
@@ -240,13 +240,13 @@
     background:#221e1a; border:1px solid #7a6343; color:#f8dec3; cursor:pointer; }
   .recipient-decline-actions button:last-child { background:#421e19; border-color:#ac614e; color:#ffd5c9; }
   .recipient-decline-start:focus-visible,.recipient-decline-actions button:focus-visible {
-    outline:2px solid #ffcf62; outline-offset:3px;
+    outline:2px solid var(--lf-accent-bright); outline-offset:3px;
   }
   .recipient-development { margin: 17px 0; padding: 14px; border-top: 1px solid #393d3e;
     color: #b5b6b2; font-size: 12px; line-height: 1.7; }
   .recipient-development strong { display: block; color: #f5b847; margin-bottom: 4px; }
   .recipient-refresh { font-size: 12px; }
-  button:focus-visible { outline: 2px solid #ffcf62; outline-offset: 3px; }
+  button:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
   button:disabled { cursor: default; opacity: .6; }
   @media(max-width:620px){.recipient-invites{padding:17px;}}
 </style>

@@ -20,12 +20,12 @@
 <style>
   .field-hint{display:inline-flex;align-items:center;vertical-align:middle}
   .field-hint-trigger{display:inline-grid;place-items:center;min-height:32px;min-width:32px;padding:0;
-    border:1px solid var(--admin-line);border-radius:50%;background:var(--admin-surface,#151515);
-    color:var(--admin-gold);font-weight:800;cursor:pointer}
-  .field-hint-trigger:focus-visible{outline:2px solid var(--admin-gold);outline-offset:2px}
+    border:1px solid var(--admin-line);border-radius:50%;background:var(--admin-surface,var(--admin-surface));
+    color:var(--admin-accent);font-weight:800;cursor:pointer}
+  .field-hint-trigger:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:2px}
   .field-hint-popup{position:absolute;inset-inline-start:0;top:100%;z-index:10;
     width:min(100%,32rem);box-sizing:border-box;padding:10px 12px;border:1px solid var(--admin-line);
-    border-radius:6px;background:var(--admin-surface,#151515);color:var(--admin-text,#fff);
+    border-radius:6px;background:var(--admin-surface,var(--admin-surface));color:var(--admin-text,var(--admin-text));
     box-shadow:0 8px 24px #0006;font-size:13px;font-weight:400;line-height:1.45}
   .field-hint-popup[hidden]{display:none}
   @media(pointer:coarse){.field-hint-trigger{min-width:44px;min-height:44px}}

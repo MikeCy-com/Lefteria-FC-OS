@@ -49,10 +49,12 @@ try {
   for (const stream of [server.stdout,server.stderr])
     stream.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-6000);});
   let ready=false;
-  for(let attempt=0;attempt<120;attempt++){
+  const startupDeadline=Date.now()+120_000;
+  while(Date.now()<startupDeadline){
     assert.equal(server.exitCode,null,'Preview server stopped: '+logs);
     try {
-      const response=await fetch(base+'/visual-role-audit?role=fan',{signal:AbortSignal.timeout(1500)});
+      // The first SSR response can require a cold Svelte compilation.
+      const response=await fetch(base+'/visual-role-audit?role=fan',{signal:AbortSignal.timeout(60_000)});
       if(response.ok){ready=true;break;}
     } catch { /* Waiting for local Vite startup. */ }
     await delay(250);

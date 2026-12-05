@@ -14,8 +14,8 @@
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}>
 <div class="trials-page" data-testid="trials-page">
   <div class="trials-shell">
-    <a class="back-link" href="/" data-testid="trials-back-link">
-      <span aria-hidden="true">←</span> Πίσω στην αρχική
+    <a class="back-link" href="/team" data-testid="trials-back-link">
+      <span aria-hidden="true">←</span> Πίσω στην πρώτη ομάδα
     </a>
 
     <header class="trials-header">
@@ -25,7 +25,7 @@
         </svg>
         <span class="team-badge">ΠΡΩΤΗ ΟΜΑΔΑ</span>
       </div>
-      <h1 data-testid="trials-headline">{data.trialSettings.headline.toLocaleUpperCase("el-CY") || "ΕΤΟΙΜΟΣ ΝΑ ΞΕΚΙΝΗΣΕΙΣ ΤΟ ΤΑΞΙΔΙ ΣΟΥ;"}</h1>
+      <h1 data-testid="trials-headline">{data.trialSettings.headline.toLocaleUpperCase("el-CY") || "Δοκιμαστικά πρώτης ομάδας"}</h1>
       <p class="subtitle">{data.trialSettings.subtitle || "Γίνε μέλος της πρώτης ομάδας LEFTERIA FC και κάνε το πρώτο βήμα για να γίνεις επαγγελματίας ποδοσφαιριστής."}</p>
     </header>
 
@@ -37,7 +37,6 @@
       </div>
       <h2 id="trials-closed-heading">ΟΙ ΑΙΤΗΣΕΙΣ ΔΕΝ ΕΙΝΑΙ ΑΚΟΜΗ ΑΝΟΙΧΤΕΣ</h2>
       <p class="source-closed">{data.trialSettings.closed_message || "Οι εγγραφές για δοκιμαστικά είναι προσωρινά κλειστές. Παρακαλούμε δοκιμάστε ξανά σύντομα."}</p>
-      <p class="safety-note">Δεν έχει επιβεβαιωθεί διαθέσιμη περίοδος δοκιμαστικών στο OS. Η υποβολή αίτησης δεν είναι ενεργή, επομένως δεν ζητάμε προσωπικά στοιχεία αθλητών και δεν εμφανίζουμε ψευδή επιβεβαίωση.</p>
       <div class="actions" aria-label="Επίσημες πληροφορίες">
         <a class="action-primary" href="/team">ΓΝΩΡΙΣΕ ΤΗΝ ΠΡΩΤΗ ΟΜΑΔΑ <span aria-hidden="true">↗</span></a>
         <a class="action-secondary" href="/contact">ΕΠΙΚΟΙΝΩΝΙΑ <span aria-hidden="true">→</span></a>
@@ -46,4 +45,10 @@
   </div>
 </div>
 </PublicShell>
+
+<style>
+  :global(.public-site[data-experience="club"]) .trials-shell {max-width:var(--club-page-width);margin-inline:auto}
+  :global(.public-site[data-experience="club"]) .trials-header h1 {font:800 clamp(38px,6vw,78px)/1 var(--club-display);text-wrap:balance}
+  :global(.public-site[data-experience="club"]) .closed-card {border-radius:var(--club-card-radius);border-block-start:3px solid var(--lf-color-accent);background:var(--lf-color-surface)}
+</style>
 

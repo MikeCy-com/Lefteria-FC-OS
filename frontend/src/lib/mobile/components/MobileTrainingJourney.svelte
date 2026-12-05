@@ -175,16 +175,16 @@
   {#if !gameOpen}<button type="button" disabled={busy} onclick={()=>void perform({operation:'read'})}>Ανανέωση διαδρομής</button>{/if}
 </section>
 <style>
-  .journey{border-top:1px solid #665e43;padding-top:16px;min-width:0;margin-top:18px}
+  .journey{border-top:1px solid var(--lf-brand-edge);padding-top:16px;min-width:0;margin-top:18px}
   h2{font-size:20px}h3{font-size:18px}p,label{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-  .kicker{color:#e4bd67;font-size:12px;letter-spacing:.08em;font-weight:700}
-  .notice{border-inline-start:3px solid #e4bd67;padding-inline-start:10px;font-weight:600}
+  .kicker{color:var(--lf-accent);font-size:12px;letter-spacing:.08em;font-weight:700}
+  .notice{border-inline-start:3px solid var(--lf-accent);padding-inline-start:10px;font-weight:600}
   .lesson-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:14px;border:1px solid #555;border-radius:10px}
-  .game-entry{margin-block:14px;padding:12px;border:1px solid #665e43;border-radius:10px}
+  .game-entry{margin-block:14px;padding:12px;border:1px solid var(--lf-brand-edge);border-radius:10px}
   .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin-block:14px}
   .steps div{padding:10px;border:1px solid #555;border-radius:8px}.steps span,.steps strong{display:block;font-size:13px}
-  button,select{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 6px 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:#252525;color:inherit;cursor:pointer}
-  .primary{background:#e4bd67;color:#171717;font-weight:700;border-color:#e4bd67}
+  button,select{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 6px 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:var(--lf-elevated);color:inherit;cursor:pointer}
+  .primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;border-color:var(--lf-accent)}
   button:disabled{opacity:.5;cursor:default}
   fieldset{margin:12px 0;padding:12px;border:1px solid #777;border-radius:8px;min-width:0}legend{font-weight:700;overflow-wrap:anywhere}
   .choice{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 0}.choice input{flex-shrink:0;width:20px;height:20px}

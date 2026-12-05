@@ -247,18 +247,18 @@
   .academy-crm>.admin-muted{max-width:83ch;margin:0 0 20px}
   .crm-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
   .crm-controls label{font-size:13px}.crm-controls select{min-width:min(310px,100%);max-width:100%}
-  .crm-summary{margin:14px 0;color:#c3c7ca}.crm-summary strong{color:#ffca46;font-size:22px}
+  .crm-summary{margin:14px 0;color:var(--admin-muted)}.crm-summary strong{color:var(--admin-accent);font-size:22px}
   .crm-list{list-style:none;margin:0;padding:0;display:grid;gap:13px}
   .crm-list li{min-width:0}.crm-row-head{display:flex;justify-content:space-between;align-items:flex-start;gap:15px}
-  .crm-row-head strong{font-size:17px}.crm-row-head small{display:block;color:#a8acb0;margin-top:6px}
-  .crm-state{border:1px solid #7e692d;border-radius:8px;color:#ffca46;padding:6px 9px;font-size:12px}
+  .crm-row-head strong{font-size:17px}.crm-row-head small{display:block;color:var(--admin-muted);margin-top:6px}
+  .crm-state{border:1px solid var(--admin-accent-border);border-radius:8px;color:var(--admin-accent);padding:6px 9px;font-size:12px}
   .crm-contact{display:flex;gap:8px 16px;flex-wrap:wrap;margin-top:16px;font-size:13px;overflow-wrap:anywhere}
-  .crm-message{background:#16191a;border-left:3px solid #ffca46;padding:12px;
+  .crm-message{background:var(--admin-soft);border-left:3px solid var(--admin-accent-border);padding:12px;
     white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
-  .crm-consent{font-size:12px;color:#b8bdc0}
+  .crm-consent{font-size:12px;color:var(--admin-muted)}
   .crm-actions,.crm-pager{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
-  .crm-pager{justify-content:center}.crm-feedback{color:#c7eac7}
-  .crm-actions button{border:1px solid #b58b31;border-radius:9px;padding:10px 14px;cursor:pointer}
+  .crm-pager{justify-content:center}.crm-feedback{color:var(--admin-success-ink)}
+  .crm-actions button{border:1px solid var(--admin-accent-border);border-radius:9px;padding:10px 14px;cursor:pointer}
   .crm-actions button:disabled{opacity:.5;cursor:not-allowed}
   @media(max-width:530px){.crm-row-head{flex-direction:column}.crm-state{align-self:flex-start}}
 </style>

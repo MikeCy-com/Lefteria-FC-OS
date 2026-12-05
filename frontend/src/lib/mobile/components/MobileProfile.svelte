@@ -227,6 +227,7 @@
 </script>
 
 <section class="lf-mobile-theme profile" aria-labelledby={`${id}-title`} aria-busy={isBusy} data-testid="mobile-own-profile">
+  <div class="profile-summary app-surface">
   <header class="profile-heading">
     <div class="avatar" aria-hidden="true">
       {#if avatar && !avatarFailed}<img src={avatar} alt="" onerror={() => { avatarFailed = true; }} />{:else}<span>{initial}</span>{/if}
@@ -241,7 +242,9 @@
     {#if user.email}<div><dt>Email</dt><dd>{user.email}</dd></div>{/if}
     {#if updatedAt && user.updated_at}<div><dt>Τελευταία ενημέρωση</dt><dd><time datetime={user.updated_at}>{updatedAt}</time></dd></div>{/if}
   </dl>
+  </div>
 
+  <div class="profile-settings app-surface">
   {#if error}<p class="feedback error" role="alert" data-testid="profile-error">{error}</p>{/if}
   {#if profileSaved}<p class="feedback success" role="status" data-testid="profile-saved">Οι αλλαγές σου αποθηκεύτηκαν.</p>{/if}
   {#if avatarSaved}<p class="feedback success" role="status" data-testid="avatar-saved">Η φωτογραφία προφίλ αποθηκεύτηκε.</p>{/if}
@@ -379,40 +382,43 @@
   {/if}
 
   <button class="logout" type="button" disabled={isBusy} onclick={onLogout} data-testid="profile-logout">Αποσύνδεση</button>
+  </div>
 </section>
 
 <style>
-  .profile { padding:20px; border:1px solid var(--lf-line); border-radius:8px; background:linear-gradient(135deg,#17191a,#101112); }
+  .profile { display:grid; gap:16px; max-width:1100px; margin-inline:auto; }
+  .profile-summary { border-top:3px solid var(--lf-accent); }
   .profile-heading { display:flex; align-items:center; gap:15px; margin-bottom:22px; }
   .profile-heading > div:last-child { min-width:0; }
   .profile-heading p { margin:0 0 4px; color:var(--lf-gold-light); font-size:12px; }
-  h1 { margin:0; font-size:28px; line-height:1.15; overflow-wrap:anywhere; }
-  .avatar { display:grid; place-items:center; flex:0 0 auto; width:62px; height:62px; overflow:hidden; border:1px solid #806127; border-radius:50%; background:#1c2022; color:var(--lf-gold-light); font-family:var(--lf-heading); font-size:29px; }
+  h1 { margin:0; font-size:clamp(28px,4.2vw,40px); line-height:1.08; overflow-wrap:anywhere; }
+  .avatar { display:grid; place-items:center; flex:0 0 auto; width:62px; height:62px; overflow:hidden; border:1px solid var(--lf-brand-edge); border-radius:50%; background:var(--lf-elevated); color:var(--lf-gold-light); font-family:var(--lf-heading); font-size:29px; }
   .avatar img { width:100%; height:100%; object-fit:cover; }
   .avatar-preview { margin:18px 0 0; }
-  .avatar-preview img { display:block; width:160px; height:160px; max-width:100%; margin:0 auto; border:1px solid #806127; border-radius:8px; object-fit:contain; background:#080808; }
+  .avatar-preview img { display:block; width:160px; height:160px; max-width:100%; margin:0 auto; border:1px solid var(--lf-brand-edge); border-radius:8px; object-fit:contain; background:var(--lf-bg); }
   .avatar-preview figcaption { margin-top:8px; color:var(--lf-muted); font-size:12px; text-align:center; overflow-wrap:anywhere; }
   .player-preview { display:flex; align-items:center; gap:12px; margin-top:16px; }
   .player-preview img { width:54px; height:54px; border-radius:6px; object-fit:cover; }
   .player-preview p { margin:0; overflow-wrap:anywhere; }
   .player-preview strong,.player-preview span { display:block; }
   .player-preview span { margin-top:4px; color:var(--lf-muted); font-size:12px; }
-  .identity-details { margin:0 0 24px; }
+  .identity-details { margin:0; }
   .identity-details > div { padding:11px 0; border-bottom:1px solid var(--lf-line); }
+  .identity-details > div:last-child { padding-bottom:0; border-bottom:0; }
   dt { color:var(--lf-muted); font-size:12px; }
-  dd { margin:4px 0 0; color:#e5e8e9; overflow-wrap:anywhere; }
+  dd { margin:4px 0 0; color:var(--lf-text); overflow-wrap:anywhere; }
   h2 { margin:0 0 8px; font-size:22px; line-height:1.2; }
   form > p { margin:0 0 16px; color:var(--lf-muted); font-size:12px; line-height:1.5; }
   form .hint { color:#e0c58d; }
-  label { display:block; margin:15px 0 7px; color:#c3c5c7; font-size:13px; }
-  input,select { width:100%; min-height:48px; padding:11px 12px; border:1px solid #383c3e; border-radius:6px; background:#151718; color:#fff; }
+  label { display:block; margin:15px 0 7px; color:var(--lf-muted); font-size:13px; }
+  input,select { width:100%; min-height:48px; padding:11px 12px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); color:#fff; }
   input[readonly] { color:var(--lf-muted); }
   fieldset { min-width:0; padding:0; margin:0; border:0; }
-  .profile-actions { display:grid; gap:10px; margin-bottom:25px; }
-  .profile-editor { margin-bottom:25px; padding:18px 0; border-top:1px solid var(--lf-line); border-bottom:1px solid var(--lf-line); }
+  .profile-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:10px; margin-bottom:20px; }
+  .profile-editor { margin-bottom:18px; padding-bottom:18px; border-bottom:1px solid var(--lf-line); }
   .form-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px; }
   .form-actions .primary { margin-top:0; }
-  .secondary { border:1px solid #383c3e; background:#151718; color:var(--lf-gold-light); }
+  .secondary { border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-gold-light); }
   .optional,.hint { color:var(--lf-muted); font-size:11px; }
   .hint { margin:8px 0 0; }
   .notification-group { margin-top:19px; }
@@ -421,7 +427,7 @@
   .checkbox-row input { flex:0 0 auto; width:19px; height:19px; min-height:0; margin:0; accent-color:var(--lf-gold); }
   .feedback { margin:0 0 16px; font-size:13px; }
   button { width:100%; min-height:46px; padding:11px 14px; border-radius:6px; cursor:pointer; }
-  .primary { margin-top:16px; border:1px solid var(--lf-gold); background:linear-gradient(110deg,#ffcd47,#f6bb38); color:#090909; font-weight:600; }
+  .primary { margin-top:16px; border:1px solid var(--lf-gold); background:linear-gradient(110deg,var(--lf-accent-bright),var(--lf-accent)); color:var(--lf-on-accent); font-weight:600; }
   .primary:hover:not(:disabled) { background:var(--lf-gold-light); }
   .primary:disabled { cursor:default; }
   .error { padding:11px; border:1px solid #ef444455; border-radius:6px; background:#ef444411; color:#fca5a5; font-size:13px; overflow-wrap:anywhere; }
@@ -430,5 +436,8 @@
   .account-roles { display:grid; gap:9px; margin-top:24px; padding-top:18px; border-top:1px solid var(--lf-line); }
   .account-roles p { color:var(--lf-muted); font-size:12px; line-height:1.5; margin:0 0 5px; }
   .account-roles button { text-align:left; }
-  .logout { margin-top:20px; border:1px solid #383c3e; background:#151718; color:var(--lf-gold-light); }
+  .logout { margin-top:20px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-gold-light); }
+  @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
+    .profile { grid-template-columns:minmax(225px,.8fr) minmax(0,1.2fr); align-items:start; }
+  }
 </style>

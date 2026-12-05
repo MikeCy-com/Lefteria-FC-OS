@@ -71,8 +71,7 @@
 
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="public-page-heading contact-page-heading" data-testid="contact-page">
-    <p class="public-eyebrow">ΕΠΙΚΟΙΝΩΝΗΣΤΕ ΜΑΖΙ ΜΑΣ</p>
-    <h1>ΕΠΙΚΟΙΝΩΝΙΑ</h1>
+    <h1>Επικοινωνία</h1>
     <p class="contact-lead">{data.contactLead ?? 'Εδώ θα βρείτε τους επίσημους τρόπους επικοινωνίας με τη Λευτεριά FC και την Ακαδημία.'}</p>
     <nav class="public-subnav" aria-label="Στοιχεία οργανισμού">
       <a href="/contact?organization_id=lefteria_fc" aria-current={data.organization === 'lefteria_fc' ? 'page' : undefined}>ΛΕΥΤΕΡΙΑ FC</a>
@@ -188,4 +187,14 @@
   .contact-form-note{font-size:12px;color:var(--lf-color-muted,#a7a7a7);line-height:1.6;margin-top:12px}
   @media(max-width:950px){.contact-original-layout{grid-template-columns:1fr}.contact-page-heading{padding-bottom:28px}}
   @media(max-width:500px){.contact-original-layout{padding:30px 16px}.contact-info-card{padding:18px}.contact-message-form{padding:17px}.contact-info-column h2,.contact-form-column h2{font-size:30px}}
+  :global(.public-site[data-experience="club"]) .contact-page-heading {padding-block-end:0}
+  .contact-page-heading .public-subnav {display:flex;flex-wrap:wrap}
+  .contact-page-heading .public-subnav a {min-height:44px}
+  .contact-info-cards {gap:var(--club-card-gap)}
+  .contact-info-card {min-height:0}
+  .contact-message-form {border-radius:var(--club-card-radius)}
+  .contact-form-column h2,.contact-info-column h2 {border-bottom:1px solid var(--lf-color-border)}
+  @media(min-width:951px){
+    .contact-original-layout {grid-template-columns:minmax(0,.68fr) minmax(0,1.32fr)}
+  }
 </style>

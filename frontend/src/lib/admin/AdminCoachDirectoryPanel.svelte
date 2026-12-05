@@ -232,21 +232,21 @@
   .coach-heading{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px}
   .coach-heading h2{margin:0 0 7px}
   .coach-heading .admin-muted{margin:0;max-width:80ch}
-  .coach-count{font-family:'Fira Sans Extra Condensed',sans-serif;color:#ffca46;font-size:22px;margin:13px 0}
+  .coach-count{font-family:'Fira Sans Extra Condensed',sans-serif;color:var(--admin-accent);font-size:22px;margin:13px 0}
   .coach-list{padding:0;margin:0;list-style:none}
-  .coach-list li{display:grid;grid-template-columns:1fr 1.5fr;gap:16px;align-items:center;min-height:62px;border-top:1px solid #303335;padding:12px 0}
+  .coach-list li{display:grid;grid-template-columns:1fr 1.5fr;gap:16px;align-items:center;min-height:62px;border-top:1px solid var(--admin-line);padding:12px 0}
   .coach-list li>div{display:grid;gap:5px}
   .coach-list strong{font-size:14px;overflow-wrap:anywhere}
-  .coach-list span{font-size:12px;color:#b9bcbe;overflow-wrap:anywhere}
+  .coach-list span{font-size:12px;color:var(--admin-muted);overflow-wrap:anywhere}
   .coach-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
-  .coach-editor{border:1px solid #51442c;border-radius:10px;padding:12px;display:grid;gap:8px;width:100%;max-height:320px;overflow-y:auto}
-  .coach-editor legend{font-size:12px;color:#ffca46}
+  .coach-editor{border:1px solid var(--admin-line);border-radius:10px;padding:12px;display:grid;gap:8px;width:100%;max-height:320px;overflow-y:auto}
+  .coach-editor legend{font-size:12px;color:var(--admin-accent)}
   .coach-editor label{display:flex;align-items:center;gap:9px;font-size:12px}
   .coach-editor-buttons{display:flex;gap:8px;flex-wrap:wrap}
   .coach-paging{display:flex;justify-content:flex-end;align-items:center;gap:9px;flex-wrap:wrap;padding-top:14px}
   .coach-paging span{margin-right:auto}
   @media(max-width:600px){.coach-list li{grid-template-columns:1fr}.coach-heading{display:grid}}
 .coach-filter{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-.coach-filter [aria-pressed=true]{border-color:var(--admin-gold);color:var(--admin-gold)}
+.coach-filter [aria-pressed=true]{border-color:var(--admin-accent-border);color:var(--admin-accent)}
 .coach-search{display:grid;gap:6px;max-width:480px}
 </style>

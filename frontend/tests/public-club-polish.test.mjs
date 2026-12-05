@@ -18,7 +18,8 @@ test('public design finish is shared by all PublicShell pages and does not style
 });
 
 test('navigation labels correspond to the actual destination',()=>{
-  assert.match(nav,/href="\/shop" class="public-button public-ticket-link"[^>]*>ΚΑΤΑΣΤΗΜΑ/);
+  assert.match(source('navigation.ts'),/id: "shop", label: "ΚΑΤΑΣΤΗΜΑ", path: "\/shop"/);
+  assert.match(nav,/href="\/academy\/registration"[^>]+>Εγγραφές/);
   assert.match(nav,/href="\/app"[^"]*"[^>]*data-testid="public-account-link"/);
   assert.match(nav,/data-testid="public-menu-drawer"/);
 });
@@ -36,10 +37,15 @@ test('homepage organization boundaries are visible in the media and fixture sele
   const hero = source('HomeHero.svelte');
   const cards = source('HomeDestinations.svelte');
   const spotlight = source('HomeAcademySpotlight.svelte');
-  assert.match(hero,/site\?\.fixtures\.filter\(row => row\.organization_id === 'lefteria_fc'\)/);
+  assert.match(hero,/site\?\.fixtures\.filter\(row => row\.organization_id === 'lefteria_fc' &&\s*matchesPublicClubTeam\(row\.team_id,defaultTeamId,clubTeams\.length\)\)/);
+  assert.match(hero,/firstTeamHeroBanner\(site\?\.teams\)/);
+  assert.match(cards,/'Ακαδημία'[^\n]*'\/academy'/);
+  assert.match(cards,/'Πρώτη ομάδα'[^\n]*'\/team'/);
+  assert.match(cards,/'Αγώνες'[^\n]*'\/team\?tab=schedule'/);
+  assert.match(cards,/'Κατάστημα'[^\n]*'\/shop\?tab=merchandise'/);
+  assert.match(cards,/group\.organization_id === 'lefteria_fc_academy' && group\.banner_url/);
   assert.match(cards,/firstTeamHeroBanner\(site\?\.teams\)/);
-  assert.match(cards,/group\.organization_id === 'lefteria_fc_academy'/);
-  assert.match(cards,/Πρόγραμμα & αποτελέσματα/);
+  assert.match(cards,/<PublicImage src=\{image\} alt="" \/>/);
   assert.match(spotlight,/group\.organization_id === 'lefteria_fc_academy'/);
 });
 

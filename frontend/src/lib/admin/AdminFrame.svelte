@@ -3,6 +3,7 @@
   import { footballNavigationFor } from './football-navigation.ts';
   import type { WebAdminSession } from './controller.ts';
   import AdminProfilePhoto from './AdminProfilePhoto.svelte';
+  import PublicIcon from '../public/PublicIcon.svelte';
   import { canViewFirstTeamTrials } from './trials-access.ts';
   import { adminSectionsFor } from './module-catalog.ts';
   import { workspaceDirectoryFor } from './workspace-directory.ts';
@@ -15,6 +16,21 @@
       'schedule'|'hub'|'hub-subscriptions'|'matches'|'staff'|'users'|'territories'|'pages'|'media'|'sponsors'|'polls';
     busy?:boolean;workspaceOwner?:'lefteria_fc'|'lefteria_fc_academy'|null;playerView?:boolean;archiveView?:boolean;onLogout:()=>void;children:Snippet;
   }=$props();
+  let navigationOpen = $state(false);
+  let navigationToggle: HTMLButtonElement;
+  let navigation: HTMLElement;
+  let profileMenu: HTMLDetailsElement;
+
+  function closeMenuOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Node)) return;
+    if (profileMenu.open && profileMenu.contains(event.target)) {
+      profileMenu.open = false;
+      profileMenu.querySelector('summary')?.focus();
+    } else if (navigationOpen && (navigation.contains(event.target) || event.target === navigationToggle)) {
+      navigationOpen = false;
+      navigationToggle.focus();
+    }
+  }
   const roleName=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'—');
   const sections=$derived(adminSectionsFor(user));
   const workspaceAreas=$derived(workspaceDirectoryFor(user));
@@ -41,21 +57,28 @@
   const hasWebsite=$derived(liveIds.has('pages')||liveIds.has('news')||liveIds.has('media')||liveIds.has('sponsors'));
 </script>
 
+<svelte:window onkeydown={closeMenuOnEscape}/>
+
 <div class="admin-workspace">
   <a class="admin-skip" href="#admin-main">Μετάβαση στο περιεχόμενο</a>
+  <a class="admin-brand" href="/admin" aria-label="Λευτεριά FC · Κέντρο διαχείρισης">
+    <img src="/mobile/club-logo.png" alt="" width="36" height="42" />
+    <span>ΛΕΥΤΕΡΙΑ FC <small>OS</small></span>
+  </a>
   <header class="admin-header">
-    <a class="admin-brand" href="/admin" aria-label="Λευτεριά FC · Κέντρο διαχείρισης">
-      <img src="/mobile/club-logo.png" alt="" width="42" height="48"/>
-      <span>ΛΕΥΤΕΡΙΑ FC <small>OS</small></span>
-    </a>
+    <button class="admin-navigation-toggle" type="button" aria-controls="admin-navigation" aria-expanded={navigationOpen}
+      bind:this={navigationToggle} onclick={() => navigationOpen = !navigationOpen}>
+      <PublicIcon name={navigationOpen ? 'close' : 'menu'} size={21}/><span>Μενού</span>
+    </button>
+    <span class="admin-header-title">Διαχείριση συλλόγου</span>
     <div class="admin-actions">
-      <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Ιστοσελίδα <span aria-hidden="true">↗</span></a>
-      <a class="admin-public-link" href="/app" aria-label="Εφαρμογή μελών">Εφαρμογή <span aria-hidden="true">↗</span></a>
-      <details class="admin-profile-menu" data-testid="admin-profile-menu">
+      <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Ιστοσελίδα <PublicIcon name="external" size={15}/></a>
+      <a class="admin-public-link" href="/app" aria-label="Εφαρμογή μελών">Εφαρμογή <PublicIcon name="external" size={15}/></a>
+      <details class="admin-profile-menu" data-testid="admin-profile-menu" bind:this={profileMenu}>
         <summary aria-label="Άνοιγμα προφίλ λογαριασμού" data-testid="admin-profile-menu-toggle">
           <AdminProfilePhoto actorId={user.id} {initials}/>
           <span class="admin-profile-menu-text"><strong>{user.name || user.username}</strong><small>{roleName}</small></span>
-          <span aria-hidden="true">⌄</span>
+          <span class="admin-disclosure-arrow"><PublicIcon name="chevron" size={13}/></span>
         </summary>
         <div class="admin-profile-dropdown" role="group" aria-label="Λογαριασμός διαχειριστή">
           <p class="admin-profile-dropdown-name">{user.name || user.username}<small>{roleName}</small></p>
@@ -63,20 +86,27 @@
           <a href="/admin/profile#security">Ασφάλεια & σύνδεση</a>
           <a href="/admin/profile#access" data-testid="admin-my-access-link">Οι αναθέσεις & τα δικαιώματά μου</a>
           <a href="/admin/settings" data-testid="admin-settings-header-link">Ρυθμίσεις</a>
+          <div class="admin-account-shortcuts">
+            <a href="/">Δημόσια ιστοσελίδα <PublicIcon name="external" size={16}/></a>
+            <a href="/app">Εφαρμογή μελών <PublicIcon name="external" size={16}/></a>
+          </div>
           <button type="button" disabled={busy} onclick={onLogout} data-testid="admin-logout">Αποσύνδεση</button>
         </div>
       </details>
     </div>
   </header>
   <div class="admin-workspace-body">
-    <nav class="admin-sidebar" aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
+    <nav class="admin-sidebar" id="admin-navigation" data-navigation-open={navigationOpen} bind:this={navigation}
+      aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
       <!-- Only the work areas are visible by default. A native disclosure
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->
-      <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>Πίνακας</a>
+      <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>
+        <PublicIcon name="home" size={19}/> <span>Επισκόπηση</span>
+      </a>
       {#if liveIds.has('products') || liveIds.has('registers')}
         <details class="admin-nav-disclosure" open={active==='pos'} data-testid="admin-pos-navigation">
-          <summary class="admin-nav-category">POS & Κατάστημα <span aria-hidden="true">⌄</span></summary>
+          <summary class="admin-nav-category"><PublicIcon name="bag" size={19}/><span>POS & Κατάστημα</span><PublicIcon name="chevron" size={13}/></summary>
           <div class="admin-nav-links">
             <a class="admin-nav-section" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
               data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
@@ -91,7 +121,7 @@
         <details class="admin-nav-disclosure" open={['academy-office','leads','referrals','campaigns'].includes(active)||(active==='groups'&&playerView)}
           data-testid="admin-crm-navigation">
           <summary class="admin-nav-category" data-testid="admin-crm-category">
-            CRM · Παίκτες & εγγραφές <span aria-hidden="true">⌄</span>
+            <PublicIcon name="users" size={19}/><span>CRM · Παίκτες & εγγραφές</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
               {#if canManagePlayerCrm}
@@ -130,7 +160,7 @@
           open={active==='trials'||(footballActive && !playerView && selectedOwner==='lefteria_fc')}
           data-testid="admin-first-team-navigation">
           <summary class="admin-nav-category" data-testid="admin-first-team-category">
-            Πρώτη ομάδα <span aria-hidden="true">⌄</span>
+            <PublicIcon name="shield" size={19}/><span>Πρώτη ομάδα</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
             {#if firstTeamGroups}
@@ -157,7 +187,7 @@
           open={['drills','schedule','attendance'].includes(active)||(footballActive&&!playerView&&selectedOwner==='lefteria_fc_academy')}
           data-testid="admin-academy-navigation">
           <summary class="admin-nav-category" data-testid="admin-academy-category">
-            Ακαδημία <span aria-hidden="true">⌄</span>
+            <PublicIcon name="academy" size={19}/><span>Ακαδημία</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
             {#if academyGroups}
@@ -190,7 +220,7 @@
           open={['pages','news','media','sponsors'].includes(active)}
           data-testid="admin-website-navigation">
           <summary class="admin-nav-category" data-testid="admin-website-category">
-            Web & περιεχόμενο <span aria-hidden="true">⌄</span>
+            <PublicIcon name="news" size={19}/><span>Ιστοσελίδα & περιεχόμενο</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('pages')}
@@ -219,7 +249,7 @@
           open={['communications','announcements','hub','hub-subscriptions','polls'].includes(active)}
           data-testid="admin-member-app-navigation">
           <summary class="admin-nav-category" data-testid="admin-member-app-category">
-            Εφαρμογή & HUB <span aria-hidden="true">⌄</span>
+            <PublicIcon name="phone" size={19}/><span>Εφαρμογή & HUB</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('communications')}
@@ -252,7 +282,7 @@
         <details class="admin-nav-disclosure" open={active==='finance'}
           data-testid="admin-commerce-navigation">
           <summary class="admin-nav-category" data-testid="admin-commerce-category">
-            Οικονομικά <span aria-hidden="true">⌄</span>
+            <PublicIcon name="scale" size={19}/><span>Οικονομικά</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('payabl')}
@@ -269,7 +299,7 @@
 
       {#if liveIds.has('staff') || liveIds.has('users') || liveIds.has('club') || linksFor('management',['providers','onboarding']).length}
         <details class="admin-nav-disclosure" open={['staff','users','club','onboarding','settings'].includes(active)}>
-          <summary class="admin-nav-category">Διαχείριση & ρυθμίσεις <span aria-hidden="true">⌄</span></summary>
+          <summary class="admin-nav-category"><PublicIcon name="lock" size={19}/><span>Διαχείριση & ρυθμίσεις</span><PublicIcon name="chevron" size={13}/></summary>
           <div class="admin-nav-links">
             {#if liveIds.has('staff')}<a href="/admin/staff" aria-current={active==='staff'?'page':undefined}>Προσωπικό & προπονητές</a>{/if}
             {#if liveIds.has('users')}<a href="/admin/users" aria-current={active==='users'?'page':undefined}>Χρήστες & δικαιώματα</a>{/if}
@@ -283,7 +313,7 @@
       <!-- Settings remains the entry point for infrastructure and configuration. -->
       <a class="admin-nav-settings-home" href="/admin/settings"
         aria-current={['settings','club','staff','users','onboarding'].includes(active)?'page':undefined}
-        data-testid="admin-settings-link">Ρυθμίσεις & πρόσβαση</a>
+        data-testid="admin-settings-link"><PublicIcon name="file" size={19}/> <span>Ρυθμίσεις & πρόσβαση</span></a>
     </nav>
     <main class="admin-content" id="admin-main" tabindex="-1">{@render children()}</main>
   </div>

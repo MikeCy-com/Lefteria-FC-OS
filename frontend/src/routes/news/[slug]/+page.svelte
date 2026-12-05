@@ -37,4 +37,47 @@
 </svelte:head>
 <PublicNewsStructuredData article={data.articleAvailable ? data.article : null} scope={data.newsScope}
   indexable={isIndexablePublicOrigin(page.url)} />
-<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups} {canonicalPath}>{#if data.articleAvailable && data.article}<article class="public-article">{#if data.article.image_url}<PublicImage class="article-cover" src={data.article.image_url} alt="" eager />{/if}<div class="article-body"><a class="public-back" href={newsLink(data.newsScope)}>← ΠΙΣΩ ΣΤΑ ΝΕΑ</a><p class="public-eyebrow">{data.article.category}</p><h1>{data.article.title}</h1>{#if data.article.created_at}<time datetime={data.article.created_at}>{greekDate(data.article.created_at)}</time>{/if}{#if data.article.excerpt}<p class="article-excerpt">{data.article.excerpt}</p>{/if}<MarkdownContent content={data.article.content} /></div></article>{:else}<Unavailable />{/if}</PublicShell>
+<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups} {canonicalPath}>
+  {#if data.articleAvailable && data.article}
+    <article class="public-article club-editorial-story">
+      <header class="editorial-story-heading">
+        <a class="public-back" href={newsLink(data.newsScope)}>← Πίσω στα νέα</a>
+        <div class="story-meta">
+          <p class="public-eyebrow">{data.article.category}</p>
+          {#if data.article.created_at}<time datetime={data.article.created_at}>{greekDate(data.article.created_at)}</time>{/if}
+        </div>
+        <h1>{data.article.title}</h1>
+        {#if data.article.excerpt}<p class="story-deck">{data.article.excerpt}</p>{/if}
+      </header>
+      {#if data.article.image_url}<PublicImage class="article-cover" src={data.article.image_url} alt="" eager />{/if}
+      <div class="article-body"><MarkdownContent content={data.article.content} /></div>
+    </article>
+  {:else}
+    <Unavailable />
+  {/if}
+</PublicShell>
+
+<style>
+  .club-editorial-story {
+    max-width:min(var(--club-page-width),1120px);
+    padding-inline:var(--club-page-padding);
+    margin-inline:auto;
+  }
+  .editorial-story-heading {
+    padding-block:clamp(28px,6vw,78px) clamp(20px,4vw,48px);
+    max-width:860px;
+    margin-inline:auto;
+  }
+  .editorial-story-heading .public-back {
+    display:inline-flex;align-items:center;margin-bottom:16px;min-height:44px;
+  }
+  .story-meta {display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:8px;color:var(--lf-color-muted)}
+  .editorial-story-heading h1 {
+    font:800 clamp(38px,6vw,76px)/1 var(--club-display);
+    letter-spacing:-.02em;
+    text-wrap:balance;
+  }
+  .story-deck {margin-top:16px;max-width:65ch;color:var(--lf-color-muted)}
+  .club-editorial-story :global(.article-cover) {border-radius:var(--club-card-radius)}
+  .club-editorial-story .article-body {padding-inline:0;padding-block-start:clamp(24px,4vw,48px)}
+</style>

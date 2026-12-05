@@ -218,8 +218,8 @@
   .review-panel h3{margin:0}
   .review-panel label{display:grid;gap:7px;max-width:500px;font-size:.88rem}
   .review-panel select,.review-panel input[type=text]{
-    padding:11px 12px;border:1px solid #57514b;border-radius:9px;
-    background:#161616;color:#f6f1e8;width:100%
+    padding:11px 12px;border:1px solid var(--admin-line);border-radius:9px;
+    background:var(--admin-surface);color:var(--admin-text);width:100%
   }
   .review-count-form{display:grid;gap:12px;max-width:500px}
   .review-confirm{display:flex!important;flex-direction:row;align-items:start;gap:10px}

@@ -37,7 +37,7 @@
     return item.kind==='announcement'?'Ανακοίνωση':item.kind==='group_message'?'Ομαδικό μήνυμα':'Ιδιωτικό μήνυμα';
   }
 </script>
-<section class="activity" aria-labelledby="activity-title" data-testid="mobile-notification-activity">
+<section class="activity app-surface" aria-labelledby="activity-title" data-testid="mobile-notification-activity">
   <header><h2 id="activity-title">Μη αναγνωσμένες ενημερώσεις</h2>
     <button type="button" disabled={busy} onclick={()=>void load(filter,0)}>Ανανέωση</button>
   </header>
@@ -71,12 +71,12 @@
   {/if}
 </section>
 <style>
-  .activity{margin:12px 14px;padding:14px;border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-surface);color:var(--lf-text);font-family:var(--lf-body)}
+  .activity{color:var(--lf-text);font-family:var(--lf-body)}
   header,nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-  h2{font-family:var(--lf-heading);font-size:19px;margin:0}p{font-size:14px;line-height:1.5}
+  h2{font-family:var(--lf-heading);font-size:25px;margin:0}p{font-size:14px;line-height:1.5}
   .filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
   button{min-height:44px;padding:8px 10px;border:1px solid var(--lf-brand-edge);background:var(--lf-elevated);color:var(--lf-gold-light);border-radius:9px;cursor:pointer}
-  button.active{background:var(--lf-gold);color:#151515}button:disabled{opacity:.5;cursor:default}
+  button.active{background:var(--lf-gold);color:var(--lf-surface)}button:disabled{opacity:.5;cursor:default}
   button:focus-visible{outline:2px solid var(--lf-gold);outline-offset:2px}
   ol{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
   .entry{display:grid;gap:5px;width:100%;text-align:left;border-color:var(--lf-line);color:var(--lf-text)}

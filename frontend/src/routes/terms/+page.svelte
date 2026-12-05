@@ -3,8 +3,20 @@
   import LegalSection from '../../lib/public/LegalSection.svelte';
   import type { PublicPageData } from '../../lib/public/types';
   let { data }: { data: PublicPageData } = $props();
+  const contents = [
+    ['terms-section-definitions','Ορισμοί'],
+    ['terms-section-accounts','Λογαριασμοί και εγγραφή'],
+    ['terms-section-payments','Παραγγελίες και πληρωμές'],
+    ['terms-section-health','Υγεία και ασφάλεια'],
+    ['terms-section-conduct','Χρήση της πλατφόρμας'],
+    ['terms-section-ip','Πνευματική ιδιοκτησία'],
+    ['terms-section-liability','Περιορισμός ευθύνης'],
+    ['terms-section-changes','Αλλαγές στους όρους'],
+    ['terms-section-law','Εφαρμοστέο δίκαιο'],
+    ['terms-section-contact','Επικοινωνία']
+  ] as const;
 </script>
-<LegalPage {data} title="Όροι Χρήσης" description="Όροι Χρήσης της ιστοσελίδας, εφαρμογής και υπηρεσιών της Λευτεριά FC." icon="scale" testid="terms-page">
+<LegalPage {data} {contents} title="Όροι Χρήσης" description="Όροι Χρήσης της ιστοσελίδας, εφαρμογής και υπηρεσιών της Λευτεριά FC." icon="scale" testid="terms-page">
 {#snippet intro()}
 <p>
             Οι παρόντες Όροι Χρήσης διέπουν τη χρήση της ιστοσελίδας <strong>www.lefteriafc.cy</strong>,

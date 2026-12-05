@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type {PublicFixture} from './types';
+  import {onMount} from 'svelte';
+  import type {PublicFixture, PublicSite} from './types';
   import type {PublicSections} from './sections-types';
   import {greekDate} from './content';
   import {fixtureStatus} from './content';
@@ -7,17 +8,22 @@
   import Icon from './PublicIcon.svelte';
   import TeamCrest from './TeamCrest.svelte';
   import { publicImages } from './images';
+  import {snapshotInstant, upcomingPublicFixtures} from './fixture-clock';
 
-  let {fixtures=[],standings=[],teamId=null,clubLogo=null,clubName='ΛΕΥΤΕΡΙΑ FC'}:{
+  let {fixtures=[],standings=[],site=null,teamId=null,clubLogo=null,clubName='ΛΕΥΤΕΡΙΑ FC'}:{
     fixtures:PublicFixture[];
     standings?:PublicSections['standings'];
+    site?:Pick<PublicSite,'generated_at'|'time_zone'|'fixture_clock'>|null;
     teamId:string|null;
     clubLogo?:string|null;
     clubName?:string;
   }=$props();
-  const upcoming=$derived([...fixtures].filter(fixture=>fixture.status!=='Completed')
-    .sort((a,b)=>a.match_date.localeCompare(b.match_date)||
-      (a.match_time??'').localeCompare(b.match_time??'')||a.id.localeCompare(b.id)));
+  const snapshot=$derived(site?.generated_at && site.time_zone
+    ? snapshotInstant({generated_at:site.generated_at,time_zone:site.time_zone}) : null);
+  let clock=$state<number|null>(null);
+  const fixtureRows=$derived(fixtures.map(fixture=>({...fixture,
+    kickoff_at:site?.fixture_clock?.find(instant=>instant.id===fixture.id)?.kickoff_at??null})));
+  const upcoming=$derived(upcomingPublicFixtures(fixtureRows,snapshot===null?null:clock??snapshot));
   const next=$derived(upcoming[0]??null);
   const nearest=$derived(upcoming.slice(0,4));
   const competition=$derived(next?.competition??null);
@@ -30,6 +36,14 @@
     '/team?tab=schedule&team_id='+encodeURIComponent(teamId):'/team?tab=schedule');
   const standingsHref=$derived(teamId?
     '/team/standings?team_id='+encodeURIComponent(teamId):'/team/standings');
+
+  onMount(()=>{
+    const update=()=>{clock=Date.now();};
+    update();
+    const timer=window.setInterval(update,1000);
+    window.addEventListener('focus',update);
+    return ()=>{window.clearInterval(timer);window.removeEventListener('focus',update);};
+  });
 </script>
 
 <section class="match-overview" aria-labelledby="match-overview-title"

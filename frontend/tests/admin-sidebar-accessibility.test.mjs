@@ -6,20 +6,10 @@ import { compile } from 'svelte/compiler';
 const read = path=>readFileSync(new URL('../src/lib/admin/'+path,import.meta.url),'utf8');
 const css=read('admin.css');
 const frame=read('AdminFrame.svelte');
-const marker='/* MVP navigation: one level of permission-scoped disclosures.';
-const compact=css.split(marker)[1];
-
-test('admin navigation uses larger work-area labels than links, not inverted typography',()=>{
-  assert.ok(compact,'MVP navigation overrides must follow the legacy CSS layers');
-  assert.match(css,/font:800 17px\/1\.3 'Fira Sans Extra Condensed'/);
-  assert.match(css,/font:600 14px\/1\.4 'Manrope'/);
-  assert.match(compact,/font-size:19px/);
-  assert.match(compact,/font-size:16px/);
-  assert.match(compact,/font-size:14px/);
-  assert.match(compact,/white-space:normal/);
-  assert.match(compact,/overflow-wrap:anywhere/);
-  assert.match(compact,/min-height:44px/);
-  assert.match(compact,/min-height:48px/);
+test('admin navigation distinguishes work areas and tools and permits multiline labels',()=>{
+  assert.match(css,/\.admin-sidebar :is\(\.admin-nav-category,\.admin-nav-home,\.admin-nav-settings-home\)[\s\S]*?min-height:46px[\s\S]*?font:750 \.875rem\/1\.35 'Manrope'/);
+  assert.match(css,/\.admin-nav-links a \{[\s\S]*?min-height:44px[\s\S]*?font:600 13px\/1\.4 'Manrope'/);
+  assert.match(css,/overflow-wrap:anywhere/);
 });
 
 test('native one-level category disclosures expose keyboard focus and selected-page contrast',()=>{
@@ -27,27 +17,27 @@ test('native one-level category disclosures expose keyboard focus and selected-p
   assert.equal((frame.match(/class="admin-nav-disclosure"/g)||[]).length,8);
   assert.match(frame,/<details class="admin-nav-disclosure"/);
   assert.match(frame,/<summary class="admin-nav-category"/);
-  assert.match(compact,/\.admin-nav-disclosure:not\(\[open\]\) > \.admin-nav-links/);
-  assert.match(compact,/\.admin-nav-category:focus-visible/);
-  assert.match(compact,/outline:3px solid #ffca65/);
-  assert.match(compact,/\.admin-nav-links a\[aria-current='page'\]/);
-  assert.match(compact,/@media\(prefers-contrast:more\)/);
-  assert.match(compact,/@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(css,/\.admin-nav-disclosure:not\(\[open\]\) > \.admin-nav-links/);
+  assert.match(css,/\.admin-sidebar :is\(\.admin-nav-category,a\):focus-visible/);
+  assert.match(css,/outline:2px solid var\(--admin-accent\)/);
+  assert.match(css,/\.admin-sidebar a\[aria-current='page'\].*background:var\(--admin-gold\);color:var\(--admin-ink\)/);
+  assert.match(css,/@media \(prefers-contrast: more\)/);
   assert.match(frame,/aria-label="Διαχείριση συλλόγου"/);
   assert.match(frame,/href="#admin-main"/);
   assert.match(frame,/aria-current=\{active==='account'/);
 });
 
-test('phone admin menu is a compact scannable index, not a horizontal oversized scroller',()=>{
-  assert.match(compact,/@media\(max-width:720px\)/);
-  assert.match(compact,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(compact,/max-height:min\(58dvh,500px\)/);
-  assert.match(compact,/overflow-x:hidden/);
-  assert.match(compact,/overflow-y:auto/);
-  assert.match(compact,/grid-column:1\/-1/);
-  assert.match(compact,/@media\(max-width:360px\)/);
-  assert.match(compact,/grid-template-columns:1fr/);
-  assert.match(compact,/scrollbar-width:thin/);
+test('phone admin navigation is a toggled bounded menu with a single column on narrow devices',()=>{
+  assert.match(frame,/aria-controls="admin-navigation" aria-expanded=\{navigationOpen\}/);
+  assert.match(frame,/id="admin-navigation" data-navigation-open=\{navigationOpen\}/);
+  assert.match(css,/@media \(max-width: 760px\)/);
+  assert.match(css,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css,/max-height:min\(65dvh,520px\)/);
+  assert.match(css,/\.admin-sidebar\[data-navigation-open='false'\] \{ display:none/);
+  assert.match(css,/grid-column:1\/-1/);
+  assert.match(css,/@media \(max-width: 380px\)/);
+  assert.match(css,/grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css,/scrollbar-width:thin/);
 });
 
 test('visibility remains driven only by live modules, verified roles and organizations',()=>{

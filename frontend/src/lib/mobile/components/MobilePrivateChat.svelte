@@ -210,17 +210,19 @@
   }
 </script>
 
-<section class="private-layout" data-testid="mobile-private-chat" aria-label="Ιδιωτικά μηνύματα">
-  <div class="heading">
-    <div><p class="eyebrow">LEFTERIA FC · APP</p><h2>Ιδιωτικές συνομιλίες</h2></div>
+<section class="private-layout app-destination" data-testid="mobile-private-chat" aria-label="Ιδιωτικά μηνύματα">
+  <header class="app-workspace-heading">
+    <h1>Ιδιωτικές συνομιλίες</h1>
     <button type="button" class="outline" disabled={busy||loading} onclick={()=>void refresh()}>Ανανέωση</button>
-  </div>
-  <p class="hint">Μόνο γονείς, προπονητές και υπεύθυνοι με ενεργή κοινή ομάδα. Απαιτείται αποδοχή πριν την ανταλλαγή μηνυμάτων. Δεν επιτρέπονται ιδιωτικές συνομιλίες με λογαριασμούς παικτών.</p>
+    <p>Για γονείς, προπονητές και υπεύθυνους με κοινή ομάδα. Κάθε συνομιλία ξεκινά μετά την αποδοχή πρόσκλησης.</p>
+  </header>
   {#if !allowedRole}<p role="alert">Η λειτουργία δεν είναι διαθέσιμη σε αυτόν τον ρόλο.</p>
   {:else}
+    <div class="app-split-pane">
+    <div class="private-directory">
     {#if loading}<p role="status">Φόρτωση ιδιωτικών συνομιλιών…</p>
     {:else}
-      <section class="invite" aria-label="Νέα πρόσκληση">
+      <section class="invite app-surface" aria-label="Νέα πρόσκληση">
         <h3>Νέα ιδιωτική συνομιλία</h3>
         <label for="private-group">Κοινή ομάδα</label>
         <select id="private-group" bind:value={roomKey} disabled={busy} onchange={changeRoom}>
@@ -239,7 +241,7 @@
         <button type="button" class="gold" disabled={busy||!contactId||contactLoading}
           onclick={()=>void invite()}>Αποστολή πρόσκλησης</button>
       </section>
-      <section class="inbox" aria-label="Προσκλήσεις και συζητήσεις">
+      <section class="inbox app-surface" aria-label="Προσκλήσεις και συζητήσεις">
         <h3>Συνομιλίες και προσκλήσεις</h3>
         {#if conversations.length===0}<p class="hint">Δεν υπάρχουν ακόμη ιδιωτικές συνομιλίες.</p>{/if}
         <div class="conversation-list">
@@ -272,8 +274,9 @@
         </div>
       </section>
     {/if}
+    </div>
     {#if selected}
-      <section class="thread" aria-label={'Ιδιωτική συνομιλία με '+selected.partner_name}>
+      <section class="thread app-surface" aria-label={'Ιδιωτική συνομιλία με '+selected.partner_name}>
         <header>
           <h3>{selected.partner_name}</h3>
           <button type="button" class="outline" disabled={busy||messageLoading} onclick={()=>void reloadMessages()}>Ανανέωση</button>
@@ -317,7 +320,10 @@
         {#if receiptError}<p role="alert" class="error">{receiptError}</p>{/if}
         {#if messageError}<p role="alert" class="error">{messageError}</p>{/if}
       </section>
+    {:else if !loading && conversations.some(conversation => conversation.status === 'accepted') && !error}
+      <div class="app-surface">Επίλεξε μια αποδεκτή συνομιλία για να δεις τα μηνύματα.</div>
     {/if}
+    </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   {/if}
 </section>
@@ -343,21 +349,19 @@
 {/if}
 
 <style>
-  .private-layout{padding:16px 14px 28px;color:var(--lf-text);font-family:var(--lf-body);font-size:var(--lf-type-body)}
-  .heading,.thread header{display:flex;justify-content:space-between;align-items:center;gap:12px}
-  .eyebrow{color:var(--lf-gold);font-weight:700;font-size:10px;letter-spacing:.15em;margin:0 0 5px}
-  h2{font-family:var(--lf-heading);font-size:25px;margin:0}
-  h3{font-family:var(--lf-heading);font-size:17px;margin:4px 0 13px}
-  .hint{color:var(--lf-muted);font-size:12px;line-height:1.55;margin:9px 0 16px}
-  .invite,.inbox,.thread{background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:14px;padding:14px;margin:12px 0}
+  .private-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
+  .private-directory{display:grid;gap:12px;min-width:0}
+  .thread header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--lf-line)}
+  h3{font-family:var(--lf-heading);font-size:24px;margin:0 0 10px}
+  .hint{color:var(--lf-muted);font-size:14px;line-height:1.55;margin:8px 0}
   label{display:block;font-weight:600;font-size:12px;margin:9px 0 5px}
-  select,input{width:100%;background:#1d2021;color:#fff;border:1px solid #525252;border-radius:9px;min-height:44px;padding:10px;font:inherit}
+  select,input{width:100%;background:var(--lf-bg);color:var(--lf-text);border:1px solid var(--lf-line);border-radius:9px;min-height:44px;padding:10px;font:inherit}
   .gold,.outline{min-height:44px;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit}
   .gold{background:var(--lf-gold);color:#121212;border:1px solid var(--lf-gold);font-weight:700;margin-top:10px}
   .outline{background:transparent;border:1px solid var(--lf-brand-edge);color:var(--lf-gold-light)}
   button:disabled{opacity:.55;cursor:default}
   .conversation-list{display:grid;gap:8px}
-  .conversation{border:1px solid #393b3b;background:#212323;padding:9px 11px;border-radius:11px}
+  .conversation{border:1px solid var(--lf-line);background:var(--lf-bg);padding:9px 11px;border-radius:10px}
   .conversation.current{border-color:var(--lf-gold)}
   .conversation-target{padding:8px 0;min-height:40px;cursor:pointer}
   .conversation-target strong,.conversation-target small{display:block}
@@ -367,10 +371,10 @@
   .decisions{display:flex;gap:8px}.decisions .gold{margin:0}
   .older{width:100%;margin:8px 0}
   .messages{list-style:none;display:flex;flex-direction:column;gap:9px;padding:0;max-height:55vh;overflow:auto}
-  .messages li{align-self:flex-start;width:min(94%,360px);border:1px solid #343638;border-radius:12px;background:#202325;padding:10px 12px;overflow-wrap:anywhere}
-  .messages li.own{align-self:flex-end;border-color:#7d581f;background:#2a2319}
+  .messages li{align-self:flex-start;width:min(94%,360px);border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-elevated);padding:10px 12px;overflow-wrap:anywhere}
+  .messages li.own{align-self:flex-end;border-color:var(--lf-brand-edge);background:var(--lf-accent-wash)}
   .messages li.deleted{opacity:.7}
-  .messages li p{margin:7px 0 0;white-space:pre-wrap}
+  .messages li p{margin:7px 0 0;color:var(--lf-text);white-space:pre-wrap}
   .read-action{margin-top:8px;font-size:12px;text-align:left}.read-confirmed{display:block;margin-top:7px;color:var(--lf-gold-light);font-size:12px}
   .message-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .message-head strong{font-size:11px;color:var(--lf-gold-light)}

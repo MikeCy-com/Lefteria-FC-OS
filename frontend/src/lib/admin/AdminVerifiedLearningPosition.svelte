@@ -202,5 +202,5 @@
   .description{color:var(--lf-muted);font-size:14px;line-height:1.65}
   .small{font-size:12px}
   .save{margin-top:14px;font-weight:800;border-color:var(--lf-gold)}
-  .error{color:#efac9e}.success{color:var(--lf-gold-light)}
+  .error{color:var(--admin-error-ink)}.success{color:var(--lf-gold-light)}
 </style>

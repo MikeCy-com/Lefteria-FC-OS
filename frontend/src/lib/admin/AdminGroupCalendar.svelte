@@ -121,9 +121,9 @@
 .group-calendar h3,.group-calendar h4,.group-calendar p{margin:0}
 .calendar-controls label{display:grid;gap:4px}
 .calendar-controls button{min-height:44px}
-.calendar-controls [aria-pressed=true]{color:var(--admin-accent,#f6bb38);border-color:var(--admin-accent,#f6bb38)}
-.calendar-day{display:grid;gap:4px;border:1px solid var(--admin-border,#555);border-radius:8px;padding:12px}
-.calendar-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--admin-border,#555)}
-.calendar-row time{min-width:55px;color:var(--admin-accent,#f6bb38);font-weight:700}
+.calendar-controls [aria-pressed=true]{color:var(--admin-accent,var(--admin-accent));border-color:var(--admin-accent,var(--admin-accent-border))}
+.calendar-day{display:grid;gap:4px;border:1px solid var(--admin-border,var(--admin-line));border-radius:8px;padding:12px}
+.calendar-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--admin-border,var(--admin-line))}
+.calendar-row time{min-width:55px;color:var(--admin-accent,var(--admin-accent));font-weight:700}
 .calendar-row>div{display:grid;gap:4px;flex:1;min-width:120px;overflow-wrap:anywhere}
 </style>

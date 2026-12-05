@@ -26,6 +26,6 @@
 <style>
 .crm-workspace-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--admin-line);padding:10px 0;margin:6px 0 16px}
 .crm-workspace-tabs a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--admin-line);border-radius:7px;text-decoration:none;color:inherit;font-weight:600}
-.crm-workspace-tabs a[aria-current=page]{color:var(--admin-gold);border-color:var(--admin-gold)}
-.crm-workspace-tabs a:focus-visible{outline:2px solid var(--admin-gold);outline-offset:2px}
+.crm-workspace-tabs a[aria-current=page]{color:var(--admin-accent);border-color:var(--admin-accent-border)}
+.crm-workspace-tabs a:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:2px}
 </style>

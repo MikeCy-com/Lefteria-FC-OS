@@ -429,13 +429,13 @@
 .pos-vat-settings h1{font-size:clamp(25px,3vw,36px);line-height:1.2}
 .pos-vat-settings .vat-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .pos-vat-settings label{display:grid;gap:6px;font-size:13px}
-.pos-vat-settings input,.pos-vat-settings select,.pos-vat-settings textarea{width:100%;min-width:0;border:1px solid #777;background:#101010;color:#fff;padding:10px;border-radius:6px}
+.pos-vat-settings input,.pos-vat-settings select,.pos-vat-settings textarea{width:100%;min-width:0;border:1px solid var(--admin-border);background:var(--admin-surface);color:var(--admin-text);padding:10px;border-radius:6px}
 .pos-vat-settings .wide{grid-column:1/-1}
 .pos-vat-settings .vat-review-actions{display:flex;gap:10px;flex-wrap:wrap}
-.pos-vat-settings .vat-review-actions button{border:1px solid #f6bb38;background:#171717;color:#f6bb38;padding:9px;border-radius:5px}
+.pos-vat-settings .vat-review-actions button{border:1px solid var(--admin-accent-border);background:var(--admin-surface);color:var(--admin-accent);padding:9px;border-radius:5px}
 .pos-vat-settings .vat-list{display:grid;gap:10px}
-.pos-vat-settings article{border:1px solid #555;padding:12px;border-radius:8px}
+.pos-vat-settings article{border:1px solid var(--admin-line);padding:12px;border-radius:8px}
 .pos-vat-settings article p{margin:5px 0}
-.pos-vat-settings small{color:#bdbdbd}
+.pos-vat-settings small{color:var(--admin-muted)}
 @media(max-width:650px){.pos-vat-settings .vat-form{grid-template-columns:1fr}}
 </style>

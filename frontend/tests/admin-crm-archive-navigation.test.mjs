@@ -25,7 +25,7 @@ test('archive route renders a separate authorized workspace, not active player r
  const panel=readFileSync(new URL('../src/lib/admin/AdminArchivedPlayersPanel.svelte',import.meta.url),'utf8');
  const nav=readFileSync(new URL('../src/lib/admin/AdminCrmWorkspaceNav.svelte',import.meta.url),'utf8');
  for(const [name,source] of [['groups',groups],['archive',panel],['nav',nav]])assert.doesNotThrow(()=>compile(source,{filename:name+'.svelte',generate:'server'}));
- assert.ok(groups.includes('{#if archiveRequested}\n          {#if archiveAllowed'));
+ assert.match(groups,/\{#if archiveRequested\}\s+\{#if archiveAllowed/);
  assert.equal(groups.split('<AdminArchivedPlayersPanel').length,2);
  assert.ok(groups.indexOf('admin-archive-access-denied')<groups.indexOf('<AdminRosterPlayersPanel'));
  assert.ok(panel.includes('response.status===401'));

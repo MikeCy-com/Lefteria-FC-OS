@@ -397,10 +397,10 @@
 <style>
   #academy-fees,#finance-overview,#finance-supplier-bills,#finance-supplier-payments,#finance-provider{scroll-margin-top:96px}
   .finance-organization-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
-  .finance-organization-tabs a{padding:.6rem .9rem;border:1px solid var(--border-color,#9ca3af);border-radius:.55rem;text-decoration:none;color:inherit}
+  .finance-organization-tabs a{padding:.6rem .9rem;border:1px solid var(--border-color,var(--admin-border));border-radius:.55rem;text-decoration:none;color:inherit}
   .finance-organization-tabs a[aria-current="page"]{font-weight:700;outline:2px solid currentColor;outline-offset:2px}
   .payabl-form{display:grid;grid-template-columns:1fr;gap:.65rem;max-width:32rem}
-  .payabl-form input{width:100%;padding:.75rem;border:1px solid var(--border-color,#9ca3af);border-radius:.5rem;background:var(--surface,#fff);color:inherit}
+  .payabl-form input{width:100%;padding:.75rem;border:1px solid var(--border-color,var(--admin-border));border-radius:.5rem;background:var(--surface,#fff);color:inherit}
   .payabl-form button{padding:.8rem;border-radius:.5rem}
   .payabl-list{list-style:none;margin:1rem 0;padding:0;display:grid;gap:.7rem}
   .payabl-list li{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;padding:.9rem;border:1px solid currentColor;border-radius:.5rem}

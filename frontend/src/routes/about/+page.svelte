@@ -38,7 +38,7 @@
     </section>
 
 
-    <section class="py-10 md:py-20 px-4 md:px-6">
+    <section class="py-10 md:py-20 px-4 md:px-6 about-history">
       <div class="max-w-7xl mx-auto grid lg:grid-cols-2 gap-6 lg:gap-12 items-center">
         <div>
           <h2 class="text-4xl about-copy-primary mb-6 section-heading">{data.aboutHistory?.heading ?? 'Η Ιστορια μας'}</h2>
@@ -76,7 +76,7 @@
     </section>
 
 
-    <section class="py-10 md:py-20 px-4 md:px-6 about-dark-surface">
+    <section class="py-10 md:py-20 px-4 md:px-6 about-dark-surface about-values">
       <div class="max-w-7xl mx-auto">
         <h2 class="text-4xl about-copy-primary mb-12 text-center">Οι Αξιες μας</h2>
         <div class="grid md:grid-cols-3 gap-8">
@@ -157,4 +157,16 @@
     text-wrap:balance;
     overflow-wrap:anywhere;
   }
+  .about-history>.max-w-7xl {
+    display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);
+    gap:var(--lf-layout-section-gap,36px);
+  }
+  .about-history .about-copy-body {max-width:64ch;line-height:1.75}
+  .about-history .relative {
+    border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius);
+    background:var(--lf-color-surface);padding:clamp(14px,4vw,36px)
+  }
+  .about-values .card {border-radius:var(--club-card-radius);text-align:start}
+  .about-values .card :global(svg) {color:var(--lf-color-accent);margin-inline:0;margin-block-end:16px}
+  @media(max-width:767px){.about-history>.max-w-7xl{grid-template-columns:minmax(0,1fr)}}
 </style>

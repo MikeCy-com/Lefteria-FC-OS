@@ -358,7 +358,7 @@
   .cashier-checkout{display:grid;gap:12px;margin:16px 0}
   .cashier-checkout h3{margin:0}
   .cashier-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px}
-  .cashier-item{display:grid;gap:6px;border:1px solid #5d5037;border-radius:9px;padding:12px}
+  .cashier-item{display:grid;gap:6px;border:1px solid var(--admin-line);border-radius:9px;padding:12px}
   .cashier-item span:nth-child(2){font-size:.85rem;opacity:.85}
   .cashier-item input{max-width:120px}
   .cashier-prepared,.cashier-success{display:grid;gap:10px}

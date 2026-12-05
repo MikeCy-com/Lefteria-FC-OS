@@ -87,18 +87,21 @@
   }
 </script>
 
-<section class="coach-composer" data-testid="mobile-coach-feedback-composer" aria-labelledby="coach-feedback-title">
-  <p class="kicker">ΛΕΥΤΕΡΙΑ FC · ΠΡΟΠΟΝΗΤΗΣ</p>
-  <h1 id="coach-feedback-title">Προσωπική ενθάρρυνση παίκτη</h1>
-  <p class="explain">Γράψε τι παρατήρησες πραγματικά και ένα συγκεκριμένο σημείο βελτίωσης.
-    Το μήνυμα αποστέλλεται μόνο όταν το ελέγξεις, το εγκρίνεις και πατήσεις ξεχωριστά αποστολή.</p>
+<section class="coach-composer app-destination" data-testid="mobile-coach-feedback-composer" aria-labelledby="coach-feedback-title">
+  <header class="app-workspace-heading">
+    <h1 id="coach-feedback-title">Ρόστερ και καθοδήγηση</h1>
+    <p>Προσωπικά μηνύματα στους παίκτες που σου έχουν ανατεθεί.</p>
+  </header>
   {#if loading}
     <p role="status">Επαλήθευση των παικτών της ομάδας σου…</p>
   {:else if targets.length===0}
     <p role="status">Δεν βρέθηκαν διαθέσιμοι παίκτες με ενεργή ανάθεση για τον λογαριασμό σου.</p>
   {/if}
   {#if targets.length>0}
-    <div class="fields">
+    <div class="coach-feedback-workspace" class:reviewing={stage!=='edit'}>
+    <div class="fields app-surface">
+      <h2>Προσωπική ενθάρρυνση παίκτη</h2>
+      <p class="explain">Γράψε τι παρατήρησες πραγματικά και ένα σημείο βελτίωσης. Το μήνυμα αποστέλλεται μόνο μετά τον έλεγχο και την έγκρισή σου.</p>
       <label for="coach-feedback-player">Παίκτης</label>
       <select id="coach-feedback-player" bind:value={selectedKey} disabled={stage!=='edit'||busy}>
         <option value="">Επίλεξε παίκτη</option>
@@ -119,13 +122,14 @@
       <textarea id="coach-feedback-focus" bind:value={focusPoint} rows="3"
         minlength="5" maxlength="500" disabled={stage!=='edit'||busy}
         placeholder="Π.χ. Να κοιτάζει γύρω πριν δεχτεί μια πάσα."></textarea>
-    </div>
     {#if stage==='edit'}
       <button type="button" class="primary" disabled={busy||!selected||
         !validCoachText(observation,5,500)||!validCoachText(focusPoint,5,500)}
         onclick={()=>void createDraft()}>Αποθήκευση προσχεδίου</button>
-    {:else}
-      <section class="review" aria-labelledby="coach-feedback-review">
+    {/if}
+    </div>
+    {#if stage!=='edit'}
+      <section class="review app-surface" aria-labelledby="coach-feedback-review">
         <h2 id="coach-feedback-review">{stage==='sent'?'Αποσταλμένο μήνυμα':'Έλεγχος μηνύματος'}</h2>
         {#if selected}<p class="recipient">Παραλήπτης: <strong>{selected.name}</strong> · {selected.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</p>{/if}
         {#if stage==='draft'}
@@ -159,29 +163,32 @@
         {/if}
       </section>
     {/if}
+    </div>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <p class="explain">Μην καταγράφεις ιατρικές πληροφορίες, συγκρίσεις με συμπαίκτες ή παρατηρήσεις που δεν έχεις κάνει προσωπικά. Ο AI agent δεν μπορεί να εγκρίνει ή να στείλει μήνυμα αντί για εσένα.</p>
 </section>
 
 <style>
-  .coach-composer{padding:23px;max-width:830px;margin:0 auto 24px;border:1px solid var(--lf-line);border-radius:15px;background:var(--lf-surface);color:var(--lf-text);font-family:var(--lf-body)}
-  .kicker{color:var(--lf-gold);font-size:11px;letter-spacing:.12em;font-weight:800}
-  h1,h2{font-family:var(--lf-heading);line-height:1.16}h1{font-size:clamp(26px,6vw,38px);margin:6px 0 12px}h2{font-size:23px}
+  .coach-composer{max-width:1180px;color:var(--lf-text);font-family:var(--lf-body)}
+  .coach-feedback-workspace{display:grid;align-items:start;gap:14px;min-width:0}
+  h2{font-family:var(--lf-heading);font-size:25px;line-height:1.16}
   .explain{font-size:13px;line-height:1.65;color:var(--lf-muted)}
-  .fields{display:grid;gap:9px;margin:21px 0}
+  .fields{display:grid;gap:8px}
+  .fields h2,.fields p{margin:0}
+  .fields .primary{justify-self:start;margin-top:8px}
   label{font-weight:700;font-size:13px}
-  select,textarea{width:100%;border:1px solid var(--lf-line);border-radius:9px;padding:12px;background:var(--lf-elevated);color:var(--lf-text);font:inherit;font-size:14px;min-height:44px}
+  select,textarea{width:100%;border:1px solid var(--lf-line);border-radius:9px;padding:12px;background:var(--lf-bg);color:var(--lf-text);font:inherit;font-size:14px;min-height:44px}
   textarea{resize:vertical;line-height:1.6}
   button{font:inherit;border-radius:9px;min-height:44px;padding:11px 16px;cursor:pointer}
   button:disabled{cursor:default;opacity:.55}
   .primary{border:1px solid var(--lf-gold);background:var(--lf-gold);color:#17130a;font-weight:800}
-  .review{margin-top:22px;padding:18px;border:1px solid var(--lf-brand-edge);border-radius:12px;background:var(--lf-elevated);display:grid;gap:12px}
+  .review{border-left:3px solid var(--lf-accent);display:grid;gap:12px}
   .review h2{margin:0}.review label{margin-top:4px}
   .confirmation{display:flex;gap:12px;align-items:start;font-weight:500;line-height:1.5}
   .confirmation input{width:20px;height:20px;flex-shrink:0;accent-color:var(--lf-gold)}
   .message{white-space:pre-wrap;font-size:14px;line-height:1.7}
   .recipient{font-size:13px;color:var(--lf-muted);margin:0}
   .success{color:#a8e7a8;font-weight:700}.error{color:#ffcdbe;font-size:13px}
-  :global(button:focus-visible),:global(select:focus-visible),:global(textarea:focus-visible){outline:2px solid var(--lf-gold);outline-offset:2px}
+  @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.coach-feedback-workspace.reviewing{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

@@ -385,28 +385,28 @@
     onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-.sponsorship-admin{display:grid;gap:18px;color:#f1f2ef;min-width:0}
+.sponsorship-admin{display:grid;gap:18px;color:var(--admin-text);min-width:0}
 .sponsorship-header h1{font:italic 900 clamp(32px,4vw,55px)/1.05 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 12px}
 .sponsorship-header .admin-muted{max-width:75ch}
-.sponsorship-safety{max-width:78ch;padding:12px 16px;border-left:3px solid #d6a546;background:#252115;color:#f0d6a2;font-size:13px}
+.sponsorship-safety{max-width:78ch;padding:12px 16px;border-left:3px solid var(--admin-accent-border);background:var(--admin-soft);color:var(--admin-accent);font-size:13px}
 .sponsorship-target{display:flex;flex-wrap:wrap;gap:18px;align-items:end;padding:17px}
 .sponsorship-target label{min-width:min(290px,100%)}
 .sponsorship-grid{display:grid;grid-template-columns:minmax(230px,310px) minmax(0,1fr);align-items:start;gap:18px}
 .sponsorship-list{display:grid;gap:12px;padding:17px;min-width:0}
 .sponsorship-list h2{font-size:21px;margin:0}
 .sponsorship-new{width:100%;text-align:center;min-height:44px}
-.sponsorship-create{display:grid;gap:12px;padding:15px;border:1px solid #d6a546;border-radius:7px;background:#252317}
-.sponsorship-create h3{font-size:16px;margin:0;color:#f1c15c}
+.sponsorship-create{display:grid;gap:12px;padding:15px;border:1px solid var(--admin-accent-border);border-radius:7px;background:var(--admin-soft)}
+.sponsorship-create h3{font-size:16px;margin:0;color:var(--admin-accent)}
 .sponsorship-create .admin-muted{font-size:12px;margin:0}
-.sponsorship-admin label{display:grid;gap:7px;font-size:12px;font-weight:750;color:#e8e7e1}
-.sponsorship-admin :is(input,select,textarea){min-width:0;width:100%;background:#111617;border:1px solid #68675e;color:#fff;border-radius:5px;padding:11px 12px;font:400 14px/1.45 'Fira Sans',sans-serif}
-.sponsorship-admin :is(button,input,textarea,select,a):focus-visible{outline:3px solid #f5c55e;outline-offset:2px}
+.sponsorship-admin label{display:grid;gap:7px;font-size:12px;font-weight:750;color:var(--admin-text)}
+.sponsorship-admin :is(input,select,textarea){min-width:0;width:100%;background:var(--admin-surface);border:1px solid var(--admin-border);color:var(--admin-text);border-radius:5px;padding:11px 12px;font:400 14px/1.45 'Fira Sans',sans-serif}
+.sponsorship-admin :is(button,input,textarea,select,a):focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
 .sponsorship-records{display:grid;gap:8px;max-height:64vh;overflow-y:auto}
-.sponsorship-records button{text-align:left;display:grid;gap:5px;padding:12px;border:1px solid #514e44;background:#1a1e20;border-radius:6px;color:#fff;cursor:pointer}
-.sponsorship-records button.selected{border-color:#efbd49;background:#282317}
-.sponsorship-records span{font-size:10px;letter-spacing:.05em;color:#ecc36d;font-weight:800}
+.sponsorship-records button{text-align:left;display:grid;gap:5px;padding:12px;border:1px solid var(--admin-line);background:var(--admin-soft);border-radius:6px;color:var(--admin-text);cursor:pointer}
+.sponsorship-records button.selected{border-color:var(--admin-accent-border);background:var(--admin-soft)}
+.sponsorship-records span{font-size:10px;letter-spacing:.05em;color:var(--admin-accent);font-weight:800}
 .sponsorship-records strong{font-size:15px;overflow-wrap:anywhere}
-.sponsorship-records small{font-size:12px;color:#d1d0ca}
+.sponsorship-records small{font-size:12px;color:var(--admin-muted)}
 .sponsorship-workspace{min-width:0;display:grid;gap:17px}
 .sponsorship-editor,.sponsorship-preview,.sponsorship-intro{padding:clamp(16px,2vw,24px);min-width:0}
 .sponsorship-editor-head{display:flex;justify-content:space-between;align-items:start;gap:16px;flex-wrap:wrap;margin-bottom:17px}
@@ -414,16 +414,16 @@
 .sponsorship-editor form{display:grid;gap:15px}
 .sponsorship-actions{display:flex;gap:10px;flex-wrap:wrap}
 .sponsorship-actions :is(button),.sponsorship-editor .admin-secondary{min-height:44px}
-.sponsorship-error{color:#ffafaf;font-size:13px}
-.sponsorship-notice{color:#b4edbc;font-size:13px}
+.sponsorship-error{color:var(--admin-error-ink);font-size:13px}
+.sponsorship-notice{color:var(--admin-success-ink);font-size:13px}
 .sponsorship-media{max-height:520px;overflow-y:auto;min-width:0}
 .sponsorship-preview{display:grid;gap:14px;align-content:start}
-.sponsorship-preview-header{display:flex;justify-content:space-between;gap:9px;flex-wrap:wrap;color:#ecbd51;font-size:11px;letter-spacing:.03em}
-.sponsorship-preview-header span{color:#d3d2cb}
-.sponsorship-preview-image{height:220px;background:#141719;display:grid;place-items:center;border:1px solid #525048;border-radius:6px}
+.sponsorship-preview-header{display:flex;justify-content:space-between;gap:9px;flex-wrap:wrap;color:var(--admin-accent);font-size:11px;letter-spacing:.03em}
+.sponsorship-preview-header span{color:var(--admin-muted)}
+.sponsorship-preview-image{height:220px;background:var(--admin-surface);display:grid;place-items:center;border:1px solid var(--admin-line);border-radius:6px}
 .sponsorship-preview-image :global(img){max-height:100%;max-width:100%;object-fit:contain;padding:10px}
 .sponsorship-preview h2{font:italic 900 clamp(25px,3vw,35px)/1.1 'Fira Sans Extra Condensed',sans-serif;margin:0}
-.sponsorship-preview p{color:#ddd;white-space:pre-wrap;overflow-wrap:anywhere}
-.sponsorship-preview>a{color:#f3c657}
+.sponsorship-preview p{color:var(--admin-text);white-space:pre-wrap;overflow-wrap:anywhere}
+.sponsorship-preview>a{color:var(--admin-accent)}
 @media(max-width:960px){.sponsorship-grid{grid-template-columns:1fr}.sponsorship-records{max-height:250px}}
 </style>

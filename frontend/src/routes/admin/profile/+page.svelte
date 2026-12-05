@@ -354,27 +354,27 @@
   .admin-profile-page-header h1{margin:6px 0 10px}
   .admin-profile-identity{display:flex;align-items:center;gap:20px}
   .admin-profile-initials{display:grid;place-items:center;width:96px;height:96px;flex:none;border-radius:50%;
-    background:linear-gradient(140deg,#ffce5b,#9e6c13);color:#171109;
+    background:var(--admin-gold);color:var(--admin-ink);
     font:900 37px/1 'Fira Sans Extra Condensed',sans-serif}
   .admin-profile-identity h2{margin:0 0 8px}
   .admin-profile-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}
   .admin-profile-columns .admin-panel{margin:0}
-  .admin-profile-unavailable{font-size:13px;line-height:1.55;color:#dbbf8b;margin-top:17px}
+  .admin-profile-unavailable{font-size:13px;line-height:1.55;color:var(--admin-accent);margin-top:17px}
   .admin-profile-orgs{display:flex;gap:12px;flex-wrap:wrap;list-style:none;padding:0;margin:15px 0}
-  .admin-profile-orgs li{display:grid;gap:4px;background:#171a1b;border:1px solid #5f5130;padding:14px}
-  .admin-profile-orgs span{color:#b2b8b9;font-size:12px}
-  .admin-profile-permissions{margin-top:12px;color:#ddd}
-  .admin-profile-permissions summary{cursor:pointer;color:#ffcb59}
+  .admin-profile-orgs li{display:grid;gap:4px;background:var(--admin-soft);border:1px solid var(--admin-line);padding:14px}
+  .admin-profile-orgs span{color:var(--admin-muted);font-size:12px}
+  .admin-profile-permissions{margin-top:12px;color:var(--admin-text)}
+  .admin-profile-permissions summary{cursor:pointer;color:var(--admin-accent)}
   @media(max-width:750px){.admin-profile-columns{grid-template-columns:1fr}.admin-profile-identity{align-items:flex-start}}
 
   .admin-self-form{display:flex;flex-direction:column;gap:9px;
-    margin-top:18px;padding-top:16px;border-top:1px solid #555}
+    margin-top:18px;padding-top:16px;border-top:1px solid var(--admin-line)}
   .admin-self-form h3{font-size:21px;margin:0 0 4px}
-  .admin-self-form label{font-size:13px;font-weight:700;color:#e8ddc4}
-  .admin-self-form :is(input){width:100%;min-width:0;min-height:45px;background:#0a0b0c;
-    border:1px solid #777;color:#fff;padding:10px 12px;border-radius:5px}
-  .admin-self-form input:focus-visible{outline:3px solid #f6bb38;outline-offset:2px}
+  .admin-self-form label{font-size:13px;font-weight:700;color:var(--admin-muted)}
+  .admin-self-form :is(input){width:100%;min-width:0;min-height:45px;background:var(--admin-surface);
+    border:1px solid var(--admin-border);color:var(--admin-text);padding:10px 12px;border-radius:5px}
+  .admin-self-form input:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
   .admin-self-form .admin-primary{min-height:46px;margin-top:6px}
-  .admin-self-error{color:#ffac9a;font-size:13px}
-  .admin-self-success{color:#b8f0bf;font-size:13px}
+  .admin-self-error{color:var(--admin-error-ink);font-size:13px}
+  .admin-self-success{color:var(--admin-success-ink);font-size:13px}
 </style>

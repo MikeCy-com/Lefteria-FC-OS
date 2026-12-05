@@ -90,9 +90,9 @@
   {/if}
 </section>
 <style>
-  .guardian-share{min-width:0;border:1px solid #665e43;border-radius:10px;padding:12px;margin:12px 0}
+  .guardian-share{min-width:0;border:1px solid var(--lf-brand-edge);border-radius:10px;padding:12px;margin:12px 0}
   p,label{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-  button,select{font:inherit;color:inherit;background:#292b30;border:1px solid #777;border-radius:8px;min-height:44px;padding:8px 12px;max-width:100%;margin:4px 4px 4px 0}
-  button{cursor:pointer}button:disabled{opacity:.5}.open{width:100%;text-align:left;color:#e4bd67}
+  button,select{font:inherit;color:inherit;background:var(--lf-line);border:1px solid #777;border-radius:8px;min-height:44px;padding:8px 12px;max-width:100%;margin:4px 4px 4px 0}
+  button{cursor:pointer}button:disabled{opacity:.5}.open{width:100%;text-align:left;color:var(--lf-accent)}
   label{display:block;margin:10px 0}select{display:block;width:100%}.confirmation{display:flex;align-items:flex-start;gap:8px}.confirmation input{flex-shrink:0;margin-top:4px}
 </style>

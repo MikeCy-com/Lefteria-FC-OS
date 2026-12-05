@@ -198,18 +198,18 @@
   {#if error}<p role="alert">{error}</p>{/if}
 </section>
 <style>
-  .academy-site-finance{border:1px solid rgba(173,137,93,.48);border-radius:1rem;padding:1.1rem;margin-top:1.2rem}
+  .academy-site-finance{border:1px solid color-mix(in srgb, var(--admin-accent-border) 48%, transparent);border-radius:1rem;padding:1.1rem;margin-top:1.2rem}
   h3,h4{margin:.5rem 0;font-size:1.07rem}
   p{max-width:74ch}
   label{display:grid;gap:.4rem;font-weight:650;margin:.7rem 0}
-  input,select{min-height:44px;border:1px solid #8c806b;background:transparent;color:inherit;padding:.65rem;max-width:650px;width:100%;border-radius:.5rem}
+  input,select{min-height:44px;border:1px solid var(--admin-accent-border);background:transparent;color:inherit;padding:.65rem;max-width:650px;width:100%;border-radius:.5rem}
   .finance-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.7rem}
-  .finance-cards div{display:grid;gap:.4rem;padding:.8rem;border:1px solid rgba(173,137,93,.45);border-radius:.55rem}
+  .finance-cards div{display:grid;gap:.4rem;padding:.8rem;border:1px solid color-mix(in srgb, var(--admin-accent-border) 45%, transparent);border-radius:.55rem}
   .finance-cards strong{font-size:1.2rem}
   .finance-cards span,small{font-size:.83rem}
   button{min-height:44px;cursor:pointer}
-  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #bd9763;outline-offset:3px}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
   button:disabled{opacity:.5}
-  .finance-review{border-top:1px solid rgba(173,137,93,.5);padding-top:.8rem;margin-top:1.1rem}
+  .finance-review{border-top:1px solid color-mix(in srgb, var(--admin-accent-border) 50%, transparent);padding-top:.8rem;margin-top:1.1rem}
   .finance-review form{display:grid;gap:.5rem}
 </style>

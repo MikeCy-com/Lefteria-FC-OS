@@ -41,3 +41,16 @@
   </div>
 </PublicShell>
 
+<style>
+  :global(.public-site[data-experience="club"]) .source-journey .journey-content {
+    max-width:min(var(--club-page-width),780px);
+    padding:var(--club-gutter) var(--club-page-padding);
+    text-align:start;
+  }
+  :global(.public-site[data-experience="club"]) .source-journey .journey-content h1 {
+    font:800 clamp(38px,6vw,80px)/1 var(--club-display);text-wrap:balance;
+  }
+  .journey-notice {border-radius:var(--club-card-radius)}
+  .journey-actions {justify-content:start}
+</style>
+

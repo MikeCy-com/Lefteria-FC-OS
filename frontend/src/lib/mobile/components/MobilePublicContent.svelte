@@ -17,7 +17,7 @@
   {/each}
 {/snippet}
 <section class="in-app-public" data-testid="mobile-public-screen" data-public-tab={tab}>
-  <header><p>ΛΕΥΤΕΡΙΑ FC</p><h1>{TAB_NAMES[tab]}</h1></header>
+  <header class="app-workspace-heading"><h1>{TAB_NAMES[tab]}</h1></header>
   {#if view.kind==='none'||view.kind==='unavailable'}
     <div class="panel" role="status"><p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p><a href={publicAppHref(tab)} data-sveltekit-reload>Δοκίμασε ξανά</a></div>
   {:else if view.kind==='news'}
@@ -74,24 +74,38 @@
       </article>{:else}<p>Δεν έχουν δημοσιευτεί ομάδες.</p>{/each}</div>
       <h2>Ρόστερ</h2>
       {#if !view.sectionsAvailable}<p>Το ρόστερ δεν είναι διαθέσιμο.</p>
-      {:else}<div class="cards">{#each view.players as player (player.id)}<article class="panel">
+      {:else}<div class="cards roster-cards">{#each view.players as player (player.id)}<article class="panel roster-card">
         {#if player.image_url}<PublicImage src={player.image_url} alt=""/>{/if}
         <h3>#{player.number} · {player.name}</h3><p>{player.position??''}</p>
       </article>{:else}<p>Δεν έχουν δημοσιευτεί παίκτες.</p>{/each}</div>{/if}
     {:else}
-      <div class="cards">{#each matches as match (match.id)}<article class="panel match">
+      <div class="cards match-cards">{#each matches as match (match.id)}<article class="panel match">
         <small>{greekDate(match.match_date)} · {fixtureStatus(match)}</small>
-        <h2>{match.home_team} <span>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</span> {match.away_team}</h2>
+        <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
       </article>{:else}<p>Δεν υπάρχουν δημοσιευμένοι αγώνες.</p>{/each}</div>
     {/if}
   {:else if view.kind==='shop'}
     <nav aria-label="Κατάστημα"><a href={publicAppHref('shop')} aria-current={view.catalog.tab==='tickets'?'page':undefined}>Εισιτήρια</a><a href={publicAppHref('shop',{catalog:'merchandise'})} aria-current={view.catalog.tab==='merchandise'?'page':undefined}>Προϊόντα</a></nav>
     <p>Δημοσιευμένος κατάλογος. Οι ηλεκτρονικές αγορές δεν είναι ακόμη διαθέσιμες.</p>
-    <div class="cards">
+    <div class="cards catalog">
       {#if view.catalog.tab==='tickets'}
-        {#each view.catalog.tickets as ticket (ticket.id)}<article class="panel"><h2>{ticket.name}</h2><p>{ticket.description??''}</p><strong>{formatShopPrice(ticket.price)}</strong><small>{ticket.available?'Διαθέσιμο':'Μη διαθέσιμο'}</small></article>{:else}<p>Δεν υπάρχουν δημοσιευμένα εισιτήρια.</p>{/each}
+        {#each view.catalog.tickets as ticket (ticket.id)}
+          <article class="panel catalog-item">
+            <h2>{ticket.name}</h2>
+            {#if ticket.description}<p>{ticket.description}</p>{/if}
+            <div class="catalog-details"><strong>{formatShopPrice(ticket.price)}</strong><span class:available={ticket.available}>{ticket.available?'Διαθέσιμο':'Μη διαθέσιμο'}</span></div>
+          </article>
+        {:else}<p>Δεν υπάρχουν δημοσιευμένα εισιτήρια.</p>{/each}
       {:else}
-        {#each view.catalog.products as product (product.id)}<article class="panel"><PublicImage src={product.image_url} alt={product.name}/><h2>{product.name}</h2><p>{product.description??''}</p><strong>{formatShopPrice(product.price)}</strong><small>{product.in_stock?'Σε απόθεμα':'Εξαντλήθηκε'} · {product.sizes.join(' · ')}</small></article>{:else}<p>Δεν υπάρχουν δημοσιευμένα προϊόντα.</p>{/each}
+        {#each view.catalog.products as product (product.id)}
+          <article class="panel catalog-item">
+            <PublicImage src={product.image_url} alt={product.name}/>
+            <h2>{product.name}</h2>
+            {#if product.description}<p>{product.description}</p>{/if}
+            {#if product.sizes.length}<small>Μεγέθη: {product.sizes.join(' · ')}</small>{/if}
+            <div class="catalog-details"><strong>{formatShopPrice(product.price)}</strong><span class:available={product.in_stock}>{product.in_stock?'Σε απόθεμα':'Εξαντλήθηκε'}</span></div>
+          </article>
+        {:else}<p>Δεν υπάρχουν δημοσιευμένα προϊόντα.</p>{/each}
       {/if}
     </div>
   {:else if view.kind==='academy'}
@@ -121,20 +135,38 @@
   {/if}
 </section>
 <style>
-  .in-app-public{display:grid;gap:16px;min-width:0;width:100%;color:var(--lf-text,#fff)}
-  header p{margin:0;color:var(--lf-gold,#f6bb38);font-size:12px;letter-spacing:.08em}
-  header h1{font-size:clamp(28px,3vw,40px);margin:3px 0}
-  nav{display:flex;flex-wrap:wrap;gap:7px}
-  a{color:inherit;text-decoration:none}
-  nav a,.in-app-public>a,.article>a,.panel>a{display:inline-flex;align-items:center;min-height:44px;padding:9px 13px;border:1px solid #474747;border-radius:7px;color:var(--lf-gold-light,#ffca46)}
-  nav a[aria-current=page]{background:#f6bb38;color:#111;border-color:#f6bb38;font-weight:700}
-  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;min-width:0}
-  .panel{min-width:0;display:grid;align-content:start;gap:8px;padding:16px;border:1px solid #383838;border-radius:10px;background:#151515;overflow-wrap:anywhere}
-  .panel :global(img){width:100%;max-height:300px;object-fit:contain;border-radius:6px}
-  .panel h2,.panel h3,.panel p{margin:0}.panel h2{font-size:23px}
-  .panel small{color:#bcbcbc}.panel p{white-space:pre-line;line-height:1.55}
-  .article{gap:16px}.article p{max-width:80ch;font-size:15px}
-  .table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px;border-bottom:1px solid #383838}
-  .match h2{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}.match h2 span{color:#f6bb38}
-  @media(max-width:599px){.cards{grid-template-columns:1fr}}
+  .in-app-public { display:grid; gap:16px; min-width:0; width:100%; color:var(--lf-text); }
+  nav { display:flex; flex-wrap:wrap; gap:7px; }
+  a { color:inherit; text-decoration:none; }
+  nav a, .in-app-public > a, .article > a, .panel > a { display:inline-flex; align-items:center; justify-self:start; width:fit-content; min-height:44px; padding:8px 13px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-text); font-weight:600; }
+  nav a:hover, .in-app-public > a:hover, .article > a:hover, .panel > a:hover { border-color:var(--lf-brand-edge); color:var(--lf-accent-bright); }
+  nav a[aria-current='page'] { border-color:var(--lf-accent); background:var(--lf-accent); color:var(--lf-on-accent); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr)); gap:14px; min-width:0; }
+  .panel { display:grid; align-content:start; gap:9px; min-width:0; padding:16px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); overflow-wrap:anywhere; }
+  .panel :global(img) { display:block; width:100%; max-height:310px; object-fit:contain; border-radius:7px; }
+  .panel h2, .panel h3, .panel p { margin:0; }
+  .panel h2 { font-size:25px; }
+  .panel small { color:var(--lf-muted); }
+  .panel p { white-space:pre-line; line-height:1.55; }
+  .news-card { background:var(--lf-paper); color:var(--lf-bg); }
+  .news-card small { color:#4b4b50; }
+  .news-card:hover h2 { text-decoration:underline; }
+  .news-card :global(img) { aspect-ratio:16/9; object-fit:cover; }
+  .article { gap:16px; max-width:860px; }
+  .article h2 { font-size:clamp(27px,4vw,39px); }
+  .article p { max-width:72ch; font-size:16px; }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:9px; border-bottom:1px solid var(--lf-line); text-align:left; }
+  .match-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); }
+  .match h2 { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:9px; text-align:center; font-size:clamp(18px,4vw,24px); }
+  .match h2 strong { padding:5px 7px; border-radius:7px; background:var(--lf-bg); color:var(--lf-accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .roster-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr)); }
+  .roster-card :global(img) { aspect-ratio:1; object-fit:cover; }
+  .catalog-item { align-content:stretch; }
+  .catalog-item :global(img) { aspect-ratio:4/3; background:var(--lf-bg); }
+  .catalog-details { align-self:end; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; padding-top:9px; border-top:1px solid var(--lf-line); }
+  .catalog-details strong { color:var(--lf-accent-bright); font-size:19px; font-variant-numeric:tabular-nums; }
+  .catalog-details span { padding:3px 6px; border:1px solid var(--lf-line); border-radius:6px; color:var(--lf-muted); font-size:12px; }
+  .catalog-details .available { border-color:var(--lf-brand-edge); color:var(--lf-text); }
 </style>

@@ -311,8 +311,8 @@
         </div>
       {:else}
         <header class="registration-heading">
-          <p class="registration-badge">Ακαδημία Ποδοσφαίρου</p>
-          <h1>Έντυπο <span>Εγγραφής</span></h1>
+            <a class="registration-back" href="/academy">← Ακαδημία</a>
+            <h1>Εγγραφή <span>αθλητή</span></h1>
           <p>{data.editorialLead ?? 'Συμπληρώστε τη φόρμα για να αιτηθείτε την εγγραφή του αθλητή στην ακαδημία.'}</p>
         </header>
         <ol class="registration-steps" aria-label="Βήματα εγγραφής" data-testid="step-indicator">
@@ -320,7 +320,7 @@
             <li aria-current={currentStep===index+1?'step':undefined} class:completed={currentStep>index+1}>
               <button type="button" class="registration-step-icon" disabled={pending||index+1>=currentStep}
                 onclick={()=>{currentStep=index+1;errors={};}} aria-label={step.label} data-testid={`step-btn-${index+1}`}>
-                <Icon name={step.icon} size={16}/>
+                  {#if currentStep > index+1}<Icon name={step.icon} size={16}/>{:else}{index+1}{/if}
               </button><span>{step.label}</span>
             </li>
           {/each}
@@ -588,6 +588,12 @@
   </div>
 </PublicShell>
 <style>
+  .registration-back {display:inline-flex;align-items:center;min-height:44px;color:var(--lf-color-link);font-weight:700}
+  .registration-steps {max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+  .registration-steps li {min-width:0}
+  .registration-steps li[aria-current="step"] {color:var(--lf-color-accent)}
+  .registration-step-icon {font-variant-numeric:tabular-nums}
+  .registration-card {border-radius:var(--club-card-radius)}
   .registration-card h2{font-size:clamp(23px,2vw,30px);margin:0 0 5px}
   .registration-card h3{font-size:22px;margin:8px 0}
   .registration-card>form>div>p{font-size:14px;color:var(--lf-color-muted,#a1a1aa);margin:4px 0 22px}

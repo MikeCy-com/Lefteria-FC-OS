@@ -1,51 +1,43 @@
-/* Contextual navigation sits inside the active record or module, not in the
-   main sidebar. Keep the same dark/gold design and native button/link semantics. */
-.admin-app[data-ui-refresh="2026"] .admin-workspace-tabs {
+.admin-app .admin-workspace-tabs {
   display:flex;
-  flex-wrap:wrap;
   align-items:center;
-  gap:4px;
+  flex-wrap:wrap;
+  gap:5px;
   min-width:0;
-  margin:12px 0 16px;
-  padding:0 0 4px;
-  border-bottom:1px solid var(--admin-line);
+  margin:12px 0 17px;
+  padding:0 0 6px;
+  border-block-end:1px solid var(--admin-line);
 }
-.admin-app[data-ui-refresh="2026"] .admin-workspace-tabs :is(button,a) {
+
+.admin-app .admin-workspace-tabs :is(button,a) {
   display:inline-flex;
   align-items:center;
   justify-content:center;
   min-height:44px;
-  padding:8px 14px;
+  padding:8px 13px;
   border:1px solid transparent;
-  border-bottom:3px solid transparent;
-  border-radius:5px 5px 0 0;
+  border-radius:var(--admin-radius);
   background:transparent;
-  color:inherit;
+  color:var(--admin-muted);
+  font:750 .875rem/1.35 'Manrope',sans-serif;
   text-decoration:none;
-  font:600 14px/1.35 'Manrope',sans-serif;
   white-space:normal;
 }
-.admin-app[data-ui-refresh="2026"] .admin-workspace-tabs :is([aria-pressed="true"],[aria-current="page"]) {
-  border-bottom-color:var(--admin-gold);
-  color:var(--admin-gold);
-  background:var(--admin-ui-glow);
-}
-.admin-app[data-ui-refresh="2026"] .admin-workspace-tabs :is(button,a):focus-visible {
-  outline:2px solid var(--admin-gold);
-  outline-offset:2px;
-}
-@media(max-width:720px) {
-  .admin-app[data-ui-refresh="2026"] .admin-workspace-tabs :is(button,a) {
-    padding:8px 10px;
-    flex:0 1 auto;
-  }
+
+.admin-app .admin-workspace-tabs :is(button,a):hover {
+  background:var(--admin-tint);
+  color:var(--admin-text);
 }
 
-/* One content boundary for operational pages: the shell alone owns gutters.
-   Use inherited theme typography and never reintroduce a centered page cap. */
-.admin-app[data-ui-refresh="2026"] #admin-main > .admin-route-workspace {
+.admin-app .admin-workspace-tabs :is([aria-pressed='true'],[aria-current='page']) {
+  border-color:var(--admin-line);
+  background:var(--admin-tint);
+  color:var(--admin-text);
+  box-shadow:inset 0 -3px var(--admin-accent);
+}
+
+.admin-app #admin-main > .admin-route-workspace {
   display:block;
-  box-sizing:border-box;
   width:100%;
   max-width:none;
   min-width:0;
@@ -54,37 +46,10 @@
   font:inherit;
   color:inherit;
 }
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace > .admin-workspace-intro {
-  margin:0 0 16px;
-  padding:0 0 14px;
-}
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace .admin-workspace-intro h1 {
-  margin:4px 0 0;
-  font-family:'Fira Sans Extra Condensed','Fira Sans',sans-serif;
-  font-size:clamp(30px,2.8vw,43px);
-  line-height:1.12;
-  letter-spacing:normal;
-  color:var(--admin-text);
-}
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace :is(label,input,select,textarea,button) {
-  font-family:inherit;
-}
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace :is(input,select,textarea) {
-  box-sizing:border-box;
-  max-width:100%;
-  min-width:0;
-}
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace > .admin-panel {
-  width:100%;
-  max-width:none;
-  min-width:0;
-  box-sizing:border-box;
-}
-.admin-app[data-ui-refresh="2026"] .admin-page-help {margin:8px 0 0;color:var(--admin-ui-muted);font-size:13px}
-.admin-app[data-ui-refresh="2026"] .admin-page-help summary {cursor:pointer;color:var(--admin-gold);width:fit-content;min-height:44px;display:flex;align-items:center;gap:6px}
-.admin-app[data-ui-refresh="2026"] .admin-page-help summary::before {content:'?';display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:50%}
-.admin-app[data-ui-refresh="2026"] .admin-page-help p {margin:0 0 8px;max-width:85ch}
 
-/* Keep mounted editor/basket state when switching workspace sections, but
-   remove inactive panels from both the visual layout and accessibility tree. */
-.admin-app[data-ui-refresh="2026"] [data-workspace-panel][hidden] {display:none!important}
+.admin-app .admin-page-help { margin:8px 0 0;color:var(--admin-muted);font-size:.875rem; }
+.admin-app .admin-page-help summary { cursor:pointer;color:var(--admin-accent);width:fit-content;min-height:44px;display:flex;align-items:center;gap:7px; }
+.admin-app .admin-page-help summary::before { content:'?';display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:50%; }
+.admin-app .admin-page-help p { margin:0 0 8px;max-width:85ch; }
+
+.admin-app [data-workspace-panel][hidden] {display:none!important}

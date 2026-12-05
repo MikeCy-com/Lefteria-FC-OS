@@ -86,5 +86,5 @@
  {/if}
 </div>
 <style>
- .delivery{display:grid;gap:8px;min-width:0}.delivery>button{justify-self:start}.actions{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.actions label{display:grid;gap:4px}.actions input{width:90px;min-height:40px;background:#141617;color:inherit;border:1px solid var(--admin-line);border-radius:5px;padding:5px}.job{display:grid;gap:4px;border:1px solid var(--admin-line);padding:8px;overflow-wrap:anywhere}.delivery p{margin:0;white-space:pre-wrap}
+ .delivery{display:grid;gap:8px;min-width:0}.delivery>button{justify-self:start}.actions{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.actions label{display:grid;gap:4px}.actions input{width:90px;min-height:40px;background:var(--admin-surface);color:inherit;border:1px solid var(--admin-line);border-radius:5px;padding:5px}.job{display:grid;gap:4px;border:1px solid var(--admin-line);padding:8px;overflow-wrap:anywhere}.delivery p{margin:0;white-space:pre-wrap}
 </style>

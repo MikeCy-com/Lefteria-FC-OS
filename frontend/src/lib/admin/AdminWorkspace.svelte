@@ -4,6 +4,7 @@
   import AdminFrame from './AdminFrame.svelte';
   import AdminClubMetrics from './AdminClubMetrics.svelte';
   import AdminRoleWorkboard from './AdminRoleWorkboard.svelte';
+  import PublicIcon from '../public/PublicIcon.svelte';
   import {adminRoleActions} from './admin-role-workflows.ts';
   import {adminOrganizationsFor} from './admin-organization.ts';
 
@@ -23,16 +24,22 @@
 
 <AdminFrame {user} {busy} {onLogout}>
   <div class="admin-dashboard-top" data-testid="admin-dashboard-heading">
-    <h1>Επισκόπηση</h1>
+    <div>
+      <p class="admin-dashboard-kicker">Επισκόπηση</p>
+      <h1>Καλώς ήρθες, {user.name || user.username}</h1>
+    </div>
     <button type="button" class="admin-secondary" disabled={busy}
-      onclick={onRefresh} data-testid="admin-dashboard-refresh">Ανανέωση</button>
+      onclick={onRefresh} data-testid="admin-dashboard-refresh"><span aria-hidden="true">↻</span> Ανανέωση</button>
   </div>
   <AdminRoleWorkboard {user}/>
   {#if canSeeOverviewMetrics}
     <section class="admin-dashboard-metrics" aria-label="Επιβεβαιωμένα στοιχεία οργανισμών">
-      {#each adminOrganizationsFor(user) as organization (organization)}
-        <AdminClubMetrics {user} {organization}/>
-      {/each}
+      <header class="admin-dashboard-metrics-title"><PublicIcon name="file" size={21}/><h2>Στοιχεία οργανισμών</h2></header>
+      <div class="admin-dashboard-metrics-list">
+        {#each adminOrganizationsFor(user) as organization (organization)}
+          <AdminClubMetrics {user} {organization}/>
+        {/each}
+      </div>
     </section>
   {:else if availableTasks.length===0}
     <section class="admin-panel" data-testid="admin-no-modules">
@@ -42,9 +49,16 @@
 </AdminFrame>
 
 <style>
-  .admin-dashboard-top{display:flex;align-items:center;justify-content:space-between;
-    gap:12px;flex-wrap:wrap;margin:0 0 18px}
-  .admin-dashboard-top h1{margin:0}
-  .admin-dashboard-top button{min-height:40px}
-  .admin-dashboard-metrics{display:grid;gap:16px}
+  .admin-dashboard-top {
+    display:flex;align-items:end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;
+    padding-block:8px 26px;margin-block-end:26px;border-block-end:1px solid var(--admin-line);
+  }
+  .admin-dashboard-top h1 { margin:0;overflow-wrap:anywhere; }
+  .admin-dashboard-kicker { color:var(--admin-muted);font-size:.875rem;font-weight:750;margin:0 0 6px; }
+  .admin-dashboard-top button { display:inline-flex;align-items:center;gap:7px; }
+  .admin-dashboard-top button span { font-size:1.15rem;line-height:1; }
+  .admin-dashboard-metrics { display:grid;gap:16px; }
+  .admin-dashboard-metrics-title { display:flex;align-items:center;gap:9px; }
+  .admin-dashboard-metrics-title h2 { margin:0; }
+  .admin-dashboard-metrics-list { display:grid;gap:13px; }
 </style>

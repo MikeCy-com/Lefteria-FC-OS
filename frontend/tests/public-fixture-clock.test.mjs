@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clubDay, nextPublicFixture, fixtureCountdown, snapshotInstant } from '../src/lib/public/fixture-clock.ts';
+import { clubDay, nextPublicFixture, upcomingPublicFixtures, fixtureCountdown, snapshotInstant } from '../src/lib/public/fixture-clock.ts';
 const fixture = (id,date,time,kickoff,extra={}) => ({id,status:'Scheduled',match_date:date,match_time:time,kickoff_at:kickoff,...extra});
 
 test('next fixture uses Cyprus midnight while UTC and viewer date may still be yesterday', () => {
@@ -20,6 +20,9 @@ test('known kickoff is strictly future with stable same-day time/id order and no
   assert.equal(nextPublicFixture([late,early,dayOnly,equal],Date.parse('2026-11-01T12:29:59Z')).id,'a');
   assert.equal(nextPublicFixture([early],Date.parse('2026-11-01T12:30:00Z')),undefined);
   assert.equal(nextPublicFixture([late,early],Date.parse('2026-11-01T12:30:00Z')),late);
+  const cancelled=fixture('cancelled','2026-11-01','14:35','2026-11-01T12:35:00Z',{status:'Cancelled'});
+  assert.deepEqual(upcomingPublicFixtures([early,cancelled,dayOnly,late],Date.parse('2026-11-01T12:30:00Z')), [late,dayOnly]);
+  assert.deepEqual(upcomingPublicFixtures([late],null),[]);
   for (const status of ['Live','Half Time','Completed','Postponed','Cancelled'])
     assert.equal(nextPublicFixture([{...late,status}],Date.parse('2026-11-01T00:00:00Z')),undefined);
 });

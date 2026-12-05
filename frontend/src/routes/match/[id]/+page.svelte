@@ -29,7 +29,11 @@
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="match-detail" data-testid="public-match-detail">
-    <div class="match-intro"><p class="public-eyebrow">{academy ? 'ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC' : 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p><h1>ΗΜΕΡΑ ΑΓΩΝΑ</h1><p>{fixture.competition || 'Αγώνας'}{group ? ` · ${group.name}` : ''}</p></div>
+    <header class="match-intro">
+      <a class="match-back" href={back}>← {academy ? 'Αγώνες Ακαδημίας' : fixture.status === 'Completed' ? 'Αποτελέσματα ομάδας' : 'Πρόγραμμα ομάδας'}</a>
+      <p class="public-eyebrow">{academy ? 'Ακαδημία Λευτεριάς FC' : 'Πρώτη ομάδα'}{group ? ` · ${group.name}` : ''}</p>
+      <h1>{fixture.home_team} – {fixture.away_team}</h1>
+    </header>
     <article class="match-scoreboard" aria-label={`${fixture.home_team} εναντίον ${fixture.away_team}`}>
       <header><span>{fixture.competition || 'Αγώνας'}</span><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time></header>
       <div class="match-teams">
@@ -39,7 +43,15 @@
       </div>
       {#if fixture.venue}<footer><span>ΓΗΠΕΔΟ</span><strong>{fixture.venue}</strong></footer>{/if}
     </article>
-    <div class="match-footer"><p>Οι ώρες αγώνων εμφανίζονται στην ώρα Κύπρου.</p><a class="public-button public-button-outline" href={back}>← {academy ? 'ΑΓΩΝΕΣ ΑΚΑΔΗΜΙΑΣ' : fixture.status === 'Completed' ? 'ΟΛΑ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : 'ΠΡΟΓΡΑΜΜΑ ΑΓΩΝΩΝ'}</a></div>
   </section>
 </PublicShell>
+
+<style>
+  .match-intro {padding-bottom:clamp(18px,3vw,32px)}
+  .match-intro h1 {font:800 clamp(34px,6vw,72px)/1 var(--club-display);text-wrap:balance;overflow-wrap:anywhere}
+  .match-back {min-height:44px;display:inline-flex;align-items:center;margin-bottom:12px;color:var(--lf-color-link)}
+  .match-scoreboard {border:1px solid var(--lf-color-border);border-block-start:3px solid var(--lf-color-accent);border-radius:var(--club-card-radius);background:var(--lf-color-surface);overflow:hidden}
+  .match-score strong {font-variant-numeric:tabular-nums}
+  .match-team h2 {overflow-wrap:anywhere}
+</style>
 

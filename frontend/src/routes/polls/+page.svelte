@@ -13,10 +13,14 @@
 
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="poll-page" data-testid="public-polls">
-    <p class="public-eyebrow">{academy ? 'ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC' : 'ΛΕΥΤΕΡΙΑ FC'}</p>
-    <h1>ΔΗΜΟΣΚΟΠΗΣΕΙΣ</h1>
-    <p>Τα αποτελέσματα είναι δημόσια. Η ψήφος γίνεται μόνο στην εφαρμογή, μία φορά ανά επαληθευμένο λογαριασμό.</p>
-    <a class="public-button" href="/app">ΨΗΦΟΣ ΣΤΗΝ ΕΦΑΡΜΟΓΗ ↗</a>
+    <header class="poll-page-heading">
+      <div>
+        <p class="public-eyebrow">{academy ? 'Ακαδημία Λευτεριάς FC' : 'Λευτεριά FC'}</p>
+        <h1>Δημοσκοπήσεις</h1>
+        <p>Δείτε τα αποτελέσματα των δημοσκοπήσεων του συλλόγου. Οι επαληθευμένοι λογαριασμοί ψηφίζουν στην εφαρμογή.</p>
+      </div>
+      <a class="public-button" href="/app">Ψήφος στην εφαρμογή ↗</a>
+    </header>
     {#if !data.pollsAvailable}
       <p role="alert" data-testid="public-polls-unavailable">Οι δημοσκοπήσεις δεν είναι προσωρινά διαθέσιμες.</p>
     {:else if data.polls.length === 0}
@@ -33,7 +37,8 @@
                 <li>
                   <span>{option.label}</span>
                   <strong>{option.percent}%</strong>
-                  <small>{option.votes}</small>
+                  <small>{option.votes} ψήφοι</small>
+                  <span class="poll-result-track" aria-hidden="true"><span style:width={option.percent+'%'}></span></span>
                 </li>
               {/each}
             </ul>
@@ -45,12 +50,16 @@
 </PublicShell>
 
 <style>
-  .poll-page { display: grid; gap: 16px; max-width: 820px; }
-  .poll-list { display: grid; gap: 16px; }
-  .poll-card { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--lf-color-line, #383c3e); border-radius: 8px; }
+  .poll-page {display:grid;gap:var(--lf-layout-section-gap,28px);max-width:var(--club-page-width);margin-inline:auto;padding:var(--club-gutter) var(--club-page-padding)}
+  .poll-page-heading {display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:24px;border-bottom:1px solid var(--lf-color-border)}
+  .poll-page-heading p {max-width:64ch}
+  .poll-list {display:grid;gap:var(--club-card-gap);grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+  .poll-card {display:grid;gap:10px;padding:20px;border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius);background:var(--lf-color-surface)}
   .poll-card h2 { margin: 0; }
   .poll-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .poll-card li { display: flex; gap: 12px; align-items: baseline; }
+  .poll-card li {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline}
+  .poll-result-track {grid-column:1/-1;min-height:6px;border-radius:4px;background:var(--lf-color-bg)}
+  .poll-result-track>span {display:block;height:6px;background:var(--lf-color-accent);border-radius:4px}
   .poll-card strong { color: var(--lf-color-accent, #f6bb38); }
   .poll-total { color: var(--lf-color-muted, #a6aaad); }
 </style>

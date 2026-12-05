@@ -18,10 +18,11 @@
   })());
   const parentNames:Record<NavigationParent,string>={
     root:'Κύριο μενού',club:'Σύλλογος',team:'Πρώτη ομάδα',academy:'Ακαδημία',
-    matches:'Αγώνες',news:'Νέα',events:'Εκδηλώσεις',shop:'Κατάστημα',contact:'Επικοινωνία'
+    matches:'Πρώτη ομάδα · προηγούμενη θέση',news:'Νέα',events:'Εκδηλώσεις',shop:'Κατάστημα',contact:'Επικοινωνία'
   };
-  const allowed=$derived(NAVIGATION_PARENTS.filter(parent=>organization==='lefteria_fc_academy'?
-    !['team','matches','shop'].includes(parent):parent!=='academy'));
+  const allowed=$derived(NAVIGATION_PARENTS.filter(parent=>parent!=='matches'&&
+    (organization==='lefteria_fc_academy'?!['team','shop'].includes(parent):parent!=='academy')));
+  const categoryOrder=$derived(config.category_order.filter(id=>id!=='matches'));
   function update(index:number,patch:Partial<NavigationEntry>){
     const next=structuredClone(config);
     next.links[index]={...next.links[index],...patch};
@@ -36,10 +37,12 @@
     next.category_labels={...next.category_labels,[id]:label};
     onChange(JSON.stringify(next));
   }
-  function moveCategory(index:number,direction:-1|1){
+  function moveCategory(id:BuiltinCategoryId,direction:-1|1){
     if(disabled)return;
-    const other=index+direction;
-    if(other<0||other>=config.category_order.length)return;
+    const neighbor=categoryOrder[categoryOrder.findIndex(item=>item===id)+direction];
+    if(!neighbor)return;
+    const index=config.category_order.indexOf(id);
+    const other=config.category_order.indexOf(neighbor);
     const next=structuredClone(config);
     [next.category_order[index],next.category_order[other]]=
       [next.category_order[other],next.category_order[index]];
@@ -60,9 +63,9 @@
   <p>Προσθέστε συνδέσμους στις υπάρχουσες κατηγορίες ή στο κύριο μενού. Η δημοσίευση είναι ξεχωριστή ενέργεια. Οι λειτουργικές διαδρομές δεν αντικαθίστανται.</p>
   <fieldset data-testid="cms-menu-category-order">
     <legend>Σειρά βασικών κατηγοριών</legend>
-    <p>Οι εννέα βασικές κατηγορίες διατηρούνται πάντα. Μπορείτε να αλλάξετε μόνο τη σειρά τους.</p>
+    <p>Ορίστε τη σειρά και την ετικέτα κάθε κύριας κατηγορίας.</p>
     <ol class="category-order">
-      {#each config.category_order as id,index (id)}
+      {#each categoryOrder as id,index (id)}
         <li>
           <label class="category-label">
             <span>{id}</span>
@@ -71,9 +74,9 @@
               oninput={e=>renameCategory(id,e.currentTarget.value)}/>
           </label>
           <button type="button" disabled={disabled||index===0}
-            aria-label={'Μετακίνηση '+id+' πάνω'} onclick={()=>moveCategory(index,-1)}>↑</button>
-          <button type="button" disabled={disabled||index===config.category_order.length-1}
-            aria-label={'Μετακίνηση '+id+' κάτω'} onclick={()=>moveCategory(index,1)}>↓</button>
+            aria-label={'Μετακίνηση '+id+' πάνω'} onclick={()=>moveCategory(id,-1)}>↑</button>
+          <button type="button" disabled={disabled||index===categoryOrder.length-1}
+            aria-label={'Μετακίνηση '+id+' κάτω'} onclick={()=>moveCategory(id,1)}>↓</button>
         </li>
       {/each}
     </ol>
@@ -93,6 +96,7 @@
         <label>Θέση
           <select disabled={disabled} value={link.parent}
             onchange={e=>update(index,{parent:e.currentTarget.value as NavigationParent})}>
+            {#if link.parent==='matches'}<option value="matches" disabled>{parentNames.matches}</option>{/if}
             {#each allowed as parent (parent)}<option value={parent}>{parentNames[parent]}</option>{/each}
           </select>
         </label>
@@ -108,17 +112,17 @@
   <p>Μέγιστο 24 επιπλέον σύνδεσμοι. Υποστηρίζεται ένα επίπεδο υπομενού. Οι προστατευμένες διαδρομές και σύνδεσμοι άλλου οργανισμού απορρίπτονται.</p>
 </section>
 <style>
-.menu-editor{display:grid;gap:12px;border:1px solid #594a2d;border-radius:10px;padding:14px}
+.menu-editor{display:grid;gap:12px;border:1px solid var(--admin-line);border-radius:10px;padding:14px}
 .menu-editor .category-order{display:grid;gap:6px;list-style:none;padding:0;margin:8px 0}
 .menu-editor .category-order li{display:flex;align-items:center;gap:8px}
 .menu-editor .category-order .category-label{flex:1;display:flex;align-items:center;gap:8px;min-width:0}
 .menu-editor .category-order .category-label span{font-size:10px;min-width:55px}
 .menu-editor .category-order li span{flex:1}
 .menu-editor .category-order li button{min-width:38px}
-.menu-editor fieldset{border:1px solid #525252;border-radius:7px;padding:12px;min-width:0}
-.menu-editor legend{color:#f6bb38;font-size:13px;padding-inline:6px}
+.menu-editor fieldset{border:1px solid var(--admin-line);border-radius:7px;padding:12px;min-width:0}
+.menu-editor legend{color:var(--admin-accent);font-size:13px;padding-inline:6px}
 .menu-editor .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
 .menu-editor label{display:grid;gap:5px;font-size:12px}
-.menu-editor input,.menu-editor select{width:100%;min-width:0;min-height:38px;padding:6px;border:1px solid #777;background:#171717;color:#fff;border-radius:5px}
-.menu-editor button{min-height:38px;border:1px solid #f6bb38;color:#f6bb38;background:#161616;border-radius:6px;padding:7px 10px;justify-self:start}
+.menu-editor input,.menu-editor select{width:100%;min-width:0;min-height:38px;padding:6px;border:1px solid var(--admin-border);background:var(--admin-surface);color:var(--admin-text);border-radius:5px}
+.menu-editor button{min-height:38px;border:1px solid var(--admin-accent-border);color:var(--admin-accent);background:var(--admin-surface);border-radius:6px;padding:7px 10px;justify-self:start}
 </style>

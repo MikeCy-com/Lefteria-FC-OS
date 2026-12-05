@@ -1,0 +1,414 @@
+.public-site[data-experience="club"] {
+  --public-rail: 0px;
+  --public-header: 72px;
+  --club-page-width: var(--lf-layout-page-max-width, 1320px);
+  --club-page-padding: var(--lf-layout-page-side-padding, clamp(16px, 4vw, 56px));
+  --club-gutter: var(--lf-layout-gutter, clamp(16px, 4vw, 56px));
+  --club-card-gap: var(--lf-layout-card-gap, clamp(12px, 2vw, 24px));
+  --club-card-radius: var(--lf-layout-card-radius, 8px);
+  --club-button-radius: var(--lf-layout-button-radius, 6px);
+  --club-display: var(--lf-h1-family, 'Fira Sans Extra Condensed', sans-serif);
+  --public-gold: var(--lf-color-accent);
+  --public-muted: var(--lf-color-muted);
+  --public-line: var(--lf-color-border);
+  --public-panel: var(--lf-color-surface);
+  --public-panel-raised: var(--lf-color-surface);
+  --public-panel-edge: var(--lf-color-border);
+  --public-black: var(--lf-color-bg);
+  --gold: var(--lf-color-accent);
+  --line: var(--lf-color-border);
+  background: var(--lf-color-bg);
+  color: var(--lf-color-text);
+  color-scheme: var(--lf-color-scheme, dark);
+}
+
+.public-site[data-experience="club"]:not([data-global-design]) {
+  --lf-color-bg: var(--club-ink, #080808);
+  --lf-color-surface: #141414;
+  --lf-color-text: var(--club-paper, #ffffff);
+  --lf-color-muted: #bdbdbd;
+  --lf-color-border: #373737;
+  --lf-color-accent: var(--club-accent, #f6bb38);
+  --lf-color-link: var(--lf-color-accent);
+  --lf-color-on-accent: var(--club-ink, #080808);
+}
+
+.public-site[data-experience="club"] .public-header {
+  left: var(--public-rail);
+  display: block;
+  height: var(--public-header);
+  padding: 0;
+  background: var(--lf-color-bg);
+  border-bottom: 1px solid var(--lf-color-border);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.club-masthead {
+  height: 100%;
+  max-width: calc(var(--club-page-width) + 2 * var(--club-page-padding));
+  margin-inline: auto;
+  padding-inline: var(--club-page-padding);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(12px, 2vw, 40px);
+}
+
+.public-site[data-experience="club"] .public-header-brand {
+  min-width: 0;
+}
+
+.public-site[data-experience="club"] .public-header-brand img {
+  display: block;
+  width: 40px;
+  height: 49px;
+  flex: none;
+}
+
+.public-site[data-experience="club"] .public-header-brand strong {
+  font: 800 24px/1.05 var(--club-display);
+  color: var(--lf-color-text);
+  text-wrap: balance;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.club-main-navigation {
+  display: none;
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--public-rail);
+  z-index: 55;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-inline-end: 1px solid var(--lf-color-border);
+  color: var(--lf-color-text);
+  background: var(--lf-color-bg);
+}
+
+.club-rail-brand {
+  display: grid;
+  place-items: center;
+  min-height: 118px;
+  padding: 18px 15px;
+  flex: none;
+}
+.club-rail-brand img {
+  width: 72px;
+  height: 82px;
+  object-fit: contain;
+}
+.club-rail-links {
+  display: grid;
+  align-content: start;
+  padding-block-end: 16px;
+}
+.club-rail-links :is(a, button) {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 51px;
+  padding: 8px 7px 8px 10px;
+  text-align: start;
+  border-inline-start: 2px solid transparent;
+  font: 700 12px/1.2 'Fira Sans Extra Condensed', sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.club-rail-links :is(a, button):is(:hover, :focus-visible, .is-current) {
+  color: var(--lf-color-accent);
+  background: color-mix(in srgb, var(--lf-color-accent) 9%, var(--lf-color-bg));
+  border-inline-start-color: var(--lf-color-accent);
+}
+.club-main-navigation :is(a, button):focus-visible { outline-offset: -4px; }
+
+.public-site[data-experience="club"] .public-header-tools {
+  flex: none;
+  margin: 0;
+  gap: 3px;
+}
+
+.public-site[data-experience="club"] .public-header-tools :is(.public-icon-button, .public-search-trigger) {
+  display: inline-flex;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0;
+  justify-content: center;
+  color: var(--lf-color-text);
+  border: 0;
+}
+
+.public-site[data-experience="club"] .public-search-trigger span { display: none; }
+.public-site[data-experience="club"] .club-register-link { margin-inline: 6px 2px; }
+.public-site[data-experience="club"] .public-content {
+  margin-left: var(--public-rail);
+  padding-top: var(--public-header);
+  background: var(--lf-color-bg);
+}
+
+.public-site[data-experience="club"] .public-menu-dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 440px);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-inline-start: 1px solid var(--lf-color-border);
+  border-radius: 0;
+  background: linear-gradient(155deg, var(--lf-color-surface), var(--lf-color-bg) 72%);
+  color: var(--lf-color-text);
+}
+
+.public-site[data-experience="club"] .public-menu-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.public-site[data-experience="club"] .public-menu-dialog:not([open]) { display: none; }
+.club-menu-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-inline: clamp(14px, 4vw, 32px);
+  padding-block: max(14px, env(safe-area-inset-top)) 14px;
+  border-bottom: 1px solid var(--lf-color-border);
+  box-shadow: inset 0 -2px var(--lf-color-bg);
+}
+.public-site[data-experience="club"] .public-menu-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--lf-color-text);
+  font-size: clamp(21px, 5vw, 30px);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.public-site[data-experience="club"] .public-menu-title img {
+  flex: none;
+  width: 35px;
+  height: 45px;
+}
+.public-site[data-experience="club"] .public-menu-dialog .public-dialog-close {
+  position: static;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--lf-color-border);
+  border-radius: var(--club-button-radius);
+}
+.club-menu-body {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 12px clamp(14px, 4vw, 32px) max(20px, env(safe-area-inset-bottom));
+}
+.public-site[data-experience="club"] .public-menu-back {
+  min-height: 44px;
+  padding: 8px 10px;
+}
+.public-site[data-experience="club"] :is(.public-menu-row, .public-submenu a, .public-menu-account a) {
+  min-height: 47px;
+  padding-inline: 10px;
+  color: var(--lf-color-text);
+}
+.public-site[data-experience="club"] :is(.public-menu-row.is-current, .public-submenu [aria-current="page"]) {
+  color: var(--lf-color-accent);
+  box-shadow: inset 2px 0 var(--lf-color-accent);
+}
+.public-site[data-experience="club"] :is(.public-menu-row, .public-submenu a, .public-menu-account a, .public-dialog-close, .public-menu-back):is(:hover, :focus-visible) {
+  color: var(--lf-color-accent);
+  background: color-mix(in srgb, var(--lf-color-accent) 9%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .public-site[data-experience="club"] .public-menu-dialog[open] {
+    --menu-entry-offset: 20px;
+    animation: club-menu-enter 220ms cubic-bezier(.2, .75, .3, 1) both;
+  }
+  .club-menu-level {
+    --menu-entry-offset: -8px;
+    animation: club-menu-enter 180ms ease-out both;
+  }
+  .club-menu-level.is-category { --menu-entry-offset: 8px; }
+  .club-rail-links :is(a, button) { transition: color 160ms ease, background-color 160ms ease; }
+  @keyframes club-menu-enter {
+    from { opacity: 0; transform: translateX(var(--menu-entry-offset)); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+}
+
+.public-site[data-experience="club"] .public-button {
+  min-height: 44px;
+  justify-content: space-between;
+  padding: 10px 15px;
+  border-radius: var(--club-button-radius);
+  box-shadow: none;
+  font: 700 15px/1.2 'Fira Sans Extra Condensed', sans-serif;
+  text-transform: none;
+}
+.public-site[data-experience="club"] .public-button:not(.public-button-outline) {
+  background: var(--lf-color-accent);
+  color: var(--lf-color-on-accent);
+  border-color: var(--lf-color-accent);
+}
+.public-site[data-experience="club"] .public-button-outline {
+  background: transparent;
+  color: var(--lf-color-text);
+  border-color: var(--lf-color-border);
+}
+.public-site[data-experience="club"] .public-button:hover {
+  border-color: var(--lf-color-text);
+  background: var(--lf-color-text);
+  color: var(--lf-color-bg);
+}
+.public-site[data-experience="club"] .public-button:disabled { opacity: .55; cursor: not-allowed; }
+
+.public-site[data-experience="club"] :is(.public-page-heading, .catalog-heading):not(.academy-intro):not(.team-heading) {
+  padding-block: clamp(34px, 6vw, 78px);
+  background: var(--lf-color-surface);
+  border-block-end: 1px solid var(--lf-color-border);
+}
+.public-site[data-experience="club"] .public-page-heading:not(.academy-intro):not(.team-heading)::after { content: none; }
+.public-site[data-experience="club"] :is(.public-page-heading, .catalog-heading, .registration-heading, .person-hero) h1 {
+  margin-block-end: 12px;
+  color: var(--lf-color-text);
+  font-size: clamp(42px, 5vw, 76px);
+  letter-spacing: -.025em;
+  line-height: 1;
+  text-shadow: none;
+}
+.public-site[data-experience="club"] :is(.public-section-heading, .section-heading) h2::before { content: none; }
+.public-site[data-experience="club"] :is(.public-section-heading, .section-heading) h2 {
+  color: var(--lf-color-text);
+  font: 800 clamp(28px, 4vw, 52px)/1 var(--lf-h2-family, var(--club-display));
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+.public-site[data-experience="club"] :is(.public-news-card, .catalog-card, .public-group-card, .person-card, .venue-card, .registration-card, .contact-info-card, .checkout-access-card) {
+  background: var(--lf-color-surface);
+  border: 1px solid var(--lf-color-border);
+  border-radius: var(--club-card-radius);
+  box-shadow: none;
+}
+.public-site[data-experience="club"] :is(.public-news-card, .catalog-card, .public-group-card, .person-card, .venue-card):is(:hover, :focus-visible) {
+  border-color: var(--lf-color-accent);
+  transform: none;
+}
+.public-site[data-experience="club"] :is(.team-tabs, .public-subnav) {
+  gap: 10px;
+  border-color: var(--lf-color-border);
+}
+.public-site[data-experience="club"] :is(.team-tabs, .public-subnav) a[aria-current] {
+  color: var(--lf-color-link);
+  border-color: var(--lf-color-accent);
+}
+.public-site[data-experience="club"] .public-news-body {
+  padding: clamp(15px, 2vw, 24px);
+  color: var(--lf-color-text);
+}
+.public-site[data-experience="club"] .public-news-body h3 {
+  font: 700 clamp(22px, 2.3vw, 34px)/1.14 var(--lf-h3-family, var(--club-display));
+  color: var(--lf-color-text);
+}
+.public-site[data-experience="club"] .public-news-category { color: var(--lf-color-on-accent); }
+.public-site[data-experience="club"] .public-unavailable { padding: clamp(18px, 4vw, 42px); }
+
+.public-site[data-experience="club"] .public-footer {
+  color: var(--lf-color-text);
+  background: var(--lf-color-bg);
+}
+.club-footer-content {
+  max-width: calc(var(--club-page-width) + 2 * var(--club-page-padding));
+  margin-inline: auto;
+  padding: var(--club-gutter) var(--club-page-padding) 0;
+}
+.club-footer-lead {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  gap: var(--club-card-gap);
+}
+.public-site[data-experience="club"] .public-city-banner {
+  min-height: 124px;
+  height: auto;
+  display: flex;
+  align-items: end;
+  background-size: cover;
+  background-position: center;
+  padding: 13px;
+  border-radius: var(--club-card-radius);
+  border: 1px solid var(--lf-color-border);
+  overflow: hidden;
+}
+.public-site[data-experience="club"] .public-city-banner::before,
+.public-site[data-experience="club"] .public-city-banner::after { content: none; }
+.public-city-banner a {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--club-button-radius);
+  color: var(--lf-color-text);
+  background: var(--lf-color-bg);
+}
+.public-site[data-experience="club"] .public-footer-app { padding: 0; }
+.public-site[data-experience="club"] .public-app-download {
+  min-height: 100%;
+  margin: 0;
+  padding: clamp(14px, 2vw, 24px);
+  border-radius: var(--club-card-radius);
+  border: 1px solid var(--lf-color-border);
+  box-shadow: none;
+  color: var(--lf-color-text);
+  background: var(--lf-color-surface);
+}
+.public-site[data-experience="club"] .public-app-download-copy h4 { color: var(--lf-color-text); }
+.public-site[data-experience="club"] .public-app-download-copy p { color: var(--lf-color-muted); }
+.public-site[data-experience="club"] .public-footer-grid {
+  padding: clamp(30px, 4vw, 58px) 0 30px;
+  gap: var(--club-card-gap);
+}
+.public-site[data-experience="club"] .public-footer-grid h2 {
+  color: var(--lf-color-text);
+  letter-spacing: .035em;
+}
+.public-site[data-experience="club"] .public-footer-brand img { width: 49px; height: 58px; }
+.public-site[data-experience="club"] .public-footer-bottom { padding-inline: 0; }
+
+@media (min-width: 1024px) {
+  .public-site[data-experience="club"] { --public-rail: 116px; }
+  .club-main-navigation { display: flex; }
+  .public-site[data-experience="club"] .public-header-brand img { display: none; }
+  .public-site[data-experience="club"] .public-menu-dialog {
+    inset: 0 auto 0 var(--public-rail);
+    border-inline-start: 0;
+    border-inline-end: 1px solid var(--lf-color-border);
+  }
+  .public-site[data-experience="club"] .public-menu-dialog[open] { --menu-entry-offset: -20px; }
+}
+
+@media (max-width: 767px) {
+  .public-site[data-experience="club"] { --public-header: 64px; }
+  .club-footer-lead { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .club-masthead { padding-inline: min(var(--club-page-padding), 16px); }
+  .public-site[data-experience="club"] .club-register-link { display: none; }
+  .public-site[data-experience="club"] .public-header-brand strong { font-size: clamp(16px, 5vw, 24px); }
+  .public-site[data-experience="club"] .public-header-brand img { width: 33px; height: 41px; }
+  .public-site[data-experience="club"] .public-footer-grid { grid-template-columns: 1fr 1fr; }
+  .public-site[data-experience="club"] .public-footer-about { grid-column: 1 / -1; }
+  .public-site[data-experience="club"] .public-footer-bottom { justify-content: start; gap: 12px; }
+  .public-site[data-experience="club"] .public-footer-bottom span { width: 100%; margin: 0; }
+}

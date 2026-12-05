@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { loadPublicSite, publicApi } from './public-content';
+import { defaultPublicClubTeam, publishedClubTeams } from '../public/team-scope';
 import type { PublicOrganization } from '../public/types';
 import type { PublicSections, PublicSectionPageData, TeamPageData, TeamTab, PlayerPageData, StaffPageData } from '../public/sections-types';
 
@@ -27,12 +28,10 @@ export async function loadTeamPage(url: URL): Promise<TeamPageData> {
   // A team selector is a published club ID, never a free-form client scope.
   // Default to the actual first-team entry; other club teams require an
   // explicit selection and all downstream data must follow the chosen ID.
-  const teams = (data.site?.teams ?? []).filter(team => team.organization_id === 'lefteria_fc');
+  const teams = publishedClubTeams(data.site?.teams);
   if (requestedTeam && !teams.some(team => team.id === requestedTeam))
     error(404, 'Η ομάδα δεν βρέθηκε.');
-  const firstTeam = teams.find(team =>
-    /^(first team|first_team|a.? team|α.? ομάδα|πρώτη ομάδα)$/i.test(team.level?.trim() ?? ''))
-    ?? teams[0];
+  const firstTeam = defaultPublicClubTeam(teams);
   return { ...data, tab, selectedTeamId: requestedTeam ?? firstTeam?.id ?? null };
 }
 

@@ -4,9 +4,12 @@ import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL('../src/lib/' + path, import.meta.url), 'utf8');
 
-test('public header button matches its actual shop destination', () => {
+test('public navigation points to the shop and keeps the basket distinct', async () => {
   const navigation = read('public/PublicNavigation.svelte');
-  assert.match(navigation, /href="\/shop"[^\n]*data-testid="public-tickets-link">ΚΑΤΑΣΤΗΜΑ/);
+  const { publicNavigation } = await import('../src/lib/public/navigation.ts');
+  const shop = publicNavigation.find(item => item.id === 'shop');
+  assert.equal(shop?.path, '/shop');
+  assert.match(navigation, /href="\/cart"[^\n]*data-testid="public-cart-link"/);
 });
 
 test('admin differentiates public website from authenticated member app', () => {

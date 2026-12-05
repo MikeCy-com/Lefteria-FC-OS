@@ -28,9 +28,9 @@
   <section class="academy-intro" data-testid="academy-groups-hero">
     <div class="academy-groups-hero-image"><PublicImage src={publicImages.academy} alt="" eager /></div>
     <div class="academy-groups-hero-copy">
-    <p class="public-eyebrow">ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC</p><h1>ΜΙΚΡΑ ΒΗΜΑΤΑ.<br /><em>ΜΕΓΑΛΑ ΟΝΕΙΡΑ.</em></h1>
+    <p class="public-eyebrow">Ακαδημία Λευτεριάς FC</p><h1>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</h1>
     <p class="intro-copy">{data.editorialLead ?? 'Γνώρισε τα τμήματά μας και βρες τις πληροφορίες προπονήσεων και αγώνων για κάθε ηλικιακή ομάδα.'}</p>
-    <nav class="academy-section-links" aria-label="Ακαδημία"><a href="/academy">Η ακαδημία μας</a><a href="/academy/philosophy">Η φιλοσοφία μας</a><a href="/contact">Επικοινωνία</a></nav>
+    <nav class="academy-section-links" aria-label="Ακαδημία"><a href="#groups-heading">Κατάλογος τμημάτων</a><a href="/academy/registration">Εγγραφή αθλητή</a><a href="/academy/philosophy">Η φιλοσοφία μας</a></nav>
     </div>
   </section>
   <section class="academy-directory" aria-labelledby="groups-heading">
@@ -131,6 +131,9 @@
 
 
 <style>
+  .academy-groups-hero-copy h1 {text-wrap:balance;overflow-wrap:anywhere}
+  .academy-directory h2 {scroll-margin-top:calc(var(--public-header) + 10px)}
+  .academy-cards {gap:var(--club-card-gap)}
   .academy-city-index{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 32px}
   .academy-city-index a{display:inline-flex;align-items:center;min-height:44px;padding:10px 17px;border:1px solid var(--public-gold);color:var(--lf-color-accent,#f2d18e);text-decoration:none;font-weight:700;background:var(--lf-color-surface,#151310)}
   .academy-city-index a:hover,.academy-city-index a:focus-visible{border-color:var(--public-gold);color:var(--lf-color-text,#ffffff);outline-offset:3px}

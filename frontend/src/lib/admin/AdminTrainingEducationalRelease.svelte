@@ -81,15 +81,15 @@
   {/if}
 </section>
 <style>
-  .release-panel{border:1px solid var(--admin-border,#555);padding:12px;margin-block:12px;min-width:0}
+  .release-panel{border:1px solid var(--admin-border,var(--admin-line));padding:12px;margin-block:12px;min-width:0}
   header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   h3{margin:0;font-size:16px}p{line-height:1.55;overflow-wrap:anywhere}
   .status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:12px 0}
-  .status-grid div{border:1px solid var(--admin-border,#555);padding:12px;border-radius:8px;display:grid;gap:6px}
+  .status-grid div{border:1px solid var(--admin-border,var(--admin-line));padding:12px;border-radius:8px;display:grid;gap:6px}
   .status-grid span,.note{font-size:13px}.status-grid strong{font-size:18px}
   fieldset{display:grid;gap:10px;border:0;margin:12px 0;padding:0;min-width:0}
   legend{font-weight:700;margin-bottom:8px}label{display:grid;gap:6px;font-size:14px;min-width:0}
   .toggle{display:flex;align-items:center;gap:10px}.toggle input{width:20px;height:20px;min-height:20px;flex-shrink:0}
-  input,button{box-sizing:border-box;font:inherit;min-height:44px;padding:8px 12px;color:inherit;background:var(--admin-surface,#181818);border:1px solid #777;border-radius:6px}
-  button{font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}.save{background:#e4bd67;color:#17191d;border-color:#e4bd67}.stop{border-color:#b56b64}
+  input,button{box-sizing:border-box;font:inherit;min-height:44px;padding:8px 12px;color:inherit;background:var(--admin-surface,var(--admin-surface));border:1px solid var(--admin-border);border-radius:6px}
+  button{font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}.save{background:var(--admin-gold);color:#17191d;border-color:var(--admin-accent-border)}.stop{border-color:var(--admin-error-border)}
 </style>

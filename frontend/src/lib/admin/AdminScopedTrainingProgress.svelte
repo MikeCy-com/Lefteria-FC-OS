@@ -48,10 +48,10 @@
   <p class="note">Μόνο επαληθευμένη δραστηριότητα του επιτρεπόμενου {scope==='group'?'τμήματος':'χώρου'}. Δεν εμφανίζονται συνολικά επιτεύγματα, ιδιωτικές απαντήσεις ή αγωνιστικά τρόπαια.</p>
 </section>
 <style>
-  .scoped-progress{min-width:0;margin:12px 0;padding:14px;border:1px solid #665e43;border-radius:10px}
+  .scoped-progress{min-width:0;margin:12px 0;padding:14px;border:1px solid var(--admin-line);border-radius:10px}
   header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-  .kicker{color:#bc9b55;font-weight:700;font-size:11px;letter-spacing:.06em;margin:0}
+  .kicker{color:var(--admin-accent);font-weight:700;font-size:11px;letter-spacing:.06em;margin:0}
   h4{margin:4px 0;font-size:18px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;margin:12px 0}
-  .metrics div{display:grid;gap:4px;border:1px solid #777;padding:10px;border-radius:6px;min-width:0}
-  .metrics strong{font-size:25px;font-variant-numeric:tabular-nums;color:#bc9b55}.metrics span,.note{font-size:12px;overflow-wrap:anywhere;line-height:1.5}
+  .metrics div{display:grid;gap:4px;border:1px solid var(--admin-border);padding:10px;border-radius:6px;min-width:0}
+  .metrics strong{font-size:25px;font-variant-numeric:tabular-nums;color:var(--admin-accent)}.metrics span,.note{font-size:12px;overflow-wrap:anywhere;line-height:1.5}
 </style>

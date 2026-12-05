@@ -5,25 +5,24 @@ import {compile} from 'svelte/compiler';
 
 const read=p=>readFileSync(new URL('../src/lib/public/'+p,import.meta.url),'utf8');
 const hero=read('HomeHero.svelte');
-const reference=read('home-reference.css');
-const styles=read('public.css');
+const reference=read('club-home.css');
+const styles=read('club-site.css');
 const navigation=read('PublicNavigation.svelte');
 const footer=read('PublicFooter.svelte');
 
-test('reference hero uses canonical editorial asset independent of academy groups',()=>{
+test('homepage hero uses canonical editorial asset independent of academy groups',()=>{
   assert.match(hero,/const backgrounds = \$derived\(\[publicImages\.hero, firstTeamBanner \|\| club\?\.stadium_image_url/);
   assert.match(hero,/firstTeamHeroBanner\(site\?\.teams\)/);
   assert.match(hero,/data-testid="hero-carousel"/);
   assert.match(hero,/data-testid="public-hero-fixture"/);
   assert.match(hero,/data-testid="hero-slide-controls"/);
-  assert.match(reference,/\.public-site \.home-reference \.public-hero-stage/);
-  assert.match(reference,/\.public-site \.home-reference \.public-hero-fixture::before/);
-  assert.match(reference,/\.public-site \.home-reference \.public-destination\s*\{\s*clip-path:polygon/);
-  assert.match(reference,/\.public-site \.home-reference \.public-news-card:hover/);
+  assert.match(reference,/\.club-hero-layout\s*\{\s*display: grid/);
+  assert.match(reference,/\.club-hero-image\.is-active\s*\{\s*opacity: 1/);
+  assert.match(reference,/\.club-fixture-strip \.public-hero-fixture/);
 });
 test('homepage still shows an honest next-match panel when future fixtures are unavailable',()=>{
-  assert.match(hero, /\{:else\}<aside class="public-hero-fixture public-hero-fixture-empty"/);
-  assert.match(hero, /data-state="unavailable"/);
+  assert.match(hero, /class:public-hero-fixture-empty=\{!fixture\}/);
+  assert.match(hero, /data-state=\{fixture \? undefined : 'unavailable'\}/);
   assert.match(hero, /site \? 'ΔΕΝ ΕΧΕΙ ΔΗΜΟΣΙΕΥΤΕΙ ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ'/);
   assert.match(hero, /'ΤΟ ΠΡΟΓΡΑΜΜΑ ΔΕΝ ΕΙΝΑΙ ΔΙΑΘΕΣΙΜΟ'/);
   assert.match(hero, /data-testid="hero-fixture-schedule"/);
@@ -31,13 +30,22 @@ test('homepage still shows an honest next-match panel when future fixtures are u
   assert.ok(compile(hero,{filename:'HomeHero.svelte',generate:'server'}).js.code.length>100);
 });
 
-test('desktop rail suppresses duplicate hamburger, collapsed header restores it',()=>{
-  assert.match(styles,/@media \(min-width:768px\)\s*\{\s*\.public-site \.public-header > \[data-testid="public-menu-open"\]\s*\{\s*display:none/);
-  assert.match(styles,/@media \(max-width:767px\)\s*\{\s*\.public-site \.public-header > \[data-testid="public-menu-open"\]\s*\{\s*display:inline-flex/);
+test('one next-match panel occupies the hero media column and stacks below the photo on compact screens',()=>{
+  assert.equal((hero.match(/data-testid="public-hero-fixture"/g) ?? []).length, 1);
+  assert.match(hero, /href="\/team\?tab=schedule" class="club-fixture-overview" aria-label="Όλο το πρόγραμμα της πρώτης ομάδας"/);
+  assert.match(hero, /class="club-hero-layout"[\s\S]*class="club-hero-media"[\s\S]*class="club-fixture-strip"/);
+  assert.match(reference, /\.club-fixture-strip \{\s*position: relative;\s*grid-column: 2;\s*grid-row: 1;/);
+  assert.match(reference, /@media \(max-width: 767px\)[\s\S]*?\.club-fixture-strip \{ grid-column: 1; grid-row: 3;/);
+});
+
+test('compact masthead preserves a usable menu trigger while desktop shows a labeled side rail',()=>{
+  assert.match(styles,/\.club-main-navigation \{\s*display: none/);
+  assert.match(styles,/@media \(min-width: 1024px\)[\s\S]*?\.club-main-navigation \{ display: flex; \}/);
+  assert.match(navigation,/class="public-icon-button club-menu-trigger"[^>]+aria-haspopup="dialog"/);
   assert.match(navigation,/data-testid="public-sidebar"/);
   assert.match(navigation,/data-testid="public-menu-drawer"/);
 });
-test('public profile entry uses actual standalone OTP login in separate tab',()=>{
+test('public app entry opens the PWA and the member profile link reaches dedicated OTP login',()=>{
   assert.match(navigation,/href="\/app" class="public-icon-button"[^>]+data-testid="public-account-link"/);
   assert.ok(navigation.includes('href="/app"') && navigation.includes('data-testid="public-menu-account"'));
   assert.match(footer,/\['profile','Το προφίλ μου','\/app\/login','user'\]/);
@@ -47,8 +55,8 @@ test('public profile entry uses actual standalone OTP login in separate tab',()=
 });
 
 test('homepage hero starts with the main title, without repeated branding or a numeric slide index',()=>{
-  assert.match(hero,/<div class="public-hero-copy"[^>]*>\s*<h1 class="hero-copy-stack"/);
-  assert.doesNotMatch(hero,/public-hero-brand|stadium-hero-index/);
+  assert.match(hero,/<div class="club-hero-copy"[^>]*>\s*<h1 class="club-slide-stack"/);
+  assert.doesNotMatch(hero,/public-hero-brand|stadium-hero-index|stadium-hero-chapter/);
   assert.match(hero,/data-testid="hero-slide-controls"/);
   assert.match(hero,/data-testid="hero-slide-toggle"/);
   assert.match(hero,/data-testid="public-hero-countdown"/);

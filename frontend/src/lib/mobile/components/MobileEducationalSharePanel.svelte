@@ -67,12 +67,12 @@
   <p class="caption">Η διαθέσιμη λίστα εφαρμογών εξαρτάται από τη συσκευή. Η ανάκληση της άδειας δεν διαγράφει εικόνες που έχουν ήδη δημοσιευτεί.</p>
 </section>
 <style>
-  .share-panel{min-width:0;margin:12px 0;padding:14px;border:1px solid #665e43;border-radius:12px;background:#17191d}
+  .share-panel{min-width:0;margin:12px 0;padding:14px;border:1px solid var(--lf-brand-edge);border-radius:12px;background:var(--lf-surface)}
   header{display:flex;align-items:center;justify-content:space-between;gap:8px}h3{margin:0;font-size:17px}
   p{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-  button{font:inherit;color:inherit;min-height:44px;background:#292b30;border:1px solid #777;border-radius:8px;padding:8px 12px;cursor:pointer}
-  button:disabled{opacity:.5}button[aria-pressed=true]{border-color:#e4bd67;color:#e4bd67}
-  .formats,.actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.primary{background:#e4bd67;color:#17191d;border-color:#e4bd67;font-weight:700}
+  button{font:inherit;color:inherit;min-height:44px;background:var(--lf-line);border:1px solid #777;border-radius:8px;padding:8px 12px;cursor:pointer}
+  button:disabled{opacity:.5}button[aria-pressed=true]{border-color:var(--lf-accent);color:var(--lf-accent)}
+  .formats,.actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.primary{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent);font-weight:700}
   img{display:block;width:min(100%,320px);height:auto;margin:12px auto;border-radius:8px;border:1px solid #777}.portrait{width:min(100%,240px)}
-  .caption{color:#c3c4c6;font-size:12px}
+  .caption{color:var(--lf-muted);font-size:12px}
 </style>

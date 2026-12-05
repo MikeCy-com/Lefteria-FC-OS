@@ -35,10 +35,12 @@ try {
   for(const stream of [server.stdout,server.stderr])
     stream.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-4000);});
   let ready=false;
-  for(let i=0;i<120;i++){
+  const startupDeadline=Date.now()+120_000;
+  while(Date.now()<startupDeadline){
     assert.equal(server.exitCode,null,'Isolated Vite server exited: '+logs);
     try {
-      const result=await fetch(origin+'/app/login',{signal:AbortSignal.timeout(1000)});
+      // The first SSR response can require a cold Svelte compilation.
+      const result=await fetch(origin+'/app/login',{signal:AbortSignal.timeout(60_000)});
       if(result.ok){ready=true;break;}
     } catch { /* local process is still starting */ }
     await delay(250);

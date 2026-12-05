@@ -14,19 +14,18 @@ export const publicNavigation: readonly PublicNavigationItem[] = [
     ["about", "Η ιστορία μας", "/about"], ["join", "Γίνε μέλος", "/join"], ["seasons", "Παλαιότερες σεζόν", "/seasons"],
     ["partners", "Συνεργάτες", "/partners"], ["sponsors-team", "Χορηγοί πρώτης ομάδας", "/sponsors/first-team"], ["sponsors-academy", "Χορηγοί ακαδημίας", "/sponsors/academy"],
   ] },
-  { id: "team", label: "ΟΜΑΔΑ", icon: 'users', items: [
-    ["overview", "Πρώτη ομάδα", "/team"], ["roster", "Ρόστερ", "/team?tab=roster"], ["results", "Αποτελέσματα", "/team?tab=results"],
-    ["schedule", "Πρόγραμμα", "/team?tab=schedule"], ["gallery", "Γκαλερί", "/team?tab=gallery"], ["venues", "Γήπεδα", "/team?tab=venues"],
-    ["trials", "Δοκιμαστικά", "/trials"], ["partners", "Συνεργάτες ομάδας", "/partners?scope=first_team"],
+  { id: "team", label: "ΠΡΩΤΗ ΟΜΑΔΑ", icon: 'users', items: [
+    ["overview", "Πρώτη ομάδα", "/team"], ["roster", "Ρόστερ", "/team?tab=roster"], ["staff", "Τεχνικό επιτελείο", "/team?tab=staff"],
+    ["schedule", "Πρόγραμμα αγώνων", "/team?tab=schedule"], ["results", "Αποτελέσματα", "/team?tab=results"],
+    ["standings", "Βαθμολογία", "/team/standings"], ["statistics", "Στατιστικά", "/team?tab=statistics"],
+    ["gallery", "Γκαλερί", "/team?tab=gallery"], ["venues", "Γήπεδα", "/team?tab=venues"],
+    ["trials", "Δοκιμαστικά", "/trials"], ["vote", "Παίκτης του μήνα", "/vote"], ["polls", "Δημοσκοπήσεις", "/polls"],
+    ["partners", "Συνεργάτες ομάδας", "/partners?scope=first_team"],
   ] },
   { id: "academy", label: "ΑΚΑΔΗΜΙΑ", icon: 'academy', items: [
     ["overview", "Η ακαδημία μας", "/academy"], ["philosophy", "Η φιλοσοφία μας", "/academy/philosophy"],
     ["groups", "Ηλικιακά τμήματα", "/academy/groups"], ["registration", "Εγγραφές αθλητών", "/academy/registration"],
     ["partners", "Συνεργάτες ακαδημίας", "/partners?scope=academy"],
-  ] },
-  { id: "matches", label: "ΑΓΩΝΕΣ", icon: 'calendar', items: [
-    ["schedule", "Πρόγραμμα αγώνων", "/team?tab=schedule"], ["results", "Αποτελέσματα", "/team?tab=results"],
-    ["standings", "Βαθμολογία", "/team/standings"], ["vote", "Παίκτης του μήνα", "/vote"], ["polls", "Δημοσκοπήσεις", "/polls"], ["tickets", "Προϊόντα συλλόγου", "/shop"],
   ] },
   { id: "news", label: "ΝΕΑ", path: "/news", icon: 'news' },
   { id: "events", label: "ΕΚΔΗΛΩΣΕΙΣ", path: "/events", icon: 'event' },
@@ -65,11 +64,11 @@ export function navigationOwner(location: NavigationLocation, organization: Publ
   const url = navigationLocation(location); const path = url.pathname;
   if (path === '/') return 'home';
   if (within(path, '/academy')) return 'academy';
-  if(path==='/team/standings')return 'matches';
-  if (path === '/team') return ['schedule', 'results', 'standings'].includes(teamTab(url)) || (teamTab(url) === 'overview' && url.hash === '#standings') ? 'matches' : 'team';
+  if (within(path, '/team')) return 'team';
   if (within(path, '/player')) return organization === 'lefteria_fc_academy' ? 'academy' : 'team';
-  if (within(path, '/staff') || path === '/trials') return 'team';
-  if (within(path, '/match') || path === '/vote' || path === '/polls') return 'matches';
+  if (within(path, '/staff')) return organization === 'lefteria_fc_academy' ? 'academy' : 'team';
+  if (path === '/trials') return 'team';
+  if (within(path, '/match') || within(path, '/vote') || within(path, '/polls')) return 'team';
   if (within(path, '/partners') || within(path, '/sponsors')) return scopedOwner(url);
   if (within(path, '/about') || within(path, '/seasons') || ['/join', '/privacy', '/terms'].includes(path)) return 'club';
   if (within(path, '/news')) return 'news';
@@ -181,7 +180,7 @@ export function publicSearch(
   const source = context?.navigation ?? publicNavigation;
   const links = source.flatMap(item => {
     if (organization &&
-        (organization === 'lefteria_fc_academy' ? ['team','matches'].includes(item.id) : item.id === 'academy'))
+        (organization === 'lefteria_fc_academy' ? item.id === 'team' : item.id === 'academy'))
       return [];
     return item.items ? item.items.map(([id,label,path]) => ({
       id: item.id + '-' + id, label, path
@@ -212,6 +211,7 @@ export function publicSearch(
   return [...links,...groupResults,...articles].filter(item => {
     if (seen.has(item.path)) return false;
     seen.add(item.path);
-    return normalize(item.label).includes(normalized);
+    const searchLabel = item.path === '/shop' ? item.label + ' Προϊόντα συλλόγου' : item.label;
+    return normalize(searchLabel).includes(normalized);
   }).slice(0,16);
 }

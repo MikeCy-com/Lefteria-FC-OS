@@ -38,8 +38,9 @@ test('image URLs, content and native workflows are not replaced by page palette 
   const registration=read('routes/academy/registration/+page.svelte');
   const academy=read('routes/academy/+page.svelte');
   const contact=read('routes/contact/+page.svelte');
-  assert.match(team,/url\("\$\{publicImages\.pitch\}"\)/);
-  assert.match(login,/welcomeImage\.replaceAll\('"','%22'\)/);
+  assert.match(team,/data\.site\?\.club\?\.stadium_image_url \|\| publicImages\.pitch/);
+  assert.match(team,/<PublicImage src=\{teamHeadingPhoto\}/);
+  assert.match(login,/<img src=\{welcomeImage\} alt=""/);
   assert.match(registration,/ctx\.strokeStyle=\/\^#\[0-9a-fA-F\]\{6\}\$\/\.test\(currentAccent\)\?currentAccent/);
   assert.match(registration,/getComputedStyle\(el\)\.getPropertyValue\('--public-gold'\)/);
   assert.match(registration,/getContext\('2d'\)/);

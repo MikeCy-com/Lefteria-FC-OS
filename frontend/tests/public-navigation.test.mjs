@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publicNavigation, categoryLinks, academyGroupLink, publicSearch, navigationActive, navigationOwner, navigationLinkCurrent } from '../src/lib/public/navigation.ts';
 
-test('public navigation preserves all nine original sections and the real submenu destinations', () => {
-  assert.deepEqual(publicNavigation.map(item => item.id), ['home','club','team','academy','matches','news','events','shop','contact']);
+test('public navigation groups match destinations inside First Team', () => {
+  assert.deepEqual(publicNavigation.map(item => item.id), ['home','club','team','academy','news','events','shop','contact']);
   assert.deepEqual(publicNavigation.filter(item => item.items).map(item => [item.id,item.items.length]),
-    [['club',6],['team',8],['academy',5],['matches',6]]);
+    [['club',6],['team',13],['academy',5]]);
+  const teamLinks = categoryLinks(publicNavigation.find(item => item.id === 'team'), []).map(row=>row[2]);
+  for (const path of ['/team?tab=schedule', '/team?tab=results', '/team/standings']) assert.ok(teamLinks.includes(path),path);
   const paths = publicNavigation.flatMap(item => item.items?.map(row => row[2]) ?? [item.path]);
   for (const expected of ['/join','/seasons','/partners','/sponsors/first-team','/sponsors/academy','/team?tab=roster','/team?tab=gallery','/team?tab=venues','/trials','/academy/philosophy','/academy/groups','/academy/registration','/vote','/polls','/events','/shop']) assert.ok(paths.includes(expected), expected);
   assert.ok(paths.every(path => path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/admin') && !path.startsWith('/app')));
@@ -30,7 +32,7 @@ test('player profiles use their resolved organization to highlight the correct n
   assert.equal(navigationActive(academyMenu, player, 'lefteria_fc_academy'), true);
   assert.equal(navigationActive(teamMenu, player, 'lefteria_fc_academy'), false);
   assert.equal(navigationActive(teamMenu, player), true);
-  assert.equal(navigationOwner('/staff/coach', 'lefteria_fc_academy'), 'team');
+  assert.equal(navigationOwner('/staff/coach', 'lefteria_fc_academy'), 'academy');
   assert.equal(navigationOwner('/academy/groups', 'lefteria_fc'), 'academy');
 });
 
@@ -44,17 +46,17 @@ test('real public search normalizes Greek accents/case, keeps news and groups, d
   assert.deepEqual(publicSearch('δεν υπάρχει τέτοια σελίδα',[],[]),[]);
 });
 
-test('rail and public mobile menu have one URL-aware owner across hubs, detail pages, scopes and legacy aliases', () => {
+test('public menus have one URL-aware owner across hubs, detail pages, scopes and legacy aliases', () => {
   const cases = [
     ['/', 'home'], ['/team', 'team'], ['/team?tab=overview', 'team'], ['/team?tab=roster', 'team'],
     ['/team?tab=staff', 'team'], ['/team?tab=statistics', 'team'], ['/team?tab=venues', 'team'], ['/team?tab=gallery', 'team'],
-    ['/team?tab=schedule', 'matches'], ['/team?tab=results', 'matches'], ['/team?tab=overview#standings', 'matches'], ['/team/standings','matches'],
-    ['/team?tab=roster#standings', 'team'], ['/team?tab=unrecognized', 'team'], ['/player/Case-ID', 'team'], ['/staff/coach', 'team'], ['/match/match-id', 'matches'],
+    ['/team?tab=schedule', 'team'], ['/team?tab=results', 'team'], ['/team?tab=overview#standings', 'team'], ['/team/standings','team'],
+    ['/team?tab=roster#standings', 'team'], ['/team?tab=unrecognized', 'team'], ['/player/Case-ID', 'team'], ['/staff/coach', 'team'], ['/match/match-id', 'team'],
     ['/academy/u12--group', 'academy'], ['/academy/groups', 'academy'], ['/academy/philosophy', 'academy'],
     ['/partners', 'club'], ['/partners?scope=all', 'club'], ['/partners?scope=first_team', 'team'], ['/partners?scope=academy', 'academy'],
     ['/partners/slug?scope=academy', 'academy'], ['/sponsors/academy?scope=first_team', 'academy'], ['/sponsors/first-team?scope=academy', 'team'],
     ['/sponsors/name--id?scope=academy', 'academy'], ['/seasons/season', 'club'], ['/news/article', 'news'], ['/events/event', 'events'],
-    ['/fixtures', 'matches'], ['/calendar', 'matches'], ['/venues', 'team'], ['/staff', 'team'], ['/newshop', null]
+    ['/fixtures', 'team'], ['/calendar', 'team'], ['/venues', 'team'], ['/staff', 'team'], ['/newshop', null]
   ];
   for (const [location, owner] of cases) {
     const url = new URL(location, 'https://preview.test');

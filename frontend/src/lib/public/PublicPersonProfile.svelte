@@ -9,6 +9,13 @@
   const person = $derived(player ?? staff!);
   const nameParts=$derived(person.name.trim().split(/\s+/));
   const isAcademyPlayer = $derived(player?.organization_id === 'lefteria_fc_academy');
+  const isAcademyStaff = $derived(staff?.organization_id === 'lefteria_fc_academy');
+  const publishedStats = $derived([
+    {label:'Συμμετοχές',value:player?.statistics?.appearances},
+    {label:'Γκολ',value:player?.statistics?.goals},
+    {label:'Ασίστ',value:player?.statistics?.assists},
+    {label:'Λεπτά',value:player?.statistics?.minutes_played}
+  ].filter(item => item.value !== null && item.value !== undefined));
   const clubTeamLabel = $derived(
     player?.team_type === 'First Team' ? 'ΠΡΩΤΗ ΟΜΑΔΑ'
       : player?.team_type === 'Women' ? 'ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ'
@@ -36,25 +43,15 @@
     {#if nameParts.length>1}<span>{nameParts.slice(0,-1).join(' ')}</span>{/if}
     <span class="person-name-highlight">{nameParts.at(-1)}</span>
   {:else}{person.name}{/if}
-</h1>{#if player?.position || staff?.role}<p class="person-role">{player?.position ?? staff?.role}</p>{/if}<a class="public-button public-button-outline" href={isAcademyPlayer ? '/academy/groups' : (player ? '/team?tab=roster' + teamQuery : '/team?tab=staff' + teamQuery)}>← {isAcademyPlayer ? 'ΤΑ ΤΜΗΜΑΤΑ ΤΗΣ ΑΚΑΔΗΜΙΑΣ' : (player ? 'ΟΛΟ ΤΟ ΡΟΣΤΕΡ' : 'ΤΟ ΕΠΙΤΕΛΕΙΟ')}</a></div>
+</h1>{#if player?.position || staff?.role}<p class="person-role">{player?.position ?? staff?.role}</p>{/if}<a class="public-button public-button-outline" href={isAcademyPlayer || isAcademyStaff ? '/academy/groups' : (player ? '/team?tab=roster' + teamQuery : '/team?tab=staff' + teamQuery)}>← {isAcademyPlayer || isAcademyStaff ? 'Τα τμήματα της Ακαδημίας' : (player ? 'Όλο το ρόστερ' : 'Το επιτελείο')}</a></div>
   <div class="person-portrait" data-testid={player ? 'player-hero-photo' : undefined}><PublicImage src={person.image_url} alt={person.name} eager /></div>
-  {#if player}
+  {#if publishedStats.length}
     <aside class="person-stat-bars" data-testid="player-stat-bars" aria-label="Δημοσιευμένα στατιστικά παίκτη">
-      {#each [
-        {label:'ΣΥΜΜΕΤΟΧΕΣ',value:player.statistics?.appearances,max:Math.max(30,Number(player.statistics?.appearances??0))},
-        {label:'ΓΚΟΛ',value:player.statistics?.goals,max:Math.max(15,Number(player.statistics?.goals??0))},
-        {label:'ΑΣΙΣΤ',value:player.statistics?.assists,max:Math.max(10,Number(player.statistics?.assists??0))},
-        {label:'ΛΕΠΤΑ',value:player.statistics?.minutes_played,max:Math.max(2700,Number(player.statistics?.minutes_played??0))}
-      ] as item (item.label)}
-        {#if item.value!==null&&item.value!==undefined}
-          <div class="person-stat-line">
-            <div class="person-stat-label"><span>{item.label}</span><strong>{item.value}</strong></div>
-            <div class="person-stat-track" aria-hidden="true">
-              <span style:width={Math.min(100,Math.max(0,Math.round(Number(item.value)/item.max*100)))+'%'}></span>
-            </div>
-          </div>
-        {/if}
-      {/each}
+      <dl class="person-stat-line">
+        {#each publishedStats as item (item.label)}
+          <div class="person-stat-label"><dt>{item.label}</dt><dd>{item.value}</dd></div>
+        {/each}
+      </dl>
     </aside>
   {/if}
 </section>
@@ -124,11 +121,10 @@
     grid-column:3;grid-row:1;min-width:0;padding-bottom:24px;
     display:grid;gap:18px;align-self:end;
   }
-  .person-stat-line{display:grid;gap:7px}
-  .person-stat-label{display:flex;justify-content:space-between;gap:12px;align-items:baseline;color:var(--lf-color-text,#d8d8d8);font-size:12px;font-weight:600}
-  .person-stat-label strong{color:var(--public-gold)}
-  .person-stat-track{height:6px;border-radius:5px;background:var(--lf-color-surface,#252525);overflow:hidden}
-  .person-stat-track>span{display:block;height:100%;background:var(--public-gold);border-radius:5px}
+  .person-stat-line {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--club-card-gap);margin:0}
+  .person-stat-label {padding:10px;border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius);background:var(--lf-color-surface)}
+  .person-stat-label dt {color:var(--lf-color-muted);font-size:12px;overflow-wrap:anywhere}
+  .person-stat-label dd {margin:0;color:var(--public-gold);font:800 clamp(24px,3vw,34px)/1.07 var(--club-display);font-variant-numeric:tabular-nums}
   @media(max-width:1100px){
     :global(.public-site) .player-profile-hero{
       grid-template-columns:minmax(160px,250px) minmax(0,1fr);gap:24px;

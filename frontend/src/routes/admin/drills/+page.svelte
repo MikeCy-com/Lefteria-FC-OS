@@ -320,15 +320,15 @@
   .basic-fields[hidden]{display:none}
   .editor-actions{justify-content:flex-end;padding-top:12px;border-top:1px solid var(--admin-ui-line)}
   h2{margin:.35rem 0}
-  p{overflow-wrap:anywhere}.muted{color:#b9b9b9;font-size:.9rem;margin:0}
+  p{overflow-wrap:anywhere}.muted{color:var(--admin-muted);font-size:.9rem;margin:0}
   .filters,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.75rem;align-items:end}
-  label{display:grid;gap:.35rem;font-size:.85rem;color:#ddd}
-  input,select,button,textarea{box-sizing:border-box;min-width:0;min-height:42px;border:1px solid #464646;background:#1c1c1c;color:#fff;padding:.5rem .65rem;border-radius:6px;font:inherit}
-  button{cursor:pointer;color:#f6bb38;border-color:#74602e}button[aria-pressed=true]{background:#f6bb38;color:#141414;border-color:#f6bb38}button:disabled{opacity:.5;cursor:not-allowed}
-  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #f6bb38;outline-offset:3px}
+  label{display:grid;gap:.35rem;font-size:.85rem;color:var(--admin-text)}
+  input,select,button,textarea{box-sizing:border-box;min-width:0;min-height:42px;border:1px solid var(--admin-line);background:var(--admin-soft);color:var(--admin-text);padding:.5rem .65rem;border-radius:6px;font:inherit}
+  button{cursor:pointer;color:var(--admin-accent);border-color:var(--admin-line)}button[aria-pressed=true]{background:var(--admin-gold);color:#141414;border-color:var(--admin-accent-border)}button:disabled{opacity:.5;cursor:not-allowed}
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
   .drill-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:.8rem}
   .drill,.editor{background:var(--admin-ui-surface);border:1px solid var(--admin-ui-line);border-radius:var(--admin-ui-radius);padding:1rem;min-width:0}
-  .drill details p{white-space:pre-wrap}.metadata{font-size:.8rem;color:#f6bb38}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
-  summary{cursor:pointer;color:#f6bb38}.wide{grid-column:1/-1}
-  [role=alert]{color:#ffb3b3}
+  .drill details p{white-space:pre-wrap}.metadata{font-size:.8rem;color:var(--admin-accent)}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+  summary{cursor:pointer;color:var(--admin-accent)}.wide{grid-column:1/-1}
+  [role=alert]{color:var(--admin-error-ink)}
 </style>

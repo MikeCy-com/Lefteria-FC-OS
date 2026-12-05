@@ -3,7 +3,9 @@
   import Icon from './PublicIcon.svelte';
   import { articleLink, greekDate } from './content';
   import type { PublicArticle, PublicNewsScope } from './types';
-  let { articles, newsScope = null, quote = false }: { articles: PublicArticle[]; newsScope?: PublicNewsScope; quote?: boolean } = $props();
+  let { articles, newsScope = null, quote = false }: {
+    articles: PublicArticle[]; newsScope?: PublicNewsScope; quote?: boolean
+  } = $props();
 </script>
 <div class="public-news-grid" class:public-news-list={!quote}>
   {#each articles as article (article.id)}<a href={articleLink(article,newsScope)} class="public-news-card" data-testid={`news-${article.id}`}>

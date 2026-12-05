@@ -1,8 +1,27 @@
 import type { PublicSections, SectionPlayer } from './sections-types';
-import type { PublicFixture } from './types';
+import type { PublicFixture, PublicTeam } from './types';
 
 type Gallery = PublicSections['gallery'][number];
 type Venue = PublicSections['venues'][number];
+
+export function publishedClubTeams(teams: readonly PublicTeam[] | null | undefined): PublicTeam[] {
+  return (teams ?? []).filter(team => team.organization_id === 'lefteria_fc');
+}
+
+export function isPublishedFirstTeam(team: PublicTeam | null | undefined): boolean {
+  return team?.organization_id === 'lefteria_fc' &&
+    /^(first team|first_team|a.? team|α.? ομάδα|πρώτη ομάδα)$/i.test(team.level?.trim() ?? '');
+}
+
+export function defaultPublicClubTeam(teams: readonly PublicTeam[]): PublicTeam | undefined {
+  return teams.find(isPublishedFirstTeam) ?? teams.find(team => team.organization_id === 'lefteria_fc');
+}
+
+// Legacy records can have no typed Club team ID. Their ownership is unambiguous
+// only in a single-team projection, or when no published team is selectable.
+export function matchesPublicClubTeam(ownerTeamId: string | null, selectedTeamId: string | null, teamCount: number): boolean {
+  return selectedTeamId === null || ownerTeamId === selectedTeamId || (teamCount <= 1 && ownerTeamId === null);
+}
 
 // No guessed cross-team ownership: a Club photo must name the selected team,
 // one of its actually published player IDs, or explicitly say "First Team"

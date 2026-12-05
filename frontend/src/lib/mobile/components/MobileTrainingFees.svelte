@@ -78,10 +78,10 @@
   }
 </script>
 
-<section class="parent-fees" aria-label="Οικονομικά Ακαδημίας" data-testid="parent-training-fees">
-  <header class="fee-heading">
-    <p>ΛΕΥΤΕΡΙΑ FC ACADEMY</p><h1>Οικονομικά & πληρωμές</h1>
-    <span>Χρεώσεις μόνο για μήνες που έχει εκδώσει η Ακαδημία.</span>
+<section class="parent-fees app-destination" aria-label="Οικονομικά Ακαδημίας" data-testid="parent-training-fees">
+  <header class="app-workspace-heading">
+    <h1>Οικονομικά Ακαδημίας</h1>
+    <p>Χρεώσεις προπονήσεων, παραστατικά και προτιμήσεις πληρωμής.</p>
   </header>
   {#if status==='loading'}
     <p class="fee-notice" role="status">Έλεγχος οφειλών και επαληθευμένης κηδεμονίας…</p>
@@ -89,13 +89,14 @@
     <p class="fee-notice" role="alert">{message}</p>
     <button class="fee-secondary" type="button" onclick={()=>refresh+=1}>Δοκιμή ξανά</button>
   {:else if snapshot}
-    <div class="fee-summary">
-      <div><small>Εκκρεμές ποσό</small>
-        <strong>{money(snapshot.fees.filter(f=>f.status==='issued')
-          .reduce((sum,f)=>sum+f.amount_cents,0))}</strong></div>
-      <div><small>Χρεωμένοι μήνες</small><strong>{snapshot.fees.length}</strong></div>
-    </div>
-    <section class="fee-card" data-testid="issued-training-months">
+    <dl class="fee-summary">
+      <div><dt>Εκκρεμές ποσό</dt>
+        <dd>{money(snapshot.fees.filter(f=>f.status==='issued')
+          .reduce((sum,f)=>sum+f.amount_cents,0))}</dd></div>
+      <div><dt>Χρεωμένοι μήνες</dt><dd>{snapshot.fees.length}</dd></div>
+    </dl>
+    <div class="fee-workspace app-split-pane">
+    <section class="fee-card app-surface" data-testid="issued-training-months">
       <div class="fee-card-title"><h2>Χρεώσεις ανά παιδί</h2>
         <button class="fee-secondary" type="button" onclick={()=>refresh+=1}>Ανανέωση</button></div>
       {#if snapshot.fees.length>1}
@@ -144,7 +145,7 @@
         Το ποσό ενημερώνεται μόνον όταν επιβεβαιωθεί από την payabl.</p>
     </section>
 
-    <section class="fee-card">
+    <section class="fee-card app-surface">
       <h2>Προτιμήσεις μηνιαίων πληρωμών</h2>
       <form onsubmit={savePreference} class="fee-form">
         <label for="fee-preferred-day">Επιθυμητή ημέρα κάθε μήνα</label>
@@ -166,35 +167,33 @@
         {#if message}<p class="fee-caption" role="status">{message}</p>{/if}
       </form>
     </section>
+    </div>
   {/if}
 </section>
 
 <style>
-  .parent-fees{max-width:820px;margin:0 auto;color:var(--lf-text,#f8f8f8)}
-  .fee-heading p{color:var(--lf-gold,#d6aa52);font-size:12px;letter-spacing:.13em;margin:0 0 7px}
-  .fee-heading h1{font-family:var(--lf-heading);font-size:clamp(26px,6vw,36px);margin:0 0 5px}
-  .fee-heading span{display:block;color:var(--lf-muted,#a4a4a4);font-size:14px}
-  .fee-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}
-  .fee-summary>div{padding:20px;border-radius:14px;background:linear-gradient(120deg,#151918,#101213);border:1px solid #51432b}
-  .fee-summary small{display:block;color:#aeb6b5;margin-bottom:9px}
-  .fee-summary strong{font-size:25px;font-family:var(--lf-heading)}
-  .fee-card{padding:20px 18px;margin:18px 0;border:1px solid #4e4437;background:#121718;border-radius:16px}
+  .parent-fees{max-width:1180px;color:var(--lf-text)}
+  .fee-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+  .fee-summary>div{padding:clamp(13px,3vw,24px);border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);overflow-wrap:anywhere}
+  .fee-summary dt{color:var(--lf-muted);font-size:14px}
+  .fee-summary dd{margin:5px 0 0;color:var(--lf-accent-bright);font:800 clamp(26px,4vw,36px)/1 var(--lf-heading);font-variant-numeric:tabular-nums}
   .fee-card h2{margin:0 0 14px;font-family:var(--lf-heading);font-size:23px}
-  .fee-card-title{display:flex;justify-content:space-between;gap:15px;align-items:center}
+  .fee-card-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:start}
   .fee-list{list-style:none;display:grid;gap:12px;padding:0;margin:10px 0}
-  .fee-list li{padding:16px;background:#0b0f10;border:1px solid #313b38;border-radius:11px}
+  .fee-list li{padding:14px;background:var(--lf-bg);border:1px solid var(--lf-line);border-radius:10px}
   .fee-row-title{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-  .fee-row-title strong{font-size:16px}
-  .fee-row-title small{display:block;color:#9ca9a4;font-size:12px;margin-top:5px}
+  .fee-row-title strong{font-size:16px;font-variant-numeric:tabular-nums}
+  .fee-row-title small{display:block;color:var(--lf-muted);font-size:13px;margin-top:5px}
   .fee-status{font-size:13px;margin:14px 0}.paid{color:#a8dfbc}.review{color:#ffc980}.due{color:#d4d4d4}
-  .fee-pay{display:inline-block;text-decoration:none;padding:13px 18px;background:var(--lf-gold,#d5ac56);
-    color:#101310;border:0;border-radius:9px;font-weight:700;cursor:pointer}
+  .fee-pay{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;padding:9px 13px;background:var(--lf-accent);
+    color:var(--lf-on-accent);border:0;border-radius:8px;font-weight:700;cursor:pointer}
   .fee-pay:disabled{opacity:.45;cursor:not-allowed}
-  .fee-secondary{padding:8px 13px;background:transparent;color:#f4e4be;border:1px solid #806a40;border-radius:7px;cursor:pointer}
-  .fee-notice{color:#d0d3d3;font-size:14px}.fee-caption{color:#aeb6b4;font-size:12px;line-height:1.5}
+  .fee-secondary{margin:0 4px 5px 0;min-height:44px;padding:8px 12px;background:transparent;color:var(--lf-text);border:1px solid var(--lf-line);border-radius:8px;cursor:pointer}
+  .fee-notice{color:var(--lf-text);font-size:14px}.fee-caption{color:var(--lf-muted);font-size:13px;line-height:1.5}
   .fee-form{display:grid;gap:11px}.fee-form>label:not(.fee-check){font-weight:700;font-size:14px}
-  .fee-form>input{width:100px;background:#0d1112;color:#fff;padding:11px;border:1px solid #7a725e;border-radius:8px}
+  .fee-form>input{width:min(100%,140px);min-height:44px;background:var(--lf-bg);color:var(--lf-text);padding:11px;border:1px solid var(--lf-line);border-radius:8px}
   .fee-check{display:flex;gap:12px;align-items:flex-start;line-height:1.5;font-size:14px}
   .fee-check input{margin-top:5px;flex-shrink:0;width:17px;height:17px}
+  @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.fee-workspace{grid-template-columns:minmax(0,1.35fr) minmax(260px,.75fr)}}
   @media(max-width:400px){.fee-summary{grid-template-columns:1fr}.fee-row-title{flex-direction:column}}
 </style>

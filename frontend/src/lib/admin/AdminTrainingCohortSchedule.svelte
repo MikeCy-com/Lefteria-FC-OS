@@ -58,9 +58,9 @@
  {/if}
 </section>
 <style>
- .schedule-panel{border:1px solid var(--admin-border,#555);padding:12px;margin-block:12px;min-width:0}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+ .schedule-panel{border:1px solid var(--admin-border,var(--admin-line));padding:12px;margin-block:12px;min-width:0}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
  h3{margin:0;font-size:16px}p{line-height:1.55;overflow-wrap:anywhere}.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;margin:12px 0}
- .status-grid div{display:grid;gap:6px;border:1px solid #777;padding:10px;border-radius:6px}.status-grid span,.note{font-size:13px}
+ .status-grid div{display:grid;gap:6px;border:1px solid var(--admin-border);padding:10px;border-radius:6px}.status-grid span,.note{font-size:13px}
  fieldset{display:grid;gap:10px;border:0;padding:0;min-width:0}label{display:grid;gap:6px}.attest{display:flex;gap:10px;align-items:center}.attest input{width:20px;height:20px;flex-shrink:0}
- button,input{box-sizing:border-box;font:inherit;min-height:44px;max-width:100%;padding:8px 12px;color:inherit;background:var(--admin-surface,#181818);border:1px solid #777;border-radius:6px}button{cursor:pointer;font-weight:700}button:disabled{opacity:.5;cursor:default}
+ button,input{box-sizing:border-box;font:inherit;min-height:44px;max-width:100%;padding:8px 12px;color:inherit;background:var(--admin-surface,var(--admin-surface));border:1px solid var(--admin-border);border-radius:6px}button{cursor:pointer;font-weight:700}button:disabled{opacity:.5;cursor:default}
 </style>
