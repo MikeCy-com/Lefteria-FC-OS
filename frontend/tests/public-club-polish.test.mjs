@@ -19,7 +19,7 @@ test('public design finish is shared by all PublicShell pages and does not style
 
 test('navigation labels correspond to the actual destination',()=>{
   assert.match(nav,/href="\/shop" class="public-button public-ticket-link"[^>]*>ΚΑΤΑΣΤΗΜΑ/);
-  assert.match(nav,/href="\/app\/login"/);
+  assert.match(nav,/href="\/app"[^"]*"[^>]*data-testid="public-account-link"/);
   assert.match(nav,/data-testid="public-menu-drawer"/);
 });
 

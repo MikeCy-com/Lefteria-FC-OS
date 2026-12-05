@@ -34,7 +34,7 @@ test('existing homepage, fixture, navigation and footer remain the content owner
   assert.match(hero, /fixturePublicLink\(fixture\)/);
   assert.match(nav, /withWebsitePages\(publicNavigation, publishedPages, organization\)/);
   assert.match(nav, /<SiteSearch\b/);
-  assert.match(nav, /href="\/app\/login"/);
+  assert.match(nav, /href="\/app"[^"]*"[^>]*data-testid="public-account-link"/);
   assert.match(nav, /href="\/cart"/);
   assert.match(footer, /const isAcademy = \$derived/);
   assert.match(footer, /footerSocialGroups\(site \?\? \{ club \}\)/);

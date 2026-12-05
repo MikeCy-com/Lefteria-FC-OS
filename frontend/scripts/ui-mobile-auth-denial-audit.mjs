@@ -60,9 +60,9 @@ try {
   assert.equal(await guestPage.getByTestId('mobile-app').count(),0);
   assert.equal(await guestPage.getByTestId('mobile-create-post').count(),0);
   assert.equal(await guestPage.locator('[data-mobile-role]').count(),0);
-  assert.equal(await guestPage.getByTestId('guest-public-news').getAttribute('href'),'/news');
-  assert.equal(await guestPage.getByTestId('guest-public-matches').getAttribute('href'),'/team?tab=results');
-  assert.equal(await guestPage.getByTestId('guest-public-potm').getAttribute('href'),'/vote');
+  assert.equal(await guestPage.getByTestId('guest-public-news').getAttribute('href'),'/app?tab=news');
+  assert.equal(await guestPage.getByTestId('guest-public-matches').getAttribute('href'),'/app?tab=matches');
+  assert.equal(await guestPage.getByTestId('guest-public-potm').getAttribute('href'),'/app?tab=potm');
   assert.equal(await guestPage.getByTestId('guest-restricted-potm').getAttribute('href'),'/app/login?return_tab=potm');
   assert.equal(await guestPage.getByTestId('mobile-potm-ballot').count(),0);
   await guestPage.getByTestId('guest-restricted-profile').click();
