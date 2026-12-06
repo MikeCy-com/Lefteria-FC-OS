@@ -102,8 +102,8 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
       response.end(JSON.stringify({
         organization_id: organization,
         generated_at: '2026-11-01T12:00:00Z', snapshot_at: '2026-11-01T12:00:00Z', time_zone: 'Asia/Nicosia',
-        sponsors: [own, crossed], players: [{ id: 'youth', name: 'Fixture private youth' }],
-        standings: [], products: [], modules: [], potm: null,
+        sponsors: [own, crossed], players: [],
+        standings: [], products: [], modules: [], potm: { id: 'potm-fixture', month_key: '2026-11', organization_id: organization, results: [], total_votes: 0 },
         reviews: [], academy_groups: [], academy_stats: null, archived_seasons: [], branding: null,
         events: [], fixtures: [], gallery: [], partners: [], seasons: [], staff: [], tickets: [],
         trial_settings: null, venues: []
