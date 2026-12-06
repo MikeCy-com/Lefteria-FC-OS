@@ -7933,6 +7933,68 @@
         ],
         "type": "object"
       },
+      "PublicLiveStatusDocument": {
+        "properties": {
+          "fixture": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicLiveStatusFixture"
+              }
+            ]
+          },
+          "live": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "live"
+        ],
+        "type": "object"
+      },
+      "PublicLiveStatusFixture": {
+        "properties": {
+          "away_score": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "away_team": {
+            "type": "string"
+          },
+          "home_score": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "home_team": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "team_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "home_team",
+          "away_team",
+          "home_score",
+          "away_score",
+          "team_type"
+        ],
+        "type": "object"
+      },
       "PublicNewsResult": {
         "properties": {
           "items": {
@@ -21342,6 +21404,37 @@
         },
         "tags": [
           "Health"
+        ]
+      }
+    },
+    "/api/live-status": {
+      "get": {
+        "description": "Reads verified native First Team coverage only. Disabled by default; unavailable or unverifiable coverage returns no card.",
+        "operationId": "GetPublicLiveStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicLiveStatusDocument"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
         ]
       }
     },

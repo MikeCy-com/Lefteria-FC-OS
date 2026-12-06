@@ -76,6 +76,7 @@ BEGIN
     OR has_function_privilege(mobile_name,'hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'club.read_public_first_team_live_match()','EXECUTE')
     OR has_function_privilege(current_user,'hub.current_training_lesson_bands(integer,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.valid_training_passing_definition(jsonb)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.valid_training_passing_definition(jsonb)','EXECUTE')

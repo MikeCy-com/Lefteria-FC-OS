@@ -102,7 +102,7 @@ Original operations (one per route decorator and method): **785**
 | root | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
 | club | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
 | academy | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
-| live-status | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
+| live-status | 3 | 1 | 0 | 1 | 0 | 0 | 0 |
 | standings | 3 | 1 | 0 | 1 | 0 | 0 | 0 |
 | current-season | 3 | 1 | 1 | 0 | 0 | 0 | 0 |
 | contact | 3 | 1 | 0 | 0 | 1 | 0 | 0 |

@@ -1,7 +1,11 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LefteriaFc.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace LefteriaFc.Identity.IntegrationTests;
@@ -25,7 +29,7 @@ internal sealed partial class WebAdminHttpChecks
     {
         using var enabledHost = factory.WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["FootballLive:WebAdminEnabled"] = "true" })));
+                new Dictionary<string, string?> { ["FootballLive:WebAdminEnabled"] = "true", ["FootballLive:PublicReadEnabled"] = "true" })));
         var number = ++clientSequence;
         Require(number <= 250, "The web-admin fixture client range is exhausted.");
         database.TrackClient(number);
@@ -116,6 +120,34 @@ internal sealed partial class WebAdminHttpChecks
                     "Live mutation receipt leaked workflow data or returned the wrong revision.");
             }
 
+            async Task PublicRead(HttpClient client, int status, bool? isLive = null)
+            {
+                using var response = await client.GetAsync("/api/live-status");
+                Require(response.Headers.Pragma.Any(value => value.Name == "no-cache"), "Public live status must not be cached.");
+                var result = await Check(response, status, status == 503 ? "public_live_status_unavailable" : null);
+                if (isLive is null) return;
+                Require(result.GetProperty("live").GetBoolean() == isLive
+                    && result.EnumerateObject().Count() == (isLive.Value ? 2 : 1), "Public live status did not preserve the legacy envelope.");
+                if (!isLive.Value) return;
+                var card = result.GetProperty("fixture");
+                Require(card.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal).SequenceEqual(
+                    new[] { "away_score", "away_team", "home_score", "home_team", "id", "team_type" })
+                    && card.GetProperty("id").GetString() == $"os-match-{fixture.Draft:D}"
+                    && card.GetProperty("team_type").GetString() == "First Team"
+                    && card.GetProperty("home_team").GetString() == "Synthetic Home"
+                    && card.GetProperty("away_team").GetString() == "Synthetic Away"
+                    && card.GetProperty("home_score").GetInt32() == 2 && card.GetProperty("away_score").GetInt32() == 1,
+                    "Public live status returned the wrong scoped fixture or fields.");
+            }
+
+            setStage("import is not authority");
+            await PublicRead(enabled, 503);
+            await PublicRead(disabled, 503);
+            using (var unrelatedRoute = await enabled.GetAsync("/api/live-match"))
+                Require((int)unrelatedRoute.StatusCode == 404, "This slice must not activate another live route.");
+            using (var publicWrite = await enabled.PostAsJsonAsync("/api/live-status", new { live = true }))
+                Require((int)publicWrite.StatusCode == 405, "Public live status must be read only.");
+
             setStage("anonymous request");
             await Check(await enabled.GetAsync(path), 401, "not_authenticated");
             setStage("disabled request");
@@ -145,24 +177,76 @@ internal sealed partial class WebAdminHttpChecks
             AssertState(live, "live", "1", "home_score", "away_score", "valid_until");
             Require(live.GetProperty("home_score").GetInt32() == 2 && live.GetProperty("away_score").GetInt32() == 1,
                 "Exact scoped live score was not returned.");
+            setStage("public native start and disabled release");
+            await PublicRead(enabled, 200, true);
+            setStage("public migration rollback and reapply");
+            using (var scope = enabledHost.Services.CreateScope())
+            {
+                const string before = "20261206163000_FirstTeamLiveWebAdminFacade";
+                const string current = "20261206165000_PublicFirstTeamLiveStatus";
+                var migrator = scope.ServiceProvider.GetRequiredService<LefteriaDbContext>().GetService<IMigrator>();
+                await database.AssertPublicLiveMigrationRoundTripAsync(manager, fixture.Draft,
+                    migrator.GenerateScript(current, before, MigrationsSqlGenerationOptions.NoTransactions),
+                    migrator.GenerateScript(before, current, MigrationsSqlGenerationOptions.NoTransactions));
+            }
+            await PublicRead(enabled, 200, true);
+            await PublicRead(disabled, 503);
+            setStage("public scope and shape");
+            await fixture.ChangeAsync("duplicate_first_team");
+            await PublicRead(enabled, 503);
+            await fixture.ChangeAsync("clear_duplicate");
+            await fixture.ChangeAsync("foreign_projection");
+            await PublicRead(enabled, 503);
+            await fixture.ChangeAsync("malformed_projection");
+            await PublicRead(enabled, 503);
+            await fixture.ChangeAsync("non_string_projection");
+            await PublicRead(enabled, 503);
+            await fixture.ChangeAsync("drift_publication");
+            await PublicRead(enabled, 503);
+            await fixture.ChangeAsync("restore_projection");
+            await PublicRead(enabled, 200, true);
             setStage("other fixture conflict");
             await Read(managerCookie, 409, "live_match_conflict", other);
             setStage("stale live revision");
             await Send(managerCookie, Command("update", "0"), 409, "live_match_conflict");
+            setStage("half time and resume");
+            AssertReceipt(await Send(managerCookie, Command("half_time", "1"), 200), "2");
+            await PublicRead(enabled, 200, false);
+            AssertReceipt(await Send(managerCookie, Command("resume", "2"), 200), "3");
+            await PublicRead(enabled, 200, true);
             setStage("expire and read");
             await fixture.ChangeAsync("expire");
-            AssertState(await Read(managerCookie, 200), "expired", "1");
+            AssertState(await Read(managerCookie, 200), "expired", "3");
+            await PublicRead(enabled, 503);
             setStage("expired update");
-            await Send(managerCookie, Command("update", "1"), 409, "live_match_conflict");
+            await Send(managerCookie, Command("update", "3"), 409, "live_match_conflict");
             setStage("finish coverage");
-            AssertReceipt(await Send(managerCookie, Command("finish", "1"), 200), "2");
-            AssertState(await Read(managerCookie, 200), "finished", "2");
+            AssertReceipt(await Send(managerCookie, Command("finish", "3"), 200), "4");
+            AssertState(await Read(managerCookie, 200), "finished", "4");
+            await PublicRead(enabled, 200, false);
             setStage("official score unchanged");
             Require(await fixture.OfficialScoreIsUntouchedAsync(), "Finishing live coverage changed the official publication or score.");
+            setStage("finished no longer visible");
+            await fixture.ChangeAsync("remove_first_team");
+            await PublicRead(enabled, 503);
+            await fixture.ChangeAsync("restore_first_team");
+            setStage("official cancellation confirms idle");
+            using (var cancellation = Mutation("/api/admin/football/territories?organization_id=lefteria_fc", JsonContent.Create(new
+            {
+                kind = "match_publication",
+                data = new { draft_id = fixture.Draft, expected_version = 1, action = "cancel",
+                    home_score = (int?)null, away_score = (int?)null, confirm = true }
+            })))
+            {
+                cancellation.Headers.Add("Cookie", managerCookie);
+                using var response = await enabled.SendAsync(cancellation);
+                await ExpectJsonAsync(response, 200);
+            }
+            await PublicRead(enabled, 200, false);
             setStage("revoke grant");
             await fixture.ChangeAsync("revoke");
             await Read(managerCookie, 403, "live_match_denied");
-            await Send(managerCookie, Command("start", "2"), 403, "live_match_denied");
+            await Send(managerCookie, Command("start", "4"), 403, "live_match_denied");
         }
         finally { await fixture.ChangeAsync("cleanup"); }
     }
@@ -181,6 +265,8 @@ internal sealed partial class WebAdminHttpChecks
             var deadline = await database.RunFirstTeamLiveFixtureAsync(manager, Parameters, """
                 DO $empty$ BEGIN
                   IF EXISTS(SELECT 1 FROM club.first_team_live_match_current)
+                    OR EXISTS(SELECT 1 FROM public_sections.current)
+                    OR EXISTS(SELECT 1 FROM public_content.import_state)
                   THEN RAISE EXCEPTION 'expected disposable empty live authority'; END IF;
                 END $empty$;
                 INSERT INTO club.teams(id,organization_id,name) VALUES(@team,'lefteria_fc','Synthetic First Team');
@@ -200,6 +286,21 @@ internal sealed partial class WebAdminHttpChecks
                   SELECT f.id,1,'Scheduled',jsonb_build_object('id','os-match-'||f.id::text,
                     'organization_id','lefteria_fc','home_team','Synthetic Home','away_team','Synthetic Away'),@manager
                   FROM (VALUES (@draft),(@other)) AS f(id);
+                INSERT INTO public_content.import_state(id,digest,source_repository,source_commit,
+                   environment,documents_count,sources_count,applied_at)
+                VALUES('initial',repeat('e',64),'MikeCy-com/Lefteria-FC',repeat('a',40),
+                   'development',0,0,clock_timestamp());
+                INSERT INTO public_sections.snapshots(version,digest,base_public_digest,source_repository,
+                   source_commit,environment,exported_at,applied_at,documents_count,sources_count,issues_count)
+                VALUES(99042,repeat('f',64),repeat('e',64),'MikeCy-com/Lefteria-FC',repeat('a',40),
+                   'development',clock_timestamp()-interval '30 days',clock_timestamp(),2,0,0);
+                INSERT INTO public_sections.current(id,snapshot_version) VALUES('current',99042);
+                INSERT INTO public_sections.documents(snapshot_version,kind,organization_id,id,data_json,display_order)
+                  SELECT 99042,'fixture',organization_id,id,jsonb_build_object('id',id,'organization_id',organization_id,
+                    'status','Live','match_date','2000-01-01','match_time','12:00','home_team','Stale Home',
+                    'away_team','Stale Away','home_score',5,'away_score',3,'team_type',team_type),0
+                  FROM (VALUES ('lefteria_fc','ci_stale_first','First Team'),
+                    ('lefteria_fc_academy','ci_stale_academy','Academy')) AS imports(organization_id,id,team_type);
                 SELECT least(clock_timestamp()+interval '10 minutes',
                   (((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date+1)::timestamp AT TIME ZONE 'Asia/Nicosia'));
                 """);
@@ -209,7 +310,35 @@ internal sealed partial class WebAdminHttpChecks
         {
             "expire" => """
                 UPDATE club.first_team_live_match_revisions SET recorded_at=clock_timestamp()-interval '2 hours',
-                  valid_until=clock_timestamp()-interval '1 hour' WHERE draft_id=@draft AND action='start';
+                  valid_until=clock_timestamp()-interval '1 hour' WHERE draft_id=@draft AND action='resume';
+                """,
+            "duplicate_first_team" => """
+                INSERT INTO public_content.documents(kind,organization_id,id,data_json,display_order)
+                  VALUES('team','lefteria_fc',@team||'-unmapped',jsonb_build_object('id',@team||'-unmapped',
+                    'organization_id','lefteria_fc','level','First Team'),0);
+                """,
+            "clear_duplicate" => "DELETE FROM public_content.documents WHERE kind='team' AND organization_id='lefteria_fc' AND id=@team||'-unmapped';",
+            "foreign_projection" => """
+                UPDATE club.football_match_publications SET fixture=jsonb_set(fixture,'{organization_id}','"lefteria_fc_academy"')
+                  WHERE draft_id=@draft;
+                """,
+            "malformed_projection" => """
+                UPDATE club.football_match_publications SET fixture=fixture||'{"organization_id":"lefteria_fc","home_team":" "}'::jsonb
+                  WHERE draft_id=@draft;
+                """,
+            "non_string_projection" => """
+                UPDATE club.football_match_publications SET fixture=fixture||'{"home_team":27}'::jsonb
+                  WHERE draft_id=@draft;
+                """,
+            "drift_publication" => """
+                UPDATE club.football_match_publications SET version=2,fixture=fixture||'{"home_team":"Synthetic Home"}'::jsonb
+                  WHERE draft_id=@draft;
+                """,
+            "restore_projection" => "UPDATE club.football_match_publications SET version=1 WHERE draft_id=@draft;",
+            "remove_first_team" => "DELETE FROM public_content.documents WHERE kind='team' AND organization_id='lefteria_fc' AND id=@team;",
+            "restore_first_team" => """
+                INSERT INTO public_content.documents(kind,organization_id,id,data_json,display_order)
+                  VALUES('team','lefteria_fc',@team,jsonb_build_object('id',@team,'organization_id','lefteria_fc','level','First Team'),0);
                 """,
             "revoke" => "DELETE FROM club.football_team_admin_grants WHERE admin_account_id=@manager AND scope_id=@scope;",
             "cleanup" => """
@@ -220,9 +349,14 @@ internal sealed partial class WebAdminHttpChecks
                 DELETE FROM club.calendar_items WHERE kind='match' AND id IN ('os-match-'||@draft::text,'os-match-'||@other::text);
                 DELETE FROM migration.calendar_source_documents WHERE collection='os_match'
                   AND target_id IN ('os-match-'||@draft::text,'os-match-'||@other::text);
+                DELETE FROM public_sections.current WHERE id='current' AND snapshot_version=99042;
+                DELETE FROM public_sections.documents WHERE snapshot_version=99042 AND id IN ('ci_stale_first','ci_stale_academy');
+                DELETE FROM public_sections.snapshots WHERE version=99042 AND digest=repeat('f',64);
+                DELETE FROM public_content.import_state WHERE id='initial' AND digest=repeat('e',64);
+                DELETE FROM club.football_match_publication_revisions WHERE draft_id IN (@draft,@other);
                 DELETE FROM club.football_match_publications WHERE draft_id IN (@draft,@other);
                 DELETE FROM club.football_match_drafts WHERE id IN (@draft,@other);
-                DELETE FROM public_content.documents WHERE kind='team' AND organization_id='lefteria_fc' AND id=@team;
+                DELETE FROM public_content.documents WHERE kind='team' AND organization_id='lefteria_fc' AND id IN (@team,@team||'-unmapped');
                 DELETE FROM club.football_team_admin_grants WHERE admin_account_id=@manager AND scope_id=@scope;
                 DELETE FROM club.football_opponents WHERE id=@opponent;
                 DELETE FROM club.football_playing_fields WHERE id=@field;
@@ -252,6 +386,44 @@ internal sealed partial class WebAdminHttpChecks
 
 internal sealed partial class WebAdminDatabaseFixture
 {
+    public async Task AssertPublicLiveMigrationRoundTripAsync(Account manager, Guid draft, string downSql, string upSql)
+    {
+        RequireOwned(manager);
+        await using var connection = await OwnerAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using (var down = new NpgsqlCommand(downSql, connection, transaction))
+            await down.ExecuteNonQueryAsync();
+        await using (var verify = new NpgsqlCommand("""
+            SELECT to_regprocedure('club.read_public_first_team_live_match()') IS NULL
+              AND to_regprocedure('club.read_first_team_live_match()') IS NOT NULL
+              AND EXISTS(SELECT 1 FROM club.first_team_live_match_current c
+                JOIN club.first_team_live_match_revisions r USING(revision)
+                WHERE c.singleton AND r.draft_id=@draft AND r.revision=1 AND r.phase='live')
+              AND NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory"
+                WHERE "MigrationId"='20261206165000_PublicFirstTeamLiveStatus');
+            """, connection, transaction))
+        {
+            verify.Parameters.AddWithValue("draft", draft);
+            if (await verify.ExecuteScalarAsync() is not true)
+                throw new InvalidOperationException("Public live Down changed the native confirmation or left the public wrapper installed.");
+        }
+        await using (var up = new NpgsqlCommand(upSql, connection, transaction))
+            await up.ExecuteNonQueryAsync();
+        await using (var verify = new NpgsqlCommand("""
+            SELECT (club.read_public_first_team_live_match()->>'status')='live'
+              AND (club.read_public_first_team_live_match()->'fixture'->>'id')='os-match-'||@draft::text
+              AND EXISTS(SELECT 1 FROM "__EFMigrationsHistory"
+                WHERE "MigrationId"='20261206165000_PublicFirstTeamLiveStatus');
+            """, connection, transaction))
+        {
+            verify.Parameters.AddWithValue("draft", draft);
+            if (await verify.ExecuteScalarAsync() is not true)
+                throw new InvalidOperationException("Public live reapply did not recover the exact current confirmation.");
+        }
+        // Keep the installed version and provisioned role ACLs intact for HTTP checks.
+        await transaction.RollbackAsync();
+    }
+
     public async Task<object?> RunFirstTeamLiveFixtureAsync(Account manager, Action<NpgsqlParameterCollection> parameters, string sql)
     {
         RequireOwned(manager);

@@ -999,9 +999,9 @@
     "db_writes": [],
     "external": []
    },
-   "os_status": "missing",
-   "os_endpoint": null,
-   "status_reason": "no OS endpoint yet",
+   "os_status": "partial",
+   "os_endpoint": "/api/live-status",
+   "status_reason": "Native First Team coverage only; API defaults off and is not exposed by the preview or production edge. Rendered operator and stale-indicator acceptance pending.",
    "target_phase": 3,
    "module_group": "live-status"
   },

@@ -78,6 +78,16 @@ try {
     ['created_at', 'id', 'items', 'released_at', 'status', 'summary', 'title', 'type', 'updated_at', 'version']);
   assert.equal(document.paths['/api/admin/changelog'], undefined);
   assert.equal(document.paths['/api/admin/system/status'], undefined);
+  const liveStatus = document.paths['/api/live-status'];
+  assert.deepEqual(Object.keys(liveStatus), ['get']);
+  assert.equal(liveStatus.get.operationId, 'GetPublicLiveStatus');
+  assert.equal(liveStatus.get.security, undefined);
+  assert.deepEqual(Object.keys(liveStatus.get.responses).sort(), ['200', '503']);
+  assert.deepEqual(document.components.schemas.PublicLiveStatusDocument.required, ['live']);
+  assert.deepEqual(Object.keys(document.components.schemas.PublicLiveStatusFixture.properties).sort(),
+    ['away_score', 'away_team', 'home_score', 'home_team', 'id', 'team_type']);
+  assert.equal(document.paths['/api/live-match'], undefined);
+
 
   const trialsAdmin = document.paths['/api/admin/trials/settings'];
   assert.deepEqual(Object.keys(trialsAdmin), ['get']);
