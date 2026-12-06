@@ -189,7 +189,7 @@
   .lessons article.selected{border-color:var(--lf-gold)}
   .lessons strong{font-size:15px;overflow-wrap:anywhere}
   .lessons p{margin:6px 0 0;font-size:12px}
-  .warning,.error{color:#ffc2b1}
+  .warning,.error{color:var(--admin-error-ink)}
   .editor{border-top:1px solid var(--lf-line);padding-top:13px;margin-top:20px}
   label{font-size:14px;font-weight:700;display:block;margin:14px 0 6px}
   select,textarea{display:block;max-width:650px;width:100%;min-height:44px;

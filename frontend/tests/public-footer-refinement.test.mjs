@@ -24,8 +24,8 @@ test('footer remains usable without a configured social profile and never invent
 test('footer actions describe their actual destinations and app capability in Greek',()=>{
   assert.match(footer,/\['tickets','Προϊόντα συλλόγου','\/shop','bag'\]/);
   assert.doesNotMatch(footer, /\['tickets','Εισιτήρια','\/shop','bag'\]/);
-  assert.match(footer,/Η ΕΠΙΣΗΜΗ ΜΑΣ ΕΦΑΡΜΟΓΗ/);
-  assert.match(footer,/Η ομάδα σου, παντού μαζί σου/);
+  assert.match(footer,/Η εφαρμογή της Λευτεριάς FC/);
+  assert.match(footer,/Πρόγραμμα, ενημερώσεις και νέα της ομάδας σου/);
   assert.match(footer,/src="\/os\/icon-192\.png"/);
   assert.match(footer,/class="public-footer-social-label"/);
   const install=read('AppInstallButton.svelte');
@@ -61,7 +61,7 @@ test('Academy footer remains inside Academy scope across cities and links',()=>{
   assert.match(footer,/\['sponsors','Χορηγοί Ακαδημίας','\/sponsors\/academy'\]/);
   assert.match(footer,/data-organization=\{organization\}/);
   assert.match(footer,/isAcademy \? publicImages\.academy : publicImages\.city/);
-  assert.match(footer,/ΚΑΘΕ ΠΟΛΗ/);
+  assert.match(footer,/href=\{isAcademy \? '\/academy\/groups' : '\/about'\}/);
   assert.match(shell,/<PublicFooter \{club\} \{site\} \{organization\} \/>/);
 });
 

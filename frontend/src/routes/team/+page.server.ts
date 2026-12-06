@@ -2,16 +2,29 @@ import { loadTeamPage } from '../../lib/server/public-sections';
 import { readWebsitePages } from '../../lib/server/website-pages';
 import { nativeEditorialBlocks, nativeEditorialPageLayout } from '../../lib/public/native-editorial-regions';
 import type { NativeEditorialRegion } from '../../lib/public/website-pages';
+import type { TeamTab } from '../../lib/public/sections-types';
 
-const regions:Partial<Record<string,NativeEditorialRegion>>={
+const regions={
+  overview:'canonical-team-overview-sections',
   roster:'canonical-team-roster-sections',
+  staff:'canonical-team-staff-sections',
   schedule:'canonical-team-schedule-sections',
   results:'canonical-team-results-sections',
-  statistics:'canonical-team-statistics-sections'
-};
-export async function load({url}: {url:URL}) {
-  const team=await loadTeamPage(url);
-  const region=regions[team.tab];
-  const pages=region?await readWebsitePages('lefteria_fc'):[];
-  return {...team,editorialBlocks:region?nativeEditorialBlocks(pages,'lefteria_fc',region):[],editorialLayout:region?nativeEditorialPageLayout(pages,'lefteria_fc',region):null};
+  statistics:'canonical-team-statistics-sections',
+  gallery:'canonical-team-gallery-sections',
+  venues:'canonical-team-venues-sections',
+  standings:'canonical-team-standings-sections'
+} as const satisfies Record<TeamTab, NativeEditorialRegion>;
+
+export async function load({ url }: { url: URL }) {
+  const [team, pages] = await Promise.all([
+    loadTeamPage(url),
+    readWebsitePages('lefteria_fc')
+  ]);
+  const region = regions[team.tab];
+  return {
+    ...team,
+    editorialBlocks: nativeEditorialBlocks(pages, 'lefteria_fc', region),
+    editorialLayout: nativeEditorialPageLayout(pages, 'lefteria_fc', region)
+  };
 }

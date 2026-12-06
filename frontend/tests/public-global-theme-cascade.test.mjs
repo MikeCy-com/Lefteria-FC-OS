@@ -5,7 +5,7 @@ import {
   DEFAULT_GLOBAL_DESIGN,parseGlobalDesign,globalDesignCssVars
 } from '../src/lib/public/global-design.ts';
 const read=p=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
-const shared=['lib/public/public.css','lib/public/club-polish.css','lib/public/home-reference.css'];
+const shared=['lib/public/public.css','lib/public/club-polish.css','lib/public/club-home.css'];
 test('all shared public legacy styles resolve their palette from the backend design token contract',()=>{
   for(const path of shared){
     const css=read(path);
@@ -46,7 +46,7 @@ test('premium UI is presentation-only and does not make a competing global theme
 test('public cookie consent inherits the selected organization theme, not sibling defaults',()=>{
   const shell=read('lib/public/PublicShell.svelte');
   const css=read('lib/public/public.css');
-  const home=read('lib/public/home-reference.css');
+  const home=read('lib/public/club-home.css');
   assert.match(shell,/<CookieConsent \/>\s*<\/div>\s*$/);
   assert.doesNotMatch(shell,/<\/div>\s*<CookieConsent \/>/);
   assert.match(css,/\.cookie-consent-accept:hover\{background:var\(--lf-color-accent,#ff8c00\)/);

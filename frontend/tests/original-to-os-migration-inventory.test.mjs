@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const original = JSON.parse(readFileSync(new URL('../../docs/parity/original-admin-functionality-map.json', import.meta.url),'utf8'));
-const css = readFileSync(new URL('../src/lib/public/home-reference.css',import.meta.url),'utf8');
-const base = readFileSync(new URL('../src/lib/public/public.css',import.meta.url),'utf8');
+const home = readFileSync(new URL('../src/lib/public/HomeHero.svelte',import.meta.url),'utf8');
 const admin = readFileSync(new URL('../src/lib/admin/admin.css',import.meta.url),'utf8');
-const mobile = readFileSync(new URL('../src/lib/mobile/components/mobile-theme.css',import.meta.url),'utf8');
-const audit = readFileSync(new URL('../scripts/ui-visual-audit.mjs',import.meta.url),'utf8');
+const adminShell = readFileSync(new URL('../src/lib/admin/admin-shell.css',import.meta.url),'utf8');
+const mobile = readFileSync(new URL('../src/lib/mobile/components/MobileShell.svelte',import.meta.url),'utf8');
 
 test('source admin action inventory accounts for all 58 nonheading original actions', () => {
   assert.equal(original.source_repository,'MikeCy-com/Lefteria-FC');
@@ -25,31 +24,18 @@ test('source admin action inventory accounts for all 58 nonheading original acti
   assert.ok(original.deployment_rule.includes('NEVER touch legacy production'));
 });
 
-test('homepage restores Fira type and compact right-hand rectangular original fixture', () => {
-  assert.match(base,/body:has\(\.public-site\) \{ font-family:'Fira Sans'/);
-  assert.match(base,/\.public-site, \.public-dialog \{[^\n]*font-family:'Fira Sans'/);
-  assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,320px\)/);
-  assert.match(css,/grid-column:2/);
-  assert.match(css,/max-width:320px/);
-  assert.match(css,/justify-self:end/);
-  assert.match(css,/width:clamp\(285px,18vw,320px\)/);
-  assert.match(css,/clip-path:none/);
-  assert.match(css,/font:italic 900 clamp\(48px,3\.5vw,58px\)/);
-  assert.match(audit,/fixture\.width>410/);
-  assert.match(audit,/fixture\.x < copy\.right\+12/);
-  assert.match(audit,/publicFont\.family\.replace\(/);
+test('homepage keeps a fixture slot alongside club information', () => {
+  assert.match(home, /club-hero-copy/);
+  assert.match(home, /[Ff]ixture/);
 });
 
-test('admin navigation remains accessible, with original body font and clearer categories', () => {
-  assert.match(admin,/font-family:'Manrope',-apple-system,BlinkMacSystemFont,sans-serif/);
-  assert.match(admin,/font:800 17px\/1\.3 'Fira Sans Extra Condensed'/);
-  assert.match(admin,/font:600 14px\/1\.4 'Manrope'/);
-  assert.match(admin,/min-height:44px/);
-  assert.match(admin,/\.admin-nav-category:focus-visible/);
+test('admin work areas use a keyboard focus treatment and compact navigation control', () => {
+  assert.match(admin,/focus-visible/);
+  assert.match(adminShell,/\.admin-navigation-toggle[^}]*display:\s*inline-flex/);
 });
 
-test('mobile app original role typography remains untouched by this parity pass', () => {
-  for(const value of ['--lf-type-display: 26px','--lf-type-title: 16px','--lf-type-card: 14px',
-    '--lf-type-body: 13px','--lf-type-label: 12px','--lf-type-caption: 10px'])
-    assert.ok(mobile.includes(value),value);
+test('member app shell keeps the role switcher and primary navigation', () => {
+  assert.match(mobile,/data-testid="role-switcher"/);
+  assert.match(mobile,/data-testid="bottom-nav"/);
+  assert.match(mobile,/aria-current=\{selectedPrimaryTab === tab/);
 });

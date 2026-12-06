@@ -88,9 +88,10 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="schedule" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="academy-schedule" aria-labelledby="academy-schedule-title" data-testid="admin-academy-schedule">
-      
-      <h1 id="academy-schedule-title">{coachMode?'Τα τμήματά μου':'Πρόγραμμα προπονήσεων'}</h1>
-      <p class="intro">{coachMode?'Προετοιμάστε προπονήσεις, ασκήσεις και παρουσίες μόνο για τα ανατεθειμένα τμήματά σας.':'Εγκεκριμένο ημερολόγιο και ιδιωτικός σχεδιασμός προπονήσεων.'}</p>
+      <header class="admin-workspace-intro">
+        <h1 id="academy-schedule-title">{coachMode?'Τα τμήματά μου':'Πρόγραμμα προπονήσεων'}</h1>
+        <p class="intro">{coachMode?'Προετοιμάστε προπονήσεις, ασκήσεις και παρουσίες μόνο για τα ανατεθειμένα τμήματά σας.':'Εγκεκριμένο ημερολόγιο και ιδιωτικός σχεδιασμός προπονήσεων.'}</p>
+      </header>
       {#if !permitted}
         <p role="alert">Η προβολή επιτρέπεται μόνο στην εξουσιοδοτημένη διαχείριση της Ακαδημίας.</p>
       {:else}
@@ -151,20 +152,20 @@
 {/if}
 <style>
   .academy-schedule{width:100%;max-width:none;min-width:0;margin:0 auto;padding:22px 0 60px}
-  .eyebrow{font-size:11px;color:#f6bb38;letter-spacing:.1em}
+  .eyebrow{font-size:11px;color:var(--admin-accent);letter-spacing:.1em}
   h1{font-family:'Fira Sans Extra Condensed',sans-serif}
-  .intro,.notice{color:#b3b8bb;font-size:13px;line-height:1.7}
+  .intro,.notice{color:var(--admin-muted);font-size:13px;line-height:1.7}
   .filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:24px 0}
-  .filters label{display:grid;gap:7px;color:#ffca46;font-size:12px;min-width:210px}
-  .filters select,.filters input,.filters button{min-height:44px;background:#1d2021;color:#fff;border:1px solid #50422a;border-radius:7px;padding:9px}
-  .filters button{color:#ffca46}
+  .filters label{display:grid;gap:7px;color:var(--admin-accent);font-size:12px;min-width:210px}
+  .filters select,.filters input,.filters button{min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:7px;padding:9px}
+  .filters button{color:var(--admin-accent)}
   .schedule-list{list-style:none;padding:0;display:grid;gap:9px}
-  .schedule-list li{display:grid;grid-template-columns:minmax(95px,.5fr) minmax(140px,2fr) minmax(95px,1fr);gap:10px;align-items:center;background:#181a1b;border:1px solid #35383a;border-radius:9px;padding:13px}
-  .schedule-list time{font-size:12px;color:#ffca46}
+  .schedule-list li{display:grid;grid-template-columns:minmax(95px,.5fr) minmax(140px,2fr) minmax(95px,1fr);gap:10px;align-items:center;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:9px;padding:13px}
+  .schedule-list time{font-size:12px;color:var(--admin-accent)}
   .schedule-list strong{overflow-wrap:anywhere;font-size:14px}
-  .schedule-list span{font-size:11px;color:#b7c0c2}
+  .schedule-list span{font-size:11px;color:var(--admin-muted)}
   .cancelled{opacity:.65}
-  .go-attendance{display:inline-flex;align-items:center;color:#ffca46;min-height:44px;margin-top:18px}
-  .error{color:#ffb1aa}
+  .go-attendance{display:inline-flex;align-items:center;color:var(--admin-accent);min-height:44px;margin-top:18px}
+  .error{color:var(--admin-error-ink)}
   @media(max-width:640px){.schedule-list li{grid-template-columns:1fr}.filters label{width:100%}}
 </style>

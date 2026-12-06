@@ -112,36 +112,32 @@
 <svelte:head><title>Αξιολογήσεις αθλητών | Λευτεριά FC OS</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
 <AdminFrame user={$auth.session.user} active="evaluations" busy={$auth.busy} onLogout={() => void auth.logout()}>
-  <section class="mx-auto max-w-4xl space-y-5 px-4 py-6">
-    <div>
-      <p class="text-xs uppercase tracking-widest text-amber-500">Ομάδες · Ιδιωτική διαχείριση</p>
-      <h1 class="text-2xl font-bold">Αξιολογήσεις αθλητών</h1>
-      <p class="text-sm text-zinc-400">Μόνο ανάγνωση. Δεν διατίθενται ακόμη δημιουργία ή επεξεργασία αξιολογήσεων.</p>
-    </div>
-    <AdminSessionStatus unavailable={isUnavailable} busy={$auth.busy} error={$auth.error}
-    onRetry={() => void auth.bootstrap()} onLogout={() => void auth.logout()}/>
+  <section class="admin-record-workspace">
+    <header class="admin-workspace-intro">
+      <h1>Αξιολογήσεις αθλητών</h1>
+      <p class="admin-muted">Προβολή καταχωρισμένων αξιολογήσεων. Μόνο ανάγνωση.</p>
+    </header>
     {#if allowed}
       <p class="admin-organization-context-label" data-testid="admin-evaluations-organization">{organization==='lefteria_fc'?'Σύλλογος / Ομάδες':'Ακαδημία'}</p>
-      <form class="flex flex-wrap gap-3" onsubmit={(event)=>{event.preventDefault();selectPlayer();}}>
-        <label class="flex flex-1 flex-col gap-1 text-sm">
+      <form class="admin-panel admin-record-filter" onsubmit={(event)=>{event.preventDefault();selectPlayer();}}>
+        <label>
           Αναγνωριστικό αθλητή
-          <input class="rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-white"
-            maxlength="128" required bind:value={playerId}
+          <input maxlength="128" required bind:value={playerId}
             placeholder="Αναγνωριστικό από τον κατάλογο αθλητών" />
         </label>
-        <button class="self-end rounded-lg bg-amber-500 px-5 py-3 font-semibold text-black" type="submit">
+        <button class="admin-primary" type="submit">
           Προβολή
         </button>
       </form>
       {#if loading}<p role="status">Φόρτωση αξιολογήσεων…</p>{/if}
-      {#if error}<p role="alert" class="text-red-400">{error}</p>{/if}
+      {#if error}<p role="alert" class="admin-error">{error}</p>{/if}
       {#if timeline}
-        <p class="text-sm text-zinc-400">Καταχωρήσεις: {timeline.total}</p>
+        <p class="admin-muted">Καταχωρήσεις: {timeline.total}</p>
         {#each timeline.evaluations as evaluation (evaluation.id)}
-          <article class="space-y-3 rounded-xl border border-zinc-700 bg-zinc-900 p-5">
-            <div class="flex flex-wrap justify-between gap-2">
-              <h2 class="font-semibold">{evaluation.summary||'Αξιολόγηση χωρίς τίτλο'}</h2>
-              <span class="text-xs text-zinc-400">
+          <article class="admin-panel admin-record-panel">
+            <div class="admin-record-header">
+              <h2>{evaluation.summary||'Αξιολόγηση χωρίς τίτλο'}</h2>
+              <span class="admin-muted">
                 {new Date(evaluation.created_at).toLocaleDateString('el-CY')} · Έκδοση {evaluation.revision}
               </span>
             </div>

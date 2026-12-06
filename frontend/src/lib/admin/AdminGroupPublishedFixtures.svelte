@@ -97,14 +97,14 @@
   .group-fixture-heading h4{font-size:22px;margin:0 0 8px}
   .group-fixture-heading p{margin:0;max-width:75ch}
   .group-fixture-tabs{display:flex;flex-wrap:wrap;gap:0}
-  .group-fixture-tabs button{min-height:42px;padding:10px 16px;background:#151719;color:#eee;border:1px solid #666;cursor:pointer}
-  .group-fixture-tabs button[aria-pressed=true]{background:#f6bb38;color:#080808}
+  .group-fixture-tabs button{min-height:42px;padding:10px 16px;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);cursor:pointer}
+  .group-fixture-tabs button[aria-pressed=true]{background:var(--admin-gold);color:#080808}
   .group-fixture-scroll{overflow-x:auto}
   table{width:100%;min-width:710px;border-collapse:collapse;text-align:left}
-  :is(td,th){padding:12px 10px;border-bottom:1px solid #494949;font-size:13px}
-  thead th{color:#ffcd58;font-weight:800}
+  :is(td,th){padding:12px 10px;border-bottom:1px solid var(--admin-line);font-size:13px}
+  thead th{color:var(--admin-accent);font-weight:800}
   tbody th{font-weight:650}
-  td small{display:block;color:#b5b5b5;margin-top:5px}
-  .group-score{color:#f6bb38;margin:0 8px;white-space:nowrap}
-  .group-fixtures-warning{color:#c3bdab;font-size:12px;line-height:1.5;margin:0}
+  td small{display:block;color:var(--admin-muted);margin-top:5px}
+  .group-score{color:var(--admin-accent);margin:0 8px;white-space:nowrap}
+  .group-fixtures-warning{color:var(--admin-muted);font-size:12px;line-height:1.5;margin:0}
 </style>

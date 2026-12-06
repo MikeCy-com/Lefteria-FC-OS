@@ -28,7 +28,12 @@ test('public navigation keeps admin access private and preserves legacy redirect
     assert.match(html,/Φόρτωση ξανά/);assert.match(html,/data-sveltekit-reload/);
     assert.doesNotMatch(html,/href="\/admin\/login"/);assert.doesNotMatch(html,/sentinel-private-error|Internal Error/);
     const {page}=await import(state);page.status=404;
-    assert.match(render(ErrorPage).body,/ΔΕΝ ΒΡΗΚΑΜΕ/);
+    assert.match(render(ErrorPage).body,/Η σελίδα δεν βρέθηκε/);
+    page.url=new URL('https://fixture.test/app/missing');
+    const appError=render(ErrorPage).body;
+    assert.match(appError,/href="\/app"/);
+    assert.doesNotMatch(appError,/href="\/academy"/);
+    page.url=new URL('https://fixture.test/academy');
     for(const [route,location]of[['fixtures','/team?tab=results'],['calendar','/team?tab=schedule'],['venues','/team?tab=venues'],['staff','/team?tab=overview']]){
       const {load}=await import(`../src/routes/${route}/+page.server.ts`);
       assert.throws(()=>load(),error=>error.status===308&&error.location===location);

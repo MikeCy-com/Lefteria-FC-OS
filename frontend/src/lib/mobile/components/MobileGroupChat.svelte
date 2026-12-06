@@ -1,16 +1,20 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {GroupChatRoom,GroupChatMessage} from '../group-chat.ts';
   import {validTextMessage} from '../group-chat.ts';
   import type {MobileRole} from '../navigation.ts';
   import MobileHoldAction from './MobileHoldAction.svelte';
   import MobileMessageActionMenu from './MobileMessageActionMenu.svelte';
+  import MobileIcon from './MobileIcon.svelte';
   import type {ChatReaction} from '../chat-actions.ts';
 
   let {controller,actorId,role,onReadConfirmed,initialOrganization=null,initialGroup=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;initialOrganization?:string|null;initialGroup?:string|null}=$props();
   let rooms=$state.raw<GroupChatRoom[]>([]);
   let selected=$state.raw<GroupChatRoom|null>(null);
+  let threadOpen=$state(false);
+  let threadHeading=$state<HTMLHeadingElement>();
+  let listHeading=$state<HTMLHeadingElement>();
   let messages=$state<GroupChatMessage[]>([]);
   let nextOffset=$state<number|null>(null);
   let draft=$state('');
@@ -56,8 +60,19 @@
     // Invalidate any in-flight read before changing rooms. A response from
     // the previous group must never appear in the newly selected room.
     ++requestNumber;messageBusy=false;
-    selected=room;messages=[];nextOffset=null;error=null;sendError=null;draft='';
+    selected=room;threadOpen=true;messages=[];nextOffset=null;error=null;sendError=null;draft='';
     await loadMessages(false);
+  }
+  async function showRoom(room:GroupChatRoom){
+    if(selected===room)threadOpen=true;
+    else void chooseRoom(room);
+    await tick();
+    threadHeading?.focus();
+  }
+  async function showRooms(){
+    threadOpen=false;
+    await tick();
+    listHeading?.focus();
   }
   async function loadMessages(more:boolean){
     const room=selected;
@@ -172,13 +187,15 @@
   }
 </script>
 
-<section class="chat-layout" aria-labelledby="group-chat-title" data-testid="mobile-group-chat">
-  <div class="chat-heading">
-    <div><p class="eyebrow">LEFTERIA FC · APP</p><h1 id="group-chat-title">Μηνύματα</h1></div>
+<section class="chat-layout app-destination" aria-labelledby="group-chat-title" data-testid="mobile-group-chat">
+  <header class="app-workspace-heading">
+    <h1 id="group-chat-title">Μηνύματα ομάδας</h1>
     <button type="button" class="outline" disabled={directoryBusy||sending||mutationBusy}
       onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων">Ανανέωση</button>
-  </div>
-  <p class="hint">Ιδιωτικά κανάλια μόνο για τα μέλη της ομάδας ή της Ακαδημίας σου.</p>
+  </header>
+  <div class="app-split-pane chat-views" class:thread-open={threadOpen&&!!selected}>
+    <aside class="chat-directory app-surface chat-list-view" aria-label="Ομάδες">
+      <h2 bind:this={listHeading} tabindex="-1">Οι ομάδες μου</h2>
   {#if directoryBusy}<p role="status">Φόρτωση ομάδων…</p>
   {:else if !rooms.length && !error}
     <p class="empty" role="status">Δεν βρέθηκαν ενεργές ομάδες για αυτόν τον ρόλο.</p>
@@ -188,16 +205,18 @@
       {#each rooms as room (room.organization_id+':'+room.group_id)}
         <button type="button" class:active={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
-          disabled={sending||mutationBusy} onclick={()=>void chooseRoom(room)}>
-          <span class="room-mark">⚽</span>
+          disabled={sending||mutationBusy} onclick={()=>void showRoom(room)}>
+          <span class="room-mark" aria-hidden="true">{room.name.trim().charAt(0)}</span>
           <span><strong>{room.name}</strong><small>{room.kind==='team'?'Πρώτη ομάδα':'Ακαδημία'}</small></span>
         </button>
       {/each}
     </div>
   {/if}
+    </aside>
   {#if selected}
-    <section class="thread" aria-label={'Συζήτηση '+selected.name}>
-      <header><h2>{selected.name}</h2><button type="button" class="outline" disabled={messageBusy||sending||mutationBusy}
+    <section class="thread app-surface chat-thread-view" aria-label={'Συζήτηση '+selected.name}>
+      <header><button type="button" class="outline thread-list-button" onclick={()=>void showRooms()}><MobileIcon name="back" size={17}/>Ομάδες</button>
+        <h2 bind:this={threadHeading} tabindex="-1">{selected.name}</h2><button type="button" class="outline" disabled={messageBusy||sending||mutationBusy}
         onclick={()=>void loadMessages(false)}>Ανανέωση</button></header>
       {#if nextOffset!==null}
         <button type="button" class="outline load-more" disabled={messageBusy||sending}
@@ -242,7 +261,10 @@
       </form>
       {#if sendError}<p role="alert" class="error">{sendError}</p>{/if}
     </section>
+  {:else if rooms.length && !directoryBusy && !error}
+    <div class="app-surface empty">Επίλεξε ομάδα για να δεις τη συζήτησή της.</div>
   {/if}
+  </div>
   {#if error}<p role="alert" class="error">{error}</p>{/if}
 </section>
 {#if menuMessage && selected}
@@ -261,22 +283,20 @@
 {/if}
 
 <style>
-  .chat-layout{padding:16px 14px 28px;color:var(--lf-text);font-family:var(--lf-body);font-size:var(--lf-type-body)}
-  .chat-heading,.thread header{display:flex;align-items:center;justify-content:space-between;gap:12px}
-  .chat-heading h1{font-family:var(--lf-heading);font-size:28px;line-height:1.1;margin:0}
-  .eyebrow{color:var(--lf-gold);font-weight:700;font-size:10px;letter-spacing:.15em;margin:0 0 5px}
-  .hint{color:var(--lf-muted);font-size:12px;margin:12px 0 18px}
+  .chat-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
+  .thread header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--lf-line)}
   .outline{border:1px solid var(--lf-brand-edge);border-radius:8px;background:transparent;color:var(--lf-gold-light);min-height:44px;padding:7px 12px;cursor:pointer}
-  .rooms{display:grid;gap:8px;margin:0 0 20px}
-  .rooms button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--lf-elevated);border:1px solid var(--lf-line);color:white;border-radius:12px;min-height:58px;padding:9px 12px;cursor:pointer}
-  .rooms button.active{border-color:var(--lf-gold);box-shadow:inset 0 0 0 1px var(--lf-gold)}
-  .room-mark{font-size:23px}.rooms strong,.rooms small{display:block}.rooms small{color:var(--lf-muted);font-size:11px;margin-top:4px}
-  .thread{border:1px solid var(--lf-line);border-radius:14px;background:var(--lf-surface);padding:12px}
-  .thread h2{font-family:var(--lf-heading);font-size:19px;margin:0}
+  .rooms{display:grid;gap:1px;margin:12px 0 0;background:var(--lf-line);border:1px solid var(--lf-line)}
+  .rooms button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--lf-bg);border:0;border-inline-start:3px solid transparent;color:white;min-height:58px;padding:9px 12px;cursor:pointer}
+  .rooms button.active{border-inline-start-color:var(--lf-gold);background:var(--lf-accent-wash)}
+  .room-mark{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:8px;background:var(--lf-accent-wash);color:var(--lf-accent-bright);font-size:20px;font-weight:700}
+  .rooms strong,.rooms small{display:block;overflow-wrap:anywhere}.rooms small{color:var(--lf-muted);font-size:12px;margin-top:4px}
+  .thread{min-width:0}
+  h2{font-family:var(--lf-heading);font-size:24px;margin:0}
   .load-more{width:100%;margin:10px 0}
   .messages{list-style:none;margin:16px 0;padding:0;display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto}
-  .messages li{align-self:flex-start;width:min(94%,360px);border:1px solid #343638;border-radius:12px;background:#202325;padding:10px 12px;overflow-wrap:anywhere}
-  .messages li.own{align-self:flex-end;border-color:#7d581f;background:#2a2319}
+  .messages li{align-self:flex-start;width:min(94%,360px);border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-elevated);padding:10px 12px;overflow-wrap:anywhere}
+  .messages li.own{align-self:flex-end;border-color:var(--lf-brand-edge);background:var(--lf-accent-wash)}
   .messages li.deleted{opacity:.74}.messages li.deleted p{font-style:italic;color:var(--lf-muted)}
   .edited{display:block;margin-top:6px;font-size:10px;color:var(--lf-muted)}
   .reaction-summary{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
@@ -289,9 +309,9 @@
   .reaction-summary span{font-size:11px;color:var(--lf-gold-light)}
   .message-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
   .message-head strong{font-size:11px;color:var(--lf-gold-light)}.message-head time{font-size:10px;color:var(--lf-muted)}
-  .messages p{margin:7px 0 0;white-space:pre-wrap}
+  .messages p{margin:7px 0 0;color:var(--lf-text);white-space:pre-wrap}
   .thread label{display:block;font-weight:600;font-size:12px;margin:10px 0 7px}
-  .thread input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #56595a;border-radius:8px;background:#0b0d0e;color:#fff;padding:10px;font:inherit}
+  .thread input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #56595a;border-radius:8px;background:var(--lf-bg);color:#fff;padding:10px;font:inherit}
   .send{min-height:44px;border:0;background:var(--lf-gold);color:#111;border-radius:8px;font-weight:700;padding:10px 18px;margin-top:9px;cursor:pointer}
   .empty{color:var(--lf-muted);text-align:center;padding:15px}
   .error{border:1px solid #8b433d;border-radius:8px;color:#ffd3cd;background:#301918;padding:11px;margin:12px 0}

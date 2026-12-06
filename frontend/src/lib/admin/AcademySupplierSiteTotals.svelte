@@ -143,23 +143,23 @@
 
 <style>
   .academy-supplier-totals{
-    border:1px solid var(--border-color,#9ca3af);
+    border:1px solid var(--border-color,var(--admin-border));
     padding:1.1rem;border-radius:.8rem;display:grid;gap:.8rem
   }
   .academy-supplier-totals h3{margin:0}
   .academy-supplier-totals label{display:grid;gap:.4rem}
   .academy-supplier-totals input{max-width:15rem;padding:.65rem;
-    border:1px solid var(--border-color,#9ca3af);border-radius:.5rem;
+    border:1px solid var(--border-color,var(--admin-border));border-radius:.5rem;
     color:inherit;background:var(--surface,#fff)}
   .site-payable-cards{display:grid;grid-template-columns:
     repeat(auto-fit,minmax(min(100%,12.5rem),1fr));gap:.6rem}
   .site-payable-cards>div{display:grid;gap:.4rem;padding:.85rem;
-    border-radius:.55rem;border:1px solid var(--border-color,#9ca3af)}
+    border-radius:.55rem;border:1px solid var(--border-color,var(--admin-border))}
   .site-payable-cards span{font-size:.88rem;opacity:.8}
   .site-payable-cards strong{font-variant-numeric:tabular-nums;
     font-size:1.16rem;overflow-wrap:anywhere}
   .site-payable-remaining{border-width:2px!important}
-  .site-payable-city{border-top:1px solid var(--border-color,#9ca3af);
+  .site-payable-city{border-top:1px solid var(--border-color,var(--admin-border));
     padding-top:.7rem}
   .site-payable-city h4{margin:0 0 .4rem}
   .site-payable-city p{line-height:1.6}

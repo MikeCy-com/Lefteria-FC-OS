@@ -77,14 +77,14 @@
   {#if !busy}<button type="button" onclick={()=>void refresh()}>Ανανέωση προόδου</button>{/if}
 </section>
 <style>
-  .progress{min-width:0;margin:16px 0;border-top:1px solid #665e43;padding-top:16px}
+  .progress{min-width:0;margin:16px 0;border-top:1px solid var(--lf-brand-edge);padding-top:16px}
   header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px}h2,h3,h4{margin:8px 0}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-  .kicker{color:#e4bd67;letter-spacing:.08em;font-size:11px;font-weight:700}
+  .kicker{color:var(--lf-accent);letter-spacing:.08em;font-size:11px;font-weight:700}
   .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px}
-  .summary div,.sample{min-width:0;padding:12px;border:1px solid #665e43;border-radius:10px}
+  .summary div,.sample{min-width:0;padding:12px;border:1px solid var(--lf-brand-edge);border-radius:10px}
   .summary span,.summary strong{display:block}.summary span,.note{font-size:12px;color:#c5c5c5}.summary strong{font-size:26px;margin-top:8px}
   .sample{margin:10px 0}.notice{font-weight:600;color:#f0d08a}.metric{margin:12px 0}.metric strong{float:right}
-  meter{display:block;width:100%;height:14px;accent-color:#e4bd67}.pages{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  button{font:inherit;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid #777;border-radius:8px;background:#252525;color:inherit;cursor:pointer}
+  meter{display:block;width:100%;height:14px;accent-color:var(--lf-accent)}.pages{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button{font:inherit;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid #777;border-radius:8px;background:var(--lf-elevated);color:inherit;cursor:pointer}
   button:disabled{opacity:.5;cursor:default}
 </style>

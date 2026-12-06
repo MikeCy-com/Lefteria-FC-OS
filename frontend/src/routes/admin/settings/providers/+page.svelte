@@ -103,7 +103,7 @@
   <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
     <div class="provider-settings" data-testid="admin-provider-settings">
-      <header class="provider-title">
+      <header class="provider-title admin-page-heading">
         <div>
           <h1>SMS / OTP & Πληρωμές</h1>
           <p class="admin-muted">Κεντρικές διασυνδέσεις, επαληθευμένη κατάσταση και ασφαλής λειτουργία.</p>
@@ -204,34 +204,34 @@
   .provider-title,.provider-row-heading{display:flex;justify-content:space-between;
     gap:16px;align-items:center;flex-wrap:wrap}
   .provider-title h1{margin:0 0 5px;font-size:clamp(22px,2vw,29px)}
-  .provider-title p,.provider-row-heading p{margin:0;font-size:12px;color:#9fa5a8}
-  .provider-card{border:1px solid #343638;background:#141516;border-radius:8px;padding:17px;
+  .provider-title p,.provider-row-heading p{margin:0;font-size:12px;color:var(--admin-muted)}
+  .provider-card{border:1px solid var(--admin-line);background:var(--admin-surface);border-radius:8px;padding:17px;
     display:grid;gap:15px;min-width:0}
   .provider-row-heading h2{font:850 19px/1.2 'Fira Sans Extra Condensed',sans-serif;
-    margin:0 0 6px;color:#f7f8f6}
-  .provider-state{border:1px solid #776444;background:#2b2417;color:#ffd386;border-radius:5px;
+    margin:0 0 6px;color:var(--admin-text)}
+  .provider-state{border:1px solid var(--admin-line);background:var(--admin-tint);color:var(--admin-accent);border-radius:5px;
     padding:6px 10px;font-size:12px;font-weight:700}
-  .provider-state.ready{border-color:#116446;background:#0b271e;color:#60dfaf}
-  .provider-health{background:#0a1e17;border:1px solid #185943;border-radius:6px;
-    padding:13px;color:#76e2bb}
+  .provider-state.ready{border-color:var(--admin-success-border);background:var(--admin-soft);color:var(--admin-success-ink)}
+  .provider-health{background:var(--admin-soft);border:1px solid var(--admin-success-border);border-radius:6px;
+    padding:13px;color:var(--admin-success-ink)}
   .provider-health strong{display:block;font-size:13px;margin-bottom:5px}
-  .provider-health p{font-size:11px;margin:0 0 12px;color:#b2c4bc}
+  .provider-health p{font-size:11px;margin:0 0 12px;color:var(--admin-muted)}
   .provider-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
     gap:10px;font-size:11.5px}
-  .provider-section{border-top:1px solid #333637;padding-top:14px;display:grid;gap:11px}
-  .provider-section h3{margin:0;font-size:13px;color:#ffc45c}
-  .provider-section p{font-size:12px;color:#adb3b6;line-height:1.6;margin:0;max-width:100ch}
+  .provider-section{border-top:1px solid var(--admin-line);padding-top:14px;display:grid;gap:11px}
+  .provider-section h3{margin:0;font-size:13px;color:var(--admin-accent)}
+  .provider-section p{font-size:12px;color:var(--admin-muted);line-height:1.6;margin:0;max-width:100ch}
   .provider-fields{display:grid;gap:10px}
   .provider-fields>div{display:grid;gap:5px}
-  .provider-fields span{font-size:10px;font-weight:800;color:#b7bec1}
-  .provider-fields strong{padding:10px 12px;min-height:40px;border:1px solid #333738;
-    border-radius:5px;background:#0c0e0e;font-size:12px;font-weight:600;color:#e1e6e7}
-  .provider-note{border-left:3px solid #b27e1b;padding:9px 11px;background:#241c0e}
-  .provider-locked{font-size:12px;color:#e4c68a}
+  .provider-fields span{font-size:10px;font-weight:800;color:var(--admin-muted)}
+  .provider-fields strong{padding:10px 12px;min-height:40px;border:1px solid var(--admin-line);
+    border-radius:5px;background:var(--admin-surface);font-size:12px;font-weight:600;color:var(--admin-text)}
+  .provider-note{border-left:3px solid var(--admin-accent-border);padding:9px 11px;background:var(--admin-tint)}
+  .provider-locked{font-size:12px;color:var(--admin-accent)}
   .provider-link{display:inline-flex;align-items:center;justify-self:start;min-height:44px;
-    border:1px solid #a27b32;color:#ffcb67;padding:10px 13px;border-radius:5px;text-decoration:none}
-  .provider-link:focus-visible,.provider-settings button:focus-visible{outline:2px solid #ffcf65;outline-offset:3px}
-  .provider-error{color:#ffc3b9;font-size:13px;border-left:3px solid #f48e77;padding:8px}
+    border:1px solid var(--admin-accent-border);color:var(--admin-accent);padding:10px 13px;border-radius:5px;text-decoration:none}
+  .provider-link:focus-visible,.provider-settings button:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
+  .provider-error{color:var(--admin-error-ink);font-size:13px;border-left:3px solid var(--admin-error-border);padding:8px}
   .provider-footnote{font-size:12px}
   @media(max-width:650px){.provider-card{padding:13px}.provider-checks{grid-template-columns:1fr}}
 </style>

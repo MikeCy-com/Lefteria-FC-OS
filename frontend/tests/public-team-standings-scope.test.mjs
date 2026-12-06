@@ -7,8 +7,7 @@ const page = readFileSync(new URL('../src/routes/team/+page.svelte', import.meta
 
 test('team overview is valid Svelte and only uses a verified First Team standing projection', () => {
   assert.ok(compile(page, {filename:'team/+page.svelte', generate:'server'}).js.code.length > 100);
-  assert.match(page, /const isSelectedFirstTeam = \$derived\(Boolean\(selectedTeam &&/);
-  assert.match(page, /selectedTeam\.organization_id === 'lefteria_fc'/);
+  assert.match(page, /const isSelectedFirstTeam = \$derived\(isPublishedFirstTeam\(selectedTeam\)\)/);
   assert.match(page, /const firstTeamStandings = \$derived\(isSelectedFirstTeam/);
   assert.match(page, /const competitions = \$derived\(\[\.\.\.new Set\(firstTeamStandings\.map\(row => row\.competition\)\)\]\)/);
   assert.match(page, /\{#each firstTeamStandings\.filter\(row=>row\.competition===competition\)/);

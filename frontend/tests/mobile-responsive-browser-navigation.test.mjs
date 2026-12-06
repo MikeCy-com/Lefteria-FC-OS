@@ -11,12 +11,12 @@ test('desktop secondary navigation is exactly the active role allowlist minus pr
 });
 test('desktop browser uses a full-width grid with one navigation landmark and compact bottom bar',()=>{
  const shell=readFileSync(new URL('../src/lib/mobile/components/MobileShell.svelte',import.meta.url),'utf8');
- const css=readFileSync(new URL('../src/lib/mobile/components/mobile-theme.css',import.meta.url),'utf8');
  assert.equal((shell.match(/<nav /g)||[]).length,1);
  assert.match(shell,/desktopSecondaryTabs\(role\)/);
- assert.match(shell,/\.desktop-extra-nav \{ display:none; \}/);
- assert.match(css,/@media\(min-width:1024px\)/);
- assert.match(css,/grid-template-columns:var\(--lf-browser-nav-width\) minmax\(0,1fr\)/);
- assert.doesNotMatch(css,/max-width: 1280px/);
+ assert.match(shell,/\.desktop-extra-nav[^\n]*\{\s*display:none/);
+ assert.match(shell,/\.bottom-nav\s*\{[^}]*position:fixed/);
+ assert.match(shell,/@media\(min-width:1024px\)[\s\S]*?\.bottom-nav\s*\{[^}]*position:sticky/);
+ assert.match(shell,/grid-template-columns:220px minmax\(0,1fr\)/);
+ assert.match(shell,/\.mobile-content\s*\{[^}]*width:100%;[^}]*min-width:0/);
  for(const role of ['fan','player'])assert.ok(primaryTabs(role).includes('more'));
 });

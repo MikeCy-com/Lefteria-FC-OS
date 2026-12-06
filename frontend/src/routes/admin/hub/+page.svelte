@@ -360,8 +360,7 @@
   <AdminFrame active="hub" user={$auth.session.user} busy={$auth.busy||busy}
     onLogout={()=>void auth.logout()}>
     <div class="hub-editor" data-testid="hub-editorial-workspace">
-      <header>
-        
+      <header class="admin-workspace-intro">
         <h1>Εκπαίδευση · Έλεγχος & δημοσίευση</h1>
         <p>Το AI δημιουργεί μόνο πρόχειρα. Τα επίσημα άρθρα απαιτούν ανθρώπινο έλεγχο κειμένου και εικαστικών, τελική έγκριση και ξεχωριστή δημοσίευση.</p>
         <p><a href="/admin/hub/player-quizzes">Εβδομαδιαία κουίζ ποδοσφαίρου · Δημιουργία, έλεγχος και έγκριση</a></p>
@@ -580,33 +579,33 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .hub-editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text,#f4f4f4)}
+  .hub-editor{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0;padding:0;color:var(--admin-text,var(--admin-text))}
   .hub-editor h1{font-size:clamp(27px,4vw,42px)}
   .hub-editor p{line-height:1.6}
   [data-workspace-panel][hidden]{display:none!important}
-  .eyebrow{font-size:11px;letter-spacing:.12em;color:#dbaa4f;font-weight:700}
+  .eyebrow{font-size:11px;letter-spacing:.12em;color:var(--admin-accent);font-weight:700}
   .toolbar,.fields{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:16px 0}
   label{display:grid;gap:7px;font-size:13px}
-  select,input:not([type="checkbox"]),textarea{min-height:44px;min-width:145px;padding:9px;background:#232728;color:#fff;border:1px solid #565b5c;border-radius:8px}
+  select,input:not([type="checkbox"]),textarea{min-height:44px;min-width:145px;padding:9px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:8px}
   textarea{width:100%;max-width:100%;resize:vertical;font:inherit;line-height:1.55}
   .check{display:flex;align-items:center;gap:9px}
-  .check input{width:18px;height:18px;accent-color:#dbaa4f}
-  .hint{font-size:12px;color:#bfc5c4}
+  .check input{width:18px;height:18px;accent-color:var(--admin-accent)}
+  .hint{font-size:12px;color:var(--admin-muted)}
   .fan-note{margin-top:18px}
-  .revision{border:1px solid #454d4d;padding:14px;border-radius:10px;margin:15px 0;display:grid;gap:10px}
-  button{min-height:44px;padding:10px 14px;border:1px solid #83632d;border-radius:8px;background:#312817;color:#ffce74;font-weight:600;cursor:pointer;margin:3px}
+  .revision{border:1px solid var(--admin-line);padding:14px;border-radius:10px;margin:15px 0;display:grid;gap:10px}
+  button{min-height:44px;padding:10px 14px;border:1px solid var(--admin-accent-border);border-radius:8px;background:var(--admin-tint);color:var(--admin-accent);font-weight:600;cursor:pointer;margin:3px}
   button:disabled{opacity:.45;cursor:default}
-  button:focus-visible{outline:2px solid #ffd36d;outline-offset:3px}
+  button:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
   .layout{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr);gap:18px;margin-top:18px}
-  .panel{padding:18px;background:#1b1f20;border:1px solid #3e4344;border-radius:13px}
+  .panel{padding:18px;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:13px}
   .panel h2{margin-top:0;font-size:23px}
   .drafts{list-style:none;padding:0;display:grid;gap:10px;max-height:600px;overflow:auto}
-  .drafts button{width:100%;text-align:left;display:grid;gap:7px;background:#242829;margin:0}
-  .drafts span,.meta{font-size:12px;color:#bdbdbd}
+  .drafts button{width:100%;text-align:left;display:grid;gap:7px;background:var(--admin-elevated);margin:0}
+  .drafts span,.meta{font-size:12px;color:var(--admin-muted)}
   .article-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7}
-  .image-review{border:1px solid #55462c;padding:12px;border-radius:10px;margin:12px 0}
+  .image-review{border:1px solid var(--admin-line);padding:12px;border-radius:10px;margin:12px 0}
   .image-review img{display:block;max-width:100%;max-height:450px;object-fit:contain;margin-top:12px}
-  .error,.success{padding:14px;border-radius:10px;border:1px solid #68513c}
-  .error{color:#ffd0c5}.success{color:#d5f3d2}
+  .error,.success{padding:14px;border-radius:10px;border:1px solid var(--admin-line)}
+  .error{color:var(--admin-error-ink)}.success{color:var(--admin-success-ink)}
   @media(max-width:780px){.layout{grid-template-columns:1fr}.hub-editor{padding:16px}}
 </style>

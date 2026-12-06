@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publicNavigation, categoryLinks, academyGroupLink, publicSearch, navigationActive, navigationOwner, navigationLinkCurrent } from '../src/lib/public/navigation.ts';
 
-test('public navigation preserves all nine original sections and the real submenu destinations', () => {
+test('public navigation gives match destinations a dedicated category', () => {
   assert.deepEqual(publicNavigation.map(item => item.id), ['home','club','team','academy','matches','news','events','shop','contact']);
   assert.deepEqual(publicNavigation.filter(item => item.items).map(item => [item.id,item.items.length]),
     [['club',6],['team',8],['academy',5],['matches',6]]);
+  const teamLinks = categoryLinks(publicNavigation.find(item => item.id === 'matches'), []).map(row=>row[2]);
+  for (const path of ['/team?tab=schedule', '/team?tab=results', '/team/standings']) assert.ok(teamLinks.includes(path),path);
   const paths = publicNavigation.flatMap(item => item.items?.map(row => row[2]) ?? [item.path]);
   for (const expected of ['/join','/seasons','/partners','/sponsors/first-team','/sponsors/academy','/team?tab=roster','/team?tab=gallery','/team?tab=venues','/trials','/academy/philosophy','/academy/groups','/academy/registration','/vote','/polls','/events','/shop']) assert.ok(paths.includes(expected), expected);
   assert.ok(paths.every(path => path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/admin') && !path.startsWith('/app')));
@@ -30,7 +32,7 @@ test('player profiles use their resolved organization to highlight the correct n
   assert.equal(navigationActive(academyMenu, player, 'lefteria_fc_academy'), true);
   assert.equal(navigationActive(teamMenu, player, 'lefteria_fc_academy'), false);
   assert.equal(navigationActive(teamMenu, player), true);
-  assert.equal(navigationOwner('/staff/coach', 'lefteria_fc_academy'), 'team');
+  assert.equal(navigationOwner('/staff/coach', 'lefteria_fc_academy'), 'academy');
   assert.equal(navigationOwner('/academy/groups', 'lefteria_fc'), 'academy');
 });
 
@@ -44,7 +46,7 @@ test('real public search normalizes Greek accents/case, keeps news and groups, d
   assert.deepEqual(publicSearch('δεν υπάρχει τέτοια σελίδα',[],[]),[]);
 });
 
-test('rail and public mobile menu have one URL-aware owner across hubs, detail pages, scopes and legacy aliases', () => {
+test('public menus have one URL-aware owner across hubs, detail pages, scopes and legacy aliases', () => {
   const cases = [
     ['/', 'home'], ['/team', 'team'], ['/team?tab=overview', 'team'], ['/team?tab=roster', 'team'],
     ['/team?tab=staff', 'team'], ['/team?tab=statistics', 'team'], ['/team?tab=venues', 'team'], ['/team?tab=gallery', 'team'],

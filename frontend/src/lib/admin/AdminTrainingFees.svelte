@@ -592,43 +592,43 @@
 <style>
   .academy-fees{margin-top:18px}
   .fee-player-context{display:flex;gap:12px;flex-wrap:wrap;align-items:center;
-    margin:16px 0;padding:13px;border:1px solid #937538;border-radius:7px;background:#f6bb3810}
-  .fee-player-context strong{font-size:17px;color:#ffca46}
-  .fee-player-context span{color:#ddd;font-size:13px}
-  .fee-player-context a{margin-left:auto;color:#ffca46;font-weight:700;min-height:44px;display:inline-flex;align-items:center}
+    margin:16px 0;padding:13px;border:1px solid var(--admin-accent-border);border-radius:7px;background:color-mix(in srgb, var(--admin-accent) 6%, transparent)}
+  .fee-player-context strong{font-size:17px;color:var(--admin-accent)}
+  .fee-player-context span{color:var(--admin-text);font-size:13px}
+  .fee-player-context a{margin-left:auto;color:var(--admin-accent);font-weight:700;min-height:44px;display:inline-flex;align-items:center}
   .fee-form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-width:34rem;margin:20px 0}
   .fee-form label{font-size:14px;font-weight:650}
   .fee-form-embedded{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:10px 14px}
   .fee-form-embedded>button,.fee-form-embedded>small{grid-column:1/-1}
   .fee-form-embedded>button{justify-self:start}
   .departure-disclosure,.fee-help{margin:12px 0}
-  .departure-disclosure>summary,.fee-help>summary{cursor:pointer;color:var(--admin-gold,#f6bb38);min-height:44px;padding:12px 0;box-sizing:border-box;font-weight:650}
-  .departure-disclosure>summary:focus-visible,.fee-help>summary:focus-visible{outline:2px solid var(--admin-gold,#f6bb38);outline-offset:2px}
+  .departure-disclosure>summary,.fee-help>summary{cursor:pointer;color:var(--admin-accent);min-height:44px;padding:12px 0;box-sizing:border-box;font-weight:650}
+  .departure-disclosure>summary:focus-visible,.fee-help>summary:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:2px}
   @media(max-width:600px){.fee-form-embedded{grid-template-columns:minmax(0,1fr)}}
   .fee-form input{padding:11px 13px;background:var(--surface,#fff);color:inherit;
-    border:1px solid var(--border-color,#999);border-radius:8px}
-  .fee-form button,.fee-actions button{border:1px solid #9a792e;border-radius:8px;padding:11px 15px;cursor:pointer}
-  .fee-form button{background:#cba75d;color:#0b1010;font-weight:700}
+    border:1px solid var(--border-color,var(--admin-border));border-radius:8px}
+  .fee-form button,.fee-actions button{border:1px solid var(--admin-accent-border);border-radius:8px;padding:11px 15px;cursor:pointer}
+  .fee-form button{background:var(--admin-warning-fill);color:#0b1010;font-weight:700}
   .fee-form button:disabled,.fee-actions button:disabled{opacity:.5;cursor:not-allowed}
   .fee-list{padding:0;list-style:none;display:grid;gap:10px}
   .fee-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-    gap:15px;border:1px solid #8e825b55;border-radius:12px;padding:15px}
+    gap:15px;border:1px solid color-mix(in srgb, var(--admin-accent-border) 33%, transparent);border-radius:12px;padding:15px}
   .fee-list li>div{display:grid;gap:6px}
   .fee-list span{font-weight:650}.fee-list small{opacity:.75}
   .fee-actions{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
   .fee-actions a{font-weight:700}
   .fee-choice input{width:17px;height:17px;cursor:pointer}
-  .fee-cancel-editor{display:grid;gap:8px;border:1px solid var(--border-color,#827553);
+  .fee-cancel-editor{display:grid;gap:8px;border:1px solid var(--border-color,var(--admin-accent-border));
     border-radius:9px;padding:12px;max-width:25rem}
-  .fee-cancel-editor textarea{min-height:88px;background:var(--surface,#171a1c);
-    color:inherit;border:1px solid var(--border-color,#777);border-radius:7px;padding:10px}
+  .fee-cancel-editor textarea{min-height:88px;background:var(--surface,var(--admin-soft));
+    color:inherit;border:1px solid var(--border-color,var(--admin-border));border-radius:7px;padding:10px}
   .fee-cancel-editor p{font-size:12px;margin:0}
   .fee-pdf{background:transparent;color:inherit}
-  .departure-review{display:grid;gap:12px;padding:14px;border:1px solid var(--admin-line,#555);border-radius:8px;margin:12px 0}
+  .departure-review{display:grid;gap:12px;padding:14px;border:1px solid var(--admin-line,var(--admin-line));border-radius:8px;margin:12px 0}
   .departure-review h3,.departure-review p{margin:0}
   .departure-lifecycle{display:grid;gap:10px;padding:12px;border:1px solid var(--admin-line);border-radius:8px}
   .departure-lifecycle h4{margin:0}
   .departure-lifecycle a{justify-self:start}
   .departure-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
-  .departure-totals>div{display:grid;gap:6px;border:1px solid var(--admin-line,#555);padding:10px;border-radius:6px}
+  .departure-totals>div{display:grid;gap:6px;border:1px solid var(--admin-line,var(--admin-line));padding:10px;border-radius:6px}
 </style>

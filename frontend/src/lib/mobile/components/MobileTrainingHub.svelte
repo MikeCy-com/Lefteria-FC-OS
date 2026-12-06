@@ -67,33 +67,42 @@
 
 {#if compact}
   {#if enrollment}
-    <section class="training-card" data-testid="training-hub-entry">
-      <p class="kicker">LEFTERIA FC ACADEMY</p>
+    <section class="training-card app-surface" data-testid="training-hub-entry">
       <h2>Training Hub</h2>
       <p>{enrollment.status==='enrolled'?'Η προσωπική σου ποδοσφαιρική εκπαίδευση.':'Ξεκίνα τη δική σου διαδρομή μάθησης.'}</p>
       <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen()}>Άνοιγμα Training Hub</button>
     </section>
   {/if}
 {:else}
-  <section class="training-card" data-testid="training-hub-workspace" aria-busy={busy}>
-    <p class="kicker">LEFTERIA FC ACADEMY · {role==='player'?'ΑΘΛΗΤΗΣ':'ΣΥΝΔΡΟΜΗΤΗΣ'}</p>
-    <h1>Training Hub</h1>
+  <section class="training-main app-destination" data-testid="training-hub-workspace" aria-busy={busy}>
+    <header class="app-workspace-heading">
+      <h1>Training Hub</h1>
+      <p>Μαθήματα, ασκήσεις Football IQ και η πρόοδός σου.</p>
+    </header>
     {#if busy}
-      <p role="status">Επαλήθευση πρόσβασης…</p>
+      <p class="app-surface" role="status">Επαλήθευση πρόσβασης…</p>
     {:else if unavailable}
+      <div class="app-surface training-card">
       <p role="status">Η προσωπική διαδρομή δεν είναι διαθέσιμη για τον τρέχοντα λογαριασμό.</p>
       <button type="button" onclick={()=>void refresh()}>Έλεγχος πρόσβασης</button>
+      </div>
     {:else if error}
+      <div class="app-surface training-card">
       <p role="alert">Δεν επιβεβαιώθηκε η κατάσταση. Δοκίμασε ξανά.</p>
       <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
+      </div>
     {:else if enrollment?.status==='not_started'}
+      <div class="app-surface training-card">
       <h2>Η δική σου διαδρομή</h2>
       <p>Η έναρξη γίνεται μόνο όταν το επιλέξεις. Η ηλικιακή κατηγορία καθορίζεται από την εγκεκριμένη πολιτική.</p>
       <button class="primary" type="button" onclick={()=>void refresh(true)}>Έναρξη μάθησης</button>
+      </div>
     {:else if enrollment?.status==='legacy_review_required'}
+      <div class="app-surface training-card">
       <h2>Προστασία του ιστορικού σου</h2>
       <p>Η προηγούμενη εκπαιδευτική διαδρομή χρειάζεται επαλήθευση πριν από τη μεταφορά. Οι ολοκληρώσεις και οι βαθμοί σου δεν διαγράφονται.</p>
       <button class="primary" type="button" onclick={()=>void refresh(true)}>Έλεγχος εγκεκριμένης μεταφοράς</button>
+      </div>
     {:else if enrollment?.status==='enrolled'}
       <div class="summary">
         <div><span>Ηλικιακή κατηγορία</span><strong>{enrollment.age_band}</strong></div>
@@ -108,8 +117,17 @@
       {:else if progressOpen}
         <MobileFootballIqProgress {controller} onClose={()=>{progressOpen=false;}}/>
       {:else}
-      <button type="button" class="primary" data-testid="training-progress-open" onclick={()=>{progressOpen=true;}}>Η πρόοδός μου · Football IQ</button>
-      <button type="button" class="primary" data-testid="training-achievements-open" onclick={()=>openAchievements()}>Τα εκπαιδευτικά μου επιτεύγματα</button>
+      <div class="training-workspace">
+        <div class="training-tools">
+          <button type="button" data-testid="training-progress-open" onclick={()=>{progressOpen=true;}}>Η πρόοδός μου · Football IQ</button>
+          <button type="button" data-testid="training-achievements-open" onclick={()=>openAchievements()}>Τα εκπαιδευτικά μου επιτεύγματα</button>
+        </div>
+        <div class="current-lesson">
+          {#key enrollment.classification_changed}
+            <MobileTrainingJourney {controller} onClassificationApplied={()=>void refresh(false,true)}/>
+          {/key}
+        </div>
+        <aside class="app-surface training-classroom" aria-label="Ποδοσφαιρική τάξη">
       <h2>Ποδοσφαιρική τάξη</h2>
       {#if enrollment.classification_changed}
         <p>Η νέα ταξινόμηση θα εφαρμοστεί σε επόμενη εγκεκριμένη ενότητα.</p>
@@ -125,9 +143,9 @@
       {:else}
         <p>Δεν έχει διατεθεί ακόμη εγκεκριμένο υλικό για την κατηγορία σου.</p>
       {/if}
-      {#key enrollment.classification_changed}
-        <MobileTrainingJourney {controller} onClassificationApplied={()=>void refresh(false,true)}/>
-      {/key}
+        </aside>
+        <section class="app-surface training-preferences" aria-label="Ρυθμίσεις μάθησης">
+          <h2>Ρυθμίσεις μάθησης</h2>
       {#if role==='player'}<MobileTrainingPushPreference {controller}/>{:else if role==='fan'}<MobileFanTrainingPushPreference {controller}/>{/if}
       {#if autoPreference?.available||autoPreference?.enabled}
         <button type="button" aria-pressed={autoPreference.enabled} disabled={autoBusy} data-testid="training-auto-release"
@@ -138,21 +156,33 @@
       {/if}
       {#if autoError}<p role="alert">Δεν επιβεβαιώθηκε η ρύθμιση της αυτόματης διάθεσης.</p>{/if}
       <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
+        </section>
+      </div>
       {/if}
     {/if}
-    <button class="legacy" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB</button>
-    <p class="note">Η παλαιά εκπαιδευτική διαδρομή παραμένει ξεχωριστή. Η εγγραφή δεν αποτελεί συμμετοχή σε αγώνα, βαθμολογία ή αυτόματη ολοκλήρωση μαθήματος.</p>
+    <footer class="training-footer">
+      <button class="legacy" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB</button>
+    </footer>
   </section>
 {/if}
 <style>
-  .training-card{min-width:0;margin:16px 0;padding:20px;border:1px solid #665e43;border-radius:14px;background:#1a1b1b;color:#f4f4f1}
-  h1{font-size:clamp(25px,6vw,36px);margin:8px 0 16px}h2{font-size:20px;margin:12px 0}
-  .kicker{font-size:11px;letter-spacing:.13em;font-weight:700;color:#e4bd67}
+  .training-card{margin-block:14px;color:var(--lf-text);border-inline-start:3px solid var(--lf-accent)}
+  .training-main .training-card{margin:0}
+  h2{font-size:25px;margin:0 0 10px}
   p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-  button{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 6px 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:#252525;color:inherit;cursor:pointer}
-  .primary{background:#e4bd67;color:#171717;font-weight:700;border-color:#e4bd67}
-  .legacy{display:block;margin-top:18px}.note{font-size:12px;color:#b9b9b9}
+  button{font:inherit;min-height:44px;max-width:100%;padding:8px 13px;border:1px solid var(--lf-line);border-radius:8px;background:var(--lf-elevated);color:var(--lf-text);cursor:pointer}
+  .primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;border-color:var(--lf-accent)}
+  .legacy{display:block}.note{font-size:13px;color:var(--lf-muted)}
   .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
-  .summary div{border:1px solid #555;padding:12px;border-radius:9px;min-width:0}
-  .summary span,.summary strong{display:block;overflow-wrap:anywhere}.summary span{font-size:12px;color:#bbb}.summary strong{margin-top:5px;font-size:18px}
+  .summary div{border:1px solid var(--lf-line);background:var(--lf-surface);padding:12px;border-radius:9px;min-width:0}
+  .summary span,.summary strong{display:block;overflow-wrap:anywhere}.summary span{font-size:13px;color:var(--lf-muted)}.summary strong{margin-top:5px;font-size:18px}
+  .training-workspace{display:grid;align-items:start;gap:14px;min-width:0}
+  .training-tools{display:flex;flex-wrap:wrap;gap:8px}
+  .current-lesson,.training-preferences,.training-tools{min-width:0}
+  .training-footer{padding-top:12px;border-top:1px solid var(--lf-line)}
+  @media(min-width:780px) and (max-width:1023px), (min-width:1180px){
+    .training-workspace{grid-template-columns:minmax(0,1.4fr) minmax(240px,.75fr)}
+    .training-tools{grid-column:1/-1}
+    .training-preferences{grid-column:1/-1}
+  }
 </style>

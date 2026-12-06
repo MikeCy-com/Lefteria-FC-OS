@@ -455,23 +455,23 @@
   .inline-catalog{border:1px solid var(--admin-line);padding:12px;border-radius:6px}
   .inline-catalog label{flex:1 1 200px;min-width:0}
   .admin-group-matches{display:grid;gap:12px;padding:17px;margin-top:19px;
-    background:#101314;border:1px solid #6e5932}
+    background:var(--admin-surface);border:1px solid var(--admin-line)}
   .admin-group-matches-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
   .admin-group-matches-head h4{font:italic 850 24px/1.1 'Fira Sans Extra Condensed',sans-serif;margin:0}
-  .admin-group-matches a{color:#ffcc62;text-decoration:underline}
+  .admin-group-matches a{color:var(--admin-accent);text-decoration:underline}
   .admin-group-drafts{list-style:none;margin:0;padding:0;display:grid;gap:9px}
   .admin-group-drafts li{display:flex;gap:12px;align-items:center;flex-wrap:wrap;
-    border:1px solid #494332;padding:11px;background:#191a18;font-size:13px}
-  .admin-group-drafts small{color:#ffcb61}
+    border:1px solid var(--admin-line);padding:11px;background:var(--admin-soft);font-size:13px}
+  .admin-group-drafts small{color:var(--admin-accent)}
   .admin-group-match-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
   .admin-group-match-form>label{display:grid;gap:6px;font-size:13px;font-weight:700}
-  .admin-group-match-form :is(input,select){background:#080909;color:white;border:1px solid #82785f;
+  .admin-group-match-form :is(input,select){background:var(--admin-surface);color:white;border:1px solid var(--admin-accent-border);
     padding:10px;min-height:44px;border-radius:4px}
   .admin-group-home-toggle{display:flex!important;align-items:center;gap:9px}
   .admin-group-home-toggle input{min-height:20px;width:20px}
   .admin-group-match-form>button{justify-self:start}
-  .admin-group-match-error{color:#ffb5a9;border-left:3px solid #ee8271;padding:10px}
-  .admin-group-match-success{color:#d4ffc6;border-left:3px solid #93c277;padding:10px}
+  .admin-group-match-error{color:var(--admin-error-ink);border-left:3px solid var(--admin-error-border);padding:10px}
+  .admin-group-match-success{color:var(--admin-success-ink);border-left:3px solid var(--admin-success-border);padding:10px}
   .admin-group-match-disclaimer{font-size:12px}
   .bulk-match-queue{display:grid;gap:12px;border:1px solid var(--admin-line);padding:12px;border-radius:8px}
   .bulk-match-queue h4{margin:0}

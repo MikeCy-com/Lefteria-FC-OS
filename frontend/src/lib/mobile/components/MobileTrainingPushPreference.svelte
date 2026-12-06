@@ -88,7 +88,7 @@
   </section>
 {/if}
 <style>
-  .preference{border-top:1px solid #665e43;padding-top:12px;margin:12px 0;min-width:0}
+  .preference{border-top:1px solid var(--lf-brand-edge);padding-top:12px;margin:12px 0;min-width:0}
   h3{font-size:17px}p{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-  button{font:inherit;min-height:44px;max-width:100%;padding:10px;border:1px solid #e4bd67;border-radius:8px;background:#252525;color:inherit}
+  button{font:inherit;min-height:44px;max-width:100%;padding:10px;border:1px solid var(--lf-accent);border-radius:8px;background:var(--lf-elevated);color:inherit}
 </style>

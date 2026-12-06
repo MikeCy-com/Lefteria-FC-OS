@@ -152,7 +152,8 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     assert.equal(newsRequest.searchParams.get('offset'), '12');
     const { default: News } = await import('../src/routes/news/+page.svelte');
     const newsHtml = render(News, { props: { data: news } }).body;
-    assert.match(newsHtml, />ΟΛΑ<\/a>/);
+    assert.match(newsHtml, />Όλα τα νέα<\/a>/);
+    assert.match(newsHtml, /href="\/news"[^>]*>Όλες οι κατηγορίες<\/a>/);
     for (const category of ['Νέα', 'Αποτελέσματα', 'Μεταγραφές', 'Ακαδημία']) assert.ok(newsHtml.includes(category));
     const nextLink = [...newsHtml.matchAll(/href="([^"]+)"/g)].map(match => match[1].replaceAll('&amp;', '&')).find(href => href.includes('page=3'));
     const nextUrl = new URL(nextLink, 'https://preview.test');
@@ -161,6 +162,24 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     const scoped = await loadPublicNews(new URL('https://preview.test/news?organization_id=lefteria_fc_academy'));
     assert.equal(scoped.newsScope, 'lefteria_fc_academy');
     assert.equal(requests.filter(row => row.url.pathname === '/api/public/news').at(-1).url.searchParams.get('organization_id'), 'lefteria_fc_academy');
+    const regular = { ...academyArticle, id: 'editorial-regular', title: 'Newest ordinary article' };
+    const featured = { ...academyArticle, id: 'editorial-feature', title: 'Editor selected article', is_featured: true, image_url: '/club/sideline-background.webp' };
+    const older = { ...academyArticle, id: 'editorial-older', title: 'Older ordinary article' };
+    const publication = { ...scoped.news, items: [regular, featured, older] };
+    const renderListing = (patch = {}) => render(News, { props: { data: { ...scoped, news: publication, ...patch } } }).body;
+    const featuredListing = renderListing();
+    assert.match(featuredListing, /data-testid="public-news-feature"[^]*?<img src="\/club\/sideline-background\.webp"[^]*?<h2\b[^>]*>Editor selected article<\/h2>/);
+    assert.equal(featuredListing.match(/data-testid="news-editorial-feature"/g)?.length, 1);
+    assert.ok(featuredListing.includes(`href="${articleLink(featured, 'lefteria_fc_academy')}"`));
+    assert.ok(featuredListing.indexOf('news-editorial-regular') < featuredListing.indexOf('news-editorial-older'));
+    for (const patch of [{ category: 'Ακαδημία' }, { page: 2 }]) {
+      const listing = renderListing(patch);
+      assert.doesNotMatch(listing, /data-testid="public-news-feature"/);
+      assert.match(listing, /data-testid="news-editorial-feature"/);
+    }
+    assert.doesNotMatch(renderListing({ news: { ...publication, items: [regular] } }), /data-testid="public-news-feature"/);
+    assert.doesNotMatch(renderListing({ news: { ...publication, items: [featured] } }), /data-testid="public-news-empty"/);
+    assert.match(renderListing({ news: { ...publication, items: [] } }), /data-testid="public-news-empty"/);
     const article = await loadPublicArticle(new URL('https://preview.test/news/fixture--academy-only'), 'fixture--academy-only');
     assert.equal(article.newsScope, null);
     assert.equal(article.article.id, 'academy-only');

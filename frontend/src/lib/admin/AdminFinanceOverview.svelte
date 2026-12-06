@@ -106,11 +106,11 @@
 
 <style>
   .accounting-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.75rem;margin:.8rem 0 1.6rem}
-  .accounting-cards>div{border:1px solid var(--border-color,#9ca3af);border-radius:.7rem;
+  .accounting-cards>div{border:1px solid var(--border-color,var(--admin-border));border-radius:.7rem;
     padding:1rem;display:flex;flex-direction:column;gap:.5rem}
   .accounting-cards strong{font-size:1.3rem;font-variant-numeric:tabular-nums}
   .accounting-cards span{font-size:.85rem;opacity:.8}
   input[type="month"]{display:block;max-width:16rem;width:100%;padding:.7rem;margin:.5rem 0 1rem;
-    border:1px solid var(--border-color,#9ca3af);border-radius:.5rem;color:inherit;
+    border:1px solid var(--border-color,var(--admin-border));border-radius:.5rem;color:inherit;
     background:var(--surface,#fff)}
 </style>

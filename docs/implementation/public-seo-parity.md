@@ -12,7 +12,7 @@
 
 ## Sensitive route HTTP policy
 
-The production Caddy source configuration applies deferred `X-Robots-Tag: noindex, nofollow, noarchive` and `Cache-Control: private, no-store` on complete path segments for admin, app, login, profile, registration, checkout, cart, payment returns, and the admin/mobile API namespaces. Matching is case-insensitive; response headers are set after upstream handling, so redirects and errors receive the same policy. Public website and static asset paths are not covered by this matcher. The isolated preview keeps its existing global noindex/no-store policy and access restrictions.
+The production Caddy source configuration applies deferred `X-Robots-Tag: noindex, nofollow, noarchive` and `Cache-Control: private, no-store` on complete path segments for admin, app, login, profile, registration, checkout, cart, payment returns, the admin and mobile APIs, and Academy registration intake. The intake policy covers receipts and document uploads under `/api/public/academy/registration`. Matching is case-insensitive and applies to redirects and errors. Public content APIs and static assets retain their route-specific policies. The isolated preview applies its global noindex/no-store policy and access restrictions.
 
 The robots file also excludes payment callbacks. This is a crawler hint only: a disallowed URL may still appear in a search index without content, and crawlers blocked by robots may never see a noindex header. Never treat either measure as an access control or as proof of deindexing. Keep authorization and private API cache policy independent of the edge; previously indexed URLs require separate review in Search Console.
 

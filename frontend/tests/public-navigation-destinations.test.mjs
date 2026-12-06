@@ -29,7 +29,7 @@ test('all original top-level menu journeys have a real, safely branded destinati
       assert.match(css,/#f6bb38/);
       assert.match(page,/href="\/team"/);
       assert.match(page,/href="\/contact"/);
-      assert.match(page,/δεν ζητάμε προσωπικά στοιχεία/);
+      assert.match(page,/ΟΙ ΑΙΤΗΣΕΙΣ ΔΕΝ ΕΙΝΑΙ ΑΚΟΜΗ ΑΝΟΙΧΤΕΣ/);
     }else if(route==='vote'){
       assert.match(page,/data-testid="potm-page"/);
       assert.match(page,/data-testid="potm-voting-disabled"/);

@@ -51,10 +51,8 @@ test('team workspace embeds the original actions, including coaches, behind exis
 });
 
 test('shared compact admin styles retain role-scoped nav without adding standalone player-data routes',()=>{
-  // Preserve the already-verified shared typography and mobile nav sizes.
-  assert.match(shared,/Source Lefteria FC admin: Manrope text/);
-  assert.match(shared,/@media\(max-width:720px\)/);
-  assert.match(shared,/\.admin-app \.admin-sidebar/);
+  assert.match(shared,/--admin-type: 'Fira Sans'/);
+  assert.match(shared,/@media \(max-width: 760px\)/);
   assert.match(shell,/adminSectionsFor\(user\)/);
   assert.match(shell,/liveIds/);
   assert.match(shell,/data-testid="admin-player-crm-link"/);

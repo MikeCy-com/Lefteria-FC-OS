@@ -113,7 +113,9 @@ test('installed OS manifest is distinct from original app and has valid PWA icon
   const component = readFileSync(new URL('../src/lib/public/AppInstallButton.svelte', import.meta.url), 'utf8');
   assert.match(component, /Εγκατάσταση επίσημης εφαρμογής/);
   assert.doesNotMatch(component, /Εγκατάσταση επίσημης εφαρμογής OS|εφαρμογή (?:Λευτεριά|Lefteria) FC OS/);
-  assert.match(component, /<dialog[^>]*aria-labelledby="app-install-title"/);
+  assert.match(component, /<dialog[^>]*aria-labelledby=\{titleId\}[^>]*aria-describedby=\{descriptionId\}/);
+  assert.match(component, /<h2 id=\{titleId\}/);
+  assert.match(component, /<p id=\{descriptionId\}/);
   assert.match(component, /Προσθήκη στην οθόνη Αφετηρίας/);
   assert.ok(component.includes('lockPageScroll(document)'));
   assert.ok(component.includes('void installCurrentSite()'));

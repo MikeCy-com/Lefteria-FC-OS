@@ -71,12 +71,12 @@
   header,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   header{justify-content:space-between}h4,p{margin:0}
   button{min-height:40px;padding:8px 14px;border:1px solid var(--admin-line);border-radius:6px;color:inherit;background:var(--admin-surface);cursor:pointer}
-  button[aria-pressed=true]{border-color:#d39722;color:#f8c65a}
-  .hint{font-size:13px;color:var(--admin-muted,#aaa)}
+  button[aria-pressed=true]{border-color:var(--admin-accent-border);color:var(--admin-accent)}
+  .hint{font-size:13px;color:var(--admin-muted,var(--admin-muted))}
   .match-record{display:grid;gap:8px}.match-record h5{margin:0;font-size:15px}
   .record-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:8px}
   .record-grid>div{display:grid;gap:5px;padding:10px;border:1px solid var(--admin-line);border-radius:6px;background:var(--admin-surface)}
-  .record-grid span{font-size:12px;color:var(--admin-muted,#aaa)}.record-grid strong{font-size:21px;color:#f6bb38;font-variant-numeric:tabular-nums}
+  .record-grid span{font-size:12px;color:var(--admin-muted,var(--admin-muted))}.record-grid strong{font-size:21px;color:var(--admin-accent);font-variant-numeric:tabular-nums}
   .scroll{overflow-x:auto}table{width:100%;min-width:650px;border-collapse:collapse;text-align:left}
   th,td{padding:10px;border-bottom:1px solid var(--admin-line)}
   .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}

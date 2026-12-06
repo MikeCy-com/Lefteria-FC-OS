@@ -8,6 +8,7 @@ const strip=read('frontend/src/lib/public/OrganizationSponsorStrip.svelte');
 const academy=read('frontend/src/routes/academy/+page.svelte');
 const academyLoader=read('frontend/src/routes/academy/+page.server.ts');
 const team=read('frontend/src/routes/team/+page.svelte');
+const teamScope=read('frontend/src/lib/public/team-scope.ts');
 
 test('academy and Club sponsor strips use only matching record organizations',()=>{
   for(const [name,source] of [['OrganizationSponsorStrip',strip],['academy/+page',academy],['team/+page',team]])
@@ -21,6 +22,7 @@ test('academy and Club sponsor strips use only matching record organizations',()
   assert.match(academy,/organization="lefteria_fc_academy" sponsors=\{data\.sections\?\.sponsors \?\? \[\]\}/);
   assert.match(team,/organization="lefteria_fc" sponsors=\{data\.sections\?\.sponsors \?\? \[\]\}/);
   assert.match(team,/\{#if isSelectedFirstTeam\}/);
-  assert.match(team,/selectedTeam\.organization_id === 'lefteria_fc'/);
+  assert.match(team,/const isSelectedFirstTeam = \$derived\(isPublishedFirstTeam\(selectedTeam\)\)/);
+  assert.match(teamScope,/team\?\.organization_id === 'lefteria_fc'/);
   assert.doesNotMatch(team,/data\.site\?\.teams\[0\]\?\.id/);
 });

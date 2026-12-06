@@ -336,13 +336,13 @@
   .admin-pos-locations{margin-top:18px}
   .pos-locations-head{display:flex;justify-content:space-between;align-items:start;gap:14px;flex-wrap:wrap}
   .pos-locations-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px}
-  .pos-locations-grid article{padding:9px;border-top:1px solid #383838}
+  .pos-locations-grid article{padding:9px;border-top:1px solid var(--admin-line)}
   .pos-location-tools{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
-  .pos-location-form{display:grid;gap:10px;margin:10px 0;padding:15px;border:1px solid #4a4a4a;border-radius:9px}
+  .pos-location-form{display:grid;gap:10px;margin:10px 0;padding:15px;border:1px solid var(--admin-line);border-radius:9px}
   .pos-location-form label{display:grid;gap:6px;font-size:13px}
-  .pos-location-form input,.pos-location-form select{padding:9px;background:#171717;color:#fff;border:1px solid #545454;border-radius:8px}
-  .pos-error{color:#e5a77b}
-  .pos-stock-tools{margin-top:15px;padding:15px;border:1px solid #444;border-radius:10px;display:grid;gap:10px}
+  .pos-location-form input,.pos-location-form select{padding:9px;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:8px}
+  .pos-error{color:var(--admin-error-ink)}
+  .pos-stock-tools{margin-top:15px;padding:15px;border:1px solid var(--admin-line);border-radius:10px;display:grid;gap:10px}
   .pos-stock-tools label{display:grid;gap:6px}
-  .pos-stock-tools select,.pos-stock-tools input{background:#171717;border:1px solid #555;border-radius:8px;color:#fff;padding:9px}
+  .pos-stock-tools select,.pos-stock-tools input{background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:8px;color:var(--admin-text);padding:9px}
 </style>

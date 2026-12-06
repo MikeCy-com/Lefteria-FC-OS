@@ -69,13 +69,10 @@
   }
 </script>
 
-<section class="notification-layout" aria-labelledby="app-notifications-title"
+<section class="notification-layout app-surface" aria-labelledby="app-notifications-title"
   data-testid="mobile-app-notification-inbox">
   <header class="header">
-    <div>
-      <p class="eyebrow">LEFTERIA FC · APP</p>
-      <h1 id="app-notifications-title">Ειδοποιήσεις</h1>
-    </div>
+    <h2 id="app-notifications-title">Ομαδικές ανακοινώσεις</h2>
     <button type="button" class="outline" disabled={busy}
       onclick={()=>void refresh()}>Ανανέωση</button>
   </header>
@@ -128,11 +125,9 @@
   {/if}
 </section>
 <style>
-  .notification-layout{padding:16px 14px 28px;color:var(--lf-text);
-    font-family:var(--lf-body);font-size:var(--lf-type-body)}
-  .header{display:flex;justify-content:space-between;align-items:center;gap:12px}
-  .eyebrow{font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--lf-gold);margin:0 0 5px}
-  h1{font-size:28px;line-height:1.15;margin:0;font-family:var(--lf-heading)}
+  .notification-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
+  .header{display:flex;justify-content:space-between;align-items:start;gap:8px 12px;flex-wrap:wrap}
+  h2{font-size:25px;line-height:1.15;margin:0;font-family:var(--lf-heading)}
   .hint,.notice{font-size:12px;color:var(--lf-muted);line-height:1.55;margin:12px 0 17px}
   .outline{min-height:44px;border:1px solid var(--lf-brand-edge);
     background:transparent;color:var(--lf-gold-light);padding:8px 12px;border-radius:9px}

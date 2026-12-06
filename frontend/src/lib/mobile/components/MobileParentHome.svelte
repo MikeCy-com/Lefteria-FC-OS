@@ -7,6 +7,7 @@
     preferredParentHomeChildId } from '../parent-home.ts';
   import type { Family, ParentCalendar } from '../parent-home.ts';
   import './mobile-theme.css';
+  import MobileIcon from './MobileIcon.svelte';
   import { publicImages } from '../../public/images.ts';
 
   interface Props {
@@ -82,17 +83,22 @@
 </script>
 
 <section class="parent-home" aria-labelledby={id + '-home-heading'} data-testid="parent-dashboard-home">
-  <header class="parent-greeting" data-testid="parent-photo-hero"
-    style:background-image={`linear-gradient(90deg,#080909f4 0%,#080909e3 34%,#08090962 75%,#08090927),linear-gradient(0deg,#090a0bdd,transparent 40%),url("${publicImages.hero}")`}>
-    <p class="parent-eyebrow">ΚΑΛΩΣ ΗΡΘΕΣ</p>
-    <h1 id={id + '-home-heading'}>{parentName || 'Γονέας'}</h1>
-    <p class="parent-hero-description">Το πρόγραμμα, οι αγώνες και η πορεία των παιδιών σου,
-      όλα σε ένα μέρος με επαληθευμένη οικογενειακή πρόσβαση.</p>
-    <button class="parent-settings" type="button" onclick={() => void onChildren()} disabled={busy}
-      data-testid="parent-home-family-link">Οικογενειακές ρυθμίσεις <span aria-hidden="true">›</span></button>
+  <header class="parent-greeting app-hero has-photo" data-testid="parent-photo-hero"
+    style:background-image={`linear-gradient(90deg,#080808f7 0%,#080808d9 42%,#08080866 100%),linear-gradient(0deg,#080808e0,transparent 80%),url("${publicImages.hero}"),url('/club/sideline-background.webp')`}>
+    <p class="app-kicker">Οικογενειακή πρόσβαση</p>
+    <h1 id={id + '-home-heading'}>Η οικογένειά μου</h1>
+    {#if parentName}<p class="parent-hero-description">{parentName}</p>{/if}
+    <div class="parent-hero-actions">
+      {#if activeChild}
+        <button class="app-hero-action" type="button" onclick={() => void onCalendar(activeChild.id)} disabled={busy}
+          aria-label={'Πρόγραμμα για ' + activeChild.name}>Πρόγραμμα παιδιού <MobileIcon name="arrow" size={17} /></button>
+      {/if}
+      <button class="app-hero-action parent-settings" class:secondary-settings={!!activeChild} type="button" onclick={() => void onChildren()} disabled={busy}
+        data-testid="parent-home-family-link">Οικογενειακές ρυθμίσεις <MobileIcon name="arrow" size={17} /></button>
+    </div>
   </header>
 
-  <section class="parent-section" aria-labelledby={id + '-children-heading'} data-testid="parent-children-overview">
+  <section class="parent-section app-surface" aria-labelledby={id + '-children-heading'} data-testid="parent-children-overview">
     <div class="parent-section-heading">
       <h2 id={id + '-children-heading'}>Τα παιδιά μου</h2>
       <button type="button" disabled={busy} onclick={() => void onChildren()}>Όλα τα παιδιά <span aria-hidden="true">›</span></button>
@@ -121,7 +127,7 @@
                 aria-pressed={activeChild?.id===child.id}
                 disabled={busy}
                 onclick={()=>{selectedChildId=child.id;}}
-                data-testid="parent-home-select-child">Πρόγραμμα</button>
+                data-testid="parent-home-select-child">Προεπισκόπηση</button>
               <button type="button" aria-label={'Πρόγραμμα για ' + child.name} disabled={busy}
                 onclick={() => void onCalendar(child.id)} data-testid="parent-home-child-calendar"><span aria-hidden="true">›</span></button>
             </article>
@@ -132,10 +138,10 @@
   </section>
 
   {#if cancellations.length && activeChild}
-    <section class="parent-section parent-cancellations" role="status"
+    <section class="parent-section app-surface parent-cancellations" role="status"
       aria-labelledby={id+'-cancellations-heading'} data-testid="parent-home-cancellations">
       <div class="parent-section-heading">
-        <h2 id={id+'-cancellations-heading'}>⚠️ Ακυρώσεις προγράμματος</h2>
+        <h2 id={id+'-cancellations-heading'}>Ακυρώσεις προγράμματος</h2>
         <button type="button" disabled={busy}
           onclick={()=>void onCalendar(activeChild.id)}>Ημερολόγιο <span aria-hidden="true">›</span></button>
       </div>
@@ -154,7 +160,7 @@
   {/if}
 
   {#if activeChild && pendingResponses.length>0 && onRespond}
-    <section class="parent-section parent-response-queue"
+    <section class="parent-section app-surface parent-response-queue"
       aria-labelledby={id+'-responses-heading'} data-testid="parent-home-response-queue">
       <div class="parent-section-heading">
         <div>
@@ -192,7 +198,7 @@
     </section>
   {/if}
 
-  <section class="parent-section" aria-labelledby={id + '-schedule-heading'} data-testid="parent-upcoming-schedule">
+  <section class="parent-section app-surface" aria-labelledby={id + '-schedule-heading'} data-testid="parent-upcoming-schedule">
     <div class="parent-section-heading">
       <h2 id={id + '-schedule-heading'}>Σήμερα & επόμενα</h2>
       {#if activeChild}
@@ -222,7 +228,6 @@
                 <strong>{event.start_time || '—'}</strong>
                 <span>{calendarDateLabel(event.date)}</span>
               </div>
-              <div class="parent-event-icon" aria-hidden="true">{event.kind === 'match' ? '⚽' : event.kind === 'training' ? '◈' : '▦'}</div>
               <div class="parent-event-copy">
                 <span>{CALENDAR_KIND_LABELS[event.kind as keyof typeof CALENDAR_KIND_LABELS] ?? 'Δραστηριότητα'}</span>
                 <h3>{event.title}</h3>
@@ -256,166 +261,121 @@
     {/if}
   </section>
 
-  <section class="parent-section parent-shortcuts" aria-labelledby={id + '-shortcuts-heading'} data-testid="parent-home-shortcuts">
+  <section class="parent-section app-surface parent-shortcuts" aria-labelledby={id + '-shortcuts-heading'} data-testid="parent-home-shortcuts">
     <h2 id={id + '-shortcuts-heading'}>Γρήγορη πρόσβαση</h2>
     <div class="parent-shortcut-grid">
       <button type="button" disabled={busy} onclick={() => void onChildren()} data-testid="parent-shortcut-children">
-        <span aria-hidden="true">♧</span><strong>Τα παιδιά μου</strong>
+        <MobileIcon name="users" size={23} /><strong>Τα παιδιά μου</strong>
       </button>
       {#if activeChild}
         <button type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)} data-testid="parent-shortcut-calendar">
-          <span aria-hidden="true">▦</span><strong>Πρόγραμμα</strong>
+          <MobileIcon name="calendar" size={23} /><strong>Πρόγραμμα</strong>
         </button>
       {/if}
       {#if onEducation}
         <button type="button" disabled={busy} onclick={() => void onEducation()} data-testid="parent-shortcut-education">
-          <span aria-hidden="true">✦</span><strong>Εκπαίδευση</strong>
+          <MobileIcon name="grid" size={23} /><strong>Εκπαίδευση</strong>
         </button>
       {:else}
-        <div class="parent-shortcut-pending"><span aria-hidden="true">✦</span><strong>Εκπαίδευση</strong><small>Under Developments</small></div>
+        <div class="parent-shortcut-pending"><MobileIcon name="grid" size={23} /><strong>Εκπαίδευση</strong><small>Under Developments</small></div>
       {/if}
       {#if onMessages}
         <button type="button" disabled={busy} onclick={()=>void onMessages()} data-testid="parent-shortcut-messages">
-          <span aria-hidden="true">✉</span><strong>Μηνύματα</strong>
+          <MobileIcon name="messages" size={23} /><strong>Μηνύματα</strong>
         </button>
       {:else}
-        <div class="parent-shortcut-pending"><span aria-hidden="true">✉</span><strong>Μηνύματα</strong><small>Under Developments</small></div>
+        <div class="parent-shortcut-pending"><MobileIcon name="messages" size={23} /><strong>Μηνύματα</strong><small>Under Developments</small></div>
       {/if}
       {#if onFinancials}
         <button type="button" disabled={busy} onclick={()=>void onFinancials()} data-testid="parent-shortcut-financials">
-          <span aria-hidden="true">€</span><strong>Πληρωμές</strong>
+          <MobileIcon name="wallet" size={23} /><strong>Πληρωμές</strong>
         </button>
       {:else}
-        <div class="parent-shortcut-pending"><span aria-hidden="true">€</span><strong>Πληρωμές</strong><small>Under Developments</small></div>
+        <div class="parent-shortcut-pending"><MobileIcon name="wallet" size={23} /><strong>Πληρωμές</strong><small>Under Developments</small></div>
       {/if}
     </div>
   </section>
-
-  <aside class="parent-motto" data-testid="parent-home-motto">
-    <span>ΛΕΥΤΕΡΙΑ FC · ΑΚΑΔΗΜΙΑ</span>
-    <strong>Μαζί για το μέλλον τους.</strong>
-    <p>ΜΙΑ ΟΜΑΔΑ. ΜΙΑ ΟΙΚΟΓΕΝΕΙΑ.</p>
-  </aside>
 </section>
 
 <style>
-  .parent-home{width:min(100%,920px);margin:0 auto;padding:2px 0 18px;color:#f5f5f5}
-  .parent-greeting{position:relative;isolation:isolate;overflow:hidden;
-    min-height:clamp(210px,26vw,310px);display:flex;flex-direction:column;
-    align-items:flex-start;justify-content:flex-end;
-    margin:0 0 22px;padding:clamp(20px,4vw,36px);
-    border:1px solid #ae883c;border-radius:11px;
-    background-size:cover;background-position:65% 43%;
-    box-shadow:inset 0 0 0 1px #ffffff18,0 8px 30px #0005}
-  .parent-eyebrow{color:#f6bb38;font-size:13px;font-weight:700;letter-spacing:.09em;margin:0 0 6px}
-  .parent-greeting h1{font-family:'Fira Sans Extra Condensed',sans-serif;
-    font-size:clamp(34px,7vw,56px);font-style:italic;font-weight:850;
-    margin:0 0 10px;line-height:1.04;overflow-wrap:anywhere;
-    text-shadow:0 3px 16px #000b}
-  .parent-hero-description{max-width:40ch;font-size:clamp(13px,2.7vw,16px);
-    line-height:1.5;margin:0 0 15px;color:#f0efea;text-shadow:0 2px 9px #000d}
-  .parent-settings{min-height:44px;display:inline-flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid #63502c;border-radius:8px;color:#ffca46;background:#211b12;font-size:15px;cursor:pointer}
-  .parent-settings span,.parent-section-heading button span{font-size:20px;line-height:1}
-  .parent-section{margin:0 0 26px}
-  .parent-section-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:12px}
-  .parent-section h2{font-size:21px;margin:0}
-  .parent-section-heading button{display:flex;align-items:center;gap:5px;min-height:44px;color:#f6bb38;border:0;background:transparent;font-size:15px;cursor:pointer}
-  .parent-notice{margin:0;padding:19px;background:#131516;border:1px solid #2b2d2f;border-radius:10px;color:#b3b8bb;line-height:1.65;font-size:15px}
-  .parent-error{border-color:#ad5d58}
-  .parent-error p{margin:0 0 12px}
-  .parent-error button{min-height:44px;padding:9px 14px;background:#261f11;border:1px solid #9c7c3c;color:#ffca46;border-radius:5px;cursor:pointer}
-  .parent-child-list{display:grid;gap:10px}
-  .parent-child-card{display:flex;align-items:center;gap:13px;min-width:0;padding:13px;background:linear-gradient(135deg,#191b1c,#101213);border:1px solid #303335;border-radius:12px}
-  .parent-child-avatar{width:49px;height:49px;flex:0 0 49px;display:grid;place-items:center;border:1px solid #6c5122;border-radius:11px;background:#302311;color:#ffca46;font-size:20px;font-weight:700}
-  .parent-child-copy{min-width:0;flex:1}
-  .parent-child-copy h3{font-size:19px;margin:0 0 5px;overflow-wrap:anywhere}
-  .parent-child-copy p{margin:0;color:#c0c6c8;font-size:14px}
-  .parent-child-card .parent-select-schedule{flex:0 0 auto;width:auto;min-width:76px;padding:10px;font-size:14px;min-height:44px;border:1px solid #62502c;border-radius:7px;background:#201d15;color:#ffca46}
-  .parent-child-card .parent-select-schedule[aria-pressed='true']{background:#6b4a18;border-color:#f6bb38;color:#fff}
-  .parent-child-card>button:not(.parent-select-schedule),.parent-event>button{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border:0;background:transparent;color:#ffca46;font-size:25px;cursor:pointer}
-  .parent-scope{margin:0 0 12px;color:#c0c6c8;font-size:14px}
-  .parent-response-queue{border:1px solid #5d4b2b;border-radius:12px;padding:18px;
-    background:linear-gradient(125deg,#211c13,#131515 70%)}
-  .parent-response-eyebrow{margin:0 0 5px;color:#f6bb38;font-size:11px;
-    font-weight:800;letter-spacing:.12em}
-  .parent-response-list{list-style:none;display:grid;gap:10px;margin:0;padding:0}
-  .parent-response-list li{padding:13px;display:flex;flex-wrap:wrap;gap:12px;
-    justify-content:space-between;align-items:center;border:1px solid #594628;border-radius:9px;
-    background:#131516}
-  .parent-response-list li>div:first-child{display:grid;gap:5px;flex:1;min-width:180px}
-  .parent-response-list strong{font-size:15px;line-height:1.3}
-  .parent-response-list span{font-size:12px;color:#d4bf96}
-  .parent-response-buttons{display:flex;flex-wrap:wrap;gap:6px}
-  .parent-response-buttons button{min-height:44px;border:1px solid #68522b;
-    color:#ffca46;background:#292116;border-radius:7px;padding:8px 12px;
-    font-size:13px;font-weight:700;cursor:pointer}
-  .parent-response-buttons button:disabled{opacity:.5;cursor:wait}
-  .parent-response-buttons button:focus-visible{outline:2px solid #ffca46;outline-offset:2px}
-  .parent-response-note{font-size:12px;color:#c3b9aa;margin:12px 0 0;line-height:1.5}
-  .parent-cancellations{border-color:#b36832;background:linear-gradient(130deg,#2b1b11,#17191a)}
-  .parent-cancellations h2{color:#ffbf86}
-  .cancelled-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-  .cancelled-list li{display:grid;gap:5px;padding:11px;border:1px solid #825334;border-radius:9px;background:#241b17}
-  .cancelled-list strong{font-size:14px;color:#fff;overflow-wrap:anywhere}
-  .cancelled-list span{font-size:13px;color:#ffc698}
-  .cancelled-list p{font-size:14px;color:#e6d4c4;margin:0;overflow-wrap:anywhere}
-  .parent-cancel-note{margin:10px 0 0;color:#ceb9a9;font-size:14px;line-height:1.6}
-  .parent-schedule-list{border:1px solid #292d2e;border-radius:12px;overflow:hidden}
-  .parent-event{display:flex;align-items:center;gap:12px;padding:15px 10px;background:#131516;border-bottom:1px solid #282b2d}
-  .parent-event:last-child{border-bottom:0}
-  .parent-event-date{flex:0 0 76px;text-align:center}
-  .parent-event-date strong{display:block;color:#fff;font-size:15px}
-  .parent-event-date span{display:block;margin-top:5px;color:#c0c6c8;font-size:13px}
-  .parent-event-icon{flex:0 0 37px;width:37px;height:37px;display:grid;place-items:center;border-radius:11px;background:#f6bb3818;color:#ffca46;font-size:18px}
-  .parent-event-copy{min-width:0;flex:1}
-  .parent-event-copy>span{color:#f6bb38;font-size:13px}
-  .parent-event-copy h3{margin:4px 0;font-size:17px;line-height:1.3;overflow-wrap:anywhere}
-  .parent-event-copy p{margin:0;color:#c0c6c8;font-size:14px}
-  .parent-event-copy .parent-rsvp{margin-top:6px;color:#d6cebf;font-size:14px}
-  .parent-rsvp strong{color:#ffca46}
-  .parent-home-rsvp-actions{border:0;padding:0;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:5px}
-  .parent-home-rsvp-actions legend{font-size:14px;color:#aab0b2;margin-bottom:5px}
-  .parent-home-rsvp-actions button{min-height:44px;border:1px solid #514731;border-radius:7px;background:#23201a;color:#e6d5b2;padding:9px 11px;font-size:14px;cursor:pointer}
-  .parent-home-rsvp-actions button[aria-pressed='true']{border-color:#f6bb38;background:#493515;color:#fff;font-weight:700}
-  .parent-home-rsvp-actions button:focus-visible{outline:2px solid #ffca46;outline-offset:2px}
-  .parent-home-rsvp-actions:disabled button{opacity:.5;cursor:wait}
-  .parent-more-note{border:0;border-radius:0;padding:14px;font-size:14px}
-  .parent-shortcuts h2{margin-bottom:12px}
-  .parent-shortcut-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-  .parent-shortcut-grid>button,.parent-shortcut-pending{min-height:103px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:11px 6px;background:#141617;border:1px solid #2a2d2f;border-radius:11px;text-align:center}
-  .parent-shortcut-grid>button{color:#f5f5f5;cursor:pointer}
-  .parent-shortcut-grid>button span,.parent-shortcut-pending>span{font-size:24px;color:#ffca46}
-  .parent-shortcut-grid strong{font-size:15px;overflow-wrap:anywhere}
-  .parent-shortcut-pending{color:#a4abad}
-  .parent-shortcut-pending small{font-size:12px;color:#b1a085}
-  .parent-motto{margin-top:27px;padding:23px;border:1px solid #5b431b;border-radius:14px;background:linear-gradient(125deg,#31230f,#111313 70%)}
-  .parent-motto span{display:block;color:#f6bb38;font-size:13px;margin-bottom:9px}
-  .parent-motto strong{font-family:'Fira Sans Extra Condensed',sans-serif;font-size:27px}
-  .parent-motto p{font-size:14px;color:#b2b5b4;margin:10px 0 0}
-  .parent-child-card>button:focus-visible,.parent-event>button:focus-visible,.parent-shortcut-grid>button:focus-visible,
-  .parent-settings:focus-visible,.parent-section-heading button:focus-visible,.parent-error button:focus-visible,
-  .parent-select-schedule:focus-visible{outline:2px solid #ffca46;outline-offset:3px}
-  .parent-shortcut-grid>button:disabled,.parent-child-card button:disabled{opacity:.55;cursor:wait}
-  @media(max-width:640px){
-    .parent-greeting{min-height:265px;padding:19px;border-radius:8px;
-      background-position:61% center;}
-    .parent-greeting h1{font-size:clamp(31px,9vw,46px);}
-    .parent-hero-description{font-size:13px;max-width:29ch}
-
-    .parent-shortcut-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .parent-section-heading{flex-wrap:wrap;gap:8px}
-    .parent-child-card{flex-wrap:wrap}
-    .parent-child-copy{flex-basis:calc(100% - 115px)}
-    .parent-event{gap:9px;align-items:flex-start;flex-wrap:wrap}
-    .parent-event-date{flex-basis:64px}
-    .parent-event-icon{width:32px;height:32px;flex-basis:32px}
-    .parent-event-copy{flex-basis:calc(100% - 126px)}
-    .parent-home-rsvp-actions{gap:8px}
-    .parent-home-rsvp-actions button{flex:1 1 auto}
+  .parent-home { display:grid; gap:clamp(15px,2.4vw,27px); }
+  .parent-greeting { grid-column:1/-1; min-height:clamp(240px,27vw,345px); background-position:65% 42%; }
+  .parent-greeting .parent-hero-description { max-width:32ch; color:var(--lf-paper); font-size:15px; }
+  .parent-hero-actions { display:flex; flex-wrap:wrap; gap:8px; }
+  .parent-hero-actions button { margin:0; }
+  .parent-settings.secondary-settings { border-color:var(--lf-brand-edge); background:var(--lf-bg); color:var(--lf-text); }
+  .parent-settings.secondary-settings:hover:not(:disabled) { border-color:var(--lf-accent); background:var(--lf-surface); }
+  .parent-section-heading { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:4px 12px; }
+  .parent-section h2 { font-size:clamp(23px,3vw,30px); }
+  .parent-section-heading button, .parent-error button, .parent-select-schedule, .parent-home-rsvp-actions button, .parent-response-buttons button {
+    min-height:44px;
+    padding:8px 11px;
+    border:1px solid var(--lf-line);
+    border-radius:8px;
+    background:var(--lf-bg);
+    color:var(--lf-text);
+    font-size:14px;
+    cursor:pointer;
   }
-  @media(max-width:359px){
-    .parent-child-card .parent-select-schedule{min-width:88px}
-    .parent-event-copy{flex-basis:calc(100% - 111px)}
-    .parent-event-icon{display:none}
+  .parent-section-heading button:hover:not(:disabled), .parent-select-schedule:hover:not(:disabled), .parent-home-rsvp-actions button:hover:not(:disabled), .parent-response-buttons button:hover:not(:disabled) {
+    border-color:var(--lf-accent);
+    color:var(--lf-accent-bright);
+  }
+  .parent-notice { margin:8px 0 0; color:var(--lf-muted); font-size:15px; line-height:1.55; }
+  .parent-error p { color:#ffc2bf; font-size:15px; }
+  .parent-child-list, .parent-schedule-list { display:grid; gap:8px; margin-top:10px; }
+  .parent-child-card { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:center; gap:6px 9px; min-width:0; padding:12px; border-inline-start:2px solid var(--lf-accent); background:var(--lf-bg); }
+  .parent-child-avatar { display:grid; place-items:center; width:42px; height:42px; border-radius:9px; background:var(--lf-elevated); color:var(--lf-accent-bright); font-size:18px; font-weight:700; }
+  .parent-child-copy h3 { margin:0 0 3px; font-size:20px; overflow-wrap:anywhere; }
+  .parent-child-copy p, .parent-scope { margin:0; color:var(--lf-muted); font-size:14px; }
+  .parent-scope { margin-top:8px; }
+  .parent-select-schedule { grid-column:2; justify-self:start; grid-row:2; }
+  .parent-select-schedule[aria-pressed='true'], .parent-home-rsvp-actions button[aria-pressed='true'] { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-weight:700; }
+  .parent-child-card>button:not(.parent-select-schedule), .parent-event>button { display:grid; place-items:center; width:44px; height:44px; border:0; border-radius:8px; background:var(--lf-elevated); color:var(--lf-accent-bright); font-size:25px; cursor:pointer; }
+  .parent-child-card>button:not(.parent-select-schedule) { grid-row:1/3; grid-column:3; }
+  .parent-child-card>button:not(.parent-select-schedule):hover, .parent-event>button:hover { background:var(--lf-accent-wash); }
+
+  .parent-cancellations { border-color:#9c654f; background:#332820; }
+  .parent-cancellations h2 { color:#ffcbab; }
+  .cancelled-list, .parent-response-list { display:grid; gap:8px; list-style:none; margin:11px 0 0; padding:0; }
+  .cancelled-list li, .parent-response-list li { display:grid; gap:6px; padding:11px; border:1px solid var(--lf-line); border-radius:8px; overflow-wrap:anywhere; }
+  .cancelled-list li { border-color:#845a49; }
+  .cancelled-list span { color:#ffcbab; font-size:13px; }
+  .cancelled-list p { margin:0; font-size:14px; }
+  .parent-cancel-note, .parent-response-note { margin:10px 0 0; color:var(--lf-muted); font-size:14px; }
+  .parent-response-queue { border-left:3px solid var(--lf-accent); }
+  .parent-response-eyebrow { margin:0 0 6px; color:var(--lf-accent); font-size:12px; font-weight:700; letter-spacing:.06em; }
+  .parent-response-list li>div:first-child { display:grid; gap:3px; }
+  .parent-response-list span { color:var(--lf-muted); font-size:13px; }
+  .parent-response-buttons, .parent-home-rsvp-actions { display:flex; flex-wrap:wrap; gap:6px; }
+  .parent-home-rsvp-actions { border:0; padding:0; margin:8px 0 0; }
+  .parent-home-rsvp-actions legend { margin-bottom:5px; color:var(--lf-muted); font-size:14px; }
+
+  .parent-event { display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:start; gap:10px; padding:11px; border:1px solid var(--lf-line); border-radius:10px; background:var(--lf-bg); }
+  .parent-event-date { display:flex; align-items:center; gap:8px; grid-column:1/-1; font-size:14px; }
+  .parent-event-date strong, .parent-event-copy > span, .parent-rsvp strong { color:var(--lf-accent-bright); }
+  .parent-event-date span { color:var(--lf-muted); }
+  .parent-event-copy { min-width:0; }
+  .parent-event-copy h3 { margin:4px 0; font-size:20px; overflow-wrap:anywhere; }
+  .parent-event-copy p { margin:0; color:var(--lf-muted); font-size:14px; }
+  .parent-event-copy .parent-rsvp { margin-top:6px; }
+  .parent-more-note { font-size:14px; }
+
+  .parent-shortcut-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .parent-shortcut-grid>button, .parent-shortcut-pending { display:grid; align-content:center; justify-items:start; gap:6px; min-width:0; min-height:82px; padding:9px 10px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-bg); color:var(--lf-text); text-align:start; overflow-wrap:anywhere; }
+  .parent-shortcut-grid>button { cursor:pointer; }
+  .parent-shortcut-grid>button:hover:not(:disabled) { border-color:var(--lf-brand-edge); background:var(--lf-elevated); }
+  .parent-shortcut-grid :global(svg) { color:var(--lf-accent); }
+  .parent-shortcut-pending small { color:var(--lf-muted); font-size:12px; }
+
+  @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
+    .parent-home { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:start; }
+    .parent-section:not(.parent-shortcuts) { grid-column:1/-1; }
+    .parent-section[data-testid='parent-upcoming-schedule'] { grid-column:1; }
+    .parent-child-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  @media(max-width:359px) {
+    .parent-event { column-gap:6px; }
+    .parent-child-card { padding:8px; }
   }
 </style>

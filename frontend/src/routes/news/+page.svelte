@@ -1,13 +1,22 @@
 <script lang="ts">
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import NewsCards from '../../lib/public/NewsCards.svelte';
+  import PublicImage from '../../lib/public/PublicImage.svelte';
+  import PublicIcon from '../../lib/public/PublicIcon.svelte';
   import WebsitePageBlocks from '../../lib/public/WebsitePageBlocks.svelte';
   import type {WebsiteBlock,WebsitePageLayout} from '../../lib/public/website-pages';
   import Unavailable from '../../lib/public/Unavailable.svelte';
-  import { newsLink } from '../../lib/public/content';
+  import { articleLink, greekDate, newsLink } from '../../lib/public/content';
   import type { PublicNews, PublicNewsScope, PublicPageData } from '../../lib/public/types';
   let { data }: { data: PublicPageData & { newsScope: PublicNewsScope; news: PublicNews | null; newsAvailable: boolean; page: number; category: string; editorialBlocks:WebsiteBlock[];editorialLayout:WebsitePageLayout|null } } = $props();
   const categories = ['Νέα', 'Αποτελέσματα', 'Μεταγραφές', 'Ακαδημία'];
+  const articles = $derived(data.news?.items ?? []);
+  const featuredArticle = $derived(data.page === 1 && !data.category
+    ? articles.find((article) => article.is_featured)
+    : undefined);
+  const remainingArticles = $derived(featuredArticle
+    ? articles.filter((article) => article !== featuredArticle)
+    : articles);
 </script>
 <svelte:head>
   <title>Νέα, αγώνες και ανακοινώσεις | Λευτεριά FC</title>
@@ -24,7 +33,166 @@
   <meta name="twitter:description" content="Διαβάστε τα τελευταία δημοσιευμένα νέα και τις ανακοινώσεις της πρώτης ομάδας και της Ακαδημίας Λευτεριά FC." />
   <meta name="twitter:image" content="https://lefteriafc.cy/club/logo512.png" />
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}><section class="public-page-heading"><p class="public-eyebrow">ΜΑΘΕ ΤΑ ΝΕΑ ΜΑΣ</p><h1>ΝΕΑ & ΑΝΑΚΟΙΝΩΣΕΙΣ</h1><nav class="public-subnav" aria-label="Νέα ανά οργανισμό"><a href={newsLink(null, data.category)} aria-current={data.newsScope === null ? 'page' : undefined}>ΟΛΑ</a><a href={newsLink('lefteria_fc', data.category)} aria-current={data.newsScope === 'lefteria_fc' ? 'page' : undefined}>ΠΡΩΤΗ ΟΜΑΔΑ</a><a href={newsLink('lefteria_fc_academy', data.category)} aria-current={data.newsScope === 'lefteria_fc_academy' ? 'page' : undefined}>ΑΚΑΔΗΜΙΑ</a></nav><nav class="public-subnav" aria-label="Κατηγορίες ειδήσεων"><a href={newsLink(data.newsScope)} aria-current={!data.category ? 'page' : undefined}>ΟΛΕΣ ΟΙ ΚΑΤΗΓΟΡΙΕΣ</a>{#each categories as category}<a href={newsLink(data.newsScope, category)} aria-current={data.category === category ? 'page' : undefined}>{category}</a>{/each}{#if data.category && !categories.includes(data.category)}<a href={newsLink(data.newsScope, data.category)} aria-current="page">{data.category}</a>{/if}</nav></section>
+<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
+  <section class="public-page-heading news-index-heading">
+    <h1>Νέα &amp; ανακοινώσεις</h1>
+    <div class="news-index-filters">
+      <nav class="news-scope" aria-label="Νέα ανά οργανισμό">
+        <a href={newsLink(null, data.category)} aria-current={data.newsScope === null ? 'page' : undefined}>Όλα τα νέα</a>
+        <a href={newsLink('lefteria_fc', data.category)} aria-current={data.newsScope === 'lefteria_fc' ? 'page' : undefined}>Πρώτη ομάδα</a>
+        <a href={newsLink('lefteria_fc_academy', data.category)} aria-current={data.newsScope === 'lefteria_fc_academy' ? 'page' : undefined}>Ακαδημία</a>
+      </nav>
+      <nav class="news-categories" aria-label="Κατηγορίες ειδήσεων">
+        <a href={newsLink(data.newsScope)} aria-current={!data.category ? 'page' : undefined}>Όλες οι κατηγορίες</a>
+        {#each categories as category (category)}
+          <a href={newsLink(data.newsScope, category)} aria-current={data.category === category ? 'page' : undefined}>{category}</a>
+        {/each}
+        {#if data.category && !categories.includes(data.category)}<a href={newsLink(data.newsScope, data.category)} aria-current="page">{data.category}</a>{/if}
+      </nav>
+    </div>
+  </section>
   {#if data.editorialBlocks?.length}<section class="public-section news-cms-region" aria-label="Δημοσιευμένες ενότητες νέων" data-testid="news-cms-region"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []}/></section>{/if}
-  {#if !data.newsAvailable}<Unavailable />{:else}<section class="public-section">{#if data.news?.items.length}<NewsCards articles={data.news.items} newsScope={data.newsScope} />{:else}<p class="public-empty">Δεν υπάρχουν δημοσιευμένα νέα.</p>{/if}<nav class="public-pagination" aria-label="Σελίδες ειδήσεων">{#if data.page > 1}<a href={newsLink(data.newsScope, data.category, data.page - 1)}>← ΠΡΟΗΓΟΥΜΕΝΗ</a>{/if}<span>ΣΕΛΙΔΑ {data.page}</span>{#if data.news && data.page * 12 < Number(data.news.total)}<a href={newsLink(data.newsScope, data.category, data.page + 1)}>ΕΠΟΜΕΝΗ →</a>{/if}</nav></section>{/if}
+  {#if !data.newsAvailable}
+    <Unavailable />
+  {:else}
+    <section class="public-section news-index-content" aria-label="Δημοσιευμένα νέα">
+      {#if featuredArticle}
+        <article class="news-feature" data-testid="public-news-feature">
+          <a href={articleLink(featuredArticle, data.newsScope)} data-testid={`news-${featuredArticle.id}`}>
+            {#if featuredArticle.image_url}
+              <div class="news-feature-image"><PublicImage src={featuredArticle.image_url} eager /></div>
+            {/if}
+            <div class="news-feature-copy">
+              <p class="news-feature-label">Προτεινόμενο</p>
+              <h2>{featuredArticle.title}</h2>
+              <div class="news-feature-meta">
+                {#if featuredArticle.category}<span>{featuredArticle.category}</span>{/if}
+                {#if featuredArticle.created_at}
+                  <time datetime={featuredArticle.created_at}>{greekDate(featuredArticle.created_at)}</time>
+                {/if}
+              </div>
+              {#if featuredArticle.excerpt}<p class="news-feature-excerpt">{featuredArticle.excerpt}</p>{/if}
+              <span class="news-feature-read">Διάβασε περισσότερα <PublicIcon name="arrow" size={16} /></span>
+            </div>
+          </a>
+        </article>
+      {/if}
+      {#if remainingArticles.length}
+        {#if featuredArticle}<h2 class="news-list-title">Τελευταία νέα</h2>{/if}
+        <NewsCards articles={remainingArticles} newsScope={data.newsScope} />
+      {:else if !featuredArticle}
+        <p class="public-empty" data-testid="public-news-empty">Δεν υπάρχουν δημοσιευμένα νέα.</p>
+      {/if}
+      {#if data.page > 1 || (data.news && data.page * 12 < Number(data.news.total))}
+        <nav class="public-pagination" aria-label="Σελίδες ειδήσεων">
+          {#if data.page > 1}<a href={newsLink(data.newsScope, data.category, data.page - 1)}>← Προηγούμενη</a>{/if}
+          <span aria-current="page">Σελίδα {data.page}</span>
+          {#if data.news && data.page * 12 < Number(data.news.total)}<a href={newsLink(data.newsScope, data.category, data.page + 1)}>Επόμενη →</a>{/if}
+        </nav>
+      {/if}
+    </section>
+  {/if}
 </PublicShell>
+
+<style>
+  :global(.public-site[data-experience="club"]) .news-index-heading { padding-block-end: 14px; }
+  .news-index-filters { min-width: 0; margin-top: clamp(14px, 2vw, 26px); }
+  .news-index-filters nav { display: flex; flex-wrap: wrap; gap: 0 clamp(8px, 1.6vw, 22px); }
+  .news-index-filters a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 8px 6px;
+    border-bottom: 2px solid transparent;
+    text-decoration: none;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .news-index-filters a:hover, .news-index-filters a[aria-current] {
+    color: var(--public-gold);
+    border-bottom-color: var(--public-gold);
+  }
+  .news-scope {
+    border-bottom: 1px solid var(--lf-color-border, #383838);
+    font-size: clamp(0.9rem, 1.4vw, 1.125rem);
+  }
+  .news-categories { font-size: 0.875rem; }
+  .news-index-content { padding-block-start: clamp(24px, 3.5vw, 48px); }
+  .news-index-content :global(.public-news-grid) { gap: var(--club-card-gap); }
+  .news-feature > a {
+    display: grid;
+    min-width: 0;
+    align-items: stretch;
+    border: 1px solid var(--lf-color-border, #383838);
+    border-block-start: 3px solid var(--public-gold);
+    border-radius: var(--lf-layout-card-radius, 0);
+    overflow: hidden;
+    background: var(--lf-color-surface, #171717);
+    color: var(--lf-color-text, #ffffff);
+    text-decoration: none;
+  }
+  .news-feature > a:hover { border-color: var(--public-gold); }
+  .news-feature > a:focus-visible {
+    outline: 2px solid var(--public-gold);
+    outline-offset: 3px;
+  }
+  .news-feature-image {
+    position: relative;
+    min-height: clamp(190px, 29vw, 360px);
+    overflow: hidden;
+    background: var(--lf-color-bg, #080808);
+  }
+  .news-feature-image :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .news-feature-image :global(img[data-fallback="true"]) {
+    padding: 20px;
+    object-fit: contain;
+  }
+  .news-feature-copy {
+    display: grid;
+    align-content: center;
+    min-width: 0;
+    gap: clamp(10px, 1.6vw, 18px);
+    padding: clamp(19px, 4vw, 54px);
+    overflow-wrap: anywhere;
+  }
+  .news-feature-label, .news-feature-read { color: var(--public-gold); font-weight: 700; }
+  .news-feature-label { width: fit-content; letter-spacing: .065em; text-transform: uppercase; }
+  .public-section .news-feature h2 {
+    margin: 0;
+    font-size: clamp(1.65rem, 3.25vw, 3rem);
+    line-height: 1.07;
+  }
+  .news-feature-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    color: var(--lf-color-muted, #b0b0b0);
+    font-size: 0.875rem;
+  }
+  .news-feature-excerpt { color: var(--lf-color-muted, #b0b0b0); line-height: 1.65; }
+  .news-feature-read { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .news-index-content .news-list-title { margin: clamp(26px, 4vw, 52px) 0 18px; }
+  @media (min-width: 768px) {
+    .news-feature > a:has(.news-feature-image) { grid-template-columns: minmax(0, .87fr) minmax(0, 1.13fr); }
+    .news-feature-image { grid-area: 1 / 2; }
+    .news-feature-copy { grid-area: 1 / 1; }
+    .news-index-content :global(.public-news-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1120px) {
+    .news-index-content :global(.public-news-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .news-feature > a { transition: border-color 160ms ease; }
+    .news-feature-image :global(img:not([data-fallback="true"])) { transition: transform 230ms ease; }
+    .news-feature > a:is(:hover, :focus-visible) .news-feature-image :global(img:not([data-fallback="true"])) {
+      transform: scale(1.025);
+    }
+  }
+</style>

@@ -28,12 +28,14 @@
   {#if socialImage}<meta property="og:image" content={socialImage} />{/if}
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups} canonicalPath={data.canonicalPath}>
-  <section class="group-hero">
-    {#if group.banner_url}<div class="group-hero-image"><PublicImage src={group.banner_url} alt="" eager /></div>{/if}
-    <div class="group-hero-copy"><p class="public-eyebrow">ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC{group.season ? ` · ${group.season}` : ''}</p><h1>{group.name} · {pageTitle}</h1>
+  <section class="group-hero group-workspace-hero" class:group-subpage={data.section!=='roster'}>
+    {#if group.banner_url && data.section==='roster'}<div class="group-hero-image"><PublicImage src={group.banner_url} alt="" eager /></div>{/if}
+    <div class="group-hero-copy">
+      <a class="back-groups" href="/academy/groups">← Όλα τα τμήματα</a>
+      <p class="public-eyebrow">{group.name}{group.season ? ` · ${group.season}` : ''}</p>
+      <h1>{data.section==='roster' ? group.name : pageTitle}</h1>
       {#if group.age_range}<p class="group-age">{group.age_range}</p>{/if}
-      {#if group.description}<p class="group-description">{group.description}</p>{/if}
-      <a class="back-groups" href="/academy/groups">← ΟΛΑ ΤΑ ΤΜΗΜΑΤΑ</a>
+      {#if group.description && data.section==='roster'}<p class="group-description">{group.description}</p>{/if}
     </div>
   </section>
   <nav class="group-tabs" aria-label="Σελίδες τμήματος" data-testid="group-page-navigation">{#each GROUP_PAGES as [section,label]}<a href={groupPagePath(group,section)} aria-current={data.section===section?'page':undefined}>{label}</a>{/each}</nav>
@@ -54,7 +56,7 @@
   </section>
   {:else if data.section==='training'}
   <section class="group-information" id="training" aria-labelledby="training-heading">
-    <div><p class="public-eyebrow">ΤΟ ΤΜΗΜΑ ΜΑΣ</p><h2 id="training-heading">ΜΑΖΙ ΣΤΟ ΓΗΠΕΔΟ.</h2><p class="information-copy">Το καταχωρισμένο πρόγραμμα και ο χώρος προπονήσεων για το τμήμα {group.name}.</p></div>
+    <div><h2 id="training-heading">Προπονήσεις {group.name}</h2><p class="information-copy">Ώρες, ημέρες και χώρος προπόνησης για το τμήμα.</p></div>
     <div class="training-panel"><h3>ΠΡΟΓΡΑΜΜΑ ΠΡΟΠΟΝΗΣΕΩΝ</h3><p class="training-schedule">{group.training_schedule || 'Δεν έχει καταχωριστεί πρόγραμμα προπονήσεων.'}</p>
       {#if group.location_name || group.city}<div class="training-venue"><span>ΧΩΡΟΣ ΠΡΟΠΟΝΗΣΕΩΝ</span><strong>{[group.location_name, group.city].filter(Boolean).join(' · ')}</strong></div>{/if}
       <a href="/contact">Επικοινωνία με τον σύλλογο <span aria-hidden="true">↗</span></a>
@@ -98,6 +100,19 @@
 
 
 <style>
+  :global(.public-site[data-experience="club"]) .group-workspace-hero {
+    min-height:clamp(260px,31vw,420px);
+    padding:clamp(24px,5vw,62px) var(--club-page-padding);
+  }
+  :global(.public-site[data-experience="club"]) .group-workspace-hero.group-subpage {
+    min-height:0;background:var(--lf-color-surface);
+  }
+  .group-hero-copy {max-width:70ch;min-width:0}
+  .group-hero-copy h1 {font:800 clamp(36px,6vw,72px)/1 var(--club-display);overflow-wrap:anywhere;margin-bottom:12px}
+  .back-groups {display:inline-flex;min-height:44px;align-items:center;margin-bottom:12px}
+  .group-tabs {overscroll-behavior-inline:contain}
+  .academy-roster-player,.training-panel {border-radius:var(--club-card-radius);overflow:hidden}
+  .group-stats-scroll :is(th,td) {font-variant-numeric:tabular-nums}
   .academy-group-roster,.academy-group-statistics,.academy-group-gallery{scroll-margin-top:100px;background:var(--lf-color-bg,#0c0d0e)}
   .academy-group-roster h2,.academy-group-statistics h2,.academy-group-gallery h2{font:900 clamp(30px,3vw,48px)/1.06 'Fira Sans Extra Condensed',sans-serif;margin:8px 0 24px}
   .academy-group-coaches{display:flex;align-items:center;flex-wrap:wrap;gap:15px;border-block:1px solid var(--lf-color-border,#353535);margin-bottom:24px;padding:14px}

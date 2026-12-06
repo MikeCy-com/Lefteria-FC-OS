@@ -15,7 +15,8 @@ test('first team match overview presents reference next game, upcoming and stand
   for(const id of ['team-matches-overview','team-featured-next-match','team-upcoming-match-list','team-first-team-standings'])
     assert.ok(matches.includes('data-testid="'+id+'"'));
   assert.ok(matches.includes('grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr)'));
-  assert.ok(matches.includes('sort((a,b)=>a.match_date.localeCompare(b.match_date)'));
+  assert.match(matches,/upcomingPublicFixtures\(fixtureRows,snapshot===null\?null:clock\?\?snapshot\)/);
+  assert.match(matches,/site\?\.fixture_clock\?\.find\(instant=>instant\.id===fixture\.id\)\?\.kickoff_at/);
   assert.ok(matches.includes('nearest=$derived(upcoming.slice(0,4))'));
   assert.ok(matches.includes('href={fixturePublicLink(next)}'));
   assert.ok(matches.includes('@media(max-width:780px)'));
@@ -23,8 +24,9 @@ test('first team match overview presents reference next game, upcoming and stand
 test('selected team scope stays on all match pages and individual fixtures',()=>{
   assert.ok(team.includes('item.organization_id === \'lefteria_fc\' && matchesTeam(item.team_id)'));
   assert.ok(team.includes('<PublicTeamMatchOverview {fixtures} standings={firstTeamStandings}'));
+  assert.ok(team.includes('site={data.site} teamId={data.selectedTeamId}'));
   assert.ok(team.includes('firstTeamStandings = $derived(isSelectedFirstTeam'));
-  assert.ok(team.includes("selectedTeam.organization_id === 'lefteria_fc'"));
+  assert.ok(team.includes('isPublishedFirstTeam(selectedTeam)'));
   assert.ok(team.includes("row.organization_id==='lefteria_fc'"));
   assert.ok(matches.includes('teamId?'));
   assert.ok(matches.includes("encodeURIComponent(teamId)"));

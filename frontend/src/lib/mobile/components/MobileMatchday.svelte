@@ -136,8 +136,8 @@
 <style>
   .matchday{display:grid;gap:10px;border:1px solid #6c5735;border-radius:10px;padding:12px}
   .matchday h4,.matchday p{margin:0}.matchday form,.matchday label{display:grid;gap:8px}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  .matchday :is(input,select,button){min-width:0;min-height:44px;border:1px solid #746344;border-radius:6px;padding:8px;background:#171717;color:#fff}
-  .matchday button[aria-pressed=true],.matchday button[type=submit]{background:#e8bc54;color:#111;font-weight:700}
+  .matchday :is(input,select,button){min-width:0;min-height:44px;border:1px solid #746344;border-radius:6px;padding:8px;background:var(--lf-surface);color:#fff}
+  .matchday button[aria-pressed=true],.matchday button[type=submit]{background:var(--lf-accent);color:#111;font-weight:700}
   .matchday button:disabled{opacity:.5}.candidates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.confirm{display:flex!important;align-items:center}
-  .report{padding:8px;border-top:1px solid #444;font-size:13px}.report strong{display:block;color:#e8bc54}.matchday [role=alert]{color:#ffb6ad}
+  .report{padding:8px;border-top:1px solid #444;font-size:13px}.report strong{display:block;color:var(--lf-accent)}.matchday [role=alert]{color:#ffb6ad}
 </style>

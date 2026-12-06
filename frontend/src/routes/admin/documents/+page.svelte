@@ -205,59 +205,52 @@
 <svelte:head><title>Ιδιωτικά έγγραφα αθλητών | Λευτεριά FC OS</title></svelte:head>
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="documents" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <section class="mx-auto max-w-4xl space-y-5 px-4 py-6">
-      <p class="text-xs uppercase tracking-widest text-amber-500">Ομάδες · Προστατευμένα αρχεία</p>
-      <h1 class="text-2xl font-bold">Έγγραφα αθλητών</h1>
-      <p class="text-sm text-zinc-400">
-        Προβάλλονται μόνο κατηγορίες, ημερομηνίες και κατάσταση λήξης. Οι εξουσιοδοτημένοι διαχειριστές μπορούν να μεταφορτώνουν κρυπτογραφημένα αρχεία σε καραντίνα. Η λήψη και η δημόσια πρόσβαση παραμένουν ανενεργές.
-      </p>
-      <AdminSessionStatus unavailable={isUnavailable} busy={$auth.busy} error={$auth.error}
-    onRetry={() => void auth.bootstrap()} onLogout={() => void auth.logout()}/>
+    <section class="admin-record-workspace">
+      <header class="admin-workspace-intro">
+        <h1>Έγγραφα αθλητών</h1>
+        <p class="admin-muted">Προβολή κατηγοριών, ημερομηνιών και κατάστασης λήξης. Η εξουσιοδοτημένη μεταφόρτωση αποθηκεύει κρυπτογραφημένα αρχεία σε καραντίνα.</p>
+      </header>
       {#if permitted}
         <p class="admin-organization-context-label" data-testid="admin-documents-organization">{organization==='lefteria_fc'?'Σύλλογος / Ομάδες':'Ακαδημία'}</p>
-        <form class="flex flex-wrap gap-3" onsubmit={e=>{e.preventDefault();choosePlayer();}}>
-          <label class="flex flex-1 flex-col gap-1 text-sm">
+        <form class="admin-panel admin-record-filter" onsubmit={e=>{e.preventDefault();choosePlayer();}}>
+          <label>
             Αναγνωριστικό αθλητή
-            <input class="rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-white"
-              bind:value={playerId} required maxlength="128" />
+            <input bind:value={playerId} required maxlength="128" />
           </label>
-          <button type="submit" class="self-end rounded-lg bg-amber-500 px-5 py-3 font-semibold text-black">Προβολή</button>
+          <button type="submit" class="admin-primary">Προβολή</button>
         </form>
         {#if loading}<p role="status">Φόρτωση μεταδεδομένων…</p>{/if}
-        {#if error}<p role="alert" class="text-red-400">{error}</p>{/if}
+        {#if error}<p role="alert" class="admin-error">{error}</p>{/if}
         {#if canUpload&&validId(selected)}
           <form data-testid="player-private-document-upload" onsubmit={uploadDocument}
-            class="rounded-xl border border-amber-700/60 bg-zinc-900 p-5 space-y-4">
-            <h2 class="text-lg font-semibold">Ασφαλής μεταφόρτωση στον φάκελο αθλητή</h2>
-            <p class="text-sm text-zinc-300">Τα έγγραφα ταυτότητας, πιστοποιητικά γέννησης και
+            class="admin-panel admin-record-panel">
+            <h2>Ασφαλής μεταφόρτωση στον φάκελο αθλητή</h2>
+            <p class="admin-muted">Τα έγγραφα ταυτότητας, πιστοποιητικά γέννησης και
               φωτογραφίες καταχωρίζονται αποκλειστικά στον επιλεγμένο αθλητή.
               Είναι κρυπτογραφημένα και σε καραντίνα μέχρι τον απαιτούμενο έλεγχο.
               Δεν δημοσιεύονται στην ιστοσελίδα ή στην εφαρμογή.</p>
-            <div class="grid gap-3 md:grid-cols-2">
-              <label class="flex flex-col gap-2 text-sm">Κατηγορία αρχείου
-                <select bind:value={uploadType} disabled={uploadBusy}
-                  class="rounded-lg border border-zinc-600 bg-zinc-950 p-3">
+            <div class="admin-record-fields">
+              <label>Κατηγορία αρχείου
+                <select bind:value={uploadType} disabled={uploadBusy}>
                   {#each uploadTypes as type (type.value)}
                     <option value={type.value}>{type.label}</option>
                   {/each}
                 </select>
               </label>
-              <label class="flex flex-col gap-2 text-sm">Τίτλος εγγράφου
+              <label>Τίτλος εγγράφου
                 <input bind:value={uploadTitle} maxlength="200" required disabled={uploadBusy}
-                  placeholder="π.χ. Πιστοποιητικό γέννησης" class="rounded-lg border border-zinc-600 bg-zinc-950 p-3"/>
+                  placeholder="π.χ. Πιστοποιητικό γέννησης"/>
               </label>
-              <label class="flex flex-col gap-2 text-sm">Ημερομηνία έκδοσης
-                <input type="date" bind:value={uploadIssueDate} disabled={uploadBusy}
-                  class="rounded-lg border border-zinc-600 bg-zinc-950 p-3"/>
+              <label>Ημερομηνία έκδοσης
+                <input type="date" bind:value={uploadIssueDate} disabled={uploadBusy}/>
               </label>
-              <label class="flex flex-col gap-2 text-sm">Ημερομηνία λήξης
+              <label>Ημερομηνία λήξης
                 {#if ['id_passport','medical_cert'].includes(uploadType)}<span class="text-amber-400 text-xs">Υποχρεωτική για την επιλεγμένη κατηγορία</span>{/if}
                 <input type="date" bind:value={uploadExpiryDate} disabled={uploadBusy}
-                  required={['id_passport','medical_cert'].includes(uploadType)}
-                  class="rounded-lg border border-zinc-600 bg-zinc-950 p-3"/>
+                  required={['id_passport','medical_cert'].includes(uploadType)}/>
               </label>
             </div>
-            <label class="flex flex-col gap-2 text-sm">Σαρωμένο αρχείο / φωτογραφία (PDF, JPG, PNG, WebP · έως 10 MB)
+            <label>Σαρωμένο αρχείο / φωτογραφία (PDF, JPG, PNG, WebP · έως 10 MB)
               <input bind:this={uploadInput} type="file" name="file"
                 accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                 required disabled={uploadBusy}
@@ -265,7 +258,7 @@
                 class="rounded-lg border border-zinc-600 bg-zinc-950 p-3"/>
             </label>
             <button type="submit" disabled={uploadBusy||!uploadFile||!uploadTitle.trim()}
-              class="min-h-11 rounded-lg bg-amber-500 px-5 py-3 font-semibold text-black disabled:opacity-50">
+              class="admin-primary">
               {uploadBusy?'Κρυπτογράφηση και αποθήκευση…':'Αποθήκευση στα έγγραφα του αθλητή'}
             </button>
             {#if uploadMessage}<p role="status" class="text-emerald-300">{uploadMessage}</p>{/if}
@@ -274,8 +267,8 @@
         {#if listing}
           <p class="text-sm text-zinc-400">Έγγραφα: {listing.total}</p>
           {#each listing.documents as document (document.id)}
-            <article class="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
-              <div class="flex flex-wrap items-start justify-between gap-2">
+            <article class="admin-panel admin-record-panel">
+              <div class="admin-record-header">
                 <div>
                   <h2 class="font-semibold">{document.title}</h2>
                   <p class="text-xs text-zinc-400">{document.document_type}</p>

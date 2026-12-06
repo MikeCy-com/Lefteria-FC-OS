@@ -67,9 +67,9 @@
   </section>
 {/if}
 <style>
-  .inline-create{display:grid;gap:8px;padding:12px;border:1px solid #49433a;border-radius:6px}
+  .inline-create{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-line);border-radius:6px}
   fieldset{display:grid;gap:8px;border:0;padding:0;margin:0;min-width:0}
   label{display:grid;gap:4px}input,select,textarea{width:100%;box-sizing:border-box}
-  button{padding:8px 12px;min-height:40px;border:1px solid #625137;border-radius:5px;background:#282116;color:inherit;cursor:pointer}
+  button{padding:8px 12px;min-height:40px;border:1px solid var(--admin-line);border-radius:5px;background:var(--admin-soft);color:inherit;cursor:pointer}
   form{display:grid;gap:8px}h5,p{margin:0}
 </style>

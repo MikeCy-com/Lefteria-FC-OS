@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
+import { defaultPublicClubTeam, matchesPublicClubTeam, publishedClubTeams } from '../src/lib/public/team-scope.ts';
 
 const root=new URL('../../',import.meta.url);
 const read=p=>readFileSync(new URL(p,root),'utf8');
@@ -23,4 +24,23 @@ test('public team pages keep published team context across tabs and scoped recor
   assert.match(page,/withTeam\(tabPath\(id\)\)/);
   assert.match(page,/withTeam\(tabPath\(data\.tab\), team\.id\)/);
   assert.match(page,/withTeam\('\/team\?tab=roster'\)/);
+});
+
+test('homepage and team schedule share published team selection and legacy fixture ownership',()=>{
+  const teams=publishedClubTeams([
+    {id:'academy',organization_id:'lefteria_fc_academy',level:'First Team'},
+    {id:'women',organization_id:'lefteria_fc',level:'Women'},
+    {id:'first',organization_id:'lefteria_fc',level:'Πρώτη ομάδα'}
+  ]);
+  assert.equal(defaultPublicClubTeam(teams).id,'first');
+  assert.equal(defaultPublicClubTeam(teams.slice(0,1)).id,'women');
+  assert.equal(matchesPublicClubTeam('women','first',teams.length),false);
+  assert.equal(matchesPublicClubTeam('first','first',teams.length),true);
+  assert.equal(matchesPublicClubTeam(null,'first',teams.length),false);
+  assert.equal(matchesPublicClubTeam(null,'first',1),true);
+  assert.equal(matchesPublicClubTeam(null,null,0),true);
+  const hero=read('frontend/src/lib/public/HomeHero.svelte');
+  assert.match(hero,/matchesPublicClubTeam\(row\.team_id,defaultTeamId,clubTeams\.length\)/);
+  assert.match(loader,/defaultPublicClubTeam\(teams\)/);
+  assert.match(page,/matchesPublicClubTeam\(teamId,data\.selectedTeamId,teamsCount\)/);
 });

@@ -29,7 +29,7 @@ test('shop editable introduction cannot create a new CMS route, submenu or alter
   assert.match(api,/owner != "lefteria_fc"/);
   assert.match(loader,/loadPublicShop\(url\)/);
   assert.match(loader,/canonicalShopLead\(pages\)/);
-  assert.match(shop,/data\.editorialLead \?\?/);
+  assert.match(shop,/\{#if data\.editorialLead\}<p>\{data\.editorialLead\}<\/p>\{\/if\}/);
   for(const marker of ['data.catalogAvailable','data.products','data.tickets','shop-checkout-status'])assert.ok(shop.includes(marker));
   assert.ok(compile(shop,{filename:'shop/+page.svelte',generate:'server'}).js.code.length>100);
 });

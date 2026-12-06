@@ -235,11 +235,11 @@
 <style>
   .supplier-form{display:grid;gap:.55rem;max-width:34rem}
   .supplier-form input,.supplier-form select,input[type="month"]{
-    padding:.7rem;border-radius:.5rem;border:1px solid var(--border-color,#9ca3af);
+    padding:.7rem;border-radius:.5rem;border:1px solid var(--border-color,var(--admin-border));
     color:inherit;background:var(--surface,#fff);width:100%;max-width:34rem}
   .supplier-form button{margin-top:.65rem;padding:.8rem}
   .supplier-list{list-style:none;padding:0;display:grid;gap:.5rem}
-  .supplier-list li{border:1px solid var(--border-color,#9ca3af);
+  .supplier-list li{border:1px solid var(--border-color,var(--admin-border));
     border-radius:.5rem;padding:.8rem;display:grid;gap:.25rem}
   .supplier-list span,.supplier-list small{opacity:.8}
 </style>

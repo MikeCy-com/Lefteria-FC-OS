@@ -540,10 +540,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          intake_paths=(
+            /api/public/academy/registration
+            /api/public/academy/registration/00000000000000000000000000000000/documents
+          )
           for method in GET HEAD; do
             args=()
             if [[ "$method" == HEAD ]]; then args=(--head); fi
-            for path in /admin /admin/login /app /app/login /login /profile /register /checkout /cart /payments/return /api/admin/auth/me /api/mobile/auth/me /academy/registration /ADMIN/not-a-route; do
+            for path in /admin /admin/login /app /app/login /login /profile /register /checkout /cart /payments/return /api/admin/auth/me /api/mobile/auth/me /academy/registration /ADMIN/not-a-route "${intake_paths[@]}"; do
               headers="$(curl --noproxy '*' --silent --show-error --max-time 15 "${args[@]}" --dump-header - --output /dev/null "http://localhost$path" | tr -d '\r')"
               if ! grep -Eqi '^x-robots-tag: noindex, nofollow, noarchive$' <<< "$headers" ||
                  ! grep -Eqi '^cache-control: private, no-store$' <<< "$headers"; then
@@ -553,6 +557,22 @@ jobs:
               [[ "$(grep -Eic '^cache-control:' <<< "$headers")" == 1 ]]
             done
           done
+          for path in "${intake_paths[@]}"; do
+            headers="$(curl --noproxy '*' --silent --show-error --max-time 15 \
+              --header 'Origin: https://unrelated.invalid' --header 'Content-Type: application/json' --data '{}' \
+              --dump-header - --output /dev/null "http://localhost$path" | tr -d '\r')"
+            grep -Eqi '^HTTP/[0-9.]+ (403|503) ' <<< "$headers"
+            grep -Eqi '^x-robots-tag: noindex, nofollow, noarchive$' <<< "$headers"
+            grep -Eqi '^cache-control: private, no-store$' <<< "$headers"
+            [[ "$(grep -Eic '^cache-control:' <<< "$headers")" == 1 ]]
+          done
+          headers="$(curl --noproxy '*' --silent --show-error --max-time 15 --dump-header - --output /dev/null \
+            http://localhost/api/public/news | tr -d '\r')"
+          grep -Eqi '^cache-control: no-store$' <<< "$headers"
+          if grep -Eqi '^x-robots-tag:.*noindex' <<< "$headers"; then
+            echo 'Private intake policy unexpectedly matched the public news API' >&2
+            exit 1
+          fi
           for path in / /news /academy /app-service-worker.js; do
             headers="$(curl --noproxy '*' --silent --show-error --max-time 15 --dump-header - --output /dev/null "http://localhost$path" | tr -d '\r')"
             if [[ "$path" != /app-service-worker.js ]] &&

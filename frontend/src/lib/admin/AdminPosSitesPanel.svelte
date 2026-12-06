@@ -586,12 +586,12 @@
   .pos-site-panel h2,.pos-site-panel h3{margin:0}
   .pos-site-actions{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
   .pos-site-panel label{display:grid;gap:7px;min-width:min(100%,230px);font-size:.88rem}
-  .pos-site-panel select,.pos-site-panel input{padding:11px 12px;border:1px solid #57514b;border-radius:9px;background:#161616;color:#f6f1e8;width:100%}
+  .pos-site-panel select,.pos-site-panel input{padding:11px 12px;border:1px solid var(--admin-line);border-radius:9px;background:var(--admin-surface);color:var(--admin-text);width:100%}
   .pos-finance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px}
-  .pos-finance-grid div{display:grid;gap:6px;border:1px solid #4b4130;border-radius:12px;padding:14px;background:#211e19}
-  .pos-finance-grid small{color:#d7d0c3}
+  .pos-finance-grid div{display:grid;gap:6px;border:1px solid var(--admin-line);border-radius:12px;padding:14px;background:var(--admin-soft)}
+  .pos-finance-grid small{color:var(--admin-muted)}
   .pos-finance-grid strong{font-size:1.4rem;font-variant-numeric:tabular-nums}
-  .pos-config-block{display:grid;justify-items:start;gap:12px;padding:16px;border:1px solid #444;border-radius:12px}
+  .pos-config-block{display:grid;justify-items:start;gap:12px;padding:16px;border:1px solid var(--admin-line);border-radius:12px}
   .pos-config-buttons{display:flex;gap:8px;flex-wrap:wrap}
   .pos-recovery-form{display:grid;gap:12px;width:min(100%,460px)}
   .pos-recovery-confirm{display:flex!important;flex-direction:row;align-items:start;gap:10px}
@@ -599,7 +599,7 @@
   .pos-sales-history{display:grid;gap:10px}
   .pos-sales-scroll{overflow-x:auto;max-width:100%}
   .pos-sales-scroll table{width:100%;border-collapse:collapse;font-size:.87rem}
-  .pos-sales-scroll th,.pos-sales-scroll td{text-align:left;padding:10px;border-bottom:1px solid #46413a;white-space:nowrap}
-  .pos-sales-scroll th{color:#dfcc9d}
+  .pos-sales-scroll th,.pos-sales-scroll td{text-align:left;padding:10px;border-bottom:1px solid var(--admin-line);white-space:nowrap}
+  .pos-sales-scroll th{color:var(--admin-accent)}
   @media(max-width:600px){.pos-site-actions,.pos-site-actions label{width:100%}.pos-site-panel select,.pos-site-panel input{max-width:100%}}
 </style>

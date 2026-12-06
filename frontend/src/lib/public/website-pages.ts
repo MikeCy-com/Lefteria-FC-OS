@@ -100,18 +100,105 @@ export const CANONICAL_SHOP_LEAD_SLUG = 'canonical-shop-lead' as const;
 export const CANONICAL_GLOBAL_DESIGN_SLUG = 'canonical-global-design' as const;
 export const CANONICAL_NAVIGATION_DESIGN_SLUG = 'canonical-navigation-design' as const;
 export const NATIVE_EDITORIAL_REGIONS = {
+  'canonical-home-sections':'lefteria_fc',
+  'canonical-team-overview-sections':'lefteria_fc',
   'canonical-team-roster-sections':'lefteria_fc',
+  'canonical-team-staff-sections':'lefteria_fc',
   'canonical-team-schedule-sections':'lefteria_fc',
   'canonical-team-results-sections':'lefteria_fc',
   'canonical-team-statistics-sections':'lefteria_fc',
+  'canonical-team-gallery-sections':'lefteria_fc',
+  'canonical-team-venues-sections':'lefteria_fc',
+  'canonical-team-standings-sections':'lefteria_fc',
+  'canonical-academy-sections':'lefteria_fc_academy',
+  'canonical-academy-groups-sections':'lefteria_fc_academy',
+  'canonical-academy-philosophy-sections':'lefteria_fc_academy',
+  'canonical-academy-registration-sections':'lefteria_fc_academy',
+  'canonical-join-sections':'lefteria_fc_academy',
+  'canonical-trials-sections':'lefteria_fc',
+  'canonical-shop-sections':'lefteria_fc',
+  'canonical-player-of-the-month-sections':'lefteria_fc',
+  'canonical-about-sections':'both',
+  'canonical-contact-sections':'both',
   'canonical-news-sections':'both',
-  'canonical-sponsors-sections':'both'
+  'canonical-sponsors-sections':'both',
+  'canonical-events-sections':'both',
+  'canonical-partners-sections':'both',
+  'canonical-seasons-sections':'both',
+  'canonical-polls-sections':'both'
 } as const;
 export type NativeEditorialRegion = keyof typeof NATIVE_EDITORIAL_REGIONS;
+export const NATIVE_EDITORIAL_LABELS: Record<NativeEditorialRegion, string> = {
+  'canonical-home-sections': 'Αρχική',
+  'canonical-team-overview-sections': 'Πρώτη ομάδα · Επισκόπηση',
+  'canonical-team-roster-sections': 'Πρώτη ομάδα · Ρόστερ',
+  'canonical-team-staff-sections': 'Πρώτη ομάδα · Επιτελείο',
+  'canonical-team-schedule-sections': 'Πρώτη ομάδα · Πρόγραμμα',
+  'canonical-team-results-sections': 'Πρώτη ομάδα · Αποτελέσματα',
+  'canonical-team-statistics-sections': 'Πρώτη ομάδα · Στατιστικά',
+  'canonical-team-gallery-sections': 'Πρώτη ομάδα · Φωτογραφίες',
+  'canonical-team-venues-sections': 'Πρώτη ομάδα · Γήπεδα',
+  'canonical-team-standings-sections': 'Πρώτη ομάδα · Βαθμολογία',
+  'canonical-academy-sections': 'Ακαδημία · Επισκόπηση',
+  'canonical-academy-groups-sections': 'Ακαδημία · Ηλικιακά τμήματα',
+  'canonical-academy-philosophy-sections': 'Ακαδημία · Φιλοσοφία',
+  'canonical-academy-registration-sections': 'Ακαδημία · Εγγραφές',
+  'canonical-join-sections': 'Γίνε μέλος',
+  'canonical-trials-sections': 'Δοκιμαστικά πρώτης ομάδας',
+  'canonical-shop-sections': 'Κατάστημα',
+  'canonical-player-of-the-month-sections': 'Παίκτης του μήνα',
+  'canonical-about-sections': 'Ο σύλλογος',
+  'canonical-contact-sections': 'Επικοινωνία',
+  'canonical-news-sections': 'Νέα',
+  'canonical-sponsors-sections': 'Χορηγοί',
+  'canonical-events-sections': 'Εκδηλώσεις',
+  'canonical-partners-sections': 'Συνεργάτες',
+  'canonical-seasons-sections': 'Παλαιότερες σεζόν',
+  'canonical-polls-sections': 'Δημοσκοπήσεις'
+};
+export const NATIVE_EDITORIAL_PATHS: Record<NativeEditorialRegion, string> = {
+  'canonical-home-sections': '/',
+  'canonical-team-overview-sections': '/team',
+  'canonical-team-roster-sections': '/team?tab=roster',
+  'canonical-team-staff-sections': '/team?tab=staff',
+  'canonical-team-schedule-sections': '/team?tab=schedule',
+  'canonical-team-results-sections': '/team?tab=results',
+  'canonical-team-statistics-sections': '/team?tab=statistics',
+  'canonical-team-gallery-sections': '/team?tab=gallery',
+  'canonical-team-venues-sections': '/team?tab=venues',
+  'canonical-team-standings-sections': '/team/standings',
+  'canonical-academy-sections': '/academy',
+  'canonical-academy-groups-sections': '/academy/groups',
+  'canonical-academy-philosophy-sections': '/academy/philosophy',
+  'canonical-academy-registration-sections': '/academy/registration',
+  'canonical-join-sections': '/join',
+  'canonical-trials-sections': '/trials',
+  'canonical-shop-sections': '/shop',
+  'canonical-player-of-the-month-sections': '/vote',
+  'canonical-about-sections': '/about',
+  'canonical-contact-sections': '/contact',
+  'canonical-news-sections': '/news',
+  'canonical-sponsors-sections': '/sponsors',
+  'canonical-events-sections': '/events',
+  'canonical-partners-sections': '/partners',
+  'canonical-seasons-sections': '/seasons',
+  'canonical-polls-sections': '/polls'
+};
 export function nativeEditorialOwnerAllowed(slug:string, org:PublicOrganization):slug is NativeEditorialRegion {
   return Object.prototype.hasOwnProperty.call(NATIVE_EDITORIAL_REGIONS,slug) &&
     (NATIVE_EDITORIAL_REGIONS[slug as NativeEditorialRegion]==='both' ||
      NATIVE_EDITORIAL_REGIONS[slug as NativeEditorialRegion]===org);
+}
+export function nativeEditorialPublicPath(region: NativeEditorialRegion, owner: PublicOrganization): string | null {
+  if (!nativeEditorialOwnerAllowed(region, owner)) return null;
+  const path = NATIVE_EDITORIAL_PATHS[region];
+  if (NATIVE_EDITORIAL_REGIONS[region] !== 'both') return path;
+  const academy = owner === 'lefteria_fc_academy';
+  if (path === '/sponsors') return path + (academy ? '/academy' : '/first-team');
+  if (path === '/events' || path === '/partners' || path === '/seasons')
+    return path + '?scope=' + (academy ? 'academy' : 'first_team');
+  if (path === '/news') return path + '?organization_id=' + owner;
+  return academy ? path + '?organization_id=lefteria_fc_academy' : path;
 }
 
 export const isAcademySpotlightSlug = (slug: string) => slug === HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG;
@@ -242,7 +329,8 @@ export function withWebsitePages(
   navigation: readonly PublicNavigationItem[],
   pages: readonly PublishedWebsitePage[], organization: PublicOrganization
 ): PublicNavigationItem[] {
-  const result = navigation.map(item => item.items ?
+  const result = navigation.filter(item=>item.id!=='matches'||websiteMenuParentAllowed(organization,'matches'))
+    .map(item => item.items ?
     {...item, items: [...item.items]} as PublicNavigationItem : {...item} as PublicNavigationItem);
   for (const row of [...pages].filter(p => p.organization_id === organization &&
       isPublishedWebsitePage(p, organization) && !isHomepageEditorialSlug(p.slug) &&

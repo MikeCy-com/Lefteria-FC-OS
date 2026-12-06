@@ -86,12 +86,12 @@
 </div>
 
 <style>
-  .territory-metrics{margin:1.2rem 0;padding:1rem;border:1px solid rgba(173,137,93,.4);
+  .territory-metrics{margin:1.2rem 0;padding:1rem;border:1px solid color-mix(in srgb, var(--admin-accent-border) 40%, transparent);
     border-radius:1rem}
   .metric-description{font-size:.92rem;max-width:65ch}
   .metric-grid{display:flex;flex-wrap:wrap;gap:.85rem;margin:.75rem 0}
   .metric-grid div{display:grid;gap:.25rem;padding:1rem;flex:1 1 130px;
-    border:1px solid rgba(173,137,93,.45);border-radius:.6rem}
+    border:1px solid color-mix(in srgb, var(--admin-accent-border) 45%, transparent);border-radius:.6rem}
   .metric-grid strong{font-size:2rem;letter-spacing:-.04em}
   .metric-grid span{font-size:.85rem}
   h3,h4{margin:.35rem 0}

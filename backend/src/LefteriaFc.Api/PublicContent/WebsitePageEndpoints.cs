@@ -437,16 +437,25 @@ public static class WebsitePageEndpoints
             content.Blocks[0].Text.Length > 500)
             throw Invalid();
     }
-    // Dynamic data is never stored as CMS blocks: only additional, explicitly
-    // allowlisted editorial regions before native lists/cards are customizable.
+    // These records add editorial blocks to a specific native page. Fixtures,
+    // registrations and other operational content remain in their own stores.
     private static void ValidateNativeEditorialRegions(string owner, string slug, WebsitePageContent content)
     {
-        var firstTeam = slug is "canonical-team-roster-sections" or
-            "canonical-team-schedule-sections" or "canonical-team-results-sections" or
-            "canonical-team-statistics-sections";
-        var shared = slug is "canonical-news-sections" or "canonical-sponsors-sections";
-        if (!firstTeam && !shared) return;
-        if (firstTeam && owner != "lefteria_fc" ||
+        var firstTeam = slug is "canonical-home-sections" or
+            "canonical-team-overview-sections" or "canonical-team-roster-sections" or
+            "canonical-team-staff-sections" or "canonical-team-schedule-sections" or
+            "canonical-team-results-sections" or "canonical-team-statistics-sections" or
+            "canonical-team-gallery-sections" or "canonical-team-venues-sections" or
+            "canonical-team-standings-sections" or "canonical-trials-sections" or
+            "canonical-shop-sections" or "canonical-player-of-the-month-sections";
+        var academy = slug is "canonical-academy-sections" or
+            "canonical-academy-groups-sections" or "canonical-academy-philosophy-sections" or
+            "canonical-academy-registration-sections" or "canonical-join-sections";
+        var shared = slug is "canonical-about-sections" or "canonical-contact-sections" or
+            "canonical-news-sections" or "canonical-sponsors-sections" or "canonical-events-sections" or
+            "canonical-partners-sections" or "canonical-seasons-sections" or "canonical-polls-sections";
+        if (!firstTeam && !academy && !shared) return;
+        if (firstTeam && owner != "lefteria_fc" || academy && owner != "lefteria_fc_academy" ||
             content.MenuParent != "hidden" || content.MenuOrder != 0 ||
             content.Blocks.Count is < 1 or > 12)
             throw Invalid();
@@ -650,7 +659,7 @@ public static class WebsitePageEndpoints
                     if (selectedOwner is not null && selectedOwner != "lefteria_fc_academy")
                         throw Invalid();
                     if (parent is "team" or "matches" or "shop" ||
-                        Regex.IsMatch(path, @"\A/(team|trials|shop)(?:/|\?|\z)") ||
+                        Regex.IsMatch(path, @"\A/(team|trials|shop|vote|polls|calendar|fixtures)(?:/|\?|\z)") ||
                         scope == "first_team" || route == "/sponsors/first-team" ||
                         (route is "/news" or "/about" or "/contact" || route.StartsWith("/pages/", StringComparison.Ordinal)) &&
                         selectedOwner != "lefteria_fc_academy" ||

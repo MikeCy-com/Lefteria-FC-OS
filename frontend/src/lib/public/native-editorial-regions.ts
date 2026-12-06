@@ -1,9 +1,25 @@
 import {
   nativeEditorialOwnerAllowed, isPublishedWebsitePage, type NativeEditorialRegion,
-  validPageLayout,validBlockLayout,type WebsitePageLayout,
+  NATIVE_EDITORIAL_PATHS,validPageLayout,validBlockLayout,type WebsitePageLayout,
   type PublishedWebsitePage, type WebsiteBlock
 } from './website-pages.ts';
 import type {PublicOrganization} from './types';
+
+// These sections render in their own list or First Team tab. The public
+// shell handles the remaining dedicated routes using its existing CMS read.
+const inlineRoutes = ['/team', '/news', '/sponsors'];
+const nativeRouteEditorial = new Map<string, NativeEditorialRegion>(
+  (Object.entries(NATIVE_EDITORIAL_PATHS) as [NativeEditorialRegion, string][])
+    .filter(([, path]) => !inlineRoutes.some(route => path.startsWith(route)))
+    .map(([region, path]) => [path, region])
+);
+
+export function nativeEditorialRoute(
+  route: string | null | undefined, owner: PublicOrganization
+): NativeEditorialRegion | undefined {
+  const region = nativeRouteEditorial.get(route ?? '');
+  return region && nativeEditorialOwnerAllowed(region, owner) ? region : undefined;
+}
 
 /** Public-only structural projection for non-destructive additional page regions.
  * Dynamic roster, fixtures, news and sponsors remain owned by their APIs.

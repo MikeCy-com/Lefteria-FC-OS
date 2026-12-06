@@ -216,15 +216,15 @@
   {#if error}<p role="alert">{error}</p>{/if}
 </section>
 <style>
-  .supplier-credit-panel{margin-top:1.25rem;border-top:1px solid var(--border-color,#9ca3af);
+  .supplier-credit-panel{margin-top:1.25rem;border-top:1px solid var(--border-color,var(--admin-border));
     padding-top:1.25rem}
   .credit-form{display:grid;gap:.5rem;max-width:40rem;margin:1rem 0}
   .credit-form input,.credit-form select{padding:.7rem;min-height:44px;
-    max-width:40rem;border:1px solid var(--border-color,#9ca3af);
+    max-width:40rem;border:1px solid var(--border-color,var(--admin-border));
     border-radius:.5rem;background:var(--surface,#fff);color:inherit}
   .credit-form button{min-height:44px;padding:.75rem}
   .credit-list{padding:0;list-style:none;display:grid;gap:.6rem}
   .credit-list li{display:grid;gap:.25rem;padding:.8rem;
-    border:1px solid var(--border-color,#9ca3af);border-radius:.5rem}
+    border:1px solid var(--border-color,var(--admin-border));border-radius:.5rem}
   .credit-list span,.credit-list small{opacity:.8}
 </style>

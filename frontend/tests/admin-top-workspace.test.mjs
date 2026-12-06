@@ -17,6 +17,16 @@ test('main sidebar stays separate from contextual workspace navigation',()=>{
  const css=read('lib/admin/admin-workspaces.css');
  assert.match(css,/\.admin-workspace-tabs/);
 });
+test('authenticated documents, evaluations and receipts use the frame landmark and the signed-out state stays separate',()=>{
+ for(const path of ['documents','evaluations','pos/receipts/[receiptId]']){
+   const page=read(`routes/admin/${path}/+page.svelte`);
+   assert.doesNotThrow(()=>compile(page,{filename:`${path}/+page.svelte`,generate:'server'}));
+   const workspace=page.match(/<AdminFrame[\s\S]*?<\/AdminFrame>/)?.[0];
+   assert.ok(workspace,path);
+   assert.doesNotMatch(workspace,/<main\b|<AdminSessionStatus\b/,path);
+   assert.match(page,/<\/AdminFrame>\s*\{:else\}\s*<AdminSessionStatus\b/,path);
+ }
+});
 test('Player 360 switches to scoped guardian, registration and finance panels for the same identity',()=>{
  const roster=read('lib/admin/AdminRosterPlayersPanel.svelte'),profile=read('lib/admin/AdminPlayerPrivateProfilePanel.svelte');
  for(const [name,source] of [['roster',roster],['profile',profile]])assert.doesNotThrow(()=>compile(source,{filename:name+'.svelte',generate:'server'}));

@@ -9,6 +9,13 @@
   const person = $derived(player ?? staff!);
   const nameParts=$derived(person.name.trim().split(/\s+/));
   const isAcademyPlayer = $derived(player?.organization_id === 'lefteria_fc_academy');
+  const isAcademyStaff = $derived(staff?.organization_id === 'lefteria_fc_academy');
+  const publishedStats = $derived([
+    {label:'Συμμετοχές',value:player?.statistics?.appearances},
+    {label:'Γκολ',value:player?.statistics?.goals},
+    {label:'Ασίστ',value:player?.statistics?.assists},
+    {label:'Λεπτά',value:player?.statistics?.minutes_played}
+  ].filter(item => item.value !== null && item.value !== undefined && item.value !== ''));
   const clubTeamLabel = $derived(
     player?.team_type === 'First Team' ? 'ΠΡΩΤΗ ΟΜΑΔΑ'
       : player?.team_type === 'Women' ? 'ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ'
@@ -36,25 +43,15 @@
     {#if nameParts.length>1}<span>{nameParts.slice(0,-1).join(' ')}</span>{/if}
     <span class="person-name-highlight">{nameParts.at(-1)}</span>
   {:else}{person.name}{/if}
-</h1>{#if player?.position || staff?.role}<p class="person-role">{player?.position ?? staff?.role}</p>{/if}<a class="public-button public-button-outline" href={isAcademyPlayer ? '/academy/groups' : (player ? '/team?tab=roster' + teamQuery : '/team?tab=staff' + teamQuery)}>← {isAcademyPlayer ? 'ΤΑ ΤΜΗΜΑΤΑ ΤΗΣ ΑΚΑΔΗΜΙΑΣ' : (player ? 'ΟΛΟ ΤΟ ΡΟΣΤΕΡ' : 'ΤΟ ΕΠΙΤΕΛΕΙΟ')}</a></div>
+</h1>{#if player?.position || staff?.role}<p class="person-role">{player?.position ?? staff?.role}</p>{/if}<a class="public-button public-button-outline" href={isAcademyPlayer || isAcademyStaff ? '/academy/groups' : (player ? '/team?tab=roster' + teamQuery : '/team?tab=staff' + teamQuery)}>← {isAcademyPlayer || isAcademyStaff ? 'Τα τμήματα της Ακαδημίας' : (player ? 'Όλο το ρόστερ' : 'Το επιτελείο')}</a></div>
   <div class="person-portrait" data-testid={player ? 'player-hero-photo' : undefined}><PublicImage src={person.image_url} alt={person.name} eager /></div>
-  {#if player}
+  {#if publishedStats.length}
     <aside class="person-stat-bars" data-testid="player-stat-bars" aria-label="Δημοσιευμένα στατιστικά παίκτη">
-      {#each [
-        {label:'ΣΥΜΜΕΤΟΧΕΣ',value:player.statistics?.appearances,max:Math.max(30,Number(player.statistics?.appearances??0))},
-        {label:'ΓΚΟΛ',value:player.statistics?.goals,max:Math.max(15,Number(player.statistics?.goals??0))},
-        {label:'ΑΣΙΣΤ',value:player.statistics?.assists,max:Math.max(10,Number(player.statistics?.assists??0))},
-        {label:'ΛΕΠΤΑ',value:player.statistics?.minutes_played,max:Math.max(2700,Number(player.statistics?.minutes_played??0))}
-      ] as item (item.label)}
-        {#if item.value!==null&&item.value!==undefined}
-          <div class="person-stat-line">
-            <div class="person-stat-label"><span>{item.label}</span><strong>{item.value}</strong></div>
-            <div class="person-stat-track" aria-hidden="true">
-              <span style:width={Math.min(100,Math.max(0,Math.round(Number(item.value)/item.max*100)))+'%'}></span>
-            </div>
-          </div>
-        {/if}
-      {/each}
+      <dl class="person-stat-line">
+        {#each publishedStats as item (item.label)}
+          <div class="person-stat-label"><dt>{item.label}</dt><dd>{item.value}</dd></div>
+        {/each}
+      </dl>
     </aside>
   {/if}
 </section>
@@ -90,59 +87,53 @@
   .person-breadcrumbs a{color:var(--public-gold);text-decoration:none}
   .person-breadcrumbs a:focus-visible{outline:2px solid var(--public-gold);outline-offset:4px}
   :global(.public-site) .person-name-highlight{display:block;color:var(--public-gold)}
-  /* Source PlayerProfilePage.jsx: photograph / name / published stat rails.
-     The underlying shared staff profile remains unchanged. */
   :global(.public-site) .player-profile-hero {
-    grid-template-columns:minmax(190px,280px) minmax(0,1fr) minmax(190px,280px);
-    align-items:end;gap:clamp(20px,3vw,42px);
-    padding:clamp(28px,4vw,54px) clamp(22px,5vw,70px);
-    min-height:390px;max-width:100%;background:
-      linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#050606) 92.157%,transparent),color-mix(in srgb,var(--lf-color-bg,#080909) 74.118%,transparent) 55%,color-mix(in srgb,var(--lf-color-bg,#090a0a) 92.157%,transparent)),
-      radial-gradient(ellipse at 50% 35%,color-mix(in srgb,var(--lf-color-accent,#5b4724) 23.529%,transparent),transparent 68%),var(--lf-color-bg,#080909);
+    grid-template-columns:minmax(0,1fr) minmax(0,.8fr);
+    align-items:end;gap:0 clamp(16px,4vw,62px);
+    padding:clamp(20px,3vw,42px) var(--club-page-padding) 0;
+    min-height:0;max-width:100%;background:
+      radial-gradient(ellipse at 74% 84%,color-mix(in srgb,var(--lf-color-accent) 15%,transparent),transparent 60%),
+      var(--lf-color-bg);
   }
   :global(.public-site) .player-profile-hero .person-portrait{
-    grid-column:1;grid-row:1;padding:0;background:transparent;align-self:end;
+    grid-column:2;grid-row:1;padding:0;background:transparent;align-self:end;
   }
   :global(.public-site) .player-profile-hero .person-portrait :global(img){
-    width:100%;height:315px;object-fit:contain;object-position:center bottom;
+    width:100%;height:clamp(250px,32vw,460px);object-fit:contain;object-position:center bottom;
+  }
+  :global(.public-site) .player-profile-hero .person-portrait :global(img[data-fallback="true"]){
+    height:160px;margin-block-end:clamp(30px,8vw,96px);object-position:center;
   }
   :global(.public-site) .player-profile-hero .person-identity{
-    grid-column:2;grid-row:1;min-width:0;padding:12px 0 18px;align-items:flex-start;
+    grid-column:1;grid-row:1;min-width:0;padding:12px 0 clamp(24px,6vw,82px);align-items:flex-start;
   }
   :global(.public-site) .player-profile-hero .person-number{
     position:static;z-index:auto;color:var(--public-gold);
-    font:800 clamp(48px,5vw,76px)/1 'Fira Sans Extra Condensed',sans-serif;
+    font:800 clamp(44px,6.6vw,105px)/.87 var(--club-display);
   }
   :global(.public-site) .player-profile-hero .person-identity h1{
-    font:italic 800 clamp(32px,3.4vw,51px)/1.08 'Fira Sans Extra Condensed',sans-serif;
+    font:800 clamp(38px,6vw,91px)/.92 var(--club-display);
     margin:8px 0 12px;text-transform:uppercase;
+    overflow-wrap:anywhere;
   }
   :global(.public-site) .player-profile-hero .person-role{
     margin:0 0 20px;color:var(--public-gold);font-weight:700;font-size:16px;
   }
   :global(.public-site) .player-profile-hero .person-stat-bars{
-    grid-column:3;grid-row:1;min-width:0;padding-bottom:24px;
-    display:grid;gap:18px;align-self:end;
+    grid-column:1/-1;grid-row:2;min-width:0;
+    border-block-start:2px solid var(--lf-color-accent);
   }
-  .person-stat-line{display:grid;gap:7px}
-  .person-stat-label{display:flex;justify-content:space-between;gap:12px;align-items:baseline;color:var(--lf-color-text,#d8d8d8);font-size:12px;font-weight:600}
-  .person-stat-label strong{color:var(--public-gold)}
-  .person-stat-track{height:6px;border-radius:5px;background:var(--lf-color-surface,#252525);overflow:hidden}
-  .person-stat-track>span{display:block;height:100%;background:var(--public-gold);border-radius:5px}
-  @media(max-width:1100px){
-    :global(.public-site) .player-profile-hero{
-      grid-template-columns:minmax(160px,250px) minmax(0,1fr);gap:24px;
-    }
-    :global(.public-site) .player-profile-hero .person-stat-bars{
-      grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:0;
-    }
-  }
+  .person-stat-line {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));margin:0;background:var(--lf-color-surface)}
+  .person-stat-label {padding:12px clamp(10px,2vw,28px);border-inline-end:1px solid var(--lf-color-border)}
+  .person-stat-label dt {color:var(--lf-color-muted);font-size:12px;overflow-wrap:anywhere}
+  .person-stat-label dd {margin:0;color:var(--public-gold);font:800 clamp(24px,3vw,34px)/1.07 var(--club-display);font-variant-numeric:tabular-nums}
   @media(max-width:650px){
-    :global(.public-site) .player-profile-hero{display:flex;flex-direction:column;align-items:stretch;padding:24px 20px;gap:12px}
-    :global(.public-site) .player-profile-hero .person-portrait{order:0;align-self:center;width:min(100%,240px)}
-    :global(.public-site) .player-profile-hero .person-portrait :global(img){height:270px}
-    :global(.public-site) .player-profile-hero .person-identity{order:1;align-items:center;text-align:center;padding:0}
+    :global(.public-site) .player-profile-hero{grid-template-columns:minmax(0,1fr);padding-block-start:18px;gap:0}
+    :global(.public-site) .player-profile-hero .person-portrait{grid-area:1/1;justify-self:center;width:min(100%,250px)}
+    :global(.public-site) .player-profile-hero .person-portrait :global(img){height:220px}
+    :global(.public-site) .player-profile-hero .person-portrait :global(img[data-fallback="true"]){height:96px;margin-bottom:12px}
+    :global(.public-site) .player-profile-hero .person-identity{grid-area:2/1;align-items:flex-start;padding:12px 0 20px}
     :global(.public-site) .player-profile-hero .person-identity h1{font-size:clamp(32px,9vw,42px)}
-    :global(.public-site) .player-profile-hero .person-stat-bars{order:2;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:14px 0 0}
+    :global(.public-site) .player-profile-hero .person-stat-bars{grid-area:3/1}
   }
 </style>

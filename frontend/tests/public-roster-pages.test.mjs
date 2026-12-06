@@ -103,10 +103,12 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     const {default:Profile}=await import('../src/lib/public/PublicPersonProfile.svelte');
     const profile=render(Profile,{props:{player:loaded.player}}).body;
     assert.match(profile,/&lt;script>Recorded Player&lt;\/script>/);assert.doesNotMatch(profile,/<script>|sentinel-private|sentinel-academy/);
-    assert.match(profile,/Recorded public biography/);assert.match(profile,/>0<\/dd>/);assert.match(profile,/>—<\/dd>/);assert.match(profile,/href="\/team\?tab=roster"/);
+    assert.match(profile,/Recorded public biography/);assert.match(profile,/>0<\/dd>/);
+    assert.doesNotMatch(profile,/>—<\/dd>|<dt>ΑΣΙΣΤ<\/dt>|<dt>ΛΕΠΤΑ<\/dt>/);
+    assert.match(profile,/href="\/team\?tab=roster"/);
     const academyProfile=render(Profile,{props:{player:academy.player}}).body;
     assert.ok(academyProfile.includes('href="/academy/groups"'));
-    assert.match(academyProfile,/ΤΑ ΤΜΗΜΑΤΑ ΤΗΣ ΑΚΑΔΗΜΙΑΣ/);
+    assert.match(academyProfile,/Τα τμήματα της Ακαδημίας/);
     assert.ok(!academyProfile.includes('href="/team?tab=roster"'));
     assert.ok(!academyProfile.includes('href="/team?tab=statistics"'));
     assert.doesNotMatch(academyProfile,/Στατιστικά πρώτης ομάδας/);
@@ -127,18 +129,17 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     ];
     const seasonHtml=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team'))}}).body;
     assert.match(seasonHtml,/data-testid="team-current-season"/);
-    assert.match(seasonHtml,/Σεζον 2026\/27/);
+    assert.match(seasonHtml,/Σεζόν 2026\/27/);
     assert.doesNotMatch(seasonHtml,/2024\/25|Academy season sentinel/);
     const rosterSeason=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team?tab=roster'))}}).body;
     assert.match(rosterSeason,/data-testid="team-roster-season"/);
-    assert.match(rosterSeason,/Σεζον 2026\/27/);
+    assert.match(rosterSeason,/Σεζόν 2026\/27/);
     sections.seasons = [
       {id:'one',organization_id:'lefteria_fc',name:'Ambiguous One',is_current:true,is_archived:false,competitions:[]},
       {id:'two',organization_id:'lefteria_fc',name:'Ambiguous Two',is_current:true,is_archived:false,competitions:[]}
     ];
     const ambiguousHtml=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team'))}}).body;
-    assert.match(ambiguousHtml,/data-testid="team-current-season"/);
-    assert.match(ambiguousHtml,/Σεζον —/);
+    assert.doesNotMatch(ambiguousHtml,/data-testid="team-current-season"/);
     assert.doesNotMatch(ambiguousHtml,/Ambiguous One|Ambiguous Two/);
     sections.seasons = [];
     // Two published Club teams: all roster links and profiles must preserve

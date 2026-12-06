@@ -5,7 +5,7 @@ import {isIndexablePublicOrigin} from '../public/seo.ts';
 export function isPrivateIndexPath(pathname:string):boolean{
  let path=pathname;
  try{path=decodeURIComponent(path);}catch{return true;}
- return /^\/(?:admin|app|login|profile|register|checkout|cart|payments|api\/(?:admin|mobile))(?:\/|$)/i.test(path)
+ return /^\/(?:admin|app|login|profile|register|checkout|cart|payments|api\/(?:admin|mobile|public\/academy\/registration))(?:\/|$)/i.test(path)
   || /^\/academy\/registration(?:\/|$)/i.test(path);
 }
 export function indexingHeaders(url:URL,status:number):Record<string,string>{

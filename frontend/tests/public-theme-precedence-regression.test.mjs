@@ -35,16 +35,18 @@ test('standalone published CMS page takes its width/padding from its own page ov
   assert.doesNotMatch(tokens,/\.website-page-content\s*\{[^}]*padding-inline:var\(--lf-page-content-side/);
 });
 
-test('standalone CMS blocks retain their own geometry without a second embedded layout',()=>{
-  assert.doesNotMatch(shell,/embeddedDimension|public-embedded-page|WebsitePageBlocks/);
+test('standalone CMS blocks keep their geometry and only owned native regions render in the shell',()=>{
+  assert.doesNotMatch(shell,/embeddedDimension|public-embedded-page/);
   assert.match(shell,/legacyWebsiteAnchorDestination/);
+  assert.match(shell,/nativeEditorialRoute\(page\.route\?\.id \?\? page\.url\?\.pathname, organization\)/);
+  assert.match(shell,/WebsitePageBlocks blocks=\{routeBlocks\} pageLayout=\{routeLayout\}/);
   assert.match(blocks,/--cms-side:\$\{dimension\('side_padding','page-side-padding'\)\}/);
   assert.match(blocks,/--cms-max-width:\$\{dimension\('max_width','page-max-width'\)\}/);
 });
 
-test('original editorial title faces cannot override a published text role with local importance',()=>{
-  const home=read('lib/public/home-reference.css');
-  assert.ok(!home.includes('font-family:var(--home-display)!important'));
+test('editorial title faces cannot override a published text role with local importance',()=>{
+  const home=read('lib/public/club-home.css');
+  assert.doesNotMatch(home,/!important/);
   assert.ok(!native.includes("font-family:'Fira Sans',sans-serif !important;"));
   assert.ok(native.includes('.public-news-body h3 { font-family:var(--lf-h3-family'));
 });
@@ -79,10 +81,10 @@ test('native page width and insets have one owner instead of conflicting theme a
   assert.match(native,/\.catalog\{max-width:var\(--public-content-width,1400px\)/);
   assert.match(native,/\.match-detail\{max-width:var\(--lf-layout-page-max-width,1200px\)/);
   assert.match(native,/\.person-content\{max-width:var\(--public-content-width,1400px\)/);
-  assert.match(tokens,/\.shop-container\s*\{\s*width:min\(var\(--public-content-width,1280px\)/);
+  assert.match(read('routes/shop/+page.svelte'),/max-width:var\(--lf-layout-page-max-width,/);
   assert.ok(tokens.includes('.public-section:not(.public-embedded-page):not(.team-cms-region)'),
     'Native sections must not apply their centered inset to CMS-only team sections');
-  assert.ok(tokens.includes('.public-section.team-cms-region {\\n  padding-inline:0;'.replace('\\n','\n')),
+  assert.match(tokens,/\.public-section\.team-cms-region\s*\{\s*padding-inline:0;/,
     'Team editorial blocks must own their own side padding');
   assert.ok(tokens.includes('margin-inline:calc(0px - var(--public-page-gutter,16px))'),
     'Catalog editorial blocks must cancel only their parent native gutter');

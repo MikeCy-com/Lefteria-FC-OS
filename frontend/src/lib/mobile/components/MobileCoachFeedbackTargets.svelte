@@ -116,15 +116,15 @@
   {/if}
 </section>
 <style>
-  .targets{padding:18px 15px;margin:0 14px 22px;border:1px solid #4e3e20;border-radius:13px;background:linear-gradient(135deg,#221d14,#121416);color:#f5f5f5;font-family:var(--lf-body)}
+  .targets{padding:18px 15px;margin:0 14px 22px;border:1px solid #4e3e20;border-radius:13px;background:linear-gradient(135deg,#221d14,#121416);color:var(--lf-text);font-family:var(--lf-body)}
   .heading{display:flex;align-items:start;justify-content:space-between;gap:10px}
-  .eyebrow{font-size:10px;color:#ffca46;letter-spacing:.1em;font-weight:700}
+  .eyebrow{font-size:10px;color:var(--lf-accent-bright);letter-spacing:.1em;font-weight:700}
   h2{font-size:22px;font-family:var(--lf-heading);line-height:1.15;margin:6px 0}
   .hint,.state{font-size:12px;line-height:1.65;color:var(--lf-muted)}
   .error{color:#ffb5af}
   ul{list-style:none;margin:14px 0;padding:0;display:grid;gap:8px}
   li{display:flex;gap:10px;align-items:center;border:1px solid #35332e;border-radius:9px;padding:9px}
-  .avatar{width:38px;height:38px;display:grid;place-items:center;flex:0 0 38px;border-radius:10px;background:#403012;color:#ffca46;font-weight:700}
+  .avatar{width:38px;height:38px;display:grid;place-items:center;flex:0 0 38px;border-radius:10px;background:var(--lf-accent-wash);color:var(--lf-accent-bright);font-weight:700}
   li .player-name{display:grid;gap:2px;min-width:0;flex:1}
   .player-row{display:flex;flex-wrap:wrap}
   .goal-toggle{margin-left:auto;border:1px solid #9d7737;background:#252116;padding:9px 12px}
@@ -139,9 +139,9 @@
   .goal-item progress{width:100%;height:10px;accent-color:#f6bf48}
   li strong{font-size:13px;overflow-wrap:anywhere}
   li small{font-size:11px;color:var(--lf-muted)}
-  button{font:inherit;min-height:44px;border-radius:8px;color:#ffca46;cursor:pointer}
+  button{font:inherit;min-height:44px;border-radius:8px;color:var(--lf-accent-bright);cursor:pointer}
   .refresh{background:transparent;border:1px solid #60502f;padding:8px}
   .open{width:100%;margin-top:8px;background:#3b2f18;border:1px solid #a87d28;padding:12px}
-  button:focus-visible{outline:2px solid #ffca46;outline-offset:3px}
+  button:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:3px}
   button:disabled{opacity:.5;cursor:wait}
 </style>

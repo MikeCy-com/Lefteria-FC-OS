@@ -1,11 +1,4 @@
-/*
- * Shared accessibility guardrails for the original Lefteria FC public and
- * mobile experiences. Scope everything to the two branded shells: admin,
- * login, and backend tools must not inherit visual changes.
- *
- * Preserve original typography and spacing at the normal user setting.
- * These overrides activate only for accessibility preferences or small screens.
- */
+/* Accessibility rules shared by the public website and member app. */
 @media (prefers-reduced-motion: reduce) {
   :is(.public-site, .public-dialog, .lf-mobile-theme) *,
   :is(.public-site, .public-dialog, .lf-mobile-theme) *::before,
@@ -18,8 +11,9 @@
 }
 
 :is(.public-site, .public-dialog, .lf-mobile-theme) :is(a, button, input, select, textarea, summary):focus-visible {
-  outline: 3px solid #ffca46;
-  outline-offset: 3px;
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px var(--club-ink);
 }
 :is(.public-site, .public-dialog, .lf-mobile-theme) :is(p, li, dd, dt, h1, h2, h3, h4, h5, h6, a, button, label) {
   overflow-wrap: break-word;
@@ -38,9 +32,9 @@
 }
 
 @media (prefers-contrast: more) {
-  .public-site, .public-dialog { --public-muted: #e4e4e4; --public-line: #777; }
-  .lf-mobile-theme { --lf-muted: #e4e4e4; --lf-line: #777; }
-  :is(.public-site, .public-dialog, .lf-mobile-theme) :is(a, button, input, select, textarea):focus-visible {
+  .public-site, .public-dialog { --public-muted: currentColor; --public-line: currentColor; }
+  .lf-mobile-theme { --lf-muted: var(--lf-text); --lf-line: #8d8d8d; }
+  :is(.public-site, .public-dialog, .lf-mobile-theme) :is(a, button, input, select, textarea, summary):focus-visible {
     outline-width: 4px;
   }
   .lf-mobile-theme { --lf-type-caption: 12px; --lf-type-label: 13px; }

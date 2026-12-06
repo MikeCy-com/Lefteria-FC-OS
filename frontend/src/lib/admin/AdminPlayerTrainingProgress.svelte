@@ -59,13 +59,13 @@
   <p class="note">Μόνο επαληθευμένη ψηφιακή μάθηση. Δεν αποτελεί αγωνιστική αξιολόγηση ή τρόπαιο.</p>
 </section>
 <style>
-  .training-progress{min-width:0;margin-block:14px;padding:16px;border:1px solid #665e43;border-radius:12px}
+  .training-progress{min-width:0;margin-block:14px;padding:16px;border:1px solid var(--admin-line);border-radius:12px}
   header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-  h3{margin:4px 0;font-size:20px}.kicker{color:#bc9b55;font-weight:700;font-size:11px;letter-spacing:.08em;margin:0}
+  h3{margin:4px 0;font-size:20px}.kicker{color:var(--admin-accent);font-weight:700;font-size:11px;letter-spacing:.08em;margin:0}
   .summary{display:flex;align-items:center;gap:12px;padding:12px 0}.summary strong{font-size:28px;font-variant-numeric:tabular-nums}
   .badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
-  article{display:grid;gap:8px;min-width:0;border:1px solid #777;border-radius:8px;padding:12px}
-  article.earned{border-color:#bc9b55}.badge-heading{display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
-  article.earned .badge-heading span{color:#bc9b55}article p{margin:0;font-size:13px}meter{width:100%;accent-color:#bc9b55}
+  article{display:grid;gap:8px;min-width:0;border:1px solid var(--admin-border);border-radius:8px;padding:12px}
+  article.earned{border-color:var(--admin-accent-border)}.badge-heading{display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
+  article.earned .badge-heading span{color:var(--admin-accent)}article p{margin:0;font-size:13px}meter{width:100%;accent-color:var(--admin-accent)}
   small,.note{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 </style>

@@ -60,10 +60,12 @@
   {:else}<p role="status">Έλεγχος σύνδεσης…</p>{/if}
 </main>
 <style>
-.terminal-shell{width:min(100%,1200px);margin-inline:auto;padding:16px;box-sizing:border-box;min-height:100dvh}
-.terminal-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-.terminal-header h1,.terminal-header p{margin:0}
-.terminal-header button{margin-left:auto}
+.terminal-shell{width:min(100%,1200px);margin-inline:auto;padding:clamp(14px,3vw,34px);min-height:100dvh}
+.terminal-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding:17px;
+  border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:var(--admin-rail);color:var(--admin-text)}
+.terminal-header h1{margin:0;font-size:clamp(1.7rem,4vw,2.4rem)}
+.terminal-header p{margin:0;color:var(--admin-gold)}
+.terminal-header button{margin-inline-start:auto}
 .terminal-install{display:flex;gap:8px;align-items:start;flex-wrap:wrap;margin-bottom:16px}
 .terminal-install div{flex-basis:100%}
 .terminal-login{max-width:460px;margin:24px auto}

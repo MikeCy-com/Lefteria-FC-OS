@@ -99,22 +99,22 @@
 
 <style>
   .club-content { width:100%;min-width:0; }
-  .club-back-settings {display:inline-flex;align-items:center;min-height:40px;margin-top:12px;color:#eac168;text-decoration:none;font-size:12px}
-  .club-back-settings:focus-visible{outline:2px solid #f8c65a;outline-offset:2px}
+  .club-back-settings {display:inline-flex;align-items:center;min-height:40px;margin-top:12px;color:var(--admin-accent);text-decoration:none;font-size:12px}
+  .club-back-settings:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:2px}
   .club-selector { display:grid; gap:8px; max-width:400px; margin:24px 0; }
   .club-selector label { font-weight:600; }
   .club-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin:24px 0; }
   .club-toolbar a { margin-left:auto; }
-  .club-sections { display:flex; flex-wrap:wrap; gap:8px 24px; padding:16px 0; border-block:1px solid #ffffff24; }
+  .club-sections { display:flex; flex-wrap:wrap; gap:8px 24px; padding:16px 0; border-block:1px solid color-mix(in srgb, var(--admin-line) 86%, transparent); }
   .club-sections a { min-height:44px; display:inline-flex; align-items:center; font-size:14px; text-decoration:none; }
   .club-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
   .club-field { display:grid; gap:8px; align-content:start; }
   .club-field label { margin:0; }
   .club-wide { grid-column:1/-1; }
-  textarea { width:100%; padding:12px; color:#fff; background:#090c0b; border:1px solid #5a6056; border-radius:7px; font:inherit; resize:vertical; }
-  input[readonly],textarea[readonly] { color:#cdd3ca; border-color:#353e32; }
-  .club-save-actions { position:sticky; bottom:0; z-index:2; display:flex; flex-wrap:wrap; gap:12px; margin:16px 0 0; padding:16px 0; background:#0b0b0bf5; border-top:1px solid #ffffff24; }
-  .club-success { padding:12px 16px; border:1px solid #6e9461; background:#1c3722; border-radius:7px; }
-  .club-dirty { color:#f7c56d; margin:0; }
+  textarea { width:100%; padding:12px; color:var(--admin-text); background:var(--admin-surface); border:1px solid var(--admin-line); border-radius:7px; font:inherit; resize:vertical; }
+  input[readonly],textarea[readonly] { color:var(--admin-muted); border-color:var(--admin-line); }
+  .club-save-actions { position:sticky; bottom:0; z-index:2; display:flex; flex-wrap:wrap; gap:12px; margin:16px 0 0; padding:16px 0; background:#0b0b0bf5; border-top:1px solid color-mix(in srgb, var(--admin-line) 86%, transparent); }
+  .club-success { padding:12px 16px; border:1px solid var(--admin-success-border); background:var(--admin-success-fill); border-radius:7px; }
+  .club-dirty { color:var(--admin-accent); margin:0; }
   @media(max-width:650px) { .club-fields { grid-template-columns:minmax(0,1fr); } .club-toolbar a { margin-left:0; } }
 </style>

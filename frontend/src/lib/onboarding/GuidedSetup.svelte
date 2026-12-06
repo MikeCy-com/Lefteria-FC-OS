@@ -1,17 +1,19 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { browser } from '$app/env';
   import { ONBOARDING_VERSION, ADMIN_ONBOARDING_VERSION, type WalkthroughStep } from './guides.ts';
 
-  let {steps,scope,title='Οδηγός πρώτης χρήσης',onNavigate}:{
+  let {steps,scope,title='Οδηγός πρώτης χρήσης',initiallyOpen=true,onNavigate}:{
     steps:WalkthroughStep[];
     scope:string;
     title?:string;
+    initiallyOpen?:boolean;
     onNavigate?: (destination:string)=>void|Promise<void>;
   }=$props();
 
   let active=$state(0);
   let visited=$state<string[]>([]);
-  let open=$state(true);
+  let open=$state(untrack(()=>initiallyOpen));
   const current=$derived(steps[Math.min(active,Math.max(steps.length-1,0))]);
   const done=$derived(steps.filter(s=>s.state==='verified' ||
     (s.id!=='profile' && s.state==='ready' && visited.includes(s.id))).length);
@@ -22,9 +24,12 @@
   const version=$derived(scope.startsWith('admin:')?ADMIN_ONBOARDING_VERSION:ONBOARDING_VERSION);
   const key=(value:string)=>'lefteria-onboarding:'+version+':'+value;
   $effect(()=>{
+    void scope;
+    open=initiallyOpen;
+  });
+  $effect(()=>{
     const identity=scope;
     active=0;
-    open=true;
     if(!browser)return;
     let raw:string|null=null;
     try{raw=localStorage.getItem(key(identity));}catch{}

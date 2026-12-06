@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {navigationOwner,publicNavigation,navigationLinkCurrent} from '../src/lib/public/navigation.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('first team standings have a separate route and current menu destination',()=>{
+test('First Team standings preserve direct URLs under the Matches navigation',()=>{
  const path='/team/standings';
  assert.equal(navigationOwner(path),'matches');
  assert.equal(navigationLinkCurrent(path,path),'page');

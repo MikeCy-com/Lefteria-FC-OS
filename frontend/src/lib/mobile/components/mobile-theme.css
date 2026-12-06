@@ -1,467 +1,214 @@
-
 .lf-mobile-theme {
-  --lf-bg: #080808;
-  --lf-surface: #111314;
-  --lf-elevated: #191b1c;
-  --lf-gold: #f6bb38;
-  --lf-gold-light: #ffca46;
-  --lf-line: #292b2c;
-  --lf-muted: #a6aaad;
-  --lf-text: #fff;
+  --lf-bg: var(--club-ink, #080808);
+  --lf-surface: #141414;
+  --lf-elevated: #202020;
+  --lf-line: #3c3a36;
+  --lf-text: var(--club-paper, #ffffff);
+  --lf-muted: #c1bfc1;
+  --lf-accent: var(--club-accent, #f6bb38);
+  --lf-accent-bright: #ffd675;
+  --lf-accent-wash: #392b10;
+  --lf-on-accent: #181105;
+  --lf-brand-edge: #8d7442;
+  --lf-paper: var(--lf-text);
+  --lf-radius: 4px;
   --lf-body: 'Fira Sans', sans-serif;
   --lf-heading: 'Fira Sans Extra Condensed', sans-serif;
-  color: var(--lf-text);
-  background: var(--lf-bg);
-  font-family: var(--lf-body);
-  /* Reference: original Lefteria FC mobile-typography.css parent dashboard. */
   --lf-type-display: 26px;
   --lf-type-title: 16px;
   --lf-type-card: 14px;
   --lf-type-body: 13px;
   --lf-type-label: 12px;
   --lf-type-caption: 10px;
-  --lf-brand-edge: #b98228;
-  font-size: var(--lf-type-body);
-  line-height: 1.45;
+
+  /* Bridge existing app components and reusable public controls to the app theme. */
+  --lf-gold: var(--lf-accent);
+  --lf-gold-light: var(--lf-accent-bright);
+  --public-gold: var(--lf-accent);
+  --lf-color-accent: var(--lf-accent);
+  --lf-color-on-accent: var(--lf-on-accent);
+  --lf-color-bg: var(--lf-bg);
+  --lf-color-surface: var(--lf-surface);
+  --lf-color-muted: var(--lf-muted);
+  --lf-color-text: var(--lf-text);
+  --lf-color-border: var(--lf-line);
+
+  background: var(--lf-bg);
+  color: var(--lf-text);
   color-scheme: dark;
-}
-
-.lf-mobile-theme :is(button, input, select, textarea) { font: inherit; }
-.lf-mobile-theme :is(h1, h2, h3) {
-  max-width: none;
-  font-family: var(--lf-heading);
-  font-weight: 700;
-  letter-spacing: -.015em;
-}
-.lf-mobile-theme .mobile-content :where(h1, h2, h3) {
-  font-size: var(--lf-type-title);
-  line-height: 1.2;
-}
-.lf-mobile-theme .mobile-content :where(h4, h5, h6) {
-  font-family: var(--lf-heading);
-  font-size: var(--lf-type-card);
-}
-.lf-mobile-theme .mobile-content :where(small, dt) {
-  font-size: var(--lf-type-caption);
-}
-.lf-mobile-theme :is(button, a, input, select, textarea):focus-visible {
-  outline: 2px solid var(--lf-gold-light);
-  outline-offset: 3px;
-}
-.lf-mobile-theme button { -webkit-tap-highlight-color: transparent; }
-.lf-mobile-theme button:disabled { cursor: wait; opacity: .55; }
-
-/* Reuse original high-density typography and subtle metallic details across
-   all five real mobile roles, rather than a separate design theme. */
-.lf-mobile-theme {
+  font: normal 15px/1.5 var(--lf-body);
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
 }
-.lf-mobile-theme :is(button,a) { -webkit-tap-highlight-color: rgb(246 187 56 / 12%); }
-.lf-mobile-theme :is(button,a,input,select,textarea):focus-visible {
-  outline: 2px solid var(--lf-gold-light);
+
+.lf-mobile-theme :where(button, input, select, textarea) { font: inherit; }
+.lf-mobile-theme :where(h1, h2, h3) { font-family: var(--lf-heading); font-weight: 800; line-height: 1.12; }
+.lf-mobile-theme :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--lf-accent-bright);
   outline-offset: 3px;
 }
-.lf-mobile-theme img { image-rendering:auto; }
-@media (min-resolution:2dppx) {
-  .lf-mobile-theme { font-synthesis:none; }
-}
-@media (prefers-reduced-motion:reduce) {
-  .lf-mobile-theme *, .lf-mobile-theme *::before, .lf-mobile-theme *::after {
-    animation-duration:.01ms !important;
-    transition-duration:.01ms !important;
-  }
-}
+.lf-mobile-theme :is(button, a) { -webkit-tap-highlight-color: #f6bb3820; }
+.lf-mobile-theme button:disabled { opacity: .58; cursor: default; }
+.lf-mobile-theme :where(img, video) { max-width: 100%; }
 
-
-/* Shared club presentation. Role visibility, forms and API state stay in the
-   existing components; these rules only style their rendered content. */
-.lf-mobile-theme.mobile-shell {
-  --lf-panel-background: linear-gradient(135deg, #1b1b18 0%, #0b0c0d 72%);
-  --lf-panel-border: #5b584e;
-  background: radial-gradient(ellipse at 100% 0%, #f6bb3810, transparent 42%), #080909;
-}
-.lf-mobile-theme.mobile-shell .mobile-header {
-  border-bottom-color: var(--lf-gold);
-  background: linear-gradient(110deg, #151615, #050606 72%);
-  box-shadow: 0 1px 12px #f6bb3826;
-}
-.lf-mobile-theme.mobile-shell .brand-lockup p { font-style: italic; font-weight: 800; }
-.lf-mobile-theme.mobile-shell .brand-lockup > span { color: var(--lf-gold-light); }
-.lf-mobile-theme.mobile-shell .mobile-content {
-  max-width: none;
-  margin-inline: 0;
-  padding-inline: clamp(12px, 2.5vw, 28px);
-}
-.lf-mobile-theme.mobile-shell .bottom-nav {
-  border-top-color: #9c792f;
-  background: linear-gradient(180deg, #161714f7, #050606fa);
-  box-shadow: 0 -5px 22px #0008;
-}
-.lf-mobile-theme.mobile-shell .bottom-items { max-width: 1000px; margin-inline: auto; gap: 5px; padding: 6px 8px; }
-.lf-mobile-theme.mobile-shell .bottom-items > button { min-height: 58px; border-radius: 10px; }
-.lf-mobile-theme.mobile-shell .bottom-items > button.active {
-  background: linear-gradient(135deg, #ffda68, #f6bb38 55%, #d99509);
-  color: #090909;
-  box-shadow: inset 0 1px #fff7, 0 0 14px #f6bb3826;
-}
-.lf-mobile-theme.mobile-shell .bottom-items > button.active:hover:not(:disabled) { color: #090909; }
-.lf-mobile-theme.mobile-shell .role-menu { border-color: #9b7938; background: #101110; }
-.lf-mobile-theme.mobile-shell .role-menu button[aria-pressed='true'] { background: #f6bb3822; }
-
-/* Hero panels reuse the shipped crest as a decorative watermark, without
-   inventing player photos or exposing a child's private media. */
-.lf-mobile-theme.mobile-shell .parent-home,
-.lf-mobile-theme.mobile-shell .role-home { max-width: none; margin-inline: auto; padding: 0; }
-.lf-mobile-theme.mobile-shell .parent-greeting,
-.lf-mobile-theme.mobile-shell .role-home .hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: clamp(24px, 4vw, 46px);
-  border: 1px solid #9b7938;
-  border-radius: 12px;
-  background: linear-gradient(115deg, #0a0b0b 30%, #242014 75%, #101210);
-  box-shadow: inset 0 -2px #f6bb3855, 0 10px 28px #0005;
-  margin-bottom: 22px;
-}
-.lf-mobile-theme.mobile-shell .parent-greeting::before,
-.lf-mobile-theme.mobile-shell .role-home .hero::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: linear-gradient(115deg, transparent 72%, #f6bb382b 72%, #f6bb382b 76%, transparent 76%);
-  pointer-events: none;
-}
-.lf-mobile-theme.mobile-shell .parent-greeting::after,
-.lf-mobile-theme.mobile-shell .role-home .hero::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 10px 12px 10px auto;
-  width: min(38%, 210px);
-  background: url('/mobile/club-logo.png') right center / contain no-repeat;
-  opacity: .13;
-  pointer-events: none;
-}
-.lf-mobile-theme.mobile-shell .parent-greeting h1,
-.lf-mobile-theme.mobile-shell .role-home .hero h1 {
-  font-size: clamp(27px, 4vw, 40px);
-  font-weight: 800;
-  font-style: italic;
-  line-height: 1.06;
-  margin: 10px 0 18px;
+.lf-mobile-theme .app-surface {
+  min-width: 0;
+  padding: clamp(15px, 2.05vw, 25px);
+  border: 1px solid var(--lf-line);
+  border-radius: var(--lf-radius);
+  background: var(--lf-surface);
   overflow-wrap: anywhere;
 }
-.lf-mobile-theme.mobile-shell .parent-greeting .parent-eyebrow,
-.lf-mobile-theme.mobile-shell .role-home .hero .eyebrow { color: var(--lf-gold); font-weight: 700; font-size: 14px; }
-.lf-mobile-theme.mobile-shell .parent-greeting .parent-settings {
+.lf-mobile-theme .app-surface :where(h1, h2, h3) { margin: 0 0 10px; }
+.lf-mobile-theme .app-surface :where(p) { color: var(--lf-muted); }
+.lf-mobile-theme .app-surface :where(.public-app-open) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
   min-height: 44px;
-  padding: 10px 15px;
-  background: linear-gradient(120deg, #ffda68, #f6bb38);
-  color: #080808;
-  border: 1px solid #f6bb38;
-  border-radius: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--lf-line);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  color: var(--lf-text);
   font-weight: 700;
+  text-decoration: none;
 }
 
-/* Deliberately explicit selectors preserve error, cancellation and permission
-   confirmation colours instead of restyling every section indiscriminately. */
-.lf-mobile-theme.mobile-shell .role-home .panel:not(.cancellations),
-.lf-mobile-theme.mobile-shell .parent-child-card,
-.lf-mobile-theme.mobile-shell .parent-motto,
-.lf-mobile-theme.mobile-shell .family-child,
-.lf-mobile-theme.mobile-shell .family-invitations {
-  background: var(--lf-panel-background);
-  border-color: var(--lf-panel-border);
-  border-radius: 12px;
-  box-shadow: inset 0 1px #ffffff0d, 0 7px 22px #0003;
-}
-.lf-mobile-theme.mobile-shell .parent-section-heading h2,
-.lf-mobile-theme.mobile-shell .parent-shortcuts > h2,
-.lf-mobile-theme.mobile-shell .role-home .panel h2,
-.lf-mobile-theme.mobile-shell .family-heading h1 {
-  font-size: clamp(19px, 2.2vw, 24px);
-  font-style: italic;
-  font-weight: 800;
-}
-.lf-mobile-theme.mobile-shell .parent-section-heading h2::before,
-.lf-mobile-theme.mobile-shell .parent-shortcuts > h2::before,
-.lf-mobile-theme.mobile-shell .role-home .panel h2::before {
-  content: "";
-  display: inline-block;
-  width: 12px;
-  height: .8em;
-  border-inline: 4px solid var(--lf-gold);
-  transform: skew(-20deg);
-  margin-right: 10px;
-}
-.lf-mobile-theme.mobile-shell .role-home .panel.matchday {
-  border-color: #a17b30;
-  background: radial-gradient(ellipse at bottom right, #f6bb3820, transparent 65%), #101211;
-}
-.lf-mobile-theme.mobile-shell .role-home .matchday .match-open {
-  background: linear-gradient(120deg, #ffda68, #f6bb38);
-  color: #080808;
-  border-color: #f6bb38;
-  font-weight: 700;
-}
-.lf-mobile-theme.mobile-shell .role-home .shortcut,
-.lf-mobile-theme.mobile-shell .parent-shortcut-grid > button {
-  background: linear-gradient(135deg, #25251f, #0b0c0c 75%);
-  border-color: #686250;
-  border-radius: 10px;
-  color: #fff;
-  box-shadow: inset 0 -1px #f6bb3833;
-}
-.lf-mobile-theme.mobile-shell .role-home .shortcut strong,
-.lf-mobile-theme.mobile-shell .parent-shortcut-grid strong { font-family: var(--lf-heading); font-size: 16px; }
-.lf-mobile-theme.mobile-shell .role-home .shortcut span { color: var(--lf-gold); }
-.lf-mobile-theme.mobile-shell .role-home .shortcut:hover:not(:disabled),
-.lf-mobile-theme.mobile-shell .parent-shortcut-grid > button:hover:not(:disabled) { border-color: var(--lf-gold); background: #252117; }
-.lf-mobile-theme.mobile-shell .parent-schedule-list { border-color: #5b584e; border-radius: 12px; }
-.lf-mobile-theme.mobile-shell .parent-event { background: linear-gradient(120deg, #191b18, #0c0d0d); }
-.lf-mobile-theme.mobile-shell .parent-child-card .parent-select-schedule[aria-pressed='true'] {
-  background: #f6bb38; color: #080808; font-weight: 700;
-}
-.lf-mobile-theme.mobile-shell .family-heading {
-  border-bottom: 1px solid #a17b30;
-  padding-bottom: 20px;
-}
-.lf-mobile-theme.mobile-shell .family-permission-editor { border-top: 3px solid var(--lf-gold); }
-.lf-mobile-theme.mobile-shell .family-calendar-link { color: var(--lf-gold-light); }
-@media (min-width: 900px) {
-  .lf-mobile-theme.mobile-shell .role-home { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
-  .lf-mobile-theme.mobile-shell .role-home > .hero { grid-column: 1 / -1; margin-bottom: 0; }
-  .lf-mobile-theme.mobile-shell .role-home > .cancellations { grid-column: 1 / -1; }
-  .lf-mobile-theme.mobile-shell .parent-child-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lf-mobile-theme.mobile-shell .parent-shortcut-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-}
-@media (max-width: 420px) {
-  .lf-mobile-theme.mobile-shell .mobile-header { gap: 7px; padding-inline: 10px; }
-  .lf-mobile-theme.mobile-shell .brand-lockup p { font-size: 20px; }
-  .lf-mobile-theme.mobile-shell .parent-greeting,
-  .lf-mobile-theme.mobile-shell .role-home .hero { padding: 22px 18px; }
-  .lf-mobile-theme.mobile-shell .parent-child-card { flex-wrap: wrap; }
-  .lf-mobile-theme.mobile-shell .parent-child-copy { flex-basis: calc(100% - 70px); }
-  .lf-mobile-theme.mobile-shell .parent-child-card .parent-select-schedule { margin-left: 62px; }
-}
-
-.lf-mobile-theme.mobile-shell .role-home > .panel { min-width: 0; overflow-wrap: anywhere; }
-.lf-mobile-theme.mobile-shell .role-home .panel-heading { flex-wrap: wrap; }
-
-/* Mobile typography audit: headings are visual hierarchy, not decoration.
-   Keep already-compact 13–15px paragraphs; do not reduce data, instructions,
-   accessible buttons, or label text below their current readable sizes. */
-.lf-mobile-theme.mobile-shell .parent-greeting h1,
-.lf-mobile-theme.mobile-shell .role-home .hero h1 {
-  max-width:22ch;
-  font-size:clamp(27px,4vw,40px);
-  line-height:1.13;
-  text-wrap:balance;
-}
-.lf-mobile-theme.mobile-shell .parent-section-heading h2,
-.lf-mobile-theme.mobile-shell .parent-shortcuts > h2,
-.lf-mobile-theme.mobile-shell .role-home .panel h2,
-.lf-mobile-theme.mobile-shell .family-heading h1 {
-  font-size:clamp(19px,2.2vw,24px);
-  line-height:1.2;
-  text-wrap:balance;
-}
-.lf-mobile-theme.mobile-shell .brand-lockup p {font-size:clamp(19px,2vw,22px);}
-.lf-mobile-theme.mobile-shell .bottom-items > button > span {
-  font-size:clamp(12px,1vw,13px);
-  line-height:1.2;
-  overflow-wrap:anywhere;
-  text-align:center;
-}
-/* iOS Safari otherwise zooms when a 13px form input receives focus.
-   This is deliberate readability protection, not a reduction of form text. */
-@media(max-width:767px) and (pointer:coarse) {
-  .lf-mobile-theme :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]) {
-    font-size:max(16px,1rem);
-  }
-}
-
-/* App typography calibration. Existing 13px body and 12px labels are already
-   compact: reduce only oversized headings/branding, without compromising
-   legibility, input focus sizing or the 44px touch targets. */
-.lf-mobile-theme.mobile-shell .parent-greeting h1,
-.lf-mobile-theme.mobile-shell .role-home .hero h1 {
-  font-size:clamp(26px,3.3vw,34px);
-  line-height:1.16;
-  max-width:24ch;
-  text-wrap:balance;
-}
-.lf-mobile-theme.mobile-shell .parent-section-heading h2,
-.lf-mobile-theme.mobile-shell .parent-shortcuts > h2,
-.lf-mobile-theme.mobile-shell .role-home .panel h2,
-.lf-mobile-theme.mobile-shell .family-heading h1 {
-  font-size:clamp(18px,1.9vw,21px);
-  line-height:1.24;
-}
-.lf-mobile-theme.mobile-shell .brand-lockup p {
-  font-size:clamp(18px,1.8vw,20px);
-}
-.lf-mobile-theme.mobile-shell .role-home .shortcut strong,
-.lf-mobile-theme.mobile-shell .parent-shortcut-grid strong {
-  font-size:15px;
-}
-@media(max-width:420px){
-  .lf-mobile-theme.mobile-shell .parent-greeting h1,
-  .lf-mobile-theme.mobile-shell .role-home .hero h1 {font-size:clamp(26px,6.8vw,29px);}
-}
-
-/* Original Lefteria mobile shell parity (legacy mobile-theme.css,
-   mobile-typography.css and mockup-role-ui.css). Keep shared components
-   accessible and leave role-specific dashboard content untouched.
-   Visual screenshot equivalence still requires original image baselines. */
-.lf-mobile-theme.mobile-shell .mobile-header {
-  gap: 12px;
-  min-height: calc(72px + env(safe-area-inset-top, 0px));
-  padding-inline: 16px;
-  box-shadow: none;
-  border-bottom-color: var(--lf-line);
-  background: var(--lf-bg);
-}
-.lf-mobile-theme.mobile-shell .header-action {
-  min-width: 44px;
-  min-height: 44px;
-  color: var(--lf-gold);
-}
-.lf-mobile-theme.mobile-shell .club-crest {
-  width: 35px;
-  height: 44px;
-}
-.lf-mobile-theme.mobile-shell .brand-lockup p {
-  font-style: normal;
-  font-size: clamp(18px, 5vw, 24px);
-  font-weight: 700;
-  line-height: 1.1;
-}
-.lf-mobile-theme.mobile-shell .header-actions { gap: 4px; }
-.lf-mobile-theme.mobile-shell .profile-action {
-  width: 44px;
-  height: 44px;
-}
-.lf-mobile-theme.mobile-shell .mobile-content {
+.lf-mobile-theme .app-destination {
+  display: grid;
+  gap: clamp(16px, 2.2vw, 26px);
   min-width: 0;
-  padding-top: 24px;
+  margin-inline: auto;
 }
-.lf-mobile-theme.mobile-shell .bottom-nav {
-  border-top-color: var(--lf-line);
-  background: var(--lf-bg);
-  box-shadow: none;
-  backdrop-filter: none;
-}
-.lf-mobile-theme.mobile-shell .bottom-items {
-  max-width: none;
-  min-height: 68px;
-  gap: 0;
-  padding: 0 8px;
-}
-.lf-mobile-theme.mobile-shell .bottom-items > button {
-  min-height: 68px;
-  padding: 8px 2px 5px;
-  border-radius: 0;
-}
-.lf-mobile-theme.mobile-shell .bottom-items > button.active {
-  color: var(--lf-gold-light);
-  background: transparent;
-  box-shadow: none;
-}
-.lf-mobile-theme.mobile-shell .bottom-items > button.active:hover:not(:disabled) {
-  color: var(--lf-gold-light);
-}
-.lf-mobile-theme.mobile-shell .bottom-items > button > span {
-  font-size: clamp(12px, 3.5vw, 14px);
-  font-weight: 600;
-  line-height: 1.15;
-}
-@media (max-width: 359px) {
-  .lf-mobile-theme.mobile-shell .mobile-header {
-    gap: 6px;
-    padding-inline: 8px;
-  }
-  .lf-mobile-theme.mobile-shell .header-action { min-width: 40px; width: 40px; }
-  .lf-mobile-theme.mobile-shell .brand-lockup p { font-size: 18px; }
-  .lf-mobile-theme.mobile-shell .bottom-items { padding-inline: 4px; }
-  .lf-mobile-theme.mobile-shell .bottom-items > button > span { font-size: 12px; }
+.lf-mobile-theme .app-workspace-heading {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-width: 0;
+  min-height: clamp(106px, 12vw, 162px);
+  padding: clamp(17px, 3vw, 37px);
+  overflow: hidden;
+  border-top: 3px solid var(--lf-accent);
+  border-bottom: 1px solid var(--lf-line);
+  background: linear-gradient(110deg, #1d1b16 0%, var(--lf-surface) 52%);
 }
 
-/* Large browser windows are real workspaces, not a centered phone mockup.
-   A single responsive navigation landmark avoids duplicate controls. */
-@media(min-width:1024px) {
-  .lf-mobile-theme.mobile-shell {
-    --lf-browser-nav-width:clamp(216px,19vw,268px);
-    display:grid;
-    grid-template-columns:var(--lf-browser-nav-width) minmax(0,1fr);
-    grid-template-rows:auto minmax(0,1fr);
-    align-items:start;
-    width:100%;
-    max-width:none;
-    min-width:0;
+.lf-mobile-theme .app-workspace-heading::before {
+  position: absolute;
+  z-index: -1;
+  inset: -70% -22px auto auto;
+  width: min(42%, 310px);
+  height: 245%;
+  transform: skewX(-23deg);
+  background: linear-gradient(90deg, transparent 0 15%, #ebae352e 15% 16%, transparent 16% 26%, #ebae351b 26% 27%, transparent 27% 44%, #ebae351f 44% 88%, transparent 88%);
+  content: '';
+  pointer-events: none;
+}
+.lf-mobile-theme .app-workspace-heading :where(h1) {
+  margin: 0;
+  font-size: clamp(37px, 5.2vw, 68px);
+  line-height: .96;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.lf-mobile-theme .app-workspace-heading > :where(p) {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--lf-muted);
+}
+
+.lf-mobile-theme .app-workspace-heading > :where(button) { justify-self: start; }
+@media (min-width: 640px) {
+  .lf-mobile-theme .app-workspace-heading:has(> button) { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .lf-mobile-theme .app-workspace-heading > :where(p) { grid-column: 1 / -1; }
+}
+.lf-mobile-theme .app-split-pane { display: grid; align-items: start; gap: 16px; }
+.lf-mobile-theme .thread-list-button { display: none; }
+@media (max-width: 779px) {
+  .lf-mobile-theme .thread-list-button { display: inline-flex; align-items: center; gap: 8px; }
+  .lf-mobile-theme .chat-views.thread-open > .chat-list-view,
+  .lf-mobile-theme .chat-views:not(.thread-open) > .chat-thread-view { display: none; }
+}
+@media (min-width: 780px) and (max-width: 1023px), (min-width: 1180px) {
+  .lf-mobile-theme .app-split-pane { grid-template-columns: minmax(240px, .7fr) minmax(0, 1.3fr); }
+}
+
+.lf-mobile-theme .app-hero {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  min-height: clamp(234px, 31vw, 375px);
+  min-width: 0;
+  padding: clamp(20px, 4vw, 44px);
+  border: 0;
+  border-bottom: 4px solid var(--lf-accent);
+  overflow: hidden;
+  background-color: var(--lf-surface);
+  background-image: linear-gradient(110deg, var(--lf-bg) 24%, var(--lf-elevated) 100%);
+  background-size: cover;
+  background-position: 63% center;
+  color: var(--lf-text);
+}
+.lf-mobile-theme .app-hero:not(.has-photo)::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -20% -22% -20% auto;
+  width: 68%;
+  transform: skewX(-23deg);
+  background: linear-gradient(90deg, transparent 0 18%, #ebae353d 18% 19%, transparent 19% 23%, #ebae3527 23% 24%, transparent 24% 32%, #ebae3517 32% 80%, transparent 80%);
+  pointer-events: none;
+}
+.lf-mobile-theme .app-hero h1 {
+  max-width: 21ch;
+  margin: 0 0 9px;
+  font-size: clamp(40px, 6vw, 80px);
+  line-height: 1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.lf-mobile-theme .app-hero :where(p) {
+  max-width: 42ch;
+  margin: 0 0 15px;
+  color: var(--lf-paper);
+  font-size: 15px;
+}
+.lf-mobile-theme .app-hero :where(.app-kicker) {
+  color: var(--lf-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.lf-mobile-theme .app-hero-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 15px;
+  padding: 8px 13px;
+  border: 1px solid var(--lf-accent);
+  border-radius: 3px;
+  background: var(--lf-accent);
+  color: var(--lf-on-accent);
+  font-weight: 700;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.lf-mobile-theme .app-hero-action:hover:not(:disabled) { background:var(--lf-accent-bright); }
+.lf-mobile-theme .app-hero-action svg { flex-shrink:0; }
+
+@media (max-width: 767px) and (pointer:coarse) {
+  .lf-mobile-theme :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+    font-size: max(16px, 1rem);
   }
-  .lf-mobile-theme.mobile-shell .mobile-header {
-    grid-column:1/-1;
-    grid-row:1;
-    padding-inline:clamp(18px,2vw,32px);
-  }
-  .lf-mobile-theme.mobile-shell .bottom-nav {
-    grid-column:1;
-    grid-row:2;
-    position:sticky;
-    top:calc(72px + env(safe-area-inset-top,0px));
-    bottom:auto;
-    left:auto;
-    right:auto;
-    width:100%;
-    height:calc(100dvh - 72px - env(safe-area-inset-top,0px));
-    min-height:0;
-    overflow-y:auto;
-    overscroll-behavior:contain;
-    border-top:0;
-    border-right:1px solid var(--lf-line);
-    padding:14px 10px 18px;
-  }
-  .lf-mobile-theme.mobile-shell .bottom-items {
-    display:flex;
-    flex-direction:column;
-    align-items:stretch;
-    gap:4px;
-    min-height:0;
-    padding:0;
-    margin:0;
-  }
-  .lf-mobile-theme.mobile-shell .bottom-items > button {
-    min-height:46px;
-    padding:10px 12px;
-    flex-direction:row;
-    justify-content:flex-start;
-    gap:12px;
-    text-align:left;
-    border-radius:7px;
-  }
-  .lf-mobile-theme.mobile-shell .bottom-items > button > span {
-    font-size:15px;
-    overflow-wrap:anywhere;
-  }
-  .lf-mobile-theme.mobile-shell .bottom-items > button[aria-current='page'] {
-    color:var(--lf-gold-light);
-    background:#f6bb3817;
-    box-shadow:inset 3px 0 var(--lf-gold);
-  }
-  .lf-mobile-theme.mobile-shell .bottom-items > button[aria-current='location'] {color:var(--lf-text);}
-  .lf-mobile-theme.mobile-shell .mobile-content {
-    grid-column:2;
-    grid-row:2;
-    min-width:0;
-    width:100%;
-    max-width:none;
-    margin:0;
-    min-height:calc(100dvh - 72px);
-    padding:24px clamp(18px,2vw,36px) 32px;
-  }
-  .lf-mobile-theme.mobile-shell .guest-content {width:100%;max-width:none;margin:0;}
 }

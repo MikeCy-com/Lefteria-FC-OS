@@ -23,7 +23,7 @@
   .admin-photo-avatar{
     display:grid;place-items:center;flex:none;overflow:hidden;
     width:38px;height:38px;border-radius:50%;
-    background:linear-gradient(140deg,#f7c75a,#aa7820);color:#101010;
+    background:var(--admin-gold, #f6bb38);color:var(--admin-ink,#080808);
     font:900 17px/1 'Fira Sans Extra Condensed',sans-serif;
   }
   .admin-photo-avatar.large{width:96px;height:96px;font-size:37px}

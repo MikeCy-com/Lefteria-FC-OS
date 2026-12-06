@@ -120,12 +120,12 @@
   {/if}
 </section>
 <style>
-  .policy-panel{border:1px solid var(--admin-border,#555);padding:12px;margin-block:12px;min-width:0}
+  .policy-panel{border:1px solid var(--admin-border,var(--admin-line));padding:12px;margin-block:12px;min-width:0}
   h3{margin:0 0 10px;font-size:16px}p{overflow-wrap:anywhere;line-height:1.5}
   fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;border:0;padding:12px 0;margin:0;min-width:0}
   legend{font-weight:700}label{display:grid;gap:5px;min-width:0;font-size:14px}
   .age-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:8px;margin-block:8px}
-  input,select,button{box-sizing:border-box;min-width:0;min-height:44px;font:inherit;padding:8px;border:1px solid #777;background:var(--admin-surface,#181818);color:inherit}
+  input,select,button{box-sizing:border-box;min-width:0;min-height:44px;font:inherit;padding:8px;border:1px solid var(--admin-border);background:var(--admin-surface,var(--admin-surface));color:inherit}
   button{font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}
   .attest{grid-column:1/-1;display:flex;align-items:center;gap:8px}.attest input{width:20px;flex-shrink:0}
 </style>
