@@ -8,8 +8,12 @@
   import type { Family, ParentCalendar } from '../parent-home.ts';
   import './mobile-theme.css';
   import MobileIcon from './MobileIcon.svelte';
+  import MobileGuardianLearningSummary from './MobileGuardianLearningSummary.svelte';
+  import type {MobileAuthController} from '../controller.ts';
+  import { publicImages } from '../../public/images.ts';
 
   interface Props {
+    controller?: MobileAuthController;
     identityId: string;
     parentName: string;
     family: Family | null;
@@ -30,7 +34,7 @@
     onRespond?: (event:MobileCalendarItem,status:AvailabilityStatus) => boolean | Promise<boolean>;
   }
 
-  let { identityId, parentName, family, familyStatus, familyError, calendar, calendarStatus, calendarError,
+  let { controller, identityId, parentName, family, familyStatus, familyError, calendar, calendarStatus, calendarError,
     busy = false, today = clubToday(), onLoadFamily, onLoadCalendar, onChildren, onCalendar, onEducation, onMessages, onFinancials, onRespond }: Props = $props();
 
   const id = $props.id();
@@ -41,6 +45,10 @@
   // Only linked children in the latest server-verified family may be selected.
   const activeChild = $derived(familyStatus === 'ready'
     ? family?.children.find(child=>child.id===selectedChildId) ?? firstChild : null);
+  function summaryScope(expectedIdentity:string,expectedChild:string){
+    return !busy&&identityId===expectedIdentity&&familyStatus==='ready'&&activeChild?.id===expectedChild&&
+      activeChild.organization_id==='lefteria_fc_academy'&&activeChild.team_type==='Academy';
+  }
   const trustworthyCalendar = $derived(familyStatus === 'ready' &&
     matchingParentHomeCalendar(family, calendar, identityId, today, activeChild?.id) && calendarStatus === 'ready');
   const upcoming = $derived(trustworthyCalendar ? parentHomeSchedule(family, calendar, identityId, today, activeChild?.id) : []);
@@ -134,6 +142,12 @@
       {/if}
     {/if}
   </section>
+
+  {#if controller&&activeChild&&summaryScope(identityId,activeChild.id)}
+    {#key identityId+':'+activeChild.id}
+      <MobileGuardianLearningSummary {controller} {identityId} playerId={activeChild.id} inScope={summaryScope}/>
+    {/key}
+  {/if}
 
   {#if cancellations.length && activeChild}
     <section class="parent-section app-surface parent-cancellations" role="status"
