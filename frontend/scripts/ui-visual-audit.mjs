@@ -544,13 +544,45 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const response = await page.goto(base+'/admin',{waitUntil:'domcontentloaded',timeout:30000});
       assert.equal(response?.status(),200);
       const sidebar = page.getByTestId('admin-structured-navigation');
-      if (viewport.width <= 760) {
-        const toggle = page.locator('button[aria-controls="admin-navigation"]');
+      const compactAdmin = viewport.width < 1024;
+      const toggle = page.locator('button[aria-controls="admin-navigation"]');
+      if (compactAdmin) {
+        const drawer = page.getByRole('dialog',{name:'Μενού'});
+        const close = drawer.getByRole('button',{name:'Κλείσιμο μενού'});
+        const main = page.locator('#admin-main');
         await toggle.waitFor({state:'visible',timeout:20000});
+        const mainBefore = await main.boundingBox();
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
         assert.equal(await sidebar.isVisible(), false);
         await toggle.click();
+        await close.waitFor({state:'visible'});
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+        assert.ok(await drawer.evaluate(dialog => dialog.matches(':modal')));
+        assert.ok(await close.evaluate(button => button === document.activeElement));
+        const box = await drawer.boundingBox();
+        const mainAfter = await main.boundingBox();
+        assert.ok(box && box.x === 0 && box.y === 0 && box.width === 288 && box.height === viewport.height);
+        assert.equal(mainAfter?.y,mainBefore?.y,'Opening the drawer moved the workspace');
+        assert.ok(await main.evaluate(el => { el.focus(); return document.activeElement !== el; }));
+        await page.keyboard.press('Escape');
+        await drawer.waitFor({state:'hidden'});
+        assert.ok(await toggle.evaluate(button => button === document.activeElement));
+        await toggle.click();
+        await close.click();
+        await drawer.waitFor({state:'hidden'});
+        await toggle.click();
+        await page.mouse.click(viewport.width-4,56);
+        await drawer.waitFor({state:'hidden'});
+        await toggle.click();
+        await page.setViewportSize({width:1100,height:viewport.height});
+        await toggle.waitFor({state:'hidden'});
+        await sidebar.waitFor({state:'visible'});
+        assert.equal(await page.locator('dialog:modal').count(),0);
+        assert.notEqual(await page.evaluate(()=>document.body.style.overflow),'hidden');
+        await page.setViewportSize({width:viewport.width,height:viewport.height});
+        await toggle.waitFor({state:'visible'});
+        await toggle.click();
+        await close.waitFor({state:'visible'});
       }
       await sidebar.waitFor({state:'visible',timeout:20000});
       // The new sidebar is deliberately compact: only work-area headers show
@@ -626,7 +658,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         viewport.name+' authenticated admin overflows document');
       assert.ok(values.sidebarScrollWidth <= values.sidebarClientWidth + 2,
         viewport.name+' admin menu should not scroll horizontally');
-      if (viewport.width > 760) {
+      if (!compactAdmin) {
         assert.ok(values.sidebarWidth >= 204 && values.sidebarWidth <= 249,
           viewport.name+' admin sidebar must fit the shared work area');
       }
@@ -649,6 +681,13 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const screenshot = 'admin-auth-sidebar-' + viewport.name + '.png';
       await page.screenshot({path:path.join(artifacts,screenshot),fullPage:!routeFilter,animations:'disabled',timeout:30000});
       measurements.push({viewport:viewport.name,screenshot,...values,contrast:Math.round(textContrast(values.linkColor,values.navColor)*100)/100});
+      if (compactAdmin) {
+        await news.click();
+        await page.waitForURL(url => url.pathname === '/admin/news');
+        await toggle.waitFor({state:'visible'});
+        assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+        assert.equal(await page.locator('dialog:modal').count(),0);
+      }
       for (const [route,testid] of [
         ['users','admin-users-directory'],['staff','admin-staff-workspace'],
         ['drills','central-academy-drills'],['territories?organization_id=lefteria_fc_academy','admin-football-territories']
