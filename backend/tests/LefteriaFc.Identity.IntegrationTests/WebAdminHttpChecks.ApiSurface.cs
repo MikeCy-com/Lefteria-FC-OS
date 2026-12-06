@@ -38,7 +38,7 @@ internal sealed partial class WebAdminHttpChecks
                 {
                     // Endpoint selection checks declared media type before auth.
                     // Exercise the real avatar route rather than a 415 selector.
-                    if(operation.Path=="/api/mobile/profile/avatar"&&operation.Method=="POST")
+                    if(operation.Method=="POST" && operation.Path is ("/api/mobile/profile/avatar" or "/api/mobile/fan-community/profile/cover"))
                     {
                         var multipart=new MultipartFormDataContent();
                         var sample=new ByteArrayContent([0x00]);
