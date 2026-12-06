@@ -62,8 +62,8 @@
         {:else if section==='news'}
           {#if !data.available && data.newsAvailable}<div class="home-public-feed-unavailable" role="status" data-testid="home-source-unavailable"><Unavailable /></div>{/if}
           <div data-native-section="news"><HomeNews articles={data.news?.items ?? []} available={data.newsAvailable} /></div>
-        {:else if section==='match-center' && data.available}
-          <div data-native-section="match-center"><HomeMatchShowcase site={data.site} /></div>
+        {:else if section==='match-center'}
+          <div data-native-section="match-center"><HomeMatchShowcase site={data.site} available={data.available} /></div>
         {:else if section==='player-of-the-month'}
           <div data-native-section="player-of-the-month"><HomePotmCallout potm={data.homePotm} available={data.homeFootballAvailable} /></div>
         {:else if section==='standings'}

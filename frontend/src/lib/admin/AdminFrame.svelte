@@ -39,7 +39,7 @@
     return workspaceAreas.find(item=>item.id===area)?.links.filter(link=>ids.includes(link.id))??[];
   }
   function isCurrentLink(href:string) {
-    const target=new URL(href,page.url);
+    const target=new URL(href,page.url.toString());
     if(target.pathname!==page.url.pathname)return false;
     if(target.searchParams.toString()==='')return page.url.searchParams.toString()==='';
     return [...target.searchParams].every(([key,value])=>page.url.searchParams.get(key)===value);

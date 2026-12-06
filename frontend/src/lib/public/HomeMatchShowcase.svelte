@@ -6,7 +6,7 @@
   import {fixturePublicLink} from './public-urls';
   import {latestCompletedFirstTeamFixtures,displayedFinalScore} from './home-match-showcase';
   import TeamCrest from './TeamCrest.svelte';
-  let {site}:{site:PublicSite|null}=$props();
+  let {site,available=true}:{site:PublicSite|null;available?:boolean}=$props();
   let now=$state<number|null>(null);
   const snapshot=$derived(site?.generated_at&&site.time_zone?snapshotInstant({generated_at:site.generated_at,time_zone:site.time_zone}):null);
   const current=$derived(snapshot===null?null:now??snapshot);
@@ -25,6 +25,13 @@
   </div>
 {/snippet}
 <section class="home-match-showcase" aria-label="Αγώνες πρώτης ομάδας" data-testid="home-match-showcase">
+  {#if !available}
+    <div class="showcase-unavailable" role="status" data-testid="home-match-showcase-unavailable">
+      <div><p class="public-eyebrow">ΚΕΝΤΡΟ ΑΓΩΝΩΝ</p><h2>Τα στοιχεία αγώνων δεν είναι διαθέσιμα αυτή τη στιγμή.</h2>
+        <p>Δοκιμάστε ξανά αργότερα ή ανοίξτε το πρόγραμμα της ομάδας.</p></div>
+      <a class="public-button public-button-outline" href="/team?tab=schedule">ΠΡΟΓΡΑΜΜΑ ΑΓΩΝΩΝ ↗</a>
+    </div>
+  {:else}
   <article class="showcase-card">
     <h2>ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ</h2>
     {#if next}
@@ -44,9 +51,15 @@
       <a class="public-button public-button-outline" href={fixturePublicLink(last)}>ΛΕΠΤΟΜΕΡΕΙΕΣ ΑΓΩΝΑ ↗</a>
     {:else}<p>Δεν έχουν δημοσιευτεί αποτελέσματα.</p><a class="public-button public-button-outline" href="/team?tab=results">ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a>{/if}
   </article>
+  {/if}
 </section>
 <style>
 .home-match-showcase{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--lf-layout-card-gap,16px);padding:24px var(--lf-layout-gutter,28px)}
+.showcase-unavailable{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:clamp(20px,3vw,34px);border:1px solid var(--lf-color-border,#303030);border-inline-start:3px solid var(--lf-color-accent,#f5a623);background:var(--lf-color-surface,#111);color:var(--lf-color-text,#fff)}
+.showcase-unavailable h2{margin:0;color:var(--lf-color-text,#fff);font:800 clamp(20px,2.4vw,30px)/1.1 'Fira Sans Extra Condensed',sans-serif}
+.showcase-unavailable p:not(.public-eyebrow){margin:8px 0 0;color:var(--lf-color-muted,#aaa);font-size:14px;line-height:1.55}
+.showcase-unavailable .public-eyebrow{margin:0 0 6px;color:var(--lf-color-accent,#f5a623);font-size:11px;font-weight:800;letter-spacing:.1em}
+.showcase-unavailable .public-button{flex:none}
 .showcase-card{background:var(--lf-color-bg,#080808);border:1px solid var(--lf-color-border,#303030);color:var(--lf-color-text,#fff);border-radius:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:24px 16px;min-width:0}
 .showcase-card h2{color:var(--lf-color-accent,#f5a623);margin:0}
 .showcase-card p{margin:0}
@@ -59,5 +72,5 @@
 .showcase-countdown strong{font-size:24px;font-variant-numeric:tabular-nums}
 .showcase-countdown small{font-size:10px}
 .showcase-card .public-button{margin-top:auto}
-@media(max-width:767px){.home-match-showcase{grid-template-columns:minmax(0,1fr);padding:16px var(--lf-layout-gutter,16px)}}
+@media(max-width:767px){.home-match-showcase{grid-template-columns:minmax(0,1fr);padding:16px var(--lf-layout-gutter,16px)}.showcase-unavailable{align-items:flex-start;flex-direction:column;gap:16px}}
 </style>
