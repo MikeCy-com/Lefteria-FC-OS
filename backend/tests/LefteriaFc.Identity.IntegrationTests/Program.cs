@@ -86,7 +86,8 @@ internal static class TestRunner
 
         var sectionsOnly = args.Length == 2 && args[0] == "--public-sections-fixture";
         var changelogOnly = args.Length == 2 && args[0] == "--public-changelog-fixture";
-        var fixturePath = args.Length == 2 && (args[0] == "--fixture" || sectionsOnly || changelogOnly)
+        var liveStatusOnly = args.Length == 2 && args[0] == "--public-live-status-fixture";
+        var fixturePath = args.Length == 2 && (args[0] == "--fixture" || sectionsOnly || changelogOnly || liveStatusOnly)
             ? args[1] : args.Length == 0 ? Environment.GetEnvironmentVariable("LEFTERIA_TEST_FIXTURE") : null;
         if (string.IsNullOrWhiteSpace(fixturePath))
         {
@@ -132,10 +133,12 @@ internal static class TestRunner
         var database = new TestDatabase(fixture, factory.OtpKey);
         var failures = 0;
         var passed = 0;
-        var checks = new IdentityHttpChecks(factory, database).Cases
+            var checks = new IdentityHttpChecks(factory, database).Cases
             .Where(check => sectionsOnly
                 ? check.Name.StartsWith("Versioned public sections", StringComparison.Ordinal)
-                : !changelogOnly || check.Name.StartsWith("Anonymous changelog", StringComparison.Ordinal)).ToArray();
+                : changelogOnly
+                    ? check.Name.StartsWith("Anonymous changelog", StringComparison.Ordinal)
+                    : !liveStatusOnly || check.Name.StartsWith("Anonymous live status", StringComparison.Ordinal)).ToArray();
         try
         {
             // Validate the actual DI connection before any request can touch a database.
@@ -157,7 +160,7 @@ internal static class TestRunner
                     Console.Error.WriteLine($"FAIL {name}: {exception.GetType().Name}: {exception.Message}{reason}");
                 }
             }
-            try { if (!sectionsOnly && !changelogOnly) await WebAdminHttpChecks.RunAsync(fixturePath, fixture, database.SnapshotFixtureAdminIds()); }
+            try { if (!sectionsOnly && !changelogOnly && !liveStatusOnly) await WebAdminHttpChecks.RunAsync(fixturePath, fixture, database.SnapshotFixtureAdminIds()); }
             catch (Exception error)
             {
                 failures++;

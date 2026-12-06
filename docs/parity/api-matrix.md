@@ -9,9 +9,9 @@ Original operations (one per route decorator and method): **785**
 
 | Status | Count |
 |---|---|
-| ported | 28 |
+| ported | 29 |
 | partial | 30 |
-| missing | 687 |
+| missing | 686 |
 | provider-gated | 38 |
 | deprecated-by-design | 2 |
 
@@ -19,7 +19,7 @@ Original operations (one per route decorator and method): **785**
 
 | Phase | Ported | Partial | Missing | Provider-gated | Deprecated |
 |---|---|---|---|---|---|
-| 3 | 1 | 28 | 111 | 8 | 0 |
+| 3 | 2 | 28 | 110 | 8 | 0 |
 | 4 | 8 | 2 | 423 | 22 | 2 |
 | 5 | 19 | 0 | 153 | 8 | 0 |
 
@@ -102,7 +102,7 @@ Original operations (one per route decorator and method): **785**
 | root | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
 | club | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
 | academy | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
-| live-status | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
+| live-status | 3 | 1 | 1 | 0 | 0 | 0 | 0 |
 | standings | 3 | 1 | 0 | 1 | 0 | 0 | 0 |
 | current-season | 3 | 1 | 0 | 0 | 1 | 0 | 0 |
 | contact | 3 | 1 | 0 | 0 | 1 | 0 | 0 |

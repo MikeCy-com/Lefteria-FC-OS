@@ -103,7 +103,7 @@ Operations: 25 (missing 13, partial 12) · screens: 0
 
 News/posts, gallery, videos, reels, fixtures, calendar, live match, OG/SEO, changelog.
 
-Operations: 53 (missing 45, partial 8) · screens: 0
+Operations: 53 (ported 1, missing 44, partial 8) · screens: 0
 
 <details><summary>Operations</summary>
 
@@ -111,7 +111,7 @@ Operations: 53 (missing 45, partial 8) · screens: 0
 - `GET /api/fixtures` — partial (fixtures)
 - `GET /api/fixtures/head-to-head` — partial (fixtures)
 - `GET /api/fixtures/{fixture_id}` — partial (fixtures)
-- `GET /api/live-status` — missing (live-status)
+- `GET /api/live-status` — ported (live-status)
 - `GET /api/news` — partial (news)
 - `GET /api/news/{news_id}` — partial (news)
 - `GET /api/live-match` — missing (live-match)

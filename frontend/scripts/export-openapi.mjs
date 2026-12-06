@@ -78,6 +78,13 @@ try {
     ['created_at', 'id', 'items', 'released_at', 'status', 'summary', 'title', 'type', 'updated_at', 'version']);
   assert.equal(document.paths['/api/admin/changelog'], undefined);
   assert.equal(document.paths['/api/admin/system/status'], undefined);
+  const liveStatus = document.paths['/api/live-status'].get;
+  assert.equal(liveStatus.operationId, 'GetPublicLiveStatus');
+  assert.equal(liveStatus.security, undefined);
+  assert.deepEqual(Object.keys(liveStatus.responses).sort(), ['200', '503']);
+  assert.equal(liveStatus.responses['200'].content['application/json'].schema.$ref, '#/components/schemas/PublicLiveStatusDocument');
+  assert.deepEqual(document.components.schemas.PublicLiveStatusDocument.required, ['live']);
+  assert.equal(document.paths['/api/live-match'], undefined);
 
   const trialsAdmin = document.paths['/api/admin/trials/settings'];
   assert.deepEqual(Object.keys(trialsAdmin), ['get']);
