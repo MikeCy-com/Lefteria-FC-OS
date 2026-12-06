@@ -49,6 +49,20 @@ public sealed class PublicRouteSlugRegistry : Migration
           ON CONFLICT DO NOTHING;
       END $reserve$;
 
+      CREATE FUNCTION public_content.route_slug_stem(_public_name text,_fallback text)
+      RETURNS text LANGUAGE plpgsql IMMUTABLE STRICT SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $stem$
+      DECLARE stem text;
+      BEGIN
+        stem := regexp_replace(normalize(_public_name,NFD),U&'[\0300-\036f]','','g');
+        stem := lower(translate(stem,'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ','αβγδεζηθικλμνξοπρστυφχψω') COLLATE "C");
+        stem := regexp_replace(stem,'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}','','g');
+        stem := replace(replace(replace(stem,'θ','th'),'χ','ch'),'ψ','ps');
+        stem := translate(stem,'αβγδεζηικλμνξοπρσςτυφω','avgdeziiklmnxoprsstyfo');
+        stem := rtrim(left(trim(both '-' from regexp_replace(stem COLLATE "C",'[^a-z0-9]+','-','g')),80),'-');
+        RETURN CASE WHEN stem='' THEN _fallback ELSE stem END;
+      END $stem$;
+      REVOKE ALL ON FUNCTION public_content.route_slug_stem(text,text) FROM PUBLIC;
+
       -- Publish-time allocation only. A rename retains its previous alias, and a
       -- record returning to an earlier name recovers its own existing reservation.
       CREATE FUNCTION public_content.claim_route_slug(_kind text,_org text,_locale text,_id text,_public_name text)
@@ -66,13 +80,7 @@ public sealed class PublicRouteSlugRegistry : Migration
         IF current_setting('transaction_isolation') <> 'read committed'
           THEN RAISE EXCEPTION 'route_slug_read_committed_required' USING ERRCODE='25001'; END IF;
 
-        stem := regexp_replace(normalize(_public_name,NFD),U&'[\0300-\036f]','','g');
-        stem := lower(translate(stem,'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ','αβγδεζηθικλμνξοπρστυφχψω') COLLATE "C");
-        stem := regexp_replace(stem,'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}','','g');
-        stem := replace(replace(replace(stem,'θ','th'),'χ','ch'),'ψ','ps');
-        stem := translate(stem,'αβγδεζηικλμνξοπρσςτυφω','avgdeziiklmnxoprsstyfo');
-        stem := rtrim(left(trim(both '-' from regexp_replace(stem COLLATE "C",'[^a-z0-9]+','-','g')),80),'-');
-        IF stem='' THEN stem := _kind; END IF;
+        stem := public_content.route_slug_stem(_public_name,_kind);
 
         PERFORM pg_advisory_xact_lock(54958847,hashtext(_kind || ':' || _locale));
         SELECT a.slug,a.basis INTO old_slug,old_basis FROM public_content.route_slug_aliases a
@@ -108,6 +116,7 @@ public sealed class PublicRouteSlugRegistry : Migration
       END $protect$;
       DROP FUNCTION public_content.claim_route_slug(text,text,text,text,text);
       DROP FUNCTION public_content.reserve_route_legacy_id(text,text,text);
+      DROP FUNCTION public_content.route_slug_stem(text,text);
       DROP TABLE public_content.route_slug_aliases,public_content.route_legacy_names;
       """);
 }
