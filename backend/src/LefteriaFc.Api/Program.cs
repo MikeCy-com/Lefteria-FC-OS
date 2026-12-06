@@ -252,6 +252,7 @@ app.MapPolls();
 app.MapFirstTeamTrialPublic();
 app.MapFirstTeamTrialsAdmin();
 app.MapPublicSections();
+app.MapPublicChangelog();
 app.MapPublicMedia();
 app.MapAcademyRegistration();
 app.MapWebsiteContact();
