@@ -1,5 +1,5 @@
-Warning: truncated output (original token count: 20294)
-Total output lines: 1226
+Warning: truncated output (original token count: 20284)
+Total output lines: 1225
 
 // Isolated, data-free visual smoke for the public and login experiences.
 // This uses only an ephemeral loopback Vite server and never targets Hostinger.
@@ -630,7 +630,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           viewport.name+' admin sidebar must fit the shared work area');
       }
       const news = page.getByTestId('admin-news-link');
- …294 tokens truncated…viewport.name,screenshot,...values,contrast:Math.round(textContrast(values.linkColor,values.navColor)*100)/100});
+ …284 tokens truncated…0});
+      measurements.push({viewport:viewport.name,screenshot,...values,contrast:Math.round(textContrast(values.linkColor,values.navColor)*100)/100});
       for (const [route,testid] of [
         ['users','admin-users-directory'],['staff','admin-staff-workspace'],
         ['drills','central-academy-drills'],['territories?organization_id=lefteria_fc_academy','admin-football-territories']
@@ -1209,4 +1210,3 @@ try {
   if (ownArtifacts) await rm(artifacts,{recursive:true,force:true});
 }
 
- M frontend/scripts/ui-visual-audit.mjs
