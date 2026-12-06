@@ -11,7 +11,9 @@ DECLARE
   v_reader_digest text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_scope uuid:=gen_random_uuid(); v_team text:='ci_live_'||md5(gen_random_uuid()::text);
   v_opp uuid:=gen_random_uuid(); v_field uuid:=gen_random_uuid();
-  v_match uuid:=gen_random_uuid(); v_second uuid:=gen_random_uuid();
+  v_match uuid:=gen_random_uuid(); v_second uuid:=gen_random_uuid(); v_other_match uuid:=gen_random_uuid();
+  v_other_team text:='ci_other_'||md5(gen_random_uuid()::text);
+  v_other_scope uuid:=gen_random_uuid(); v_other_opp uuid:=gen_random_uuid(); v_other_field uuid:=gen_random_uuid();
   v_day date:=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
   v_until timestamptz:=least(clock_timestamp()+interval '10 minutes',
     ((v_day+1)::timestamp AT TIME ZONE 'Asia/Nicosia'));
@@ -20,6 +22,7 @@ BEGIN
   FOREACH v_role IN ARRAY ARRAY[current_setting('lefteria_test.runtime_role'),current_setting('lefteria_test.admin_role')] LOOP
     IF has_function_privilege(v_role,'club.write_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean)','EXECUTE')
       OR has_function_privilege(v_role,'club.read_first_team_live_match()','EXECUTE')
+      OR has_function_privilege(v_role,'club.is_unique_published_live_first_team(text)','EXECUTE')
       OR has_table_privilege(v_role,'club.first_team_live_match_revisions','SELECT,INSERT,UPDATE,DELETE')
       OR has_table_privilege(v_role,'club.first_team_live_match_current','SELECT,INSERT,UPDATE,DELETE')
     THEN RAISE EXCEPTION 'runtime may not access live match authority'; END IF;
@@ -32,26 +35,45 @@ BEGIN
   INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
     VALUES(gen_random_uuid(),v_digest,v_actor,repeat('a',64),clock_timestamp(),clock_timestamp()+interval '1 hour'),
           (gen_random_uuid(),v_reader_digest,v_reader,repeat('b',64),clock_timestamp(),clock_timestamp()+interval '1 hour');
-  INSERT INTO club.teams(id,organization_id,name) VALUES(v_team,'lefteria_fc','CI Native First Team');
-  INSERT INTO club.football_operational_scopes(id,organization_id,team_id) VALUES(v_scope,'lefteria_fc',v_team);
-  INSERT INTO club.football_team_admin_grants(admin_account_id,scope_id,role) VALUES(v_actor,v_scope,'team_manager');
+  INSERT INTO club.teams(id,organization_id,name)
+    VALUES(v_team,'lefteria_fc','CI Native First Team'),(v_other_team,'lefteria_fc','CI Other Club Team');
+  INSERT INTO club.football_operational_scopes(id,organization_id,team_id)
+    VALUES(v_scope,'lefteria_fc',v_team),(v_other_scope,'lefteria_fc',v_other_team);
+  INSERT INTO club.football_team_admin_grants(admin_account_id,scope_id,role)
+    VALUES(v_actor,v_scope,'team_manager'),(v_actor,v_other_scope,'team_manager');
   INSERT INTO club.football_opponents(id,organization_id,scope_id,name)
-    VALUES(v_opp,'lefteria_fc',v_scope,'Synthetic Opponent');
+    VALUES(v_opp,'lefteria_fc',v_scope,'Synthetic Opponent'),(v_other_opp,'lefteria_fc',v_other_scope,'Synthetic Other Opponent');
   INSERT INTO club.football_playing_fields(id,organization_id,scope_id,name,google_maps_url)
-    VALUES(v_field,'lefteria_fc',v_scope,'Synthetic Ground','https://www.google.com/maps/place/synthetic');
+    VALUES(v_field,'lefteria_fc',v_scope,'Synthetic Ground','https://www.google.com/maps/place/synthetic'),
+      (v_other_field,'lefteria_fc',v_other_scope,'Synthetic Other Ground','https://www.google.com/maps/place/synthetic-other');
   INSERT INTO public_content.documents(kind,organization_id,id,data_json,display_order)
-    VALUES('team','lefteria_fc',v_team,jsonb_build_object('id',v_team,'organization_id','lefteria_fc','name','CI Native Team'),0),
+    VALUES('team','lefteria_fc',v_team,jsonb_build_object('id',v_team,'organization_id','lefteria_fc','name','CI Native Team','level','First Team'),0),
+      ('team','lefteria_fc',v_other_team,jsonb_build_object('id',v_other_team,'organization_id','lefteria_fc','name','CI Other Team','level','Women'),0),
       ('fixture','lefteria_fc','ci-old-'||v_team,jsonb_build_object('id','ci-old-'||v_team,
         'organization_id','lefteria_fc','home_team','Synthetic Historical Club','away_team','Synthetic Historical Opponent',
         'status','Live','match_date','2020-03-01','match_time','10:00','home_score',5,'away_score',3),0);
   INSERT INTO club.football_match_drafts(id,organization_id,scope_id,club_team_id,opponent_id,playing_field_id,match_date,kickoff_local)
     VALUES(v_match,'lefteria_fc',v_scope,v_team,v_opp,v_field,v_day,time '00:00'),
-          (v_second,'lefteria_fc',v_scope,v_team,v_opp,v_field,v_day,time '00:00:00.001');
+          (v_second,'lefteria_fc',v_scope,v_team,v_opp,v_field,v_day,time '00:00:00.001'),
+          (v_other_match,'lefteria_fc',v_other_scope,v_other_team,v_other_opp,v_other_field,v_day,time '00:00');
 
   IF club.read_first_team_live_match()<>jsonb_build_object('status','unavailable')
   THEN RAISE EXCEPTION 'uninitialized authority or old import unexpectedly reported current'; END IF;
   PERFORM club.write_admin_match_publication(v_digest,'lefteria_fc',v_match,0,'publish',NULL,NULL,true);
   PERFORM club.write_admin_match_publication(v_digest,'lefteria_fc',v_second,0,'publish',NULL,NULL,true);
+  PERFORM club.write_admin_match_publication(v_digest,'lefteria_fc',v_other_match,0,'publish',NULL,NULL,true);
+  BEGIN
+    PERFORM club.write_first_team_live_match(v_digest,v_other_match,1,0,'start',0,0,v_until,true);
+    RAISE EXCEPTION 'native alternate Club team accepted from organization alone';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE public_content.documents SET data_json=data_json-'level'
+    WHERE kind='team' AND organization_id='lefteria_fc' AND id=v_team;
+  BEGIN
+    PERFORM club.write_first_team_live_match(v_digest,v_match,1,0,'start',0,0,v_until,true);
+    RAISE EXCEPTION 'missing explicit First Team level accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE public_content.documents SET data_json=data_json||jsonb_build_object('level','First Team')
+    WHERE kind='team' AND organization_id='lefteria_fc' AND id=v_team;
   BEGIN
     PERFORM club.write_first_team_live_match(v_reader_digest,v_match,1,0,'start',0,0,v_until,true);
     RAISE EXCEPTION 'unscoped manager started match';
@@ -72,6 +94,16 @@ BEGIN
     OR v_result#>>'{fixture,home_score}' IS DISTINCT FROM '0'
     OR (SELECT count(*) FROM jsonb_object_keys(v_result->'fixture'))<>6
   THEN RAISE EXCEPTION 'live status did not project exact native public card'; END IF;
+  UPDATE public_content.documents SET data_json=data_json||jsonb_build_object('level','First Team')
+    WHERE kind='team' AND organization_id='lefteria_fc' AND id=v_other_team;
+  IF club.read_first_team_live_match()<>jsonb_build_object('status','unavailable')
+  THEN RAISE EXCEPTION 'ambiguous First Team designation leaked live detail'; END IF;
+  BEGIN
+    PERFORM club.write_first_team_live_match(v_digest,v_match,1,1,'update',1,0,v_until,true);
+    RAISE EXCEPTION 'ambiguous designation accepted on live update';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE public_content.documents SET data_json=data_json||jsonb_build_object('level','Women')
+    WHERE kind='team' AND organization_id='lefteria_fc' AND id=v_other_team;
   BEGIN
     PERFORM club.write_first_team_live_match(v_digest,v_second,1,1,'start',0,0,v_until,true);
     RAISE EXCEPTION 'second active match accepted';

@@ -35,6 +35,20 @@ public sealed class FirstTeamLiveMatchAuthority : Migration
       ALTER TABLE club.first_team_live_match_current ENABLE ROW LEVEL SECURITY;
       REVOKE ALL ON club.first_team_live_match_revisions,club.first_team_live_match_current FROM PUBLIC;
 
+      -- The organization also owns other senior teams. Require exactly one
+      -- explicitly published First Team level; never select the first club team
+      -- or infer "First Team" from the native fixture's owner alone.
+      CREATE FUNCTION club.is_unique_published_live_first_team(_team text) RETURNS boolean
+      LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $team$
+        SELECT count(*)=1 AND coalesce(bool_or(public_team.id=_team),false)
+        FROM public_content.documents public_team
+        JOIN club.teams native_team ON native_team.id=public_team.id AND native_team.organization_id='lefteria_fc'
+        WHERE public_team.kind='team' AND public_team.organization_id='lefteria_fc'
+          AND lower(btrim(public_team.data_json->>'level')) IN
+            ('first team','first_team','a team','a. team','α ομάδα','α. ομάδα','πρώτη ομάδα')
+      $team$;
+      REVOKE ALL ON FUNCTION club.is_unique_published_live_first_team(text) FROM PUBLIC;
+
       CREATE FUNCTION club.write_first_team_live_match(
         _digest text,_draft uuid,_publication integer,_expected bigint,_action text,
         _home integer,_away integer,_valid_until timestamptz,_confirm boolean
@@ -62,7 +76,8 @@ public sealed class FirstTeamLiveMatchAuthority : Migration
         SELECT * INTO d FROM club.football_match_drafts
           WHERE id=_draft AND organization_id='lefteria_fc' AND academy_group_id IS NULL
             AND academy_location_id IS NULL AND club_team_id IS NOT NULL FOR UPDATE;
-        IF NOT FOUND OR NOT coalesce(club.admin_football_allowed(v_actor,v_role,'lefteria_fc',d.scope_id,NULL,true),false)
+        IF NOT FOUND OR NOT club.is_unique_published_live_first_team(d.club_team_id)
+          OR NOT coalesce(club.admin_football_allowed(v_actor,v_role,'lefteria_fc',d.scope_id,NULL,true),false)
         THEN RAISE EXCEPTION 'first_team_live_match_scope_denied' USING ERRCODE='42501'; END IF;
         SELECT * INTO p FROM club.football_match_publications WHERE draft_id=d.id FOR UPDATE;
         IF NOT FOUND OR p.version<>_publication OR p.status<>'Scheduled' OR NOT club.match_fixture_visible(d)
@@ -76,6 +91,8 @@ public sealed class FirstTeamLiveMatchAuthority : Migration
         SELECT actor_id,account_role INTO STRICT v_actor,v_role
           FROM club.authorize_admin_football(_digest,'lefteria_fc');
         v_now:=clock_timestamp();
+        IF NOT club.is_unique_published_live_first_team(d.club_team_id)
+        THEN RAISE EXCEPTION 'first_team_live_match_scope_denied' USING ERRCODE='42501'; END IF;
         IF coalesce(current_live.revision,0)<>_expected
         THEN RAISE EXCEPTION 'first_team_live_match_conflict' USING ERRCODE='23505'; END IF;
         IF _action<>'finish' AND
@@ -88,7 +105,8 @@ public sealed class FirstTeamLiveMatchAuthority : Migration
             AND EXISTS(SELECT 1 FROM club.football_match_publications prior
               JOIN club.football_match_drafts prior_draft ON prior_draft.id=prior.draft_id
               WHERE prior.draft_id=current_live.draft_id AND prior.version=current_live.publication_version
-                AND prior.status='Scheduled' AND club.match_fixture_visible(prior_draft)))
+                AND prior.status='Scheduled' AND club.match_fixture_visible(prior_draft)
+                AND club.is_unique_published_live_first_team(prior_draft.club_team_id)))
             OR EXISTS(SELECT 1 FROM club.first_team_live_match_revisions l
               WHERE l.draft_id=d.id AND l.publication_version=p.version AND l.action='start')
           THEN RAISE EXCEPTION 'first_team_live_match_already_started' USING ERRCODE='23505'; END IF;
@@ -130,7 +148,7 @@ public sealed class FirstTeamLiveMatchAuthority : Migration
           FROM club.first_team_live_match_current c JOIN club.first_team_live_match_revisions l USING(revision)
           LEFT JOIN club.football_match_drafts d ON d.id=l.draft_id AND d.organization_id='lefteria_fc'
             AND d.academy_group_id IS NULL AND d.academy_location_id IS NULL AND d.club_team_id IS NOT NULL
-            AND club.match_fixture_visible(d)
+            AND club.match_fixture_visible(d) AND club.is_unique_published_live_first_team(d.club_team_id)
           LEFT JOIN club.football_match_publications p ON p.draft_id=d.id
           WHERE c.singleton),jsonb_build_object('status','unavailable'))
       $read$;
@@ -145,6 +163,7 @@ public sealed class FirstTeamLiveMatchAuthority : Migration
       END $guard$;
       DROP FUNCTION club.read_first_team_live_match();
       DROP FUNCTION club.write_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean);
+      DROP FUNCTION club.is_unique_published_live_first_team(text);
       DROP TABLE club.first_team_live_match_current,club.first_team_live_match_revisions;
       """);
 }
