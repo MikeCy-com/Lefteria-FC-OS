@@ -326,6 +326,7 @@ app.MapSocialContentPlans();
 app.MapAcademyOffice();
 app.MapAcademyGuardianProof();
 app.MapAdminFootballTerritories();
+app.MapAdminFirstTeamLiveMatch();
 app.MapAdminFootballTerritoryAccess();
 app.MapAdminAcademyLocationFinance();
 app.MapAdminFinanceOverview();
