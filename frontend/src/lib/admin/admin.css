@@ -4,7 +4,7 @@
   --admin-accent: var(--admin-gold);
   --admin-accent-border: #ae8240;
   --admin-tint: #292112;
-  --admin-gold: var(--club-accent,#f5a623);
+  --admin-gold: var(--club-accent,#f6bb38);
   --admin-canvas: var(--admin-ink);
   --admin-surface: #131313;
   --admin-soft: #1b1b1b;
@@ -165,7 +165,7 @@
   position:absolute;z-index:-1;inset:0;content:'';
   background:linear-gradient(180deg,#08080818 0%,#080808d6 100%);
 }
-.admin-app .admin-signin-story img { position:relative;z-index:0;inset:auto;width:min(34%,220px);height:auto;max-height:220px;object-fit:contain;align-self:center;justify-self:center;filter:drop-shadow(0 0 24px #f5a6232b); }
+.admin-app .admin-signin-story img { position:relative;z-index:0;inset:auto;width:min(34%,220px);height:auto;max-height:220px;object-fit:contain;align-self:center;justify-self:center;filter:drop-shadow(0 0 24px #f6bb382b); }
 .admin-app .admin-signin-story span {
   width:fit-content;border-inline-start:4px solid var(--admin-gold);padding-inline-start:clamp(12px,2vw,24px);
   font:800 clamp(3.1rem,6.1vw,6rem)/.88 var(--admin-display);letter-spacing:-.02em;

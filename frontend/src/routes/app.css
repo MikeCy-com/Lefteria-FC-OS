@@ -1,7 +1,7 @@
 :root {
   --club-ink: #080808;
   --club-paper: #ffffff;
-  --club-accent: #f5a623;
+  --club-accent: #f6bb38;
   font-family: "Fira Sans", system-ui, sans-serif;
   color: var(--club-paper);
   background: var(--club-ink);

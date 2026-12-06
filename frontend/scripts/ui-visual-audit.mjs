@@ -132,7 +132,7 @@ async function verifyPublishedThemeControls(browser, base) {
         tileRadius:style(tile).borderTopLeftRadius,
         tilesGap:style(tiles).columnGap,
         buttonRadius:style(button).borderTopLeftRadius,
-        mottoHeight:style(motto).minHeight,
+        mottoHeight:style(motto.closest('.club-hero-controls')).minHeight,
         headingSize:style(heading).fontSize,
         headingFamily:style(heading).fontFamily,
         headerBackground:style(header).backgroundColor,

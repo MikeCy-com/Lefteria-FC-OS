@@ -72,10 +72,14 @@
   grid-row: 2;
   z-index: 1;
   min-width: 0;
+  min-height: var(--lf-layout-motto-height, 120px);
   padding: 8px var(--club-page-padding) max(10px, env(safe-area-inset-bottom));
   border-block-start: 1px solid color-mix(in srgb, var(--lf-color-text) 32%, transparent);
 }
 .home-brand-interval {
+  display: flex;
+  align-items: center;
+  min-height: var(--lf-layout-motto-height, 120px);
   min-width: 0;
   color: var(--lf-color-accent);
   font: 800 13px/1.2 var(--club-display);

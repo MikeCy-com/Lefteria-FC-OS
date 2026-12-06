@@ -28,7 +28,7 @@
   --lf-color-text: var(--club-paper, #ffffff);
   --lf-color-muted: #bdbdbd;
   --lf-color-border: #373737;
-  --lf-color-accent: var(--club-accent, #f5a623);
+  --lf-color-accent: var(--club-accent, #f6bb38);
   --lf-color-link: var(--lf-color-accent);
   --lf-color-on-accent: var(--club-ink, #080808);
 }

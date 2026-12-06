@@ -40,19 +40,19 @@
 <style>
   .home-standings{min-width:0;padding:24px 0;border-block:1px solid var(--lf-color-border,#303030);color:var(--lf-color-text,#fff)}
   header{display:flex;align-items:end;justify-content:space-between;gap:18px;margin:0 0 18px}
-  header .public-eyebrow{margin:0 0 7px;color:var(--lf-color-accent,#F5A623);font-size:11px;font-weight:700;letter-spacing:.08em}
+  header .public-eyebrow{margin:0 0 7px;color:var(--lf-color-accent,#f6bb38);font-size:11px;font-weight:700;letter-spacing:.08em}
   h2{margin:0;font:700 clamp(24px,3vw,34px)/1 var(--club-display,'Fira Sans Extra Condensed',sans-serif)}
-  header a{display:flex;align-items:center;gap:8px;color:var(--lf-color-accent,#F5A623);font-size:12px;font-weight:700;text-decoration:none}
+  header a{display:flex;align-items:center;gap:8px;color:var(--lf-color-accent,#f6bb38);font-size:12px;font-weight:700;text-decoration:none}
   .home-standings-scroll{overflow:auto;overscroll-behavior-inline:contain}
   table{width:100%;min-width:580px;border-collapse:collapse;text-align:start;font-size:13px;font-variant-numeric:tabular-nums}
-  thead{color:var(--lf-color-accent,#F5A623);background:#111}
+  thead{color:var(--lf-color-accent,#f6bb38);background:#111}
   th,td{padding:12px 10px;border-bottom:1px solid var(--lf-color-border,#303030);white-space:nowrap}
   tbody th{font-weight:600}
   .standing-team{display:flex;align-items:center;gap:10px;min-width:0}
   .standing-team :global(img){width:27px;height:27px;object-fit:contain;flex:none}
-  .points{color:var(--lf-color-accent,#F5A623);font-weight:800}
+  .points{color:var(--lf-color-accent,#f6bb38);font-weight:800}
   .positive{color:#56c680}.negative{color:#ee6671}
-  tr.club-row{background:color-mix(in srgb,var(--lf-color-accent,#F5A623) 9%,transparent)}
+  tr.club-row{background:color-mix(in srgb,var(--lf-color-accent,#f6bb38) 9%,transparent)}
   .home-standings-empty{margin:0;padding:22px 0;color:var(--lf-color-muted,#aaa)}
   @media(max-width:600px){header{align-items:start;flex-direction:column} th,td{padding:11px 8px}}
 </style>
