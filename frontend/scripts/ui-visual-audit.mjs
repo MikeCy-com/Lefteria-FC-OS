@@ -543,6 +543,25 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       });
       const response = await page.goto(base+'/admin',{waitUntil:'domcontentloaded',timeout:30000});
       assert.equal(response?.status(),200);
+      const actions = page.getByTestId('admin-role-action-list');
+      await actions.waitFor({state:'visible',timeout:20000});
+      const clubMetrics = page.getByRole('region',{name:'Στατιστικά συλλόγου',exact:true});
+      await clubMetrics.locator('.admin-club-metrics-grid[aria-busy="false"]').waitFor({state:'visible'});
+      const metricValues = clubMetrics.locator('.admin-club-metrics-grid strong');
+      await metricValues.first().filter({hasText:/^1$/}).waitFor({state:'visible'});
+      assert.deepEqual(await metricValues.allTextContents(),['1','0','0','0']);
+      const cards = actions.getByRole('link');
+      assert.equal(await cards.count(),6);
+      const actionBox = await actions.boundingBox(), panelBox = await clubMetrics.boundingBox();
+      assert.ok(actionBox && panelBox && panelBox.y >= actionBox.y + actionBox.height);
+      assert.ok(Math.abs(actionBox.x-panelBox.x) < 2 && Math.abs(actionBox.width-panelBox.width) < 2);
+      if (viewport.width >= 1440) {
+        const actionTops = await cards.evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
+        const metricTops = await metricValues.evaluateAll(items => items.map(item => item.parentElement.getBoundingClientRect().top));
+        assert.equal(new Set(actionTops).size,1,'Six actions should share a desktop row');
+        assert.equal(new Set(metricTops).size,1,'Club counts should share a desktop row');
+      }
+      await page.screenshot({path:path.join(artifacts,'admin-dashboard-cards-'+viewport.name+'.png'),animations:'disabled'});
       const sidebar = page.getByTestId('admin-structured-navigation');
       if (viewport.width <= 760) {
         const toggle = page.locator('button[aria-controls="admin-navigation"]');
