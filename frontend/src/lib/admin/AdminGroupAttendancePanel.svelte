@@ -208,19 +208,19 @@
   .attendance-dates label{display:grid;gap:6px;font-size:12px}
   .attendance-dates input{min-width:180px;min-height:42px}
   .attendance-events{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
-  .attendance-events button{display:grid;gap:5px;text-align:left;min-height:88px;color:#eee;
-    background:#151719;border:1px solid #51555a;padding:12px;cursor:pointer}
-  .attendance-events button.chosen{border-color:#ffcc61;background:#2f2415}
+  .attendance-events button{display:grid;gap:5px;text-align:left;min-height:88px;color:var(--admin-text);
+    background:var(--admin-surface);border:1px solid var(--admin-line);padding:12px;cursor:pointer}
+  .attendance-events button.chosen{border-color:var(--admin-accent-border);background:var(--admin-tint)}
   .attendance-events span,.attendance-events small{font-size:12px}
   .attendance-register-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
   .attendance-register-list{display:grid;gap:9px}
   .attendance-player{display:flex;justify-content:space-between;align-items:center;gap:15px;
-    border:1px solid #4b4b4b;padding:12px;background:#111}
+    border:1px solid var(--admin-line);padding:12px;background:var(--admin-surface)}
   .attendance-player>div:first-child{display:grid;gap:5px}
-  .attendance-player small,.attendance-player span{color:#c9c9c9;font-size:12px}
+  .attendance-player small,.attendance-player span{color:var(--admin-muted);font-size:12px}
   .attendance-actions{display:flex;gap:6px;flex-wrap:wrap}
-  .attendance-actions button{min-height:40px;min-width:70px;padding:8px;border:1px solid #837448;background:#171819;color:#eee}
-  .attendance-actions button.chosen{background:#f6bb38;color:#111}
-  .attendance-error{color:#ffb5a6}.attendance-notice{color:#b9e6b9}
+  .attendance-actions button{min-height:40px;min-width:70px;padding:8px;border:1px solid var(--admin-accent-border);background:var(--admin-surface);color:var(--admin-text)}
+  .attendance-actions button.chosen{background:var(--admin-gold);color:#111}
+  .attendance-error{color:var(--admin-error-ink)}.attendance-notice{color:var(--admin-success-ink)}
   @media(max-width:650px){.attendance-player{flex-direction:column;align-items:flex-start}}
 </style>

@@ -35,10 +35,12 @@ try {
   for(const stream of [server.stdout,server.stderr])
     stream.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-4000);});
   let ready=false;
-  for(let i=0;i<120;i++){
+  const startupDeadline=Date.now()+120_000;
+  while(Date.now()<startupDeadline){
     assert.equal(server.exitCode,null,'Isolated Vite server exited: '+logs);
     try {
-      const result=await fetch(origin+'/app/login',{signal:AbortSignal.timeout(1000)});
+      // The first SSR response can require a cold Svelte compilation.
+      const result=await fetch(origin+'/app/login',{signal:AbortSignal.timeout(60_000)});
       if(result.ok){ready=true;break;}
     } catch { /* local process is still starting */ }
     await delay(250);
@@ -60,6 +62,10 @@ try {
   assert.equal(await guestPage.getByTestId('mobile-app').count(),0);
   assert.equal(await guestPage.getByTestId('mobile-create-post').count(),0);
   assert.equal(await guestPage.locator('[data-mobile-role]').count(),0);
+  await guestPage.getByTestId('mobile-club-preview').waitFor();
+  assert.equal(await guestPage.getByTestId('guest-public-potm').count(),0,'Guest home is a club preview');
+  await guestPage.getByTestId('bottom-tab-more').click();
+  await guestPage.waitForURL(url=>url.searchParams.get('tab')==='more');
   assert.equal(await guestPage.getByTestId('guest-public-news').getAttribute('href'),'/app?tab=news');
   assert.equal(await guestPage.getByTestId('guest-public-matches').getAttribute('href'),'/app?tab=matches');
   assert.equal(await guestPage.getByTestId('guest-public-potm').getAttribute('href'),'/app?tab=potm');

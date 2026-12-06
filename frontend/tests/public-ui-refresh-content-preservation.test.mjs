@@ -27,7 +27,7 @@ test('UI refresh is opt-in, public-only and leaves media, words and dimensions t
 test('existing homepage, fixture, navigation and footer remain the content owners', () => {
   for (const expression of [
     /<HomeHero\b/, /<HomeDestinations\b/, /<HomeNews\b/,
-    /<Fixtures\b/, /<HomeAcademySpotlight\b/, /<SidelineBanner\b/
+    /<HomeAcademySpotlight\b/, /<SidelineBanner\b/
   ]) assert.match(home, expression);
   assert.match(hero, /firstTeamHeroBanner\(site\?\.teams\)/);
   assert.match(hero, /nextPublicFixture\(fixtureRows, now\)/);
@@ -38,7 +38,7 @@ test('existing homepage, fixture, navigation and footer remain the content owner
   assert.match(nav, /href="\/cart"/);
   assert.match(footer, /const isAcademy = \$derived/);
   assert.match(footer, /footerSocialGroups\(site \?\? \{ club \}\)/);
-  assert.doesNotMatch(shell, /<WebsitePageBlocks\b/);
+  assert.doesNotMatch(home, /<Fixtures\b|<HomeMatchShowcase\b/);
   assert.match(read('frontend/src/routes/pages/[slug]/+page.svelte'), /<WebsitePageBlocks\b/);
 });
 

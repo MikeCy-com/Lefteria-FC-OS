@@ -36,11 +36,12 @@ Owner-ordered backlog for Lefteria FC OS. Each item is a vertical slice with doc
 
 ## 4. Public website visual consistency
 
-**Goal:** Desktop and mobile layouts aligned with FC club shell (see `docs/fc-parity-audit.md`): typography, spacing, gold/dark tokens, navigation rail—modernized, not replaced.
+**Goal:** Match each public route to the current live Lefteria FC reference in `docs/implementation/editorial-ui-direction.md`, preserving the club identity, content and navigation.
 
 **References:**
 
-- `frontend/src/club-site/public.css`, `frontend/src/lib/public/club-polish.css`
+- `docs/implementation/editorial-ui-direction.md`
+- `frontend/src/lib/public/public.css`, `frontend/src/lib/public/club-home.css`
 - `.cursor/skills/visual-quality/SKILL.md`
 
 **Acceptance:** Visual audit script green at approved viewports; no stadium-editorial overrides where FC parity requires club tokens; homepage and key routes screenshot-reviewed.

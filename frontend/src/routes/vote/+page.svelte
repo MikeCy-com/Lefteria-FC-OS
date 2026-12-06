@@ -26,7 +26,7 @@
       {#if month}<p class="month" data-testid="potm-month">{month}</p>{/if}
       <p>Γνώρισε τους ποδοσφαιριστές της πρώτης ομάδας και δες τα διαθέσιμα δημοσιευμένα αποτελέσματα.</p>
       <div class="links">
-        <a class="public-button" href="/team?tab=roster">ΡΟΣΤΕΡ ↗</a>
+        <a class="public-button public-button-outline" href="/team?tab=roster">Ρόστερ ↗</a>
         <a class="public-button" href="/app?tab=potm">ΨΗΦΟΦΟΡΙΑ ΣΤΗΝ ΕΦΑΡΜΟΓΗ ↗</a>
       </div>
     </section>
@@ -53,7 +53,7 @@
       {/if}
 
       {#if result.candidates.length}
-        <div class="candidate-grid" data-testid="potm-candidates">
+        <div class="candidate-grid" class:tally-grid={result.status === 'published'} data-testid="potm-candidates">
           {#each result.candidates as player (player.id)}
             <article class="candidate" data-testid="potm-candidate">
               <div class="portrait"><PublicImage src={player.imageUrl} alt={player.name} /></div>
@@ -75,6 +75,11 @@
 </PublicShell>
 
 <style>
+  .candidate-grid.tally-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tally-grid .candidate {display:grid;grid-template-columns:70px minmax(0,1fr);align-items:center}
+  .tally-grid .portrait {height:100%;aspect-ratio:auto}
+  .tally-grid .candidate-votes {font-variant-numeric:tabular-nums}
+  @media(max-width:600px){.candidate-grid.tally-grid{grid-template-columns:minmax(0,1fr)}}
   .potm-page{width:min(100%,var(--lf-layout-page-max-width,1280px));margin:auto;padding:clamp(16px,3vw,40px);box-sizing:border-box}
   .potm-heading{padding:clamp(20px,4vw,48px);background:var(--lf-color-surface,#151719);border:1px solid var(--lf-color-border,#3b3830);border-radius:var(--lf-layout-card-radius,10px)}
   .potm-heading h1{margin:8px 0 12px;font-size:clamp(30px,5vw,52px);line-height:1.08;overflow-wrap:anywhere}

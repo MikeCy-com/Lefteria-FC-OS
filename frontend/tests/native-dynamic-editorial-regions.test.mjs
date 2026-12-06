@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {nativeEditorialBlocks} from '../src/lib/public/native-editorial-regions.ts';
-import {isHomepageEditorialSlug,nativeEditorialOwnerAllowed,withWebsitePages,
+import {nativeEditorialBlocks,nativeEditorialRoute} from '../src/lib/public/native-editorial-regions.ts';
+import {isHomepageEditorialSlug,nativeEditorialOwnerAllowed,nativeEditorialPublicPath,NATIVE_EDITORIAL_REGIONS,withWebsitePages,
   } from '../src/lib/public/website-pages.ts';
 
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
@@ -58,12 +58,30 @@ test('native public routing and owner boundaries prevent cross-team content borr
   assert.match(api,/ValidateNativeEditorialRegions\(owner, body\.Slug, body\.Page\)/);
   assert.match(api,/ValidateNativeEditorialRegions\(owner, slug, body\.Page\)/);
   assert.match(api,/firstTeam && owner != "lefteria_fc"/);
-  assert.match(api,/content\.Blocks\.Count is < 1 or > 12/);
+  assert.match(api,/content\.Blocks\.Count > 12 \|\| content\.Blocks\.Count == 0 && content\.NativeSections is null/);
+});
+test('native page editor links and published content resolve to the exact route and owner',()=>{
+  assert.equal(nativeEditorialRoute('/academy/registration','lefteria_fc_academy'),'canonical-academy-registration-sections');
+  assert.equal(nativeEditorialRoute('/academy/registration','lefteria_fc'),undefined);
+  assert.equal(nativeEditorialRoute('/shop','lefteria_fc_academy'),undefined);
+  assert.equal(nativeEditorialRoute('/events/[id]','lefteria_fc'),undefined);
+  assert.equal(nativeEditorialRoute('/checkout','lefteria_fc'),undefined);
+  assert.equal(nativeEditorialRoute('/team/standings','lefteria_fc'),undefined,'The First Team tab renders its own block region');
+  assert.equal(nativeEditorialPublicPath('canonical-team-standings-sections','lefteria_fc'),'/team/standings');
+  assert.equal(nativeEditorialPublicPath('canonical-team-standings-sections','lefteria_fc_academy'),null);
+  assert.equal(nativeEditorialPublicPath('canonical-events-sections','lefteria_fc_academy'),'/events?scope=academy');
+  assert.equal(nativeEditorialPublicPath('canonical-sponsors-sections','lefteria_fc_academy'),'/sponsors/academy');
+  for(const [slug, owner] of Object.entries(NATIVE_EDITORIAL_REGIONS)) {
+    assert.ok(api.includes('"'+slug+'"'),slug+' must use native server validation');
+    assert.equal(isHomepageEditorialSlug(slug),true);
+    if(owner!=='both')assert.equal(nativeEditorialOwnerAllowed(slug,owner==='lefteria_fc'?'lefteria_fc_academy':'lefteria_fc'),false);
+  }
 });
 test('First Team tabs retain real player, match and statistics projections',()=>{
-  for(const key of ['roster','schedule','results','statistics'])assert.match(teamLoader,new RegExp('canonical-team-'+key+'-sections'));
+  for(const key of ['overview','roster','staff','schedule','results','statistics','gallery','venues','standings'])
+    assert.match(teamLoader,new RegExp('canonical-team-'+key+'-sections'));
   assert.match(teamLoader,/loadTeamPage\(url\)/);
-  assert.match(teamLoader,/nativeEditorialBlocks\(pages,'lefteria_fc',region\)/);
+  assert.match(teamLoader,/nativeEditorialBlocks\(pages,\s*'lefteria_fc',\s*region\)/);
   assert.match(team,/data-testid="team-cms-region"/);
   assert.match(team,/WebsitePageBlocks pageLayout=\{data\.editorialLayout\} blocks=\{data\.editorialBlocks \?\? \[\]\}/);
   for(const required of ['selectedTeamId','firstTeamStandings','team-scoped-standings','team-heading-photo',
@@ -74,7 +92,8 @@ test('News and Sponsors editorial blocks never replace article cards, sponsor ca
   assert.match(newsLoader,/loadPublicNews\(url\)/);
   assert.match(newsLoader,/readWebsitePages\(news\.organization\)/);
   assert.match(news,/data-testid="news-cms-region"/);
-  assert.match(news,/NewsCards articles=\{data\.news\.items\}/);
+  assert.match(news,/articles = \$derived\(data\.news\?\.items/);
+  assert.match(news,/NewsCards articles=\{remainingArticles\}/);
   assert.match(news,/public-pagination/);
   assert.match(sponsorsLoader,/loadPublicCatalog\(url,'sponsors'\)/);
   assert.match(sponsorsLoader,/readWebsitePages\(catalog\.organization\)/);

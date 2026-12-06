@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {compile} from 'svelte/compiler';
+import {render} from 'svelte/server';
 import {PUBLIC_APP_TABS,publicAppHref,fanPublicDestination} from '../src/lib/mobile/navigation.ts';
 import {GUEST_PUBLIC_LINKS} from '../src/lib/mobile/guest-navigation.ts';
 test('every public menu destination stays within the application shell',()=>{
@@ -23,4 +27,37 @@ test('public content loader does not use mobile identities; app renders real con
  assert.match(guest,/<MobilePublicContent tab=\{destination.tab\}/);
  assert.doesNotMatch(app,/goto\(destination\)|href=\{publicDestination\}/);
  assert.doesNotMatch(component,/PublicShell|target="_blank"|window\.open|href="\/(?:news|team|shop|events|academy)/);
+});
+
+test('public match routes preserve the fixture ID and render a focused branded match detail',async()=>{
+ const hooks=registerHooks({resolve(specifier,context,nextResolve){
+  if(specifier.startsWith('.')&&!/\.[a-z0-9]+$/i.test(specifier)){
+   try{return nextResolve(specifier+'.ts',context);}catch{}
+  }
+  return nextResolve(specifier,context);
+ },load(url,context,nextLoad){
+  if(url.endsWith('.svelte')){const filename=fileURLToPath(url);return{format:'module',source:compile(readFileSync(filename,'utf8'),{filename,generate:'server'}).js.code,shortCircuit:true};}
+  if(url.endsWith('.css'))return{format:'module',source:'export {};',shortCircuit:true};
+  return nextLoad(url,context);
+ }});
+ try{
+  const {default:MobilePublicContent}=await import('../src/lib/mobile/components/MobilePublicContent.svelte');
+  const fixture={id:'match-2026',organization_id:'lefteria_fc',academy_group_id:null,team_id:null,
+   match_date:'2026-10-25',match_time:'16:00',home_team:'Lefteria FC',away_team:'AEL Limassol',
+   home_team_logo:'/club.svg',away_team_logo:null,home_score:2,away_score:1,status:'Completed',competition:'League',venue:'Limassol'};
+  const view={kind:'football',tab:'matches',fixtures:[fixture],teams:[],players:[],standings:[],sectionsAvailable:true};
+  const detail=render(MobilePublicContent,{props:{tab:'matches',view,guest:true,matchId:'match-2026'}}).body;
+  assert.ok(detail.includes('data-testid="public-match-detail"'));
+  assert.ok(detail.includes('Lefteria FC'));
+  assert.ok(detail.includes('2 – 1'));
+  assert.ok(detail.includes('Limassol'));
+  assert.ok(detail.includes('/app?tab=matches'));
+  assert.equal(detail.includes('public-match-link'),false);
+  const listing=render(MobilePublicContent,{props:{tab:'matches',view,guest:true}}).body;
+  assert.ok(listing.includes('href="/app/match/match-2026"'));
+  const appSource=readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
+  const guestSource=readFileSync(new URL('../src/lib/mobile/components/MobileGuestHome.svelte',import.meta.url),'utf8');
+  assert.match(appSource,/matchId=\{calendarDetail\?\.kind==='match'\?calendarDetail\.id:null\}/);
+  assert.match(guestSource,/<MobilePublicContent[^>]*\{matchId\}/);
+ }finally{hooks.deregister();}
 });

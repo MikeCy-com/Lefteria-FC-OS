@@ -19,8 +19,12 @@ test('original-style match showcase uses the existing public snapshot, links and
  for(const marker of ['nextPublicFixture(firstTeam,current)','fixtureCountdown(next,current)','latestCompletedFirstTeamFixtures(firstTeam)','fixturePublicLink(next)','fixturePublicLink(last)','--lf-color-accent','--lf-layout-card-gap'])assert.ok(component.includes(marker),marker);
  assert.doesNotMatch(component,/fetch\(|localStorage|Math\.random/);
  const page=read('src/routes/+page.svelte');
+ assert.match(page,/<HomeHero/);
+ assert.match(page,/<HomeMatchShowcase site=\{data\.site\} \/>/);
  assert.ok(page.indexOf('<SidelineBanner')<page.indexOf('<HomeNews'));
  assert.ok(page.indexOf('<HomeNews')<page.indexOf('<HomeMatchShowcase'));
+ assert.ok(page.indexOf('<HomeMatchShowcase')<page.indexOf('<HomePotmCallout'));
+ assert.doesNotMatch(page,/<Fixtures/);
  const frame=read('src/lib/admin/AdminFrame.svelte');
  assert.ok(frame.indexOf('data-testid="admin-pos-link"')<frame.indexOf('data-testid="admin-crm-navigation"'));
  assert.ok(frame.indexOf('data-testid="admin-crm-navigation"')<frame.indexOf('data-testid="admin-first-team-navigation"'));

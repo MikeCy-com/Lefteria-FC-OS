@@ -129,10 +129,10 @@
   </section>
 {/if}
 <style>
-  .recommendation{padding:14px;border:1px solid #e4bd67;border-radius:12px;margin:12px 0;min-width:0;background:#25251e}
-  .kicker{color:#e4bd67;font-size:11px;font-weight:700;letter-spacing:.08em}h3{margin:8px 0;font-size:18px}
+  .recommendation{padding:14px;border:1px solid var(--lf-accent);border-radius:12px;margin:12px 0;min-width:0;background:var(--lf-accent-wash)}
+  .kicker{color:var(--lf-accent);font-size:11px;font-weight:700;letter-spacing:.08em}h3{margin:8px 0;font-size:18px}
   p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.note{font-size:12px;color:#c5c5c5}
-  button{font:inherit;font-weight:700;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid #e4bd67;border-radius:8px;background:#e4bd67;color:#171717;cursor:pointer}
-  .reading{border-top:1px solid #665e43;padding-top:12px;margin-top:12px;min-width:0}.article-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}button{margin:4px 4px 4px 0}
+  button{font:inherit;font-weight:700;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid var(--lf-accent);border-radius:8px;background:var(--lf-accent);color:var(--lf-on-accent);cursor:pointer}
+  .reading{border-top:1px solid var(--lf-brand-edge);padding-top:12px;margin-top:12px;min-width:0}.article-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}button{margin:4px 4px 4px 0}
   button:disabled{opacity:.5;cursor:default}
 </style>

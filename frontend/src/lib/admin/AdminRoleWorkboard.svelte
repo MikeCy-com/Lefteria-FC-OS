@@ -1,52 +1,53 @@
 <script lang="ts">
   import type {WebAdminSession} from './controller.ts';
-  import {ADMIN_ROLE_NAMES,isAdminRole} from './permissions.ts';
-  import {adminRoleActions} from './admin-role-workflows.ts';
+  import {adminRoleActions, type AdminRoleAction} from './admin-role-workflows.ts';
+  import PublicIcon from '../public/PublicIcon.svelte';
+  import type { PublicIconName } from '../public/icon-types.ts';
 
   let {user}:{user:WebAdminSession['user']}=$props();
-  const role=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'Προσωπικό');
   const actions=$derived(adminRoleActions(user));
   const assigned=$derived(user.organizations.filter(org=>
     org.id==='lefteria_fc'||org.id==='lefteria_fc_academy'));
+  const areas: Record<AdminRoleAction['area'], { name: string; icon: PublicIconName }> = {
+    academy: { name: 'Ακαδημία', icon: 'academy' },
+    finance: { name: 'Οικονομικά', icon: 'scale' },
+    content: { name: 'Περιεχόμενο', icon: 'news' },
+    team: { name: 'Αγωνιστικό', icon: 'shield' },
+    operations: { name: 'Λειτουργίες', icon: 'file' }
+  };
 </script>
 
 <section class="admin-role-workboard" data-testid="admin-role-workboard"
   aria-label="Επιτρεπόμενες εργασίες" data-role={user.role}>
   <header class="admin-workboard-header">
     <div>
-      <p class="admin-eyebrow">ΚΕΝΤΡΟ ΕΡΓΑΣΙΩΝ · {role}</p>
       <h2>Γρήγορες ενέργειες</h2>
+      {#if assigned.length>0}
+        <p class="admin-workboard-scopes">{assigned.map(org=>org.name).join(' · ')}</p>
+      {/if}
     </div>
     <a href="/admin/profile#access" data-testid="admin-workboard-access">
-      Οι αναθέσεις μου
+      Οι αναθέσεις μου <PublicIcon name="arrow" size={17}/>
     </a>
   </header>
-  {#if assigned.length>0}
-    <p class="admin-workboard-scopes">
-      <strong>Ενεργοί οργανισμοί:</strong>
-      {assigned.map(org=>org.name).join(' · ')}
-    </p>
-  {:else}
+  {#if assigned.length===0}
     <p role="status" class="admin-workboard-notice">
       Δεν έχει αποδοθεί ενεργός οργανισμός. Ζήτησε εξουσιοδότηση από τον Super Admin.
     </p>
   {/if}
   {#if actions.length>0}
-    <div class="admin-workboard-actions" data-testid="admin-role-action-list">
+    <ul class="admin-workboard-actions" data-testid="admin-role-action-list">
       {#each actions as action (action.id)}
-        <a class="admin-workboard-action" href={action.href}
-          data-testid={'admin-role-action-'+action.id}>
-          <span class="admin-workboard-area">
-            {action.area==='academy'?'ΑΚΑΔΗΜΙΑ':
-             action.area==='finance'?'ΟΙΚΟΝΟΜΙΚΑ':
-             action.area==='content'?'ΠΕΡΙΕΧΟΜΕΝΟ':
-             action.area==='team'?'ΑΓΩΝΙΣΤΙΚΟ':'ΛΕΙΤΟΥΡΓΙΕΣ'}
-          </span>
-          <strong>{action.title}</strong>
-          <span class="admin-workboard-open">Άνοιγμα <span aria-hidden="true">›</span></span>
-        </a>
+        <li>
+          <a class="admin-workboard-action" href={action.href} data-testid={'admin-role-action-'+action.id}>
+            <span class="admin-workboard-icon"><PublicIcon name={areas[action.area].icon} size={20}/></span>
+            <strong>{action.title}</strong>
+            <span class="admin-workboard-area">{areas[action.area].name}</span>
+            <span class="admin-workboard-open"><PublicIcon name="arrow" size={18}/></span>
+          </a>
+        </li>
       {/each}
-    </div>
+    </ul>
   {:else}
     <div class="admin-workboard-notice" role="status" data-testid="admin-role-no-assigned-actions">
       Δεν υπάρχουν ακόμη ενεργές λειτουργίες για αυτόν τον συνδυασμό ρόλου και δικαιωμάτων.
@@ -56,36 +57,25 @@
 </section>
 
 <style>
-  .admin-role-workboard{display:grid;gap:14px;margin:0 0 24px}
-  .admin-workboard-header{display:flex;align-items:end;justify-content:space-between;
-    flex-wrap:wrap;gap:14px}
-  .admin-workboard-header h2{margin:0 0 6px;font-size:clamp(22px,2.6vw,29px)}
-  .admin-workboard-header .admin-eyebrow{margin:0 0 6px}
-  .admin-workboard-header .admin-muted{margin:0;max-width:68ch;font-size:13px}
-  .admin-workboard-header>a{font-size:13px;min-height:42px;display:inline-flex;
-    align-items:center;padding:8px 12px;border:1px solid var(--admin-gold,#f6bb38);
-    border-radius:8px;text-decoration:none;color:var(--admin-gold,#f6bb38)}
-  .admin-workboard-scopes{margin:0;font-size:12px;color:var(--admin-muted,#b4bab3)}
-  .admin-workboard-scopes strong{color:inherit;font-weight:750}
-  .admin-workboard-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
-  .admin-workboard-action{display:flex;flex-direction:column;gap:7px;min-height:88px;
-    padding:12px;border:1px solid var(--admin-border,#3c3a33);border-radius:12px;
-    color:inherit!important;text-decoration:none!important;background:var(--admin-surface,#151515);
-    transition:border-color .16s,transform .16s}
-  .admin-workboard-action:hover,.admin-workboard-action:focus-visible{border-color:var(--admin-gold,#f6bb38)}
-  @media(prefers-reduced-motion:no-preference){
-    .admin-workboard-action:hover{transform:translateY(-2px)}
+  .admin-role-workboard { container:workboard / inline-size;display:grid;min-width:0;gap:10px; }
+  .admin-workboard-header { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 14px; }
+  .admin-workboard-header h2 { margin:0; }
+  .admin-workboard-header > a { display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:.875rem;font-weight:650; }
+  .admin-workboard-scopes { margin:3px 0 0;font-size:.8125rem;color:var(--admin-muted); }
+  .admin-workboard-actions { margin:0;padding:0;list-style:none;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:var(--admin-surface); }
+  .admin-workboard-actions > li + li { border-block-start:1px solid var(--admin-line); }
+  .admin-workboard-action { display:grid;grid-template:'icon action area arrow' auto / 37px minmax(0,1fr) auto auto;align-items:center;gap:10px;
+    min-height:64px;padding:11px 14px;color:var(--admin-text);text-decoration:none; }
+  .admin-workboard-action:is(:hover,:focus-visible) { background:var(--admin-tint); }
+  .admin-workboard-icon { grid-area:icon;display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--admin-line);
+    border-radius:var(--admin-radius);color:var(--admin-gold); }
+  .admin-workboard-area { grid-area:area;font-size:.76rem;color:var(--admin-muted); }
+  .admin-workboard-action strong { grid-area:action;font-size:.95rem;line-height:1.24; }
+  .admin-workboard-open { grid-area:arrow;display:flex;color:var(--admin-accent); }
+  .admin-workboard-notice { margin:0;padding:16px;border:1px dashed var(--admin-border);
+    color:var(--admin-muted);border-radius:var(--admin-radius);font-size:.875rem; }
+  @container workboard (width < 400px) {
+    .admin-workboard-action { grid-template:'icon action arrow' auto 'icon area arrow' auto / 34px minmax(0,1fr) auto;gap:2px 10px; }
+    .admin-workboard-icon { width:32px;height:32px; }
   }
-  .admin-workboard-area{font-size:10px;letter-spacing:.14em;color:var(--admin-gold,#f6bb38);
-    font-weight:800}
-  .admin-workboard-action strong{font-size:17px;line-height:1.3;color:inherit}
-  .admin-workboard-description{flex:1;font-size:12px;line-height:1.55;color:var(--admin-muted,#b4bab3)}
-  .admin-workboard-open{display:flex;justify-content:space-between;align-items:center;
-    gap:8px;font-size:12px;font-weight:700;color:var(--admin-gold,#f6bb38)}
-  .admin-workboard-open span{font-size:20px;line-height:1}
-  .admin-workboard-footnote{font-size:11px;margin:0;color:var(--admin-muted,#aeb2b3)}
-  .admin-workboard-notice{padding:16px;border:1px dashed var(--admin-border,#555);
-    color:var(--admin-muted,#b4bab3);border-radius:9px;font-size:13px}
-  @media(max-width:640px){.admin-workboard-actions{grid-template-columns:1fr}
-    .admin-workboard-action{min-height:76px}}
 </style>

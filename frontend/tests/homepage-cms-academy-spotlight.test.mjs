@@ -66,7 +66,7 @@ test('API validates new fixed slot on creation and updates independently of edit
   const editor=read('frontend/src/routes/admin/website-pages/+page.svelte');
   assert.match(editor,/openAcademySpotlight/);
   assert.match(editor,/isLockedRegion = \$derived\(isHero \|\| isSpotlight \|\| isAboutIntro \|\| isContactLead \|\| isAboutHistory \|\| isAcademyLead \|\| isShopLead \|\| isGlobalDesign \|\| isNavigationDesign\)/);
-  assert.match(editor,/isLockedRegion \? '\/' : websitePagePath/);
+  assert.match(editor,/return isLockedRegion\s*\?\s*'\/'\s*:\s*websitePagePath\(publishedSlug,organization\)/);
   assert.match(editor,/expected_version:selected.version,publish/);
   assert.match(editor,/hasAdminPermission/);
 });

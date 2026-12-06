@@ -32,3 +32,19 @@ export function formatShopPrice(value: number | string): string {
     style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2
   }).format(numeric);
 }
+
+export function merchandiseFilter(products: readonly ShopProduct[], query: URLSearchParams) {
+  const sortLabels = (values: string[]) =>
+    [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'el-CY', {numeric: true}));
+  const categories = sortLabels(products.map(product => product.category));
+  const sizes = sortLabels(products.flatMap(product => product.sizes));
+  const wantedCategory = query.get('category') ?? '';
+  const wantedSize = query.get('size') ?? '';
+  const category = categories.includes(wantedCategory) ? wantedCategory : '';
+  const size = sizes.includes(wantedSize) ? wantedSize : '';
+  return {
+    categories, sizes, category, size,
+    items: products.filter(product =>
+      (!category || product.category === category) && (!size || product.sizes.includes(size)))
+  };
+}

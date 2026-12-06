@@ -125,7 +125,7 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     assert.equal(events.cards[0].event.is_featured,false);
     const featured={...events,cards:events.cards.map(card=>({...card,event:{...card.event,is_featured:true}}))};
     assert.match(render(List,{props:{data:featured}}).body,/published-featured-event/);
-    assert.match(render(List,{props:{data:featured}}).body,/ΕΠΙΛΕΓΜΕΝΗ ΕΚΔΗΛΩΣΗ/);
+    assert.match(render(List,{props:{data:featured}}).body,/Επιλεγμένη εκδήλωση/);
     const undisclosedCapacity={...events,cards:events.cards.map(card=>({...card,event:{...card.event,capacity:null}}))};
     assert.doesNotMatch(render(List,{props:{data:undisclosedCapacity}}).body,/Θέσεις συνολικά/);
     const pastHtml=render(List,{props:{data:pastList}}).body;

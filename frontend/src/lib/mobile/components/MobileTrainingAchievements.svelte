@@ -88,12 +88,12 @@
   <button type="button" class="action" onclick={onClose}>Πίσω στο Training Hub</button>
 </section>
 <style>
-  .educational{min-width:0}.kicker{color:#e4bd67;font-size:11px;font-weight:700;letter-spacing:.08em}
+  .educational{min-width:0}.kicker{color:var(--lf-accent);font-size:11px;font-weight:700;letter-spacing:.08em}
   h2{font-size:22px}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
   .badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
-  button{font:inherit;color:inherit;cursor:pointer}.badges button{min-width:0;min-height:145px;background:#222428;border:1px solid #666;border-radius:12px;padding:12px;color:#c3c4c6;display:flex;flex-direction:column;align-items:center;gap:6px;overflow-wrap:anywhere}
-  .badges button.earned{color:#e4bd67;border-color:#e4bd67}.badges button[aria-pressed=true]{outline:2px solid #e4bd67;outline-offset:2px}
+  button{font:inherit;color:inherit;cursor:pointer}.badges button{min-width:0;min-height:145px;background:#222428;border:1px solid #666;border-radius:12px;padding:12px;color:var(--lf-muted);display:flex;flex-direction:column;align-items:center;gap:6px;overflow-wrap:anywhere}
+  .badges button.earned{color:var(--lf-accent);border-color:var(--lf-accent)}.badges button[aria-pressed=true]{outline:2px solid var(--lf-accent);outline-offset:2px}
   .locked{filter:blur(1.5px);opacity:.6}.badges span{font-size:12px;color:#ddd}.badges strong{font-size:14px}
-  .detail{padding:12px;border:1px solid #665e43;border-radius:9px;margin:12px 0}.detail meter{width:100%;accent-color:#e4bd67}
-  .action{min-height:44px;background:#252525;border:1px solid #777;border-radius:8px;margin:8px 8px 0 0;padding:10px 12px}.action:disabled{opacity:.5}
+  .detail{padding:12px;border:1px solid var(--lf-brand-edge);border-radius:9px;margin:12px 0}.detail meter{width:100%;accent-color:var(--lf-accent)}
+  .action{min-height:44px;background:var(--lf-elevated);border:1px solid #777;border-radius:8px;margin:8px 8px 0 0;padding:10px 12px}.action:disabled{opacity:.5}
 </style>

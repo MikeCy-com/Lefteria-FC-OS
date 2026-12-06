@@ -17,6 +17,8 @@ export type WebsitePageLayout = {
   margin_top?: 0|8|12|16|24|32|48|64|80|null;
   margin_bottom?: 0|8|12|16|24|32|48|64|80|null;
 };
+export type NativeSectionPlacement = { id: string; enabled: boolean };
+export type NativeSectionLayout = { version: 1; placements: NativeSectionPlacement[] };
 export type WebsiteBlock = { type: 'heading'|'paragraph'|'image'|'button'; text: string; url: string|null; level?: 2|3|4|5|6|null; layout?: WebsiteBlockLayout|null };
 export function validHeadingLevel(block:WebsiteBlock):boolean {
   return block.type==='heading' ? (block.level==null || [2,3,4,5,6].includes(block.level)) : block.level==null;
@@ -25,6 +27,7 @@ export type WebsitePageContent = {
   title: string; summary: string; seo_title: string; seo_description: string;
   menu_parent: 'hidden'|'root'|'club'|'team'|'academy'|'matches'|'news'|'events'|'shop'|'contact';
   menu_order: number; blocks: WebsiteBlock[]; layout?: WebsitePageLayout|null;
+  native_sections?: NativeSectionLayout|null;
 };
 export const DEFAULT_BLOCK_LAYOUT:WebsiteBlockLayout={width:'full',min_height:0,margin_top:0,margin_bottom:0};
 export const DEFAULT_PAGE_LAYOUT:Required<WebsitePageLayout>={max_width:1280,gap:24,side_padding:16,margin_top:0,margin_bottom:0};
@@ -100,18 +103,172 @@ export const CANONICAL_SHOP_LEAD_SLUG = 'canonical-shop-lead' as const;
 export const CANONICAL_GLOBAL_DESIGN_SLUG = 'canonical-global-design' as const;
 export const CANONICAL_NAVIGATION_DESIGN_SLUG = 'canonical-navigation-design' as const;
 export const NATIVE_EDITORIAL_REGIONS = {
+  'canonical-home-sections':'lefteria_fc',
+  'canonical-team-overview-sections':'lefteria_fc',
   'canonical-team-roster-sections':'lefteria_fc',
+  'canonical-team-staff-sections':'lefteria_fc',
   'canonical-team-schedule-sections':'lefteria_fc',
   'canonical-team-results-sections':'lefteria_fc',
   'canonical-team-statistics-sections':'lefteria_fc',
+  'canonical-team-gallery-sections':'lefteria_fc',
+  'canonical-team-venues-sections':'lefteria_fc',
+  'canonical-team-standings-sections':'lefteria_fc',
+  'canonical-academy-sections':'lefteria_fc_academy',
+  'canonical-academy-groups-sections':'lefteria_fc_academy',
+  'canonical-academy-philosophy-sections':'lefteria_fc_academy',
+  'canonical-academy-registration-sections':'lefteria_fc_academy',
+  'canonical-join-sections':'lefteria_fc_academy',
+  'canonical-trials-sections':'lefteria_fc',
+  'canonical-shop-sections':'lefteria_fc',
+  'canonical-player-of-the-month-sections':'lefteria_fc',
+  'canonical-about-sections':'both',
+  'canonical-contact-sections':'both',
   'canonical-news-sections':'both',
-  'canonical-sponsors-sections':'both'
+  'canonical-sponsors-sections':'both',
+  'canonical-events-sections':'both',
+  'canonical-partners-sections':'both',
+  'canonical-seasons-sections':'both',
+  'canonical-polls-sections':'both'
 } as const;
 export type NativeEditorialRegion = keyof typeof NATIVE_EDITORIAL_REGIONS;
+export const NATIVE_EDITORIAL_LABELS: Record<NativeEditorialRegion, string> = {
+  'canonical-home-sections': 'Αρχική',
+  'canonical-team-overview-sections': 'Πρώτη ομάδα · Επισκόπηση',
+  'canonical-team-roster-sections': 'Πρώτη ομάδα · Ρόστερ',
+  'canonical-team-staff-sections': 'Πρώτη ομάδα · Επιτελείο',
+  'canonical-team-schedule-sections': 'Πρώτη ομάδα · Πρόγραμμα',
+  'canonical-team-results-sections': 'Πρώτη ομάδα · Αποτελέσματα',
+  'canonical-team-statistics-sections': 'Πρώτη ομάδα · Στατιστικά',
+  'canonical-team-gallery-sections': 'Πρώτη ομάδα · Φωτογραφίες',
+  'canonical-team-venues-sections': 'Πρώτη ομάδα · Γήπεδα',
+  'canonical-team-standings-sections': 'Πρώτη ομάδα · Βαθμολογία',
+  'canonical-academy-sections': 'Ακαδημία · Επισκόπηση',
+  'canonical-academy-groups-sections': 'Ακαδημία · Ηλικιακά τμήματα',
+  'canonical-academy-philosophy-sections': 'Ακαδημία · Φιλοσοφία',
+  'canonical-academy-registration-sections': 'Ακαδημία · Εγγραφές',
+  'canonical-join-sections': 'Γίνε μέλος',
+  'canonical-trials-sections': 'Δοκιμαστικά πρώτης ομάδας',
+  'canonical-shop-sections': 'Κατάστημα',
+  'canonical-player-of-the-month-sections': 'Παίκτης του μήνα',
+  'canonical-about-sections': 'Ο σύλλογος',
+  'canonical-contact-sections': 'Επικοινωνία',
+  'canonical-news-sections': 'Νέα',
+  'canonical-sponsors-sections': 'Χορηγοί',
+  'canonical-events-sections': 'Εκδηλώσεις',
+  'canonical-partners-sections': 'Συνεργάτες',
+  'canonical-seasons-sections': 'Παλαιότερες σεζόν',
+  'canonical-polls-sections': 'Δημοσκοπήσεις'
+};
+export const NATIVE_EDITORIAL_PATHS: Record<NativeEditorialRegion, string> = {
+  'canonical-home-sections': '/',
+  'canonical-team-overview-sections': '/team',
+  'canonical-team-roster-sections': '/team?tab=roster',
+  'canonical-team-staff-sections': '/team?tab=staff',
+  'canonical-team-schedule-sections': '/team?tab=schedule',
+  'canonical-team-results-sections': '/team?tab=results',
+  'canonical-team-statistics-sections': '/team?tab=statistics',
+  'canonical-team-gallery-sections': '/team?tab=gallery',
+  'canonical-team-venues-sections': '/team?tab=venues',
+  'canonical-team-standings-sections': '/team/standings',
+  'canonical-academy-sections': '/academy',
+  'canonical-academy-groups-sections': '/academy/groups',
+  'canonical-academy-philosophy-sections': '/academy/philosophy',
+  'canonical-academy-registration-sections': '/academy/registration',
+  'canonical-join-sections': '/join',
+  'canonical-trials-sections': '/trials',
+  'canonical-shop-sections': '/shop',
+  'canonical-player-of-the-month-sections': '/vote',
+  'canonical-about-sections': '/about',
+  'canonical-contact-sections': '/contact',
+  'canonical-news-sections': '/news',
+  'canonical-sponsors-sections': '/sponsors',
+  'canonical-events-sections': '/events',
+  'canonical-partners-sections': '/partners',
+  'canonical-seasons-sections': '/seasons',
+  'canonical-polls-sections': '/polls'
+};
+
+/** Allowlisted native feature modules. IDs are stable editor contract values;
+ * labels are presentation only. The required module keeps the page's primary
+ * workflow/data visible while all other modules may be reordered or hidden. */
+export type NativeSectionDefinition = { id:string; label:string; required:boolean };
+const homeSectionDefinitions:NativeSectionDefinition[] = [
+  {id:'hero',label:'Κεντρικό hero και επόμενος αγώνας',required:true},
+  {id:'destinations',label:'Γρήγορες επιλογές συλλόγου',required:false},
+  {id:'editorial',label:'Περιεχόμενο αρχικής σελίδας',required:false},
+  {id:'sideline-promo',label:'Καμπάνια Sideline',required:false},
+  {id:'news',label:'Νέα συλλόγου',required:false},
+  {id:'match-center',label:'Κέντρο αγώνων',required:false},
+  {id:'player-of-the-month',label:'Παίκτης του μήνα',required:false},
+  {id:'standings',label:'Βαθμολογία',required:false},
+  {id:'academy-spotlight',label:'Ακαδημία',required:false},
+  {id:'reviews',label:'Ιστορίες φιλάθλων',required:false},
+  {id:'sponsors',label:'Χορηγοί',required:false}
+];
+const teamSectionDefinitions:NativeSectionDefinition[] = [
+  {id:'editorial',label:'Περιεχόμενο ενότητας',required:false},
+  {id:'team-content',label:'Περιεχόμενο και λειτουργίες ομάδας',required:true},
+  {id:'sponsors',label:'Χορηγοί πρώτης ομάδας',required:false}
+];
+export const NATIVE_SECTION_CATALOG:Partial<Record<NativeEditorialRegion,NativeSectionDefinition[]>> = {
+  'canonical-home-sections':homeSectionDefinitions,
+  'canonical-team-overview-sections':teamSectionDefinitions,
+  'canonical-team-roster-sections':teamSectionDefinitions,
+  'canonical-team-staff-sections':teamSectionDefinitions,
+  'canonical-team-schedule-sections':teamSectionDefinitions,
+  'canonical-team-results-sections':teamSectionDefinitions,
+  'canonical-team-statistics-sections':teamSectionDefinitions,
+  'canonical-team-gallery-sections':teamSectionDefinitions,
+  'canonical-team-venues-sections':teamSectionDefinitions,
+  'canonical-team-standings-sections':teamSectionDefinitions
+};
+export function defaultNativeSectionLayout(region:NativeEditorialRegion):NativeSectionLayout|null {
+  const definitions=NATIVE_SECTION_CATALOG[region];
+  return definitions ? {version:1,placements:definitions.map(section=>({id:section.id,enabled:true}))} : null;
+}
+export function resolveNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):NativeSectionLayout|null {
+  const definitions=NATIVE_SECTION_CATALOG[region];
+  if(!definitions)return null;
+  if(!value)return defaultNativeSectionLayout(region);
+  const ids=definitions.map(section=>section.id);
+  if(value.version!==1||!Array.isArray(value.placements)||value.placements.length!==ids.length)return defaultNativeSectionLayout(region);
+  const byId=new Map(definitions.map(section=>[section.id,section]));
+  const seen=new Set<string>();
+  for(const item of value.placements){
+    const definition=byId.get(item?.id);
+    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&!item.enabled))return defaultNativeSectionLayout(region);
+    seen.add(item.id);
+  }
+  return value;
+}
+export function validNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):boolean {
+  if(value==null)return true;
+  const definitions=NATIVE_SECTION_CATALOG[region];
+  if(!definitions||value.version!==1||!Array.isArray(value.placements)||value.placements.length!==definitions.length)return false;
+  const byId=new Map(definitions.map(section=>[section.id,section]));
+  const seen=new Set<string>();
+  for(const item of value.placements){
+    const definition=byId.get(item?.id);
+    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&!item.enabled))return false;
+    seen.add(item.id);
+  }
+  return seen.size===definitions.length;
+}
 export function nativeEditorialOwnerAllowed(slug:string, org:PublicOrganization):slug is NativeEditorialRegion {
   return Object.prototype.hasOwnProperty.call(NATIVE_EDITORIAL_REGIONS,slug) &&
     (NATIVE_EDITORIAL_REGIONS[slug as NativeEditorialRegion]==='both' ||
      NATIVE_EDITORIAL_REGIONS[slug as NativeEditorialRegion]===org);
+}
+export function nativeEditorialPublicPath(region: NativeEditorialRegion, owner: PublicOrganization): string | null {
+  if (!nativeEditorialOwnerAllowed(region, owner)) return null;
+  const path = NATIVE_EDITORIAL_PATHS[region];
+  if (NATIVE_EDITORIAL_REGIONS[region] !== 'both') return path;
+  const academy = owner === 'lefteria_fc_academy';
+  if (path === '/sponsors') return path + (academy ? '/academy' : '/first-team');
+  if (path === '/events' || path === '/partners' || path === '/seasons')
+    return path + '?scope=' + (academy ? 'academy' : 'first_team');
+  if (path === '/news') return path + '?organization_id=' + owner;
+  return academy ? path + '?organization_id=lefteria_fc_academy' : path;
 }
 
 export const isAcademySpotlightSlug = (slug: string) => slug === HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG;
@@ -250,7 +407,8 @@ export function withWebsitePages(
       .sort((a,b) => a.page.menu_order-b.page.menu_order || a.slug.localeCompare(b.slug))) {
     const path = websiteSectionPath(row.slug, organization, row.page.menu_parent);
     const label = row.page.title.slice(0, 80);
-    const parent = row.page.menu_parent;
+    // Keep the legacy parent on the record for old native match bookmarks.
+    const parent = row.page.menu_parent === 'matches' ? 'team' : row.page.menu_parent;
     if (parent === 'root') {
       result.splice(Math.min(row.page.menu_order, result.length), 0,
         {id: 'page-' + organization + '-' + row.slug, label, path, icon: 'info'});

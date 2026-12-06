@@ -4,6 +4,9 @@
   import { appInstall } from '../mobile/app-install';
   import Icon from './PublicIcon.svelte';
   let { footer = false }: { footer?: boolean } = $props();
+  const instance = $props.id();
+  const titleId = `${instance}-app-install-title`;
+  const descriptionId = `${instance}-app-install-description`;
   let dialog: HTMLDialogElement;
   let releaseScroll: (() => void) | undefined;
   function restoreScroll() { releaseScroll?.(); releaseScroll = undefined; }
@@ -25,10 +28,10 @@
 
 {#if footer}
 {#if $appInstall.installed}
-  <a href="/app" class="public-app-open footer-app-open" data-testid="official-app-open"><Icon name="external" size={18} /><span>Άνοιγμα εφαρμογής</span></a>
+  <a href="/app" class="public-app-open footer-app-open" data-testid="official-app-open"><Icon name="external" size={18} /><span>Open Our Official App</span></a>
 {:else}
-  <button type="button" class="public-app-open footer-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" aria-label="Εγκατάσταση επίσημης εφαρμογής" data-testid="official-app-install"><Icon name="download" size={18} /><span>{$appInstall.busy ? 'Αναμονή…' : 'Εγκατάσταση εφαρμογής'}</span></button>
-  <a href="/app" class="public-app-browser" data-testid="official-app-browser">Άνοιγμα στον browser <Icon name="arrow" size={14}/></a>
+  <button type="button" class="public-app-open footer-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" aria-label="Install official app" data-testid="official-app-install"><Icon name="download" size={18} /><span>{$appInstall.busy ? 'Opening install…' : 'Install Our Official App'}</span></button>
+  <a href="/app" class="public-app-browser" data-testid="official-app-browser">Open in browser <Icon name="arrow" size={14}/></a>
 {/if}
 
 {:else}
@@ -40,9 +43,9 @@
 
 {/if}
 
-<dialog bind:this={dialog} onclose={restoreScroll} aria-labelledby="app-install-title" aria-describedby="app-install-description">
-  <div class="install-heading"><h2 id="app-install-title">Η επίσημη εφαρμογή Λευτεριά FC</h2><button type="button" onclick={() => dialog.close()} aria-label="Κλείσιμο οδηγιών εγκατάστασης">×</button></div>
-  <p id="app-install-description">Εγκατέστησε την εφαρμογή του Lefteria FC στην αρχική οθόνη για γρήγορη πρόσβαση. Η εγκατάσταση αφορά αυτόν τον ιστότοπο.</p>
+<dialog bind:this={dialog} onclose={restoreScroll} aria-labelledby={titleId} aria-describedby={descriptionId}>
+  <div class="install-heading"><h2 id={titleId}>Η επίσημη εφαρμογή Λευτεριά FC</h2><button type="button" onclick={() => dialog.close()} aria-label="Κλείσιμο οδηγιών εγκατάστασης"><Icon name="close" size={18} /></button></div>
+  <p id={descriptionId}>Πρόσθεσε τη Λευτεριά FC στην αρχική οθόνη της συσκευής σου.</p>
   {#if $appInstall.android}
     <section aria-label="Εγκατάσταση Lefteria FC στο Android">
       <h3>Επίσημη εφαρμογή Lefteria FC</h3>
@@ -76,16 +79,19 @@
   .public-app-browser:hover {color:var(--public-gold);text-decoration:underline}
 
   button.public-app-open:disabled { opacity: .65; cursor: wait; }
-  dialog { width: min(92vw, 540px); max-height: 85dvh; overflow: auto; padding: 24px; color: var(--lf-color-text,#f5f5f5); background: var(--lf-color-bg,#101112); border: 1px solid var(--public-gold, var(--lf-color-accent,#f6bb38)); border-radius: 12px; box-shadow: 0 20px 80px color-mix(in srgb,var(--lf-color-bg,#000000) 60%,transparent); }
+  dialog { width:min(calc(100vw - 24px),560px);max-height:calc(100dvh - 24px);overflow:auto;
+    overscroll-behavior:contain;padding:clamp(16px,4vw,25px);
+    color:var(--lf-color-text,#ffffff);background:var(--lf-color-bg,#080808);
+    border:1px solid var(--lf-color-border,#393939);border-block-start:3px solid var(--lf-color-accent,#f6bb38); }
   dialog::backdrop { background: color-mix(in srgb,var(--lf-color-bg,#000000) 73.333%,transparent); }
-  .install-heading { display: flex; align-items: flex-start; gap: 16px; }
-  .install-heading h2 { margin: 0; font-size: 24px; color: var(--lf-color-accent,#ffca46); }
-  .install-heading button { margin-left: auto; min-width: 44px; min-height: 44px; background: var(--lf-color-surface,#191b1c); border: 1px solid var(--lf-color-muted,#777777); border-radius: 6px; color: white; font-size: 28px; cursor: pointer; }
+  .install-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:9px;border-bottom:1px solid var(--lf-color-border,#393939); }
+  .install-heading h2 { margin:0;font:800 clamp(22px,6vw,32px)/1.07 var(--lf-h2-family,'Fira Sans Extra Condensed',sans-serif); }
+  .install-heading button { display:grid;place-items:center;flex:none;width:44px;height:44px;background:transparent;
+    border:1px solid var(--lf-color-border,#393939);color:inherit;cursor:pointer; }
   p, li { line-height: 1.6; }
   ol { padding-left: 24px; }
   li + li { margin-top: 10px; }
   h3 { color: var(--public-gold, var(--lf-color-accent,#f6bb38)); }
-  hr { border: 0; border-top: 1px solid var(--lf-color-border,#555555); margin: 20px 0; }
   button.install-open { font: inherit; cursor: pointer; border: 0; }
   .install-note { color: var(--lf-color-muted,#bbbbbb); font-size: 14px; }
   .install-open { display: inline-block; padding: 12px 18px; color: var(--lf-color-bg,#090909); background: var(--public-gold, var(--lf-color-accent,#f6bb38)); border-radius: 5px; font-weight: 700; text-decoration: none; }

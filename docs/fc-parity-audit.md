@@ -1,5 +1,7 @@
 # Lefteria FC look, navigation and workflow parity
 
+> Historical feature audit (29 November 2026). Its visual prescriptions and status claims are not current. Use `docs/implementation/editorial-ui-direction.md` for design and verify route/role features against their current contracts before acting on findings below.
+
 Owner direction, 29 November 2026: Lefteria FC OS must keep the look, navigation,
 workflows and role access that already work in the source application
 ([MikeCy-com/Lefteria-FC](https://github.com/MikeCy-com/Lefteria-FC)), refreshed
@@ -16,8 +18,7 @@ Requirement files read: OS `AGENTS.md`, `README.md`,
 `.cursor/rules/feature-parity.mdc`, `.cursor/rules/design-system.mdc`,
 `docs/implementation/route-parity-inventory.md`,
 `docs/implementation/role-dashboard-contract.md`,
-`docs/implementation/stadium-editorial-redesign.md`,
-`docs/parity/design-tokens.md`. FC has no `AGENTS.md` in the paths inspected;
+`docs/implementation/editorial-ui-direction.md`. FC has no `AGENTS.md` in the paths inspected;
 its behaviour is in the React app, FastAPI routes and `frontend/src/index.css`.
 
 ## Priority
@@ -37,30 +38,12 @@ its behaviour is in the React app, FastAPI routes and `frontend/src/index.css`.
 6. Restore the working journeys: academy registration, attendance, shop
    checkout (Payabl instead of Stripe, same shop steps), and academy groups.
 
-## Website design
+## Website visual direction (superseded)
 
-**FC.** Black page, white text, gold `#F5A623`. Headings are Bebas Neue in
-Greek-safe uppercase. Body is Manrope. Buttons, cards, tables and the admin
-sidebar use those tokens.
-[frontend/src/index.css](https://github.com/MikeCy-com/Lefteria-FC/blob/main/frontend/src/index.css)
-(`:root` and the `h1–h6` rule). The club homepage adds a left rail and a
-76px header: `--public-black: #080808`, `--public-gold: #f5a623`,
-`--public-rail: 116px` in `frontend/src/club-site/public.css`, copied into
-OS `docs/parity/design-tokens.md`. The mobile app switches headings to the
-system font and turns uppercase off, in the same `index.css` under
-`[data-testid="mobile-app"]`.
-
-**OS.** The public shell still has gold and black tokens, but
-`docs/implementation/stadium-editorial-redesign.md` sets a different
-direction: asymmetric editorial type, Fira, large photography and a new
-homepage order. `frontend/package.json` loads Bebas Neue, Manrope and Fira.
-The design rule tells engineers to judge the page against other clubs’
-sites. That is a new concept, not a refresh of FC.
-
-**Change.** Make FC’s `index.css` tokens and the club-site rail the default.
-Keep Bebas Neue and Manrope. Use Fira only if a screen already used it in FC.
-Refresh spacing and focus states. Do not replace the homepage composition,
-player cards or match score block with a new layout.
+This audit's earlier layout and font prescriptions are retired. The current
+route-specific live-site visual contract, approved Lefteria palette, typography,
+photography rules and restrained motion guidance are in
+[`editorial-ui-direction.md`](implementation/editorial-ui-direction.md).
 
 ## Desktop navigation
 
@@ -263,8 +246,7 @@ payments do the same in `MobileParentHome.svelte` at lines 275, 282, and 289. `f
 Manrope, and both Fira packages. `module-catalog.ts` still marks social,
 messages, campaigns, charges, and the general schedule module as `planned`.
 `AdminPermissions.cs` still has `super_admin`, `matchday_editor`, and
-`cashier`. `stadium-editorial-redesign.md` still describes a new editorial
-treatment. No production host was contacted. GitHub Actions did not start
+`cashier`. No production host was contacted. GitHub Actions did not start
 on pull request #548 because the Actions budget is exhausted, so that
 workflow is not evidence.
 

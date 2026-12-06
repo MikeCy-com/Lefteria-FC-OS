@@ -7,14 +7,15 @@
   import { academyGroupLink } from '../../lib/public/navigation';
   import { buildAcademyTerritoryDirectory } from '../../lib/public/academy-territory-directory';
   import type { PublicGroup } from '../../lib/public/types';
-  import { publicImages } from '../../lib/public/images';
   import OrganizationSponsorStrip from '../../lib/public/OrganizationSponsorStrip.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
   import type { PublicIconName } from '../../lib/public/icon-types';
   let { data }: { data: PublicSectionPageData & { editorialLead: string|null } } = $props();
-  const academyBanner = $derived(
-    data.site?.academy_groups.find(group=>group.organization_id==='lefteria_fc_academy'&&group.banner_url)?.banner_url
-    || publicImages.academy);
+  const academyImages = $derived([...new Set((data.site?.academy_groups ?? [])
+    .filter(group=>group.organization_id==='lefteria_fc_academy'&&group.banner_url)
+    .map(group=>group.banner_url as string))]);
+  const academyBanner = $derived(academyImages[0] ?? null);
+  const academySecondaryImage = $derived(academyImages[1] ?? data.site?.club?.stadium_image_url ?? null);
   const academyStats = $derived(data.sections?.academy_stats?.organization_id === 'lefteria_fc_academy' ? data.sections.academy_stats : null);
   // The public sections endpoint is already publication-allowlisted. Do not
   // fetch private CRM reviews, invent aggregate ratings, or borrow club reviews.
@@ -65,13 +66,21 @@
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
-    <PublicImage src={academyBanner} alt="" class="academy-hero-image" />
-    <div class="academy-intro-copy"><p class="public-eyebrow">ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC</p><h1>ΛΕΥΤΕΡΙΑ FC <span class="academy-title-gold">ΑΚΑΔΗΜΙΑ</span></h1>
+    {#if academyBanner}<PublicImage src={academyBanner} alt="" class="academy-hero-image" />{/if}
+    <div class="academy-intro-copy"><h1>Ακαδημία <span class="academy-title-gold">Λευτεριάς FC</span></h1>
       <p class="academy-hero-motto">ΔΙΑΠΛΑΣΗ <span>·</span> ΑΝΑΠΤΥΞΗ <span>·</span> ΟΝΕΙΡΑ</p>
       <p class="academy-description">{data.editorialLead ?? (data.site?.club?.description || 'Η Ακαδημία της Λευτεριάς FC είναι αφιερωμένη στην ανάπτυξη νέων ποδοσφαιριστών. Χτίζουμε χαρακτήρα, πειθαρχία και αγάπη για το άθλημα μέσα από ένα δομημένο πρόγραμμα προπόνησης.')}</p>
-      <div class="academy-actions"><a class="public-button" href="/academy/registration" data-testid="academy-hero-register">ΕΓΓΡΑΦΗ <PublicIcon name="arrow" size={18} /></a><a class="public-button public-button-outline" href="/academy/groups" data-testid="academy-hero-groups">ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ <PublicIcon name="arrow" size={18} /></a><a class="public-button public-button-outline" href="/contact">ΜΙΛΗΣΕ ΜΑΖΙ ΜΑΣ <PublicIcon name="arrow" size={18} /></a></div>
     </div>
+    <nav class="academy-actions" aria-label="Υπηρεσίες Ακαδημίας">
+      <a class="public-button" href="/academy/registration" data-testid="academy-hero-register">Εγγραφή αθλητή <PublicIcon name="external" size={18} /></a>
+      <a class="public-button public-button-outline" href="/academy/groups" data-testid="academy-hero-groups">Βρες τμήμα <PublicIcon name="arrow" size={18} /></a>
+      <a class="public-button public-button-outline" href="/contact?organization_id=lefteria_fc_academy">Επικοινωνία <PublicIcon name="arrow" size={18} /></a>
+    </nav>
 
+  </section>
+  <nav class="public-subnav" aria-label="Ακαδημία"><a href="#explore">ΓΝΩΡΙΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ</a><a href="/academy/groups">ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</a><a href="#academy-fixtures">ΑΓΩΝΕΣ</a><a href="/news?organization_id=lefteria_fc_academy">ΝΕΑ ΑΚΑΔΗΜΙΑΣ ↗</a></nav>
+  <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title"><div class="public-section-heading"><h2 id="explore-title">ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ <em>ΑΚΑΔΗΜΙΑ</em></h2></div>
+    <div class="academy-destinations">{#each destinations as item (item.href)}<a href={item.href} class="academy-destination"><PublicIcon name={item.icon} size={28} /><h3>{item.title}</h3><p>{item.description}</p><span>ΠΕΡΙΣΣΟΤΕΡΑ <PublicIcon name="arrow" size={18} /></span></a>{/each}</div>
   </section>
   <section class="academy-program-overview" aria-labelledby="academy-program-title">
     <h2 id="academy-program-title">ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</h2>
@@ -88,7 +97,7 @@
   <section class="academy-age-groups public-section" id="groups" aria-labelledby="academy-groups-title" data-testid="academy-age-groups">
     {#snippet ageCard(group: PublicGroup)}
       <article class="academy-age-card">
-        <PublicImage src={group.banner_url || publicImages.academy} alt="" />
+        {#if group.banner_url}<PublicImage src={group.banner_url} alt="" />{/if}
         <div class="academy-age-caption">
           <h5><a href={academyGroupLink(group)}>{group.name} <span aria-hidden="true">↗</span></a></h5>
           <strong>{group.age_range || 'ΑΚΑΔΗΜΙΑ'}</strong>
@@ -163,20 +172,16 @@
         <li>Σταδιακή εξέλιξη και πορεία προς την πρώτη ομάδα.</li></ul>
       <a class="public-button public-button-outline" href="/academy/philosophy">ΔΕΣ ΤΗ ΦΙΛΟΣΟΦΙΑ ΜΑΣ <PublicIcon name="arrow" size={18} /></a>
     </div>
-    <div class="academy-philosophy-art"><PublicImage src={publicImages.pitch} alt="Ποδοσφαιρικό γήπεδο" /></div>
+    <div class="academy-philosophy-art">{#if academySecondaryImage}<PublicImage src={academySecondaryImage} alt="" />{/if}</div>
   </section>
   <section class="academy-reference-fees" aria-labelledby="academy-fees-heading">
-    <div class="academy-fees-art" aria-hidden="true"><PublicImage src={publicImages.academy} alt="" /></div>
+    <div class="academy-fees-art" aria-hidden="true">{#if academyBanner}<PublicImage src={academyBanner} alt="" />{/if}</div>
     <div class="academy-fees-copy"><h2 id="academy-fees-heading">ΓΙΝΕ ΜΕΛΟΣ<br/>ΤΗΣ ΑΚΑΔΗΜΙΑΣ ΜΑΣ</h2>
       <p>Τα ισχύοντα τέλη εγγραφής και προπονήσεων επιβεβαιώνονται από την Ακαδημία κατά την αίτηση. Δεν πραγματοποιείται χρέωση σε αυτή τη σελίδα.</p>
       <a class="academy-fees-action" href="/academy/registration">ΚΑΝΕ ΕΓΓΡΑΦΗ ΤΩΡΑ <PublicIcon name="arrow" size={19}/></a>
     </div>
   </section>
 
-  <nav class="public-subnav" aria-label="Ακαδημία"><a href="#explore">ΓΝΩΡΙΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ</a><a href="/academy/groups">ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</a><a href="#academy-fixtures">ΑΓΩΝΕΣ</a><a href="/news?organization_id=lefteria_fc_academy">ΝΕΑ ΑΚΑΔΗΜΙΑΣ ↗</a></nav>
-  <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title"><div class="public-section-heading"><h2 id="explore-title">ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ <em>ΑΚΑΔΗΜΙΑ</em></h2></div>
-    <div class="academy-destinations">{#each destinations as item (item.href)}<a href={item.href} class="academy-destination"><PublicIcon name={item.icon} size={28} /><h3>{item.title}</h3><p>{item.description}</p><span>ΠΕΡΙΣΣΟΤΕΡΑ <PublicIcon name="arrow" size={18} /></span></a>{/each}</div>
-  </section>
   <section class="academy-key-figures public-section" aria-labelledby="academy-figures-heading" data-testid="academy-stats">
     <div class="section-heading"><h2 id="academy-figures-heading">Η ΑΚΑΔΗΜΙΑ ΣΕ ΑΡΙΘΜΟΥΣ</h2></div>
     <div class="academy-stats-grid">
@@ -227,35 +232,6 @@
 
 
 <style>
-  :global(.public-site[data-route="/academy"]) .academy-intro {
-    position:relative;isolation:isolate;
-    min-height:clamp(390px,36vw,600px);
-    display:flex;flex-direction:column;justify-content:flex-end;
-    padding:clamp(38px,4.5vw,72px) clamp(18px,4.6vw,78px) 0;
-    overflow:hidden;background:var(--lf-color-bg,#090b0c);
-    border-bottom:1px solid var(--public-gold);
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro>.academy-hero-image {
-    position:absolute;inset:0;z-index:-2;
-    width:100%;height:100%;object-fit:cover;object-position:center 42%;
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro::before {
-    content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;
-    background:linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#080909) 95.294%,transparent) 0%,color-mix(in srgb,var(--lf-color-bg,#080909) 83.137%,transparent) 24%,color-mix(in srgb,var(--lf-color-bg,#080909) 33.333%,transparent) 59%,color-mix(in srgb,var(--lf-color-bg,#080909) 6.275%,transparent) 100%),
-      linear-gradient(0deg,color-mix(in srgb,var(--lf-color-bg,#080909) 90.98%,transparent),transparent 33%);
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro-copy{
-    max-width:min(100%,650px);padding:0 0 clamp(34px,5vw,62px);
-    position:relative;z-index:1;
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro .public-eyebrow{
-    font-size:clamp(20px,1.8vw,32px);font-weight:800;font-style:italic;
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro h1{
-    font:900 clamp(64px,7vw,126px)/.91 'Fira Sans Extra Condensed',sans-serif;
-    letter-spacing:-.025em;font-style:italic;margin:0;
-    text-shadow:0 7px 24px color-mix(in srgb,var(--lf-color-bg,#000000) 80%,transparent);
-  }
   :global(.public-site[data-route="/academy"]) .academy-title-gold{color:var(--public-gold)}
   .academy-hero-motto{
     font:800 clamp(17px,1.9vw,30px)/1.22 'Fira Sans Extra Condensed',sans-serif;
@@ -265,39 +241,6 @@
   :global(.public-site[data-route="/academy"]) .academy-description{
     max-width:53ch;color:var(--lf-color-text,#eeeeee);font-size:clamp(15px,1.15vw,19px);
     line-height:1.5;text-shadow:0 2px 10px var(--lf-color-bg,#000000);
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro .public-subnav{
-    position:relative;z-index:1;display:flex;align-items:center;
-    flex-wrap:wrap;gap:0;border-top:1px solid var(--public-gold);
-    border-bottom:0;max-width:100%;
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro .public-subnav a{
-    min-height:48px;display:inline-flex;align-items:center;
-    border:0;border-bottom:3px solid transparent;
-    padding:10px 17px;font-weight:800;
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro .public-subnav a:hover,
-  :global(.public-site[data-route="/academy"]) .academy-intro .public-subnav a:focus-visible{
-    background:color-mix(in srgb,var(--lf-color-accent,#f6bb38) 9.02%,transparent);border-bottom-color:var(--public-gold);
-  }
-  @media(max-width:700px){
-    :global(.public-site[data-route="/academy"]) .academy-intro{
-      min-height:490px;padding:32px 17px 0;justify-content:flex-end;
-    }
-    :global(.public-site[data-route="/academy"]) .academy-intro>.academy-hero-image{
-      object-position:60% center;
-    }
-    :global(.public-site[data-route="/academy"]) .academy-intro::before{
-      background:linear-gradient(0deg,color-mix(in srgb,var(--lf-color-bg,#080909) 97.255%,transparent) 0%,color-mix(in srgb,var(--lf-color-bg,#080909) 89.412%,transparent) 40%,color-mix(in srgb,var(--lf-color-bg,#080909) 18.824%,transparent) 85%);
-    }
-    :global(.public-site[data-route="/academy"]) .academy-intro .public-subnav{
-      overflow-x:auto;flex-wrap:nowrap;white-space:nowrap;
-      scrollbar-width:thin;
-    }
-    :global(.public-site[data-route="/academy"]) .academy-intro .public-subnav a{
-      font-size:12px;padding:12px;flex:none;
-    }
-    :global(.public-site[data-route="/academy"]) .academy-intro-copy{padding-bottom:25px;}
   }
 
   .academy-public-reviews{background:var(--lf-color-bg,#0a0a0a);border-top:1px solid var(--lf-color-border,#65501f)}
@@ -341,18 +284,6 @@
   /* Academy source-image composition: short visual hero, factual programme
      strip, city→location age tiles, player development, membership banner.
      Operational stats, fixtures, editorial destinations remain below. */
-  :global(.public-site[data-route="/academy"]) .academy-intro{
-    min-height:clamp(320px,21vw,385px);
-    padding:24px clamp(24px,3.5vw,54px) 0;
-    justify-content:flex-end;
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro-copy{
-    max-width:min(100%,540px);padding-bottom:22px;
-  }
-  :global(.public-site[data-route="/academy"]) .academy-intro .public-eyebrow{font-size:19px;margin-bottom:6px}
-  :global(.public-site[data-route="/academy"]) .academy-intro h1{
-    font-size:clamp(44px,4.6vw,74px);line-height:.93;letter-spacing:-.025em;
-  }
   .academy-hero-motto{font-size:clamp(17px,1.75vw,25px);margin:10px 0}
   :global(.public-site[data-route="/academy"]) .academy-description{
     max-width:48ch;font-size:clamp(13px,1vw,15px);line-height:1.44;margin:10px 0 14px;
@@ -471,7 +402,6 @@
   .academy-fees-copy h2{font:italic 900 clamp(28px,2.8vw,47px)/.97 'Fira Sans Extra Condensed',sans-serif;margin:0;flex-shrink:0}
   .academy-fees-copy p{font-size:12px;line-height:1.4;max-width:34ch;margin:0}
   .academy-fees-action{display:inline-flex;align-items:center;gap:10px;min-height:43px;white-space:nowrap;padding:10px 13px;background:var(--lf-color-bg,#090909);color:var(--lf-color-text,#ffffff);text-decoration:none;font:800 15px 'Fira Sans Extra Condensed',sans-serif}
-  :global(.public-site[data-route="/academy"])>.public-content .public-subnav{padding-inline:clamp(20px,2.7vw,42px)}
   @media(max-width:1200px){
     .academy-program-overview{grid-template-columns:1fr;gap:12px}
     .academy-program-facts{max-width:100%}
@@ -479,8 +409,6 @@
     .academy-age-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
   @media(max-width:700px){
-    :global(.public-site[data-route="/academy"]) .academy-intro{min-height:430px;padding:23px 17px 0}
-    :global(.public-site[data-route="/academy"]) .academy-intro h1{font-size:46px}
     .academy-program-overview{padding:20px 16px;gap:10px}
     .academy-program-facts{grid-template-columns:1fr;gap:9px}
     .academy-program-facts>div{padding:8px 0;border-left:0;border-top:1px solid var(--lf-color-border,#444444)}
@@ -504,6 +432,62 @@
     .academy-fees-art{min-height:130px;max-height:180px;clip-path:none}
     .academy-fees-copy{padding:20px;gap:18px}
     .academy-published-empty{align-items:flex-start;flex-direction:column}
+  }
+  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro {
+    position:relative;isolation:isolate;overflow:hidden;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:0;padding:0;min-height:0;
+    background:var(--lf-color-bg);
+  }
+  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro::before {
+    display:block;
+    grid-area:1/1;
+    position:static;
+    z-index:1;
+    content:"";
+    background:linear-gradient(90deg,var(--lf-color-bg),color-mix(in srgb,var(--lf-color-bg) 80%,transparent) 44%,transparent 84%);
+    pointer-events:none;
+  }
+  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro > :global(.academy-hero-image) {
+    position:static;grid-area:1/1;min-height:360px;max-height:640px;width:100%;height:100%;
+    object-fit:cover;object-position:center 42%;filter:none;
+  }
+  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro > :global(.academy-hero-image[data-fallback="true"]) {
+    object-fit:contain;object-position:85% center;
+    padding:24px;opacity:.5;
+    background:linear-gradient(115deg,var(--lf-color-bg),var(--lf-color-surface));
+  }
+  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro-copy {
+    grid-area:1/1;position:relative;z-index:2;
+    min-width:0;max-width:780px;align-self:end;
+    padding:clamp(28px,8vw,112px) var(--club-page-padding) clamp(28px,5vw,68px);
+    background:none;text-shadow:none;
+  }
+  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro h1 {
+    font:800 clamp(38px,5.8vw,82px)/.93 var(--club-display);letter-spacing:-.03em;
+    text-wrap:balance;overflow-wrap:anywhere;
+  }
+  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro .academy-description {color:var(--lf-color-text)}
+  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-actions {
+    display:flex;flex-wrap:wrap;gap:8px;
+    margin:0;padding:13px var(--club-page-padding);
+    background:var(--lf-color-surface);border-block:1px solid var(--lf-color-border);
+  }
+  .academy-program-overview {
+    border-block-start:2px solid var(--lf-color-accent);
+  }
+  .academy-program-overview h2 {white-space:normal;overflow-wrap:anywhere}
+  .academy-age-grid {gap:var(--club-card-gap)}
+  .academy-age-card {border-radius:var(--club-card-radius)}
+  @media(max-width:767px){
+    :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro > :global(.academy-hero-image) {
+      min-height:330px;
+    }
+    :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro::before {
+      background:linear-gradient(0deg,var(--lf-color-bg) 6%,color-mix(in srgb,var(--lf-color-bg) 76%,transparent) 60%,transparent);
+    }
+    :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro-copy {padding:60px var(--club-page-padding) 24px}
   }
 
 </style>

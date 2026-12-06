@@ -194,11 +194,11 @@
   {/if}
 </section>
 <style>
-  .review-panel{border:1px solid var(--admin-border,#555);padding:16px;margin-block:16px;min-width:0}
+  .review-panel{border:1px solid var(--admin-border,var(--admin-line));padding:16px;margin-block:16px;min-width:0}
   h2{margin:0 0 12px;font-size:20px}p{line-height:1.55;overflow-wrap:anywhere}
   fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;border:0;padding:8px 0;margin:0;min-width:0}
   legend{font-weight:700}label{display:grid;gap:6px;min-width:0;font-size:14px}
-  input,select,button{box-sizing:border-box;min-width:0;min-height:44px;font:inherit;padding:9px;border:1px solid #777;background:var(--admin-surface,#181818);color:inherit}
+  input,select,button{box-sizing:border-box;min-width:0;min-height:44px;font:inherit;padding:9px;border:1px solid var(--admin-border);background:var(--admin-surface,var(--admin-surface));color:inherit}
   button{font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}
   .attest{grid-column:1/-1;display:flex;align-items:center;gap:10px}.attest input{width:20px;flex-shrink:0}
 </style>

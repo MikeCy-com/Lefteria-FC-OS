@@ -1,11 +1,12 @@
 <script lang="ts">
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
-  import { goto } from '$app/navigation';
+  import { beforeNavigate, goto } from '$app/navigation';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
+  import { adminSectionsFor } from '../../../lib/admin/module-catalog.ts';
   import PublishedMediaBrowser from '../../../lib/admin/PublishedMediaBrowser.svelte';
   import { publishedMediaUrl, type PublishedMediaAsset } from '../../../lib/admin/published-media.ts';
   import { duplicateWebsiteBlock, moveWebsiteBlock } from '../../../lib/admin/website-block-editor.ts';
@@ -13,16 +14,17 @@
   import WebsiteVisualCanvas from '../../../lib/admin/WebsiteVisualCanvas.svelte';
   import WebsiteGlobalDesignEditor from '../../../lib/admin/WebsiteGlobalDesignEditor.svelte';
   import WebsiteNavigationEditor from '../../../lib/admin/WebsiteNavigationEditor.svelte';
+  import NativeSectionCanvas from '../../../lib/admin/NativeSectionCanvas.svelte';
   import {parseNavigationDesign} from '../../../lib/public/navigation-design.ts';
-  import {DEFAULT_GLOBAL_DESIGN,globalPageDefaults,parseGlobalDesign} from '../../../lib/public/global-design.ts';
-  import { websitePagePath, websiteMenuParentAllowed, HOMEPAGE_HERO_SLUGS, HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG, CANONICAL_ABOUT_INTRO_SLUG, CANONICAL_CONTACT_LEAD_SLUG, CANONICAL_ABOUT_HISTORY_SLUG, CANONICAL_ACADEMY_INTRO_SLUG, CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG, CANONICAL_ACADEMY_GROUPS_LEAD_SLUG, CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG, CANONICAL_SHOP_LEAD_SLUG, CANONICAL_GLOBAL_DESIGN_SLUG, CANONICAL_NAVIGATION_DESIGN_SLUG, NATIVE_EDITORIAL_REGIONS, nativeEditorialOwnerAllowed, type NativeEditorialRegion, PAGE_LAYOUT_CHOICES, resolveWebsitePageLayout, DEFAULT_BLOCK_LAYOUT, validPageLayout, validBlockLayout, validHeadingLevel, type WebsitePageLayout, type WebsiteBlockLayout, type WebsiteBlock, type WebsitePageContent, type WebsitePageRecord } from '../../../lib/public/website-pages.ts';
+  import {DEFAULT_GLOBAL_DESIGN,globalDesignCssVars,globalPageDefaults,parseGlobalDesign} from '../../../lib/public/global-design.ts';
+  import { websitePagePath, websiteMenuParentAllowed, HOMEPAGE_HERO_SLUGS, HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG, CANONICAL_ABOUT_INTRO_SLUG, CANONICAL_CONTACT_LEAD_SLUG, CANONICAL_ABOUT_HISTORY_SLUG, CANONICAL_ACADEMY_INTRO_SLUG, CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG, CANONICAL_ACADEMY_GROUPS_LEAD_SLUG, CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG, CANONICAL_SHOP_LEAD_SLUG, CANONICAL_GLOBAL_DESIGN_SLUG, CANONICAL_NAVIGATION_DESIGN_SLUG, NATIVE_EDITORIAL_REGIONS, NATIVE_EDITORIAL_LABELS as nativeRegionLabels, NATIVE_SECTION_CATALOG, defaultNativeSectionLayout, resolveNativeSectionLayout, validNativeSectionLayout, nativeEditorialOwnerAllowed, nativeEditorialPublicPath, type NativeEditorialRegion, PAGE_LAYOUT_CHOICES, resolveWebsitePageLayout, DEFAULT_BLOCK_LAYOUT, validPageLayout, validBlockLayout, validHeadingLevel, type WebsitePageLayout, type WebsiteBlockLayout, type WebsiteBlock, type WebsitePageContent, type WebsitePageRecord } from '../../../lib/public/website-pages.ts';
   import type { PublicOrganization } from '../../../lib/public/types.ts';
 
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const blank = (): WebsitePageContent => ({
     title:'', summary:'', seo_title:'', seo_description:'',
     menu_parent:'hidden', menu_order:0,
-    blocks:[{type:'heading',text:'Ο τίτλος της ενότητας',url:null}]
+    blocks:[{type:'heading',text:'',url:null}]
   });
   const parents = [
     {value:'hidden',label:'Δεν εμφανίζεται στο μενού'},
@@ -30,7 +32,7 @@
     {value:'club',label:'Σύλλογος'},
     {value:'team',label:'Πρώτη ομάδα'},
     {value:'academy',label:'Ακαδημία'},
-    {value:'matches',label:'Αγώνες'},
+    {value:'matches',label:'Πρώτη ομάδα · προηγούμενη θέση'},
     {value:'news',label:'Νέα'},
     {value:'events',label:'Εκδηλώσεις'},
     {value:'shop',label:'Κατάστημα'},
@@ -41,35 +43,63 @@
     hasAdminPermission($auth.session.user.permissions,'news:read') ?
     $auth.session.user.organizations.filter(o=>o.id==='lefteria_fc' || o.id==='lefteria_fc_academy') : []);
   let organization = $state<PublicOrganization|null>(null);
-  const visibleParents = $derived(organization ? parents.filter(parent => websiteMenuParentAllowed(organization!, parent.value)) : parents);
   let records = $state<WebsitePageRecord[]>([]);
-  let picked = $state<string|null>(null);
+  // Keep the opened revision independent of the catalog. A list refresh must
+  // not grant an older local draft the latest optimistic-concurrency version.
+  let selected = $state<WebsitePageRecord|null>(null);
+  const picked = $derived(selected?.slug ?? null);
   let creating = $state(false);
   let slug = $state('');
   let draft = $state<WebsitePageContent>(blank());
-  const publishedPageDefaults=$derived(globalPageDefaults(parseGlobalDesign(
+  const visibleParents = $derived(parents.filter(parent =>
+    (!organization || websiteMenuParentAllowed(organization,parent.value)) &&
+    (parent.value!=='matches' || (selected?.draft.menu_parent==='matches' && draft.menu_parent==='matches'))
+  ));
+  const publishedDesign=$derived(parseGlobalDesign(
     records.find(row=>row.slug===CANONICAL_GLOBAL_DESIGN_SLUG)?.published?.blocks[0]?.text??''
-  )));
+  ));
+  const publishedPageDefaults=$derived(globalPageDefaults(publishedDesign));
   let loading = $state(false);
   let saving = $state(false);
   let retry = $state(0);
   let notice = $state('');
   let problem = $state('');
-  let preview = $state(true);
+  let listProblem = $state('');
+  let canvasMode = $state<'edit'|'preview'>('edit');
+  let viewportMode = $state<'desktop'|'mobile'>('desktop');
+  let libraryOpen = $state(false);
+  let pageQuery = $state('');
+  const searchText = (value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('el');
+  const normalizedQuery = $derived(searchText(pageQuery.trim()));
+  const filteredPages = $derived(records.filter(page=>searchText(page.draft.title+' '+page.slug).includes(normalizedQuery)));
   let draggingBlock = $state<number|null>(null);
   let dropTarget = $state<number|null>(null);
   let blockMessage = $state('');
   let mediaPickerIndex = $state<number|null>(null);
-  let selectedCanvasBlock=$state<number|null>(null);
+  let selectedCanvasBlock=$state<number|null>(0);
+  $effect(() => {
+    void picked; void creating; void organization;
+    selectedCanvasBlock=0; canvasMode='edit'; libraryOpen=!picked&&!creating;
+  });
   const canonicalPages=[
-    {name:'Αρχική σελίδα',href:'/',editor:'Επεξεργασία Hero / Spotlight παρακάτω'},
-    {name:'Σύλλογος · Επικοινωνία',href:'/admin/club',editor:'Ταυτότητα & στοιχεία συλλόγου'},
-    {name:'Πρώτη ομάδα',href:'/admin/groups?organization_id=lefteria_fc',editor:'Ομάδες, ρόστερ, αγώνες'},
-    {name:'Ακαδημία',href:'/admin/groups?organization_id=lefteria_fc_academy',editor:'Τμήματα, προπονήσεις, περιεχόμενο'},
-    {name:'Νέα',href:'/admin/news',editor:'Άρθρα & νέα'},
-    {name:'Χορηγοί',href:'/admin/sponsors',editor:'Χορηγοί & συνεργάτες'}
+    {module:'pages',name:'Αρχική σελίδα',href:'/',editor:'Επεξεργασία Hero / Spotlight παρακάτω'},
+    {module:'club',name:'Σύλλογος · Επικοινωνία',href:'/admin/club',editor:'Ταυτότητα & στοιχεία συλλόγου'},
+    {module:'groups',name:'Πρώτη ομάδα',href:'/admin/groups?organization_id=lefteria_fc',editor:'Ομάδες, ρόστερ, αγώνες'},
+    {module:'groups',name:'Ακαδημία',href:'/admin/groups?organization_id=lefteria_fc_academy',editor:'Τμήματα, προπονήσεις, περιεχόμενο'},
+    {module:'news',name:'Νέα',href:'/admin/news',editor:'Άρθρα & νέα'},
+    {module:'sponsors',name:'Χορηγοί',href:'/admin/sponsors',editor:'Χορηγοί & συνεργάτες'}
   ] as const;
-  const selected = $derived(records.find(p=>p.slug===picked) ?? null);
+  const visibleCanonicalPages=$derived.by(()=>{
+    const user=$auth.status==='authenticated'?$auth.session?.user:null;
+    if(!user)return [];
+    const available=new Set(adminSectionsFor(user).flatMap(section=>section.modules)
+      .filter(module=>module.status==='live').map(module=>module.id));
+    return canonicalPages.filter(destination=>available.has(destination.module) &&
+      (destination.href.includes('organization_id=lefteria_fc_academy')
+        ? user.organizations.some(org=>org.id==='lefteria_fc_academy')
+        : destination.href.includes('organization_id=lefteria_fc')
+          ? user.organizations.some(org=>org.id==='lefteria_fc') : true));
+  });
   const canWrite = $derived(!!organization && $auth.status==='authenticated' && !!$auth.session &&
     hasAdminPermission($auth.session.user.permissions,'news:write') &&
     $auth.session.user.organizations.some(o=>o.id===organization));
@@ -86,9 +116,52 @@
   const isNavigationDesign = $derived(slug === CANONICAL_NAVIGATION_DESIGN_SLUG);
   const isNativeRegion = $derived(organization!==null && nativeEditorialOwnerAllowed(slug,organization));
   const maxBlocks = $derived(isNativeRegion ? 12 : 40);
+  const nativeSectionDefinitions = $derived(NATIVE_SECTION_CATALOG[slug as NativeEditorialRegion] ?? []);
+  const nativeSectionRows = $derived.by(()=>{
+    const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
+    if(!layout)return [];
+    const definitions=new Map(nativeSectionDefinitions.map(section=>[section.id,section]));
+    return layout.placements.map(item=>({...definitions.get(item.id)!,enabled:item.enabled}));
+  });
   const nativeRegionOptions = $derived(organization ? (Object.keys(NATIVE_EDITORIAL_REGIONS) as NativeEditorialRegion[]).filter(key=>nativeEditorialOwnerAllowed(key,organization!)) : []);
   const isAcademyLead = $derived(slug === CANONICAL_ACADEMY_INTRO_SLUG || slug === CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG || slug === CANONICAL_ACADEMY_GROUPS_LEAD_SLUG || slug === CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG);
   const isLockedRegion = $derived(isHero || isSpotlight || isAboutIntro || isContactLead || isAboutHistory || isAcademyLead || isShopLead || isGlobalDesign || isNavigationDesign);
+  const publicPreviewHref = $derived.by(()=>{
+    if(!selected?.published||!organization)return null;
+    const publishedSlug=selected.slug;
+    if(nativeEditorialOwnerAllowed(publishedSlug,organization))return nativeEditorialPublicPath(publishedSlug,organization);
+    const academyScope=organization==='lefteria_fc_academy'?'?organization_id=lefteria_fc_academy':'';
+    if(isAboutIntro||isAboutHistory)return '/about'+academyScope;
+    if(isContactLead)return '/contact'+academyScope;
+    if(isShopLead)return '/shop';
+    if(isAcademyLead){
+      if(publishedSlug===CANONICAL_ACADEMY_GROUPS_LEAD_SLUG)return '/academy/groups';
+      if(publishedSlug===CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG)return '/academy/registration';
+      if(publishedSlug===CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG)return '/academy/philosophy';
+      return '/academy';
+    }
+    return isLockedRegion?'/':websitePagePath(publishedSlug,organization);
+  });
+
+  function mayLeaveDraft() {
+    return !saving && (!dirty || window.confirm('Υπάρχουν μη αποθηκευμένες αλλαγές. Θέλετε να τις απορρίψετε;'));
+  }
+
+  beforeNavigate(navigation => {
+    if (!browser || $auth.status !== 'authenticated' || (!dirty && !saving)) return;
+    // A same-page jump to the inspector keeps the current draft open.
+    if (!navigation.willUnload && navigation.from?.url.pathname === navigation.to?.url.pathname &&
+      navigation.from?.url.search === navigation.to?.url.search) return;
+    if (navigation.type === 'leave' || !mayLeaveDraft()) navigation.cancel();
+  });
+
+  function logout() {
+    if (mayLeaveDraft()) void auth.logout();
+  }
+
+  function clearDraft() {
+    selected=null; creating=false; slug=''; draft=blank(); notice=''; problem=''; mediaPickerIndex=null;
+  }
 
   $effect(() => {
     if (browser && $auth.status==='anonymous') void goto('/admin/login',{replace:true});
@@ -96,13 +169,15 @@
   $effect(() => {
     if (!permitted.some(o=>o.id===organization)) {
       organization = permitted[0]?.id as PublicOrganization ?? null;
-      picked = null; creating = false; slug = ''; draft = blank();mediaPickerIndex=null;
+      clearDraft();
     }
   });
+  let editorActor: string|null = null;
   $effect(() => {
-    const owner=organization, ticket=retry, actor=$auth.session?.user.id;
-    void ticket;void actor;
-    records=[];loading=false;
+    const owner=organization, ticket=retry, actor=$auth.session?.user.id??null;
+    void ticket;
+    if (actor!==editorActor) { editorActor=actor; clearDraft(); }
+    records=[];loading=false;listProblem='';
     if (!browser || !owner || $auth.status!=='authenticated' ||
         !permitted.some(o=>o.id===owner)) return;
     const controller=new AbortController();
@@ -122,9 +197,9 @@
            Array.isArray(p.draft.blocks) && (p.published===null || p.published &&
            Array.isArray(p.published.blocks))))
           throw Error('Η απόκριση των σελίδων δεν επαληθεύτηκε.');
-        if(!controller.signal.aborted){records=data;problem='';}
+        if(!controller.signal.aborted)records=data;
       } catch(e) {
-        if(!controller.signal.aborted)problem=e instanceof Error?e.message:'Αδύνατη φόρτωση.';
+        if(!controller.signal.aborted)listProblem=e instanceof Error?e.message:'Αδύνατη φόρτωση.';
       } finally {if(!controller.signal.aborted)loading=false;}
     })();
     return ()=>controller.abort();
@@ -132,45 +207,36 @@
 
   function setOrganization(next: PublicOrganization) {
     if(next===organization || !permitted.some(o=>o.id===next))return;
-    if(dirty && !window.confirm('Οι αλλαγές δεν έχουν αποθηκευτεί. Αλλαγή οργανισμού;'))return;
-    organization=next;picked=null;creating=false;slug='';draft=blank();notice='';problem='';mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    organization=next;clearDraft();
   }
   function openPage(page: WebsitePageRecord) {
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    picked=page.slug;slug=page.slug;draft=structuredClone(page.draft);
+    if(!mayLeaveDraft())return;
+    selected=$state.snapshot(page);slug=page.slug;draft=$state.snapshot(page.draft);
+    libraryOpen=false;
     creating=false;problem='';notice='';mediaPickerIndex=null;
   }
   function newPage() {
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug='';draft=blank();problem='';notice='';mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    clearDraft();creating=true;libraryOpen=false;
   }
-  const nativeRegionLabels:Record<NativeEditorialRegion,string>={
-    'canonical-team-roster-sections':'Ρόστερ · προσαρμοσμένες ενότητες',
-    'canonical-team-schedule-sections':'Πρόγραμμα αγώνων · προσαρμοσμένες ενότητες',
-    'canonical-team-results-sections':'Αποτελέσματα · προσαρμοσμένες ενότητες',
-    'canonical-team-statistics-sections':'Στατιστικά · προσαρμοσμένες ενότητες',
-    'canonical-news-sections':'Νέα · προσαρμοσμένες ενότητες',
-    'canonical-sponsors-sections':'Χορηγοί · προσαρμοσμένες ενότητες'
-  };
   function openNativeRegion(target:NativeEditorialRegion) {
     if(!organization||!nativeEditorialOwnerAllowed(target,organization)||!canWrite||saving)return;
     const existing=records.find(page=>page.slug===target);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug=target;mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=target;mediaPickerIndex=null;
     draft={title:nativeRegionLabels[target],
-      summary:'Ανεξάρτητες ενότητες πριν από τη δυναμική λίστα. Η λίστα παραμένει συνδεδεμένη με το σύστημα.',
-      seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
-      blocks:[{type:'heading',text:'Η ΔΙΚΗ ΜΑΣ ΙΣΤΟΡΙΑ',url:null},
-        {type:'paragraph',text:'Προσθέστε εγκεκριμένες πληροφορίες, εικόνες ή συνδέσμους. Οι δυναμικές εγγραφές παραμένουν αμετάβλητες.',url:null}]};
+      summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
+      blocks:[{type:'heading',text:'',url:null}],native_sections:defaultNativeSectionLayout(target)};
     notice='';problem='';
   }
   function openNavigationDesign() {
     if(!organization||!canWrite||saving)return;
     const existing=records.find(row=>row.slug===CANONICAL_NAVIGATION_DESIGN_SLUG);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug=CANONICAL_NAVIGATION_DESIGN_SLUG;mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=CANONICAL_NAVIGATION_DESIGN_SLUG;mediaPickerIndex=null;
     draft={title:'Πλοήγηση · προσαρμοσμένοι σύνδεσμοι',summary:'Εγκεκριμένο μενού και υπομενού οργανισμού',
       seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
       blocks:[{type:'paragraph',text:JSON.stringify({links:[]}),url:null}]};
@@ -180,8 +246,8 @@
     if(!organization||!canWrite||saving)return;
     const existing=records.find(row=>row.slug===CANONICAL_GLOBAL_DESIGN_SLUG);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug=CANONICAL_GLOBAL_DESIGN_SLUG;mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=CANONICAL_GLOBAL_DESIGN_SLUG;mediaPickerIndex=null;
     draft={title:'Γενικό σύστημα σχεδιασμού',summary:'Τυπογραφία και χρώματα όλου του δημόσιου ιστοτόπου',
       seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
       blocks:[{type:'paragraph',text:JSON.stringify(DEFAULT_GLOBAL_DESIGN),url:null}]};
@@ -191,8 +257,8 @@
     if(organization!=='lefteria_fc'||!canWrite||saving)return;
     const existing=records.find(page=>page.slug===CANONICAL_SHOP_LEAD_SLUG);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug=CANONICAL_SHOP_LEAD_SLUG;mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=CANONICAL_SHOP_LEAD_SLUG;mediaPickerIndex=null;
     draft={title:'Εισαγωγή · Κατάστημα',summary:'Επεξηγηματικό κείμενο καταστήματος χωρίς αλλαγή προϊόντων, εισιτηρίων ή πληρωμών',
       seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
       blocks:[{type:'paragraph',text:'Εισιτήρια αγώνων και επίσημα προϊόντα ΛΕΥΤΕΡΙΑ FC.',url:null}]};
@@ -202,11 +268,11 @@
     if(organization!=='lefteria_fc_academy'||!canWrite||saving)return;
     const existing=records.find(page=>page.slug===target);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
+    if(!mayLeaveDraft())return;
     const isPhilosophy=target===CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG;
     const isGroups=target===CANONICAL_ACADEMY_GROUPS_LEAD_SLUG;
     const isRegistration=target===CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG;
-    creating=true;picked=null;slug=target;mediaPickerIndex=null;
+    creating=true;selected=null;slug=target;mediaPickerIndex=null;
     draft={title:isRegistration?'Εισαγωγή · Εγγραφές Ακαδημίας':isGroups?'Εισαγωγή · Τμήματα Ακαδημίας':isPhilosophy?'Εισαγωγή · Φιλοσοφία Ακαδημίας':'Εισαγωγή · Ακαδημία',
       summary:'Εγκεκριμένο εισαγωγικό κείμενο στην υπάρχουσα σελίδα',
       seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
@@ -221,8 +287,8 @@
     if(!organization || !canWrite || saving)return;
     const existing=records.find(page=>page.slug===CANONICAL_ABOUT_HISTORY_SLUG);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug=CANONICAL_ABOUT_HISTORY_SLUG;mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=CANONICAL_ABOUT_HISTORY_SLUG;mediaPickerIndex=null;
     draft={title:'Ιστορία συλλόγου · Σχετικά',summary:'Επεξεργάσιμη ενότητα ιστορίας στην υπάρχουσα σελίδα',
       seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
       blocks:[
@@ -237,8 +303,8 @@
     if(!organization || !canWrite || saving)return;
     const existing=records.find(page=>page.slug===CANONICAL_CONTACT_LEAD_SLUG);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug=CANONICAL_CONTACT_LEAD_SLUG;mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=CANONICAL_CONTACT_LEAD_SLUG;mediaPickerIndex=null;
     draft={title:'Εισαγωγή · Επικοινωνία',summary:'Κείμενο πάνω από τα επίσημα στοιχεία επικοινωνίας',
       seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
       blocks:[{type:'paragraph',text:'Εδώ θα βρείτε τους επίσημους τρόπους επικοινωνίας με τη Λευτεριά FC και την Ακαδημία.',url:null}]};
@@ -248,8 +314,8 @@
     if(!organization || !canWrite || saving)return;
     const existing=records.find(page=>page.slug===CANONICAL_ABOUT_INTRO_SLUG);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug=CANONICAL_ABOUT_INTRO_SLUG;mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=CANONICAL_ABOUT_INTRO_SLUG;mediaPickerIndex=null;
     draft={title:'Εισαγωγή · Σχετικά με τον σύλλογο',
       summary:'Κείμενο της υπάρχουσας σελίδας Σχετικά με τον σύλλογο',
       seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
@@ -264,9 +330,9 @@
     const target=HOMEPAGE_HERO_SLUGS[organization];
     const existing=records.find(page=>page.slug===target);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
+    if(!mayLeaveDraft())return;
     const academy=organization==='lefteria_fc_academy';
-    creating=true;picked=null;slug=target;mediaPickerIndex=null;
+    creating=true;selected=null;slug=target;mediaPickerIndex=null;
     draft={title:academy?'Hero αρχικής · Ακαδημία':'Hero αρχικής · Πρώτη ομάδα',
       summary:'Εγκεκριμένο κείμενο κεντρικής προβολής',seo_title:'',seo_description:'',
       menu_parent:'hidden',menu_order:0,
@@ -280,8 +346,8 @@
     if(organization!=='lefteria_fc_academy' || !canWrite || saving)return;
     const existing=records.find(page=>page.slug===HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG);
     if(existing){openPage(existing);return;}
-    if(dirty && !window.confirm('Απόρριψη μη αποθηκευμένων αλλαγών;'))return;
-    creating=true;picked=null;slug=HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG;mediaPickerIndex=null;
+    if(!mayLeaveDraft())return;
+    creating=true;selected=null;slug=HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG;mediaPickerIndex=null;
     draft={title:'Spotlight αρχικής · Ακαδημία',summary:'Εγκεκριμένο περιεχόμενο αρχικής Ακαδημίας',
       seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
       blocks:[
@@ -293,38 +359,58 @@
   function insertBlock(index:number,type:WebsiteBlock['type']){
     if(!canWrite||saving||isLockedRegion||draft.blocks.length>=maxBlocks||
       index<0||index>draft.blocks.length)return;
-    const next={type,text:type==='heading'?'Νέα ενότητα':'',
+    const next={type,text:'',
       url:type==='image'||type==='button'?'':null} as WebsiteBlock;
     draft.blocks=[...draft.blocks.slice(0,index),next,...draft.blocks.slice(index)];
     selectedCanvasBlock=index;
     mediaPickerIndex=null;
     blockMessage='Προστέθηκε νέα ενότητα '+(index+1)+'.';
   }
+  function reorderNativeSection(from:number,to:number){
+    if(!canWrite||saving||from<0||to<0||from>=nativeSectionRows.length||to>=nativeSectionRows.length||from===to)return;
+    const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
+    if(!layout)return;
+    const placements=[...layout.placements];
+    const [item]=placements.splice(from,1);
+    placements.splice(to,0,item);
+    draft.native_sections={version:1,placements};
+  }
+  function toggleNativeSection(id:string,enabled:boolean){
+    if(!canWrite||saving)return;
+    const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
+    if(!layout)return;
+    draft.native_sections={version:1,placements:layout.placements.map(item=>item.id===id?{...item,enabled}:item)};
+  }
   function addBlock(type: WebsiteBlock['type']) {
-    if(!canWrite || saving || isLockedRegion || draft.blocks.length>=maxBlocks)return;
-    mediaPickerIndex=null;
-    draft.blocks=[...draft.blocks,{type,text:type==='heading'?'Νέα ενότητα':'',url:type==='image'||type==='button'?'':null,...(type==='heading'?{level:2 as const}:{})}];
+    insertBlock(draft.blocks.length,type);
   }
   function removeBlock(index:number) {
-    if(!canWrite || saving || isLockedRegion || draft.blocks.length<=1 || index<0 || index>=draft.blocks.length)return;
+    if(nativeSectionDefinitions.length&&!draft.native_sections)
+      draft.native_sections=defaultNativeSectionLayout(slug as NativeEditorialRegion);
+    const minBlocks=nativeSectionDefinitions.length&&draft.native_sections?0:1;
+    if(!canWrite || saving || isLockedRegion || draft.blocks.length<=minBlocks || index<0 || index>=draft.blocks.length)return;
     draft.blocks=draft.blocks.filter((_,i)=>i!==index);
+    selectedCanvasBlock=Math.min(index,draft.blocks.length-1);
     mediaPickerIndex=null;
     blockMessage='Αφαιρέθηκε το block '+(index+1)+'.';
   }
   function moveBlock(index:number,direction:-1|1) {
     if(!canWrite || saving || isLockedRegion || index+direction<0 || index+direction>=draft.blocks.length)return;
     draft.blocks=moveWebsiteBlock(draft.blocks,index,index+direction);
+    selectedCanvasBlock=index+direction;
     mediaPickerIndex=null;
     blockMessage='Το block '+(index+1)+' μετακινήθηκε στη θέση '+(index+direction+1)+'.';
   }
   function duplicateBlock(index:number) {
     if(!canWrite || saving || isLockedRegion || draft.blocks.length>=maxBlocks || index<0 || index>=draft.blocks.length)return;
     draft.blocks=duplicateWebsiteBlock(draft.blocks,index);
+    selectedCanvasBlock=index+1;
     mediaPickerIndex=null;
     blockMessage='Αντιγράφηκε το block '+(index+1)+' στη θέση '+(index+2)+'.';
   }
   function selectCanvasBlock(index:number){
     selectedCanvasBlock=index;
+    if(mediaPickerIndex!==index)mediaPickerIndex=null;
     if(index>=0&&index<draft.blocks.length){
       blockMessage='Επιλέχθηκε η ενότητα '+(index+1)+'.';
     }
@@ -339,6 +425,7 @@
        from>=draft.blocks.length||to>=draft.blocks.length)return;
     draft.blocks=moveWebsiteBlock(draft.blocks,from,to);
     selectedCanvasBlock=to;
+    mediaPickerIndex=null;
     blockMessage='Η ενότητα '+(from+1)+' μετακινήθηκε στη θέση '+(to+1)+'.';
   }
   function clearBlockDrag() {
@@ -365,6 +452,7 @@
     event.preventDefault();
     const from=draggingBlock;
     draft.blocks=moveWebsiteBlock(draft.blocks,from,index);
+    selectedCanvasBlock=index;
     mediaPickerIndex=null;
     blockMessage=from===index?'Η θέση δεν άλλαξε.':'Το block '+(from+1)+' μετακινήθηκε στη θέση '+(index+1)+'.';
     clearBlockDrag();
@@ -405,9 +493,11 @@
       draft.blocks.length!==1 || draft.blocks[0].type!=='paragraph' ||
       draft.blocks[0].url!==null || !parseGlobalDesign(draft.blocks[0].text)))return false;
     if(!validPageLayout(draft.layout)||draft.blocks.some(block=>!validBlockLayout(block.layout)||!validHeadingLevel(block)))return false;
+    if(nativeSectionDefinitions.length&&(!organization||!nativeEditorialOwnerAllowed(slug,organization)||!validNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections)))return false;
+    if(!nativeSectionDefinitions.length&&draft.native_sections!=null)return false;
     if(isNativeRegion && (!organization || !nativeEditorialOwnerAllowed(slug,organization) ||
       draft.menu_parent!=='hidden' || draft.menu_order!==0 ||
-      draft.blocks.length<1 || draft.blocks.length>12))return false;
+      draft.blocks.length<(nativeSectionDefinitions.length&&draft.native_sections?0:1) || draft.blocks.length>12))return false;
     if(isShopLead && (organization!=='lefteria_fc' ||
        draft.menu_parent!=='hidden' || draft.menu_order!==0 ||
        draft.blocks.length!==1 || draft.blocks[0].type!=='paragraph' ||
@@ -448,7 +538,7 @@
        draft.seo_title.length>180 || draft.seo_description.length>300 ||
        !visibleParents.some(p=>p.value===draft.menu_parent) ||
        !Number.isSafeInteger(draft.menu_order) || draft.menu_order<0 || draft.menu_order>1000 ||
-       draft.blocks.length<1 || draft.blocks.length>maxBlocks ||
+       draft.blocks.length<(nativeSectionDefinitions.length&&draft.native_sections?0:1) || draft.blocks.length>maxBlocks ||
        draft.blocks.some(b=>!b.text.trim() || b.text.length>5000 ||
          ((b.type==='image'||b.type==='button') && (!b.url ||
            !(/^(\/(?!\/)|https:\/\/)/i.test(b.url)) || b.url.includes('\\')))))
@@ -461,7 +551,7 @@
       body:JSON.stringify(body)});
     if(response.status===401){auth.invalidateSession();throw Error('Η σύνδεση έληξε.');}
     if(response.status===403){void auth.bootstrap();throw Error('Δεν έχετε άδεια για αυτή την ενέργεια.');}
-    if(response.status===409)throw Error('Αλλαγή από άλλον διαχειριστή ή ήδη υπάρχον URL. Ανανέωση απαιτείται.');
+    if(response.status===409)throw Error('Αλλαγή από άλλον διαχειριστή ή ήδη υπάρχον URL. Ανανεώστε τη λίστα και ανοίξτε ξανά τη σελίδα.');
     if(!response.ok)throw Error('Η ενέργεια απορρίφθηκε. Ελέγξτε τα πεδία και τα δικαιώματα.');
     const value:unknown=await response.json();
     const p=value as WebsitePageRecord;
@@ -472,8 +562,8 @@
   }
   function accept(page: WebsitePageRecord) {
     records=[page,...records.filter(p=>p.slug!==page.slug)];
-    picked=page.slug;slug=page.slug;creating=false;
-    draft=structuredClone(page.draft);
+    selected=$state.snapshot(page);slug=page.slug;creating=false;
+    draft=$state.snapshot(page.draft);
   }
   async function save() {
     if(!organization || !canWrite || saving || !editing)return;
@@ -506,57 +596,61 @@
 <svelte:head><title>Σελίδες · Visual Builder | Λευτεριά FC</title></svelte:head>
 
 {#if $auth.status==='authenticated' && $auth.session}
-  <AdminFrame user={$auth.session.user} active="pages" busy={$auth.busy || saving}
-    onLogout={()=>void auth.logout()}>
+  <AdminFrame user={$auth.session.user} active="pages" busy={$auth.busy || saving} onLogout={logout}>
     <div class="cms" data-testid="website-page-builder">
-      <header class="cms-header">
-        <div><p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · NATIVE CMS</p>
-          <h1>Visual Page Builder</h1>
-          <p class="admin-muted">Επιλέξτε ή δημιουργήστε σελίδα, επεξεργαστείτε κείμενο απευθείας στον καμβά, προσθέστε και σύρετε ενότητες. Οι αλλαγές αποθηκεύονται πρώτα ως ιδιωτικό πρόχειρο.</p>
-        </div>
-        <div class="cms-header-actions">
-          <a class="admin-secondary" href="/admin/club">Προφίλ συλλόγου</a>
-          <a class="admin-secondary" href="/admin/news">Άρθρα & νέα</a>
-        </div>
-      </header>
-      {#if permitted.length}
-        <section class="admin-panel cms-organization">
-          <label>Περιεχόμενο οργανισμού
-            <select value={organization ?? ''} onchange={e=>setOrganization(e.currentTarget.value as PublicOrganization)}
+      <header class="admin-page-heading cms-header">
+        <h1>Σχεδιαστής ιστοσελίδας</h1>
+        {#if permitted.length}<div class="cms-scope"><label>Οργανισμός
+            <select value={organization ?? ''} disabled={saving} onchange={event=>{
+              setOrganization(event.currentTarget.value as PublicOrganization);
+              event.currentTarget.value=organization??'';
+            }}
               aria-label="Οργανισμός διαχείρισης σελίδων">
               {#each permitted as owner (owner.id)}
                 <option value={owner.id}>{owner.id==='lefteria_fc'?'Πρώτη ομάδα':'Ακαδημία'}</option>
               {/each}
             </select>
-          </label>
-          <p class="admin-muted">Κάθε σελίδα, θέση μενού και δημοσίευση ανήκει αποκλειστικά στον επιλεγμένο οργανισμό. Οι ενότητες Πρώτης Ομάδας και Ακαδημίας δεν μπορούν να αναμειχθούν.</p>
-        </section>
+          </label></div>{/if}
+      </header>
+      {#if permitted.length}
+        <button type="button" class="cms-library-toggle admin-secondary" aria-controls="cms-page-library"
+          aria-expanded={libraryOpen} onclick={()=>libraryOpen=!libraryOpen}>Σελίδες &amp; εργαλεία</button>
         <div class="cms-grid">
-          <aside class="admin-panel cms-library" aria-label="Σελίδες οργανισμού">
+          <aside class="cms-library" id="cms-page-library" data-open={libraryOpen} aria-label="Σελίδες οργανισμού">
             <div class="cms-library-heading"><h2>Σελίδες</h2>
-              {#if canWrite}<button type="button" class="admin-primary" onclick={newPage}>+ Νέα</button>{/if}
+              {#if canWrite}<button type="button" class="admin-secondary" disabled={saving} onclick={newPage}>+ Νέα</button>{/if}
             </div>
             {#if canWrite}
+              <details class="cms-library-group" open>
+                <summary>Σχεδιασμός ιστοσελίδας</summary>
+                <div class="cms-library-actions">
               <button type="button" class="admin-secondary" onclick={openNavigationDesign}
                 disabled={loading||saving} data-testid="edit-navigation-design">
                 Διαχείριση μενού / υπομενού
               </button>
               <button type="button" class="admin-secondary" onclick={openGlobalDesign}
                 disabled={loading||saving} data-testid="edit-global-design">
-                Γενική τυπογραφία H1–H6 · Χρώματα
+                Τυπογραφία & χρώματα
               </button>
+                </div>
+              </details>
             {/if}
             {#if canWrite && nativeRegionOptions.length}
-              <section aria-label="Δυναμικές σελίδες · πρόσθετες ενότητες" data-testid="cms-native-regions">
-                <h3>Δυναμικές σελίδες · πρόσθετες ενότητες</h3>
-                <p class="admin-muted">Επεξεργαστείτε τίτλους, κείμενα, εικόνες και κουμπιά πριν από το ρόστερ, το πρόγραμμα, τα αποτελέσματα, τα νέα ή τους χορηγούς. Τα πραγματικά δεδομένα και φίλτρα παραμένουν κλειδωμένα.</p>
+              <details class="cms-library-group" data-testid="cms-native-regions">
+                <summary>Δυναμικές σελίδες</summary>
+                <div class="cms-library-actions">
+                  <p class="admin-muted">Επεξεργαστείτε τις ενότητες γύρω από τα ζωντανά δεδομένα.</p>
                 {#each nativeRegionOptions as region (region)}
                   <button type="button" class="admin-secondary"
                     onclick={()=>openNativeRegion(region)} disabled={loading||saving}
                     data-testid={'edit-native-'+region}>{nativeRegionLabels[region]}</button>
                 {/each}
-              </section>
+                </div>
+              </details>
             {/if}
+            {#if canWrite}<details class="cms-library-group">
+              <summary>Εισαγωγικά κείμενα</summary>
+              <div class="cms-library-actions">
             {#if canWrite && organization==='lefteria_fc'}
               <button type="button" class="admin-secondary" onclick={openShopEditorialLead}
                 disabled={loading || saving} data-testid="edit-canonical-shop-lead">
@@ -599,41 +693,110 @@
                 Επεξεργασία Spotlight Ακαδημίας · αρχική σελίδα
               </button>
             {/if}
+              </div>
+            </details>{/if}
+            <details class="cms-library-group" open>
+              <summary>Αποθηκευμένες σελίδες</summary>
+              <label class="cms-page-search">Αναζήτηση σελίδας <input type="search" bind:value={pageQuery} maxlength="100"/></label>
             {#if loading}<p role="status">Φόρτωση…</p>{/if}
-            {#if !loading && records.length===0}<p class="admin-muted">Δεν έχουν δημιουργηθεί σελίδες.</p>{/if}
+            {#if listProblem}<p class="cms-error" role="alert">{listProblem}</p>{/if}
+            {#if !loading && !listProblem && records.length===0}<p class="admin-muted">Δεν έχουν δημιουργηθεί σελίδες.</p>{/if}
             <nav aria-label="Επεξεργασία σελίδας" class="cms-page-list">
-              {#each records as page (page.slug)}
-                <button type="button" class:cms-selected={picked===page.slug}
+              {#each filteredPages as page (page.slug)}
+                <button type="button" class:cms-selected={picked===page.slug} disabled={saving}
                   onclick={()=>openPage(page)} aria-current={picked===page.slug?'page':undefined}>
                   <strong>{page.draft.title || page.slug}</strong>
                   <small>/{page.slug} · {page.published ? 'Δημοσιευμένη' : 'Πρόχειρο'}</small>
                 </button>
               {/each}
             </nav>
-            <button type="button" class="admin-secondary" onclick={()=>retry++} disabled={loading}>Ανανέωση λίστας</button>
-            <section class="cms-canonical-routes" aria-label="Υπάρχουσες σελίδες του ιστοτόπου"
-              data-testid="cms-canonical-pages">
-              <h3>Ήδη υπάρχουσες σελίδες</h3>
-              <p class="admin-muted">Ανοίξτε τον πραγματικό διαχειριστή κάθε δυναμικής ενότητας χωρίς να χάσετε τις ζωντανές λειτουργίες της.</p>
-              {#each canonicalPages as destination (destination.href)}
+            {#if !loading && records.length && !filteredPages.length}<p class="admin-muted">Δεν βρέθηκε σελίδα.</p>{/if}
+            <button type="button" class="admin-secondary cms-reload" onclick={()=>retry++} disabled={loading || saving}>Ανανέωση λίστας</button>
+            </details>
+            <details class="cms-library-group" data-testid="cms-canonical-pages">
+              <summary>Διαχείριση δεδομένων</summary>
+              <div class="cms-canonical-routes">
+              {#each visibleCanonicalPages as destination (destination.href)}
                 <a href={destination.href} class="cms-canonical-link">
                   <strong>{destination.name}</strong><small>{destination.editor} ↗</small>
                 </a>
               {/each}
-            </section>
+              </div>
+            </details>
           </aside>
           <div class="cms-workspace">
             {#if editing}
-              <section class="admin-panel cms-editor">
-                <div class="cms-editor-head"><div><p class="admin-eyebrow">{creating?'ΝΕΑ ΣΕΛΙΔΑ':'ΕΠΕΞΕΡΓΑΣΙΑ ΣΕΛΙΔΑΣ'}</p><h2>{draft.title || 'Χωρίς τίτλο'}</h2></div>
-                  <label class="cms-preview-toggle"><input type="checkbox" bind:checked={preview}/> Ζωντανή προεπισκόπηση</label>
+              <header class="cms-publication-bar" data-testid="cms-publication-bar">
+                <div class="cms-draft-meta">
+                  <span>{dirty ? 'Μη αποθηκευμένες αλλαγές' : selected?.published ? 'Δημοσιευμένη σελίδα' : 'Ιδιωτικό πρόχειρο'}{#if selected} · v{selected.version}{/if}</span>
+                  <strong>{draft.title || 'Χωρίς τίτλο'}</strong>
                 </div>
-                <form onsubmit={e=>{e.preventDefault();void save();}}>
+                  <div class="cms-action-row">
+                    {#if canWrite}<button type="submit" form="cms-editor-form" class="admin-primary" disabled={saving || !dirty}>{saving?'Αποθήκευση…':'Αποθήκευση πρόχειρου'}</button>{/if}
+                    {#if selected && canPublish}
+                      <button type="button" class="admin-secondary" disabled={dirty || saving}
+                        onclick={()=>void publication(!selected?.published)}>
+                        {selected.published?'Απόσυρση':'Έγκριση & δημοσίευση'}
+                      </button>
+                      {#if selected.published && !dirty}<button type="button" class="admin-secondary" disabled={saving}
+                        onclick={()=>void publication(true)}>Επαναδημοσίευση πρόχειρου</button>{/if}
+                    {/if}
+                    {#if publicPreviewHref}
+                      <a class="admin-secondary" href={publicPreviewHref} target="_blank" rel="noopener noreferrer">Δημόσια προβολή ↗</a>
+                    {/if}
+                  </div>
+                {#if selected?.published && dirty}<p class="admin-muted cms-action-hint">Αποθηκεύστε και εγκρίνετε τις νέες αλλαγές χωριστά.</p>{/if}
+                {#if notice}<p role="status" class="cms-success">{notice}</p>{/if}
+                {#if problem}<p role="alert" class="cms-error">{problem}</p>{/if}
+              </header>
+              <div class="cms-editing-layout" class:cms-design-layout={isGlobalDesign || isNavigationDesign}>
+
+              {#if !isNavigationDesign && !isGlobalDesign}
+                <section class="cms-stage" aria-label="Καμβάς σελίδας" data-testid="cms-page-stage">
+                  <div class="cms-stage-toolbar">
+                    <div class="cms-view-switch" role="group" aria-label="Προβολή καμβά">
+                      <button type="button" aria-pressed={canvasMode==='edit'} onclick={()=>canvasMode='edit'}>Επεξεργασία</button>
+                      <button type="button" aria-pressed={canvasMode==='preview'} onclick={()=>canvasMode='preview'}>Προεπισκόπηση</button>
+                    </div>
+                    <div class="cms-view-switch" role="group" aria-label="Πλάτος καμβά">
+                      <button type="button" aria-pressed={viewportMode==='desktop'} onclick={()=>viewportMode='desktop'}>Υπολογιστής</button>
+                      <button type="button" aria-pressed={viewportMode==='mobile'} onclick={()=>viewportMode='mobile'}>Κινητό</button>
+                    </div>
+                    <a class="cms-inspector-link" href="#cms-editor-form">Ιδιότητες</a>
+                  </div>
+                  <div class="cms-stage-scroll" class:cms-stage-preview={canvasMode==='preview'}>
+                    <div class="cms-artboard" class:cms-phone={viewportMode==='mobile'} style={globalDesignCssVars(publishedDesign)}>
+                      <header class="cms-preview-heading">
+                        <span class="cms-preview-status">{canvasMode==='preview'?'Ιδιωτική προεπισκόπηση':!canWrite?'Μόνο ανάγνωση':isLockedRegion?'Επεξεργασία κειμένου':'Σύρετε ή επιλέξτε ενότητες στον καμβά'}</span>
+                        <h2>{draft.title || 'Τίτλος σελίδας'}</h2>
+                        {#if draft.summary}<p>{draft.summary}</p>{/if}
+                      </header>
+                      {#if canvasMode==='preview'}
+                        <div class="cms-rendered-page" inert>
+                          <WebsitePageBlocks blocks={draft.blocks} pageLayout={draft.layout}/>
+                        </div>
+                      {:else}
+                        <WebsiteVisualCanvas blocks={draft.blocks} maxBlocks={maxBlocks} selected={selectedCanvasBlock}
+                          pageLayout={resolveWebsitePageLayout(draft.layout,publishedPageDefaults)} onLayout={setBlockLayout} onLevel={setHeadingLevel}
+                          editable={canWrite} locked={isLockedRegion} busy={saving}
+                          onEdit={editCanvasText} onMove={moveCanvasBlock}
+                          onInsert={insertBlock} onSelect={selectCanvasBlock}/>
+                      {/if}
+                    </div>
+                  </div>
+                </section>
+              {/if}
+              <section class="cms-editor" aria-label="Ιδιότητες σελίδας και ενοτήτων">
+                <header class="cms-editor-heading"><h2>Ιδιότητες</h2></header>
+                <form id="cms-editor-form" tabindex="-1" novalidate aria-busy={saving} onsubmit={e=>{e.preventDefault();void save();}}>
+                  <details class="cms-page-settings" open={isGlobalDesign || isNavigationDesign || (creating && !isLockedRegion && !isNativeRegion)}>
+                    <summary>Ιδιότητες σελίδας</summary>
+                    <div class="cms-page-settings-fields">
                   <div class="cms-field-grid">
                     <label>Τίτλος σελίδας <input required maxlength="180" bind:value={draft.title} disabled={!canWrite || saving}/></label>
                     <label>URL (slug, μοναδικό στον οργανισμό) <input required minlength="2" maxlength="80"
                       pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="our-values" bind:value={slug}
-                      disabled={!creating || !canWrite || saving}/></label>
+                      disabled={!creating || !canWrite || saving || isNativeRegion || isLockedRegion}/></label>
                   </div>
                   {#if !isLockedRegion}
                     <fieldset class="cms-layout-fieldset" data-testid="cms-global-layout">
@@ -666,15 +829,17 @@
                   {#if isSpotlight}<p class="admin-muted">Η αλλαγή αφορά μόνο τον τρίπτυχο τίτλο (τρεις λέξεις ή φράσεις χωρισμένες με ·) και την περιγραφή της προβολής Ακαδημίας στην αρχική σελίδα. Εικόνα, κουμπί και πραγματικός αριθμός τμημάτων διατηρούνται. Δημοσίευση μόνο μετά την έγκριση.</p>{/if}
                   <label>Σύντομη περιγραφή <textarea rows="2" maxlength="500" bind:value={draft.summary} disabled={!canWrite || saving}></textarea></label>
                   <div class="cms-field-grid">
-                    <label>Θέση στο μενού <select bind:value={draft.menu_parent} disabled={!canWrite || saving || isLockedRegion}>
-                      {#each visibleParents as parent (parent.value)}<option value={parent.value}>{parent.label}</option>{/each}
+                    <label>Θέση στο μενού <select bind:value={draft.menu_parent} disabled={!canWrite || saving || isLockedRegion || isNativeRegion}>
+                      {#each visibleParents as parent (parent.value)}<option value={parent.value} disabled={parent.value==='matches'}>{parent.label}</option>{/each}
                     </select></label>
-                    <label>Σειρά στο μενού (0 = πρώτη) <input type="number" min="0" max="1000" step="1" bind:value={draft.menu_order} disabled={!canWrite || saving || isLockedRegion}/></label>
+                    <label>Σειρά στο μενού (0 = πρώτη) <input type="number" min="0" max="1000" step="1" bind:value={draft.menu_order} disabled={!canWrite || saving || isLockedRegion || isNativeRegion}/></label>
                   </div>
                   {#if !isLockedRegion}<details class="cms-seo"><summary>SEO · τίτλος και περιγραφή αναζήτησης</summary>
                     <label>SEO τίτλος <input maxlength="180" bind:value={draft.seo_title} disabled={!canWrite || saving}/></label>
                     <label>Meta description <textarea rows="2" maxlength="300" bind:value={draft.seo_description} disabled={!canWrite || saving}></textarea></label>
                   </details>{/if}
+                    </div>
+                  </details>
                   {#if isNavigationDesign && organization}
                     <WebsiteNavigationEditor value={draft.blocks[0]?.text ?? ''}
                       {organization} onChange={value=>{if(draft.blocks[0])draft.blocks[0].text=value}}
@@ -684,18 +849,26 @@
                       onChange={value=>{if(draft.blocks[0])draft.blocks[0].text=value}}
                       disabled={!canWrite||saving}/>
                   {:else}
-                  <div class="cms-block-heading"><h3>Περιεχόμενο σελίδας</h3><span>{draft.blocks.length} / 40 blocks</span></div>
+                  {#if nativeSectionDefinitions.length}
+                    <NativeSectionCanvas sections={nativeSectionRows} writable={canWrite&&!saving}
+                      onReorder={reorderNativeSection} onToggle={toggleNativeSection}/>
+                  {/if}
+                  <div class="cms-block-heading"><h3>Ενότητες</h3><span>{draft.blocks.length} / {maxBlocks}</span></div>
                   {#if !isLockedRegion}<p class="admin-muted cms-drag-hint">Σύρετε ένα block από τη λαβή ⠿ για να αλλάξετε τη σειρά του ή χρησιμοποιήστε τα βέλη ↑ ↓ με πληκτρολόγιο ή κινητό. Η αντιγραφή διατηρεί το περιεχόμενο του block.</p>{/if}
                   <p class="cms-block-status" role="status" aria-live="polite" aria-atomic="true">{blockMessage}</p>
                   <div class="cms-block-list">
                     {#each draft.blocks as block, index (block)}
                       <div class="cms-block" data-testid="website-page-block"
+                        role="group" aria-label={'Ιδιότητες ενότητας '+(index+1)}
+                        class:cms-block-selected={selectedCanvasBlock===index}
                         class:cms-dragging={draggingBlock===index}
                         class:cms-drop-target={dropTarget===index && draggingBlock!==index}
                         ondragover={e=>blockDragOver(e,index)}
                         ondrop={e=>blockDrop(e,index)}>
                         <div class="cms-block-tools">
-                          <strong>Block {index+1} · {block.type==='heading'?'Τίτλος':block.type==='paragraph'?'Κείμενο':block.type==='image'?'Εικόνα':'Κουμπί'}</strong>
+                          <button type="button" class="cms-block-select" aria-pressed={selectedCanvasBlock===index} onclick={()=>selectCanvasBlock(index)}>
+                            {index+1} · {block.type==='heading'?'Τίτλος':block.type==='paragraph'?'Κείμενο':block.type==='image'?'Εικόνα':'Κουμπί'}
+                          </button>
                           <div>
                             {#if !isLockedRegion}<button type="button" class="cms-drag-handle" draggable={canWrite && !saving}
                               aria-label="Σύρετε το block για αναδιάταξη" title="Σύρετε για μετακίνηση"
@@ -703,9 +876,10 @@
                             <button type="button" aria-label="Μετακίνηση πάνω" title="Πάνω" disabled={isLockedRegion || index===0 || !canWrite || saving} onclick={()=>moveBlock(index,-1)}>↑</button>
                             <button type="button" aria-label="Μετακίνηση κάτω" title="Κάτω" disabled={isLockedRegion || index===draft.blocks.length-1 || !canWrite || saving} onclick={()=>moveBlock(index,1)}>↓</button>
                             {#if !isLockedRegion}<button type="button" aria-label="Αντιγραφή block" title="Αντιγραφή" disabled={draft.blocks.length>=maxBlocks || !canWrite || saving} onclick={()=>duplicateBlock(index)}>⧉</button>{/if}
-                            <button type="button" aria-label="Αφαίρεση block" title="Αφαίρεση" disabled={isLockedRegion || draft.blocks.length===1 || !canWrite || saving} onclick={()=>removeBlock(index)}>×</button>
+                            <button type="button" aria-label="Αφαίρεση block" title="Αφαίρεση" disabled={isLockedRegion || draft.blocks.length<=(nativeSectionDefinitions.length?0:1) || !canWrite || saving} onclick={()=>removeBlock(index)}>×</button>
                           </div>
                         </div>
+                        {#if isLockedRegion || selectedCanvasBlock===index}
                         <label>{block.type==='image'?'Εναλλακτικό κείμενο εικόνας':block.type==='button'?'Ετικέτα κουμπιού':'Κείμενο'}
                           {#if block.type==='paragraph'}
                             <textarea rows="4" maxlength={isLockedRegion?500:5000} value={block.text} oninput={e=>draft.blocks[index].text=e.currentTarget.value} disabled={!canWrite || saving}></textarea>
@@ -714,7 +888,7 @@
                           {:else if isSpotlight && block.type==='heading'}
                             <input maxlength="180" value={block.text} oninput={e=>draft.blocks[index].text=e.currentTarget.value} disabled={!canWrite || saving}/>
                           {:else}
-                            <input maxlength="5000" value={block.text} oninput={e=>draft.blocks[index].text=e.currentTarget.value} disabled={!canWrite || saving}/>
+                            <input maxlength="5000" placeholder={block.type==='heading'?'Τίτλος ενότητας':undefined} value={block.text} oninput={e=>draft.blocks[index].text=e.currentTarget.value} disabled={!canWrite || saving}/>
                           {/if}
                         </label>
                         {#if block.type==='heading' && !isLockedRegion}
@@ -739,6 +913,7 @@
                             {mediaPickerIndex===index?'Κλείσιμο βιβλιοθήκης':'Επιλογή από δημοσιευμένες εικόνες'}
                           </button>
                         {/if}
+                        {/if}
                       </div>
                     {/each}
                   </div>
@@ -757,59 +932,14 @@
                     <button type="button" onclick={()=>addBlock('image')} disabled={saving || draft.blocks.length>=maxBlocks}>+ Εικόνα</button>
                     <button type="button" onclick={()=>addBlock('button')} disabled={saving || draft.blocks.length>=maxBlocks}>+ Κουμπί</button>
                   </div>{/if}
-                  {#if notice}<p role="status" class="cms-success">{notice}</p>{/if}
-                  {#if problem}<p role="alert" class="cms-error">{problem}</p>{/if}
-                  <div class="cms-action-row">
-                    {#if canWrite}<button type="submit" class="admin-primary" disabled={saving || !dirty}>{saving?'Αποθήκευση…':'Αποθήκευση πρόχειρου'}</button>{/if}
-                    {#if selected && canPublish}
-                      <button type="button" class="admin-secondary" disabled={dirty || saving}
-                        onclick={()=>void publication(!selected.published)}>
-                        {selected.published?'Απόσυρση':'Έγκριση & δημοσίευση'}
-                      </button>
-                      {#if selected.published && dirty}<span class="admin-muted">Αποθηκεύστε και εγκρίνετε τις νέες αλλαγές χωριστά.</span>{/if}
-                      {#if selected.published && !dirty}<button type="button" class="admin-secondary" disabled={saving}
-                        onclick={()=>void publication(true)}>Επαναδημοσίευση πρόχειρου</button>{/if}
-                    {/if}
-                    {#if selected?.published && organization}
-                      <a class="admin-secondary" href={isNavigationDesign ? '/' : isGlobalDesign ? '/' : isNativeRegion ? (slug.startsWith('canonical-team-') ? '/team?tab='+slug.replace('canonical-team-','').replace('-sections','') : slug==='canonical-news-sections' ? '/news?organization_id='+organization : '/sponsors?scope='+(organization==='lefteria_fc_academy'?'academy':'first_team')) : isShopLead ? '/shop' : isAcademyLead ? (slug===CANONICAL_ACADEMY_INTRO_SLUG ? '/academy' : slug===CANONICAL_ACADEMY_GROUPS_LEAD_SLUG ? '/academy/groups' : slug===CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG ? '/academy/registration' : '/academy/philosophy') : isAboutHistory ? (organization==='lefteria_fc_academy' ? '/about?organization_id=lefteria_fc_academy' : '/about') : isContactLead ? (organization==='lefteria_fc_academy' ? '/contact?organization_id=lefteria_fc_academy' : '/contact') : isAboutIntro ? (organization==='lefteria_fc_academy' ? '/about?organization_id=lefteria_fc_academy' : '/about') : isLockedRegion ? '/' : websitePagePath(selected.slug,organization)} target="_blank" rel="noopener noreferrer">Δημόσια προβολή ↗</a>
-                    {/if}
-                  </div>
                 </form>
               </section>
-              {#if preview}
-                <section class="admin-panel cms-preview" aria-label="Ζωντανή προεπισκόπηση">
-                  <div class="cms-preview-bar"><strong>LIVE PREVIEW</strong><span>Ιδιωτική · δεν έχει δημοσιευτεί</span></div>
-                  <p class="admin-eyebrow">{organization==='lefteria_fc'?'ΠΡΩΤΗ ΟΜΑΔΑ':'ΑΚΑΔΗΜΙΑ'}</p>
-                  <h2>{draft.title || 'Τίτλος σελίδας'}</h2>
-                  {#if draft.summary}<p>{draft.summary}</p>{/if}
-                  {#if isNavigationDesign}
-                    <p class="admin-muted">Η προεπισκόπηση του μενού βρίσκεται στον επεξεργαστή. Η δημόσια πλοήγηση δεν αλλάζει πριν από έγκριση και δημοσίευση.</p>
-                  {:else if isGlobalDesign}
-                    <p class="admin-muted">Η προεπισκόπηση των H1–H6 και της παλέτας εμφανίζεται στον επεξεργαστή. Η δημόσια ιστοσελίδα θα ενημερωθεί μόνο μετά τη δημοσίευση.</p>
-                  {:else if isHero}
-                    <p class="admin-muted">Προεπισκόπηση περιεχομένου Hero · η τελική γεωμετρία διατηρείται από την αρχική σελίδα.</p>
-                    <h2 class="cms-hero-copy">{draft.blocks[0]?.text}</h2>
-                    <p class="cms-hero-copy">{draft.blocks[1]?.text}</p>
-                  {:else if isSpotlight}
-                    <p class="admin-muted">Προεπισκόπηση κειμένου Spotlight · η πραγματική εικόνα, τα τμήματα και το CTA διατηρούνται.</p>
-                    <h2 class="cms-hero-copy">{draft.blocks[0]?.text}</h2>
-                    <p class="cms-hero-copy">{draft.blocks[1]?.text}</p>
-                  {:else}
-                    <WebsiteVisualCanvas blocks={draft.blocks} maxBlocks={maxBlocks}
-                      pageLayout={resolveWebsitePageLayout(draft.layout,publishedPageDefaults)} onLayout={setBlockLayout} onLevel={setHeadingLevel}
-                      editable={canWrite} locked={isLockedRegion} busy={saving}
-                      onEdit={editCanvasText} onMove={moveCanvasBlock}
-                      onInsert={insertBlock} onSelect={selectCanvasBlock}/>
-                    <p class="admin-muted">Η οπτική επεξεργασία ενημερώνει το ίδιο ιδιωτικό πρόχειρο. Αποθήκευση και δημοσίευση παραμένουν ξεχωριστές ενέργειες.</p>
-                  {/if}
-                </section>
-              {/if}
+              </div>
             {:else}
               <section class="admin-panel cms-start">
-                <h2>Διαχείριση περιεχομένου χωρίς plugins</h2>
-                <p>Επιλέξτε μια σελίδα ή δημιουργήστε νέα. Χρησιμοποιήστε blocks, ταξινόμηση και ζωντανή προεπισκόπηση.</p>
+                <h2>Επιλέξτε σελίδα</h2>
+                <p>Ανοίξτε μια αποθηκευμένη σελίδα ή μια δυναμική ενότητα από τη βιβλιοθήκη.</p>
                 {#if canWrite}<button type="button" class="admin-primary" onclick={newPage}>Δημιουργία σελίδας</button>{/if}
-                <p class="admin-muted">Οι υπάρχουσες βασικές διαδρομές παραμένουν ενεργές και διαχειρίζονται από τις αντίστοιχες ενότητες ώσπου να μεταφερθούν με έλεγχο συμβατότητας.</p>
               </section>
             {/if}
             {#if problem && !editing}<p class="cms-error" role="alert">{problem}</p>{/if}
@@ -826,70 +956,159 @@
 {/if}
 
 <style>
-.cms{color:#f3f4f1}
-.cms-header{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;flex-wrap:wrap;margin-bottom:20px}
-.cms-header h1{margin:5px 0 12px;font:italic 900 clamp(34px,4vw,58px)/1 'Fira Sans Extra Condensed',sans-serif}
-.cms-header .admin-muted{max-width:75ch}
-.cms-header-actions,.cms-action-row,.cms-add-block{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.cms-header-actions a,.cms-action-row a{display:inline-flex;align-items:center;text-decoration:none}
-.cms-organization{display:flex;flex-wrap:wrap;align-items:end;gap:18px;margin-bottom:18px}
-.cms-organization label{min-width:min(300px,100%);max-width:400px}
-.cms-grid{display:grid;grid-template-columns:minmax(210px,245px) minmax(0,1fr);gap:14px;align-items:start}
-.cms-library{position:sticky;top:12px;padding:17px}
-.cms-library-heading,.cms-editor-head,.cms-block-heading,.cms-block-tools,.cms-preview-bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.cms-library-heading h2,.cms-editor-head h2,.cms-start h2{margin:0;font:italic 850 27px/1.15 'Fira Sans Extra Condensed',sans-serif}
-.cms-page-list{display:grid;gap:8px;margin:18px 0}
-.cms-page-list button{text-align:start;display:grid;gap:6px;border:1px solid #534b38;background:#1a1d1f;color:#fff;padding:13px;cursor:pointer}
-.cms-page-list button.cms-selected{border-color:#ffd36d;background:#312b1c}
-.cms-page-list small{color:#c0c2c0}
-.cms-workspace{display:grid;grid-template-columns:minmax(330px,.9fr) minmax(420px,1.1fr);gap:14px;min-width:0;align-items:start}
-.cms-workspace>.cms-preview{position:sticky;top:12px;max-height:calc(100dvh - 24px);overflow:auto}
-.cms-canonical-routes{display:grid;gap:7px;margin-top:18px;padding-top:12px;border-top:1px solid #43484a}
-.cms-canonical-routes h3{font-size:17px;margin:0}
-.cms-canonical-routes p{font-size:11px}
-.cms-canonical-link{display:grid;gap:3px;padding:9px 11px;border:1px solid #3d4140;border-radius:6px;
-  background:#141718;color:#f3e5be;text-decoration:none}
-.cms-canonical-link strong{font-size:12px}
-.cms-canonical-link small{font-size:10.5px;color:#a8acae}
-.cms-editor,.cms-preview,.cms-start{padding:clamp(16px,2vw,26px)}
-.cms-editor form{display:grid;gap:18px;margin-top:20px}
-.cms label{display:grid;gap:7px;font-size:13px;font-weight:700;color:#eee}
-.cms input:not([type=checkbox]),.cms textarea,.cms select{width:100%;border:1px solid #66645a;background:#111416;color:#fff;padding:10px;border-radius:3px;font:400 14px/1.5 'Fira Sans',sans-serif}
-.cms textarea{resize:vertical}
-.cms-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.cms-seo{padding:14px;border:1px solid #484c4f}
-.cms-seo summary{font-weight:750;cursor:pointer}
-.cms-seo label{margin-top:12px}
-.cms-block-heading h3{margin:0;font-size:20px}
-.cms-block-list{display:grid;gap:14px}
-.cms-block{padding:14px;border:1px solid #4f4b44;background:#171a1c;display:grid;gap:12px;min-width:0;transition:border-color .14s,background .14s,opacity .14s}
-.cms-block.cms-dragging{opacity:.52}
-.cms-block.cms-drop-target{border:2px dashed #ffd36d;background:#2a251a}
-.cms-drag-hint{font-size:12px;margin:0}
-.cms-block-status{margin:0;min-height:1px;color:#e8ce91;font-size:12px}
-.cms-drag-handle{cursor:grab!important;touch-action:manipulation}
-.cms-drag-handle:active{cursor:grabbing!important}
-.cms-block-tools strong{font-size:13px}
-.cms-block-tools>div{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
-.cms-media-chooser{border:1px solid #77613b;background:#111516;padding:18px;display:grid;gap:14px}
-.cms-media-chooser h3{font-size:18px;margin:0}
-.cms-media-chooser .admin-muted{margin:0}
-.cms-media-open{border:1px solid #b79a57;background:#2d291e;color:#f2d798;min-height:42px;padding:8px 12px;justify-self:start;cursor:pointer}
-.cms-block-tools button,.cms-add-block button{min-height:34px;min-width:36px;border:1px solid #79715d;background:#262b2e;color:#f5e4c0;cursor:pointer;padding:6px 10px}
-.cms-add-block{border-top:1px solid #4a4f4d;padding-top:16px}
-.cms-preview-toggle{display:flex!important;align-items:center;gap:7px}
-.cms-preview-toggle input{width:auto}
-.cms-preview{border-top:3px solid #f9c454}
-.cms-preview-bar{font-size:11px;color:#f9d282;letter-spacing:.07em;padding-bottom:16px;border-bottom:1px solid #4b4f4e}
-.cms-preview>h2{font:italic 900 clamp(33px,4vw,54px)/1.1 'Fira Sans Extra Condensed',sans-serif}
-.cms-preview :global(.website-blocks){margin-top:24px}
-.cms-hero-copy{white-space:pre-line;overflow-wrap:anywhere}
-.cms-error{color:#ff9f9f}.cms-success{color:#a7e2b4}
-.cms-start{display:grid;justify-items:start;gap:16px}
-.cms button:disabled{opacity:.5;cursor:not-allowed}
-.cms :is(button,a,input,textarea,select,summary):focus-visible{outline:2px solid #ffce63;outline-offset:3px}
-@media(max-width:1480px){.cms-workspace{grid-template-columns:1fr}
-.cms-workspace>.cms-preview{position:static;max-height:none;overflow:visible}}
-@media(max-width:1000px){.cms-grid{grid-template-columns:1fr}.cms-library{position:static}.cms-page-list{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
-@media(max-width:630px){.cms-field-grid{grid-template-columns:1fr}.cms-header-actions{width:100%}.cms-editor-head{align-items:start;flex-direction:column}}
+.cms { min-width:0;color:var(--admin-text);container:cms-workspace / inline-size; }
+.cms-scope label { display:grid;gap:4px;min-width:min(100%,13rem);font-size:.77rem; }
+.cms-scope select { min-width:12rem; }
+.cms-library-toggle { display:none; }
+.cms-grid { display:grid;grid-template-columns:minmax(0,195px) minmax(0,1fr);align-items:start;gap:10px; }
+.cms-library,.cms-stage,.cms-editor,.cms-publication-bar {
+  min-width:0;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:var(--admin-surface);
+}
+.cms-library { position:sticky;inset-block-start:calc(var(--admin-header-height) + 9px);max-height:calc(100dvh - var(--admin-header-height) - 18px);overflow:auto;scrollbar-width:thin;padding:0 8px 9px; }
+.cms-library-heading,.cms-block-heading {
+  display:flex;justify-content:space-between;align-items:center;gap:8px;
+}
+.cms-library-heading h2,.cms-block-heading h3 { margin:0; }
+.cms-library-heading { margin-inline:-8px;padding:7px 9px;background:var(--admin-soft); }
+.cms-library-heading h2 { font-size:1.35rem; }
+.cms-library-heading button { padding:5px 8px;font-size:.81rem; }
+.cms-library-group { margin-block-start:3px;border-block-start:1px solid var(--admin-line); }
+.cms-library-group summary,.cms-page-settings summary,.cms-seo summary { min-height:44px;padding:10px 0;cursor:pointer;font-weight:700; }
+.cms-library-group summary::marker,.cms-page-settings summary::marker,.cms-seo summary::marker { color:var(--admin-accent); }
+.cms-library-actions,.cms-canonical-routes,.cms-page-list { display:grid;gap:1px;margin-block-end:6px; }
+.cms-library-actions p,.cms-library-group p { font-size:.78rem;margin:5px 0; }
+.cms-library-actions button,.cms-page-list button,.cms-canonical-link {
+  min-height:44px;min-width:0;width:100%;padding:8px;
+  border:1px solid transparent;border-radius:var(--admin-radius);background:var(--admin-rail);
+  color:var(--admin-text);text-align:start;font-size:.81rem;overflow-wrap:anywhere;
+}
+.cms-canonical-link,.cms-page-list button { display:grid;gap:2px;text-decoration:none; }
+.cms-canonical-link small,.cms-page-list small { color:var(--admin-muted); }
+.cms-page-list button.cms-selected { box-shadow:inset 3px 0 var(--admin-gold);background:var(--admin-tint); }
+.cms-page-search { display:grid;margin-block:0 6px;gap:4px;font-size:.8rem; }
+.cms-reload { width:100%;font-size:.8rem; }
+.cms-workspace { min-width:0; }
+.cms-publication-bar {
+  position:sticky;inset-block-start:calc(var(--admin-header-height) + 6px);z-index:20;
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 14px;
+  margin-block-end:10px;padding:9px 11px;border-block-start:2px solid var(--admin-gold);
+  background:var(--admin-soft);box-shadow:0 4px 12px #0006;
+}
+.cms-draft-meta { display:grid;gap:3px;min-width:0;overflow-wrap:anywhere; }
+.cms-draft-meta span { color:var(--admin-gold);font-size:.76rem; }
+.cms-draft-meta strong { font-size:1rem; }
+.cms-action-row,.cms-add-block { display:flex;align-items:center;flex-wrap:wrap;gap:6px; }
+.cms-action-row :is(a,button) { font-size:.82rem; }
+.cms-action-hint { flex-basis:100%;margin:0;font-size:.78rem; }
+.cms-success,.cms-error { flex-basis:100%;margin:0;padding:7px 10px;border-radius:5px;font-size:.88rem; }
+.cms-success { background:var(--admin-success-fill);color:var(--admin-success-ink); }
+.cms-error { background:var(--admin-error-fill);color:var(--admin-error-ink); }
+.cms-editing-layout { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,285px);align-items:start;gap:10px; }
+.cms-editing-layout.cms-design-layout { grid-template-columns:minmax(0,1fr); }
+.cms-stage-toolbar {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:8px;border-block-end:1px solid var(--admin-line);background:var(--admin-soft);
+}
+.cms-view-switch { display:flex;flex-wrap:wrap;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:var(--admin-canvas); }
+.cms-view-switch button {
+  min-height:44px;padding:5px 9px;border:1px solid transparent;border-radius:var(--admin-radius);
+  background:transparent;color:var(--admin-muted);font-size:.79rem;
+}
+.cms-view-switch button[aria-pressed='true'] { background:var(--admin-tint);color:var(--admin-gold);box-shadow:inset 0 -2px var(--admin-gold); }
+.cms-inspector-link { display:none; }
+.cms-stage-scroll {
+  min-height:435px;padding:clamp(10px,1.3vw,18px);
+  overflow:auto;
+  background:radial-gradient(circle,#414141 1px,transparent 1px) var(--admin-rail) 0 0 / 11px 11px;
+}
+.cms-stage-preview { background:var(--admin-rail); }
+.cms-artboard {
+  container: cms-preview / inline-size;
+  min-width:768px;width:768px;max-width:none;margin-inline:auto;padding-block:15px;
+  border:1px solid var(--lf-color-border,var(--admin-line));border-radius:var(--admin-radius);
+  background:var(--lf-color-bg,var(--admin-ink));color:var(--lf-color-text,var(--admin-text));
+  box-shadow:0 8px 22px #0006;overflow-wrap:anywhere;
+}
+.cms-artboard.cms-phone { min-width:0;width:min(390px,100%);max-width:100%; }
+.cms-preview-heading { padding:8px clamp(12px,2.5vw,25px) 14px;margin:0; }
+.cms-preview-heading h2 {
+  margin:7px 0;font:var(--lf-h1-weight,850) var(--lf-h1-desktop,clamp(1.7rem,3.3vw,2.8rem))/var(--lf-h1-line,1.08) var(--lf-h1-family,'Fira Sans',sans-serif);
+}
+.cms-preview-heading p { margin:0; }
+.cms-preview-status {
+  display:inline-flex;padding:4px 7px;border-radius:4px;font-size:.73rem;font-weight:750;
+  background:var(--admin-tint);color:var(--admin-gold);
+}
+.cms-rendered-page { padding-block:4px; }
+.cms-rendered-page :global(.website-cta) {
+  padding:8px 15px;border-radius:var(--lf-layout-button-radius,6px);font-weight:750;text-decoration:none;
+  background:var(--lf-color-accent,var(--admin-gold));color:var(--lf-color-on-accent,var(--admin-ink));
+}
+@container cms-preview (width < 560px) {
+  .cms-preview-heading h2 { font-size:var(--lf-h1-mobile,1.85rem); }
+  .cms-rendered-page :global(.website-blocks) { grid-template-columns:minmax(0,1fr); }
+  .cms-rendered-page :global(.website-block-wrap) { grid-column:span 1; }
+  .cms-rendered-page :global(.website-blocks h2) { font-size:var(--lf-h2-mobile,1.65rem); }
+  .cms-rendered-page :global(.website-blocks h3) { font-size:var(--lf-h3-mobile,1.4rem); }
+  .cms-rendered-page :global(.website-blocks h4) { font-size:var(--lf-h4-mobile,1.25rem); }
+  .cms-rendered-page :global(.website-blocks h5) { font-size:var(--lf-h5-mobile,1.12rem); }
+  .cms-rendered-page :global(.website-blocks h6) { font-size:var(--lf-h6-mobile,1rem); }
+}
+.cms-editor,.cms-start { padding:13px; }
+.cms-editor-heading { margin:-13px -13px 10px;padding:11px 12px;border-block-end:1px solid var(--admin-line);background:var(--admin-soft); }
+.cms-editor-heading h2 { margin:0;font-size:1.35rem; }
+.cms-editor form { display:grid;gap:12px;margin:0; }
+.cms-page-settings { border-block-end:1px solid var(--admin-line); }
+.cms-page-settings-fields,.cms-field-grid { display:grid;gap:10px;min-width:0; }
+.cms-page-settings-fields { padding-block-end:11px; }
+.cms-design-layout .cms-field-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+.cms-editor :is(label,.cms-layout-fieldset) { display:grid;gap:5px;font-size:.81rem;margin:0;min-width:0; }
+.cms-editor fieldset,.cms-seo { border:1px solid var(--admin-line);border-radius:5px;padding:8px;min-width:0; }
+.cms-editor legend { color:var(--admin-muted);padding-inline:3px; }
+.cms-editor :is(textarea,input:not([type=checkbox]),select) { background:var(--admin-rail); }
+.cms-editor :is(fieldset,details) p { font-size:.81rem;margin:0; }
+.cms-seo label { margin-block-end:6px; }
+.cms-block-heading span,.cms-drag-hint,.cms-block-status { font-size:.79rem; }
+.cms-drag-hint,.cms-block-status { margin:0; }
+.cms-block-status { color:var(--admin-accent); }
+.cms-block-status:empty { display:none; }
+.cms-block-list { display:grid;gap:7px; }
+.cms-block { min-width:0;display:grid;gap:8px;padding:7px;border:1px solid var(--admin-line);border-radius:6px;background:var(--admin-soft); }
+.cms-block-selected { border-color:var(--admin-accent-border); }
+.cms-block.cms-dragging { opacity:.58; }
+.cms-block.cms-drop-target { border-style:dashed;border-color:var(--admin-gold);background:var(--admin-tint); }
+.cms-block-tools { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px; }
+.cms-block-tools > div { display:flex;align-items:center;gap:3px;flex-wrap:wrap; }
+.cms-block-tools button,.cms-add-block button {
+  min-height:44px;min-width:30px;padding:5px 8px;font-size:.79rem;
+  background:var(--admin-rail);border-color:var(--admin-line);color:var(--admin-text);
+}
+.cms-block-tools .cms-block-select[aria-pressed='true'] { background:var(--admin-tint);color:var(--admin-gold);border-color:var(--admin-accent-border); }
+.cms-drag-handle { cursor:grab; }
+.cms-drag-handle:active { cursor:grabbing; }
+.cms-media-chooser { display:grid;gap:8px;padding:8px;border:1px solid var(--admin-line);border-radius:6px; }
+.cms-media-chooser h3,.cms-media-chooser p { margin:0; }
+.cms-media-open { justify-self:start;font-size:.8rem; }
+.cms-start { min-height:260px;display:grid;align-content:center;justify-items:center;gap:10px;text-align:center;border-style:dashed; }
+.cms-start :is(h2,p) { margin:0; }
+.cms :is(button,a,input,textarea,select,summary):focus-visible { outline:2px solid var(--admin-gold);outline-offset:2px; }
+@container cms-workspace (width < 1050px) {
+  .cms-editing-layout { grid-template-columns:minmax(0,1fr) minmax(0,270px); }
+  .cms-grid { grid-template-columns:minmax(0,182px) minmax(0,1fr); }
+}
+@container cms-workspace (width < 855px) {
+  .cms-editing-layout { grid-template-columns:minmax(0,1fr); }
+  .cms-inspector-link { display:inline-flex;align-items:center;min-height:44px;font-size:.8rem; }
+  .cms-editor form { scroll-margin-block-start:calc(var(--admin-header-height) + 130px) !important; }
+}
+@container cms-workspace (width < 625px) {
+  .cms-grid { grid-template-columns:minmax(0,1fr); }
+  .cms-library-toggle { display:inline-flex;align-items:center;margin-block-end:10px; }
+  .cms-library { position:static;max-height:min(65dvh,520px); }
+  .cms-library[data-open='false'] { display:none; }
+  .cms-publication-bar { position:static; }
+  .cms-editor form { scroll-margin-block-start:calc(var(--admin-header-height) + 15px) !important; }
+  .cms-stage-scroll { min-height:260px; }
+  .cms-header h1 { width:100%; }
+}
 </style>

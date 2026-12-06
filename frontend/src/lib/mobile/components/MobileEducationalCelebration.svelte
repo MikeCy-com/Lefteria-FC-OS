@@ -84,10 +84,10 @@
   {/if}
 </dialog>
 <style>
-  dialog{box-sizing:border-box;max-width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;border:1px solid #e4bd67;border-radius:16px;background:#17191d;color:#f4f4f1;padding:22px;text-align:center}
-  dialog::backdrop{background:#000a}svg{color:#e4bd67}h2{font-size:23px;overflow-wrap:anywhere}h3{font-size:21px;color:#e4bd67}
-  .kicker{color:#e4bd67;font-size:10px;font-weight:700;letter-spacing:.08em}p{font-size:14px;line-height:1.55}
-  .goal{padding:10px;border:1px solid #665e43;border-radius:8px;margin:12px 0}.goal p{margin:6px 0 0}
-  button{font:inherit;width:100%;min-height:44px;background:#292b30;border:1px solid #777;color:inherit;border-radius:8px;margin:5px 0;padding:10px;cursor:pointer}
-  .primary{background:#e4bd67;color:#17191d;font-weight:700;border-color:#e4bd67}button:disabled{opacity:.5}
+  dialog{box-sizing:border-box;max-width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;border:1px solid var(--lf-accent);border-radius:16px;background:var(--lf-surface);color:var(--lf-text);padding:22px;text-align:center}
+  dialog::backdrop{background:#000a}svg{color:var(--lf-accent)}h2{font-size:23px;overflow-wrap:anywhere}h3{font-size:21px;color:var(--lf-accent)}
+  .kicker{color:var(--lf-accent);font-size:10px;font-weight:700;letter-spacing:.08em}p{font-size:14px;line-height:1.55}
+  .goal{padding:10px;border:1px solid var(--lf-brand-edge);border-radius:8px;margin:12px 0}.goal p{margin:6px 0 0}
+  button{font:inherit;width:100%;min-height:44px;background:var(--lf-line);border:1px solid #777;color:inherit;border-radius:8px;margin:5px 0;padding:10px;cursor:pointer}
+  .primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;border-color:var(--lf-accent)}button:disabled{opacity:.5}
 </style>

@@ -223,22 +223,22 @@
 </section>
 
 <style>
-  .admin-news-editor{margin:12px 0 20px;padding:22px;border:1px solid #5c4a26;border-top:3px solid #f6bb38;background:#121416;color:#fff}
+  .admin-news-editor{margin:12px 0 20px;padding:22px;border:1px solid var(--admin-line);border-top:3px solid var(--admin-accent-border);background:var(--admin-surface);color:var(--admin-text)}
   .admin-news-editor-top{display:flex;align-items:start;justify-content:space-between;gap:15px;flex-wrap:wrap}
   .admin-news-editor-top h2{font:italic 900 26px/1.15 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 10px}
   .admin-news-editor-top p{font-size:13px;max-width:700px}
-  .admin-news-editor-meta{display:flex;flex-wrap:wrap;gap:14px;border-block:1px solid #3c3d3e;margin:14px 0;padding:10px 0;font-size:12px;color:#bfc2c3}
-  .admin-news-editor-meta a{color:#f6bb38}
+  .admin-news-editor-meta{display:flex;flex-wrap:wrap;gap:14px;border-block:1px solid var(--admin-line);margin:14px 0;padding:10px 0;font-size:12px;color:var(--admin-muted)}
+  .admin-news-editor-meta a{color:var(--admin-accent)}
   .admin-news-editor form{display:grid;gap:15px;margin-top:18px}
-  .admin-news-editor form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#e2e4e5}
+  .admin-news-editor form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--admin-text)}
   .admin-news-editor input:not([type=checkbox]),.admin-news-editor textarea{
-    width:100%;background:#0e0f10;border:1px solid #55595a;color:white;padding:11px;font:400 14px/1.5 'Fira Sans',sans-serif
+    width:100%;background:var(--admin-surface);border:1px solid var(--admin-line);color:white;padding:11px;font:400 14px/1.5 'Fira Sans',sans-serif
   }
-  .admin-news-editor input:focus-visible,.admin-news-editor textarea:focus-visible{outline:2px solid #f6bb38;outline-offset:2px}
+  .admin-news-editor input:focus-visible,.admin-news-editor textarea:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:2px}
   .admin-news-editor-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   .admin-news-editor form .admin-news-editor-check{display:flex;flex-direction:row;align-items:center;gap:9px}
   .admin-news-editor-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:7px}
-  .admin-news-editor-success{color:#8fd7a2;font-size:13px}
-  .admin-news-editor-error{color:#ff9797;font-size:13px}
+  .admin-news-editor-success{color:var(--admin-success-ink);font-size:13px}
+  .admin-news-editor-error{color:var(--admin-error-ink);font-size:13px}
   @media(max-width:650px){.admin-news-editor{padding:15px}.admin-news-editor-columns{grid-template-columns:1fr}}
 </style>

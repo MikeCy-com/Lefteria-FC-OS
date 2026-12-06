@@ -462,22 +462,22 @@
     error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .admin-provision-follow-up{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;margin:5px 0 14px;border:1px solid #c69b41;background:#30240e;color:#ffd271;font-weight:800;text-decoration:none}
-  .admin-provision-follow-up:focus-visible{outline:3px solid #ffd271;outline-offset:3px}
+  .admin-provision-follow-up{display:inline-flex;align-items:center;min-height:44px;padding:10px 15px;margin:5px 0 14px;border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-accent);font-weight:800;text-decoration:none}
+  .admin-provision-follow-up:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
   .access-directory{width:100%;max-width:none;min-width:0;margin:0}
   .access-directory h1{margin:8px 0 13px}
   .access-toolbar,.access-pages{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:18px 0}
-  .access-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:end}.access-filters label{display:grid;gap:6px;min-width:0}.access-filters :is(input,select){width:100%;box-sizing:border-box;min-height:44px;background:#172024;border:1px solid #667477;color:#fff;padding:8px;border-radius:6px}.access-filter-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .access-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:end}.access-filters label{display:grid;gap:6px;min-width:0}.access-filters :is(input,select){width:100%;box-sizing:border-box;min-height:44px;background:var(--admin-soft);border:1px solid var(--admin-border);color:var(--admin-text);padding:8px;border-radius:6px}.access-filter-actions{display:flex;flex-wrap:wrap;gap:8px}
   .access-list{list-style:none;margin:0;padding:0}
-  .access-list li{display:grid;grid-template-columns:1.2fr 1fr 1.5fr;gap:14px;align-items:start;border-bottom:1px solid #35383a;padding:17px 0}
+  .access-list li{display:grid;grid-template-columns:1.2fr 1fr 1.5fr;gap:14px;align-items:start;border-bottom:1px solid var(--admin-line);padding:17px 0}
   .access-list li>div{display:grid;gap:5px;min-width:0}
   .access-list strong{font-size:16px;overflow-wrap:anywhere}
-  .access-list span{font-size:14px;color:#c4c9c9}
-  .access-status span:first-child{color:#f1c65d}
+  .access-list span{font-size:14px;color:var(--admin-muted)}
+  .access-status span:first-child{color:var(--admin-accent)}
   .access-status-button{justify-self:start;margin-top:5px;min-height:44px;font-size:13px}
   .access-role-controls{display:grid;gap:6px;min-width:0;margin-top:9px}
-  .access-role-controls label{color:#d0d6d7;font-size:13px;font-weight:700}
-  .access-role-controls select{width:100%;max-width:250px;min-height:44px;background:#172024;color:#fff;border:1px solid #667477;border-radius:6px;padding:7px}
+  .access-role-controls label{color:var(--admin-muted);font-size:13px;font-weight:700}
+  .access-role-controls select{width:100%;max-width:250px;min-height:44px;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:6px;padding:7px}
   .access-assignment-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;overflow-wrap:anywhere;white-space:normal;justify-content:start;padding:8px 12px}
   .access-pages span{margin-right:auto}
   @media(max-width:690px){.access-list li{grid-template-columns:1fr 1fr}.access-organizations{grid-column:1/-1}}
@@ -487,17 +487,17 @@
   .access-create-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
   .access-create-head h2{margin:4px 0 0}
   .access-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:100%;max-width:none;min-width:0;margin-top:20px}
-  .access-create-form>label{display:flex;flex-direction:column;gap:7px;color:#ddd;font-size:13px;font-weight:700}
-  .access-create-form :is(input,select){min-height:46px;width:100%;background:#090b0c;color:#fff;
-    border:1px solid #857a65;border-radius:4px;padding:9px 12px;font:inherit}
+  .access-create-form>label{display:flex;flex-direction:column;gap:7px;color:var(--admin-text);font-size:13px;font-weight:700}
+  .access-create-form :is(input,select){min-height:46px;width:100%;background:var(--admin-surface);color:var(--admin-text);
+    border:1px solid var(--admin-accent-border);border-radius:4px;padding:9px 12px;font:inherit}
   .access-create-form .access-owner-options{display:flex;flex-wrap:wrap;gap:12px;
-    margin:0;border:1px solid #77633e;align-items:center;padding:14px}
-  .access-owner-options legend{font-size:13px;color:#ffcb62}
+    margin:0;border:1px solid var(--admin-line);align-items:center;padding:14px}
+  .access-owner-options legend{font-size:13px;color:var(--admin-accent)}
   .access-owner-options label{display:flex;align-items:center;gap:8px;font-size:13px}
-  .access-owner-options input[type="checkbox"]{min-height:20px;width:20px;accent-color:#e6b641}
+  .access-owner-options input[type="checkbox"]{min-height:20px;width:20px;accent-color:var(--admin-accent)}
   .access-create-form>.admin-muted{grid-column:1/-1;font-size:12px;line-height:1.6}
   .access-create-form>button{grid-column:1/-1;justify-self:start;min-height:46px}
-  .access-create-success{margin:16px 0;color:#d7ffc9;border-left:3px solid #a5d57c;padding:12px 15px}
-  .access-create-error{margin:16px 0;color:#ffb5ad;border-left:3px solid #ff9186;padding:12px 15px}
+  .access-create-success{margin:16px 0;color:var(--admin-success-ink);border-left:3px solid var(--admin-success-border);padding:12px 15px}
+  .access-create-error{margin:16px 0;color:var(--admin-error-ink);border-left:3px solid var(--admin-error-border);padding:12px 15px}
   @media(max-width:730px){.access-create-form{grid-template-columns:1fr}}
 </style>

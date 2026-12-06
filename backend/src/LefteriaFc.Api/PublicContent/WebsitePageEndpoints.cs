@@ -38,6 +38,12 @@ public sealed record WebsitePageLayout(
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteNativeSectionPlacement(string Id, bool Enabled);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WebsiteNativeSectionLayout(int Version, IReadOnlyList<WebsiteNativeSectionPlacement> Placements);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WebsiteBlock(string Type, string Text, string? Url, WebsiteBlockLayout? Layout = null, int? Level = null)
 {
     public bool Valid() =>
@@ -57,7 +63,7 @@ public sealed record WebsiteBlock(string Type, string Text, string? Url, Website
 public sealed record WebsitePageContent(
     string Title, string Summary, string SeoTitle, string SeoDescription,
     string MenuParent, int MenuOrder, IReadOnlyList<WebsiteBlock> Blocks,
-    WebsitePageLayout? Layout = null)
+    WebsitePageLayout? Layout = null, WebsiteNativeSectionLayout? NativeSections = null)
 {
     public static bool SafeUrl(string? value, bool image) =>
         value is { Length: > 0 and <= 2048 } &&
@@ -73,7 +79,8 @@ public sealed record WebsitePageContent(
             Summary is not {Length: <= 500} ||
             SeoTitle is not {Length: <= 180} || SeoDescription is not {Length: <= 300} ||
             MenuParent is not ("hidden" or "root" or "club" or "team" or "academy" or "matches" or "news" or "events" or "shop" or "contact") ||
-            MenuOrder is < 0 or > 1000 || Blocks is null || Blocks.Count is < 1 or > 40 ||
+            MenuOrder is < 0 or > 1000 || Blocks is null || Blocks.Count > 40 ||
+            Blocks.Count == 0 && NativeSections is null ||
             (Layout is not null && !Layout.Valid()) ||
             Blocks.Any(b => b is null || !b.Valid()) ||
             Blocks.Any(b => b.Type is "heading" or "paragraph" or "button" && string.IsNullOrWhiteSpace(b.Text)) ||
@@ -118,7 +125,7 @@ public static class WebsitePageEndpoints
         {
             var owner = Owner(organization_id);
             var body = await Parse<WebsitePageCreate>(context, ct);
-            Slug(body.Slug); body.Page.Validate(); ValidateHomeHero(owner, body.Slug, body.Page); ValidateAcademySpotlight(owner, body.Slug, body.Page); ValidateCanonicalAboutIntro(body.Slug, body.Page); ValidateCanonicalContactLead(body.Slug, body.Page); ValidateCanonicalAboutHistory(body.Slug, body.Page); ValidateAcademyEditorialLead(owner, body.Slug, body.Page); ValidateShopEditorialLead(owner, body.Slug, body.Page); ValidateNativeEditorialRegions(owner, body.Slug, body.Page); ValidateGlobalDesign(body.Slug, body.Page); ValidateNavigationDesign(owner, body.Slug, body.Page); ValidateMenuPlacement(owner, body.Page);
+            Slug(body.Slug); body.Page.Validate(); ValidateHomeHero(owner, body.Slug, body.Page); ValidateAcademySpotlight(owner, body.Slug, body.Page); ValidateCanonicalAboutIntro(body.Slug, body.Page); ValidateCanonicalContactLead(body.Slug, body.Page); ValidateCanonicalAboutHistory(body.Slug, body.Page); ValidateAcademyEditorialLead(owner, body.Slug, body.Page); ValidateShopEditorialLead(owner, body.Slug, body.Page); ValidateNativeEditorialRegions(owner, body.Slug, body.Page); ValidateNativeSectionLayout(owner, body.Slug, body.Page); ValidateGlobalDesign(body.Slug, body.Page); ValidateNavigationDesign(owner, body.Slug, body.Page); ValidateMenuPlacement(owner, body.Page);
             return Results.Ok(await Authorized(context, owner, "news:write", async (db, tx, actor, session) =>
             {
                 await using var command = new NpgsqlCommand("""
@@ -141,7 +148,7 @@ public static class WebsitePageEndpoints
             var owner = Owner(organization_id);
             var body = await Parse<WebsitePageRevision>(context, ct);
             if (body.ExpectedVersion < 1) throw Invalid();
-            body.Page.Validate(); ValidateHomeHero(owner, slug, body.Page); ValidateAcademySpotlight(owner, slug, body.Page); ValidateCanonicalAboutIntro(slug, body.Page); ValidateCanonicalContactLead(slug, body.Page); ValidateCanonicalAboutHistory(slug, body.Page); ValidateAcademyEditorialLead(owner, slug, body.Page); ValidateShopEditorialLead(owner, slug, body.Page); ValidateNativeEditorialRegions(owner, slug, body.Page); ValidateGlobalDesign(slug, body.Page); ValidateNavigationDesign(owner, slug, body.Page); ValidateMenuPlacement(owner, body.Page);
+            body.Page.Validate(); ValidateHomeHero(owner, slug, body.Page); ValidateAcademySpotlight(owner, slug, body.Page); ValidateCanonicalAboutIntro(slug, body.Page); ValidateCanonicalContactLead(slug, body.Page); ValidateCanonicalAboutHistory(slug, body.Page); ValidateAcademyEditorialLead(owner, slug, body.Page); ValidateShopEditorialLead(owner, slug, body.Page); ValidateNativeEditorialRegions(owner, slug, body.Page); ValidateNativeSectionLayout(owner, slug, body.Page); ValidateGlobalDesign(slug, body.Page); ValidateNavigationDesign(owner, slug, body.Page); ValidateMenuPlacement(owner, body.Page);
             return Results.Ok(await Authorized(context, owner, "news:write", async (db, tx, actor, session) =>
             {
                 await using var command = new NpgsqlCommand("""
@@ -437,23 +444,64 @@ public static class WebsitePageEndpoints
             content.Blocks[0].Text.Length > 500)
             throw Invalid();
     }
-    // Dynamic data is never stored as CMS blocks: only additional, explicitly
-    // allowlisted editorial regions before native lists/cards are customizable.
+    // These records add editorial blocks to a specific native page. Fixtures,
+    // registrations and other operational content remain in their own stores.
     private static void ValidateNativeEditorialRegions(string owner, string slug, WebsitePageContent content)
     {
-        var firstTeam = slug is "canonical-team-roster-sections" or
-            "canonical-team-schedule-sections" or "canonical-team-results-sections" or
-            "canonical-team-statistics-sections";
-        var shared = slug is "canonical-news-sections" or "canonical-sponsors-sections";
-        if (!firstTeam && !shared) return;
-        if (firstTeam && owner != "lefteria_fc" ||
+        var firstTeam = slug is "canonical-home-sections" or
+            "canonical-team-overview-sections" or "canonical-team-roster-sections" or
+            "canonical-team-staff-sections" or "canonical-team-schedule-sections" or
+            "canonical-team-results-sections" or "canonical-team-statistics-sections" or
+            "canonical-team-gallery-sections" or "canonical-team-venues-sections" or
+            "canonical-team-standings-sections" or "canonical-trials-sections" or
+            "canonical-shop-sections" or "canonical-player-of-the-month-sections";
+        var academy = slug is "canonical-academy-sections" or
+            "canonical-academy-groups-sections" or "canonical-academy-philosophy-sections" or
+            "canonical-academy-registration-sections" or "canonical-join-sections";
+        var shared = slug is "canonical-about-sections" or "canonical-contact-sections" or
+            "canonical-news-sections" or "canonical-sponsors-sections" or "canonical-events-sections" or
+            "canonical-partners-sections" or "canonical-seasons-sections" or "canonical-polls-sections";
+        if (!firstTeam && !academy && !shared) return;
+        if (firstTeam && owner != "lefteria_fc" || academy && owner != "lefteria_fc_academy" ||
             content.MenuParent != "hidden" || content.MenuOrder != 0 ||
-            content.Blocks.Count is < 1 or > 12)
+            content.Blocks.Count > 12 || content.Blocks.Count == 0 && content.NativeSections is null)
             throw Invalid();
         // Additional sections cannot embed HTML or arbitrary code; blocks use
         // existing URL/length validation and the separately approved publisher.
         if (content.Blocks.Any(block => block.Type is not ("heading" or "paragraph" or "image" or "button")))
             throw Invalid();
+    }
+
+    private static readonly IReadOnlyDictionary<string, (string Owner, string[] Ids, string Required)> NativeSectionCatalog =
+        new Dictionary<string, (string, string[], string)>(StringComparer.Ordinal)
+        {
+            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "destinations", "sideline-promo", "editorial", "news", "match-center", "player-of-the-month", "standings", "academy-spotlight", "reviews", "sponsors"], "hero"),
+            ["canonical-team-overview-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
+            ["canonical-team-roster-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
+            ["canonical-team-staff-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
+            ["canonical-team-schedule-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
+            ["canonical-team-results-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
+            ["canonical-team-statistics-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
+            ["canonical-team-gallery-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
+            ["canonical-team-venues-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
+            ["canonical-team-standings-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content")
+        };
+
+    private static void ValidateNativeSectionLayout(string owner, string slug, WebsitePageContent content)
+    {
+        if (content.NativeSections is null) return; // Old published drafts keep their existing native order.
+        if (!NativeSectionCatalog.TryGetValue(slug, out var definition) || owner != definition.Owner ||
+            content.NativeSections.Version != 1 || content.NativeSections.Placements is null ||
+            content.NativeSections.Placements.Count != definition.Ids.Length)
+            throw Invalid();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var placement in content.NativeSections.Placements)
+        {
+            if (placement is null || !definition.Ids.Contains(placement.Id, StringComparer.Ordinal) ||
+                !seen.Add(placement.Id) || placement.Id == definition.Required && !placement.Enabled)
+                throw Invalid();
+        }
+        if (seen.Count != definition.Ids.Length) throw Invalid();
     }
     // Published global design is data, not CSS. Require an exact JSON schema and
     // bounded numeric/color tokens. Privileged publication remains unchanged.

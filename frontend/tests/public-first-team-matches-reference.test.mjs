@@ -8,17 +8,18 @@ const team=load('../src/routes/team/+page.svelte');
 const table=load('../src/lib/public/PublicMatchScheduleTable.svelte');
 const overview=load('../src/lib/public/PublicTeamMatchOverview.svelte');
 
-test('matches reference hero, four action tabs and compact fixtures compile and retain existing team sections',()=>{
+test('one Team navigation exposes scoped match sections and the separate cup filter',()=>{
   for(const [name,s] of [['team/+page.svelte',team],['PublicMatchScheduleTable.svelte',table],['PublicTeamMatchOverview.svelte',overview]])
     assert.doesNotThrow(()=>compile(s,{filename:name,generate:'server'}),name);
-  for(const marker of ['matches-reference-banner','matches-reference-tabs','match-cup-filter',
-    'ΠΡΟΓΡΑΜΜΑΤΙΣΜΕΝΟΙ','ΑΠΟΤΕΛΕΣΜΑΤΑ','ΒΑΘΜΟΛΟΓΙΑ','ΚΥΠΕΛΛΟ',
+  for(const marker of ['team-secondary-page','team-view-navigation','match-cup-filter',
+    'ΠΡΟΓΡΑΜΜΑ','ΑΠΟΤΕΛΕΣΜΑΤΑ','ΒΑΘΜΟΛΟΓΙΑ','Αγώνες κυπέλλου',
     'PublicMatchScheduleTable','PublicTeamMatchOverview','public-team-selector',
     'class="public-subnav team-tabs"','gallery-grid','roster-filters','standings-anchor',
     'OrganizationSponsorStrip']) assert.ok(team.includes(marker),marker);
-  assert.ok(team.indexOf('matches-reference-banner') < team.indexOf('team-section'));
+  assert.ok(team.indexOf('team-view-navigation') < team.indexOf('team-section'));
   assert.match(team,/data\.tab === 'schedule' \|\| data\.tab === 'results'/);
-  assert.match(team,/withTeam\('\/team\?tab=results'\)/);
+  assert.match(team,/\['results','ΑΠΟΤΕΛΕΣΜΑΤΑ'\]/);
+  assert.match(team,/withTeam\(tabPath\(id\)\)/);
   assert.match(team,/withTeam\('\/team\/standings'\)/);
   assert.match(team,/organization_id === 'lefteria_fc'/);
   assert.doesNotMatch(team,/organization="lefteria_fc_academy"/);

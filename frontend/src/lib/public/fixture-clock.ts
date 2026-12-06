@@ -20,9 +20,9 @@ export function kickoffInstant(fixture: FixtureClockFields): number | null {
   const value = Date.parse(fixture.kickoff_at);
   return Number.isFinite(value) && clubDay(value) === fixture.match_date ? value : null;
 }
-export function nextPublicFixture<T extends FixtureClockFields>(fixtures: readonly T[], now: number | null): T | undefined {
+export function upcomingPublicFixtures<T extends FixtureClockFields>(fixtures: readonly T[], now: number | null): T[] {
   const today = now === null ? null : clubDay(now);
-  if (!today || now === null) return undefined;
+  if (!today || now === null) return [];
   const candidates = fixtures.filter(fixture => {
     if (fixture.status !== 'Scheduled' || !/^\d{4}-\d{2}-\d{2}$/.test(fixture.match_date)) return false;
     const kickoff = kickoffInstant(fixture);
@@ -32,7 +32,10 @@ export function nextPublicFixture<T extends FixtureClockFields>(fixtures: readon
   });
   const ordinal = (a: string,b: string) => a < b ? -1 : a > b ? 1 : 0;
   return candidates.sort((a,b) => ordinal(a.match_date,b.match_date) ||
-    (kickoffInstant(a) ?? Infinity) - (kickoffInstant(b) ?? Infinity) || ordinal(a.id,b.id))[0];
+    (kickoffInstant(a) ?? Infinity) - (kickoffInstant(b) ?? Infinity) || ordinal(a.id,b.id));
+}
+export function nextPublicFixture<T extends FixtureClockFields>(fixtures: readonly T[], now: number | null): T | undefined {
+  return upcomingPublicFixtures(fixtures, now)[0];
 }
 export function fixtureCountdown(fixture: FixtureClockFields, now: number) {
   const kickoff = kickoffInstant(fixture);

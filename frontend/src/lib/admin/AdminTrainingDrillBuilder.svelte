@@ -250,24 +250,24 @@
 </section>
 
 <style>
-  .member-brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;border:1px solid #54493a;border-radius:6px;padding:12px;min-width:0}
+  .member-brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;border:1px solid var(--admin-line);border-radius:6px;padding:12px;min-width:0}
   .member-brief .hint{grid-column:1/-1}
   .member-brief input,.member-brief select{width:100%;box-sizing:border-box}
-  .builder{margin:16px 0;border:1px solid #6b5327;background:#181818;border-radius:10px;padding:16px;display:grid;gap:12px}
+  .builder{margin:16px 0;border:1px solid var(--admin-line);background:var(--admin-surface);border-radius:10px;padding:16px;display:grid;gap:12px}
   header,.summary,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
-  h3,h4,p{margin:0}h3{font-size:1.05rem;color:#f6bb38}h4{font-size:.95rem}
-  p,.hint,small{font-size:.8rem;color:#b9b9b9;line-height:1.5}small{display:block}
-  .summary{border:1px solid #444;padding:10px;border-radius:6px;color:#f6bb38}
-  progress{width:100%;height:8px;accent-color:#f6bb38}
+  h3,h4,p{margin:0}h3{font-size:1.05rem;color:var(--admin-accent)}h4{font-size:.95rem}
+  p,.hint,small{font-size:.8rem;color:var(--admin-muted);line-height:1.5}small{display:block}
+  .summary{border:1px solid var(--admin-line);padding:10px;border-radius:6px;color:var(--admin-accent)}
+  progress{width:100%;height:8px;accent-color:var(--admin-accent)}
   ol,ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-  li{display:flex;align-items:start;flex-wrap:wrap;gap:10px;justify-content:space-between;border:1px solid #424242;padding:10px;border-radius:6px}
+  li{display:flex;align-items:start;flex-wrap:wrap;gap:10px;justify-content:space-between;border:1px solid var(--admin-line);padding:10px;border-radius:6px}
   li>div:first-child{flex:1;min-width:min(100%,160px)}
-  details{margin-top:6px}details p{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer;color:#f6bb38;font-size:.8rem}
-  label{display:grid;gap:4px;font-size:.8rem;color:#ddd}input,select,button,textarea{min-height:42px;box-sizing:border-box;font:inherit;background:#222;color:#fff;border:1px solid #666;border-radius:6px;padding:7px}
-  input[type=number]{width:76px}button{cursor:pointer;color:#f6bb38;border-color:#7c6231}button:disabled{opacity:.5;cursor:not-allowed}
+  details{margin-top:6px}details p{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer;color:var(--admin-accent);font-size:.8rem}
+  label{display:grid;gap:4px;font-size:.8rem;color:var(--admin-text)}input,select,button,textarea{min-height:42px;box-sizing:border-box;font:inherit;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:6px;padding:7px}
+  input[type=number]{width:76px}button{cursor:pointer;color:var(--admin-accent);border-color:var(--admin-line)}button:disabled{opacity:.5;cursor:not-allowed}
   .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;align-items:end}
-  .review{display:flex;align-items:center;gap:8px}.review input{min-height:18px;accent-color:#f6bb38}textarea{width:100%;resize:vertical}
-  .picker{display:grid;gap:10px}.save{background:#53401c;color:white}.error{color:#ffadad}
-  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #f6bb38;outline-offset:3px}
-.game-quota,.timer{border:1px solid #555;border-radius:8px;padding:1rem;display:grid;gap:.65rem}.game-quota.met{border-color:#f6bb38}.clock{font-size:2.5rem;font-variant-numeric:tabular-nums;color:#f6bb38}.timer button{min-height:44px}
+  .review{display:flex;align-items:center;gap:8px}.review input{min-height:18px;accent-color:var(--admin-accent)}textarea{width:100%;resize:vertical}
+  .picker{display:grid;gap:10px}.save{background:var(--admin-tint);color:white}.error{color:var(--admin-error-ink)}
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
+.game-quota,.timer{border:1px solid var(--admin-line);border-radius:8px;padding:1rem;display:grid;gap:.65rem}.game-quota.met{border-color:var(--admin-accent-border)}.clock{font-size:2.5rem;font-variant-numeric:tabular-nums;color:var(--admin-accent)}.timer button{min-height:44px}
 </style>

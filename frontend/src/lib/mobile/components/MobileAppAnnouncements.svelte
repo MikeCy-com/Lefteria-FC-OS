@@ -203,13 +203,15 @@
   }
 </script>
 
-<section class="announcements-layout" data-testid="mobile-app-announcements" aria-labelledby="app-announcements-title">
-  <header class="heading">
-    <div><p class="eyebrow">LEFTERIA FC · APP</p><h1 id="app-announcements-title">Ανακοινώσεις</h1></div>
+<section class="announcements-layout app-destination" data-testid="mobile-app-announcements" aria-labelledby="app-announcements-title">
+  <header class="app-workspace-heading">
+    <h1 id="app-announcements-title">Ανακοινώσεις</h1>
     <button type="button" class="outline" disabled={busy||loading||reacting!==null||downloading!==null}
       onclick={()=>void loadDirectory()}>Ανανέωση</button>
   </header>
-  <p class="hint">Επίσημες ενημερώσεις μόνο για τα τμήματα στα οποία έχεις ενεργή πρόσβαση. Οι ανακοινώσεις δημοσιεύονται από τη διοίκηση, όχι από τη συνομιλία.</p>
+  <div class="app-split-pane">
+    <aside class="app-surface" aria-label="Διαθέσιμα τμήματα">
+      <h2>Τμήματα</h2>
   {#if loading}<p role="status">Φόρτωση τμημάτων…</p>
   {:else if rooms.length===0&&!error}<p class="hint" role="status">Δεν υπάρχουν διαθέσιμα τμήματα.</p>
   {/if}
@@ -219,14 +221,16 @@
         <button type="button" class:current={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           disabled={busy||reacting!==null||downloading!==null} onclick={()=>void chooseRoom(room)}>
-          <span aria-hidden="true">⚽</span> {room.name}
+          {room.name}
         </button>
       {/each}
     </nav>
   {/if}
+    </aside>
+    <div class="announcement-feed">
   {#if targetMessage}<p class="hint" role="status">{targetMessage}</p>{/if}
   {#if selected}
-    <section class="feed" aria-label={'Επίσημες ανακοινώσεις '+selected.name}>
+    <section class="feed app-surface" aria-label={'Επίσημες ανακοινώσεις '+selected.name}>
       <h2>{selected.name}</h2>
       {#if busy&&announcements.length===0}<p role="status">Φόρτωση ανακοινώσεων…</p>{/if}
       {#if !busy&&announcements.length===0&&!error}
@@ -303,25 +307,27 @@
         </nav>
       {/if}
     </section>
+  {:else if rooms.length && !loading && !error}
+    <div class="app-surface">Επίλεξε τμήμα για να δεις τις ανακοινώσεις του.</div>
   {/if}
+    </div>
+  </div>
   {#if error}<p role="alert" class="error">{error}</p>{/if}
 </section>
 
 <style>
-  .announcements-layout{padding:16px 14px 28px;font-family:var(--lf-body);font-size:var(--lf-type-body);color:var(--lf-text)}
-  .heading{display:flex;justify-content:space-between;gap:10px;align-items:center}
-  .eyebrow{font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--lf-gold);margin:0 0 5px}
+  .announcements-layout{font-family:var(--lf-body);font-size:15px;color:var(--lf-text)}
+  .announcement-feed{min-width:0}
   h1,h2,h3{font-family:var(--lf-heading);line-height:1.15}
-  h1{font-size:28px;margin:0}h2{font-size:19px;margin:0 0 14px}h3{font-size:21px;margin:12px 0}
-  .hint{color:var(--lf-muted);font-size:12px;line-height:1.55;margin:12px 0 18px}
+  h2{font-size:24px;margin:0 0 12px}h3{font-size:21px;margin:10px 0}
+  .hint{color:var(--lf-muted);font-size:14px;line-height:1.55;margin:8px 0 12px}
   .outline{min-height:44px;color:var(--lf-gold-light);border:1px solid var(--lf-brand-edge);border-radius:9px;background:transparent;padding:8px 12px;cursor:pointer}
   button:disabled{opacity:.5;cursor:default}
-  .groups{display:grid;gap:8px;margin-bottom:16px}
+  .groups{display:grid;gap:8px}
   .groups button{display:flex;align-items:center;gap:9px;text-align:left;padding:11px 14px;min-height:52px;border-radius:11px;background:var(--lf-elevated);color:var(--lf-text);border:1px solid var(--lf-line);cursor:pointer}
   .groups button.current{border-color:var(--lf-gold);box-shadow:inset 0 0 0 1px var(--lf-gold)}
-  .feed{background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:14px;padding:13px}
   .feed ol{list-style:none;margin:0;padding:0;display:grid;gap:13px}
-  .feed li{padding:15px 13px;background:#202325;border:1px solid #393e3b;border-radius:12px}
+  .feed li{padding:15px 13px;background:var(--lf-bg);border:1px solid var(--lf-line);border-radius:12px}
   .notice-top{display:flex;gap:12px;justify-content:space-between;align-items:center}
   .official{font-size:10px;color:var(--lf-gold-light);font-weight:700;letter-spacing:.03em}
   time{font-size:10px;color:var(--lf-muted)}

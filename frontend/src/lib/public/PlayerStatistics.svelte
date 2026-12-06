@@ -14,7 +14,10 @@
     ['Ασίστ ανά αγώνα', average(statistics?.assists, statistics?.appearances)],
     ['ΛΕΠΤΑ', statistics?.minutes_played], ['ΑΝΕΠΑΦΗ ΕΣΤΙΑ', statistics?.clean_sheets],
     ['ΚΙΤΡΙΝΕΣ ΚΑΡΤΕΣ', statistics?.yellow_cards], ['ΚΟΚΚΙΝΕΣ ΚΑΡΤΕΣ', statistics?.red_cards]
-  ]);
+  ].filter(([, value]) => value !== null && value !== undefined && value !== ''));
 </script>
-<dl class="player-statistics" aria-label="Καταγεγραμμένα στατιστικά">{#each items as [label, value]}<div><dt>{label}</dt><dd>{value ?? '—'}</dd></div>{/each}</dl>
-<p class="statistics-note">Η παύλα σημαίνει ότι δεν υπάρχει καταγεγραμμένο στοιχείο.</p>
+{#if items.length}
+  <dl class="player-statistics" aria-label="Καταγεγραμμένα στατιστικά">{#each items as [label, value]}<div><dt>{label}</dt><dd>{value}</dd></div>{/each}</dl>
+{:else}
+  <p class="statistics-note">Δεν έχουν δημοσιευτεί στατιστικά για τον παίκτη.</p>
+{/if}

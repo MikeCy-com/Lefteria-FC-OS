@@ -5,6 +5,8 @@
   import PublicNavigation from './PublicNavigation.svelte';
   import PublicFooter from './PublicFooter.svelte';
   import CookieConsent from './CookieConsent.svelte';
+  import WebsitePageBlocks from './WebsitePageBlocks.svelte';
+  import { nativeEditorialRoute, nativeEditorialBlocks, nativeEditorialPageLayout } from './native-editorial-regions';
   import { publicCanonicalHref } from './public-urls';
   import { isIndexablePublicOrigin } from './seo';
   import { publishedGlobalDesign, globalDesignCssVars } from './global-design';
@@ -14,10 +16,16 @@
   import './club-polish.css';
   import './global-design.css';
   import './ui-refresh.css';
-  import './stadium-editorial.css';
+  import './club-site.css';
   let { site, branding, organization = 'lefteria_fc', navigationGroups = [], canonicalPath, children }: { site: PublicSite | null; branding?: PublicClub | null; organization?: PublicOrganization; navigationGroups?: PublicGroup[]; canonicalPath?: string; children: Snippet } = $props();
   const club = $derived(branding === undefined ? site?.club ?? null : branding);
-  const globalTheme=$derived(publishedGlobalDesign(page.data?.websitePages?.[organization]??[],organization));
+  const publishedPages = $derived(page.data?.websitePages?.[organization] ?? []);
+  const globalTheme = $derived(publishedGlobalDesign(page.data?.websitePages?.[organization] ?? [], organization));
+  const routeEditorial = $derived(nativeEditorialRoute(page.route?.id ?? page.url?.pathname, organization));
+  const routeBlocks = $derived(routeEditorial ? nativeEditorialBlocks(publishedPages, organization, routeEditorial) : []);
+  const routeLayout = $derived(routeEditorial && routeBlocks.length
+    ? nativeEditorialPageLayout(publishedPages, organization, routeEditorial)
+    : null);
   // Old bookmarks with a native CMS hash open the same independently
   // published page. New menu links never use hashes.
   $effect(()=>{
@@ -29,11 +37,16 @@
   <link rel="canonical" href={publicCanonicalHref(canonicalPath ?? page.url.pathname)} />
   {#if !isIndexablePublicOrigin(page.url)}<meta name="robots" content="noindex,nofollow" />{/if}
 </svelte:head>
-<div class="public-site" lang="el" data-ui-refresh="2026" data-experience="stadium" data-organization={organization} data-global-design={globalTheme ? "true" : undefined} style={globalTheme ? globalDesignCssVars(globalTheme) : undefined} data-route={page.route?.id ?? page.url?.pathname} data-testid="public-site">
+<div class="public-site" lang="el" data-ui-refresh="2026" data-experience="club" data-organization={organization} data-global-design={globalTheme ? "true" : undefined} style={globalTheme ? globalDesignCssVars(globalTheme) : undefined} data-route={page.route?.id ?? page.url?.pathname} data-testid="public-site">
   <PublicNavigation {club} {organization} groups={navigationGroups} />
   <div class="public-content">
     <main id="public-main" class="public-main" tabindex="-1" data-testid="public-main">
       {@render children()}
+      {#if routeBlocks.length}
+        <section aria-label="Δημοσιευμένες ενότητες σελίδας" data-testid="native-page-editorial">
+          <WebsitePageBlocks blocks={routeBlocks} pageLayout={routeLayout} />
+        </section>
+      {/if}
     </main>
     <PublicFooter {club} {site} {organization} />
   </div>

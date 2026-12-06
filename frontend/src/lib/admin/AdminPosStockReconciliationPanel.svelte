@@ -170,6 +170,6 @@
   .pos-stock-table-wrap{overflow-x:auto;max-width:100%}
   .pos-stock-reconciliation table{width:100%;border-collapse:collapse;font-size:.88rem}
   .pos-stock-reconciliation td,.pos-stock-reconciliation th{
-    padding:9px 10px;text-align:left;border-bottom:1px solid #6e6355;
+    padding:9px 10px;text-align:left;border-bottom:1px solid var(--admin-line);
   }
 </style>

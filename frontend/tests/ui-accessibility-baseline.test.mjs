@@ -19,13 +19,13 @@ test('public and mobile accessibility rules load from shared app shell', () => {
     'Accessibility rules should not globally redesign admin or unrelated routes');
 });
 
-test('the OS retains original brand typography while adding accessibility overrides', () => {
+test('public and member surfaces retain self-hosted fonts for Greek typography', () => {
   const mobile = read('lib/mobile/components/mobile-theme.css');
-  const publicCss = read('lib/public/public.css');
+  const fonts = read('lib/public/fonts.ts');
   assert.match(mobile, /Fira Sans Extra Condensed/);
-  assert.match(publicCss, /Fira Sans Extra Condensed/);
-  assert.match(mobile, /--lf-type-body: 13px/);
-  assert.match(publicCss, /--public-gold:var\(--lf-color-accent,#f6bb38\)/);
+  assert.match(fonts, /@fontsource\/fira-sans\//);
+  assert.match(fonts, /@fontsource\/fira-sans-extra-condensed\//);
+  assert.doesNotMatch(fonts, /fonts\.googleapis/);
 });
 
 test('fixture details remain reachable when the mobile venue column is hidden', () => {

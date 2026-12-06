@@ -44,10 +44,12 @@ try {
   for(const stream of [server.stdout,server.stderr])
     stream.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-6000);});
   let ready=false;
-  for(let attempt=0;attempt<120;attempt++){
+  const startupDeadline=Date.now()+120_000;
+  while(Date.now()<startupDeadline){
     assert.equal(server.exitCode,null,'Isolated Vite server stopped: '+logs);
     try{
-      const r=await fetch(origin+'/app/login',{signal:AbortSignal.timeout(1200)});
+      // The first SSR response can require a cold Svelte compilation.
+      const r=await fetch(origin+'/app?tab=home',{signal:AbortSignal.timeout(60_000)});
       if(r.ok){ready=true;break;}
     }catch{}
     await delay(250);
@@ -103,22 +105,19 @@ try {
         });
         const page=await context.newPage();
         const response=await page.goto(origin+'/app?tab=home',{
-          waitUntil:'domcontentloaded',timeout:30000
+          waitUntil:'domcontentloaded',timeout:60000
         });
         assert.equal(response?.status(),200);
         const shell=page.getByTestId('mobile-app');
-        await shell.waitFor({state:'visible',timeout:25000});
+        await shell.waitFor({state:'visible',timeout:60000});
         await page.getByTestId(role==='parent'
           ? 'parent-dashboard-home' : role+'-dashboard-home').waitFor({
           state:'visible',timeout:25000
         });
         await page.evaluate(()=>document.fonts.ready);
         if(role==='fan'){
-          assert.equal(await page.getByTestId('fan-home-potm').getAttribute('href'),'/app?tab=potm');
-          for(const tab of ['matches','news','shop','team','fixtures','standings']){
-            const link=page.getByTestId('fan-home-'+tab);
-            if(await link.count())assert.equal(await link.getAttribute('href'),'/app?tab='+tab);
-          }
+          await page.getByTestId('mobile-club-preview').waitFor();
+          assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
         }
         const snapshot=await page.evaluate(()=>({
           pathname:location.pathname,
@@ -169,6 +168,22 @@ try {
         assert.equal(await choices.count(),1,'Forged role hints unlocked extra choices');
         await page.keyboard.press('Escape');
         assert.equal(await switcher.getAttribute('aria-expanded'),'false');
+        const back=page.getByTestId('mobile-header-back');
+        assert.equal(await back.count(),0,'Primary screens should not show a back action');
+        await page.getByTestId('bottom-tab-more').click();
+        await page.waitForURL(url=>url.searchParams.get('tab')==='more');
+        await page.getByTestId('mobile-profile').click();
+        await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
+        await page.getByTestId('mobile-profile').click();
+        await page.getByTestId('mobile-notifications').click();
+        await page.waitForURL(url=>url.searchParams.get('tab')==='notifications');
+        await back.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
+        await back.click();
+        await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
+        await page.getByTestId('bottom-tab-home').click();
+        await page.waitForURL(url=>url.searchParams.get('tab')==='home');
         if(role==='fan'){
           // Exercise actual menu interactions rather than only asserting URL strings.
           // Public data may be unavailable in the isolated preview; the screen
@@ -181,7 +196,7 @@ try {
           assert.equal(new URL(page.url()).pathname,'/app');
           assert.equal(await page.getByTestId('mobile-public-screen').getAttribute('data-public-tab'),'news');
           assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'),'fan');
-          await page.goBack();
+          await back.click();
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
           await page.getByTestId('bottom-tab-shop').click();
           await page.getByTestId('mobile-public-screen').waitFor({state:'visible',timeout:20000});
@@ -246,6 +261,13 @@ try {
     const page=await profileContext.newPage();
     await page.goto(origin+'/app?tab=profile',{waitUntil:'domcontentloaded'});
     const profile=page.getByTestId('mobile-own-profile');
+    await profile.getByRole('heading',{name:'Synthetic Parent Profile'}).waitFor();
+    const coldHistoryLength=await page.evaluate(()=>window.history.length);
+    await page.getByTestId('mobile-header-back').click();
+    await page.waitForURL(origin+'/app');
+    assert.equal(await page.evaluate(()=>window.history.length),coldHistoryLength,
+      'A cold profile link should replace itself with app home');
+    await page.getByTestId('mobile-profile').click();
     await profile.getByRole('heading',{name:'Synthetic Parent Profile'}).waitFor();
     assert.equal(await page.getByTestId('profile-switch-role-management').count(),0);
     await page.getByTestId('profile-switch-role-fan').click();
@@ -319,7 +341,8 @@ try {
     });
     const page=await ballotContext.newPage();
     await page.goto(origin+'/app?tab=home',{waitUntil:'domcontentloaded'});
-    await page.getByTestId('fan-home-potm').click();
+    await page.getByTestId('bottom-tab-more').click();
+    await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Παίκτης του μήνα',exact:true}).click();
     const screen=page.getByTestId('mobile-potm-ballot');
     await screen.getByTestId('mobile-potm-closed').waitFor();
     assert.equal(writes,0);assert.equal(pickerReads,0);assert.equal(publicReads,0);

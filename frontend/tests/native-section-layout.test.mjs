@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {
+  defaultNativeSectionLayout, NATIVE_SECTION_CATALOG,
+  resolveNativeSectionLayout, validNativeSectionLayout
+} from '../src/lib/public/website-pages.ts';
+
+const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+const api=read('backend/src/LefteriaFc.Api/PublicContent/WebsitePageEndpoints.cs');
+const openapi=JSON.parse(read('contracts/openapi.json'));
+const home='canonical-home-sections';
+const roster='canonical-team-roster-sections';
+
+test('native section layouts resolve legacy records to the current native module order',()=>{
+  assert.deepEqual(defaultNativeSectionLayout(home)?.placements.map(item=>item.id),[
+    'hero','destinations','editorial','sideline-promo','news','match-center',
+    'player-of-the-month','standings','academy-spotlight','reviews','sponsors'
+  ]);
+  assert.deepEqual(defaultNativeSectionLayout(roster)?.placements.map(item=>item.id),[
+    'editorial','team-content','sponsors'
+  ]);
+  assert.deepEqual(resolveNativeSectionLayout(home,undefined),defaultNativeSectionLayout(home));
+  assert.equal(resolveNativeSectionLayout('canonical-about-sections',undefined),null);
+});
+
+test('native section layouts permit a strict route-specific reorder and optional visibility',()=>{
+  const layout=defaultNativeSectionLayout(home);
+  assert.ok(layout);
+  const reordered={version:1,placements:[
+    ...layout.placements.slice(0,1),layout.placements[2],layout.placements[1],...layout.placements.slice(3)
+  ]};
+  assert.equal(validNativeSectionLayout(home,reordered),true);
+  const hidden={version:1,placements:layout.placements.map(item=>
+    item.id==='sideline-promo'?{...item,enabled:false}:item)};
+  assert.equal(validNativeSectionLayout(home,hidden),true);
+  assert.deepEqual(resolveNativeSectionLayout(home,hidden),hidden);
+});
+
+test('unknown, duplicate, incomplete, cross-route and required-hidden modules are rejected',()=>{
+  const homeLayout=defaultNativeSectionLayout(home);
+  const rosterLayout=defaultNativeSectionLayout(roster);
+  assert.ok(homeLayout&&rosterLayout);
+  const invalid=[
+    {version:2,placements:homeLayout.placements},
+    {version:1,placements:homeLayout.placements.slice(1)},
+    {version:1,placements:[...homeLayout.placements.slice(0,-1),{id:'unknown',enabled:true}]},
+    {version:1,placements:[...homeLayout.placements.slice(0,-1),homeLayout.placements[0]]},
+    {version:1,placements:homeLayout.placements.map(item=>item.id==='hero'?{...item,enabled:false}:item)},
+    rosterLayout
+  ];
+  for(const candidate of invalid){
+    assert.equal(validNativeSectionLayout(home,candidate),false);
+    assert.deepEqual(resolveNativeSectionLayout(home,candidate),defaultNativeSectionLayout(home));
+  }
+  assert.equal(validNativeSectionLayout('canonical-about-sections',homeLayout),false);
+});
+
+test('published API contract and server validate native layout on the matching page owner',()=>{
+  const schemas=openapi.components.schemas;
+  assert.ok(schemas.WebsiteNativeSectionLayout);
+  assert.ok(schemas.WebsiteNativeSectionPlacement);
+  assert.ok(schemas.WebsitePageContent.properties.native_sections.oneOf.some(item=>
+    item.$ref==='#/components/schemas/WebsiteNativeSectionLayout'));
+  assert.match(api,/ValidateNativeSectionLayout\(owner,\s*body\.Slug,\s*body\.Page\)/);
+  assert.match(api,/content\.NativeSections\.Version\s*!=\s*1/);
+  assert.match(api,/definition\.Ids\.Contains\(placement\.Id,\s*StringComparer\.Ordinal\)/);
+  assert.match(api,/placement\.Id\s*==\s*definition\.Required\s*&&\s*!placement\.Enabled/);
+  assert.match(api,/Blocks\.Count == 0 && NativeSections is null/,
+    'A section-only draft may omit editorial blocks without weakening ordinary page validation');
+});
+
+test('homepage and every First Team tab use their published native module order',()=>{
+  const homePage=read('frontend/src/routes/+page.svelte');
+  const teamPage=read('frontend/src/routes/team/+page.svelte');
+  const teamLoader=read('frontend/src/routes/team/+page.server.ts');
+  assert.match(homePage,/resolveNativeSectionLayout\('canonical-home-sections'/);
+  assert.match(homePage,/#each homeSections as section/);
+  assert.match(teamLoader,/nativeSectionOrder:/);
+  assert.match(teamPage,/#each data\.nativeSectionOrder as section/);
+  assert.match(teamPage,/@render teamContent\(\)/);
+  assert.match(teamPage,/@render teamEditorial\(\)/);
+  assert.match(teamPage,/@render teamSponsors\(\)/);
+  assert.equal(Object.keys(NATIVE_SECTION_CATALOG).length,10);
+  for(const section of ['roster','next-match','results','standings','statistics','staff'])
+    assert.match(teamPage,new RegExp('data-testid="team-overview-'+section+'"'),
+      'The First Team overview keeps its ' + section + ' preview inside Team.');
+});

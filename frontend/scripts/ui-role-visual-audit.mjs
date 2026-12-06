@@ -49,16 +49,20 @@ try {
   for (const stream of [server.stdout,server.stderr])
     stream.on('data',chunk=>{logs=(logs+chunk.toString()).slice(-6000);});
   let ready=false;
-  for(let attempt=0;attempt<120;attempt++){
+  const startupDeadline=Date.now()+120_000;
+  while(Date.now()<startupDeadline){
     assert.equal(server.exitCode,null,'Preview server stopped: '+logs);
     try {
-      const response=await fetch(base+'/visual-role-audit?role=fan',{signal:AbortSignal.timeout(1500)});
+      // The first SSR response can require a cold Svelte compilation.
+      const response=await fetch(base+'/visual-role-audit?role=fan',{signal:AbortSignal.timeout(60_000)});
       if(response.ok){ready=true;break;}
     } catch { /* Waiting for local Vite startup. */ }
     await delay(250);
   }
   assert.ok(ready,'Preview route did not start: '+logs);
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,
+    ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
+      ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   for(const viewport of viewports){
     const context=await browser.newContext({
       viewport:{width:viewport.width,height:viewport.height},deviceScaleFactor:1,
@@ -78,9 +82,10 @@ try {
         title:document.title
       }));
       const name='role-'+role+'-'+viewport.name+'.png';
-      await page.screenshot({path:path.join(artifacts,name),fullPage:true,animations:'disabled'});
+      if (process.env.LEFTERIA_UI_SKIP_SCREENSHOTS !== '1')
+        await page.screenshot({path:path.join(artifacts,name),animations:'disabled',timeout:30000});
       const status=response?.status()??0;
-      results.push({role,viewport:viewport.name,status,...snapshot,screenshot:name,kind:'isolated-component-not-authentication'});
+      results.push({role,viewport:viewport.name,status,...snapshot,screenshot:process.env.LEFTERIA_UI_SKIP_SCREENSHOTS==='1'?null:name,kind:'isolated-component-not-authentication'});
       if(status!==200)failures.push(role+'/'+viewport.name+': HTTP '+status);
       if(snapshot.role!==role)failures.push(role+'/'+viewport.name+': wrong role rendered');
       if(snapshot.mainCount!==1)failures.push(role+'/'+viewport.name+': expected one main landmark');

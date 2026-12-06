@@ -93,12 +93,12 @@
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="communications" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
-    <div class="comms-intro" data-testid="app-communications-centre">
+    <header class="comms-intro admin-workspace-intro" data-testid="app-communications-centre">
       <p class="admin-eyebrow">ΙΔΙΩΤΙΚΗ ΕΦΑΡΜΟΓΗ · ΕΠΙΚΟΙΝΩΝΙΑ</p>
       <h1>Επικοινωνία μελών</h1>
       <p class="admin-muted">Ανακοινώσεις, συνομιλίες, ειδοποιήσεις και προστατευμένα αρχεία.
         Αφορά αποκλειστικά την εφαρμογή μελών, όχι τη δημόσια ιστοσελίδα ή το CRM.</p>
-    </div>
+    </header>
 
     {#if permitted.length===0}
       <section class="admin-panel" data-testid="communications-access-denied">
@@ -186,32 +186,32 @@
   .comms-intro h1{font:800 clamp(32px,4vw,50px)/1 'Fira Sans Extra Condensed',sans-serif;
     text-transform:uppercase;margin:7px 0 10px}
   .comms-context{display:flex;align-items:center;justify-content:space-between;gap:20px;
-    padding:19px 22px;margin:0 0 18px;border:1px solid #665431;background:#191c1c;
-    border-left:4px solid #edba4d}
+    padding:19px 22px;margin:0 0 18px;border:1px solid var(--admin-line);background:var(--admin-soft);
+    border-left:4px solid var(--admin-accent-border)}
   .comms-context div{display:grid;gap:6px}
-  .comms-small,.comms-index{color:#ecbb58;letter-spacing:.12em;font-size:11px;font-weight:800}
+  .comms-small,.comms-index{color:var(--admin-accent);letter-spacing:.12em;font-size:11px;font-weight:800}
   .comms-context strong{font-size:19px}
-  .comms-context p{max-width:450px;margin:0;color:#cfd1cf;font-size:13px;line-height:1.6}
+  .comms-context p{max-width:450px;margin:0;color:var(--admin-muted);font-size:13px;line-height:1.6}
   .comms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
   .comms-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:292px;
-    padding:25px;background:linear-gradient(145deg,#24251e,#151819 70%);border:1px solid #62583e}
+    padding:25px;background:linear-gradient(145deg,var(--admin-soft),var(--admin-surface) 70%);border:1px solid var(--admin-line)}
   .comms-index,.comms-card h2,.comms-card p{margin:0}
-  .comms-card h2{color:#fff;font:800 clamp(25px,3vw,33px)/1 'Fira Sans Extra Condensed',sans-serif;
+  .comms-card h2{color:var(--admin-text);font:800 clamp(25px,3vw,33px)/1 'Fira Sans Extra Condensed',sans-serif;
     text-transform:uppercase}
   .comms-card>p:not(.comms-index):not(.comms-count):not(.comms-note){
-    color:#e2e2df;font-size:14px;line-height:1.6}
-  .comms-note{color:#bec2c3;font-size:13px;line-height:1.55}
-  .comms-count{font-size:14px;color:#d9d3c4;line-height:1.6}
-  .comms-count strong{font-size:22px;color:#f3c465}
+    color:var(--admin-text);font-size:14px;line-height:1.6}
+  .comms-note{color:var(--admin-muted);font-size:13px;line-height:1.55}
+  .comms-count{font-size:14px;color:var(--admin-muted);line-height:1.6}
+  .comms-count strong{font-size:22px;color:var(--admin-accent)}
   .comms-link{display:inline-flex;gap:16px;align-items:center;margin-top:auto;padding:12px 16px;
-    border:1px solid #a17e38;background:#5e431e;color:#fff;font-weight:750;text-decoration:none}
-  .comms-link:hover{background:#745322;border-color:#edc576}
-  .comms-link:focus-visible{outline:3px solid #ffd271;outline-offset:3px}
-  .comms-limited{margin-top:auto;border:1px solid #5b5e60;padding:10px 12px;
-    color:#d0d1d2;font-size:12px;font-weight:700}
-  .comms-security{margin-top:18px;padding:23px;background:#171919;border:1px solid #444a4a}
+    border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-text);font-weight:750;text-decoration:none}
+  .comms-link:hover{background:var(--admin-tint);border-color:var(--admin-accent-border)}
+  .comms-link:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
+  .comms-limited{margin-top:auto;border:1px solid var(--admin-line);padding:10px 12px;
+    color:var(--admin-muted);font-size:12px;font-weight:700}
+  .comms-security{margin-top:18px;padding:23px;background:var(--admin-surface);border:1px solid var(--admin-line)}
   .comms-security h2{margin:0 0 9px;text-transform:uppercase;font-size:19px}
-  .comms-security p{margin:0;color:#d3d6d5;line-height:1.7;font-size:14px}
+  .comms-security p{margin:0;color:var(--admin-muted);line-height:1.7;font-size:14px}
   @media(max-width:800px){.comms-grid{grid-template-columns:1fr}.comms-context{align-items:flex-start;flex-direction:column}.comms-card{min-height:unset}}
   @media(prefers-reduced-motion:no-preference){.comms-link{transition:background .15s,border-color .15s}}
 </style>

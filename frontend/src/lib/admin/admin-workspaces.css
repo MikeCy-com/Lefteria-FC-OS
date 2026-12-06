@@ -1,51 +1,79 @@
-/* Contextual navigation sits inside the active record or module, not in the
-   main sidebar. Keep the same dark/gold design and native button/link semantics. */
-.admin-app[data-ui-refresh="2026"] .admin-workspace-tabs {
-  display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  gap:4px;
-  min-width:0;
-  margin:12px 0 16px;
-  padding:0 0 4px;
-  border-bottom:1px solid var(--admin-line);
+.admin-app .admin-page-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-block-end: 15px;
+  padding-block-end: 13px;
+  border-block-end: 1px solid var(--admin-line);
 }
-.admin-app[data-ui-refresh="2026"] .admin-workspace-tabs :is(button,a) {
+.admin-app .admin-page-heading > div { min-width: 0; }
+.admin-app .admin-page-heading h1 { margin-block: 0; }
+.admin-app .admin-page-heading :where(p:not(.admin-eyebrow)) { max-width: 72ch; margin: 6px 0 0; color: var(--admin-muted); }
+
+.admin-app .admin-record-workspace { display: grid; align-content: start; gap: 12px; max-width: 66rem; }
+.admin-app .admin-record-workspace > .admin-workspace-intro { margin-block-end: 0; }
+.admin-app .admin-record-workspace > .admin-organization-context-label { justify-self: start; }
+.admin-app .admin-record-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 27rem) auto;
+  justify-content: start;
+  align-items: end;
+  gap: 8px;
+  margin: 0;
+}
+.admin-app .admin-record-filter label, .admin-app .admin-record-fields > label { display: grid; gap: 4px; min-width: 0; }
+.admin-app .admin-record-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
+.admin-app .admin-record-panel { display: grid; align-content: start; gap: 9px; }
+.admin-app .admin-record-panel > :is(h2, p) { margin: 0; }
+.admin-app .admin-record-header { display: flex; justify-content: space-between; gap: 7px 16px; flex-wrap: wrap; }
+.admin-app .admin-record-header :is(h2, p) { margin: 0; }
+.admin-app .admin-record-workspace [role='alert'] { margin: 0; }
+@media (max-width: 480px) {
+  .admin-app .admin-record-filter { grid-template-columns: minmax(0, 1fr); }
+}
+
+.admin-app .admin-workspace-tabs {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:0 6px;
+  min-width:0;
+  margin:9px 0 13px;
+  padding:0;
+  border-block-end:1px solid var(--admin-line);
+}
+
+.admin-app .admin-workspace-tabs :is(button,a) {
   display:inline-flex;
   align-items:center;
   justify-content:center;
   min-height:44px;
-  padding:8px 14px;
-  border:1px solid transparent;
-  border-bottom:3px solid transparent;
-  border-radius:5px 5px 0 0;
+  padding:8px 10px;
+  border:0;
+  border-radius:var(--admin-radius) var(--admin-radius) 0 0;
   background:transparent;
-  color:inherit;
+  color:var(--admin-muted);
+  font:650 .875rem/1.3 var(--admin-type);
   text-decoration:none;
-  font:600 14px/1.35 'Manrope',sans-serif;
   white-space:normal;
 }
-.admin-app[data-ui-refresh="2026"] .admin-workspace-tabs :is([aria-pressed="true"],[aria-current="page"]) {
-  border-bottom-color:var(--admin-gold);
-  color:var(--admin-gold);
-  background:var(--admin-ui-glow);
-}
-.admin-app[data-ui-refresh="2026"] .admin-workspace-tabs :is(button,a):focus-visible {
-  outline:2px solid var(--admin-gold);
-  outline-offset:2px;
-}
-@media(max-width:720px) {
-  .admin-app[data-ui-refresh="2026"] .admin-workspace-tabs :is(button,a) {
-    padding:8px 10px;
-    flex:0 1 auto;
-  }
+
+.admin-app .admin-workspace-tabs :is(button,a):hover {
+  background:var(--admin-tint);
+  color:var(--admin-text);
 }
 
-/* One content boundary for operational pages: the shell alone owns gutters.
-   Use inherited theme typography and never reintroduce a centered page cap. */
-.admin-app[data-ui-refresh="2026"] #admin-main > .admin-route-workspace {
+.admin-app .admin-workspace-tabs :is([aria-pressed='true'],[aria-current='page']) {
+  background:var(--admin-tint);
+  color:var(--admin-gold);
+  box-shadow:inset 0 -2px var(--admin-accent);
+}
+
+.admin-app #admin-main > .admin-route-workspace {
   display:block;
-  box-sizing:border-box;
   width:100%;
   max-width:none;
   min-width:0;
@@ -54,37 +82,10 @@
   font:inherit;
   color:inherit;
 }
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace > .admin-workspace-intro {
-  margin:0 0 16px;
-  padding:0 0 14px;
-}
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace .admin-workspace-intro h1 {
-  margin:4px 0 0;
-  font-family:'Fira Sans Extra Condensed','Fira Sans',sans-serif;
-  font-size:clamp(30px,2.8vw,43px);
-  line-height:1.12;
-  letter-spacing:normal;
-  color:var(--admin-text);
-}
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace :is(label,input,select,textarea,button) {
-  font-family:inherit;
-}
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace :is(input,select,textarea) {
-  box-sizing:border-box;
-  max-width:100%;
-  min-width:0;
-}
-.admin-app[data-ui-refresh="2026"] .admin-route-workspace > .admin-panel {
-  width:100%;
-  max-width:none;
-  min-width:0;
-  box-sizing:border-box;
-}
-.admin-app[data-ui-refresh="2026"] .admin-page-help {margin:8px 0 0;color:var(--admin-ui-muted);font-size:13px}
-.admin-app[data-ui-refresh="2026"] .admin-page-help summary {cursor:pointer;color:var(--admin-gold);width:fit-content;min-height:44px;display:flex;align-items:center;gap:6px}
-.admin-app[data-ui-refresh="2026"] .admin-page-help summary::before {content:'?';display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:50%}
-.admin-app[data-ui-refresh="2026"] .admin-page-help p {margin:0 0 8px;max-width:85ch}
 
-/* Keep mounted editor/basket state when switching workspace sections, but
-   remove inactive panels from both the visual layout and accessibility tree. */
-.admin-app[data-ui-refresh="2026"] [data-workspace-panel][hidden] {display:none!important}
+.admin-app .admin-page-help { margin:8px 0 0;color:var(--admin-muted);font-size:.875rem; }
+.admin-app .admin-page-help summary { cursor:pointer;color:var(--admin-accent);width:fit-content;min-height:44px;display:flex;align-items:center;gap:7px; }
+.admin-app .admin-page-help summary::before { content:'?';display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:50%; }
+.admin-app .admin-page-help p { margin:0 0 8px;max-width:85ch; }
+
+.admin-app [data-workspace-panel][hidden] {display:none!important}

@@ -56,7 +56,8 @@ test('activity projection is read-only, preference scoped and excludes read or h
 test('UI navigation checks current directory and does not acknowledge merely opening feed',()=>{
   compile(panel,{filename:'MobileNotificationActivity.svelte',generate:'client'});
   compile(route,{filename:'+page.svelte',generate:'client'});
-  assert.match(route,/await goto\(activityDestination\(item\)/);
+  assert.match(route,/await navigateFromApp\(activityDestination\(item\)\)/);
+  assert.match(route,/await goto\(href, \{ reset: true, state \}\)/);
   assert.match(group,/result\.find\(room=>room\.organization_id===initialOrganization&&room\.group_id===initialGroup\)/);
   assert.match(privateChat,/inbox\.find\(item=>item\.id===initialConversation&&item\.status==='accepted'\)/);
   assert.match(panel,/if\(!alive\|\|marker!==request\)return/);

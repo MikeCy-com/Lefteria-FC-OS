@@ -97,7 +97,7 @@
   </section>
 {/if}
 <style>
-  .game-state{border:1px solid #665e43;border-radius:12px;padding:16px;min-width:0}
+  .game-state{border:1px solid var(--lf-brand-edge);border-radius:12px;padding:16px;min-width:0}
   h3{margin:0 0 10px}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-  button{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 0 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:#252525;color:inherit;cursor:pointer}
+  button{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 0 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:var(--lf-elevated);color:inherit;cursor:pointer}
 </style>

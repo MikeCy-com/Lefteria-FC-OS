@@ -167,9 +167,9 @@
   {:else if !error}<p role="status">Φόρτωση κατάστασης ελέγχου…</p>{/if}
 </section>
 <style>
-  .proof-panel{margin-top:1rem;padding:1rem;border:1px solid var(--admin-border,#6c6250);border-radius:12px}
-  .proof-note{max-width:76ch;color:var(--admin-muted,#aeb4b9);font-size:.9rem}
-  .proof-error{color:var(--admin-error,#fa9999)}
+  .proof-panel{margin-top:1rem;padding:1rem;border:1px solid var(--admin-border,var(--admin-line));border-radius:12px}
+  .proof-note{max-width:76ch;color:var(--admin-muted,var(--admin-muted));font-size:.9rem}
+  .proof-error{color:var(--admin-error,var(--admin-error-ink))}
   form,fieldset{display:grid;gap:1rem;width:100%}
   fieldset{border:0;padding:0;min-width:0}
   label{display:grid;gap:.35rem;max-width:35rem}

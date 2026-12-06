@@ -26,7 +26,7 @@ export type GlobalDesign={text:Record<TextRole,TextStyle>;colors:{background:str
 const initial:Record<TextRole,[number,number]>={h1:[48,32],h2:[36,28],h3:[28,23],h4:[22,20],h5:[20,18],h6:[18,16],p:[16,15],button:[14,14],nav:[14,14],caption:[12,12],label:[13,13],card:[16,15]};
 export const DEFAULT_GLOBAL_DESIGN:GlobalDesign={
   text:Object.fromEntries(TEXT_ROLES.map(role=>[role,{family:role==='p'?'sans':'condensed',desktop:initial[role][0],mobile:initial[role][1],weight:role==='p'?400:700,line_height:role==='p'?1.6:1.2}])) as GlobalDesign['text'],
-  colors:{background:'#090909',foreground:'#ffffff',accent:'#f6bb38',surface:'#171717',muted:'#bdbdbd',border:'#494949',link:'#f6bb38'},
+  colors:{background:'#080808',foreground:'#ffffff',accent:'#f5a623',surface:'#111111',muted:'#bdbdbd',border:'#303030',link:'#f5a623'},
   layout:{...DEFAULT_GLOBAL_LAYOUT}
 };
 const exact=(value:unknown,names:readonly string[])=>!!value&&typeof value==='object'&&!Array.isArray(value)&&

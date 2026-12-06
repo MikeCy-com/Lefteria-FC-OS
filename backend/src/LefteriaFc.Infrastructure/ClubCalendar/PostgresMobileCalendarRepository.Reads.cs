@@ -7,6 +7,45 @@ namespace LefteriaFc.Infrastructure.ClubCalendar;
 
 public sealed partial class PostgresMobileCalendarRepository
 {
+    public async Task<CalendarEventSnapshot> GetEventAsync(MobileSession session,string eventId,string kind,string? playerId,CancellationToken token)
+    {
+        await database.Database.OpenConnectionAsync(token);
+        try
+        {
+            var sql=OperationalScopeSql.Ctes+"\n"+CalendarAccessSql.SelectionCtes+"\n"+"""
+                , visible AS (
+                  SELECT c.*,
+                    CASE WHEN @role IN ('parent','player') THEN c.member_projection_json ELSE c.staff_projection_json END AS projection
+                  FROM club.calendar_items c WHERE c.id=@event AND c.kind=@kind AND NOT c.is_archived
+                    AND (@role NOT IN ('coach','management') OR @player IS NULL)
+                    AND EXISTS(SELECT 1 FROM ready) AND EXISTS(SELECT 1 FROM bound WHERE role_available) AND
+                """+"\n"+CalendarAccessSql.VisibleItem+"\n"+"""
+                ), item AS (
+                  SELECT jsonb_build_object('id',c.id,'kind',c.kind,'event_type',c.event_type,'organization_id',c.organization_id,
+                    'projection',c.projection,'status',c.status,'is_cancelled',c.is_cancelled,'cancel_reason',c.cancel_reason,
+                    'content_status',CASE WHEN @role IN ('parent','player') THEN NULL ELSE c.content_status END,
+                    'responses',coalesce((SELECT jsonb_agg(jsonb_build_object('player_id',r.player_id,'status',r.status,'updated_at',r.updated_at)
+                      FROM club.calendar_responses r JOIN chosen_player p ON p.id=r.player_id
+                      WHERE r.collection='availability' AND r.kind=c.kind AND r.event_id=c.id),'[]'::jsonb)) AS value
+                  FROM visible c
+                )
+                SELECT
+                """+"\n"+CalendarAccessSql.Metadata+"\n"+"""
+                  ,coalesce((SELECT time_zone FROM ready),''),
+                  coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',roster.name,'organization_id',p.organization_id)
+                    ORDER BY p.is_primary DESC,p.id COLLATE "C") FROM linked_players p JOIN club.players roster ON roster.id=p.id),'[]'::jsonb),
+                  (SELECT id FROM chosen_player),(SELECT value FROM item)
+                """;
+            await using var command=Command(sql,session,playerId,eventId,kind);
+            await using var reader=await command.ExecuteReaderAsync(token);await reader.ReadAsync(token);
+            var item=reader.IsDBNull(7)?null:Item(ReadJson<JsonElement>(reader.GetString(7)));
+            return new(reader.GetBoolean(0),reader.GetBoolean(1),reader.GetBoolean(2),OptionalString(reader,3),reader.GetString(4),
+                ReadJson<CalendarPlayerOption[]>(reader.GetString(5)),OptionalString(reader,6),
+                item is null?CalendarWriteDecision.NotFound:CalendarWriteDecision.Applied,item);
+        }
+        finally{await database.Database.CloseConnectionAsync();}
+    }
+
     public async Task<CalendarMonthSnapshot> GetMonthAsync(MobileSession session,DateOnly month,string? playerId,int offset,CancellationToken token)
     {
         await database.Database.OpenConnectionAsync(token);

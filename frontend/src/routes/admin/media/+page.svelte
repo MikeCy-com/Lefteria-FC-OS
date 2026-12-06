@@ -22,7 +22,7 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="media" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <div class="media-admin" data-testid="admin-media-library">
-      <header class="media-head">
+      <header class="media-head admin-workspace-intro">
         <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΠΟΛΥΜΕΣΑ</p>
         <h1>Βιβλιοθήκη εικόνων</h1>
         <p class="admin-muted">Αναζητήστε ήδη δημοσιευμένες φωτογραφίες, εικόνες νέων, χορηγών, συνεργατών και εκδηλώσεων ανά οργανισμό. Αντιγράψτε διευθύνσεις για τον Visual Builder.</p>
@@ -48,13 +48,13 @@
     onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-.media-admin{color:#f3f3ef;display:grid;gap:18px}
+.media-admin{color:var(--admin-text);display:grid;gap:18px}
 .media-head h1{font:italic 900 clamp(34px,4vw,55px)/1.05 'Fira Sans Extra Condensed',sans-serif;margin:7px 0 12px}
 .media-head .admin-muted{max-width:75ch}
-.media-safety{border-left:3px solid #e1b34b;background:#251f12;color:#f3dbab;padding:12px 15px;max-width:80ch;font-size:13px}
+.media-safety{border-left:3px solid var(--admin-accent-border);background:var(--admin-soft);color:var(--admin-accent);padding:12px 15px;max-width:80ch;font-size:13px}
 .media-owner{display:flex;align-items:end;gap:20px;flex-wrap:wrap;padding:17px}
 .media-owner label{display:grid;gap:7px;min-width:min(300px,100%);font-size:12px;font-weight:800}
-.media-owner select{background:#121618;color:#fff;border:1px solid #6c6758;border-radius:5px;padding:11px}
+.media-owner select{background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:5px;padding:11px}
 .media-library{padding:clamp(14px,2vw,24px);min-width:0}
-.media-admin :is(select,a,button):focus-visible{outline:3px solid #f8cb68;outline-offset:2px}
+.media-admin :is(select,a,button):focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:2px}
 </style>

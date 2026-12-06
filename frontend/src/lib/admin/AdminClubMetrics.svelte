@@ -96,9 +96,7 @@
 <section class="admin-panel admin-club-metrics" aria-label={organization === 'lefteria_fc' ? 'Στατιστικά συλλόγου' : 'Στατιστικά Ακαδημίας'} data-testid="admin-club-metrics">
   <header class="admin-club-metrics-heading">
     <div>
-      <p class="admin-eyebrow">ΕΠΙΣΚΟΠΗΣΗ · {organization === 'lefteria_fc' ? 'ΣΥΛΛΟΓΟΣ' : 'ΑΚΑΔΗΜΙΑ'}</p>
-      <h2>Στοιχεία οργανισμού</h2>
-      <p class="admin-muted">Μόνο επιβεβαιωμένα στοιχεία από το API. Δεν συμπληρώνονται ενδεικτικοί αριθμοί.</p>
+      <h3>{organization === 'lefteria_fc' ? 'Λευτεριά FC' : 'Ακαδημία Λευτεριάς FC'}</h3>
     </div>
     <button type="button" class="admin-secondary" disabled={loading} onclick={() => refresh++}>Ανανέωση</button>
   </header>
@@ -108,7 +106,7 @@
     <div class="admin-club-metrics-grid" aria-busy={loading}>
       {#if canSeeRoster}
         <div><span>Ομάδες / τμήματα</span><strong>{roster?.groupCount ?? '—'}</strong><small>Καταχωρισμένα τμήματα</small></div>
-        <div><span>Ενεργές συμμετοχές</span><strong>{roster?.activeAssignments ?? '—'}</strong><small>Άθροισμα ανά τμήμα — όχι μοναδικά άτομα</small></div>
+        <div><span>Ενεργές συμμετοχές</span><strong>{roster?.activeAssignments ?? '—'}</strong><small>Σύνολο συμμετοχών ανά τμήμα</small></div>
         <div><span>Παίκτες χωρίς τμήμα</span><strong>{roster?.unassignedPlayers ?? '—'}</strong><small>Εκκρεμής ανάθεση</small></div>
       {/if}
       {#if canSeeNews}
@@ -126,6 +124,6 @@
       </div>
     {/if}
     {#if loading}<p role="status" class="admin-muted">Φόρτωση στοιχείων…</p>{/if}
-    {#if error}<p role="alert" class="admin-muted">Κάποια στατιστικά δεν είναι διαθέσιμα. Δεν εμφανίζουμε μη επαληθευμένες τιμές.</p>{/if}
+    {#if error}<p role="alert" class="admin-muted">Κάποια στατιστικά δεν είναι διαθέσιμα.</p>{/if}
   {/if}
 </section>

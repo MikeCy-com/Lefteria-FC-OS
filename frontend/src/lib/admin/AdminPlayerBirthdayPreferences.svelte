@@ -161,21 +161,21 @@
   {/if}
 </section>
 <style>
-  .birthday-private{border:1px solid #574529;border-radius:10px;padding:14px;display:grid;gap:10px;background:#17191a}
-  h4{margin:0;color:#ffca46}
-  p{margin:0;font-size:12px;line-height:1.6;color:#c3c5c5}
-  label{display:grid;gap:6px;font-size:12px;color:#e3c88c}
+  .birthday-private{border:1px solid var(--admin-line);border-radius:10px;padding:14px;display:grid;gap:10px;background:var(--admin-soft)}
+  h4{margin:0;color:var(--admin-accent)}
+  p{margin:0;font-size:12px;line-height:1.6;color:var(--admin-muted)}
+  label{display:grid;gap:6px;font-size:12px;color:var(--admin-accent)}
   label:has(input){display:flex;align-items:center}
-  textarea,select{background:#111;color:#fff;border:1px solid #555;border-radius:6px;padding:9px;min-height:42px;max-width:100%}
-  button{min-height:44px;border:1px solid #d5a448;border-radius:7px;background:#3b2c17;color:#fff;cursor:pointer}
+  textarea,select{background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:6px;padding:9px;min-height:42px;max-width:100%}
+  button{min-height:44px;border:1px solid var(--admin-accent-border);border-radius:7px;background:var(--admin-tint);color:var(--admin-text);cursor:pointer}
   button:disabled{opacity:.5}
-  .preview-toggle{background:transparent;color:#f5c979}
+  .preview-toggle{background:transparent;color:var(--admin-accent)}
   .birthday-card-wrap{display:grid;gap:10px;max-width:900px}
   .birthday-card{position:relative;isolation:isolate;aspect-ratio:16/9;overflow:hidden;
-    border:1px solid color-mix(in srgb,var(--birthday-accent) 65%,#fff);
+    border:1px solid color-mix(in srgb,var(--birthday-accent) 65%,var(--admin-border));
     border-radius:14px;color:white;background:radial-gradient(ellipse at 80% 12%,
     color-mix(in srgb,var(--birthday-accent) 28%,transparent),transparent 44%),
-    linear-gradient(130deg,#090b0c 8%,#19201e 51%,#060708 100%);
+    linear-gradient(130deg,var(--admin-surface) 8%,var(--admin-soft) 51%,var(--admin-surface) 100%);
     box-shadow:0 18px 40px #0008;display:flex;flex-direction:column;
     padding:clamp(12px,3.5%,38px)}
   .card-glow{position:absolute;z-index:-1;inset:-40%;pointer-events:none;
@@ -185,7 +185,7 @@
     line-height:1.05;letter-spacing:.11em;font-size:clamp(10px,2.4vw,23px)}
   .brand-mark b{color:var(--birthday-accent)}
   .brand-mark small{display:block;font-size:clamp(5px,1vw,10px);
-    letter-spacing:.16em;color:#d3d9d6;margin-top:5px}
+    letter-spacing:.16em;color:var(--admin-muted);margin-top:5px}
   .brand-ball{font-size:clamp(18px,4.3vw,42px)}
   .card-center{display:flex;flex:1;min-height:0;align-items:center;
     justify-content:center;flex-direction:column;text-align:center;gap:clamp(3px,.9vw,11px)}
@@ -193,23 +193,23 @@
   .card-overline{color:var(--birthday-accent);font-size:clamp(7px,1.3vw,14px);
     font-weight:900;letter-spacing:.23em}
   .card-center h5{font-size:clamp(19px,5vw,55px);
-    letter-spacing:.035em;line-height:1;margin:0;font-weight:900;color:#fff;
+    letter-spacing:.035em;line-height:1;margin:0;font-weight:900;color:var(--admin-text);
     text-shadow:0 4px 18px #000a}
   .card-center strong{font-size:clamp(12px,3vw,30px);font-weight:900;
     color:var(--birthday-accent);max-width:90%;overflow-wrap:anywhere}
   .card-wish{max-width:80%;font-size:clamp(8px,1.4vw,16px);
-    line-height:1.4;color:#eef2ed;overflow-wrap:anywhere;
+    line-height:1.4;color:var(--admin-text);overflow-wrap:anywhere;
     display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
   .card-footer{display:flex;justify-content:space-between;gap:8px;
-    color:#bfc7c4;font-size:clamp(6px,1.2vw,11px);letter-spacing:.12em;font-weight:700}
+    color:var(--admin-muted);font-size:clamp(6px,1.2vw,11px);letter-spacing:.12em;font-weight:700}
   .preview-watermark{position:absolute;left:0;right:0;top:51%;
     text-align:center;transform:rotate(-17deg);pointer-events:none;
     font-size:clamp(10px,2.2vw,24px);font-weight:900;letter-spacing:.16em;
-    color:#ffffff2a;text-shadow:0 1px 1px #0006}
+    color:var(--admin-text);text-shadow:0 1px 1px #0006}
   .disabled-shield{position:absolute;inset:0;background:#000a;display:grid;
     place-items:center;text-align:center;padding:15px;font-size:clamp(11px,2.2vw,23px);
-    font-weight:900;color:#fff}
-  .preview-warning{font-size:11px;color:#d5b879}
+    font-weight:900;color:var(--admin-text)}
+  .preview-warning{font-size:11px;color:var(--admin-warning-ink)}
   @media(max-width:520px){.brand-mark{gap:5px}.birthday-card{border-radius:9px}
     .card-wish{max-width:92%}}
 

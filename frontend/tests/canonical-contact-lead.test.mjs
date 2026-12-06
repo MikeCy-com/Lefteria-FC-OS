@@ -31,7 +31,7 @@ test('canonical Contact slot stays out of menus, routes and public contact data'
   assert.match(api,/ValidateCanonicalContactLead\(body\.Slug, body\.Page\)/);
   assert.match(api,/ValidateCanonicalContactLead\(slug, body\.Page\)/);
   assert.match(loader,/canonicalContactLead\(pages,site\.organization\)/);
-  assert.match(contact,/data\.contactLead \?\?/);
+  assert.match(contact,/\{#if data\.contactLead\}<p class="contact-lead">\{data\.contactLead\}<\/p>\{\/if\}/);
   assert.match(contact,/contactEmailDraftHref/);
   assert.match(contact,/safeContactEmail\(club\?\.email\)/);
   assert.match(contact,/data-testid="contact-form"/);
@@ -44,5 +44,6 @@ test('admin edits the Contact intro via actual scoped draft and separately appro
   assert.match(admin,/isHero \|\| isSpotlight \|\| isAboutIntro \|\| isContactLead \|\| isAboutHistory \|\| isAcademyLead \|\| isShopLead/);
   assert.match(admin,/expected_version:selected\?\.version,page:draft/);
   assert.match(admin,/expected_version:selected\.version,publish/);
-  assert.match(admin,/\/contact\?organization_id=lefteria_fc_academy/);
+  assert.match(admin,/academyScope\s*=\s*organization\s*===\s*'lefteria_fc_academy'\s*\?\s*'\?organization_id=lefteria_fc_academy'\s*:\s*''/);
+  assert.match(admin,/if\(isContactLead\)\s*return '\/contact'\s*\+\s*academyScope/);
 });

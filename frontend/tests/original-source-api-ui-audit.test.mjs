@@ -14,14 +14,12 @@ const originalPublicRoutes={
     '/sponsors/first-team','/sponsors/academy'],
   team:['/team','/team?tab=roster','/team?tab=results',
     '/team?tab=schedule','/team?tab=gallery','/team?tab=venues',
-    '/trials','/partners?scope=first_team'],
+    '/team/standings','/vote','/trials','/partners?scope=first_team'],
   academy:['/academy','/academy/philosophy','/academy/groups',
     '/academy/registration','/partners?scope=academy'],
-  matches:['/team?tab=schedule','/team?tab=results','/team/standings',
-    '/vote','/shop'],
   news:['/news'],events:['/events'],shop:['/shop'],contact:['/contact']
 };
-test('all nine original public menu destinations are still in the OS navigation',()=>{
+test('original public destinations remain discoverable after consolidating Team navigation',()=>{
   const navigation=source('src/lib/public/navigation.ts');
   for(const [name,paths] of Object.entries(originalPublicRoutes)){
     assert.match(navigation,new RegExp('id: ["\\x27]'+name+'["\\x27]'),name);

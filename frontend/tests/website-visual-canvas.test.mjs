@@ -19,6 +19,10 @@ test('editor can click text directly on the canvas, drag and insert sections at 
   assert.match(canvas,/ondragstart=\{e=>start\(e,index\)\}/);
   assert.match(canvas,/ondrop=\{e=>drop\(e,index\)\}/);
   assert.match(canvas,/onInsert\(index,kind\.kind\)/);
+  assert.match(canvas,/ondragstart=\{event=>startInsert\(event,tool\.kind\)\}/);
+  assert.match(canvas,/data-testid="website-canvas-append"/);
+  assert.match(canvas,/onclick=\{\(\)=>onMove\(index,index-1\)\}/);
+  assert.match(canvas,/onclick=\{\(\)=>onMove\(index,index\+1\)\}/);
   assert.match(editor,/function insertBlock\(index:number,type:WebsiteBlock\['type'\]\)/);
   assert.match(editor,/function moveCanvasBlock\(/);
   assert.match(editor,/onEdit=\{editCanvasText\}/);
@@ -32,6 +36,19 @@ test('visual editing stays a private draft with publication and grant checks int
   assert.match(editor,/!canPublish \|\| dirty \|\| saving/);
   assert.match(editor,/function save\(/);
   assert.match(editor,/expected_version:selected\.version,publish/);
+  assert.match(editor,/draft=\$state\.snapshot\(page\.draft\)/);
   assert.match(editor,/!canWrite\|\|saving\|\|isLockedRegion/);
   assert.doesNotMatch(canvas,/\{@html\}|innerHTML|localStorage|sessionStorage/);
+});
+
+test('editor protects local draft navigation and list refresh preserves the negotiated revision',()=>{
+  assert.match(editor,/beforeNavigate\(navigation\s*=>/);
+  assert.match(editor,/!saving\s*&&\s*\(!dirty\s*\|\|\s*window\.confirm/);
+  assert.match(editor,/navigation\.type\s*===\s*'leave'\s*\|\|\s*!mayLeaveDraft\(\)\)\s*navigation\.cancel/);
+  assert.match(editor,/if\s*\(mayLeaveDraft\(\)\)\s*void auth\.logout/);
+  assert.match(editor,/let selected\s*=\s*\$state<WebsitePageRecord\|null>\(null\)/);
+  assert.match(editor,/selected=\$state\.snapshot\(page\)/);
+  assert.doesNotMatch(editor,/selected\s*=\s*\$derived\(records\.find/);
+  assert.match(editor,/if\(!controller\.signal\.aborted\)records=data/);
+  assert.match(editor,/expected_version:selected\?\.version,page:draft/);
 });

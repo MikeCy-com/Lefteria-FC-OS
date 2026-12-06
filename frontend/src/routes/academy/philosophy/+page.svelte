@@ -66,9 +66,8 @@
         <h2 id="philosophy-approach-heading" class="philosophy-section-title">Η ΠΡΟΣΕΓΓΙΣΗ <span>ΜΑΣ</span></h2>
         <div class="philosophy-accent-bar" aria-hidden="true"></div>
         <div class="philosophy-approaches">
-          {#each approaches as approach, i (approach.title)}
+          {#each approaches as approach (approach.title)}
             <article class="philosophy-card philosophy-approach-card">
-              <span class="philosophy-step" aria-hidden="true">{i + 1}</span>
               <div>
                 <h3 class="philosophy-card-title">{approach.title}</h3>
                 <p class="philosophy-card-description">{approach.description}</p>
@@ -76,8 +75,16 @@
             </article>
           {/each}
         </div>
+        <div class="philosophy-actions">
+          <a class="public-button" href="/academy/groups">Βρες τμήμα <PublicIcon name="external" size={16}/></a>
+          <a class="public-button public-button-outline" href="/academy/registration">Εγγραφή αθλητή <PublicIcon name="arrow" size={16}/></a>
+        </div>
       </div>
     </section>
   </div>
 </PublicShell>
+
+<style>
+  .philosophy-actions {display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+</style>
 

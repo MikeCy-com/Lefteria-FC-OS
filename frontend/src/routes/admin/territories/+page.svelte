@@ -106,6 +106,8 @@
   type TerritoryTab='cities'|'locations'|'groups'|'opponents'|'fields'|'bases'|'matches'|'finance'|'access';
   const initialTab=():TerritoryTab=>{
     if(!browser)return 'cities';
+    const requested=page.url.searchParams.get('tab');
+    if(requested&&['cities','locations','groups','opponents','fields','bases','matches','finance','access'].includes(requested))return requested as TerritoryTab;
     const hash=window.location.hash;
     if(hash==='#create-location')return 'locations';
     if(hash==='#delegated-access')return 'access';
@@ -113,6 +115,10 @@
     return 'cities';
   };
   let tab=$state<TerritoryTab>(initialTab());
+  $effect(()=>{
+    const requested=page.url.searchParams.get('tab');
+    if(requested&&visibleTabs.some(item=>item.id===requested))tab=requested as TerritoryTab;
+  });
   let showCityForm=$state(browser&&window.location.hash==='#create-city');
   let showLocationForm=$state(browser&&window.location.hash==='#create-location');
   let showOpponentForm=$state(false),showFieldForm=$state(false);
@@ -747,11 +753,11 @@
 {/if}
 
 <style>
-  .territory-setup-callout{border-inline-start:3px solid var(--admin-gold)}
+  .territory-setup-callout{border-inline-start:3px solid var(--admin-accent-border)}
   .territory-setup-callout h2{margin:0 0 9px;font-size:25px}
   .territory-setup-callout p{line-height:1.5;max-width:85ch}
   .territory-setup-return{display:inline-flex;align-items:center;min-height:44px;
-    color:var(--admin-gold);background:var(--admin-ui-surface);border:1px solid var(--admin-ui-line);padding:10px 16px;
+    color:var(--admin-accent);background:var(--admin-ui-surface);border:1px solid var(--admin-ui-line);padding:10px 16px;
     text-decoration:none;font-weight:800}
   #group-placement{scroll-margin-top:90px}
   .territory-page>*+*{margin-top:16px}
@@ -776,7 +782,7 @@
     border:1px solid var(--admin-ui-line);border-radius:6px;background:var(--admin-ui-surface);color:inherit;padding:.7rem}
   .territory-page input:focus-visible,.territory-page select:focus-visible,
   .territory-page button:focus-visible,.territory-page a:focus-visible{
-    outline:3px solid var(--admin-gold);outline-offset:3px}
+    outline:3px solid var(--admin-accent-border);outline-offset:3px}
   .territory-page button{min-height:44px;cursor:pointer}
   .territory-page button:disabled{opacity:.55;cursor:not-allowed}
   #create-city,#create-location,#delegated-access{scroll-margin-top:100px}
@@ -788,6 +794,6 @@
     border-radius:.5rem;display:flex;gap:1rem;flex-wrap:wrap;justify-content:space-between}
   .territory-checkbox{display:flex!important;align-items:center}
   .territory-checkbox input{min-height:auto;width:22px}
-  .territory-error{color:#ffb5ad;font-weight:700}
-  .territory-success{color:inherit;border-inline-start:4px solid var(--admin-gold);padding:.7rem}
+  .territory-error{color:var(--admin-error-ink);font-weight:700}
+  .territory-success{color:inherit;border-inline-start:4px solid var(--admin-accent-border);padding:.7rem}
 </style>

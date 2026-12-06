@@ -558,6 +558,55 @@ export function createMobileAuthController(options: {
     }
   }
 
+  async function loadCalendarEvent(kind: 'match' | 'training' | 'event', eventId: string, playerId?: string) {
+    const identity = calendarIdentity();
+    if (state.busy || !identity || !/^[A-Za-z0-9_-]{1,128}$/.test(eventId) ||
+        (playerId !== undefined && (identity.role !== 'parent' || !/^[A-Za-z0-9_-]{1,128}$/.test(playerId)))) return false;
+    const operationRevision = ++calendarRevision;
+    const sessionToken = token;
+    const organizationId = state.organization?.organization_id;
+    const isCurrent = () => calendarRevision === operationRevision &&
+      calendarScopeCurrent(identity, sessionToken, organizationId);
+    clearCalendarResponses();
+    update({ calendar: null, calendarStatus: 'loading', calendarError: null, calendarLoadingMore: false });
+    try {
+      const result = responseData(await api.GET('/api/mobile/calendar/{event_type}/{event_id}', {
+        headers: authorization(),
+        params: { path: { event_type: kind, event_id: eventId },
+          query: playerId ? { player_id: playerId } : {} }
+      }));
+      if (!isCurrent()) return false;
+      const month = result.item?.date?.slice(0, 7) ?? '';
+      const data: MobileCalendar = {
+        identity_id: result.identity_id,
+        role: result.role as MobileCalendar['role'],
+        month,
+        time_zone: result.time_zone,
+        // Coach calendars are deliberately cross-organization and keep a null
+        // selected organization; the event itself still carries its owner.
+        organization_id: identity.role === 'coach' ? null : result.organization_id,
+        selected_player_id: result.selected_player_id,
+        players: result.players,
+        items: [result.item],
+        next_offset: null
+      };
+      if (!validCalendar(data, identity, month, playerId, 0) ||
+          result.item.id !== eventId || result.item.kind !== kind ||
+          (identity.role === 'management' && result.organization_id !== organizationId)) {
+        throw new Error('Unverified calendar event response');
+      }
+      update({ calendar: data, calendarStatus: 'ready', calendarError: null, calendarLoadingMore: false });
+      return true;
+    } catch (error) {
+      if (!isCurrent()) return false;
+      if (error instanceof ApiFailure && error.status === 401) endSession(error.message);
+      else if (error instanceof ApiFailure && error.status === 403 && error.code === 'account_unavailable') revokeCurrentRole(error.message);
+      else if (error instanceof ApiFailure && error.status === 403) denyCalendarAccess(error);
+      else update({ calendarStatus: 'error', calendarError: message(error), calendarLoadingMore: false });
+      return false;
+    }
+  }
+
   async function loadCalendarResponses(item: MobileCalendarItem, append = false) {
     const identity = calendarIdentity();
     const key = calendarItemKey(item);
@@ -1359,6 +1408,7 @@ export function createMobileAuthController(options: {
     declineRecipientInvitation,
     acceptRecipientInvitation,
     loadCalendar,
+    loadCalendarEvent,
     loadMoreCalendar() {
       const calendar = state.calendar;
       return calendar ? loadCalendar(calendar.month, calendar.selected_player_id ?? undefined, true) : Promise.resolve(false);

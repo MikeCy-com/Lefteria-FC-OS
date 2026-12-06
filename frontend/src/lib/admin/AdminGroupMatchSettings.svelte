@@ -81,9 +81,9 @@
   {/if}
 </section>
 <style>
-  .match-settings{display:grid;gap:12px;padding:14px;border:1px solid #38332a;border-radius:8px;min-width:0}
+  .match-settings{display:grid;gap:12px;padding:14px;border:1px solid var(--admin-line);border-radius:8px;min-width:0}
   header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
   h4{margin:0;font-size:17px}p{margin:0;line-height:1.5}form,label{display:grid;gap:8px}form{max-width:520px}
-  label{font-size:13px;color:#ead099}input,select{min-height:44px;width:100%;box-sizing:border-box}
+  label{font-size:13px;color:var(--admin-accent)}input,select{min-height:44px;width:100%;box-sizing:border-box}
   button{justify-self:start;min-height:44px}
 </style>

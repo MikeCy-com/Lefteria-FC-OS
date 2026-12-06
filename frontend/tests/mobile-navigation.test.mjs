@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MOBILE_ROLE_DEFINITIONS, ROLE_NAMES, TAB_NAMES, allowedTabs, bottomTabFor,
-  canComposePost, contextualBottomTabFor, isMobileRole, normalizeTab, primaryTabs, tabFromLocation, fanPublicDestination
+  canComposePost, contextualBottomTabFor, isMobileRole, normalizeTab, primaryTabs,
+  tabFromLocation, fanPublicDestination, calendarDeepLinkFromLocation
 } from '../src/lib/mobile/navigation.ts';
 
 const roles = ['fan', 'player', 'parent', 'coach', 'management'];
@@ -25,10 +26,10 @@ test('role and tab labels retain the Greek source navigation contract', () => {
 
 test('primary tabs preserve the role-specific source order', () => {
   assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop', 'more']);
-  assert.deepEqual(primaryTabs('player'), ['home', 'matches', 'social', 'shop', 'more']);
-  assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'children', 'chat', 'more']);
-  assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'more']);
-  assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'more']);
+  assert.deepEqual(primaryTabs('player'), ['home', 'calendar', 'matches', 'chat', 'more']);
+  assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'matches', 'chat', 'more']);
+  assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'matches', 'chat', 'more']);
+  assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'matches', 'chat', 'more']);
 });
 
 test('every role starts at home and each primary destination is allowed', () => {
@@ -79,6 +80,20 @@ test('schedule, training and event deep links resolve to the member calendar', (
   }
 });
 
+test('calendar detail links preserve a safe event identity and ignore malformed paths', () => {
+  assert.deepEqual(calendarDeepLinkFromLocation({pathname:'/app/match/fixture_123',search:''}),
+    {kind:'match',id:'fixture_123'});
+  assert.deepEqual(calendarDeepLinkFromLocation({pathname:'/app/training/42',search:''}),
+    {kind:'training',id:'42'});
+  assert.deepEqual(calendarDeepLinkFromLocation({pathname:'/app/event/a%2Db',search:''}),
+    {kind:'event',id:'a-b'});
+  for (const pathname of ['/app/event','/app/event/id/more','/app/unknown/id',
+    '/app/event/%2Fprivate','/app/event/%00','/public/event/id']) {
+    assert.equal(calendarDeepLinkFromLocation({pathname}),null,pathname);
+  }
+  assert.equal(calendarDeepLinkFromLocation({pathname:'/app/match/id',search:'?tab=chat'}),null);
+});
+
 test('legacy match and role aliases retain their source destinations', () => {
   for (const role of roles) {
     assert.equal(normalizeTab('match', role), 'matches');
@@ -120,10 +135,11 @@ test('only fan/player expose the composer; parent mode has no plus action', () =
   assert.equal(canComposePost('management'), false);
 });
 
-test('header and nested destinations do not select another bottom tab', () => {
+test('More is the phone destination for role pages outside the four direct workflows', () => {
   assert.equal(bottomTabFor('calendar', 'parent'), 'calendar');
-  assert.equal(bottomTabFor('social', 'player'), 'social');
-  assert.equal(bottomTabFor('financials', 'management'), 'financials');
+  assert.equal(contextualBottomTabFor('social', 'player'), 'more');
+  assert.equal(bottomTabFor('financials', 'management'), null);
+  assert.equal(contextualBottomTabFor('financials', 'management'), 'more');
   assert.equal(bottomTabFor('financials', 'parent'), null);
   for (const role of roles) {
     assert.equal(bottomTabFor('profile', role), null);

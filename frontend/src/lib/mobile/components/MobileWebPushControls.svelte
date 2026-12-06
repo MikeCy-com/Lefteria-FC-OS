@@ -96,7 +96,7 @@
   p{margin:9px 0;color:var(--lf-muted);line-height:1.55}
   .primary,.outline{min-height:44px;padding:10px 16px;border-radius:9px;
     font:700 13px var(--lf-body);cursor:pointer}
-  .primary{background:var(--lf-gold);border:1px solid var(--lf-gold);color:#080808}
+  .primary{background:var(--lf-gold);border:1px solid var(--lf-gold);color:var(--lf-bg)}
   .outline{background:transparent;color:var(--lf-gold-light);
     border:1px solid var(--lf-brand-edge)}
   .active{color:#bdecc5}

@@ -1,6 +1,6 @@
 import {isPublishedWebsitePage,type PublishedWebsitePage} from './website-pages.ts';
 import type {PublicOrganization} from './types.ts';
-import type {PublicNavigationItem,PublicMenuLink} from './navigation.ts';
+import {navigationOwner,type PublicNavigationItem,type PublicMenuLink} from './navigation.ts';
 
 export const NAVIGATION_DESIGN_SLUG='canonical-navigation-design' as const;
 export const NAVIGATION_PARENTS=['root','club','team','academy','matches','news','events','shop','contact'] as const;
@@ -86,11 +86,13 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
     result.sort((a,b)=>(rank.get(a.id)??100)-(rank.get(b.id)??100));
   }
   for(const link of [...design.links].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))){
-    if(link.parent==='root'){
+    const parent = link.parent === 'matches' || (link.parent === 'root' && navigationOwner(link.path, 'lefteria_fc') === 'team')
+      ? 'team' : link.parent;
+    if(parent==='root'){
       result.splice(Math.min(link.order,result.length),0,{id:link.id,label:link.label,path:link.path,icon:'info'});
       continue;
     }
-    const i=result.findIndex(item=>item.id===link.parent);
+    const i=result.findIndex(item=>item.id===parent);
     if(i<0)continue;
     const item=result[i];
     const links:PublicMenuLink[]=item.items?[...item.items]:item.path?[[item.id+'-home',item.label,item.path]]:[];

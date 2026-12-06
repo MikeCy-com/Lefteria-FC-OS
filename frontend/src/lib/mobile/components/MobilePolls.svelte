@@ -49,7 +49,7 @@
   }
 </script>
 
-<section class="content-card" data-testid="mobile-polls" aria-labelledby="mobile-polls-title">
+<section class="app-surface" data-testid="mobile-polls" aria-labelledby="mobile-polls-title">
   <h2 id="mobile-polls-title">Δημοσκοπήσεις</h2>
   {#if busy && polls.length === 0}
     <p role="status">Φόρτωση…</p>
@@ -79,5 +79,9 @@
 
 <style>
   .poll-options { display: grid; gap: 8px; margin: 8px 0 16px; }
-  article h3 { margin: 12px 0 8px; font-size: 18px; }
+  h2 { font-size: 25px; }
+  article { padding-top: 12px; border-top: 1px solid var(--lf-line); }
+  article h3 { margin: 0 0 8px; font-size: 20px; }
+  .secondary { min-height: 44px; padding: 8px 12px; border: 1px solid var(--lf-line); border-radius: 8px; background: var(--lf-bg); color: var(--lf-text); text-align: left; cursor: pointer; }
+  .secondary[aria-pressed='true'] { border-color: var(--lf-accent); background: var(--lf-accent-wash); color: var(--lf-accent-bright); }
 </style>

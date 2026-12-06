@@ -5,23 +5,30 @@
   import HomeDestinations from '../lib/public/HomeDestinations.svelte';
   import HomeNews from '../lib/public/HomeNews.svelte';
   import HomeMatchShowcase from '../lib/public/HomeMatchShowcase.svelte';
-  import HomeClubPulse from '../lib/public/HomeClubPulse.svelte';
-  import {latestCompletedFirstTeamFixtures} from '../lib/public/home-match-showcase';
+  import HomeStandingsPreview from '../lib/public/HomeStandingsPreview.svelte';
+  import HomePotmCallout from '../lib/public/HomePotmCallout.svelte';
   import SidelineBanner from '../lib/public/SidelineBanner.svelte';
   import HomeAcademySpotlight from '../lib/public/HomeAcademySpotlight.svelte';
   import HomeReviews from '../lib/public/HomeReviews.svelte';
   import OrganizationSponsorStrip from '../lib/public/OrganizationSponsorStrip.svelte';
-  import Fixtures from '../lib/public/Fixtures.svelte';
   import Unavailable from '../lib/public/Unavailable.svelte';
-  import '../lib/public/home-reference.css';
+  import '../lib/public/club-home.css';
   import type { PublicHomeData } from '../lib/public/types';
   import type { WebsiteNavigationData } from '../lib/public/website-pages';
+  import WebsitePageBlocks from '../lib/public/WebsitePageBlocks.svelte';
   import { homepageHeroPage, homepageAcademySpotlightPage } from '../lib/public/homepage-editorial';
+  import { nativeEditorialBlocks, nativeEditorialPageLayout } from '../lib/public/native-editorial-regions';
+  import { resolveNativeSectionLayout } from '../lib/public/website-pages';
   let { data }: { data: PublicHomeData } = $props();
   const websitePages = $derived((page.data as {websitePages?: WebsiteNavigationData} | undefined)?.websitePages);
   const academyEditorial = $derived(homepageHeroPage(websitePages?.lefteria_fc_academy ?? [], 'lefteria_fc_academy'));
   const teamEditorial = $derived(homepageHeroPage(websitePages?.lefteria_fc ?? [], 'lefteria_fc'));
   const academySpotlight = $derived(homepageAcademySpotlightPage(websitePages?.lefteria_fc_academy ?? [], 'lefteria_fc_academy'));
+  const homePageRecord = $derived(websitePages?.lefteria_fc?.find(item=>item.slug==='canonical-home-sections'));
+  const homeSections = $derived(resolveNativeSectionLayout('canonical-home-sections',homePageRecord?.page.native_sections)
+    ?.placements.filter(item=>item.enabled&&item.id!=='hero').map(item=>item.id) ?? ['destinations','editorial','sideline-promo','news','match-center','player-of-the-month','standings','academy-spotlight','reviews','sponsors']);
+  const homeEditorialBlocks = $derived(nativeEditorialBlocks(websitePages?.lefteria_fc ?? [],'lefteria_fc','canonical-home-sections'));
+  const homeEditorialLayout = $derived(nativeEditorialPageLayout(websitePages?.lefteria_fc ?? [],'lefteria_fc','canonical-home-sections'));
 </script>
 <svelte:head>
   <title>Λευτεριά FC | Ποδοσφαιρική ομάδα &amp; ακαδημία στην Κύπρο</title>
@@ -40,31 +47,38 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://lefteriafc.cy/#website","url":"https://lefteriafc.cy/","name":"Λευτεριά FC","alternateName":"Lefteria FC","inLanguage":"el-CY","publisher":{"@id":"https://lefteriafc.cy/#club"}},{"@type":"SportsOrganization","@id":"https://lefteriafc.cy/#club","name":"Λευτεριά FC","alternateName":"Lefteria FC","url":"https://lefteriafc.cy/","logo":"https://lefteriafc.cy/club/logo512.png","sport":"Football"}]}</script>
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
-  <div class="home-reference" data-testid="home-page"><HomeHero site={data.site} navigationGroups={data.navigationGroups} {academyEditorial} {teamEditorial} />
-    <HomeDestinations site={data.site} groups={data.navigationGroups} />
-    <section class="home-brand-interval" aria-label="Μία ομάδα, ένα όνειρο" data-testid="home-brand-interval">
-      <div class="home-brand-bottom">
-        <span class="home-brand-stripe" aria-hidden="true"></span>
-        <span class="home-brand-motto">ONE TEAM <span aria-hidden="true">●</span> ONE DREAM</span>
-        <span class="home-brand-stripe" aria-hidden="true"></span>
-      </div>
-      <HomeClubPulse site={data.site} groups={data.navigationGroups} articles={data.news?.items??[]} newsAvailable={data.newsAvailable}/>
-    </section>
-    <SidelineBanner />
-    {#if !data.available && data.newsAvailable}<div class="home-public-feed-unavailable" role="status" data-testid="home-source-unavailable"><Unavailable /></div>{/if}
-    <HomeNews articles={data.news?.items ?? []} available={data.newsAvailable} />
-
-    {#if data.available}
-      <HomeMatchShowcase site={data.site}/>
-      <section class="public-section section-dark home-matches-section" data-testid="home-matches-section"><div class="public-section-heading"><h2>ΤΕΛΕΥΤΑΙΑ ΑΠΟΤΕΛΕΣΜΑΤΑ</h2><a href="/team?tab=results">ΟΛΑ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a></div>{#if latestCompletedFirstTeamFixtures(data.site?.fixtures??[]).length}<Fixtures fixtures={latestCompletedFirstTeamFixtures(data.site?.fixtures??[]).slice(0,4)} />{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί αποτελέσματα.</p>{/if}</section>
-      <HomeAcademySpotlight site={data.site} groups={data.navigationGroups} editorial={academySpotlight} />
-    {/if}
-    <HomeReviews reviews={data.reviews} />
-    {#if data.homeSponsors?.length}
-      <div class="home-sponsor-bands" data-testid="home-sponsor-bands">
-        <OrganizationSponsorStrip organization="lefteria_fc" sponsors={data.homeSponsors} />
-        <OrganizationSponsorStrip organization="lefteria_fc_academy" sponsors={data.homeSponsors} />
-      </div>
-    {/if}
+  <div class="club-home" data-testid="home-page">
+    <HomeHero site={data.site} groups={data.navigationGroups} {academyEditorial} {teamEditorial} />
+    <div class="club-home-inner">
+      {#each homeSections as section (section)}
+        {#if section==='destinations'}
+          <div data-native-section="destinations"><HomeDestinations site={data.site} groups={data.navigationGroups} shopImage={data.homeProductImage} /></div>
+        {:else if section==='editorial' && homeEditorialBlocks.length}
+          <section aria-label="Δημοσιευμένες ενότητες αρχικής σελίδας" data-testid="native-home-editorial" data-native-section="editorial">
+            <WebsitePageBlocks blocks={homeEditorialBlocks} pageLayout={homeEditorialLayout}/>
+          </section>
+        {:else if section==='sideline-promo'}
+          <div data-native-section="sideline-promo"><SidelineBanner /></div>
+        {:else if section==='news'}
+          {#if !data.available && data.newsAvailable}<div class="home-public-feed-unavailable" role="status" data-testid="home-source-unavailable"><Unavailable /></div>{/if}
+          <div data-native-section="news"><HomeNews articles={data.news?.items ?? []} available={data.newsAvailable} /></div>
+        {:else if section==='match-center' && data.available}
+          <div data-native-section="match-center"><HomeMatchShowcase site={data.site} /></div>
+        {:else if section==='player-of-the-month'}
+          <div data-native-section="player-of-the-month"><HomePotmCallout potm={data.homePotm} available={data.homeFootballAvailable} /></div>
+        {:else if section==='standings'}
+          <div data-native-section="standings"><HomeStandingsPreview standings={data.homeStandings} available={data.homeFootballAvailable} /></div>
+        {:else if section==='academy-spotlight' && data.available}
+          <div data-native-section="academy-spotlight"><HomeAcademySpotlight site={data.site} groups={data.navigationGroups} editorial={academySpotlight} /></div>
+        {:else if section==='reviews'}
+          <div data-native-section="reviews"><HomeReviews reviews={data.reviews} /></div>
+        {:else if section==='sponsors' && data.homeSponsors?.length}
+          <div class="home-sponsor-bands" data-testid="home-sponsor-bands" data-native-section="sponsors">
+            <OrganizationSponsorStrip organization="lefteria_fc" sponsors={data.homeSponsors} />
+            <OrganizationSponsorStrip organization="lefteria_fc_academy" sponsors={data.homeSponsors} />
+          </div>
+        {/if}
+      {/each}
+    </div>
   </div>
 </PublicShell>

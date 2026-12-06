@@ -19,7 +19,7 @@ test('original public page-local accents inherit the global published palette',(
   for(const route of routes){
     const source=read('frontend/src/routes/'+route);
     const styles=source.slice(source.indexOf('<style'));
-    assert.match(styles,/var\(--public-gold\)/,route);
+    assert.match(styles,/var\(--(?:public-gold|lf-color-accent)\b/,route);
     // Original gold may exist only as a CSS variable FALLBACK for systems
     // without a published theme. Never as a direct declaration.
     assert.doesNotMatch(styles,/(?:color|background(?:-color)?|border(?:-[\w-]+)?|outline(?:-[\w-]+)?)\s*:\s*#f6bb38\b/i,

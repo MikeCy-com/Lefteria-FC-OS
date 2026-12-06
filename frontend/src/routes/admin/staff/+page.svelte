@@ -146,6 +146,6 @@
 <style>
   .staff-workspace{width:100%;max-width:none;min-width:0;margin:0}
   .staff-workspace h1{margin:8px 0 14px}
-  .staff-owner-selector{display:grid;gap:8px;width:min(100%,360px);margin:20px 0;font-size:15px;color:#f7c653}
-  .staff-owner-selector select{min-height:44px;padding:9px 12px;border:1px solid #6d552b;border-radius:8px;background:#181a1b;color:#fff}
+  .staff-owner-selector{display:grid;gap:8px;width:min(100%,360px);margin:20px 0;font-size:15px;color:var(--admin-accent)}
+  .staff-owner-selector select{min-height:44px;padding:9px 12px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-soft);color:var(--admin-text)}
 </style>

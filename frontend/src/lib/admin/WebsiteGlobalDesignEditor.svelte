@@ -134,12 +134,12 @@
   </div>
 </section>
 <style>
-.design-editor{display:grid;gap:16px;padding:14px;border:1px solid #56472a;border-radius:10px}
-.design-row{border:1px solid #424242;border-radius:7px;padding:10px;min-width:0}
-.design-row legend{color:#f6bb38;padding-inline:7px;font-size:13px}
+.design-editor{display:grid;gap:16px;padding:14px;border:1px solid var(--admin-line);border-radius:10px}
+.design-row{border:1px solid var(--admin-line);border-radius:7px;padding:10px;min-width:0}
+.design-row legend{color:var(--admin-accent);padding-inline:7px;font-size:13px}
 .design-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
 .design-inputs label{display:grid;gap:5px;font-size:12px}
-.design-inputs select,.design-inputs input{width:100%;max-width:100%;min-width:0;min-height:40px;background:#191919;color:#fff;border:1px solid #777;border-radius:5px;padding:5px}
+.design-inputs select,.design-inputs input{width:100%;max-width:100%;min-width:0;min-height:40px;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:5px;padding:5px}
 .design-preview{display:grid;overflow:hidden;overflow-wrap:anywhere;box-sizing:border-box;min-width:0}
 .design-preview.mobile{width:min(100%,390px);justify-self:center}
 .design-preview p{margin:0}

@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=(relative)=>readFileSync(new URL('../src/lib/admin/'+relative,import.meta.url),'utf8');
 
-test('admin retains original Fira Sans/condensed and Lefteria gold rather than a generic blue redesign',()=>{
+test('admin uses the shared club palette and readable workspace typography',()=>{
   const css=read('admin.css');
-  assert.match(css,/Fira Sans Extra Condensed/);
   assert.match(css,/Fira Sans/);
-  assert.match(css,/--admin-gold:#f6bb38/);
-  assert.match(css,/--admin-black:#080808/);
-  assert.match(css,/@media \(min-width:2560px\)/);
-  assert.match(css,/1800px/);
+  assert.match(css,/--admin-ink:\s*var\(--club-ink,#080808\)/);
+  assert.match(css,/--admin-text:\s*var\(--club-paper,#ffffff\)/);
+  assert.match(css,/--admin-gold:\s*var\(--club-accent,#f6bb38\)/);
+  assert.match(css,/--admin-nav-width:\s*clamp\(/);
   assert.match(css,/prefers-reduced-motion/);
   assert.match(css,/prefers-contrast/);
 });

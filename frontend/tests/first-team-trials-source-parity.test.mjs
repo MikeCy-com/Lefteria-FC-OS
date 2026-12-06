@@ -13,10 +13,10 @@ test('first-team trials retain original Lefteria branding and closed state',()=>
   assert.ok(page.includes('navigationGroups={data.navigationGroups}'));
   assert.ok(page.includes('organization="lefteria_fc"'));
   assert.doesNotMatch(page,/<main\b/);
-  assert.ok(page.includes('ΠΡΩΤΗ ΟΜΑΔΑ'));
-  assert.ok(page.includes('Γίνε μέλος της πρώτης ομάδας LEFTERIA FC'));
+  assert.match(page,/<p class="team-badge">Πρώτη ομάδα<\/p>/);
+  assert.match(page,/data\.trialSettings\.subtitle \|\| "Επίσημες πληροφορίες για τα δοκιμαστικά της πρώτης ομάδας\."/);
   assert.ok(page.includes('Οι εγγραφές για δοκιμαστικά είναι προσωρινά κλειστές. Παρακαλούμε δοκιμάστε ξανά σύντομα.'));
-  assert.ok(page.includes('ΕΤΟΙΜΟΣ ΝΑ ΞΕΚΙΝΗΣΕΙΣ ΤΟ ΤΑΞΙΔΙ ΣΟΥ;'));
+  assert.match(page,/id="trials-closed-heading">ΟΙ ΑΙΤΗΣΕΙΣ ΔΕΝ ΕΙΝΑΙ ΑΚΟΜΗ ΑΝΟΙΧΤΕΣ/);
   assert.ok(css.includes('#f6bb38'));
   assert.ok(css.includes("'Fira Sans'"));
   assert.ok(page.includes('href="/team"'));
@@ -24,8 +24,7 @@ test('first-team trials retain original Lefteria branding and closed state',()=>
 });
 
 test('first-team trial page never suggests unverified live enrollment or collects athletes data',()=>{
-  assert.ok(page.includes('δεν ζητάμε προσωπικά στοιχεία αθλητών'));
-  assert.ok(page.includes('δεν εμφανίζουμε ψευδή επιβεβαίωση'));
+  assert.match(page,/aria-labelledby="trials-closed-heading"/);
   assert.doesNotMatch(page,/<form\b|<input\b|<textarea\b|axios|fetch\(|on:submit|onsubmit|data-testid="trials-success"/i);
   assert.doesNotMatch(loader,/POST|insert|write|twilio|grant/i);
   assert.ok(loader.includes('loadPublicSite'));

@@ -1,21 +1,29 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
   import Unavailable from '../../lib/public/Unavailable.svelte';
   import type { PublicPageData } from '../../lib/public/types';
   import { safeContactEmail, contactEmailDraftHref } from '../../lib/public/contact-email';
 
-  let { data }: { data: PublicPageData & {contactLead:string|null} } = $props();
+  let { data }: { data: PublicPageData & {contactLead:string|null;initialSubject:string} } = $props();
   const club = $derived(data.site?.club);
   const owner = $derived(data.organization === 'lefteria_fc_academy' ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC');
   const validEmail = $derived(safeContactEmail(club?.email));
   let senderName = $state('');
   let senderEmail = $state('');
-  let subject = $state('');
+  let subject = $state(untrack(()=>data.initialSubject));
+  let previousInitialSubject=$state(untrack(()=>data.initialSubject));
   let message = $state('');
   let mailClientOpened = $state(false);
   let privacyAcknowledged=$state(false),sending=$state(false),received=$state(false),submissionError=$state('');
   const subjectCodes:Record<string,string>={'Γενική Ερώτηση':'general','Εγγραφή Ακαδημίας':'academy','Πληροφορίες Εισιτηρίων':'tickets','Συνεργασία/Χορηγία':'partnership','Άλλο':'other'};
+  $effect(()=>{
+    if(data.initialSubject!==previousInitialSubject){
+      previousInitialSubject=data.initialSubject;
+      subject=data.initialSubject;
+    }
+  });
 
   // Email fallback is a distinct, explicit action. Never claim a received
   // enquiry unless the server confirms the committed private intake.
@@ -71,9 +79,10 @@
 
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="public-page-heading contact-page-heading" data-testid="contact-page">
-    <p class="public-eyebrow">ΕΠΙΚΟΙΝΩΝΗΣΤΕ ΜΑΖΙ ΜΑΣ</p>
-    <h1>ΕΠΙΚΟΙΝΩΝΙΑ</h1>
-    <p class="contact-lead">{data.contactLead ?? 'Εδώ θα βρείτε τους επίσημους τρόπους επικοινωνίας με τη Λευτεριά FC και την Ακαδημία.'}</p>
+    <div class="contact-masthead">
+      <h1>Επικοινωνία</h1>
+      {#if data.contactLead}<p class="contact-lead">{data.contactLead}</p>{/if}
+    </div>
     <nav class="public-subnav" aria-label="Στοιχεία οργανισμού">
       <a href="/contact?organization_id=lefteria_fc" aria-current={data.organization === 'lefteria_fc' ? 'page' : undefined}>ΛΕΥΤΕΡΙΑ FC</a>
       <a href="/contact?organization_id=lefteria_fc_academy" aria-current={data.organization === 'lefteria_fc_academy' ? 'page' : undefined}>ΑΚΑΔΗΜΙΑ</a>
@@ -85,8 +94,7 @@
   {:else}
     <section class="contact-original-layout public-section" data-testid="contact-details">
       <div class="contact-info-column">
-        <h2>ΠΛΗΡΟΦΟΡΙΕΣ ΣΥΛΛΟΓΟΥ</h2>
-        <p class="contact-section-caption">{owner} · Επιβεβαιωμένα στοιχεία επικοινωνίας</p>
+        <h2>{owner}</h2>
         <div class="contact-info-cards">
           {#if club?.address}
             <article class="contact-info-card">
@@ -100,7 +108,7 @@
             <article class="contact-info-card">
               <span class="contact-icon"><PublicIcon name="mail" size={26} /></span>
               <div><h3>EMAIL</h3>
-                <p><a href={'mailto:'+club.email}>{club.email}</a></p>
+                <p><a href={'mailto:'+club.email}>{club.email} <PublicIcon name="external" size={14} /></a></p>
               </div>
             </article>
           {/if}
@@ -123,15 +131,18 @@
       </div>
 
       <div class="contact-form-column">
-        <h2>ΣΤΕΙΛΤΕ ΜΗΝΥΜΑ</h2>
-        <p class="contact-section-caption">Συμπληρώστε τα στοιχεία σας για υποβολή μηνύματος στον επιλεγμένο οργανισμό.</p>
+        <h2>Στείλτε μήνυμα</h2>
         <form class="contact-message-form" onsubmit={submitContact} data-testid="contact-form">
-          <label for="contact-name">ΟΝΟΜΑΤΕΠΩΝΥΜΟ</label>
-          <input id="contact-name" data-testid="contact-name" type="text" required minlength="2" maxlength="120"
-            autocomplete="name" bind:value={senderName} placeholder="Εισάγετε το όνομά σας" />
-          <label for="contact-email">EMAIL</label>
-          <input id="contact-email" data-testid="contact-email" type="email" required maxlength="254"
-            autocomplete="email" bind:value={senderEmail} placeholder="Εισάγετε το email σας" />
+          <div class="contact-direct-fields">
+            <label for="contact-name">Ονοματεπώνυμο
+              <input id="contact-name" data-testid="contact-name" type="text" required minlength="2" maxlength="120"
+                autocomplete="name" bind:value={senderName} />
+            </label>
+            <label for="contact-email">Email
+              <input id="contact-email" data-testid="contact-email" type="email" required maxlength="254"
+                autocomplete="email" bind:value={senderEmail} />
+            </label>
+          </div>
           <label for="contact-subject">ΘΕΜΑ</label>
           <select id="contact-subject" data-testid="contact-subject" bind:value={subject} required>
             <option value="" disabled>Επιλέξτε θέμα</option>
@@ -144,7 +155,7 @@
           <label for="contact-message">ΜΗΝΥΜΑ</label>
           <textarea id="contact-message" data-testid="contact-message" required maxlength="2000"
             bind:value={message} placeholder="Γράψτε το μήνυμά σας" rows="5"></textarea>
-          <label class="contact-privacy"><input type="checkbox" required bind:checked={privacyAcknowledged}/> Έχω διαβάσει την <a href="/privacy">πολιτική απορρήτου</a> και κατανοώ ότι τα στοιχεία θα χρησιμοποιηθούν για απάντηση στο αίτημά μου.</label>
+          <label class="contact-privacy"><input type="checkbox" required bind:checked={privacyAcknowledged}/> <span>Έχω διαβάσει την <a href="/privacy">πολιτική απορρήτου</a> και κατανοώ ότι τα στοιχεία θα χρησιμοποιηθούν για απάντηση στο αίτημά μου.</span></label>
           <button class="public-button contact-send-button" type="submit" disabled={sending||!privacyAcknowledged} data-testid="contact-submit">
             {sending?'ΥΠΟΒΟΛΗ…':'ΑΠΟΣΤΟΛΗ ΜΗΝΥΜΑΤΟΣ'} <PublicIcon name="arrow" size={18} />
           </button>
@@ -162,30 +173,60 @@
 </PublicShell>
 
 <style>
-  .contact-page-heading{padding-bottom:28px;background:var(--lf-color-bg,#0b0b0b)}
-  .contact-lead{color:var(--lf-color-muted,#b7b7b7);line-height:1.6;max-width:64ch;margin:18px 0 28px}
-  .contact-original-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(30px,4vw,70px);background:var(--lf-color-bg,#0a0a0a);align-items:start}
-  .contact-info-column h2,.contact-form-column h2{font:800 clamp(23px,2.15vw,33px)/1.12 'Fira Sans Extra Condensed',sans-serif;letter-spacing:.02em;border-bottom:3px solid var(--public-gold);padding-bottom:19px;margin-bottom:15px}
-  .contact-section-caption{font-size:14px;line-height:1.6;color:var(--lf-color-muted,#b4b4b4);margin-bottom:25px}
-  .contact-info-cards{display:flex;flex-direction:column;gap:22px}
-  .contact-info-card{display:flex;gap:20px;align-items:flex-start;border:1px solid var(--lf-color-border,#383735);background:linear-gradient(145deg,var(--lf-color-surface,#191919),var(--lf-color-bg,#101010));padding:24px;min-height:110px}
-  .contact-icon{color:var(--public-gold);flex-shrink:0;margin-top:3px}
-  .contact-info-card h3{font:800 23px/1.1 'Fira Sans Extra Condensed',sans-serif;margin-bottom:9px}
-  .contact-info-card p{color:var(--lf-color-muted,#bcbcbc);line-height:1.6;font-size:15px;overflow-wrap:anywhere}
-  .contact-info-card a{color:var(--public-gold);text-decoration:underline;text-underline-offset:4px}
-  .contact-other-links{margin-top:26px;border-top:1px solid var(--lf-color-border,#51482c);padding-top:17px}
-  .contact-other-links a{display:inline-flex;align-items:center;gap:10px;color:var(--public-gold);font-size:14px;font-weight:800;text-decoration:none}
-  .contact-message-form{display:flex;flex-direction:column;gap:11px;background:var(--lf-color-surface,#111111);padding:clamp(20px,2.5vw,32px);border:1px solid var(--lf-color-border,#343434)}
-  .contact-message-form label{font-size:13px;font-weight:800;color:var(--lf-color-muted,#dbdbdb);margin-top:6px}
-  .contact-message-form input,.contact-message-form select,.contact-message-form textarea{box-sizing:border-box;display:block;width:100%;min-height:50px;background:var(--lf-color-bg,#070707);border:1px solid var(--lf-color-border,#595959);border-radius:3px;color:var(--lf-color-text,#ffffff);padding:13px 15px;font-family:inherit;font-weight:400;font-size:16px;line-height:1.45}
-  .contact-message-form textarea{min-height:150px;resize:vertical}
-  .contact-message-form :is(input,select,textarea):focus-visible,.contact-info-card a:focus-visible,.contact-other-links a:focus-visible{outline:3px solid var(--public-gold);outline-offset:2px}
-  .contact-send-button{min-height:50px;width:100%;justify-content:center;display:flex;align-items:center;gap:10px;margin-top:15px}
-  .contact-message-form .contact-privacy{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px;line-height:1.6}.contact-message-form .contact-privacy input{width:auto;min-height:auto;margin-top:4px}
-  .contact-send-button:disabled{opacity:.5;cursor:not-allowed}
-  .contact-compose-status{padding:15px;background:var(--lf-feedback-success-surface,#171b17);border-left:3px solid var(--lf-feedback-success,#b1cd9b);color:var(--lf-color-text,#f0f0f0);line-height:1.6}
-  .contact-unavailable{color:var(--lf-color-accent,#e1c390);line-height:1.6}
-  .contact-form-note{font-size:12px;color:var(--lf-color-muted,#a7a7a7);line-height:1.6;margin-top:12px}
-  @media(max-width:950px){.contact-original-layout{grid-template-columns:1fr}.contact-page-heading{padding-bottom:28px}}
-  @media(max-width:500px){.contact-original-layout{padding:30px 16px}.contact-info-card{padding:18px}.contact-message-form{padding:17px}.contact-info-column h2,.contact-form-column h2{font-size:30px}}
+  :global(.public-site[data-experience="club"]) .contact-page-heading {
+    display:grid;
+    gap:0;
+    padding:0 var(--club-page-padding,clamp(16px,5vw,56px));
+    background:var(--lf-color-bg);
+    border-block-end:1px solid var(--lf-color-border);
+  }
+  .contact-masthead { padding-block:clamp(30px,5vw,68px) 25px; }
+  .contact-masthead h1 { margin:0; }
+  .contact-masthead::before {
+    content:"";
+    display:block;
+    width:48px;
+    height:3px;
+    margin-bottom:16px;
+    background:var(--lf-color-accent);
+  }
+  .contact-lead { max-width:56ch;margin:12px 0 0;color:var(--lf-color-muted); }
+  .contact-page-heading .public-subnav { display:flex;flex-wrap:wrap;gap:0 18px;border:0;margin:0; }
+  .contact-page-heading .public-subnav a { min-height:46px;padding-inline:0;border-bottom:2px solid transparent; }
+  .contact-page-heading .public-subnav a[aria-current="page"] { color:var(--lf-color-accent);border-color:currentColor; }
+  .contact-original-layout { display:grid;max-width:var(--club-page-width,86rem);margin-inline:auto;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.58fr);gap:clamp(25px,6vw,95px);align-items:start;
+    padding:clamp(30px,6vw,80px) var(--club-page-padding,clamp(16px,5vw,56px)); }
+  .contact-info-column h2,.contact-form-column h2 { margin:0;padding:0 0 15px;border-bottom:1px solid var(--lf-color-border); }
+  .contact-info-card { display:grid;grid-template-columns:24px minmax(0,1fr);gap:14px;align-items:start;
+    padding:16px 0;border-bottom:1px solid var(--lf-color-border); }
+  .contact-icon { color:var(--lf-color-accent); }
+  .contact-info-card h3 { font:700 .83rem/1.3 'Fira Sans',sans-serif;color:var(--lf-color-muted);margin:0 0 4px; }
+  .contact-info-card p { margin:0;line-height:1.55;overflow-wrap:anywhere; }
+  .contact-info-card a { color:var(--lf-color-text);text-decoration:underline;text-underline-offset:3px; }
+  .contact-info-card a:hover,.contact-other-links a { color:var(--lf-color-link); }
+  .contact-other-links a { display:inline-flex;align-items:center;gap:9px;min-height:44px;margin-top:8px;font-weight:700; }
+  .contact-message-form { display:grid;gap:10px;padding-block-start:17px; }
+  .contact-direct-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px; }
+  .contact-direct-fields label { display:grid;gap:8px; }
+  .contact-message-form label { margin-top:5px;font-weight:700;font-size:.88rem;color:var(--lf-color-text); }
+  .contact-message-form :is(input:not([type="checkbox"]),select,textarea) {
+    display:block;width:100%;min-height:48px;
+    background:var(--lf-color-surface);border:1px solid var(--lf-color-border);
+    border-radius:var(--lf-layout-button-radius,0);color:var(--lf-color-text);
+    padding:11px 13px;font:inherit;font-size:1rem;
+  }
+  .contact-message-form textarea { min-height:122px;resize:vertical; }
+  .contact-message-form :is(input,select,textarea):focus-visible,.contact-info-card a:focus-visible,.contact-other-links a:focus-visible {
+    outline:2px solid var(--lf-color-accent);outline-offset:3px;
+  }
+  .contact-privacy { display:flex;gap:9px;align-items:flex-start;line-height:1.55; }
+  .contact-privacy input { width:16px;height:16px;flex:none;margin-top:3px;accent-color:var(--lf-color-accent); }
+  .contact-privacy a { color:var(--lf-color-link);text-decoration:underline; }
+  .contact-send-button { margin-top:12px; }
+  .contact-send-button:disabled { opacity:.55;cursor:not-allowed; }
+  .contact-compose-status,.contact-unavailable { padding:12px 14px;border-inline-start:2px solid var(--lf-color-accent);background:var(--lf-color-surface); }
+  .contact-form-note { margin:7px 0 0;font-size:.8rem;line-height:1.55;color:var(--lf-color-muted); }
+  @media(max-width:820px) { .contact-original-layout { grid-template-columns:minmax(0,1fr); } }
+  @media(max-width:440px) { .contact-direct-fields { grid-template-columns:minmax(0,1fr);gap:8px; } }
 </style>

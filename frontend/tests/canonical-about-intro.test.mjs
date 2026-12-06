@@ -59,6 +59,7 @@ test('editor offers an actual About intro draft with optimistic save and manager
   assert.match(editor,/isHero \|\| isSpotlight \|\| isAboutIntro \|\| isContactLead \|\| isAboutHistory \|\| isAcademyLead \|\| isShopLead/);
   assert.match(editor,/expected_version:selected\?\.version,page:draft/);
   assert.match(editor,/expected_version:selected\.version,publish/);
-  assert.match(editor,/\/about\?organization_id=lefteria_fc_academy/);
+  assert.match(editor,/academyScope\s*=\s*organization\s*===\s*'lefteria_fc_academy'\s*\?\s*'\?organization_id=lefteria_fc_academy'\s*:\s*''/);
+  assert.match(editor,/if\(isAboutIntro\s*\|\|\s*isAboutHistory\)\s*return '\/about'\s*\+\s*academyScope/);
   assert.ok(compile(editor,{filename:'admin/website-pages/+page.svelte',generate:'server'}).js.code.length>100);
 });

@@ -86,7 +86,7 @@
 {#if $auth.status==='authenticated'&&$auth.session}
  <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy} onLogout={()=>void auth.logout()}>
   <section class="social-settings" data-testid="admin-social-settings">
-   <header class="social-toolbar"><div><a href="/admin/settings">‹ Ρυθμίσεις</a><h1>Συνδέσεις κοινωνικών δικτύων</h1></div><button type="button" class="admin-secondary" disabled={!!busy} onclick={()=>revision++}>Ανανέωση</button></header>
+   <header class="social-toolbar admin-page-heading"><div><a href="/admin/settings">‹ Ρυθμίσεις</a><h1>Συνδέσεις κοινωνικών δικτύων</h1></div><button type="button" class="admin-secondary" disabled={!!busy} onclick={()=>revision++}>Ανανέωση</button></header>
    {#if !owners.length}<p role="alert">Απαιτείται πρόσβαση Super Admin στον οργανισμό.</p>
    {:else}
     {#if failure}<p role="alert">{failure}</p>{/if}
@@ -136,5 +136,5 @@
  </AdminFrame>
 {:else}<AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy} error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>{/if}
 <style>
- .social-settings{display:grid;gap:14px;min-width:0}.social-toolbar,.social-row,.social-account{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.social-toolbar h1,.social-owner h2,.social-candidates h3{margin:0}.social-toolbar a{color:var(--admin-gold)}.social-organizations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;align-items:start}.social-owner{display:grid;gap:12px;min-width:0}.social-channel,.social-candidates{display:grid;gap:10px;padding:12px 0;border-top:1px solid var(--admin-line)}.social-account{padding:10px;border:1px solid var(--admin-line);border-radius:6px;overflow-wrap:anywhere}.social-row>div,.social-account>div{display:grid;gap:5px;flex:1;min-width:0}.social-settings small{display:block;color:#b9c3c6;font-size:12px}.social-candidates{border:1px solid var(--admin-gold);padding:12px}.social-settings button{min-height:44px}
+ .social-settings{display:grid;gap:14px;min-width:0}.social-toolbar,.social-row,.social-account{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.social-toolbar h1,.social-owner h2,.social-candidates h3{margin:0}.social-toolbar a{color:var(--admin-accent)}.social-organizations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;align-items:start}.social-owner{display:grid;gap:12px;min-width:0}.social-channel,.social-candidates{display:grid;gap:10px;padding:12px 0;border-top:1px solid var(--admin-line)}.social-account{padding:10px;border:1px solid var(--admin-line);border-radius:6px;overflow-wrap:anywhere}.social-row>div,.social-account>div{display:grid;gap:5px;flex:1;min-width:0}.social-settings small{display:block;color:var(--admin-muted);font-size:12px}.social-candidates{border:1px solid var(--admin-accent-border);padding:12px}.social-settings button{min-height:44px}
 </style>

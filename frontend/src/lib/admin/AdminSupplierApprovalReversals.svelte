@@ -218,15 +218,15 @@
   {#if error}<p role="alert">{error}</p>{/if}
 </section>
 <style>
-  .supplier-reversal-panel{margin-top:1.5rem;border-top:1px solid var(--border-color,#9ca3af);
+  .supplier-reversal-panel{margin-top:1.5rem;border-top:1px solid var(--border-color,var(--admin-border));
     padding-top:1.25rem}
   .reversal-form{display:grid;gap:.55rem;max-width:40rem;margin:1rem 0}
   .reversal-form input,.reversal-form select{padding:.75rem;min-height:44px;
-    border:1px solid var(--border-color,#9ca3af);border-radius:.55rem;
+    border:1px solid var(--border-color,var(--admin-border));border-radius:.55rem;
     background:var(--surface,#fff);color:inherit;max-width:100%}
   .reversal-form button{min-height:44px;padding:.75rem}
   .reversal-list{list-style:none;padding:0;display:grid;gap:.65rem}
-  .reversal-list li{display:grid;gap:.35rem;border:1px solid var(--border-color,#9ca3af);
+  .reversal-list li{display:grid;gap:.35rem;border:1px solid var(--border-color,var(--admin-border));
     border-radius:.55rem;padding:.85rem;overflow-wrap:anywhere}
   .reversal-list small,.reversal-list span{opacity:.8}
 </style>
