@@ -46,7 +46,7 @@ BEGIN
         'status','Live','match_date','2020-03-01','match_time','10:00','home_score',5,'away_score',3),0);
   INSERT INTO club.football_match_drafts(id,organization_id,scope_id,club_team_id,opponent_id,playing_field_id,match_date,kickoff_local)
     VALUES(v_match,'lefteria_fc',v_scope,v_team,v_opp,v_field,v_day,time '00:00'),
-          (v_second,'lefteria_fc',v_scope,v_team,v_opp,v_field,v_day,time '00:00');
+          (v_second,'lefteria_fc',v_scope,v_team,v_opp,v_field,v_day,time '00:00:00.001');
 
   IF club.read_first_team_live_match()<>jsonb_build_object('status','unavailable')
   THEN RAISE EXCEPTION 'uninitialized authority or old import unexpectedly reported current'; END IF;
