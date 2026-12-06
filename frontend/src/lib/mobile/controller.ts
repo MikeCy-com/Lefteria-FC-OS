@@ -344,7 +344,7 @@ export function createMobileAuthController(options: {
     const reply=await (options.fetch??globalThis.fetch)(options.baseUrl+path,{
       method,cache:'no-store',
       headers:{...requestHeaders,...authorization(),...(content===undefined||multipart?{}:{'Content-Type':'application/json'})},
-      ...(content===undefined?{}:{body:multipart?content:JSON.stringify(content)})
+      ...(content===undefined?{}:multipart?{body:content}:{body:JSON.stringify(content)})
     });
     // The network request and JSON stream can each resolve after a role,
     // account or token change. Check again *after* parsing; otherwise a
