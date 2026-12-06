@@ -60,8 +60,11 @@ test('Academy footer remains inside Academy scope across cities and links',()=>{
   assert.match(footer,/\['partners','Συνεργάτες Ακαδημίας','\/partners\?scope=academy'\]/);
   assert.match(footer,/\['sponsors','Χορηγοί Ακαδημίας','\/sponsors\/academy'\]/);
   assert.match(footer,/data-organization=\{organization\}/);
-  assert.match(footer,/isAcademy \? publicImages\.academy : publicImages\.city/);
-  assert.match(footer,/href=\{isAcademy \? '\/academy\/groups' : '\/about'\}/);
+  assert.match(footer,/site\?\.academy_groups\?\.find\(group => group\.organization_id === 'lefteria_fc_academy' && group\.banner_url\)/);
+  assert.match(footer,/cityBannerImage \? `url\("\$\{cityBannerImage\}"\)` : 'none'/);
+  assert.match(footer,/const links = \$derived\(isAcademy \? academyLinks : clubLinks\)/);
+  assert.match(footer,/each links as \[id,label,path\]/);
+  assert.match(footer,/\['groups','Ηλικιακά τμήματα','\/academy\/groups'\]/);
   assert.match(shell,/<PublicFooter \{club\} \{site\} \{organization\} \/>/);
 });
 

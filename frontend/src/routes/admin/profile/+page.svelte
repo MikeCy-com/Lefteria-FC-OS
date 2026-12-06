@@ -26,7 +26,7 @@
   let emailError=$state(''),emailSuccess=$state('');
   let emailLoaded=$state(false);
   let photoBusy=$state(false),photoError=$state(''),photoSuccess=$state('');
-  let photoInput:HTMLInputElement;
+  let photoInput=$state<HTMLInputElement | undefined>();
   async function uploadOwnPhoto(event:SubmitEvent){
     event.preventDefault();
     if(!browser||!user||photoBusy||$auth.status!=='authenticated')return;

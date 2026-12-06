@@ -166,6 +166,5 @@
   p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.note{font-size:12px;color:#c5c5c5}
   button{font:inherit;font-weight:700;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid var(--lf-accent);border-radius:8px;background:var(--lf-accent);color:var(--lf-on-accent);cursor:pointer}
   .reading{border-top:1px solid var(--lf-brand-edge);padding-top:12px;margin-top:12px;min-width:0}.article-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}button{margin:4px 4px 4px 0}
-  button.quiet{background:transparent;color:inherit}
-  button:disabled,button[aria-disabled=true]{opacity:.5;cursor:default}
+  button:disabled{opacity:.5;cursor:default}
 </style>

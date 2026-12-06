@@ -7,9 +7,19 @@ export type PublicTeam = components['schemas']['PublicTeam'];
 export type PublicGroup = components['schemas']['PublicAcademyGroup'];
 export type PublicArticle = components['schemas']['PublicArticle'];
 export type PublicFixture = components['schemas']['PublicFixture'];
+export type PublicSectionFixture = components['schemas']['PublicSectionFixtureView'];
+export type PublicSectionStanding = components['schemas']['PublicSectionStanding'];
 export type PublicSite = components['schemas']['PublicSiteResult'];
 export type PublicNews = components['schemas']['PublicNewsResult'];
 export type PublicPageData = { site: PublicSite | null; branding: PublicClub | null; available: boolean; organization: PublicOrganization; navigationGroups: PublicGroup[] };
+export type PublicHomePotm = {
+  status: 'published' | 'not-published' | 'unavailable';
+  monthKey: string | null;
+  snapshotAt: string | null;
+  totalVotes: number | null;
+  candidates: { id: string; name: string; number: number; position: string | null; imageUrl: string | null; votes: number | null }[];
+  source?: 'native-closed';
+};
 /** Published sponsor mark. The homepage must not carry the rest of a sections payload. */
 export type HomeSponsorCard = {
   id: string;
@@ -24,4 +34,8 @@ export type PublicHomeData = PublicPageData & {
   newsAvailable: boolean;
   homeSponsors: HomeSponsorCard[];
   reviews: PublicReview[];
+  homeStandings: PublicSectionStanding[];
+  homeProductImage: string | null;
+  homePotm: PublicHomePotm;
+  homeFootballAvailable: boolean;
 };

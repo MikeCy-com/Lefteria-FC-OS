@@ -1,43 +1,35 @@
----
-name: visual-quality
-description: Check and improve Lefteria FC OS visual quality using the approved design tokens and the rendered page. Use when typography, spacing, color, buttons, forms, navigation, or responsive layout is wrong.
----
+# Visual quality: live Lefteria FC parity
 
-# Visual quality
+Use this skill when reviewing or changing the visual UI of the public website, desktop web app, installed mobile app, or admin UI.
 
-## Required inputs
+## Source of truth
 
-- The route to inspect.
-- Desktop and phone viewports. Use a phone width near 390 × 844 when the existing browser notes use that size.
-- The role, when the screen is private.
+The current visual authority for public routes is the live Lefteria FC website, captured route by route on 5 December 2026. Start with `.runtime/site-snapshot-2026-12-05/README.md` and `routes.json` for the local ignored snapshot index and capture metadata. The snapshot contains 96 same-origin public routes at 1440px desktop and 390px mobile widths. Private admin/member routes are not captured there; inspect their actual app states and preserve their contracts.
 
-## Specialists
+For each route, match its own content, hierarchy, proportions, images, crop, spacing, navigation state, responsive behavior and interactions. Compare equivalent URL, viewport, language, content state, image/font readiness and consent state. Do not apply a generic landing-page template to distinct pages or use a different page's composition as a substitute.
 
-`ui-ux-designer` implements the visual change. `frontend-engineer` keeps the controls working. `qa-engineer` rechecks the rendered page. Do not assign API or schema edits to this skill.
+Use Lefteria FC's approved crest, current black, gold and white palette, original fonts, and its own published photography. Check repository assets and current live computed styles when uncertain. Do not use stock images or competitor branding as replacement content.
 
-## Steps
+## Refinement
 
-1. Open the running route. Note overlap, contrast, cramped spacing, and controls that do not look usable.
-2. Change styles through the existing `--lf-*` tokens in `frontend/src/lib/public/global-design.css` and `docs/parity/design-tokens.md`. Do not add an arbitrary color or font.
-3. Reuse public, admin, and mobile components. Keep Greek copy.
-4. Use Juventus and other premium sports sites only as a quality reference for hierarchy, photography, and short labels. Do not copy their marks or assets.
-5. Reload desktop and mobile, including empty and error states that the change touches.
+Only after matching the Lefteria page structure, refine typography, editorial pacing, match information, branded details, transitions and motion. Juventus may inform restrained typography polish and motion quality only. It must remain subordinate to Lefteria's layout, identity, copy, colors, fonts, crest, imagery, and navigation. Do not import Juventus or another club's visual structure or assets.
 
-## Testing
+Motion should clarify transitions or state, remain legible, and respect `prefers-reduced-motion`. A screenshot at rest should preserve the matched composition.
 
-- `node frontend/scripts/ui-visual-audit.mjs` for the public and login smoke. It starts its own loopback Vite server and does not target Hostinger.
-- `node frontend/scripts/ui-role-visual-audit.mjs` when a role shell changed.
-- `node frontend/scripts/compare-reference-screenshots.mjs` when reference images are the subject of the change.
-- `npm test` in `frontend/` for the affected component test.
+## Navigation and behavior
 
-## Acceptance
+- Public website navigation follows the corresponding live Lefteria route and responsive flow.
+- Desktop web app and admin use side navigation. The installed phone app uses bottom navigation; desktop PWA uses side navigation.
+- Keep page-specific URLs and journeys. First Team contains its team, matches, roster and standings; fixtures are not a separate top-level program area.
+- Preserve existing OS features, backend-driven content, CMS editing, drag-and-drop page composition, role permissions, forms, and working actions. Visual changes must not fabricate players, results, metrics, content, or success states.
+- Keep loading, empty and error states accurate. Follow route, CMS, role, privacy and authorization contracts rather than inferring them from screenshots.
 
-- The route was seen after the edit on both widths.
-- Tokens, not one-off colors, carry the change.
-- Existing actions still submit or navigate.
+## Review checklist
 
-## Failure recovery
+1. Read `docs/implementation/editorial-ui-direction.md` and the relevant route, role, CMS, and public-content contracts before changing a page.
+2. Locate that route in the local snapshot index. Review both desktop and mobile captures where available; inspect the actual app for OS-only/private states.
+3. Compare the same route at the same viewport and state after fonts and images settle. Identify mismatches by page and element, then fix them without flattening page-specific composition.
+4. Review keyboard navigation, focus visibility, readable contrast, reduced-motion behavior, and mobile/desktop navigation placement.
+5. Report routes or states that could not be inspected. Do not claim pixel-perfect parity without rendered screenshot comparison.
 
-- If the audit script cannot find Playwright, install the repository's existing Playwright path. Do not skip the visual check.
-- If a token change breaks another route, revert that token and scope the component instead.
-- Do not remove a control to clear a layout problem.
+Retired visual references are removed from active guidance. Keep functional, CMS, security, privacy, role and route requirements in their current contracts.

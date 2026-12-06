@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 const base=new URL('../../',import.meta.url);
@@ -8,9 +8,11 @@ const scriptUrl=new URL('ops/postgres/disposable-backup-restore-drill.sh',base);
 const script=readFileSync(scriptUrl,'utf8');
 const workflow=readFileSync(new URL('.github/workflows/rewrite-build.yml',base),'utf8');
 const scriptPath=fileURLToPath(scriptUrl);
+const shell=process.platform==='win32'&&existsSync('C:/Program Files/Git/bin/sh.exe')
+  ?'C:/Program Files/Git/bin/sh.exe':'sh';
 
 test('restore drill refuses runs without explicit ephemeral CI acknowledgement',()=>{
-  const failed=spawnSync('sh',[scriptPath],{
+  const failed=spawnSync(shell,[scriptPath],{
     encoding:'utf8',timeout:4000,
     env:{PATH:process.env.PATH,POSTGRES_DB:'lefteria_rewrite_identity_tests',
       POSTGRES_USER:'lefteria_tests',POSTGRES_PASSWORD:'synthetic-only'}
@@ -21,7 +23,7 @@ test('restore drill refuses runs without explicit ephemeral CI acknowledgement',
 });
 
 test('restore drill rejects a production-like database before any SQL command',()=>{
-  const failed=spawnSync('sh',[scriptPath],{
+  const failed=spawnSync(shell,[scriptPath],{
     encoding:'utf8',timeout:4000,
     env:{PATH:process.env.PATH,LEFTERIA_DISPOSABLE_RESTORE_ACK:'ci-only',
       POSTGRES_DB:'production',POSTGRES_USER:'lefteria_tests',
@@ -36,7 +38,7 @@ test('restore drill rejects external hosts and non-ephemeral ports before connec
     {PGHOST:'db.example.org'},
     {PGPORT:'5432'}
   ]){
-    const failed=spawnSync('sh',[scriptPath],{
+    const failed=spawnSync(shell,[scriptPath],{
       encoding:'utf8',timeout:4000,
       env:{PATH:process.env.PATH,LEFTERIA_DISPOSABLE_RESTORE_ACK:'ci-only',
         POSTGRES_DB:'lefteria_rewrite_identity_tests',POSTGRES_USER:'lefteria_tests',

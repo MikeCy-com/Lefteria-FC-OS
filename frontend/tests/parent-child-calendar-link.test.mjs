@@ -47,7 +47,7 @@ test('the parent route passes the requested child into the already-authorized ca
   assert.match(route,/role === 'parent' && tab === 'calendar'/);
   assert.match(route,/onCalendar=\{\(childId\) => openTab\('calendar', childId\)\}/);
   assert.match(route,/initialPlayerId=\{role === 'parent' \? page\.url\.searchParams\.get\('player_id'\) : null\}/);
-  assert.match(calendar,/calendar\?\.selected_player_id \?\? \(role === 'parent' \? initialPlayerId \?\? undefined : undefined\)/);
+  assert.match(calendar,/role === 'parent' \? initialPlayerId \?\? calendar\?\.selected_player_id : calendar\?\.selected_player_id/);
   assert.match(family,/onCalendar\(child\.id\)/);
   assert.match(calendar,/onLoad\(month, playerId\)/);
   // The existing mobile-calendar tests cover server-validated second-child

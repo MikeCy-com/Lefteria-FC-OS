@@ -17,7 +17,7 @@ test('team overview is valid Svelte and only uses a verified First Team standing
 });
 
 test('non-first Club views never inherit First Team sponsor strip as fallback', () => {
-  assert.match(page, /\{#if isSelectedFirstTeam\}\s*<OrganizationSponsorStrip organization="lefteria_fc"/);
+  assert.match(page, /\{#snippet teamSponsors\(\)\}\s*\{#if isSelectedFirstTeam\}[\s\S]*?<OrganizationSponsorStrip organization="lefteria_fc"/);
   assert.doesNotMatch(page, /data\.site\?\.teams\[0\]\?\.id/);
   assert.match(page, /const matchesTeam =/);
   assert.match(page, /team_id=/);

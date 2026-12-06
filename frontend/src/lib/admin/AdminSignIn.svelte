@@ -57,7 +57,7 @@
       </form>
     </section>
     <aside class="admin-signin-story" aria-hidden="true">
-      <img src="/club/sideline-background.webp" alt="" />
+      <img src="/mobile/club-logo.png" alt="" />
       <span>Διαχείριση<br />συλλόγου</span>
     </aside>
   </div>

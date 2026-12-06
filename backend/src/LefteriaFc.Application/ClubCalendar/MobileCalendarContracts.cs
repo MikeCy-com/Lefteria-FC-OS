@@ -12,6 +12,8 @@ public sealed record MobileCalendarItem(string Id,string Kind,string EventType,s
     string? CancelReason,string? ContentStatus,IReadOnlyList<CalendarOwnResponse> Responses);
 public sealed record MobileCalendarResult(Guid IdentityId,string Role,string Month,string TimeZone,string? OrganizationId,
     IReadOnlyList<CalendarPlayerOption> Players,string? SelectedPlayerId,IReadOnlyList<MobileCalendarItem> Items,int? NextOffset);
+public sealed record MobileCalendarEventResult(Guid IdentityId,string Role,string TimeZone,string? OrganizationId,
+    IReadOnlyList<CalendarPlayerOption> Players,string? SelectedPlayerId,MobileCalendarItem Item);
 public sealed record MobileAvailabilityCommand(string? EventId,string? PlayerId,string? EventType,string Status);
 public sealed record MobileAvailabilityResult(string Message,string Status,string PlayerId,string EventId,string EventType);
 public sealed record MobileAvailabilityRow(string EventId,string EventType,string PlayerId,string Status,DateTimeOffset? UpdatedAt);
@@ -23,6 +25,9 @@ public enum CalendarWriteDecision{Applied,NotFound,NotAssigned,Ambiguous,Cancell
 public sealed record CalendarMonthSnapshot(bool IdentityAvailable,bool CalendarReady,bool OrganizationReady,
     string? OrganizationId,string TimeZone,IReadOnlyList<CalendarPlayerOption> Players,string? SelectedPlayerId,
     bool PlayerSelectionValid,IReadOnlyList<MobileCalendarItem> Items,int? NextOffset);
+public sealed record CalendarEventSnapshot(bool IdentityAvailable,bool CalendarReady,bool OrganizationReady,
+    string? OrganizationId,string TimeZone,IReadOnlyList<CalendarPlayerOption> Players,string? SelectedPlayerId,
+    CalendarWriteDecision Decision,MobileCalendarItem? Item);
 public sealed record CalendarWriteSnapshot(bool IdentityAvailable,bool CalendarReady,bool OrganizationReady,
     CalendarWriteDecision Decision,string? PlayerId,string? Kind);
 public sealed record CalendarAvailabilitySnapshot(bool IdentityAvailable,bool CalendarReady,
@@ -37,6 +42,7 @@ public interface IMobileCalendarRepository
     Task<CalendarMonthSnapshot> GetDelegatedMonthAsync(
         MobileSession session,DateOnly month,int offset,CancellationToken token);
     Task<CalendarMonthSnapshot> GetMonthAsync(MobileSession session,DateOnly month,string? playerId,int offset,CancellationToken token);
+    Task<CalendarEventSnapshot> GetEventAsync(MobileSession session,string eventId,string kind,string? playerId,CancellationToken token);
     Task<CalendarWriteSnapshot> SubmitAvailabilityAsync(MobileSession session,MobileAvailabilityCommand command,CancellationToken token);
     // Fan RSVP is authorized independently by the exact live family grant
     // in the same SQL statement that persists the response and audit.

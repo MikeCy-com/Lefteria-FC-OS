@@ -5,6 +5,8 @@ import { publishedHomeReviews } from '../public/home-reviews';
 import { publishedHomeSponsors } from '../public/home-sponsors';
 import { isPollList, type ClubPoll } from '../engagement/polls';
 import { verifiedPublicSite } from '../public/verified-site';
+import { projectPotm } from '../public/potm';
+import type { PublicSections } from '../public/sections-types';
 import type { HomeSponsorCard, PublicReview, PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
 
 export function publicOrganization(url: URL, fixed?: PublicOrganization): PublicOrganization {
@@ -78,15 +80,33 @@ export async function loadPublicSite(url: URL, fixed?: PublicOrganization): Prom
     branding: site?.club ?? null, navigationGroups: academyNavigation?.academy_groups ?? [] };
 }
 
-async function requestHomepageSections(organization: PublicOrganization): Promise<{ sponsors: HomeSponsorCard[]; reviews: PublicReview[] }> {
+type HomepageSections = {
+  sponsors: HomeSponsorCard[];
+  reviews: PublicReview[];
+  standings: PublicSections['standings'];
+  productImage: string | null;
+  potm: PublicHomeData['homePotm'];
+  available: boolean;
+};
+
+async function requestHomepageSections(organization: PublicOrganization): Promise<HomepageSections> {
   try {
     const result = await publicApi().GET('/api/public/sections', {
       params: { query: { organization_id: organization } }
     });
-    if (result.response.status !== 200 || result.data?.organization_id !== organization) return { sponsors: [], reviews: [] };
-    return { sponsors: publishedHomeSponsors(result.data, organization), reviews: result.data.reviews ?? [] };
+    if (result.response.status !== 200 || result.data?.organization_id !== organization)
+      return { sponsors: [], reviews: [], standings: [], productImage: null, potm: projectPotm(null), available: false };
+    const data = result.data;
+    return {
+      sponsors: publishedHomeSponsors(data, organization),
+      reviews: data.reviews ?? [],
+      standings: organization === 'lefteria_fc' ? data.standings.filter(row => row.organization_id === organization) : [],
+      productImage: organization === 'lefteria_fc' ? data.products.find(row => row.organization_id === organization && row.image_url)?.image_url ?? null : null,
+      potm: organization === 'lefteria_fc' ? projectPotm(data) : projectPotm(null),
+      available: true
+    };
   } catch {
-    return { sponsors: [], reviews: [] };
+    return { sponsors: [], reviews: [], standings: [], productImage: null, potm: projectPotm(null), available: false };
   }
 }
 
@@ -116,7 +136,11 @@ export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
     news: news.value,
     newsAvailable: news.status === 200 && news.value !== null,
     homeSponsors: [...firstTeamSections.sponsors, ...academySections.sponsors],
-    reviews: publishedHomeReviews(firstTeamSections.reviews, academySections.reviews)
+    reviews: publishedHomeReviews(firstTeamSections.reviews, academySections.reviews),
+    homeStandings: firstTeamSections.standings,
+    homeProductImage: firstTeamSections.productImage,
+    homePotm: firstTeamSections.potm,
+    homeFootballAvailable: firstTeamSections.available
   };
 }
 

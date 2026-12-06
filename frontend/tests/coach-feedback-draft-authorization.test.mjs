@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const read = p => readFileSync(new URL('../../'+p,import.meta.url),'utf8');
+const read = p => readFileSync(new URL('../../'+p,import.meta.url),'utf8').replaceAll('\r\n','\n');
 const sql=read('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261112130000_CoachVerifiedFeedbackDrafts.cs');
 const endpoints=read('backend/src/LefteriaFc.Api/Messaging/MobileCoachFeedbackEndpoints.cs');
 const store=read('backend/src/LefteriaFc.Infrastructure/Messaging/PostgresCoachFeedbackDraftStore.cs');

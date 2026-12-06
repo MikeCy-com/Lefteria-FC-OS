@@ -23,8 +23,8 @@ Existing partial audits to extend, not duplicate: `docs/implementation/{original
 - REQ-38 [always] The system shall record for each admin module and mobile page the permission or role that shows or hides it in the original. (interpreted)
 
 ### Design specs
-- REQ-39 [always] The system shall extract exact design tokens per surface (public, admin, mobile, POS) from the original CSS, Tailwind config and inline styles into `docs/parity/design-tokens.md`: font families, weights, sizes, line heights, letter spacing, colours, container and page max-widths, rail and header sizes, spacing, radii and breakpoints.
-- REQ-40 [always] The system shall list every difference between the original tokens and the current OS CSS in `docs/parity/design-diff.md`.
+- REQ-39 [superseded visual process] Use route-specific live-site screenshots and the active visual contract in `docs/implementation/editorial-ui-direction.md`; the old generated CSS-token inventory is retired.
+- REQ-40 [superseded visual process] Review visual differences per route against the current source snapshots; the old aggregate CSS-token diff is retired.
 
 ### Live public content mirror (preview only)
 - REQ-41 [event] When the mirror script runs, the system shall fetch public lefteriafc.cy pages, public API responses and public images using GET only, at no more than 2 requests per second. (interpreted)
@@ -36,7 +36,7 @@ Existing partial audits to extend, not duplicate: `docs/implementation/{original
 
 ### Visual baseline
 - REQ-47 [always] The system shall capture real browser screenshots of every public route on live lefteriafc.cy and on the OS preview at 390, 768, 1440 and 1920 px widths, with the same route and content. (interpreted)
-- REQ-48 [always] The system shall store the screenshots under `/app/.runtime/visual-baseline/` with an index file, and add a summary table of visible differences per route to `docs/parity/visual-baseline.md`.
+- REQ-48 [superseded visual process] Use the live-site screenshot set and route-matched review procedure in `docs/implementation/editorial-ui-direction.md`; keep private screenshots outside Git and report routes that have not yet been compared.
 
 ### Plan output
 - REQ-49 [always] The system shall propose, in `docs/parity/phase-plan.md`, the split of phases 3, 4 and 5 into buildable sub-phases. Each sub-phase lists its API operations and screens, ordered by dependency. (interpreted)

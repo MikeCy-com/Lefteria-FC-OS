@@ -24,6 +24,7 @@ test('coach Squad mounts guarded three-step feedback composer only for coach',()
  assert.match(component,/sendCoachFeedback\(approved\)/);
  assert.match(component,/acknowledgeApproval/);
  assert.match(component,/acknowledgeDelivery/);
+ assert.match(component,/<h1 id="coach-feedback-title">Καθοδήγηση παικτών<\/h1>/);
  assert.match(component,/stage==='edit'/);
  assert.match(component,/stage==='draft'/);
  assert.match(component,/stage==='approved'/);

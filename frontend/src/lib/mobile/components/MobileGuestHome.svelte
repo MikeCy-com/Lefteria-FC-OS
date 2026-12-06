@@ -11,8 +11,9 @@
   import AppInstallButton from '../../public/AppInstallButton.svelte';
   import { goto } from '$app/navigation';
 
-  let { activeTab, brand, publicView, clubHome=null, clubHomeLoading=false }: {
+  let { activeTab, brand, publicView, matchId=null, clubHome=null, clubHomeLoading=false }: {
     activeTab: MobileTab; brand: ClubBrand | null; publicView:MobilePublicView;
+    matchId?:string|null;
     clubHome?:ClubHomePreview|null; clubHomeLoading?:boolean
   } = $props();
   const destination = $derived(guestPublicLink(activeTab));
@@ -38,10 +39,10 @@
   clubName={brand?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} clubLogoUrl={brand?.logoUrl ?? '/mobile/club-logo.png'}
   onTabChange={openTab} onRoleChange={() => openTab('profile')}
   onNotifications={() => openTab('notifications')} onProfile={() => openTab('profile')}
-  onCreatePost={() => openTab('profile')}>
+  >
   <div class="guest-content" data-testid="guest-home">
     {#if activeTab === 'home'}
-      <section class="app-hero guest-welcome has-photo" aria-labelledby="guest-heading">
+      <section class="app-hero guest-welcome" aria-labelledby="guest-heading">
         <h1 id="guest-heading">Λευτεριά FC</h1>
         <div class="guest-actions">
           <a class="sign-in" href={guestLoginHref('home')} data-testid="guest-login">Σύνδεση ή εγγραφή <MobileIcon name="arrow" size={19} /></a>
@@ -75,14 +76,14 @@
         </section>
       </div>
     {:else if destination}
-      <MobilePublicContent tab={destination.tab} view={publicView} guest={true}/>
+      <MobilePublicContent tab={destination.tab} view={publicView} guest={true} {matchId}/>
     {/if}
   </div>
 </MobileShell>
 
 <style>
   .guest-content, .guest-side { display:grid; gap:16px; }
-  .guest-welcome { grid-column:1/-1; min-height:clamp(310px,40vw,520px); background-image:linear-gradient(0deg,#080808f0 4%,#0808088a 37%,#08080812 84%),url('/club/sideline-background.webp'); }
+  .guest-welcome { grid-column:1/-1; min-height:clamp(210px,26vw,340px); background:#080808; border-bottom:1px solid var(--lf-line); }
   .guest-content h2 { font-size:clamp(23px,3vw,30px); }
   .guest-links { list-style:none; display:grid; gap:0 16px; margin:0; padding:0; }
   .guest-links a, .sign-in { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; font-size:15px; font-weight:600; text-decoration:none; }
@@ -97,8 +98,5 @@
   }
   @media(min-width:780px) {
     .guest-content:has(.guest-public) { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); align-items:start; }
-  }
-  @media(max-width:550px) {
-    .guest-welcome { background-position:65% center; }
   }
 </style>

@@ -95,6 +95,24 @@ public static class MobileCalendarEndpoints
             .WithDescription("Returns RSVP rows only for players currently linked to the authenticated parent/player identity.")
             .Produces<IReadOnlyList<MobileAvailabilityRow>>().WithMobileErrors();
 
+        endpoints.MapGet("/api/mobile/calendar/{event_type}/{event_id}",
+            ([FromRoute(Name="event_id")]string eventId,[FromRoute(Name="event_type")]string kind,
+                [FromQuery(Name="player_id")]string? playerId,HttpContext context,
+                MobileCalendarService service,CancellationToken token)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                context.Response.Headers.Pragma="no-cache";
+                return MobileIdentityEndpoints.Execute(()=>
+                {
+                    if(context.Request.Query.Keys.Any(key=>key!="player_id"))throw InvalidInput();
+                    return service.GetEventAsync(MobilePrincipal.Read(context.User),eventId,kind,
+                        SingleQuery(context,"player_id",playerId),token);
+                },context);
+            })
+            .RequireAuthorization(IdentityServices.Policy).WithTags("Mobile calendar").WithName("GetMobileCalendarEvent")
+            .WithDescription("Returns one current, authorized calendar event using the same role, child, team, group and organization scope as the mobile calendar. Parent/player may select only a currently linked player_id. Archived, missing and out-of-scope events return the same not found response. No source JSON is returned.")
+            .Produces<MobileCalendarEventResult>().WithMobileErrors();
+
         endpoints.MapGet("/api/mobile/calendar/{event_type}/{event_id}/responses",([FromRoute(Name="event_id")]string eventId,
                 [FromRoute(Name="event_type")]string kind,string? offset,HttpContext context,MobileCalendarService service,CancellationToken token)=>
             {

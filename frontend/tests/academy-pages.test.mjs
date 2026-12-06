@@ -156,7 +156,8 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     // assignments; retain the published group while labelling it unassigned.
     assert.match(landingHtml,/data-testid="academy-landing-unassigned-groups"/);
     assert.match(landingHtml,/data-organization="lefteria_fc_academy"/);
-    assert.match(landingHtml,/href="\/academy\/groups">Τα τμήματα της Ακαδημίας/);
+    assert.match(landingHtml,/href="\/academy\/groups"/);
+    assert.match(landingHtml,/Ηλικιακά τμήματα|ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ|ΔΕΙΤΕ ΟΛΑ ΤΑ ΤΜΗΜΑΤΑ/i);
     assert.match(landingHtml,/footer-nav-groups/);
     assert.match(landingHtml,/footer-nav-sponsors/);
     assert.doesNotMatch(landingHtml,/footer-nav-team/);

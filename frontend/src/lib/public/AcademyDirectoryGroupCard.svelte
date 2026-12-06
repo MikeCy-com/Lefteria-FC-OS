@@ -9,11 +9,7 @@
 
 <a class="academy-card" href={academyGroupLink(group)} data-testid="academy-group-card">
   <div class="card-visual">
-    {#if group.banner_url}
-      <PublicImage src={group.banner_url} alt="" />
-    {:else}
-      <span class="group-monogram" aria-hidden="true">{group.name}</span>
-    {/if}
+    <PublicImage src={group.banner_url} alt="" />
     <span class="card-arrow" aria-hidden="true">↗</span>
   </div>
   <div class="card-content">

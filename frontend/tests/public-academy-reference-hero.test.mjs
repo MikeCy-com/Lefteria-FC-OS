@@ -8,7 +8,7 @@ const source=readFileSync(new URL('../src/routes/academy/+page.svelte',import.me
 test('Academy hero keeps its organization image, fallback and registration actions',()=>{
   assert.ok(compile(source,{filename:'routes/academy/+page.svelte',generate:'server'}).js.code.length>100);
   assert.match(source,/group\.organization_id==='lefteria_fc_academy'&&group\.banner_url/);
-  assert.match(source,/\|\| publicImages\.academy/);
+  assert.match(source,/const academyBanner = \$derived\(academyImages\[0\] \?\? null\)/);
   assert.match(source,/<PublicImage src=\{academyBanner\} alt="" class="academy-hero-image"/);
   assert.match(source,/<h1>Ακαδημία <span class="academy-title-gold">Λευτεριάς FC<\/span><\/h1>/);
   assert.match(source,/ΔΙΑΠΛΑΣΗ <span>·<\/span> ΑΝΑΠΤΥΞΗ/);

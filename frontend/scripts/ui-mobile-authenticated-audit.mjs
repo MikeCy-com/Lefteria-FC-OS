@@ -14,7 +14,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
-import {primaryTabs,allowedTabs} from '../src/lib/mobile/navigation.ts';
+import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigation.ts';
 import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
 import {verifyGuardianLearningSummary} from './ui-mobile-guardian-learning-check.mjs';
 import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs';
@@ -148,6 +148,20 @@ try {
         assert.deepEqual(snapshot.tabs,primaryTabs(role),
           'Actual /app bottom tabs must reflect only verified role');
         assert.equal(snapshot.mainLandmarks,1);
+        const composer=page.getByTestId('mobile-create-post');
+        assert.equal(await composer.count(),canComposePost(role)?1:0,
+          'Only a verified fan/player can enter the post composer state');
+        if(canComposePost(role)){
+          const unexpectedBeforeComposer=unexpected;
+          await composer.click();
+          await page.getByTestId('under-developments').waitFor({state:'visible'});
+          assert.equal(await page.getByRole('heading',{name:'Δημιουργία ανάρτησης'}).count(),1,
+            'Composer action must open its truthful unavailable state');
+          assert.equal(await page.getByText('Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.').count(),1);
+          assert.equal(unexpected,unexpectedBeforeComposer,'Opening the unavailable state must not send a post request');
+          await page.getByRole('button',{name:'Πίσω',exact:true}).click();
+          await page.getByTestId(role==='parent'?'parent-dashboard-home':role+'-dashboard-home').waitFor({state:'visible'});
+        }
         const desktop=viewport.width>=1024;
         const extra=page.getByTestId('desktop-extra-nav');
         assert.equal(await extra.isVisible(),desktop,'Desktop-only role navigation must be responsive');
@@ -220,8 +234,17 @@ try {
           fullPage:true,animations:'disabled',timeout:30000});
         const secondary=roleTab[role];
         assert.ok(allowedTabs(role).includes(secondary));
-        await page.goto(origin+'/app?tab='+secondary,
-          {waitUntil:'domcontentloaded',timeout:30000});
+        // On wide screens, exercise the visible role sidebar directly. This
+        // avoids racing Svelte hydration with a second full-document request.
+        if(viewport.width>=1024){
+          const extra=page.getByTestId('desktop-tab-'+secondary);
+          if(await extra.count())await extra.click();
+          else await page.getByTestId('bottom-tab-'+secondary).click();
+          await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')===secondary);
+        }else{
+          await page.goto(origin+'/app?tab='+secondary,
+            {waitUntil:'domcontentloaded',timeout:30000});
+        }
         await page.getByTestId('mobile-app').waitFor({state:'visible',timeout:25000});
         assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'),role,
           'Role was changed by tab navigation');

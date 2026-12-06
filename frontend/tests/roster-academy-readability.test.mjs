@@ -14,6 +14,7 @@ test('team roster exposes filter results and allows restoring the full roster', 
   assert.match(source, /filtered\.length/);
   assert.match(source, /search = ''; position = '';/);
   assert.match(source, /roster-reset/);
+  assert.match(source, /disabled=\{!search && !position\}/);
   assert.match(source, /aria-current=\{data\.tab === id \? 'page'/);
   assert.doesNotThrow(() => compile(source, {filename:'team/+page.svelte',generate:'server'}));
 });

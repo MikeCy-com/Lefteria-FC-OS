@@ -3,14 +3,15 @@
   import type { PublicSite } from './types';
   import type { WebsitePageContent } from './website-pages';
   import { CLUB_TIME_ZONE, nextPublicFixture, fixtureCountdown, snapshotInstant } from './fixture-clock';
-  import { publicImages } from './images';
   import { firstTeamHeroBanner } from './first-team-hero';
+  import { publicImages } from './images';
   import { fixturePublicLink } from './public-urls';
   import { defaultPublicClubTeam, matchesPublicClubTeam, publishedClubTeams } from './team-scope';
   import Icon from './PublicIcon.svelte';
   import TeamCrest from './TeamCrest.svelte';
-  let { site, academyEditorial = null, teamEditorial = null }: {
+  let { site, groups = [], academyEditorial = null, teamEditorial = null }: {
     site: PublicSite | null;
+    groups?: import('./types').PublicGroup[];
     academyEditorial?: WebsitePageContent | null; teamEditorial?: WebsitePageContent | null
   } = $props();
   // The approved editorial snapshot supplies copy for its own organization.
@@ -27,11 +28,13 @@
   let index = $state(0); let paused = $state(false); let visible = $state(true); let reduced = $state(false);
   let hovered = $state(false); let focused = $state(false); let hidden = $state(false); let region: HTMLElement;
   const club = $derived(site?.club); const firstTeamBanner = $derived(firstTeamHeroBanner(site?.teams));
-  const academySlide = $derived(index === 0);
-  // The academy hero uses the original club editorial artwork rather than
-  // borrowing a specific age group's banner (which can wrongly change the
-  // homepage to a team/group promotion when CMS groups are edited).
-  const backgrounds = $derived([publicImages.hero, firstTeamBanner || club?.stadium_image_url || publicImages.pitch]);
+  const homeMotto = $derived(club?.motto?.trim() || 'ΜΙΑ ΟΜΑΔΑ. ΕΝΑ ΟΝΕΙΡΟ.');
+  const academySlide = $derived(index === 1);
+  // Keep the club's original player photograph as a fallback for the First
+  // Team slide. Published First Team and stadium media take precedence.
+  const academyBanner = $derived(groups.find(group => group.organization_id === 'lefteria_fc_academy' && group.banner_url)?.banner_url ?? null);
+  const backgrounds = $derived([firstTeamBanner || publicImages.hero || club?.stadium_image_url,
+    academyBanner]);
   const running = $derived(!paused && !hovered && !focused && visible && !hidden && !reduced);
   let clock = $state<number | null>(null);
   // SSR and initial hydration share the server snapshot. The mounted clock then
@@ -93,18 +96,10 @@
         {/if}
       </div>
     </div>
-    <div class="club-hero-controls" role="group" aria-label="Εναλλαγή κεντρικών εικόνων" data-testid="hero-slide-controls">
-      <button type="button" class="club-slide-arrow" onclick={() => select(index - 1)} aria-label="Προηγούμενη εικόνα" title="Προηγούμενη εικόνα" data-testid="hero-slide-previous"><Icon name="back" size={19} /></button>
-      {#each ['Ακαδημία','Πρώτη ομάδα'] as label, position}
-        <button type="button" onclick={() => select(position)} aria-pressed={index === position} data-testid={`hero-slide-select-${position}`}>{label}</button>
-      {/each}
-      <button type="button" class="club-slide-arrow" onclick={() => select(index + 1)} aria-label="Επόμενη εικόνα" title="Επόμενη εικόνα" data-testid="hero-slide-next"><Icon name="chevron" size={19} /></button>
-      <button type="button" onclick={() => { paused = !paused; focused = false; }} aria-label={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} title={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} aria-pressed={paused} data-testid="hero-slide-toggle"><Icon name={paused ? 'play' : 'pause'} size={16} /></button>
-    </div>
     </div>
     <div class="club-hero-media" aria-hidden="true">
       {#each backgrounds as image, position}
-        <div class="club-hero-image" class:is-active={index === position} style:background-image={`url("${image.replaceAll('"','%22')}")`} data-testid={`hero-slide-background-${position}`}></div>
+        <div class="club-hero-image" class:is-active={index === position} style:background-image={image ? `url("${image.replaceAll('"','%22')}")` : 'none'} data-testid={`hero-slide-background-${position}`}></div>
       {/each}
     </div>
     <div class="club-fixture-strip">
@@ -154,6 +149,17 @@
           <a href="/team?tab=schedule" class="public-button public-fixture-details" data-testid="hero-fixture-schedule">Δες το πρόγραμμα <Icon name="arrow" size={18} /></a>
         {/if}
       </aside>
+    </div>
+    <div class="club-hero-controls" role="group" aria-label="Εναλλαγή κεντρικών εικόνων" data-testid="hero-slide-controls">
+      <span class="home-brand-interval" data-testid="home-brand-interval">{homeMotto}</span>
+      <div class="club-hero-control-buttons">
+        <button type="button" class="club-slide-arrow" onclick={() => select(index - 1)} aria-label="Προηγούμενη εικόνα" title="Προηγούμενη εικόνα" data-testid="hero-slide-previous"><Icon name="back" size={19} /></button>
+        {#each ['Ακαδημία','Πρώτη ομάδα'] as label, position}
+          <button type="button" class="club-slide-select" onclick={() => select(position)} aria-label={`Προβολή εικόνας: ${label}`} aria-pressed={index === position} data-testid={`hero-slide-select-${position}`}>{label}</button>
+        {/each}
+        <button type="button" class="club-slide-arrow" onclick={() => select(index + 1)} aria-label="Επόμενη εικόνα" title="Επόμενη εικόνα" data-testid="hero-slide-next"><Icon name="chevron" size={19} /></button>
+        <button type="button" onclick={() => { paused = !paused; focused = false; }} aria-label={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} title={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} aria-pressed={paused} data-testid="hero-slide-toggle"><Icon name={paused ? 'play' : 'pause'} size={16} /></button>
+      </div>
     </div>
   </div>
 </section>

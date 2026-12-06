@@ -8,6 +8,10 @@
 
   const controller = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   $effect(() => { if (browser && $controller.status === 'anonymous') void goto('/admin/login', { replace: true }); });
+  $effect(() => {
+    if(browser&&$controller.status==='authenticated'&&window.location.hash==='#tab=staff')
+      void goto('/admin/staff',{replaceState:true});
+  });
 </script>
 
 <svelte:head><title>Διαχείριση | Λευτεριά FC</title></svelte:head>

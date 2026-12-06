@@ -1,10 +1,9 @@
 <script lang="ts">
   import PublicShell from '../../lib/public/PublicShell.svelte';
-  import { publicImages } from '../../lib/public/images.ts';
   import type { PublicPageData } from '../../lib/public/types';
 
   let { data }: { data: PublicPageData } = $props();
-  const welcomeImage = $derived(data.navigationGroups.find(group => group.banner_url)?.banner_url || publicImages.hero);
+  const welcomeImage = $derived(data.navigationGroups.find(group => group.banner_url)?.banner_url || data.site?.club?.stadium_image_url || null);
 </script>
 
 <svelte:head>
@@ -23,7 +22,7 @@
       </a>
       <a class="club-access-guest" href="/app">Συνέχεια ως επισκέπτης <span aria-hidden="true">→</span></a>
     </section>
-    <div class="club-access-photo" aria-hidden="true"><img src={welcomeImage} alt="" /></div>
+    {#if welcomeImage}<div class="club-access-photo" aria-hidden="true"><img src={welcomeImage} alt="" /></div>{/if}
   </div>
 </PublicShell>
 
@@ -40,7 +39,7 @@
   .club-access-photo {
     position: relative;
     min-height: 100%;
-    background: var(--lf-color-bg, var(--club-ink)) url('/club/sideline-background.webp') center / cover;
+    background: var(--lf-color-bg, var(--club-ink));
     overflow: hidden;
   }
   .club-access-photo img {

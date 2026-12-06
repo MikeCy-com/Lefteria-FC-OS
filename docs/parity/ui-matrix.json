@@ -14,7 +14,7 @@
    "source": "frontend/src/App.js#L2277",
    "os_route_or_component": "frontend/src/routes/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -27,7 +27,7 @@
    "source": "frontend/src/App.js#L2278",
    "os_route_or_component": "frontend/src/routes/about/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -40,7 +40,7 @@
    "source": "frontend/src/App.js#L2279",
    "os_route_or_component": "frontend/src/routes/team/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:5253:GET",
     "server.py:1328:GET",
@@ -63,7 +63,7 @@
    "source": "frontend/src/App.js#L2280",
    "os_route_or_component": "frontend/src/routes/academy/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:822:GET"
    ],
@@ -78,7 +78,7 @@
    "source": "frontend/src/App.js#L2281",
    "os_route_or_component": "frontend/src/routes/academy/philosophy/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -91,7 +91,7 @@
    "source": "frontend/src/App.js#L2282",
    "os_route_or_component": "frontend/src/routes/academy/groups/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -104,7 +104,7 @@
    "source": "frontend/src/App.js#L2283",
    "os_route_or_component": "frontend/src/routes/academy/registration/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:4169:POST"
    ],
@@ -119,7 +119,7 @@
    "source": "frontend/src/App.js#L2284",
    "os_route_or_component": "frontend/src/routes/join/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -132,7 +132,7 @@
    "source": "frontend/src/App.js#L2285",
    "os_route_or_component": "frontend/src/routes/privacy/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -145,7 +145,7 @@
    "source": "frontend/src/App.js#L2286",
    "os_route_or_component": "frontend/src/routes/terms/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -158,7 +158,7 @@
    "source": "frontend/src/App.js#L2287",
    "os_route_or_component": "frontend/src/routes/events/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "routes/marketing_events.py:107:GET"
    ],
@@ -173,7 +173,7 @@
    "source": "frontend/src/App.js#L2288",
    "os_route_or_component": "frontend/src/routes/events/[id]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "routes/marketing_events.py:123:GET",
     "routes/marketing_events.py:137:POST"
@@ -189,7 +189,7 @@
    "source": "frontend/src/App.js#L2289",
    "os_route_or_component": "frontend/src/routes/partners/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "routes/partners.py:118:GET"
    ],
@@ -204,7 +204,7 @@
    "source": "frontend/src/App.js#L2290",
    "os_route_or_component": "frontend/src/routes/partners/[id]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "routes/partners.py:135:GET"
    ],
@@ -219,7 +219,7 @@
    "source": "frontend/src/App.js#L2291",
    "os_route_or_component": "frontend/src/routes/trials/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "routes/trials.py:59:GET",
     "routes/trials.py:70:POST"
@@ -235,7 +235,7 @@
    "source": "frontend/src/App.js#L2292",
    "os_route_or_component": "frontend/src/routes/staff/[id]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:1029:GET"
    ],
@@ -250,7 +250,7 @@
    "source": "frontend/src/App.js#L2293",
    "os_route_or_component": "frontend/src/routes/academy/[slug]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:797:GET",
     "server.py:804:GET",
@@ -269,7 +269,7 @@
    "source": "frontend/src/App.js#L2294",
    "os_route_or_component": "frontend/src/routes/sponsors/first-team/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:5751:GET",
     "server.py:5780:GET"
@@ -285,7 +285,7 @@
    "source": "frontend/src/App.js#L2295",
    "os_route_or_component": "frontend/src/routes/sponsors/academy/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:5751:GET",
     "server.py:5780:GET"
@@ -301,7 +301,7 @@
    "source": "frontend/src/App.js#L2296",
    "os_route_or_component": "frontend/src/routes/sponsors/[id]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -314,7 +314,7 @@
    "source": "frontend/src/App.js#L2297",
    "os_route_or_component": "frontend/src/routes/fixtures/+page.server.ts",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -327,7 +327,7 @@
    "source": "frontend/src/App.js#L2298",
    "os_route_or_component": "frontend/src/routes/news/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -340,7 +340,7 @@
    "source": "frontend/src/App.js#L2299",
    "os_route_or_component": "frontend/src/routes/news/[slug]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:1415:GET",
     "routes/og.py:586:GET"
@@ -356,7 +356,7 @@
    "source": "frontend/src/App.js#L2300",
    "os_route_or_component": "frontend/src/routes/seasons/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:3313:GET",
     "server.py:3320:GET"
@@ -372,7 +372,7 @@
    "source": "frontend/src/App.js#L2301",
    "os_route_or_component": "frontend/src/routes/seasons/[id]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -385,7 +385,7 @@
    "source": "frontend/src/App.js#L2302",
    "os_route_or_component": "frontend/src/routes/contact/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -398,7 +398,7 @@
    "source": "frontend/src/App.js#L2303",
    "os_route_or_component": "frontend/src/routes/shop/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:4267:GET",
     "server.py:3961:GET",
@@ -416,7 +416,7 @@
    "source": "frontend/src/App.js#L2304",
    "os_route_or_component": "frontend/src/routes/vote/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:628:GET",
     "server.py:665:GET",
@@ -437,7 +437,7 @@
    "source": "frontend/src/App.js#L2305",
    "os_route_or_component": "frontend/src/routes/player/[id]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:777:GET",
     "server.py:3582:GET",
@@ -456,7 +456,7 @@
    "source": "frontend/src/App.js#L2306",
    "os_route_or_component": "frontend/src/routes/match/[id]/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:2642:GET",
     "server.py:633:GET",
@@ -473,7 +473,7 @@
    "source": "frontend/src/App.js#L2308",
    "os_route_or_component": "frontend/src/routes/login/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -486,7 +486,7 @@
    "source": "frontend/src/App.js#L2309",
    "os_route_or_component": "frontend/src/routes/register/+server.ts",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -499,7 +499,7 @@
    "source": "frontend/src/App.js#L2310",
    "os_route_or_component": "frontend/src/routes/profile/+server.ts",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "routes/mobile_auth.py:634:GET",
     "routes/mobile_auth.py:673:PUT",
@@ -522,7 +522,7 @@
    "source": "frontend/src/App.js#L2311",
    "os_route_or_component": "frontend/src/routes/cart/+server.ts",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "server.py:4281:GET",
     "server.py:4358:PUT",
@@ -573,7 +573,7 @@
    "source": "frontend/src/App.js#L2315",
    "os_route_or_component": "frontend/src/routes/calendar/+page.server.ts",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -586,7 +586,7 @@
    "source": "frontend/src/App.js#L2316",
    "os_route_or_component": "frontend/src/routes/venues/+page.server.ts",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -599,7 +599,7 @@
    "source": "frontend/src/App.js#L2317",
    "os_route_or_component": "frontend/src/routes/staff/+page.server.ts",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "public"
   },
@@ -612,7 +612,7 @@
    "source": "frontend/src/App.js#L2319",
    "os_route_or_component": "frontend/src/routes/app/login/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [
     "routes/mobile_auth.py:372:POST",
     "routes/mobile_auth.py:496:POST",
@@ -689,7 +689,7 @@
    "source": "frontend/src/App.js#L2325",
    "os_route_or_component": "frontend/src/routes/admin/login/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "authenticated"
   },
@@ -718,7 +718,7 @@
    "source": "frontend/src/App.js#L2327",
    "os_route_or_component": "frontend/src/routes/admin/+page.svelte",
    "os_status": "partial",
-   "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md",
+   "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md",
    "api_operations": [],
    "visibility": "authenticated"
   },

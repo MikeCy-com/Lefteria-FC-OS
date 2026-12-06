@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const migration=readFileSync(new URL(
   '../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261107223000_MarketingLeadAtomicWrite.cs',
-  import.meta.url),'utf8');
+  import.meta.url),'utf8').replaceAll('\r\n','\n');
 
 test('private Academy writer is a single bounded throttle + lead + audit operation',()=>{
   for(const source of [

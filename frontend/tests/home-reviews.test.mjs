@@ -21,6 +21,16 @@ const review = (overrides) => ({
   ...overrides
 });
 
+const sectionsResult = (organization_id, reviews) => ({
+  academy_groups: [], academy_stats: null, archived_seasons: [], branding: null,
+  events: [], fixtures: [], gallery: [], generated_at: '2026-11-29T00:00:00Z',
+  modules: [], organization_id, partners: [], players: [],
+  potm: { id: 'potm-empty', month_key: '2026-11', organization_id, results: [], total_votes: 0 },
+  products: [], reviews, seasons: [], snapshot_at: '2026-11-29T00:00:00Z',
+  sponsors: [], staff: [], standings: [], tickets: [], time_zone: 'Europe/Nicosia',
+  trial_settings: null, venues: []
+});
+
 test('homepage reviews keep approved public copies and drop conflicts', () => {
   assert.equal(reviewRoleLabel('parent'), 'Γονέας');
   assert.equal(reviewRoleLabel('player'), 'Παίκτης');
@@ -100,10 +110,7 @@ test('homepage renders three published reviews and hides the strip when sections
       const reviews = organization === 'lefteria_fc'
         ? [clubReview, older, fourth, third, review({ id: 'crossed', organization_id: 'lefteria_fc_academy', body: 'Ξένη γραμμή' })]
         : organization === 'lefteria_fc_academy' ? [academyReview] : [];
-      response.end(JSON.stringify({
-        organization_id: organization, time_zone: 'Europe/Nicosia', generated_at: '2026-11-29T00:00:00Z',
-        reviews
-      }));
+      response.end(JSON.stringify(sectionsResult(organization, reviews)));
       return;
     }
     response.statusCode = 404;

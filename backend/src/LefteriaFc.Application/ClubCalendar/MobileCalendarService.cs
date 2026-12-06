@@ -26,6 +26,24 @@ public sealed class MobileCalendarService(MobileAuthService identity,IMobileCale
         catch(DbException){throw Unavailable();}
     }
 
+    public async Task<MobileCalendarEventResult> GetEventAsync(MobileSession session,string? eventId,string? kind,string? playerId,CancellationToken token)
+    {
+        try
+        {
+            await PreflightAsync(session,CalendarRoles,token);
+            eventId=Identifier(eventId,true)!;kind=Kind(kind)??throw InvalidInput();playerId=Identifier(playerId);
+            var snapshot=await calendar.GetEventAsync(session,eventId,kind,playerId,token);
+            RequireReady(snapshot.IdentityAvailable,snapshot.CalendarReady,snapshot.OrganizationReady);
+            // The final scoped SQL query deliberately collapses missing, archived,
+            // and invisible event IDs into the same result.
+            if(snapshot.Decision!=CalendarWriteDecision.Applied||snapshot.Item is null)
+                throw EventNotFound();
+            return new(session.IdentityId,session.Role.ToWireValue(),snapshot.TimeZone,snapshot.OrganizationId??snapshot.Item.OrganizationId,
+                snapshot.Players,snapshot.SelectedPlayerId,snapshot.Item);
+        }
+        catch(DbException){throw Unavailable();}
+    }
+
     // Read-only guardian-delegated calendar view for a verified FAN session.
     // This deliberately does not mint a player role or permit RSVP mutation.
     public async Task<MobileCalendarResult> GetDelegatedMonthAsync(
@@ -174,6 +192,7 @@ public sealed class MobileCalendarService(MobileAuthService identity,IMobileCale
         }
     }
     private static MobileAuthException InvalidInput()=>new(MobileAuthFaultKind.BadRequest,MobileAuthErrorCode.InvalidCalendarInput,"Invalid calendar input.");
+    private static MobileAuthException EventNotFound()=>new(MobileAuthFaultKind.NotFound,MobileAuthErrorCode.InvalidCalendarInput,"Event not found.");
     private static MobileAuthException AccountUnavailable()=>new(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.AccountUnavailable,"The current account is unavailable.");
     private static MobileAuthException NotAssigned()=>new(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.InvalidCalendarInput,"The player or event is unavailable for this account.");
     private static MobileAuthException SelectionRequired()=>new(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.OrganizationSelectionRequired,"Select an organization before accessing the calendar.");
