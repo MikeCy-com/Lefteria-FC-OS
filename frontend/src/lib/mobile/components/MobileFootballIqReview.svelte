@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import type {PassingReplay,PassingScenario} from '../football-iq-engine.ts';
-  import {passingReviewMoments} from '../football-iq-review.ts';
+  import {passingReviewMoments,reviewLaneDirection,reviewTimeText} from '../football-iq-review.ts';
   let {scenario,replay,onBack}:{scenario:PassingScenario;replay:PassingReplay;onBack:()=>void}=$props();
   const moments=$derived(passingReviewMoments(scenario,replay));
   const last=$derived(replay.frames.length-1);
@@ -74,7 +74,7 @@
     <span data-testid="football-iq-review-tick">{(tick/10).toFixed(1)} / {(last/10).toFixed(1)}″</span>
   </div>
   <label for="football-iq-timeline">Χρόνος επανάληψης</label>
-  <input id="football-iq-timeline" type="range" min="0" max={last} step="1" value={tick} oninput={event=>seek(Number(event.currentTarget.value))}/>
+  <input id="football-iq-timeline" type="range" min="0" max={last} step="1" value={tick} aria-valuetext={reviewTimeText(tick,last)} oninput={event=>seek(Number(event.currentTarget.value))}/>
   <div class="moments">
     <button type="button" aria-pressed={selected===-1} onclick={full}>Όλη η προσπάθεια</button>
     {#each moments as m,index (index)}
@@ -88,6 +88,18 @@
       <h4>{moment.title}</h4>
       <p>Επιλογή: #{moment.selected.target}</p>
       {#if moment.alternatives.length}<p>Ελεύθερες γραμμές εκείνη τη στιγμή: {moment.alternatives.map(a=>'#'+a.target).join(', ')}</p>{:else}<p>Δεν εντοπίστηκε άλλη ελεύθερη γραμμή εκείνη τη στιγμή.</p>{/if}
+      {#key selected}
+        <details class="directions" data-testid="football-iq-review-directions">
+          <summary>Κατευθύνσεις πάσας</summary>
+          <p>Οι κατευθύνσεις περιγράφουν τη θέση των συμπαικτών στο γήπεδο τη στιγμή της απόφασης.</p>
+          <ul>
+            <li>Επιλεγμένη πάσα προς #{moment.selected.target}: {reviewLaneDirection(moment.selected) ?? 'χωρίς σαφή κατεύθυνση'}</li>
+            {#each moment.alternatives as lane (lane.target)}
+              <li>Εναλλακτική γραμμή προς #{lane.target}: {reviewLaneDirection(lane) ?? 'χωρίς σαφή κατεύθυνση'}</li>
+            {/each}
+          </ul>
+        </details>
+      {/key}
       <p>{moment.advice}</p>
       <p class="legend"><span>– – Επιλεγμένη πάσα</span><span>━━ Εναλλακτική γραμμή</span></p>
       <button type="button" onclick={()=>seek(moment.start)}>Δες ξανά την απόφαση</button>
@@ -105,6 +117,7 @@
   button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:var(--lf-elevated);color:inherit;padding:8px;cursor:pointer}
   button[aria-pressed=true]{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent)}button:disabled{opacity:.42}
   input{display:block;width:100%;max-width:100%;min-height:44px;accent-color:var(--lf-accent)}label{font-size:13px}
+  .directions{margin:8px 0}.directions summary{display:list-item;cursor:pointer;min-height:44px;line-height:44px}
   .advice{border:1px solid var(--lf-brand-edge);border-radius:10px;padding:12px}.legend{display:flex;flex-wrap:wrap;gap:12px}.legend span:first-child{color:var(--lf-accent-bright)}.legend span:last-child{color:#b8f5d0}.note{font-size:12px;color:var(--lf-muted)}
   @media(prefers-reduced-motion:reduce){.dot{transition:none}}
 </style>
