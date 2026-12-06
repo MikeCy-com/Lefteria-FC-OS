@@ -9,6 +9,8 @@
   }=$props();
   // Parent must key this component by the authorized run ID and unmount
   // on actor or assignment changes. Commands exist in memory only.
+  const descriptionId=$props.id();
+  let describing=$state(false);
   let commands=$state<PassingCommand[]>([]);
   let replay=$state<PassingReplay>(untrack(()=>replayPassing(run.definition,[])));
   let receipt=$state<PassingReceipt|null>(null);
@@ -22,13 +24,22 @@
   const frame=$derived(replay.frames[replay.frames.length-1]);
   const scenario=$derived(run.definition);
   const attackers=$derived(scenario.actors.filter(a=>a.attacker));
+  const describedPlayers=$derived(describing?[...frame.actors].sort((a,b)=>a.id-b.id):[]);
+  function playerLabel(id:number){
+    return (attackers.some(a=>a.id===id)?'Συμπαίκτης ':'Αντίπαλος ')+id;
+  }
+  function fieldZone({x,y}:{x:number;y:number}){
+    const horizontal=x*3<scenario.width?'αριστερά':x*3>=scenario.width*2?'δεξιά':'στο κέντρο';
+    const vertical=y*3<scenario.height?'ψηλά':y*3>=scenario.height*2?'χαμηλά':'στη μέση';
+    return horizontal+', '+vertical;
+  }
   const canAct=$derived(!busy&&!cooldown&&!paused&&!expired&&!failed&&!receipt&&!frame.finished&&frame.carrier!==null);
   const elapsed=$derived(frame.tick/10);
   const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.027));
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
   function isExpired(){return Date.now()>=Date.parse(run.expires_at);}
   function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
-  function invalidate(){epoch++;stopTimer();paused=false;pausedRun=null;commands=[];replay=replayPassing(run.definition,[]);receipt=null;reviewing=false;busy=false;cooldown=false;failed=false;}
+  function invalidate(){epoch++;stopTimer();paused=false;pausedRun=null;describing=false;commands=[];replay=replayPassing(run.definition,[]);receipt=null;reviewing=false;busy=false;cooldown=false;failed=false;}
   function close(){invalidate();onClose();}
   async function focusCompletion(previous:HTMLElement,curEpoch:number,curRun:PassingRun){
     await tick();
@@ -175,6 +186,21 @@
           </button>
           <span role="status">{paused?'Η άσκηση είναι σε παύση.':''}</span>
         </div>
+        <div class="field-description">
+          <button type="button" aria-expanded={describing} aria-controls={descriptionId}
+            onclick={()=>{describing=!describing;}}>Περιγραφή γηπέδου</button>
+          <div id={descriptionId} hidden={!describing} data-testid="football-iq-field-description">
+            {#if describing}
+              <p>Οι θέσεις είναι κατά προσέγγιση, όπως φαίνονται στο γήπεδο.</p>
+              <p><strong>Μπάλα:</strong> {frame.carrier===null?'Σε κίνηση, '+fieldZone(frame.ball):playerLabel(frame.carrier)}</p>
+              <ul>
+                {#each describedPlayers as player (player.id)}
+                  <li>{playerLabel(player.id)}: {fieldZone(player.position)}</li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        </div>
       </div>
     {:else if receipt}
       <div class="result" role="status">
@@ -210,6 +236,7 @@
   .hint{min-height:1.55em;color:#e4e6e2}
   .controls{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
   .pause-controls{flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+  .field-description{flex-basis:100%;min-width:0}.field-description p,.field-description ul{font-size:13px;margin:6px 0}.field-description ul{padding-inline-start:20px;line-height:1.55}
   .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:190px;flex:0 1 190px}
   button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
   button:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}
