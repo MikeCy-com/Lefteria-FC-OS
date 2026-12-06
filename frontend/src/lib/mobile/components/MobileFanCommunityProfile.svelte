@@ -35,7 +35,12 @@
           if(alive)cover=URL.createObjectURL(image);
         }catch{if(alive)error='Η εικόνα εξωφύλλου δεν φορτώθηκε.';}
       }
-    }catch{if(alive)error='Η ενέργεια δεν ολοκληρώθηκε. Έλεγξε το όνομα χρήστη ή ανανέωσε το προφίλ.';}
+    }catch(cause){
+      if(!alive)return;
+      const denied=cause&&typeof cause==='object'&&'status' in cause&&(cause.status===401||cause.status===403);
+      if(denied){releaseCover();profile=null;file=null;editing=false;handle='';displayName='';city='';bio='';}
+      error=denied?'Απαιτείται νέα σύνδεση για το προφίλ φιλάθλου.':'Η ενέργεια δεν ολοκληρώθηκε. Ανανέωσε το προφίλ και δοκίμασε ξανά.';
+    }
     finally{if(alive)busy=false;}
   }
 
