@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { ROLE_NAMES, TAB_NAMES, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { MobileIconName, UiAction } from './component-types.ts';
@@ -24,11 +24,12 @@
     onRoleChange: (role: MobileRole) => UiAction;
     onNotifications: () => UiAction;
     onProfile: () => UiAction;
+    onCreatePost?: () => UiAction;
     onBack?: () => UiAction;
   }
 
   let { role, guest = false, activeTab, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null, notificationCount = 0,
-    busy = false, children, onTabChange, onRoleChange, onNotifications, onProfile, onBack }: Props = $props();
+    busy = false, children, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
   const id = $props.id();
   let roleMenuOpen = $state(false);
   let avatarFailed = $state(false);
@@ -48,6 +49,7 @@
   const roles = $derived(guest ? [] : [...new Set(availableRoles)]);
   const tabs = $derived(guest ? guestTabs : primaryTabs(role));
   const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!guestTabs.includes(tab)) : desktopSecondaryTabs(role));
+  const hasComposer = $derived(!guest && canComposePost(role) && !!onCreatePost);
   const selectedPrimaryTab = $derived(guest ? (guestTabs.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab)?'more':null) : contextualBottomTabFor(activeTab, role));
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
 
@@ -176,13 +178,21 @@
 
   <nav class="bottom-nav" aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
     <div class="bottom-items">
-      {#each tabs as tab (tab)}
+      {#each tabs as tab, index (tab)}
         <button type="button" class:active={selectedPrimaryTab === tab}
           aria-current={selectedPrimaryTab === tab ? (activeTab === tab ? 'page' : 'location') : undefined}
           disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`bottom-tab-${tab}`}>
           <span class="nav-icon"><MobileIcon name={iconForTab(tab)} size={21} /></span>
           <span class="nav-label">{TAB_NAMES[tab]}</span>
         </button>
+        {#if hasComposer && index === 2}
+          <button type="button" class="fan-create-action desktop-composer-action" aria-label="Δημιουργία ανάρτησης"
+            title="Δημιουργία ανάρτησης" disabled={busy} onclick={() => void onCreatePost?.()}
+            data-testid="mobile-create-post">
+            <span class="nav-icon" aria-hidden="true"><MobileIcon name="plus" size={23} /></span>
+            <span class="desktop-composer-label">Δημιουργία ανάρτησης</span>
+          </button>
+        {/if}
       {/each}
     </div>
     {#if desktopTabs.length}
@@ -244,6 +254,8 @@
   .fan-create-action:hover:not(:disabled) { transform:translateY(-2px); }
   .fan-create-action:disabled, .desktop-composer-action:disabled { opacity:.55; cursor:wait; }
   .desktop-composer-action { display:none; }
+  .fan-create-action.desktop-composer-action { display:grid; }
+  .desktop-composer-label { display:none; }
   .desktop-extra-nav, .desktop-website { display:none; }
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .skip-link:focus { transform:none; }
@@ -267,6 +279,7 @@
     .nav-label { width:auto; font-size:14px; text-align:start; }
     .fan-create-action { display:none; }
     .desktop-composer-action { display:flex; align-items:center; gap:10px; min-height:46px; margin:9px 0 0; padding:8px 10px; border:1px solid var(--lf-line); border-radius:3px; background:var(--lf-surface); color:var(--lf-accent-bright); font-weight:700; text-align:start; cursor:pointer; }
+    .desktop-composer-label { display:inline; }
     .desktop-extra-nav { display:grid; flex:none; gap:4px; margin-top:18px; padding-top:12px; border-top:1px solid var(--lf-line); }
     .desktop-extra-nav > p { margin:2px 9px 5px; color:var(--lf-muted); font-weight:700; font-size:12px; }
     .desktop-extra-nav > button { display:flex; align-items:center; gap:10px; min-height:44px; padding:7px 9px; border:0; border-radius:10px; background:transparent; color:var(--lf-muted); text-align:start; cursor:pointer; }

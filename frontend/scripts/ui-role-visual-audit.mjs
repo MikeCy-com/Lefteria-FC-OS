@@ -131,7 +131,14 @@ try {
       await trigger.focus();
       await page.keyboard.press('Enter');
       const selected=page.getByTestId('switch-role-'+role);
-      await selected.waitFor({state:'visible'});
+      try { await selected.waitFor({state:'visible',timeout:3000}); }
+      catch {
+        const state=await page.evaluate(()=>({expanded:document.querySelector('[data-testid="role-switcher"]')?.getAttribute('aria-expanded'),
+          menu:document.querySelector('[data-testid^="switch-role-"]')?.parentElement?.textContent?.trim()??null}));
+        failures.push(prefix+': role switch failed to open '+JSON.stringify(state));
+        await page.close();
+        continue;
+      }
       const choices=await page.locator('[data-testid^="switch-role-"]').count();
       if(choices!==1)failures.push(prefix+': unverified alternative identity visible');
       if(await trigger.getAttribute('aria-expanded')!=='true')
@@ -145,6 +152,14 @@ try {
         failures.push(prefix+': Escape did not restore trigger focus');
       if(await page.locator('[data-testid^="switch-role-"]').count()!==0)
         failures.push(prefix+': hidden role choice remains in DOM after dismissal');
+      if(canComposePost(role)){
+        await page.getByTestId('mobile-create-post').click();
+        await page.getByTestId('composer-unavailable').waitFor({state:'visible'});
+        if(!await page.getByText('Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.').isVisible())
+          failures.push(prefix+': composer must explain that posting is unavailable');
+        await page.getByTestId('composer-back').click();
+        await page.getByTestId(role==='parent'?'parent-dashboard-home':role+'-dashboard-home').waitFor({state:'visible'});
+      }
       await page.close();
     }
     await context.close();

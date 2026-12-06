@@ -241,6 +241,7 @@
     onTabChange={openTab} onRoleChange={changeRole}
     onBack={hasBack && !composing ? goBack : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
+    onCreatePost={() => { composing = true; }}
     >
     {#if $controller.error && $controller.error !== $controller.organizationError && !(activeTab === 'profile' && role === 'fan' && user.current_role_available && !composing)}<p class="error" role="alert">{$controller.error}</p>{/if}
     {#if !user.current_role_available}
