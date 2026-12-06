@@ -300,19 +300,30 @@ test('generated edge removes the browser Basic gate and preserves application au
 });
 
 test('public reads remain credential-free and private restored media remains unavailable', () => {
-  assert.equal(reviewedPublicReads(contract).length, 6);
+  assert.equal(reviewedPublicReads(contract).length, 7);
   const web = new RegExp(publicWebExpression), api = new RegExp(publicApiExpression);
   for (const path of ['/', '/__data.json', '/team', '/team/standings', '/team/standings/__data.json', '/academy/__data.json', '/academy/philosophy', '/academy/philosophy/__data.json', '/academy/u12--id/training', '/academy/u12--id/statistics/__data.json', '/privacy', '/privacy/__data.json', '/terms', '/terms/__data.json', '/news', '/news/story--id', '/news/story--id/__data.json', '/_app/immutable/chunks/part.js', '/club/logo512.png', '/mobile/club-logo.png', '/favicon.ico']) assert.ok(web.test(path), path);
   for (const path of ['/admin', '/admin/login', '/admin/__data.json', '/app', '/app/login', '/api/admin/auth/me', '/_app/../admin', '/api/mobile/auth/me', '/news/id/extra', '/privacy/extra', '/terms/extra', '/academy/philosophy/extra', '/academy/u12--id/private', '/academy/u12--id/training/extra']) assert.equal(web.test(path), false, path);
-  for (const path of ['/api/public/site', '/api/public/news', '/api/public/news/id', '/api/public/sections', '/api/public/website/pages', '/api/public/polls']) assert.ok(api.test(path), path);
+  for (const path of ['/api/current-season', '/api/public/site', '/api/public/news', '/api/public/news/id', '/api/public/sections', '/api/public/website/pages', '/api/public/polls']) assert.ok(api.test(path), path);
   assert.ok(web.test('/polls') && web.test('/polls/__data.json'), 'public polls page');
-  for (const path of ['/api/public/new-route', '/api/public/news/id/extra', '/api/public/website/pages/extra', '/api/admin/auth/login', '/api/mobile/profile', '/api/health/ready']) assert.equal(api.test(path), false, path);
-  const changed = structuredClone(contract);
-  changed.paths['/api/public/site'].get.security = [{ WebAdmin: [] }];
-  assert.throws(() => generateEdge(changed, hostname, digest), /anonymous/);
+  for (const path of ['/api/current-season/extra', '/api/current-season/', '/api/current-season-alt', '/api/public/current-season', '/api/public/new-route', '/api/public/news/id/extra', '/api/public/website/pages/extra', '/api/admin/auth/login', '/api/mobile/profile', '/api/health/ready']) assert.equal(api.test(path), false, path);
+  for (const route of ['/api/public/site', '/api/current-season']) {
+    const changed = structuredClone(contract);
+    changed.paths[route].get.security = [{ WebAdmin: [] }];
+    assert.throws(() => generateEdge(changed, hostname, digest), /anonymous/);
+  }
+  const currentSeason = contract.paths['/api/current-season'];
+  assert.deepEqual(Object.keys(currentSeason), ['get']);
+  assert.deepEqual(Object.keys(currentSeason.get.responses).sort(), ['200', '400', '503']);
+  assert.equal(currentSeason.get.responses['200'].content['application/json'].schema.$ref,
+    '#/components/schemas/PublicCurrentSeasonDocument');
+  assert.deepEqual(contract.components.schemas.PublicCurrentSeasonDocument.required, ['name']);
+  assert.deepEqual(contract.components.schemas.PublicCurrentSeasonDocument.properties, {name:{type:'string'}});
   const output = generateEdge(contract, hostname, digest);
   assert.ok(output.indexOf('handle @public_web') < output.indexOf('handle @api {'));
   assert.match(output, /@public_api \{\n    method GET\n/);
+  assert.match(output, /handle @public_api \{\s*reverse_proxy api:8080 \{\s*header_up -Authorization\s*header_up -Cookie/);
+  assert.ok(output.indexOf('handle @public_api') < output.indexOf('handle @api {'));
   assert.ok(output.includes('  @public_media {\n    method GET HEAD\n'));
   assert.ok(output.indexOf('handle @public_media') < output.indexOf('handle @legacy_upload'));
   assert.match(output, /@legacy_upload[\s\S]*handle @legacy_upload[\s\S]*respond "" 404/);

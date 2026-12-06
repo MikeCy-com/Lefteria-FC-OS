@@ -1150,9 +1150,9 @@
     "db_writes": [],
     "external": []
    },
-   "os_status": "missing",
-   "os_endpoint": null,
-   "status_reason": "no OS endpoint yet",
+   "os_status": "ported",
+   "os_endpoint": "GET /api/current-season",
+   "status_reason": "exact OS method and path in contracts/openapi.json",
    "target_phase": 3,
    "module_group": "current-season"
   },
