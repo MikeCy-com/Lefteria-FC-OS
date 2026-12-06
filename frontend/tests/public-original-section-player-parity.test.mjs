@@ -25,8 +25,10 @@ test('player profile preserves the published identity, portrait and verified sta
   assert.match(person,/data-testid=\{player \? "player-hero" : undefined\}/);
   assert.match(person,/data-testid=\{player \? 'player-hero-photo' : undefined\}/);
   assert.match(person,/data-testid="player-stat-bars"/);
-  assert.match(person,/\.player-profile-hero \.person-portrait\s*\{[^}]*grid-column:2;grid-row:1/);
-  assert.match(person,/\.player-profile-hero \.person-stat-bars\s*\{[^}]*grid-column:1\/-1;grid-row:2/);
+  assert.match(person, /grid-template-columns: minmax\(0, 280px\) minmax\(0, 1fr\) minmax\(0, 280px\)/);
+  assert.ok(person.indexOf('{@render portrait()}') < person.indexOf('<div class="player-nameplate">'));
+  assert.ok(person.indexOf('<div class="player-nameplate">') < person.indexOf('<aside class="player-record">'));
+  assert.match(person, /width: min\(224px, 100%\); height: 288px/);
   assert.match(person,/player\?\.statistics\?\.appearances/);
   assert.match(person,/player\?\.statistics\?\.goals/);
   assert.match(person,/player\?\.statistics\?\.assists/);
