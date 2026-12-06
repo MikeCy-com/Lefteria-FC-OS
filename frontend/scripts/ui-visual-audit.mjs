@@ -238,8 +238,12 @@ async function verifyPublicNavigation(browser, base) {
     try {
       const page = await context.newPage();
       await page.goto(base + '/', {waitUntil:'domcontentloaded'});
+      await page.waitForLoadState('networkidle');
       const consent = page.getByTestId('consent-decline');
-      if (await consent.isVisible()) await consent.click();
+      if (await consent.isVisible()) {
+        await consent.click();
+        await consent.waitFor({state:'hidden'});
+      }
       const masthead = page.getByTestId('main-navigation');
       const navigation = page.getByTestId('public-sidebar');
       const desktop = viewport.name === 'desktop';
