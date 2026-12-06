@@ -42,7 +42,7 @@ public sealed class PublicRouteSlugRegistry : Migration
         IF _id IS NULL OR length(_id)>80 OR _id COLLATE "C" !~ '^[a-z0-9]+(-[a-z0-9]+)*$' THEN RETURN; END IF;
         IF current_setting('transaction_isolation') <> 'read committed'
           THEN RAISE EXCEPTION 'route_slug_read_committed_required' USING ERRCODE='25001'; END IF;
-        PERFORM pg_advisory_xact_lock(5495884702281);
+        PERFORM pg_advisory_xact_lock(54958847,hashtext(_kind || ':' || _locale));
         IF EXISTS (SELECT 1 FROM public_content.route_slug_aliases WHERE route_kind=_kind AND locale=_locale AND slug=_id)
           THEN RAISE EXCEPTION 'route_slug_legacy_collision' USING ERRCODE='23505'; END IF;
         INSERT INTO public_content.route_legacy_names(route_kind,locale,slug) VALUES(_kind,_locale,_id)
@@ -74,7 +74,7 @@ public sealed class PublicRouteSlugRegistry : Migration
         stem := rtrim(left(trim(both '-' from regexp_replace(stem COLLATE "C",'[^a-z0-9]+','-','g')),80),'-');
         IF stem='' THEN stem := _kind; END IF;
 
-        PERFORM pg_advisory_xact_lock(5495884702281);
+        PERFORM pg_advisory_xact_lock(54958847,hashtext(_kind || ':' || _locale));
         SELECT a.slug,a.basis INTO old_slug,old_basis FROM public_content.route_slug_aliases a
           WHERE a.route_kind=_kind AND a.organization_id=_org AND a.locale=_locale AND a.entity_id=_id AND a.is_current;
         IF old_basis=stem THEN RETURN old_slug; END IF;
