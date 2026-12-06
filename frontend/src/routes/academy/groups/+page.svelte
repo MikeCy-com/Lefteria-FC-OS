@@ -1,6 +1,7 @@
 <script lang="ts">
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicImage from '../../../lib/public/PublicImage.svelte';
+  import Unavailable from '../../../lib/public/Unavailable.svelte';
   import AcademyDirectoryGroupCard from '../../../lib/public/AcademyDirectoryGroupCard.svelte';
   import { buildAcademyTerritoryDirectory } from '../../../lib/public/academy-territory-directory';
   import { academyGroupLink } from '../../../lib/public/navigation';
@@ -34,7 +35,10 @@
     </div>
   </section>
   <section class="academy-directory" aria-labelledby="groups-heading">
-    <div class="directory-heading"><h2 id="groups-heading">ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ</h2><span>{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span></div>
+    <div class="directory-heading"><h2 id="groups-heading">ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ</h2><span>{data.available ? `${groups.length} ${groups.length === 1 ? 'τμήμα' : 'τμήματα'}` : '—'}</span></div>
+    {#if !data.available}
+      <Unavailable />
+    {:else}
     {#if territory.cities.length}
       <nav class="academy-city-index" aria-label="Πόλεις της ακαδημίας" data-testid="academy-city-navigation">
         {#each territory.cities as city (city.id)}
@@ -76,6 +80,7 @@
       </section>
     {:else if groups.length === 0}
       <p class="public-empty">Δεν έχουν καταχωριστεί ηλικιακά τμήματα.</p>
+    {/if}
     {/if}
   </section>
   <section class="academy-groups-philosophy public-section" aria-labelledby="academy-groups-philosophy-title" data-testid="academy-groups-philosophy">

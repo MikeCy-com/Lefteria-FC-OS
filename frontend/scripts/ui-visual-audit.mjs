@@ -29,7 +29,7 @@ const routes = [
   { name:'potm-unavailable', path:'/vote', expectedStatus:200 },
   { name:'seasons-unavailable', path:'/seasons', expectedStatus:503 },
   { name:'academy', path:'/academy', expectedStatus:200 },
-  { name:'academy-groups-unavailable', path:'/academy/groups', expectedStatus:503 },
+  { name:'academy-groups-unavailable', path:'/academy/groups', expectedStatus:200 },
   { name:'academy-philosophy', path:'/academy/philosophy', expectedStatus:200 },
   { name:'about', path:'/about', expectedStatus:200 },
   { name:'contact', path:'/contact', expectedStatus:200 },
@@ -871,6 +871,11 @@ try {
         const nav = await page.getByTestId('team-view-navigation').count();
         const unavailable = await page.getByTestId('public-content-unavailable').count();
         if (!nav || !unavailable) failures.push('team roster unavailable: preserve Team navigation and a local content state');
+      }
+      if (route.name === 'academy-groups-unavailable') {
+        const heading = await page.getByTestId('academy-groups-hero').count();
+        const unavailable = await page.getByTestId('public-content-unavailable').count();
+        if (!heading || !unavailable) failures.push('Academy groups unavailable: preserve its page heading and local content state');
       }
       if (route.name === 'admin-login') await page.getByTestId('admin-login-username').waitFor();
       if (route.name === 'registration-legacy' && page.url().includes('/registration'))
