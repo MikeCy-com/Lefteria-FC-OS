@@ -1,7 +1,11 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LefteriaFc.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace LefteriaFc.Identity.IntegrationTests;
@@ -174,6 +178,17 @@ internal sealed partial class WebAdminHttpChecks
             Require(live.GetProperty("home_score").GetInt32() == 2 && live.GetProperty("away_score").GetInt32() == 1,
                 "Exact scoped live score was not returned.");
             setStage("public native start and disabled release");
+            await PublicRead(enabled, 200, true);
+            setStage("public migration rollback and reapply");
+            using (var scope = enabledHost.Services.CreateScope())
+            {
+                const string before = "20261206163000_FirstTeamLiveWebAdminFacade";
+                const string current = "20261206165000_PublicFirstTeamLiveStatus";
+                var migrator = scope.ServiceProvider.GetRequiredService<LefteriaDbContext>().GetService<IMigrator>();
+                await database.AssertPublicLiveMigrationRoundTripAsync(manager, fixture.Draft,
+                    migrator.GenerateScript(current, before, MigrationsSqlGenerationOptions.NoTransactions),
+                    migrator.GenerateScript(before, current, MigrationsSqlGenerationOptions.NoTransactions));
+            }
             await PublicRead(enabled, 200, true);
             await PublicRead(disabled, 503);
             setStage("public scope and shape");
@@ -371,6 +386,44 @@ internal sealed partial class WebAdminHttpChecks
 
 internal sealed partial class WebAdminDatabaseFixture
 {
+    public async Task AssertPublicLiveMigrationRoundTripAsync(Account manager, Guid draft, string downSql, string upSql)
+    {
+        RequireOwned(manager);
+        await using var connection = await OwnerAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using (var down = new NpgsqlCommand(downSql, connection, transaction))
+            await down.ExecuteNonQueryAsync();
+        await using (var verify = new NpgsqlCommand("""
+            SELECT to_regprocedure('club.read_public_first_team_live_match()') IS NULL
+              AND to_regprocedure('club.read_first_team_live_match()') IS NOT NULL
+              AND EXISTS(SELECT 1 FROM club.first_team_live_match_current c
+                JOIN club.first_team_live_match_revisions r USING(revision)
+                WHERE c.singleton AND r.draft_id=@draft AND r.revision=1 AND r.phase='live')
+              AND NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory"
+                WHERE "MigrationId"='20261206165000_PublicFirstTeamLiveStatus');
+            """, connection, transaction))
+        {
+            verify.Parameters.AddWithValue("draft", draft);
+            if (await verify.ExecuteScalarAsync() is not true)
+                throw new InvalidOperationException("Public live Down changed the native confirmation or left the public wrapper installed.");
+        }
+        await using (var up = new NpgsqlCommand(upSql, connection, transaction))
+            await up.ExecuteNonQueryAsync();
+        await using (var verify = new NpgsqlCommand("""
+            SELECT (club.read_public_first_team_live_match()->>'status')='live'
+              AND (club.read_public_first_team_live_match()->'fixture'->>'id')='os-match-'||@draft::text
+              AND EXISTS(SELECT 1 FROM "__EFMigrationsHistory"
+                WHERE "MigrationId"='20261206165000_PublicFirstTeamLiveStatus');
+            """, connection, transaction))
+        {
+            verify.Parameters.AddWithValue("draft", draft);
+            if (await verify.ExecuteScalarAsync() is not true)
+                throw new InvalidOperationException("Public live reapply did not recover the exact current confirmation.");
+        }
+        // Keep the installed version and provisioned role ACLs intact for HTTP checks.
+        await transaction.RollbackAsync();
+    }
+
     public async Task<object?> RunFirstTeamLiveFixtureAsync(Account manager, Action<NpgsqlParameterCollection> parameters, string sql)
     {
         RequireOwned(manager);
