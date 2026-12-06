@@ -35,7 +35,7 @@ test('masthead and hero remain usable across the inspected desktop and compact v
   assert.match(css,/\.club-hero-media\s*\{[^}]*position: absolute;[^}]*inset: 0;/);
   assert.match(css,/\.club-fixture-strip\s*\{[^}]*grid-column: 2;/);
   assert.match(css,/\.club-hero-controls\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2;/);
-  assert.match(frame,/@media \(min-width: 1024px\)[\s\S]*?--public-rail: 116px/);
+  assert.match(frame,/@media \(min-width: 1024px\)[\s\S]*?--public-rail: clamp\(164px, 12vw, 202px\)/);
   assert.match(css,/min-height: var\(--lf-layout-motto-height, 120px\)/);
   assert.match(css,/\.club-home-community/);
   assert.match(css,/\.home-brand-motto/);

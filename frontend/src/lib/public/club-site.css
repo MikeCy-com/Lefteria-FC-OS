@@ -1,7 +1,8 @@
 .public-site[data-experience="club"] {
   --public-rail: 0px;
   --public-header: 72px;
-  --club-page-width: var(--lf-layout-page-max-width, 1320px);
+  --club-page-width: var(--lf-layout-page-max-width, 100vw);
+  --public-content-width: var(--lf-layout-page-max-width, 100%);
   --club-page-padding: var(--lf-layout-page-side-padding, clamp(16px, 4vw, 56px));
   --club-gutter: var(--lf-layout-gutter, clamp(16px, 4vw, 56px));
   --club-card-gap: var(--lf-layout-card-gap, clamp(12px, 2vw, 24px));
@@ -34,7 +35,7 @@
 }
 
 .public-site[data-experience="club"] .public-header {
-  left: var(--public-rail);
+  left: 0;
   display: block;
   height: var(--public-header);
   padding: 0;
@@ -46,7 +47,7 @@
 
 .club-masthead {
   height: 100%;
-  max-width: calc(var(--club-page-width) + 2 * var(--club-page-padding));
+  width: 100%;
   margin-inline: auto;
   padding-inline: var(--club-page-padding);
   display: grid;
@@ -60,6 +61,15 @@
   gap: 12px;
 }
 .public-site[data-experience="club"] .public-header-brand > span { display:grid; min-width:0; gap:3px; }
+.public-site[data-experience="club"] .public-header-brand .club-wordmark-detail {
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--lf-color-border);
+  font: 700 12px/1.2 var(--club-display);
+  letter-spacing: .07em;
+}
+@media (max-width: 767px) {
+  .public-site[data-experience="club"] .public-header-brand .club-wordmark-detail { display: none; }
+}
 .public-site[data-experience="club"] .public-header-brand small { color:var(--lf-color-accent);font:800 11px/1 var(--club-display); }
 
 .public-site[data-experience="club"] .public-header-brand img {
@@ -70,7 +80,7 @@
 }
 
 .public-site[data-experience="club"] .public-header-brand strong {
-  font: 800 24px/1.05 var(--club-display);
+  font: italic 800 24px/1.05 var(--club-display);
   color: var(--lf-color-text);
   text-wrap: balance;
   white-space: normal;
@@ -427,7 +437,30 @@
 .public-site[data-experience="club"] .public-footer-bottom { padding-inline: 0; }
 
 @media (min-width: 1024px) {
-  .public-site[data-experience="club"] { --public-rail: 116px; }
+  .public-site[data-experience="club"] {
+    --public-rail: clamp(164px, 12vw, 202px);
+    display: grid;
+    grid-template-columns: var(--public-rail) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+  }
+  .public-site[data-experience="club"] .club-main-navigation {
+    position: sticky;
+    inset: var(--public-header) auto auto 0;
+    height: calc(100dvh - var(--public-header));
+    margin-top: var(--public-header);
+    align-self: start;
+    grid-area: 1 / 1;
+  }
+  .public-site[data-experience="club"] .public-content { grid-area: 1 / 2; min-width: 0; margin-left: 0; }
+  .public-site[data-experience="club"] .public-footer { grid-column: 1 / -1; min-width: 0; }
+  .public-site[data-experience="club"] .club-menu-trigger { display: none; }
+  .club-masthead { grid-template-columns: minmax(0, 1fr) auto; }
+  .club-rail-links > button { grid-template-columns: 19px minmax(0,1fr) 14px; }
+  .club-rail-links > button[aria-expanded="true"] { color: var(--lf-color-accent); }
+  .club-rail-links > button[aria-expanded="true"] > :last-child { transform: rotate(90deg); }
+  .club-rail-children:not([hidden]) { display: grid; }
+  .club-rail-children a { display: flex; padding-inline: 19px 8px; min-height: 42px; }
+  .club-rail-children a[aria-current="page"] { color: var(--lf-color-accent); }
   .club-main-navigation { display: flex; }
   .public-site[data-experience="club"] .public-header-brand img { display: none; }
   .public-site[data-experience="club"] .public-menu-dialog {

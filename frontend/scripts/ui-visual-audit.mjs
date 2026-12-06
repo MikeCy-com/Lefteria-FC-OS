@@ -257,41 +257,55 @@ async function verifyPublicNavigation(browser, base) {
       assert.equal(await masthead.getByTestId('public-account-link').getAttribute('href'), '/app');
       assert.equal(await masthead.getByTestId('public-cart-link').getAttribute('href'), '/cart');
       const trigger = masthead.getByTestId('public-menu-open');
-      await trigger.click();
-      const menu = page.getByTestId('public-menu-drawer');
-      await menu.waitFor();
-      assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'none');
-      assert.equal(await menu.getByTestId('public-menu-matches').count(), 0);
-      await menu.getByTestId('public-menu-team').click();
-      await page.waitForFunction(() => document.activeElement?.id === 'public-menu-heading');
-      for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings']]) {
-        assert.equal(await menu.getByTestId('public-submenu-team-'+tab).getAttribute('href'),path);
+      assert.equal(await trigger.isVisible(), !desktop);
+      if (desktop) {
+        const team = navigation.getByTestId('public-rail-team');
+        await team.click();
+        assert.equal(await team.getAttribute('aria-expanded'), 'true');
+        await navigation.locator('a[href="/team?tab=schedule"]:visible').waitFor();
+        await team.click();
+        assert.equal(await team.getAttribute('aria-expanded'), 'false');
+        for (const landmark of [masthead, page.getByTestId('footer')]) {
+          const box = await landmark.boundingBox();
+          assert.ok(box && box.x === 0 && Math.abs(box.width - viewport.width) <= 2);
+        }
+      } else {
+        await trigger.click();
+        const menu = page.getByTestId('public-menu-drawer');
+        await menu.waitFor();
+        assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'none');
+        assert.equal(await menu.getByTestId('public-menu-matches').count(), 0);
+        await menu.getByTestId('public-menu-team').click();
+        await page.waitForFunction(() => document.activeElement?.id === 'public-menu-heading');
+        for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings']]) {
+          assert.equal(await menu.getByTestId('public-submenu-team-'+tab).getAttribute('href'),path);
+        }
+        await menu.getByRole('button',{name:'Όλες οι ενότητες'}).click();
+        await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-team');
+        await menu.getByTestId('public-menu-academy').click();
+        assert.equal(await menu.getByTestId('public-submenu-academy-registration').getAttribute('href'), '/academy/registration');
+        await page.keyboard.press('Escape');
+        await menu.waitFor({state:'hidden'});
+        await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-open');
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.setViewportSize({width:viewport.width,height:420});
+        await trigger.click();
+        await menu.waitFor();
+        assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'club-menu-enter');
+        await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+        const dismiss = menu.getByTestId('public-menu-close');
+        const before = await dismiss.boundingBox();
+        // The drawer can scroll independently of its heading and close button.
+        const scrollTop = await menu.locator('.club-menu-body').evaluate(element => {
+          element.scrollTop = element.scrollHeight;
+          return element.scrollTop;
+        });
+        assert.ok(scrollTop > 0);
+        assert.deepEqual(await dismiss.boundingBox(), before);
+        await dismiss.click();
+        await page.setViewportSize({width:viewport.width,height:viewport.height});
+        await page.emulateMedia({reducedMotion:'reduce'});
       }
-      await menu.getByRole('button',{name:'Όλες οι ενότητες'}).click();
-      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-team');
-      await menu.getByTestId('public-menu-academy').click();
-      assert.equal(await menu.getByTestId('public-submenu-academy-registration').getAttribute('href'), '/academy/registration');
-      await page.keyboard.press('Escape');
-      await menu.waitFor({state:'hidden'});
-      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-open');
-      await page.emulateMedia({reducedMotion:'no-preference'});
-      await page.setViewportSize({width:viewport.width,height:420});
-      await trigger.click();
-      await menu.waitFor();
-      assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'club-menu-enter');
-      await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
-      const dismiss = menu.getByTestId('public-menu-close');
-      const before = await dismiss.boundingBox();
-      // The drawer can scroll independently of its heading and close button.
-      const scrollTop = await menu.locator('.club-menu-body').evaluate(element => {
-        element.scrollTop = element.scrollHeight;
-        return element.scrollTop;
-      });
-      assert.ok(scrollTop > 0);
-      assert.deepEqual(await dismiss.boundingBox(), before);
-      await dismiss.click();
-      await page.setViewportSize({width:viewport.width,height:viewport.height});
-      await page.emulateMedia({reducedMotion:'reduce'});
       await page.getByRole('button',{name:'Προβολή εικόνας: Πρώτη ομάδα'}).click();
       assert.equal(await page.getByTestId('hero-carousel').getAttribute('data-slide'), 'first-team');
       assert.equal(await page.getByTestId('hero-first-team-link').getAttribute('href'), '/team');
