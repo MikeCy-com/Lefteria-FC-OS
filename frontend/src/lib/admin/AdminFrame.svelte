@@ -20,7 +20,7 @@
   }=$props();
   let navigationOpen = $state(false);
   let navigationToggle: HTMLButtonElement;
-  let drawer: HTMLDialogElement;
+  let drawer = $state<HTMLDialogElement>();
   let compactNavigation = $state(false);
   let releaseScroll: (() => void) | undefined;
   let profileMenu: HTMLDetailsElement;
@@ -59,7 +59,7 @@
   }
 
   function dismissDrawer(event: MouseEvent) {
-    if (event.target !== drawer) return;
+    if (!drawer || event.target !== drawer) return;
     const rect = drawer.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX >= rect.right ||
         event.clientY < rect.top || event.clientY >= rect.bottom) drawer.close();
@@ -383,7 +383,7 @@
         }}>
         <div class="admin-drawer-heading">
           <h2 id="admin-drawer-title">Μενού</h2>
-          <button type="button" aria-label="Κλείσιμο μενού" onclick={() => drawer.close()}>
+          <button type="button" aria-label="Κλείσιμο μενού" onclick={() => drawer?.close()}>
             <PublicIcon name="close" size={20}/>
           </button>
         </div>
