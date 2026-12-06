@@ -106,7 +106,7 @@ test('admin typography and workspace rail adapt independently to the viewport', 
   assert.match(admin,/--admin-display: 'Fira Sans Extra Condensed'/);
   assert.match(admin,/--admin-nav-width:\s*clamp\(/);
   assert.match(shell,/grid-template-columns:\s*var\(--admin-nav-width\) minmax\(0, 1fr\)/);
-  assert.match(shell,/@media \(max-width: 760px\)/);
+  assert.match(shell,/@media \(max-width: 1023px\)/);
 });
 
 test('one canonical live groups module removes duplicate team/Academy admin links',()=>{
