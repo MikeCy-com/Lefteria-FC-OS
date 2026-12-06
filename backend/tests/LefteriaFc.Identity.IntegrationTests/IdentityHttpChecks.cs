@@ -62,6 +62,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Profile details merge names, ignore nulls and replace boolean preferences", ProfileDetailsMergeAsync),
         ("Profile details reject invalid input atomically with bounded bodies", ProfileDetailsValidationAsync),
         ("Profile details support all active roles and deny mismatched or revoked sessions", ProfileDetailsRoleBindingAsync),
+        ("Fan community profile ownership, age, optimistic updates and private image access", FanCommunityOwnersAsync),
         ("Avatar upload publishes sanitized JPEG with safe public GET/HEAD and bounded replacement", AvatarDeliveryAsync),
         ("Avatar codec validates types/dimensions/truncation and strips metadata/orientation", AvatarValidationAsync),
         ("Avatar current identity binding isolates roles and rejects revocation during decode", AvatarAuthorizationAsync),

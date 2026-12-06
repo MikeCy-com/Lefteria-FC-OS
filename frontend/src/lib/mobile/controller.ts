@@ -1,3 +1,4 @@
+import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
@@ -334,15 +335,16 @@ export function createMobileAuthController(options: {
     return { Authorization: `Bearer ${token}` };
   }
 
-  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>):Promise<unknown> {
+  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>,responseType:'json'|'jpeg'='json'):Promise<unknown> {
     const current=state.user;
     if(state.status!=='authenticated' || !current?.current_role_available || !token)
       throw new ApiFailure(401,'Απαιτείται ενεργή σύνδεση.');
     const sessionToken=token, opRevision=revision;
+    const multipart=typeof FormData!=='undefined' && content instanceof FormData;
     const reply=await (options.fetch??globalThis.fetch)(options.baseUrl+path,{
       method,cache:'no-store',
-      headers:{...requestHeaders,...authorization(),...(content===undefined?{}:{'Content-Type':'application/json'})},
-      ...(content===undefined?{}:{body:JSON.stringify(content)})
+      headers:{...requestHeaders,...authorization(),...(content===undefined||multipart?{}:{'Content-Type':'application/json'})},
+      ...(content===undefined?{}:multipart?{body:content}:{body:JSON.stringify(content)})
     });
     // The network request and JSON stream can each resolve after a role,
     // account or token change. Check again *after* parsing; otherwise a
@@ -362,9 +364,17 @@ export function createMobileAuthController(options: {
         typeof payload.detail==='string'?payload.detail:'Η υπηρεσία μηνυμάτων δεν είναι διαθέσιμη.';
       throw new ApiFailure(reply.status,detail);
     }
+    if(responseType==='jpeg'){
+      const image=await readPrivateFanCover(reply);
+      verifyActor();
+      return image;
+    }
     const payload:unknown=await reply.json();
     verifyActor();
     return payload;
+  }
+  function requireCommunityFan(){
+    if(state.user?.role!=='fan'||!state.user.current_role_available)throw new Error('Απαιτείται ενεργός λογαριασμός φιλάθλου.');
   }
   function chatRoomPath(room:GroupChatRoom):string {
     if(!validRoom(room))throw new Error('Invalid chat room.');
@@ -1564,6 +1574,27 @@ export function createMobileAuthController(options: {
       if(!validCoachGoalPage(result,owner,playerId))
         throw new Error('Unverified private coach goal summary.');
       return result;
+    },
+    async getFanCommunityProfile(){
+      requireCommunityFan();
+      return readFanCommunityProfile(await chatRequest('/api/mobile/fan-community/profile'));
+    },
+    async saveFanCommunityProfile(changes:FanProfileChanges){
+      requireCommunityFan();
+      return readFanCommunityProfile(await chatRequest('/api/mobile/fan-community/profile','PUT',changes));
+    },
+    async getFanCommunityCover():Promise<Blob>{
+      requireCommunityFan();
+      return await chatRequest('/api/mobile/fan-community/profile/cover','GET',undefined,undefined,'jpeg') as Blob;
+    },
+    async updateFanCommunityCover(version:number,file:File|null){
+      requireCommunityFan();
+      const path='/api/mobile/fan-community/profile/cover?version='+encodeURIComponent(version);
+      if(!file)return readFanCommunityProfile(await chatRequest(path,'DELETE'));
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||avatarFileError(file))throw new Error('Επίλεξε εικόνα JPG, PNG ή WebP έως 5 MiB.');
+      const data=new FormData();
+      data.append('file',file,file.name);
+      return readFanCommunityProfile(await chatRequest(path,'POST',data));
     },
     async getCoachFeedbackTargets():Promise<CoachFeedbackTargets> {
       if(state.user?.role!=='coach'||!state.user.current_role_available)

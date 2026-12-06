@@ -1,0 +1,122 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import type {MobileAuthController} from '../controller.ts';
+  import type {FanCommunityProfile} from '../fan-community-profile.ts';
+
+  let {controller}:{controller:MobileAuthController}=$props();
+  let profile=$state<FanCommunityProfile|null>(null);
+  let busy=$state(false), editing=$state(false);
+  let handle=$state(''), displayName=$state(''), bio=$state(''), city=$state('');
+  let file=$state<File|null>(null), picker=$state<HTMLInputElement>();
+  let cover=$state(''), error=$state(''), status=$state('');
+  let alive=false;
+  const id=$props.id();
+
+  function releaseCover(){
+    if(cover)URL.revokeObjectURL(cover);
+    cover='';
+  }
+
+  async function apply(request:()=>Promise<FanCommunityProfile>,message='',refreshCover=false){
+    if(busy)return;
+    busy=true;error='';status='';
+    try{
+      const latest=await request();
+      if(!alive)return;
+      profile=latest;
+      handle=latest.handle??'';displayName=latest.display_name;bio=latest.bio;city=latest.city;
+      editing=false;file=null;if(picker)picker.value='';
+      status=message;
+      if(!latest.has_cover||!latest.can_use_cover){releaseCover();return;}
+      if(!cover||refreshCover){
+        releaseCover();
+        try{
+          const image=await controller.getFanCommunityCover();
+          if(alive)cover=URL.createObjectURL(image);
+        }catch{if(alive)error='Η εικόνα εξωφύλλου δεν φορτώθηκε.';}
+      }
+    }catch(cause){
+      if(!alive)return;
+      const denied=cause&&typeof cause==='object'&&'status' in cause&&(cause.status===401||cause.status===403);
+      if(denied){releaseCover();profile=null;file=null;editing=false;handle='';displayName='';city='';bio='';}
+      error=denied?'Απαιτείται νέα σύνδεση για το προφίλ φιλάθλου.':'Η ενέργεια δεν ολοκληρώθηκε. Ανανέωσε το προφίλ και δοκίμασε ξανά.';
+    }
+    finally{if(alive)busy=false;}
+  }
+
+  function reload(){return apply(()=>controller.getFanCommunityProfile(),'',true);}
+  function save(event:SubmitEvent){
+    event.preventDefault();
+    if(!profile)return;
+    const changes={handle,display_name:displayName,bio,city,expected_version:profile.revision};
+    void apply(()=>controller.saveFanCommunityProfile(changes),'Οι αλλαγές αποθηκεύτηκαν.');
+  }
+  function changeCover(next:File|null){
+    if(!profile)return;
+    const version=profile.revision;
+    void apply(()=>controller.updateFanCommunityCover(version,next),
+      next?'Το εξώφυλλο ενημερώθηκε.':'Το εξώφυλλο αφαιρέθηκε.',true);
+  }
+  onMount(()=>{
+    alive=true;void reload();
+    return()=>{alive=false;releaseCover();};
+  });
+</script>
+
+<section class="community-profile" aria-labelledby={id+'-profile'} data-testid="fan-community-owner">
+  {#if cover}<img class="cover" src={cover} alt="Εξώφυλλο προφίλ"/>{/if}
+  <div class="content">
+    <h2 id={id+'-profile'}>Το προφίλ φιλάθλου μου</h2>
+    {#if busy&&!profile}<p role="status">Φόρτωση προφίλ…</p>{/if}
+    {#if profile}
+      {#if editing}
+        <form onsubmit={save}>
+          <label>Όνομα εμφάνισης<input bind:value={displayName} required maxlength="60" disabled={busy}/></label>
+          <label>Όνομα χρήστη<input bind:value={handle} required minlength="3" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" disabled={busy}/></label>
+          <label>Βιογραφικό<textarea bind:value={bio} maxlength="240" rows="3" disabled={busy}></textarea></label>
+          <label>Πόλη<input bind:value={city} maxlength="80" disabled={busy}/></label>
+          <div class="actions"><button type="submit" class="primary" disabled={busy}>Αποθήκευση</button>
+            <button type="button" disabled={busy} onclick={()=>{editing=false;}}>Ακύρωση</button></div>
+        </form>
+      {:else}
+        {#if profile.handle}
+          <strong class="name">{profile.display_name}</strong><p>@{profile.handle}</p>
+          {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}{#if profile.city}<p>{profile.city}</p>{/if}
+        {/if}
+        <button type="button" disabled={busy} onclick={()=>{
+          if(profile){handle=profile.handle??'';displayName=profile.display_name;bio=profile.bio;city=profile.city;editing=true;}
+        }}>{profile.handle?'Επεξεργασία προφίλ':'Δημιουργία προφίλ φιλάθλου'}</button>
+        {#if profile.can_use_cover}
+          <label class="picker">Εικόνα εξωφύλλου <span>JPG, PNG ή WebP · έως 5 MiB</span>
+            <input bind:this={picker} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
+              onchange={event=>file=event.currentTarget.files?.[0]??null}/>
+          </label>
+        {/if}
+        <div class="actions">
+          {#if file}<button type="button" class="primary" disabled={busy} onclick={()=>changeCover(file)}>Αποθήκευση εξωφύλλου</button>{/if}
+          {#if profile.has_cover}<button type="button" disabled={busy} onclick={()=>changeCover(null)}>Αφαίρεση εξωφύλλου</button>{/if}
+        </div>
+      {/if}
+    {/if}
+    {#if status}<p role="status">{status}</p>{/if}
+    {#if error}<p role="alert">{error}</p><button disabled={busy} onclick={()=>void reload()}>Ανανέωση προφίλ</button>{/if}
+  </div>
+</section>
+<style>
+  .community-profile { margin: 0 0 18px; border-top: 3px solid var(--lf-accent); background:var(--lf-surface); color:var(--lf-text); }
+  .cover { display:block; width:100%; aspect-ratio:3/1; object-fit:cover; }
+  .content { padding:clamp(14px,3vw,24px); }
+  h2 { margin:0 0 12px; font:800 clamp(23px,3vw,32px)/1.1 var(--lf-heading); }
+  .name { font-size:18px; }
+  p { color:var(--lf-muted); margin:4px 0 10px; overflow-wrap:anywhere; }
+  .bio { white-space:pre-line; }
+  form,label { display:grid; gap:5px; }
+  form { gap:12px; }
+  label { color:var(--lf-text); font-size:14px; }
+  input,textarea,button { box-sizing:border-box; max-width:100%; min-height:44px; padding:8px 10px; border:1px solid var(--lf-brand-edge); border-radius:var(--lf-radius); background:var(--lf-bg); color:var(--lf-text); font:inherit; }
+  textarea { resize:vertical; }
+  .primary { background:var(--lf-accent); color:var(--lf-on-accent); }
+  .picker { margin:14px 0 6px; }
+  .picker span { color:var(--lf-muted); font-size:12px; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; }
+</style>
