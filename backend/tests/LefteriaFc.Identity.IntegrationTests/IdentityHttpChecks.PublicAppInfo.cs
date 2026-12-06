@@ -18,6 +18,11 @@ internal sealed partial class IdentityHttpChecks
 
     private async Task PublicAppInfoReadAsync()
     {
+        // The changelog check replays migrations through this table. That
+        // recreates read_public_app_info() with no runtime EXECUTE grant.
+        await RevokeAppInfoReaderGrantAsync();
+        await RegrantAppInfoReaderAsync();
+
         await using (var count = database.CreateContext())
         {
             var existing = await ScalarAsync(count, "SELECT count(*) FROM public_content.android_app_packages");
@@ -235,11 +240,20 @@ internal sealed partial class IdentityHttpChecks
         throw new InvalidOperationException("Rollback removed a populated app package table.");
     }
 
+    private async Task RevokeAppInfoReaderGrantAsync()
+    {
+        var role = RequireAppInfoRole();
+        await using var connection = new NpgsqlConnection(database.Fixture.AdminConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"""
+            REVOKE ALL ON FUNCTION public_content.read_public_app_info() FROM PUBLIC, "{role}";
+            """, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
     private async Task RegrantAppInfoReaderAsync()
     {
-        var role = database.Fixture.AppUsername;
-        if (string.IsNullOrWhiteSpace(role) || role.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
-            throw new InvalidOperationException("The fixture application role name is not a safe identifier.");
+        var role = RequireAppInfoRole();
         await using var connection = new NpgsqlConnection(database.Fixture.AdminConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand($"""
@@ -247,5 +261,13 @@ internal sealed partial class IdentityHttpChecks
             GRANT EXECUTE ON FUNCTION public_content.read_public_app_info() TO "{role}";
             """, connection);
         await command.ExecuteNonQueryAsync();
+    }
+
+    private string RequireAppInfoRole()
+    {
+        var role = database.Fixture.AppUsername;
+        if (string.IsNullOrWhiteSpace(role) || role.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+            throw new InvalidOperationException("The fixture application role name is not a safe identifier.");
+        return role;
     }
 }
