@@ -8,7 +8,7 @@ test('group pages have distinct canonical paths and legacy section bookmarks map
  const group={id:'u12',name:'U12'};
  const paths=GROUP_PAGES.map(([key])=>groupPagePath(group,key));
  assert.equal(new Set(paths).size,6);
- assert.equal(paths[0],'/academy/u12--u12');
+ assert.equal(paths[0],'/academy/u12-2');
  assert.equal(paths[1],paths[0]+'/training');
  assert.equal(legacyGroupSection('#statistics'),'statistics');
  assert.equal(legacyGroupSection('#//evil.test'),null);

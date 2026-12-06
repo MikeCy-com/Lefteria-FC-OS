@@ -11,6 +11,8 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
   const group = { id:'Group--Legacy', organization_id:'lefteria_fc_academy', name:'U12 Λεμεσού', age_range:'10–12 ετών',
     banner_url:null, city:'Λεμεσός', location_name:'Καταχωρισμένο γήπεδο', description:'Το τμήμα μας <script>unsafe</script>', season:'2026/27',
     training_schedule:'Δευτέρα 17:00–18:00\nΠέμπτη 17:00–18:00', display_order:1, medical_notes:'sentinel-private', coach_phone:'sentinel-private' };
+  group.public_slug = 'u12-lemesou';
+  group.public_slug_aliases = ['u12-palia'];
   const match = { id:'match', organization_id:'lefteria_fc_academy', academy_group_id:group.id, team_id:null,
     home_team:'U12 Λευτεριά', away_team:'Πραγματικός αντίπαλος', home_score:null, away_score:null,
     home_team_logo:null, away_team_logo:null, match_date:'2026-11-12', match_time:'10:00',
@@ -139,6 +141,23 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
       detailLoad({url:new URL('https://fixture.test/academy/'+group.id),params:{slug:group.id}}),
       error => error.status === 301 && error.location === path,
       'Original opaque-ID links must redirect permanently to the verified readable group URL.');
+    for (const former of ['u12-palia','previous-name--'+group.id]) {
+      await assert.rejects(
+        detailLoad({url:new URL('https://fixture.test/academy/'+encodeURIComponent(former)+'/training'),
+          params:{slug:former,section:'training'}}),
+        error => error.status === 301 && error.location === '/academy/u12-lemesou/training');
+    }
+    // An older API still returns a working readable URL in the middle of a rollout.
+    const oldProjection = { ...group };
+    delete oldProjection.public_slug;
+    delete oldProjection.public_slug_aliases;
+    academy.academy_groups = [oldProjection];
+    const temporaryPath = academyGroupLink(oldProjection);
+    await assert.rejects(detailLoad({url:new URL('https://fixture.test/academy/'+encodeURIComponent(group.id)+'/training'),
+      params:{slug:group.id,section:'training'}}), error=>error.status===307 && error.location===temporaryPath+'/training');
+    const temporaryGroup = await detailLoad({url:new URL('https://fixture.test'+temporaryPath),params:{slug:temporaryPath.split('/').pop()}});
+    assert.equal(temporaryGroup.group.id,group.id);
+    academy.academy_groups = [group];
     const {default:DetailPage}=await import('../src/routes/academy/[slug]/+page.svelte');
     const detailHtml=render(DetailPage,{props:{data:detail}}).body;
     const sectionHtml=[training,matches,results,statistics,gallery].map(data=>render(DetailPage,{props:{data}}).body);
