@@ -87,9 +87,14 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
   });
   try {
     const {load:listLoad}=await import('../src/routes/academy/groups/+page.server.ts');
+    const {load:layoutLoad}=await import('../src/routes/+layout.server.ts');
+    const loadDirectory=url=>{
+      const layout=layoutLoad({url});
+      return listLoad({url,parent:()=>layout});
+    };
     const {load:detailLoad}=await import('../src/routes/academy/[slug]/+page.server.ts');
     const {academyGroupLink}=await import('../src/lib/public/navigation.ts');
-    const list=await listLoad({url:new URL('https://fixture.test/academy/groups?organization_id=lefteria_fc')});
+    const list=await loadDirectory(new URL('https://fixture.test/academy/groups?organization_id=lefteria_fc'));
     assert.equal(list.organization,'lefteria_fc_academy');
     const {default:ListPage}=await import('../src/routes/academy/groups/+page.svelte');
     const listHtml=render(ListPage,{props:{data:list}}).body;
@@ -187,7 +192,6 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.doesNotMatch(mixedHtml,/Άλλη περιοχή|Other group sentinel|Unassigned fixture sentinel|First-team fixture sentinel/);
 
     const {load:landingLoad}=await import('../src/routes/academy/+page.server.ts');
-    const {load:layoutLoad}=await import('../src/routes/+layout.server.ts');
     const landingUrl=new URL('https://fixture.test/academy');
     const layoutData=layoutLoad({url:landingUrl});
     const withStats=await landingLoad({url:landingUrl,parent:()=>layoutData});
@@ -210,7 +214,7 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.ok(requests.every(row=>row.cookie===undefined&&row.authorization===undefined));
     assert.ok(requests.every(row=>['lefteria_fc_academy','lefteria_fc'].includes(row.url.searchParams.get('organization_id'))));
     unavailable=true;
-    await assert.rejects(listLoad({url:new URL('https://fixture.test/academy/groups')}),error=>error.status===503);
+    await assert.rejects(loadDirectory(new URL('https://fixture.test/academy/groups')),error=>error.status===503);
     await assert.rejects(detailLoad({url:new URL('https://fixture.test/academy/missing'),params:{slug:'missing'}}),error=>error.status===503,'Missing source must not be misreported as an unknown group.');
   } finally {hooks.deregister();await new Promise(resolve=>server.close(resolve));}
 });
