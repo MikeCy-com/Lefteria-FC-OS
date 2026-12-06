@@ -11,7 +11,7 @@ const navigation=read('PublicNavigation.svelte');
 const footer=read('PublicFooter.svelte');
 
 test('homepage hero uses canonical editorial asset independent of academy groups',()=>{
-  assert.match(hero,/const backgrounds = \$derived\(\[firstTeamBanner \|\| publicImages\.hero \|\| club\?\.stadium_image_url,\s*academyBanner\]\)/);
+  assert.match(hero,/const backgrounds = \$derived\(\[firstTeamBanner \|\| club\?\.stadium_image_url \|\| publicImages\.hero,\s*academyBanner\]\)/);
   assert.match(hero,/firstTeamHeroBanner\(site\?\.teams\)/);
   assert.match(hero,/const academySlide = \$derived\(index === 1\)/);
   assert.match(hero,/data-testid="hero-carousel"/);
