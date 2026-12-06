@@ -41,7 +41,9 @@ BEGIN
     VALUES(v_field,'lefteria_fc',v_scope,'Synthetic Ground','https://www.google.com/maps/place/synthetic');
   INSERT INTO public_content.documents(kind,organization_id,id,data_json,display_order)
     VALUES('team','lefteria_fc',v_team,jsonb_build_object('id',v_team,'organization_id','lefteria_fc','name','CI Native Team'),0),
-      ('fixture','lefteria_fc','ci-old-'||v_team,jsonb_build_object('id','ci-old-'||v_team,'status','Live','match_date','2020-03-01'),0);
+      ('fixture','lefteria_fc','ci-old-'||v_team,jsonb_build_object('id','ci-old-'||v_team,
+        'organization_id','lefteria_fc','home_team','Synthetic Historical Club','away_team','Synthetic Historical Opponent',
+        'status','Live','match_date','2020-03-01','match_time','10:00','home_score',5,'away_score',3),0);
   INSERT INTO club.football_match_drafts(id,organization_id,scope_id,club_team_id,opponent_id,playing_field_id,match_date,kickoff_local)
     VALUES(v_match,'lefteria_fc',v_scope,v_team,v_opp,v_field,v_day,time '00:00'),
           (v_second,'lefteria_fc',v_scope,v_team,v_opp,v_field,v_day,time '00:00');
