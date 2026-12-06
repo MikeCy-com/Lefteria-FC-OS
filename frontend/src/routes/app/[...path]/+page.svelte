@@ -45,6 +45,7 @@
   import MobilePlayerClassrooms from '../../../lib/mobile/components/MobilePlayerClassrooms.svelte';
   import MobilePlayerCoachFeedback from '../../../lib/mobile/components/MobilePlayerCoachFeedback.svelte';
   import MobileCoachFeedbackComposer from '../../../lib/mobile/components/MobileCoachFeedbackComposer.svelte';
+  import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
   import OrganizationSwitcher from '../../../lib/mobile/components/OrganizationSwitcher.svelte';
@@ -282,6 +283,10 @@
             onFinancials={() => openTab('financials')}
             onRespond={(item,status)=>controller.submitAvailability(item,status)}
             onCalendar={(childId) => openTab('calendar', childId)} />
+        {/key}
+      {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='mine' && !composing}
+        {#key user.id+':'+role+':'+page.url.search}
+          <MobileFanPostTimeline {controller} tag={page.url.searchParams.get('tag')} postId={page.url.searchParams.get('post')} composing={page.url.searchParams.get('write')==='1'}/>
         {/key}
       {:else if activeTab === 'home' && role !== 'parent' && !composing}
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
