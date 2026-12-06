@@ -26,7 +26,7 @@ public sealed partial class PostgresMobileCalendarRepository
                     'content_status',CASE WHEN @role IN ('parent','player') THEN NULL ELSE c.content_status END,
                     'responses',coalesce((SELECT jsonb_agg(jsonb_build_object('player_id',r.player_id,'status',r.status,'updated_at',r.updated_at)
                       FROM club.calendar_responses r JOIN chosen_player p ON p.id=r.player_id
-                      WHERE r.collection='availability' AND r.kind=c.kind AND r.event_id=c.id)),'[]'::jsonb) AS value
+                      WHERE r.collection='availability' AND r.kind=c.kind AND r.event_id=c.id)),'[]'::jsonb)) AS value
                   FROM visible c
                 )
                 SELECT
