@@ -1,8 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { onMount, type Snippet } from 'svelte';
-  import { afterNavigate } from '$app/navigation';
-  import { lockPageScroll } from '../public/dialog-scroll';
+  import { lockPageScroll } from '../public/dialog-scroll.ts';
   import { footballNavigationFor } from './football-navigation.ts';
   import type { WebAdminSession } from './controller.ts';
   import AdminProfilePhoto from './AdminProfilePhoto.svelte';
@@ -48,7 +47,10 @@
     };
   });
 
-  afterNavigate(() => { if (drawer?.open) drawer.close(); });
+  $effect(() => {
+    void page.url.href;
+    if (drawer?.open) drawer.close();
+  });
 
   function openDrawer() {
     if (!drawer || drawer.open) return;
