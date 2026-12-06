@@ -69,7 +69,7 @@ try {
     const unavailable = await fetch(origin + pathname);
     assert.equal(unavailable.status, 503, `Implemented path ${pathname} must distinguish unavailable data from404/500.`);
     const recovery = await unavailable.text();
-    assert.match(recovery, /Φόρτωση ξανά/);
+    assert.match(recovery, /Δοκιμή ξανά/);
     assert.doesNotMatch(recovery, /Internal Error|password_hash|twilio_auth_token/);
   }
   for (const [pathname,target] of [['/fixtures','/team?tab=results'],['/calendar','/team?tab=schedule'],['/venues','/team?tab=venues'],['/staff','/team?tab=overview']]) {
