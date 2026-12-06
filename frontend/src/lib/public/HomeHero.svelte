@@ -33,7 +33,7 @@
   // Keep the club's original player photograph as a fallback for the First
   // Team slide. Published First Team and stadium media take precedence.
   const academyBanner = $derived(groups.find(group => group.organization_id === 'lefteria_fc_academy' && group.banner_url)?.banner_url ?? null);
-  const backgrounds = $derived([firstTeamBanner || publicImages.hero || club?.stadium_image_url,
+  const backgrounds = $derived([firstTeamBanner || club?.stadium_image_url || publicImages.hero,
     academyBanner]);
   const running = $derived(!paused && !hovered && !focused && visible && !hidden && !reduced);
   let clock = $state<number | null>(null);
