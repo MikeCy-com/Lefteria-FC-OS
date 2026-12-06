@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import MobileFootballIqJourney from './MobileFootballIqJourney.svelte';
   import MobileFootballIqRecommendation from './MobileFootballIqRecommendation.svelte';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
@@ -10,7 +10,8 @@
   let busy=$state(true),unavailable=$state(false),error=$state(false),locale=$state<'el'|'en'>('el');
   let reminderPreference=$state<boolean|undefined>(undefined);
   let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
-  let alive=false,epoch=0;
+  let alive=false,epoch=0,focusEpoch=0;
+  let assessmentHeading=$state<HTMLHeadingElement>(),gradeHeading=$state<HTMLHeadingElement>();
   let gameOpen=$state(false);
   let recommendedPractice=$state<OptionalPassingPractice|null>(null);
   let dismissedPractice=$state<OptionalPassingPractice|null>(null);
@@ -54,9 +55,16 @@
   function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
   }
-  async function perform(request:TrainingDeliveryRequest){
+  async function perform(request:TrainingDeliveryRequest,trigger?:HTMLButtonElement){
     if(!alive||gameOpen||busy&&request.operation!=='read')return;
     const id=++epoch;
+    const origin=trigger===document.activeElement?trigger:undefined;
+    const originFocusEpoch=focusEpoch;
+    const focusSession=origin?controller.passingGameSession():null;
+    let focusResult:'assessment'|'grade'|undefined;
+    const sameUnit=(response:{assignment_id:string;unit_version_id:string})=>'assignment_id' in request&&
+      request.assignment_id===response.assignment_id&&request.unit_version_id===response.unit_version_id;
+    let matchingGrade=false;
     const prior=unit,oldQuestions=questions,oldAnswers=answers;
     const wasClassified=status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit';
     busy=true;error=false;status=null;unavailable=false;
@@ -68,6 +76,7 @@
       if(!alive||id!==epoch||pageIsHidden())return;
       if(result===null){unavailable=true;return;}
       if(result.status==='assessed'){
+        matchingGrade=request.operation==='submit'&&sameUnit(result);
         result=await controller.trainingDelivery({operation:'read'});
         if(!alive||id!==epoch||pageIsHidden())return;
         if(result===null){unavailable=true;return;}
@@ -75,6 +84,7 @@
       if('quiz_reminders_enabled' in result)reminderPreference=result.quiz_reminders_enabled;
       if(result.status==='released'){
         unit=result;
+        if(matchingGrade&&sameUnit(result)&&result.assessment)focusResult='grade';
         if(request.operation==='release'&&wasClassified)onClassificationApplied();
         if(request.operation==='read'&&prior?.assignment_id===result.assignment_id&&prior.unit_version_id===result.unit_version_id&&
           oldQuestions.length&&result.clock.quiz_ready){
@@ -87,6 +97,7 @@
         }
       }else if(result.status==='ready'&&prior&&request.operation==='assessment'){
         unit=prior;questions=result.questions;reminderPreference=oldPreference;
+        if(sameUnit(result)&&sameUnit(prior)&&questions.length)focusResult='assessment';
       }else{
         status=result.status as TrainingHold;
         // A locked action or unavailable successor never advances the clock.
@@ -99,12 +110,20 @@
       }
     }catch{if(alive&&id===epoch){unit=null;questions=[];answers={};error=true;}}
     finally{if(alive&&id===epoch){syncRecommendationUnit(unit);busy=false;}}
+    if(!focusResult||!origin||!focusSession)return;
+    await tick();
+    // Only continue a real interaction whose button was removed by the
+    // pending state, never a background read or focus moved by the learner.
+    if(!alive||id!==epoch||busy||pageIsHidden()||!focusSession.isCurrent()||
+      focusEpoch!==originFocusEpoch||origin.isConnected||document.activeElement!==document.body||!unit||!sameUnit(unit))return;
+    const heading=focusResult==='assessment'?assessmentHeading:gradeHeading;
+    if(heading?.isConnected)heading.focus();
   }
-  function action(operation:'complete'|'assessment'|'advance'){const r=target(operation);if(r)void perform(r);}
-  function submit(){
+  function action(operation:'complete'|'assessment'|'advance',trigger?:HTMLButtonElement){const r=target(operation);if(r)void perform(r,trigger);}
+  function submit(event:MouseEvent&{currentTarget:HTMLButtonElement}){
     if(!unit||!complete||busy)return;
     void perform({operation:'submit',assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id,
-      answers:questions.map(q=>({question_id:q.id,selected_index:answers[q.id]}))});
+      answers:questions.map(q=>({question_id:q.id,selected_index:answers[q.id]}))},event.currentTarget);
   }
   function startRecommended(r:OptionalPassingPractice){
     if(!alive||pageIsHidden()||busy||gameOpen||questions.length||!unit||!unit.lesson_completed_at||
@@ -119,9 +138,11 @@
     const unsubscribe=controller.subscribe(()=>{
       if(dismissalSession&&!dismissalSession.isCurrent())clearDismissal();
     });
+    const focused=(event:FocusEvent)=>{if(event.target!==document.body)focusEpoch++;};
+    document.addEventListener('focusin',focused);
     document.addEventListener('visibilitychange',visible);
     const timer=window.setInterval(()=>{gameNow=Date.now();if(!busy&&!gameOpen&&document.visibilityState==='visible')void perform({operation:'read'});},60000);
-    return()=>{alive=false;clear();unsubscribe();document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
+    return()=>{alive=false;clear();unsubscribe();document.removeEventListener('focusin',focused);document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
   });
 </script>
 <section class="journey" data-testid="training-weekly-learning" aria-busy={busy}>
@@ -179,13 +200,13 @@
         <div><strong>Επόμενη ενότητα · Ημέρα 7</strong><span>{dates(unit.clock.next_at)}</span></div>
       </div>
       {#if unit.assessment}
-        <h3>Αποτέλεσμα: {unit.assessment.score}/{unit.assessment.total}</h3>
+        <h3 bind:this={gradeHeading} tabindex="-1">Αποτέλεσμα: {unit.assessment.score}/{unit.assessment.total}</h3>
         <p>Συνέχισε την προσπάθεια. Η βαθμολογία σε βοηθά να βελτιώνεσαι, δεν εμποδίζει την πρόοδό σου.</p>
       {:else if unit.clock.quiz_ready&&!questions.length}
-        <button class="primary" type="button" onclick={()=>action('assessment')}>Άνοιγμα αξιολόγησης</button>
+        <button class="primary" type="button" onclick={event=>action('assessment',event.currentTarget)}>Άνοιγμα αξιολόγησης</button>
       {:else if !unit.clock.quiz_ready}<p>Η αξιολόγηση ανοίγει μετά την ολοκλήρωση του μαθήματος και την Ημέρα 4.</p>{/if}
       {#if questions.length}
-        <h3>Αξιολόγηση</h3>
+        <h3 bind:this={assessmentHeading} tabindex="-1">Αξιολόγηση</h3>
         {#each questions as question (question.id)}
           <fieldset>
             <legend>{question.sequence}. {question.prompt}</legend>
