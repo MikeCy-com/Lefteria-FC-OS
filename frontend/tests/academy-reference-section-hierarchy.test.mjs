@@ -60,3 +60,12 @@ test('published group picture cards are scoped Academy → city → location and
   assert.doesNotMatch(page,/€20|€60|€100|άμεση χρέωση/);
   assert.match(page,/href="\/academy\/registration"/);
 });
+
+test('Academy pairs the reference stadium and youth photography with its own destinations', () => {
+  assert.match(page, /stadium_image_url\)\s*\|\| referenceStadiumPhoto/);
+  assert.match(page, /academyBanner \|\| referenceTrainingPhoto/);
+  assert.match(page, /<PublicImage src=\{stadiumPhoto\} alt=""/);
+  assert.match(page, /<PublicImage src=\{registrationPhoto\} alt=""/);
+  assert.match(page, /class="academy-fees-action" href="\/academy\/registration"/);
+  assert.match(page, /href="\/contact\?organization_id=lefteria_fc_academy">ΡΩΤΗΣΕ ΜΑΣ/);
+});

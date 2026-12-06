@@ -22,7 +22,8 @@ internal sealed partial class TestDatabase
                 THEN RAISE EXCEPTION 'Readable legacy URL or duplicate mishandled'; END IF;
               IF public_content.claim_route_slug(kind,org,'el','first','Νέα ομάδα') <> 'nea-omada'
                 OR public_content.claim_route_slug(kind,org,'el','third','Ομάδα') <> 'omada-4'
-                OR NOT EXISTS (SELECT 1 FROM public_content.route_slug_aliases WHERE route_kind=kind AND organization_id=org
+                THEN RAISE EXCEPTION 'Rename or subsequent collision mismatch'; END IF;
+              IF NOT EXISTS (SELECT 1 FROM public_content.route_slug_aliases WHERE route_kind=kind AND organization_id=org
                   AND entity_id='first' AND slug='omada-2' AND NOT is_current)
                 THEN RAISE EXCEPTION 'Renamed route lost its permanent reservation'; END IF;
               IF public_content.claim_route_slug(kind,org,'el','first','Ομάδα') <> 'omada-2'

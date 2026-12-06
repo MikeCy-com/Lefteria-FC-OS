@@ -12,7 +12,8 @@ const fixedPages = new Set(['groups', 'philosophy', 'registration']);
 
 export function validGroupSlug(value?: string | null): value is string {
   return typeof value === 'string' && value.length <= 80
-    && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && !fixedPages.has(value);
+    && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && !fixedPages.has(value)
+    && !/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/i.test(value);
 }
 
 function availableName(group: GroupIdentity, reserved: ReadonlySet<string>): string {

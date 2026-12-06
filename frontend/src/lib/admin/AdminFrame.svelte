@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
+  import { lockPageScroll } from '../public/dialog-scroll.ts';
   import { footballNavigationFor } from './football-navigation.ts';
   import type { WebAdminSession } from './controller.ts';
   import AdminProfilePhoto from './AdminProfilePhoto.svelte';
@@ -18,18 +19,59 @@
   }=$props();
   let navigationOpen = $state(false);
   let navigationToggle: HTMLButtonElement;
-  let navigation: HTMLElement;
+  let drawer = $state<HTMLDialogElement>();
+  let compactNavigation = $state(false);
+  let releaseScroll: (() => void) | undefined;
   let profileMenu: HTMLDetailsElement;
 
+  function releaseDrawer() {
+    navigationOpen = false;
+    releaseScroll?.();
+    releaseScroll = undefined;
+  }
+
+  onMount(() => {
+    const compact = window.matchMedia('(max-width: 1023px)');
+    function syncViewport() {
+      if (!compact.matches) {
+        drawer?.close();
+        releaseDrawer();
+      }
+      compactNavigation = compact.matches;
+    }
+    syncViewport();
+    compact.addEventListener('change', syncViewport);
+    return () => {
+      compact.removeEventListener('change', syncViewport);
+      releaseDrawer();
+    };
+  });
+
+  $effect(() => {
+    void page.url.href;
+    if (drawer?.open) drawer.close();
+  });
+
+  function openDrawer() {
+    if (!drawer || drawer.open) return;
+    profileMenu.open = false;
+    drawer.showModal();
+    navigationOpen = true;
+    releaseScroll = lockPageScroll(document);
+  }
+
+  function dismissDrawer(event: MouseEvent) {
+    if (!drawer || event.target !== drawer) return;
+    const rect = drawer.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX >= rect.right ||
+        event.clientY < rect.top || event.clientY >= rect.bottom) drawer.close();
+  }
 
   function closeMenuOnEscape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Node)) return;
     if (profileMenu.open && profileMenu.contains(event.target)) {
       profileMenu.open = false;
       profileMenu.querySelector('summary')?.focus();
-    } else if (navigationOpen && (navigation.contains(event.target) || event.target === navigationToggle)) {
-      navigationOpen = false;
-      navigationToggle.focus();
     }
   }
   const roleName=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'—');
@@ -75,8 +117,8 @@
     <span>Λευτεριά FC</span>
   </a>
   <header class="admin-header">
-    <button class="admin-navigation-toggle" type="button" aria-controls="admin-navigation" aria-expanded={navigationOpen}
-      bind:this={navigationToggle} onclick={() => navigationOpen = !navigationOpen}>
+    <button class="admin-navigation-toggle" type="button" aria-haspopup="dialog" aria-controls="admin-navigation" aria-expanded={navigationOpen}
+      bind:this={navigationToggle} onclick={openDrawer}>
       <PublicIcon name={navigationOpen ? 'close' : 'menu'} size={21}/><span>Μενού</span>
     </button>
     <div class="admin-header-context">
@@ -108,7 +150,8 @@
     </div>
   </header>
   <div class="admin-workspace-body">
-    <nav class="admin-sidebar" id="admin-navigation" data-navigation-open={navigationOpen} bind:this={navigation}
+    {#snippet workspaceNavigation()}
+    <nav class="admin-sidebar"
       aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
       <div class="admin-navigation-heading">Χώροι εργασίας</div>
       <!-- Only the work areas are visible by default. A native disclosure
@@ -333,6 +376,24 @@
         aria-current={active==='settings'?'page':undefined}
         data-testid="admin-settings-link"><PublicIcon name="file" size={19}/> <span>Ρυθμίσεις & πρόσβαση</span></a>
     </nav>
+    {/snippet}
+    {#if compactNavigation}
+      <dialog id="admin-navigation" class="admin-drawer" bind:this={drawer} aria-labelledby="admin-drawer-title"
+        onclick={dismissDrawer} onclose={() => {
+          releaseDrawer();
+          if (compactNavigation && document.activeElement === document.body) navigationToggle.focus();
+        }}>
+        <div class="admin-drawer-heading">
+          <h2 id="admin-drawer-title">Μενού</h2>
+          <button type="button" aria-label="Κλείσιμο μενού" onclick={() => drawer?.close()}>
+            <PublicIcon name="close" size={20}/>
+          </button>
+        </div>
+        {@render workspaceNavigation()}
+      </dialog>
+    {:else}
+      {@render workspaceNavigation()}
+    {/if}
     <main class="admin-content" id="admin-main" tabindex="-1">{@render children()}</main>
   </div>
 </div>

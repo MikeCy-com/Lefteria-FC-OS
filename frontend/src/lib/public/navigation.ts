@@ -14,7 +14,7 @@ export const publicNavigation: readonly PublicNavigationItem[] = [
     ["about", "Η ιστορία μας", "/about"], ["join", "Γίνε μέλος", "/join"], ["seasons", "Παλαιότερες σεζόν", "/seasons"],
     ["partners", "Συνεργάτες", "/partners"], ["sponsors-team", "Χορηγοί πρώτης ομάδας", "/sponsors/first-team"], ["sponsors-academy", "Χορηγοί ακαδημίας", "/sponsors/academy"],
   ] },
-  { id: "team", label: "ΠΡΩΤΗ ΟΜΑΔΑ", icon: 'users', items: [
+  { id: "team", label: "ΟΜΑΔΑ", icon: 'users', items: [
     ["overview", "Πρώτη ομάδα", "/team"], ["roster", "Ρόστερ", "/team?tab=roster"], ["staff", "Τεχνικό επιτελείο", "/team?tab=staff"],
     ["schedule", "Πρόγραμμα αγώνων", "/team?tab=schedule"], ["results", "Αποτελέσματα", "/team?tab=results"],
     ["standings", "Βαθμολογία", "/team/standings"], ["statistics", "Στατιστικά", "/team?tab=statistics"],

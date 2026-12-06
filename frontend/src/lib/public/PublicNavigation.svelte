@@ -13,6 +13,7 @@
   let menu: HTMLDialogElement;
   let title: HTMLHeadingElement;
   let menuBody: HTMLDivElement;
+  let railCategory = $state<string | null>(null);
   let menuOpen = $state(false); let selectedCategory = $state<string | null>(null);
   let drawerReady = $state(false);
   onMount(() => { drawerReady = true; });
@@ -80,11 +81,15 @@
   <div class="club-rail-links">
     {#each websiteNavigation as item (item.id)}
       {#if item.items}
-        <button type="button" class:is-current={isCurrent(item)} aria-haspopup="dialog"
-          aria-controls="public-menu-drawer" aria-expanded={menuOpen && selectedCategory === item.id}
-          onclick={() => void open(item.id)} data-testid={`public-rail-${item.id}`}>
-          <Icon name={item.icon} size={19} /><span>{item.label}</span>
+        <button type="button" class:is-current={isCurrent(item)} aria-expanded={railCategory === item.id}
+          aria-controls={`rail-links-${item.id}`} onclick={() => railCategory = railCategory === item.id ? null : item.id} data-testid={`public-rail-${item.id}`}>
+          <Icon name={item.icon} size={19} /><span>{item.label}</span><Icon name="chevron" size={14} />
         </button>
+        <div id={`rail-links-${item.id}`} class="club-rail-children" hidden={railCategory !== item.id}>
+          {#each categoryLinks(item, groups) as [id, label, href] (id)}
+            <a {href} aria-current={navigationLinkCurrent(href, page.url, groups)}>{label}</a>
+          {/each}
+        </div>
       {:else}
         <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups)}
           class:is-current={isCurrent(item)} data-testid={`public-rail-${item.id}`}>
@@ -100,7 +105,7 @@
       aria-controls="public-menu-drawer" aria-expanded={menuOpen}
       onclick={() => void open()} data-testid="public-menu-open"><Icon name="menu" size={22} /></button>
     <a href="/" class="public-header-brand" data-testid="public-header-logo">
-      <PublicImage src={club?.logo_url} alt="" eager /><span><strong>{name}</strong><small>ΙΔΡ. {club?.founded || '2024'}</small></span>
+      <PublicImage src={club?.logo_url} alt="" eager /><strong>{name}</strong><span class="club-wordmark-detail"><b>LEFTERIA FOOTBALL CLUB</b><small>LIMASSOL · CYPRUS</small></span>
     </a>
     <div class="public-header-tools">
       <SiteSearch {groups} {organization} navigation={websiteNavigation} />

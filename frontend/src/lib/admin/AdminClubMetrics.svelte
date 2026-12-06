@@ -96,7 +96,8 @@
 <section class="admin-panel admin-club-metrics" aria-label={organization === 'lefteria_fc' ? 'Στατιστικά συλλόγου' : 'Στατιστικά Ακαδημίας'} data-testid="admin-club-metrics">
   <header class="admin-club-metrics-heading">
     <div>
-      <h3>{organization === 'lefteria_fc' ? 'Λευτεριά FC' : 'Ακαδημία Λευτεριάς FC'}</h3>
+      <p class="admin-club-metrics-scope">Επισκόπηση · {organization === 'lefteria_fc' ? 'Σύλλογος' : 'Ακαδημία'}</p>
+      <h2>Στοιχεία οργανισμού</h2>
     </div>
     <button type="button" class="admin-secondary" disabled={loading} onclick={() => refresh++}>Ανανέωση</button>
   </header>

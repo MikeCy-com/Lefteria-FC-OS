@@ -22,7 +22,7 @@ test('unmigrated projections retain their working links and invalid or conflicti
   const legacy = {id:'opaque/B',name:'U12 Λεμεσού'};
   assert.equal(academyGroupLink(legacy), '/academy/u12-lemesoy');
   assert.equal(resolveAcademyGroup('opaque/B', [legacy]), legacy);
-  for (const invalid of ['registration','groups','philosophy','/admin','../private','a'.repeat(81)]) {
+  for (const invalid of ['registration','groups','philosophy','/admin','../private','legacy-130d36bf-d0ae-4b6a-98f0-b29cbba629c5','a'.repeat(81)]) {
     const group = {...legacy, public_slug: invalid};
     assert.equal(academyGroupLink(group), '/academy/u12-lemesoy');
     assert.equal(resolveAcademyGroup(invalid, [group]), undefined);
