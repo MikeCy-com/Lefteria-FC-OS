@@ -7592,6 +7592,81 @@
         ],
         "type": "object"
       },
+      "PublicChangelogDocument": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicChangelogEntry"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "version"
+        ],
+        "type": "object"
+      },
+      "PublicChangelogEntry": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "released_at": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "title",
+          "summary",
+          "items",
+          "type",
+          "status",
+          "released_at",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "PublicClub": {
         "properties": {
           "address": {
@@ -21126,6 +21201,36 @@
         ],
         "tags": [
           "Website administration"
+        ]
+      }
+    },
+    "/api/changelog": {
+      "get": {
+        "operationId": "GetPublicChangelog",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicChangelogDocument"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
         ]
       }
     },

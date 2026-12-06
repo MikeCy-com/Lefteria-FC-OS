@@ -10,6 +10,7 @@ namespace LefteriaFc.Identity.IntegrationTests;
 
 internal sealed partial class TestDatabase(FixtureConfiguration fixture, string otpKey)
 {
+    internal FixtureConfiguration Fixture => fixture;
     private readonly HashSet<string> phones = new(StringComparer.Ordinal);
     private readonly List<Guid> adminIds = [];
     internal IReadOnlyCollection<Guid> SnapshotFixtureAdminIds() => adminIds.ToArray();

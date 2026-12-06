@@ -68,6 +68,17 @@ try {
   assert.equal(document.components.securitySchemes.WebAdmin.in, 'cookie');
   assert.equal(document.components.securitySchemes.WebAdmin.name, '__Host-lefteria-admin');
   assert.equal(document.paths['/api/admin/auth/login'].post.security, undefined);
+  const changelog = document.paths['/api/changelog'].get;
+  assert.equal(changelog.operationId, 'GetPublicChangelog');
+  assert.equal(changelog.security, undefined);
+  assert.deepEqual(Object.keys(changelog.responses).sort(), ['200', '503']);
+  assert.equal(changelog.responses['200'].content['application/json'].schema.$ref, '#/components/schemas/PublicChangelogDocument');
+  assert.deepEqual(document.components.schemas.PublicChangelogDocument.required.sort(), ['items', 'version']);
+  assert.deepEqual(Object.keys(document.components.schemas.PublicChangelogEntry.properties).sort(),
+    ['created_at', 'id', 'items', 'released_at', 'status', 'summary', 'title', 'type', 'updated_at', 'version']);
+  assert.equal(document.paths['/api/admin/changelog'], undefined);
+  assert.equal(document.paths['/api/admin/system/status'], undefined);
+
   const trialsAdmin = document.paths['/api/admin/trials/settings'];
   assert.deepEqual(Object.keys(trialsAdmin), ['get']);
   assert.deepEqual(trialsAdmin.get.security, [{ WebAdmin: [] }]);

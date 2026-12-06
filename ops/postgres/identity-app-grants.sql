@@ -675,6 +675,7 @@ BEGIN
 END
 $ddl_guard$;
 \ir public-sections-app-grants.sql
+\ir public-changelog-grants.sql
 -- Private receipt data is never available through direct runtime reads.
 REVOKE ALL ON TABLE club.app_private_read_receipts FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.ack_mobile_private_read(
