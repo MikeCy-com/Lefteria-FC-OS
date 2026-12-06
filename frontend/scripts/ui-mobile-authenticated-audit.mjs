@@ -80,6 +80,11 @@ try {
         avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]
       };
       let meChecks=0,unexpected=0;
+      const coachDirectory=Array.from({length:10},(_,i)=>({
+        id:'directory-'+(i+1), organization_id:i===9?'lefteria_fc_academy':'lefteria_fc',
+        name:i===9?'Ανδρέας Δοκιμή':'Δοκιμή '+(i+1)
+      }));
+      const goalReads=[];
       const bearer='Bearer mock-isolated-'+role;
       try{
         await context.addInitScript(({role})=>{
@@ -104,6 +109,13 @@ try {
           if(apiPath==='/api/mobile/auth/me' && request.method()==='GET'){
             meChecks++;
             await route.fulfill({...response,status:200,body:JSON.stringify(identity)});
+          }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/coach/feedback/targets'){
+            await route.fulfill({...response,status:200,body:JSON.stringify({items:coachDirectory})});
+          }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/coach/players/directory-10/development-goals'){
+            goalReads.push(new URL(request.url()).searchParams.get('organization_id'));
+            await route.fulfill({...response,status:200,body:JSON.stringify({
+              player_id:'directory-10',organization_id:'lefteria_fc_academy',total:0,goals:[]
+            })});
           }else if(apiPath==='/api/mobile/management/organization' && role==='management'){
             await route.fulfill({...response,status:200,
               body:JSON.stringify({available_organizations:[],organization_id:null,
@@ -128,6 +140,31 @@ try {
         if(role==='fan'){
           await page.getByTestId('mobile-club-preview').waitFor();
           assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
+        }
+        if(role==='coach'){
+          const panel=page.getByTestId('coach-home-feedback-targets');
+          const search=panel.getByRole('searchbox',{name:'Αναζήτηση παικτών'});
+          const rows=panel.getByTestId('coach-player-goals-toggle');
+          await search.waitFor();
+          assert.equal(await rows.count(),10);
+          await search.fill('ακαδημια ΑΝΔΡΕΑΣ');
+          const lastPlayer=panel.getByRole('button',{name:/Ανδρέας Δοκιμή/});
+          await lastPlayer.waitFor();
+          assert.equal(await rows.count(),1);
+          assert.deepEqual(goalReads,[]);
+          await lastPlayer.focus();
+          await page.keyboard.press('Enter');
+          await panel.getByText('Δεν υπάρχουν διαθέσιμοι στόχοι για προβολή.').waitFor();
+          assert.deepEqual(goalReads,['lefteria_fc_academy']);
+          assert.equal(await lastPlayer.getAttribute('aria-expanded'),'true');
+          await lastPlayer.click();
+          assert.equal(await lastPlayer.getAttribute('aria-expanded'),'false');
+          await search.fill('ανύπαρκτος');
+          await panel.getByText('Δεν βρέθηκαν παίκτες για αυτή την αναζήτηση.').waitFor();
+          assert.equal(await rows.count(),0);
+          await search.fill('');
+          await rows.last().waitFor();
+          assert.equal(await rows.count(),10);
         }
         const snapshot=await page.evaluate(()=>({
           pathname:location.pathname,
