@@ -67,11 +67,11 @@ Operations: 0 (none) · screens: 39
 
 Club profile, teams, players, staff, seasons, standings, venues, academy, transfers.
 
-Operations: 24 (missing 12, partial 12) · screens: 0
+Operations: 24 (missing 11, partial 13) · screens: 0
 
 <details><summary>Operations</summary>
 
-- `GET /api/club` — missing (club)
+- `GET /api/club` — partial (club)
 - `GET /api/players` — partial (players)
 - `GET /api/players/birthdays` — partial (players)
 - `GET /api/staff/birthdays` — partial (staff)
