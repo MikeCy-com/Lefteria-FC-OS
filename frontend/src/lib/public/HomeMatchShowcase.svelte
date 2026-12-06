@@ -1,76 +1,101 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
-  import type {PublicSite,PublicFixture} from './types';
-  import {snapshotInstant,nextPublicFixture,fixtureCountdown} from './fixture-clock';
-  import {greekDate} from './content';
-  import {fixturePublicLink} from './public-urls';
-  import {latestCompletedFirstTeamFixtures,displayedFinalScore} from './home-match-showcase';
+  import { onMount, type Snippet } from 'svelte';
+  import type { PublicSite } from './types';
+  import { snapshotInstant, upcomingPublicFixtures } from './fixture-clock';
+  import { greekDate } from './content';
+  import { fixturePublicLink } from './public-urls';
+  import { latestCompletedFirstTeamFixtures, displayedFinalScore } from './home-match-showcase';
+  import { defaultPublicClubTeam, matchesPublicClubTeam, publishedClubTeams } from './team-scope';
   import TeamCrest from './TeamCrest.svelte';
-  let {site,available=true}:{site:PublicSite|null;available?:boolean}=$props();
-  let now=$state<number|null>(null);
-  const snapshot=$derived(site?.generated_at&&site.time_zone?snapshotInstant({generated_at:site.generated_at,time_zone:site.time_zone}):null);
-  const current=$derived(snapshot===null?null:now??snapshot);
-  const firstTeam=$derived((site?.fixtures??[]).filter(f=>f.organization_id==='lefteria_fc').map(f=>({...f,kickoff_at:site?.fixture_clock?.find(t=>t.id===f.id)?.kickoff_at??null})));
-  const next=$derived(nextPublicFixture(firstTeam,current));
-  const last=$derived(latestCompletedFirstTeamFixtures(firstTeam)[0]);
-  const remaining=$derived(next&&current!==null?fixtureCountdown(next,current):null);
-  const score=$derived(last?displayedFinalScore(last):null);
-  onMount(()=>{const update=()=>now=Date.now();update();const timer=window.setInterval(update,1000);return()=>window.clearInterval(timer);});
+  import Icon from './PublicIcon.svelte';
+
+  let { site, available = true, standings }: { site: PublicSite | null; available?: boolean; standings?: Snippet } = $props();
+  let view = $state<'upcoming' | 'results'>('upcoming');
+  let now = $state<number | null>(null);
+  const teams = $derived(publishedClubTeams(site?.teams));
+  const teamId = $derived(defaultPublicClubTeam(teams)?.id ?? null);
+  const firstTeam = $derived((site?.fixtures ?? []).filter(match =>
+    match.organization_id === 'lefteria_fc' && matchesPublicClubTeam(match.team_id, teamId, teams.length)));
+  const snapshot = $derived(site?.generated_at && site.time_zone
+    ? snapshotInstant({generated_at: site.generated_at, time_zone: site.time_zone}) : null);
+  const timed = $derived(firstTeam.map(match => ({...match,
+    kickoff_at: site?.fixture_clock?.find(clock => clock.id === match.id)?.kickoff_at ?? null})));
+  const rows = $derived((view === 'results' ? latestCompletedFirstTeamFixtures(firstTeam)
+    : upcomingPublicFixtures(timed, snapshot === null ? null : now ?? snapshot)).slice(0, 4));
+  const fullSchedule = $derived(view === 'results' ? '/team?tab=results' : '/team?tab=schedule');
+  onMount(() => {
+    const update = () => { now = Date.now(); };
+    update();
+    const interval = window.setInterval(update, 1000);
+    return () => window.clearInterval(interval);
+  });
 </script>
-{#snippet teams(fixture:PublicFixture,center:string)}
-  <div class="showcase-teams">
-    <div><TeamCrest name={fixture.home_team} logo={fixture.home_team_logo} clubName={site?.club?.name} clubLogo={site?.club?.logo_url}/><strong class="public-card-title">{fixture.home_team}</strong></div>
-    <strong class="showcase-score">{center}</strong>
-    <div><TeamCrest name={fixture.away_team} logo={fixture.away_team_logo} clubName={site?.club?.name} clubLogo={site?.club?.logo_url}/><strong class="public-card-title">{fixture.away_team}</strong></div>
-  </div>
-{/snippet}
-<section class="home-match-showcase" aria-label="Αγώνες πρώτης ομάδας" data-testid="home-match-showcase">
-  {#if !available}
-    <div class="showcase-unavailable" role="status" data-testid="home-match-showcase-unavailable">
-      <div><p class="public-eyebrow">ΚΕΝΤΡΟ ΑΓΩΝΩΝ</p><h2>Τα στοιχεία αγώνων δεν είναι διαθέσιμα αυτή τη στιγμή.</h2>
-        <p>Δοκιμάστε ξανά αργότερα ή ανοίξτε το πρόγραμμα της ομάδας.</p></div>
-      <a class="public-button public-button-outline" href="/team?tab=schedule">ΠΡΟΓΡΑΜΜΑ ΑΓΩΝΩΝ ↗</a>
+<section class="match-centre" aria-labelledby="home-match-centre-title" data-testid="home-match-showcase">
+  <header>
+    <div><p>Ομάδα</p><h2 id="home-match-centre-title" lang="en">Match Centre</h2></div>
+    <a href={fullSchedule}>Όλοι οι αγώνες <Icon name="arrow" size={16}/></a>
+  </header>
+  <div class="centre-columns" class:with-standings={!!standings}>
+    <div class="centre-fixtures">
+      {#if !available}
+        <p role="status" data-testid="home-match-showcase-unavailable">Τα στοιχεία αγώνων δεν είναι διαθέσιμα αυτή τη στιγμή.</p>
+      {:else}
+        <div class="centre-filters" role="group" aria-label="Αγώνες">
+          <button type="button" aria-pressed={view === 'upcoming'} onclick={() => view = 'upcoming'}>Επόμενοι</button>
+          <button type="button" aria-pressed={view === 'results'} onclick={() => view = 'results'}>Αποτελέσματα</button>
+        </div>
+        {#if rows.length}
+          <ol>
+            {#each rows as match (match.id)}
+              <li><a href={fixturePublicLink(match)} class="fixture-line">
+                <time datetime={match.match_date}>{greekDate(match.match_date)}{#if match.match_time}<small>{match.match_time}</small>{/if}</time>
+                <span class="teams">
+                  <span class="side home"><strong>{match.home_team}</strong><TeamCrest name={match.home_team} logo={match.home_team_logo} clubName={site?.club?.name} clubLogo={site?.club?.logo_url}/></span>
+                  <b class="score">{view === 'results' ? displayedFinalScore(match) ?? '—' : 'VS'}</b>
+                  <span class="side"><TeamCrest name={match.away_team} logo={match.away_team_logo} clubName={site?.club?.name} clubLogo={site?.club?.logo_url}/><strong>{match.away_team}</strong></span>
+                </span>
+                <span class="venue">{match.venue ?? ''}</span><Icon name="arrow" size={15}/>
+              </a></li>
+            {/each}
+          </ol>
+        {:else}
+          <p role="status">{view === 'results' ? 'Δεν έχουν δημοσιευτεί αποτελέσματα.' : 'Δεν υπάρχουν προγραμματισμένοι αγώνες.'}</p>
+        {/if}
+      {/if}
     </div>
-  {:else}
-  <article class="showcase-card">
-    <h2>ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ</h2>
-    {#if next}
-      <p class="public-caption">{next.competition??''} · {greekDate(next.match_date)} {next.match_time??''}</p>
-      {@render teams(next,'VS')}
-      {#if remaining}<div class="showcase-countdown" aria-label="Αντίστροφη μέτρηση">{#each remaining as value,i}<div><strong>{String(value).padStart(2,'0')}</strong><small>{['ΗΜΕΡΕΣ','ΩΡΕΣ','ΛΕΠΤΑ','ΔΕΥΤ.'][i]}</small></div>{/each}</div>{/if}
-      {#if next.venue}<p>{next.venue}</p>{/if}
-      <a class="public-button public-button-outline" href={fixturePublicLink(next)}>ΛΕΠΤΟΜΕΡΕΙΕΣ ΑΓΩΝΑ ↗</a>
-    {:else}<p>Δεν έχει δημοσιευτεί επόμενος αγώνας.</p><a class="public-button public-button-outline" href="/team?tab=schedule">ΠΡΟΓΡΑΜΜΑ ↗</a>{/if}
-  </article>
-  <article class="showcase-card">
-    <h2>ΤΕΛΕΥΤΑΙΟΣ ΑΓΩΝΑΣ</h2>
-    {#if last}
-      <p class="public-caption">{last.competition??''} · {greekDate(last.match_date)}</p>
-      {@render teams(last,score??'—')}
-      <p>{score===null?'Το τελικό σκορ δεν έχει δημοσιευτεί.':'Τελικό αποτέλεσμα'}</p>
-      <a class="public-button public-button-outline" href={fixturePublicLink(last)}>ΛΕΠΤΟΜΕΡΕΙΕΣ ΑΓΩΝΑ ↗</a>
-    {:else}<p>Δεν έχουν δημοσιευτεί αποτελέσματα.</p><a class="public-button public-button-outline" href="/team?tab=results">ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a>{/if}
-  </article>
-  {/if}
+    {#if standings}{@render standings()}{/if}
+  </div>
 </section>
 <style>
-.home-match-showcase{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--lf-layout-card-gap,16px);padding:24px var(--lf-layout-gutter,28px)}
-.showcase-unavailable{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:clamp(20px,3vw,34px);border:1px solid var(--lf-color-border,#303030);border-inline-start:3px solid var(--lf-color-accent,#f6bb38);background:var(--lf-color-surface,#111);color:var(--lf-color-text,#fff)}
-.showcase-unavailable h2{margin:0;color:var(--lf-color-text,#fff);font:800 clamp(20px,2.4vw,30px)/1.1 'Fira Sans Extra Condensed',sans-serif}
-.showcase-unavailable p:not(.public-eyebrow){margin:8px 0 0;color:var(--lf-color-muted,#aaa);font-size:14px;line-height:1.55}
-.showcase-unavailable .public-eyebrow{margin:0 0 6px;color:var(--lf-color-accent,#f6bb38);font-size:11px;font-weight:800;letter-spacing:.1em}
-.showcase-unavailable .public-button{flex:none}
-.showcase-card{background:var(--lf-color-bg,#080808);border:1px solid var(--lf-color-border,#303030);color:var(--lf-color-text,#fff);border-radius:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:24px 16px;min-width:0}
-.showcase-card h2{color:var(--lf-color-accent,#f6bb38);margin:0}
-.showcase-card p{margin:0}
-.showcase-teams{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px}
-.showcase-teams>div{display:grid;justify-items:center;gap:10px;overflow-wrap:anywhere;min-width:0}
-.showcase-teams :global(.public-team-crest){width:clamp(60px,8vw,100px);height:clamp(60px,8vw,100px);margin:0}
-.showcase-score{font-size:clamp(24px,4vw,48px);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--lf-color-accent,#f6bb38)}
-.showcase-countdown{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:min(100%,320px)}
-.showcase-countdown>div{border:1px solid var(--lf-color-border,#393939);padding:8px 2px;display:grid;gap:4px}
-.showcase-countdown strong{font-size:24px;font-variant-numeric:tabular-nums}
-.showcase-countdown small{font-size:10px}
-.showcase-card .public-button{margin-top:auto}
-@media(max-width:767px){.home-match-showcase{grid-template-columns:minmax(0,1fr);padding:16px var(--lf-layout-gutter,16px)}.showcase-unavailable{align-items:flex-start;flex-direction:column;gap:16px}}
+  .match-centre { min-width:0;color:var(--lf-color-text); }
+  header { display:flex;gap:12px;align-items:end;justify-content:space-between;border-bottom:1px solid var(--lf-color-border);padding-bottom:18px; }
+  header p,.centre-filters button,header a { font:800 .85rem/1.2 var(--club-display);text-transform:uppercase; }
+  header p { color:var(--lf-color-accent);margin:0 0 6px;letter-spacing:.08em; }
+  h2 { font:900 clamp(34px,4vw,60px)/1 var(--club-display);margin:0; }
+  header a { display:inline-flex;align-items:center;gap:8px;min-height:44px;color:inherit; }
+  .centre-columns { display:grid;align-items:start;gap:var(--lf-layout-card-gap,24px);margin-top:clamp(16px,3vw,40px); }
+  .centre-columns.with-standings { grid-template-columns:minmax(0,1.9fr) minmax(0,1fr); }
+  .centre-fixtures { min-width:0; }
+  .centre-filters { display:flex;gap:20px;border-bottom:1px solid var(--lf-color-border); }
+  .centre-filters button { min-height:44px;border-bottom:3px solid transparent;color:var(--lf-color-muted); }
+  .centre-filters button[aria-pressed="true"] { border-color:var(--lf-color-accent);color:var(--lf-color-text); }
+  ol { padding:0;margin:0;list-style:none; }
+  .fixture-line { display:grid;grid-template-columns:minmax(72px,.8fr) minmax(0,2.7fr) minmax(50px,.7fr) 16px;align-items:center;gap:clamp(6px,1vw,16px);min-height:78px;border-bottom:1px solid var(--lf-color-border);padding:10px 4px;color:inherit; }
+  time,.venue { font:.86rem/1.2 var(--club-display); }
+  time { font-weight:700; } time small { display:block;margin-top:3px;font-weight:400; }
+  .teams { display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px; }
+  .side { display:flex;align-items:center;gap:7px;min-width:0;font:800 clamp(13px,1.3vw,20px)/1.08 var(--club-display);overflow-wrap:anywhere; }
+  .side.home { justify-content:end;text-align:end; }
+  .side :global(.public-team-crest) { flex:none;width:28px;height:28px; }
+  .score { min-width:44px;padding:8px 4px;border:1px solid var(--lf-color-border);font:800 1.1rem/1 var(--club-display);text-align:center;white-space:nowrap; }
+  .venue,time small { color:var(--lf-color-muted); }
+  .fixture-line:hover,header a:hover { color:var(--lf-color-accent); }
+  .centre-fixtures > p { padding-block:14px;color:var(--lf-color-muted); }
+  @media(max-width:1100px) { .centre-columns.with-standings { grid-template-columns:minmax(0,1fr); } }
+  @media(max-width:600px) {
+    .fixture-line { grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'date arrow' 'clubs clubs' 'venue venue';gap:7px; }
+    .fixture-line time { grid-area:date; } time small { display:inline;margin-left:6px; }
+    .fixture-line > :global(svg) { grid-area:arrow; } .teams { grid-area:clubs; } .venue { grid-area:venue; }
+    .venue:empty { display:none; }
+  }
 </style>

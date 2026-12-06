@@ -475,7 +475,7 @@ public static class WebsitePageEndpoints
     private static readonly IReadOnlyDictionary<string, (string Owner, string[] Ids, string Required)> NativeSectionCatalog =
         new Dictionary<string, (string, string[], string)>(StringComparer.Ordinal)
         {
-            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "destinations", "sideline-promo", "editorial", "news", "match-center", "player-of-the-month", "standings", "academy-spotlight", "reviews", "sponsors"], "hero"),
+            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "destinations", "editorial", "sideline-promo", "news", "match-center", "standings", "player-of-the-month", "academy-spotlight", "reviews", "sponsors"], "hero"),
             ["canonical-team-overview-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
             ["canonical-team-roster-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
             ["canonical-team-staff-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
