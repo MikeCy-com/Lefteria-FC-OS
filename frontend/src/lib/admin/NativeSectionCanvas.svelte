@@ -30,7 +30,10 @@
   }
 
   function allowDrop(event: DragEvent, index: number) {
-    if (!writable || dragging === null || !canReorder(dragging, index)) return;
+    if (!writable || dragging === null || !canReorder(dragging, index)) {
+      dropTarget = null;
+      return;
+    }
     event.preventDefault();
     dropTarget = index;
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
