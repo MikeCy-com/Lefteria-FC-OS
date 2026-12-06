@@ -86,6 +86,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Cohort editorial queue is Academy Super Admin only and default off", CohortQueueBoundaryAsync),
         ("Player 360 digital progress requires Academy Super Admin and an enabled release", PlayerTrainingProgressBoundaryAsync),
         ("Scoped staff progress requires exact Academy role and enabled release", ScopedTrainingProgressBoundaryAsync),
+        ("Configured Player 360 staff progress is private and exact-territory scoped", ConfiguredScopedTrainingProgressAsync),
         ("Admin profile photos are private, sanitized, actor-bound and revoked on session expiry", AdminOwnProfilePhotoAsync),
         ("Drill images require fresh academy authority, exact versions and sanitized private bytes", AdminDrillImagesAsync),
         ("Web-admin role permissions and organization union follow current grants", FreshAuthorityAsync),
