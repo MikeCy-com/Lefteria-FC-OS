@@ -20,7 +20,8 @@ test('club pulse only presents published data and real destinations, without sim
  for(const marker of ["f.organization_id==='lefteria_fc'","['Live','Half Time'].includes(f.status)",'latestCompletedFirstTeamFixtures','articleLink(latest)','fixturePublicLink(live)','/academy/groups','newsAvailable?articles[0]'])assert.ok(pulse.includes(marker),marker);
  assert.doesNotMatch(pulse,/Math\.random|fetch\(|localStorage|setInterval/);
  const home=read('src/routes/+page.svelte');
- assert.doesNotMatch(home,/<HomeClubPulse|<HomeMatchShowcase|<Fixtures/);
+ assert.match(home,/section==='match-center'[\s\S]*?<HomeMatchShowcase site=\{data\.site\} available=\{data\.available\} \/>/);
+ assert.doesNotMatch(home,/<HomeClubPulse|<Fixtures/);
  assert.match(home,/<HomeHero site=\{data.site\}/);
  assert.match(read('src/lib/public/PublicNavigation.svelte'),/href="\/academy\/registration" class="public-button club-register-link"/);
 });

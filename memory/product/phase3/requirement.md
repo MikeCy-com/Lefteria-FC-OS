@@ -2,21 +2,21 @@
 
 Version: phase-3a (covers plan sub-phases 3.1 and 3.2, plus public image serving pulled forward from 3.3)
 
-Goal: every public page looks exactly like live lefteriafc.cy at 390, 768, 1440 and 1920 px, with the same widths, fonts, font sizes, spacing, shell, header, sidebar, footer and cookie banner. Club, squad, academy, staff, seasons, venues and standings data is complete from the API, and the mirrored photos show. Context: [../overview.md](../overview.md). Evidence base: `docs/parity/{design-tokens,design-diff,visual-baseline,phase-plan,ui-matrix,api-matrix}.*`.
+Goal: each public page matches its own live Lefteria FC route, content, identity and responsive composition. The current source reference set covers 96 routes at 1440px and 390px; responsive quality is also checked at 768px and wider. Use `docs/implementation/editorial-ui-direction.md` for the active visual contract. Club, squad, academy, staff, seasons, venues and standings data remain backend-driven.
 
 API parity rule (orchestrator decision): parity means the same capability and data. Each original operation needs an OS operation that serves the same data with the same rules. It does not have to use the same path. New operations follow the OS contract style (`/api/public/...` etc.) and go into `contracts/openapi.json`. A matrix row flips to `ported` only with the OS endpoint plus test evidence. Copying legacy paths is not required.
 
 ## Functional requirements
 
 ### Design system and shell (3.1)
-- REQ-50 [always] The public site shall use the original font stacks: Manrope for body text, Bebas Neue where the original uses it, and the original condensed display font for headings and nav. Font files are self-hosted, licensed and served by the OS.
-- REQ-51 [always] The public site shall use the original font sizes, line heights, weights and letter spacing per element (h1 58 px desktop / 38 px mobile, nav 11 px with icon and label side by side, body 16 px, etc.), as listed in `docs/parity/design-tokens.md`.
-- REQ-52 [always] The public site shall use the original page and container max-widths, header height, rail width, spacing, radii, colours and breakpoints for every public route.
-- REQ-53 [always] The public header, sidebar or rail, mobile menu, footer and header button (tickets, as on live) shall match the original structure and behaviour.
-- REQ-54 [always] The public site shall show the original's cookie-consent banner with the same text and choices. The choice is stored client-side.
-- REQ-55 [always] Elements that the OS adds but live does not have (for example the next-match countdown) shall be removed from public pages. (interpreted)
-- REQ-56 [always] The public site shall serve `/checkout` and `/checkout/success` with the original layout. Card payment stays OFF and shows the original's unavailable or disabled state (fully built in 3.5).
-- REQ-57 [always] Each of the 39 public screens in `ui-matrix.json` shall match the live screenshot at all 4 widths: page height within 10% and the same section order, given the same mirrored content. (interpreted)
+- REQ-50 [current authority] Use the club's current black, gold and white identity as shown in the live route reference and `docs/implementation/editorial-ui-direction.md`.
+- REQ-51 [current authority] Match typography, spacing and type scale to the specific live page's computed appearance; old static token numbers do not override the route reference.
+- REQ-52 [current authority] Match each route's container widths, shell, rail, header, spacing and breakpoints to the current source capture and responsive behavior.
+- REQ-53 [current authority] Preserve route-specific navigation structure and behavior from the current public reference; desktop OS/admin and installed PWA navigation follow the current product contract.
+- REQ-54 [current authority] Match the live cookie-consent state and choices when comparing equivalent public screenshots.
+- REQ-55 [always] Preserve the published next-game feature within the homepage hero composition, including its desktop right-side placement and responsive source behavior. The match data must come from the backend; do not fabricate it.
+- REQ-56 [always] The public site shall serve `/checkout` and `/checkout/success` with the original layout. Card payment stays OFF and shows the unavailable or disabled state under the checkout contract.
+- REQ-57 [always] Compare every route present in the current 96-route source snapshot at 1440px and 390px using equivalent content, language, image/font readiness and consent state. Check additional responsive breakpoints with the OS viewport audit and report any source route/state that cannot be compared.
 
 ### Club, squad, academy and season data (3.2)
 - REQ-58 [always] The public API shall return every published player, including academy and unassigned players. A player page shall exist for every player shown on live.
@@ -40,8 +40,8 @@ API parity rule (orchestrator decision): parity means the same capability and da
 
 ```
 Q-15 Tag: Fidelity.Typography
-     Scale: % of visual-baseline captures where h1, body and nav computed font family + size equal live
-     Meter: scripts/workspace/visual_baseline.py rerun, 39 routes x 4 widths
+     Scale: percent of current route-matched visual comparisons where key typography and layout match the live page
+     Meter: source snapshot route index plus current OS screenshots reviewed at matching viewports; incomplete routes remain explicitly unverified
      Must: 95
      Plan: 100
 ```

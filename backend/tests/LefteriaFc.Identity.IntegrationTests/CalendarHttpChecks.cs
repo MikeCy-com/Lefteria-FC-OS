@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LefteriaFc.Application.CalendarImport;
+using LefteriaFc.Application.MobileAuth;
 using LefteriaFc.Application.Roster;
 using LefteriaFc.Domain.Identity;
 using LefteriaFc.Domain.Organizations;
@@ -56,7 +57,7 @@ internal sealed partial class IdentityHttpChecks
             await CalendarOwnerChecksAsync(input);
             await CalendarScopeChecksAsync(input,player,parent,coach,management,fan);
             await CalendarRoleSwitchBoundaryChecksAsync(input);
-            await CalendarAvailabilityChecksAsync(input,player,parent,coach,management);
+            await CalendarAvailabilityChecksAsync(input,player,parent,coach,management,fan);
             await CalendarFinalBindingChecksAsync(input,player,parent,coach,management);
             await FamilyDelegatedCalendarChecksAsync(input,parent,player,fan);
             await database.AssertCalendarRuntimePermissionsAsync(input);
@@ -476,7 +477,7 @@ internal sealed partial class IdentityHttpChecks
         foreach(var body in new[]{playerMonth,parentMonth,second,fc,coachMonth,coachNovember,club,academy,first,last})AssertCalendarSafe(body.GetRawText(),input);
     }
 
-    private async Task CalendarAvailabilityChecksAsync(CalendarDatabaseFixture input,HttpClient player,HttpClient parent,HttpClient coach,HttpClient management)
+    private async Task CalendarAvailabilityChecksAsync(CalendarDatabaseFixture input,HttpClient player,HttpClient parent,HttpClient coach,HttpClient management,HttpClient fan)
     {
         const string path="/api/mobile/availability";
         var own=await CalendarRequestAsync(parent,HttpMethod.Post,path,new{event_id=input.Id("host")},200);
@@ -523,6 +524,7 @@ internal sealed partial class IdentityHttpChecks
         await CalendarRequestAsync(management,HttpMethod.Get,CalendarResponsesPath(input,"host"),null,200);
         foreach(var row in players)
             Check.True(row.EnumerateObject().All(property=>new[]{"id","name","number","position","image_url","status","updated_at"}.Contains(property.Name)),"Staff response returned a private roster field.");
+        await CalendarEventChecksAsync(input,player,parent,coach,management,fan);
         await using var context=database.CreateContext();
         var actor=input.Accounts.Plan.Mobiles.Single(row=>row.Role=="parent").Id;
         var rows=await context.CalendarResponses.AsNoTracking().Where(row=>row.EventId==input.Id("host")&&row.PlayerId==input.Accounts.ChildId).ToArrayAsync();
@@ -548,6 +550,61 @@ internal sealed partial class IdentityHttpChecks
         foreach(var value in new[]{mine,staff,final,outside})AssertCalendarSafe(value.GetRawText(),input);
     }
 
+    private async Task CalendarEventChecksAsync(CalendarDatabaseFixture input,HttpClient player,HttpClient parent,HttpClient coach,HttpClient management,HttpClient fan)
+    {
+        var hostPath="/api/mobile/calendar/event/"+input.Id("host");
+        var parentAccount=input.Accounts.Plan.Mobiles.Single(row=>row.Role=="parent");
+        var probeSession=new MobileSession(Guid.NewGuid(),parentAccount.Id,parentAccount.Phone,MobileRole.Parent,DateTimeOffset.UtcNow.AddMinutes(5));
+        await using(var probeContext=database.CreateContext())
+        {
+            try
+            {
+                var probe=await new PostgresMobileCalendarRepository(probeContext).GetEventAsync(
+                    probeSession,input.Id("host"),"event",input.Accounts.ChildId,CancellationToken.None);
+                Check.Equal(input.Id("host"),probe.Item?.Id,"Single-event repository lookup returned the wrong source row.");
+            }
+            catch(NpgsqlException error)
+            {
+                throw new InvalidOperationException($"Single-event repository query failed. SQLSTATE={error.SqlState}; exception={error.GetType().Name}.");
+            }
+            catch(MobileAuthException error) when(error.Code==MobileAuthErrorCode.CalendarUnavailable)
+            {
+                throw new InvalidOperationException($"Single-event repository rejected the public projection with {error.Code}.");
+            }
+        }
+        var member=await CalendarRequestAsync(parent,HttpMethod.Get,hostPath,null,200);
+        Check.Equal(input.Accounts.ChildId,member.GetProperty("selected_player_id").GetString(),"Single-event lookup did not retain the canonical child selection.");
+        Check.Equal(input.Id("host"),member.GetProperty("item").GetProperty("id").GetString(),"Single-event lookup returned the wrong item.");
+        var secondPath="/api/mobile/calendar/event/"+input.Id("group-two");
+        var second=await CalendarRequestAsync(parent,HttpMethod.Get,secondPath+"?player_id="+input.SecondChild,null,200);
+        Check.Equal(input.SecondChild,second.GetProperty("selected_player_id").GetString(),"Authorized child selection was not returned.");
+        var wrongChild=await CalendarRequestAsync(parent,HttpMethod.Get,secondPath+"?player_id="+input.Accounts.ChildId,null,404);
+        var wrongOrganization=await CalendarRequestAsync(parent,HttpMethod.Get,"/api/mobile/calendar/match/"+input.Id("shared"),null,404);
+        var fc=await CalendarRequestAsync(parent,HttpMethod.Get,"/api/mobile/calendar/fixture/"+input.Id("shared")+"?player_id="+input.FcChild,null,200);
+        Check.Equal(OrganizationIds.Club,fc.GetProperty("item").GetProperty("organization_id").GetString(),"Parent single-event lookup crossed the selected child's organization.");
+        var own=await CalendarRequestAsync(player,HttpMethod.Get,"/api/mobile/calendar/match/"+input.Id("shared"),null,200);
+        Check.Equal("player",own.GetProperty("role").GetString(),"Player role was not retained in the event response.");
+        var staff=await CalendarRequestAsync(coach,HttpMethod.Get,hostPath,null,200);
+        Check.Equal(OrganizationIds.Academy,staff.GetProperty("item").GetProperty("organization_id").GetString(),"Coach event lookup lost the event organization.");
+        var wrongGroup=await CalendarRequestAsync(coach,HttpMethod.Get,"/api/mobile/calendar/event/"+input.Id("group-two"),null,404);
+        await CalendarRequestAsync(management,HttpMethod.Get,hostPath,null,200);
+        var managementWrongOrganization=await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/calendar/match/"+input.Id("shared"),null,404);
+        var archived=await CalendarRequestAsync(parent,HttpMethod.Get,"/api/mobile/calendar/event/"+input.Id("archived"),null,404);
+        var missing=await CalendarRequestAsync(parent,HttpMethod.Get,"/api/mobile/calendar/event/"+input.Id("missing"),null,404);
+        var unlinked=await CalendarRequestAsync(parent,HttpMethod.Get,hostPath+"?player_id="+input.Accounts.PlayerId,null,404);
+        var notFoundCode=missing.GetProperty("code").GetString();
+        Check.True(new[]{wrongChild,wrongOrganization,wrongGroup,managementWrongOrganization,archived,unlinked}.All(result=>result.GetProperty("code").GetString()==notFoundCode),
+            "Missing, archived and unauthorized calendar event responses were distinguishable.");
+        await CalendarRequestAsync(fan,HttpMethod.Get,hostPath,null,403);
+        await CalendarRequestAsync(coach,HttpMethod.Get,hostPath+"?player_id="+input.Accounts.ChildId,null,404);
+        using(var response=await parent.GetAsync(hostPath))
+        {
+            Check.True(response.Headers.CacheControl?.Private==true&&response.Headers.CacheControl.NoStore&&
+                response.Headers.Pragma.Any(value=>value.Name=="no-cache"),"Single-event calendar response did not use private no-store headers.");
+        }
+        foreach(var value in new[]{member,second,fc,own,staff})AssertCalendarSafe(value.GetRawText(),input);
+    }
+
     private async Task CalendarFinalBindingChecksAsync(CalendarDatabaseFixture input,HttpClient player,HttpClient parent,HttpClient coach,HttpClient management)
     {
         await using var context=database.CreateContext();
@@ -557,6 +614,10 @@ internal sealed partial class IdentityHttpChecks
         var writePath="/api/mobile/availability";
         var month="/api/mobile/calendar?month=2026-10";
         var membership=await context.RosterPlayerAcademyGroups.AsNoTracking().SingleAsync(row=>row.PlayerId==input.Accounts.ChildId&&row.AcademyGroupId==input.Accounts.GroupId);
+        var eventPath="/api/mobile/calendar/event/"+input.Id("host");
+        await AtFinalQueryAsync(()=>CalendarRequestAsync(parent,HttpMethod.Get,eventPath,null,404),
+            ()=>context.RosterPlayerAcademyGroups.Where(row=>row.PlayerId==membership.PlayerId&&row.AcademyGroupId==membership.AcademyGroupId).ExecuteDeleteAsync(),
+            async()=>{context.RosterPlayerAcademyGroups.Add(membership);await context.SaveChangesAsync();});
         await AtFinalQueryAsync(()=>CalendarRequestAsync(parent,HttpMethod.Post,writePath,new{event_id=input.Id("host"),player_id=input.Accounts.ChildId,status="not_going"},403),
             ()=>context.RosterPlayerAcademyGroups.Where(row=>row.PlayerId==membership.PlayerId&&row.AcademyGroupId==membership.AcademyGroupId).ExecuteDeleteAsync(),
             async()=>{context.RosterPlayerAcademyGroups.Add(membership);await context.SaveChangesAsync();});

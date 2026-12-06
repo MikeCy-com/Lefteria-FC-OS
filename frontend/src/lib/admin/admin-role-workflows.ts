@@ -18,6 +18,9 @@ const ACTIONS:Readonly<Record<string,Omit<AdminRoleAction,'href'>>>={
   groups:{id:'groups',title:'Αθλητές & τμήματα',
     description:'Άνοιγμα επαληθευμένων ομάδων, συμμετοχών και αναθέσεων.',
     area:'academy'},
+  assigned_groups:{id:'assigned_groups',title:'Τα τμήματά μου',
+    description:'Πρόγραμμα, προπονήσεις και παρουσίες στα τμήματα που σου έχουν ανατεθεί.',
+    area:'team'},
   territories:{id:'territories',title:'Πόλεις & γήπεδα',
     description:'Κοινά γήπεδα και αντίπαλοι ανά πόλη, ομάδες ανά τοποθεσία.',
     area:'team'},
@@ -71,7 +74,7 @@ const BY_ROLE:Readonly<Record<string,readonly string[]>>={
   cashier:['registers'],
   editor:['news','pages','hub_editorial','sponsors','club'],
   marketing:['leads','news','pages','sponsors','hub_editorial'],
-  coach:['groups','onboarding'],
+  coach:['assigned_groups','onboarding'],
   matchday_editor:['groups','announcements','onboarding']
 };
 
@@ -86,7 +89,7 @@ export function adminRoleActions(user:AdminUser):AdminRoleAction[]{
     const href=permitted.get(id),item=ACTIONS[id];
     if(!href||!item)continue;
     // Group CRM endpoints are currently restricted to Manager/Super Admin.
-    // A Coach/Match-day module listing alone cannot open this admin roster.
+    // Assigned-group schedule is a distinct, server-authorized coach module.
     if(id==='groups'&&!['manager','super_admin'].includes(user.role))continue;
     // Distinguish an organization-wide roster lookup from exact group read.
     // Player CRM only exists for managers with Academy write scope.

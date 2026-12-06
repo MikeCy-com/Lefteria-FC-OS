@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const migration = readFileSync(new URL(
   '../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261122190000_AcademyParentDocumentUploadCapability.cs',
   import.meta.url
-), 'utf8');
+), 'utf8').replaceAll('\r\n', '\n');
 
 // This suite is deliberately source-level: it guards the fail-closed SQL
 // migration contract without requiring a database or enabling public intake.

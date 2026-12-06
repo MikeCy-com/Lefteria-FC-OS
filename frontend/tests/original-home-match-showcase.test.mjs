@@ -20,8 +20,9 @@ test('original-style match showcase uses the existing public snapshot, links and
  assert.doesNotMatch(component,/fetch\(|localStorage|Math\.random/);
  const page=read('src/routes/+page.svelte');
  assert.match(page,/<HomeHero/);
- assert.doesNotMatch(page,/<HomeMatchShowcase|<Fixtures/);
- assert.ok(page.indexOf('<HomeNews')<page.indexOf('<SidelineBanner'));
+ assert.match(page,/section==='match-center'[\s\S]*?<HomeMatchShowcase site=\{data\.site\} available=\{data\.available\} \/>/);
+ assert.match(page,/homeSections = \$derived\(resolveNativeSectionLayout\('canonical-home-sections'/);
+ assert.doesNotMatch(page,/<Fixtures/);
  const frame=read('src/lib/admin/AdminFrame.svelte');
  assert.ok(frame.indexOf('data-testid="admin-pos-link"')<frame.indexOf('data-testid="admin-crm-navigation"'));
  assert.ok(frame.indexOf('data-testid="admin-crm-navigation"')<frame.indexOf('data-testid="admin-first-team-navigation"'));

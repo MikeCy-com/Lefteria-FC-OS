@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { ROLE_NAMES, TAB_NAMES, canComposePost, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { MobileIconName, UiAction } from './component-types.ts';
@@ -24,7 +24,7 @@
     onRoleChange: (role: MobileRole) => UiAction;
     onNotifications: () => UiAction;
     onProfile: () => UiAction;
-    onCreatePost: () => UiAction;
+    onCreatePost?: () => UiAction;
     onBack?: () => UiAction;
   }
 
@@ -36,6 +36,7 @@
   let roleTrigger = $state<HTMLButtonElement>();
   let roleMenu = $state<HTMLDivElement>();
   let mainContent = $state<HTMLElement>();
+  let keyboardDestination = $state<MobileTab | null>(null);
   let paintedTab: MobileTab | undefined;
   function dismissRoles(event: PointerEvent) {
     if (!roleMenuOpen) return;
@@ -48,8 +49,8 @@
   const roles = $derived(guest ? [] : [...new Set(availableRoles)]);
   const tabs = $derived(guest ? guestTabs : primaryTabs(role));
   const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!guestTabs.includes(tab)) : desktopSecondaryTabs(role));
+  const hasComposer = $derived(!guest && canComposePost(role) && !!onCreatePost);
   const selectedPrimaryTab = $derived(guest ? (guestTabs.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab)?'more':null) : contextualBottomTabFor(activeTab, role));
-  const hasComposer = $derived(!guest && canComposePost(role));
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
 
   $effect(() => { if (avatarUrl) avatarFailed = false; });
@@ -67,13 +68,21 @@
     const animation = region.animate([{ opacity: .8 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
     return () => animation.cancel();
   });
+  $effect(() => {
+    const destination=keyboardDestination;
+    if(!destination||activeTab!==destination||!mainContent)return;
+    void tick().then(()=>{
+      if(keyboardDestination!==destination)return;
+      mainContent?.focus({preventScroll:true});
+      keyboardDestination=null;
+    });
+  });
 
   async function selectTab(tab: MobileTab, keyboard: boolean) {
     roleMenuOpen = false;
+    keyboardDestination=keyboard?tab:null;
     await onTabChange(tab);
-    if (!keyboard || activeTab !== tab) return;
-    await tick();
-    mainContent?.focus({ preventScroll: true });
+    if(!keyboard)keyboardDestination=null;
   }
 
   function closeRoles(event: KeyboardEvent) {
@@ -135,12 +144,6 @@
         {/if}
       </div>
       <div class="header-actions">
-        {#if hasComposer}
-          <button type="button" class="header-action composer-action" aria-label="Δημιουργία ανάρτησης" disabled={busy}
-            onclick={() => void onCreatePost()} data-testid="mobile-create-post">
-            <MobileIcon name="plus" size={22} />
-          </button>
-        {/if}
         <button type="button" class="header-action" disabled={busy} aria-current={activeTab === 'notifications' ? 'page' : undefined}
           aria-label={notificationCount > 0 ? `Ειδοποιήσεις: ${notificationCount} μη αναγνωσμένες` : 'Ειδοποιήσεις'}
           onclick={() => { roleMenuOpen = false; void onNotifications(); }} data-testid="mobile-notifications">
@@ -175,13 +178,21 @@
 
   <nav class="bottom-nav" aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
     <div class="bottom-items">
-      {#each tabs as tab (tab)}
+      {#each tabs as tab, index (tab)}
         <button type="button" class:active={selectedPrimaryTab === tab}
           aria-current={selectedPrimaryTab === tab ? (activeTab === tab ? 'page' : 'location') : undefined}
           disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`bottom-tab-${tab}`}>
           <span class="nav-icon"><MobileIcon name={iconForTab(tab)} size={21} /></span>
-          <span class="nav-label">{TAB_NAMES[tab]}</span>
+          <span class="nav-label">{tabNameFor(tab, role)}</span>
         </button>
+        {#if hasComposer && index === 2}
+          <button type="button" class="fan-create-action desktop-composer-action" aria-label="Δημιουργία ανάρτησης"
+            title="Δημιουργία ανάρτησης" disabled={busy} onclick={() => void onCreatePost?.()}
+            data-testid="mobile-create-post">
+            <span class="nav-icon" aria-hidden="true"><MobileIcon name="plus" size={23} /></span>
+            <span class="desktop-composer-label">Δημιουργία ανάρτησης</span>
+          </button>
+        {/if}
       {/each}
     </div>
     {#if desktopTabs.length}
@@ -191,7 +202,7 @@
           <button type="button" aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
             onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`desktop-tab-${tab}`}>
             <span class="nav-icon"><MobileIcon name={iconForTab(tab)} size={20} /></span>
-            <span class="nav-label">{TAB_NAMES[tab]}</span>
+            <span class="nav-label">{tabNameFor(tab, role)}</span>
           </button>
         {/each}
       </div>
@@ -237,6 +248,14 @@
   .bottom-items > button:hover:not(:disabled) { background:var(--lf-surface); color:var(--lf-text); }
   .bottom-items > button.active { border-top-color:var(--lf-accent); background:#231c12; color:var(--lf-accent-bright); }
   .composer-action { color:var(--lf-accent); }
+  .mobile-more-action { color:var(--lf-muted); }
+  .mobile-more-action[aria-current='page'] { color:var(--lf-accent); }
+  .fan-create-action { display:grid; place-items:center; align-self:center; justify-self:center; width:48px; height:48px; margin-top:-13px; padding:0; border:1px solid #ffffff52; border-radius:50%; background:var(--lf-accent); color:var(--lf-on-accent); box-shadow:0 5px 22px color-mix(in srgb,var(--lf-accent) 24%,transparent); cursor:pointer; }
+  .fan-create-action:hover:not(:disabled) { transform:translateY(-2px); }
+  .fan-create-action:disabled, .desktop-composer-action:disabled { opacity:.55; cursor:wait; }
+  .desktop-composer-action { display:none; }
+  .fan-create-action.desktop-composer-action { display:grid; }
+  .desktop-composer-label { display:none; }
   .desktop-extra-nav, .desktop-website { display:none; }
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .skip-link:focus { transform:none; }
@@ -252,11 +271,15 @@
     .mobile-shell { --app-bar:72px; display:grid; grid-template-columns:220px minmax(0,1fr); grid-template-rows:auto 1fr; align-items:start; }
     .mobile-header { grid-column:1/-1; }
     .mobile-content { grid-column:2; grid-row:2; padding-bottom:48px; }
+    .mobile-more-action { display:none; }
     .bottom-nav { position:sticky; grid-column:1; grid-row:2; inset:var(--app-bar) auto auto; top:calc(var(--app-bar) + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; min-height:calc(100dvh - var(--app-bar) - env(safe-area-inset-top,0px)); max-height:calc(100dvh - var(--app-bar) - env(safe-area-inset-top,0px)); overflow:auto; border-top:0; border-right:1px solid var(--lf-line); padding:22px 14px; }
     .bottom-items { display:flex; flex:none; flex-direction:column; gap:4px; padding:0; }
     .bottom-items > button, .desktop-website { display:flex; align-items:center; gap:10px; min-height:48px; padding:7px 9px; }
     .nav-icon { flex:0 0 36px; width:36px; height:34px; }
     .nav-label { width:auto; font-size:14px; text-align:start; }
+    .fan-create-action { display:none; }
+    .desktop-composer-action { display:flex; align-items:center; gap:10px; min-height:46px; margin:9px 0 0; padding:8px 10px; border:1px solid var(--lf-line); border-radius:3px; background:var(--lf-surface); color:var(--lf-accent-bright); font-weight:700; text-align:start; cursor:pointer; }
+    .desktop-composer-label { display:inline; }
     .desktop-extra-nav { display:grid; flex:none; gap:4px; margin-top:18px; padding-top:12px; border-top:1px solid var(--lf-line); }
     .desktop-extra-nav > p { margin:2px 9px 5px; color:var(--lf-muted); font-weight:700; font-size:12px; }
     .desktop-extra-nav > button { display:flex; align-items:center; gap:10px; min-height:44px; padding:7px 9px; border:0; border-radius:10px; background:transparent; color:var(--lf-muted); text-align:start; cursor:pointer; }

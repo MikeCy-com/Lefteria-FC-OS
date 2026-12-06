@@ -22,29 +22,29 @@ const page=(owner='lefteria_fc')=>({organization_id:owner,slug:NAVIGATION_DESIGN
 test('validated menu entries insert without deleting original functional destinations',()=>{
   assert.deepEqual(parseNavigationDesign(JSON.stringify(config),'lefteria_fc'),config);
   const nav=withNavigationDesign(publicNavigation,config);
-  assert.equal(nav.length,publicNavigation.length+1);
+  assert.equal(nav.length,publicNavigation.length);
   const club=nav.find(item=>item.id==='club');
   assert.ok(club?.items?.some(item=>item[0]==='custom-test-1'));
-  assert.equal(nav[3].id,'custom-test-2');
-  assert.equal(nav[3].path,'/team?tab=schedule');
+  const team=nav.find(item=>item.id==='team');
+  assert.ok(team?.items?.some(item=>item[0]==='custom-test-2'&&item[2]==='/team?tab=schedule'));
   for(const id of ['home','team','academy','news','events','shop','contact'])
     assert.ok(nav.some(item=>item.id===id),id);
-  assert.ok(!nav.find(item=>item.id==='matches').items.some(([id])=>id==='schedule'));
+  assert.ok(!nav.some(item=>item.id==='matches'));
   assert.equal(withNavigationDesign(publicNavigation,null).length,publicNavigation.length);
 });
-test('stored category order and explicit Matches placements survive',()=>{
+test('stored category order remains compatible while match links appear only within First Team',()=>{
   const order=['contact','shop','events','news','matches','academy','team','club','home'];
   const revised={...config,category_order:order};
   assert.deepEqual(parseNavigationDesign(JSON.stringify(revised),'lefteria_fc'),revised);
   const nav=withNavigationDesign(publicNavigation,revised);
   assert.equal(nav[0].id,'contact');
   assert.equal(nav[nav.length-1].id,'home');
-  assert.equal(new Set(nav.map(item=>item.id)).size,publicNavigation.length+1);
+  assert.equal(new Set(nav.map(item=>item.id)).size,publicNavigation.length);
   for(const item of publicNavigation){
     const found=nav.find(entry=>entry.id===item.id);
     assert.ok(found,'native category '+item.id);
     if(item.items){for(const link of item.items){
-      if(item.id==='matches'&&link[0]==='schedule')continue;
+      if(item.id==='team'&&link[0]==='schedule')continue;
       assert.ok(found.items?.some(row=>row[0]===link[0]&&row[2]===link[2]),'native link '+link[0]);
     }}
     else assert.equal(found.path,item.path);
@@ -131,8 +131,10 @@ test('one visible exact Matches destination, preserving the saved placement and 
     {id:'custom-scoped',label:'Άλλη ομάδα',path:'/team?tab=schedule&team_id=one',parent:'matches',order:2},
   ];
   const nav=withNavigationDesign(publicNavigation,{links,category_labels:{matches:'Αγώνες συλλόγου'}});
-  assert.equal(nav[0].path,'/calendar');
-  assert.equal(nav.find(x=>x.id==='matches').label,'Αγώνες συλλόγου');
+  const firstTeam = nav.find(x=>x.id==='team');
+  assert.ok(firstTeam.items.some(([, , path])=>path==='/calendar'));
+  assert.equal(firstTeam.label,'Αγώνες συλλόγου');
+  assert.equal(nav.some(x=>x.id==='matches'),false);
   const all=nav.flatMap(x=>x.items?.map(x=>[x[0],x[2]])??[[x.id,x.path]]);
   assert.deepEqual(all.filter(([,path])=>navigationLinkCurrent(path,'/team?tab=schedule')).map(x=>x[0]),['custom-calendar']);
   assert.deepEqual(all.filter(([,path])=>navigationLinkCurrent(path,'/team?tab=schedule&team_id=one')).map(x=>x[0]),['custom-scoped']);

@@ -17,6 +17,8 @@ export type WebsitePageLayout = {
   margin_top?: 0|8|12|16|24|32|48|64|80|null;
   margin_bottom?: 0|8|12|16|24|32|48|64|80|null;
 };
+export type NativeSectionPlacement = { id: string; enabled: boolean };
+export type NativeSectionLayout = { version: 1; placements: NativeSectionPlacement[] };
 export type WebsiteBlock = { type: 'heading'|'paragraph'|'image'|'button'; text: string; url: string|null; level?: 2|3|4|5|6|null; layout?: WebsiteBlockLayout|null };
 export function validHeadingLevel(block:WebsiteBlock):boolean {
   return block.type==='heading' ? (block.level==null || [2,3,4,5,6].includes(block.level)) : block.level==null;
@@ -25,6 +27,7 @@ export type WebsitePageContent = {
   title: string; summary: string; seo_title: string; seo_description: string;
   menu_parent: 'hidden'|'root'|'club'|'team'|'academy'|'matches'|'news'|'events'|'shop'|'contact';
   menu_order: number; blocks: WebsiteBlock[]; layout?: WebsitePageLayout|null;
+  native_sections?: NativeSectionLayout|null;
 };
 export const DEFAULT_BLOCK_LAYOUT:WebsiteBlockLayout={width:'full',min_height:0,margin_top:0,margin_bottom:0};
 export const DEFAULT_PAGE_LAYOUT:Required<WebsitePageLayout>={max_width:1280,gap:24,side_padding:16,margin_top:0,margin_bottom:0};
@@ -184,6 +187,73 @@ export const NATIVE_EDITORIAL_PATHS: Record<NativeEditorialRegion, string> = {
   'canonical-seasons-sections': '/seasons',
   'canonical-polls-sections': '/polls'
 };
+
+/** Allowlisted native feature modules. IDs are stable editor contract values;
+ * labels are presentation only. The required module keeps the page's primary
+ * workflow/data visible while all other modules may be reordered or hidden. */
+export type NativeSectionDefinition = { id:string; label:string; required:boolean };
+const homeSectionDefinitions:NativeSectionDefinition[] = [
+  {id:'hero',label:'Κεντρικό hero και επόμενος αγώνας',required:true},
+  {id:'destinations',label:'Γρήγορες επιλογές συλλόγου',required:false},
+  {id:'editorial',label:'Περιεχόμενο αρχικής σελίδας',required:false},
+  {id:'sideline-promo',label:'Καμπάνια Sideline',required:false},
+  {id:'news',label:'Νέα συλλόγου',required:false},
+  {id:'match-center',label:'Κέντρο αγώνων',required:false},
+  {id:'player-of-the-month',label:'Παίκτης του μήνα',required:false},
+  {id:'standings',label:'Βαθμολογία',required:false},
+  {id:'academy-spotlight',label:'Ακαδημία',required:false},
+  {id:'reviews',label:'Ιστορίες φιλάθλων',required:false},
+  {id:'sponsors',label:'Χορηγοί',required:false}
+];
+const teamSectionDefinitions:NativeSectionDefinition[] = [
+  {id:'editorial',label:'Περιεχόμενο ενότητας',required:false},
+  {id:'team-content',label:'Περιεχόμενο και λειτουργίες ομάδας',required:true},
+  {id:'sponsors',label:'Χορηγοί πρώτης ομάδας',required:false}
+];
+export const NATIVE_SECTION_CATALOG:Partial<Record<NativeEditorialRegion,NativeSectionDefinition[]>> = {
+  'canonical-home-sections':homeSectionDefinitions,
+  'canonical-team-overview-sections':teamSectionDefinitions,
+  'canonical-team-roster-sections':teamSectionDefinitions,
+  'canonical-team-staff-sections':teamSectionDefinitions,
+  'canonical-team-schedule-sections':teamSectionDefinitions,
+  'canonical-team-results-sections':teamSectionDefinitions,
+  'canonical-team-statistics-sections':teamSectionDefinitions,
+  'canonical-team-gallery-sections':teamSectionDefinitions,
+  'canonical-team-venues-sections':teamSectionDefinitions,
+  'canonical-team-standings-sections':teamSectionDefinitions
+};
+export function defaultNativeSectionLayout(region:NativeEditorialRegion):NativeSectionLayout|null {
+  const definitions=NATIVE_SECTION_CATALOG[region];
+  return definitions ? {version:1,placements:definitions.map(section=>({id:section.id,enabled:true}))} : null;
+}
+export function resolveNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):NativeSectionLayout|null {
+  const definitions=NATIVE_SECTION_CATALOG[region];
+  if(!definitions)return null;
+  if(!value)return defaultNativeSectionLayout(region);
+  const ids=definitions.map(section=>section.id);
+  if(value.version!==1||!Array.isArray(value.placements)||value.placements.length!==ids.length)return defaultNativeSectionLayout(region);
+  const byId=new Map(definitions.map(section=>[section.id,section]));
+  const seen=new Set<string>();
+  for(const [index,item] of value.placements.entries()){
+    const definition=byId.get(item?.id);
+    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&(!item.enabled||index!==definitions.indexOf(definition))))return defaultNativeSectionLayout(region);
+    seen.add(item.id);
+  }
+  return value;
+}
+export function validNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):boolean {
+  if(value==null)return true;
+  const definitions=NATIVE_SECTION_CATALOG[region];
+  if(!definitions||value.version!==1||!Array.isArray(value.placements)||value.placements.length!==definitions.length)return false;
+  const byId=new Map(definitions.map(section=>[section.id,section]));
+  const seen=new Set<string>();
+  for(const [index,item] of value.placements.entries()){
+    const definition=byId.get(item?.id);
+    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&(!item.enabled||index!==definitions.indexOf(definition))))return false;
+    seen.add(item.id);
+  }
+  return seen.size===definitions.length;
+}
 export function nativeEditorialOwnerAllowed(slug:string, org:PublicOrganization):slug is NativeEditorialRegion {
   return Object.prototype.hasOwnProperty.call(NATIVE_EDITORIAL_REGIONS,slug) &&
     (NATIVE_EDITORIAL_REGIONS[slug as NativeEditorialRegion]==='both' ||
@@ -338,7 +408,8 @@ export function withWebsitePages(
       .sort((a,b) => a.page.menu_order-b.page.menu_order || a.slug.localeCompare(b.slug))) {
     const path = websiteSectionPath(row.slug, organization, row.page.menu_parent);
     const label = row.page.title.slice(0, 80);
-    const parent = row.page.menu_parent;
+    // Keep the legacy parent on the record for old native match bookmarks.
+    const parent = row.page.menu_parent === 'matches' ? 'team' : row.page.menu_parent;
     if (parent === 'root') {
       result.splice(Math.min(row.page.menu_order, result.length), 0,
         {id: 'page-' + organization + '-' + row.slug, label, path, icon: 'info'});

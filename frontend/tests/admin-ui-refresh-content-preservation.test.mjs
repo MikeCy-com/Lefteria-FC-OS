@@ -29,7 +29,7 @@ test('admin role, session, menu, and photograph owners remain the original compo
   assert.match(frame,/data-testid="admin-profile-menu"/);
   assert.match(frame,/href="\/admin\/settings"/);
   assert.match(frame,/src="\/mobile\/club-logo.png"/);
-  assert.match(login,/src="\/club\/sideline-background\.webp"/);
+  assert.match(login,/src="\/mobile\/club-logo\.png"/);
   assert.match(login,/data-testid="admin-login-username"/);
   assert.match(login,/data-testid="admin-login-password"/);
   assert.match(login,/data-testid="admin-login-submit"/);

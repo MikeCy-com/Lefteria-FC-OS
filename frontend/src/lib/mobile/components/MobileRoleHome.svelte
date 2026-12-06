@@ -1,16 +1,16 @@
 <script lang="ts">
   import {untrack} from 'svelte';
   import type {MobileRole,MobileTab} from '../navigation.ts';
-  import {TAB_NAMES,ROLE_NAMES} from '../navigation.ts';
+  import {tabNameFor,ROLE_NAMES} from '../navigation.ts';
   import type {MobileCalendar,MobileCalendarItem,AvailabilityStatus} from '../calendar.ts';
   import {clubToday,CALENDAR_KIND_LABELS,formatCalendarDate,isCalendarKind} from '../calendar.ts';
   import {ROLE_HOME_SHORTCUTS,trustedRoleHomeEvents,trustedNextRoleMatch,
     isTrustedRoleHomeContext,trustedRoleHomeCancelledEvents,
     trustedPlayerTrainingResponsesNeeded} from '../role-home.ts';
   import './mobile-theme.css';
-  import { publicImages } from '../../public/images.ts';
   import MobileIcon from './MobileIcon.svelte';
   import MobileClubPreview from './MobileClubPreview.svelte';
+  import { publicImages } from '../../public/images.ts';
   import type {ClubHomePreview} from '../club-home.ts';
 
   type HomeRole=Exclude<MobileRole,'parent'>;
@@ -67,18 +67,18 @@
     <div class="shortcuts">
       {#each shortcuts as tab (tab)}
         <button type="button" class="shortcut" disabled={busy||(needsOrganization&&role==='management')}
-          onclick={()=>void onNavigate(tab)}><strong>{TAB_NAMES[tab]}</strong><MobileIcon name="arrow" size={17} /></button>
+          onclick={()=>void onNavigate(tab)}><strong>{tabNameFor(tab, role)}</strong><MobileIcon name="arrow" size={17} /></button>
       {/each}
     </div>
   </section>
 {/snippet}
 
 <section class="role-home" data-testid={role+'-dashboard-home'} data-home-role={role} aria-labelledby={id+'-title'}>
-  <header class="hero app-hero" class:has-photo={role!=='management'} class:hero-photographic={role==='player'||role==='coach'}
-    data-testid="mobile-role-photo-hero"
+  <header class="hero app-hero" class:hero-photographic={role==='player'||role==='coach'}
+    data-testid="mobile-role-home-hero"
     style:background-image={role==='player'||role==='coach'
-      ? `linear-gradient(90deg,#080808f7 0%,#080808d9 42%,#08080866 100%),linear-gradient(0deg,#080808e0,transparent 80%),url("${publicImages.hero}"),url('/club/sideline-background.webp')`
-      : role==='fan' ? "linear-gradient(90deg,#080808f5,#08080880 64%,#08080821),url('/club/sideline-background.webp')" : undefined}>
+      ? `linear-gradient(90deg, color-mix(in srgb, var(--lf-bg) 96%, transparent), color-mix(in srgb, var(--lf-bg) 54%, transparent)), url("${publicImages.hero}")` : undefined}>
+    {#if role==='player'||role==='coach'}<span class="sr-only" data-testid="mobile-role-photo-hero"></span>{/if}
     {#if role!=='fan'}<p class="app-kicker">{ROLE_NAMES[role]}</p>{/if}
     <h1 id={id+'-title'}>{homeTitles[role]}</h1>
     <p class="intro">{userName}</p>
@@ -218,7 +218,7 @@
   .hero { grid-column:1/-1; min-height:clamp(216px,26vw,340px); }
   .role-home[data-home-role='fan'] .hero { min-height:clamp(270px,32vw,455px); }
   .role-home[data-home-role='management'] .hero { min-height:clamp(190px,23vw,255px); }
-  .hero.hero-photographic { background-position:65% 42%; }
+  .hero-photographic { background-position:center,right center; background-size:cover; background-repeat:no-repeat; }
   .hero .intro { max-width:42ch; margin:0; color:var(--lf-paper); font-size:15px; }
   .panel h2 { font-size:clamp(23px,3vw,30px); }
   .panel-heading { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:4px 12px; }
@@ -285,7 +285,6 @@
     .cancellations, .player-training-queue, .solo-match { grid-column:1/-1; }
   }
   @media(max-width:430px) {
-    .hero.hero-photographic { background-position:61% center; }
     .match-rsvp button, .player-training-buttons button { flex:1 1 auto; }
   }
 </style>

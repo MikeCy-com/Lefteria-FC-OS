@@ -50,14 +50,17 @@
   margin-inline: auto;
   padding-inline: var(--club-page-padding);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
   gap: clamp(12px, 2vw, 40px);
 }
 
 .public-site[data-experience="club"] .public-header-brand {
   min-width: 0;
+  gap: 12px;
 }
+.public-site[data-experience="club"] .public-header-brand > span { display:grid; min-width:0; gap:3px; }
+.public-site[data-experience="club"] .public-header-brand small { color:var(--lf-color-accent);font:800 11px/1 var(--club-display); }
 
 .public-site[data-experience="club"] .public-header-brand img {
   display: block;
@@ -135,6 +138,8 @@
   margin: 0;
   gap: 3px;
 }
+.public-site[data-experience="club"] .club-menu-trigger { color:var(--lf-color-text);border:0; }
+.public-site[data-experience="club"] .club-ticket-link { min-height:42px;padding:10px 18px;margin-inline:8px 0;border-radius:0;font:800 14px/1 var(--club-display);text-transform:uppercase; }
 
 .public-site[data-experience="club"] .public-header-tools :is(.public-icon-button, .public-search-trigger) {
   display: inline-flex;
@@ -331,7 +336,9 @@
 }
 .public-site[data-experience="club"] :is(.team-tabs, .public-subnav) a[aria-current] {
   color: var(--lf-color-link);
+  background: transparent;
   border-color: var(--lf-color-accent);
+  border-bottom: 3px solid var(--lf-color-accent);
 }
 .public-site[data-experience="club"] .public-news-body {
   padding: clamp(15px, 2vw, 24px);
@@ -354,48 +361,60 @@
   margin-inline: auto;
   padding: var(--club-gutter) var(--club-page-padding) 0;
 }
-.club-footer-lead {
-  display: grid;
-  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
-  gap: var(--club-card-gap);
-}
 .public-site[data-experience="club"] .public-city-banner {
-  min-height: 124px;
+  position: relative;
+  min-height: 156px;
   height: auto;
   display: flex;
-  align-items: end;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
   background-size: cover;
-  background-position: center;
-  padding: 13px;
-  border-radius: var(--club-card-radius);
-  border: 1px solid var(--lf-color-border);
+  background-position: center 55%;
+  padding: 24px;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
 }
-.public-site[data-experience="club"] .public-city-banner::before,
-.public-site[data-experience="club"] .public-city-banner::after { content: none; }
-.public-city-banner a {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 6px 12px;
-  border-radius: var(--club-button-radius);
-  color: var(--lf-color-text);
-  background: var(--lf-color-bg);
+.public-site[data-experience="club"] .public-city-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: color-mix(in srgb,var(--lf-color-bg) 42%,transparent);
+  backdrop-filter: grayscale(1);
+}
+.public-site[data-experience="club"] .public-city-banner > * { position: relative; z-index: 1; }
+.public-site[data-experience="club"] .public-city-banner > strong {
+  color: color-mix(in srgb,var(--lf-color-text) 88%,transparent);
+  font-size: clamp(42px,5vw,68px);
+  font-weight: 900;
+  line-height: .9;
+}
+.public-site[data-experience="club"] .public-city-banner > p {
+  max-width: 20ch;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
 }
 .public-site[data-experience="club"] .public-footer-app { padding: 0; }
 .public-site[data-experience="club"] .public-app-download {
-  min-height: 100%;
+  display: grid;
+  min-height: 0;
   margin: 0;
-  padding: clamp(14px, 2vw, 24px);
-  border-radius: var(--club-card-radius);
-  border: 1px solid var(--lf-color-border);
+  padding: 24px 0 0;
+  border-radius: 0;
+  border: 0;
+  border-block-start: 1px solid var(--lf-color-border);
   box-shadow: none;
   color: var(--lf-color-text);
-  background: var(--lf-color-surface);
+  background: transparent;
 }
-.public-site[data-experience="club"] .public-app-download-copy h4 { color: var(--lf-color-text); }
+.public-site[data-experience="club"] .public-app-download-identity { display:block; }
+.public-site[data-experience="club"] .public-app-download-copy h4 { color: var(--lf-color-accent); font-weight:800; letter-spacing:.02em; }
 .public-site[data-experience="club"] .public-app-download-copy p { color: var(--lf-color-muted); }
+.public-site[data-experience="club"] .public-app-download-actions { justify-content:flex-start; }
+.public-site[data-experience="club"] .public-app-open.footer-app-open { width:auto; min-width:0; background:var(--lf-color-bg); color:var(--lf-color-text); border-color:var(--lf-color-border); }
 .public-site[data-experience="club"] .public-footer-grid {
   padding: clamp(30px, 4vw, 58px) 0 30px;
   gap: var(--club-card-gap);
@@ -426,7 +445,7 @@
 
 @media (max-width: 560px) {
   .club-masthead { padding-inline: min(var(--club-page-padding), 16px); }
-  .public-site[data-experience="club"] .club-register-link { display: none; }
+  .public-site[data-experience="club"] :is(.club-register-link,.club-ticket-link) { display: none; }
   .public-site[data-experience="club"] .public-header-brand strong { font-size: clamp(16px, 5vw, 24px); }
   .public-site[data-experience="club"] .public-header-brand img { width: 33px; height: 41px; }
   .public-site[data-experience="club"] .public-footer-grid { grid-template-columns: 1fr 1fr; }

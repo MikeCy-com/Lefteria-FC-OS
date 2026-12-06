@@ -1,5 +1,6 @@
 <script lang="ts">
   import PublicImage from './PublicImage.svelte';
+  import PublicIcon from './PublicIcon.svelte';
   import PlayerStatistics from './PlayerStatistics.svelte';
   import type { PublicSections, SectionPlayer, SectionStaff } from './sections-types';
   let { player, staff, gallery = [], season = null, returnTeamId = null }: {
@@ -27,6 +28,17 @@
       staff?.organization_id === 'lefteria_fc' && staff.team_ids.includes(returnTeamId))
       ? '&team_id=' + encodeURIComponent(returnTeamId) : '');
   const facts = $derived(player ? [['ΘΕΣΗ', player.position], ['ΗΛΙΚΙΑ', player.age], ['ΕΘΝΙΚΟΤΗΤΑ', player.nationality], ['ΥΨΟΣ', player.height], ['ΒΑΡΟΣ', player.weight], ['ΠΟΔΙ', player.preferred_foot]] : [['ΡΟΛΟΣ', staff?.role], ['ΕΘΝΙΚΟΤΗΤΑ', staff?.nationality]]);
+  let shareStatus=$state('');
+  async function shareProfile(){
+    const url=window.location.href;
+    try{
+      if(navigator.share){await navigator.share({title:person.name,text:`ΛΕΥΤΕΡΙΑ FC · ${person.name}`,url});shareStatus='';return;}
+      await navigator.clipboard.writeText(url);shareStatus='Ο σύνδεσμος αντιγράφηκε.';
+    }catch(error){
+      if(error instanceof DOMException&&error.name==='AbortError')return;
+      shareStatus='Δεν ήταν δυνατή η κοινοποίηση. Αντέγραψε τον σύνδεσμο από τη γραμμή διεύθυνσης.';
+    }
+  }
 </script>
 {#if player}
   <nav class="person-breadcrumbs" aria-label="Διαδρομή προφίλ">
@@ -43,7 +55,10 @@
     {#if nameParts.length>1}<span>{nameParts.slice(0,-1).join(' ')}</span>{/if}
     <span class="person-name-highlight">{nameParts.at(-1)}</span>
   {:else}{person.name}{/if}
-</h1>{#if player?.position || staff?.role}<p class="person-role">{player?.position ?? staff?.role}</p>{/if}<a class="public-button public-button-outline" href={isAcademyPlayer || isAcademyStaff ? '/academy/groups' : (player ? '/team?tab=roster' + teamQuery : '/team?tab=staff' + teamQuery)}>← {isAcademyPlayer || isAcademyStaff ? 'Τα τμήματα της Ακαδημίας' : (player ? 'Όλο το ρόστερ' : 'Το επιτελείο')}</a></div>
+</h1>{#if player?.position || staff?.role}<p class="person-role">{player?.position ?? staff?.role}</p>{/if}
+    {#if player}<button class="person-share" type="button" onclick={() => void shareProfile()} aria-label={`Κοινοποίηση προφίλ ${person.name}`} data-testid="player-share"><PublicIcon name="external" size={17}/> ΚΟΙΝΟΠΟΙΗΣΗ</button>{/if}
+    {#if shareStatus}<p class="person-share-status" role="status">{shareStatus}</p>{/if}
+    <a class="public-button public-button-outline" href={isAcademyPlayer || isAcademyStaff ? '/academy/groups' : (player ? '/team?tab=roster' + teamQuery : '/team?tab=staff' + teamQuery)}>← {isAcademyPlayer || isAcademyStaff ? 'Τα τμήματα της Ακαδημίας' : (player ? 'Όλο το ρόστερ' : 'Το επιτελείο')}</a></div>
   <div class="person-portrait" data-testid={player ? 'player-hero-photo' : undefined}><PublicImage src={person.image_url} alt={person.name} eager /></div>
   {#if publishedStats.length}
     <aside class="person-stat-bars" data-testid="player-stat-bars" aria-label="Δημοσιευμένα στατιστικά παίκτη">
@@ -83,29 +98,29 @@
 
 <style>
   .person-breadcrumbs{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
-    padding:14px clamp(20px,4vw,58px);font-size:12px;color:var(--lf-color-muted,#bbbbbb);background:var(--lf-color-bg,#080909)}
+    padding:14px clamp(20px,4vw,58px);font-size:12px;color:var(--lf-color-muted);background:var(--lf-color-bg)}
   .person-breadcrumbs a{color:var(--public-gold);text-decoration:none}
   .person-breadcrumbs a:focus-visible{outline:2px solid var(--public-gold);outline-offset:4px}
   :global(.public-site) .person-name-highlight{display:block;color:var(--public-gold)}
   :global(.public-site) .player-profile-hero {
-    grid-template-columns:minmax(0,1fr) minmax(0,.8fr);
-    align-items:end;gap:0 clamp(16px,4vw,62px);
+    grid-template-columns:minmax(0,1.25fr) minmax(260px,.8fr);
+    align-items:stretch;gap:0 clamp(16px,2.4vw,38px);
     padding:clamp(20px,3vw,42px) var(--club-page-padding) 0;
     min-height:0;max-width:100%;background:
       radial-gradient(ellipse at 74% 84%,color-mix(in srgb,var(--lf-color-accent) 15%,transparent),transparent 60%),
       var(--lf-color-bg);
   }
   :global(.public-site) .player-profile-hero .person-portrait{
-    grid-column:2;grid-row:1;padding:0;background:transparent;align-self:end;
+    grid-column:2;grid-row:1;padding:0;background:transparent;align-self:end;min-width:0;
   }
   :global(.public-site) .player-profile-hero .person-portrait :global(img){
-    width:100%;height:clamp(250px,32vw,460px);object-fit:contain;object-position:center bottom;
+    width:100%;height:clamp(250px,25vw,370px);object-fit:contain;object-position:center bottom;
   }
   :global(.public-site) .player-profile-hero .person-portrait :global(img[data-fallback="true"]){
     height:160px;margin-block-end:clamp(30px,8vw,96px);object-position:center;
   }
   :global(.public-site) .player-profile-hero .person-identity{
-    grid-column:1;grid-row:1;min-width:0;padding:12px 0 clamp(24px,6vw,82px);align-items:flex-start;
+    grid-column:1;grid-row:1;min-width:0;padding:12px 0 24px;align-items:flex-start;justify-content:center;
   }
   :global(.public-site) .player-profile-hero .person-number{
     position:static;z-index:auto;color:var(--public-gold);
@@ -120,13 +135,16 @@
     margin:0 0 20px;color:var(--public-gold);font-weight:700;font-size:16px;
   }
   :global(.public-site) .player-profile-hero .person-stat-bars{
-    grid-column:1/-1;grid-row:2;min-width:0;
-    border-block-start:2px solid var(--lf-color-accent);
+    grid-column:1/-1;grid-row:2;min-width:0;align-self:center;
+    border-block-start:1px solid var(--lf-color-border);border-inline-start:0;
   }
-  .person-stat-line {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));margin:0;background:var(--lf-color-surface)}
-  .person-stat-label {padding:12px clamp(10px,2vw,28px);border-inline-end:1px solid var(--lf-color-border)}
+  .person-stat-line {display:grid;grid-template-columns:minmax(0,1fr);margin:0;background:transparent}
+  .person-stat-label {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0 12px 18px;border:0;border-block-end:1px solid var(--lf-color-border)}
   .person-stat-label dt {color:var(--lf-color-muted);font-size:12px;overflow-wrap:anywhere}
   .person-stat-label dd {margin:0;color:var(--public-gold);font:800 clamp(24px,3vw,34px)/1.07 var(--club-display);font-variant-numeric:tabular-nums}
+  .person-share {display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid var(--lf-color-border);background:transparent;color:var(--lf-color-text);font-weight:800;cursor:pointer;}
+  .person-share:hover {border-color:var(--lf-color-accent);color:var(--lf-color-accent);}
+  .person-share-status {margin:0;color:var(--lf-color-muted);font-size:13px;}
   @media(max-width:650px){
     :global(.public-site) .player-profile-hero{grid-template-columns:minmax(0,1fr);padding-block-start:18px;gap:0}
     :global(.public-site) .player-profile-hero .person-portrait{grid-area:1/1;justify-self:center;width:min(100%,250px)}
@@ -134,6 +152,7 @@
     :global(.public-site) .player-profile-hero .person-portrait :global(img[data-fallback="true"]){height:96px;margin-bottom:12px}
     :global(.public-site) .player-profile-hero .person-identity{grid-area:2/1;align-items:flex-start;padding:12px 0 20px}
     :global(.public-site) .player-profile-hero .person-identity h1{font-size:clamp(32px,9vw,42px)}
-    :global(.public-site) .player-profile-hero .person-stat-bars{grid-area:3/1}
+    :global(.public-site) .player-profile-hero .person-stat-bars{grid-area:3/1;border-inline-start:0;border-block-start:1px solid var(--lf-color-border);}
+    .person-stat-label {padding-inline:0;}
   }
 </style>

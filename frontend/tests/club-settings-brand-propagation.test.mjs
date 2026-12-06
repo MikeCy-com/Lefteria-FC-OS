@@ -13,6 +13,7 @@ const mobileShell=read('lib/mobile/components/MobileShell.svelte');
 const publicContent=read('lib/server/public-content.ts');
 const navCatalog=read('lib/admin/module-catalog.ts');
 const nav=read('lib/admin/AdminFrame.svelte');
+const workspaceDirectory=read('lib/admin/workspace-directory.ts');
 
 test('club profile is managed centrally, preserving existing audited per-org save',()=>{
   for(const [name,source] of [['settings',settings],['editor',editor],['mobile',mobile],['mobile-shell',mobileShell]])
@@ -26,7 +27,8 @@ test('club profile is managed centrally, preserving existing audited per-org sav
   assert.match(editor,/club-back-to-settings/);
   assert.match(navCatalog,/id: 'operations'/);
   assert.match(navCatalog,/id: 'club', name: 'Ταυτότητα & επικοινωνία συλλόγου'/);
-  assert.match(nav,/\['settings','club','staff','users','onboarding'\]/);
+  assert.match(nav,/workspaceDirectoryFor\(user\)/);
+  assert.match(workspaceDirectory,/\['club'\]|entry\('club'/);
 });
 
 test('public shell always uses the selected public organization rather than inherited First Team identity',()=>{

@@ -308,7 +308,7 @@ def build_ui(ops):
         screens.append({"id": f"route:{path}", "kind": "route", "surface": surface, "original": path, "component": comp,
                         "source": f"frontend/src/App.js#L{lineno}", "os_route_or_component": os_file,
                         "os_status": "partial" if os_file else "missing",
-                        "status_note": "OS route exists; visual/content parity tracked in visual-baseline.md" if os_file else "no OS route",
+                        "status_note": "OS route exists; visual/content parity follows editorial-ui-direction.md" if os_file else "no OS route",
                         "api_operations": api_calls(comp_file.read_text(), ops_by_norm) if comp_file else [],
                         "visibility": "authenticated" if "ProtectedRoute" in element or surface in ("admin", "mobile") else "public"})
     panel = (FRONT / "pages/AdminPanel.jsx").read_text()

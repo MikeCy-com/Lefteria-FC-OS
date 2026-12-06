@@ -8,11 +8,11 @@ test('Academy visual sections follow the supplied reference without deleting ope
   assert.doesNotThrow(()=>compile(page,{filename:'academy/+page.svelte',generate:'server'}));
   const ordered=[
     'class="public-page-heading academy-intro"',
+    'class="public-section academy-explore"',
     'class="academy-program-overview"',
     'class="academy-age-groups public-section"',
     'class="academy-philosophy public-section"',
     'class="academy-reference-fees"',
-    'class="public-section academy-explore"',
     'class="academy-key-figures public-section"',
     'id="academy-fixtures"',
     'class="academy-enquiry public-section"',
@@ -52,7 +52,7 @@ test('published group picture cards are scoped Academy → city → location and
   assert.match(page,/data-testid="academy-landing-verified-location"/);
   assert.match(page,/aria-label="Πόλεις Ακαδημίας"/);
   assert.match(page,/each location\.groups as group/);
-  assert.match(page,/group\.banner_url \|\| publicImages\.academy/);
+  assert.match(page,/<PublicImage src=\{group\.banner_url\} alt="" \/>/);
   assert.match(page,/data-testid="academy-age-groups"/);
   assert.match(page,/href=\{academyGroupLink\(group\)\}/);
   assert.doesNotMatch(page,/href="\/team\?tab=staff"|scope=first_team/);

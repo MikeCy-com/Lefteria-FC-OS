@@ -283,7 +283,7 @@ body:has(.public-site) { font-family:'Fira Sans',-apple-system,BlinkMacSystemFon
 .public-footer-bottom span { margin-left:auto; }
 
 /* Existing public views retain their data and handlers; their presentation shares this shell. */
-.public-site [data-testid="academy-landing-page"] > section:first-child { position:relative; padding:80px 32px; background:linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#000000) 86.6667%,transparent),color-mix(in srgb,var(--lf-color-bg,#000000) 20%,transparent)),url('https://static.prod-images.emergentagent.com/jobs/bf6c3d8c-bb69-4407-a80f-3421fc7ad126/images/89d7357a5d918ed9f0adf953c27f04db5e7a7c5f78814f7bd3c449710aab9c29.jpeg') center 40%/cover; }
+.public-site [data-testid="academy-landing-page"] > section:first-child { position:relative; padding:80px 32px; background:var(--lf-color-bg,#080808); }
 .public-site [data-testid="academy-landing-page"] > section:first-child p { max-width:600px; color:var(--lf-color-text,#dddddd); }
 .public-site [data-testid="academy-landing-page"] > section:first-child .flex { flex-wrap:wrap; }
 .public-site [data-testid="academy-group-tabs"] { backdrop-filter:blur(12px); border-bottom:1px solid var(--lf-color-border,#444444); }

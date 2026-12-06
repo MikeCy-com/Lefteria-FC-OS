@@ -96,7 +96,18 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
         ? { id: 'academy-sponsor', organization_id: 'lefteria_fc_academy', name: 'Fixture Academy sponsor', logo_url: 'javascript:alert(1)', display_order: '2' }
         : { id: 'fc-sponsor', organization_id: 'lefteria_fc', name: 'Fixture FC sponsor', logo_url: '/media/fc-sponsor.png', display_order: 1 };
       const crossed = { id: 'crossed-sponsor', organization_id: organization === 'lefteria_fc' ? 'lefteria_fc_academy' : 'lefteria_fc', name: 'Fixture crossed sponsor', logo_url: 'https://evil.invalid/logo.png', display_order: 0 };
-      response.end(JSON.stringify({ organization_id: organization, sponsors: [own, crossed], players: [{ id: 'youth', name: 'Fixture private youth' }] }));
+      // Match the complete PublicSectionsResult contract consumed by SSR. The
+      // sponsor projection must not fail just because unrelated arrays were
+      // omitted from this fixture.
+      response.end(JSON.stringify({
+        organization_id: organization,
+        generated_at: '2026-11-01T12:00:00Z', snapshot_at: '2026-11-01T12:00:00Z', time_zone: 'Asia/Nicosia',
+        sponsors: [own, crossed], players: [],
+        standings: [], products: [], modules: [], potm: { id: 'potm-fixture', month_key: '2026-11', organization_id: organization, results: [], total_votes: 0 },
+        reviews: [], academy_groups: [], academy_stats: null, archived_seasons: [], branding: null,
+        events: [], fixtures: [], gallery: [], partners: [], seasons: [], staff: [], tickets: [],
+        trial_settings: null, venues: []
+      }));
     }
     else if (url.pathname === '/api/public/news/academy-only') response.end(JSON.stringify(academyArticle));
     else if (url.pathname === '/api/public/news/record--legacy') response.end(JSON.stringify(separatorArticle));
