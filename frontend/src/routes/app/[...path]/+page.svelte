@@ -312,7 +312,7 @@
           onSaveProfile={(changes) => controller.updateProfile(changes)}
           onUploadAvatar={(file) => controller.uploadAvatar(file)} onLogout={logout}
           onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
-        {#if role==='fan'}<MobileFanCommunityProfile {controller}/>{/if}
+        {#if role==='fan'&&user.current_role_available}<MobileFanCommunityProfile {controller}/>{/if}
         {#if role==='player'||role==='parent'}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/if}
         {/key}
         {#if role === 'fan'}
