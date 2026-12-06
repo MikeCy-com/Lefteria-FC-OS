@@ -1,6 +1,6 @@
 import type { PublicGroup, PublicArticle, PublicOrganization } from './types';
 import { articleLink, newsLink } from './content.ts';
-import { publicSlug } from './public-urls.ts';
+import { academyGroupSegment, resolveAcademyGroup } from './academy-group-urls.ts';
 import type { PublicIconName } from './icon-types';
 
 export type PublicMenuLink = readonly [id: string, label: string, path: string];
@@ -33,8 +33,7 @@ export const publicNavigation: readonly PublicNavigationItem[] = [
   { id: "contact", label: "ΕΠΙΚΟΙΝΩΝΙΑ", path: "/contact", icon: 'phone' },
 ];
 export function academyGroupLink(group: Pick<PublicGroup, 'id' | 'name'>): string {
-  const slug = publicSlug(group.name);
-  return '/academy/' + (slug ? slug + '--' : '') + encodeURIComponent(group.id);
+  return '/academy/' + academyGroupSegment(group);
 }
 export function categoryLinks(item: PublicNavigationItem, groups: PublicGroup[]): readonly PublicMenuLink[] {
   return item.id === 'academy' ? [...(item.items ?? []), ...groups.map(group =>
@@ -113,10 +112,7 @@ function academyIdentity(pathname: string, groups: readonly PublicGroup[]): stri
   if (!pathname.startsWith('/academy/')) return null;
   let value: string;
   try { value = decodeURIComponent(pathname.slice('/academy/'.length).split('/')[0]); } catch { return null; }
-  if (groups.some(group => group.id === value)) return value;
-  const separator = value.indexOf('--');
-  const suffix = separator > 0 ? value.slice(separator + 2) : null;
-  return suffix && groups.some(group => group.id === suffix) ? suffix : null;
+  return resolveAcademyGroup(value, groups)?.id ?? null;
 }
 export function navigationLinkCurrent(path: string, location: NavigationLocation, groups: readonly PublicGroup[] = []): 'page' | 'location' | undefined {
   if (!path.startsWith('/') || path.startsWith('//')) return undefined;
