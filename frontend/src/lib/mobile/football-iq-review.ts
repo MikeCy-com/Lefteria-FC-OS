@@ -1,6 +1,23 @@
 import type {PassingEvidence,PassingFrame,PassingReplay,PassingScenario,Point} from './football-iq-engine.ts';
 
 export type ReviewLane={target:number;from:Point;to:Point};
+
+// The same pitch coordinates used by the diagram; never relative to a
+// player's heading or an assessment of how good the pass would be.
+export function reviewLaneDirection({from,to}:ReviewLane):string|null{
+  const x=to.x-from.x,y=to.y-from.y;
+  if(!Number.isFinite(x)||!Number.isFinite(y)||(x===0&&y===0))return null;
+  const horizontal=x<0?'αριστερά':'δεξιά',vertical=y<0?'πάνω':'κάτω';
+  if(Math.abs(y)<=Math.abs(x)/2)return horizontal;
+  if(Math.abs(x)<=Math.abs(y)/2)return vertical;
+  return 'διαγώνια '+vertical+' '+horizontal;
+}
+
+export function reviewTimeText(tick:number,last:number):string{
+  const seconds=(value:number)=>(value/10).toFixed(1).replace('.',',');
+  return seconds(tick)+' από '+seconds(last)+' δευτερόλεπτα';
+}
+
 export type PassingReviewMoment={start:number;end:number;selected:ReviewLane;alternatives:ReviewLane[];
   outcome:PassingEvidence['outcome'];title:string;advice:string};
 
