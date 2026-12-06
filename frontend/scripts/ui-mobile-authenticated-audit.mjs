@@ -125,6 +125,15 @@ try {
             await route.fulfill(response);
           }
         });
+        if(role==='fan'){
+          await context.route('**/app/fan-feed.json',async route=>{
+            assert.equal(route.request().headers().authorization,undefined);
+            await route.fulfill({json:{partial:false,items:[
+              {kind:'story',owner:'lefteria_fc',id:'club-story',title:'Είδηση δοκιμής',summary:'',date:'2026-03-04',image:null,website:null},
+              {kind:'sponsor',owner:'lefteria_fc_academy',id:'academy-partner',title:'Χορηγός δοκιμής',summary:'Επιβεβαιωμένη δημοσίευση.',date:null,image:null,website:'https://example.test/partner'}
+            ]}});
+          });
+        }
         const page=await context.newPage();
         const response=await page.goto(origin+'/app?tab=home',{
           waitUntil:'domcontentloaded',timeout:60000
@@ -138,7 +147,19 @@ try {
         });
         await page.evaluate(()=>document.fonts.ready);
         if(role==='fan'){
-          await page.getByTestId('mobile-club-preview').waitFor();
+          const feed=page.getByTestId('mobile-club-preview');
+          await feed.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
+          assert.match(await feed.getByRole('link',{name:/Είδηση δοκιμής/}).getAttribute('href'),/tab=news.*article=club-story.*organization_id=lefteria_fc/);
+          await feed.getByRole('link',{name:'Χορηγοί',exact:true}).click();
+          await feed.getByRole('link',{name:'Χορηγός δοκιμής'}).click();
+          const detail=feed.getByTestId('fan-publication-detail');
+          await detail.getByRole('heading',{name:'Χορηγός δοκιμής'}).waitFor();
+          assert.equal(await detail.getByRole('link',{name:'Ιστότοπος χορηγού'}).getAttribute('href'),'https://example.test/partner');
+          await page.goBack();
+          await feed.getByRole('link',{name:'Χορηγός δοκιμής'}).waitFor();
+          assert.equal(await feed.getByRole('link',{name:/Είδηση δοκιμής/}).count(),0);
+          await feed.getByRole('link',{name:'Όλα',exact:true}).click();
+          await feed.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
           assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
         }
         if(role==='coach'){
