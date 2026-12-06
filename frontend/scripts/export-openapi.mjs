@@ -78,6 +78,17 @@ try {
     ['created_at', 'id', 'items', 'released_at', 'status', 'summary', 'title', 'type', 'updated_at', 'version']);
   assert.equal(document.paths['/api/admin/changelog'], undefined);
   assert.equal(document.paths['/api/admin/system/status'], undefined);
+  const appInfo = document.paths['/api/app/info'].get;
+  assert.equal(appInfo.operationId, 'GetPublicAppInfo');
+  assert.equal(appInfo.security, undefined);
+  assert.deepEqual(Object.keys(appInfo.responses).sort(), ['200', '503']);
+  assert.equal(appInfo.responses['200'].content['application/json'].schema.$ref, '#/components/schemas/PublicAppInfoDocument');
+  assert.deepEqual(document.components.schemas.PublicAppInfoDocument.required.sort(),
+    ['android_available', 'ios_app_store_url', 'ios_available', 'size_bytes', 'updated_at', 'version', 'version_code']);
+  assert.equal(document.paths['/api/app/android'], undefined);
+  assert.equal(document.paths['/api/admin/app/android'], undefined);
+  assert.equal(document.paths['/api/admin/app/rebuild-android'], undefined);
+  assert.equal(document.paths['/api/admin/app/rebuild-status'], undefined);
 
   const trialsAdmin = document.paths['/api/admin/trials/settings'];
   assert.deepEqual(Object.keys(trialsAdmin), ['get']);

@@ -86,7 +86,8 @@ internal static class TestRunner
 
         var sectionsOnly = args.Length == 2 && args[0] == "--public-sections-fixture";
         var changelogOnly = args.Length == 2 && args[0] == "--public-changelog-fixture";
-        var fixturePath = args.Length == 2 && (args[0] == "--fixture" || sectionsOnly || changelogOnly)
+        var appInfoOnly = args.Length == 2 && args[0] == "--public-app-info-fixture";
+        var fixturePath = args.Length == 2 && (args[0] == "--fixture" || sectionsOnly || changelogOnly || appInfoOnly)
             ? args[1] : args.Length == 0 ? Environment.GetEnvironmentVariable("LEFTERIA_TEST_FIXTURE") : null;
         if (string.IsNullOrWhiteSpace(fixturePath))
         {
@@ -135,7 +136,9 @@ internal static class TestRunner
         var checks = new IdentityHttpChecks(factory, database).Cases
             .Where(check => sectionsOnly
                 ? check.Name.StartsWith("Versioned public sections", StringComparison.Ordinal)
-                : !changelogOnly || check.Name.StartsWith("Anonymous changelog", StringComparison.Ordinal)).ToArray();
+                : changelogOnly
+                    ? check.Name.StartsWith("Anonymous changelog", StringComparison.Ordinal)
+                    : !appInfoOnly || check.Name.StartsWith("Anonymous app info", StringComparison.Ordinal)).ToArray();
         try
         {
             // Validate the actual DI connection before any request can touch a database.
@@ -157,7 +160,7 @@ internal static class TestRunner
                     Console.Error.WriteLine($"FAIL {name}: {exception.GetType().Name}: {exception.Message}{reason}");
                 }
             }
-            try { if (!sectionsOnly && !changelogOnly) await WebAdminHttpChecks.RunAsync(fixturePath, fixture, database.SnapshotFixtureAdminIds()); }
+            try { if (!sectionsOnly && !changelogOnly && !appInfoOnly) await WebAdminHttpChecks.RunAsync(fixturePath, fixture, database.SnapshotFixtureAdminIds()); }
             catch (Exception error)
             {
                 failures++;

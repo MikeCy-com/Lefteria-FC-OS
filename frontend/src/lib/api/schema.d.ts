@@ -1840,6 +1840,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPublicAppInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changelog": {
         parameters: {
             query?: never;
@@ -5270,6 +5286,18 @@ export interface components {
             organization_id: string;
             season: null | string;
             training_schedule: null | string;
+        };
+        PublicAppInfoDocument: {
+            android_available: boolean;
+            ios_app_store_url: null | string;
+            ios_available: boolean;
+            /** Format: int64 */
+            size_bytes: number | string;
+            /** Format: date-time */
+            updated_at: null | string;
+            version: null | string;
+            /** Format: int32 */
+            version_code: null | number | string;
         };
         PublicArticle: {
             audience: string;
@@ -12966,6 +12994,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SponsorshipAdminRecord"];
+                };
+            };
+        };
+    };
+    GetPublicAppInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppInfoDocument"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
                 };
             };
         };

@@ -7538,6 +7538,62 @@
         ],
         "type": "object"
       },
+      "PublicAppInfoDocument": {
+        "properties": {
+          "android_available": {
+            "type": "boolean"
+          },
+          "ios_app_store_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ios_available": {
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version_code": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "android_available",
+          "ios_app_store_url",
+          "ios_available",
+          "size_bytes",
+          "updated_at",
+          "version",
+          "version_code"
+        ],
+        "type": "object"
+      },
       "PublicArticle": {
         "properties": {
           "audience": {
@@ -21201,6 +21257,36 @@
         ],
         "tags": [
           "Website administration"
+        ]
+      }
+    },
+    "/api/app/info": {
+      "get": {
+        "operationId": "GetPublicAppInfo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAppInfoDocument"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
         ]
       }
     },

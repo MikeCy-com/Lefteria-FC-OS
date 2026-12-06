@@ -239,6 +239,10 @@ BEGIN
      OR has_table_privilege(current_user,'public_content.website_pages','DELETE,TRUNCATE,TRIGGER')
      OR NOT has_function_privilege(current_user,'public_content.read_published_website_pages(text,text)','EXECUTE')
   THEN RAISE EXCEPTION 'Website drafts must remain private; only approved page projection is public'; END IF;
+  IF has_any_column_privilege(current_user,'public_content.android_app_packages','SELECT,INSERT,UPDATE,REFERENCES')
+     OR has_table_privilege(current_user,'public_content.android_app_packages','DELETE,TRUNCATE,TRIGGER')
+     OR NOT has_function_privilege(current_user,'public_content.read_public_app_info()','EXECUTE')
+  THEN RAISE EXCEPTION 'Android package bytes stay unpublished; only the availability read is public'; END IF;
   IF has_any_column_privilege(current_user,'public_content.news_drafts',
         'SELECT,INSERT,UPDATE,REFERENCES')
       OR has_table_privilege(current_user,'public_content.news_drafts',
