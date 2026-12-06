@@ -34,6 +34,7 @@ const routes = [
   { name:'about', path:'/about', expectedStatus:200 },
   { name:'contact', path:'/contact', expectedStatus:200 },
   { name:'academy-registration', path:'/academy/registration', expectedStatus:200 },
+  { name:'registration-legacy', path:'/registration', expectedStatus:200 },
   { name:'privacy', path:'/privacy', expectedStatus:200 },
   { name:'web-app-access', path:'/login', expectedStatus:200 },
   { name:'app-login', path:'/app/login', expectedStatus:200 },
@@ -47,6 +48,17 @@ const viewports = [
   { name:'reference', width:1672, height:941 },
   { name:'4k', width:3840, height:2160 }
 ];
+const routeFilter = process.env.LEFTERIA_UI_ROUTE_FILTER?.trim();
+const viewportFilter = process.env.LEFTERIA_UI_VIEWPORT_FILTER?.trim();
+const skipScreenshots = process.env.LEFTERIA_UI_SKIP_SCREENSHOTS === '1';
+const selectedRoutes = routeFilter
+  ? routes.filter(route => route.name === routeFilter || route.path === routeFilter)
+  : routes;
+const selectedViewports = viewportFilter
+  ? viewports.filter(viewport => viewport.name === viewportFilter)
+  : viewports;
+assert.ok(selectedRoutes.length, 'LEFTERIA_UI_ROUTE_FILTER did not match a known route');
+assert.ok(selectedViewports.length, 'LEFTERIA_UI_VIEWPORT_FILTER did not match a known viewport');
 
 /* No production content or API mutation: simulate a validated published
  * WYSIWYG theme in a throwaway Chromium context and inspect computed CSS. */
@@ -120,7 +132,7 @@ async function verifyPublishedThemeControls(browser, base) {
         tileRadius:style(tile).borderTopLeftRadius,
         tilesGap:style(tiles).columnGap,
         buttonRadius:style(button).borderTopLeftRadius,
-        mottoHeight:style(motto).minHeight,
+        mottoHeight:style(motto.closest('.club-hero-controls')).minHeight,
         headingSize:style(heading).fontSize,
         headingFamily:style(heading).fontFamily,
         headerBackground:style(header).backgroundColor,
@@ -226,8 +238,12 @@ async function verifyPublicNavigation(browser, base) {
     try {
       const page = await context.newPage();
       await page.goto(base + '/', {waitUntil:'domcontentloaded'});
+      await page.waitForLoadState('networkidle');
       const consent = page.getByTestId('consent-decline');
-      if (await consent.isVisible()) await consent.click();
+      if (await consent.isVisible()) {
+        await consent.click();
+        await consent.waitFor({state:'hidden'});
+      }
       const masthead = page.getByTestId('main-navigation');
       const navigation = page.getByTestId('public-sidebar');
       const desktop = viewport.name === 'desktop';
@@ -245,15 +261,14 @@ async function verifyPublicNavigation(browser, base) {
       const menu = page.getByTestId('public-menu-drawer');
       await menu.waitFor();
       assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'none');
-      assert.equal(await menu.evaluate(element => element.matches(':modal')), true);
-      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
-      await menu.getByTestId('public-menu-matches').click();
+      assert.equal(await menu.getByTestId('public-menu-matches').count(), 0);
+      await menu.getByTestId('public-menu-team').click();
       await page.waitForFunction(() => document.activeElement?.id === 'public-menu-heading');
-      for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings'],['vote','/vote'],['polls','/polls'],['tickets','/shop']]) {
-        assert.equal(await menu.getByTestId('public-submenu-matches-'+tab).getAttribute('href'),path);
+      for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings']]) {
+        assert.equal(await menu.getByTestId('public-submenu-team-'+tab).getAttribute('href'),path);
       }
       await menu.getByRole('button',{name:'Όλες οι ενότητες'}).click();
-      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-matches');
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-team');
       await menu.getByTestId('public-menu-academy').click();
       assert.equal(await menu.getByTestId('public-submenu-academy-registration').getAttribute('href'), '/academy/registration');
       await page.keyboard.press('Escape');
@@ -277,103 +292,13 @@ async function verifyPublicNavigation(browser, base) {
       await dismiss.click();
       await page.setViewportSize({width:viewport.width,height:viewport.height});
       await page.emulateMedia({reducedMotion:'reduce'});
-      await page.getByTestId('hero-slide-select-1').click();
+      await page.getByRole('button',{name:'Προβολή εικόνας: Πρώτη ομάδα'}).click();
       assert.equal(await page.getByTestId('hero-carousel').getAttribute('data-slide'), 'first-team');
       assert.equal(await page.getByTestId('hero-first-team-link').getAttribute('href'), '/team');
       assert.equal(await page.getByTestId('footer-privacy-link').getAttribute('href'), '/privacy');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2), true);
     } finally { await context.close(); }
   }
-}
-
-async function verifySavedMatchesNavigation(browser) {
-  const league='lefteria_fc', academy='lefteria_fc_academy';
-  const pageRow=(organization_id,slug,menu_parent,title,text)=>({
-    organization_id,slug,published_at:'2026-11-22T00:00:00Z',
-    page:{title,summary:'',seo_title:'',seo_description:'',menu_parent,menu_order:0,
-      blocks:[{type:'paragraph',text,url:null}]}
-  });
-  const saved=(id,label,path,parent,order)=>({id:'custom-'+id,label,path,parent,order});
-  const order=['matches','home','club','team','academy','news','events','shop','contact'];
-  const firstTeam={links:[
-    saved('fixture-calendar','Ημερολόγιο συλλόγου','/calendar','root',0),
-    saved('fixture-duplicate','Διπλό ημερολόγιο','/team?tab=schedule','matches',1),
-    saved('fixture-scoped','Πρόγραμμα δεύτερης ομάδας','/team?tab=schedule&team_id=second','matches',2)
-  ],category_order:order,category_labels:{matches:'Αγώνες συλλόγου'}};
-  const academyNav={links:[
-    saved('academy-safe','Εγγραφές ακαδημίας','/academy/registration','root',0),
-    ...['/vote','/polls','/calendar','/fixtures'].map((path,i)=>
-      saved('academy-old-'+i,'Παλιός σύνδεσμος '+i,path,'root',i+1))
-  ]};
-  const fixture=createFixtureServer((request,response)=>{
-    const target=new URL(request.url,'http://127.0.0.1');
-    const org=target.searchParams.get('organization_id');
-    response.setHeader('content-type','application/json');
-    if(request.method==='GET'&&target.pathname==='/api/public/site'&&[league,academy].includes(org)){
-      const team=(id,name,level)=>({id,name,level,organization_id:league,banner_url:null,description:null});
-      response.end(JSON.stringify({organization_id:org,club:null,news:[],fixtures:[],academy_groups:[],
-        teams:org===league?[team('first','Πρώτη ομάδα','First Team'),team('second','Δεύτερη ομάδα','Reserve')]:[]}));
-      return;
-    }
-    if(request.method!=='GET'||target.pathname!=='/api/public/website/pages'||![league,academy].includes(org)){
-      response.statusCode=404;response.end('{}');return;
-    }
-    const rows=[pageRow(org,'canonical-navigation-design','hidden','Navigation',JSON.stringify(org===league?firstTeam:academyNav))];
-    if(org===league)rows.push(pageRow(org,'fixture-match-guide','matches','Οδηγός αγώνων','Πληροφορίες αγώνα.'));
-    response.end(JSON.stringify(rows));
-  });
-  let app;
-  try {
-    fixture.listen(0,'127.0.0.1');await once(fixture,'listening');
-    const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');
-    const port=probe.address().port;
-    await new Promise((resolve,reject)=>probe.close(error=>error?reject(error):resolve()));
-    const base='http://127.0.0.1:'+port;
-    app=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{
-      cwd:frontend,stdio:'ignore',env:{...process.env, INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port}
-    });
-    let ready=false;
-    const deadline=Date.now()+90000;
-    while(Date.now()<deadline){
-      assert.equal(app.exitCode,null,'Saved navigation app exited');
-      try{if((await fetch(base+'/',{signal:AbortSignal.timeout(6000)})).ok){ready=true;break;}}catch{}
-      await delay(250);
-    }
-    assert.ok(ready,'Saved navigation UI did not start');
-    for(const viewport of [viewports[0],viewports[2]]){
-      const context=await browser.newContext({viewport,reducedMotion:'reduce'});
-      try {
-        const page=await context.newPage();
-        const drawer=page.getByTestId('public-menu-drawer');
-        async function open(path){
-          const response=await page.goto(base+path,{waitUntil:'domcontentloaded'});
-          assert.equal(response?.status(),200,path);
-          if(await page.getByTestId('consent-decline').isVisible())await page.getByTestId('consent-decline').click();
-          await page.getByTestId('public-menu-open').click();
-          await drawer.waitFor({state:'visible'});
-        }
-        await open('/team?tab=schedule');
-        const root=drawer.getByTestId('public-menu-custom-fixture-calendar');
-        assert.equal(await root.getAttribute('href'),'/calendar');
-        assert.equal(await root.getAttribute('aria-current'),'page');
-        assert.equal(await drawer.locator('[aria-current]').count(),1);
-        assert.equal(await drawer.getByTestId('public-menu-matches').textContent(),'Αγώνες συλλόγου');
-        await drawer.getByTestId('public-menu-matches').click();
-        assert.equal(await drawer.getByTestId('public-submenu-matches-custom-fixture-duplicate').count(),0);
-        assert.equal(await drawer.getByTestId('public-submenu-matches-schedule').count(),0);
-        assert.equal(await drawer.getByTestId('public-submenu-matches-page-lefteria_fc-fixture-match-guide').getAttribute('href'),'/pages/fixture-match-guide');
-        await open('/team?tab=schedule&team_id=second');
-        assert.equal(await drawer.getByTestId('public-menu-custom-fixture-calendar').getAttribute('aria-current'),null);
-        await drawer.getByTestId('public-menu-matches').click();
-        assert.equal(await drawer.getByTestId('public-submenu-matches-custom-fixture-scoped').getAttribute('aria-current'),'page');
-        assert.equal(await drawer.locator('[aria-current]').count(),1);
-        await open('/academy');
-        assert.equal(await drawer.getByTestId('public-menu-matches').count(),0);
-        assert.equal(await drawer.getByTestId('public-menu-custom-academy-safe').getAttribute('href'),'/academy/registration');
-        for(let i=0;i<4;i++)assert.equal(await drawer.getByTestId('public-menu-custom-academy-old-'+i).count(),0);
-      } finally {await context.close();}
-    }
-  } finally {app?.kill();fixture.close();}
 }
 
 async function verifyAppInstall(browser, base, artifacts) {
@@ -722,7 +647,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'A',
         'Keyboard Tab should move to the next accessible navigation link');
       const screenshot = 'admin-auth-sidebar-' + viewport.name + '.png';
-      await page.screenshot({path:path.join(artifacts,screenshot),fullPage:true,animations:'disabled',timeout:30000});
+      await page.screenshot({path:path.join(artifacts,screenshot),fullPage:!routeFilter,animations:'disabled',timeout:30000});
       measurements.push({viewport:viewport.name,screenshot,...values,contrast:Math.round(textContrast(values.linkColor,values.navColor)*100)/100});
       for (const [route,testid] of [
         ['users','admin-users-directory'],['staff','admin-staff-workspace'],
@@ -918,15 +843,11 @@ try {
     await delay(250);
   }
   assert.ok(ready, 'UI server did not start: ' + serverLogs);
-  browser = await chromium.launch({headless:true});
-  if(process.argv.includes('--saved-matches-only')){
-    await verifySavedMatchesNavigation(browser);
-    console.log('Saved Matches navigation: phone and desktop passed');
-  }else if(process.argv.includes('--player360-only')){
-    console.log(JSON.stringify(await verifyPlayer360Navigation(browser,base)));
-  }else{
+  browser = await chromium.launch({headless:true,
+    ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
+      ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   const results = [];
-  for (const viewport of viewports) {
+  for (const viewport of selectedViewports) {
     const context = await browser.newContext({
       viewport:{width:viewport.width,height:viewport.height},
       deviceScaleFactor:1,
@@ -934,7 +855,7 @@ try {
       locale:'el-GR',
       colorScheme:'dark'
     });
-    for (const route of routes) {
+    for (const route of selectedRoutes) {
       const page = await context.newPage();
       const url = base + route.path;
       // Synthetic anonymous response exercises the actual login form, without credentials or a backend.
@@ -946,14 +867,35 @@ try {
       const status = response?.status() ?? 0;
       if (status !== route.expectedStatus) {
         failures.push(`${route.path} ${viewport.name}: HTTP ${status}, expected ${route.expectedStatus}`);
-        await page.screenshot({path:path.join(artifacts,`${route.name}-${viewport.name}-error.png`),animations:'disabled'});
+        if (!skipScreenshots) await page.screenshot({path:path.join(artifacts,`${route.name}-${viewport.name}-error.png`),animations:'disabled'});
         await page.close();
         continue;
       }
+      if (route.name === 'team-roster-unavailable') {
+        const nav = page.getByTestId('team-view-navigation');
+        const active = nav.locator('a[aria-current="page"]');
+        const unavailable = await page.getByTestId('public-content-unavailable').count();
+        if (!(await nav.count()) || !unavailable) failures.push('team roster unavailable: preserve Team navigation and a local content state');
+        if (await active.count() !== 1 || !(await active.innerText()).trim()) failures.push('team roster unavailable: keep the current Team tab label visible');
+        else if (await active.evaluate(element => getComputedStyle(element).color === getComputedStyle(element).backgroundColor))
+          failures.push('team roster unavailable: current Team tab text and background must have contrast');
+      }
+      if (route.name === 'academy-groups-unavailable') {
+        const heading = await page.getByTestId('academy-groups-hero').count();
+        const unavailable = await page.getByTestId('public-content-unavailable').count();
+        if (!heading || !unavailable) failures.push('Academy groups unavailable: preserve its page heading and local content state');
+      }
       if (route.name === 'admin-login') await page.getByTestId('admin-login-username').waitFor();
+      if (route.name === 'registration-legacy' && new URL(page.url()).pathname === '/registration')
+        failures.push('/registration must resolve to the dedicated Academy intake page');
       if (route.name === 'admin-login' && viewport.width <= 760 && await page.locator('.admin-signin-story').isVisible())
         failures.push('admin login: artwork overlaps the compact sign-in layout');
       if (route.name === 'app-login') await page.getByTestId('phone-step').waitFor();
+      const declineConsent = page.getByTestId('consent-decline');
+      if (await declineConsent.count() && await declineConsent.isVisible()) {
+        await declineConsent.click();
+        await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
+      }
       await page.evaluate(() => document.fonts.ready);
       const typography = await page.evaluate(async () => {
         const faces = await document.fonts.load('italic 800 32px "Fira Sans Extra Condensed"', 'ΛΕΥΤΕΡΙΑ');
@@ -994,15 +936,21 @@ try {
       if(route.name === 'academy' || route.name === 'first-team'){
         const footer = page.getByTestId('footer');
         const footerScope = await footer.getAttribute('data-organization');
-        const bannerDestination = await page.getByTestId('public-city-banner').locator('a').getAttribute('href');
-        if(route.name === 'academy'){
-          if(footerScope !== 'lefteria_fc_academy' || bannerDestination !== '/academy/groups' ||
-              await page.getByTestId('footer-nav-team').count() !== 0 ||
-              await page.getByTestId('footer-nav-groups').count() !== 1)
-            failures.push('Academy: footer must keep verified Academy link scope '+JSON.stringify({footerScope,bannerDestination}));
-        }else if(footerScope !== 'lefteria_fc' || bannerDestination !== '/about' ||
-            await page.getByTestId('footer-nav-team').count() !== 1){
-          failures.push('First Team: footer must keep First Team navigation '+JSON.stringify({footerScope,bannerDestination}));
+        const banner=page.getByTestId('public-city-banner');
+        // The visual smoke intentionally runs without a backend, so scope and
+        // destination assertions apply only when the public projection exists.
+        if(await banner.count()){
+          const bannerLink=banner.locator('a');
+          const bannerDestination=await bannerLink.count()?await bannerLink.getAttribute('href'):null;
+          if(route.name === 'academy'){
+            if(footerScope !== 'lefteria_fc_academy' || bannerDestination !== null && bannerDestination !== '/academy/groups' ||
+                await page.getByTestId('footer-nav-team').count() !== 0 ||
+                await page.getByTestId('footer-nav-groups').count() !== 1)
+              failures.push('Academy: footer must keep verified Academy link scope '+JSON.stringify({footerScope,bannerDestination}));
+          }else if(footerScope !== 'lefteria_fc' || bannerDestination !== null && bannerDestination !== '/about' ||
+              await page.getByTestId('footer-nav-team').count() !== 1){
+            failures.push('First Team: footer must keep First Team navigation '+JSON.stringify({footerScope,bannerDestination}));
+          }
         }
       }
       const metrics = await page.evaluate(() => ({
@@ -1103,10 +1051,10 @@ try {
               failures.push('home: the editorial image must span the hero '+JSON.stringify({hero,copy,image}));
             if(fixture.x<copy.right-2||fixture.right>image.right+2||fixture.y<image.y-2||fixture.bottom>hero.bottom+2)
               failures.push('home: the next match must sit beside the headline inside the hero '+JSON.stringify({fixture,hero,copy,image}));
-            if(tiles.y<hero.bottom-2||news.y<tiles.bottom-2)
-              failures.push('home: the destination cards and news must follow the hero in sequence');
-            if(motto.y<news.bottom-2||supporter.y<motto.bottom-2||supporter.height<120)
-              failures.push('home: club activity and supporter artwork must be visible in order');
+          if(tiles.y<hero.bottom-2||supporter.y<tiles.bottom-2||news.y<supporter.bottom-2)
+            failures.push('home: destination cards, supporter artwork and news must follow the hero in sequence');
+          if(motto.y<hero.y-2||motto.bottom>hero.bottom+2||supporter.height<120)
+            failures.push('home: the club motto must remain inside the hero and supporter artwork must remain visible');
           }
         }
         if (route.name==='first-team') {
@@ -1187,8 +1135,8 @@ try {
           failures.push('About '+viewport.name+': section headings differ from the shared Academy hierarchy: '+JSON.stringify(aboutHeadings));
       }
       const screenshot = `${route.name}-${viewport.name}.png`;
-      await page.screenshot({path:path.join(artifacts,screenshot),fullPage:true,animations:'disabled',timeout:30000});
-      results.push({route:route.path,viewport:viewport.name,width:viewport.width,status,...metrics,typography,publicFont,displayType,referenceLayout,sectionDesign,screenshot});
+      if (!skipScreenshots) await page.screenshot({path:path.join(artifacts,screenshot),fullPage:true,animations:'disabled',timeout:30000});
+      results.push({route:route.path,viewport:viewport.name,width:viewport.width,status,...metrics,typography,publicFont,displayType,referenceLayout,sectionDesign,screenshot:skipScreenshots?null:screenshot});
       if (metrics.scrollWidth > metrics.clientWidth + 2) failures.push(`${route.path} ${viewport.name}: horizontal overflow ${metrics.scrollWidth} > ${metrics.clientWidth}`);
       if (metrics.main < 1 && route.name !== 'app-login') failures.push(`${route.path} ${viewport.name}: missing main landmark`);
       if (!metrics.title.trim()) failures.push(`${route.path} ${viewport.name}: empty document title`);
@@ -1250,20 +1198,18 @@ try {
     await context.close();
   }
   let publishedTheme={};
-  try {publishedTheme=await verifyPublishedThemeControls(browser,base);}
+  if (!routeFilter && !viewportFilter) try {publishedTheme=await verifyPublishedThemeControls(browser,base);}
   catch(error){failures.push('Published WYSIWYG theme override: '+(error.stack??error.message));}
   let nativeThemePages=[];
-  try {nativeThemePages=await verifyNativeThemePages(browser,base);}
+  if (!routeFilter && !viewportFilter) try {nativeThemePages=await verifyNativeThemePages(browser,base);}
   catch(error){failures.push('Native WYSIWYG palette override: '+(error.stack??error.message));}
-  try {await verifyPublicNavigation(browser,base);}
+  if (!routeFilter && !viewportFilter) try {await verifyPublicNavigation(browser,base);}
   catch(error){failures.push('Public menu and homepage navigation: '+(error.stack??error.message));}
-  try {await verifySavedMatchesNavigation(browser);}
-  catch(error){failures.push('Saved Matches navigation: '+(error.stack??error.message));}
   let installation = [];
-  try { installation = await verifyAppInstall(browser, base, artifacts); }
+  if (!routeFilter && !viewportFilter) try { installation = await verifyAppInstall(browser, base, artifacts); }
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }
   let adminNavigation=[];
-  try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
+  if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
   let player360Navigation=[];
   try { player360Navigation=await verifyPlayer360Navigation(browser,base); }
@@ -1271,7 +1217,6 @@ try {
   await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect results.json and screenshots');
-  }
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

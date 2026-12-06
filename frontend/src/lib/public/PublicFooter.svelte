@@ -21,6 +21,9 @@
   ];
   const isAcademy = $derived(organization === 'lefteria_fc_academy');
   const links = $derived(isAcademy ? academyLinks : clubLinks);
+  const cityBannerImage = $derived(isAcademy
+    ? site?.academy_groups?.find(group => group.organization_id === 'lefteria_fc_academy' && group.banner_url)?.banner_url ?? null
+    : publicImages.city);
   const accounts: [string,string,string,PublicIconName][] = [['profile','Το προφίλ μου','/app/login','user'],['orders','Οι παραγγελίες μου','/profile','bag'],['tickets','Προϊόντα συλλόγου','/shop','bag'],['cart','Το καλάθι μου','/cart','bag']];
   const socialIcons: Record<string, PublicIconName> = { facebook: 'facebook', instagram: 'instagram', youtube: 'youtube', twitter: 'external', tiktok: 'external' };
   const socialLabels: Record<string, string> = { facebook: 'Facebook', instagram: 'Instagram', youtube: 'YouTube', twitter: 'X', tiktok: 'TikTok' };
@@ -32,28 +35,11 @@
   function top() { window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }
 </script>
 <footer class="public-footer" data-organization={organization} data-testid="footer">
-  <div class="club-footer-content">
-  <div class="club-footer-lead">
-    <div class="public-city-banner"
-      style:background-image={`url("${isAcademy ? publicImages.academy : publicImages.city}")`}
-      data-testid="public-city-banner">
-      <a href={isAcademy ? '/academy/groups' : '/about'}>
-        {isAcademy ? 'Τα τμήματα της Ακαδημίας' : 'Ο σύλλογος στη Λεμεσό'} <Icon name="external" size={18} />
-      </a>
-    </div>
-    <section class="public-footer-app" aria-labelledby="footer-app-heading">
-      <div class="public-app-download" data-testid="footer-app-download">
-        <div class="public-app-download-identity">
-          <img src="/os/icon-192.png" alt="" width="72" height="72" loading="lazy" decoding="async" class="public-app-icon"/>
-          <div class="public-app-download-copy">
-            <h4 id="footer-app-heading">Η εφαρμογή της Λευτεριάς FC</h4>
-            <p>Πρόγραμμα, ενημερώσεις και νέα της ομάδας σου.</p>
-          </div>
-        </div>
-        <div class="public-app-download-actions"><AppInstallButton footer={true} /></div>
-      </div>
-    </section>
+  <div class="public-city-banner" style:background-image={cityBannerImage ? `url("${cityBannerImage}")` : 'none'} data-testid="public-city-banner">
+    {#if isAcademy}<strong>ΑΚΑΔΗΜΙΑ</strong><p>ΔΙΑΠΛΑΣΗ.<br />ΑΝΑΠΤΥΞΗ.<br />ΟΝΕΙΡΑ.</p>
+    {:else}<strong>ΛΕΜΕΣΟΣ</strong><p>Η ΠΟΛΗ ΜΑΣ.<br />Η ΟΙΚΟΓΕΝΕΙΑ ΜΑΣ.<br />ΤΟ ΜΕΛΛΟΝ ΜΑΣ.</p>{/if}
   </div>
+  <div class="club-footer-content">
   <div class="public-footer-grid">
     <section class="public-footer-about"><a href="/" class="public-footer-brand" data-testid="footer-logo"><PublicImage src={club?.logo_url} alt="" /><div><strong>{name}</strong><span>ΙΔΡ. {club?.founded || '2024'}</span></div></a>
       <p data-testid="footer-description">{club?.description || 'Αφοσιωμένοι στην αριστεία εντός και εκτός γηπέδου. Χτίζουμε πρωταθλητές μέσα από πάθος, πειθαρχία και ομαδικότητα.'}</p>
@@ -72,6 +58,18 @@
       <button class="public-back-top" type="button" onclick={top} aria-label="Επιστροφή στην κορυφή" title="Επιστροφή στην κορυφή" data-testid="public-back-top"><Icon name="up" size={22} /></button>
     </section>
   </div>
+  <section class="public-footer-app" aria-labelledby="footer-app-heading">
+    <div class="public-app-download" data-testid="footer-app-download">
+      <div class="public-app-download-identity">
+        <img src="/os/icon-192.png" alt="" width="56" height="56" loading="lazy" />
+        <div class="public-app-download-copy">
+          <h4 id="footer-app-heading">Η εφαρμογή της Λευτεριάς FC</h4>
+          <p>Πρόγραμμα, ενημερώσεις και νέα της ομάδας σου.<br />Διαθέσιμη σε κινητό, tablet και υπολογιστή.</p>
+        </div>
+      </div>
+      <div class="public-app-download-actions"><AppInstallButton footer={true} /></div>
+    </div>
+  </section>
   <div class="public-footer-bottom"><a href="/privacy" data-testid="footer-privacy-link">Πολιτική απορρήτου</a><a href="/terms" data-testid="footer-terms-link">Όροι χρήσης</a><span>© {club?.founded || '2024'} ΛΕΥΤΕΡΙΑ FC. Με επιφύλαξη κάθε δικαιώματος.</span></div>
   </div>
 </footer>

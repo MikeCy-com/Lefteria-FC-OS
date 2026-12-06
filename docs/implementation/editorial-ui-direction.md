@@ -1,54 +1,30 @@
-# Lefteria UI direction
+# Lefteria FC visual parity and design direction
 
-The December 2026 direction applies to the public website, desktop app,
-installed phone app, and role-based admin. Lefteria uses its own crest, approved
-black, gold and white palette, Fira Sans and Fira Sans Extra Condensed, and club
-photography. References inform information hierarchy and interactions. Each
-screen follows the purpose and the data of its Lefteria route.
+**Current visual authority: the live Lefteria FC website, captured route by route on 5 December 2026.** The current local snapshot index is `.runtime/site-snapshot-2026-12-05/README.md`; its route and capture metadata is in `routes.json`. These ignored local files contain published player and youth photography and are not intended for public GitHub artifacts. The snapshot covers 96 same-origin public routes at 1440px desktop and 390px mobile widths. Non-GET requests were blocked, and private admin/member destinations were excluded.
 
-| Reference | Pattern applied to Lefteria |
-|---|---|
-| [Juventus](https://www.juventus.com/en/teams/first-team-men/) | Strong typography and a single First Team area for matches, roster and standings |
-| [Real Madrid](https://www.realmadrid.com/en-US/football/first-team) | Clear route hierarchy and separate sporting and service destinations |
-| [Paris Saint-Germain](https://www.psg.fr/en/shop) | Product photography and short commercial labels |
-| [Manchester City](https://live.mancity.com/news/club/how-to-follow-man-city-on-our-digital-estate-2025-26-63889210) | Match status and score first, with published match content grouped underneath |
-| [AC Milan](https://www.acmilan.com/en/news/photogallery/latest) | Large editorial photography, strong contrast, and a distinct visual rhythm |
-| [Inter Miami](https://www.intermiamicf.com/) | Campaigns with their own image, destination, and action |
-| [FC Barcelona](https://barcaacademy.fcbarcelona.com/en/about-us/success-methodology) | Clear Academy programmes and separate registration and methodology paths |
-| [Arsenal](https://www.arsenal.com/news/all/4) | A focused newsroom with publication filters and clear featured-story hierarchy |
-| [Bayern Munich](https://fcbayern.com/en/teams/first-team) | Player portraits, positions, and published statistics organised for quick scanning |
-| [Liverpool](https://www.liverpoolfc.com/) | Editorial prominence for club stories, community and matchday context |
+## Visual source of truth
 
-Use the desktop side rail for the website, desktop app, and admin. The installed
-phone app uses bottom navigation. The public homepage presents the next published
-game beside the hero photograph on desktop, with the Academy, First Team,
-Matches, and Shop links immediately beneath. The Matches shortcut leads into
-First Team. News, events, legal documents, shop listings and service forms each
-have their own composition. Use motion to communicate a meaningful state change
-and respect the reduced-motion preference.
+Match each Lefteria route to its own live page composition, content hierarchy, image, crop, spacing, navigation state, and interaction. Use the same route, viewport, public content state, language, image readiness, font readiness, and cookie-consent state for a comparison. The live page is the reference at rest; do not make a generic replacement page, repeat one page's composition across routes, replace original content with a landing template, or invent content/media when the route has an empty state.
 
-The admin prioritises compact actions, tables and forms scoped to the signed-in
-role. The Visual Page Builder controls the published page content and design
-settings. Public and member views render verified projections, including real
-unavailable and empty states. Use published categories and sizes for shop
-filtering and keep order and payment availability explicit.
+Use the club's approved crest, current live-site black, gold and white palette, original fonts, and its own published photography. Use current live computed styles and assets as evidence when an exact value is unclear. Never substitute stock photography or another club's brand assets for Lefteria content. Original CMS/API images remain page- and organization-scoped.
 
-The browser's extra preview Basic-auth gate is removed separately. This does
-not remove application admin/mobile login, role/organization checks, durable
-throttling or mutation guards. Unfinished destinations should return ordinary
-application responses instead of repeatedly asking for server credentials.
+## Juventus-inspired finish
 
-## Workflow completion
+After the live Lefteria composition is matched, add only restrained improvements that fit it: precise typography hierarchy, editorial pacing, polished match information, branded micro-interactions, and smooth section/page transitions. Juventus is inspiration for refinement and motion only. Its structure must not override Lefteria layouts, copy, colors, fonts, crest, or photography. Motion must communicate state, keep content legible, and turn off or simplify for `prefers-reduced-motion`; screenshots taken at rest must retain parity.
 
-The original GitHub baseline remains380b402. Individual player/detail/statistics
-and Academy registration are requested functional work, not styling completion.
-Public player projections must preserve source filters and intentional fields,
-abbreviate Academy surnames before serialization and exclude private contacts,
-DOB, guardian, medical, contracts and account data. Statistics must come from the
-recorded source; empty or unavailable data cannot become invented zeroes.
+## Surfaces and navigation
 
-The original Academy registration is an anonymous five-step persisted workflow,
-distinct from the customer email/password and mobile OTP identity realms. Its
-guardian, emergency, medical, consent and signature fields require a real private
-store, validation, abuse controls and a permission-scoped administration workflow.
-Do not ship a decorative registration form or claim success without persistence.
+- The public website follows its own live responsive navigation and page flows.
+- The desktop web app and admin use the required Lefteria side navigation. The installed phone app uses bottom navigation; desktop PWA uses its sidebar.
+- Preserve live page URLs and page-specific journeys. First Team owns its team, matches, roster and standings views; do not split its fixtures into an unrelated top-level program area.
+- Apply the same current Lefteria identity to every OS surface without replacing its real features, forms, data, or role-specific behavior with presentation-only mockups.
+
+## Feature and content constraints
+
+Visual parity never overrides published CMS layouts or backend data. Preserve editor-managed content, page and block layouts, organization scoping, role access, privacy boundaries, working actions, verified statistics, and honest loading/empty/error states. Do not manufacture activity, players, sponsors, media, results, metrics, or saved confirmations.
+
+Keep the behavioral and security contracts in [route parity inventory](route-parity-inventory.md), [role dashboard contract](role-dashboard-contract.md), [WYSIWYG public redesign audit](wysiwyg-public-redesign-audit-2026-11-22.md), and [public content contract](public-content.md). The screen-specific current screenshots and route index live in the local ignored snapshot above; regenerate them from the live site when its content or route coverage changes.
+
+## Acceptance
+
+Review every captured route and any OS-only feature page at the matching viewport. Compare screenshots after images and fonts settle, then inspect every mismatch by route and state. A build or component assertion alone does not establish visual parity. Report uncovered routes and unavailable source data explicitly; do not claim pixel-perfect parity until rendered screenshots have been compared.

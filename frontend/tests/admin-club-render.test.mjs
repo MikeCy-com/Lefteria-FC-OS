@@ -8,7 +8,12 @@ import { render } from 'svelte/server';
 import { createClubEditorController } from '../src/lib/admin/club-controller.ts';
 
 test('actual club form renders safe public fields, scoped choices, read-only permissions and explicit conflict recovery', async () => {
-  const hooks = registerHooks({ load(url, context, nextLoad) {
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === '$app/state') return { url: 'data:text/javascript,' + encodeURIComponent('export const page={url:new URL("https://fixture.test/admin/settings")};'), shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
     if (url.endsWith('.svelte')) { const filename = fileURLToPath(url); return { format: 'module',
       source: compile(readFileSync(filename, 'utf8'), { filename, generate: 'server' }).js.code, shortCircuit: true }; }
     return nextLoad(url, context);

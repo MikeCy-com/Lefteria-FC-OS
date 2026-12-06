@@ -41,6 +41,6 @@ test('All CI captures are inventoried, including authenticated sidebar mocks and
   assert.match(pixelTool,/isolated-role-component/);
   assert.match(pixelTool,/visual-pixel-comparison\.json/);
   assert.match(workflow,/compare-reference-screenshots\.mjs --self-test/);
-  assert.match(workflow,/node scripts\/compare-reference-screenshots\.mjs\n/);
+  assert.match(workflow.replaceAll('\r\n','\n'),/run: node scripts\/compare-reference-screenshots\.mjs\n/);
   assert.match(workflow,/actions\/upload-artifact/);
 });

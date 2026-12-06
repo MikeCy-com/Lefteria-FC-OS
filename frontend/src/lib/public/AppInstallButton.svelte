@@ -28,9 +28,9 @@
 
 {#if footer}
 {#if $appInstall.installed}
-  <a href="/app" class="public-app-open footer-app-open" data-testid="official-app-open"><Icon name="external" size={18} /><span>Άνοιγμα εφαρμογής</span></a>
+  <a href="/app" class="public-app-open footer-app-open" data-testid="official-app-open"><Icon name="external" size={18} /><span>Άνοιγμα επίσημης εφαρμογής</span></a>
 {:else}
-  <button type="button" class="public-app-open footer-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" aria-label="Εγκατάσταση επίσημης εφαρμογής" data-testid="official-app-install"><Icon name="download" size={18} /><span>{$appInstall.busy ? 'Αναμονή…' : 'Εγκατάσταση εφαρμογής'}</span></button>
+  <button type="button" class="public-app-open footer-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" aria-label="Εγκατάσταση επίσημης εφαρμογής" data-testid="official-app-install"><Icon name="download" size={18} /><span>{$appInstall.busy ? 'Άνοιγμα εγκατάστασης…' : 'Εγκατάσταση εφαρμογής'}</span></button>
   <a href="/app" class="public-app-browser" data-testid="official-app-browser">Άνοιγμα στον browser <Icon name="arrow" size={14}/></a>
 {/if}
 

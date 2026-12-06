@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const migration = read('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261115970000_AcademyGuardianOtpScope.cs');
 const service = read('../../backend/src/LefteriaFc.Application/MobileAuth/MobileAuthService.cs');
 const ports = read('../../backend/src/LefteriaFc.Application/MobileAuth/MobileAuthPorts.cs');

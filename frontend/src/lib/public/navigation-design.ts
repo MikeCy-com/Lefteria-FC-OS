@@ -1,6 +1,6 @@
 import {isPublishedWebsitePage,type PublishedWebsitePage} from './website-pages.ts';
 import type {PublicOrganization} from './types.ts';
-import {matchNavigationKey,type PublicNavigationItem,type PublicMenuLink} from './navigation.ts';
+import {matchNavigationKey,navigationOwner,type PublicNavigationItem,type PublicMenuLink} from './navigation.ts';
 
 export const NAVIGATION_DESIGN_SLUG='canonical-navigation-design' as const;
 export const NAVIGATION_PARENTS=['root','club','team','academy','matches','news','events','shop','contact'] as const;
@@ -81,7 +81,8 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
   if(!design)return result;
   if(design.category_labels){
     for(let i=0;i<result.length;i++){
-      const label=design.category_labels[result[i].id as BuiltinCategoryId];
+      const label=design.category_labels[result[i].id as BuiltinCategoryId] ||
+        (result[i].id === 'team' ? design.category_labels.matches : undefined);
       if(label&&label.trim()&&label.length<=40)result[i]={...result[i],label};
     }
   }
@@ -91,19 +92,23 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
   }
   // First explicit placement wins for an equivalent native Matches destination.
   // Leave the stored configuration unchanged and retain distinct team scopes.
+  const orderedLinks=[...design.links].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
+  const explicitMatchKeys=new Set(orderedLinks.map(link=>matchNavigationKey(link.path)).filter((key):key is string=>key!==null));
   const projectedMatches=new Set<string>();
-  for(const link of [...design.links].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))){
-    const parent=link.parent;
-    if(parent!=='root'&&!result.some(item=>item.id===parent))continue;
-    const match=matchNavigationKey(link.path);
-    if(match){
-      if(projectedMatches.has(match))continue;
-      projectedMatches.add(match);
-      const index=result.findIndex(item=>item.id==='matches');
-      const category=result[index];
-      if(category?.items)result[index]={...category,items:category.items.filter(([id,,path])=>
-        id.startsWith('custom-')||matchNavigationKey(path)!==match)};
-    }
+  // An explicit CMS match placement owns its exact destination and replaces
+  // the built-in duplicate. Distinct team_id destinations remain available.
+  for(let i=0;i<result.length;i++){
+    const item=result[i];
+    if(!item.items)continue;
+    const links=item.items.filter(([, ,path])=>{
+      const key=matchNavigationKey(path);
+      return !key||!explicitMatchKeys.has(key);
+    });
+    if(links.length!==item.items.length)result[i]={...item,items:links};
+  }
+  for(const link of orderedLinks){
+    const parent = link.parent === 'matches' || (link.parent === 'root' && navigationOwner(link.path, 'lefteria_fc') === 'team')
+      ? 'team' : link.parent;
     if(parent==='root'){
       result.splice(Math.min(link.order,result.length),0,{id:link.id,label:link.label,path:link.path,icon:'info'});
       continue;
@@ -112,6 +117,9 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
     if(i<0)continue;
     const item=result[i];
     const links:PublicMenuLink[]=item.items?[...item.items]:item.path?[[item.id+'-home',item.label,item.path]]:[];
+    const matchKey=matchNavigationKey(link.path);
+    if(matchKey&&projectedMatches.has(matchKey))continue;
+    if(matchKey)projectedMatches.add(matchKey);
     links.splice(Math.min(link.order,links.length),0,[link.id,link.label,link.path]);
     result[i]={id:item.id,label:item.label,icon:item.icon,items:links};
   }

@@ -41,8 +41,8 @@ test('API enforces same owner guard for writes and admin only shows valid option
   assert.match(api,/content.MenuParent == "academy"/);
   const admin=source('frontend/src/routes/admin/website-pages/+page.svelte');
   assert.match(admin,/websiteMenuParentAllowed\(organization,parent\.value\)/);
-  assert.doesNotMatch(admin,/selected\?\.draft\.menu_parent==='matches' && draft\.menu_parent==='matches'/);
-  assert.doesNotMatch(admin,/disabled=\{parent\.value==='matches'\}/);
+  assert.match(admin,/selected\?\.draft\.menu_parent==='matches' && draft\.menu_parent==='matches'/);
+  assert.match(admin,/disabled=\{parent\.value==='matches'\}/);
   assert.match(admin,/visibleParents\.some/);
   assert.match(admin,/each visibleParents as parent/);
 });

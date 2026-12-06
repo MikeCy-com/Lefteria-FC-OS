@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { MobileRole } from '../navigation.ts';
+  import type { CalendarDeepLink } from '../navigation.ts';
   import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, WEEKDAY_LABELS, calendarItemKey, calendarItemOnDate,
     calendarMonthDays, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses } from '../calendar.ts';
@@ -15,6 +16,8 @@
     matchController?: MobileAuthController;
     initialPlayerId?: string | null;
     initialFilter?: 'all' | CalendarKind;
+    initialEvent?: CalendarDeepLink | null;
+    detailHref?: string;
     calendar: MobileCalendar | null;
     status: CalendarLoadStatus;
     error: string | null;
@@ -26,18 +29,21 @@
     responsesError: string | null;
     responsesLoadingMore?: boolean;
     onLoad: (month: string, playerId?: string) => boolean | Promise<boolean>;
+    onLoadDetail?: (kind: CalendarKind, id: string, playerId?: string) => boolean | Promise<boolean>;
     onLoadMore: () => boolean | Promise<boolean>;
     onRespond: (item: MobileCalendarItem, status: AvailabilityStatus) => boolean | Promise<boolean>;
     onLoadResponses: (item: MobileCalendarItem, append?: boolean) => boolean | Promise<boolean>;
     onCloseResponses: () => void;
   }
 
-  let { role, matchController, initialPlayerId = null, initialFilter = 'all', calendar, status, error, loadingMore = false, busy = false, responses, responsesKey, responsesStatus,
-    responsesError, responsesLoadingMore = false, onLoad, onLoadMore, onRespond, onLoadResponses, onCloseResponses }: Props = $props();
+  let { role, matchController, initialPlayerId = null, initialFilter = 'all', initialEvent = null, detailHref = '/app?tab=calendar', calendar, status, error, loadingMore = false, busy = false, responses, responsesKey, responsesStatus,
+    responsesError, responsesLoadingMore = false, onLoad, onLoadDetail, onLoadMore, onRespond, onLoadResponses, onCloseResponses }: Props = $props();
   const id = $props.id();
   let month = $state(untrack(() => calendar?.month ?? clubToday().slice(0, 7)));
   let selectedDate = $state(untrack(() => calendar?.month ? `${calendar.month}-01` : clubToday()));
-  let playerId = $state<string | undefined>(untrack(() => calendar?.selected_player_id ?? (role === 'parent' ? initialPlayerId ?? undefined : undefined)));
+  let playerId = $state<string | undefined>(untrack(() => (role === 'parent' ? initialPlayerId ?? calendar?.selected_player_id : calendar?.selected_player_id) ?? undefined));
+  let lastRoutePlayerId = $state<string | null>(null);
+  let lastDetailKey = $state('');
   let showMonth = $state(false);
   let filter = $state<'all' | CalendarKind>(untrack(() => initialFilter));
   const staff = $derived(role === 'coach' || role === 'management');
@@ -46,6 +52,9 @@
   const visibleItems = $derived((calendar?.items ?? []).filter((item) => filter === 'all' || item.kind === filter));
   const dayItems = $derived(visibleItems.filter((item) => calendarItemOnDate(item, selectedDate))
     .toSorted((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.title.localeCompare(b.title, 'el-GR')));
+  const detailItem = $derived(initialEvent ? calendar?.items.find((item) =>
+    item.id === initialEvent.id && item.kind === initialEvent.kind) ?? null : null);
+  const agendaItems = $derived(initialEvent ? (detailItem ? [detailItem] : []) : dayItems);
   const weekDays = $derived(calendarWeekDays(selectedDate));
   const monthDays = $derived(calendarMonthDays(month));
   const selectedPlayer = $derived(calendar?.players.find((player) => player.id === calendar.selected_player_id));
@@ -55,8 +64,42 @@
     { value: 'match', label: 'Αγώνες' }, { value: 'event', label: 'Εκδηλώσεις' }
   ];
 
-  $effect(() => { if (status === 'idle' && !busy) untrack(() => { void onLoad(month, playerId); }); });
-  $effect(() => { if (calendar) playerId = calendar.selected_player_id ?? undefined; });
+  $effect(() => {
+    const key = initialEvent ? `${initialEvent.kind}:${initialEvent.id}:${initialPlayerId ?? ''}` : '';
+    if (key !== lastDetailKey) {
+      if (busy) return;
+      const leavingDetail = !!lastDetailKey && !key;
+      lastDetailKey = key;
+      if (key && initialEvent && onLoadDetail) {
+        untrack(() => { void onLoadDetail(initialEvent.kind, initialEvent.id, initialPlayerId ?? undefined); });
+        return;
+      }
+      if (leavingDetail) {
+        untrack(() => { void onLoad(month, playerId); });
+        return;
+      }
+    }
+    if (!key && status === 'idle' && !busy) untrack(() => { void onLoad(month, playerId); });
+  });
+  $effect(() => {
+    if (detailItem) untrack(() => { month = detailItem.date.slice(0, 7); selectedDate = detailItem.date; });
+  });
+  $effect(() => {
+    if (role === 'parent' && initialPlayerId) {
+      if (calendar?.selected_player_id === initialPlayerId) playerId = initialPlayerId;
+      return;
+    }
+    if (calendar) playerId = calendar.selected_player_id ?? undefined;
+  });
+  $effect(() => {
+    const requested = role === 'parent' ? initialPlayerId : null;
+    if (requested === lastRoutePlayerId) return;
+    lastRoutePlayerId = requested;
+    if (requested && calendar?.selected_player_id !== requested) {
+      playerId = requested;
+      if (status !== 'idle' && !busy) untrack(() => { void onLoad(month, requested); });
+    }
+  });
 
   async function changeMonth(offset: number) {
     month = shiftCalendarMonth(month, offset);
@@ -75,6 +118,10 @@
   }
 
   async function retryCalendar() {
+    if (initialEvent && onLoadDetail) {
+      await onLoadDetail(initialEvent.kind, initialEvent.id, initialPlayerId ?? undefined);
+      return;
+    }
     // Resolve a current allowed child again if the previous selection was revoked.
     playerId = undefined;
     await onLoad(month);
@@ -86,9 +133,10 @@
   }
 </script>
 
-<section class="calendar-page" aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="app-workspace-heading"><h1 id={`${id}-title`}>{initialFilter === 'match' ? 'Οι αγώνες μας' : 'Το πρόγραμμά μας'}</h1></header>
+<section class="calendar-page" class:detail-only={!!initialEvent} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
+  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : initialFilter === 'match' ? 'Οι αγώνες μας' : 'Το πρόγραμμά μας'}</h1></div></header>
 
+  {#if !initialEvent}
   <div class="calendar-controls app-surface">
   {#if role === 'parent' && calendar && calendar.players.length > 0}
     <div class="player-picker"><label for={`${id}-player`}>Πρόγραμμα παιδιού</label>
@@ -127,6 +175,7 @@
   {/if}
   <p class="time-zone">Ημερομηνίες και ώρες συλλόγου · {timeZone}</p>
   </div>
+  {/if}
 
   <div class="calendar-agenda">
   {#if status === 'loading' || status === 'idle'}
@@ -135,12 +184,12 @@
     <div class="notice failure" role="alert" data-testid="calendar-unavailable"><p>{error ?? 'Το πρόγραμμα δεν είναι διαθέσιμο.'}</p>
       <button type="button" disabled={busy} onclick={() => void retryCalendar()}>Δοκιμή ξανά</button></div>
   {:else if calendar}
-    <h2 class="date-heading" aria-live="polite" aria-atomic="true"><time datetime={selectedDate}>{formatCalendarDate(selectedDate)}</time></h2>
-    {#if dayItems.length === 0}
-      <p class="notice" data-testid="calendar-empty">{calendar.next_offset !== null ? 'Δεν εμφανίζεται πρόγραμμα για αυτή την ημέρα. Φόρτωσε και την υπόλοιπη λίστα.' : 'Δεν υπάρχουν προγραμματισμένα γεγονότα για αυτή την ημέρα.'}</p>
+    {#if !initialEvent}<h2 class="date-heading" aria-live="polite" aria-atomic="true"><time datetime={selectedDate}>{formatCalendarDate(selectedDate)}</time></h2>{/if}
+    {#if agendaItems.length === 0}
+      <p class="notice" data-testid="calendar-empty">{initialEvent ? 'Δεν βρέθηκε αυτό το γεγονός ή δεν είναι διαθέσιμο στον λογαριασμό σου.' : calendar.next_offset !== null ? 'Δεν εμφανίζεται πρόγραμμα για αυτή την ημέρα. Φόρτωσε και την υπόλοιπη λίστα.' : 'Δεν υπάρχουν προγραμματισμένα γεγονότα για αυτή την ημέρα.'}</p>
     {:else}
       <div class="event-list">
-        {#each dayItems as item (calendarItemKey(item))}
+        {#each agendaItems as item (calendarItemKey(item))}
           {@const key = calendarItemKey(item)}
           {@const ownResponse = item.responses.find((response) => response.player_id === calendar.selected_player_id)}
           {@const mapUrl = safeCalendarLink(item.location_url)}
@@ -214,13 +263,16 @@
       </div>
     {/if}
     {#if error}<p class="notice failure" role="alert">{error}</p>{/if}
-    {#if calendar.next_offset !== null}<div class="more-events"><p>Εμφανίζεται μέρος του προγράμματος του μήνα.</p><button type="button" disabled={busy || loadingMore} onclick={() => void onLoadMore()} data-testid="calendar-load-more">{loadingMore ? 'Φόρτωση…' : 'Φόρτωση περισσότερων'}</button></div>{/if}
+    {#if !initialEvent && calendar.next_offset !== null}<div class="more-events"><p>Εμφανίζεται μέρος του προγράμματος του μήνα.</p><button type="button" disabled={busy || loadingMore} onclick={() => void onLoadMore()} data-testid="calendar-load-more">{loadingMore ? 'Φόρτωση…' : 'Φόρτωση περισσότερων'}</button></div>{/if}
   {/if}
   </div>
 </section>
 
 <style>
   .calendar-page { display:grid; gap:clamp(14px,2.4vw,25px); margin-inline:auto; }
+  .calendar-page.detail-only { max-width:860px; }
+  .calendar-back { display:inline-block; margin-bottom:8px; color:var(--lf-gold-light); font-size:12px; text-decoration:none; }
+  .calendar-back:hover { color:#fff; }
   .calendar-controls { border-top:3px solid var(--lf-accent); }
   .time-zone,.player-name { color:var(--lf-muted); font-size:13px; }
   .calendar-agenda { min-width:0; }

@@ -3,7 +3,7 @@
     <h2>Το περιεχόμενο δεν είναι διαθέσιμο</h2>
     <p>Δοκιμάστε ξανά σε λίγο.</p>
   </div>
-  <button type="button" class="public-button public-button-outline" onclick={() => window.location.reload()}>Δοκιμή ξανά <span aria-hidden="true">→</span></button>
+  <button type="button" class="public-button public-button-outline" onclick={() => window.location.reload()}>Φόρτωση ξανά <span aria-hidden="true">→</span></button>
 </section>
 
 <style>

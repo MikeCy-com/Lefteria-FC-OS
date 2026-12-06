@@ -6,6 +6,7 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
+  import { adminSectionsFor } from '../../../lib/admin/module-catalog.ts';
   import PublishedMediaBrowser from '../../../lib/admin/PublishedMediaBrowser.svelte';
   import { publishedMediaUrl, type PublishedMediaAsset } from '../../../lib/admin/published-media.ts';
   import { duplicateWebsiteBlock, moveWebsiteBlock } from '../../../lib/admin/website-block-editor.ts';
@@ -13,9 +14,10 @@
   import WebsiteVisualCanvas from '../../../lib/admin/WebsiteVisualCanvas.svelte';
   import WebsiteGlobalDesignEditor from '../../../lib/admin/WebsiteGlobalDesignEditor.svelte';
   import WebsiteNavigationEditor from '../../../lib/admin/WebsiteNavigationEditor.svelte';
+  import NativeSectionCanvas from '../../../lib/admin/NativeSectionCanvas.svelte';
   import {parseNavigationDesign} from '../../../lib/public/navigation-design.ts';
   import {DEFAULT_GLOBAL_DESIGN,globalDesignCssVars,globalPageDefaults,parseGlobalDesign} from '../../../lib/public/global-design.ts';
-  import { websitePagePath, websiteMenuParentAllowed, HOMEPAGE_HERO_SLUGS, HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG, CANONICAL_ABOUT_INTRO_SLUG, CANONICAL_CONTACT_LEAD_SLUG, CANONICAL_ABOUT_HISTORY_SLUG, CANONICAL_ACADEMY_INTRO_SLUG, CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG, CANONICAL_ACADEMY_GROUPS_LEAD_SLUG, CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG, CANONICAL_SHOP_LEAD_SLUG, CANONICAL_GLOBAL_DESIGN_SLUG, CANONICAL_NAVIGATION_DESIGN_SLUG, NATIVE_EDITORIAL_REGIONS, NATIVE_EDITORIAL_LABELS as nativeRegionLabels, nativeEditorialOwnerAllowed, nativeEditorialPublicPath, type NativeEditorialRegion, PAGE_LAYOUT_CHOICES, resolveWebsitePageLayout, DEFAULT_BLOCK_LAYOUT, validPageLayout, validBlockLayout, validHeadingLevel, type WebsitePageLayout, type WebsiteBlockLayout, type WebsiteBlock, type WebsitePageContent, type WebsitePageRecord } from '../../../lib/public/website-pages.ts';
+  import { websitePagePath, websiteMenuParentAllowed, HOMEPAGE_HERO_SLUGS, HOMEPAGE_ACADEMY_SPOTLIGHT_SLUG, CANONICAL_ABOUT_INTRO_SLUG, CANONICAL_CONTACT_LEAD_SLUG, CANONICAL_ABOUT_HISTORY_SLUG, CANONICAL_ACADEMY_INTRO_SLUG, CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG, CANONICAL_ACADEMY_GROUPS_LEAD_SLUG, CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG, CANONICAL_SHOP_LEAD_SLUG, CANONICAL_GLOBAL_DESIGN_SLUG, CANONICAL_NAVIGATION_DESIGN_SLUG, NATIVE_EDITORIAL_REGIONS, NATIVE_EDITORIAL_LABELS as nativeRegionLabels, NATIVE_SECTION_CATALOG, defaultNativeSectionLayout, resolveNativeSectionLayout, validNativeSectionLayout, nativeEditorialOwnerAllowed, nativeEditorialPublicPath, type NativeEditorialRegion, PAGE_LAYOUT_CHOICES, resolveWebsitePageLayout, DEFAULT_BLOCK_LAYOUT, validPageLayout, validBlockLayout, validHeadingLevel, type WebsitePageLayout, type WebsiteBlockLayout, type WebsiteBlock, type WebsitePageContent, type WebsitePageRecord } from '../../../lib/public/website-pages.ts';
   import type { PublicOrganization } from '../../../lib/public/types.ts';
 
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
@@ -30,7 +32,7 @@
     {value:'club',label:'Σύλλογος'},
     {value:'team',label:'Πρώτη ομάδα'},
     {value:'academy',label:'Ακαδημία'},
-    {value:'matches',label:'Αγώνες'},
+    {value:'matches',label:'Πρώτη ομάδα · προηγούμενη θέση'},
     {value:'news',label:'Νέα'},
     {value:'events',label:'Εκδηλώσεις'},
     {value:'shop',label:'Κατάστημα'},
@@ -50,7 +52,8 @@
   let slug = $state('');
   let draft = $state<WebsitePageContent>(blank());
   const visibleParents = $derived(parents.filter(parent =>
-    !organization || websiteMenuParentAllowed(organization,parent.value)
+    (!organization || websiteMenuParentAllowed(organization,parent.value)) &&
+    (parent.value!=='matches' || (selected?.draft.menu_parent==='matches' && draft.menu_parent==='matches'))
   ));
   const publishedDesign=$derived(parseGlobalDesign(
     records.find(row=>row.slug===CANONICAL_GLOBAL_DESIGN_SLUG)?.published?.blocks[0]?.text??''
@@ -79,13 +82,24 @@
     selectedCanvasBlock=0; canvasMode='edit'; libraryOpen=!picked&&!creating;
   });
   const canonicalPages=[
-    {name:'Αρχική σελίδα',href:'/',editor:'Επεξεργασία Hero / Spotlight παρακάτω'},
-    {name:'Σύλλογος · Επικοινωνία',href:'/admin/club',editor:'Ταυτότητα & στοιχεία συλλόγου'},
-    {name:'Πρώτη ομάδα',href:'/admin/groups?organization_id=lefteria_fc',editor:'Ομάδες, ρόστερ, αγώνες'},
-    {name:'Ακαδημία',href:'/admin/groups?organization_id=lefteria_fc_academy',editor:'Τμήματα, προπονήσεις, περιεχόμενο'},
-    {name:'Νέα',href:'/admin/news',editor:'Άρθρα & νέα'},
-    {name:'Χορηγοί',href:'/admin/sponsors',editor:'Χορηγοί & συνεργάτες'}
+    {module:'pages',name:'Αρχική σελίδα',href:'/',editor:'Επεξεργασία Hero / Spotlight παρακάτω'},
+    {module:'club',name:'Σύλλογος · Επικοινωνία',href:'/admin/club',editor:'Ταυτότητα & στοιχεία συλλόγου'},
+    {module:'groups',name:'Πρώτη ομάδα',href:'/admin/groups?organization_id=lefteria_fc',editor:'Ομάδες, ρόστερ, αγώνες'},
+    {module:'groups',name:'Ακαδημία',href:'/admin/groups?organization_id=lefteria_fc_academy',editor:'Τμήματα, προπονήσεις, περιεχόμενο'},
+    {module:'news',name:'Νέα',href:'/admin/news',editor:'Άρθρα & νέα'},
+    {module:'sponsors',name:'Χορηγοί',href:'/admin/sponsors',editor:'Χορηγοί & συνεργάτες'}
   ] as const;
+  const visibleCanonicalPages=$derived.by(()=>{
+    const user=$auth.status==='authenticated'?$auth.session?.user:null;
+    if(!user)return [];
+    const available=new Set(adminSectionsFor(user).flatMap(section=>section.modules)
+      .filter(module=>module.status==='live').map(module=>module.id));
+    return canonicalPages.filter(destination=>available.has(destination.module) &&
+      (destination.href.includes('organization_id=lefteria_fc_academy')
+        ? user.organizations.some(org=>org.id==='lefteria_fc_academy')
+        : destination.href.includes('organization_id=lefteria_fc')
+          ? user.organizations.some(org=>org.id==='lefteria_fc') : true));
+  });
   const canWrite = $derived(!!organization && $auth.status==='authenticated' && !!$auth.session &&
     hasAdminPermission($auth.session.user.permissions,'news:write') &&
     $auth.session.user.organizations.some(o=>o.id===organization));
@@ -102,6 +116,13 @@
   const isNavigationDesign = $derived(slug === CANONICAL_NAVIGATION_DESIGN_SLUG);
   const isNativeRegion = $derived(organization!==null && nativeEditorialOwnerAllowed(slug,organization));
   const maxBlocks = $derived(isNativeRegion ? 12 : 40);
+  const nativeSectionDefinitions = $derived(NATIVE_SECTION_CATALOG[slug as NativeEditorialRegion] ?? []);
+  const nativeSectionRows = $derived.by(()=>{
+    const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
+    if(!layout)return [];
+    const definitions=new Map(nativeSectionDefinitions.map(section=>[section.id,section]));
+    return layout.placements.map(item=>({...definitions.get(item.id)!,enabled:item.enabled}));
+  });
   const nativeRegionOptions = $derived(organization ? (Object.keys(NATIVE_EDITORIAL_REGIONS) as NativeEditorialRegion[]).filter(key=>nativeEditorialOwnerAllowed(key,organization!)) : []);
   const isAcademyLead = $derived(slug === CANONICAL_ACADEMY_INTRO_SLUG || slug === CANONICAL_ACADEMY_PHILOSOPHY_LEAD_SLUG || slug === CANONICAL_ACADEMY_GROUPS_LEAD_SLUG || slug === CANONICAL_ACADEMY_REGISTRATION_LEAD_SLUG);
   const isLockedRegion = $derived(isHero || isSpotlight || isAboutIntro || isContactLead || isAboutHistory || isAcademyLead || isShopLead || isGlobalDesign || isNavigationDesign);
@@ -207,7 +228,7 @@
     creating=true;selected=null;slug=target;mediaPickerIndex=null;
     draft={title:nativeRegionLabels[target],
       summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
-      blocks:[{type:'heading',text:'',url:null}]};
+      blocks:[{type:'heading',text:'',url:null}],native_sections:defaultNativeSectionLayout(target)};
     notice='';problem='';
   }
   function openNavigationDesign() {
@@ -345,11 +366,30 @@
     mediaPickerIndex=null;
     blockMessage='Προστέθηκε νέα ενότητα '+(index+1)+'.';
   }
+  function reorderNativeSection(from:number,to:number){
+    if(!canWrite||saving||from<0||to<0||from>=nativeSectionRows.length||to>=nativeSectionRows.length||from===to)return;
+    const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
+    if(!layout)return;
+    const placements=[...layout.placements];
+    const [item]=placements.splice(from,1);
+    placements.splice(to,0,item);
+    if(!validNativeSectionLayout(slug as NativeEditorialRegion,{version:1,placements}))return;
+    draft.native_sections={version:1,placements};
+  }
+  function toggleNativeSection(id:string,enabled:boolean){
+    if(!canWrite||saving)return;
+    const layout=resolveNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections);
+    if(!layout)return;
+    draft.native_sections={version:1,placements:layout.placements.map(item=>item.id===id?{...item,enabled}:item)};
+  }
   function addBlock(type: WebsiteBlock['type']) {
     insertBlock(draft.blocks.length,type);
   }
   function removeBlock(index:number) {
-    if(!canWrite || saving || isLockedRegion || draft.blocks.length<=1 || index<0 || index>=draft.blocks.length)return;
+    if(nativeSectionDefinitions.length&&!draft.native_sections)
+      draft.native_sections=defaultNativeSectionLayout(slug as NativeEditorialRegion);
+    const minBlocks=nativeSectionDefinitions.length&&draft.native_sections?0:1;
+    if(!canWrite || saving || isLockedRegion || draft.blocks.length<=minBlocks || index<0 || index>=draft.blocks.length)return;
     draft.blocks=draft.blocks.filter((_,i)=>i!==index);
     selectedCanvasBlock=Math.min(index,draft.blocks.length-1);
     mediaPickerIndex=null;
@@ -454,9 +494,11 @@
       draft.blocks.length!==1 || draft.blocks[0].type!=='paragraph' ||
       draft.blocks[0].url!==null || !parseGlobalDesign(draft.blocks[0].text)))return false;
     if(!validPageLayout(draft.layout)||draft.blocks.some(block=>!validBlockLayout(block.layout)||!validHeadingLevel(block)))return false;
+    if(nativeSectionDefinitions.length&&(!organization||!nativeEditorialOwnerAllowed(slug,organization)||!validNativeSectionLayout(slug as NativeEditorialRegion,draft.native_sections)))return false;
+    if(!nativeSectionDefinitions.length&&draft.native_sections!=null)return false;
     if(isNativeRegion && (!organization || !nativeEditorialOwnerAllowed(slug,organization) ||
       draft.menu_parent!=='hidden' || draft.menu_order!==0 ||
-      draft.blocks.length<1 || draft.blocks.length>12))return false;
+      draft.blocks.length<(nativeSectionDefinitions.length&&draft.native_sections?0:1) || draft.blocks.length>12))return false;
     if(isShopLead && (organization!=='lefteria_fc' ||
        draft.menu_parent!=='hidden' || draft.menu_order!==0 ||
        draft.blocks.length!==1 || draft.blocks[0].type!=='paragraph' ||
@@ -497,7 +539,7 @@
        draft.seo_title.length>180 || draft.seo_description.length>300 ||
        !visibleParents.some(p=>p.value===draft.menu_parent) ||
        !Number.isSafeInteger(draft.menu_order) || draft.menu_order<0 || draft.menu_order>1000 ||
-       draft.blocks.length<1 || draft.blocks.length>maxBlocks ||
+       draft.blocks.length<(nativeSectionDefinitions.length&&draft.native_sections?0:1) || draft.blocks.length>maxBlocks ||
        draft.blocks.some(b=>!b.text.trim() || b.text.length>5000 ||
          ((b.type==='image'||b.type==='button') && (!b.url ||
            !(/^(\/(?!\/)|https:\/\/)/i.test(b.url)) || b.url.includes('\\')))))
@@ -675,7 +717,7 @@
             <details class="cms-library-group" data-testid="cms-canonical-pages">
               <summary>Διαχείριση δεδομένων</summary>
               <div class="cms-canonical-routes">
-              {#each canonicalPages as destination (destination.href)}
+              {#each visibleCanonicalPages as destination (destination.href)}
                 <a href={destination.href} class="cms-canonical-link">
                   <strong>{destination.name}</strong><small>{destination.editor} ↗</small>
                 </a>
@@ -789,7 +831,7 @@
                   <label>Σύντομη περιγραφή <textarea rows="2" maxlength="500" bind:value={draft.summary} disabled={!canWrite || saving}></textarea></label>
                   <div class="cms-field-grid">
                     <label>Θέση στο μενού <select bind:value={draft.menu_parent} disabled={!canWrite || saving || isLockedRegion || isNativeRegion}>
-                      {#each visibleParents as parent (parent.value)}<option value={parent.value}>{parent.label}</option>{/each}
+                      {#each visibleParents as parent (parent.value)}<option value={parent.value} disabled={parent.value==='matches'}>{parent.label}</option>{/each}
                     </select></label>
                     <label>Σειρά στο μενού (0 = πρώτη) <input type="number" min="0" max="1000" step="1" bind:value={draft.menu_order} disabled={!canWrite || saving || isLockedRegion || isNativeRegion}/></label>
                   </div>
@@ -808,6 +850,10 @@
                       onChange={value=>{if(draft.blocks[0])draft.blocks[0].text=value}}
                       disabled={!canWrite||saving}/>
                   {:else}
+                  {#if nativeSectionDefinitions.length}
+                    <NativeSectionCanvas sections={nativeSectionRows} writable={canWrite&&!saving}
+                      onReorder={reorderNativeSection} onToggle={toggleNativeSection}/>
+                  {/if}
                   <div class="cms-block-heading"><h3>Ενότητες</h3><span>{draft.blocks.length} / {maxBlocks}</span></div>
                   {#if !isLockedRegion}<p class="admin-muted cms-drag-hint">Σύρετε ένα block από τη λαβή ⠿ για να αλλάξετε τη σειρά του ή χρησιμοποιήστε τα βέλη ↑ ↓ με πληκτρολόγιο ή κινητό. Η αντιγραφή διατηρεί το περιεχόμενο του block.</p>{/if}
                   <p class="cms-block-status" role="status" aria-live="polite" aria-atomic="true">{blockMessage}</p>
@@ -831,7 +877,7 @@
                             <button type="button" aria-label="Μετακίνηση πάνω" title="Πάνω" disabled={isLockedRegion || index===0 || !canWrite || saving} onclick={()=>moveBlock(index,-1)}>↑</button>
                             <button type="button" aria-label="Μετακίνηση κάτω" title="Κάτω" disabled={isLockedRegion || index===draft.blocks.length-1 || !canWrite || saving} onclick={()=>moveBlock(index,1)}>↓</button>
                             {#if !isLockedRegion}<button type="button" aria-label="Αντιγραφή block" title="Αντιγραφή" disabled={draft.blocks.length>=maxBlocks || !canWrite || saving} onclick={()=>duplicateBlock(index)}>⧉</button>{/if}
-                            <button type="button" aria-label="Αφαίρεση block" title="Αφαίρεση" disabled={isLockedRegion || draft.blocks.length===1 || !canWrite || saving} onclick={()=>removeBlock(index)}>×</button>
+                            <button type="button" aria-label="Αφαίρεση block" title="Αφαίρεση" disabled={isLockedRegion || draft.blocks.length<=(nativeSectionDefinitions.length?0:1) || !canWrite || saving} onclick={()=>removeBlock(index)}>×</button>
                           </div>
                         </div>
                         {#if isLockedRegion || selectedCanvasBlock===index}
@@ -973,17 +1019,18 @@
 .cms-inspector-link { display:none; }
 .cms-stage-scroll {
   min-height:435px;padding:clamp(10px,1.3vw,18px);
+  overflow:auto;
   background:radial-gradient(circle,#414141 1px,transparent 1px) var(--admin-rail) 0 0 / 11px 11px;
 }
 .cms-stage-preview { background:var(--admin-rail); }
 .cms-artboard {
   container: cms-preview / inline-size;
-  min-width:0;width:100%;margin-inline:auto;padding-block:15px;
+  min-width:768px;width:768px;max-width:none;margin-inline:auto;padding-block:15px;
   border:1px solid var(--lf-color-border,var(--admin-line));border-radius:var(--admin-radius);
   background:var(--lf-color-bg,var(--admin-ink));color:var(--lf-color-text,var(--admin-text));
   box-shadow:0 8px 22px #0006;overflow-wrap:anywhere;
 }
-.cms-artboard.cms-phone { width:min(390px,100%); }
+.cms-artboard.cms-phone { min-width:0;width:min(390px,100%);max-width:100%; }
 .cms-preview-heading { padding:8px clamp(12px,2.5vw,25px) 14px;margin:0; }
 .cms-preview-heading h2 {
   margin:7px 0;font:var(--lf-h1-weight,850) var(--lf-h1-desktop,clamp(1.7rem,3.3vw,2.8rem))/var(--lf-h1-line,1.08) var(--lf-h1-family,'Fira Sans',sans-serif);

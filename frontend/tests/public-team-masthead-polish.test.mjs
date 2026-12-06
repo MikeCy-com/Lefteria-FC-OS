@@ -10,7 +10,7 @@ test('First Team hero compiles and never borrows an Academy banner',()=>{
   assert.ok(compile(team,{filename:'routes/team/+page.svelte',generate:'server'}).js.code.length>100);
   assert.match(team,/const teamHeadingPhoto = \$derived\(/);
   assert.match(team,/selectedTeam\?\.organization_id === 'lefteria_fc' \? selectedTeam\.banner_url : null/);
-  assert.match(team,/data\.site\?\.club\?\.stadium_image_url \|\| publicImages\.pitch/);
+  assert.match(team,/data\.site\?\.club\?\.stadium_image_url \|\| null/);
   assert.match(team,/data-testid="team-heading-photo"/);
   assert.match(team,/<PublicImage src=\{teamHeadingPhoto\} alt="" eager/);
   assert.doesNotMatch(team,/teamHeadingPhoto[^;]*publicImages\.academy/);

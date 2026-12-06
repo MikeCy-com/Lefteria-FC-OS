@@ -19,7 +19,12 @@ test('CMS presentation preserves assigned capabilities without inventing role or
 });
 
 test('rendered CMS login and session panels expose no token, signup or simulated operational data', async () => {
-  const hooks = registerHooks({ load(url, context, nextLoad) {
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === '$app/state') return { url: 'data:text/javascript,' + encodeURIComponent('export const page={url:new URL("https://fixture.test/admin")};'), shortCircuit: true };
+      return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
     if (url.endsWith('.svelte')) {
       const filename = fileURLToPath(url);
       const { js } = compile(readFileSync(filename, 'utf8'), { filename, generate: 'server' });

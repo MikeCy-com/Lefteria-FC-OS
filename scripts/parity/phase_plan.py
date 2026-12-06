@@ -8,7 +8,7 @@ from pathlib import Path
 
 DOCS = Path(__file__).resolve().parents[2] / "docs/parity"
 PLAN = {
-    3: [("3.1", "Public design system and shell", "Tokens, fonts, page widths, header/footer/nav, breakpoints from design-tokens.md; every public screen", []),
+    3: [("3.1", "Public design system and shell", "Route-matched colors, fonts, layout, navigation and responsive behavior from the active visual contract and source snapshot", []),
         ("3.2", "Club, squad and season data", "Club profile, teams, players, staff, seasons, standings, venues, academy, transfers",
          ["club", "teams", "players", "staff", "seasons", "standings", "venues", "current-season", "transfers", "academy", "academy-groups", "academy_matches", "drills"]),
         ("3.3", "News, media, fixtures and SEO", "News/posts, gallery, videos, reels, fixtures, calendar, live match, OG/SEO, changelog",
@@ -61,7 +61,7 @@ def main():
               "on every request; the UI never is the gate. Original visibility rules per screen are in `ui-matrix.json` (`visibility`).",
               "- Providers are built but OFF until keys are added (Twilio SMS, Payabl/Stripe checkout, WebPush/VAPID, social publishing, AI). "
               "Disabled providers return the existing safe unavailable state.",
-              "- Each sub-phase ends with: matrix rows flipped to `ported` only with contract + test evidence, visual-baseline rerun for touched routes, "
+              "- Each sub-phase ends with: matrix rows flipped to `ported` only with contract + test evidence, route-matched visual review under `docs/implementation/editorial-ui-direction.md`, "
               "policy checks, unit/integration tests.", ""]
     for phase, subs in PLAN.items():
         lines += [f"## Phase {phase}", ""]

@@ -78,7 +78,7 @@ test('original homepage dynamic sections and Academy spotlight style remain unch
   assert.match(home,/homepageAcademySpotlightPage\(websitePages\?\.lefteria_fc_academy/);
   assert.match(home,/editorial=\{academySpotlight\}/);
   assert.match(svelte,/sections.length/);
-  assert.match(svelte,/publicImages.hero/);
+  assert.match(svelte,/banners\[1\] \?\? banners\[0\] \?\? null/);
   assert.match(svelte,/href="\/academy"/);
   assert.match(svelte,/ΑΝΑΠΤΥΞΗ <span>·<\/span> ΠΑΙΔΕΙΑ/);
   assert.match(svelte,/data-testid="home-academy-approved-copy"/);

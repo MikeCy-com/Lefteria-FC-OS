@@ -7,7 +7,7 @@ test('Original club-site source font stack is self-hosted and scoped to public p
   const css=read('frontend/src/lib/public/public.css');
   const fonts=read('frontend/src/lib/public/fonts.ts');
   const admin=read('frontend/src/lib/admin/admin.css');
-  const baseline=read('docs/parity/visual-baseline.md');
+  const direction=read('docs/implementation/editorial-ui-direction.md');
   assert.match(fonts,/@fontsource\/manrope\/400\.css/);
   assert.match(fonts,/@fontsource\/manrope\/700\.css/);
   assert.match(css,/\.public-site, \.public-dialog \{[^\n]*font-family:'Fira Sans'/);
@@ -19,8 +19,9 @@ test('Original club-site source font stack is self-hosted and scoped to public p
   assert.match(css,/font-size:38px/);
   assert.match(admin,/\.admin-app/);
   assert.doesNotMatch(css,/^body\s*\{[^}]*font-family:Manrope/m);
-  assert.match(baseline,/live Manrope 16px vs OS Inter 16px/);
-  assert.match(baseline,/academy\/groups.*58px/);
+  assert.match(direction,/Current visual authority: the live Lefteria FC website/);
+  assert.match(direction,/black, gold and white/);
+  assert.match(direction,/Juventus is inspiration for refinement and motion only/);
 });
 
 test('Chromium captures include Academy group view and check true computed typography',()=>{

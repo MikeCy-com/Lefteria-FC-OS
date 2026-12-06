@@ -89,7 +89,7 @@
 
 <section class="coach-composer app-destination" data-testid="mobile-coach-feedback-composer" aria-labelledby="coach-feedback-title">
   <header class="app-workspace-heading">
-    <h1 id="coach-feedback-title">Ρόστερ και καθοδήγηση</h1>
+    <h1 id="coach-feedback-title">Καθοδήγηση παικτών</h1>
     <p>Προσωπικά μηνύματα στους παίκτες που σου έχουν ανατεθεί.</p>
   </header>
   {#if loading}

@@ -7,14 +7,15 @@
   import { academyGroupLink } from '../../lib/public/navigation';
   import { buildAcademyTerritoryDirectory } from '../../lib/public/academy-territory-directory';
   import type { PublicGroup } from '../../lib/public/types';
-  import { publicImages } from '../../lib/public/images';
   import OrganizationSponsorStrip from '../../lib/public/OrganizationSponsorStrip.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
   import type { PublicIconName } from '../../lib/public/icon-types';
   let { data }: { data: PublicSectionPageData & { editorialLead: string|null } } = $props();
-  const academyBanner = $derived(
-    data.site?.academy_groups.find(group=>group.organization_id==='lefteria_fc_academy'&&group.banner_url)?.banner_url
-    || publicImages.academy);
+  const academyImages = $derived([...new Set((data.site?.academy_groups ?? [])
+    .filter(group=>group.organization_id==='lefteria_fc_academy'&&group.banner_url)
+    .map(group=>group.banner_url as string))]);
+  const academyBanner = $derived(academyImages[0] ?? null);
+  const academySecondaryImage = $derived(academyImages[1] ?? null);
   const academyStats = $derived(data.sections?.academy_stats?.organization_id === 'lefteria_fc_academy' ? data.sections.academy_stats : null);
   // The public sections endpoint is already publication-allowlisted. Do not
   // fetch private CRM reviews, invent aggregate ratings, or borrow club reviews.
@@ -65,7 +66,7 @@
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
-    <PublicImage src={academyBanner} alt="" class="academy-hero-image" />
+    {#if academyBanner}<PublicImage src={academyBanner} alt="" class="academy-hero-image" />{/if}
     <div class="academy-intro-copy"><h1>Ακαδημία <span class="academy-title-gold">Λευτεριάς FC</span></h1>
       <p class="academy-hero-motto">ΔΙΑΠΛΑΣΗ <span>·</span> ΑΝΑΠΤΥΞΗ <span>·</span> ΟΝΕΙΡΑ</p>
       <p class="academy-description">{data.editorialLead ?? (data.site?.club?.description || 'Η Ακαδημία της Λευτεριάς FC είναι αφιερωμένη στην ανάπτυξη νέων ποδοσφαιριστών. Χτίζουμε χαρακτήρα, πειθαρχία και αγάπη για το άθλημα μέσα από ένα δομημένο πρόγραμμα προπόνησης.')}</p>
@@ -76,6 +77,10 @@
       <a class="public-button public-button-outline" href="/contact?organization_id=lefteria_fc_academy">Επικοινωνία <PublicIcon name="arrow" size={18} /></a>
     </nav>
 
+  </section>
+  <nav class="public-subnav" aria-label="Ακαδημία"><a href="#explore">ΓΝΩΡΙΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ</a><a href="/academy/groups">ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</a><a href="#academy-fixtures">ΑΓΩΝΕΣ</a><a href="/news?organization_id=lefteria_fc_academy">ΝΕΑ ΑΚΑΔΗΜΙΑΣ ↗</a></nav>
+  <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title"><div class="public-section-heading"><h2 id="explore-title">ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ <em>ΑΚΑΔΗΜΙΑ</em></h2></div>
+    <div class="academy-destinations">{#each destinations as item (item.href)}<a href={item.href} class="academy-destination"><PublicIcon name={item.icon} size={28} /><h3>{item.title}</h3><p>{item.description}</p><span>ΠΕΡΙΣΣΟΤΕΡΑ <PublicIcon name="arrow" size={18} /></span></a>{/each}</div>
   </section>
   <section class="academy-program-overview" aria-labelledby="academy-program-title">
     <h2 id="academy-program-title">ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</h2>
@@ -92,7 +97,7 @@
   <section class="academy-age-groups public-section" id="groups" aria-labelledby="academy-groups-title" data-testid="academy-age-groups">
     {#snippet ageCard(group: PublicGroup)}
       <article class="academy-age-card">
-        <PublicImage src={group.banner_url || publicImages.academy} alt="" />
+        <PublicImage src={group.banner_url} alt="" />
         <div class="academy-age-caption">
           <h5><a href={academyGroupLink(group)}>{group.name} <span aria-hidden="true">↗</span></a></h5>
           <strong>{group.age_range || 'ΑΚΑΔΗΜΙΑ'}</strong>
@@ -167,20 +172,16 @@
         <li>Σταδιακή εξέλιξη και πορεία προς την πρώτη ομάδα.</li></ul>
       <a class="public-button public-button-outline" href="/academy/philosophy">ΔΕΣ ΤΗ ΦΙΛΟΣΟΦΙΑ ΜΑΣ <PublicIcon name="arrow" size={18} /></a>
     </div>
-    <div class="academy-philosophy-art"><PublicImage src={publicImages.pitch} alt="Ποδοσφαιρικό γήπεδο" /></div>
+    <div class="academy-philosophy-art">{#if academySecondaryImage}<PublicImage src={academySecondaryImage} alt="" />{/if}</div>
   </section>
   <section class="academy-reference-fees" aria-labelledby="academy-fees-heading">
-    <div class="academy-fees-art" aria-hidden="true"><PublicImage src={publicImages.academy} alt="" /></div>
+    <div class="academy-fees-art" aria-hidden="true">{#if academyBanner}<PublicImage src={academyBanner} alt="" />{/if}</div>
     <div class="academy-fees-copy"><h2 id="academy-fees-heading">ΓΙΝΕ ΜΕΛΟΣ<br/>ΤΗΣ ΑΚΑΔΗΜΙΑΣ ΜΑΣ</h2>
       <p>Τα ισχύοντα τέλη εγγραφής και προπονήσεων επιβεβαιώνονται από την Ακαδημία κατά την αίτηση. Δεν πραγματοποιείται χρέωση σε αυτή τη σελίδα.</p>
       <a class="academy-fees-action" href="/academy/registration">ΚΑΝΕ ΕΓΓΡΑΦΗ ΤΩΡΑ <PublicIcon name="arrow" size={19}/></a>
     </div>
   </section>
 
-  <nav class="public-subnav" aria-label="Ακαδημία"><a href="#explore">ΓΝΩΡΙΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ</a><a href="/academy/groups">ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</a><a href="#academy-fixtures">ΑΓΩΝΕΣ</a><a href="/news?organization_id=lefteria_fc_academy">ΝΕΑ ΑΚΑΔΗΜΙΑΣ ↗</a></nav>
-  <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title"><div class="public-section-heading"><h2 id="explore-title">ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ <em>ΑΚΑΔΗΜΙΑ</em></h2></div>
-    <div class="academy-destinations">{#each destinations as item (item.href)}<a href={item.href} class="academy-destination"><PublicIcon name={item.icon} size={28} /><h3>{item.title}</h3><p>{item.description}</p><span>ΠΕΡΙΣΣΟΤΕΡΑ <PublicIcon name="arrow" size={18} /></span></a>{/each}</div>
-  </section>
   <section class="academy-key-figures public-section" aria-labelledby="academy-figures-heading" data-testid="academy-stats">
     <div class="section-heading"><h2 id="academy-figures-heading">Η ΑΚΑΔΗΜΙΑ ΣΕ ΑΡΙΘΜΟΥΣ</h2></div>
     <div class="academy-stats-grid">

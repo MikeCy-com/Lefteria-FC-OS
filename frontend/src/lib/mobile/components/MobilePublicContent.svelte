@@ -5,9 +5,11 @@
   import {greekDate,markdownBlocks,inlineTokens,fixtureStatus} from '../../public/content';
   import {formatShopPrice} from '../../public/shop';
   import PublicImage from '../../public/PublicImage.svelte';
-  let {tab,view,guest=false}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean}=$props();
+  let {tab,view,guest=false,matchId=null}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const featuredMatch=$derived(matches[0]);
+  const selectedMatch=$derived(view.kind==='football'&&matchId?view.fixtures.find(item=>item.id===matchId)??null:null);
+  const matchHref=(id:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(id)?'/app/match/'+encodeURIComponent(id):null;
   const scopeParams=(scope:string|null):Record<string,string>=>scope?{organization_id:scope}:{};
   const newsScopes=[{id:null,label:'Όλα'},{id:'lefteria_fc',label:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',label:'Ακαδημία'}] as const;
   const footballTabs=['matches','fixtures','standings','team'] as const;
@@ -80,10 +82,32 @@
         <h3>#{player.number} · {player.name}</h3><p>{player.position??''}</p>
       </article>{:else}<p>Δεν έχουν δημοσιευτεί παίκτες.</p>{/each}</div>{/if}
     {:else}
-      <div class="cards match-cards">{#each matches as match (match.id)}<article class="panel match" class:featured-match={match===featuredMatch}>
-        <small><time datetime={match.match_date}>{greekDate(match.match_date)}</time> <span>{fixtureStatus(match)}</span></small>
-        <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
-      </article>{:else}<p>Δεν υπάρχουν δημοσιευμένοι αγώνες.</p>{/each}</div>
+      {#if matchId}
+        {#if selectedMatch}
+          <article class="panel public-match-detail" data-testid="public-match-detail">
+            <a href={publicAppHref('matches')}>‹ Όλοι οι αγώνες</a>
+            <small>{selectedMatch.competition??'Lefteria FC'} · <time datetime={selectedMatch.match_date}>{greekDate(selectedMatch.match_date)}</time> · {fixtureStatus(selectedMatch)}</small>
+            <div class="detail-scoreboard">
+              <div class="detail-team">{#if selectedMatch.home_team_logo}<PublicImage src={selectedMatch.home_team_logo} alt=""/>{/if}<strong>{selectedMatch.home_team}</strong></div>
+              <strong class="detail-score">{selectedMatch.home_score!==null&&selectedMatch.away_score!==null?selectedMatch.home_score+' – '+selectedMatch.away_score:'–'}</strong>
+              <div class="detail-team">{#if selectedMatch.away_team_logo}<PublicImage src={selectedMatch.away_team_logo} alt=""/>{/if}<strong>{selectedMatch.away_team}</strong></div>
+            </div>
+            {#if selectedMatch.match_time}<p>Ώρα έναρξης · {selectedMatch.match_time}</p>{/if}
+            {#if selectedMatch.venue}<p>Γήπεδο · {selectedMatch.venue}</p>{/if}
+          </article>
+        {:else}<p class="panel" role="status" data-testid="public-match-unavailable">Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>{/if}
+      {:else}
+        <div class="cards match-cards">{#each matches as match (match.id)}
+          {@const href=matchHref(match.id)}
+          {#if href}<a class="panel match" class:featured-match={match===featuredMatch} href={href} data-testid="public-match-link">
+            <small><time datetime={match.match_date}>{greekDate(match.match_date)}</time> <span>{fixtureStatus(match)}</span></small>
+            <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
+          </a>{:else}<article class="panel match">
+            <small><time datetime={match.match_date}>{greekDate(match.match_date)}</time> <span>{fixtureStatus(match)}</span></small>
+            <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
+          </article>{/if}
+        {:else}<p>Δεν υπάρχουν δημοσιευμένοι αγώνες.</p>{/each}</div>
+      {/if}
     {/if}
   {:else if view.kind==='shop'}
     <nav aria-label="Κατάστημα"><a href={publicAppHref('shop')} aria-current={view.catalog.tab==='tickets'?'page':undefined}>Εισιτήρια</a><a href={publicAppHref('shop',{catalog:'merchandise'})} aria-current={view.catalog.tab==='merchandise'?'page':undefined}>Προϊόντα</a></nav>
@@ -164,6 +188,16 @@
   table { width:100%; border-collapse:collapse; }
   th, td { padding:9px; border-bottom:1px solid var(--lf-line); text-align:left; }
   .match-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); }
+  .match-cards a { color:inherit; transition:border-color .18s ease,transform .18s ease; }
+  .match-cards a:hover { border-color:var(--lf-brand-edge); transform:translateY(-2px); }
+  .public-match-detail { max-width:860px; padding:clamp(20px,5vw,46px); border-top:3px solid var(--lf-accent); }
+  .public-match-detail>a { min-height:44px; color:var(--lf-accent-bright); }
+  .detail-scoreboard { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:clamp(12px,4vw,36px); padding:clamp(20px,4vw,40px) 0; border-block:1px solid var(--lf-line); }
+  .detail-team { display:grid; justify-items:center; gap:12px; text-align:center; }
+  .detail-team :global(img) { width:clamp(54px,10vw,90px); height:clamp(54px,10vw,90px); object-fit:contain; }
+  .detail-team strong { font-size:clamp(15px,3vw,26px); }
+  .detail-score { padding:7px 12px; background:var(--lf-bg); color:var(--lf-accent-bright); font-size:clamp(23px,6vw,48px); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .match-cards>a:hover h2 { color:var(--lf-accent-bright); }
   .match small { display:flex; align-items:start; justify-content:space-between; gap:12px; }
   .match small span { color:var(--lf-accent-bright); }
   .match h2 { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:9px; text-align:center; font-size:clamp(18px,4vw,26px); }

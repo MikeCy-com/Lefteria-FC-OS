@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const home=read('src/routes/+page.svelte');
+const hero=read('src/lib/public/HomeHero.svelte');
+const homeMarkup=home.slice(home.indexOf('<PublicShell'));
 const css=read('src/lib/public/club-home.css');
 const frame=read('src/lib/public/club-site.css');
 const audit=read('scripts/ui-visual-audit.mjs');
@@ -12,17 +14,18 @@ const nav=read('src/lib/public/PublicNavigation.svelte');
 test('homepage puts the principal club journeys ahead of editorial and supporter sections',()=>{
   assert.doesNotThrow(()=>compile(home,{filename:'routes/+page.svelte',generate:'server'}));
   const required=[
-    '<HomeHero','<HomeDestinations','<HomeNews','<HomeAcademySpotlight',
-    'data-testid="home-brand-interval"','<SidelineBanner','data-testid="home-sponsor-bands"'
+    '<HomeHero','<HomeDestinations','<SidelineBanner','<HomeNews','<HomeAcademySpotlight','data-testid="home-sponsor-bands"'
   ];
   let cursor=-1;
-  for(const marker of required){const index=home.indexOf(marker);assert.ok(index>cursor,'Missing/out-of-order '+marker);cursor=index;}
+  for(const marker of required){const index=homeMarkup.indexOf(marker);assert.ok(index>cursor,'Missing/out-of-order '+marker);cursor=index;}
   assert.match(home,/data-testid="home-source-unavailable"/);
   assert.match(home,/\{#if !data\.available && data\.newsAvailable\}/);
   assert.match(home,/site=\{data\.site\} groups=\{data\.navigationGroups\}/);
   assert.match(home,/available=\{data\.newsAvailable\}/);
-  assert.match(home,/data\.site\?\.club\?\.motto/);
-  assert.doesNotMatch(home,/<HomeMatchShowcase|<Fixtures/);
+  assert.match(hero,/club\?\.motto\?\.trim\(\) \|\| 'ΜΙΑ ΟΜΑΔΑ\. ΕΝΑ ΟΝΕΙΡΟ\.'/);
+  assert.match(hero,/class="club-hero-controls"[\s\S]*data-testid="home-brand-interval"/);
+  assert.match(home,/section==='match-center'[\s\S]*<HomeMatchShowcase site=\{data\.site\}/);
+  assert.doesNotMatch(homeMarkup,/<Fixtures\b/);
   assert.doesNotMatch(home,/Math\.random|dummy|fake fixture/);
 });
 
@@ -31,11 +34,12 @@ test('masthead and hero remain usable across the inspected desktop and compact v
   assert.match(frame,/\.club-rail-links :is\(a, button\)/);
   assert.match(css,/\.club-hero-media\s*\{[^}]*position: absolute;[^}]*inset: 0;/);
   assert.match(css,/\.club-fixture-strip\s*\{[^}]*grid-column: 2;/);
+  assert.match(css,/\.club-hero-controls\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2;/);
   assert.match(frame,/@media \(min-width: 1024px\)[\s\S]*?--public-rail: 116px/);
   assert.match(css,/min-height: var\(--lf-layout-motto-height, 120px\)/);
   assert.match(css,/\.club-home-community/);
   assert.match(css,/\.home-brand-motto/);
-  assert.match(css,/@media \(max-width: 767px\)[\s\S]*?\.club-hero-layout \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css,/@media \(max-width: 767px\)[\s\S]*?\.club-hero-layout \{ grid-template-columns: minmax\(0, 1fr\); grid-template-rows: auto auto auto/);
   for(const text of ['homeTiles:rect','homeFixture:rect','homeMotto:rect','homeSupporter:rect','homeNews:rect'])
     assert.ok(audit.includes(text),'No browser measurement: '+text);
   assert.match(nav,/data-testid="public-sidebar"/);

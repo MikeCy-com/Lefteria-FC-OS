@@ -60,7 +60,7 @@ test('Pages menu links to separate scoped pages and old anchors remain resolvabl
   ];
   assert.equal(websiteSectionPath('first-roster',team,'team'),'/pages/first-roster');
   assert.equal(websiteSectionPath('match-guide',team,'matches'),'/pages/match-guide');
-  const scopedTeamMenu=withWebsitePages(publicNavigation,rows,team).find(item=>item.id==='matches');
+  const scopedTeamMenu=withWebsitePages(publicNavigation,rows,team).find(item=>item.id==='team');
   assert.ok(scopedTeamMenu.items.some(([,,href])=>href==='/pages/match-guide'));
   assert.equal(websiteSectionPath('kids-schedule',academy,'academy'),'/pages/kids-schedule?organization_id=lefteria_fc_academy');
   assert.equal(websiteSectionPath('academy-about',academy,'club'),'/pages/academy-about?organization_id=lefteria_fc_academy');
