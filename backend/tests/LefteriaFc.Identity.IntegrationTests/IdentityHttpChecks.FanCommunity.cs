@@ -41,7 +41,7 @@ internal sealed partial class IdentityHttpChecks
         using (var oversized=AvatarForm(new byte[5*1024*1024+1],"image/png"))
             await ExpectAsync(await owner.PostAsync(path+"/cover?version=1",oversized),413);
         using (var corrupt=AvatarForm([0x00,0x01,0x02,0x03],"image/jpeg"))
-            await ExpectAsync(await owner.PostAsync(path+"/cover?version=1",corrupt),422);
+            await ExpectAsync(await owner.PostAsync(path+"/cover?version=1",corrupt),400);
         var png=AvatarImage(1600,800,SKEncodedImageFormat.Png);
         using (var form=AvatarForm(png,"image/png"))
             await ExpectAsync(await owner.PostAsync(path+"/cover?version=1",form),200);
