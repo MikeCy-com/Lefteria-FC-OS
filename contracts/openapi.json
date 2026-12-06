@@ -7802,6 +7802,17 @@
         ],
         "type": "object"
       },
+      "PublicCurrentSeasonDocument": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "PublicFixture": {
         "properties": {
           "academy_group_id": {
@@ -7922,13 +7933,33 @@
         ],
         "type": "object"
       },
-      "PublicLiveStatusCard": {
+      "PublicLiveStatusDocument": {
+        "properties": {
+          "fixture": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicLiveStatusFixture"
+              }
+            ]
+          },
+          "live": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "live"
+        ],
+        "type": "object"
+      },
+      "PublicLiveStatusFixture": {
         "properties": {
           "away_score": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
-              "null",
               "integer",
               "string"
             ]
@@ -7940,7 +7971,6 @@
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
-              "null",
               "integer",
               "string"
             ]
@@ -7962,27 +7992,6 @@
           "home_score",
           "away_score",
           "team_type"
-        ],
-        "type": "object"
-      },
-      "PublicLiveStatusDocument": {
-        "properties": {
-          "fixture": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PublicLiveStatusCard"
-              }
-            ]
-          },
-          "live": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "live"
         ],
         "type": "object"
       },
@@ -21298,6 +21307,56 @@
         ]
       }
     },
+    "/api/current-season": {
+      "get": {
+        "description": "Reads the single current marker of the selected organization in the active published snapshot. Returns only the season name; no live authority or date inference.",
+        "operationId": "GetPublicCurrentSeason",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCurrentSeasonDocument"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
+        ]
+      }
+    },
     "/api/health/live": {
       "get": {
         "operationId": "GetLiveness",
@@ -21350,6 +21409,7 @@
     },
     "/api/live-status": {
       "get": {
+        "description": "Reads verified native First Team coverage only. Disabled by default; unavailable or unverifiable coverage returns no card.",
         "operationId": "GetPublicLiveStatus",
         "responses": {
           "200": {

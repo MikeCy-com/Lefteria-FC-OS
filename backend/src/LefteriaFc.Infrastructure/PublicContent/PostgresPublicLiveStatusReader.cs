@@ -1,4 +1,3 @@
-using System.Data;
 using System.Text.Json;
 using LefteriaFc.Application.PublicContent;
 using LefteriaFc.Infrastructure.Persistence;
@@ -7,117 +6,48 @@ using Npgsql;
 
 namespace LefteriaFc.Infrastructure.PublicContent;
 
-/// <summary>
-/// Reads ready imported public_sections fixture rows for lefteria_fc. It does
-/// not call IPublicSectionsRepository.ReadAsync or read_native_match_fixtures.
-/// </summary>
 public sealed class PostgresPublicLiveStatusReader(LefteriaDbContext database) : IPublicLiveStatusReader
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-
-    public async Task<IReadOnlyList<PublicSectionFixture>> ReadAsync(CancellationToken ct)
+    public async Task<PublicLiveStatusDocument> ReadAsync(CancellationToken ct)
     {
         var connectionString = database.Database.GetConnectionString();
-        if (string.IsNullOrWhiteSpace(connectionString))
-            throw new InvalidOperationException("Live status storage is not configured.");
-
+        if (string.IsNullOrWhiteSpace(connectionString)) throw Unavailable();
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-        var version = await IntegerAsync(connection, transaction, """
-            SELECT snapshot_version FROM public_sections.current WHERE id = 'current'
-            """, ct);
-        if (version is null)
-            throw new InvalidOperationException("Public sections snapshot is not ready.");
-
-        int documentsCount;
-        string digest;
-        await using (var snapshot = Command(connection, transaction, """
-            SELECT documents_count, base_public_digest, exported_at
-            FROM public_sections.snapshots
-            WHERE version = @version
-            """))
-        {
-            snapshot.Parameters.AddWithValue("version", version.Value);
-            await using var reader = await snapshot.ExecuteReaderAsync(ct);
-            if (!await reader.ReadAsync(ct))
-                throw new InvalidOperationException("Public sections snapshot is not ready.");
-            documentsCount = reader.GetInt32(0);
-            digest = reader.GetString(1);
-            _ = reader.GetFieldValue<DateTimeOffset>(2);
-        }
-
-        if (await ScalarAsync(connection, transaction, """
-            SELECT EXISTS(SELECT 1 FROM public_content.import_state WHERE digest = @digest)
-            """, ct, ("digest", digest)) is not true)
-            throw new InvalidOperationException("Public sections snapshot is not ready.");
-
-        var stored = await IntegerAsync(connection, transaction, """
-            SELECT count(*)::int FROM public_sections.documents WHERE snapshot_version = @version
-            """, ct, ("version", version.Value));
-        if (stored != documentsCount)
-            throw new InvalidOperationException("Public sections snapshot is not ready.");
-
-        var fixtures = new List<PublicSectionFixture>();
-        await using (var rows = Command(connection, transaction, """
-            SELECT data_json::text
-            FROM public_sections.documents
-            WHERE snapshot_version = @version AND organization_id = 'lefteria_fc' AND kind = 'fixture'
-            """))
-        {
-            rows.Parameters.AddWithValue("version", version.Value);
-            await using var reader = await rows.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-            {
-                var fixture = JsonSerializer.Deserialize<PublicSectionFixture>(reader.GetString(0), Json)
-                    ?? throw new InvalidOperationException("Invalid live fixture projection.");
-                if (fixture.OrganizationId != "lefteria_fc"
-                    || string.IsNullOrWhiteSpace(fixture.Id)
-                    || string.IsNullOrWhiteSpace(fixture.HomeTeam)
-                    || string.IsNullOrWhiteSpace(fixture.AwayTeam)
-                    || string.IsNullOrWhiteSpace(fixture.Status)
-                    || string.IsNullOrWhiteSpace(fixture.TeamType)
-                    || fixture.MatchDate == default)
-                    throw new InvalidOperationException("Invalid live fixture projection.");
-                fixtures.Add(fixture);
-            }
-        }
-
-        await transaction.CommitAsync(ct);
-        return fixtures;
+        await using var command = new NpgsqlCommand("SELECT club.read_public_first_team_live_match()::text", connection)
+        { CommandTimeout = 5 };
+        if (await command.ExecuteScalarAsync(ct) is not string json || json.Length > 8192) throw Unavailable();
+        using var projection = JsonDocument.Parse(json);
+        var root = projection.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var state)
+            || state.ValueKind != JsonValueKind.String) throw Unavailable();
+        if (state.GetString() == "idle" && root.EnumerateObject().Count() == 1) return new(false);
+        if (state.GetString() != "live" || root.EnumerateObject().Count() != 2
+            || !root.TryGetProperty("fixture", out var fixture) || fixture.ValueKind != JsonValueKind.Object
+            || fixture.EnumerateObject().Count() != 6) throw Unavailable();
+        var id = RequiredText(fixture, "id", 45);
+        if (!id.StartsWith("os-match-", StringComparison.Ordinal)
+            || !Guid.TryParseExact(id.AsSpan(9), "D", out var draft) || draft == Guid.Empty
+            || id != $"os-match-{draft:D}"
+            || RequiredText(fixture, "team_type", 16) != "First Team") throw Unavailable();
+        return new(true) { Fixture = new(id, RequiredText(fixture, "home_team", 200),
+            RequiredText(fixture, "away_team", 200), Score(fixture, "home_score"), Score(fixture, "away_score"), "First Team") };
     }
 
-    private static async Task<int?> IntegerAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        string sql,
-        CancellationToken ct,
-        params (string Name, object Value)[] parameters)
+    private static string RequiredText(JsonElement fixture, string property, int limit)
     {
-        var value = await ScalarAsync(connection, transaction, sql, ct, parameters);
-        return value switch
-        {
-            null => null,
-            int number => number,
-            long number => checked((int)number),
-            _ => throw new InvalidOperationException("Public sections snapshot is not ready.")
-        };
+        if (!fixture.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.String
+            || value.GetString() is not { } text || string.IsNullOrWhiteSpace(text) || text.Length > limit
+            || text.Any(char.IsControl)) throw Unavailable();
+        return text;
     }
 
-    private static async Task<object?> ScalarAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        string sql,
-        CancellationToken ct,
-        params (string Name, object Value)[] parameters)
+    private static int Score(JsonElement fixture, string property)
     {
-        await using var command = Command(connection, transaction, sql);
-        foreach (var (name, parameter) in parameters)
-            command.Parameters.AddWithValue(name, parameter);
-        var value = await command.ExecuteScalarAsync(ct);
-        return value is null || value is DBNull ? null : value;
+        if (!fixture.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.Number
+            || !value.TryGetInt32(out var score) || score is < 0 or > 99) throw Unavailable();
+        return score;
     }
 
-    private static NpgsqlCommand Command(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql) =>
-        new(sql, connection, transaction) { CommandTimeout = 5 };
+    private static InvalidOperationException Unavailable() => new("Verified First Team live coverage is unavailable.");
 }

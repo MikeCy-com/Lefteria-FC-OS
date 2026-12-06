@@ -9,6 +9,8 @@
   }=$props();
   // Parent must key this component by the authorized run ID and unmount
   // on actor or assignment changes. Commands exist in memory only.
+  const descriptionId=$props.id();
+  let describing=$state(false);
   let commands=$state<PassingCommand[]>([]);
   let replay=$state<PassingReplay>(untrack(()=>replayPassing(run.definition,[])));
   let receipt=$state<PassingReceipt|null>(null);
@@ -16,17 +18,28 @@
   let controls:HTMLDivElement|undefined=$state();
   let completionHeading:HTMLHeadingElement|undefined=$state();
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
+  let paused=$state(false);
+  let pausedRun:PassingRun|null=null;
   let alive=false,epoch=0,timer:ReturnType<typeof setTimeout>|undefined;
   const frame=$derived(replay.frames[replay.frames.length-1]);
   const scenario=$derived(run.definition);
   const attackers=$derived(scenario.actors.filter(a=>a.attacker));
-  const canAct=$derived(!busy&&!cooldown&&!expired&&!failed&&!receipt&&!frame.finished&&frame.carrier!==null);
+  const describedPlayers=$derived(describing?[...frame.actors].sort((a,b)=>a.id-b.id):[]);
+  function playerLabel(id:number){
+    return (attackers.some(a=>a.id===id)?'Συμπαίκτης ':'Αντίπαλος ')+id;
+  }
+  function fieldZone({x,y}:{x:number;y:number}){
+    const horizontal=x*3<scenario.width?'αριστερά':x*3>=scenario.width*2?'δεξιά':'στο κέντρο';
+    const vertical=y*3<scenario.height?'ψηλά':y*3>=scenario.height*2?'χαμηλά':'στη μέση';
+    return horizontal+', '+vertical;
+  }
+  const canAct=$derived(!busy&&!cooldown&&!paused&&!expired&&!failed&&!receipt&&!frame.finished&&frame.carrier!==null);
   const elapsed=$derived(frame.tick/10);
   const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.027));
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
   function isExpired(){return Date.now()>=Date.parse(run.expires_at);}
   function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
-  function invalidate(){epoch++;stopTimer();commands=[];replay=replayPassing(run.definition,[]);receipt=null;reviewing=false;busy=false;cooldown=false;failed=false;}
+  function invalidate(){epoch++;stopTimer();paused=false;pausedRun=null;describing=false;commands=[];replay=replayPassing(run.definition,[]);receipt=null;reviewing=false;busy=false;cooldown=false;failed=false;}
   function close(){invalidate();onClose();}
   async function focusCompletion(previous:HTMLElement,curEpoch:number,curRun:PassingRun){
     await tick();
@@ -40,8 +53,29 @@
     if(!alive||expired)return;
     if(isExpired()){invalidate();expired=true;}
   }
+  function scheduleTick(){
+    stopTimer();
+    const id=epoch,expectedRun=run;
+    // At most one numbered 100ms tick at a time; resuming never catches up.
+    timer=setTimeout(()=>{
+      timer=undefined;
+      if(!alive||id!==epoch||run!==expectedRun||paused||expired||pageIsHidden())return;
+      if(isExpired()){checkTime();return;}
+      cooldown=false;
+      if(!frame.finished&&frame.carrier===null)apply('wait');
+    },100);
+  }
+  function togglePause(){
+    if(!alive||pageIsHidden()||expired||busy||failed||receipt||frame.finished)return;
+    if(isExpired()){checkTime();return;}
+    if(!paused){pausedRun=run;paused=true;stopTimer();return;}
+    if(pausedRun!==run)return;
+    pausedRun=null;paused=false;
+    // Retain a pending cooldown even if the ball is already under control.
+    if(frame.carrier===null||cooldown)scheduleTick();
+  }
   function apply(action:PassingCommand['action'],x=0,y=0,target=0){
-    if(!alive||busy||expired||failed||receipt||frame.finished||pageIsHidden())return;
+    if(!alive||busy||paused||expired||failed||receipt||frame.finished||pageIsHidden())return;
     if(isExpired()){checkTime();return;}
     const next=[...commands,{tick:commands.length+1,action,x,y,target}];
     try{
@@ -50,14 +84,7 @@
       if(nextReplay.finished&&focused instanceof HTMLButtonElement&&focused.isConnected&&controls?.contains(focused)){
         void focusCompletion(focused,epoch,run);
       }
-      replay=nextReplay;commands=next;cooldown=true;stopTimer();
-      // One numbered 100ms tick at a time; while the ball is travelling,
-      // only automatic wait commands are legal. Never rush the server clock.
-      timer=setTimeout(()=>{
-        timer=undefined;cooldown=false;
-        if(!alive||expired||pageIsHidden())return;
-        if(!frame.finished&&frame.carrier===null)apply('wait');
-      },100);
+      replay=nextReplay;commands=next;cooldown=true;scheduleTick();
     }catch{failed=true;}
   }
   function move(x:number,y:number){if(canAct)apply('move',x,y);}
@@ -74,7 +101,7 @@
     if(!event.repeat)move(...direction);
   }
   async function save(){
-    if(!alive||busy||cooldown||expired||receipt||!frame.finished||pageIsHidden())return;
+    if(!alive||busy||cooldown||paused||expired||receipt||!frame.finished||pageIsHidden())return;
     if(isExpired()){checkTime();return;}
     const id=++epoch;
     busy=true;failed=false;
@@ -110,7 +137,7 @@
     <p class="objective">{run.objective}</p>
     <div class="game-meta"><span>Χρόνος άσκησης <strong>{elapsed.toFixed(1)} / {(scenario.tick_limit/10).toFixed(1)}″</strong></span>
       <span>Πάσες <strong>{replay.evidence.filter(e=>e.outcome==='received').length}</strong></span></div>
-    <div class="pitch">
+    <div class="pitch" class:paused>
       <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας">
         <rect width={scenario.width} height={scenario.height} fill="#155c3d"/>
         {#each [0,2,4,6] as stripe}
@@ -153,6 +180,27 @@
               onclick={()=>pass(actor.id)} aria-label={'Πάσα στον παίκτη '+actor.id}>#{actor.id}</button>
           {/each}
         </div>
+        <div class="pause-controls">
+          <button type="button" onclick={togglePause} data-testid="football-iq-toggle-pause">
+            {paused?'Συνέχεια άσκησης':'Παύση άσκησης'}
+          </button>
+          <span role="status">{paused?'Η άσκηση είναι σε παύση.':''}</span>
+        </div>
+        <div class="field-description">
+          <button type="button" aria-expanded={describing} aria-controls={descriptionId}
+            onclick={()=>{describing=!describing;}}>Περιγραφή γηπέδου</button>
+          <div id={descriptionId} hidden={!describing} data-testid="football-iq-field-description">
+            {#if describing}
+              <p>Οι θέσεις είναι κατά προσέγγιση, όπως φαίνονται στο γήπεδο.</p>
+              <p><strong>Μπάλα:</strong> {frame.carrier===null?'Σε κίνηση, '+fieldZone(frame.ball):playerLabel(frame.carrier)}</p>
+              <ul>
+                {#each describedPlayers as player (player.id)}
+                  <li>{playerLabel(player.id)}: {fieldZone(player.position)}</li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        </div>
       </div>
     {:else if receipt}
       <div class="result" role="status">
@@ -167,7 +215,7 @@
       <div class="result">
         <h3 tabindex="-1" bind:this={completionHeading}>Η άσκηση ολοκληρώθηκε</h3>
         <p>{failed?'Το αποτέλεσμα δεν επιβεβαιώθηκε. Μπορείς να δοκιμάσεις ξανά την ίδια υποβολή.':'Υπόβαλε την προσπάθειά σου για επιβεβαίωση.'}</p>
-        <button type="button" class="primary" disabled={busy||cooldown} onclick={()=>void save()}>{busy?'Επαλήθευση…':failed?'Νέα προσπάθεια υποβολής':'Επιβεβαίωση αποτελέσματος'}</button>
+        <button type="button" class="primary" disabled={busy||cooldown||paused} onclick={()=>void save()}>{busy?'Επαλήθευση…':failed?'Νέα προσπάθεια υποβολής':'Επιβεβαίωση αποτελέσματος'}</button>
       </div>
     {:else}
       <p role="alert">Η άσκηση δεν μπορεί να συνεχιστεί. Επίστρεψε στο μάθημα.</p>
@@ -183,10 +231,12 @@
   p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.objective{margin:8px 0 12px}
   .game-meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:#c7cec9;margin-bottom:8px}.game-meta strong{display:block;color:white;font-size:17px}
   .pitch{overflow:hidden;border:1px solid #739a80;border-radius:10px;background:#155c3d}.pitch svg{display:block;width:100%;height:auto;max-height:58vh}
-  .player-dot,.ball{transition:transform 100ms linear}
+  .player-dot,.ball{transition:transform 100ms linear}.pitch.paused .player-dot,.pitch.paused .ball{transition:none}
   .legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11px}.opponent{color:#ffb5b5}.possession{color:#f8d76d}
   .hint{min-height:1.55em;color:#e4e6e2}
   .controls{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+  .pause-controls{flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+  .field-description{flex-basis:100%;min-width:0}.field-description p,.field-description ul{font-size:13px;margin:6px 0}.field-description ul{padding-inline-start:20px;line-height:1.55}
   .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:190px;flex:0 1 190px}
   button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
   button:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}

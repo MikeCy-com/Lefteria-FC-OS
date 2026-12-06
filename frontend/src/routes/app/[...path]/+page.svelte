@@ -261,7 +261,7 @@
       {/if}
       {#if activeTab === 'home' && role === 'parent' && !composing}
         {#key `${user.id}:${role}`}
-          <MobileParentHome identityId={user.id} parentName={user.name}
+          <MobileParentHome identityId={user.id} parentName={user.name} {controller}
             family={$controller.family} familyStatus={$controller.familyStatus} familyError={$controller.familyError}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
             calendarError={$controller.calendarError} busy={$controller.busy}

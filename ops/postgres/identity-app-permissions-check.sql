@@ -221,7 +221,15 @@ BEGIN
     RAISE EXCEPTION 'Mobile/content runtime has credential-session or public-content write privileges';
   END IF;
   IF NOT has_function_privilege(current_user,'public_content.read_native_match_fixtures(text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.read_public_first_team_live_match()','EXECUTE')
     OR has_function_privilege(current_user,'club.write_admin_match_publication(text,text,uuid,integer,text,integer,integer,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'club.read_admin_first_team_live_match(text,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.write_admin_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'club.write_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'club.read_first_team_live_match()','EXECUTE')
+    OR has_function_privilege(current_user,'club.is_unique_published_live_first_team(text)','EXECUTE')
+    OR has_any_column_privilege(current_user,'club.first_team_live_match_current','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,'club.first_team_live_match_revisions','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(current_user,'club.match_fixture_visible(club.football_match_drafts)','EXECUTE')
     OR has_any_column_privilege(current_user,'club.football_match_publications','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(current_user,'club.football_match_publication_revisions','SELECT,INSERT,UPDATE,REFERENCES')

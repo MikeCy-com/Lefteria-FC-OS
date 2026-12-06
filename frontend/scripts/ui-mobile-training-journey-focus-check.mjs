@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {createServer} from 'vite';
+import {svelte,vitePreprocess} from '@sveltejs/vite-plugin-svelte';
+import {fileURLToPath} from 'node:url';
+
+const path='/__training-journey-focus';
+const id='virtual:training-journey-focus-fixture';
+const target={assignment_id:'fixture-assignment',unit_version_id:'fixture-revision'};
+const at='2030-01-01T10:00:00Z';
+const unit={status:'released',...target,unit_number:1,released_at:at,locale:'el',objective:'Fixture',
+  estimated_minutes:3,lesson:{title:'Fixture lesson',body:'Fixture material',revision_id:'fixture-lesson'},
+  lesson_completed_at:at,assessment:null,clock:{practice_at:at,quiz_at:at,next_at:at,quiz_ready:true,next_ready:false}};
+const ready={status:'ready',...target,questions:[1,2,3].map(sequence=>({id:'question-'+sequence,
+  sequence,prompt:'Fixture question '+sequence,choices:['First','Second','Third','Fourth']}))};
+const grade={score:2,total:3,submitted_at:at};
+const assessed={status:'assessed',...target,...grade};
+const server=await createServer({
+  root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,oxc:{tsconfig:false},
+  server:{host:'127.0.0.1',port:0,hmr:false},
+  plugins:[svelte({preprocess:vitePreprocess()}),{
+    name:'synthetic-training-journey-focus-fixture',
+    resolveId(source){if(source===id)return '\0'+id;},
+    load(source){if(source==='\0'+id)return `
+      import {mount} from 'svelte';
+      import Journey from '/src/lib/mobile/components/MobileTrainingJourney.svelte';
+      const calls=[]; let current=0; let initial=true;
+      window.fixture={calls,replaceSession:()=>{current++;},respond:(index,response)=>calls[index].resolve(response)};
+      const controller={
+        trainingDelivery(request){
+          if(initial){initial=false;return Promise.resolve(${JSON.stringify(unit)});}
+          return new Promise(resolve=>calls.push({request,resolve}));
+        },
+        passingGameSession(){const snapshot=current;return {isCurrent:()=>current===snapshot};},
+        subscribe(){return ()=>{};}
+      };
+      mount(Journey,{target:document.querySelector('main'),props:{controller,onClassificationApplied:()=>{}}});
+    `;},
+    configureServer(vite){vite.middlewares.use((req,res,next)=>{
+      if(req.url!==path)return next();
+      res.setHeader('content-type','text/html');
+      res.end(`<!doctype html><meta charset="utf-8"><html lang="el"><button id="outside">Outside journey</button>
+        <main></main><script type="module">import '/@id/${id}'</script></html>`);
+    });}
+  }]
+});
+
+let browser;
+try{
+  await server.listen();
+  browser=await chromium.launch();
+  const origin=new URL(server.resolvedUrls.local[0]).origin;
+  const openButton=page=>page.getByRole('button',{name:'Άνοιγμα αξιολόγησης'});
+  const quiz=page=>page.getByRole('heading',{name:'Αξιολόγηση',exact:true});
+  const result=page=>page.getByRole('heading',{name:'Αποτέλεσμα: 2/3'});
+  const outside=page=>page.getByRole('button',{name:'Outside journey'});
+  const active=page=>page.evaluate(()=>document.activeElement?.textContent?.trim());
+  const align=async(page,heading)=>page.waitForFunction(text=>document.activeElement?.textContent?.trim()===text,heading);
+  const waitCall=async(page,index,request)=>{
+    await page.waitForFunction(i=>window.fixture.calls.length>i,index);
+    assert.deepEqual(await page.evaluate(i=>window.fixture.calls[i].request,index),request);
+  };
+  const respond=(page,index,response)=>page.evaluate(([i,r])=>window.fixture.respond(i,r),[index,response]);
+  async function fixture(width){
+    const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.goto(origin+path);
+    await openButton(page).waitFor();
+    return page;
+  }
+  async function start(page){
+    await openButton(page).focus();
+    await page.keyboard.press('Enter');
+    await waitCall(page,0,{operation:'assessment',...target});
+    assert.equal(await openButton(page).count(),0,'The pending action must not leave the old action visible');
+  }
+  for(const width of [390,1440]){
+    const page=await fixture(width);
+    // Actual keyboard entry: only the outside button then the assessment
+    // action are tabbable on this fixture before the refresh action.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    assert.equal(await active(page),'Άνοιγμα αξιολόγησης');
+    await page.keyboard.press('Enter');
+    await waitCall(page,0,{operation:'assessment',...target});
+    await respond(page,0,ready);
+    await quiz(page).waitFor();
+    await align(page,'Αξιολόγηση');
+    assert.equal(await quiz(page).getAttribute('tabindex'),'-1');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('type')),'radio');
+    for(const q of ready.questions)
+      await page.getByRole('group',{name:q.sequence+'. '+q.prompt}).getByRole('radio',{name:'First'}).check();
+    const submit=page.getByRole('button',{name:'Υποβολή αξιολόγησης'});
+    await submit.focus();
+    await page.keyboard.press('Enter');
+    await waitCall(page,1,{operation:'submit',...target,
+      answers:ready.questions.map(q=>({question_id:q.id,selected_index:0}))});
+    assert.equal(await quiz(page).count(),0,'Private assessment must clear while submitting');
+    await respond(page,1,assessed);
+    await waitCall(page,2,{operation:'read'});
+    assert.equal(await result(page).count(),0,'An assessed receipt alone must not show or focus a grade');
+    await respond(page,2,{...unit,assessment:grade});
+    await result(page).waitFor();
+    await align(page,'Αποτέλεσμα: 2/3');
+    assert.equal(await result(page).getAttribute('tabindex'),'-1');
+    await page.close();
+  }
+  for(const kind of ['moved','session-switch','denied','held','mismatch','background','grade-mismatch','stale-epoch']){
+    const page=await fixture(390);
+    if(kind==='background'){
+      const refresh=page.getByRole('button',{name:'Ανανέωση διαδρομής'});
+      await refresh.click();
+      await waitCall(page,0,{operation:'read'});
+      await outside(page).focus();
+      await respond(page,0,{...unit,assessment:grade});
+      await result(page).waitFor();
+      assert.equal(await active(page),'Outside journey','Refresh does not take focus');
+    }else{
+      await start(page);
+      if(kind==='moved')await outside(page).focus();
+      if(kind==='session-switch')await page.evaluate(()=>window.fixture.replaceSession());
+      if(kind==='denied'){
+        await respond(page,0,null);
+        await page.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
+        assert.equal(await quiz(page).count(),0);
+      }else if(kind==='held'){
+        await respond(page,0,{status:'unit_review_required'});
+        await page.getByText('Αυτό το υλικό δεν είναι πλέον διαθέσιμο.',{exact:false}).waitFor();
+        assert.equal(await quiz(page).count(),0,'A hold cannot reveal or focus the assessment');
+      }else if(kind==='stale-epoch'){
+        await page.evaluate(()=>{
+          let visibility='hidden';
+          Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visibility});
+          document.dispatchEvent(new Event('visibilitychange'));
+          visibility='visible';
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await waitCall(page,1,{operation:'read'});
+        await respond(page,0,ready);
+        await respond(page,1,unit);
+        await openButton(page).waitFor();
+        assert.equal(await quiz(page).count(),0,'The resume read invalidates an older assessment response');
+      }else if(kind==='grade-mismatch'){
+        await respond(page,0,ready);
+        await align(page,'Αξιολόγηση');
+        for(const q of ready.questions)
+          await page.getByRole('group',{name:q.sequence+'. '+q.prompt}).getByRole('radio',{name:'First'}).check();
+        const submit=page.getByRole('button',{name:'Υποβολή αξιολόγησης'});
+        await submit.focus();
+        await page.keyboard.press('Enter');
+        await waitCall(page,1,{operation:'submit',...target,
+          answers:ready.questions.map(q=>({question_id:q.id,selected_index:0}))});
+        await respond(page,1,assessed);
+        await waitCall(page,2,{operation:'read'});
+        await respond(page,2,{...unit,assignment_id:'another-assignment',assessment:grade});
+        await result(page).waitFor();
+        assert.equal(await result(page).evaluate(node=>document.activeElement===node),false,'A different grade cannot receive focus');
+      }else{
+        await respond(page,0,kind==='mismatch'?{...ready,unit_version_id:'another-revision'}:ready);
+        await page.locator('[data-testid="training-weekly-learning"][aria-busy="false"]').waitFor();
+        assert.notEqual(await active(page),'Αξιολόγηση',kind+' cannot take focus');
+        if(kind==='moved')assert.equal(await active(page),'Outside journey');
+      }
+    }
+    await page.close();
+  }
+  console.log('Training journey keyboard focus: 2 viewports and 8 deferred/negative cases passed');
+}finally{
+  await browser?.close();
+  await server.close();
+}

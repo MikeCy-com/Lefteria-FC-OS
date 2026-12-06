@@ -1856,6 +1856,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/current-season": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Reads the single current marker of the selected organization in the active published snapshot. Returns only the season name; no live authority or date inference. */
+        get: operations["GetPublicCurrentSeason"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health/live": {
         parameters: {
             query?: never;
@@ -1895,6 +1912,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Reads verified native First Team coverage only. Disabled by default; unavailable or unverifiable coverage returns no card. */
         get: operations["GetPublicLiveStatus"];
         put?: never;
         post?: never;
@@ -5346,6 +5364,9 @@ export interface components {
             code: string;
             detail: string;
         };
+        PublicCurrentSeasonDocument: {
+            name: string;
+        };
         PublicFixture: {
             academy_group_id: null | string;
             /** Format: int32 */
@@ -5371,19 +5392,19 @@ export interface components {
             /** Format: date-time */
             kickoff_at: null | string;
         };
-        PublicLiveStatusCard: {
+        PublicLiveStatusDocument: {
+            fixture?: null | components["schemas"]["PublicLiveStatusFixture"];
+            live: boolean;
+        };
+        PublicLiveStatusFixture: {
             /** Format: int32 */
-            away_score: null | number | string;
+            away_score: number | string;
             away_team: string;
             /** Format: int32 */
-            home_score: null | number | string;
+            home_score: number | string;
             home_team: string;
             id: string;
             team_type: string;
-        };
-        PublicLiveStatusDocument: {
-            fixture?: null | components["schemas"]["PublicLiveStatusCard"];
-            live: boolean;
         };
         PublicNewsResult: {
             items: components["schemas"]["PublicArticle"][];
@@ -13016,6 +13037,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicChangelogDocument"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
+                };
+            };
+        };
+    };
+    GetPublicCurrentSeason: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCurrentSeasonDocument"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
                 };
             };
             /** @description Service Unavailable */

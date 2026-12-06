@@ -95,13 +95,7 @@ internal sealed partial class IdentityHttpChecks
             await DeleteChangelogAsync(ids);
         }
 
-        await using (var emptyDown = database.CreateContext())
-        {
-            var migrator = emptyDown.GetService<IMigrator>();
-            await migrator.MigrateAsync("20261205195000_TrainingHubGuardianLearningSummary");
-            await migrator.MigrateAsync();
-        }
-        await RegrantChangelogReaderAsync();
+        await AssertEmptyChangelogDownRollsBackAsync();
 
         await using var missing = new IdentityApplicationFactory(database.Fixture, changelogVersion: null);
         using var missingClient = missing.CreateClient();
@@ -200,33 +194,56 @@ internal sealed partial class IdentityHttpChecks
         throw new InvalidOperationException("PostgreSQL accepted a changelog status outside released, wip, and planned.");
     }
 
-    private async Task AssertPopulatedChangelogDownRefusedAsync()
+    private const string ChangelogMigration = "20261206103000_PublicChangelog";
+    private const string BeforeChangelogMigration = "20261205195000_TrainingHubGuardianLearningSummary";
+
+    private async Task<string> ChangelogOnlyDownSqlAsync()
     {
         await using var context = database.CreateContext();
-        var migrator = context.GetService<IMigrator>();
+        // Generate only this migration's down, not a downgrade of the shared
+        // fixture from head. Later migrations may own independently granted functions.
+        return context.GetService<IMigrator>().GenerateScript(
+            ChangelogMigration, BeforeChangelogMigration, MigrationsSqlGenerationOptions.NoTransactions);
+    }
+
+    private async Task AssertPopulatedChangelogDownRefusedAsync()
+    {
+        var downSql = await ChangelogOnlyDownSqlAsync();
+        await using var connection = new NpgsqlConnection(database.Fixture.AdminConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = new NpgsqlCommand(downSql, connection, transaction);
         try
         {
-            await migrator.MigrateAsync("20261205195000_TrainingHubGuardianLearningSummary");
+            await command.ExecuteNonQueryAsync();
         }
-        catch (Exception exception) when (Mentions(exception, "public_changelog_down_refuses_populated_table"))
+        catch (PostgresException exception) when (exception.SqlState == "P0001"
+            && exception.MessageText == "public_changelog_down_refuses_populated_table")
         {
+            await transaction.RollbackAsync();
             return;
         }
         throw new InvalidOperationException("Rollback removed a populated changelog table.");
     }
 
-    private async Task RegrantChangelogReaderAsync()
+    private async Task AssertEmptyChangelogDownRollsBackAsync()
     {
-        var role = database.Fixture.AppUsername;
-        if (string.IsNullOrWhiteSpace(role) || role.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
-            throw new InvalidOperationException("The fixture application role name is not a safe identifier.");
+        var downSql = await ChangelogOnlyDownSqlAsync();
         await using var connection = new NpgsqlConnection(database.Fixture.AdminConnectionString);
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand($"""
-            REVOKE ALL ON FUNCTION public_content.read_public_changelog() FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION public_content.read_public_changelog() TO "{role}";
-            """, connection);
-        await command.ExecuteNonQueryAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using (var down = new NpgsqlCommand(downSql, connection, transaction))
+            await down.ExecuteNonQueryAsync();
+        await using var verify = new NpgsqlCommand("""
+            SELECT to_regclass('public_content.changelog_entries') IS NULL
+              AND to_regprocedure('public_content.read_public_changelog()') IS NULL
+              AND to_regprocedure('public_content.changelog_items_valid(text[])') IS NULL
+              AND NOT EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = @migration);
+            """, connection, transaction);
+        verify.Parameters.AddWithValue("migration", ChangelogMigration);
+        Check.True(await verify.ExecuteScalarAsync() is true, "The empty down must remove only the changelog objects and history entry.");
+        // Keep the installed version and runtime privileges intact for subsequent HTTP tests.
+        await transaction.RollbackAsync();
     }
 
     private static async Task<long> ScalarAsync(LefteriaDbContext context, string sql)
@@ -237,14 +254,5 @@ internal sealed partial class IdentityHttpChecks
         command.CommandText = sql;
         var value = await command.ExecuteScalarAsync();
         return Convert.ToInt64(value);
-    }
-
-    private static bool Mentions(Exception exception, string token)
-    {
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-        {
-            if (current.Message.Contains(token, StringComparison.Ordinal)) return true;
-        }
-        return false;
     }
 }

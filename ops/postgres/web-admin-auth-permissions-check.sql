@@ -76,6 +76,7 @@ BEGIN
     OR has_function_privilege(mobile_name,'hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'club.read_public_first_team_live_match()','EXECUTE')
     OR has_function_privilege(current_user,'hub.current_training_lesson_bands(integer,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.valid_training_passing_definition(jsonb)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.valid_training_passing_definition(jsonb)','EXECUTE')
@@ -509,6 +510,8 @@ BEGIN
                    'club.write_admin_group_match_timing(text,text,text,integer,integer,integer)'::regprocedure,
                    'club.create_admin_football_resource(text,text,text,jsonb)'::regprocedure,
                    'club.write_admin_match_publication(text,text,uuid,integer,text,integer,integer,boolean)'::regprocedure,
+                   'club.read_admin_first_team_live_match(text,uuid)'::regprocedure,
+                   'club.write_admin_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean)'::regprocedure,
                    'club.read_admin_football_access(text,text)'::regprocedure,
                    'club.write_admin_football_access(text,text,uuid,text,uuid,text,boolean)'::regprocedure,
                    'club.read_admin_football_location_metrics(text,text)'::regprocedure,
