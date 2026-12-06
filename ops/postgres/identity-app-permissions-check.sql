@@ -937,6 +937,11 @@ BEGIN
     PERFORM club.ack_mobile_achievement_celebrations(gen_random_uuid(),'35799000000','parent',clock_timestamp()+interval '1 hour',ARRAY[repeat('a',64)]);
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Parent accessed player celebration acknowledgement'; END IF;
+  IF has_table_privilege(current_user,'club.fan_community_profiles','SELECT,INSERT,UPDATE,DELETE') OR
+    has_function_privilege(current_user,'club.fan_community_adult(uuid)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_community_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,text,text,text,text,bytea)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.read_fan_owner_cover(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    THEN RAISE EXCEPTION 'Fan owner profile permission boundary is unsafe'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;
