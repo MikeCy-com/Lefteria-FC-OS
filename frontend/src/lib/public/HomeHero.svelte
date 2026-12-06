@@ -154,7 +154,7 @@
       <span class="home-brand-interval" data-testid="home-brand-interval">{homeMotto}</span>
       <div class="club-hero-control-buttons">
         <button type="button" class="club-slide-arrow" onclick={() => select(index - 1)} aria-label="Προηγούμενη εικόνα" title="Προηγούμενη εικόνα" data-testid="hero-slide-previous"><Icon name="back" size={19} /></button>
-        {#each ['Ακαδημία','Πρώτη ομάδα'] as label, position}
+        {#each ['Πρώτη ομάδα','Ακαδημία'] as label, position}
           <button type="button" class="club-slide-select" onclick={() => select(position)} aria-label={`Προβολή εικόνας: ${label}`} aria-pressed={index === position} data-testid={`hero-slide-select-${position}`}>{label}</button>
         {/each}
         <button type="button" class="club-slide-arrow" onclick={() => select(index + 1)} aria-label="Επόμενη εικόνα" title="Επόμενη εικόνα" data-testid="hero-slide-next"><Icon name="chevron" size={19} /></button>
