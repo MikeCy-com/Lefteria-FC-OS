@@ -112,8 +112,9 @@ try{
   }],'terminal confirmation submits only the ten deliberate commands');
   // Launch a pass at tick nine so the existing 100ms automatic wait is
   // the terminal tick. Move focus while in flight to exercise both branches.
-  for(const focusedControl of ['movement','pass','close']){
-    const flight=await openFixture();
+  for(const focusedControl of ['movement','pass','close','resume','resume-phone']){
+    const resuming=focusedControl.startsWith('resume');
+    const flight=await openFixture(focusedControl==='resume-phone'?390:1280);
     const flightMovement=flight.getByRole('group',{name:'Κίνηση παίκτη'});
     const flightRight=flightMovement.getByRole('button',{name:'Δεξιά',exact:true});
     const close=flight.getByRole('button',{name:'Κλείσιμο άσκησης',exact:true});
@@ -128,19 +129,72 @@ try{
     assert.match(await flight.locator('.game-meta strong').first().textContent(),/^0\.9 /);
     await flight.getByText('Η μπάλα ταξιδεύει…',{exact:true}).waitFor();
     const preserveClose=focusedControl==='close';
-    const chosen=preserveClose?close:focusedControl==='pass'?flight.getByRole('button',{name:'Πάσα στον παίκτη 2',exact:true}):flightRight;
+    const toggle=flight.getByTestId('football-iq-toggle-pause');
+    const chosen=resuming?toggle:preserveClose?close:focusedControl==='pass'?flight.getByRole('button',{name:'Πάσα στον παίκτη 2',exact:true}):flightRight;
+    if(resuming){
+      await toggle.click();
+      assert.equal(await toggle.textContent().then(t=>t.trim()),'Συνέχεια άσκησης');
+      await flight.getByRole('status').filter({hasText:'Η άσκηση είναι σε παύση.'}).waitFor();
+      const ball=flight.locator('svg .ball');
+      const pausedPosition=await ball.getAttribute('style');
+      await flightRight.focus();
+      await flight.keyboard.press('ArrowDown');
+      await flight.keyboard.press('Enter');
+      await flight.clock.runFor(1000);
+      assert.match(await flight.locator('.game-meta strong').first().textContent(),/^0\.9 /,'paused flight adds no ticks');
+      assert.equal(await ball.getAttribute('style'),pausedPosition,'the ball does not advance while paused');
+      assert.equal(await confirm(flight).count(),0);
+      assert.deepEqual(await flight.evaluate(()=>window.submissions),[]);
+    }
     // Explicitly place focus during flight. The real automatic wait performs
     // the transition with no input, and must respect current focus ownership.
     await chosen.focus();
     assert.equal(await hasFocus(chosen),true);
-    await flight.clock.runFor(100);
+    if(resuming){
+      await flight.keyboard.press('Enter');
+      await flight.clock.runFor(99);
+      assert.match(await flight.locator('.game-meta strong').first().textContent(),/^0\.9 /,'resume waits a new full 100ms');
+      await flight.clock.runFor(1);
+    }else{
+      await flight.clock.runFor(100);
+    }
     await completion(flight).waitFor();
     assert.equal(await flightMovement.count(),0);
     assert.equal(await hasFocus(preserveClose?close:completion(flight)),true,
       preserveClose?'completion does not steal focus from Close':`terminal automatic wait transfers disappearing ${focusedControl} focus`);
     assert.deepEqual(await flight.evaluate(()=>window.submissions),[],'automatic terminal wait cannot auto-submit');
+    if(resuming){
+      await flight.clock.runFor(100);
+      await confirm(flight).click();
+      assert.deepEqual(await flight.evaluate(()=>window.submissions),[{
+        assignment_id:'fixture-assignment',unit_version_id:'fixture-revision',run_id:run.run_id,
+        commands:[
+          ...Array.from({length:8},(_,i)=>({tick:i+1,action:'move',x:0,y:1,target:0})),
+          {tick:9,action:'pass',x:0,y:0,target:2},
+          {tick:10,action:'wait',x:0,y:0,target:0}
+        ]
+      }],'paused flight resumes with only one legal wait; explicit confirmation preserves the replay');
+    }
     await flight.close();
   }
+  const pausedMove=await openFixture(390);
+  const moveRight=pausedMove.getByRole('button',{name:'Δεξιά',exact:true});
+  const pauseMove=pausedMove.getByTestId('football-iq-toggle-pause');
+  await moveRight.click();
+  await pauseMove.click();
+  await pauseMove.click();
+  assert.equal(await moveRight.getAttribute('aria-disabled'),'true','pause/resume cannot skip movement cooldown');
+  await pausedMove.clock.runFor(100);
+  assert.match(await pausedMove.locator('.game-meta strong').first().textContent(),/^0\.1 /,'resuming with possession does not append a wait');
+  assert.equal(await moveRight.getAttribute('aria-disabled'),'false');
+  await pauseMove.click();
+  await pausedMove.clock.fastForward(15*60*1000);
+  await pausedMove.getByRole('status').filter({hasText:'Ο χρόνος της άσκησης έληξε.'}).waitFor();
+  assert.equal(await pauseMove.count(),0,'expired game cannot resume');
+  assert.equal(await moveRight.count(),0,'expired game clears controls');
+  assert.equal(await confirm(pausedMove).count(),0);
+  assert.deepEqual(await pausedMove.evaluate(()=>window.submissions),[]);
+  await pausedMove.close();
   for(const width of [390,1280]){
     const passing=await openFixture(width);
     const target=(id)=>passing.getByRole('button',{name:'Πάσα στον παίκτη '+id,exact:true});
