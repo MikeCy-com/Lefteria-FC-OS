@@ -68,10 +68,18 @@ try {
       viewport:{width:viewport.width,height:viewport.height},deviceScaleFactor:1,
       locale:'el-GR',colorScheme:'dark',reducedMotion:'reduce'
     });
+    // This preview exercises component geometry without a running API. The authenticated
+    // route audit separately verifies fan navigation through real pages and history.
+    await context.route('**/app/fan-feed.json',route=>route.fulfill({json:{partial:false,items:[
+      {kind:'story',owner:'lefteria_fc',id:'visual-story',title:'Ενημέρωση συλλόγου',summary:null,
+        image:'/club/logo512.png',date:'2026-03-04',website:null}
+    ]}}));
     for(const role of roles){
       const page=await context.newPage();
-      const response=await page.goto(base+'/visual-role-audit?role='+role,{waitUntil:'networkidle',timeout:30000});
+      const response=await page.goto(base+'/visual-role-audit?role='+role,{waitUntil:'domcontentloaded',timeout:60000});
       await page.locator('[data-testid="mobile-app"]').waitFor({timeout:15000});
+      await page.getByTestId(role==='parent'?'parent-dashboard-home':role+'-dashboard-home').waitFor();
+      if(role==='fan')await page.getByTestId('fan-publication-link').first().waitFor();
       await page.evaluate(()=>document.fonts.ready);
       const snapshot=await page.evaluate(()=>({
         role:document.querySelector('[data-testid="mobile-app"]')?.getAttribute('data-mobile-role'),
