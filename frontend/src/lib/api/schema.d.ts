@@ -1863,6 +1863,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Reads the single current marker of the selected organization in the active published snapshot. Returns only the season name; no live authority or date inference. */
         get: operations["GetPublicCurrentSeason"];
         put?: never;
         post?: never;
@@ -5347,7 +5348,7 @@ export interface components {
             detail: string;
         };
         PublicCurrentSeasonDocument: {
-            season: null | components["schemas"]["PublicSectionSeason"];
+            name: string;
         };
         PublicFixture: {
             academy_group_id: null | string;

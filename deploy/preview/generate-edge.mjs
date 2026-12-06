@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const methods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace']);
 const supportedHost = 'srv1649602.hstgr.cloud';
-const publicApiPaths = ['/api/public/site', '/api/public/news', '/api/public/news/{id}', '/api/public/sections', '/api/public/website/pages', '/api/public/polls'];
+const publicApiPaths = ['/api/current-season', '/api/public/site', '/api/public/news', '/api/public/news/{id}', '/api/public/sections', '/api/public/website/pages', '/api/public/polls'];
 const publicMediaPath = '/api/uploads/{folder}/{fileName}';
 const publicMediaFolders = ['players', 'staff', 'news', 'partners', 'sponsors', 'gallery', 'opponent',
   'groups', 'academy', 'products', 'venues', 'club', 'teams', 'events', 'reels', 'standings'];
@@ -314,7 +314,7 @@ function entryPattern(path,operation) {
 
 
 export const publicWebExpression = '^/(?:$|__data[.]json$|(?:team(?:/standings)?|about|contact|privacy|terms|fixtures|calendar|venues)(?:/__data[.]json)?$|(?:academy/[^/]+/(?:training|matches|results|statistics|gallery|roster))(?:/__data[.]json)?$|(?:news|academy|match|player|staff|events|partners|sponsors|seasons|pages|polls)(?:/[^/]+)?(?:/__data[.]json)?$|(?:_app|club|mobile)/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$|favicon[.]ico$|robots[.]txt$)';
-export const publicApiExpression = '^/api/public/(?:site|sections|news(?:/[^/]+)?|website/pages|polls)$';
+export const publicApiExpression = '^/api/(?:current-season|public/(?:site|sections|news(?:/[^/]+)?|website/pages|polls))$';
 
 export function reviewedPublicReads(document) {
   // This curated list never opens a newly added anonymous API automatically.

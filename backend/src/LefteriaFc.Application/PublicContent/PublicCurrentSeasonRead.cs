@@ -1,10 +1,10 @@
 namespace LefteriaFc.Application.PublicContent;
 
-public sealed record PublicCurrentSeasonDocument(PublicSectionSeason? Season);
+public sealed record PublicCurrentSeasonDocument(string Name);
 
 public interface IPublicCurrentSeasonReader
 {
-    Task<PublicSectionSeason?> ReadAsync(string organizationId, CancellationToken cancellationToken);
+    Task<string> ReadAsync(string organizationId, CancellationToken cancellationToken);
 }
 
 public sealed class PublicCurrentSeasonUnavailableException : Exception

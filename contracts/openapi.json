@@ -7804,19 +7804,12 @@
       },
       "PublicCurrentSeasonDocument": {
         "properties": {
-          "season": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PublicSectionSeason"
-              }
-            ]
+          "name": {
+            "type": "string"
           }
         },
         "required": [
-          "season"
+          "name"
         ],
         "type": "object"
       },
@@ -21254,6 +21247,7 @@
     },
     "/api/current-season": {
       "get": {
+        "description": "Reads the single current marker of the selected organization in the active published snapshot. Returns only the season name; no live authority or date inference.",
         "operationId": "GetPublicCurrentSeason",
         "parameters": [
           {

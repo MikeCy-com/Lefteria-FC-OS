@@ -15,9 +15,15 @@ namespace LefteriaFc.Infrastructure.PublicContent;
 /// </summary>
 public sealed class PostgresPublicCurrentSeasonReader(LefteriaDbContext database) : IPublicCurrentSeasonReader
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    // Do not let an omitted is_archived or is_current become a default false.
+    // The importer serializes every projected field, including nullable dates.
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        RespectRequiredConstructorParameters = true
+    };
 
-    public async Task<PublicSectionSeason?> ReadAsync(string organizationId, CancellationToken cancellationToken)
+    public async Task<string> ReadAsync(string organizationId, CancellationToken cancellationToken)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var version = await database.Set<PublicSectionsCurrentRecord>().AsNoTracking()
@@ -38,25 +44,27 @@ public sealed class PostgresPublicCurrentSeasonReader(LefteriaDbContext database
             .Where(row => row.SnapshotVersion == version && row.OrganizationId == organizationId && row.Kind == "season")
             .Select(row => new { row.Id, row.OrganizationId, row.DataJson })
             .ToArrayAsync(cancellationToken);
-        var seasons = new List<PublicSectionSeason>(rows.Length);
+        string? publishedName = null;
         foreach (var row in rows)
         {
             PublicSectionSeason? season;
             try { season = JsonSerializer.Deserialize<PublicSectionSeason>(row.DataJson, Json); }
             catch (JsonException) { throw new PublicCurrentSeasonUnavailableException(); }
-            if (season is null || season.Name is null || season.Competitions is null
-                || season.Id != row.Id || season.OrganizationId != row.OrganizationId)
+            if (season is null || season.Id != row.Id || season.OrganizationId != row.OrganizationId
+                || string.IsNullOrWhiteSpace(season.Name) || season.Name.Length > 100 || season.Name.Contains('\0')
+                || season.Competitions is null)
                 throw new PublicCurrentSeasonUnavailableException();
-            seasons.Add(season);
+            if (season.IsCurrent && !season.IsArchived)
+            {
+                if (publishedName is not null)
+                    throw new PublicCurrentSeasonUnavailableException();
+                publishedName = season.Name;
+            }
         }
 
+        if (publishedName is null)
+            throw new PublicCurrentSeasonUnavailableException();
         await transaction.CommitAsync(cancellationToken);
-        var matches = seasons.Where(season =>
-            season.OrganizationId == organizationId &&
-            season.IsCurrent &&
-            !season.IsArchived &&
-            season.Name.Trim().Length > 0).ToArray();
-        var ids = matches.Select(season => season.Id).ToHashSet(StringComparer.Ordinal);
-        return ids.Count == 1 ? matches[0] : null;
+        return publishedName;
     }
 }
