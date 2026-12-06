@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { catalogCanonicalDetailLink, catalogCanonicalRedirect } from '../../../lib/public/PublicCatalog';
+import { catalogCanonicalDetailLink, catalogCanonicalRedirect, registeredCatalogRoute } from '../../../lib/public/PublicCatalog';
 import { loadPublicCatalogDetail } from '../../../lib/server/public-catalog';
 
 export const load = async ({ url, params }: { url: URL; params: { id: string } }) => {
@@ -10,6 +10,6 @@ export const load = async ({ url, params }: { url: URL; params: { id: string } }
   if (!row) error(404,'Η σελίδα δεν βρέθηκε.');
   const canonical = catalogCanonicalDetailLink('partners',row,row.name, row.slug);
   const redirectTo = catalogCanonicalRedirect(url,canonical);
-  if(redirectTo) redirect(301,redirectTo);
+  if(redirectTo) redirect(registeredCatalogRoute('partners',row) ? 301 : 307,redirectTo);
   return data;
 };
