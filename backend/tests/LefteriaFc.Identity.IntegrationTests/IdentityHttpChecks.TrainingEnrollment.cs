@@ -873,7 +873,7 @@ internal sealed partial class IdentityHttpChecks
                     await shift.CommitAsync();
                 }
 
-                Task<string> SnapshotThrough(int week)=>db.Database.SqlQuery<string>($"""
+                Task<string> SnapshotThrough(int week,CancellationToken cancel=default)=>db.Database.SqlQuery<string>($"""
                     SELECT jsonb_build_object(
                         'enrollment',(SELECT to_jsonb(e) FROM hub.training_enrollments e WHERE e.learner_id={learner}),
                         'units',coalesce(jsonb_agg(jsonb_build_array(to_jsonb(a),to_jsonb(c),to_jsonb(g))
@@ -882,9 +882,9 @@ internal sealed partial class IdentityHttpChecks
                     LEFT JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id
                     LEFT JOIN hub.training_unit_assessments g ON g.assignment_id=a.id
                     WHERE a.learner_id={learner} AND a.unit_number<={week}
-                    """).SingleAsync();
+                    """).SingleAsync(cancel);
 
-                await VerifyFourWeekJourneyAsync(paidFanFourWeeks?"Paid Fan":"Academy",subjectEnrollment,Deliver,()=>Read(200),ShiftCurrent,SnapshotThrough,
+                await VerifyFourWeekJourneyAsync(paidFanFourWeeks?"Paid Fan":"Academy",subjectEnrollment,Deliver,()=>Read(200),ShiftCurrent,week=>SnapshotThrough(week),
                     async ()=>
                     {
                         if(paidFanFourWeeks)
@@ -901,6 +901,35 @@ internal sealed partial class IdentityHttpChecks
                         }
                         else
                         {
+                            var current=await db.Database.SqlQuery<string>($"""
+                                SELECT jsonb_build_object('assignment',a.id,'revision',a.unit_version_id)::text AS "Value"
+                                FROM hub.training_learner_units a
+                                JOIN hub.training_learners l ON l.id=a.learner_id
+                                WHERE a.learner_id={learner} AND a.unit_number=4
+                                  AND l.organization_id='lefteria_fc_academy' AND l.kind='academy_player'
+                                  AND l.academy_player_id={player} AND l.fan_identity_id IS NULL
+                                """).SingleAsync();
+                            using var currentUnit=JsonDocument.Parse(current);
+                            async Task<string> SnapshotForTiming(CancellationToken cancel)
+                            {
+                                var history=await SnapshotThrough(4,cancel);
+                                var notices=await db.Database.SqlQuery<string>($"""
+                                    SELECT jsonb_build_array(
+                                      (SELECT coalesce(jsonb_agg(to_jsonb(n) ORDER BY n.assignment_id),'[]'::jsonb)
+                                       FROM hub.training_lesson_ready_notices n JOIN hub.training_learner_units a ON a.id=n.assignment_id
+                                       WHERE a.learner_id={learner}),
+                                      (SELECT coalesce(jsonb_agg(to_jsonb(n) ORDER BY n.assignment_id),'[]'::jsonb)
+                                       FROM hub.training_quiz_notice_queue n WHERE n.learner_id={learner}),
+                                      (SELECT coalesce(jsonb_agg(to_jsonb(n) ORDER BY n.assignment_id),'[]'::jsonb)
+                                       FROM hub.training_quiz_reminders n WHERE n.learner_id={learner}))::text AS "Value"
+                                    """).SingleAsync(cancel);
+                                return history+"\n"+notices;
+                            }
+                            var authorization=client.DefaultRequestHeaders.Authorization
+                                ?? throw new InvalidOperationException("The Academy timing fixture requires a tracked session.");
+                            await MeasureAcademyInProcessReadsAsync(tracked.Server,authorization,number,
+                                currentUnit.RootElement.GetProperty("assignment").GetGuid(),
+                                currentUnit.RootElement.GetProperty("revision").GetGuid(),4,SnapshotForTiming);
                             await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);
                             await Read(403);
                         }
