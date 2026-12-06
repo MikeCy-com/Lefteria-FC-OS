@@ -292,7 +292,7 @@ async function verifyPublicNavigation(browser, base) {
       await dismiss.click();
       await page.setViewportSize({width:viewport.width,height:viewport.height});
       await page.emulateMedia({reducedMotion:'reduce'});
-      await page.getByTestId('hero-slide-select-1').click();
+      await page.getByRole('button',{name:'Προβολή εικόνας: Πρώτη ομάδα'}).click();
       assert.equal(await page.getByTestId('hero-carousel').getAttribute('data-slide'), 'first-team');
       assert.equal(await page.getByTestId('hero-first-team-link').getAttribute('href'), '/team');
       assert.equal(await page.getByTestId('footer-privacy-link').getAttribute('href'), '/privacy');
