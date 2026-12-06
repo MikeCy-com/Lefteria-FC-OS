@@ -26,7 +26,6 @@
   <div class="source-about pt-24 min-h-screen" data-testid="about-page">
 
     <section class="about-intro about-dark-surface">
-      <PublicImage src="/club/sideline-background.webp" alt="" class="about-intro-photo" eager />
       <div class="max-w-7xl mx-auto">
         <span class="badge badge-secondary mb-4">Η Ιστορια μας</span>
         <h1 class="text-4xl md:text-5xl about-copy-primary mb-6">

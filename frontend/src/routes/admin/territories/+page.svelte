@@ -106,6 +106,8 @@
   type TerritoryTab='cities'|'locations'|'groups'|'opponents'|'fields'|'bases'|'matches'|'finance'|'access';
   const initialTab=():TerritoryTab=>{
     if(!browser)return 'cities';
+    const requested=page.url.searchParams.get('tab');
+    if(requested&&['cities','locations','groups','opponents','fields','bases','matches','finance','access'].includes(requested))return requested as TerritoryTab;
     const hash=window.location.hash;
     if(hash==='#create-location')return 'locations';
     if(hash==='#delegated-access')return 'access';
@@ -113,6 +115,10 @@
     return 'cities';
   };
   let tab=$state<TerritoryTab>(initialTab());
+  $effect(()=>{
+    const requested=page.url.searchParams.get('tab');
+    if(requested&&visibleTabs.some(item=>item.id===requested))tab=requested as TerritoryTab;
+  });
   let showCityForm=$state(browser&&window.location.hash==='#create-city');
   let showLocationForm=$state(browser&&window.location.hash==='#create-location');
   let showOpponentForm=$state(false),showFieldForm=$state(false);

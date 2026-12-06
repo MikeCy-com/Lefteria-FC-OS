@@ -94,7 +94,7 @@
   </header>
 
   <main class="login-content">
-    <aside class="login-welcome app-hero has-photo">
+    <aside class="login-welcome app-hero">
       <h2>ΛΕΥΤΕΡΙΑ FC</h2>
       <p>Πρόγραμμα, ενημερώσεις και νέα της Λευτεριάς FC.</p>
     </aside>
@@ -205,7 +205,7 @@
   .guest-login-link :global(svg) { flex-shrink:0; }
   .guest-login-link:hover { text-decoration:underline; }
   .login-content { display:grid; align-items:start; gap:0; width:min(100%,1120px); margin:auto; padding:clamp(13px,4vw,42px); }
-  .login-welcome { min-height:100%; align-content:end; background-image:linear-gradient(0deg,#0b0b0cf9 6%,#0b0b0c36 78%),url('/club/sideline-background.webp'); background-position:58% center; }
+  .login-welcome { min-height:100%; align-content:end; background:#080808; border-bottom:1px solid var(--lf-line); }
   .login-welcome h2 { max-width:9ch; margin:0 0 12px; font-size:clamp(46px,7vw,100px); line-height:.87; }
   .login-welcome p:last-child { margin-bottom:0; }
   .login-form-panel { padding:clamp(20px,4vw,45px); border-top:3px solid var(--lf-accent); background:linear-gradient(150deg,#201b13,var(--lf-surface) 40%); }

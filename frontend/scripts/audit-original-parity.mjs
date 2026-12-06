@@ -54,6 +54,7 @@ const majorPublic=['/','/team','/academy','/academy/groups','/news',
 const requiredRoles=['parent','player','coach','management','fan'];
 const mobileNav=read('frontend/src/lib/mobile/navigation.ts');
 const publicNav=read('frontend/src/lib/public/navigation.ts');
+const teamNav=publicNav.slice(publicNav.indexOf('id: "team"'),publicNav.indexOf('id: "academy"'));
 // Parse the pinned source inventory; declarations are NOT runtime proof.
 const originalAudit=read('docs/implementation/route-parity-inventory.md');
 function originalSection(heading){
@@ -106,8 +107,14 @@ const summary={
     ui_source_files:uiFiles.length,static_client_api_calls:hardcodedCalls.length},
   original_inventory:{public_routes:sourceRoutes.length,admin_labels:sourceAdminRows.length,api_files:sourceApiRows.length},
   original_route_coverage:originalRouteCoverage,
-  expected_source_public_sections:knownLegacy.knownPublicSections.map(id=>
-    ({id,present:new RegExp('id: [\\x27\\x22]'+id+'[\\x27\\x22]').test(publicNav)})),
+  expected_source_public_sections:knownLegacy.knownPublicSections.map(id=>{
+    // Match handling belongs inside First Team navigation, as required by the
+    // live site contract; do not resurrect a separate top-level Matches item.
+    const present=id==='matches'
+      ? teamNav.includes('/team?tab=schedule') && teamNav.includes('/team?tab=results')
+      : new RegExp('id: [\\x27\\x22]'+id+'[\\x27\\x22]').test(publicNav);
+    return {id,present};
+  }),
   expected_mobile_roles:requiredRoles.map(role=>
     ({role,present:new RegExp('^\\s*'+role+':\\s*\\{','m').test(mobileNav)})),
   sampled_public_routes:majorPublic.map(path=>({path,present:frontendRoutes.includes(path)})),

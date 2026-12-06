@@ -39,25 +39,25 @@ export const MOBILE_ROLE_DEFINITIONS = {
   player: {
     label: ROLE_NAMES.player,
     defaultTab: 'home',
-    primaryTabs: ['home', 'matches', 'social', 'shop', 'more'],
+    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
     allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub', 'traininghub']
   },
   parent: {
     label: ROLE_NAMES.parent,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'children', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
     allowedTabs: [...commonTabs, ...memberTabs, 'children', 'education', 'hub', 'financials']
   },
   coach: {
     label: ROLE_NAMES.coach,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'squad', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
     allowedTabs: [...commonTabs, ...memberTabs, 'squad']
   },
   management: {
     label: ROLE_NAMES.management,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'teams', 'financials', 'more'],
+    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
     allowedTabs: [...commonTabs, ...memberTabs, 'teams', 'financials']
   }
 } as const satisfies Record<MobileRole, MobileRoleDefinition>;
@@ -109,6 +109,24 @@ export function tabFromLocation(
   return normalizeTab(query.get('tab') || segment, role);
 }
 
+export type CalendarDeepLink = { readonly kind: 'match' | 'training' | 'event'; readonly id: string };
+
+/** Preserve a calendar event identity when legacy app links resolve to a tab. */
+export function calendarDeepLinkFromLocation(
+  location: { readonly pathname: string; readonly search?: string }
+): CalendarDeepLink | null {
+  const parts = location.pathname.split('/');
+  if (parts[1] !== 'app' || parts.length !== 4) return null;
+  const kind = parts[2];
+  if (kind !== 'match' && kind !== 'training' && kind !== 'event') return null;
+  let id: string;
+  try { id = decodeURIComponent(parts[3]); } catch { return null; }
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return null;
+  const requestedTab = new URLSearchParams(location.search ?? '').get('tab');
+  if (requestedTab && normalizeTab(requestedTab, 'player') !== normalizeTab(kind, 'player')) return null;
+  return { kind, id };
+}
+
 export function bottomTabFor(activeTab: string, role: MobileRole): MobileTab | null {
   return primaryTabs(role).find((tab) => tab === activeTab) ?? null;
 }
@@ -136,18 +154,19 @@ export function fanPublicDestination(tab: string, role: MobileRole | null): stri
 // borrow another role's tab. Header destinations remain intentionally unselected.
 const CONTEXTUAL_PRIMARY_TABS: Readonly<Partial<Record<MobileRole, Partial<Record<MobileTab, MobileTab>>>>> = {
   fan: {news:'more',team:'matches',fixtures:'matches',standings:'matches',academy:'more',events:'more',about:'more',contact:'more',hub:'more',traininghub:'gamehub',potm:'gamehub',predict:'gamehub'},
-  player: {calendar:'more',chat:'more',announcements:'more',hub:'more',traininghub:'more'},
-  parent: { financials: 'more', education: 'more', hub: 'more', announcements: 'chat' },
-  coach: { announcements: 'chat' },
-  management: { announcements: 'more' }
+  player: {calendar:'more',chat:'more',social:'more',announcements:'more',hub:'more',traininghub:'more'},
+  parent: { children:'more',financials:'more',education:'more',hub:'more',social:'more',announcements:'chat' },
+  coach: { squad:'more',social:'more',announcements:'chat' },
+  management: { teams:'more',financials:'more',social:'more',announcements:'more' }
 };
 
 export function contextualBottomTabFor(activeTab: MobileTab, role: MobileRole): MobileTab | null {
   const direct = bottomTabFor(activeTab, role);
   if (direct) return direct;
   if (!allowedTabs(role).includes(activeTab)) return null;
+  if (activeTab === 'more') return 'more';
   const contextual = CONTEXTUAL_PRIMARY_TABS[role]?.[activeTab];
-  return contextual && primaryTabs(role).includes(contextual) ? contextual : null;
+  return contextual && (primaryTabs(role).includes(contextual) || contextual === 'more') ? contextual : null;
 }
 
 // Desktop exposes more of the verified active role's navigation without

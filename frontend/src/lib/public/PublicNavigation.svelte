@@ -40,8 +40,7 @@
       returnFocus = active instanceof HTMLElement ? active : null;
       menu.showModal(); unlockScroll = lockPageScroll(document);
     }
-    await tick(); if (!menu.open) return;
-    title.focus();
+    await tick(); title.focus();
     menuBody.scrollTop = 0;
   }
   async function backToCategories() {
@@ -81,14 +80,14 @@
   <div class="club-rail-links">
     {#each websiteNavigation as item (item.id)}
       {#if item.items}
-        <button type="button" class:is-current={isCurrent(item)} aria-haspopup="dialog"
-          disabled={!drawerReady} aria-controls="public-menu-drawer" aria-expanded={menuOpen && selectedCategory === item.id}
+        <button type="button" class:is-current={navigationActive(item, page.url, organization)} aria-haspopup="dialog"
+          aria-controls="public-menu-drawer" aria-expanded={menuOpen && selectedCategory === item.id}
           onclick={() => void open(item.id)} data-testid={`public-rail-${item.id}`}>
           <Icon name={item.icon} size={19} /><span>{item.label}</span>
         </button>
       {:else}
         <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups)}
-          class:is-current={isCurrent(item)} data-testid={`public-rail-${item.id}`}>
+          class:is-current={navigationActive(item, page.url, organization)} data-testid={`public-rail-${item.id}`}>
           <Icon name={item.icon} size={19} /><span>{item.label}</span>
         </a>
       {/if}
@@ -97,21 +96,23 @@
 </nav>
 <header class="public-header" data-testid="main-navigation">
   <div class="club-masthead">
+    <button type="button" class="public-icon-button club-menu-trigger" aria-label="Άνοιγμα μενού" aria-haspopup="dialog"
+      aria-controls="public-menu-drawer" aria-expanded={menuOpen}
+      onclick={() => void open()} data-testid="public-menu-open"><Icon name="menu" size={22} /></button>
     <a href="/" class="public-header-brand" data-testid="public-header-logo">
-      <PublicImage src={club?.logo_url} alt="" eager /><strong>{name}</strong>
+      <PublicImage src={club?.logo_url} alt="" eager /><span><strong>{name}</strong><small>ΙΔΡ. {club?.founded || '2024'}</small></span>
     </a>
     <div class="public-header-tools">
       <SiteSearch {groups} {organization} navigation={websiteNavigation} />
+      <a href="/app?tab=notifications" class="public-icon-button" aria-label="Ειδοποιήσεις" title="Ειδοποιήσεις" data-testid="public-notifications-link"><Icon name="bell" size={19} /></a>
       <a href="/app" class="public-icon-button" aria-label="Άνοιγμα επίσημης εφαρμογής" title="Άνοιγμα επίσημης εφαρμογής" data-testid="public-account-link"><Icon name="user" size={20} /></a>
       <a href="/cart" class="public-icon-button public-cart" aria-label="Καλάθι" title="Καλάθι" data-testid="public-cart-link"><Icon name="bag" size={19} /></a>
-      <a href="/academy/registration" class="public-button club-register-link" data-testid="stadium-register-shortcut">Εγγραφές <Icon name="external" size={15} /></a>
-      <button type="button" class="public-icon-button club-menu-trigger" aria-label="Άνοιγμα μενού" aria-haspopup="dialog"
-        disabled={!drawerReady} aria-controls="public-menu-drawer" aria-expanded={menuOpen}
-        onclick={() => void open()} data-testid="public-menu-open"><Icon name="menu" size={22} /></button>
+      {#if organization==='lefteria_fc'}<a href="/shop" class="public-button club-ticket-link" data-testid="stadium-ticket-shortcut">Εισιτήρια <Icon name="arrow" size={15} /></a>
+      {:else}<a href="/academy/registration" class="public-button club-register-link" data-testid="stadium-register-shortcut">Εγγραφές <Icon name="external" size={15} /></a>{/if}
     </div>
   </div>
 </header>
-<dialog bind:this={menu} id="public-menu-drawer" class="public-dialog public-menu-dialog" aria-labelledby="public-menu-heading" aria-describedby="public-menu-description" onclose={() => { if (!menu.open) { menuOpen = false; releaseScroll(); restoreFocus(); } }} onclick={backdrop} data-testid="public-menu-drawer">
+<dialog bind:this={menu} id="public-menu-drawer" class="public-dialog public-menu-dialog" aria-labelledby="public-menu-heading" aria-describedby="public-menu-description" onclose={() => { menuOpen = false; releaseScroll(); restoreFocus(); }} onclick={backdrop} data-testid="public-menu-drawer">
   <div class="club-menu-heading">
     <h2 bind:this={title} tabindex="-1" class="public-menu-title" id="public-menu-heading" data-testid="public-menu-heading">
       <PublicImage src={club?.logo_url} alt="" />{category?.label || name}
@@ -139,13 +140,13 @@
             <div class="public-menu-group">
               {#if item.items}
                 <button type="button" onclick={() => void open(item.id)} class="public-menu-row"
-                  class:is-current={isCurrent(item)}
+                  class:is-current={navigationActive(item, page.url, organization)}
                   id={`public-menu-category-${item.id}`} data-testid={`public-menu-${item.id}`}>
                   <Icon name={item.icon} size={21} /><span>{item.label}</span><Icon name="chevron" size={18} />
                 </button>
               {:else}
                 <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups)}
-                  onclick={followLink} class="public-menu-row" class:is-current={isCurrent(item)}
+                  onclick={followLink} class="public-menu-row" class:is-current={navigationActive(item, page.url, organization)}
                   data-testid={`public-menu-${item.id}`}><Icon name={item.icon} size={21} /><span>{item.label}</span></a>
               {/if}
             </div>

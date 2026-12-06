@@ -90,8 +90,7 @@
 </script>
 
 <section class="parent-home" aria-labelledby={id + '-home-heading'} data-testid="parent-dashboard-home">
-  <header class="parent-greeting app-hero has-photo" data-testid="parent-photo-hero"
-    style:background-image={`linear-gradient(90deg,#080808f7 0%,#080808d9 42%,#08080866 100%),linear-gradient(0deg,#080808e0,transparent 80%),url("${publicImages.hero}"),url('/club/sideline-background.webp')`}>
+  <header class="parent-greeting app-hero" data-testid="parent-home-hero">
     <p class="app-kicker">Οικογενειακή πρόσβαση</p>
     <h1 id={id + '-home-heading'}>Η οικογένειά μου</h1>
     {#if parentName}<p class="parent-hero-description">{parentName}</p>{/if}

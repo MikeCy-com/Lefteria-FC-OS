@@ -1,21 +1,29 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
   import Unavailable from '../../lib/public/Unavailable.svelte';
   import type { PublicPageData } from '../../lib/public/types';
   import { safeContactEmail, contactEmailDraftHref } from '../../lib/public/contact-email';
 
-  let { data }: { data: PublicPageData & {contactLead:string|null} } = $props();
+  let { data }: { data: PublicPageData & {contactLead:string|null;initialSubject:string} } = $props();
   const club = $derived(data.site?.club);
   const owner = $derived(data.organization === 'lefteria_fc_academy' ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC');
   const validEmail = $derived(safeContactEmail(club?.email));
   let senderName = $state('');
   let senderEmail = $state('');
-  let subject = $state('');
+  let subject = $state(untrack(()=>data.initialSubject));
+  let previousInitialSubject=$state(untrack(()=>data.initialSubject));
   let message = $state('');
   let mailClientOpened = $state(false);
   let privacyAcknowledged=$state(false),sending=$state(false),received=$state(false),submissionError=$state('');
   const subjectCodes:Record<string,string>={'Γενική Ερώτηση':'general','Εγγραφή Ακαδημίας':'academy','Πληροφορίες Εισιτηρίων':'tickets','Συνεργασία/Χορηγία':'partnership','Άλλο':'other'};
+  $effect(()=>{
+    if(data.initialSubject!==previousInitialSubject){
+      previousInitialSubject=data.initialSubject;
+      subject=data.initialSubject;
+    }
+  });
 
   // Email fallback is a distinct, explicit action. Never claim a received
   // enquiry unless the server confirms the committed private intake.

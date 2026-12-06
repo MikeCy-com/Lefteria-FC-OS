@@ -50,7 +50,7 @@
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
-  import { ROLE_NAMES, TAB_NAMES, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, fanPublicDestination, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
 
   let {data}: {data:{publicView:MobilePublicView}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
@@ -59,6 +59,13 @@
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
   const guestTab = $derived(guestRequestedTab(page.url));
   const activeTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
+  const calendarDetail = $derived(calendarDeepLinkFromLocation(page.url));
+  const calendarReturnHref = $derived.by(() => {
+    const query = new URLSearchParams({tab:calendarDetail?.kind === 'match' ? 'matches' : 'calendar'});
+    const playerId = role === 'parent' ? page.url.searchParams.get('player_id') : null;
+    if (playerId && /^[A-Za-z0-9_-]{1,128}$/.test(playerId)) query.set('player_id',playerId);
+    return '/app?'+query.toString();
+  });
   const directoryGroups = [
     { title: 'Ομάδα & αγώνες', tabs: ['calendar','matches','fixtures','standings','team','squad','teams','traininghub'] },
     { title: 'Επικοινωνία', tabs: ['chat','announcements','notifications','social','news','contact'] },
@@ -234,7 +241,8 @@
     onTabChange={openTab} onRoleChange={changeRole}
     onBack={hasBack && !composing ? goBack : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
-    onCreatePost={() => { composing = true; }}>
+    onCreatePost={() => { composing = true; }}
+    >
     {#if $controller.error && $controller.error !== $controller.organizationError && !(activeTab === 'profile' && role === 'fan' && user.current_role_available && !composing)}<p class="error" role="alert">{$controller.error}</p>{/if}
     {#if !user.current_role_available}
       <section class="app-surface content-card" aria-labelledby="revoked-title" data-testid="revoked-role">
@@ -498,14 +506,15 @@
         {#if role === 'management' && (!$controller.organization?.organization_id || $controller.organization.requires_organization_selection)}
           <section class="app-surface content-card" data-testid="calendar-organization-required"><h1>Πρόγραμμα</h1><p>Επίλεξε οργανισμό για να δεις το πρόγραμμά του.</p></section>
         {:else}
-          {#key `${user.id}:${role}:${activeTab}:${role === 'management' ? $controller.organization?.organization_id : ''}`}
-            <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : 'all'} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
+          {#key `${user.id}:${role}:${activeTab}:${calendarDetail?.kind ?? ''}:${calendarDetail?.id ?? ''}:${role === 'management' ? $controller.organization?.organization_id : ''}`}
+            <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : 'all'} initialEvent={calendarDetail} detailHref={calendarReturnHref} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
               calendar={$controller.calendar} status={$controller.calendarStatus} error={$controller.calendarError}
               loadingMore={$controller.calendarLoadingMore} busy={$controller.busy}
               responses={$controller.calendarResponses} responsesKey={$controller.calendarResponsesKey}
               responsesStatus={$controller.calendarResponsesStatus} responsesError={$controller.calendarResponsesError}
               responsesLoadingMore={$controller.calendarResponsesLoadingMore}
               onLoad={(month, playerId) => controller.loadCalendar(month, playerId)}
+              onLoadDetail={(kind, id, playerId) => controller.loadCalendarEvent(kind, id, playerId)}
               onLoadMore={() => controller.loadMoreCalendar()}
               onRespond={(item, status) => controller.submitAvailability(item, status)}
               onLoadResponses={(item, append) => controller.loadCalendarResponses(item, append)}
@@ -517,7 +526,8 @@
           <MobilePotmBallot {controller}/>
         {/key}
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
-        <MobilePublicContent tab={activeTab} view={data.publicView}/>
+        <MobilePublicContent tab={activeTab} view={data.publicView}
+          matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}/>
       {:else if activeTab==='gamehub'&&role==='fan'&&!composing}
         <section class="app-destination" data-testid="mobile-gamehub" aria-labelledby="game-hub-title">
           <header class="app-workspace-heading"><h1 id="game-hub-title">Παιχνίδια</h1></header>
@@ -623,7 +633,8 @@
     {/if}
   </MobileShell>
 {:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab)}
-  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView} {clubHome} {clubHomeLoading}/>
+  <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}
+    matchId={calendarDetail?.kind==='match'?calendarDetail.id:null} {clubHome} {clubHomeLoading}/>
 {:else}
   <div class="lf-mobile-theme app-status">
     {#if $controller.status === 'unavailable'}

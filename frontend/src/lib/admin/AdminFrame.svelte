@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import type { Snippet } from 'svelte';
   import { footballNavigationFor } from './football-navigation.ts';
   import type { WebAdminSession } from './controller.ts';
@@ -36,6 +37,12 @@
   const workspaceAreas=$derived(workspaceDirectoryFor(user));
   function linksFor(area:string,ids:string[]) {
     return workspaceAreas.find(item=>item.id===area)?.links.filter(link=>ids.includes(link.id))??[];
+  }
+  function isCurrentLink(href:string) {
+    const target=new URL(href,page.url.toString());
+    if(target.pathname!==page.url.pathname)return false;
+    if(target.searchParams.toString()==='')return page.url.searchParams.toString()==='';
+    return [...target.searchParams].every(([key,value])=>page.url.searchParams.get(key)===value);
   }
   const liveIds=$derived(new Set(sections.flatMap(section=>section.modules)
     .filter(module=>module.status==='live').map(module=>module.id)));
@@ -117,7 +124,8 @@
             <a class="admin-nav-section" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
               data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
             {#each linksFor('pos',['pos-install','pos-catalog','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+              <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+                data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
           </div>
         </details>
@@ -208,7 +216,8 @@
               {/if}
             {/if}
             {#each linksFor('finance',['site-finance']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+              <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+                data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
             {#if academyCoachTools}
               <a class="admin-nav-tool" href="/admin/schedule" aria-current={active==='schedule'?'page':undefined} data-testid="admin-coach-workspace-link">Τα τμήματά μου</a>
@@ -273,7 +282,8 @@
                 data-testid="admin-hub-link">Εκπαιδευτικό HUB & εγκρίσεις</a>
             {/if}
             {#each linksFor('app',['hub-quizzes','polls']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+              <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+                data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
             {#if liveIds.has('hub_subscriptions')}
               <a class="admin-nav-tool" href="/admin/hub/subscriptions"
@@ -295,7 +305,8 @@
               <a class="admin-nav-section" href="/admin/finance" aria-current={active==='finance'?'page':undefined}
                 data-testid="admin-payabl-link">Οικονομική επισκόπηση</a>
               {#each linksFor('finance',['academy-fees','supplier-bills','supplier-payments','vat','provider']) as link (link.id)}
-                <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+                <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+                  data-testid={'workspace-link-'+link.id}>{link.name}</a>
               {/each}
             {/if}
 
@@ -311,14 +322,15 @@
             {#if liveIds.has('users')}<a href="/admin/users" aria-current={active==='users'?'page':undefined}>Χρήστες & δικαιώματα</a>{/if}
             {#if liveIds.has('club')}<a href="/admin/club" aria-current={active==='club'?'page':undefined} data-testid="admin-club-link">Ταυτότητα συλλόγου</a>{/if}
             {#each linksFor('management',['providers','onboarding']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} data-testid={'workspace-link-'+link.id}>{link.name}</a>
+              <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+                data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
           </div>
         </details>
       {/if}
       <!-- Settings remains the entry point for infrastructure and configuration. -->
       <a class="admin-nav-settings-home" href="/admin/settings"
-        aria-current={['settings','club','staff','users','onboarding'].includes(active)?'page':undefined}
+        aria-current={active==='settings'?'page':undefined}
         data-testid="admin-settings-link"><PublicIcon name="file" size={19}/> <span>Ρυθμίσεις & πρόσβαση</span></a>
     </nav>
     <main class="admin-content" id="admin-main" tabindex="-1">{@render children()}</main>

@@ -32,28 +32,10 @@
   function top() { window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }
 </script>
 <footer class="public-footer" data-organization={organization} data-testid="footer">
-  <div class="club-footer-content">
-  <div class="club-footer-lead">
-    <div class="public-city-banner"
-      style:background-image={`url("${isAcademy ? publicImages.academy : publicImages.city}")`}
-      data-testid="public-city-banner">
-      <a href={isAcademy ? '/academy/groups' : '/about'}>
-        {isAcademy ? 'Τα τμήματα της Ακαδημίας' : 'Ο σύλλογος στη Λεμεσό'} <Icon name="external" size={18} />
-      </a>
-    </div>
-    <section class="public-footer-app" aria-labelledby="footer-app-heading">
-      <div class="public-app-download" data-testid="footer-app-download">
-        <div class="public-app-download-identity">
-          <img src="/os/icon-192.png" alt="" width="72" height="72" loading="lazy" decoding="async" class="public-app-icon"/>
-          <div class="public-app-download-copy">
-            <h4 id="footer-app-heading">Η εφαρμογή της Λευτεριάς FC</h4>
-            <p>Πρόγραμμα, ενημερώσεις και νέα της ομάδας σου.</p>
-          </div>
-        </div>
-        <div class="public-app-download-actions"><AppInstallButton footer={true} /></div>
-      </div>
-    </section>
+  <div class="public-city-banner" style:background-image={`url("${publicImages.city}")`} data-testid="public-city-banner">
+    <strong>ΛΕΜΕΣΟΣ</strong><p>Η ΠΟΛΗ ΜΑΣ.<br />Η ΟΙΚΟΓΕΝΕΙΑ ΜΑΣ.<br />ΤΟ ΜΕΛΛΟΝ ΜΑΣ.</p>
   </div>
+  <div class="club-footer-content">
   <div class="public-footer-grid">
     <section class="public-footer-about"><a href="/" class="public-footer-brand" data-testid="footer-logo"><PublicImage src={club?.logo_url} alt="" /><div><strong>{name}</strong><span>ΙΔΡ. {club?.founded || '2024'}</span></div></a>
       <p data-testid="footer-description">{club?.description || 'Αφοσιωμένοι στην αριστεία εντός και εκτός γηπέδου. Χτίζουμε πρωταθλητές μέσα από πάθος, πειθαρχία και ομαδικότητα.'}</p>
@@ -72,6 +54,17 @@
       <button class="public-back-top" type="button" onclick={top} aria-label="Επιστροφή στην κορυφή" title="Επιστροφή στην κορυφή" data-testid="public-back-top"><Icon name="up" size={22} /></button>
     </section>
   </div>
+  <section class="public-footer-app" aria-labelledby="footer-app-heading">
+    <div class="public-app-download" data-testid="footer-app-download">
+      <div class="public-app-download-identity">
+        <div class="public-app-download-copy">
+          <h4 id="footer-app-heading">DOWNLOAD OUR OFFICIAL APP</h4>
+          <p>One official Lefteria FC app for iPhone, iPad, Android, and desktop.<br />Follow matches, news, moments, polls, and club notifications.</p>
+        </div>
+      </div>
+      <div class="public-app-download-actions"><AppInstallButton footer={true} /></div>
+    </div>
+  </section>
   <div class="public-footer-bottom"><a href="/privacy" data-testid="footer-privacy-link">Πολιτική απορρήτου</a><a href="/terms" data-testid="footer-terms-link">Όροι χρήσης</a><span>© {club?.founded || '2024'} ΛΕΥΤΕΡΙΑ FC. Με επιφύλαξη κάθε δικαιώματος.</span></div>
   </div>
 </footer>

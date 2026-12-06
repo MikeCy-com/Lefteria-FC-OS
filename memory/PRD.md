@@ -14,11 +14,11 @@ Run the existing Lefteria FC OS repository on its own stack (SvelteKit + TypeScr
 - 2026-11 Phase 2 (parity analysis, no product changes):
   - `docs/parity/api-matrix.{json,md}`: 785 original operations. 28 ported, 30 partial, 687 missing, 38 provider-gated, 2 deprecated-by-design.
   - `docs/parity/ui-matrix.json`: 218 screens (47 public routes, 66 admin modules, 26 mobile pages, plus tabs and role dashboards).
-  - `docs/parity/design-tokens.md` and `design-diff.md`: 518 public, 495 admin, 658 mobile and 164 POS token differences.
+  - Current visual contract: `docs/implementation/editorial-ui-direction.md`; the former generated token/diff artifacts were based on stale source CSS and are retired.
   - `docs/parity/live-mirror.md`: live public content imported into the preview through the repository's own importers. 11/11 news, 15/33 players.
-  - `docs/parity/visual-baseline.md`: 256 Chromium captures (32 routes × 4 widths × live/OS). Screenshots are in `/app/.runtime/visual-baseline`.
+  - Current public visual authority is `docs/implementation/editorial-ui-direction.md`; source-site screenshots are held outside Git under `.runtime/site-snapshot-2026-12-05`.
   - `docs/parity/phase-plan.md`: 755 open operations and 218 screens assigned to sub-phases 3.1–3.5, 4.1–4.5 and 5.1–5.4.
-  - Scripts: `scripts/parity/{build_matrices,recount,design_tokens,phase_plan}.py`, `scripts/workspace/{live_mirror.py,mirror_manifests.py,import-live-mirror.sh,visual_baseline.py}`.
+  - Scripts: `scripts/parity/{build_matrices,recount,phase_plan}.py`, `scripts/workspace/{live_mirror.py,mirror_manifests.py,import-live-mirror.sh}`.
 
 ## Backlog
 - P0 Phase 3 public: 3.1 design system and shell, 3.2 club and squad data, 3.3 news, media and SEO, 3.4 engagement, 3.5 shop and checkout (provider OFF).

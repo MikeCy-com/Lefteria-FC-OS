@@ -82,6 +82,61 @@ test('all four member roles load real scoped calendars; fan and missing organiza
   }
 });
 
+test('calendar detail links load one authorized event with the selected child and no month leakage', async () => {
+  const detail = { identity_id:identityId, role:'parent', time_zone:'Asia/Nicosia', organization_id:'fc',
+    selected_player_id:'first-child', players:[players[0]], item:item() };
+  const {controller,requests} = setup(({path}) => path.endsWith('/training/shared-id') ? Response.json(detail) : undefined);
+  await controller.bootstrap();
+  assert.equal(await controller.loadCalendarEvent('training','shared-id','first-child'),true);
+  assert.deepEqual(requests.at(-1), {path:'/api/mobile/calendar/training/shared-id',method:'GET',query:{player_id:'first-child'},
+    authorization:'Bearer parent-token',cache:'no-store',body:undefined});
+  assert.deepEqual(controller.getState().calendar, {identity_id:identityId,role:'parent',month:'2026-10',time_zone:'Asia/Nicosia',
+    organization_id:'fc',selected_player_id:'first-child',players:[players[0]],items:[item()],next_offset:null});
+});
+
+test('calendar detail adapter preserves each member role’s selected organization contract', async () => {
+  for (const role of ['player','coach','management']) {
+    const detail = {identity_id:identityId,role,time_zone:'Asia/Nicosia',organization_id:'fc',
+      selected_player_id:role==='player'?players[0].id:null,players:role==='player'?[players[0]]:[],item:item()};
+    const {controller}=setup(({path})=>path.endsWith('/training/shared-id')?Response.json(detail):undefined,role);
+    await controller.bootstrap();
+    assert.equal(await controller.loadCalendarEvent('training','shared-id'),true,role);
+    assert.equal(controller.getState().calendar?.organization_id,role==='coach'?null:'fc',role);
+  }
+});
+
+test('calendar detail rejects wrong identity, role, child, kind and unverified responses', async () => {
+  for (const patch of [
+    {identity_id:'22222222-2222-4222-8222-222222222222'},
+    {role:'player'},
+    {selected_player_id:'second-child'},
+    {item:item({id:'another-event'})},
+    {item:item({kind:'match'})}
+  ]) {
+    const {controller}=setup(({path})=>path.endsWith('/training/shared-id')
+      ? Response.json({identity_id:identityId,role:'parent',time_zone:'Asia/Nicosia',organization_id:'fc',
+          selected_player_id:'first-child',players:[players[0]],item:item(),...patch}) : undefined);
+    await controller.bootstrap();
+    assert.equal(await controller.loadCalendarEvent('training','shared-id','first-child'),false);
+    assert.equal(controller.getState().calendarStatus,'error');
+    assert.equal(controller.getState().calendar,null);
+  }
+});
+
+test('detail event failure is visible and fan or malformed identities cannot request private data', async () => {
+  const unavailable=setup(({path})=>path.endsWith('/training/missing')?failure(404):undefined);
+  await unavailable.controller.bootstrap();
+  assert.equal(await unavailable.controller.loadCalendarEvent('training','missing'),false);
+  assert.equal(unavailable.controller.getState().calendarStatus,'error');
+  for (const [role,id] of [['fan','event'],['parent','../secret']]) {
+    const {controller,requests}=setup(({path})=>path.endsWith('/organization')?Response.json(organization()):undefined,role);
+    await controller.bootstrap();
+    const count=requests.length;
+    assert.equal(await controller.loadCalendarEvent('event',id),false);
+    assert.equal(requests.length,count);
+  }
+});
+
 test('parent explicitly selects second child and RSVP payload includes child and kind; state comes from fresh GET', async () => {
   const refresh = Promise.withResolvers();
   const refreshing = Promise.withResolvers();
@@ -555,6 +610,15 @@ test('rendered member and staff calendars show real content, safe links, unavail
       responsesKey: 'training:shared-id', responsesStatus: 'ready', responses: replies({ players: [{ ...replies().players[0], status: 'no_response' }] }) } }).body;
     assert.ok(unanswered.includes('Scoped player'));
     assert.ok(unanswered.includes('Χωρίς απάντηση'));
+    const detail = render(MobileCalendar, { props: { ...base, role:'parent',
+      initialEvent:{kind:'training',id:'shared-id'}, detailHref:'/app?tab=calendar&player_id=first-child',
+      calendar:calendar('parent',{items:[item(),item({id:'another-event',title:'Other training'})]}) } }).body;
+    assert.ok(detail.includes('Επιστροφή στο πρόγραμμα'));
+    assert.ok(detail.includes('href="/app?tab=calendar&amp;player_id=first-child"'));
+    assert.ok(detail.includes('Real training'));
+    assert.equal(detail.includes('Other training'),false);
+    assert.equal(detail.includes('calendar-week-strip'),false);
+    assert.equal(detail.includes('calendar-player-select'),false);
   } finally { hooks.deregister(); }
 });
 
@@ -577,4 +641,6 @@ test('member matches mount the existing scoped calendar with a fresh filter per 
   assert.ok(source.includes("initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}"));
   assert.ok(source.includes('onRespond={(item, status) => controller.submitAvailability(item, status)}'));
   assert.ok(source.includes('onLoadResponses={(item, append) => controller.loadCalendarResponses(item, append)}'));
+  assert.ok(source.includes('onLoadDetail={(kind, id, playerId) => controller.loadCalendarEvent(kind, id, playerId)}'));
+  assert.ok(source.includes('calendarDeepLinkFromLocation(page.url)'));
 });

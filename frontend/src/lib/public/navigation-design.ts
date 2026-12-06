@@ -1,6 +1,6 @@
 import {isPublishedWebsitePage,type PublishedWebsitePage} from './website-pages.ts';
 import type {PublicOrganization} from './types.ts';
-import {matchNavigationKey,type PublicNavigationItem,type PublicMenuLink} from './navigation.ts';
+import {navigationOwner,type PublicNavigationItem,type PublicMenuLink} from './navigation.ts';
 
 export const NAVIGATION_DESIGN_SLUG='canonical-navigation-design' as const;
 export const NAVIGATION_PARENTS=['root','club','team','academy','matches','news','events','shop','contact'] as const;
@@ -93,17 +93,8 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
   // Leave the stored configuration unchanged and retain distinct team scopes.
   const projectedMatches=new Set<string>();
   for(const link of [...design.links].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))){
-    const parent=link.parent;
-    if(parent!=='root'&&!result.some(item=>item.id===parent))continue;
-    const match=matchNavigationKey(link.path);
-    if(match){
-      if(projectedMatches.has(match))continue;
-      projectedMatches.add(match);
-      const index=result.findIndex(item=>item.id==='matches');
-      const category=result[index];
-      if(category?.items)result[index]={...category,items:category.items.filter(([id,,path])=>
-        id.startsWith('custom-')||matchNavigationKey(path)!==match)};
-    }
+    const parent = link.parent === 'matches' || (link.parent === 'root' && navigationOwner(link.path, 'lefteria_fc') === 'team')
+      ? 'team' : link.parent;
     if(parent==='root'){
       result.splice(Math.min(link.order,result.length),0,{id:link.id,label:link.label,path:link.path,icon:'info'});
       continue;

@@ -60,7 +60,9 @@ try {
     await delay(250);
   }
   assert.ok(ready,'Preview route did not start: '+logs);
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,
+    ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
+      ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   for(const viewport of viewports){
     const context=await browser.newContext({
       viewport:{width:viewport.width,height:viewport.height},deviceScaleFactor:1,
@@ -80,9 +82,10 @@ try {
         title:document.title
       }));
       const name='role-'+role+'-'+viewport.name+'.png';
-      await page.screenshot({path:path.join(artifacts,name),fullPage:true,animations:'disabled'});
+      if (process.env.LEFTERIA_UI_SKIP_SCREENSHOTS !== '1')
+        await page.screenshot({path:path.join(artifacts,name),animations:'disabled',timeout:30000});
       const status=response?.status()??0;
-      results.push({role,viewport:viewport.name,status,...snapshot,screenshot:name,kind:'isolated-component-not-authentication'});
+      results.push({role,viewport:viewport.name,status,...snapshot,screenshot:process.env.LEFTERIA_UI_SKIP_SCREENSHOTS==='1'?null:name,kind:'isolated-component-not-authentication'});
       if(status!==200)failures.push(role+'/'+viewport.name+': HTTP '+status);
       if(snapshot.role!==role)failures.push(role+'/'+viewport.name+': wrong role rendered');
       if(snapshot.mainCount!==1)failures.push(role+'/'+viewport.name+': expected one main landmark');
@@ -128,7 +131,14 @@ try {
       await trigger.focus();
       await page.keyboard.press('Enter');
       const selected=page.getByTestId('switch-role-'+role);
-      await selected.waitFor({state:'visible'});
+      try { await selected.waitFor({state:'visible',timeout:3000}); }
+      catch {
+        const state=await page.evaluate(()=>({expanded:document.querySelector('[data-testid="role-switcher"]')?.getAttribute('aria-expanded'),
+          menu:document.querySelector('[data-testid^="switch-role-"]')?.parentElement?.textContent?.trim()??null}));
+        failures.push(prefix+': role switch failed to open '+JSON.stringify(state));
+        await page.close();
+        continue;
+      }
       const choices=await page.locator('[data-testid^="switch-role-"]').count();
       if(choices!==1)failures.push(prefix+': unverified alternative identity visible');
       if(await trigger.getAttribute('aria-expanded')!=='true')
@@ -142,6 +152,14 @@ try {
         failures.push(prefix+': Escape did not restore trigger focus');
       if(await page.locator('[data-testid^="switch-role-"]').count()!==0)
         failures.push(prefix+': hidden role choice remains in DOM after dismissal');
+      if(canComposePost(role)){
+        await page.getByTestId('mobile-create-post').click();
+        await page.getByTestId('composer-unavailable').waitFor({state:'visible'});
+        if(!await page.getByText('Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.').isVisible())
+          failures.push(prefix+': composer must explain that posting is unavailable');
+        await page.getByTestId('composer-back').click();
+        await page.getByTestId(role==='parent'?'parent-dashboard-home':role+'-dashboard-home').waitFor({state:'visible'});
+      }
       await page.close();
     }
     await context.close();

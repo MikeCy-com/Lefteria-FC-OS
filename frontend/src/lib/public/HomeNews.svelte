@@ -6,7 +6,7 @@
   let { articles, available }: { articles: PublicArticle[]; available: boolean } = $props();
   let filter = $state<string | null>(null);
   const categories = $derived([...new Set(articles.map(article => article.category).filter(Boolean))]);
-  const rows = $derived((filter === null ? articles : articles.filter(article => article.category === filter)).slice(0,4));
+  const rows = $derived((filter === null ? articles : articles.filter(article => article.category === filter)).slice(0,3));
 </script>
 <section class="public-news-section club-home-news" aria-labelledby="club-news-heading" data-testid="public-home-news">
   <div class="public-section-heading">
@@ -20,5 +20,5 @@
       {/each}
     </div>
   {/if}
-  {#if available}<NewsCards articles={rows} />{:else}<Unavailable />{/if}
+  {#if available}<NewsCards articles={rows} quote />{:else}<Unavailable />{/if}
 </section>

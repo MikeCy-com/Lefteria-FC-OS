@@ -45,7 +45,7 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(finance,'supplier-payments','Εξοφλήσεις & ανεξάρτητος έλεγχος','/admin/finance#finance-supplier-payments'),
     custom(finance,'vat','ΦΠΑ προϊόντων','/admin/settings/pos-vat'),
     custom(finance&&admin,'provider','Payabl · sandbox','/admin/finance#finance-provider'),
-    custom(football.academyGroups&&user.role==='manager'&&has('finance:read'),'site-finance','Οικονομικά τοποθεσίας','/admin/territories?organization_id=lefteria_fc_academy')
+    custom(football.academyGroups&&user.role==='manager'&&has('finance:read'),'site-finance','Οικονομικά τοποθεσίας','/admin/territories?organization_id=lefteria_fc_academy&tab=finance')
   ]);
   section('pos','POS & Κατάστημα',[
     custom(shop,'pos',user.role==='cashier'?'Το ταμείο μου':'POS','/admin/pos'),

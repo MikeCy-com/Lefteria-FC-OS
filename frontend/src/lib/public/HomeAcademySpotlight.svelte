@@ -1,18 +1,19 @@
 <script lang="ts">
   import type {PublicGroup,PublicSite} from './types';
   import type {WebsitePageContent} from './website-pages.ts';
-  import {publicImages} from './images';
   import Icon from './PublicIcon.svelte';
   import PublicImage from './PublicImage.svelte';
   let {site,groups=[],editorial=null}:{site:PublicSite|null;groups?:PublicGroup[];editorial?:WebsitePageContent|null}=$props();
   const spotlightWords=$derived(editorial?.blocks[0]?.text.split('·').map(word=>word.trim()) ?? null);
   const sections=$derived((groups.length ? groups : (site?.academy_groups??[]))
     .filter(group => group.organization_id === 'lefteria_fc_academy'));
+  const banners=$derived([...new Set(sections.map(group=>group.banner_url).filter((value):value is string=>!!value))]);
+  const image=$derived(banners[1] ?? banners[0] ?? null);
 </script>
 
 <section class="home-academy-spotlight" aria-labelledby="home-academy-title"
   data-testid="home-academy-spotlight">
-  <div class="home-academy-image"><PublicImage src={publicImages.hero} alt="" /></div>
+  <div class="home-academy-image">{#if image}<PublicImage src={image} alt="" />{/if}</div>
   <div class="home-academy-content">
     <p class="home-academy-eyebrow">Ακαδημία Λευτεριάς FC</p>
     {#if spotlightWords}

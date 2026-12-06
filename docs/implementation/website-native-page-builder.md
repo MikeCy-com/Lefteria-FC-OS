@@ -81,6 +81,26 @@ This does **not** enable editing every existing static section, nor does it
 allow arbitrary HTML or plugin hooks. More canonical homepage and site regions
 still need individually verified slot contracts to preserve live features.
 
+## Native homepage and First Team section composition
+
+The December 2026 composition slice adds optional `native_sections` to the
+existing website-page draft/published JSON contract. It is versioned, accepts
+only stable module IDs for `canonical-home-sections` and the nine First Team
+tab regions, and is checked by the API against both canonical slug and owner.
+It requires the homepage hero/next-match feature and each Team tab's primary
+content; optional sections can be hidden or reordered. Older records with no
+layout retain their existing render order. The designer controls placement of
+the existing API-backed components and does not replace fixtures, roster rows,
+news, standings, sponsors, voting, or registrations with CMS content.
+
+The homepage and First Team tabs render the published order. The admin editor
+adds a separate native section list with pointer drag, accessible up/down
+controls, visibility toggles and locked required modules. Website text blocks
+remain independently editable. The current preview still previews those text
+blocks; a live data-backed preview of every native page is a separate remaining
+builder task. The new API contract was exported and TypeScript types regenerated
+from the built API.
+
 ## Navigation owner policy
 
 CMS menu parents are validated by the API (including forged requests), filtered

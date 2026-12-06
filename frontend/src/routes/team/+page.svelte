@@ -5,7 +5,6 @@
   import PublicTeamMatchOverview from '../../lib/public/PublicTeamMatchOverview.svelte';
   import PublicMatchScheduleTable from '../../lib/public/PublicMatchScheduleTable.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
-  import { publicImages } from '../../lib/public/images';
   import OrganizationSponsorStrip from '../../lib/public/OrganizationSponsorStrip.svelte';
   import Unavailable from '../../lib/public/Unavailable.svelte';
   import { greekDate, safePublicHref } from '../../lib/public/content';
@@ -15,17 +14,19 @@
   import type { TeamPageData, TeamTab } from '../../lib/public/sections-types';
   import WebsitePageBlocks from '../../lib/public/WebsitePageBlocks.svelte';
   import type {WebsiteBlock,WebsitePageLayout} from '../../lib/public/website-pages';
-  let { data }: { data: TeamPageData & {editorialBlocks:WebsiteBlock[];editorialLayout:WebsitePageLayout|null} } = $props();
+  let { data }: { data: TeamPageData & {editorialBlocks:WebsiteBlock[];editorialLayout:WebsitePageLayout|null;nativeSectionOrder:string[]} } = $props();
   let search = $state(''); let position = $state(''); let cupOnly = $state(false);
   const navigation: [TeamTab, string][] = [['overview','Η ΟΜΑΔΑ'],['roster','ΡΟΣΤΕΡ'],['staff','ΕΠΙΤΕΛΕΙΟ'],['schedule','ΠΡΟΓΡΑΜΜΑ'],['results','ΑΠΟΤΕΛΕΣΜΑΤΑ'],['statistics','ΣΤΑΤΙΣΤΙΚΑ'],['gallery','ΓΚΑΛΕΡΙ'],['venues','ΓΗΠΕΔΑ'],['standings','ΒΑΘΜΟΛΟΓΙΑ']];
   const title = $derived(navigation.find(([id]) => id === data.tab)?.[1] ?? 'Η ΟΜΑΔΑ');
+  const teamSectionOrder = $derived(data.nativeSectionOrder?.length
+    ? data.nativeSectionOrder : ['editorial','team-content','sponsors']);
   const isMatchView = $derived(data.tab === 'schedule' || data.tab === 'results');
   const selectedTeam = $derived((data.site?.teams ?? []).find(team => team.id === data.selectedTeamId));
-  // Only a verified club team may contribute its own public hero image.
-  // A neutral pitch is the safe fallback when no club banner is published.
+  // Only a verified club team or club profile may contribute published media.
+  // Missing artwork stays neutral instead of borrowing generic stock art.
   const teamHeadingPhoto = $derived(
     (selectedTeam?.organization_id === 'lefteria_fc' ? selectedTeam.banner_url : null) ||
-    data.site?.club?.stadium_image_url || publicImages.pitch);
+    data.site?.club?.stadium_image_url || null);
 
   const teamsCount = $derived(publishedClubTeams(data.site?.teams).length);
   // The legacy standings projection is First-Team-only. Do not present it
@@ -75,9 +76,24 @@
   const lastMatch = $derived([...fixtures]
     .filter(item => item.status === 'Completed' && item.home_score !== null && item.away_score !== null)
     .sort((a, b) => b.match_date.localeCompare(a.match_date) || b.id.localeCompare(a.id))[0] ?? null);
+  const recentResults = $derived([...fixtures].filter(item=>item.status==='Completed')
+    .sort((a,b)=>b.match_date.localeCompare(a.match_date)||b.id.localeCompare(a.id)).slice(0,4));
+  const nextFixture = $derived([...fixtures].filter(item=>item.status!=='Completed')
+    .sort((a,b)=>a.match_date.localeCompare(b.match_date)||a.id.localeCompare(b.id))[0]??null);
+  const overviewPlayers = $derived(players.slice(0,8));
+  const overviewStaff = $derived(staff.slice(0,3));
+  const recordedTotals = $derived.by(()=>{
+    const values=players.map(player=>player.statistics).filter(Boolean);
+    const sum=(key:'appearances'|'goals'|'assists'|'minutes_played')=>{
+      const available=values.map(value=>value?.[key]).filter((value):value is number=>typeof value==='number');
+      return available.length?available.reduce((total,value)=>total+value,0):null;
+    };
+    return {appearances:sum('appearances'),goals:sum('goals'),assists:sum('assists'),minutes:sum('minutes_played')};
+  });
 </script>
 <svelte:head><title>{title} · {selectedTeam?.name ?? 'ΠΡΩΤΗ ΟΜΑΔΑ'} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={`${selectedTeam?.name ?? 'ΛΕΥΤΕΡΙΑ FC'} · Παίκτες, τεχνικό επιτελείο, πραγματικά στατιστικά, αγώνες και αποτελέσματα.`} /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups} canonicalPath={data.tab==='standings'?'/team/standings':undefined}>
+  {#snippet children()}
   <section class="public-page-heading team-heading" class:team-secondary-page={data.tab !== 'overview'}>
     {#if data.tab === 'overview'}
       <div class="team-heading-photo" aria-hidden="true" data-testid="team-heading-photo">
@@ -111,22 +127,79 @@
       {/each}
     </nav>
   </section>
+  {#snippet teamEditorial()}
   {#if data.editorialBlocks?.length}
     <section class="public-section team-cms-region" aria-label="Δημοσιευμένες ενότητες ομάδας" data-testid="team-cms-region">
       <WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []}/>
     </section>
   {/if}
-  {#if !data.available}<Unavailable />{:else}<section class="public-section team-section">
+  {/snippet}
+  {#snippet teamContent()}
+  {#if !data.available || (!data.sectionsAvailable && !isMatchView)}<Unavailable />{:else}<section class="public-section team-section" data-native-section="team-content">
     {#if data.tab === 'overview'}
       {#each (data.site?.teams ?? []).filter(team => team.id === data.selectedTeamId) as team (team.id)}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><p class="public-eyebrow">{team.level || 'ΛΕΥΤΕΡΙΑ FC'}</p><h2>{team.name}</h2>{#if team.description}<p class="preserve-lines">{team.description}</p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/each}
-      {#if lastMatch}
-        <article class="team-last-match" data-testid="team-last-match">
-          <h2>Τελευταιος Αγωνας</h2>
-          <p><time datetime={lastMatch.match_date}>{greekDate(lastMatch.match_date)}</time>{#if lastMatch.venue} — {lastMatch.venue}{/if}</p>
-          <p class="team-last-score"><span>{lastMatch.home_team}</span><strong>{lastMatch.home_score} - {lastMatch.away_score}</strong><span>{lastMatch.away_team}</span></p>
-          <p>Τελικο Σκορ</p>
+      {#if !selectedTeam?.description && data.site?.club?.description}<p class="team-overview-description">{data.site.club.description}</p>{/if}
+      <div class="team-overview-grid" data-testid="team-overview-sections">
+        <article class="team-overview-card team-overview-last-match" data-testid="team-last-match">
+          <div class="team-overview-card-heading"><h2>ΤΕΛΕΥΤΑΙΟΣ ΑΓΩΝΑΣ</h2><a href={withTeam('/team?tab=results')}>ΟΛΑ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a></div>
+          {#if lastMatch}
+            <p><time datetime={lastMatch.match_date}>{greekDate(lastMatch.match_date)}</time>{#if lastMatch.venue} · {lastMatch.venue}{/if}</p>
+            <p class="team-last-score"><span>{lastMatch.home_team}</span><strong>{lastMatch.home_score} - {lastMatch.away_score}</strong><span>{lastMatch.away_team}</span></p>
+            <p class="team-match-status">ΤΕΛΙΚΟ ΣΚΟΡ</p>
+          {:else}<p class="team-overview-empty">Δεν υπάρχουν δημοσιευμένοι ολοκληρωμένοι αγώνες.</p>{/if}
         </article>
-      {/if}
+        <article class="team-overview-card team-overview-roster" data-testid="team-overview-roster">
+          <div class="team-overview-card-heading"><h2>ΡΟΣΤΕΡ</h2><a href={withTeam('/team?tab=roster')}>ΟΛΟΙ ΟΙ ΠΑΙΚΤΕΣ ↗</a></div>
+          {#if overviewPlayers.length}
+            <ul class="team-overview-roster-list" aria-label="Προεπισκόπηση ρόστερ">
+              {#each overviewPlayers as player (player.id)}
+                <li><a href={withTeam(personPublicLink('player',player))} class="team-overview-player">
+                  <span class="team-overview-player-number">{player.number}</span>
+                  <PublicImage src={player.image_url} alt="" eager={false}/>
+                  <strong>{player.name}</strong><span>{player.position??'—'}</span>
+                </a></li>
+              {/each}
+            </ul>
+          {:else}<p class="team-overview-empty">Δεν έχουν δημοσιευτεί παίκτες.</p>{/if}
+        </article>
+        <article class="team-overview-card" data-testid="team-overview-next-match">
+          <div class="team-overview-card-heading"><h2>ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ</h2><a href={withTeam('/team?tab=schedule')}>ΠΡΟΓΡΑΜΜΑ ↗</a></div>
+          {#if nextFixture}
+            <p><time datetime={nextFixture.match_date}>{greekDate(nextFixture.match_date)}</time>{#if nextFixture.venue} · {nextFixture.venue}{/if}</p>
+            <p class="team-next-match-score"><span>{nextFixture.home_team}</span><strong>VS</strong><span>{nextFixture.away_team}</span></p>
+            {#if nextFixture.competition}<p class="team-match-status">{nextFixture.competition}</p>{/if}
+          {:else}<p class="team-overview-empty">Δεν υπάρχει δημοσιευμένος επόμενος αγώνας.</p>{/if}
+        </article>
+        <article class="team-overview-card" data-testid="team-overview-results">
+          <div class="team-overview-card-heading"><h2>ΠΡΟΣΦΑΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ</h2><a href={withTeam('/team?tab=results')}>ΟΛΟΙ ΟΙ ΑΓΩΝΕΣ ↗</a></div>
+          {#if recentResults.length}
+            <ul class="team-overview-results-list">{#each recentResults as fixture (fixture.id)}
+              <li><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time><span>{fixture.home_team}</span><strong>{fixture.home_score}–{fixture.away_score}</strong><span>{fixture.away_team}</span></li>
+            {/each}</ul>
+          {:else}<p class="team-overview-empty">Δεν έχουν δημοσιευτεί αποτελέσματα.</p>{/if}
+        </article>
+        <article class="team-overview-card" data-testid="team-overview-standings">
+          <div class="team-overview-card-heading"><h2>ΒΑΘΜΟΛΟΓΙΑ</h2><a href={withTeam('/team/standings')}>ΠΛΗΡΗΣ ΒΑΘΜΟΛΟΓΙΑ ↗</a></div>
+          {#if firstTeamStandings.length}
+            <div class="team-overview-table-wrap"><table><caption class="sr-only">Προεπισκόπηση βαθμολογίας {selectedTeam?.name??'Πρώτης ομάδας'}</caption>
+              <thead><tr><th scope="col">#</th><th scope="col">ΟΜΑΔΑ</th><th scope="col">ΑΓ</th><th scope="col">Β</th></tr></thead>
+              <tbody>{#each firstTeamStandings.slice(0,5) as row,index (row.id)}<tr><td>{index+1}</td><th scope="row">{row.team_name}</th><td>{row.played}</td><td>{row.points}</td></tr>{/each}</tbody>
+            </table></div>
+          {:else}<p class="team-overview-empty">Δεν έχει δημοσιευτεί βαθμολογία.</p>{/if}
+        </article>
+        <article class="team-overview-card team-overview-statistics" data-testid="team-overview-statistics">
+          <div class="team-overview-card-heading"><h2>ΣΤΑΤΙΣΤΙΚΑ ΟΜΑΔΑΣ</h2><a href={withTeam('/team?tab=statistics')}>ΣΤΑΤΙΣΤΙΚΑ ↗</a></div>
+          <dl>{#each [['ΣΥΜΜΕΤΟΧΕΣ',recordedTotals.appearances],['ΓΚΟΛ',recordedTotals.goals],['ΑΣΙΣΤ',recordedTotals.assists],['ΛΕΠΤΑ',recordedTotals.minutes]] as [label,value] (label)}
+            <div><dt>{label}</dt><dd>{value===null?'—':value}</dd></div>
+          {/each}</dl>
+          {#if !recordedTotals.appearances&&!recordedTotals.goals&&!recordedTotals.assists&&!recordedTotals.minutes}<p class="team-overview-empty">Δεν έχουν δημοσιευτεί στατιστικά.</p>{/if}
+        </article>
+        <article class="team-overview-card" data-testid="team-overview-staff">
+          <div class="team-overview-card-heading"><h2>ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</h2><a href={withTeam('/team?tab=staff')}>ΟΛΟ ΤΟ ΕΠΙΤΕΛΕΙΟ ↗</a></div>
+          {#if overviewStaff.length}<div class="team-overview-staff-list">{#each overviewStaff as person (person.id)}<a href={withTeam(personPublicLink('staff',person))}><PublicImage src={person.image_url} alt="" eager={false}/><span><strong>{person.name}</strong><small>{person.role}</small></span><b aria-hidden="true">↗</b></a>{/each}</div>
+          {:else}<p class="team-overview-empty">Δεν έχει δημοσιευτεί τεχνικό επιτελείο.</p>{/if}
+        </article>
+      </div>
     {:else if data.tab === 'standings'}
       <div id="standings" class="standings-anchor" data-testid="team-scoped-standings">
         {#if firstTeamStandings.length}
@@ -158,32 +231,36 @@
       <PublicMatchScheduleTable {fixtures} view={data.tab === 'results' ? 'results' : 'schedule'} clubName={selectedTeam?.name ?? data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
         clubLogo={data.site?.club?.logo_url ?? null} />
     {:else if data.tab === 'roster'}
-      <div class="roster-intro"><div><p class="public-eyebrow">ΟΙ ΑΝΘΡΩΠΟΙ ΠΙΣΩ ΑΠΟ ΤΗ ΦΑΝΕΛΑ</p><h2>ΤΟ ΡΟΣΤΕΡ ΜΑΣ</h2><p data-testid="team-roster-season">Σεζον {currentSeason?.name ?? '—'}</p></div><span>{players.length} ΠΑΙΚΤΕΣ</span></div>
-      <div class="roster-filters" role="search" aria-label="Αναζήτηση παικτών"><label>ΑΝΑΖΗΤΗΣΗ ΠΑΙΚΤΗ<input type="search" bind:value={search} placeholder="Όνομα ή αριθμός φανέλας" aria-controls="roster-results" /></label><label>ΘΕΣΗ<select bind:value={position} aria-controls="roster-results"><option value="">Όλες οι θέσεις</option>{#each positions as item}<option value={item}>{item}</option>{/each}</select></label>{#if search || position}<button type="button" class="roster-reset" onclick={() => { search = ''; position = ''; }}>ΚΑΘΑΡΙΣΜΟΣ ΦΙΛΤΡΩΝ</button>{/if}</div><p class="roster-count" role="status" aria-live="polite">{filtered.length} ΑΠΟ {players.length} ΠΑΙΚΤΕΣ</p>
-      <div id="roster-results" class="team-roster-groups">
-        {#each rosterGroups as [group, members] (group)}
-          <section aria-label={group}>
-            <h3 class="roster-position-name">{group}</h3>
-            <div class="people-grid">
-              {#each members as player (player.id)}
-                <a class="person-card roster-player-card" href={withTeam(personPublicLink('player', player))}>
-                  <div class="person-image">
-                    <span class="shirt-number" aria-hidden="true">{player.number}</span>
-                    <PublicImage src={player.image_url} alt="" />
-                  </div>
-                  <div class="person-card-copy">
-                    <p><span>#{player.number} · {player.position || selectedTeam?.name || 'ΛΕΥΤΕΡΙΑ FC'}</span><span aria-hidden="true">↗</span></p>
-                    <h4>{player.name}</h4>
-                    <span class="profile-label">ΤΟ ΠΡΟΦΙΛ</span>
-                  </div>
-                </a>
-              {/each}
-            </div>
-          </section>
-        {:else}
-          <p class="public-empty">{players.length ? 'Δεν βρέθηκαν παίκτες με αυτά τα φίλτρα.' : 'Δεν έχουν δημοσιευτεί παίκτες.'}</p>
-        {/each}
+      <div class="roster-toolbar">
+        <nav class="roster-position-filters" aria-label="Φίλτρο θέσης παίκτη">
+          <button type="button" class:active={!position} aria-pressed={!position} onclick={() => position = ''}>Όλοι</button>
+          {#each positions as item (item)}<button type="button" class:active={position===item} aria-pressed={position===item} onclick={() => position = position===item ? '' : item}>{item}</button>{/each}
+        </nav>
+        <label class="roster-search"><span class="sr-only">Αναζήτηση παίκτη</span><input type="search" bind:value={search} placeholder="Αναζήτηση παίκτη" aria-controls="roster-results" /></label>
       </div>
+      <p class="roster-count" role="status" aria-live="polite">{filtered.length} ΑΠΟ {players.length} ΠΑΙΚΤΕΣ</p>
+      {#if filtered.length}
+        <div id="roster-results" class="table-scroll roster-table-frame" data-testid="team-roster-table">
+          <table class="roster-table">
+            <caption data-testid="team-roster-season">ΠΡΩΤΗ ΟΜΑΔΑ — ΣΕΖΟΝ {currentSeason?.name ?? '—'}</caption>
+            <thead><tr><th scope="col">#</th><th scope="col">ΠΑΙΚΤΗΣ</th><th scope="col">ΘΕΣΗ</th><th scope="col">ΓΚΟΛ</th><th scope="col">ΑΣΙΣΤ</th><th scope="col">ΛΕΠΤΑ</th></tr></thead>
+            <tbody>{#each filtered as player (player.id)}
+              <tr>
+                <td class="roster-number">{player.number}</td>
+                <th scope="row"><a class="roster-player-link" href={withTeam(personPublicLink('player',player))}>
+                  <PublicImage src={player.image_url} alt="" eager={false} /><span>{player.name}</span><span class="roster-open" aria-hidden="true">↗</span>
+                </a></th>
+                <td>{player.position ?? '—'}</td>
+                <td>{player.statistics?.goals ?? '—'}</td>
+                <td>{player.statistics?.assists ?? '—'}</td>
+                <td>{player.statistics?.minutes_played ?? '—'}</td>
+              </tr>
+            {/each}</tbody>
+          </table>
+        </div>
+      {:else}
+        <p class="public-empty">{players.length ? 'Δεν βρέθηκαν παίκτες με αυτά τα φίλτρα.' : 'Δεν έχουν δημοσιευτεί παίκτες.'}</p>
+      {/if}
     {:else if data.tab === 'staff'}
       <div class="section-heading"><h2>ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</h2></div><div class="people-grid">{#each staff as person (person.id)}<a class="person-card" href={withTeam(personPublicLink('staff',person))}><div class="person-image"><PublicImage src={person.image_url} alt="" /></div><div class="person-card-copy"><p>{person.role}<span aria-hidden="true">↗</span></p><h3>{person.name}</h3><span class="profile-label">ΓΝΩΡΙΣΕ ΤΟ ΕΠΙΤΕΛΕΙΟ</span></div></a>{:else}<p class="public-empty">Δεν έχει δημοσιευτεί τεχνικό επιτελείο.</p>{/each}</div>
     {:else if data.tab === 'statistics'}
@@ -195,15 +272,67 @@
       <div class="section-heading"><h2>ΤΑ ΓΗΠΕΔΑ ΜΑΣ</h2></div><div class="venue-grid">{#each venues as venue (venue.id)}<article class="venue-card">{#if venue.image_url}<PublicImage src={venue.image_url} alt={venue.name} />{/if}<div><p class="public-eyebrow">{venue.is_home_ground ? 'Η ΕΔΡΑ ΜΑΣ' : 'ΓΗΠΕΔΟ'}</p><h3>{venue.name}</h3>{#if venue.address || venue.city}<p>{[venue.address,venue.city,venue.country].filter(Boolean).join(', ')}</p>{/if}<dl>{#if venue.surface}<div><dt>ΕΠΙΦΑΝΕΙΑ</dt><dd>{venue.surface}</dd></div>{/if}{#if venue.capacity !== null}<div><dt>ΧΩΡΗΤΙΚΟΤΗΤΑ</dt><dd>{venue.capacity}</dd></div>{/if}</dl>{#if mapHref(venue.map_url)}<a class="public-button public-button-outline" href={mapHref(venue.map_url)!} target="_blank" rel="noreferrer">ΧΑΡΤΗΣ ↗</a>{/if}</div></article>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί γήπεδα.</p>{/each}</div>
     {/if}
   </section>{/if}
+  {/snippet}
+  {#snippet teamSponsors()}
   {#if isSelectedFirstTeam}
-    <OrganizationSponsorStrip organization="lefteria_fc" sponsors={data.sections?.sponsors ?? []} />
+    <div data-native-section="sponsors"><OrganizationSponsorStrip organization="lefteria_fc" sponsors={data.sections?.sponsors ?? []} /></div>
   {/if}
+  {/snippet}
+  {#each teamSectionOrder as section (section)}
+    {#if section==='editorial'}{@render teamEditorial()}
+    {:else if section==='team-content'}{@render teamContent()}
+    {:else if section==='sponsors'}{@render teamSponsors()}
+    {/if}
+  {/each}
+  {/snippet}
 </PublicShell>
 
 <style>
   :global(.public-site[data-route="/team"]) .team-title-gold{color:var(--public-gold)}
-  .team-last-match{margin-top:28px;padding:22px;border:1px solid var(--lf-color-border,#837448);background:var(--lf-color-surface,#101112)}
-  .team-last-match h2{font:800 28px/1 'Fira Sans Extra Condensed',sans-serif;letter-spacing:.04em}
+  .team-overview-description{max-width:76ch;margin:0 auto 28px;padding:0 20px;color:var(--lf-color-muted);font-size:clamp(15px,1.3vw,18px);line-height:1.75}
+  .team-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-block:26px 56px}
+  .team-overview-card{min-width:0;padding:clamp(16px,2vw,24px);border:1px solid var(--lf-color-border,#383838);border-inline-start:3px solid var(--public-gold);background:linear-gradient(125deg,var(--lf-color-surface,#111),color-mix(in srgb,var(--lf-color-bg,#080808) 85%,var(--lf-color-surface,#111)));transition:border-color .22s ease,transform .22s ease,background-color .22s ease}
+  .team-overview-card:hover{border-color:color-mix(in srgb,var(--public-gold) 60%,var(--lf-color-border));transform:translateY(-2px)}
+  .team-overview-card-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+  .team-overview-card-heading h2{margin:0;font:800 clamp(18px,2vw,25px)/1.05 'Fira Sans Extra Condensed',sans-serif;letter-spacing:.025em}
+  .team-overview-card-heading>a{flex:none;color:var(--public-gold);font-size:11px;font-weight:800;letter-spacing:.035em;text-align:right}
+  .team-overview-empty{margin:0;padding:12px 0;color:var(--lf-color-muted);font-size:14px;line-height:1.6}
+  .team-overview-card>p:not(.team-overview-empty){color:var(--lf-color-muted);font-size:13px}
+  .team-overview-last-match .team-last-score{margin:22px 0 12px}
+  .team-overview-last-match .team-last-score strong,.team-next-match-score strong{color:var(--public-gold);font:800 clamp(26px,3vw,38px)/1 'Fira Sans Extra Condensed',sans-serif}
+  .team-match-status{margin:0;color:var(--public-gold);font-size:11px;font-weight:800;letter-spacing:.12em}
+  .team-overview-roster{grid-row:span 2}
+  .team-overview-roster-list{display:grid;margin:0;padding:0;list-style:none}
+  .team-overview-player{display:grid;grid-template-columns:28px 42px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:60px;padding:7px 0;border-top:1px solid color-mix(in srgb,var(--lf-color-border) 52%,transparent);color:var(--lf-color-text);text-decoration:none}
+  .team-overview-player:hover strong,.team-overview-staff-list a:hover strong{color:var(--public-gold)}
+  .team-overview-player-number{color:var(--public-gold);font-weight:800;font-variant-numeric:tabular-nums}
+  .team-overview-player :global(img),.team-overview-staff-list :global(img){width:42px;height:42px;object-fit:cover;border-radius:50%;background:var(--lf-color-bg)}
+  .team-overview-player strong{font-size:13px;line-height:1.3;transition:color .18s ease}
+  .team-overview-player>span:last-child{color:var(--lf-color-muted);font-size:12px}
+  .team-next-match-score{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 20px;color:var(--lf-color-text);font-weight:700}
+  .team-next-match-score strong{font-size:18px}
+  .team-overview-results-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
+  .team-overview-results-list li{display:grid;grid-template-columns:94px minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;min-height:48px;border-top:1px solid color-mix(in srgb,var(--lf-color-border) 52%,transparent);font-size:12px}
+  .team-overview-results-list time{color:var(--lf-color-muted);font-size:11px}
+  .team-overview-results-list span:last-child{text-align:right}
+  .team-overview-results-list strong{color:var(--public-gold);font-size:14px;font-variant-numeric:tabular-nums}
+  .team-overview-table-wrap{overflow-x:auto}
+  .team-overview-card table{width:100%;border-collapse:collapse;font-size:12px}
+  .team-overview-card th,.team-overview-card td{padding:9px 7px;border-top:1px solid color-mix(in srgb,var(--lf-color-border) 52%,transparent);text-align:left}
+  .team-overview-card thead th{color:var(--lf-color-muted);font-size:10px;letter-spacing:.08em}
+  .team-overview-card tbody td:first-child,.team-overview-card tbody td:last-child{color:var(--public-gold);font-weight:800}
+  .team-overview-statistics dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0 0}
+  .team-overview-statistics dl>div{display:grid;gap:6px;min-width:0;padding:10px 8px;background:var(--lf-color-bg)}
+  .team-overview-statistics dt{color:var(--lf-color-muted);font-size:9px;font-weight:700;letter-spacing:.05em}
+  .team-overview-statistics dd{margin:0;color:var(--public-gold);font:800 24px/1 'Fira Sans Extra Condensed',sans-serif}
+  .team-overview-staff-list{display:grid;gap:8px}
+  .team-overview-staff-list>a{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:12px;padding:8px;color:var(--lf-color-text);border-top:1px solid color-mix(in srgb,var(--lf-color-border) 52%,transparent);text-decoration:none}
+  .team-overview-staff-list>a>span{display:grid;gap:4px;min-width:0}
+  .team-overview-staff-list strong{font-size:13px;transition:color .18s ease}
+  .team-overview-staff-list small{color:var(--public-gold);font-size:10px;text-transform:uppercase}
+  .team-overview-staff-list b{color:var(--public-gold)}
+  @media(max-width:720px){.team-overview-grid{grid-template-columns:minmax(0,1fr);gap:12px;margin-block:18px 38px}.team-overview-roster{grid-row:auto}.team-overview-card-heading h2{font-size:20px}.team-overview-results-list li{grid-template-columns:78px minmax(0,1fr) auto minmax(0,1fr);gap:6px;font-size:10px}.team-overview-results-list time{font-size:9px}.team-overview-statistics dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(prefers-reduced-motion:reduce){.team-overview-card,.team-overview-player strong,.team-overview-staff-list strong{transition:none}.team-overview-card:hover{transform:none}}
   .team-last-score{display:flex;gap:16px;align-items:center;justify-content:space-between;margin:14px 0;font-weight:700}
   .team-last-score strong{font:800 32px/1 'Fira Sans Extra Condensed',sans-serif}
   .public-team-selector{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 18px}
@@ -294,18 +423,23 @@
   }
   :global(.public-site[data-experience="club"]) .team-heading .team-tabs a:focus-visible {outline-offset:-3px}
   .team-match-tools {display:flex;justify-content:flex-end;margin-bottom:16px}
-  .team-roster-groups {display:grid;gap:clamp(24px,4vw,48px)}
-  .roster-position-name {
-    border-block-start:2px solid var(--lf-color-accent);
-    padding-block-start:10px;
-    margin:0 0 15px;
-    font:800 clamp(24px,3vw,40px)/1 var(--club-display);
-  }
-  .roster-player-card .person-image {
-    background:linear-gradient(130deg,var(--lf-color-surface),var(--lf-color-bg));
-  }
-  .roster-player-card .person-card-copy h4 {font:800 clamp(18px,2.1vw,28px)/1.1 var(--club-display);overflow-wrap:anywhere}
-  .roster-player-card .person-card-copy p {gap:8px;overflow-wrap:anywhere}
+  .roster-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;}
+  .roster-position-filters {display:flex;flex-wrap:wrap;gap:7px;min-width:0;}
+  .roster-position-filters button {min-height:38px;padding:8px 14px;border:1px solid var(--lf-color-border);border-radius:0;background:transparent;color:var(--lf-color-text);font-weight:650;cursor:pointer;}
+  .roster-position-filters button.active,.roster-position-filters button:hover {border-color:var(--lf-color-accent);background:var(--lf-color-accent);color:var(--lf-color-on-accent);}
+  .roster-search input {width:min(230px,30vw);min-height:40px;padding:8px 11px;border:1px solid var(--lf-color-border);background:var(--lf-color-surface);color:var(--lf-color-text);}
+  .roster-count {margin:0 0 10px;color:var(--lf-color-muted);font-size:12px;}
+  :global(.public-site[data-experience="club"]) .roster-table-frame {border:1px solid var(--lf-color-accent);border-radius:0;}
+  :global(.public-site[data-experience="club"]) .roster-table {min-width:620px;width:100%;border-collapse:collapse;}
+  :global(.public-site[data-experience="club"]) .roster-table caption {padding:16px 18px;text-align:left;background:var(--lf-color-surface);font:800 19px/1.15 var(--club-display);color:var(--lf-color-text);}
+  :global(.public-site[data-experience="club"]) .roster-table th,
+  :global(.public-site[data-experience="club"]) .roster-table td {height:72px;padding:10px 14px;border-top:1px solid var(--lf-color-border);text-align:left;white-space:nowrap;}
+  :global(.public-site[data-experience="club"]) .roster-table thead th {height:46px;color:var(--lf-color-muted);font:700 11px/1.1 var(--club-display);}
+  :global(.public-site[data-experience="club"]) .roster-table .roster-number {color:var(--lf-color-accent);font:800 19px/1 var(--club-display);}
+  .roster-player-link {display:flex;align-items:center;gap:12px;color:var(--lf-color-text);text-decoration:none;font-weight:750;}
+  .roster-player-link :global(img) {width:40px;height:40px;flex:none;border-radius:50%;object-fit:cover;background:var(--lf-color-surface);}
+  .roster-player-link:hover span:nth-child(2) {color:var(--lf-color-accent);}
+  .roster-open {color:var(--lf-color-accent);}
   :global(.public-site[data-experience="club"]) .team-match-tools button[aria-pressed="true"] {
     background:var(--lf-color-accent);
     color:var(--lf-color-on-accent);
@@ -315,5 +449,8 @@
     :global(.public-site[data-experience="club"]) .team-heading {min-height:290px}
     :global(.public-site[data-experience="club"]) .team-secondary-page { min-height:0; }
     .team-heading-photo :global(img) {object-position:68% center}
+    .roster-toolbar {align-items:stretch;flex-direction:column;}
+    .roster-search input {width:100%;}
+    :global(.public-site[data-experience="club"]) .roster-table {min-width:560px;}
   }
 </style>

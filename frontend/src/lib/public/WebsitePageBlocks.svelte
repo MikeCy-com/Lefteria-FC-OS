@@ -55,7 +55,8 @@
 .website-blocks h5{font-size:var(--lf-h5-mobile,clamp(18px,2.1vw,23px))}
 .website-blocks h6{font-size:var(--lf-h6-mobile,clamp(16px,1.8vw,20px))}
 }
-.website-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;max-width:78ch}
+.website-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;max-width:78ch;font-family:var(--lf-p-family,'Fira Sans',Arial,sans-serif);font-size:var(--lf-p-desktop,16px);font-weight:var(--lf-p-weight,400);line-height:var(--lf-p-line,1.6)}
+@media(max-width:767px){.website-text{font-size:var(--lf-p-mobile,15px)}}
 .website-blocks figure{margin:0}
 .website-blocks figure :global(img){max-width:100%;height:auto;border-radius:8px}
 .website-cta{display:inline-flex;align-items:center;min-height:46px}

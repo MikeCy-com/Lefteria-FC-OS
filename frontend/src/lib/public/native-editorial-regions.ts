@@ -10,7 +10,7 @@ import type {PublicOrganization} from './types';
 const inlineRoutes = ['/team', '/news', '/sponsors'];
 const nativeRouteEditorial = new Map<string, NativeEditorialRegion>(
   (Object.entries(NATIVE_EDITORIAL_PATHS) as [NativeEditorialRegion, string][])
-    .filter(([, path]) => !inlineRoutes.some(route => path.startsWith(route)))
+    .filter(([, path]) => path !== '/' && !inlineRoutes.some(route => path.startsWith(route)))
     .map(([region, path]) => [path, region])
 );
 

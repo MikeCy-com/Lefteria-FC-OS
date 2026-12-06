@@ -2162,6 +2162,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mobile/calendar/{event_type}/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns one current, authorized calendar event using the same role, child, team, group and organization scope as the mobile calendar. Parent/player may select only a currently linked player_id. Archived, missing and out-of-scope events return the same not found response. No source JSON is returned. */
+        get: operations["GetMobileCalendarEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mobile/calendar/{event_type}/{event_id}/responses": {
         parameters: {
             query?: never;
@@ -4433,6 +4450,16 @@ export interface components {
             /** Format: binary */
             file: Blob;
         };
+        MobileCalendarEventResult: {
+            /** Format: uuid */
+            identity_id: string;
+            item: components["schemas"]["MobileCalendarItem"];
+            organization_id: null | string;
+            players: components["schemas"]["CalendarPlayerOption"][];
+            role: string;
+            selected_player_id: null | string;
+            time_zone: string;
+        };
         MobileCalendarItem: {
             arrival_time: null | string;
             cancel_reason: null | string;
@@ -6037,12 +6064,22 @@ export interface components {
             min_height: number | string;
             width: string;
         };
+        WebsiteNativeSectionLayout: {
+            placements: components["schemas"]["WebsiteNativeSectionPlacement"][];
+            /** Format: int32 */
+            version: number | string;
+        };
+        WebsiteNativeSectionPlacement: {
+            enabled: boolean;
+            id: string;
+        };
         WebsitePageContent: {
             blocks: components["schemas"]["WebsiteBlock"][];
             layout?: null | components["schemas"]["WebsitePageLayout"];
             /** Format: int32 */
             menu_order: number | string;
             menu_parent: string;
+            native_sections?: null | components["schemas"]["WebsiteNativeSectionLayout"];
             seo_description: string;
             seo_title: string;
             summary: string;
@@ -14630,6 +14667,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MobileCalendarResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
+    GetMobileCalendarEvent: {
+        parameters: {
+            query?: {
+                player_id?: string;
+            };
+            header?: never;
+            path: {
+                event_id: string;
+                event_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileCalendarEventResult"];
                 };
             };
             /** @description Bad Request */

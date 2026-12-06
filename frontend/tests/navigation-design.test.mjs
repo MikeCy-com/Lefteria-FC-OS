@@ -22,24 +22,24 @@ const page=(owner='lefteria_fc')=>({organization_id:owner,slug:NAVIGATION_DESIGN
 test('validated menu entries insert without deleting original functional destinations',()=>{
   assert.deepEqual(parseNavigationDesign(JSON.stringify(config),'lefteria_fc'),config);
   const nav=withNavigationDesign(publicNavigation,config);
-  assert.equal(nav.length,publicNavigation.length+1);
+  assert.equal(nav.length,publicNavigation.length);
   const club=nav.find(item=>item.id==='club');
   assert.ok(club?.items?.some(item=>item[0]==='custom-test-1'));
-  assert.equal(nav[3].id,'custom-test-2');
-  assert.equal(nav[3].path,'/team?tab=schedule');
+  const team=nav.find(item=>item.id==='team');
+  assert.ok(team?.items?.some(item=>item[0]==='custom-test-2'&&item[2]==='/team?tab=schedule'));
   for(const id of ['home','team','academy','news','events','shop','contact'])
     assert.ok(nav.some(item=>item.id===id),id);
-  assert.ok(!nav.find(item=>item.id==='matches').items.some(([id])=>id==='schedule'));
+  assert.ok(!nav.some(item=>item.id==='matches'));
   assert.equal(withNavigationDesign(publicNavigation,null).length,publicNavigation.length);
 });
-test('stored category order and explicit Matches placements survive',()=>{
+test('stored category order remains compatible while match links appear only within First Team',()=>{
   const order=['contact','shop','events','news','matches','academy','team','club','home'];
   const revised={...config,category_order:order};
   assert.deepEqual(parseNavigationDesign(JSON.stringify(revised),'lefteria_fc'),revised);
   const nav=withNavigationDesign(publicNavigation,revised);
   assert.equal(nav[0].id,'contact');
   assert.equal(nav[nav.length-1].id,'home');
-  assert.equal(new Set(nav.map(item=>item.id)).size,publicNavigation.length+1);
+  assert.equal(new Set(nav.map(item=>item.id)).size,publicNavigation.length);
   for(const item of publicNavigation){
     const found=nav.find(entry=>entry.id===item.id);
     assert.ok(found,'native category '+item.id);

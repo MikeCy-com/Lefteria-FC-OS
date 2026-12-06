@@ -5,10 +5,10 @@
   import { buildAcademyTerritoryDirectory } from '../../../lib/public/academy-territory-directory';
   import { academyGroupLink } from '../../../lib/public/navigation';
   import { personPublicLink } from '../../../lib/public/public-urls';
-  import { publicImages } from '../../../lib/public/images';
   import type { PublicSectionPageData } from '../../../lib/public/sections-types';
   let { data }: { data: PublicSectionPageData & {editorialLead:string|null} } = $props();
   const groups = $derived((data.site?.academy_groups ?? []).filter(group => group.organization_id === 'lefteria_fc_academy'));
+  const academyImage = $derived(groups.find(group => group.banner_url)?.banner_url ?? null);
   // Only backend-published public DTOs for a group which also appears in
   // the canonical administrator-approved public group directory.
   const territory = $derived(buildAcademyTerritoryDirectory(groups));
@@ -26,7 +26,7 @@
 <svelte:head><title>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content="Τα ηλικιακά τμήματα της ακαδημίας Λευτεριά FC, οι χώροι και τα προγράμματα προπονήσεών τους." /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="academy-intro" data-testid="academy-groups-hero">
-    <div class="academy-groups-hero-image"><PublicImage src={publicImages.academy} alt="" eager /></div>
+    {#if academyImage}<div class="academy-groups-hero-image"><PublicImage src={academyImage} alt="" eager /></div>{/if}
     <div class="academy-groups-hero-copy">
     <p class="public-eyebrow">Ακαδημία Λευτεριάς FC</p><h1>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</h1>
     <p class="intro-copy">{data.editorialLead ?? 'Γνώρισε τα τμήματά μας και βρες τις πληροφορίες προπονήσεων και αγώνων για κάθε ηλικιακή ομάδα.'}</p>
