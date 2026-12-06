@@ -147,6 +147,17 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
           params:{slug:former,section:'training'}}),
         error => error.status === 301 && error.location === '/academy/u12-lemesou/training');
     }
+    // An older API still returns a working readable URL in the middle of a rollout.
+    const oldProjection = { ...group };
+    delete oldProjection.public_slug;
+    delete oldProjection.public_slug_aliases;
+    academy.academy_groups = [oldProjection];
+    const temporaryPath = academyGroupLink(oldProjection);
+    await assert.rejects(detailLoad({url:new URL('https://fixture.test/academy/'+encodeURIComponent(group.id)+'/training'),
+      params:{slug:group.id,section:'training'}}), error=>error.status===307 && error.location===temporaryPath+'/training');
+    const temporaryGroup = await detailLoad({url:new URL('https://fixture.test'+temporaryPath),params:{slug:temporaryPath.split('/').pop()}});
+    assert.equal(temporaryGroup.group.id,group.id);
+    academy.academy_groups = [group];
     const {default:DetailPage}=await import('../src/routes/academy/[slug]/+page.svelte');
     const detailHtml=render(DetailPage,{props:{data:detail}}).body;
     const sectionHtml=[training,matches,results,statistics,gallery].map(data=>render(DetailPage,{props:{data}}).body);

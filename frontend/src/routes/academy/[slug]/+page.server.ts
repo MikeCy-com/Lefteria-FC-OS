@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { loadPublicSite } from '../../../lib/server/public-content';
 import { requestSections } from '../../../lib/server/public-sections';
-import { resolveAcademyGroup } from '../../../lib/public/academy-group-urls';
+import { resolveAcademyGroup, validGroupSlug } from '../../../lib/public/academy-group-urls';
 import { groupPagePath,isGroupPage } from '../../../lib/public/group-pages';
 
 export async function load({ url, params }: { url: URL; params: { slug: string; section?:string } }) {
@@ -15,7 +15,7 @@ export async function load({ url, params }: { url: URL; params: { slug: string; 
   const section=params.section??'roster';
   if(!isGroupPage(section))error(404,'Η σελίδα δεν βρέθηκε.');
   const canonical = groupPagePath(group,section);
-  if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical)) redirect(301,canonical);
+  if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical)) redirect(validGroupSlug(group.public_slug) ? 301 : 307,canonical);
   // Never serialize unrelated public sections to a group page. The API
   // projection already abbreviates youth identities; filter membership again
   // by this published Academy group before rendering them.
