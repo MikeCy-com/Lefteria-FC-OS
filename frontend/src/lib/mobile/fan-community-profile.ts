@@ -19,3 +19,29 @@ export function readFanCommunityProfile(value: unknown): FanCommunityProfile {
   return {handle:p.handle,display_name:p.display_name,bio:p.bio,city:p.city,
     revision:p.revision,has_cover:p.has_cover,can_use_cover:p.can_use_cover};
 }
+
+export async function readPrivateFanCover(reply: Response): Promise<Blob> {
+  const maxBytes = 1024 * 1024;
+  const invalid = () => new Error('Μη έγκυρη εικόνα.');
+  if (reply.headers.get('content-type')?.split(';')[0] !== 'image/jpeg' ||
+      Number(reply.headers.get('content-length')) > maxBytes || !reply.body) {
+    await reply.body?.cancel();
+    throw invalid();
+  }
+  const reader = reply.body.getReader();
+  const chunks: ArrayBuffer[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > maxBytes) { await reader.cancel(); throw invalid(); }
+      chunks.push(Uint8Array.from(value).buffer);
+    }
+  } finally { reader.releaseLock(); }
+  if (length < 4) throw invalid();
+  const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+  if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[length-2] !== 255 || bytes[length-1] !== 217) throw invalid();
+  return new Blob([bytes], {type:'image/jpeg'});
+}
