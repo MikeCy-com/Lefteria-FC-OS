@@ -130,6 +130,12 @@ public sealed class FanCommunityOwnerProfiles : Migration
       """);
 
     protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+      LOCK TABLE club.fan_community_profiles IN ACCESS EXCLUSIVE MODE;
+      DO $rollback$ BEGIN
+        IF EXISTS(SELECT 1 FROM club.fan_community_profiles) THEN
+          RAISE EXCEPTION 'Stored fan profiles require forward recovery or an explicit backup and removal before rollback';
+        END IF;
+      END $rollback$;
       DROP FUNCTION club.read_fan_owner_cover(uuid,bigint,uuid,text,text,timestamptz);
       DROP FUNCTION club.fan_community_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,text,text,text,text,bytea);
       DROP FUNCTION club.fan_community_adult(uuid);
