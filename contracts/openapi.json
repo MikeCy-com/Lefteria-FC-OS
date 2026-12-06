@@ -7802,6 +7802,24 @@
         ],
         "type": "object"
       },
+      "PublicCurrentSeasonDocument": {
+        "properties": {
+          "season": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicSectionSeason"
+              }
+            ]
+          }
+        },
+        "required": [
+          "season"
+        ],
+        "type": "object"
+      },
       "PublicFixture": {
         "properties": {
           "academy_group_id": {
@@ -21217,6 +21235,55 @@
               }
             },
             "description": "OK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
+        ]
+      }
+    },
+    "/api/current-season": {
+      "get": {
+        "operationId": "GetPublicCurrentSeason",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCurrentSeasonDocument"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "503": {
             "content": {

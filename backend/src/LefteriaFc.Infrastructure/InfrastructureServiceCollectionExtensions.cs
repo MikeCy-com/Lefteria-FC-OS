@@ -40,6 +40,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<AcademyLeadSubmissionService>();
         services.AddScoped<IFirstTeamTrialDisplayReader, PostgresFirstTeamTrialDisplayReader>();
         services.AddScoped<IPublicChangelogReader, PostgresPublicChangelogReader>();
+        services.AddScoped<IPublicCurrentSeasonReader, PostgresPublicCurrentSeasonReader>();
         services.AddDbContext<LefteriaDbContext>((provider, options) =>
         {
             var configuration = provider.GetRequiredService<IConfiguration>();
