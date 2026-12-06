@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { publicApi } from '$lib/server/public-content';
-import { requestSections } from '$lib/server/public-sections';
-import { projectFanPublications, type FanPublishingScope } from '$lib/mobile/fan-club-publications';
-import type { PublicOrganization } from '$lib/public/types';
+import { publicApi } from '../../../lib/server/public-content';
+import { requestSections } from '../../../lib/server/public-sections';
+import { projectFanPublications, type FanPublishingScope } from '../../../lib/mobile/fan-club-publications';
+import type { PublicOrganization } from '../../../lib/public/types';
 
 async function readScope(owner: PublicOrganization): Promise<FanPublishingScope> {
   const [news, sections] = await Promise.all([
