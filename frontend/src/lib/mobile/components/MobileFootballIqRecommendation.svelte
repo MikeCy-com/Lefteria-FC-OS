@@ -1,10 +1,14 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
   import {matchesMaterial,sameMaterial,passingMaterialPreview,availabilityPreview,matchesMaterialPreview,acknowledgmentTarget,acknowledgedFor,type OptionalPassingMaterial,type PassingMaterialPreview} from '../football-iq-material.ts';
-  let {controller,assignmentId,unitVersionId,onPractice}:{
+  let {controller,assignmentId,unitVersionId,onPractice,dismissedPractice,onDismiss,onClearDismissal,scopeCurrent}:{
     controller:MobileAuthController;assignmentId:string;unitVersionId:string;onPractice:(r:OptionalPassingPractice)=>void;
+    dismissedPractice:OptionalPassingPractice|null;
+    onDismiss:(r:OptionalPassingPractice)=>boolean;
+    onClearDismissal:(r:OptionalPassingPractice)=>boolean;
+    scopeCurrent:(assignment:string,version:string)=>boolean;
   }=$props();
   let practice=$state<OptionalPassingPractice|null>(null),busy=$state(false),notice=$state(false);
   let article=$state<OptionalPassingMaterial|null>(null),readingNotice=$state(false);
@@ -13,15 +17,30 @@
   let alive=false,epoch=0,session:ReturnType<MobileAuthController['passingGameSession']>=null;
   function hidden():boolean{return document.visibilityState==='hidden';}
   function clear(){epoch++;practice=null;article=null;preview=null;acknowledged=null;ackError=false;readingNotice=false;busy=false;notice=false;}
-  async function check(open=false,read=false){
+  let hideButton=$state<HTMLButtonElement>(),showButton=$state<HTMLButtonElement>();
+  const currentScope=()=>scopeCurrent(assignmentId,unitVersionId);
+  async function dismiss(){
+    const snapshot=practice;
+    if(!snapshot||!alive||hidden()||!currentScope()||!session?.isCurrent()||!onDismiss(snapshot))return;
+    clear();const id=epoch;
+    await tick();
+    if(alive&&id===epoch&&!hidden()&&currentScope()&&session?.isCurrent())showButton?.focus();
+  }
+  async function check(open=false,read=false,reveal=false){
     const previous=practice,previousArticle=article,previousPreview=preview,capability=session;
-    if(!alive||hidden()||!capability?.isCurrent())return;
-    if((open||read)&&!previous)return;
+    const marker=dismissedPractice;
+    if(!alive||hidden()||!currentScope()||!capability?.isCurrent())return;
+    if((open||read)&&(marker||!previous))return;
+    if(reveal&&(!marker||busy))return;
     clear();const id=epoch;busy=true;
     try{
       const data=await capability.recommendation();
-      if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
-      if(!matchesPractice(data,assignmentId,unitVersionId)){notice=open||read||!!previousArticle;return;}
+      if(!alive||id!==epoch||hidden()||!currentScope()||!capability.isCurrent())return;
+      if(!matchesPractice(data,assignmentId,unitVersionId)){notice=reveal||open||read||!!previousArticle;return;}
+      if(marker){
+        if(samePractice(marker,data)&&!reveal)return;
+        if(!onClearDismissal(marker))return;
+      }
       // Only a freshly verified recommendation for the current unit may
       // trigger an internal demand check. The server chooses the cohort;
       // no learner identifier, score, topic or other payload is sent.
@@ -31,17 +50,22 @@
         onPractice(data);return;
       }
       practice=data;
+      if(reveal){
+        await tick();
+        if(!alive||id!==epoch||hidden()||!currentScope()||!capability.isCurrent())return;
+        hideButton?.focus();
+      }
       // A private in-app availability notice never transfers article text.
       // Retrieve the full article only on explicit open or open-reader recheck.
       if(!read&&!previousArticle){
         const availability=await capability.materialAvailability();
-        if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+        if(!alive||id!==epoch||hidden()||!currentScope()||!capability.isCurrent())return;
         preview=availabilityPreview(availability,data);
         if(preview)await loadAcknowledgment(data,preview.revision_id,id,capability);
         return;
       }
       const material=await capability.material();
-      if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+      if(!alive||id!==epoch||hidden()||!currentScope()||!capability.isCurrent())return;
       preview=passingMaterialPreview(material,data);
       if(read||previousArticle){
         if(!previous||!samePractice(previous,data)||!matchesMaterial(material,data)||
@@ -52,29 +76,29 @@
         article=material;
         await loadAcknowledgment(data,material.revision_id,id,capability);
       }
-    }catch{if(alive&&id===epoch){notice=open;readingNotice=read||!!previousArticle;}}
+    }catch{if(alive&&id===epoch&&!hidden()&&currentScope()&&capability.isCurrent()){notice=open||reveal;readingNotice=read||!!previousArticle;}}
     finally{if(alive&&id===epoch)busy=false;}
   }
   async function loadAcknowledgment(p:OptionalPassingPractice,revisionId:string,id:number,
     capability:NonNullable<typeof session>){
     try{
       const data=await capability.materialAcknowledgment();
-      if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+      if(!alive||id!==epoch||hidden()||!currentScope()||!capability.isCurrent())return;
       acknowledged=acknowledgedFor(data,acknowledgmentTarget(p,revisionId));
-    }catch{if(alive&&id===epoch&&!hidden()&&capability.isCurrent())acknowledged=null;}
+    }catch{if(alive&&id===epoch&&!hidden()&&currentScope()&&capability.isCurrent())acknowledged=null;}
   }
   async function acknowledge(){
     const capability=session,current=article,p=practice;
-    if(!alive||hidden()||busy||acknowledged!==false||!current||!p||!capability?.isCurrent())return;
+    if(!alive||hidden()||!currentScope()||dismissedPractice||busy||acknowledged!==false||!current||!p||!capability?.isCurrent())return;
     const target=acknowledgmentTarget(p,current.revision_id),id=++epoch;
     busy=true;ackError=false;
     try{
       const result=await capability.materialAcknowledgment(target);
-      if(!alive||id!==epoch||hidden()||!capability.isCurrent())return;
+      if(!alive||id!==epoch||hidden()||!currentScope()||!capability.isCurrent())return;
       if(acknowledgedFor(result,target)===true){acknowledged=true;return;}
       article=null;preview=null;acknowledged=null;readingNotice=true;ackError=true;
     }catch{
-      if(alive&&id===epoch&&!hidden()&&capability.isCurrent()){
+      if(alive&&id===epoch&&!hidden()&&currentScope()&&capability.isCurrent()){
         article=null;preview=null;acknowledged=null;readingNotice=true;ackError=true;
       }
     }finally{if(alive&&id===epoch)busy=false;}
@@ -90,14 +114,20 @@
       document.removeEventListener('visibilitychange',visibility);window.clearInterval(interval);};
   });
 </script>
-{#if practice||notice}
+{#if practice||notice||dismissedPractice}
   <section class="recommendation" data-testid="football-iq-recommendation" aria-busy={busy}>
-    {#if practice}
+    {#if dismissedPractice}
+      <p role="status">Η πρόταση έχει αποκρυφτεί για τώρα.</p>
+      <button bind:this={showButton} type="button" class="quiet" aria-disabled={busy}
+        data-testid="football-iq-recommendation-show" onclick={()=>void check(false,false,true)}>Εμφάνιση πρότασης</button>
+    {:else if practice}
       <p class="kicker">FOOTBALL IQ · ΠΡΟΣΩΠΙΚΗ ΕΞΑΣΚΗΣΗ</p>
       <h3>{practice.focus==='passing_decisions'?'Δοκίμασε διαφορετικές επιλογές πάσας':'Εξασκήσου στην αποφυγή ανακοπών'}</h3>
       <p>{practice.focus==='passing_decisions'?'Σήκωσε το βλέμμα, δες τις ελεύθερες γραμμές πάσας και επίλεξε πότε θα πασάρεις.':'Δες πώς κινούνται οι αντίπαλοι και αναζήτησε χώρο πριν την πάσα.'}</p>
       <p class="note">Προαιρετική εξάσκηση με βάση τις πρόσφατες προσπάθειες στο παιχνίδι. Δεν αλλάζει τη βαθμολογία ή τη σειρά μαθημάτων σου.</p>
       <button type="button" disabled={busy} data-testid="football-iq-recommended-start" onclick={()=>void check(true)}>Άνοιγμα προτεινόμενης άσκησης</button>
+      <button bind:this={hideButton} type="button" class="quiet" data-testid="football-iq-recommendation-hide"
+        onclick={()=>void dismiss()}>Απόκρυψη για τώρα</button>
       {#if article}
         <article class="reading" data-testid="football-iq-material">
           <p class="kicker">ΠΡΟΑΙΡΕΤΙΚΟ ΕΚΠΑΙΔΕΥΤΙΚΟ ΥΛΙΚΟ</p>
@@ -125,7 +155,9 @@
     {/if}
     {#if ackError}<p role="status" data-testid="football-iq-material-ack-error">Δεν επιβεβαιώθηκε η καταχώριση. Έλεγξε ξανά το υλικό.</p>{/if}
     {#if readingNotice}<p role="status" data-testid="football-iq-material-unavailable">Το σχετικό υλικό δεν είναι διαθέσιμο ή άλλαξε. Μπορείς να συνεχίσεις την εξάσκηση.</p>{/if}
-    {#if notice}<p role="status">Η πρόταση άλλαξε ή δεν είναι διαθέσιμη. Μπορείς να συνεχίσεις το μάθημά σου.</p>{/if}
+    {#if notice}<p role="status" data-testid="football-iq-recommendation-unavailable">
+      {dismissedPractice?'Δεν μπορέσαμε να εμφανίσουμε την πρόταση. Δοκίμασε ξανά ή συνέχισε το μάθημά σου.':'Η πρόταση άλλαξε ή δεν είναι διαθέσιμη. Μπορείς να συνεχίσεις το μάθημά σου.'}
+    </p>{/if}
   </section>
 {/if}
 <style>
@@ -134,5 +166,6 @@
   p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.note{font-size:12px;color:#c5c5c5}
   button{font:inherit;font-weight:700;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid var(--lf-accent);border-radius:8px;background:var(--lf-accent);color:var(--lf-on-accent);cursor:pointer}
   .reading{border-top:1px solid var(--lf-brand-edge);padding-top:12px;margin-top:12px;min-width:0}.article-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}button{margin:4px 4px 4px 0}
-  button:disabled{opacity:.5;cursor:default}
+  button.quiet{background:transparent;color:inherit}
+  button:disabled,button[aria-disabled=true]{opacity:.5;cursor:default}
 </style>

@@ -402,6 +402,7 @@ try {
       let gameStarts=0,gameReads=0,gameSubmissions=0,gameRevoked=false,gameRun=null;
       let historyRevoked=false,historyReads=0;
       let recommendationReads=0,recommendationMismatch=true,cohortSignals=0;
+      let recommendationFocus='passing_decisions',heldRecommendation=null;
       let materialReads=0,availabilityReads=0,materialMismatch=true,materialRevoked=false,materialRevision=78;
       let materialAckWrites=0,materialAckRevision=null,materialAckFail=true;
       let awardsRevoked=false,awardReads=0;
@@ -484,8 +485,11 @@ try {
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/recommendation'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);recommendationReads++;
+          const hold=heldRecommendation;
+          heldRecommendation=null;
+          if(hold)await hold;
           if(stage!=='completed')return send(200,{status:'current_unit_first',policy_version:1});
-          return send(200,{status:'optional_practice',policy_version:1,focus:'passing_decisions',
+          return send(200,{status:'optional_practice',policy_version:1,focus:recommendationFocus,
             assignment_id:fixtureId(recommendationMismatch?20:3),unit_version_id:fixtureId(4),scenario_version_id:fixtureId(99)});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/cohort-demand'&&req.method()==='POST'){
@@ -698,6 +702,70 @@ try {
       const materialNotice=journey.getByTestId('football-iq-material-notice');
       for(let i=0;i<100&&availabilityReads===0;i++)await page.waitForTimeout(20);
       assert.ok(availabilityReads>0,'Current recommendation must check private material availability');
+      const hideSuggestion=journey.getByTestId('football-iq-recommendation-hide');
+      const showSuggestion=journey.getByTestId('football-iq-recommendation-show');
+      const refreshJourney=journey.getByRole('button',{name:'Ανανέωση διαδρομής'});
+      const isSuggestionRequest=request=>new URL(request.url()).pathname.endsWith('/passing/recommendation');
+      const suggestionIdle=()=>page.waitForFunction(()=>document.querySelector('[data-testid="football-iq-recommendation"]')?.getAttribute('aria-busy')==='false');
+      const collateral=()=>[availabilityReads,materialReads,materialAckWrites,cohortSignals,gameStarts];
+      await suggestionIdle();
+      const quiet=collateral();
+      await hideSuggestion.click();
+      await showSuggestion.waitFor();
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='football-iq-recommendation-show');
+      assert.equal(await recommended.count(),0);
+      assert.equal(await gameEntry.isVisible(),true,'Hiding personalized practice must not hide normal practice');
+      assert.equal(await journey.getByRole('heading',{name:'Fixture passing lesson'}).isVisible(),true);
+      const duringRefresh=page.waitForResponse(response=>isSuggestionRequest(response.request()));
+      await refreshJourney.click();
+      await duringRefresh;
+      await showSuggestion.waitFor();
+      await suggestionIdle();
+      assert.equal(await materialOpen.count(),0);
+      assert.deepEqual(collateral(),quiet,'Routine same-unit recheck accessed dismissed material, demand, acknowledgment or game');
+
+      const gate=Promise.withResolvers();
+      heldRecommendation=gate.promise;
+      const startedReveal=page.waitForRequest(isSuggestionRequest);
+      await showSuggestion.click();
+      const staleRequest=await startedReveal;
+      const replacementRead=page.waitForResponse(response=>isSuggestionRequest(response.request()));
+      await refreshJourney.click();
+      await replacementRead;
+      await showSuggestion.waitFor();
+      await suggestionIdle();
+      const lateResponse=page.waitForResponse(response=>response.request()===staleRequest);
+      gate.resolve();
+      await (await lateResponse).finished();
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(await recommended.count(),0,'Replaced reveal request repopulated dismissed practice');
+      assert.deepEqual(collateral(),quiet,'Stale reveal caused side effects');
+
+      recommendationMismatch=true;
+      await showSuggestion.focus();
+      await page.keyboard.press('Enter');
+      await journey.getByTestId('football-iq-recommendation-unavailable').waitFor();
+      await suggestionIdle();
+      assert.equal(await showSuggestion.getAttribute('aria-disabled'),'false');
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='football-iq-recommendation-show');
+      assert.deepEqual(collateral(),quiet,'A failed reveal must not request material or start practice');
+      recommendationMismatch=false;
+      const freshReveal=page.waitForResponse(response=>isSuggestionRequest(response.request()));
+      await page.keyboard.press('Enter');
+      await freshReveal;
+      await recommended.waitFor();
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='football-iq-recommendation-hide');
+      await suggestionIdle();
+      assert.deepEqual([materialReads,materialAckWrites,gameStarts],[quiet[1],quiet[2],quiet[4]]);
+      await hideSuggestion.click();
+      recommendationFocus='passing_execution';
+      await refreshJourney.click();
+      await journey.getByRole('heading',{name:'Εξασκήσου στην αποφυγή ανακοπών'}).waitFor();
+      assert.equal(await showSuggestion.count(),0,'A dismissal must not suppress a different recommendation');
+      recommendationFocus='passing_decisions';
+      await refreshJourney.click();
+      await journey.getByRole('heading',{name:'Δοκίμασε διαφορετικές επιλογές πάσας'}).waitFor();
+      await suggestionIdle();
       assert.equal(materialReads,0,'Full article must not be fetched before explicit request');
       assert.equal(await materialNotice.count(),0,'Mismatched material availability was exposed');
       await materialOpen.click();
@@ -972,6 +1040,7 @@ try {
       assert.equal(await deliveryNotice.count(),0,'Revocation left a private notice visible');
       assert.equal(await reminder.count(),0,'Revocation left a private reminder visible');
       assert.equal(await reminders.count(),0,'Revocation left private preferences visible');
+      assert.equal(await showSuggestion.count(),0,'Revocation left the recommendation dismissal visible');
       assert.deepEqual(writes,['release','set_reminders','complete','set_reminders','set_reminders','assessment',...(role==='fan'?['release','complete','assessment']:[]),'submit',...(role==='player'?['release','release']:['release'])]);
       assert.deepEqual(failuresSeen,[403],'Only the synthetic revoked delivery may fail');
       assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');
