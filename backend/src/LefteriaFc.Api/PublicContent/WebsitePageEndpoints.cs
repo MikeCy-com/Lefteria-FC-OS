@@ -495,10 +495,13 @@ public static class WebsitePageEndpoints
             content.NativeSections.Placements.Count != definition.Ids.Length)
             throw Invalid();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var placement in content.NativeSections.Placements)
+        var requiredIndex = Array.IndexOf(definition.Ids, definition.Required);
+        for (var index = 0; index < content.NativeSections.Placements.Count; index++)
         {
+            var placement = content.NativeSections.Placements[index];
             if (placement is null || !definition.Ids.Contains(placement.Id, StringComparer.Ordinal) ||
-                !seen.Add(placement.Id) || placement.Id == definition.Required && !placement.Enabled)
+                !seen.Add(placement.Id) || placement.Id == definition.Required &&
+                (!placement.Enabled || index != requiredIndex))
                 throw Invalid();
         }
         if (seen.Count != definition.Ids.Length) throw Invalid();

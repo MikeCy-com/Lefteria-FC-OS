@@ -234,9 +234,9 @@ export function resolveNativeSectionLayout(region:NativeEditorialRegion,value:Na
   if(value.version!==1||!Array.isArray(value.placements)||value.placements.length!==ids.length)return defaultNativeSectionLayout(region);
   const byId=new Map(definitions.map(section=>[section.id,section]));
   const seen=new Set<string>();
-  for(const item of value.placements){
+  for(const [index,item] of value.placements.entries()){
     const definition=byId.get(item?.id);
-    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&!item.enabled))return defaultNativeSectionLayout(region);
+    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&(!item.enabled||index!==definitions.indexOf(definition))))return defaultNativeSectionLayout(region);
     seen.add(item.id);
   }
   return value;
@@ -247,9 +247,9 @@ export function validNativeSectionLayout(region:NativeEditorialRegion,value:Nati
   if(!definitions||value.version!==1||!Array.isArray(value.placements)||value.placements.length!==definitions.length)return false;
   const byId=new Map(definitions.map(section=>[section.id,section]));
   const seen=new Set<string>();
-  for(const item of value.placements){
+  for(const [index,item] of value.placements.entries()){
     const definition=byId.get(item?.id);
-    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&!item.enabled))return false;
+    if(!definition||seen.has(item.id)||typeof item.enabled!=='boolean'||(definition.required&&(!item.enabled||index!==definitions.indexOf(definition))))return false;
     seen.add(item.id);
   }
   return seen.size===definitions.length;

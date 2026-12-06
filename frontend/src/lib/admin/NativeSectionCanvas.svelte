@@ -30,10 +30,18 @@
   }
 
   function allowDrop(event: DragEvent, index: number) {
-    if (!writable || dragging === null || dragging === index) return;
+    if (!writable || dragging === null || !canReorder(dragging, index)) return;
     event.preventDefault();
     dropTarget = index;
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  }
+
+  function canReorder(from: number, to: number) {
+    if (from < 0 || to < 0 || from >= sections.length || to >= sections.length || from === to) return false;
+    const reordered = [...sections];
+    const [item] = reordered.splice(from, 1);
+    reordered.splice(to, 0, item);
+    return reordered.every((section, index) => !sections[index]?.required || section.id === sections[index].id);
   }
 
   function finishDrag() {
@@ -42,7 +50,7 @@
   }
 
   function drop(event: DragEvent, index: number) {
-    if (!writable || dragging === null || dragging === index) {
+    if (!writable || dragging === null || !canReorder(dragging, index)) {
       finishDrag();
       return;
     }

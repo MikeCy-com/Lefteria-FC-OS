@@ -373,6 +373,7 @@
     const placements=[...layout.placements];
     const [item]=placements.splice(from,1);
     placements.splice(to,0,item);
+    if(!validNativeSectionLayout(slug as NativeEditorialRegion,{version:1,placements}))return;
     draft.native_sections={version:1,placements};
   }
   function toggleNativeSection(id:string,enabled:boolean){
