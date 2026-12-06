@@ -197,7 +197,7 @@
   .store-filters a { color:var(--lf-color-link);display:flex;align-items:center;min-height:44px; }
   .store-products { align-items:start;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.5vw,24px); }
   .store-product { display:flex;flex-direction:column;background:var(--store-surface);border:1px solid var(--store-line); }
-  .store-product-image { aspect-ratio:1;overflow:hidden;background:#fff; }
+  .store-product-image { aspect-ratio:1;overflow:hidden;background:var(--store-text); }
   .store-product-image :global(img) { display:block;width:100%;height:100%;object-fit:contain; }
   .store-product-copy { display:flex;flex-direction:column;padding:clamp(12px,1.4vw,20px); }
   .store-product-details { border-top:1px solid var(--store-line);margin-top:12px; }
