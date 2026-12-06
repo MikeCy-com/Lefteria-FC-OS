@@ -19,11 +19,11 @@
   let goalsBusy=$state(false);
   let goalsError=$state<string|null>(null);
   const key=(target:CoachFeedbackTarget)=>target.organization_id+':'+target.id;
-  const normalized=(value:string)=>value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('el-GR');
-  const visibleTargets=$derived(()=>{
+  const normalized=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('el-GR');
+  const visibleTargets=$derived(targets.filter(target=>{
     const needle=normalized(search.trim());
-    return needle?targets.filter(target=>normalized(`${target.name} ${target.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}`).includes(needle)):targets;
-  });
+    return !needle||normalized(`${target.name} ${target.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}`).includes(needle);
+  }));;
   const goalCategory:Record<CoachPlayerGoal['category'],string>={
     general:'Γενικός',physical:'Φυσική κατάσταση',technical:'Τεχνική',
     tactical:'Τακτική',mental:'Πνευματική ανάπτυξη',social:'Ομαδικότητα'
