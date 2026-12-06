@@ -186,7 +186,10 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.doesNotMatch(mixedHtml,/Άλλη περιοχή|Other group sentinel|Unassigned fixture sentinel|First-team fixture sentinel/);
 
     const {load:landingLoad}=await import('../src/routes/academy/+page.server.ts');
-    const withStats=await landingLoad({url:new URL('https://fixture.test/academy')});
+    const {load:layoutLoad}=await import('../src/routes/+layout.server.ts');
+    const landingUrl=new URL('https://fixture.test/academy');
+    const layoutData=layoutLoad({url:landingUrl});
+    const withStats=await landingLoad({url:landingUrl,parent:()=>layoutData});
     const withStatsHtml=render(Landing,{props:{data:withStats}}).body;
     assert.match(withStatsHtml,/Η ΑΚΑΔΗΜΙΑ ΣΕ ΑΡΙΘΜΟΥΣ/);
     assert.match(withStatsHtml,/>95%<\/strong>/);
