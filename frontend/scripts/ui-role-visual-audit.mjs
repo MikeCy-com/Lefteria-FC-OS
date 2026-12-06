@@ -76,7 +76,7 @@ try {
     ]}}));
     for(const role of roles){
       const page=await context.newPage();
-      const response=await page.goto(base+'/visual-role-audit?role='+role,{waitUntil:'domcontentloaded',timeout:60000});
+      const response=await page.goto(base+'/visual-role-audit?role='+role,{waitUntil:role==='fan'?'domcontentloaded':'networkidle',timeout:60000});
       await page.locator('[data-testid="mobile-app"]').waitFor({timeout:15000});
       await page.getByTestId(role==='parent'?'parent-dashboard-home':role+'-dashboard-home').waitFor();
       if(role==='fan')await page.getByTestId('fan-publication-link').first().waitFor();
