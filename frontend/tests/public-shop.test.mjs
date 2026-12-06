@@ -40,7 +40,7 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
     organization_id: 'lefteria_fc',
     products: [{ id: 'shirt', organization_id: 'lefteria_fc', name: 'Επίσημη φανέλα',
       category: 'Εμφάνιση', description: 'Αυθεντική φανέλα', image_url: null,
-      in_stock: true, price: 45, product_type: 'clothing', sizes: ['S', 'M'], delivery_options: [] },
+      in_stock: true, price: 45, product_type: 'clothing', sizes: ['S', 'M'], delivery_options: ['Παραλαβή από τον σύλλογο'] },
       { id: 'foreign', organization_id: 'wrong-organization', name: 'hidden-CRM-contact',
         category: 'none', description: null, image_url: null, in_stock: true, price: 1, product_type: 'other', sizes: [], delivery_options: [] }],
     tickets: [{ id: 'match-ticket', name: 'Εισιτήριο αγώνα', ticket_type: 'match',
@@ -105,6 +105,7 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
     const ticketsHTML = render(Shop, { props: {data:tickets} }).body;
     assert.match(ticketsHTML, /data-testid="tickets-section"/);
     assert.match(ticketsHTML, /Εισιτήριο αγώνα/);
+    assert.match(ticketsHTML, /topic=tickets(?:&amp;|&)organization_id=lefteria_fc_academy/);
     assert.match(ticketsHTML, /Under Developments/);
     assert.doesNotMatch(ticketsHTML, /data-testid="merchandise-section"|hidden-CRM-contact|<script>unsafe/);
 
@@ -113,6 +114,9 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
     assert.match(html, /data-testid="merchandise-section"/);
     assert.match(html, /Επίσημη φανέλα/);
     assert.match(html, /Αυθεντική φανέλα/);
+    assert.match(html, /Λεπτομέρειες προϊόντος/);
+    assert.match(html, /Παραλαβή από τον σύλλογο/);
+    assert.match(html, /aria-label="Διαθέσιμα μεγέθη"/);
     assert.match(html, /ΣΕ ΑΠΟΘΕΜΑ/);
     assert.match(html, /&lt;script(?:>|&gt;)unsafe&lt;\/script(?:>|&gt;)/);
     assert.doesNotMatch(html, /hidden-CRM-contact|data-testid="tickets-section"|checkout-submit/);
