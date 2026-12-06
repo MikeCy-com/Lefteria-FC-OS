@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LefteriaFc.Application.CalendarImport;
+using LefteriaFc.Application.MobileAuth;
 using LefteriaFc.Application.Roster;
 using LefteriaFc.Domain.Identity;
 using LefteriaFc.Domain.Organizations;
@@ -552,6 +553,25 @@ internal sealed partial class IdentityHttpChecks
     private async Task CalendarEventChecksAsync(CalendarDatabaseFixture input,HttpClient player,HttpClient parent,HttpClient coach,HttpClient management,HttpClient fan)
     {
         var hostPath="/api/mobile/calendar/event/"+input.Id("host");
+        var parentAccount=input.Accounts.Plan.Mobiles.Single(row=>row.Role=="parent");
+        var probeSession=new MobileSession(Guid.NewGuid(),parentAccount.Id,parentAccount.Phone,MobileRole.Parent,DateTimeOffset.UtcNow.AddMinutes(5));
+        await using(var probeContext=database.CreateContext())
+        {
+            try
+            {
+                var probe=await new PostgresMobileCalendarRepository(probeContext).GetEventAsync(
+                    probeSession,input.Id("host"),"event",input.Accounts.ChildId,CancellationToken.None);
+                Check.Equal(input.Id("host"),probe.Item?.Id,"Single-event repository lookup returned the wrong source row.");
+            }
+            catch(NpgsqlException error)
+            {
+                throw new InvalidOperationException($"Single-event repository query failed. SQLSTATE={error.SqlState}; exception={error.GetType().Name}.");
+            }
+            catch(MobileAuthException error) when(error.Code==MobileAuthErrorCode.CalendarUnavailable)
+            {
+                throw new InvalidOperationException($"Single-event repository rejected the public projection with {error.Code}.");
+            }
+        }
         var member=await CalendarRequestAsync(parent,HttpMethod.Get,hostPath,null,200);
         Check.Equal(input.Accounts.ChildId,member.GetProperty("selected_player_id").GetString(),"Single-event lookup did not retain the canonical child selection.");
         Check.Equal(input.Id("host"),member.GetProperty("item").GetProperty("id").GetString(),"Single-event lookup returned the wrong item.");
@@ -594,6 +614,10 @@ internal sealed partial class IdentityHttpChecks
         var writePath="/api/mobile/availability";
         var month="/api/mobile/calendar?month=2026-10";
         var membership=await context.RosterPlayerAcademyGroups.AsNoTracking().SingleAsync(row=>row.PlayerId==input.Accounts.ChildId&&row.AcademyGroupId==input.Accounts.GroupId);
+        var eventPath="/api/mobile/calendar/event/"+input.Id("host");
+        await AtFinalQueryAsync(()=>CalendarRequestAsync(parent,HttpMethod.Get,eventPath,null,404),
+            ()=>context.RosterPlayerAcademyGroups.Where(row=>row.PlayerId==membership.PlayerId&&row.AcademyGroupId==membership.AcademyGroupId).ExecuteDeleteAsync(),
+            async()=>{context.RosterPlayerAcademyGroups.Add(membership);await context.SaveChangesAsync();});
         await AtFinalQueryAsync(()=>CalendarRequestAsync(parent,HttpMethod.Post,writePath,new{event_id=input.Id("host"),player_id=input.Accounts.ChildId,status="not_going"},403),
             ()=>context.RosterPlayerAcademyGroups.Where(row=>row.PlayerId==membership.PlayerId&&row.AcademyGroupId==membership.AcademyGroupId).ExecuteDeleteAsync(),
             async()=>{context.RosterPlayerAcademyGroups.Add(membership);await context.SaveChangesAsync();});

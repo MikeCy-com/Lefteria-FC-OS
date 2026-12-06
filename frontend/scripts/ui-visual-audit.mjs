@@ -1051,10 +1051,10 @@ try {
               failures.push('home: the editorial image must span the hero '+JSON.stringify({hero,copy,image}));
             if(fixture.x<copy.right-2||fixture.right>image.right+2||fixture.y<image.y-2||fixture.bottom>hero.bottom+2)
               failures.push('home: the next match must sit beside the headline inside the hero '+JSON.stringify({fixture,hero,copy,image}));
-            if(tiles.y<hero.bottom-2||news.y<tiles.bottom-2)
-              failures.push('home: the destination cards and news must follow the hero in sequence');
-            if(motto.y<news.bottom-2||supporter.y<motto.bottom-2||supporter.height<120)
-              failures.push('home: club activity and supporter artwork must be visible in order');
+          if(tiles.y<hero.bottom-2||supporter.y<tiles.bottom-2||news.y<supporter.bottom-2)
+            failures.push('home: destination cards, supporter artwork and news must follow the hero in sequence');
+          if(motto.y<hero.y-2||motto.bottom>hero.bottom+2||supporter.height<120)
+            failures.push('home: the club motto must remain inside the hero and supporter artwork must remain visible');
           }
         }
         if (route.name==='first-team') {

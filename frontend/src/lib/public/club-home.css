@@ -7,6 +7,7 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(270px, .7fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   column-gap: var(--lf-layout-gutter, clamp(12px, 2vw, 32px));
   isolation: isolate;
   min-height: clamp(500px, 43vw, 680px);
@@ -65,13 +66,23 @@
 }
 .club-hero-controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-self: start;
-  gap: 4px;
-  padding-block-start: 9px;
+  justify-content: space-between;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  z-index: 1;
+  min-width: 0;
+  padding: 8px var(--club-page-padding) max(10px, env(safe-area-inset-bottom));
   border-block-start: 1px solid color-mix(in srgb, var(--lf-color-text) 32%, transparent);
 }
+.home-brand-interval {
+  min-width: 0;
+  color: var(--lf-color-accent);
+  font: 800 13px/1.2 var(--club-display);
+  text-transform: uppercase;
+  letter-spacing: .025em;
+}
+.club-hero-control-buttons { display: flex; flex: none; align-items: center; gap: 4px; }
 .club-hero-controls button {
   display: inline-flex;
   align-items: center;
@@ -441,7 +452,7 @@
 }
 
 @media (max-width: 767px) {
-  .club-hero-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .club-hero-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; min-height: 0; }
   .club-hero-panel { gap: 15px; padding: clamp(62px, 15vw, 104px) var(--club-page-padding) 14px; }
   .club-hero-copy { padding: 0; }
   .public-site[data-experience="club"] .club-hero-copy h1 {
@@ -454,7 +465,14 @@
   }
   .club-fixture-strip { grid-column: 1; grid-row: 2; width: 100%; padding: 14px var(--club-page-padding) 24px; margin-inline-end: 0; }
   .club-hero-actions { margin-block-start: 16px; }
-  .club-hero-layout .club-slide-arrow { display: none; }
+  .club-hero-controls { grid-column: 1; grid-row: 3; gap: 8px; padding: 8px var(--club-page-padding) 12px; }
+  .home-brand-interval { max-width: 42%; font-size: 11px; }
+  .club-hero-control-buttons { gap: 0; }
+  .club-hero-control-buttons .club-slide-arrow { display: inline-flex; min-width: 30px; width: 30px; }
+  .club-hero-control-buttons .club-slide-select { min-width: 20px; width: 20px; padding: 0; overflow: hidden; font-size: 0; }
+  .club-hero-control-buttons .club-slide-select::after { width: 7px; height: 7px; content: ""; border-radius: 50%; background: currentColor; }
+  .club-hero-control-buttons .club-slide-select[aria-pressed="true"] { border-color: transparent; }
+  .club-hero-control-buttons [data-testid="hero-slide-toggle"] { min-width: 34px; width: 34px; }
   .club-home-community { grid-template-columns: minmax(0, 1fr); }
   .public-site[data-experience="club"] .club-home-news .public-news-grid { grid-template-columns: minmax(0, 1fr); }
   .public-site[data-experience="club"] .club-home-news .public-news-grid .public-news-quote { grid-column: auto; }

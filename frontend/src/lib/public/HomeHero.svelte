@@ -27,6 +27,7 @@
   let index = $state(0); let paused = $state(false); let visible = $state(true); let reduced = $state(false);
   let hovered = $state(false); let focused = $state(false); let hidden = $state(false); let region: HTMLElement;
   const club = $derived(site?.club); const firstTeamBanner = $derived(firstTeamHeroBanner(site?.teams));
+  const homeMotto = $derived(club?.motto?.trim() || 'ΜΙΑ ΟΜΑΔΑ. ΕΝΑ ΟΝΕΙΡΟ.');
   const academySlide = $derived(index === 0);
   // Match the source site's published media: Academy group artwork leads the
   // first slide and the published First Team/stadium image leads the second.
@@ -94,14 +95,6 @@
         {/if}
       </div>
     </div>
-    <div class="club-hero-controls" role="group" aria-label="Εναλλαγή κεντρικών εικόνων" data-testid="hero-slide-controls">
-      <button type="button" class="club-slide-arrow" onclick={() => select(index - 1)} aria-label="Προηγούμενη εικόνα" title="Προηγούμενη εικόνα" data-testid="hero-slide-previous"><Icon name="back" size={19} /></button>
-      {#each ['Ακαδημία','Πρώτη ομάδα'] as label, position}
-        <button type="button" onclick={() => select(position)} aria-pressed={index === position} data-testid={`hero-slide-select-${position}`}>{label}</button>
-      {/each}
-      <button type="button" class="club-slide-arrow" onclick={() => select(index + 1)} aria-label="Επόμενη εικόνα" title="Επόμενη εικόνα" data-testid="hero-slide-next"><Icon name="chevron" size={19} /></button>
-      <button type="button" onclick={() => { paused = !paused; focused = false; }} aria-label={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} title={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} aria-pressed={paused} data-testid="hero-slide-toggle"><Icon name={paused ? 'play' : 'pause'} size={16} /></button>
-    </div>
     </div>
     <div class="club-hero-media" aria-hidden="true">
       {#each backgrounds as image, position}
@@ -155,6 +148,17 @@
           <a href="/team?tab=schedule" class="public-button public-fixture-details" data-testid="hero-fixture-schedule">Δες το πρόγραμμα <Icon name="arrow" size={18} /></a>
         {/if}
       </aside>
+    </div>
+    <div class="club-hero-controls" role="group" aria-label="Εναλλαγή κεντρικών εικόνων" data-testid="hero-slide-controls">
+      <span class="home-brand-interval" data-testid="home-brand-interval">{homeMotto}</span>
+      <div class="club-hero-control-buttons">
+        <button type="button" class="club-slide-arrow" onclick={() => select(index - 1)} aria-label="Προηγούμενη εικόνα" title="Προηγούμενη εικόνα" data-testid="hero-slide-previous"><Icon name="back" size={19} /></button>
+        {#each ['Ακαδημία','Πρώτη ομάδα'] as label, position}
+          <button type="button" class="club-slide-select" onclick={() => select(position)} aria-label={`Προβολή εικόνας: ${label}`} aria-pressed={index === position} data-testid={`hero-slide-select-${position}`}>{label}</button>
+        {/each}
+        <button type="button" class="club-slide-arrow" onclick={() => select(index + 1)} aria-label="Επόμενη εικόνα" title="Επόμενη εικόνα" data-testid="hero-slide-next"><Icon name="chevron" size={19} /></button>
+        <button type="button" onclick={() => { paused = !paused; focused = false; }} aria-label={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} title={paused ? 'Έναρξη αυτόματης εναλλαγής' : 'Παύση αυτόματης εναλλαγής'} aria-pressed={paused} data-testid="hero-slide-toggle"><Icon name={paused ? 'play' : 'pause'} size={16} /></button>
+      </div>
     </div>
   </div>
 </section>
