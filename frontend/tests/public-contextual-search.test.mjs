@@ -64,8 +64,8 @@ test('groups and published news stay in the correct organization, even with mixe
     {id:'foreign',organization_id:team,name:'Δοκιμή First Team'}
   ];
   const news=[
-    {id:'academy-news',organization_id:academy,title:'Δοκιμή Νέα Ακαδημίας'},
-    {id:'team-news',organization_id:team,title:'Δοκιμή Νέα Πρώτης Ομάδας'}
+    {id:'academy-record',public_slug:'academy-news',organization_id:academy,title:'Δοκιμή Νέα Ακαδημίας'},
+    {id:'team-record',public_slug:'team-news',organization_id:team,title:'Δοκιμή Νέα Πρώτης Ομάδας'}
   ];
   const a=publicSearch('δοκιμη',groups,news,{organization:academy});
   assert.equal(a.length,2);

@@ -134,6 +134,7 @@ internal sealed partial class IdentityHttpChecks
             await database.AssertPublicRouteSlugRegistryAsync();
             await database.AssertNewsSlugRegistryAsync();
             await database.AssertConcurrentNewsSlugClaimAsync();
+            await database.AssertConcurrentNewsPublicationsAsync();
             await database.AssertPublicContentRuntimeBoundaryAsync();
             await database.AssertPublicProjectionConstraintAsync();
             await database.AssertWebPlatformForwardRecoveryAsync();

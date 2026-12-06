@@ -2,7 +2,7 @@
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import {TAB_NAMES,publicAppHref,type PublicAppTab} from '../navigation';
   import {guestLoginHref} from '../guest-navigation';
-  import {greekDate,markdownBlocks,inlineTokens,fixtureStatus} from '../../public/content';
+  import {articleSegment,greekDate,markdownBlocks,inlineTokens,fixtureStatus} from '../../public/content';
   import {formatShopPrice} from '../../public/shop';
   import PublicImage from '../../public/PublicImage.svelte';
   let {tab,view,guest=false,matchId=null}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null}=$props();
@@ -31,7 +31,7 @@
     </nav>
     <div class="cards">
       {#each view.news.items as article, index (article.id)}
-        <a class="panel news-card" class:news-lead={index===0&&view.page===1} href={publicAppHref('news',{article:article.id,organization_id:article.organization_id})} data-testid="mobile-public-article-link">
+        <a class="panel news-card" class:news-lead={index===0&&view.page===1} href={publicAppHref('news',{article:articleSegment(article),organization_id:article.organization_id})} data-testid="mobile-public-article-link">
           {#if article.image_url}<PublicImage src={article.image_url} alt=""/>{/if}
           <div class="news-copy"><small>{article.category} · {greekDate(article.created_at)}</small><h2>{article.title}</h2><p>{article.excerpt}</p></div>
         </a>

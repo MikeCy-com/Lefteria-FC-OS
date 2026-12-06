@@ -17,8 +17,13 @@ public sealed class PublishedNewsPermalinks : Migration
       DECLARE stem text; candidate text; ending text; ordinal integer := 1;
         current_slug text; current_revision bigint;
       BEGIN
-        LOCK TABLE public_content.documents IN SHARE MODE;
+        -- A publication already holds ROW EXCLUSIVE on documents. Keep it
+        -- throughout the deferred claim; independent inserts can both commit.
+        -- Manual renames take SHARE on documents first, which excludes these
+        -- writes. Both paths serialize only the alias check and reservation.
         LOCK TABLE public_content.news_slug_aliases IN SHARE ROW EXCLUSIVE MODE;
+        IF EXISTS(SELECT 1 FROM public_content.news_slug_aliases WHERE slug=_id)
+          THEN RAISE EXCEPTION 'news_slug_legacy_collision' USING ERRCODE='23505'; END IF;
         SELECT c.slug,c.revision INTO current_slug,current_revision FROM public_content.news_slug_current c
           WHERE c.organization_id=_org AND c.article_id=_id;
         IF current_slug IS NOT NULL AND current_slug !~ '[a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12}' THEN RETURN; END IF;
@@ -31,7 +36,10 @@ public sealed class PublishedNewsPermalinks : Migration
             AND NOT EXISTS(SELECT 1 FROM public_content.news_slug_aliases WHERE slug=candidate);
           ordinal := ordinal+1;
         END LOOP;
-        PERFORM public_content.claim_news_slug(_org,_id,candidate,coalesce(current_revision,0));
+        INSERT INTO public_content.news_slug_aliases(slug,organization_id,article_id) VALUES(candidate,_org,_id);
+        INSERT INTO public_content.news_slug_current(organization_id,article_id,slug,revision)
+          VALUES(_org,_id,candidate,coalesce(current_revision,0)+1)
+          ON CONFLICT(kind,organization_id,article_id) DO UPDATE SET slug=excluded.slug,revision=excluded.revision;
       END $assign$;
       REVOKE ALL ON FUNCTION public_content.ensure_news_permalink(text,text,text) FROM PUBLIC;
 

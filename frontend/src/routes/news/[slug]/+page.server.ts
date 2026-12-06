@@ -12,11 +12,10 @@ export const load = async ({ url, params }: { url: URL; params: { slug: string }
   }
   if (data.articleAvailable && data.article &&
       (!data.newsScope || data.article.organization_id === data.newsScope)) {
-    if (!articlePublicSlug(data.article)) error(503, 'Ο σύνδεσμος του άρθρου δεν είναι ακόμη διαθέσιμος.');
     const canonical = articleLink(data.article, data.newsScope);
     const canonicalUrl = new URL(canonical, url.origin);
     if (url.pathname !== canonicalUrl.pathname) {
-      redirect(301, canonicalUrl.pathname + canonicalUrl.search);
+      redirect(articlePublicSlug(data.article) ? 301 : 307, canonicalUrl.pathname + canonicalUrl.search);
     }
   }
   return data;

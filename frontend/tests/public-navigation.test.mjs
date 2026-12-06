@@ -38,11 +38,11 @@ test('player profiles use their resolved organization to highlight the correct n
 
 test('real public search normalizes Greek accents/case, keeps news and groups, deduplicates routes and bounds results', () => {
   const group = {id:'group',name:'Δοκιμή'};
-  const news = Array.from({length:30},(_,i) => ({id:'news-'+i,title:'Νέα Δοκιμή '+i,organization_id:'lefteria_fc'}));
+  const news = Array.from({length:30},(_,i) => ({id:'news-'+i,public_slug:'nea-dokimi-'+i,title:'Νέα Δοκιμή '+i,organization_id:'lefteria_fc'}));
   assert.equal(publicSearch('ΑΠΟΤΕΛΕΣΜΑΤΑ',[],[]).filter(row => row.path === '/team?tab=results').length,1);
   const results = publicSearch('δοκιμη',[group],news);
   assert.equal(results.length,16); assert.equal(results[0].path,academyGroupLink(group));
-  assert.ok(results.some(row => row.path.startsWith('/news/νεα-δοκιμη')));
+  assert.ok(results.some(row => row.path.startsWith('/news/nea-dokimi-')));
   assert.deepEqual(publicSearch('δεν υπάρχει τέτοια σελίδα',[],[]),[]);
 });
 

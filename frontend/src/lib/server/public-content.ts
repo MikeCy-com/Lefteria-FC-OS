@@ -3,6 +3,7 @@ import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
 import { publishedHomeReviews } from '../public/home-reviews';
 import { publishedHomeSponsors } from '../public/home-sponsors';
+import { articlePublicSlug, transitionalNewsDirectory } from '../public/content';
 import { isPollList, type ClubPoll } from '../engagement/polls';
 import { verifiedPublicSite } from '../public/verified-site';
 import { projectPotm } from '../public/potm';
@@ -33,11 +34,54 @@ async function requestSite(organization: PublicOrganization): Promise<{ value: P
     return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
 }
-async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
+async function requestNewsPage(organization: PublicNewsScope, offset: number, category: string, limit: number): Promise<{ value: PublicNews | null; status: number }> {
   try {
     const result = await publicApi().GET('/api/public/news', { params: { query: { ...(organization ? { organization_id: organization } : {}), offset, limit, ...(category ? { category } : {}) } } });
     return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
+}
+type LegacyArticleRoute = { id: string; slug: string };
+const pendingNewsRoutes = new Map<PublicOrganization, Promise<LegacyArticleRoute[] | null>>();
+// Older API versions accept only raw IDs. Build a deterministic directory from
+// their published edition. Modern API responses take the direct detail path.
+async function readLegacyNewsRoutes(owner: PublicOrganization): Promise<LegacyArticleRoute[] | null> {
+  const rows: PublicArticle[] = [];
+  const seen = new Set<string>();
+  const limit = 100;
+  let total: number | null = null;
+  for (let offset=0; offset<=20000; offset+=limit) {
+    const page = (await requestNewsPage(owner,offset,'',limit)).value;
+    if (!page || typeof page.total !== 'number' || !Number.isSafeInteger(page.total) || page.total < 0 ||
+      total !== null && total !== page.total || page.total > 20100 || !Array.isArray(page.items) ||
+      page.items.length !== Math.min(limit,page.total-offset)) return null;
+    total = page.total;
+    for (const article of page.items) {
+      if (article.organization_id !== owner || seen.has(article.id)) return null;
+      seen.add(article.id);
+      // Discard body, media and excerpts as each page arrives.
+      rows.push({...article,content:'',excerpt:'',image_url:null});
+    }
+    if (offset+limit>=total)
+      return transitionalNewsDirectory(rows).map(article => ({id:article.id,slug:article.transitional_slug!}));
+  }
+  return null;
+}
+function legacyNewsRoutes(owner: PublicOrganization): Promise<LegacyArticleRoute[] | null> {
+  const pending = pendingNewsRoutes.get(owner);
+  if (pending) return pending;
+  const task = readLegacyNewsRoutes(owner).finally(() => pendingNewsRoutes.delete(owner));
+  pendingNewsRoutes.set(owner,task);
+  return task;
+}
+async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
+  const result = await requestNewsPage(organization,offset,category,limit);
+  if (!result.value || result.value.items.every(article => articlePublicSlug(article))) return result;
+  const entries = await Promise.all((['lefteria_fc','lefteria_fc_academy'] as const)
+    .filter(owner => result.value!.items.some(article => article.organization_id===owner && !articlePublicSlug(article)))
+    .map(async owner => [owner,new Map((await legacyNewsRoutes(owner))?.map(route => [route.id,route.slug]))] as const));
+  const routes = new Map(entries);
+  const items = result.value.items.map(article => ({...article,transitional_slug:routes.get(article.organization_id as PublicOrganization)?.get(article.id)}));
+  return {...result, value:{...result.value,items}};
 }
 async function requestArticle(organization: PublicNewsScope, id: string): Promise<{ value: PublicArticle | null; status: number }> {
   try {
@@ -170,6 +214,25 @@ export async function loadPublicArticle(url: URL, slug: string) {
   const articleTask = (async () => {
     let result = await requestArticle(newsScope, candidates[0]);
     if (result.status === 404 && candidates.length > 1) result = await requestArticle(newsScope, candidates[1]);
+    if (result.status === 404 && /^anagnosi-(akadimia|omada)-/.test(slug)) {
+      const owner = slug.startsWith('anagnosi-akadimia-') ? 'lefteria_fc_academy' : 'lefteria_fc';
+      if (newsScope && newsScope !== owner) return result;
+      const directory = await legacyNewsRoutes(owner);
+      if (!directory) return {value:null,status:503};
+      const match = directory.find(route => route.slug===slug);
+      if (match) {
+        result = await requestArticle(owner,match.id);
+        if (result.value?.organization_id !== owner || result.value.id !== match.id) return {value:null,status:503};
+        return {...result,value:{...result.value,transitional_slug:match.slug}};
+      }
+    }
+    if (result.value && !articlePublicSlug(result.value)) {
+      const owner = result.value.organization_id;
+      if (owner !== 'lefteria_fc' && owner !== 'lefteria_fc_academy') return {value:null,status:503};
+      const id = result.value.id;
+      const slug = (await legacyNewsRoutes(owner))?.find(route => route.id===id)?.slug;
+      if (slug) return {...result,value:{...result.value,transitional_slug:slug}};
+    }
     return result;
   })();
   const [site, article] = await Promise.all([loadPublicSite(url), articleTask]);

@@ -1,4 +1,5 @@
 import type { PublicArticle, PublicFixture, PublicNewsScope, PublicOrganization } from './types';
+import { publicSlug } from './public-urls.ts';
 
 export function articlePublicSlug(article: PublicArticle): string | null {
   const slug = article.public_slug;
@@ -6,8 +7,30 @@ export function articlePublicSlug(article: PublicArticle): string | null {
     && !/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/.test(slug) ? slug : null;
 }
 export function articleLink(article: PublicArticle, newsScope: PublicNewsScope = null): string {
-  const slug = articlePublicSlug(article);
-  return (slug ? '/news/' + slug : '/news') + (newsScope ? '?organization_id=' + newsScope : '');
+  return '/news/' + articleSegment(article) + (newsScope ? '?organization_id=' + newsScope : '');
+}
+function transitionalArticleBasis(article: PublicArticle): string {
+  const headline = article.title.replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/gi, '');
+  const date = article.created_at?.slice(0,10) ?? '';
+  const edition = article.organization_id === 'lefteria_fc_academy' ? 'akadimia' : 'omada';
+  return publicSlug('anagnosi-' + edition + '-' + date + '-' + headline);
+}
+export function articleSegment(article: PublicArticle): string {
+  return articlePublicSlug(article) ?? article.transitional_slug ?? transitionalArticleBasis(article);
+}
+export function transitionalNewsDirectory(articles: readonly PublicArticle[]): PublicArticle[] {
+  const reserved = new Set(articles.flatMap(row => [row.id, articlePublicSlug(row) ?? '']));
+  const sorted = [...articles].sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return sorted.map(article => {
+    const basis = transitionalArticleBasis(article);
+    let candidate = basis;
+    for (let ordinal = 2; reserved.has(candidate); ordinal++) {
+      const suffix = '-' + ordinal;
+      candidate = basis.slice(0,80-suffix.length).replace(/-+$/,'') + suffix;
+    }
+    reserved.add(candidate);
+    return { ...article, transitional_slug: candidate };
+  });
 }
 export function newsLink(newsScope: PublicNewsScope, category = '', page = 1): string {
   const query = new URLSearchParams();
