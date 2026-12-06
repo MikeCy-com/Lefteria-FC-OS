@@ -942,6 +942,12 @@ BEGIN
     NOT has_function_privilege(current_user,'club.fan_community_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,text,text,text,text,bytea)','EXECUTE') OR
     NOT has_function_privilege(current_user,'club.read_fan_owner_cover(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     THEN RAISE EXCEPTION 'Fan owner profile permission boundary is unsafe'; END IF;
+  IF has_table_privilege(current_user,'club.fan_community_posts','SELECT,INSERT,UPDATE,DELETE') OR
+    has_table_privilege(current_user,'club.fan_community_post_images','SELECT,INSERT,UPDATE,DELETE') OR
+    has_function_privilege(current_user,'club.fan_owner_post_view(club.fan_community_posts)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_owner_posts(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text,text,integer,integer,bytea)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_owner_post_image(uuid,bigint,uuid,text,text,timestamptz,uuid,integer)','EXECUTE')
+    THEN RAISE EXCEPTION 'Fan owner post permissions are unsafe'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;
