@@ -1,0 +1,76 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import {beforeNavigate} from '$app/navigation';
+  import type {MobileAuthController} from '../controller.ts';
+  import type {GuardianLearningSummary} from '../guardian-learning-summary.ts';
+
+  let {controller,identityId,playerId,inScope}:{
+    controller:MobileAuthController;identityId:string;playerId:string;
+    inScope:(identityId:string,playerId:string)=>boolean;
+  }=$props();
+  let summary=$state<GuardianLearningSummary|null>(null),loading=$state(false),unavailable=$state(false);
+  let epoch=0,alive=false;
+  let capability:ReturnType<MobileAuthController['guardianLearningSummarySession']>=null;
+  const visible=()=>document.visibilityState==='visible';
+
+  function clear(){epoch++;capability=null;summary=null;loading=false;unavailable=false;}
+  async function read(){
+    const source=controller,identity=identityId,child=playerId;
+    if(!alive||!visible()||loading||!inScope(identity,child))return;
+    clear();
+    const session=source.guardianLearningSummarySession(identity,child);
+    if(!session){unavailable=true;return;}
+    capability=session;
+    const current=++epoch;
+    loading=true;
+    const data=await session.read();
+    if(current!==epoch||!alive||!visible()||source!==controller||!session.isCurrent()||!inScope(identity,child))return;
+    loading=false;summary=data;unavailable=!data;
+  }
+
+  beforeNavigate(clear);
+  onMount(()=>{
+    alive=true;
+    const unsubscribe=controller.subscribe(()=>{
+      if(capability&&(!capability.isCurrent()||!inScope(identityId,playerId)))clear();
+    });
+    const visibility=()=>{if(!visible())clear();};
+    document.addEventListener('visibilitychange',visibility);
+    return()=>{alive=false;clear();unsubscribe();document.removeEventListener('visibilitychange',visibility);};
+  });
+</script>
+
+<section class="app-surface guardian-progress" aria-label="Εκπαιδευτική πρόοδος"
+  aria-busy={loading} data-testid="guardian-learning-summary">
+  <header>
+    <h2>Εκπαιδευτική πρόοδος</h2>
+    <button type="button" aria-disabled={loading} onclick={()=>void read()}
+      data-testid="guardian-learning-summary-read">Έλεγχος προόδου</button>
+  </header>
+  <div aria-live="polite">
+    {#if loading}<p role="status">Έλεγχος προόδου…</p>
+    {:else if unavailable}
+      <p data-testid="guardian-learning-summary-unavailable">Η εκπαιδευτική πρόοδος δεν είναι διαθέσιμη.</p>
+    {:else if summary}
+      <div data-testid="guardian-learning-summary-result">
+        {#if summary.status==='available'}
+          <p>Ενότητα {summary.unit_number}</p>
+          <dl>
+            <dt>Μάθημα</dt><dd>{summary.lesson_completed?'Ολοκληρώθηκε':'Δεν ολοκληρώθηκε'}</dd>
+            <dt>Αξιολόγηση</dt><dd>{summary.assessment_completed?'Ολοκληρώθηκε':'Δεν ολοκληρώθηκε'}</dd>
+          </dl>
+        {:else if summary.status==='not_started'}<p>Δεν έχει ξεκινήσει η εκπαιδευτική διαδρομή.</p>
+        {:else}<p>Η εκπαιδευτική διαδρομή είναι σε αναμονή.</p>{/if}
+      </div>
+    {/if}
+  </div>
+</section>
+<style>
+  .guardian-progress{padding:14px;min-width:0}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  h2{margin:0}
+  button{font:inherit;min-height:44px;max-width:100%;padding:8px 12px;border:1px solid var(--lf-accent);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+  button[aria-disabled=true]{opacity:.6;cursor:default}
+  dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin:0}
+  dd{margin:0;overflow-wrap:anywhere}
+</style>
