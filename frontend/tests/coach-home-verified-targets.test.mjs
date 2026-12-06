@@ -8,6 +8,9 @@ const controller=readFileSync(new URL('../src/lib/mobile/controller.ts',import.m
 const route=readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
 test('coach target panel is a strict private, current-assignment read',()=>{
   assert.match(component,/controller\.getCoachFeedbackTargets\(\)/);
+  assert.match(component,/data-testid="coach-player-directory-search"/);
+  assert.match(component,/visibleTargets/);
+  assert.doesNotMatch(component,/targets\\.slice\\(0,8\\)/);
   assert.match(component,/target\.organization_id==='lefteria_fc_academy'/);
   assert.match(component,/return\(\)=>\{alive=false;revision\+\+;goalRevision\+\+;targets=\[\];goals=\[\];\}/);
   assert.match(controller,/state\.user\?\.role!=='coach'/);
