@@ -114,6 +114,7 @@ GRANT UPDATE (revoked_at) ON identity.admin_sessions TO :"admin_auth_role";
 GRANT UPDATE (tokens,updated_at) ON identity.admin_auth_rate_buckets TO :"admin_auth_role";
 GRANT INSERT ON audit.security_events TO :"admin_auth_role";
 GRANT SELECT ON public_content.documents,public_content.import_state,public_content.edits TO :"admin_auth_role";
+GRANT SELECT ON public_content.published_news_routes TO :"admin_auth_role";
 GRANT INSERT ON public_content.edits TO :"admin_auth_role";
 GRANT UPDATE (data_json,version) ON public_content.edits TO :"admin_auth_role";
 -- Private unpublished CMS drafts: never grant to the public/mobile role.

@@ -5343,6 +5343,7 @@ export interface components {
             image_url: null | string;
             is_featured: boolean;
             organization_id: string;
+            public_slug?: null | string;
             title: string;
         };
         PublicChangelogDocument: {

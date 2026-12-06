@@ -13,7 +13,11 @@ public sealed record PublicAcademyGroup(string Id, string OrganizationId, string
     string? BannerUrl, string? Season, int DisplayOrder,
     string? CityId = null, string? LocationId = null, string? CitySlug = null, string? LocationSlug = null);
 public sealed record PublicArticle(string Id, string OrganizationId, string Title, string Content,
-    string Excerpt, string? ImageUrl, string Category, string Audience, bool IsFeatured, DateTimeOffset? CreatedAt);
+    string Excerpt, string? ImageUrl, string Category, string Audience, bool IsFeatured, DateTimeOffset? CreatedAt)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+}
 public sealed record PublicFixture(string Id, string OrganizationId, string HomeTeam, string AwayTeam,
     string? HomeTeamLogo, string? AwayTeamLogo, int? HomeScore, int? AwayScore,
     DateOnly MatchDate, string? MatchTime, string? Venue, string? Competition, string Status,

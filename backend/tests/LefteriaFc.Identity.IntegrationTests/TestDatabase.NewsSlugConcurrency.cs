@@ -14,13 +14,17 @@ internal sealed partial class TestDatabase
         var owners = new[] { "lefteria_fc", "lefteria_fc_academy" };
         await using var control = new NpgsqlConnection(fixture.AdminConnectionString);
         await control.OpenAsync();
+        var originals = new Dictionary<string, (string Slug, long Revision)>();
         await using (var preflight = new NpgsqlCommand("""
-            SELECT count(*) FROM public_content.news_slug_aliases
+            SELECT organization_id,slug,revision FROM public_content.news_slug_current
               WHERE kind='news' AND article_id='shared'
             """, control))
         {
-            if ((long)(await preflight.ExecuteScalarAsync())! != 0)
-                throw new InvalidOperationException("Unexpected existing reservations in disposable news fixture.");
+            await using var reader = await preflight.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                originals.Add(reader.GetString(0), (reader.GetString(1), reader.GetInt64(2)));
+            if (!owners.All(originals.ContainsKey) || originals.Count != owners.Length)
+                throw new InvalidOperationException("Both published editions need their own initial permalink.");
         }
 
         var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -30,10 +34,11 @@ internal sealed partial class TestDatabase
             await connection.OpenAsync();
             await start.Task;
             await using var command = new NpgsqlCommand("""
-                SELECT public_content.claim_news_slug(@owner,'shared',@slug,0)
+                SELECT public_content.claim_news_slug(@owner,'shared',@slug,@revision)
                 """, connection) { CommandTimeout = 20 };
             command.Parameters.AddWithValue("owner", owner);
             command.Parameters.AddWithValue("slug", slug);
+            command.Parameters.AddWithValue("revision", originals[owner].Revision);
             try
             {
                 return (string?)await command.ExecuteScalarAsync() == slug
@@ -66,18 +71,25 @@ internal sealed partial class TestDatabase
         }
         finally
         {
-            // Remove only this random, test-owned slug, never an existing alias.
+            // Restore the original public route before removing only our random alias.
             await using var transaction = await control.BeginTransactionAsync();
-            foreach (var statement in new[]
+            foreach (var owner in owners)
             {
-                "DELETE FROM public_content.news_slug_current WHERE slug=@slug AND kind='news' AND article_id='shared'",
-                "DELETE FROM public_content.news_slug_aliases WHERE slug=@slug AND kind='news' AND article_id='shared'"
-            })
-            {
-                await using var cleanup = new NpgsqlCommand(statement, control, transaction);
-                cleanup.Parameters.AddWithValue("slug", slug);
-                await cleanup.ExecuteNonQueryAsync();
+                await using var restore = new NpgsqlCommand("""
+                    SELECT public_content.claim_news_slug(organization_id,article_id,@original,revision)
+                    FROM public_content.news_slug_current
+                    WHERE organization_id=@owner AND article_id='shared' AND slug=@slug
+                    """, control, transaction);
+                restore.Parameters.AddWithValue("original", originals[owner].Slug);
+                restore.Parameters.AddWithValue("owner", owner);
+                restore.Parameters.AddWithValue("slug", slug);
+                await restore.ExecuteNonQueryAsync();
             }
+            await using var cleanup = new NpgsqlCommand("""
+                DELETE FROM public_content.news_slug_aliases WHERE slug=@slug AND kind='news' AND article_id='shared'
+                """, control, transaction);
+            cleanup.Parameters.AddWithValue("slug", slug);
+            await cleanup.ExecuteNonQueryAsync();
             await transaction.CommitAsync();
         }
     }

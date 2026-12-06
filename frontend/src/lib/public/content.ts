@@ -1,9 +1,13 @@
 import type { PublicArticle, PublicFixture, PublicNewsScope, PublicOrganization } from './types';
 
+export function articlePublicSlug(article: PublicArticle): string | null {
+  const slug = article.public_slug;
+  return typeof slug === 'string' && slug.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    && !/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/.test(slug) ? slug : null;
+}
 export function articleLink(article: PublicArticle, newsScope: PublicNewsScope = null): string {
-  const slug = article.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('el-GR')
-    .replace(/[^a-z0-9α-ω]+/g, '-').slice(0, 80).replace(/^-+|-+$/g, '');
-  return `/news/${slug ? slug + '--' : ''}${encodeURIComponent(article.id)}${newsScope ? '?organization_id=' + newsScope : ''}`;
+  const slug = articlePublicSlug(article);
+  return (slug ? '/news/' + slug : '/news') + (newsScope ? '?organization_id=' + newsScope : '');
 }
 export function newsLink(newsScope: PublicNewsScope, category = '', page = 1): string {
   const query = new URLSearchParams();

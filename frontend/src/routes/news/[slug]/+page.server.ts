@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { articleLink } from '../../../lib/public/content';
+import { articleLink, articlePublicSlug } from '../../../lib/public/content';
 import { loadPublicArticle } from '../../../lib/server/public-content';
 
 export const load = async ({ url, params }: { url: URL; params: { slug: string } }) => {
@@ -12,6 +12,7 @@ export const load = async ({ url, params }: { url: URL; params: { slug: string }
   }
   if (data.articleAvailable && data.article &&
       (!data.newsScope || data.article.organization_id === data.newsScope)) {
+    if (!articlePublicSlug(data.article)) error(503, 'Ο σύνδεσμος του άρθρου δεν είναι ακόμη διαθέσιμος.');
     const canonical = articleLink(data.article, data.newsScope);
     const canonicalUrl = new URL(canonical, url.origin);
     if (url.pathname !== canonicalUrl.pathname) {

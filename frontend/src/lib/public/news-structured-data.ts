@@ -1,11 +1,11 @@
 import type { PublicArticle, PublicNewsScope } from './types';
-import { articleLink } from './content.ts';
+import { articleLink, articlePublicSlug } from './content.ts';
 import { publicCanonicalHref, publicSocialImage } from './public-urls.ts';
 
 // Explicit public DTO allowlist. Do not copy article bodies, unknown fields,
 // private account data or invented author/publisher/publication information.
 export function newsStructuredData(article: PublicArticle | null, scope: PublicNewsScope, indexable: boolean): string | null {
-  if (!indexable || !article ||
+  if (!indexable || !article || !articlePublicSlug(article) ||
       (article.organization_id !== 'lefteria_fc' && article.organization_id !== 'lefteria_fc_academy') ||
       (scope !== null && scope !== article.organization_id) ||
       typeof article.id !== 'string' || !article.id || article.id.length > 128 ||

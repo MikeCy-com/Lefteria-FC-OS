@@ -103,6 +103,15 @@ internal sealed partial class IdentityHttpChecks
                 if (articleResponse.StatusCode != HttpStatusCode.OK || articleText.Contains("sentinel-", StringComparison.Ordinal))
                     throw new InvalidOperationException("Global public article lookup must include Academy and shared articles safely.");
             }
+            using var academyArticle = JsonDocument.Parse(await client.GetStringAsync("/api/public/news/academy-only"));
+            var academySlug = academyArticle.RootElement.GetProperty("public_slug").GetString();
+            if (academySlug != "fixture-academy-article")
+                throw new InvalidOperationException("The original Academy article did not receive its readable permalink.");
+            using var bySlug = JsonDocument.Parse(await client.GetStringAsync("/api/public/news/" + academySlug));
+            if (bySlug.RootElement.GetProperty("id").GetString() != "academy-only" ||
+                bySlug.RootElement.GetProperty("organization_id").GetString() != "lefteria_fc_academy" ||
+                (await client.GetAsync("/api/public/news/" + academySlug + "?organization_id=lefteria_fc")).StatusCode != HttpStatusCode.NotFound)
+                throw new InvalidOperationException("Readable article lookup did not retain the published edition.");
             var pagedResponse = await client.GetAsync("/api/public/news?offset=1&limit=1");
             using var pagedNews = JsonDocument.Parse(await pagedResponse.Content.ReadAsStringAsync());
             if (pagedResponse.StatusCode != HttpStatusCode.OK || pagedNews.RootElement.GetProperty("total").GetInt32() != 3 ||
@@ -276,12 +285,14 @@ internal sealed partial class TestDatabase
     }
 
     // Owner-only disposable database probes. The transaction is rolled back
-    // before normal import fixture cleanup; no public routing is activated.
+    // before normal import fixture cleanup to restore the automatically issued routes.
     public async Task AssertNewsSlugRegistryAsync()
     {
         await using var context = CreateContext();
         await using var transaction = await context.Database.BeginTransactionAsync();
         await context.Database.ExecuteSqlRawAsync("""
+            DELETE FROM public_content.news_slug_current WHERE article_id='shared';
+            DELETE FROM public_content.news_slug_aliases WHERE article_id='shared';
             DO $slug_test$
             BEGIN
               IF public_content.claim_news_slug('lefteria_fc','shared','fixture-news',0)
@@ -360,7 +371,7 @@ internal sealed partial class TestDatabase
                 PERFORM public_content.claim_news_slug('lefteria_fc','shared','fixture-news',-1);
                 RAISE EXCEPTION 'negative revision accepted';
               EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-              IF (SELECT count(*) FROM public_content.news_slug_aliases)<>2
+              IF (SELECT count(*) FROM public_content.news_slug_aliases WHERE article_id='shared')<>2
               THEN RAISE EXCEPTION 'failed claims changed persistent reservations'; END IF;
             END $slug_test$;
             """);
@@ -449,6 +460,8 @@ internal sealed partial class TestDatabase
         // The digest and exact imported row counts above prevent accidentally
         // cleaning any database other than the disposable fixture.
         await context.Set<AdminClubEditRecord>().Where(row=>ids.Contains(row.Id)).ExecuteDeleteAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM public_content.news_slug_current WHERE article_id=ANY({ids})");
+        await context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM public_content.news_slug_aliases WHERE article_id=ANY({ids})");
         await context.Set<PublicContentDocumentRecord>().Where(row=>ids.Contains(row.Id)).ExecuteDeleteAsync();
         await context.Set<PublicContentSourceDocumentRecord>().Where(row=>row.ImportDigest==plan.Digest).ExecuteDeleteAsync();
         await context.Set<PublicContentImportEvidenceRecord>().Where(row=>row.Digest==plan.Digest).ExecuteDeleteAsync();
