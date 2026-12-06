@@ -2,7 +2,7 @@
   import {onMount} from 'svelte';
   import MobileFootballIqJourney from './MobileFootballIqJourney.svelte';
   import MobileFootballIqRecommendation from './MobileFootballIqRecommendation.svelte';
-  import {matchesPractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
+  import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold} from '../training-delivery.ts';
   let {controller,onClassificationApplied}:{controller:MobileAuthController;onClassificationApplied:()=>void}=$props();
@@ -13,6 +13,8 @@
   let alive=false,epoch=0;
   let gameOpen=$state(false);
   let recommendedPractice=$state<OptionalPassingPractice|null>(null);
+  let dismissedPractice=$state<OptionalPassingPractice|null>(null);
+  let dismissalSession:ReturnType<MobileAuthController['passingGameSession']>=null;
   let gameNow=$state(Date.now());
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const dates=(value:string)=>date.format(new Date(value));
@@ -28,7 +30,27 @@
   };
   // A fresh visibility read is required after each await; the page may have changed.
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
-  function clear(){epoch++;gameOpen=false;recommendedPractice=null;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
+  function clearDismissal(){dismissedPractice=null;dismissalSession=null;}
+  function recommendationCurrent(assignment:string,version:string){
+    return alive&&!pageIsHidden()&&!busy&&!gameOpen&&!questions.length&&!!unit?.lesson_completed_at&&
+      unit.assignment_id===assignment&&unit.unit_version_id===version;
+  }
+  function dismissRecommendation(r:OptionalPassingPractice){
+    if(!recommendationCurrent(r.assignment_id,r.unit_version_id))return false;
+    const session=controller.passingGameSession();
+    if(!session?.isCurrent())return false;
+    dismissalSession=session;dismissedPractice=r;return true;
+  }
+  function clearRecommendationDismissal(r:OptionalPassingPractice){
+    if(!recommendationCurrent(r.assignment_id,r.unit_version_id)||!dismissalSession?.isCurrent()||
+      !dismissedPractice||!samePractice(dismissedPractice,r))return false;
+    clearDismissal();return true;
+  }
+  function syncRecommendationUnit(current:TrainingUnit|null){
+    if(dismissedPractice&&(!dismissalSession?.isCurrent()||!current||
+      !matchesPractice(dismissedPractice,current.assignment_id,current.unit_version_id)))clearDismissal();
+  }
+  function clear(){epoch++;clearDismissal();gameOpen=false;recommendedPractice=null;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
   function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
   }
@@ -76,7 +98,7 @@
         }
       }
     }catch{if(alive&&id===epoch){unit=null;questions=[];answers={};error=true;}}
-    finally{if(alive&&id===epoch)busy=false;}
+    finally{if(alive&&id===epoch){syncRecommendationUnit(unit);busy=false;}}
   }
   function action(operation:'complete'|'assessment'|'advance'){const r=target(operation);if(r)void perform(r);}
   function submit(){
@@ -86,16 +108,20 @@
   }
   function startRecommended(r:OptionalPassingPractice){
     if(!alive||pageIsHidden()||busy||gameOpen||questions.length||!unit||!unit.lesson_completed_at||
-      !matchesPractice(r,unit.assignment_id,unit.unit_version_id))return;
+      !matchesPractice(r,unit.assignment_id,unit.unit_version_id)||
+      (dismissedPractice&&samePractice(dismissedPractice,r)))return;
     recommendedPractice=r;gameOpen=true;
   }
   function closeGame(){gameOpen=false;recommendedPractice=null;if(alive&&!pageIsHidden())void perform({operation:'read'});}
   function visible(){if(document.visibilityState==='hidden')clear();else void perform({operation:'read'});}
   onMount(()=>{
     alive=true;void perform({operation:'read'});
+    const unsubscribe=controller.subscribe(()=>{
+      if(dismissalSession&&!dismissalSession.isCurrent())clearDismissal();
+    });
     document.addEventListener('visibilitychange',visible);
     const timer=window.setInterval(()=>{gameNow=Date.now();if(!busy&&!gameOpen&&document.visibilityState==='visible')void perform({operation:'read'});},60000);
-    return()=>{alive=false;clear();document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
+    return()=>{alive=false;clear();unsubscribe();document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
   });
 </script>
 <section class="journey" data-testid="training-weekly-learning" aria-busy={busy}>
@@ -142,7 +168,9 @@
         </div>
         {#if unit.lesson_completed_at}
           {#key unit.assignment_id+':'+unit.unit_version_id}
-            <MobileFootballIqRecommendation {controller} assignmentId={unit.assignment_id} unitVersionId={unit.unit_version_id} onPractice={startRecommended}/>
+            <MobileFootballIqRecommendation {controller} assignmentId={unit.assignment_id} unitVersionId={unit.unit_version_id} onPractice={startRecommended}
+              {dismissedPractice} onDismiss={dismissRecommendation} onClearDismissal={clearRecommendationDismissal}
+              scopeCurrent={recommendationCurrent}/>
           {/key}
         {/if}
       {/if}

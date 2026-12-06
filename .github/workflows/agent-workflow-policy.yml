@@ -1,0 +1,27 @@
+name: Agent workflow policy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-workflow-policy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the exact proposed tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the standalone policy checks
+        run: python3 -B ops/agents/portable/test_check.py
+      - name: Check repository policy
+        run: python3 -B ops/agents/portable/check.py repo

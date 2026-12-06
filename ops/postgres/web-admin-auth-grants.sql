@@ -160,10 +160,13 @@ REVOKE ALL ON FUNCTION hub.mobile_training_delivery_with_notice(uuid,bigint,uuid
   hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_guardian_share_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,uuid),
   hub.mobile_training_guardian_earned_badges(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.mobile_training_guardian_learning_summary(uuid,bigint,uuid,text,text,timestamptz,text),
   hub.mobile_training_guardian_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
   hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_material_acknowledgment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid),
   hub.mobile_training_material_push_preference(uuid,bigint,uuid,text,text,timestamptz,text,boolean),
+  hub.mobile_training_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer),
+  hub.mobile_training_fan_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer),
   hub.mobile_training_fan_material_push_registration(uuid,bigint,uuid,text,text,timestamptz,text,boolean,text),
   hub.mobile_training_cohort_demand(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_educational_celebrations(uuid,bigint,uuid,text,text,timestamptz,text,text),
@@ -220,6 +223,12 @@ REVOKE ALL ON FUNCTION hub.admin_manage_training_lesson_band(text,text,uuid,inte
   hub.enqueue_training_material_push(text,uuid),
   hub.recheck_training_material_push(uuid),
   hub.scan_training_material_push(integer),
+  hub.claim_training_material_push(integer),
+  hub.finish_training_material_push(uuid,uuid,text),
+  hub.recheck_training_material_push(uuid,uuid),
+  hub.may_dispatch_training_material_push(uuid,uuid),
+  hub.training_material_push_quiet_open(text,integer,integer,timestamptz),
+  hub.training_material_push_timezone_valid(text),hub.training_material_push_policy_open(uuid),
   hub.read_training_educational_achievements(uuid,bigint,uuid,text,text,timestamptz),
   hub.training_passing_focus_v1(integer,integer),
   hub.training_quiz_fingerprint(uuid),
@@ -780,4 +789,7 @@ BEGIN
 END
 $boundary$;
 REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fan_authority(uuid,integer,text),hub.process_due_training_fan_auto_release(integer) FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean), hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"admin_auth_role";
 COMMIT;

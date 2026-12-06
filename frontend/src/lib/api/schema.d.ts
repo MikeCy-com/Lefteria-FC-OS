@@ -1840,6 +1840,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changelog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPublicChangelog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health/live": {
         parameters: {
             query?: never;
@@ -5294,6 +5310,26 @@ export interface components {
             is_featured: boolean;
             organization_id: string;
             title: string;
+        };
+        PublicChangelogDocument: {
+            items: components["schemas"]["PublicChangelogEntry"][];
+            version: string;
+        };
+        PublicChangelogEntry: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            items: string[];
+            /** Format: date */
+            released_at: null | string;
+            status: string;
+            summary: string;
+            title: string;
+            type: string;
+            /** Format: date-time */
+            updated_at: string;
+            version: string;
         };
         PublicClub: {
             address: null | string;
@@ -12967,6 +13003,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SponsorshipAdminRecord"];
+                };
+            };
+        };
+    };
+    GetPublicChangelog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicChangelogDocument"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
                 };
             };
         };

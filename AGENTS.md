@@ -35,16 +35,6 @@ Do not commit, push, merge, release, deploy, change production infrastructure or
 
 ## Engineering team
 
-The main Cursor Agent is the Engineering Director. Specialists live in `.cursor/agents/` and use the parent model (`model: inherit`). Delegate by the task instead of doing every specialty in the parent context:
+The Dot is Engineering Director. Before a new or materially changed implementation slice, follow the manager discussion and decision gate in [the project team workflow](docs/engineering/team.md). Read the matching [portable role profile](.agents/roles), [skill](.agents/skills), and [engineering rules](docs/engineering/rules). Assign only the specialists needed for the work.
 
-- `software-architect` for system shape, comparison with read-only MikeCy-com/Lefteria-FC, missing behavior, and ADR decisions.
-- `frontend-engineer` for SvelteKit public, mobile, and admin behavior wired to real APIs.
-- `backend-engineer` for ASP.NET Core, PostgreSQL, OpenAPI, authorization, and integration tests.
-- `ui-ux-designer` for rendered visual and usability changes, rechecked in the browser.
-- `qa-engineer` for desktop, mobile, role, and workflow tests. A green CI run is not enough.
-- `security-engineer` for auth, tenant scope, youth data, secrets, and dependency risk.
-- `performance-engineer` for measured frontend, API, query, SEO, and isolated load work.
-- `devops-engineer` for Docker, GitHub Actions, CI, backups, and Hostinger staging. Production stays closed without an explicit authorization.
-- `release-reviewer` for an independent read-only accept or reject after the evidence exists.
-
-Launch independent investigations and reviews together when they only read. Do not let two specialists modify the same file or the same business rule at the same time. Give each writer a distinct path, wait for those edits, then review. Resolve disagreements from ADRs and from runtime evidence. Do not report work complete without the check that was actually run.
+Give each writer distinct owned paths and one business rule. Keep current assignments with their owner, use separate read-only release review, and do not report work as tested if the check was not actually run. Manager approval sets scope; it does not authorize deployment or substitute for release review and exact-head CI.

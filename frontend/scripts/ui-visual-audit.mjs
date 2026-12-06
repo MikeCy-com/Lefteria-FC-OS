@@ -5,11 +5,13 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { createServer as createFixtureServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { verifyPlayer360Navigation } from './player360-browser-check.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = process.env.LEFTERIA_UI_ARTIFACTS || await mkdtemp(path.join(os.tmpdir(), 'lefteria-ui-'));
@@ -1191,9 +1193,13 @@ try {
   let adminNavigation=[];
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
-  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, failures }, null, 2) + '\n');
+  let player360Navigation=[];
+  try { player360Navigation=await verifyPlayer360Navigation(browser,base); }
+  catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
+  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect results.json and screenshots');
+  }
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { tick, onDestroy } from 'svelte';
+  import { tick, onDestroy, onMount } from 'svelte';
   import { page } from '$app/state';
-  import { publicNavigation, categoryLinks, navigationActive, navigationLinkCurrent } from './navigation';
+  import { publicNavigation, categoryLinks, navigationActive, navigationLinkCurrent, matchNavigationKey } from './navigation';
   import { withWebsitePages, type WebsiteNavigationData } from './website-pages';
   import {publishedNavigationDesign,withNavigationDesign} from './navigation-design';
   import type { PublicClub, PublicGroup, PublicOrganization } from './types';
@@ -14,18 +14,26 @@
   let title: HTMLHeadingElement;
   let menuBody: HTMLDivElement;
   let menuOpen = $state(false); let selectedCategory = $state<string | null>(null);
+  let drawerReady = $state(false);
+  onMount(() => { drawerReady = true; });
   let unlockScroll: (() => void) | null = null;
   const publishedPages = $derived(((page.data as {websitePages?: WebsiteNavigationData} | undefined)?.websitePages ??
     {lefteria_fc:[],lefteria_fc_academy:[]})[organization] ?? []);
   const websiteNavigation = $derived(withNavigationDesign(
     withWebsitePages(publicNavigation, publishedPages, organization),
     publishedNavigationDesign(publishedPages,organization)));
+  const activeMatchItem = $derived(matchNavigationKey(page.url) ? websiteNavigation.find(item =>
+    item.path ? navigationLinkCurrent(item.path,page.url) :
+      item.items?.some(([, , path])=>navigationLinkCurrent(path,page.url))) : undefined);
+  const isCurrent=(item:(typeof websiteNavigation)[number])=>activeMatchItem ?
+    activeMatchItem.id===item.id : navigationActive(item,page.url,organization);
   const category = $derived(websiteNavigation.find(item => item.id === selectedCategory));
   const items = $derived(category ? categoryLinks(category, groups) : []);
   const name = $derived(club?.name || 'ΛΕΥΤΕΡΙΑ FC');
   let route = '';
   $effect(() => { const next = page.url.pathname + page.url.search; if (next !== route) { route = next; close(false); selectedCategory = null; } });
   async function open(id: string | null = null) {
+    if (!drawerReady || !menu?.isConnected) return;
     selectedCategory = id; menuOpen = true;
     if (!menu.open) {
       const active = document.activeElement;

@@ -15,7 +15,8 @@ export function validBuiltinCategoryOrder(value:unknown):value is BuiltinCategor
     value.every(id=>typeof id==='string'&&BUILTIN_CATEGORY_IDS.includes(id as BuiltinCategoryId));
 }
 
-const validLink=(link:NavigationEntry,owner:PublicOrganization):boolean=>{
+const academyMatchEscape=(path:string):boolean=>/^\/(vote|polls|calendar|fixtures)(?:\/|\?|$)/.test(path);
+const validLink=(link:NavigationEntry,owner:PublicOrganization,allowLegacyMatchAliases:boolean):boolean=>{
   if(!link||Object.keys(link).length!==5 ||
      typeof link.id!=='string'||!/^custom-[a-z0-9-]{3,45}$/.test(link.id)||
      typeof link.label!=='string'||!link.label.trim()||link.label.length>80||
@@ -31,6 +32,7 @@ const validLink=(link:NavigationEntry,owner:PublicOrganization):boolean=>{
   if(parsed.searchParams.getAll('scope').length>1||
      parsed.searchParams.getAll('organization_id').length>1)return false;
   if(owner==='lefteria_fc_academy'){
+    if(!allowLegacyMatchAliases&&academyMatchEscape(link.path))return false;
     if(selectedOwner!==null&&selectedOwner!=='lefteria_fc_academy')return false;
     if(link.parent==='team'||link.parent==='matches'||link.parent==='shop'||
        /^\/(team|trials|shop)(?:\/|\?|$)/.test(link.path)||
@@ -44,15 +46,17 @@ const validLink=(link:NavigationEntry,owner:PublicOrganization):boolean=>{
     (selectedOwner!==null&&selectedOwner!=='lefteria_fc'))return false;
   return true;
 };
-export function parseNavigationDesign(raw:string,owner:PublicOrganization):NavigationDesign|null{
+export function parseNavigationDesign(raw:string,owner:PublicOrganization,allowLegacyMatchAliases=false):NavigationDesign|null{
   if(typeof raw!=='string'||raw.length>5000)return null;
   let value:unknown;try{value=JSON.parse(raw)}catch{return null}
   if(!value||typeof value!=='object'||Array.isArray(value)||
      ![1,2,3].includes(Object.keys(value).length)||!Object.hasOwn(value,'links')||
      Object.keys(value).some(key=>key!=='links'&&key!=='category_order'&&key!=='category_labels'))return null;
-  const links=(value as NavigationDesign).links;
-  if(!Array.isArray(links)||links.length>24||!links.every(x=>validLink(x,owner))||
-    new Set(links.map(x=>x.id)).size!==links.length)return null;
+  const savedLinks=(value as NavigationDesign).links;
+  if(!Array.isArray(savedLinks)||savedLinks.length>24||!savedLinks.every(x=>validLink(x,owner,allowLegacyMatchAliases))||
+    new Set(savedLinks.map(x=>x.id)).size!==savedLinks.length)return null;
+  const links=owner==='lefteria_fc_academy'&&allowLegacyMatchAliases
+    ? savedLinks.filter(link=>!academyMatchEscape(link.path)) : savedLinks;
   const order=(value as NavigationDesign).category_order;
   if(order!==undefined&&!validBuiltinCategoryOrder(order))return null;
   const labels=(value as NavigationDesign).category_labels;
@@ -67,7 +71,7 @@ export function publishedNavigationDesign(pages:readonly PublishedWebsitePage[],
   const page=row?.page;
   return page?.menu_parent==='hidden'&&page.menu_order===0&&page.blocks.length===1&&
     page.blocks[0].type==='paragraph'&&page.blocks[0].url===null
-    ?parseNavigationDesign(page.blocks[0].text,owner):null;
+    ?parseNavigationDesign(page.blocks[0].text,owner,true):null;
 }
 /** Custom links only supplement existing verified public navigation and CMS
  * pages. A submenu can be attached to existing categories without replacing
@@ -85,6 +89,9 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
     const rank=new Map<string,number>(design.category_order.map((id,i)=>[id,i]));
     result.sort((a,b)=>(rank.get(a.id)??100)-(rank.get(b.id)??100));
   }
+  // First explicit placement wins for an equivalent native Matches destination.
+  // Leave the stored configuration unchanged and retain distinct team scopes.
+  const projectedMatches=new Set<string>();
   for(const link of [...design.links].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))){
     const parent = link.parent === 'matches' || (link.parent === 'root' && navigationOwner(link.path, 'lefteria_fc') === 'team')
       ? 'team' : link.parent;

@@ -35,7 +35,7 @@ test('public menu keeps match views within First Team and restores keyboard focu
   }
   assert.match(menu,/returnFocus = active instanceof HTMLElement \? active : null/);
   assert.match(menu,/focus\(\{ preventScroll: true \}\)/);
-  assert.match(menu,/onclose=\{\(\) => \{ menuOpen = false; releaseScroll\(\); restoreFocus\(\); \}\}/);
+  assert.match(menu,/onclose=\{\(\) => \{ if \(!menu.open\) \{ menuOpen = false; releaseScroll\(\); restoreFocus\(\); \} \}\}/);
   assert.match(menu,/menu\.showModal\(\)/);
   assert.match(menu,/menu\.close\(\)/);
   assert.match(menu,/close\(false\)/);

@@ -59,6 +59,9 @@ jobs:
         env:
           LEFTERIA_UI_ARTIFACTS: ${{ runner.temp }}/lefteria-ui-screenshots
         run: node scripts/ui-mobile-authenticated-audit.mjs
+      - name: Verify Football IQ keyboard focus and command gating
+        working-directory: frontend
+        run: node scripts/ui-football-iq-keyboard-audit.mjs
       - name: Verify native PNG pixel comparator against a known one-pixel change
         working-directory: frontend
         run: node scripts/compare-reference-screenshots.mjs --self-test

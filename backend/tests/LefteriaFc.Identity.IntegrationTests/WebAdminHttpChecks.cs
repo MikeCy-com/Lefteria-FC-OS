@@ -19,7 +19,8 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
     private const string LogoutPath = "/api/admin/auth/logout";
     private int clientSequence;
 
-    public static async Task RunAsync(string fixturePath, FixtureConfiguration fixture)
+    public static async Task RunAsync(string fixturePath, FixtureConfiguration fixture,
+        IReadOnlyCollection<Guid>? existingIdentityFixtureAdminIds = null)
     {
         await fixture.VerifyServerAsync();
         var metadata = JsonSerializer.Deserialize<AuthFixtureDocument>(await File.ReadAllTextAsync(fixturePath),
@@ -37,7 +38,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         await VerifyAuthServerAsync(metadata.AdminAuthConnectionString!, metadata.AdminAuthUsername);
 
         var factory = new WebAdminApplicationFactory(fixture, metadata.AdminAuthConnectionString!, metadata.AdminAuthUsername);
-        var database = new WebAdminDatabaseFixture(fixture, factory);
+        var database = new WebAdminDatabaseFixture(fixture, factory, existingIdentityFixtureAdminIds);
         var checks = new WebAdminHttpChecks(factory, database);
         var failures = 0;
         try
@@ -80,10 +81,12 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Educational sharing release API requires current Academy Super Admin and explicit writer enablement", EducationalReleaseBoundaryAsync),
         ("Staff release governance requires Academy Super Admin and explicit authorization", StaffReleaseBoundaryAsync),
         ("AI cohort release requires Academy Super Admin and explicit authorization", CohortReleaseBoundaryAsync),
+        ("AI cohort release audits real enable and emergency stop without queuing work", CohortReleaseLifecycleAsync),
         ("AI schedule approval is restricted to Academy Super Admin", CohortScheduleBoundaryAsync),
         ("Cohort editorial queue is Academy Super Admin only and default off", CohortQueueBoundaryAsync),
         ("Player 360 digital progress requires Academy Super Admin and an enabled release", PlayerTrainingProgressBoundaryAsync),
         ("Scoped staff progress requires exact Academy role and enabled release", ScopedTrainingProgressBoundaryAsync),
+        ("Configured Player 360 staff progress is private and exact-territory scoped", ConfiguredScopedTrainingProgressAsync),
         ("Admin profile photos are private, sanitized, actor-bound and revoked on session expiry", AdminOwnProfilePhotoAsync),
         ("Drill images require fresh academy authority, exact versions and sanitized private bytes", AdminDrillImagesAsync),
         ("Web-admin role permissions and organization union follow current grants", FreshAuthorityAsync),

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {NAVIGATION_DESIGN_SLUG,parseNavigationDesign,publishedNavigationDesign,
   withNavigationDesign} from '../src/lib/public/navigation-design.ts';
-import {publicNavigation} from '../src/lib/public/navigation.ts';
+import {publicNavigation,navigationLinkCurrent} from '../src/lib/public/navigation.ts';
 import {isHomepageEditorialSlug,withWebsitePages} from '../src/lib/public/website-pages.ts';
 const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const api=read('backend/src/LefteriaFc.Api/PublicContent/WebsitePageEndpoints.cs');
@@ -43,8 +43,10 @@ test('stored category order remains compatible while match links appear only wit
   for(const item of publicNavigation){
     const found=nav.find(entry=>entry.id===item.id);
     assert.ok(found,'native category '+item.id);
-    if(item.items)for(const link of item.items)
+    if(item.items){for(const link of item.items){
+      if(item.id==='matches'&&link[0]==='schedule')continue;
       assert.ok(found.items?.some(row=>row[0]===link[0]&&row[2]===link[2]),'native link '+link[0]);
+    }}
     else assert.equal(found.path,item.path);
   }
   for(const invalid of [
@@ -120,4 +122,29 @@ test('admin menu editor persists a private validated draft with separate publica
   assert.ok(compile(admin,{filename:'admin/website-pages/+page.svelte',generate:'server'}).js.code.length>100);
   assert.ok(compile(editor,{filename:'WebsiteNavigationEditor.svelte',generate:'server'}).js.code.length>100);
   assert.ok(compile(shell,{filename:'PublicNavigation.svelte',generate:'server'}).js.code.length>100);
+});
+
+test('one visible exact Matches destination, preserving the saved placement and distinct team scopes',()=>{
+  const links=[
+    {id:'custom-calendar',label:'Πρόγραμμα συλλόγου',path:'/calendar',parent:'root',order:0},
+    {id:'custom-overlap',label:'Διπλό',path:'/team?tab=schedule',parent:'matches',order:1},
+    {id:'custom-scoped',label:'Άλλη ομάδα',path:'/team?tab=schedule&team_id=one',parent:'matches',order:2},
+  ];
+  const nav=withNavigationDesign(publicNavigation,{links,category_labels:{matches:'Αγώνες συλλόγου'}});
+  assert.equal(nav[0].path,'/calendar');
+  assert.equal(nav.find(x=>x.id==='matches').label,'Αγώνες συλλόγου');
+  const all=nav.flatMap(x=>x.items?.map(x=>[x[0],x[2]])??[[x.id,x.path]]);
+  assert.deepEqual(all.filter(([,path])=>navigationLinkCurrent(path,'/team?tab=schedule')).map(x=>x[0]),['custom-calendar']);
+  assert.deepEqual(all.filter(([,path])=>navigationLinkCurrent(path,'/team?tab=schedule&team_id=one')).map(x=>x[0]),['custom-scoped']);
+  assert.equal(all.some(x=>x[0]==='custom-overlap'),false);
+});
+test('Academy rejects new First Team aliases and drops only unsafe legacy rows at render',()=>{
+  const owner='lefteria_fc_academy';
+  const keep={id:'custom-academy-safe',label:'Εγγραφή',path:'/academy/registration',parent:'academy',order:1};
+  const escaped=['/vote','/polls','/calendar','/fixtures'].map((path,i)=>
+    ({id:'custom-escape-'+i,label:'Παλιά θέση',path,parent:'root',order:i+2}));
+  const legacy={links:[keep,...escaped],category_labels:{academy:'Η Ακαδημία μας'}};
+  assert.equal(parseNavigationDesign(JSON.stringify(legacy),owner),null);
+  const stored=page(owner);stored.page.blocks[0].text=JSON.stringify(legacy);
+  assert.deepEqual(publishedNavigationDesign([stored],owner),{...legacy,links:[keep]});
 });

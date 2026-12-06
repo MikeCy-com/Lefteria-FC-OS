@@ -12,6 +12,8 @@ public sealed class HubLessonDeliverySettings
     public bool Enabled { get; }
     public bool QuizNoticesEnabled { get; }=string.Equals(
         Environment.GetEnvironmentVariable("LEFTERIA_TRAINING_QUIZ_NOTICES_ENABLED"),"true",StringComparison.OrdinalIgnoreCase);
+    public bool AcademyAutoReleaseEnabled { get; }=string.Equals(
+        Environment.GetEnvironmentVariable("LEFTERIA_TRAINING_ACADEMY_AUTO_RELEASE_ENABLED"),"true",StringComparison.OrdinalIgnoreCase);
     public string WorkerConnection { get; }
     public HubLessonDeliverySettings()
     {
@@ -68,6 +70,23 @@ public sealed class HubLessonDeliveryWorker(
                 catch(Exception)
                 {
                     logger.LogWarning("Training Hub quiz notice cycle failed closed.");
+                }
+            }
+            if(settings.AcademyAutoReleaseEnabled)
+            {
+                try
+                {
+                    await using var db=new NpgsqlConnection(settings.WorkerConnection);
+                    await db.OpenAsync(stoppingToken);
+                    await using var release=new NpgsqlCommand("SELECT hub.process_due_training_academy_auto_release(@limit)",db);
+                    release.Parameters.AddWithValue("limit",20);
+                    _=await release.ExecuteScalarAsync(stoppingToken);
+                }
+                catch(OperationCanceledException)when(stoppingToken.IsCancellationRequested)
+                {break;}
+                catch(Exception)
+                {
+                    logger.LogWarning("Training Hub Academy automatic release cycle failed closed.");
                 }
             }
             try{await Task.Delay(TimeSpan.FromMinutes(1),stoppingToken);}

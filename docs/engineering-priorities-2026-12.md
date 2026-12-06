@@ -17,7 +17,7 @@ Owner-ordered backlog for Lefteria FC OS. Each item is a vertical slice with doc
 **References:**
 
 - `docs/implementation/route-parity-inventory.md` — `players_crm` and Player lifecycle matrix
-- `.cursor/skills/player-360/SKILL.md` — Academy groups player workspace (`AdminRosterPlayersPanel`, private profile, finance, training progress)
+- `.agents/skills/player-360/SKILL.md` — Academy groups player workspace (`AdminRosterPlayersPanel`, private profile, finance, training progress)
 - `frontend/tests/admin-player360-workspace.test.mjs`, `admin-workspace-directory.test.mjs`
 
 **Acceptance:** Staff open Player 360 from Academy office/groups; CRM tab covers list/search/archive/transfer workflows scoped by organization; denied cross-site access; frontend tests and PolicyChecks green.
@@ -54,7 +54,7 @@ Owner-ordered backlog for Lefteria FC OS. Each item is a vertical slice with doc
 
 - `frontend/tests/app-install.test.mjs`
 - `frontend/scripts/ui-mobile-auth-denial-audit.mjs`
-- `.cursor/skills/browser-testing/SKILL.md`
+- `.agents/skills/browser-testing/SKILL.md`
 
 **Acceptance:** QA checklist on isolated app and authorized Hostinger staging; manifest/icons/worker MIME; guest tabs stay on `/app`; authenticated roles load without public-site escapes; documented gaps for unbuilt social/gamehub/composer.
 

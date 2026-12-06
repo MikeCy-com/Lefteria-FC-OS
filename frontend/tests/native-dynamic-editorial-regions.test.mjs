@@ -77,6 +77,23 @@ test('native page editor links and published content resolve to the exact route 
     if(owner!=='both')assert.equal(nativeEditorialOwnerAllowed(slug,owner==='lefteria_fc'?'lefteria_fc_academy':'lefteria_fc'),false);
   }
 });
+test('native page editor links and published content resolve to the exact route and owner',()=>{
+  assert.equal(nativeEditorialRoute('/academy/registration','lefteria_fc_academy'),'canonical-academy-registration-sections');
+  assert.equal(nativeEditorialRoute('/academy/registration','lefteria_fc'),undefined);
+  assert.equal(nativeEditorialRoute('/shop','lefteria_fc_academy'),undefined);
+  assert.equal(nativeEditorialRoute('/events/[id]','lefteria_fc'),undefined);
+  assert.equal(nativeEditorialRoute('/checkout','lefteria_fc'),undefined);
+  assert.equal(nativeEditorialRoute('/team/standings','lefteria_fc'),undefined,'The First Team tab renders its own block region');
+  assert.equal(nativeEditorialPublicPath('canonical-team-standings-sections','lefteria_fc'),'/team/standings');
+  assert.equal(nativeEditorialPublicPath('canonical-team-standings-sections','lefteria_fc_academy'),null);
+  assert.equal(nativeEditorialPublicPath('canonical-events-sections','lefteria_fc_academy'),'/events?scope=academy');
+  assert.equal(nativeEditorialPublicPath('canonical-sponsors-sections','lefteria_fc_academy'),'/sponsors/academy');
+  for(const [slug, owner] of Object.entries(NATIVE_EDITORIAL_REGIONS)) {
+    assert.ok(api.includes('"'+slug+'"'),slug+' must use native server validation');
+    assert.equal(isHomepageEditorialSlug(slug),true);
+    if(owner!=='both')assert.equal(nativeEditorialOwnerAllowed(slug,owner==='lefteria_fc'?'lefteria_fc_academy':'lefteria_fc'),false);
+  }
+});
 test('First Team tabs retain real player, match and statistics projections',()=>{
   for(const key of ['overview','roster','staff','schedule','results','statistics','gallery','venues','standings'])
     assert.match(teamLoader,new RegExp('canonical-team-'+key+'-sections'));

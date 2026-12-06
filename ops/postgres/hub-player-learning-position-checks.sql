@@ -1558,6 +1558,8 @@ BEGIN
           -- actual consent and candidate authority in a rollback subtransaction.
           DECLARE
             v_sub uuid:=gen_random_uuid();v_hash text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);v_queue uuid;
+            v_now_local timestamp:=clock_timestamp() AT TIME ZONE 'Asia/Nicosia';
+            v_wall_minute integer:=extract(hour FROM v_now_local)::integer*60+extract(minute FROM v_now_local)::integer;
           BEGIN
             INSERT INTO club.mobile_push_subscriptions(id,identity_id,endpoint_hash,endpoint,p256dh,auth_secret)
               VALUES(v_sub,learner,v_hash,'https://fcm.googleapis.com/fcm/send/synthetic',repeat('a',87),repeat('b',22));
@@ -1595,6 +1597,290 @@ BEGIN
             IF (SELECT count(*) FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub)<>1
               OR NOT hub.recheck_training_material_push(v_queue)
               THEN RAISE EXCEPTION 'training_material_queue_dedup_or_target'; END IF;
+            -- Quiet windows apply to local wall minutes [start,end), including
+            -- both occurrences of a repeated local minute when clocks fall back.
+            IF hub.training_material_push_quiet_open('Asia/Nicosia',480,540,'2026-01-15 05:59:59+00') IS DISTINCT FROM true
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',480,540,'2026-01-15 06:00:00+00') IS DISTINCT FROM false
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',480,540,'2026-01-15 06:59:59+00') IS DISTINCT FROM false
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',480,540,'2026-01-15 07:00:00+00') IS DISTINCT FROM true
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',1320,360,'2026-01-15 20:00:00+00') IS DISTINCT FROM false
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',1320,360,'2026-01-16 00:30:00+00') IS DISTINCT FROM false
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',1320,360,'2026-01-16 04:00:00+00') IS DISTINCT FROM true
+              THEN RAISE EXCEPTION 'training_material_push_quiet_local_boundaries_wrong'; END IF;
+            IF hub.training_material_push_quiet_open('Asia/Nicosia',180,240,'2026-03-29 00:59:59+00') IS DISTINCT FROM true
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',180,240,'2026-03-29 01:00:00+00') IS DISTINCT FROM true
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',225,255,'2026-03-29 00:59:59+00') IS DISTINCT FROM true
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',225,255,'2026-03-29 01:00:00+00') IS DISTINCT FROM false
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',180,240,'2026-10-25 00:30:00+00') IS DISTINCT FROM false
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',180,240,'2026-10-25 01:30:00+00') IS DISTINCT FROM false
+              OR hub.training_material_push_quiet_open('Asia/Nicosia',180,240,'2026-10-25 02:00:00+00') IS DISTINCT FROM true
+              THEN RAISE EXCEPTION 'training_material_push_quiet_cyprus_dst_wrong'; END IF;
+            IF hub.training_material_push_quiet_open('Europe/London',480,540,'2026-01-15 06:30:00+00') IS DISTINCT FROM true
+              OR hub.training_material_push_quiet_open('Europe/London',480,540,'2026-01-15 08:30:00+00') IS DISTINCT FROM false
+              OR hub.training_material_push_quiet_open('UTC',480,540,'2026-01-15 09:00:00+00') IS DISTINCT FROM true
+              THEN RAISE EXCEPTION 'training_material_push_quiet_non_cyprus_zone_wrong'; END IF;
+            BEGIN
+              PERFORM hub.training_material_push_quiet_open('Not/A_Zone',480,540,'2026-01-15 06:00:00+00');
+              RAISE EXCEPTION 'training_material_push_quiet_invalid_zone_accepted';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            BEGIN
+              PERFORM hub.training_material_push_quiet_open('Asia/Nicosia',480,480,'2026-01-15 06:00:00+00');
+              RAISE EXCEPTION 'training_material_push_quiet_empty_window_accepted';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            BEGIN
+              PERFORM hub.training_material_push_quiet_open('Asia/Nicosia',-1,1440,'2026-01-15 06:00:00+00');
+              RAISE EXCEPTION 'training_material_push_quiet_invalid_minutes_accepted';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+            IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+              THEN RAISE EXCEPTION 'training_material_push_missing_quiet_policy_claimed'; END IF;
+            IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE id=v_queue
+              AND status='pending' AND attempt_count=0 AND lease_token IS NULL AND next_attempt_at IS NULL)
+              THEN RAISE EXCEPTION 'training_material_push_missing_quiet_policy_spent_attempt'; END IF;
+            BEGIN
+              INSERT INTO hub.training_material_push_quiet_hours(device_kind,device_id,device_session_id,generation,
+                timezone_name,quiet_start_minute,quiet_end_minute)
+                VALUES('player',v_sub,training_sid,2,'Asia/Nicosia',(v_wall_minute+120)%1440,(v_wall_minute+180)%1440);
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_stale_policy_generation_claimed'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE id=v_queue
+                AND status='pending' AND attempt_count=0 AND lease_token IS NULL)
+                THEN RAISE EXCEPTION 'training_material_push_stale_policy_generation_spent_attempt'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic stale quiet policy';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            -- Only this exact owner-seeded synthetic binding permits a claim.
+            INSERT INTO hub.training_material_push_quiet_hours(device_kind,device_id,device_session_id,generation,
+              timezone_name,quiet_start_minute,quiet_end_minute)
+              VALUES('player',v_sub,training_sid,3,'Asia/Nicosia',(v_wall_minute+120)%1440,(v_wall_minute+180)%1440);
+            DECLARE
+              v_other uuid:=gen_random_uuid();v_other_hash text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
+              v_blocked uuid:='00000000-0000-4000-8000-000000000001';v_open uuid:='00000000-0000-4000-8000-000000000002';
+              v_claim record;
+            BEGIN
+              UPDATE hub.training_material_push_queue SET id=v_blocked WHERE id=v_queue;
+              UPDATE hub.training_material_push_quiet_hours
+                SET quiet_start_minute=(v_wall_minute+1410)%1440,quiet_end_minute=(v_wall_minute+30)%1440
+                WHERE device_kind='player' AND device_id=v_sub AND device_session_id=training_sid AND generation=3;
+              INSERT INTO club.mobile_push_subscriptions(id,identity_id,endpoint_hash,endpoint,p256dh,auth_secret)
+                VALUES(v_other,learner,v_other_hash,'https://fcm.googleapis.com/fcm/send/synthetic-other',repeat('c',87),repeat('d',22));
+              PERFORM hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_other_hash,true);
+              PERFORM hub.enqueue_training_material_push('player',v_other);
+              UPDATE hub.training_material_push_queue SET id=v_open WHERE device_kind='player' AND device_id=v_other;
+              INSERT INTO hub.training_material_push_quiet_hours(device_kind,device_id,device_session_id,generation,
+                timezone_name,quiet_start_minute,quiet_end_minute)
+                VALUES('player',v_other,training_sid,3,'Asia/Nicosia',(v_wall_minute+120)%1440,(v_wall_minute+180)%1440);
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_claim_skipped_budget_or_leased_quiet_row'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE id=v_blocked
+                AND status='pending' AND attempt_count=0 AND lease_token IS NULL AND next_attempt_at IS NULL)
+                OR NOT EXISTS(SELECT 1 FROM hub.training_material_push_scan_state WHERE singleton AND claim_after=v_blocked)
+                THEN RAISE EXCEPTION 'training_material_push_quiet_spent_attempt_or_did_not_advance_cursor'; END IF;
+              SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+              IF v_claim.queue_id IS DISTINCT FROM v_open
+                THEN RAISE EXCEPTION 'training_material_push_quiet_starved_later_open_row'; END IF;
+              IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_claim_cursor_wrapped_too_early'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_scan_state WHERE singleton AND claim_after IS NULL)
+                THEN RAISE EXCEPTION 'training_material_push_claim_cursor_did_not_wrap'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic quiet queue fairness';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            DECLARE
+              v_claim record;
+            BEGIN
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+              IF v_claim.queue_id IS DISTINCT FROM v_queue
+                OR hub.may_dispatch_training_material_push(v_queue,v_claim.lease_token) IS DISTINCT FROM true
+                OR hub.may_dispatch_training_material_push(v_queue,gen_random_uuid()) IS DISTINCT FROM false
+                THEN RAISE EXCEPTION 'training_material_push_pre_dispatch_did_not_require_exact_open_lease'; END IF;
+              DELETE FROM hub.training_material_push_quiet_hours
+                WHERE device_kind='player' AND device_id=v_sub AND device_session_id=training_sid AND generation=3;
+              IF hub.may_dispatch_training_material_push(v_queue,v_claim.lease_token) IS DISTINCT FROM false
+                THEN RAISE EXCEPTION 'training_material_push_pre_dispatch_missing_policy_accepted'; END IF;
+              INSERT INTO hub.training_material_push_quiet_hours(device_kind,device_id,device_session_id,generation,
+                timezone_name,quiet_start_minute,quiet_end_minute)
+                VALUES('player',v_sub,training_sid,3,'Asia/Nicosia',(v_wall_minute+1410)%1440,(v_wall_minute+30)%1440);
+              IF hub.may_dispatch_training_material_push(v_queue,v_claim.lease_token) IS DISTINCT FROM false
+                THEN RAISE EXCEPTION 'training_material_push_pre_dispatch_ignored_new_quiet_window'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='pending' AND lease_token=v_claim.lease_token
+                  AND lease_until=v_claim.lease_until AND attempt_count=1)
+                THEN RAISE EXCEPTION 'training_material_push_pre_dispatch_quiet_changed_live_lease'; END IF;
+              -- Settlement of an existing lease is not a fresh dispatch.
+              IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'complete') IS DISTINCT FROM true
+                THEN RAISE EXCEPTION 'training_material_push_quiet_incorrectly_blocked_settlement'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic late quiet check';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            DECLARE
+              v_claim record;
+            BEGIN
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+              PERFORM identity.revoke_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+              IF hub.may_dispatch_training_material_push(v_queue,v_claim.lease_token) IS DISTINCT FROM false
+                THEN RAISE EXCEPTION 'training_material_push_pre_dispatch_ignored_revoked_session'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue WHERE id=v_queue AND status='cancelled'
+                AND lease_token IS NULL AND lease_until IS NULL)
+                THEN RAISE EXCEPTION 'training_material_push_pre_dispatch_did_not_clear_revoked_lease'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic dispatch revocation';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            -- Exercise owner-only leasing against the same real synthetic
+            -- consent/assignment/session verifier, never against a provider.
+            DECLARE
+              v_first record;v_reclaimed record;v_deadline timestamptz;
+            BEGIN
+              SELECT expires_at INTO STRICT v_deadline
+                FROM hub.training_material_push_queue WHERE id=v_queue;
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              SELECT * INTO STRICT v_first FROM hub.claim_training_material_push(1);
+              IF v_first.queue_id IS DISTINCT FROM v_queue OR v_first.lease_token IS NULL
+                OR v_first.lease_until<=clock_timestamp() OR v_first.lease_until>v_deadline
+                OR (to_jsonb(v_first)-ARRAY['queue_id','lease_token','lease_until']) IS DISTINCT FROM '{}'::jsonb
+                THEN RAISE EXCEPTION 'training_material_push_unbounded_claim'; END IF;
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_duplicate_claim'; END IF;
+              UPDATE hub.training_material_push_queue SET lease_until=clock_timestamp()-interval '1 second'
+                WHERE id=v_queue;
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              SELECT * INTO STRICT v_reclaimed FROM hub.claim_training_material_push(1);
+              IF v_reclaimed.queue_id IS DISTINCT FROM v_queue
+                OR v_reclaimed.lease_token IS NOT DISTINCT FROM v_first.lease_token
+                THEN RAISE EXCEPTION 'training_material_push_expired_claim_not_rotated'; END IF;
+              IF hub.finish_training_material_push(v_queue,v_first.lease_token,'complete') IS DISTINCT FROM false
+                THEN RAISE EXCEPTION 'training_material_push_expired_claim_not_fenced'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='pending' AND lease_token=v_reclaimed.lease_token AND expires_at=v_deadline)
+                THEN RAISE EXCEPTION 'training_material_push_stale_token_changed_current_lease'; END IF;
+              UPDATE hub.training_material_push_queue SET lease_until=clock_timestamp()-interval '1 second'
+                WHERE id=v_queue;
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              SELECT * INTO STRICT v_reclaimed FROM hub.claim_training_material_push(1);
+              UPDATE hub.training_material_push_queue SET lease_until=clock_timestamp()-interval '1 second'
+                WHERE id=v_queue;
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_expired_lease_exceeded_attempt_cap'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='cancelled' AND attempt_count=3 AND lease_token IS NULL
+                  AND lease_until IS NULL AND expires_at=v_deadline)
+                THEN RAISE EXCEPTION 'training_material_push_exhausted_lease_not_terminal'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic stale push lease';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            BEGIN
+              PERFORM hub.claim_training_material_push(26);
+              RAISE EXCEPTION 'training_material_push_claim_unbounded';
+            EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+            DECLARE
+              v_claim record;v_old_token uuid;v_deadline timestamptz;
+              v_retry_floor timestamptz;v_attempt integer;
+            BEGIN
+              SELECT expires_at INTO STRICT v_deadline
+                FROM hub.training_material_push_queue WHERE id=v_queue;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND expires_at=queued_at+interval '48 hours')
+                THEN RAISE EXCEPTION 'training_material_push_initial_deadline_wrong'; END IF;
+              FOR v_attempt IN 1..3 LOOP
+                UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+                SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+                IF v_claim.queue_id IS DISTINCT FROM v_queue OR v_claim.lease_token IS NULL
+                  OR v_claim.lease_token IS NOT DISTINCT FROM v_old_token
+                  OR v_claim.lease_until>v_deadline
+                  OR NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                    WHERE id=v_queue AND attempt_count=v_attempt AND expires_at=v_deadline)
+                  THEN RAISE EXCEPTION 'training_material_push_retry_claim_wrong'; END IF;
+                v_old_token:=v_claim.lease_token;
+                v_retry_floor:=clock_timestamp()+interval '5 minutes';
+                IF hub.finish_training_material_push(v_queue,v_old_token,'retry') IS DISTINCT FROM true
+                  THEN RAISE EXCEPTION 'training_material_push_current_retry_denied'; END IF;
+                UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+                IF EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                  THEN RAISE EXCEPTION 'training_material_push_retry_claimed_before_delay'; END IF;
+                IF v_attempt<3 THEN
+                  IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                    WHERE id=v_queue AND status='pending' AND next_attempt_at>=v_retry_floor
+                      AND next_attempt_at<=clock_timestamp()+interval '5 minutes'
+                      AND lease_token IS NULL AND lease_until IS NULL AND expires_at=v_deadline)
+                    THEN RAISE EXCEPTION 'training_material_push_retry_delay_or_deadline_wrong'; END IF;
+                  -- Advance only the synthetic row's retry clock, not the
+                  -- current approval, original queue age or 48-hour deadline.
+                  UPDATE hub.training_material_push_queue
+                    SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=v_queue;
+                ELSIF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                  WHERE id=v_queue AND status='cancelled' AND attempt_count=3
+                    AND lease_token IS NULL AND lease_until IS NULL AND next_attempt_at IS NULL
+                    AND expires_at=v_deadline)
+                  THEN RAISE EXCEPTION 'training_material_push_retry_not_terminal_after_attempt_cap'; END IF;
+              END LOOP;
+              PERFORM hub.enqueue_training_material_push('player',v_sub);
+              IF (SELECT count(*) FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub)<>1
+                OR EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_terminated_attempts_requeued'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic bounded push retries';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            DECLARE
+              v_claim record;v_deadline timestamptz;
+            BEGIN
+              v_deadline:=clock_timestamp()+interval '90 seconds';
+              UPDATE hub.training_material_push_queue
+                SET queued_at=v_deadline-interval '48 hours',expires_at=v_deadline WHERE id=v_queue;
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+              IF v_claim.queue_id IS DISTINCT FROM v_queue OR v_claim.lease_until IS DISTINCT FROM v_deadline
+                THEN RAISE EXCEPTION 'training_material_push_lease_not_capped_at_deadline'; END IF;
+              IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'retry') IS DISTINCT FROM true
+                THEN RAISE EXCEPTION 'training_material_push_deadline_retry_not_consumed'; END IF;
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='cancelled' AND expires_at=v_deadline
+                  AND lease_token IS NULL AND lease_until IS NULL AND next_attempt_at IS NULL)
+                THEN RAISE EXCEPTION 'training_material_push_retry_crossed_deadline'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic push deadline';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+            DECLARE
+              v_claim record;v_revocation integer;
+            BEGIN
+              FOR v_revocation IN 1..4 LOOP
+                BEGIN
+                  UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+                  SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+                  IF v_revocation=1 THEN
+                    PERFORM hub.training_passing_material_acknowledgment(training_sid,3,learner,'35799500451','player',training_exp,
+                      'acknowledge',v_old_assignment,v_unit,v_article_revision);
+                  ELSIF v_revocation=2 THEN
+                    PERFORM hub.training_material_push_preference(training_sid,3,learner,'35799500451','player',training_exp,v_hash,false);
+                  ELSIF v_revocation=3 THEN
+                    UPDATE club.mobile_push_subscriptions SET revoked_at=clock_timestamp() WHERE id=v_sub;
+                  ELSE
+                    PERFORM identity.revoke_training_mobile_session(training_sid,3,learner,'35799500451','player',training_exp);
+                  END IF;
+                  IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'complete') IS DISTINCT FROM false
+                    THEN RAISE EXCEPTION 'training_material_push_finish_ignored_revoked_authority_%',v_revocation; END IF;
+                  IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                    WHERE id=v_queue AND status='cancelled' AND lease_token IS NULL AND lease_until IS NULL)
+                    THEN RAISE EXCEPTION 'training_material_push_finish_retained_revoked_lease_%',v_revocation; END IF;
+                  RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic push authority revocation';
+                EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
+              END LOOP;
+            END;
+            DECLARE
+              v_claim record;
+            BEGIN
+              UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton;
+              SELECT * INTO STRICT v_claim FROM hub.claim_training_material_push(1);
+              IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'complete') IS DISTINCT FROM true
+                THEN RAISE EXCEPTION 'training_material_push_current_completion_denied'; END IF;
+              IF hub.finish_training_material_push(v_queue,v_claim.lease_token,'complete') IS DISTINCT FROM false
+                THEN RAISE EXCEPTION 'training_material_push_completion_replayed'; END IF;
+              PERFORM hub.enqueue_training_material_push('player',v_sub);
+              IF NOT EXISTS(SELECT 1 FROM hub.training_material_push_queue
+                WHERE id=v_queue AND status='completed' AND lease_token IS NULL AND lease_until IS NULL)
+                OR (SELECT count(*) FROM hub.training_material_push_queue WHERE device_kind='player' AND device_id=v_sub)<>1
+                OR EXISTS(SELECT 1 FROM hub.claim_training_material_push(1))
+                THEN RAISE EXCEPTION 'training_material_push_completed_marker_not_durable'; END IF;
+              RAISE EXCEPTION USING ERRCODE='P7794',MESSAGE='rollback synthetic push completion';
+            EXCEPTION WHEN SQLSTATE 'P7794' THEN NULL; END;
             BEGIN
               UPDATE hub.training_material_push_queue SET queued_at=clock_timestamp()-interval '49 hours',
                 expires_at=clock_timestamp()-interval '1 hour' WHERE id=v_queue;
@@ -1753,6 +2039,22 @@ BEGIN
         BEGIN
           PERFORM 1 FROM hub.training_material_push_queue;
           RAISE EXCEPTION 'training_material_queue_verifier_table_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM 1 FROM hub.claim_training_material_push(1);
+          RAISE EXCEPTION 'training_material_push_claim_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.finish_training_material_push(gen_random_uuid(),gen_random_uuid(),'complete');
+          RAISE EXCEPTION 'training_material_push_finish_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.may_dispatch_training_material_push(gen_random_uuid(),gen_random_uuid());
+          RAISE EXCEPTION 'training_material_push_dispatch_verifier_access';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM 1 FROM hub.training_material_push_quiet_hours;
+          RAISE EXCEPTION 'training_material_push_quiet_verifier_table_access';
         EXCEPTION WHEN insufficient_privilege THEN NULL; END;
         BEGIN
           PERFORM hub.scan_training_material_push(1);

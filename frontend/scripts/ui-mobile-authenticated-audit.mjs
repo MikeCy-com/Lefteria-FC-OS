@@ -15,6 +15,8 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {primaryTabs,allowedTabs} from '../src/lib/mobile/navigation.ts';
+import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
+import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs';
 
 const frontend=fileURLToPath(new URL('../',import.meta.url));
 const artifacts=process.env.LEFTERIA_UI_ARTIFACTS;
@@ -56,6 +58,11 @@ try {
   }
   assert.ok(ready,'Isolated app routes did not start: '+logs);
   browser=await chromium.launch({headless:true});
+  if(process.argv.includes('--fan-worker-only')){
+    await verifyMobileFanWorker(browser,origin,viewports,results,failures);
+  }else if(process.argv.includes('--quiet-hours-only')){
+    await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
+  }else{
   for(const viewport of viewports){
     for(const role of roles){
       const context=await browser.newContext({
@@ -395,10 +402,12 @@ try {
       let gameStarts=0,gameReads=0,gameSubmissions=0,gameRevoked=false,gameRun=null;
       let historyRevoked=false,historyReads=0;
       let recommendationReads=0,recommendationMismatch=true,cohortSignals=0;
+      let recommendationFocus='passing_decisions',heldRecommendation=null;
       let materialReads=0,availabilityReads=0,materialMismatch=true,materialRevoked=false,materialRevision=78;
       let materialAckWrites=0,materialAckRevision=null,materialAckFail=true;
       let awardsRevoked=false,awardReads=0;
       let pendingCelebrations=['first_lesson'],celebrationReads=0,celebrationWrites=0,shareReads=0,shareRevoked=false,downloads=0;
+      let heldShareAuthorization=null;
 
       const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
         pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
@@ -460,6 +469,9 @@ try {
           assert.equal(body.code,'first_lesson');
           assert.ok(['story','square'].includes(body.format));
           if(role!=='fan'||shareRevoked)return send(403,{code:'role_unavailable'});
+          const hold=heldShareAuthorization;
+          heldShareAuthorization=null;
+          if(hold)await hold;
           return send(200,{status:'authorized',catalog_version:1,...body});
         }
         if(endpoint==='/api/mobile/hub/training-achievements'&&req.method()==='GET'){
@@ -473,8 +485,11 @@ try {
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/recommendation'&&req.method()==='GET'){
           assert.equal(new URL(req.url()).search,'');assert.equal(req.postData(),null);recommendationReads++;
+          const hold=heldRecommendation;
+          heldRecommendation=null;
+          if(hold)await hold;
           if(stage!=='completed')return send(200,{status:'current_unit_first',policy_version:1});
-          return send(200,{status:'optional_practice',policy_version:1,focus:'passing_decisions',
+          return send(200,{status:'optional_practice',policy_version:1,focus:recommendationFocus,
             assignment_id:fixtureId(recommendationMismatch?20:3),unit_version_id:fixtureId(4),scenario_version_id:fixtureId(99)});
         }
         if(endpoint==='/api/mobile/hub/football-iq/passing/cohort-demand'&&req.method()==='POST'){
@@ -551,8 +566,9 @@ try {
           return send(503,{code:'isolated_private_api_unavailable'});
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
-        if(req.headers()['x-lefteria-lesson-notice']==='4'){
-          assert.equal(role,'fan','Academy must not request the paid Fan worker preference');
+        const noticeCapability=req.headers()['x-lefteria-lesson-notice'];
+        if(noticeCapability==='4'||noticeCapability==='5'){
+          assert.equal(noticeCapability,role==='fan'?'4':'5','Automatic release preference used the wrong learner track');
           if(body.operation==='read_auto_release')assert.deepEqual(body,{operation:'read_auto_release'});
           else {
             assert.deepEqual(body,{operation:'set_auto_release',auto_release_enabled:!autoOptIn});
@@ -634,14 +650,14 @@ try {
       assert.equal(celebrationWrites,1);
       const journey=page.getByTestId('training-weekly-learning');
       const autoPreference=page.getByTestId('training-auto-release');
-      if(role==='fan'){
+      {
         await autoPreference.waitFor();
         assert.equal(await autoPreference.getAttribute('aria-pressed'),'false');
         await autoPreference.click();
         await page.locator('[data-testid="training-auto-release"][aria-pressed="true"]').waitFor();
         await autoPreference.click();
         await page.locator('[data-testid="training-auto-release"][aria-pressed="false"]').waitFor();
-      }else assert.equal(await autoPreference.count(),0);
+      }
       await journey.getByRole('button',{name:'Έναρξη πρώτης ενότητας'}).click();
       await journey.getByText('Look up before sending the pass.',{exact:true}).waitFor();
       const deliveryNotice=journey.getByTestId('training-lesson-ready');
@@ -686,6 +702,70 @@ try {
       const materialNotice=journey.getByTestId('football-iq-material-notice');
       for(let i=0;i<100&&availabilityReads===0;i++)await page.waitForTimeout(20);
       assert.ok(availabilityReads>0,'Current recommendation must check private material availability');
+      const hideSuggestion=journey.getByTestId('football-iq-recommendation-hide');
+      const showSuggestion=journey.getByTestId('football-iq-recommendation-show');
+      const refreshJourney=journey.getByRole('button',{name:'Ανανέωση διαδρομής'});
+      const isSuggestionRequest=request=>new URL(request.url()).pathname.endsWith('/passing/recommendation');
+      const suggestionIdle=()=>page.waitForFunction(()=>document.querySelector('[data-testid="football-iq-recommendation"]')?.getAttribute('aria-busy')==='false');
+      const collateral=()=>[availabilityReads,materialReads,materialAckWrites,cohortSignals,gameStarts];
+      await suggestionIdle();
+      const quiet=collateral();
+      await hideSuggestion.click();
+      await showSuggestion.waitFor();
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='football-iq-recommendation-show');
+      assert.equal(await recommended.count(),0);
+      assert.equal(await gameEntry.isVisible(),true,'Hiding personalized practice must not hide normal practice');
+      assert.equal(await journey.getByRole('heading',{name:'Fixture passing lesson'}).isVisible(),true);
+      const duringRefresh=page.waitForResponse(response=>isSuggestionRequest(response.request()));
+      await refreshJourney.click();
+      await duringRefresh;
+      await showSuggestion.waitFor();
+      await suggestionIdle();
+      assert.equal(await materialOpen.count(),0);
+      assert.deepEqual(collateral(),quiet,'Routine same-unit recheck accessed dismissed material, demand, acknowledgment or game');
+
+      const gate=Promise.withResolvers();
+      heldRecommendation=gate.promise;
+      const startedReveal=page.waitForRequest(isSuggestionRequest);
+      await showSuggestion.click();
+      const staleRequest=await startedReveal;
+      const replacementRead=page.waitForResponse(response=>isSuggestionRequest(response.request()));
+      await refreshJourney.click();
+      await replacementRead;
+      await showSuggestion.waitFor();
+      await suggestionIdle();
+      const lateResponse=page.waitForResponse(response=>response.request()===staleRequest);
+      gate.resolve();
+      await (await lateResponse).finished();
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(await recommended.count(),0,'Replaced reveal request repopulated dismissed practice');
+      assert.deepEqual(collateral(),quiet,'Stale reveal caused side effects');
+
+      recommendationMismatch=true;
+      await showSuggestion.focus();
+      await page.keyboard.press('Enter');
+      await journey.getByTestId('football-iq-recommendation-unavailable').waitFor();
+      await suggestionIdle();
+      assert.equal(await showSuggestion.getAttribute('aria-disabled'),'false');
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='football-iq-recommendation-show');
+      assert.deepEqual(collateral(),quiet,'A failed reveal must not request material or start practice');
+      recommendationMismatch=false;
+      const freshReveal=page.waitForResponse(response=>isSuggestionRequest(response.request()));
+      await page.keyboard.press('Enter');
+      await freshReveal;
+      await recommended.waitFor();
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='football-iq-recommendation-hide');
+      await suggestionIdle();
+      assert.deepEqual([materialReads,materialAckWrites,gameStarts],[quiet[1],quiet[2],quiet[4]]);
+      await hideSuggestion.click();
+      recommendationFocus='passing_execution';
+      await refreshJourney.click();
+      await journey.getByRole('heading',{name:'Εξασκήσου στην αποφυγή ανακοπών'}).waitFor();
+      assert.equal(await showSuggestion.count(),0,'A dismissal must not suppress a different recommendation');
+      recommendationFocus='passing_decisions';
+      await refreshJourney.click();
+      await journey.getByRole('heading',{name:'Δοκίμασε διαφορετικές επιλογές πάσας'}).waitFor();
+      await suggestionIdle();
       assert.equal(materialReads,0,'Full article must not be fetched before explicit request');
       assert.equal(await materialNotice.count(),0,'Mismatched material availability was exposed');
       await materialOpen.click();
@@ -868,6 +948,46 @@ try {
         await panel.getByRole('button',{name:'Αποθήκευση εικόνας'}).waitFor();
         await image.evaluate(img=>img.decode());
         assert.deepEqual(await image.evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1080,1080]);
+        const previewUrl=await image.getAttribute('src');
+        await page.evaluate(()=>{
+          // Isolated browser signals only: never invoke an OS share sheet,
+          // clipboard permission prompt, real download, or external app.
+          const probe={active:true,shares:0,copies:0,downloadClicks:0};
+          globalThis.trainingShareGestureProbe=probe;
+          Object.defineProperties(navigator,{
+            userActivation:{configurable:true,value:{get isActive(){return probe.active;}}},
+            canShare:{configurable:true,value:()=>true},
+            share:{configurable:true,value:async()=>{probe.shares++;}},
+            clipboard:{configurable:true,value:{writeText:async()=>{probe.copies++;}}}
+          });
+          const click=HTMLAnchorElement.prototype.click;
+          HTMLAnchorElement.prototype.click=function(){
+            if(this.hasAttribute('download')){probe.downloadClicks++;return;}
+            return click.call(this);
+          };
+        });
+
+        const beforeShare=shareReads;
+        let releaseShareAuthorization;
+        heldShareAuthorization=new Promise(resolve=>{releaseShareAuthorization=resolve;});
+        const shareRequest=page.waitForRequest(request=>
+          request.method()==='POST'&&new URL(request.url()).pathname==='/api/mobile/hub/training-achievements/share');
+        try{
+          await panel.getByRole('button',{name:'Κοινοποίηση',exact:true}).click();
+          await shareRequest;
+          await page.evaluate(()=>{globalThis.trainingShareGestureProbe.active=false;});
+        }finally{releaseShareAuthorization();}
+        await panel.getByText(
+          'Η κοινοποίηση δεν πρόλαβε να ανοίξει. Πάτησε «Αποθήκευση εικόνας» για να κρατήσεις την εικόνα.',{exact:true}).waitFor();
+        assert.equal(shareReads,beforeShare+1,'Share did not freshly reauthorize');
+        assert.equal(await image.getAttribute('src'),previewUrl,'Lost activation discarded the approved preview');
+        assert.ok(await panel.getByRole('button',{name:'Αποθήκευση εικόνας',exact:true}).isEnabled(),'Explicit save was unavailable after lost activation');
+        const noShareSideEffects=()=>page.evaluate(()=>{
+          const {shares,copies,downloadClicks}=globalThis.trainingShareGestureProbe;
+          return {shares,copies,downloadClicks};
+        });
+        assert.deepEqual(await noShareSideEffects(),{shares:0,copies:0,downloadClicks:0});
+        assert.equal(downloads,0,'Lost activation started an automatic download');
         await page.screenshot({path:path.join(artifacts,'authenticated-educational-share-'+viewport.name+'.png'),animations:'disabled'});
         shareRevoked=true;
         const before=shareReads;
@@ -876,6 +996,7 @@ try {
         assert.equal(await image.count(),0,'Revocation left a private preview visible');
         assert.equal(shareReads,before+1,'Export did not reauthorize');
         assert.equal(downloads,0,'Revoked export initiated a download');
+        assert.deepEqual(await noShareSideEffects(),{shares:0,copies:0,downloadClicks:0});
         await panel.getByRole('button',{name:'Κλείσιμο κοινοποίησης'}).click();
       }else{
         assert.equal(await badges.getByRole('button',{name:'Κοινοποίηση επιτεύγματος'}).count(),0,'Academy child received a self-share control');
@@ -919,6 +1040,7 @@ try {
       assert.equal(await deliveryNotice.count(),0,'Revocation left a private notice visible');
       assert.equal(await reminder.count(),0,'Revocation left a private reminder visible');
       assert.equal(await reminders.count(),0,'Revocation left private preferences visible');
+      assert.equal(await showSuggestion.count(),0,'Revocation left the recommendation dismissal visible');
       assert.deepEqual(writes,['release','set_reminders','complete','set_reminders','set_reminders','assessment',...(role==='fan'?['release','complete','assessment']:[]),'submit',...(role==='player'?['release','release']:['release'])]);
       assert.deepEqual(failuresSeen,[403],'Only the synthetic revoked delivery may fail');
       assert.deepEqual(errors,[],'The rendered journey must not raise browser errors');
@@ -928,6 +1050,9 @@ try {
         footballIq:{gameScreenshot,gameStarts,gameReads,gameSubmissions,kind:'synthetic-game-api-real-browser'}});
     }catch(error){failures.push('Training Hub '+role+'/'+viewport.name+': '+(error.stack||error.message));}
     finally{await context.close();}
+  }
+  await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
+  await verifyMobileFanWorker(browser,origin,viewports,results,failures);
   }
   await writeFile(path.join(artifacts,'authenticated-role-results.json'),
     JSON.stringify({kind:'real-app-controller-with-synthetic-identity-not-real-backend-auth',

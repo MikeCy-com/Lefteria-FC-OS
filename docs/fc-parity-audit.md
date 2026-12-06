@@ -15,7 +15,7 @@ is not merged: GitHub Actions refused to start its jobs because the Actions
 budget is exhausted, so that CI result is not a code verdict.
 
 Requirement files read: OS `AGENTS.md`, `README.md`,
-`.cursor/rules/feature-parity.mdc`, `.cursor/rules/design-system.mdc`,
+`docs/engineering/rules/feature-parity.md`, `docs/engineering/rules/design-system.md`,
 `docs/implementation/route-parity-inventory.md`,
 `docs/implementation/role-dashboard-contract.md`,
 `docs/implementation/editorial-ui-direction.md`. FC has no `AGENTS.md` in the paths inspected;

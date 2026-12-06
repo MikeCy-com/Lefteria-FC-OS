@@ -24,7 +24,7 @@ using LefteriaFc.Infrastructure.ClubCalendar;
 namespace LefteriaFc.Identity.IntegrationTests;
 
 internal sealed class IdentityApplicationFactory(FixtureConfiguration fixture,bool enableLegacyBridge=false,
-    bool academyMvpMode=false) : WebApplicationFactory<global::Program>
+    bool academyMvpMode=false, string? changelogVersion="os-test-changelog") : WebApplicationFactory<global::Program>
 {
     public const string Issuer = "lefteria-identity-http-tests";
     public const string Audience = "lefteria-identity-http-test-client";
@@ -48,8 +48,9 @@ internal sealed class IdentityApplicationFactory(FixtureConfiguration fixture,bo
         builder.UseSetting("LEFTERIA_ACADEMY_MVP_ONLY",
             academyMvpMode ? "true" : "false");
         builder.ConfigureLogging(logging => logging.ClearProviders());
-        builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-            new Dictionary<string, string?>
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            var settings = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Postgres"] = fixture.AppConnectionString,
                 ["LEFTERIA_ACADEMY_MVP_ONLY"] = academyMvpMode ? "true" : "false",
@@ -63,7 +64,10 @@ internal sealed class IdentityApplicationFactory(FixtureConfiguration fixture,bo
                 ["LegacyMobileBridge:StartsAt"] = enableLegacyBridge?LegacyStartsAt.ToString("O"):null,
                 ["LegacyMobileBridge:EndsAt"] = enableLegacyBridge?LegacyEndsAt.ToString("O"):null,
                 ["Twilio:AccountSid"] = "", ["Twilio:AuthToken"] = "", ["Twilio:FromNumber"] = ""
-            }));
+            };
+            if (changelogVersion is not null) settings["Changelog:Version"] = changelogVersion;
+            configuration.AddInMemoryCollection(settings);
+        });
         builder.ConfigureTestServices(services =>
         {
             // No fake-sender path exists in product configuration. This replacement

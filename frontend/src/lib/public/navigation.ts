@@ -60,6 +60,20 @@ function scopedOwner(url: URL): 'academy' | 'team' | 'club' {
   if (url.pathname === '/sponsors/first-team') return 'team';
   return url.searchParams.get('scope') === 'academy' ? 'academy' : url.searchParams.get('scope') === 'first_team' ? 'team' : 'club';
 }
+export function matchNavigationKey(location: NavigationLocation): string | null {
+  const raw = new URL(typeof location === 'string' ? location : location.href, 'https://navigation.invalid');
+  const path = raw.pathname.replace(/\/+$/, '');
+  // The actual redirect routes discard query parameters.
+  if (path === '/calendar') return 'schedule';
+  if (path === '/fixtures') return 'results';
+  if (path === '/vote' || path === '/polls') return path.slice(1);
+  const tab = teamTab(raw);
+  const match = path === '/team/standings' ||
+    (path === '/team' && (tab === 'standings' || (tab === 'overview' && raw.hash === '#standings')))
+    ? 'standings' : path === '/team' && (tab === 'schedule' || tab === 'results') ? tab : null;
+  const team = raw.searchParams.get('team_id');
+  return match && team ? match + '?team_id=' + encodeURIComponent(team) : match;
+}
 export function navigationOwner(location: NavigationLocation, organization: PublicOrganization = 'lefteria_fc'): string | null {
   const url = navigationLocation(location); const path = url.pathname;
   if (path === '/') return 'home';
@@ -119,10 +133,16 @@ export function navigationLinkCurrent(path: string, location: NavigationLocation
         (target.hash && target.hash !== current.hash)) return undefined;
     return 'page';
   }
+  const targetMatch = matchNavigationKey(path);
+  const currentMatch = matchNavigationKey(location);
+  if (targetMatch || currentMatch) {
+    if (!targetMatch || targetMatch !== currentMatch || (target.hash && target.hash !== current.hash)) return undefined;
+    return target.hash || (current.pathname === '/team' && teamTab(current) === 'overview' && current.hash === '#standings') ? 'location' : 'page';
+  }
   if (target.pathname === '/team' && current.pathname === '/team') {
     const targetTab = teamTab(target);
     const currentTab = teamTab(current);
-    if (targetTab !== currentTab) return undefined;
+    if (targetTab !== currentTab || target.searchParams.get('team_id') !== current.searchParams.get('team_id')) return undefined;
     if (target.hash) return target.hash === current.hash ? 'location' : undefined;
     // The standings link owns this anchored destination, not generic overview.
     return current.hash === '#standings' && targetTab === 'overview' ? undefined : 'page';
@@ -161,7 +181,7 @@ function belongsToSearchOrganization(path: string, organization: PublicOrganizat
   if (isAcademy) {
     if (pathname === '/team' || pathname.startsWith('/team/') ||
         pathname === '/trials' || pathname.startsWith('/trials/') ||
-        pathname === '/vote' || pathname.startsWith('/vote/') ||
+        /^\/(vote|polls|calendar|fixtures)(?:\/|$)/.test(pathname) ||
         pathname === '/sponsors/first-team' ||
         pathname === '/match' || pathname.startsWith('/match/')) return false;
   } else {

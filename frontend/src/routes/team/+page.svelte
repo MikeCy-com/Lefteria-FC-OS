@@ -57,6 +57,16 @@
   const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('el-GR');
   const mapHref = (value: string | null | undefined) => value ? safePublicHref(value) : null;
   const filtered = $derived(players.filter(row => (!position || row.position === position) && normalize(row.name + ' ' + row.number).includes(normalize(search.trim()))));
+  const rosterGroups = $derived.by(() => {
+    const groups = new Map<string, typeof players>();
+    for (const player of filtered) {
+      const positionLabel = player.position || 'Χωρίς δημοσιευμένη θέση';
+      const members = groups.get(positionLabel);
+      if (members) members.push(player);
+      else groups.set(positionLabel, [player]);
+    }
+    return groups;
+  });
   const gallery = $derived(selectTeamGallery(data.sections?.gallery ?? [], players,
     data.selectedTeamId, isSelectedFirstTeam));
   const venues = $derived(selectTeamVenues(data.sections?.venues ?? [], fixtures,

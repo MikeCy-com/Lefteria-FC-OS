@@ -15,6 +15,8 @@ using LefteriaFc.Application.Marketing;
 using LefteriaFc.Infrastructure.Marketing;
 using LefteriaFc.Application.Trials;
 using LefteriaFc.Infrastructure.Trials;
+using LefteriaFc.Application.PublicContent;
+using LefteriaFc.Infrastructure.PublicContent;
 
 namespace LefteriaFc.Infrastructure;
 
@@ -37,6 +39,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAcademyLeadWriter, PostgresAcademyLeadWriter>();
         services.AddScoped<AcademyLeadSubmissionService>();
         services.AddScoped<IFirstTeamTrialDisplayReader, PostgresFirstTeamTrialDisplayReader>();
+        services.AddScoped<IPublicChangelogReader, PostgresPublicChangelogReader>();
         services.AddDbContext<LefteriaDbContext>((provider, options) =>
         {
             var configuration = provider.GetRequiredService<IConfiguration>();

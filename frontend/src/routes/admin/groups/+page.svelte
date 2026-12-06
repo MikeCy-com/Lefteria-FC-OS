@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext } from 'svelte';
+  import { getContext, setContext } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
@@ -12,6 +12,7 @@
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminGroupWorkspace from '../../../lib/admin/AdminGroupWorkspace.svelte';
+  import {PLAYER360_WORKSPACE_GUARDS,type Player360WorkspaceGuards} from '../../../lib/admin/player360-edit-guard.ts';
   import AdminRosterPlayersPanel from '../../../lib/admin/AdminRosterPlayersPanel.svelte';
   import AdminArchivedPlayersPanel from '../../../lib/admin/AdminArchivedPlayersPanel.svelte';
 
@@ -24,6 +25,22 @@
   type AcademyCardProfile = {group_id:string;organization_id:string;age_range:string;
     coach_name:string;training_schedule:string};
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
+  const rosterGuards:Player360WorkspaceGuards=new Set();
+  setContext(PLAYER360_WORKSPACE_GUARDS,rosterGuards);
+  function mayLeaveCurrentRoster(){return [...rosterGuards].every(leave=>leave());}
+  function showDirectoryTeams(){
+    if(directoryView==='groups')return;
+    if(requestedPlayerId)void goto('/admin/groups?organization_id=lefteria_fc_academy');
+    else if(mayLeaveCurrentRoster())directoryView='groups';
+  }
+  function changeOrganization(select:HTMLSelectElement){
+    const next=assignments.find(org=>org.id===select.value)?.id;
+    if(!next||next===organization||!mayLeaveCurrentRoster()){
+      select.value=organization??'';
+      return;
+    }
+    organization=next;
+  }
 
   const grantedAssignments = $derived(
     $auth.status === 'authenticated' && $auth.session
@@ -80,6 +97,9 @@
       a.name.localeCompare(b.name,'el');
   }));
   const focusedGroup = $derived(directory?.groups.find(item=>item.id===focusedGroupId)??null);
+  const returnGroupId=$derived(requestedPlayerId && directory?.organization_id==='lefteria_fc_academy'
+    && focusedGroup?.kind==='academy_group' && focusedGroup.id===page.url.searchParams.get('group_id')
+    ? focusedGroup.id:null);
   const canSeeAcademyAttendance = $derived(Boolean($auth.session &&
     ['manager','super_admin'].includes($auth.session.user.role) &&
     organization==='lefteria_fc_academy' &&
@@ -618,8 +638,8 @@
 
 <svelte:head><title>Ομάδες & τμήματα | Διαχείριση Λευτεριά FC</title></svelte:head>
 
-{#if $auth.status === 'authenticated' && $auth.session}
-  <AdminFrame user={$auth.session.user} active="groups" workspaceOwner={organization} playerView={directoryView==='players'||archiveRequested} archiveView={archiveRequested&&archiveAllowed} busy={$auth.busy} onLogout={() => void auth.logout()}>
+{#each $auth.status === 'authenticated' && $auth.session ? [$auth.session.user] : [] as signedInUser (signedInUser.id)}
+  <AdminFrame user={signedInUser} active="groups" workspaceOwner={organization} playerView={directoryView==='players'||archiveRequested} archiveView={archiveRequested&&archiveAllowed} busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if assignments.length}
       <div class="admin-audiences" data-testid="admin-live-audiences">
         {#if !focusedGroup||directoryView==='players'||archiveRequested}
@@ -629,7 +649,7 @@
             <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>+ Νέα ομάδα / τμήμα</button>
           {/if}
         </header>
-        {#if (directoryView==='players'||archiveRequested) && organization}<AdminCrmWorkspaceNav user={$auth.session.user} active={archiveRequested?'archive':organization==='lefteria_fc'?'first_team_players':'academy_players'}/>{/if}
+        {#if (directoryView==='players'||archiveRequested) && organization}<AdminCrmWorkspaceNav user={signedInUser} active={archiveRequested?'archive':organization==='lefteria_fc'?'first_team_players':'academy_players'}/>{/if}
 
         {#if assignments.length>1&&!organization}
           <section class="admin-panel" aria-labelledby="combined-football-heading" data-testid="admin-combined-football">
@@ -648,7 +668,7 @@
                   {:else if item.unavailable}<p role="status">Ο κατάλογος δεν είναι διαθέσιμος.</p>
                   {:else}<p role="status">Φόρτωση καταλόγου…</p>{/if}
                   <a data-sveltekit-reload href={`/admin/groups?organization_id=${encodeURIComponent(item.owner)}`}>Διαχείριση ομάδων ›</a>
-                  {#if ['manager','super_admin'].includes($auth.session.user.role) && hasAdminPermission($auth.session.user.permissions,item.owner==='lefteria_fc'?'teams:write':'academy:write') && (item.owner!=='lefteria_fc'||$auth.session.user.role==='super_admin')}
+                  {#if ['manager','super_admin'].includes(signedInUser.role) && hasAdminPermission(signedInUser.permissions,item.owner==='lefteria_fc'?'teams:write':'academy:write') && (item.owner!=='lefteria_fc'||signedInUser.role==='super_admin')}
                     <a data-sveltekit-reload href={`/admin/groups?organization_id=${encodeURIComponent(item.owner)}&view=players`}>Παίκτες & προφίλ ›</a>
                   {/if}
                 </section>
@@ -662,10 +682,7 @@
             <label class="admin-groups-organization-choice">Πεδίο επεξεργασίας
               <select value={organization ?? ''} data-testid="admin-groups-organization"
                 disabled={loading || saving}
-                onchange={event => {
-                  const next = event.currentTarget.value;
-                  if (assignments.some(org => org.id === next)) organization = next as Organization;
-                }}>
+                onchange={event=>changeOrganization(event.currentTarget)}>
                 {#each assignments as available (available.id)}
                   <option value={available.id}>{available.name}</option>
                 {/each}
@@ -681,9 +698,9 @@
         {/if}
 
         {#if archiveRequested}
-          {#if archiveAllowed && $auth.session}
-            {#key $auth.session.user.id}
-              <AdminArchivedPlayersPanel actorId={$auth.session.user.id} onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+          {#if archiveAllowed}
+            {#key signedInUser.id}
+              <AdminArchivedPlayersPanel actorId={signedInUser.id} onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
             {/key}
           {:else}
             <section class="admin-panel" role="alert" data-testid="admin-archive-access-denied">Δεν υπάρχει εξουσιοδότηση για το αρχείο αθλητών.</section>
@@ -711,27 +728,27 @@
             <div class="admin-directory-switch admin-workspace-tabs" role="group" aria-label="Ενότητες διαχείρισης">
               <button type="button" aria-pressed={directoryView==='groups'}
                 data-testid="admin-directory-teams"
-                onclick={()=>{if(requestedPlayerId)void goto('/admin/groups?organization_id=lefteria_fc_academy');else directoryView='groups';}}>Ομάδες & τμήματα</button>
+                onclick={showDirectoryTeams}>Ομάδες & τμήματα</button>
               <button type="button" aria-pressed={directoryView==='players'}
                 data-testid="admin-directory-players"
                 onclick={()=>directoryView='players'}>Παίκτες & προφίλ</button>
             </div>
           {/if}
-          {#if canCreate && directoryView==='players' && $auth.session}
-            <AdminRosterPlayersPanel owner={directory.organization_id} actorId={$auth.session.user.id}
-              groups={directory.groups} {requestedPlayerId} {requestedSection} allowAssignments={requestedPlayerId===null} allowPrivate={true} allowEvaluationWrite={Boolean(canCreate)}
-              allowTrainingProgress={organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'}
+          {#if canCreate && directoryView==='players'}
+            <AdminRosterPlayersPanel owner={directory.organization_id} actorId={signedInUser.id}
+              groups={directory.groups} {requestedPlayerId} {requestedSection} {returnGroupId} allowAssignments={requestedPlayerId===null} allowPrivate={true} allowEvaluationWrite={Boolean(canCreate)}
+              allowTrainingProgress={organization==='lefteria_fc_academy'&&signedInUser.role==='super_admin'}
               canReadAttendance={canSeeAcademyAttendance}
-              canWriteAttendance={canSeeAcademyAttendance&&hasAdminPermission($auth.session.user.permissions,'attendance:write')}
-              allowGoalManagement={organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'}
-              allowGuardianReview={organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&Boolean(canCreate)}
+              canWriteAttendance={canSeeAcademyAttendance&&hasAdminPermission(signedInUser.permissions,'attendance:write')}
+              allowGoalManagement={organization==='lefteria_fc_academy'&&signedInUser.role==='super_admin'}
+              allowGuardianReview={organization==='lefteria_fc_academy'&&signedInUser.role==='super_admin'&&Boolean(canCreate)}
               allowFinance={organization==='lefteria_fc_academy' &&
-                $auth.session.user.role==='super_admin' &&
-                hasAdminPermission($auth.session.user.permissions,'finance:read')}
+                signedInUser.role==='super_admin' &&
+                hasAdminPermission(signedInUser.permissions,'finance:read')}
               allowFinanceWrite={organization==='lefteria_fc_academy' &&
-                $auth.session.user.role==='super_admin' &&
-                hasAdminPermission($auth.session.user.permissions,'finance:read') &&
-                hasAdminPermission($auth.session.user.permissions,'finance:write')}
+                signedInUser.role==='super_admin' &&
+                hasAdminPermission(signedInUser.permissions,'finance:read') &&
+                hasAdminPermission(signedInUser.permissions,'finance:write')}
               onExpired={()=>auth.invalidateSession()}
               onRevoked={()=>void auth.bootstrap()} onChanged={()=>retry++}/>
           {/if}
@@ -806,7 +823,7 @@
                           {/each}
                         </select>
                       </label>
-                      {#if $auth.session?.user.role==='super_admin'}
+                      {#if signedInUser.role==='super_admin'}
                         <a class="admin-add-city-link"
                           href="/admin/territories?organization_id=lefteria_fc_academy#create-city"
                           data-testid="admin-new-city-route">+ Δημιουργία πόλης</a>
@@ -958,7 +975,7 @@
               {/if}
             {/if}
             {#if directory.groups.length === 0}
-              {#if $auth.session.user.role==='super_admin'}
+              {#if signedInUser.role==='super_admin'}
                 <p class="admin-muted" data-testid="admin-audiences-empty">
                   Δεν υπάρχουν τμήματα στο επαληθευμένο ρόστερ αυτού του οργανισμού.
                   Η εποπτεία Super Admin περιλαμβάνει και τμήματα χωρίς ανάθεση.
@@ -1055,9 +1072,9 @@
                     <a class="admin-secondary" href={'/admin/groups?organization_id='+encodeURIComponent(organization??directory.organization_id)}>‹ Όλες οι ομάδες</a>
                   </header>
                   {#if organization && $auth.session}
-                    {#key organization+':'+focusedGroup.id+':'+$auth.session.user.id}
+                    {#key organization+':'+focusedGroup.id+':'+signedInUser.id}
                       <AdminGroupWorkspace group={focusedGroup} groups={directory.groups}
-                        {organization} user={$auth.session.user}
+                        {organization} user={signedInUser}
                         canCreate={Boolean(canCreate)} canReadAttendance={canSeeAcademyAttendance}
                         onExpired={()=>auth.invalidateSession()}
                         onRevoked={()=>void auth.bootstrap()}
@@ -1080,7 +1097,7 @@
 {:else}
   <AdminSessionStatus unavailable={$auth.status === 'unavailable'} busy={$auth.busy} error={$auth.error}
     onRetry={() => void auth.bootstrap()} onLogout={() => void auth.logout()}/>
-{/if}
+{/each}
 
 <style>
   .admin-directory-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}

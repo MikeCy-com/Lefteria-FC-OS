@@ -399,7 +399,8 @@ export function withWebsitePages(
   navigation: readonly PublicNavigationItem[],
   pages: readonly PublishedWebsitePage[], organization: PublicOrganization
 ): PublicNavigationItem[] {
-  const result = navigation.map(item => item.items ?
+  const result = navigation.filter(item=>item.id!=='matches'||websiteMenuParentAllowed(organization,'matches'))
+    .map(item => item.items ?
     {...item, items: [...item.items]} as PublicNavigationItem : {...item} as PublicNavigationItem);
   for (const row of [...pages].filter(p => p.organization_id === organization &&
       isPublishedWebsitePage(p, organization) && !isHomepageEditorialSlug(p.slug) &&

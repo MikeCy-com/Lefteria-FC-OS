@@ -24,7 +24,7 @@
   let autoPreference=$state<TrainingAutoReleasePreference|null>(null),autoBusy=$state(false),autoError=$state(false);
   let preferenceEpoch=0;
   async function checkAutomaticRelease(wanted?:boolean){
-    if(role!=='fan'||compact||!alive||autoBusy)return;
+    if((role!=='fan'&&role!=='player')||compact||!alive||autoBusy)return;
     const id=++preferenceEpoch;
     autoBusy=true;autoError=false;
     try{

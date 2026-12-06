@@ -27,7 +27,7 @@ test('CMS menu destinations reject cross-owner team and match parents',()=>{
 test('public navigation never exposes previously published cross-owner CMS entries',()=>{
   const academy=page('lefteria_fc_academy','team');
   const team=page('lefteria_fc','academy');
-  assert.deepEqual(withWebsitePages(nav,[academy],'lefteria_fc_academy'),nav);
+  assert.deepEqual(withWebsitePages(nav,[academy],'lefteria_fc_academy'),nav.slice(0,2));
   assert.deepEqual(withWebsitePages(nav,[team],'lefteria_fc'),nav);
   const academyAllowed=withWebsitePages(nav,[page('lefteria_fc_academy','academy')],'lefteria_fc_academy');
   assert.equal(academyAllowed[1].items.length,2);
@@ -62,6 +62,6 @@ test('public CMS projection rejects malformed page metadata before navigation',(
   ]){
     const entry=page('lefteria_fc_academy','academy');
     mutate(entry);
-    assert.deepEqual(withWebsitePages(nav,[entry],'lefteria_fc_academy'),nav);
+    assert.deepEqual(withWebsitePages(nav,[entry],'lefteria_fc_academy'),nav.slice(0,2));
   }
 });
