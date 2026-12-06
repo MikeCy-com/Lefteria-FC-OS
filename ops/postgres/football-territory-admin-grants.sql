@@ -29,7 +29,9 @@ BEGIN
     'club.admin_football_allowed(uuid,text,text,uuid,uuid,boolean)'::regprocedure::oid,
     'club.read_admin_football_directory(text,text)'::regprocedure::oid,
     'club.create_admin_football_resource(text,text,text,jsonb)'::regprocedure::oid,
-    'club.write_admin_match_publication(text,text,uuid,integer,text,integer,integer,boolean)'::regprocedure::oid
+    'club.write_admin_match_publication(text,text,uuid,integer,text,integer,integer,boolean)'::regprocedure::oid,
+    'club.read_admin_first_team_live_match(text,uuid)'::regprocedure::oid,
+    'club.write_admin_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean)'::regprocedure::oid
   ] LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f
       AND p.prosecdef AND p.proowner=(
@@ -46,6 +48,7 @@ BEGIN
     'academy_group_location_assignments','football_opponents',
     'football_playing_fields','football_training_bases','football_match_drafts',
     'football_match_publications','football_match_publication_revisions',
+    'first_team_live_match_current','first_team_live_match_revisions',
     'football_city_admin_grants','football_location_admin_grants',
     'football_team_admin_grants']) AS name
   LOOP
@@ -85,4 +88,12 @@ GRANT EXECUTE ON FUNCTION club.write_admin_match_publication(text,text,uuid,inte
   TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.match_fixture_visible(club.football_match_drafts)
   FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.read_admin_first_team_live_match(text,uuid),
+  club.write_admin_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean)
+  FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION club.read_admin_first_team_live_match(text,uuid),
+  club.write_admin_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.write_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean),
+  club.read_first_team_live_match(),club.is_unique_published_live_first_team(text)
+  FROM PUBLIC, :"admin_auth_role", :"app_role";
 COMMIT;
