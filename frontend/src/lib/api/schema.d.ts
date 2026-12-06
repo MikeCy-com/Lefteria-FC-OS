@@ -5329,6 +5329,8 @@ export interface components {
             location_slug?: null | string;
             name: string;
             organization_id: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             season: null | string;
             training_schedule: null | string;
         };

@@ -157,6 +157,7 @@ internal sealed partial class WebAdminHttpChecks
             }
             Require(await database.AcademyGroupVisiblePubliclyAsync(groupId!),
                 "Explicit publication approval did not reach the public directory.");
+            await database.AssertPublishedGroupSlugHistoryAsync(groupId!);
             using(var withdrawn=await SetVisibility(client,login.Cookie,groupId!,2,false))
             {
                 var body=await ExpectJsonAsync(withdrawn,200);
