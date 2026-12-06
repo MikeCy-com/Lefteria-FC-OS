@@ -40,6 +40,8 @@ const calendar = (patch = {}) => ({
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === '$app/navigation')
+      return {url:'data:text/javascript,export%20function%20beforeNavigate()%7B%7D',shortCircuit:true};
     if (specifier.endsWith('.css'))
       return {url:'data:text/javascript,export%20default%20%7B%7D',shortCircuit:true};
     return nextResolve(specifier, context);

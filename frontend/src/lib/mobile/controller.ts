@@ -1,3 +1,4 @@
+import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
   type TrainingPushQuietHours,type TrainingPushQuietHoursRequest} from './training-push-quiet-hours.ts';
@@ -1788,6 +1789,22 @@ export function createMobileAuthController(options: {
           throw error;
         }
       }};
+    },
+    guardianLearningSummarySession(identityId:string,playerId:string){
+      const actor=state.user,sessionToken=token,sessionRevision=revision,verifiedFamilyRevision=familyRevision;
+      const isCurrent=()=>!!actor&&!!sessionToken&&actor.id===identityId&&actor.role==='parent'&&
+        state.status==='authenticated'&&!state.busy&&state.user?.id===actor.id&&state.user.role==='parent'&&
+        state.user.current_role_available&&token===sessionToken&&revision===sessionRevision&&
+        familyRevision===verifiedFamilyRevision&&state.familyStatus==='ready'&&state.familyRevokingPlayerId===null&&
+        !!state.family?.children.some(ch=>ch.id===playerId&&ch.organization_id==='lefteria_fc_academy'&&ch.team_type==='Academy');
+      if(!isCurrent())return null;
+      return Object.freeze({isCurrent,async read():Promise<GuardianLearningSummary|null>{
+        if(!isCurrent()||(typeof document!=='undefined'&&document.visibilityState!=='visible'))return null;
+        try{
+          const data=await chatRequest('/api/mobile/hub/training-guardian-learning/summary','POST',{player_id:playerId});
+          return isCurrent()?parseGuardianLearningSummary(data):null;
+        }catch{return null;}
+      }});
     },
     guardianEducationalShareSession(playerId:string) {
       const current=state.user,sessionToken=token,sessionRevision=revision;
