@@ -10,6 +10,7 @@
     onOpenFeedback:()=>void|Promise<void>;
   }=$props();
   let targets=$state<CoachFeedbackTarget[]>([]);
+  let search=$state('');
   let loading=$state(true);
   let error=$state<string|null>(null);
   let alive=false,revision=0,goalRevision=0;
@@ -18,6 +19,11 @@
   let goalsBusy=$state(false);
   let goalsError=$state<string|null>(null);
   const key=(target:CoachFeedbackTarget)=>target.organization_id+':'+target.id;
+  const normalized=(value:string)=>value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('el-GR');
+  const visibleTargets=$derived(()=>{
+    const needle=normalized(search.trim());
+    return needle?targets.filter(target=>normalized(`${target.name} ${target.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}`).includes(needle)):targets;
+  });
   const goalCategory:Record<CoachPlayerGoal['category'],string>={
     general:'Γενικός',physical:'Φυσική κατάσταση',technical:'Τεχνική',
     tactical:'Τακτική',mental:'Πνευματική ανάπτυξη',social:'Ομαδικότητα'
@@ -69,9 +75,16 @@
   {:else if targets.length===0}
     <p class="state">Δεν υπάρχουν αυτή τη στιγμή επιτρεπόμενοι παραλήπτες.</p>
   {:else}
-    <p class="state" role="status" aria-live="polite">{targets.length} επαληθευμένοι παραλήπτες</p>
+    <p class="state" role="status" aria-live="polite">Προβάλλονται {visibleTargets.length} από {targets.length} επαληθευμένοι παραλήπτες</p>
+    <label class="directory-search">
+      <span>Αναζήτηση στους επιτρεπόμενους παίκτες</span>
+      <input type="search" bind:value={search} autocomplete="off" data-testid="coach-player-directory-search" aria-label="Αναζήτηση στους επιτρεπόμενους παίκτες" placeholder="Όνομα ή ομάδα" />
+    </label>
+    {#if visibleTargets.length===0}
+      <p class="state" role="status">Δεν βρέθηκαν παίκτες για αυτή την αναζήτηση.</p>
+    {:else}
     <ul>
-      {#each targets.slice(0,8) as target (target.organization_id+':'+target.id)}
+      {#each visibleTargets as target (target.organization_id+':'+target.id)}
         <li class="player-row">
           <span class="avatar" aria-hidden="true">{target.name.charAt(0).toLocaleUpperCase('el-GR')}</span>
           <span class="player-name"><strong>{target.name}</strong><small>{target.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</small></span>
@@ -109,7 +122,7 @@
         </li>
       {/each}
     </ul>
-    {#if targets.length>8}<p class="state">Άλλοι {targets.length-8} παραλήπτες διατίθενται στη σύνθεση μηνύματος.</p>{/if}
+    {/if}
     <button type="button" class="open" onclick={()=>void onOpenFeedback()}>
       Προσωπικό feedback με έλεγχο & υπογραφή ›
     </button>
@@ -118,6 +131,10 @@
 <style>
   .targets{padding:18px 15px;margin:0 14px 22px;border:1px solid #4e3e20;border-radius:13px;background:linear-gradient(135deg,#221d14,#121416);color:var(--lf-text);font-family:var(--lf-body)}
   .heading{display:flex;align-items:start;justify-content:space-between;gap:10px}
+  .directory-search{display:grid;gap:6px;margin:12px 0 8px}
+  .directory-search span{font-size:11px;color:var(--lf-muted)}
+  .directory-search input{width:100%;min-height:44px;border:1px solid #60502f;border-radius:8px;padding:10px 12px;background:#111416;color:var(--lf-text);font:inherit}
+  .directory-search input:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:3px}
   .eyebrow{font-size:10px;color:var(--lf-accent-bright);letter-spacing:.1em;font-weight:700}
   h2{font-size:22px;font-family:var(--lf-heading);line-height:1.15;margin:6px 0}
   .hint,.state{font-size:12px;line-height:1.65;color:var(--lf-muted)}
