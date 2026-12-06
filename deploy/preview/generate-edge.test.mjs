@@ -13,8 +13,8 @@ test('only the 109 explicitly reviewed Mobile operations receive Bearer routing'
   const operations = protectedOperations(contract);
   assert.equal(operations.length, 109);
   for (const operation of operations) {
-    const path = operation.path.replace(/\{invoiceId\}/g,
-      '11111111-2222-4333-8444-555555555555').replace(/\{[^}]+\}/g, 'record');
+    const path = operation.path.replace(/\{(?:postId|invoiceId)\}/g,
+      '11111111-2222-4333-8444-555555555555').replace(/\{slot\}/g,'1').replace(/\{[^}]+\}/g, 'record');
     assert.ok(permits(contract, operation.method, path), `${operation.method} ${path}`);
     assert.equal(permits(contract, 'OPTIONS', path), false);
     assert.equal(permits(contract, operation.method, path + '/extra'), false);
@@ -27,6 +27,8 @@ test('only the 109 explicitly reviewed Mobile operations receive Bearer routing'
       assert.equal(permits(contract,method,path+'/extra'),false);
     }
   }
+  for(const path of [posts+'/extra',post+'/images/0',post+'/images/5',post+'/images/extra'])
+    for(const method of ['GET','PUT','POST','DELETE']) assert.equal(permits(contract,method,path),false,method+' '+path);
   const fanProfile='/api/mobile/fan-community/profile';
   for(const [path,allowed] of [[fanProfile,['GET','PUT']], [fanProfile+'/cover',['GET','POST','DELETE']]]) {
     for(const method of ['GET','PUT','POST','DELETE','PATCH','HEAD','OPTIONS']) {
