@@ -41,8 +41,8 @@ public sealed class FirstTeamLiveMatchAuthority : Migration
       CREATE FUNCTION club.is_unique_published_live_first_team(_team text) RETURNS boolean
       LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $team$
         SELECT count(*)=1 AND coalesce(bool_or(public_team.id=_team),false)
+          AND EXISTS(SELECT 1 FROM club.teams native_team WHERE native_team.id=_team AND native_team.organization_id='lefteria_fc')
         FROM public_content.documents public_team
-        JOIN club.teams native_team ON native_team.id=public_team.id AND native_team.organization_id='lefteria_fc'
         WHERE public_team.kind='team' AND public_team.organization_id='lefteria_fc'
           AND lower(btrim(public_team.data_json->>'level')) IN
             ('first team','first_team','a team','a. team','α ομάδα','α. ομάδα','πρώτη ομάδα')

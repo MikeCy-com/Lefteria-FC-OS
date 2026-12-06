@@ -104,6 +104,17 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   UPDATE public_content.documents SET data_json=data_json||jsonb_build_object('level','Women')
     WHERE kind='team' AND organization_id='lefteria_fc' AND id=v_other_team;
+  INSERT INTO public_content.documents(kind,organization_id,id,data_json,display_order)
+    VALUES('team','lefteria_fc','ci-unmapped-'||v_team,
+      jsonb_build_object('id','ci-unmapped-'||v_team,'organization_id','lefteria_fc','name','CI Legacy Team','level','First Team'),0);
+  IF club.read_first_team_live_match()<>jsonb_build_object('status','unavailable')
+  THEN RAISE EXCEPTION 'unmapped published legacy team incorrectly resolved ambiguous live detail'; END IF;
+  BEGIN
+    PERFORM club.write_first_team_live_match(v_digest,v_match,1,1,'update',1,0,v_until,true);
+    RAISE EXCEPTION 'unmapped published legacy team incorrectly resolved ambiguous live update';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  DELETE FROM public_content.documents
+    WHERE kind='team' AND organization_id='lefteria_fc' AND id='ci-unmapped-'||v_team;
   BEGIN
     PERFORM club.write_first_team_live_match(v_digest,v_second,1,1,'start',0,0,v_until,true);
     RAISE EXCEPTION 'second active match accepted';

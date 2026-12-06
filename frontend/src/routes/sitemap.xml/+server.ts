@@ -6,9 +6,13 @@ import type { PublicArticle } from '../../lib/public/types';
 
 const MAX_NEWS = 500;
 const PAGE_SIZE = 100;
+// Match the importer’s .NET Trim/IsControl checks rather than JS trim,
+// which treats U+FEFF as whitespace even though it is a valid opaque ID character.
+const INVALID_NEWS_ID = /^\p{White_Space}|\p{White_Space}$|\p{Cc}/u;
 
 async function readPublicNews(api: ReturnType<typeof publicApi>): Promise<PublicArticle[]> {
   const all: PublicArticle[] = [];
+  const ids = new Set<string>();
   let total: number | null = null;
   for (let offset = 0; offset < MAX_NEWS; offset += PAGE_SIZE) {
     const response = await api.GET('/api/public/news', {
@@ -16,13 +20,22 @@ async function readPublicNews(api: ReturnType<typeof publicApi>): Promise<Public
     });
     if (response.response.status !== 200 || !response.data)
       throw new Error('Public news projection unavailable');
-    const claimed = Number(response.data.total);
-    if (!Number.isSafeInteger(claimed) || claimed < 0)
+    const { total: claimed, items } = response.data;
+    if (typeof claimed !== 'number' || !Number.isSafeInteger(claimed) || claimed < 0)
       throw new Error('Invalid public news count');
     if (total === null) total = claimed;
-    if (claimed !== total || response.data.items.length !== Math.min(PAGE_SIZE, total - offset))
+    if (claimed !== total || !Array.isArray(items) || items.length !== Math.min(PAGE_SIZE, total - offset))
       throw new Error('Inconsistent public news projection');
-    all.push(...response.data.items);
+
+    // The unscoped public endpoint emits one row per exact (ordinal) ID.
+    // Repeated rows can signal a shifting offset window even with a stable total.
+    for (const article of items) {
+      const id = article?.id;
+      if (typeof id !== 'string' || id.length === 0 || INVALID_NEWS_ID.test(id) || ids.has(id))
+        throw new Error('Inconsistent public news identity');
+      ids.add(id);
+      all.push(article);
+    }
     if (offset + PAGE_SIZE >= total) break;
   }
   return all;

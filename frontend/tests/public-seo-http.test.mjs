@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
+const newsArticle = (id) => ({id, title:'Νέα της ομάδας', created_at:'2026-11-01T00:00:00Z'});
+const newsFixture = {read: () => ({total:1,items:[newsArticle('public-news')]})};
+globalThis.__seoNewsFixture = newsFixture;
+
 const publicApiStub = [
   'export function publicApi() {',
   '  globalThis.__seoApiCalls = (globalThis.__seoApiCalls ?? 0) + 1;',
   '  return { GET: async (route, options) => {',
   '    const organization = options?.params?.query?.organization_id;',
   '    if (route === "/api/public/news") return {response:{status:200},',
-  '      data:{total:1,items:[{id:"public-news",title:"Νέα της ομάδας",created_at:"2026-11-01T00:00:00Z"}]}};',
+  '      data:globalThis.__seoNewsFixture.read(options?.params?.query)};',
   '    if (route === "/api/public/site") return {response:{status:200},',
   '      data:{organization_id:organization,academy_groups:organization==="lefteria_fc_academy"?',
   '        [{id:"academy-group",name:"U12",organization_id:"lefteria_fc_academy"}]:[],fixtures:[]}};',
@@ -82,6 +86,7 @@ test('published sitemap endpoint renders actual anonymous projections; preview n
   globalThis.__seoPageCalls = 0;
   const preview = await GET({url:new URL('https://localhost.invalid/sitemap.xml')});
   assert.equal(preview.status, 404);
+  assert.equal(preview.headers.get('cache-control'), 'no-store');
   assert.equal(preview.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.equal(globalThis.__seoApiCalls, 0, 'preview must not request public projections');
   assert.equal(globalThis.__seoPageCalls, 0, 'preview must not request CMS projection');
@@ -126,6 +131,83 @@ test('sitemap returns non-cacheable 503 for invalid CMS data or unavailable owne
   const result = await GET({url});
   assert.equal(result.status, 200);
   assert.match(await result.text(), /<loc>https:\/\/lefteriafc\.cy\/<\/loc>/);
+});
+
+test('sitemap accepts zero news and complete offset pages up to the existing 500-article cap', async (t) => {
+  mockCms(t);
+  const { GET } = await import('../src/routes/sitemap.xml/+server.ts');
+  const url = new URL('https://lefteriafc.cy/sitemap.xml');
+  const calls = [];
+  let total = 0;
+  t.mock.method(newsFixture, 'read', ({offset, limit}) => {
+    calls.push({offset, limit});
+    return {total, items:Array.from({length:Math.min(limit,total-offset)},
+      (_, index) => newsArticle('paged-'+(offset+index)))};
+  });
+  for (const count of [0, 101, 501]) {
+    calls.length = 0;
+    total = count;
+    const listed = Math.min(count, 500);
+    const result = await GET({url});
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get('cache-control'), 'public, max-age=300');
+    const xml = await result.text();
+    assert.equal([...xml.matchAll(/--paged-\d+<\/loc>/g)].length, listed);
+    if (listed) {
+      assert.match(xml, /--paged-0<\/loc>/);
+      assert.ok(xml.includes('--paged-'+(listed-1)+'</loc>'));
+      assert.ok(!xml.includes('--paged-'+listed+'</loc>'));
+    }
+    assert.deepEqual(calls, Array.from({length:Math.max(1,Math.ceil(listed/100))},
+      (_, index) => ({offset:index*100,limit:100})));
+  }
+});
+
+test('sitemap preserves valid opaque article IDs exactly as emitted by the importer', async (t) => {
+  mockCms(t);
+  const { GET } = await import('../src/routes/sitemap.xml/+server.ts');
+  t.mock.method(newsFixture, 'read', () => ({
+    total:3,items:[newsArticle('opaque'),newsArticle('\uFEFFopaque\uFEFF'),newsArticle('Opaque')]
+  }));
+  const result = await GET({url:new URL('https://lefteriafc.cy/sitemap.xml')});
+  assert.equal(result.status, 200);
+  const xml = await result.text();
+  assert.match(xml, /--opaque<\/loc>/);
+  assert.match(xml, /--%EF%BB%BFopaque%EF%BB%BF<\/loc>/);
+  assert.match(xml, /--Opaque<\/loc>/);
+});
+
+test('sitemap fails closed on malformed news pages and repeated IDs across a stable total', async (t) => {
+  mockCms(t);
+  const { GET } = await import('../src/routes/sitemap.xml/+server.ts');
+  const url = new URL('https://lefteriafc.cy/sitemap.xml');
+  const first = Array.from({length:100}, (_, index) => newsArticle('paged-'+index));
+  const cases = [
+    () => ({total:null,items:[]}),
+    () => ({total:'0',items:[]}),
+    () => ({total:false,items:[]}),
+    () => ({total:1.5,items:[]}),
+    () => ({total:Number.MAX_SAFE_INTEGER+1,items:[]}),
+    () => ({total:-1,items:[]}),
+    () => ({total:1,items:{length:1}}),
+    () => ({total:2,items:[newsArticle('short-page')]}),
+    () => ({total:1,items:[newsArticle(' ')]}),
+    () => ({total:1,items:[newsArticle('padded\u0085')]}),
+    () => ({total:1,items:[newsArticle('control\u0081id')]}),
+    ({offset}) => offset === 0 ? {total:101,items:first} : {total:102,items:[newsArticle('paged-100'),newsArticle('paged-101')]},
+    ({offset}) => offset === 0 ? {total:101,items:first} : {total:101,items:[]},
+    ({offset}) => offset === 0 ? {total:101,items:first} : {total:101,items:[{...newsArticle('paged-0'),title:'Renamed'}]}
+  ];
+  for (const reply of cases) {
+    const mock = t.mock.method(newsFixture, 'read', reply);
+    try {
+      const result = await GET({url});
+      assert.equal(result.status, 503);
+      assert.equal(result.headers.get('cache-control'), 'no-store');
+      assert.equal(result.headers.get('x-robots-tag'), 'noindex');
+      assert.equal(await result.text(), 'Public sitemap temporarily unavailable');
+    } finally { mock.mock.restore(); }
+  }
 });
 
 test('public navigation keeps graceful fallback while strict reader rejects partial CMS snapshots', async (t) => {
