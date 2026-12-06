@@ -42,7 +42,7 @@ Owner-ordered backlog for Lefteria FC OS. Each item is a vertical slice with doc
 
 - `docs/implementation/editorial-ui-direction.md`
 - `frontend/src/lib/public/public.css`, `frontend/src/lib/public/club-home.css`
-- `.cursor/skills/visual-quality/SKILL.md`
+- `.agents/skills/visual-quality/SKILL.md`
 
 **Acceptance:** Visual audit script green at approved viewports; no stadium-editorial overrides where FC parity requires club tokens; homepage and key routes screenshot-reviewed.
 

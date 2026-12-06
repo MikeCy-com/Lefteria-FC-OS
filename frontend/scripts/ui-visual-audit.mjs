@@ -19,7 +19,7 @@ const routes = [
   { name:'home', path:'/', expectedStatus:200 },
   { name:'first-team', path:'/team', expectedStatus:200 },
   { name:'team-schedule', path:'/team?tab=schedule', expectedStatus:200 },
-  { name:'team-roster-unavailable', path:'/team?tab=roster', expectedStatus:503 },
+  { name:'team-roster-unavailable', path:'/team?tab=roster', expectedStatus:200 },
   { name:'news', path:'/news', expectedStatus:200 },
   { name:'news-academy', path:'/news?scope=academy', expectedStatus:200 },
   { name:'shop', path:'/shop', expectedStatus:200 },
@@ -867,6 +867,11 @@ try {
         await page.close();
         continue;
       }
+      if (route.name === 'team-roster-unavailable') {
+        const nav = await page.getByTestId('team-view-navigation').count();
+        const unavailable = await page.getByTestId('public-content-unavailable').count();
+        if (!nav || !unavailable) failures.push('team roster unavailable: preserve Team navigation and a local content state');
+      }
       if (route.name === 'admin-login') await page.getByTestId('admin-login-username').waitFor();
       if (route.name === 'registration-legacy' && page.url().includes('/registration'))
         failures.push('/registration must resolve to the dedicated Academy intake page');
@@ -1199,7 +1204,6 @@ try {
   await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect results.json and screenshots');
-  }
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {
