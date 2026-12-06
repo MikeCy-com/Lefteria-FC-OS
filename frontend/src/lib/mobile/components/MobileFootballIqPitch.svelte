@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount,untrack} from 'svelte';
+  import {onMount,tick,untrack} from 'svelte';
   import MobileFootballIqReview from './MobileFootballIqReview.svelte';
   import {replayPassing,type PassingCommand,type PassingReplay} from '../football-iq-engine.ts';
   import {validPassingReceipt,type PassingRun,type PassingReceipt,type PassingSubmission} from '../football-iq.ts';
@@ -13,6 +13,8 @@
   let replay=$state<PassingReplay>(untrack(()=>replayPassing(run.definition,[])));
   let receipt=$state<PassingReceipt|null>(null);
   let reviewing=$state(false);
+  let controls:HTMLDivElement|undefined=$state();
+  let completionHeading:HTMLHeadingElement|undefined=$state();
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let alive=false,epoch=0,timer:ReturnType<typeof setTimeout>|undefined;
   const frame=$derived(replay.frames[replay.frames.length-1]);
@@ -26,6 +28,14 @@
   function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
   function invalidate(){epoch++;stopTimer();commands=[];replay=replayPassing(run.definition,[]);receipt=null;reviewing=false;busy=false;cooldown=false;failed=false;}
   function close(){invalidate();onClose();}
+  async function focusCompletion(previous:HTMLElement,curEpoch:number,curRun:PassingRun){
+    await tick();
+    // Only replace focus lost with the removed pad, not focus moved elsewhere.
+    if(!alive||epoch!==curEpoch||run!==curRun||expired||isExpired()||pageIsHidden()||
+      !frame.finished||previous.isConnected||!document.hasFocus()||
+      document.activeElement!==document.body||!completionHeading?.isConnected)return;
+    completionHeading.focus();
+  }
   function checkTime(){
     if(!alive||expired)return;
     if(isExpired()){invalidate();expired=true;}
@@ -35,7 +45,12 @@
     if(isExpired()){checkTime();return;}
     const next=[...commands,{tick:commands.length+1,action,x,y,target}];
     try{
-      replay=replayPassing(scenario,next);commands=next;cooldown=true;stopTimer();
+      const nextReplay=replayPassing(scenario,next);
+      const focused=document.activeElement;
+      if(nextReplay.finished&&focused instanceof HTMLButtonElement&&focused.isConnected&&controls?.contains(focused)){
+        void focusCompletion(focused,epoch,run);
+      }
+      replay=nextReplay;commands=next;cooldown=true;stopTimer();
       // One numbered 100ms tick at a time; while the ball is travelling,
       // only automatic wait commands are legal. Never rush the server clock.
       timer=setTimeout(()=>{
@@ -49,10 +64,14 @@
   function pass(id:number){if(canAct&&id!==frame.carrier)apply('pass',0,0,id);}
   function wait(){if(canAct)apply('wait');}
   function key(event:KeyboardEvent){
-    if(event.altKey||event.ctrlKey||event.metaKey||event.repeat||!canAct)return;
-    const directions:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
-    const direction=directions[event.key];
-    if(direction){event.preventDefault();move(...direction);}
+    if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    const direction:[number,number]|null=event.key==='ArrowUp'?[0,-1]:
+      event.key==='ArrowDown'?[0,1]:event.key==='ArrowLeft'?[-1,0]:event.key==='ArrowRight'?[1,0]:null;
+    if(!direction)return;
+    // Focus stays on the movement pad between ticks. Consume focused arrows
+    // even while commands are blocked so cooldown cannot scroll the page.
+    event.preventDefault();
+    if(!event.repeat)move(...direction);
   }
   async function save(){
     if(!alive||busy||cooldown||expired||receipt||!frame.finished||pageIsHidden())return;
@@ -119,18 +138,18 @@
     <div class="legend"><span>● Συμπαίκτες</span><span class="opponent">● Αντίπαλοι</span><span class="possession">● Μπάλα</span></div>
     {#if !frame.finished&&!failed}
       <p class="hint">{frame.carrier===null?'Η μπάλα ταξιδεύει…':'Κινήσου για να δημιουργήσεις χώρο και διάλεξε συμπαίκτη.'}</p>
-      <div class="controls">
+      <div class="controls" bind:this={controls}>
         <div class="movement" role="group" aria-label="Κίνηση παίκτη">
-          <button type="button" class="up" disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
-          <button type="button" disabled={!canAct} onclick={()=>move(-1,0)} onkeydown={key} aria-label="Αριστερά">←</button>
-          <button type="button" disabled={!canAct} onclick={wait} onkeydown={key} aria-label="Αναμονή">•</button>
-          <button type="button" disabled={!canAct} onclick={()=>move(1,0)} onkeydown={key} aria-label="Δεξιά">→</button>
-          <button type="button" class="down" disabled={!canAct} onclick={()=>move(0,1)} onkeydown={key} aria-label="Κάτω">↓</button>
+          <button type="button" class="up" aria-disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
+          <button type="button" aria-disabled={!canAct} onclick={()=>move(-1,0)} onkeydown={key} aria-label="Αριστερά">←</button>
+          <button type="button" aria-disabled={!canAct} onclick={wait} onkeydown={key} aria-label="Αναμονή">•</button>
+          <button type="button" aria-disabled={!canAct} onclick={()=>move(1,0)} onkeydown={key} aria-label="Δεξιά">→</button>
+          <button type="button" class="down" aria-disabled={!canAct} onclick={()=>move(0,1)} onkeydown={key} aria-label="Κάτω">↓</button>
         </div>
         <div class="targets" role="group" aria-label="Επιλογή πάσας">
           <span>ΠΑΣΑ ΠΡΟΣ</span>
           {#each attackers as actor (actor.id)}
-            <button type="button" class="pass" disabled={!canAct||frame.carrier===actor.id}
+            <button type="button" class="pass" aria-disabled={!canAct||frame.carrier===actor.id}
               onclick={()=>pass(actor.id)} aria-label={'Πάσα στον παίκτη '+actor.id}>#{actor.id}</button>
           {/each}
         </div>
@@ -146,7 +165,7 @@
       </div>
     {:else if frame.finished}
       <div class="result">
-        <h3>Η άσκηση ολοκληρώθηκε</h3>
+        <h3 tabindex="-1" bind:this={completionHeading}>Η άσκηση ολοκληρώθηκε</h3>
         <p>{failed?'Το αποτέλεσμα δεν επιβεβαιώθηκε. Μπορείς να δοκιμάσεις ξανά την ίδια υποβολή.':'Υπόβαλε την προσπάθειά σου για επιβεβαίωση.'}</p>
         <button type="button" class="primary" disabled={busy||cooldown} onclick={()=>void save()}>{busy?'Επαλήθευση…':failed?'Νέα προσπάθεια υποβολής':'Επιβεβαίωση αποτελέσματος'}</button>
       </div>
@@ -171,7 +190,7 @@
   .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:190px;flex:0 1 190px}
   button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
   button:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}
-  button:disabled{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
+  button:disabled,.controls button[aria-disabled="true"]{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
   .up,.down{grid-column:2}.up{grid-row:1}.down{grid-row:3}
   .targets{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 125px}.targets span{flex-basis:100%;font-size:11px;font-weight:700;color:#c6cfc8}
   .pass,.primary{background:#e4bd67;color:#171717;border-color:#e4bd67;font-weight:800}

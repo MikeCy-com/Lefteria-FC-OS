@@ -21,12 +21,12 @@ test('public shell uses local fonts and resolves the published design for its or
   assert.match(read('lib/public/global-design.css'),/\.public-site\[data-global-design="true"\]/);
 });
 
-test('public menu keeps match views within First Team and restores keyboard focus',async()=>{
+test('public menu keeps a dedicated Matches category and restores keyboard focus',async()=>{
   const menu=read('lib/public/PublicNavigation.svelte');
   const {publicNavigation}=await import('../src/lib/public/navigation.ts');
   assert.deepEqual(publicNavigation.map(x=>x.id),
-    ['home','club','team','academy','news','events','shop','contact']);
-  const team=publicNavigation.find(item=>item.id==='team');
+    ['home','club','team','academy','matches','news','events','shop','contact']);
+  const team=publicNavigation.find(item=>item.id==='matches');
   for(const path of ['/team?tab=schedule','/team?tab=results','/team/standings'])
     assert.ok(team?.items?.some(item=>item[2]===path),path);
   for(const marker of ['public-sidebar','main-navigation','public-menu-drawer',
@@ -35,7 +35,7 @@ test('public menu keeps match views within First Team and restores keyboard focu
   }
   assert.match(menu,/returnFocus = active instanceof HTMLElement \? active : null/);
   assert.match(menu,/focus\(\{ preventScroll: true \}\)/);
-  assert.match(menu,/onclose=\{\(\) => \{ menuOpen = false; releaseScroll\(\); restoreFocus\(\); \}\}/);
+  assert.match(menu,/onclose=\{\(\) => \{ if \(!menu.open\) \{ menuOpen = false; releaseScroll\(\); restoreFocus\(\); \} \}\}/);
   assert.match(menu,/menu\.showModal\(\)/);
   assert.match(menu,/menu\.close\(\)/);
   assert.match(menu,/close\(false\)/);
@@ -61,13 +61,13 @@ test('original public menu preserves scope ownership across legacy aliases and e
     ['/join','club'],
     ['/trials','team'],
     ['/academy/registration','academy'],
-    ['/vote','team'],
+    ['/vote','matches'],
     ['/team?tab=roster','team'],
-    ['/team?tab=schedule','team'],
-    ['/team?tab=results','team'],
-    ['/team?tab=overview#standings','team'],
-    ['/fixtures','team'],
-    ['/calendar','team'],
+    ['/team?tab=schedule','matches'],
+    ['/team?tab=results','matches'],
+    ['/team?tab=overview#standings','matches'],
+    ['/fixtures','matches'],
+    ['/calendar','matches'],
     ['/staff','team'],
     ['/sponsors/first-team?scope=academy','team'],
     ['/sponsors/academy?scope=first_team','academy'],

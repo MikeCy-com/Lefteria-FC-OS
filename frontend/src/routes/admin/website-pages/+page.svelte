@@ -30,7 +30,7 @@
     {value:'club',label:'Σύλλογος'},
     {value:'team',label:'Πρώτη ομάδα'},
     {value:'academy',label:'Ακαδημία'},
-    {value:'matches',label:'Πρώτη ομάδα · προηγούμενη θέση'},
+    {value:'matches',label:'Αγώνες'},
     {value:'news',label:'Νέα'},
     {value:'events',label:'Εκδηλώσεις'},
     {value:'shop',label:'Κατάστημα'},
@@ -50,8 +50,7 @@
   let slug = $state('');
   let draft = $state<WebsitePageContent>(blank());
   const visibleParents = $derived(parents.filter(parent =>
-    (!organization || websiteMenuParentAllowed(organization,parent.value)) &&
-    (parent.value!=='matches' || (selected?.draft.menu_parent==='matches' && draft.menu_parent==='matches'))
+    !organization || websiteMenuParentAllowed(organization,parent.value)
   ));
   const publishedDesign=$derived(parseGlobalDesign(
     records.find(row=>row.slug===CANONICAL_GLOBAL_DESIGN_SLUG)?.published?.blocks[0]?.text??''
@@ -790,7 +789,7 @@
                   <label>Σύντομη περιγραφή <textarea rows="2" maxlength="500" bind:value={draft.summary} disabled={!canWrite || saving}></textarea></label>
                   <div class="cms-field-grid">
                     <label>Θέση στο μενού <select bind:value={draft.menu_parent} disabled={!canWrite || saving || isLockedRegion || isNativeRegion}>
-                      {#each visibleParents as parent (parent.value)}<option value={parent.value} disabled={parent.value==='matches'}>{parent.label}</option>{/each}
+                      {#each visibleParents as parent (parent.value)}<option value={parent.value}>{parent.label}</option>{/each}
                     </select></label>
                     <label>Σειρά στο μενού (0 = πρώτη) <input type="number" min="0" max="1000" step="1" bind:value={draft.menu_order} disabled={!canWrite || saving || isLockedRegion || isNativeRegion}/></label>
                   </div>

@@ -675,6 +675,7 @@ BEGIN
 END
 $ddl_guard$;
 \ir public-sections-app-grants.sql
+\ir public-changelog-grants.sql
 -- Private receipt data is never available through direct runtime reads.
 REVOKE ALL ON TABLE club.app_private_read_receipts FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.ack_mobile_private_read(
@@ -814,6 +815,7 @@ REVOKE ALL ON FUNCTION identity.register_training_mobile_session(uuid,uuid,text,
   hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_guardian_share_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,uuid),
   hub.mobile_training_guardian_earned_badges(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.mobile_training_guardian_learning_summary(uuid,bigint,uuid,text,text,timestamptz,text),
   hub.mobile_training_guardian_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
   hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_material_acknowledgment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid),
@@ -858,6 +860,7 @@ GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,tex
   hub.mobile_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_guardian_share_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,uuid),
   hub.mobile_training_guardian_earned_badges(uuid,bigint,uuid,text,text,timestamptz,text),
+  hub.mobile_training_guardian_learning_summary(uuid,bigint,uuid,text,text,timestamptz,text),
   hub.mobile_training_guardian_educational_share(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
   hub.mobile_training_passing_material(uuid,bigint,uuid,text,text,timestamptz),
   hub.mobile_training_passing_material_acknowledgment(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid),

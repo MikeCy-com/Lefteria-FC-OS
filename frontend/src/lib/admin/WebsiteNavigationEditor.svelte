@@ -18,11 +18,10 @@
   })());
   const parentNames:Record<NavigationParent,string>={
     root:'Κύριο μενού',club:'Σύλλογος',team:'Πρώτη ομάδα',academy:'Ακαδημία',
-    matches:'Πρώτη ομάδα · προηγούμενη θέση',news:'Νέα',events:'Εκδηλώσεις',shop:'Κατάστημα',contact:'Επικοινωνία'
+    matches:'Αγώνες',news:'Νέα',events:'Εκδηλώσεις',shop:'Κατάστημα',contact:'Επικοινωνία'
   };
-  const allowed=$derived(NAVIGATION_PARENTS.filter(parent=>parent!=='matches'&&
-    (organization==='lefteria_fc_academy'?!['team','shop'].includes(parent):parent!=='academy')));
-  const categoryOrder=$derived(config.category_order.filter(id=>id!=='matches'));
+  const allowed=$derived(NAVIGATION_PARENTS.filter(parent=>(organization==='lefteria_fc_academy'?!['team','matches','shop'].includes(parent):parent!=='academy')));
+  const categoryOrder=$derived(config.category_order.filter(id=>organization!=='lefteria_fc_academy'||id!=='matches'));
   function update(index:number,patch:Partial<NavigationEntry>){
     const next=structuredClone(config);
     next.links[index]={...next.links[index],...patch};
@@ -96,7 +95,6 @@
         <label>Θέση
           <select disabled={disabled} value={link.parent}
             onchange={e=>update(index,{parent:e.currentTarget.value as NavigationParent})}>
-            {#if link.parent==='matches'}<option value="matches" disabled>{parentNames.matches}</option>{/if}
             {#each allowed as parent (parent)}<option value={parent}>{parentNames[parent]}</option>{/each}
           </select>
         </label>

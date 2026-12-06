@@ -406,6 +406,7 @@ try {
       let materialAckWrites=0,materialAckRevision=null,materialAckFail=true;
       let awardsRevoked=false,awardReads=0;
       let pendingCelebrations=['first_lesson'],celebrationReads=0,celebrationWrites=0,shareReads=0,shareRevoked=false,downloads=0;
+      let heldShareAuthorization=null;
 
       const gameDefinition={rule_version:1,width:2400,height:1600,tick_limit:40,move_speed:50,
         pressure_speed:10,ball_speed:400,contact_radius:40,initial_carrier:1,
@@ -467,6 +468,9 @@ try {
           assert.equal(body.code,'first_lesson');
           assert.ok(['story','square'].includes(body.format));
           if(role!=='fan'||shareRevoked)return send(403,{code:'role_unavailable'});
+          const hold=heldShareAuthorization;
+          heldShareAuthorization=null;
+          if(hold)await hold;
           return send(200,{status:'authorized',catalog_version:1,...body});
         }
         if(endpoint==='/api/mobile/hub/training-achievements'&&req.method()==='GET'){
@@ -876,6 +880,46 @@ try {
         await panel.getByRole('button',{name:'Αποθήκευση εικόνας'}).waitFor();
         await image.evaluate(img=>img.decode());
         assert.deepEqual(await image.evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1080,1080]);
+        const previewUrl=await image.getAttribute('src');
+        await page.evaluate(()=>{
+          // Isolated browser signals only: never invoke an OS share sheet,
+          // clipboard permission prompt, real download, or external app.
+          const probe={active:true,shares:0,copies:0,downloadClicks:0};
+          globalThis.trainingShareGestureProbe=probe;
+          Object.defineProperties(navigator,{
+            userActivation:{configurable:true,value:{get isActive(){return probe.active;}}},
+            canShare:{configurable:true,value:()=>true},
+            share:{configurable:true,value:async()=>{probe.shares++;}},
+            clipboard:{configurable:true,value:{writeText:async()=>{probe.copies++;}}}
+          });
+          const click=HTMLAnchorElement.prototype.click;
+          HTMLAnchorElement.prototype.click=function(){
+            if(this.hasAttribute('download')){probe.downloadClicks++;return;}
+            return click.call(this);
+          };
+        });
+
+        const beforeShare=shareReads;
+        let releaseShareAuthorization;
+        heldShareAuthorization=new Promise(resolve=>{releaseShareAuthorization=resolve;});
+        const shareRequest=page.waitForRequest(request=>
+          request.method()==='POST'&&new URL(request.url()).pathname==='/api/mobile/hub/training-achievements/share');
+        try{
+          await panel.getByRole('button',{name:'Κοινοποίηση',exact:true}).click();
+          await shareRequest;
+          await page.evaluate(()=>{globalThis.trainingShareGestureProbe.active=false;});
+        }finally{releaseShareAuthorization();}
+        await panel.getByText(
+          'Η κοινοποίηση δεν πρόλαβε να ανοίξει. Πάτησε «Αποθήκευση εικόνας» για να κρατήσεις την εικόνα.',{exact:true}).waitFor();
+        assert.equal(shareReads,beforeShare+1,'Share did not freshly reauthorize');
+        assert.equal(await image.getAttribute('src'),previewUrl,'Lost activation discarded the approved preview');
+        assert.ok(await panel.getByRole('button',{name:'Αποθήκευση εικόνας',exact:true}).isEnabled(),'Explicit save was unavailable after lost activation');
+        const noShareSideEffects=()=>page.evaluate(()=>{
+          const {shares,copies,downloadClicks}=globalThis.trainingShareGestureProbe;
+          return {shares,copies,downloadClicks};
+        });
+        assert.deepEqual(await noShareSideEffects(),{shares:0,copies:0,downloadClicks:0});
+        assert.equal(downloads,0,'Lost activation started an automatic download');
         await page.screenshot({path:path.join(artifacts,'authenticated-educational-share-'+viewport.name+'.png'),animations:'disabled'});
         shareRevoked=true;
         const before=shareReads;
@@ -884,6 +928,7 @@ try {
         assert.equal(await image.count(),0,'Revocation left a private preview visible');
         assert.equal(shareReads,before+1,'Export did not reauthorize');
         assert.equal(downloads,0,'Revoked export initiated a download');
+        assert.deepEqual(await noShareSideEffects(),{shares:0,copies:0,downloadClicks:0});
         await panel.getByRole('button',{name:'Κλείσιμο κοινοποίησης'}).click();
       }else{
         assert.equal(await badges.getByRole('button',{name:'Κοινοποίηση επιτεύγματος'}).count(),0,'Academy child received a self-share control');

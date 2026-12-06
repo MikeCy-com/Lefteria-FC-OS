@@ -659,7 +659,7 @@ public static class WebsitePageEndpoints
                     if (selectedOwner is not null && selectedOwner != "lefteria_fc_academy")
                         throw Invalid();
                     if (parent is "team" or "matches" or "shop" ||
-                        Regex.IsMatch(path, @"\A/(team|trials|shop)(?:/|\?|\z)") ||
+                        Regex.IsMatch(path, @"\A/(team|trials|shop|vote|polls|calendar|fixtures)(?:/|\?|\z)") ||
                         scope == "first_team" || route == "/sponsors/first-team" ||
                         (route is "/news" or "/about" or "/contact" || route.StartsWith("/pages/", StringComparison.Ordinal)) &&
                         selectedOwner != "lefteria_fc_academy" ||

@@ -16,16 +16,19 @@ export const publicNavigation: readonly PublicNavigationItem[] = [
   ] },
   { id: "team", label: "ΠΡΩΤΗ ΟΜΑΔΑ", icon: 'users', items: [
     ["overview", "Πρώτη ομάδα", "/team"], ["roster", "Ρόστερ", "/team?tab=roster"], ["staff", "Τεχνικό επιτελείο", "/team?tab=staff"],
-    ["schedule", "Πρόγραμμα αγώνων", "/team?tab=schedule"], ["results", "Αποτελέσματα", "/team?tab=results"],
-    ["standings", "Βαθμολογία", "/team/standings"], ["statistics", "Στατιστικά", "/team?tab=statistics"],
+    ["statistics", "Στατιστικά", "/team?tab=statistics"],
     ["gallery", "Γκαλερί", "/team?tab=gallery"], ["venues", "Γήπεδα", "/team?tab=venues"],
-    ["trials", "Δοκιμαστικά", "/trials"], ["vote", "Παίκτης του μήνα", "/vote"], ["polls", "Δημοσκοπήσεις", "/polls"],
+    ["trials", "Δοκιμαστικά", "/trials"],
     ["partners", "Συνεργάτες ομάδας", "/partners?scope=first_team"],
   ] },
   { id: "academy", label: "ΑΚΑΔΗΜΙΑ", icon: 'academy', items: [
     ["overview", "Η ακαδημία μας", "/academy"], ["philosophy", "Η φιλοσοφία μας", "/academy/philosophy"],
     ["groups", "Ηλικιακά τμήματα", "/academy/groups"], ["registration", "Εγγραφές αθλητών", "/academy/registration"],
     ["partners", "Συνεργάτες ακαδημίας", "/partners?scope=academy"],
+  ] },
+  { id: "matches", label: "ΑΓΩΝΕΣ", icon: 'calendar', items: [
+    ["schedule", "Πρόγραμμα αγώνων", "/team?tab=schedule"], ["results", "Αποτελέσματα", "/team?tab=results"],
+    ["standings", "Βαθμολογία", "/team/standings"], ["vote", "Παίκτης του μήνα", "/vote"], ["polls", "Δημοσκοπήσεις", "/polls"], ["tickets", "Προϊόντα συλλόγου", "/shop"],
   ] },
   { id: "news", label: "ΝΕΑ", path: "/news", icon: 'news' },
   { id: "events", label: "ΕΚΔΗΛΩΣΕΙΣ", path: "/events", icon: 'event' },
@@ -60,15 +63,31 @@ function scopedOwner(url: URL): 'academy' | 'team' | 'club' {
   if (url.pathname === '/sponsors/first-team') return 'team';
   return url.searchParams.get('scope') === 'academy' ? 'academy' : url.searchParams.get('scope') === 'first_team' ? 'team' : 'club';
 }
+export function matchNavigationKey(location: NavigationLocation): string | null {
+  const raw = new URL(typeof location === 'string' ? location : location.href, 'https://navigation.invalid');
+  const path = raw.pathname.replace(/\/+$/, '');
+  // The actual redirect routes discard query parameters.
+  if (path === '/calendar') return 'schedule';
+  if (path === '/fixtures') return 'results';
+  if (path === '/vote' || path === '/polls') return path.slice(1);
+  const tab = teamTab(raw);
+  const match = path === '/team/standings' ||
+    (path === '/team' && (tab === 'standings' || (tab === 'overview' && raw.hash === '#standings')))
+    ? 'standings' : path === '/team' && (tab === 'schedule' || tab === 'results') ? tab : null;
+  const team = raw.searchParams.get('team_id');
+  return match && team ? match + '?team_id=' + encodeURIComponent(team) : match;
+}
 export function navigationOwner(location: NavigationLocation, organization: PublicOrganization = 'lefteria_fc'): string | null {
   const url = navigationLocation(location); const path = url.pathname;
   if (path === '/') return 'home';
   if (within(path, '/academy')) return 'academy';
+  if (matchNavigationKey(location)) return 'matches';
   if (within(path, '/team')) return 'team';
   if (within(path, '/player')) return organization === 'lefteria_fc_academy' ? 'academy' : 'team';
   if (within(path, '/staff')) return organization === 'lefteria_fc_academy' ? 'academy' : 'team';
   if (path === '/trials') return 'team';
-  if (within(path, '/match') || within(path, '/vote') || within(path, '/polls')) return 'team';
+  if (within(path, '/match')) return organization === 'lefteria_fc_academy' ? 'academy' : 'matches';
+  if (within(path, '/vote') || within(path, '/polls')) return 'matches';
   if (within(path, '/partners') || within(path, '/sponsors')) return scopedOwner(url);
   if (within(path, '/about') || within(path, '/seasons') || ['/join', '/privacy', '/terms'].includes(path)) return 'club';
   if (within(path, '/news')) return 'news';
@@ -119,10 +138,16 @@ export function navigationLinkCurrent(path: string, location: NavigationLocation
         (target.hash && target.hash !== current.hash)) return undefined;
     return 'page';
   }
+  const targetMatch = matchNavigationKey(path);
+  const currentMatch = matchNavigationKey(location);
+  if (targetMatch || currentMatch) {
+    if (!targetMatch || targetMatch !== currentMatch || (target.hash && target.hash !== current.hash)) return undefined;
+    return target.hash || (current.pathname === '/team' && teamTab(current) === 'overview' && current.hash === '#standings') ? 'location' : 'page';
+  }
   if (target.pathname === '/team' && current.pathname === '/team') {
     const targetTab = teamTab(target);
     const currentTab = teamTab(current);
-    if (targetTab !== currentTab) return undefined;
+    if (targetTab !== currentTab || target.searchParams.get('team_id') !== current.searchParams.get('team_id')) return undefined;
     if (target.hash) return target.hash === current.hash ? 'location' : undefined;
     // The standings link owns this anchored destination, not generic overview.
     return current.hash === '#standings' && targetTab === 'overview' ? undefined : 'page';
@@ -161,7 +186,7 @@ function belongsToSearchOrganization(path: string, organization: PublicOrganizat
   if (isAcademy) {
     if (pathname === '/team' || pathname.startsWith('/team/') ||
         pathname === '/trials' || pathname.startsWith('/trials/') ||
-        pathname === '/vote' || pathname.startsWith('/vote/') ||
+        /^\/(vote|polls|calendar|fixtures)(?:\/|$)/.test(pathname) ||
         pathname === '/sponsors/first-team' ||
         pathname === '/match' || pathname.startsWith('/match/')) return false;
   } else {
@@ -180,7 +205,7 @@ export function publicSearch(
   const source = context?.navigation ?? publicNavigation;
   const links = source.flatMap(item => {
     if (organization &&
-        (organization === 'lefteria_fc_academy' ? item.id === 'team' : item.id === 'academy'))
+        (organization === 'lefteria_fc_academy' ? (item.id === 'team' || item.id === 'matches') : item.id === 'academy'))
       return [];
     return item.items ? item.items.map(([id,label,path]) => ({
       id: item.id + '-' + id, label, path

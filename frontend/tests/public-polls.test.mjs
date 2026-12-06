@@ -7,7 +7,7 @@ import { isClubPoll, isPollList } from '../src/lib/engagement/polls.ts';
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
 test('public polls belong to First Team and reject unverified payloads', () => {
-  assert.equal(navigationOwner('/polls'), 'team');
+  assert.equal(navigationOwner('/polls'), 'matches');
   const poll = {
     id: '11111111-1111-4111-8111-111111111111',
     organization_id: 'lefteria_fc',

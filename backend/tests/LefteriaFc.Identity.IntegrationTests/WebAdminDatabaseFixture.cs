@@ -4,8 +4,12 @@ namespace LefteriaFc.Identity.IntegrationTests;
 
 // Only the owner connection seeds/removes these random fictional accounts.
 // API requests use the independently validated web-admin role in the factory.
-internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixture, WebAdminApplicationFactory factory)
+internal sealed partial class WebAdminDatabaseFixture(FixtureConfiguration fixture, WebAdminApplicationFactory factory,
+    IReadOnlyCollection<Guid>? identityFixtureAdminIds = null)
 {
+    // These are pre-existing synthetic identities from another suite.
+    // They satisfy the cohort emptiness guard only, never RequireOwned or cleanup.
+    private readonly Guid[] preexistingFixtureAdminIds = identityFixtureAdminIds?.ToArray() ?? [];
     public const string Password = "fixture-password-26";
     public const string PasswordHash = "$2b$04$......................zZBj5OGxtMOVwSKwuhgTqOM4l8/c6/O";
     public const string SpacedPassword = "  fixture password  ";

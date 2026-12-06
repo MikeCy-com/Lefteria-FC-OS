@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { createServer as createFixtureServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -244,14 +245,15 @@ async function verifyPublicNavigation(browser, base) {
       const menu = page.getByTestId('public-menu-drawer');
       await menu.waitFor();
       assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'none');
-      assert.equal(await menu.getByTestId('public-menu-matches').count(), 0);
-      await menu.getByTestId('public-menu-team').click();
+      assert.equal(await menu.evaluate(element => element.matches(':modal')), true);
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+      await menu.getByTestId('public-menu-matches').click();
       await page.waitForFunction(() => document.activeElement?.id === 'public-menu-heading');
-      for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings']]) {
-        assert.equal(await menu.getByTestId('public-submenu-team-'+tab).getAttribute('href'),path);
+      for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings'],['vote','/vote'],['polls','/polls'],['tickets','/shop']]) {
+        assert.equal(await menu.getByTestId('public-submenu-matches-'+tab).getAttribute('href'),path);
       }
       await menu.getByRole('button',{name:'Όλες οι ενότητες'}).click();
-      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-team');
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-matches');
       await menu.getByTestId('public-menu-academy').click();
       assert.equal(await menu.getByTestId('public-submenu-academy-registration').getAttribute('href'), '/academy/registration');
       await page.keyboard.press('Escape');
@@ -282,6 +284,96 @@ async function verifyPublicNavigation(browser, base) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2), true);
     } finally { await context.close(); }
   }
+}
+
+async function verifySavedMatchesNavigation(browser) {
+  const league='lefteria_fc', academy='lefteria_fc_academy';
+  const pageRow=(organization_id,slug,menu_parent,title,text)=>({
+    organization_id,slug,published_at:'2026-11-22T00:00:00Z',
+    page:{title,summary:'',seo_title:'',seo_description:'',menu_parent,menu_order:0,
+      blocks:[{type:'paragraph',text,url:null}]}
+  });
+  const saved=(id,label,path,parent,order)=>({id:'custom-'+id,label,path,parent,order});
+  const order=['matches','home','club','team','academy','news','events','shop','contact'];
+  const firstTeam={links:[
+    saved('fixture-calendar','Ημερολόγιο συλλόγου','/calendar','root',0),
+    saved('fixture-duplicate','Διπλό ημερολόγιο','/team?tab=schedule','matches',1),
+    saved('fixture-scoped','Πρόγραμμα δεύτερης ομάδας','/team?tab=schedule&team_id=second','matches',2)
+  ],category_order:order,category_labels:{matches:'Αγώνες συλλόγου'}};
+  const academyNav={links:[
+    saved('academy-safe','Εγγραφές ακαδημίας','/academy/registration','root',0),
+    ...['/vote','/polls','/calendar','/fixtures'].map((path,i)=>
+      saved('academy-old-'+i,'Παλιός σύνδεσμος '+i,path,'root',i+1))
+  ]};
+  const fixture=createFixtureServer((request,response)=>{
+    const target=new URL(request.url,'http://127.0.0.1');
+    const org=target.searchParams.get('organization_id');
+    response.setHeader('content-type','application/json');
+    if(request.method==='GET'&&target.pathname==='/api/public/site'&&[league,academy].includes(org)){
+      const team=(id,name,level)=>({id,name,level,organization_id:league,banner_url:null,description:null});
+      response.end(JSON.stringify({organization_id:org,club:null,news:[],fixtures:[],academy_groups:[],
+        teams:org===league?[team('first','Πρώτη ομάδα','First Team'),team('second','Δεύτερη ομάδα','Reserve')]:[]}));
+      return;
+    }
+    if(request.method!=='GET'||target.pathname!=='/api/public/website/pages'||![league,academy].includes(org)){
+      response.statusCode=404;response.end('{}');return;
+    }
+    const rows=[pageRow(org,'canonical-navigation-design','hidden','Navigation',JSON.stringify(org===league?firstTeam:academyNav))];
+    if(org===league)rows.push(pageRow(org,'fixture-match-guide','matches','Οδηγός αγώνων','Πληροφορίες αγώνα.'));
+    response.end(JSON.stringify(rows));
+  });
+  let app;
+  try {
+    fixture.listen(0,'127.0.0.1');await once(fixture,'listening');
+    const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');
+    const port=probe.address().port;
+    await new Promise((resolve,reject)=>probe.close(error=>error?reject(error):resolve()));
+    const base='http://127.0.0.1:'+port;
+    app=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{
+      cwd:frontend,stdio:'ignore',env:{...process.env, INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port}
+    });
+    let ready=false;
+    const deadline=Date.now()+90000;
+    while(Date.now()<deadline){
+      assert.equal(app.exitCode,null,'Saved navigation app exited');
+      try{if((await fetch(base+'/',{signal:AbortSignal.timeout(6000)})).ok){ready=true;break;}}catch{}
+      await delay(250);
+    }
+    assert.ok(ready,'Saved navigation UI did not start');
+    for(const viewport of [viewports[0],viewports[2]]){
+      const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+      try {
+        const page=await context.newPage();
+        const drawer=page.getByTestId('public-menu-drawer');
+        async function open(path){
+          const response=await page.goto(base+path,{waitUntil:'domcontentloaded'});
+          assert.equal(response?.status(),200,path);
+          if(await page.getByTestId('consent-decline').isVisible())await page.getByTestId('consent-decline').click();
+          await page.getByTestId('public-menu-open').click();
+          await drawer.waitFor({state:'visible'});
+        }
+        await open('/team?tab=schedule');
+        const root=drawer.getByTestId('public-menu-custom-fixture-calendar');
+        assert.equal(await root.getAttribute('href'),'/calendar');
+        assert.equal(await root.getAttribute('aria-current'),'page');
+        assert.equal(await drawer.locator('[aria-current]').count(),1);
+        assert.equal(await drawer.getByTestId('public-menu-matches').textContent(),'Αγώνες συλλόγου');
+        await drawer.getByTestId('public-menu-matches').click();
+        assert.equal(await drawer.getByTestId('public-submenu-matches-custom-fixture-duplicate').count(),0);
+        assert.equal(await drawer.getByTestId('public-submenu-matches-schedule').count(),0);
+        assert.equal(await drawer.getByTestId('public-submenu-matches-page-lefteria_fc-fixture-match-guide').getAttribute('href'),'/pages/fixture-match-guide');
+        await open('/team?tab=schedule&team_id=second');
+        assert.equal(await drawer.getByTestId('public-menu-custom-fixture-calendar').getAttribute('aria-current'),null);
+        await drawer.getByTestId('public-menu-matches').click();
+        assert.equal(await drawer.getByTestId('public-submenu-matches-custom-fixture-scoped').getAttribute('aria-current'),'page');
+        assert.equal(await drawer.locator('[aria-current]').count(),1);
+        await open('/academy');
+        assert.equal(await drawer.getByTestId('public-menu-matches').count(),0);
+        assert.equal(await drawer.getByTestId('public-menu-custom-academy-safe').getAttribute('href'),'/academy/registration');
+        for(let i=0;i<4;i++)assert.equal(await drawer.getByTestId('public-menu-custom-academy-old-'+i).count(),0);
+      } finally {await context.close();}
+    }
+  } finally {app?.kill();fixture.close();}
 }
 
 async function verifyAppInstall(browser, base, artifacts) {
@@ -827,7 +919,10 @@ try {
   }
   assert.ok(ready, 'UI server did not start: ' + serverLogs);
   browser = await chromium.launch({headless:true});
-  if(process.argv.includes('--player360-only')){
+  if(process.argv.includes('--saved-matches-only')){
+    await verifySavedMatchesNavigation(browser);
+    console.log('Saved Matches navigation: phone and desktop passed');
+  }else if(process.argv.includes('--player360-only')){
     console.log(JSON.stringify(await verifyPlayer360Navigation(browser,base)));
   }else{
   const results = [];
@@ -1162,6 +1257,8 @@ try {
   catch(error){failures.push('Native WYSIWYG palette override: '+(error.stack??error.message));}
   try {await verifyPublicNavigation(browser,base);}
   catch(error){failures.push('Public menu and homepage navigation: '+(error.stack??error.message));}
+  try {await verifySavedMatchesNavigation(browser);}
+  catch(error){failures.push('Saved Matches navigation: '+(error.stack??error.message));}
   let installation = [];
   try { installation = await verifyAppInstall(browser, base, artifacts); }
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }

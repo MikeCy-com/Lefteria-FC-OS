@@ -329,7 +329,8 @@ export function withWebsitePages(
   navigation: readonly PublicNavigationItem[],
   pages: readonly PublishedWebsitePage[], organization: PublicOrganization
 ): PublicNavigationItem[] {
-  const result = navigation.map(item => item.items ?
+  const result = navigation.filter(item=>item.id!=='matches'||websiteMenuParentAllowed(organization,'matches'))
+    .map(item => item.items ?
     {...item, items: [...item.items]} as PublicNavigationItem : {...item} as PublicNavigationItem);
   for (const row of [...pages].filter(p => p.organization_id === organization &&
       isPublishedWebsitePage(p, organization) && !isHomepageEditorialSlug(p.slug) &&
@@ -337,8 +338,7 @@ export function withWebsitePages(
       .sort((a,b) => a.page.menu_order-b.page.menu_order || a.slug.localeCompare(b.slug))) {
     const path = websiteSectionPath(row.slug, organization, row.page.menu_parent);
     const label = row.page.title.slice(0, 80);
-    // Keep the legacy parent on the record for old native match bookmarks.
-    const parent = row.page.menu_parent === 'matches' ? 'team' : row.page.menu_parent;
+    const parent = row.page.menu_parent;
     if (parent === 'root') {
       result.splice(Math.min(row.page.menu_order, result.length), 0,
         {id: 'page-' + organization + '-' + row.slug, label, path, icon: 'info'});

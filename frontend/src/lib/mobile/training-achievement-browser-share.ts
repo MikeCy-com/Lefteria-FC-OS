@@ -2,7 +2,7 @@ import {authorizedEducationalShareCard,renderAuthorizedEducationalSharePng,type 
 import type {EducationCode} from './training-achievements.ts';
 
 type ShareAction='share'|'download'|'copy';
-export type ShareResult='share-sheet-completed'|'download-requested'|'caption-copied'|'cancelled'|'unsupported'|'denied'|'failed';
+export type ShareResult='share-sheet-completed'|'download-requested'|'caption-copied'|'cancelled'|'unsupported'|'gesture-expired'|'denied'|'failed';
 export type ShareCapability={
   isCurrent:()=>boolean;
   authorize:(code:EducationCode,format:ShareCardFormat)=>Promise<unknown>;
@@ -42,6 +42,9 @@ export async function prepareEducationalShare(capability:ShareCapability,code:Ed
       if(action==='share'){
         const data:ShareData={files:[file],text:caption};
         if(typeof navigator.share!=='function'||typeof navigator.canShare!=='function'||!navigator.canShare(data))return 'unsupported';
+        // Fresh authorization can outlast the click's transient activation.
+        // Never bypass it or infer activation from a native denial.
+        if(navigator.userActivation?.isActive===false)return 'gesture-expired';
         await navigator.share(data);
         // This is completion of the native sheet, not proof of publication.
         return 'share-sheet-completed';
