@@ -1888,6 +1888,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPublicLiveStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mobile/app/announcements/{organization}/{group}": {
         parameters: {
             query?: never;
@@ -5354,6 +5370,20 @@ export interface components {
             id: string;
             /** Format: date-time */
             kickoff_at: null | string;
+        };
+        PublicLiveStatusCard: {
+            /** Format: int32 */
+            away_score: null | number | string;
+            away_team: string;
+            /** Format: int32 */
+            home_score: null | number | string;
+            home_team: string;
+            id: string;
+            team_type: string;
+        };
+        PublicLiveStatusDocument: {
+            fixture?: null | components["schemas"]["PublicLiveStatusCard"];
+            live: boolean;
         };
         PublicNewsResult: {
             items: components["schemas"]["PublicArticle"][];
@@ -13044,6 +13074,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    GetPublicLiveStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicLiveStatusDocument"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
                 };
             };
         };

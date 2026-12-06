@@ -253,6 +253,7 @@ app.MapFirstTeamTrialPublic();
 app.MapFirstTeamTrialsAdmin();
 app.MapPublicSections();
 app.MapPublicChangelog();
+app.MapPublicLiveStatus();
 app.MapPublicMedia();
 app.MapAcademyRegistration();
 app.MapWebsiteContact();
