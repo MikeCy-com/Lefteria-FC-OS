@@ -23,4 +23,4 @@
     {#if socialImage}<meta property="og:image" content={socialImage} />{/if}
   {/if}
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}><PublicPersonProfile player={data.player} gallery={data.gallery} season={data.season} returnTeamId={data.returnTeamId} /></PublicShell>
+<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}><PublicPersonProfile player={data.player} gallery={data.gallery} season={data.season} returnTeamId={data.returnTeamId} groups={data.site?.academy_groups ?? []} /></PublicShell>
