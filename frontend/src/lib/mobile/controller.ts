@@ -1,4 +1,4 @@
-import {readFanCommunityProfile,type FanProfileChanges} from './fan-community-profile.ts';
+import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
@@ -365,10 +365,8 @@ export function createMobileAuthController(options: {
       throw new ApiFailure(reply.status,detail);
     }
     if(responseType==='jpeg'){
-      if(reply.headers.get('content-type')?.split(';')[0]!=='image/jpeg')throw new Error('Μη έγκυρη εικόνα.');
-      const image=await reply.blob();
+      const image=await readPrivateFanCover(reply);
       verifyActor();
-      if(image.size<4||image.size>1024*1024)throw new Error('Μη έγκυρη εικόνα.');
       return image;
     }
     const payload:unknown=await reply.json();
