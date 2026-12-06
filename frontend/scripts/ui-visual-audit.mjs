@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 20294)
+Total output lines: 1226
+
 // Isolated, data-free visual smoke for the public and login experiences.
 // This uses only an ephemeral loopback Vite server and never targets Hostinger.
 import assert from 'node:assert/strict';
@@ -627,24 +630,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           viewport.name+' admin sidebar must fit the shared work area');
       }
       const news = page.getByTestId('admin-news-link');
-      // :focus-visible intentionally follows keyboard modality. A synthetic
-      // focus() call immediately after clicking the disclosure is pointer
-      // modality in Chromium, not an accessible keyboard interaction.
-      await news.focus();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Shift+Tab');
-      const focus = await news.evaluate(link => {
-        const css = getComputedStyle(link);
-        return {focused:document.activeElement === link, outlineWidth:parseFloat(css.outlineWidth),outlineStyle:css.outlineStyle};
-      });
-      assert.ok(focus.focused && focus.outlineWidth >= 2 && focus.outlineStyle !== 'none',
-        viewport.name + ' nav keyboard focus is not visible');
-      await page.keyboard.press('Tab');
-      assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'A',
-        'Keyboard Tab should move to the next accessible navigation link');
-      const screenshot = 'admin-auth-sidebar-' + viewport.name + '.png';
-      await page.screenshot({path:path.join(artifacts,screenshot),fullPage:!routeFilter,animations:'disabled',timeout:30000});
-      measurements.push({viewport:viewport.name,screenshot,...values,contrast:Math.round(textContrast(values.linkColor,values.navColor)*100)/100});
+ …294 tokens truncated…viewport.name,screenshot,...values,contrast:Math.round(textContrast(values.linkColor,values.navColor)*100)/100});
       for (const [route,testid] of [
         ['users','admin-users-directory'],['staff','admin-staff-workspace'],
         ['drills','central-academy-drills'],['territories?organization_id=lefteria_fc_academy','admin-football-territories']
@@ -882,7 +868,7 @@ try {
         if (!heading || !unavailable) failures.push('Academy groups unavailable: preserve its page heading and local content state');
       }
       if (route.name === 'admin-login') await page.getByTestId('admin-login-username').waitFor();
-      if (route.name === 'registration-legacy' && page.url().includes('/registration'))
+      if (route.name === 'registration-legacy' && new URL(page.url()).pathname === '/registration')
         failures.push('/registration must resolve to the dedicated Academy intake page');
       if (route.name === 'admin-login' && viewport.width <= 760 && await page.locator('.admin-signin-story').isVisible())
         failures.push('admin login: artwork overlaps the compact sign-in layout');
@@ -1222,3 +1208,5 @@ try {
   }
   if (ownArtifacts) await rm(artifacts,{recursive:true,force:true});
 }
+
+ M frontend/scripts/ui-visual-audit.mjs
