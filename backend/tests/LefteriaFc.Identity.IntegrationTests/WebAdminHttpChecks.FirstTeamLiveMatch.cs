@@ -10,6 +10,19 @@ internal sealed partial class WebAdminHttpChecks
 {
     private async Task FirstTeamLiveMatchAdminAsync()
     {
+        var stage = "initialize";
+        try { await RunFirstTeamLiveMatchAdminAsync(value => stage = value); }
+        catch (Exception error)
+        {
+            var sql = error as PostgresException ?? error.InnerException as PostgresException;
+            var sqlState = sql?.SqlState is { Length: 5 } state && state.All(char.IsAsciiLetterOrDigit) ? state : "none";
+            Console.Error.WriteLine($"First Team live fixture failed at {stage}; SQLSTATE {sqlState}.");
+            throw;
+        }
+    }
+
+    private async Task RunFirstTeamLiveMatchAdminAsync(Action<string> setStage)
+    {
         using var enabledHost = factory.WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
                 new Dictionary<string, string?> { ["FootballLive:WebAdminEnabled"] = "true" })));
@@ -24,22 +37,30 @@ internal sealed partial class WebAdminHttpChecks
         enabled.DefaultRequestHeaders.Add("X-WebAdmin-Test-Client", number.ToString(CultureInfo.InvariantCulture));
 
         using var disabled = Client();
+        setStage("seed accounts");
         var manager = await database.SeedAsync(organizations: ["lefteria_fc"]);
         var unrelated = await database.SeedAsync(organizations: ["lefteria_fc"]);
         var academy = await database.SeedAsync(role: "super_admin", organizations: ["lefteria_fc_academy"]);
         var editor = await database.SeedAsync(role: "matchday_editor", organizations: ["lefteria_fc"]);
         var super = await database.SeedAsync(role: "super_admin", organizations: ["lefteria_fc"]);
+        setStage("sign in manager");
         var managerCookie = (await LoginAsync(enabled, manager)).Cookie;
+        setStage("sign in unrelated manager");
         var unrelatedCookie = (await LoginAsync(enabled, unrelated)).Cookie;
+        setStage("sign in Academy Super Admin");
         var academyCookie = (await LoginAsync(enabled, academy)).Cookie;
+        setStage("sign in matchday editor");
         var editorCookie = (await LoginAsync(enabled, editor)).Cookie;
+        setStage("sign in FC Super Admin");
         var superCookie = (await LoginAsync(enabled, super)).Cookie;
+        setStage("sign in disabled host");
         var disabledCookie = (await LoginAsync(disabled, manager)).Cookie;
 
         var fixture = new FirstTeamLiveFixture(database, manager);
         string FixturePath(Guid id) => $"/api/admin/football/first-team/{id:D}/live";
         var path = FixturePath(fixture.Draft);
         var other = FixturePath(fixture.Other);
+        setStage("seed native fixtures");
         var deadline = await fixture.SeedAsync();
         try
         {
@@ -55,6 +76,8 @@ internal sealed partial class WebAdminHttpChecks
                 using (response)
                 {
                     Require(response.Headers.CacheControl?.NoStore == true, "Live match responses must not be cached.");
+                    if ((int)response.StatusCode != status)
+                        Console.Error.WriteLine($"First Team live fixture HTTP status: expected {status}; actual {(int)response.StatusCode}.");
                     var result = await ExpectJsonAsync(response, status, code);
                     if (status >= 400)
                         Require(result.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal)
@@ -93,32 +116,50 @@ internal sealed partial class WebAdminHttpChecks
                     "Live mutation receipt leaked workflow data or returned the wrong revision.");
             }
 
+            setStage("anonymous request");
             await Check(await enabled.GetAsync(path), 401, "not_authenticated");
+            setStage("disabled request");
             await ReadFrom(disabled, disabledCookie, 503, "live_match_unavailable", path);
+            setStage("wrong scopes and roles");
             foreach (var cookie in new[] { unrelatedCookie, academyCookie, editorCookie })
             {
                 await Read(cookie, 403, "live_match_denied");
                 await Send(cookie, Command("start", "0"), 403, "live_match_denied");
             }
+            setStage("unknown fixture");
             await Read(superCookie, 403, "live_match_denied", FixturePath(Guid.NewGuid()));
+            setStage("foreign origin");
             await Send(managerCookie, Command("start", "0"), 403, "request_origin_denied", foreignOrigin: true);
+            setStage("invalid revision");
             await Send(managerCookie, Command("start", "00"), 422, "live_match_invalid");
+            setStage("unconfirmed mutation");
             await Send(managerCookie, Command("start", "0", confirm: false), 422, "live_match_invalid");
+            setStage("stale publication");
             await Send(managerCookie, Command("start", "0", publication: 2), 409, "live_match_conflict");
+            setStage("unstarted state");
             AssertState(await Read(managerCookie, 200), "unknown", "0");
+            setStage("start coverage");
             AssertReceipt(await Send(managerCookie, Command("start", "0"), 200), "1");
+            setStage("read live score");
             var live = await Read(superCookie, 200);
             AssertState(live, "live", "1", "home_score", "away_score", "valid_until");
             Require(live.GetProperty("home_score").GetInt32() == 2 && live.GetProperty("away_score").GetInt32() == 1,
                 "Exact scoped live score was not returned.");
+            setStage("other fixture conflict");
             await Read(managerCookie, 409, "live_match_conflict", other);
+            setStage("stale live revision");
             await Send(managerCookie, Command("update", "0"), 409, "live_match_conflict");
+            setStage("expire and read");
             await fixture.ChangeAsync("expire");
             AssertState(await Read(managerCookie, 200), "expired", "1");
+            setStage("expired update");
             await Send(managerCookie, Command("update", "1"), 409, "live_match_conflict");
+            setStage("finish coverage");
             AssertReceipt(await Send(managerCookie, Command("finish", "1"), 200), "2");
             AssertState(await Read(managerCookie, 200), "finished", "2");
+            setStage("official score unchanged");
             Require(await fixture.OfficialScoreIsUntouchedAsync(), "Finishing live coverage changed the official publication or score.");
+            setStage("revoke grant");
             await fixture.ChangeAsync("revoke");
             await Read(managerCookie, 403, "live_match_denied");
             await Send(managerCookie, Command("start", "2"), 403, "live_match_denied");
