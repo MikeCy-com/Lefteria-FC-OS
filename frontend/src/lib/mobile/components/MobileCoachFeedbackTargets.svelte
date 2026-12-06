@@ -23,7 +23,7 @@
   const visibleTargets=$derived(targets.filter(target=>{
     const needle=normalized(search.trim());
     return !needle||normalized(`${target.name} ${target.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}`).includes(needle);
-  }));;
+  }));
   const goalCategory:Record<CoachPlayerGoal['category'],string>={
     general:'Γενικός',physical:'Φυσική κατάσταση',technical:'Τεχνική',
     tactical:'Τακτική',mental:'Πνευματική ανάπτυξη',social:'Ομαδικότητα'
