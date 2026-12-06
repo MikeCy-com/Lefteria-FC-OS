@@ -22,6 +22,8 @@ export async function loadTeamPage(url: URL): Promise<TeamPageData> {
   const requested = url.pathname==='/team/standings'?'standings':url.searchParams.get('tab');
   const tab = tabs.find(item => item === requested) ?? 'overview';
   const data = await loadSectionPage(url, 'lefteria_fc');
+  if (['roster', 'staff', 'gallery', 'venues', 'statistics', 'standings'].includes(tab) && !data.sectionsAvailable)
+    error(503, 'Το περιεχόμενο της ομάδας δεν είναι προσωρινά διαθέσιμο.');
   const requestedTeam = url.searchParams.get('team_id');
   // A team selector is a published club ID, never a free-form client scope.
   // Default to the actual first-team entry; other club teams require an

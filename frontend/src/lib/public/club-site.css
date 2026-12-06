@@ -336,7 +336,9 @@
 }
 .public-site[data-experience="club"] :is(.team-tabs, .public-subnav) a[aria-current] {
   color: var(--lf-color-link);
+  background: transparent;
   border-color: var(--lf-color-accent);
+  border-bottom: 3px solid var(--lf-color-accent);
 }
 .public-site[data-experience="club"] .public-news-body {
   padding: clamp(15px, 2vw, 24px);

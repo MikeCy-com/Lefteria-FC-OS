@@ -19,7 +19,7 @@ const routes = [
   { name:'home', path:'/', expectedStatus:200 },
   { name:'first-team', path:'/team', expectedStatus:200 },
   { name:'team-schedule', path:'/team?tab=schedule', expectedStatus:200 },
-  { name:'team-roster-unavailable', path:'/team?tab=roster', expectedStatus:200 },
+  { name:'team-roster-unavailable', path:'/team?tab=roster', expectedStatus:503 },
   { name:'news', path:'/news', expectedStatus:200 },
   { name:'news-academy', path:'/news?scope=academy', expectedStatus:200 },
   { name:'shop', path:'/shop', expectedStatus:200 },
@@ -29,7 +29,7 @@ const routes = [
   { name:'potm-unavailable', path:'/vote', expectedStatus:200 },
   { name:'seasons-unavailable', path:'/seasons', expectedStatus:503 },
   { name:'academy', path:'/academy', expectedStatus:200 },
-  { name:'academy-groups-unavailable', path:'/academy/groups', expectedStatus:200 },
+  { name:'academy-groups-unavailable', path:'/academy/groups', expectedStatus:503 },
   { name:'academy-philosophy', path:'/academy/philosophy', expectedStatus:200 },
   { name:'about', path:'/about', expectedStatus:200 },
   { name:'contact', path:'/contact', expectedStatus:200 },
@@ -868,9 +868,13 @@ try {
         continue;
       }
       if (route.name === 'team-roster-unavailable') {
-        const nav = await page.getByTestId('team-view-navigation').count();
+        const nav = page.getByTestId('team-view-navigation');
+        const active = nav.locator('a[aria-current="page"]');
         const unavailable = await page.getByTestId('public-content-unavailable').count();
-        if (!nav || !unavailable) failures.push('team roster unavailable: preserve Team navigation and a local content state');
+        if (!(await nav.count()) || !unavailable) failures.push('team roster unavailable: preserve Team navigation and a local content state');
+        if (await active.count() !== 1 || !(await active.innerText()).trim()) failures.push('team roster unavailable: keep the current Team tab label visible');
+        else if (await active.evaluate(element => getComputedStyle(element).color === getComputedStyle(element).backgroundColor))
+          failures.push('team roster unavailable: current Team tab text and background must have contrast');
       }
       if (route.name === 'academy-groups-unavailable') {
         const heading = await page.getByTestId('academy-groups-hero').count();
