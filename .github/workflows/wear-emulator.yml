@@ -1,0 +1,47 @@
+name: Wear OS emulator
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'wear/**'
+      - 'ops/wear/**'
+      - '.github/workflows/wear-emulator.yml'
+      - 'backend/src/LefteriaFc.Api/ClubCalendar/MatchRotationWatchEndpoints.cs'
+      - 'backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/*MatchRotationWatch*.cs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wear-emulator-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    name: Pair watch and confirm a substitution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          gradle-version: '8.11.1'
+      - name: Allow the runner to use its Android accelerator
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Exercise watch match on a disposable Wear OS 5.1 device
+        run: bash ops/wear/emulator-smoke.sh
+      - name: Save synthetic watch screenshot
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wear-next-substitution-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/wear-next-change.png
+          if-no-files-found: error
+          retention-days: 14

@@ -11,8 +11,8 @@ const validation=read('frontend/src/lib/mobile/coach-feedback.ts');
 
 test('player Hub mounts own private inbox; parent and fan cannot mount it',()=>{
  assert.match(route,/import MobilePlayerCoachFeedback from/);
- assert.match(route,/\{#if role\s*===\s*'player'\}\s*<MobilePlayerCoachFeedback \{controller\}/);
- assert.match(route,/MobileAcademyEducation viewerRole=\{role\}/);
+ assert.match(route,/\{#if role\s*===\s*'player'\}\s*<div>\s*<MobilePlayerClassrooms \{controller\}\/>\s*<MobilePlayerCoachFeedback \{controller\}/);
+ assert.match(route,/\{#if role === 'fan'\}\s*<MobileFanPayablHub \{controller\}/);
  assert.doesNotMatch(route,/\{#if role === 'parent'\}\s*<MobilePlayerCoachFeedback/);
 });
 test('inbox fetch uses authenticated mobile client and rejects stale role or invalid results',()=>{

@@ -71,14 +71,16 @@
         <button type="button" disabled={busy} onclick={()=>act(clock?.status==='running'?'pause':'resume')}>
           {clock.status==='running'?'Παύση χρονομέτρου':'Συνέχεια χρονομέτρου'}</button>
       {/if}
-      {#key item.id}<MobileRotationWatchPairing matchId={item.id}
-        request={(action,code)=>controller.pairRotationWatch(item.id,action,code)}/>{/key}
       {#if ending}<p>Σφύριξες τη λήξη του αγώνα; Με την επιβεβαίωση ανοίγουν οι αναφορές παικτών και γονέων για 48 ώρες.</p>
         <button type="button" disabled={busy} onclick={()=>act('finish')}>Επιβεβαίωση λήξης</button>
         <button type="button" onclick={()=>ending=false}>Επιστροφή</button>
       {:else}<button type="button" onclick={()=>ending=true}>Λήξη αγώνα</button>{/if}
     {:else}
       <p>Οι παίκτες που αγωνίστηκαν και οι συνδεδεμένοι γονείς τους έχουν 48 ώρες από τη λήξη για να υποβάλουν αναφορά.</p>
+    {/if}
+    {#if (canStart && clock.status==='ready') || clock.status==='running' || clock.status==='paused'}
+      {#key item.id}<MobileRotationWatchPairing matchId={item.id} allowPair={canStart}
+        request={(action,code)=>controller.pairRotationWatch(item.id,action,code)}/>{/key}
     {/if}
   {/if}
 </section>

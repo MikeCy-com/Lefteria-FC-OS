@@ -19,6 +19,16 @@ BEGIN
     PERFORM club.mobile_pair_rotation_watch(session_id,1,actor,phone,'parent',deadline,game,'pair',code);
     RAISE EXCEPTION 'Parent paired a watch';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    UPDATE club.calendar_items SET staff_day=staff_day+1,staff_end_day=staff_end_day+1 WHERE kind='match' AND id=game;
+    PERFORM club.mobile_pair_rotation_watch(session_id,1,actor,phone,'coach',deadline,game,'pair',code);
+    RAISE EXCEPTION 'Future fixture allowed watch pairing';
+  EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'watch_match_not_available' THEN RAISE; END IF; END;
+  BEGIN
+    UPDATE club.match_workspaces SET attendance_ids=NULL,rotation_order=NULL WHERE kind='match' AND match_id=game;
+    PERFORM club.mobile_pair_rotation_watch(session_id,1,actor,phone,'coach',deadline,game,'pair',code);
+    RAISE EXCEPTION 'Unconfirmed attendance allowed watch pairing';
+  EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'attendance_required' THEN RAISE; END IF; END;
   result:=club.mobile_pair_rotation_watch(session_id,1,actor,phone,'coach',deadline,game,'pair',code);
   IF (result->>'paired')::boolean IS DISTINCT FROM true OR (result->>'expires_at')::timestamptz>deadline THEN
     RAISE EXCEPTION 'Watch pairing scope or expiry is invalid'; END IF;
@@ -30,7 +40,16 @@ BEGIN
     PERFORM club.watch_rotation_clock(secret,'finish',1,NULL);
     RAISE EXCEPTION 'Watch could finish match';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  source:=club.mobile_match_rotation_clock(actor,phone,'coach',deadline,game,'read',NULL,NULL);
+  result:=club.watch_rotation_clock(secret,'read',NULL,NULL);
+  IF result->>'status' IS DISTINCT FROM 'ready' OR result->>'next_step' IS NOT NULL OR result->>'next_due_seconds' IS NOT NULL
+    OR result->'enter' IS DISTINCT FROM '[]'::jsonb OR result->'leave' IS DISTINCT FROM '[]'::jsonb
+    OR (result->>'elapsed_seconds')::integer IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Invalid waiting state before kickoff'; END IF;
+  version_:=(result->>'version')::integer;
+  BEGIN
+    PERFORM club.watch_rotation_clock(secret,'confirm',version_,1);
+    RAISE EXCEPTION 'Watch confirmed a substitution before kickoff';
+  EXCEPTION WHEN serialization_failure THEN NULL; END;
+  source:=club.mobile_match_rotation_clock(actor,phone,'coach',deadline,game,'start',version_,NULL);
   version_:=(source->>'version')::integer;
   first_id:=source->'players'->0->>'id';
   IF first_id IS NULL THEN RAISE EXCEPTION 'Missing live fixture attendee'; END IF;

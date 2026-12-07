@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LefteriaFc.Api.Identity;
-using LefteriaFc.Api.Release;
 using LefteriaFc.Application.MobileAuth;
 using LefteriaFc.Domain.Identity;
 using LefteriaFc.Infrastructure.Persistence;
@@ -27,9 +26,7 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
     public async Task<JsonElement> ExecuteAsync(MobileSession actor,TrainingDeliveryRequest body,int noticeVersion,bool assessmentFeedback,CancellationToken ct)
     {
         if(actor.TrainingGeneration<=0 || actor.Role is not (MobileRole.Player or MobileRole.Fan)) throw Denied();
-        if(configuration["TrainingHub:DeliveryEnabled"]!="true" || configuration["TrainingHub:EnrollmentEnabled"]!="true" ||
-           (actor.Role==MobileRole.Fan && (configuration["TrainingHub:FanEnrollmentEnabled"]!="true" ||
-             AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"])))) throw Unavailable();
+        if(!TrainingHubAvailability.CanReadDelivery(configuration,actor.Role)) throw Unavailable();
         var autoPreference=body.Operation is "read_auto_release" or "set_auto_release";
         if(autoPreference && ((noticeVersion==4&&actor.Role!=MobileRole.Fan) ||
                            (noticeVersion==5&&actor.Role!=MobileRole.Player)))throw Denied();

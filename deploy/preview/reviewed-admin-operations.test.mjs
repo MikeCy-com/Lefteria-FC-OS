@@ -117,7 +117,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,96);
+  assert.equal(reviewedHiddenAdminEntries.length,97);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -166,6 +166,7 @@ test('hidden admin routes are pinned to independently authorized source instead 
     'backend/src/LefteriaFc.Api/Crm/AcademyGuardianProofEndpoints.cs',
     'backend/src/LefteriaFc.Api/WebAdmin/AdminSelfServiceEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingReviewEndpoints.cs',
+    'backend/src/LefteriaFc.Api/Hub/AdminFanSubscriptionAgeEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingEducationalReleaseEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingStaffReleaseEndpoints.cs',
     'backend/src/LefteriaFc.Api/Hub/AdminTrainingCohortReleaseEndpoints.cs',
@@ -181,7 +182,7 @@ test('hidden admin routes are pinned to independently authorized source instead 
     '/api/admin/access/users','/api/admin/academy/intake',
     '/api/admin/academy/office/guardians',
     '/api/admin/auth/profile/name','/api/admin/auth/profile/password',
-    '/api/admin/hub/training-reviews','/api/admin/hub/training-educational-release','/api/admin/hub/fan-subscriptions/overview'])
+    '/api/admin/hub/fan-subscription-age','/api/admin/hub/training-reviews','/api/admin/hub/training-educational-release','/api/admin/hub/fan-subscriptions/overview'])
     assert.ok(sources.some(source=>source.includes(route)),'No secured source path '+route);
   const generator=await repoFile('deploy/preview/generate-edge.mjs');
   assert.doesNotMatch(generator,/path_regexp entry_.*\^\/api\/admin\/\[\^\/\]/);
@@ -245,6 +246,14 @@ test('private development goals route exact reads, creation and updates without 
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/VerifyAsync\(playerId, organization_id, true,/);
   assert.match(source,/read_admin_player_development_goals_manager/);
+});
+
+test('Fan subscription age review accepts only the exact private POST route',()=>{
+  const path='/api/admin/hub/fan-subscription-age';
+  assert.equal(permitted('POST',path),true);
+  for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
+    assert.equal(permitted(verb,path),false);
+  for(const suffix of ['/','/verify','/123'])assert.equal(permitted('POST',path+suffix),false);
 });
 
 test('educational sharing release is an exact private POST route',async()=>{

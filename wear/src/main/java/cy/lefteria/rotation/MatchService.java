@@ -24,6 +24,7 @@ public final class MatchService extends Service {
         }
         boolean canConfirm() {
             return state!=null && "running".equals(state.optString("status")) && !state.isNull("next_step") &&
+                state.optInt("elapsed_seconds")<state.optInt("duration_seconds") &&
                 state.optInt("elapsed_seconds",-1)>=state.optInt("next_due_seconds",Integer.MAX_VALUE) &&
                 SystemClock.elapsedRealtime()-received<15000;
         }

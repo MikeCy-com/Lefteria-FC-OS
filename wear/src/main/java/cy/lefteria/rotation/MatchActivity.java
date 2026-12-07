@@ -82,6 +82,11 @@ public final class MatchActivity extends Activity {
             return;
         }
         code.setText("");
+        if("ready".equals(state.optString("status"))) {
+            clock.setText("00:00");change.setText("");
+            info.setText("Το ρολόι συνδέθηκε. Αναμονή για τη σέντρα από το κινητό.");
+            return;
+        }
         int elapsed=state.optInt("elapsed_seconds");
         boolean running="running".equals(state.optString("status"));
         if(running)elapsed+=(int)((SystemClock.elapsedRealtime()-snapshot.received)/1000);

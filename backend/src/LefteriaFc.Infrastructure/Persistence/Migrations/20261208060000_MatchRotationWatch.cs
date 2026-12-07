@@ -36,11 +36,22 @@ public sealed class MatchRotationWatch : Migration
           OR (_action<>'pair' AND _fingerprint IS NOT NULL) THEN
           RAISE EXCEPTION 'watch_pair_denied' USING ERRCODE='42501'; END IF;
         PERFORM identity.assert_training_mobile_session(_sid,_generation,_actor,_phone,_role,_expires);
+        IF _action='pair' THEN
+          PERFORM 1 FROM club.require_mobile_match_host(_actor,_phone,_role,_expires,_match);
+          -- Lock the fixture before the workspace, as kickoff and the final whistle do.
+          PERFORM 1 FROM club.calendar_items c
+            WHERE c.kind='match' AND c.id=_match AND c.organization_id='lefteria_fc_academy'
+              AND c.staff_day=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date AND NOT c.is_archived AND NOT c.is_cancelled
+              AND lower(btrim(coalesce(club.effective_match_status(c.status,c.rotation_finished_at),''))) NOT IN
+                ('completed','finished','ft','final','abandoned','cancelled','canceled','postponed') FOR SHARE;
+          IF NOT FOUND THEN RAISE EXCEPTION 'watch_match_not_available' USING ERRCODE='40001'; END IF;
+        END IF;
         -- Recheck the team's current authority. Withdrawal by the owner remains possible after kickoff/finish.
         IF _action<>'revoke' THEN
           clock_:=club.mobile_match_rotation_clock(_actor,_phone,_role,_expires,_match,'read',NULL,NULL);
-          IF _action='pair' AND coalesce(clock_->>'status','') NOT IN ('running','paused') THEN
-            RAISE EXCEPTION 'watch_match_not_started' USING ERRCODE='40001'; END IF;
+          IF _action='pair' AND (coalesce(clock_->>'status','') NOT IN ('ready','running','paused') OR
+              NOT EXISTS(SELECT 1 FROM club.match_workspaces w WHERE w.kind='match' AND w.match_id=_match AND w.state='selected')) THEN
+            RAISE EXCEPTION 'watch_match_not_ready' USING ERRCODE='40001'; END IF;
         END IF;
         PERFORM pg_advisory_xact_lock(hashtextextended('match-watch/'||_actor::text||'/'||_match,0));
         SELECT * INTO row_ FROM club.match_rotation_watches w WHERE w.coach=_actor AND w.match_id=_match AND w.revoked_at IS NULL FOR UPDATE;
@@ -79,7 +90,7 @@ public sealed class MatchRotationWatch : Migration
           AND w.expires_at>clock_timestamp() FOR SHARE;
         IF NOT FOUND THEN RAISE EXCEPTION 'watch_scope_denied' USING ERRCODE='42501'; END IF;
         step_:=(state_->>'confirmed_step')::integer+1;
-        next_:=state_->'periods'->step_;
+        IF state_->>'status' IN ('running','paused') THEN next_:=state_->'periods'->step_; END IF;
         RETURN jsonb_build_object('status',state_->'status','version',state_->'version','elapsed_seconds',state_->'elapsed_seconds',
           'duration_seconds',state_->'duration_seconds','server_time',state_->'server_time','confirmed_step',state_->'confirmed_step',
           'next_step',CASE WHEN next_ IS NOT NULL THEN step_ END,'next_due_seconds',next_->'start_seconds',

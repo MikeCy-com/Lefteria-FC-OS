@@ -24,7 +24,9 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
         starts:i===5?0:1,reserves:i===5?1:0,rotation_rank:[6,2,3,4,5,1][i]}))};
     const selectionWrites = [];
     const periods = planGrassrootsRotation(1, 5, ids).periods;
-    const actions = [], pageErrors = [], unexpectedWrites = [];
+    const actions = [], watchActions = [], pageErrors = [], unexpectedWrites = [];
+    const typingWatchCode = Promise.withResolvers();
+    let paired = false;
     let status = 'ready', version = 2, step = 0, elapsed = 0, runningSince = 0;
     const seconds = () => Math.min(60, elapsed + (status === 'running' ? Math.floor((Date.now() - runningSince) / 1000) : 0));
     try {
@@ -51,6 +53,14 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
           return json(draft);
         }
         if (url.pathname === eventPath + '/workspace' && request.method() === 'GET') return json(workspace);
+        if (url.pathname === eventPath + '/rotation-watch' && request.method() === 'POST') {
+          const command = request.postDataJSON();
+          watchActions.push(command);
+          if (command.action === 'status') await typingWatchCode.promise;
+          if (command.action === 'pair' && status === 'ready' && command.code === '1a2b3c4d5e6f708192a3b4c5') paired = true;
+          else if (command.action !== 'status') return route.fulfill({status:409,json:{}});
+          return json({paired, expires_at:paired?new Date(Date.now()+3_600_000).toISOString():null});
+        }
         if (url.pathname === eventPath + '/rotation-clock' && request.method() === 'POST') {
           const command = request.postDataJSON();
           if (command.action !== 'read') {
@@ -104,6 +114,11 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
         return heading && heading.top >= 0 && heading.bottom <= window.innerHeight;
       });
       await clock.getByText(/Αρχική ομάδα: Δοκιμή A, Δοκιμή B, Δοκιμή C, Δοκιμή D, Δοκιμή E/).waitFor();
+      await clock.getByRole('button',{name:'Ρολόι προπονητή'}).click();
+      await clock.getByLabel('Κωδικός από το ρολόι').fill('1A2B 3C4D 5E6F 7081 92A3 B4C5');
+      typingWatchCode.resolve();
+      await clock.getByRole('button',{name:'Σύνδεση με τον αγώνα'}).click();
+      await clock.getByText('Το ρολόι συνδέθηκε για αυτόν τον αγώνα.').waitFor();
       await clock.getByRole('button', {name: 'Έναρξη στη σέντρα'}).click();
       await clock.getByText('Επόμενη αλλαγή · 0:10').waitFor();
       assert.equal(await attendance.count(), 0, 'Confirmed attendance stayed editable after kickoff');
@@ -128,6 +143,7 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
       assert.equal(await attendance.count(), 0);
       assert.deepEqual(actions, [{action:'start',version:2},{action:'pause',version:3},{action:'resume',version:4},
         {action:'confirm',version:5,step:1},{action:'finish',version:6}]);
+      assert.deepEqual(watchActions,[{action:'status'},{action:'pair',code:'1a2b3c4d5e6f708192a3b4c5'}]);
       assert.deepEqual(unexpectedWrites, []);
       assert.deepEqual(pageErrors, []);
       results.push({kind:'synthetic-coach-rotation-clock',viewport:viewport.name,route:'/app/match/'+match,

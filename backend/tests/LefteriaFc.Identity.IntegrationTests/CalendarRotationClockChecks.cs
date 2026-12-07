@@ -24,10 +24,10 @@ internal sealed partial class IdentityHttpChecks
         Check.True(periods[0].GetProperty("on_field").EnumerateArray().Select(id => id.GetString()).SequenceEqual(opening),
             "Kickoff preview disagreed with the confirmed attendance order.");
         await Post(new { action = "start", version = version - 1 }, 409);
+        await VerifyRotationWatchAsync(input);
         var running = await Post(new { action = "start", version });
         version = running.GetProperty("version").GetInt32();
         Check.Equal("running", running.GetProperty("status").GetString(), "Kickoff failed.");
-        await VerifyRotationWatchAsync(input);
         await CalendarRequestAsync(coach, HttpMethod.Post, path.Replace("/rotation-clock", "/workspace"),
             new { action = "confirm_attendance", expected_version = ready.GetProperty("version").GetInt32(),
                 squad = (object?)null, statistics = (object?)null, rotation_note = (string?)null,

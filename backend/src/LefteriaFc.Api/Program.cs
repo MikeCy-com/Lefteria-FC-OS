@@ -299,6 +299,7 @@ app.MapAdminCoachAssignments();
 app.MapAdminAnnouncementDrafts();
 app.MapAdminHub();
 app.MapAdminTrainingReviews();
+app.MapAdminFanSubscriptionAge();
 app.MapAdminTrainingEducationalRelease();
 app.MapAdminTrainingStaffRelease();
 app.MapAdminTrainingCohortRelease();

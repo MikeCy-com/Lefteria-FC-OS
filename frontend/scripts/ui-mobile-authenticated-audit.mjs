@@ -18,6 +18,7 @@ import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigati
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
 import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
 import {verifyChatHistory} from './ui-mobile-chat-history-check.mjs';
+import {verifyFanSubscriptions} from './ui-mobile-fan-subscription-check.mjs';
 import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
 import {verifyGuardianLearningSummary} from './ui-mobile-guardian-learning-check.mjs';
 import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs';
@@ -72,6 +73,8 @@ try {
     await verifyPostmatchReport(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--postmatch-report-only')){
     await verifyPostmatchReport(browser,origin,viewports,results,failures);
+  }else if(process.argv.includes('--fan-subscriptions-only')){
+    await verifyFanSubscriptions(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--guardian-summary-only')){
     await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--fan-worker-only')){
@@ -1372,6 +1375,7 @@ try {
   await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);
   await verifyRotationClock(browser,origin,viewports,results,failures);
   await verifyPostmatchReport(browser,origin,viewports,results,failures);
+  await verifyFanSubscriptions(browser,origin,viewports,results,failures);
   }
   await writeFile(path.join(artifacts,'authenticated-role-results.json'),
     JSON.stringify({kind:'real-app-controller-with-synthetic-identity-not-real-backend-auth',
