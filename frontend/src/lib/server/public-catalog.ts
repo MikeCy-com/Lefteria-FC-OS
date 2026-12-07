@@ -9,7 +9,7 @@ type Event = components['schemas']['PublicSectionEvent'];
 type Partner = components['schemas']['PublicSectionPartner'];
 type Sponsor = components['schemas']['PublicSectionSponsor'];
 type Archive = components['schemas']['PublicSectionArchive'];
-export type CatalogCard = { id: string; organization: PublicOrganization; title: string; summary: string | null; image: string | null; label: string; meta: string | null; href: string; scopeLabel?: string; event?: Pick<Event, 'location' | 'price_eur' | 'status' | 'capacity' | 'is_featured'> };
+export type CatalogCard = { id: string; organization: PublicOrganization; title: string; summary: string | null; image: string | null; label: string; meta: string | null; href: string; scopeLabel?: string; executiveName?: string | null; executiveRole?: string | null; event?: Pick<Event, 'location' | 'price_eur' | 'status' | 'capacity' | 'is_featured'> };
 export type CatalogData = PublicPageData & {
   kind: CatalogKind; scope: CatalogScope; fixedScope: CatalogScope; cards: CatalogCard[]; when: 'upcoming' | 'past' | 'all'; eventType: string; eventTypes: string[];
 };
@@ -54,7 +54,7 @@ function card(kind: CatalogKind, row: Event | Partner | Sponsor | Archive): Cata
   }
   if (kind === 'partners') {
     const value = row as Partner;
-    return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.name, summary: value.tagline, image: value.hero_image_url ?? value.headshot_url, label: value.partner_type, meta: null, href: catalogHref(kind,value,value.name) };
+    return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.name, summary: value.tagline, image: value.hero_image_url ?? value.headshot_url, label: value.partner_type, meta: null, executiveName:value.executive_name, executiveRole:value.executive_role, href: catalogHref(kind,value,value.name) };
   }
   if (kind === 'sponsors') {
     const value = row as Sponsor;
