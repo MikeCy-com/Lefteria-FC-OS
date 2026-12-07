@@ -60,7 +60,10 @@
     document.getElementById(`public-menu-category-${previousCategory}`)?.focus();
   }
   function followLink(event: MouseEvent) {
-    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) close(false);
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      railCategory = null;
+      close(false);
+    }
   }
   // A native dialog restores focus in most browsers, but explicit restoration
   // prevents the drawer losing its keyboard trigger on narrow/desktop layouts.
@@ -85,7 +88,7 @@
     trigger?.focus();
     event.preventDefault();
   }
-  function closeRailOutside(event: MouseEvent) {
+  function closeRailOutside(event: Event) {
     if (railCategory && event.target instanceof Node && !rail?.contains(event.target)) railCategory = null;
   }
   onDestroy(releaseScroll);
@@ -95,27 +98,27 @@
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
   }
 </script>
-<svelte:window onkeydown={closeRailOnEscape} onclick={closeRailOutside} />
+<svelte:window onkeydown={closeRailOnEscape} onclick={closeRailOutside} onfocusin={closeRailOutside} />
 <a href="#public-main" class="public-skip" data-testid="public-skip-content">Μετάβαση στο περιεχόμενο</a>
 <nav bind:this={rail} class="club-main-navigation" aria-label="Κύρια πλοήγηση" data-testid="public-sidebar">
   <a href="/" class="club-rail-brand" data-testid="nav-logo"><PublicImage src={club?.logo_url} alt={name} eager /></a>
   <div class="club-rail-links">
     {#each websiteNavigation as item (item.id)}
       {#if item.items}
-        <button type="button" class:is-current={isCurrent(item)} aria-expanded={railCategory === item.id}
+        <button type="button" class="public-menu-row" class:is-current={isCurrent(item)} aria-expanded={railCategory === item.id}
           aria-controls={`rail-links-${item.id}`} onclick={() => railCategory = railCategory === item.id ? null : item.id} data-testid={`public-rail-${item.id}`}>
-          <Icon name={item.icon} size={19} /><span>{item.label}</span><Icon name="chevron" size={14} />
+          <Icon name={item.icon} size={21} /><span>{item.label}</span><Icon name="chevron" size={16} />
         </button>
         <div id={`rail-links-${item.id}`} class="club-rail-children public-submenu" hidden={railCategory !== item.id}>
           <h2>{item.label}</h2>
           {#each categoryLinks(item, groups) as [id, label, href] (id)}
-            <a {href} aria-current={navigationLinkCurrent(href, page.url, groups, teams)}>{label}<Icon name="arrow" size={14} /></a>
+            <a {href} onclick={followLink} aria-current={navigationLinkCurrent(href, page.url, groups, teams)}>{label}<Icon name="arrow" size={14} /></a>
           {/each}
         </div>
       {:else}
         <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups, teams)}
-          class:is-current={isCurrent(item)} data-testid={`public-rail-${item.id}`}>
-          <Icon name={item.icon} size={19} /><span>{item.label}</span>
+          class="public-menu-row" class:is-current={isCurrent(item)} data-testid={`public-rail-${item.id}`}>
+          <Icon name={item.icon} size={21} /><span>{item.label}</span>
         </a>
       {/if}
     {/each}

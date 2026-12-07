@@ -84,6 +84,8 @@ try{
       await sidebar.waitFor();
       const category=sidebar.getByTestId('public-rail-academy');
       const rail=await sidebar.boundingBox();
+      assert.equal(rail.y,0,'The permanent rail starts at the top-left corner.');
+      assert.ok(await category.evaluate(node=>parseFloat(getComputedStyle(node).fontSize)>=15));
       const masthead=page.getByTestId('main-navigation');
       const footer=page.getByTestId('footer');
       for(const landmark of [masthead,footer]){
@@ -104,6 +106,14 @@ try{
       await page.keyboard.press('Escape');
       assert.equal(await category.getAttribute('aria-expanded'),'false');
       assert.equal(await category.evaluate(node=>document.activeElement===node),true);
+      await category.click();
+      assert.equal(await category.locator('svg').last().evaluate(node=>getComputedStyle(node).transform),'none');
+      await masthead.getByTestId('public-header-logo').focus();
+      assert.equal(await category.getAttribute('aria-expanded'),'false');
+      const clubCategory = sidebar.getByTestId('public-rail-club');
+      await clubCategory.click();
+      await sidebar.locator('#rail-links-club a[href="/about"]').click();
+      assert.equal(await clubCategory.getAttribute('aria-expanded'),'false');
       await category.click();
       await sidebar.getByRole('link',{name:group.name,exact:true}).click();
       await page.waitForURL('**/academy/'+group.public_slug);
