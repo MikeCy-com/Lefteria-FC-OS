@@ -1,4 +1,6 @@
 import {combinedManagement,managementReady,managementOwner} from './management-scope.ts';
+import { readGuardianOptions, readParentTeams, readParentTeamDetail, type TeamKind } from './parent-team.ts';
+import { clubToday } from './calendar.ts';
 import { verifiedGuardianChildProgress } from './parent-child-progress.ts';
 import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
 import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
@@ -1984,6 +1986,61 @@ export function createMobileAuthController(options: {
             }
             throw error;
           }
+        }
+      };
+    },
+    guardianTeamSession(identityId:string, childId:string) {
+      const actor=state.user, bearer=token, actorRevision=revision, linksRevision=familyRevision;
+      const child=state.family?.children.find(item=>item.id===childId);
+      const owner=child?.organization_id;
+      const isCurrent=()=>!!actor && !!bearer && !!child && actor.id===identityId && actor.role==='parent' &&
+        calendarScopeCurrent(actor,bearer,null) && !state.busy && revision===actorRevision &&
+        familyRevision===linksRevision && state.familyStatus==='ready' && !state.familyRevokingPlayerId &&
+        !!state.family?.children.some(item=>item.id===childId && item.organization_id===owner);
+      if (!owner || !isCurrent()) return null;
+      const changed=()=>new Error('Η πρόσβαση στην ομάδα άλλαξε.');
+      async function request<T>(signal:AbortSignal, send:()=>Promise<{data?:unknown;error?:unknown;response:Response}>, read:(raw:unknown)=>T|null) {
+        if (!isCurrent() || signal.aborted) throw changed();
+        try {
+          const result=await send();
+          if (!isCurrent() || signal.aborted) throw changed();
+          const data=read(responseData(result));
+          if (data===null) throw new Error('Τα στοιχεία της ομάδας δεν επαληθεύτηκαν.');
+          return data;
+        } catch (error) {
+          if (!isCurrent() || signal.aborted) throw error;
+          if (error instanceof ApiFailure) {
+            if (error.status===401) endSession(error.message);
+            else if (error.status===403 && error.code==='account_unavailable') revokeCurrentRole(error.message);
+            else if (error.status===403 || error.status===404) return null;
+          }
+          throw error;
+        }
+      }
+      const options=(signal:AbortSignal)=>({headers:authorization(),cache:'no-store' as const,signal});
+      return {isCurrent,
+        list(signal:AbortSignal) {
+          return request(signal,()=>api.GET('/api/mobile/family/children/{player_id}/teams',{
+            ...options(signal),params:{path:{player_id:childId}}
+          }),raw=>readParentTeams(raw,childId,owner));
+        },
+        detail(kind:TeamKind,teamId:string,signal:AbortSignal) {
+          return request(signal,()=>api.GET('/api/mobile/family/children/{player_id}/teams/{kind}/{team_id}',{
+            ...options(signal),params:{path:{player_id:childId,kind,team_id:teamId}}
+          }),raw=>readParentTeamDetail(raw,childId,owner,kind,teamId,clubToday()));
+        },
+        parents(teamId:string,playerId:string,signal:AbortSignal) {
+          if (playerId===childId) throw changed();
+          return request(signal,()=>api.GET('/api/mobile/family/children/{child_id}/teams/{organization_id}/{team_id}/players/{player_id}/parents',{
+            ...options(signal),params:{path:{child_id:childId,organization_id:owner,team_id:teamId,player_id:playerId}}
+          }),readGuardianOptions);
+        },
+        invite(teamId:string,playerId:string,parentKey:string,signal:AbortSignal) {
+          if (playerId===childId || !/^[a-f\d]{64}$/i.test(parentKey)) throw changed();
+          return request(signal,()=>api.POST('/api/mobile/family/children/{child_id}/teams/{organization_id}/{team_id}/players/{player_id}/parent-conversation',{
+            ...options(signal),params:{path:{child_id:childId,organization_id:owner,team_id:teamId,player_id:playerId}},body:{parent_key:parentKey}
+          }),raw=>validPrivateConversation(raw) && raw.organization_id===owner && raw.group_id===teamId &&
+            raw.partner_role==='parent' && raw.partner_id!==identityId ? raw.id : null);
         }
       };
     },

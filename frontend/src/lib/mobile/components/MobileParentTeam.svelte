@@ -1,0 +1,93 @@
+<script lang="ts">
+  import { clubToday, formatCalendarDate } from '../calendar.ts';
+  import type { MobileAuthController } from '../controller.ts';
+  import { followChildLink } from '../parent-child-progress.ts';
+  import { parentTeamHref, positionLabel, teamKind, teamRsvpLabels, todayTeamResponses, type ParentTeamDetail } from '../parent-team.ts';
+  import MobileParentTeamActivities from './MobileParentTeamActivities.svelte';
+  import MobileParentTeamMessage from './MobileParentTeamMessage.svelte';
+  import MobileIcon from './MobileIcon.svelte';
+  let {controller,identityId,childId,kind,teamId,memberId,day,onNavigate}:{controller:MobileAuthController;identityId:string;childId:string;kind:string|null;teamId:string|null;memberId:string|null;day:string;onNavigate:(href:string)=>void|Promise<void>}=$props();
+  let detail=$state.raw<ParentTeamDetail|null>(null);
+  let live=$state.raw<ReturnType<MobileAuthController['guardianTeamSession']>>(null);
+  let status=$state<'loading'|'ready'|'denied'|'error'>('loading');
+  let attempt=$state(0);
+  const verifiedFamily=$derived($controller.status==='authenticated' && !$controller.busy &&
+    $controller.user?.id===identityId && $controller.user.role==='parent' && $controller.user.current_role_available &&
+    $controller.familyStatus==='ready' && !$controller.familyRevokingPlayerId ? $controller.family : null);
+  $effect(()=>{
+    const source=controller, id=childId, type=kind, group=teamId, actor=identityId, date=day;
+    void attempt;
+    if (!date || !verifiedFamily?.children.some(c=>c.id===id)) return;
+    const session=source.guardianTeamSession(actor,id);
+    if (!session || !teamKind(type) || !group) {status='denied';return;}
+    live=session;status='loading';detail=null;
+    const operation=new AbortController();const current=()=>!operation.signal.aborted && session.isCurrent() && date===clubToday();
+    void session.detail(type,group,operation.signal).then(data=>{
+      if (!current()) return;
+      detail=data;status=data?'ready':'denied';
+    }).catch(()=>{if (current()) status='error';});
+    return ()=>{operation.abort();detail=null;live=null;status='loading';};
+  });
+  const member=$derived(detail && memberId!==null ? detail.roster.find(p=>p.id===memberId) : null);
+  const activitiesToday=$derived(detail?.activities.filter(a=>a.date<=detail!.today && a.end_date>=detail!.today && !a.is_cancelled) ?? []);
+  const staffRoles:Record<string,string>={'Head Coach':'Πρώτος προπονητής','Assistant Coach':'Βοηθός προπονητή','Goalkeeper Coach':'Προπονητής τερματοφυλάκων','Fitness Coach':'Γυμναστής','Physiotherapist':'Φυσιοθεραπευτής','Team Manager':'Υπεύθυνος ομάδας','Youth Coach':'Προπονητής υποδομών','Scout':'Ανιχνευτής ταλέντων'};
+</script>
+<section class="team-page" data-testid="parent-team" aria-label="Ομάδα παίκτη">
+{#if status==='error'}<p role="alert">Δεν ήταν δυνατή η φόρτωση της ομάδας.</p><button class="retry" type="button" onclick={()=>attempt++}>Δοκιμή ξανά</button>
+{:else if status==='denied'}<p>Η ομάδα δεν είναι διαθέσιμη για αυτόν τον λογαριασμό.</p>
+{:else if !day || status==='loading' || !detail || !live?.isCurrent()}<p role="status">Φόρτωση ομάδας…</p>
+{:else if memberId!==null}
+  {#if member}
+    <section class="member-panel" data-testid="parent-team-player">
+      <div class="member-avatar" aria-hidden="true"><MobileIcon name="user" size={34}/></div>
+      <h1>{member.name}</h1>
+      <dl><div><dt>Αριθμός φανέλας</dt><dd>{member.number>0?member.number:'Δεν έχει οριστεί'}</dd></div>
+        <div><dt>Θέση</dt><dd>{positionLabel(member.position)}</dd></div></dl>
+      {#if member.id!==childId}{#key member.id}<MobileParentTeamMessage session={live} teamId={detail.team.id} memberId={member.id} {onNavigate}/>{/key}{/if}
+    </section>
+  {:else}<p>Ο παίκτης δεν είναι διαθέσιμος στο ρόστερ αυτής της ομάδας.</p>{/if}
+{:else}
+  <header class="team-banner" data-testid="parent-team-banner">
+    {#if detail.team.banner_url}<img src={detail.team.banner_url} alt="" referrerpolicy="no-referrer" onerror={event=>event.currentTarget.setAttribute('hidden','')}/>{/if}
+    <div><small>{detail.organization_id==='lefteria_fc_academy'?'ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑΣ FC':'ΛΕΥΤΕΡΙΑ FC'}</small><h1>{detail.team.name}</h1></div>
+  </header>
+  <section class="panel" data-testid="parent-team-games"><h2>Αγώνες</h2><MobileParentTeamActivities activities={detail.activities.filter(a=>a.kind==='match')} empty="Δεν υπάρχουν προγραμματισμένοι αγώνες τις επόμενες 30 ημέρες."/></section>
+  <section class="panel" data-testid="parent-team-roster"><h2>Ρόστερ ομάδας</h2>
+    <ul class="roster">{#each detail.roster as p (p.id)}<li><a href={parentTeamHref(childId,detail.team.kind,detail.team.id,p.id)} onclick={e=>followChildLink(e,onNavigate)}>
+        <span class="squad-number" aria-hidden="true">{p.number>0?p.number:'—'}</span><span><strong>{p.name}</strong><small>{positionLabel(p.position)}</small></span><MobileIcon name="chevron" size={15}/>
+      </a></li>{/each}</ul>
+  </section>
+  <section class="panel" data-testid="parent-team-training"><h2>Πρόγραμμα προπονήσεων</h2>
+    {#if detail.training_schedule}<p class="schedule">{detail.training_schedule}</p>{/if}
+    <MobileParentTeamActivities activities={detail.activities.filter(a=>a.kind==='training')} empty="Δεν υπάρχουν προπονήσεις στο ημερολόγιο των επόμενων 30 ημερών."/>
+  </section>
+  <section class="panel" data-testid="parent-team-staff"><h2>Τεχνική ομάδα</h2>{#each detail.staff as person}<div class="staff"><strong>{person.name}</strong><small>{staffRoles[person.role]??person.role}</small></div>{:else}<p>Δεν έχουν αναρτηθεί μέλη της τεχνικής ομάδας.</p>{/each}</section>
+  <section class="panel" data-testid="parent-team-rsvps"><h2>Σημερινές δηλώσεις συμμετοχής</h2><small>{formatCalendarDate(detail.today)}</small>
+    {#each activitiesToday as event (event.kind+':'+event.id)}
+      {@const rows=todayTeamResponses(detail,event)}
+      <div class="event"><h3>{event.title}</h3>
+        <div class="counts">{#each Object.entries(teamRsvpLabels) as [status,label]}<span>{label} <b>{rows.filter(row=>row.status===status).length}</b></span>{/each}</div>
+        <ul>{#each rows as r (r.player.id)}<li class="rsvp"><span>{r.player.name}</span><strong>{teamRsvpLabels[r.status]}</strong></li>{/each}</ul>
+      </div>
+    {:else}<p>Δεν υπάρχει σημερινός αγώνας ή προπόνηση για δηλώσεις συμμετοχής.</p>{/each}
+  </section>
+{/if}
+</section>
+<style>
+  .team-page,.panel,.member-panel,.event { display:grid; gap:10px; min-width:0; }
+  .team-page { gap:14px; } h1,h2,h3,p,ul,dl,dd { margin:0; } h1,h2,h3,strong,p,dd {overflow-wrap:anywhere;}
+  h1 {font:700 28px/1.1 var(--lf-heading);} h2 {font:700 20px/1.15 var(--lf-heading);} h3 {font:700 16px/1.25 var(--lf-body);}
+  ul {padding:0;list-style:none;} small,.panel p {color:var(--lf-muted);font:400 13px/1.45 var(--lf-body);}
+  .team-banner { position:relative; isolation:isolate; overflow:hidden; display:grid; align-items:end; min-height:142px; padding:18px; border:1px solid var(--lf-line); border-radius:8px; background:linear-gradient(125deg,#31250e,#121315); }
+  .team-banner img {position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;}
+  .team-banner::after {position:absolute;z-index:-1;inset:0;content:'';background:linear-gradient(0deg,#060809ef,transparent 100%);}
+  .team-banner small {color:var(--lf-accent);letter-spacing:.08em;font-weight:700;} .team-banner h1 {color:#fff;}
+  .panel,.member-panel {padding:14px;border:1px solid var(--lf-line);border-radius:8px;background:var(--lf-surface);}
+  .roster li,.staff,.rsvp {border-top:1px solid var(--lf-line);} .roster a { min-height:52px;display:flex;align-items:center;gap:12px;color:var(--lf-text);text-decoration:none;}
+  .roster a span:nth-child(2),.staff {display:grid;gap:2px;} .roster :global(svg){margin-inline-start:auto;transform:rotate(-90deg);color:var(--lf-accent);}
+  .squad-number,.member-avatar { display:grid;place-items:center;flex:none;border-radius:6px;background:var(--lf-accent-wash);color:var(--lf-accent);font:700 18px var(--lf-heading);}
+  .squad-number {width:34px;height:34px;} .member-avatar {width:62px;height:62px;border-radius:50%;} .staff {padding-block:8px;}
+  .schedule {white-space:pre-line;} .counts {display:flex;flex-wrap:wrap;gap:6px;}.counts span {padding:4px 7px;background:var(--lf-bg);border-radius:5px;color:var(--lf-muted);font-size:12px;}.counts b {color:var(--lf-text);}
+  .rsvp,dl div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-block:8px;font-size:14px;}.rsvp strong,dd {text-align:end;}.rsvp strong {font-size:13px;} dt {color:var(--lf-muted);}
+  .retry {min-height:44px;color:var(--lf-text);background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:6px;}
+</style>
