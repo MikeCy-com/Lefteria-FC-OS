@@ -34,3 +34,24 @@ test('team replies distinguish saved decisions from legacy and missing responses
   assert.match(team,/class="rsvp-sr-only"\>\{teamRsvpLabels\[r.status\]\}/);
   assert.match(team,/aria-hidden="true">—/);
 });
+
+test('calendar binary icon wrappers are visible outside the mobile-only media query',()=>{
+  const calendar=component('MobileCalendar');
+  assert.match(calendar,/\.choice-icon\s*\{\s*display:inline-flex/);
+  const css=calendar.slice(calendar.indexOf('<style>'));
+  const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  for(const [,selector,body] of rules){
+    if(selector.includes('.choice-icon')) assert.doesNotMatch(body,/display:\s*none/);
+  }
+  assert.doesNotMatch(calendar,/data-choice="maybe"/);
+});
+
+test('staff response lists display check and cross while retaining legacy and unanswered labels',()=>{
+  for(const name of ['MobileCalendar','MobileMatchPreparation']){
+    const source=component(name);
+    assert.match(source,/player.status==='going' \|\| player.status==='not_going'/);
+    assert.match(source,/name=\{player.status==='going'\?'check':'close'\}/);
+    assert.match(source,/class="rsvp-sr-only"/);
+    assert.match(source,/:else\}\{(?:responseLabel\(player.status\)|label\(matchAvailability\(player.status\)\))\}/);
+  }
+});

@@ -374,7 +374,7 @@
                       {/if}
                     {:else}
                     {#if responses.players.length === 0}<p>Δεν υπάρχουν διαθέσιμες απαντήσεις.</p>{:else}
-                      <ul>{#each responses.players as player (player.id)}<li><span>{player.name}</span><strong>{responseLabel(player.status)}</strong></li>{/each}</ul>
+                      <ul>{#each responses.players as player (player.id)}<li><span>{player.name}</span><strong class="staff-rsvp-status" data-status={player.status} title={responseLabel(player.status)}>{#if player.status==='going' || player.status==='not_going'}<span class="rsvp-sr-only">{responseLabel(player.status)}</span><MobileIcon name={player.status==='going'?'check':'close'} size={20}/>{:else}{responseLabel(player.status)}{/if}</strong></li>{/each}</ul>
                     {/if}
                     {#if responsesError}<p class="failure" role="alert">{responsesError}</p>{/if}
                     {#if responses.next_offset !== null}<button type="button" disabled={busy || responsesLoadingMore} onclick={() => void onLoadResponses(item, true)}>{responsesLoadingMore ? 'Φόρτωση…' : 'Περισσότερες απαντήσεις'}</button>{/if}
@@ -417,7 +417,8 @@
   .match-empty { display:grid; justify-items:center; gap:12px; padding:50px 16px; text-align:center; color:var(--lf-muted); }
   .match-empty :global(svg) { color:#666; }
   .match-empty p { margin:0; font-size:14px; }
-  .month-short,.choice-icon,.upcoming-detail { display:none; }
+  .month-short,.upcoming-detail { display:none; }
+  .choice-icon { display:inline-flex; align-items:center; justify-content:center; }
   .agenda-detail { display:inline-flex; align-items:center; gap:4px; min-height:44px; margin-top:8px; color:var(--lf-accent); text-decoration:none; font-size:12px; }
   .agenda-detail :global(svg) { transform:rotate(-90deg); }
   .fixture-pair,.fixture-actions,.fixture-meta-icon,.fixture-weekday,.match-title-compact,.match-month-bottom { display:none; }
@@ -474,7 +475,7 @@
   .upcoming h2 { margin:0; font-size:16px; }
   .upcoming a { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border:1px solid #1e1e1e; border-radius:12px; background:#121212; color:#fff; text-decoration:none; }
   .upcoming a > span:first-child { display:grid; gap:3px; padding-inline-start:12px; border-inline-start:4px solid var(--lf-gold); }
-  .upcoming-response { flex:none; padding:2px 8px; border-radius:999px; background:#493511; color:#ffce72; font-size:13px; font-weight:500; line-height:1.4; }
+  .upcoming-response { flex:none; padding:2px 8px; border-radius:999px; background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-size:13px; font-weight:500; line-height:1.4; }
   .upcoming-response[data-status="going"] { background:#113328; color:#34d399; }
   .upcoming-response[data-status="not_going"] { background:#3e1d1d; color:#f87171; }
   .upcoming strong { font-size:14px; font-weight:500; }
@@ -520,13 +521,12 @@
     .day-responses .reply-state:not(.unanswered) { grid-column:2; grid-row:1; justify-self:end; margin:0; text-align:end; overflow-wrap:anywhere; }
     .day-responses .reply-state[data-status="going"] { color:#6ee7b7; }
     .day-responses .reply-state[data-status="not_going"] { color:#fca5a5; }
-    .day-responses .reply-state[data-status="maybe"] { color:#ffce72; }
+    .day-responses .reply-state[data-status="maybe"] { color:var(--lf-accent-bright); }
     .day-responses .agenda-detail { margin:0; }
     .day-event .availability { grid-column:1/-1; grid-row:2; flex-wrap:wrap; gap:8px; margin:0 0 0 16px; min-width:0; }
     .day-event .availability legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .day-event .availability button { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:6px; min-width:44px; padding-inline:16px; border:1px solid #333; border-radius:0; background:#1a1a1a; color:#a1a1aa; font-size:12px; font-weight:500; line-height:16px; }
-    .day-event .availability [data-choice="maybe"] { padding-inline:8px; }
-    .day-event .availability button[aria-pressed="true"] { border-color:var(--lf-accent); color:var(--lf-accent); }
+      .day-event .availability button[aria-pressed="true"] { border-color:var(--lf-accent); color:var(--lf-accent); }
     .day-event .availability [data-choice="going"][aria-pressed="true"] { border:0; background:#10b981; color:#080808; }
     .day-event .availability [data-choice="not_going"][aria-pressed="true"] { border:0; background:#ef4444; color:#080808; }
     .staff-day { padding:0; border:0; background:none; }
@@ -628,4 +628,9 @@
   button.binary-rsvp[data-choice="not_going"] { color:#f87171; }
   button.binary-rsvp[data-choice="going"][aria-pressed="true"] { color:#fff; background:#047857; border-color:#047857; }
   button.binary-rsvp[data-choice="not_going"][aria-pressed="true"] { color:#fff; background:#b91c1c; border-color:#b91c1c; }
+
+  .staff-rsvp-status { display:inline-flex; align-items:center; justify-content:center; min-width:24px; }
+  .staff-rsvp-status[data-status="going"] { color:#34d399; }
+  .staff-rsvp-status[data-status="not_going"] { color:#f87171; }
+  .rsvp-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 </style>
