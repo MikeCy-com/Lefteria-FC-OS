@@ -593,6 +593,22 @@ test('rendered member and staff calendars show real content, safe links, unavail
       calendar:calendar('parent',{month:futureMonth,items:[laterFixture]})}}).body;
     assert.ok(dayView.includes('datetime="'+returnDay+'"'));
     assert.ok(dayView.includes('/app/match/later-fixture?player_id=first-child&amp;date='+returnDay+'"'));
+    for (const [title, showType] of [['ΠΡΟΠΟΝΗΣΗ: U10',false],['Προπονήσεις U10',true],['Προπόνηση2',true],['Προπόνηση_U10',true],['Ασκήσεις κατοχής',true]]) {
+      const result = calendar('coach',{items:[item({title,organization_id:'lefteria_fc_academy'})]});
+      const html = render(MobileCalendar,{props:{...base,role:'coach',calendar:result}}).body;
+      assert.equal(/<span[^>]*>Προπόνηση<\/span>/.test(html),showType);
+      assert.match(html,/<span[^>]*>Ακαδημία<\/span>/);
+    }
+    const answeredFixture = { ...laterFixture, responses: [
+      { player_id:'first-child', status:'maybe' }, { player_id:'second-child', status:'not_going' }
+    ] };
+    const owned = render(MobileCalendar,{props:{...base,role:'parent',initialDate:returnDay,
+      calendar:calendar('parent',{month:futureMonth,items:[answeredFixture]})}}).body;
+    assert.match(owned,/data-status="maybe"[^>]*>Ίσως</);
+    assert.doesNotMatch(owned,/data-status="not_going"/);
+    const staffView = render(MobileCalendar,{props:{...base,role:'coach',initialDate:returnDay,
+      calendar:calendar('coach',{month:futureMonth,items:[answeredFixture]})}}).body;
+    assert.doesNotMatch(staffView,/class="upcoming-response/);
     for (const role of ['parent', 'player', 'coach', 'management']) {
       const match = item({ id: 'real-match', kind: 'match', event_type: 'match', title: 'Scoped match',
         is_cancelled: true, cancel_reason: 'Weather' });

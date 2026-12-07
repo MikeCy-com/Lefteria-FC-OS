@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { ROLE_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { UiAction } from './component-types.ts';
@@ -179,7 +179,7 @@
           aria-current={selectedPrimaryTab === tab ? (activeTab === tab ? 'page' : 'location') : undefined}
           disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`bottom-tab-${tab}`}>
           <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={23} /></span>
-          <span class="nav-label">{tabNameFor(tab, role)}</span>
+          <span class="nav-label">{TAB_NAMES[tab]}</span>
         </button>
         {#if hasComposer && index === 1}
           <button type="button" class="fan-create-action desktop-composer-action" aria-label="Δημιουργία ανάρτησης"

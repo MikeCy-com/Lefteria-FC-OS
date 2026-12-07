@@ -17,7 +17,7 @@ export const TAB_NAMES = {
 
 export type MobileTab = keyof typeof TAB_NAMES;
 
-/** A coach's squad shortcut opens the feedback workspace, not a roster. */
+/** The coach's original, unqualified squad URL opens the feedback workspace. */
 export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
   return tab === 'squad' && role === 'coach' ? 'Καθοδήγηση' : TAB_NAMES[tab];
 }

@@ -3,11 +3,12 @@
   import { browser } from '$app/env';
   import { ONBOARDING_VERSION, ADMIN_ONBOARDING_VERSION, type WalkthroughStep } from './guides.ts';
 
-  let {steps,scope,title='Οδηγός πρώτης χρήσης',initiallyOpen=true,onNavigate}:{
+  let {steps,scope,title='Οδηγός πρώτης χρήσης',initiallyOpen=true,compact=false,onNavigate}:{
     steps:WalkthroughStep[];
     scope:string;
     title?:string;
     initiallyOpen?:boolean;
+    compact?:boolean;
     onNavigate?: (destination:string)=>void|Promise<void>;
   }=$props();
 
@@ -57,13 +58,21 @@
   }
 </script>
 
-<section class="setup" aria-label={title} data-testid="role-onboarding" data-onboarding-version={version}>
+<section class="setup" class:compact class:folded={!open} aria-label={title} data-testid="role-onboarding" data-onboarding-version={version}>
+  {#if compact}
+    <h2 class="compact-heading">
+      <button type="button" class="compact-toggle" aria-expanded={open} onclick={()=>open=!open}>
+        Οδηγός πρώτων βημάτων <span aria-hidden="true">⌄</span>
+      </button>
+    </h2>
+  {:else}
   <div class="setup-head">
     <div><p class="setup-eyebrow">ΛΕΥΤΕΡΙΑ FC · ΠΡΩΤΑ ΒΗΜΑΤΑ</p>
       <h2>{title}</h2><p class="setup-desc">Βήμα προς βήμα, σύμφωνα με τον ρόλο και τα πραγματικά διαθέσιμα εργαλεία σου.</p></div>
     <button type="button" class="setup-toggle" aria-expanded={open}
       onclick={()=>open=!open}>{open?'Σύμπτυξη':'Προβολή οδηγού'}</button>
   </div>
+  {/if}
   {#if open && current}
     <div class="setup-progress">
       <span>{done} από {available} διαθέσιμα βήματα</span>
@@ -113,6 +122,12 @@
   {/if}
 </section>
 <style>
+  .setup.compact.folded{background:transparent;border:0;padding:0}
+  .setup.compact .compact-heading{margin:0}
+  .setup.compact .compact-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;border:0;padding:4px 0;background:transparent;color:var(--lf-muted);font:600 13px/1.45 var(--lf-body);cursor:pointer;text-align:left}
+  .compact-toggle span{color:var(--lf-accent);font-size:16px}
+  .compact-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+
   .setup{border:1px solid #5b4823;border-radius:12px;background:linear-gradient(130deg,#252015,#141719 55%,#111213);padding:18px;color:#f7f7f7;font-family:'Fira Sans',sans-serif;font-size:13px;margin:0 0 16px}
   .setup-head{display:flex;align-items:start;justify-content:space-between;gap:14px;flex-wrap:wrap}
   .setup-eyebrow{color:#ffca46;font-size:10px;letter-spacing:.12em;margin:0 0 6px;font-weight:700}

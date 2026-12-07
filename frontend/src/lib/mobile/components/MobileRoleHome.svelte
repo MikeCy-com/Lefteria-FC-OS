@@ -1,10 +1,11 @@
 <script lang="ts">
   import {tick,untrack} from 'svelte';
+  import type {CoachFeedbackTargets} from '../coach-feedback-composer.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
   import type {MobileRole,MobileTab} from '../navigation.ts';
   import {tabNameFor,ROLE_NAMES} from '../navigation.ts';
   import type {MobileCalendar,MobileCalendarItem,AvailabilityStatus} from '../calendar.ts';
-  import {clubToday,CALENDAR_KIND_LABELS,formatCalendarDate,isCalendarKind} from '../calendar.ts';
+  import {clubToday,calendarWeekDays,CALENDAR_KIND_LABELS,formatCalendarDate,isCalendarKind} from '../calendar.ts';
   import {ROLE_HOME_SHORTCUTS,trustedRoleHomeEvents,trustedNextRoleMatch,
     isTrustedRoleHomeContext,trustedRoleHomeCancelledEvents,
     trustedPlayerTrainingResponsesNeeded} from '../role-home.ts';
@@ -26,11 +27,13 @@
     clubHome?:ClubHomePreview|null;clubHomeLoading?:boolean;
     onLoadCalendar:(month:string)=>Promise<boolean>|boolean;
     onLoadGroupRooms?:()=>Promise<GroupChatRoom[]>;
+    onLoadCoachRoster?:()=>Promise<CoachFeedbackTargets>;
+    onOpenRoster?:()=>Promise<void>|void;
     onNavigate:(tab:MobileTab)=>Promise<void>|void;
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
   let {role,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
-    calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onLoadGroupRooms,onNavigate,onRespond}:Props=$props();
+    calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
   const contextIsCurrent=$derived(calendarStatus==='ready'&&role!=='fan'&&
@@ -65,6 +68,25 @@
       calendar?.items.filter(other=>other.kind===item.kind&&other.id===item.id).length!==1)return null;
     return '/app/'+item.kind+'/'+encodeURIComponent(item.id);
   }
+  let coachRosterCount=$state<number|null>(null);
+  const rosterSize = $derived(coachRosterCount === null ? null :
+    coachRosterCount === 1 ? '1 παίκτης' : coachRosterCount + ' παίκτες');
+  $effect(()=>{
+    const read = onLoadCoachRoster;
+    coachRosterCount = null;
+    if (role !== 'coach' || !identityId || !read) return;
+    let current = true;
+    read().then(directory => {
+      if (current) coachRosterCount = directory.items.length;
+    }).catch(() => { /* The shortcut still opens the roster to verify or retry. */ });
+    return () => { current = false; };
+  });
+  function followRoster(event:MouseEvent){
+    if (busy || !onOpenRoster || event.button !== 0 || event.ctrlKey || event.metaKey ||
+      event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void onOpenRoster();
+  }
   let roomAttempt=$state(0);
   const roomScope=$derived(role==='coach' && identityId ? 'coach:'+identityId :
     role==='management' && identityId && organizationId ? 'management:'+identityId+':'+organizationId : null);
@@ -89,11 +111,22 @@
     });
     return ()=>{current=false;};
   });
-  let managementMonth=$state.raw<MobileCalendar|null>(null);
-  const monthlyItems=$derived(role==='management' && contextIsCurrent && calendar &&
-    managementMonth===calendar && calendar.next_offset===null &&
-    calendar.items.every(item=>item.organization_id===organizationId)
-    ? calendar.items.filter(item=>!item.is_cancelled) : null);
+  let loadedHomeMonth=$state.raw<MobileCalendar|null>(null);
+  const completeHomeMonth=$derived(contextIsCurrent && calendar && loadedHomeMonth===calendar && calendar.next_offset===null ? calendar : null);
+  const weeklyTrainingCount=$derived.by(()=>{
+    const snapshot=completeHomeMonth;
+    if(role!=='coach' || !snapshot) return null;
+    const week=calendarWeekDays(today);
+    // A month projection cannot count the portion of a week across its boundary.
+    if(week.length!==7 || !week.every(day=>day.startsWith(snapshot.month))) return null;
+    const sessions=snapshot.items.filter(item=>item.kind==='training' && !item.is_cancelled &&
+      item.date<=week[6] && item.end_date>=week[0] &&
+      (item.organization_id==='lefteria_fc' || item.organization_id==='lefteria_fc_academy'));
+    return new Set(sessions.map(item=>item.organization_id+':'+item.id)).size;
+  });
+  const monthlyItems=$derived(role==='management' && completeHomeMonth &&
+    completeHomeMonth.items.every(item=>item.organization_id===organizationId)
+    ? completeHomeMonth.items.filter(item=>!item.is_cancelled) : null);
   function monthlyCount(kind:'training'|'match'|'event'){
     return monthlyItems ? new Set(monthlyItems.filter(item=>item.kind===kind).map(item=>item.id)).size : null;
   }
@@ -106,6 +139,8 @@
   const ownPlayer = $derived(role==='player' && contextIsCurrent ? calendar?.players[0] : null);
   const statistics = $derived(ownPlayer ? playerStatistics?.find(row =>
     row.player_id===ownPlayer.id && row.organization_id===ownPlayer.organization_id)?.statistics : null);
+  const coachGroupLabel=$derived(currentRooms?.rooms.length===1 ? currentRooms.rooms[0].name :
+    currentRooms?.rooms.length ? currentRooms.rooms.length+' ομάδες' : null);
   const shortcutIcons = {
     calendar:'calendar', hub:'grid', chat:'messages', announcements:'bell', profile:'user',
     squad:'users', teams:'users', financials:'wallet', matches:'trophy', news:'grid',
@@ -113,7 +148,7 @@
   } satisfies Record<(typeof ROLE_HOME_SHORTCUTS)[HomeRole][number], MobileIconName>;
   const shortcutDetails: Partial<Record<HomeRole, Partial<Record<MobileTab, string>>>> = {
     player: { calendar:'Προπονήσεις', matches:'Ομάδα', hub:'Εκπαίδευση', chat:'Ομάδα' },
-    coach: { squad:'Ανατροφοδότηση παικτών', calendar:'Προπονήσεις', chat:'Ομάδα', announcements:'Ενημερώσεις συλλόγου' },
+    coach: { chat:'Ομάδα', announcements:'Ενημερώσεις συλλόγου' },
     management: { announcements:'Ενημερώσεις', financials:'Τιμολόγια', calendar:'Προπονήσεις', teams:'Τμήματα' }
   };
   const primaryShortcuts=$derived(role==='management' ? ['announcements','financials','calendar','teams'] as const : shortcuts.slice(0,4));
@@ -122,17 +157,17 @@
   const trainingCalendar='/app?tab=calendar&kind=training';
   async function refreshHomeCalendar(){
     const scope=calendarScope;
-    if(role==='management')managementMonth=null;
+    loadedHomeMonth=null;
     const loaded=await onLoadCalendar(today.slice(0,7));
     // A detail screen also puts a single-item result in the calendar store.
-    // Count only the month projection fetched successfully for this mounted management home.
-    if(role==='management' && loaded){
+    // Count only the full projection fetched for this role home.
+    if((role==='coach' || role==='management') && loaded){
       await tick();
-      if(calendarScope===scope && contextIsCurrent)managementMonth=calendar;
+      if(calendarScope===scope && contextIsCurrent)loadedHomeMonth=calendar;
     }
   }
   $effect(()=>{
-    if(role==='fan'||needsOrganization||busy||requestedScope===calendarScope||role!=='management'&&contextIsCurrent)return;
+    if(role==='fan'||needsOrganization||busy||requestedScope===calendarScope||role==='player'&&contextIsCurrent)return;
     requestedScope=calendarScope;
     untrack(()=>{void refreshHomeCalendar();});
   });
@@ -147,10 +182,15 @@
     <h2 class="visually-hidden" id={id+'-tools'}>Γρήγορη πρόσβαση</h2>
     <div class="shortcuts">
       {#each primaryShortcuts as tab (tab)}
-        {#if role==='coach' && tab==='calendar'}
+        {#if role==='coach' && tab==='squad'}
+          <a class="shortcut" data-testid="coach-roster-shortcut" href={busy ? undefined : '/app?tab=squad&view=roster'} aria-disabled={busy} onclick={followRoster}>
+            <MobileIcon name="users" size={19}/><strong>Ρόστερ</strong>
+            <small class="shortcut-detail">{rosterSize ?? 'Παίκτες για καθοδήγηση'}</small>
+          </a>
+        {:else if role==='coach' && tab==='calendar'}
           <a class="shortcut" href={busy ? undefined : trainingCalendar} aria-disabled={busy}>
             {@render trainingIcon(19)}
-            <strong>Προπόνηση</strong><small class="shortcut-detail">Πρόγραμμα ομάδας</small>
+            <strong>Προπόνηση</strong><small class="shortcut-detail">{weeklyTrainingCount===null ? 'Πρόγραμμα ομάδας' : weeklyTrainingCount+' αυτή την εβδομάδα'}</small>
           </a>
         {:else}
           <button type="button" class="shortcut" disabled={busy||(needsOrganization&&role==='management')}
@@ -227,8 +267,10 @@
     {:else}
       <header class="role-greeting" data-testid="mobile-role-home-hero">
         <div><p>Welcome back,</p><h1 id={id+'-title'}>{userName || ROLE_NAMES[role]}</h1>
-          {#if role==='coach' && currentRooms?.rooms.length}
-            <small class="coach-group-label">{currentRooms.rooms.length===1 ? currentRooms.rooms[0].name : currentRooms.rooms.length+' ομάδες'}</small>
+          {#if role==='coach' && (coachGroupLabel || rosterSize)}
+            <small class="coach-group-label">
+              {[coachGroupLabel,rosterSize].filter(Boolean).join(' · ')}{#if rosterSize}<span class="visually-hidden"> για καθοδήγηση συνολικά</span>{/if}
+            </small>
           {/if}
         </div>
         {#if role==='management'}
@@ -243,9 +285,8 @@
       {#if role==='coach'}
         <nav class="coach-sections" aria-label="Ενότητες προπονητή">
           <span aria-current="page">Επισκόπηση</span>
-          {#each ['squad','calendar'] as tab}
-            <button type="button" disabled={busy} onclick={()=>void onNavigate(tab as MobileTab)}>{tabNameFor(tab as MobileTab,role)}</button>
-          {/each}
+          <a href={busy ? undefined : '/app?tab=squad&view=roster'} aria-disabled={busy} onclick={followRoster} data-testid="coach-roster-tab">Ρόστερ</a>
+          <button type="button" disabled={busy} onclick={()=>void onNavigate('calendar')}>{tabNameFor('calendar',role)}</button>
           <a href={busy ? undefined : trainingCalendar} aria-disabled={busy}>Προπόνηση</a>
           <button type="button" disabled={busy} onclick={()=>void onNavigate('matches')}>{tabNameFor('matches',role)}</button>
         </nav>
@@ -463,6 +504,7 @@
   .section-label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
   .section-label h2 { margin:0; }
   .section-label :is(a,button), .unavailable button { display:inline-flex; align-items:center; min-height:44px; padding:0 6px; border:0; background:transparent; color:var(--lf-accent); text-decoration:none; font-weight:600; cursor:pointer; }
+  .training-list .section-label a { min-width:44px; justify-content:flex-end; padding:0; font:500 13px/1.4 var(--lf-body); }
   .club-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
   .club-row { position:relative; display:flex; align-items:center; gap:12px; min-height:64px; padding:12px; border:1px solid var(--lf-line); border-radius:7px; background:#111; color:var(--lf-text); text-decoration:none; }
   .club-row.unavailable { justify-content:space-between; margin:0; color:var(--lf-muted); }
@@ -555,6 +597,7 @@
     .cancellations, .solo-match { grid-column:1/-1; }
   }
   @media(min-width:730px) {
+    [data-home-role='coach'] .shortcut-detail { display:block; font:400 12px/1.4 var(--lf-body); color:var(--lf-muted); }
     .management-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
     .management-messages { align-self:start; }
   }

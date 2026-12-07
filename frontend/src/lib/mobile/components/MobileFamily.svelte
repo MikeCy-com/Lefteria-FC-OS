@@ -226,6 +226,11 @@
     {:else}
       <div class="family-children" data-testid="family-children">
         {#each family.children as child (child.id)}
+          {@const active = activeStatus === 'ready' && activeDelegations?.items.some(item =>
+            item.player_id === child.id && item.organization_id === child.organization_id)}
+          {@const pending = outgoingStatus === 'ready' && onLoadOutgoing
+            ? outgoingInvitations?.items.find(item => item.player_id === child.id && item.organization_id === child.organization_id)
+            : null}
           <article class="family-child" data-testid="family-child">
             <div class="child-identity"><div class="family-child-avatar" aria-hidden="true">{child.name.trim().charAt(0).toLocaleUpperCase('el-GR')}</div>
               <div><h3>{child.name}</h3><p>{#if child.team_type==='Academy' && child.organization_id==='lefteria_fc_academy'}{organizationLabel(child.organization_id)}{:else}{teamTypeLabel(child.team_type)} · {organizationLabel(child.organization_id)}{/if}</p></div>
@@ -235,16 +240,21 @@
               </button>
             </div>
             <div class="family-child-body">
-              {#if onCreatePermission}
-                <p>Η πρόσβαση παίκτη αφορά μόνο το δικό του προφίλ και απαιτεί επαληθευμένο κινητό.</p>
+              {#if active}
+                <p class="active-access"><MobileIcon name="shield" size={15}/>Ενεργή πρόσβαση παίκτη</p>
+              {/if}
+              {#if pending}
+                <a class="pending-access" href={'#'+id+'-pending-'+pending.id}>Προβολή εκκρεμούς καταχώρισης για {child.name}<MobileIcon name="arrow" size={14}/></a>
+              {:else if !active && onCreatePermission}
+                <p>Πρόσθεσε το κινητό του παιδιού για σύνδεση στο προφίλ παίκτη με κωδικό επιβεβαίωσης.</p>
               {/if}
               {#if onCreatePermission}
                 <button type="button" class="family-access" disabled={busy||submitting||guardianPending}
                   aria-label={'Ρύθμιση πρόσβασης παίκτη για '+child.name} onclick={()=>void editChildAccess(child.id)}>
-                  <MobileIcon name="shield" size={15}/>Άδεια σύνδεσης παίκτη
+                  <MobileIcon name="phone" size={15}/>Άδεια σύνδεσης με κινητό
                 </button>
               {/if}
-              {#if onRevokeDelegation && activeStatus === 'ready' && activeDelegations?.items.some(item => item.player_id === child.id && item.organization_id === child.organization_id)}
+              {#if onRevokeDelegation && active}
                 {#if confirmingRevokeId === child.id}
                   <div class="family-cancel-confirm" data-testid="family-revoke-confirm">
                     <p>Να ανακληθεί η ενεργή πρόσβαση οικογενειακής σύνδεσης για {child.name};</p>
@@ -282,10 +292,11 @@
         <a class="family-calendar-link" href="/app?tab=profile" onclick={followLink}><MobileIcon name="settings" size={15}/>Ρυθμίσεις λογαριασμού <MobileIcon name="arrow" size={14}/></a>
       </section>
       <a class="family-panel family-destination" href="/app?tab=profile&settings=notifications" onclick={followLink}>
-        <MobileIcon name="bell" size={19}/><span><strong>Ειδοποιήσεις &amp; ενημερώσεις</strong><small>Διαχειρίσου τις προτιμήσεις ειδοποιήσεων του λογαριασμού σου.</small></span><MobileIcon name="arrow" size={16}/>
+        <MobileIcon name="bell" size={19}/><span><strong>Ειδοποιήσεις &amp; ενημερώσεις</strong><small>Διαχειριστείτε τις υπάρχουσες προτιμήσεις του λογαριασμού σας.</small></span><MobileIcon name="arrow" size={16}/>
       </a>
       <nav class="family-panel" aria-labelledby={id+'-management'}>
         <h2 class="panel-title" id={id+'-management'}>Διαχείριση οικογένειας</h2>
+        <p class="management-hint">Η πρόσβαση σε παιδιά και οικονομικά ακολουθεί τις συνδέσεις που έχει ορίσει ο σύλλογος.</p>
         <a class="family-destination" href="/app?tab=children" onclick={followLink}><MobileIcon name="users" size={18}/><span><strong>Πρόγραμμα &amp; πρόσβαση παιδιών</strong><small>Άνοιξε το πρόγραμμα και τις άδειες για κάθε παιδί.</small></span><MobileIcon name="arrow" size={15}/></a>
         <a class="family-destination" href="/app?tab=financials" onclick={followLink}><MobileIcon name="wallet" size={18}/><span><strong>Πληρωμές &amp; αποδείξεις</strong><small>Δίδακτρα, ιστορικό πληρωμών και παραστατικά.</small></span><MobileIcon name="arrow" size={15}/></a>
         <a class="family-destination" href="/app?tab=chat" onclick={followLink}><MobileIcon name="messages" size={18}/><span><strong>Επικοινωνία οικογένειας</strong><small>Άνοιξε τις συνομιλίες της ομάδας σου.</small></span><MobileIcon name="arrow" size={15}/></a>
@@ -474,7 +485,7 @@
             <div class="family-outgoing-list" data-testid="family-outgoing-list">
               {#each outgoingInvitations.items.filter(item => family.children.some(child => child.id === item.player_id && child.organization_id === item.organization_id)) as item (item.id)}
                 {@const child = family.children.find(child => child.id === item.player_id)}
-                <article class="family-outgoing-row" data-testid="family-outgoing-row">
+                <article class="family-outgoing-row" id={id+'-pending-'+item.id} tabindex="-1" data-testid="family-outgoing-row">
                   <strong>{child?.name ?? 'Παιδί'}</strong>
                   <p>Καταχώριση σε αναμονή · {new Intl.DateTimeFormat('el-CY', { dateStyle: 'medium', timeZone: 'Asia/Nicosia' }).format(new Date(item.expires_at))}</p>
                   <span>Δεν έχει αποσταλεί πρόσκληση ή SMS.</span>
@@ -536,11 +547,11 @@
   .family-heading p { margin:4px 0 0; color:var(--lf-muted); font-size:13px; line-height:1.625; }
   .family-heading .eyebrow { margin:0 0 6px; color:var(--lf-accent); font-weight:600; }
   .family-refresh,.family-access,.family-destination,.family-calendar-link { display:inline-flex; gap:8px; align-items:center; justify-content:center; }
-  .family-refresh,.family-access { min-height:44px; border-radius:10px; cursor:pointer; font:600 13px/20px var(--lf-body); }
+  .family-refresh,.family-access { min-height:44px; border-radius:8px; cursor:pointer; font:600 13px/20px var(--lf-body); }
   .family-refresh { flex:none; width:44px; border:1px solid var(--lf-line); color:var(--lf-text); background:transparent; }
   .family-refresh:disabled,.family-access:disabled { opacity:.55; cursor:wait; }
   .family-access { padding:8px 12px; border:1px solid transparent; background:var(--lf-accent); color:var(--lf-on-accent); }
-  .family-panel { display:grid; gap:12px; align-content:start; padding:16px; border:1px solid var(--lf-line); border-radius:16px; background:var(--lf-surface); }
+  .family-panel { display:grid; gap:12px; align-content:start; padding:16px; border:1px solid var(--lf-line); border-radius:12px; background:var(--lf-surface); }
   .panel-title,.child-identity h3 { margin:0; font:700 18px/1.2 var(--lf-heading); }
   .panel-title { display:flex; align-items:center; gap:8px; }
   .panel-title :global(svg),.family-destination > :global(svg:first-child) { color:var(--lf-accent); }
@@ -559,7 +570,8 @@
   .family-destination :global(svg:last-child) { color:var(--lf-muted); }
   nav.family-panel { gap:8px; }
   nav.family-panel h2 { margin-bottom:4px; }
-  nav.family-panel a { min-height:56px; padding:12px; border:1px solid var(--lf-line); border-radius:12px; }
+  .management-hint { margin:0 0 4px; color:var(--lf-muted); font-size:13px; line-height:1.4; }
+  nav.family-panel a { min-height:56px; padding:12px; border:1px solid var(--lf-line); border-radius:8px; }
   .family-notice { margin:0; padding: 18px; border: 1px solid var(--lf-line); border-radius: var(--lf-radius); background: var(--lf-surface); color: var(--lf-muted); }
   .family-error { border-color: #bc5c4f; }
   .family-error p { margin: 0 0 16px; }
@@ -567,12 +579,16 @@
   .family-error button:disabled, .family-calendar-link:disabled { opacity: .55; cursor: wait; }
   .family-error button:focus-visible, .family-calendar-link:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
   .family-children { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; }
-  .family-child { min-width:0; display:grid; align-content:start; gap:12px; padding:12px; border:1px solid var(--lf-line); border-radius:12px; background:#0004; }
+  .family-child { min-width:0; display:grid; align-content:start; gap:12px; padding:12px; border:1px solid var(--lf-line); border-radius:8px; background:rgb(0 0 0 / 25%); }
   .child-identity { display:flex; align-items:center; gap:12px; overflow-wrap:anywhere; }
   .child-identity p { margin:2px 0 0; font-size:11px; line-height:1.6; }
   .family-child-avatar { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:50%; background:#222426; color:var(--lf-accent); font-weight:750; }
   .family-child-body { min-width:0; overflow-wrap:anywhere; }
   .family-child-body > p { margin:0 0 8px; font-size:12px; line-height:1.625; color:var(--lf-muted); }
+  .family-child-body .active-access,.pending-access { display:flex; align-items:center; gap:6px; }
+  .family-child-body .active-access { color:#86efac; }
+  .pending-access { width:fit-content; min-height:44px; margin-bottom:8px; color:var(--lf-accent); font-size:13px; }
+  .family-outgoing-row[id] { scroll-margin-top:calc(var(--app-bar,64px) + env(safe-area-inset-top,0px) + 12px); }
   .child-calendar { margin-inline-start:auto; flex:none; }
   .family-calendar-link { padding:8px 12px; font-size:13px; text-decoration:none; }
   .family-invitations h2 { font-size: 25px; margin: 0 0 8px; }
@@ -602,12 +618,12 @@
     .family-heading p,.family-child-body > p { font-size:12px; line-height:1.45; }
     .family-heading .eyebrow { margin:0 0 8px; font-size:13px; font-weight:400; line-height:1.45; }
     .family-heading h1 + p { margin-top:4px; }
-    .family-panel,.family-invitations.app-surface { border:1px solid #ffffff1a; border-radius:16px; background:#111416; }
+    .family-panel,.family-invitations.app-surface { border:1px solid #ffffff1a; border-radius:12px; background:#111416; }
     .family-access,.family-calendar-link { font-size:12px; line-height:16px; }
     .child-identity p { font-size:13px; line-height:1.4; }
     .family-destination strong { font-weight:600; }
     .family-destination small { font-size:13px; line-height:1.4; }
-    .family-calendar-link { border-color:#ffffff26; border-radius:10px; background:transparent; color:var(--lf-text); }
+    .family-calendar-link { border-color:#ffffff26; border-radius:8px; background:transparent; color:var(--lf-text); }
     .family-invitations.app-surface { padding:16px; }
     .family-invitations h2 { font:700 16px/1.2 var(--lf-heading); }
     .family-invitations p { color:var(--lf-muted); font-weight:400; }

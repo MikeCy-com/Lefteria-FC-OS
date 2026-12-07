@@ -175,10 +175,26 @@ try {
           assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
         }
         if(role==='coach'){
+          const rosterLink=page.getByTestId('coach-roster-shortcut');
+          await rosterLink.getByText('10 παίκτες',{exact:true}).waitFor();
+          assert.equal(await rosterLink.getAttribute('href'),'/app?tab=squad&view=roster');
+          await rosterLink.focus();
+          await page.keyboard.press('Enter');
+          await page.waitForURL(url=>url.searchParams.get('view')==='roster');
           const panel=page.getByTestId('coach-home-feedback-targets');
           const search=panel.getByRole('searchbox',{name:'Αναζήτηση παικτών'});
           const rows=panel.getByTestId('coach-player-goals-toggle');
           await search.waitFor();
+          assert.equal(await rows.count(),10);
+          const organizations=panel.getByRole('group',{name:'Οργανισμός παικτών'});
+          const academy=organizations.getByRole('button',{name:'Ακαδημία (1)',exact:true});
+          await academy.focus();
+          await page.keyboard.press('Enter');
+          await panel.getByRole('button',{name:/Ανδρέας Δοκιμή/}).waitFor();
+          assert.equal(await academy.getAttribute('aria-pressed'),'true');
+          assert.equal(await rows.count(),1);
+          assert.deepEqual(goalReads,[]);
+          await organizations.getByRole('button',{name:'Όλοι (10)',exact:true}).click();
           assert.equal(await rows.count(),10);
           await search.fill('ακαδημια ΑΝΔΡΕΑΣ');
           const lastPlayer=panel.getByRole('button',{name:/Ανδρέας Δοκιμή/});
@@ -198,6 +214,24 @@ try {
           await search.fill('');
           await rows.last().waitFor();
           assert.equal(await rows.count(),10);
+          await panel.getByTestId('coach-player-directory-feedback').click();
+          await page.waitForURL(url=>url.searchParams.get('from')==='roster');
+          await page.goBack();
+          await panel.getByRole('searchbox').waitFor();
+          await page.getByTestId('mobile-header-back').click();
+          await rosterLink.waitFor();
+          const primaryRoster=page.getByTestId('bottom-tab-squad');
+          assert.equal((await primaryRoster.textContent()).trim(),'Ρόστερ');
+          await page.getByTestId('bottom-tab-calendar').click();
+          await page.waitForURL(url=>url.searchParams.get('tab')==='calendar');
+          await primaryRoster.focus();
+          await page.keyboard.press('Enter');
+          await panel.getByRole('heading',{level:1,name:'Ρόστερ'}).waitFor();
+          assert.equal(await page.getByTestId('mobile-club-brand-name').innerText(),'Ρόστερ');
+          await page.getByTestId('mobile-header-back').click();
+          await page.waitForURL(url=>url.searchParams.get('tab')==='calendar');
+          await page.getByTestId('bottom-tab-home').click();
+          await rosterLink.waitFor();
         }
         const snapshot=await page.evaluate(()=>({
           pathname:location.pathname,
@@ -228,7 +262,8 @@ try {
             const editor=page.getByRole('dialog',{name:'Δημιουργία ανάρτησης',exact:true});
             await editor.waitFor();
             assert.equal(new URL(page.url()).searchParams.get('channel'),'mine');
-            await editor.getByLabel('Κείμενο ανάρτησης').fill('Ιδιωτική δοκιμή');
+            const postText=editor.getByRole('textbox',{name:'Γράψε μια ενημέρωση για τον αγώνα ή την ομάδα',exact:true});
+            await postText.fill('Ιδιωτική δοκιμή');
             await editor.getByRole('button',{name:'Προεπισκόπηση',exact:true}).click();
             const preview=page.getByRole('dialog',{name:'Προεπισκόπηση ανάρτησης'});
             await preview.getByText('Ιδιωτική δοκιμή',{exact:true}).waitFor();
@@ -236,7 +271,7 @@ try {
             await preview.waitFor({state:'hidden'});
             await editor.getByRole('button',{name:'Κλείσιμο δημιουργίας ανάρτησης'}).click();
             await editor.getByRole('button',{name:'Συνέχεια επεξεργασίας'}).click();
-            assert.equal(await editor.getByLabel('Κείμενο ανάρτησης').inputValue(),'Ιδιωτική δοκιμή');
+            assert.equal(await postText.inputValue(),'Ιδιωτική δοκιμή');
             await page.keyboard.press('Escape');
             await editor.getByRole('button',{name:'Απόρριψη',exact:true}).click();
           }else{
