@@ -39,6 +39,9 @@ public sealed class FanSubscriptionAgeEligibility : Migration
               today < ((p.age_reference_date-make_interval(years=>(
                 SELECT max(m.age_years)+1 FROM hub.training_age_policy_bands m
                 WHERE m.policy_version=p.version AND m.age_band=b.age_band)))::date+1+interval '19 years')::date
+              AND today >= ((p.age_reference_date-make_interval(years=>(
+                SELECT min(m.age_years) FROM hub.training_age_policy_bands m
+                WHERE m.policy_version=p.version AND m.age_band=b.age_band)))::date+interval '6 years')::date
             FROM hub.training_age_policies p
             JOIN identity.admin_accounts a ON a.id=p.reviewed_by
             JOIN identity.admin_organization_grants g ON g.admin_account_id=a.id AND g.organization_id='lefteria_fc_academy'
@@ -86,6 +89,7 @@ public sealed class FanSubscriptionAgeEligibility : Migration
               WHERE r.fan_identity_id=_identity AND r.policy_version=policy.version AND r.age_band=policy.band
                 AND a.is_active AND a.role='super_admin' AND NOT a.invite_pending
                 AND r.revoked_at IS NULL AND r.reviewed_at<=clock_timestamp() AND r.valid_until>clock_timestamp()
+                AND (reviewed OR r.authorization_kind='reviewed_guardian')
                 AND EXISTS(SELECT 1 FROM hub.training_fan_review_events e WHERE e.fan_identity_id=_identity
                   AND e.policy_version=r.policy_version AND e.event_type='verified'
                   AND e.actor_id=r.reviewed_by AND e.evidence_reference=r.evidence_reference)
@@ -102,7 +106,7 @@ public sealed class FanSubscriptionAgeEligibility : Migration
             policy record; existing hub.training_fan_age_reviews%ROWTYPE; track_name text; years integer;
             v_today date:=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
           BEGIN
-            IF hub.admin_training_review(_digest,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)->>'status'
+            IF _operation IS DISTINCT FROM 'revoke' AND hub.admin_training_review(_digest,'availability',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)->>'status'
               IS DISTINCT FROM 'available' THEN RAISE EXCEPTION 'review_disabled' USING ERRCODE='55000'; END IF;
             SELECT actor_id INTO STRICT actor FROM club.authorize_admin_football(_digest,'lefteria_fc_academy')
               WHERE account_role='super_admin';

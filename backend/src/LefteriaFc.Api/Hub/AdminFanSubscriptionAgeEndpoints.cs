@@ -35,7 +35,7 @@ public static class AdminFanSubscriptionAgeEndpoints
         if (session.User.Role != "super_admin" || !AdminPermissions.Has(session.User.Role, "academy:write") ||
             !session.User.Organizations.Any(org => org.Id == "lefteria_fc_academy"))
             throw new WebAdminException(403, "age_review_denied", "Academy Super Admin required.");
-        if (configuration["TrainingHub:AdminReviewEnabled"] != "true")
+        if (request.Operation != "revoke" && configuration["TrainingHub:AdminReviewEnabled"] != "true")
             throw new WebAdminException(503, "age_review_disabled", "Training Hub review is disabled.");
         if (context.Request.Query.Count != 0 || request.Phone is not { Length: >= 8 and <= 15 } ||
             request.Operation is not ("read" or "verify_player" or "verify_parent" or "revoke"))
