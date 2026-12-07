@@ -4,7 +4,7 @@
   import type {MobileAuthController} from '../controller.ts';
   import {networkViews,networkId,type NetworkView,type NetworkMember,type NetworkOwner,type NetworkAction,type NetworkMessage} from '../fan-community-network.ts';
   import MobileIcon from './MobileIcon.svelte';
-  let {controller,params}:{controller:MobileAuthController;params:URLSearchParams}=$props();
+  let {controller,params}:{controller:MobileAuthController;params:Pick<URLSearchParams,'get'>}=$props();
   const sections={discover:'Αναζήτηση',requests:'Αιτήματα',sent:'Απεσταλμένα',following:'Ακολουθώ',followers:'Με ακολουθούν',blocked:'Αποκλεισμοί',muted:'Σίγαση'} as const;
   const labels={private:'Ιδιωτικό προφίλ',requested:'Σε έλεγχο από τον σύλλογο',listed:'Εγκεκριμένο προφίλ',changed:'Το προφίλ άλλαξε',declined:'Το αίτημα δεν εγκρίθηκε',suspended:'Το προφίλ έχει ανασταλεί'} as const;
   const selected=$derived(params.get('view')??'discover');
