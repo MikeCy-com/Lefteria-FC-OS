@@ -344,6 +344,8 @@ BEGIN
     OR has_any_column_privilege(mobile_name,'hub.training_quiz_notice_queue','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(current_user,'hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.mobile_training_assessment_feedback(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,jsonb)','EXECUTE')
+    OR NOT has_function_privilege(mobile_name,'hub.mobile_training_assessment_feedback(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_project_lesson_ready(jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_record_lesson_ready()','EXECUTE')

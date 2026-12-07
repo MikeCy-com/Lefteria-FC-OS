@@ -15,6 +15,8 @@ const ready={status:'ready',...target,questions:[1,2,3].map(sequence=>({id:'ques
   sequence,prompt:'Fixture question '+sequence,choices:['First','Second','Third','Fourth']}))};
 const grade={score:2,total:3,submitted_at:at};
 const assessed={status:'assessed',...target,...grade};
+const reviewed={...assessed,feedback:ready.questions.map(q=>({question_id:q.id,sequence:q.sequence,
+  correct:q.sequence!==2,explanation:q.sequence===2?'Reviewed <b>plain text</b>':q.sequence===3?'':'Reviewed first answer'}))};
 const server=await createServer({
   root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,oxc:{tsconfig:false},
   server:{host:'127.0.0.1',port:0,hmr:false},
@@ -24,15 +26,15 @@ const server=await createServer({
     load(source){if(source==='\0'+id)return `
       import {mount} from 'svelte';
       import Journey from '/src/lib/mobile/components/MobileTrainingJourney.svelte';
-      const calls=[]; let current=0; let initial=true;
-      window.fixture={calls,replaceSession:()=>{current++;},respond:(index,response)=>calls[index].resolve(response)};
+      const calls=[],listeners=new Set(); let current=0; let initial=true;
+      window.fixture={calls,replaceSession:()=>{current++;listeners.forEach(fn=>fn());},respond:(index,response)=>calls[index].resolve(response)};
       const controller={
         trainingDelivery(request){
           if(initial){initial=false;return Promise.resolve(${JSON.stringify(unit)});}
           return new Promise(resolve=>calls.push({request,resolve}));
         },
         passingGameSession(){const snapshot=current;return {isCurrent:()=>current===snapshot};},
-        subscribe(){return ()=>{};}
+        subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}
       };
       mount(Journey,{target:document.querySelector('main'),props:{controller,onClassificationApplied:()=>{}}});
     `;},
@@ -53,6 +55,7 @@ try{
   const openButton=page=>page.getByRole('button',{name:'Άνοιγμα αξιολόγησης'});
   const quiz=page=>page.getByRole('heading',{name:'Αξιολόγηση',exact:true});
   const result=page=>page.getByRole('heading',{name:'Αποτέλεσμα: 2/3'});
+  const explanationHeading=page=>page.getByRole('heading',{name:'Τι να κρατήσεις από την αξιολόγηση'});
   const outside=page=>page.getByRole('button',{name:'Outside journey'});
   const active=page=>page.evaluate(()=>document.activeElement?.textContent?.trim());
   const align=async(page,heading)=>page.waitForFunction(text=>document.activeElement?.textContent?.trim()===text,heading);
@@ -76,7 +79,7 @@ try{
     assert.equal(await openButton(page).count(),0,'The pending action must not leave the old action visible');
   }
   for(const width of [390,1440]){
-    const page=await fixture(width);
+    const page=await fixture(width,true);
     // Actual keyboard entry: only the outside button then the assessment
     // action are tabbable on this fixture before the refresh action.
     await page.keyboard.press('Tab');
@@ -98,13 +101,37 @@ try{
     await waitCall(page,1,{operation:'submit',...target,
       answers:ready.questions.map(q=>({question_id:q.id,selected_index:0}))});
     assert.equal(await quiz(page).count(),0,'Private assessment must clear while submitting');
-    await respond(page,1,assessed);
+    await respond(page,1,reviewed);
     await waitCall(page,2,{operation:'read'});
+    assert.equal(await explanationHeading(page).count(),0,'The receipt alone is not permission to show feedback');
     assert.equal(await result(page).count(),0,'An assessed receipt alone must not show or focus a grade');
     await respond(page,2,{...unit,assessment:grade});
     await result(page).waitFor();
     await align(page,'Αποτέλεσμα: 2/3');
     assert.equal(await result(page).getAttribute('tabindex'),'-1');
+    await explanationHeading(page).waitFor();
+    const explanation=page.getByText('Reviewed <b>plain text</b>',{exact:true});
+    await explanation.waitFor();
+    assert.equal(await explanation.locator('b').count(),0,'Reviewed text must not be interpreted as HTML');
+    const negative=page.getByRole('listitem').filter({hasText:'Fixture question 2'});
+    assert.equal(await negative.getByText('Λανθασμένη απάντηση').count(),1);
+    assert.equal(await page.getByText('Σωστή απάντηση',{exact:true}).count(),2);
+    await page.clock.fastForward(60000);
+    await waitCall(page,3,{operation:'read'});
+    assert.equal(await explanationHeading(page).count(),0,'Private feedback clears while reauthorizing');
+    await respond(page,3,{...unit,assessment:grade});
+    await explanation.waitFor();
+    if(width===390){
+      await page.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      await waitCall(page,4,{operation:'read'});
+      assert.equal(await explanationHeading(page).count(),0,'A deliberate new read clears this submission’s feedback');
+      await respond(page,4,{...unit,assessment:grade});
+      await result(page).waitFor();
+      assert.equal(await explanationHeading(page).count(),0,'A historical read cannot recreate feedback');
+    }else{
+      await page.evaluate(()=>window.fixture.replaceSession());
+      await explanationHeading(page).waitFor({state:'detached'});
+    }
     await page.close();
   }
   for(const kind of ['moved','session-switch','denied','held','mismatch','background','grade-mismatch','stale-epoch']){
@@ -164,6 +191,34 @@ try{
         if(kind==='moved')assert.equal(await active(page),'Outside journey');
       }
     }
+    await page.close();
+  }
+  for(const kind of ['aggregate','denied','hidden','session-switch','different-grade','wrong-revision','wrong-question-order']){
+    const page=await fixture(390);
+    await start(page);
+    await respond(page,0,ready);
+    await align(page,'Αξιολόγηση');
+    for(const q of ready.questions)
+      await page.getByRole('group',{name:q.sequence+'. '+q.prompt}).getByRole('radio',{name:'First'}).check();
+    const submit=page.getByRole('button',{name:'Υποβολή αξιολόγησης'});
+    await submit.focus();
+    await page.keyboard.press('Enter');
+    await waitCall(page,1,{operation:'submit',...target,
+      answers:ready.questions.map(q=>({question_id:q.id,selected_index:0}))});
+    const receipt=kind==='aggregate'?assessed:kind==='wrong-question-order'
+      ?{...reviewed,feedback:[reviewed.feedback[1],reviewed.feedback[0],reviewed.feedback[2]]}:reviewed;
+    await respond(page,1,receipt);
+    await waitCall(page,2,{operation:'read'});
+    if(kind==='hidden')await page.evaluate(()=>{
+      Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    if(kind==='session-switch')await page.evaluate(()=>window.fixture.replaceSession());
+    await respond(page,2,kind==='denied'?null:kind==='wrong-revision'
+      ?{...unit,unit_version_id:'another-unit',assessment:grade}
+      :{...unit,assessment:kind==='different-grade'?{...grade,submitted_at:'2030-01-02T10:00:00Z'}:grade});
+    await page.locator('[data-testid="training-weekly-learning"][aria-busy="false"]').waitFor();
+    assert.equal(await explanationHeading(page).count(),0,kind+' cannot show reviewed feedback');
     await page.close();
   }
   async function beginMinuteRefresh(page){
@@ -241,7 +296,7 @@ try{
     assert.notEqual(await page.evaluate(()=>document.activeElement?.getAttribute('type')),'radio',kind+' cannot focus an assessment option');
     await page.close();
   }
-  console.log('Training journey keyboard focus: 2 viewports, 8 deferred cases, and 11 minute-refresh cases passed');
+  console.log('Training journey keyboard focus: 2 viewports, 8 deferred cases, 11 minute-refresh cases, and 9 reviewed feedback cases passed');
 }finally{
   await browser?.close();
   await server.close();

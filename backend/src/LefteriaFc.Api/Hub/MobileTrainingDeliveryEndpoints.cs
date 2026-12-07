@@ -24,7 +24,7 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
     private static readonly HashSet<string> EmptyStatuses=["not_released","no_approved_unit","legacy_transition_required",
         "classification_review_required","unit_review_required","locked","no_approved_next_unit"];
 
-    public async Task<JsonElement> ExecuteAsync(MobileSession actor,TrainingDeliveryRequest body,int noticeVersion,CancellationToken ct)
+    public async Task<JsonElement> ExecuteAsync(MobileSession actor,TrainingDeliveryRequest body,int noticeVersion,bool assessmentFeedback,CancellationToken ct)
     {
         if(actor.TrainingGeneration<=0 || actor.Role is not (MobileRole.Player or MobileRole.Fan)) throw Denied();
         if(configuration["TrainingHub:DeliveryEnabled"]!="true" || configuration["TrainingHub:EnrollmentEnabled"]!="true" ||
@@ -34,14 +34,15 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
         if(autoPreference && ((noticeVersion==4&&actor.Role!=MobileRole.Fan) ||
                            (noticeVersion==5&&actor.Role!=MobileRole.Player)))throw Denied();
         Validate(body,noticeVersion);
+        if(assessmentFeedback&&(noticeVersion!=3||body.Operation!="submit"))throw Invalid();
         try
         {
             await database.Database.OpenConnectionAsync(ct);
             try
             {
-                var args=autoPreference?"(@sid,@generation,@identity,@phone,@role,@expires,@enabled)::text":"(@sid,@generation,@identity,@phone,@role,@expires,@operation,@locale,@assignment,@version,@answers"+
+                var args=assessmentFeedback?"(@sid,@generation,@identity,@phone,@role,@expires,@assignment,@version,@answers)::text":autoPreference?"(@sid,@generation,@identity,@phone,@role,@expires,@enabled)::text":"(@sid,@generation,@identity,@phone,@role,@expires,@operation,@locale,@assignment,@version,@answers"+
                     (noticeVersion==3?",@enabled":"")+")::text";
-                var function=autoPreference
+                var function=assessmentFeedback?"hub.mobile_training_assessment_feedback":autoPreference
                     ? (noticeVersion==5?"hub.mobile_training_academy_auto_preference":"hub.mobile_training_fan_auto_preference")
                     : noticeVersion switch
                 {
@@ -61,18 +62,21 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
                 if(autoPreference)Param("enabled",NpgsqlDbType.Boolean,body.AutoReleaseEnabled);
                 else
                 {
-                    Param("operation",NpgsqlDbType.Text,body.Operation);
-                    Param("locale",NpgsqlDbType.Text,body.Locale);
+                    if(!assessmentFeedback)
+                    {
+                        Param("operation",NpgsqlDbType.Text,body.Operation);
+                        Param("locale",NpgsqlDbType.Text,body.Locale);
+                        if(noticeVersion==3)Param("enabled",NpgsqlDbType.Boolean,body.RemindersEnabled);
+                    }
                     Param("assignment",NpgsqlDbType.Uuid,body.AssignmentId);
                     Param("version",NpgsqlDbType.Uuid,body.UnitVersionId);
                     Param("answers",NpgsqlDbType.Jsonb,body.Answers is null?null:JsonSerializer.Serialize(body.Answers,Json));
-                    if(noticeVersion==3)Param("enabled",NpgsqlDbType.Boolean,body.RemindersEnabled);
                 }
                 var raw=await command.ExecuteScalarAsync(ct) as string;
-                if(raw is null || raw.Length>150000) throw Unavailable();
+                if(raw is null || raw.Length>(assessmentFeedback?250000:150000)) throw Unavailable();
                 using var doc=JsonDocument.Parse(raw);
                 var result=doc.RootElement;
-                if(!ValidProjection(result,body,noticeVersion)) throw Unavailable();
+                if(!ValidProjection(result,body,noticeVersion,assessmentFeedback)) throw Unavailable();
                 return result.Clone();
             }
             finally { await database.Database.CloseConnectionAsync(); }
@@ -122,7 +126,24 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
     private static bool Bool(JsonElement e)=>e.ValueKind is JsonValueKind.True or JsonValueKind.False;
     private static bool Grade(JsonElement e)=>Number(e.GetProperty("total"),3,20)&&
         Number(e.GetProperty("score"),0,e.GetProperty("total").GetInt32())&&Time(e.GetProperty("submitted_at"));
-    private static bool ValidProjection(JsonElement e,TrainingDeliveryRequest b,int noticeVersion)
+    private static bool ValidFeedback(JsonElement e,TrainingDeliveryAnswer[] answers)
+    {
+        var items=e.GetProperty("feedback");var total=e.GetProperty("total").GetInt32();
+        if(items.ValueKind!=JsonValueKind.Array||items.GetArrayLength()!=total||answers.Length!=total)return false;
+        var submitted=answers.Select(a=>a.QuestionId).ToHashSet();
+        var sequence=0;var correct=0;
+        foreach(var item in items.EnumerateArray())
+        {
+            if(!Shape(item,"question_id","sequence","correct","explanation")||!Id(item.GetProperty("question_id"))||
+                !submitted.Remove(item.GetProperty("question_id").GetGuid())||
+                !Number(item.GetProperty("sequence"),++sequence,sequence)||!Bool(item.GetProperty("correct")))return false;
+            var explanation=item.GetProperty("explanation");
+            if(explanation.ValueKind!=JsonValueKind.String||explanation.GetString()!.Length>4000)return false;
+            if(item.GetProperty("correct").GetBoolean())correct++;
+        }
+        return submitted.Count==0&&correct==e.GetProperty("score").GetInt32();
+    }
+    private static bool ValidProjection(JsonElement e,TrainingDeliveryRequest b,int noticeVersion,bool assessmentFeedback)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||!Text(status,40))return false;
         var s=status.GetString()!;
@@ -168,8 +189,12 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
         }
         if(b.Operation is not ("assessment" or "submit"))return false;
         if(s=="assessed")
-            return Shape(e,"status","assignment_id","unit_version_id","score","total","submitted_at")&&
-                Matches(e,b)&&Grade(e);
+        {
+            string[] keys=["status","assignment_id","unit_version_id","score","total","submitted_at"];
+            if(assessmentFeedback)keys=[..keys,"feedback"];
+            return Shape(e,keys)&&Matches(e,b)&&Grade(e)&&
+                (!assessmentFeedback||(b.Operation=="submit"&&b.Answers is not null&&ValidFeedback(e,b.Answers)));
+        }
         if(s!="ready"||b.Operation!="assessment"||!Shape(e,"status","assignment_id","unit_version_id","questions")||!Matches(e,b))
             return false;
         var questions=e.GetProperty("questions");
@@ -208,8 +233,11 @@ public static class MobileTrainingDeliveryEndpoints
                     if(context.Request.Query.Count!=0 || context.Request.ContentLength is >16384)
                         throw new MobileAuthException(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid learning request.");
                     var capability=context.Request.Headers["X-Lefteria-Lesson-Notice"];
+                    var feedback=context.Request.Headers["X-Lefteria-Assessment-Feedback"];
+                    if(feedback.Count!=0&&(feedback.Count!=1||feedback[0]!="1"))
+                        throw new MobileAuthException(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid learning request.");
                     return store.ExecuteAsync(MobilePrincipal.Read(context.User),body,
-                        capability.Count!=1?0:capability[0] switch {"5"=>5,"4"=>4,"3"=>3,"2"=>2,"1"=>1,_=>0},ct);
+                        capability.Count!=1?0:capability[0] switch {"5"=>5,"4"=>4,"3"=>3,"2"=>2,"1"=>1,_=>0},feedback.Count==1,ct);
                 },context);
             }).RequireAuthorization(IdentityServices.Policy).WithName("MobileTrainingDelivery")
             .ExcludeFromDescription().WithMobileErrors();

@@ -6,6 +6,7 @@ export type TrainingDeliveryRequest=
   | {operation:'complete'|'assessment'|'advance';assignment_id:string;unit_version_id:string}
   | {operation:'submit';assignment_id:string;unit_version_id:string;answers:TrainingAnswer[]};
 export type TrainingGrade={score:number;total:number;submitted_at:string};
+export type TrainingAssessmentFeedback={question_id:string;sequence:number;correct:boolean;explanation:string};
 export type TrainingQuestion={id:string;sequence:number;prompt:string;choices:string[]};
 export type TrainingUnit={status:'released';assignment_id:string;unit_version_id:string;unit_number:number;released_at:string;
   locale:'el'|'en';objective:string;estimated_minutes:number;lesson:{title:string;body:string;revision_id:string};
@@ -15,7 +16,7 @@ const holds=['not_released','no_approved_unit','legacy_transition_required','cla
 export type TrainingHold=typeof holds[number];
 export type TrainingDelivery=TrainingUnit|{status:TrainingHold;quiz_reminders_enabled?:boolean}|
   {status:'ready';assignment_id:string;unit_version_id:string;questions:TrainingQuestion[]}|
-  ({status:'assessed';assignment_id:string;unit_version_id:string}&TrainingGrade);
+  ({status:'assessed';assignment_id:string;unit_version_id:string;feedback?:TrainingAssessmentFeedback[]}&TrainingGrade);
 export type TrainingAutoReleasePreference={status:'auto_release_preferences';available:boolean;enabled:boolean};
 type Obj=Record<string,unknown>;
 const obj=(x:unknown):x is Obj=>!!x&&typeof x==='object'&&!Array.isArray(x);
@@ -57,7 +58,21 @@ export function validTrainingDelivery(x:unknown,request:TrainingDeliveryRequest)
   }
   if(request.operation!=='assessment'&&request.operation!=='submit')return false;
   if(!matched()||!id(x.assignment_id)||!id(x.unit_version_id))return false;
-  if(x.status==='assessed')return shape(x,['status','assignment_id','unit_version_id','score','total','submitted_at'])&&grade(x);
+  if(x.status==='assessed'){
+    const keys=['status','assignment_id','unit_version_id','score','total','submitted_at'];
+    if(!Object.hasOwn(x,'feedback'))return shape(x,keys)&&grade(x);
+    if(request.operation!=='submit'||!shape(x,[...keys,'feedback'])||!grade(x)||
+      !Array.isArray(x.feedback)||x.feedback.length!==x.total||x.feedback.length!==request.answers.length)return false;
+    const remaining=new Set(request.answers.map(a=>a.question_id));
+    let correct=0;
+    for(const [index,item] of x.feedback.entries()){
+      if(!shape(item,['question_id','sequence','correct','explanation'])||!id(item.question_id)||
+        !remaining.delete(item.question_id)||item.sequence!==index+1||typeof item.correct!=='boolean'||
+        typeof item.explanation!=='string'||item.explanation.length>4000)return false;
+      if(item.correct)correct++;
+    }
+    return remaining.size===0&&correct===x.score;
+  }
   if(x.status!=='ready'||request.operation!=='assessment'||!shape(x,['status','assignment_id','unit_version_id','questions'])||
     !Array.isArray(x.questions)||x.questions.length<3||x.questions.length>20)return false;
   const seen=new Set<string>();

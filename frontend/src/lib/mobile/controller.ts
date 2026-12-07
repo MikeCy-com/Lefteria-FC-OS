@@ -1922,7 +1922,8 @@ export function createMobileAuthController(options: {
       const role=state.user?.role;
       if((role!=='player'&&role!=='fan')||!state.user?.current_role_available)return null;
       try{
-        const result=await chatRequest('/api/mobile/hub/training-delivery','POST',request,{'X-Lefteria-Lesson-Notice':'3'});
+        const result=await chatRequest('/api/mobile/hub/training-delivery','POST',request,request.operation==='submit'
+          ?{'X-Lefteria-Lesson-Notice':'3','X-Lefteria-Assessment-Feedback':'1'}:{'X-Lefteria-Lesson-Notice':'3'});
         if(!validTrainingDelivery(result,request))throw new Error('Unverified learning response.');
         return result;
       }catch(error){

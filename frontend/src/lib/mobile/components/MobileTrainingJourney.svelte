@@ -4,12 +4,14 @@
   import MobileFootballIqRecommendation from './MobileFootballIqRecommendation.svelte';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
   import type {MobileAuthController} from '../controller.ts';
-  import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold} from '../training-delivery.ts';
+  import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold,TrainingAssessmentFeedback,TrainingDelivery,TrainingGrade} from '../training-delivery.ts';
   let {controller,onClassificationApplied}:{controller:MobileAuthController;onClassificationApplied:()=>void}=$props();
   let unit=$state<TrainingUnit|null>(null),status=$state<TrainingHold|null>(null);
   let busy=$state(true),unavailable=$state(false),error=$state(false),locale=$state<'el'|'en'>('el');
   let reminderPreference=$state<boolean|undefined>(undefined);
   let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
+  let feedback=$state<(TrainingAssessmentFeedback&{prompt:string})[]>([]);
+  let feedbackSession:ReturnType<MobileAuthController['passingGameSession']>=null;
   let alive=false,epoch=0,focusEpoch=0;
   let journey=$state<HTMLElement>();
   let assessmentHeading=$state<HTMLHeadingElement>(),gradeHeading=$state<HTMLHeadingElement>();
@@ -52,11 +54,15 @@
     if(dismissedPractice&&(!dismissalSession?.isCurrent()||!current||
       !matchesPractice(dismissedPractice,current.assignment_id,current.unit_version_id)))clearDismissal();
   }
-  function clear(){epoch++;clearDismissal();gameOpen=false;recommendedPractice=null;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
+  function clearFeedback(){feedback=[];feedbackSession=null;}
+  function sameGrade(a:TrainingGrade,b:TrainingGrade|null){
+    return !!b&&a.score===b.score&&a.total===b.total&&a.submitted_at===b.submitted_at;
+  }
+  function clear(){epoch++;clearDismissal();clearFeedback();gameOpen=false;recommendedPractice=null;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
   function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
   }
-  async function perform(request:TrainingDeliveryRequest,trigger?:HTMLButtonElement){
+  async function perform(request:TrainingDeliveryRequest,trigger?:HTMLButtonElement,automaticRead=false){
     if(!alive||gameOpen||busy&&request.operation!=='read')return;
     const id=++epoch;
     const active=document.activeElement;
@@ -65,15 +71,20 @@
     const origin=trigger===active?trigger:radio;
     const originFocusEpoch=focusEpoch;
     const focusSession=origin?controller.passingGameSession():null;
+    const submitSession=request.operation==='submit'?(focusSession??controller.passingGameSession()):null;
     let focusResult:'assessment'|'grade'|'option'|undefined;
     const sameUnit=(response:{assignment_id:string;unit_version_id:string})=>'assignment_id' in request&&
       request.assignment_id===response.assignment_id&&request.unit_version_id===response.unit_version_id;
     let matchingGrade=false;
+    let receipt:Extract<TrainingDelivery,{status:'assessed'}>|null=null;
     const prior=unit,oldQuestions=questions,oldAnswers=answers;
     const wasClassified=status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit';
     busy=true;error=false;status=null;unavailable=false;
     // Do not display stale content while authorization is being checked.
     const oldPreference=reminderPreference;
+    const previousFeedback=automaticRead&&feedback.length&&feedbackSession?.isCurrent()
+      ?{items:feedback,session:feedbackSession}:null;
+    clearFeedback();
     unit=null;questions=[];answers={};reminderPreference=undefined;
     try{
       let result=await controller.trainingDelivery(request);
@@ -81,6 +92,7 @@
       if(result===null||radio&&!focusSession?.isCurrent()){unavailable=true;return;}
       if(result.status==='assessed'){
         matchingGrade=request.operation==='submit'&&sameUnit(result);
+        if(matchingGrade&&result.feedback&&submitSession?.isCurrent())receipt=result;
         result=await controller.trainingDelivery({operation:'read'});
         if(!alive||id!==epoch||pageIsHidden())return;
         if(result===null){unavailable=true;return;}
@@ -88,7 +100,22 @@
       if('quiz_reminders_enabled' in result)reminderPreference=result.quiz_reminders_enabled;
       if(result.status==='released'){
         unit=result;
-        if(matchingGrade&&sameUnit(result)&&result.assessment)focusResult='grade';
+        if(matchingGrade&&sameUnit(result)&&result.assessment){
+          focusResult='grade';
+          if(receipt?.feedback&&submitSession?.isCurrent()&&sameGrade(receipt,result.assessment)&&
+            receipt.feedback.length===oldQuestions.length&&receipt.feedback.every((item,i)=>
+              item.question_id===oldQuestions[i].id&&item.sequence===oldQuestions[i].sequence)){
+            feedbackSession=submitSession;
+            feedback=receipt.feedback.map((item,i)=>({...item,prompt:oldQuestions[i].prompt}));
+          }
+        }
+        // A visible minute read still clears the DOM while checking access.
+        // On exact reauthorization, keep the same in-session review readable.
+        if(previousFeedback?.session.isCurrent()&&prior?.assessment&&prior.assignment_id===result.assignment_id&&
+          prior.unit_version_id===result.unit_version_id&&prior.locale===result.locale&&sameGrade(prior.assessment,result.assessment)){
+          feedbackSession=previousFeedback.session;
+          feedback=previousFeedback.items;
+        }
         if(request.operation==='release'&&wasClassified)onClassificationApplied();
         if(request.operation==='read'&&prior?.assignment_id===result.assignment_id&&prior.unit_version_id===result.unit_version_id&&
           oldQuestions.length&&result.clock.quiz_ready){
@@ -155,11 +182,12 @@
     alive=true;void perform({operation:'read'});
     const unsubscribe=controller.subscribe(()=>{
       if(dismissalSession&&!dismissalSession.isCurrent())clearDismissal();
+      if(feedbackSession&&!feedbackSession.isCurrent())clearFeedback();
     });
     const focused=(event:FocusEvent)=>{if(event.target!==document.body)focusEpoch++;};
     document.addEventListener('focusin',focused);
     document.addEventListener('visibilitychange',visible);
-    const timer=window.setInterval(()=>{gameNow=Date.now();if(!busy&&!gameOpen&&document.visibilityState==='visible')void perform({operation:'read'});},60000);
+    const timer=window.setInterval(()=>{gameNow=Date.now();if(!busy&&!gameOpen&&document.visibilityState==='visible')void perform({operation:'read'},undefined,true);},60000);
     return()=>{alive=false;clear();unsubscribe();document.removeEventListener('focusin',focused);document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
   });
 </script>
@@ -220,6 +248,18 @@
       {#if unit.assessment}
         <h3 bind:this={gradeHeading} tabindex="-1">Αποτέλεσμα: {unit.assessment.score}/{unit.assessment.total}</h3>
         <p>Συνέχισε την προσπάθεια. Η βαθμολογία σε βοηθά να βελτιώνεσαι, δεν εμποδίζει την πρόοδό σου.</p>
+        {#if feedback.length}
+          <h4>Τι να κρατήσεις από την αξιολόγηση</h4>
+          <ol class="assessment-feedback">
+            {#each feedback as item (item.question_id)}
+              <li>
+                <strong>{item.prompt}</strong>
+                <p>{item.correct?'Σωστή απάντηση':'Λανθασμένη απάντηση'}</p>
+                {#if item.explanation.trim()}<p class="reviewed-explanation">{item.explanation}</p>{/if}
+              </li>
+            {/each}
+          </ol>
+        {/if}
       {:else if unit.clock.quiz_ready&&!questions.length}
         <button class="primary" type="button" onclick={event=>action('assessment',event.currentTarget)}>Άνοιγμα αξιολόγησης</button>
       {:else if !unit.clock.quiz_ready}<p>Η αξιολόγηση ανοίγει μετά την ολοκλήρωση του μαθήματος και την Ημέρα 4.</p>{/if}
@@ -246,6 +286,10 @@
   h2{font-size:20px}h3{font-size:18px}p,label{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
   .kicker{color:var(--lf-accent);font-size:12px;letter-spacing:.08em;font-weight:700}
   .notice{border-inline-start:3px solid var(--lf-accent);padding-inline-start:10px;font-weight:600}
+  .assessment-feedback{padding-inline-start:24px}
+  .assessment-feedback li{margin-block:12px;overflow-wrap:anywhere}
+  .assessment-feedback p{margin-block:4px}
+  .reviewed-explanation{white-space:pre-wrap}
   .lesson-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:14px;border:1px solid #555;border-radius:10px}
   .game-entry{margin-block:14px;padding:12px;border:1px solid var(--lf-brand-edge);border-radius:10px}
   .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin-block:14px}
