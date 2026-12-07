@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-image='system-images;android-35;android-wear;x86_64'
+image='system-images;android-35-ext15;android-wear;x86_64'
 timeout 8m sdkmanager 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "$image"
 emulator -accel-check
 mkdir -p "$ANDROID_AVD_HOME"

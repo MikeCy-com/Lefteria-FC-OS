@@ -964,6 +964,10 @@ BEGIN
     PERFORM club.read_mobile_matchday_awards(gen_random_uuid(),'35799000000','player',clock_timestamp()+interval '1 hour',0);
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Forged matchday award identity accepted'; END IF;
+  IF has_table_privilege(current_user,'club.match_rotation_watches','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES') OR
+    NOT has_function_privilege(current_user,'club.mobile_pair_rotation_watch(uuid,bigint,uuid,text,text,timestamptz,text,text,text)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.watch_rotation_clock(bytea,text,integer,integer)','EXECUTE')
+    THEN RAISE EXCEPTION 'Watch pairing permissions are unsafe'; END IF;
   IF has_table_privilege(current_user,'club.match_rotation_clocks','SELECT,INSERT,UPDATE,DELETE') OR
     has_table_privilege(current_user,'club.match_rotation_events','SELECT,INSERT,UPDATE,DELETE') OR
     has_function_privilege(current_user,'club.match_ranked_roster(text,text,text)','EXECUTE') OR
