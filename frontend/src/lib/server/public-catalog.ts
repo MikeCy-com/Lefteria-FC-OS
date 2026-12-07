@@ -9,7 +9,7 @@ type Event = components['schemas']['PublicSectionEvent'];
 type Partner = components['schemas']['PublicSectionPartner'];
 type Sponsor = components['schemas']['PublicSectionSponsor'];
 type Archive = components['schemas']['PublicSectionArchive'];
-export type CatalogCard = { id: string; organization: PublicOrganization; title: string; summary: string | null; image: string | null; label: string; meta: string | null; href: string; scopeLabel?: string; executiveName?: string | null; executiveRole?: string | null; event?: Pick<Event, 'location' | 'price_eur' | 'status' | 'capacity' | 'is_featured'> };
+export type CatalogCard = { id: string; organization: PublicOrganization; title: string; summary: string | null; image: string | null; label: string; meta: string | null; href: string; scopeLabel?: string; sponsorWebsite?: string | null; executiveName?: string | null; executiveRole?: string | null; event?: Pick<Event, 'location' | 'price_eur' | 'status' | 'capacity' | 'is_featured'> };
 export type CatalogData = PublicPageData & {
   kind: CatalogKind; scope: CatalogScope; fixedScope: CatalogScope; cards: CatalogCard[]; when: 'upcoming' | 'past' | 'all'; eventType: string; eventTypes: string[];
 };
@@ -58,7 +58,7 @@ function card(kind: CatalogKind, row: Event | Partner | Sponsor | Archive): Cata
   }
   if (kind === 'sponsors') {
     const value = row as Sponsor;
-    return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.name, summary: value.description, image: value.logo_url, label: value.level, meta: null, href: catalogHref(kind, value, value.name) };
+    return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.name, summary: value.description, image: value.logo_url, label: value.level, sponsorWebsite: value.website, meta: null, href: catalogHref(kind, value, value.name) };
   }
   const value = row as Archive;
   return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.season_name, summary: null, image: null, label: value.team_type, meta: value.archived_at, href: catalogHref(kind, value, value.season_name) };
