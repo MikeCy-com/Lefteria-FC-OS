@@ -3,6 +3,7 @@
   import PublicImage from './PublicImage.svelte';
   import Icon from './PublicIcon.svelte';
   import MarkdownContent from './MarkdownContent.svelte';
+  import ArchiveSeasonSummary from './ArchiveSeasonSummary.svelte';
   import { greekDate, safePublicHref } from './content';
   import { catalogTitles, catalogScopeLabel, catalogListHref, catalogCanonicalDetailLink, partnerTypeLabel, eventTypeLabel } from './PublicCatalog';
   import type { CatalogDetailData } from '../server/public-catalog';
@@ -43,6 +44,9 @@
           {#if data.partner}
             <span class="partner-profile-type">{partnerTypeLabel(data.partner.partner_type)}</span>
             <h1>{partnerWords.slice(0,-1).join(' ')} <em>{partnerWords.at(-1)}</em></h1>
+          {:else if data.kind==='seasons'}
+            <span class="partner-profile-type">Αρχειοθετημένη σεζόν</span>
+            <h1>Σεζόν <em>{data.title}</em></h1>
           {:else}
             <h1>{data.title}</h1>
           {/if}
@@ -69,8 +73,9 @@
       {#each sponsor.content_blocks as block}<section class="catalog-block">{#if block.title}<h2>{block.title}</h2>{/if}{#if block.content}<MarkdownContent content={block.content} />{/if}{#if block.image_url}<PublicImage src={block.image_url} alt={block.title || ''} />{/if}{#if block.images.length}<div class="catalog-image-grid">{#each block.images as imageUrl}<PublicImage src={imageUrl} alt="" />{/each}</div>{/if}{#if block.items.length}<dl class="catalog-highlights">{#each block.items as item}<div>{#if item.label}<dt>{item.label}</dt>{/if}{#if item.value}<dd>{item.value}</dd>{/if}</div>{/each}</dl>{/if}{@render link(block.link_url, block.link_text)}</section>{/each}
     {/if}
     {#each data.archives as archive (`${archive.organization_id}:${archive.id}`)}<section class="catalog-archive"><div class="catalog-results-heading"><h2>{catalogScopeLabel(archive.organization_id)}</h2>{#if archive.archived_at}<p>Αρχειοθετήθηκε {greekDate(archive.archived_at)}</p>{/if}</div>
-      {#if archive.top_scorer_name}<div class="catalog-archive-highlight"><p class="public-eyebrow">ΠΡΩΤΟΣ ΣΚΟΡΕΡ</p><h3>{archive.top_scorer_name}</h3><p>{archive.top_scorer_goals} γκολ</p></div>{/if}
-      {#if archive.fixtures.length}<section class="catalog-block"><h2>ΑΓΩΝΕΣ & ΑΠΟΤΕΛΕΣΜΑΤΑ</h2><div class="catalog-archive-fixtures">{#each archive.fixtures as fixture}<article><div><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time>{#if fixture.competition}<p>{fixture.competition}</p>{/if}</div><strong>{fixture.home_team}</strong><span>{fixture.home_score !== null && fixture.away_score !== null ? `${fixture.home_score} : ${fixture.away_score}` : '—'}</span><strong>{fixture.away_team}</strong></article>{/each}</div></section>{/if}
+      {#if archive.fixtures.length || archive.player_stats.length || archive.top_scorer_name}
+        <ArchiveSeasonSummary {archive} clubName={data.branding?.organization_id===archive.organization_id ? data.branding.name : null}/>
+      {/if}
       {#if archive.standings.length}<section class="catalog-block"><h2>ΒΑΘΜΟΛΟΓΙΑ</h2><!-- svelte-ignore a11y_no_noninteractive_tabindex (A labelled horizontal scroll region must be focusable so keyboard users can scroll the wide table.) --><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="Βαθμολογία σεζόν"><table><thead><tr><th scope="col">Ομάδα</th><th scope="col">Αγ.</th><th scope="col">Ν</th><th scope="col">Ι</th><th scope="col">Η</th><th scope="col">Γκολ</th><th scope="col">Βαθμοί</th></tr></thead><tbody>{#each archive.standings as standing}<tr><th scope="row">{standing.team_name}<small>{standing.competition}</small></th><td>{standing.played}</td><td>{standing.won}</td><td>{standing.drawn}</td><td>{standing.lost}</td><td>{standing.goals_for} : {standing.goals_against}</td><td>{standing.points}</td></tr>{/each}</tbody></table></div></section>{/if}
       {#if archive.player_stats.length}<section class="catalog-block"><h2>ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ</h2><!-- svelte-ignore a11y_no_noninteractive_tabindex (A labelled horizontal scroll region must be focusable so keyboard users can scroll the wide table.) --><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="Στατιστικά παικτών σεζόν"><table><thead><tr><th scope="col">Παίκτης</th><th scope="col">Συμμετοχές</th><th scope="col">Γκολ</th><th scope="col">Ασίστ</th><th scope="col">Λεπτά</th></tr></thead><tbody>{#each archive.player_stats as player}<tr><th scope="row">{player.name}</th><td>{player.statistics.appearances ?? '—'}</td><td>{player.statistics.goals ?? '—'}</td><td>{player.statistics.assists ?? '—'}</td><td>{player.statistics.minutes_played ?? '—'}</td></tr>{/each}</tbody></table></div></section>{/if}
       {#if !archive.fixtures.length && !archive.standings.length && !archive.player_stats.length}<p class="catalog-empty">Δεν έχουν δημοσιευτεί αναλυτικά στοιχεία για αυτή τη σεζόν.</p>{/if}

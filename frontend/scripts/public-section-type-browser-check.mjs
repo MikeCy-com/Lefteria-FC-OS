@@ -71,9 +71,24 @@ try{
       assert.match(themed.family,/Georgia/);
       assert.deepEqual(await measure(news),themed);
       assert.deepEqual(await measure(native),themed);
+
+      for (const [route, selectors] of [
+        ['/contact', ['.contact-info-column > h2', '.contact-form-column > h2']],
+        ['/academy', ['#academy-groups-title', '#academy-program-title', '#academy-philosophy-title', '.academy-enquiry h2']]
+      ]) {
+        await page.goto(origin + route, {waitUntil:'networkidle'});
+        for (const selector of selectors) {
+          const title = await page.locator(selector).evaluate(heading=>{
+            const style=getComputedStyle(heading);
+            return {size:style.fontSize,weight:style.fontWeight,family:style.fontFamily,color:style.color};
+          });
+          const {size,weight,family,color}=standard;
+          assert.deepEqual(title,{size,weight,family,color},route+' '+selector+' at '+width);
+        }
+      }
     } finally {await page.close();}
   }
-  console.log('Shared native section headings: routed homepage matched voting typography at 390 and 1440, with published theme overrides.');
+  console.log('Home, contact and Academy section headings matched voting typography at 390 and 1440; published homepage type overrides passed.');
 } finally {
   await browser?.close();
   runtime?.kill();
