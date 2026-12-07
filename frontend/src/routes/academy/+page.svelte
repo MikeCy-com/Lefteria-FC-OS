@@ -73,7 +73,7 @@
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
-    {#if academyBanner}<PublicImage src={academyBanner} alt="" class="academy-hero-image" />{/if}
+    {#if academyBanner}<PublicImage src={academyBanner} alt="" class="academy-hero-image" eager />{/if}
     <div class="academy-intro-copy"><h1>Ακαδημία <span class="academy-title-gold">Λευτεριάς FC</span></h1>
       <p class="academy-hero-motto">ΔΙΑΠΛΑΣΗ <span>·</span> ΑΝΑΠΤΥΞΗ <span>·</span> ΟΝΕΙΡΑ</p>
       <p class="academy-description">{data.editorialLead ?? (data.site?.club?.description || 'Η Ακαδημία της Λευτεριάς FC είναι αφιερωμένη στην ανάπτυξη νέων ποδοσφαιριστών. Χτίζουμε χαρακτήρα, πειθαρχία και αγάπη για το άθλημα μέσα από ένα δομημένο πρόγραμμα προπόνησης.')}</p>
