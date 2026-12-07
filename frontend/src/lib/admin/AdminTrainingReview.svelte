@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import AdminTrainingAgePolicy from './AdminTrainingAgePolicy.svelte';
+  import AdminFanSubscriptionAge from './AdminFanSubscriptionAge.svelte';
   import AdminTrainingLessonBand from './AdminTrainingLessonBand.svelte';
   import AdminTrainingCurriculum from './AdminTrainingCurriculum.svelte';
   import AdminTrainingEducationalRelease from './AdminTrainingEducationalRelease.svelte';
@@ -140,10 +141,11 @@
     <p>Η διαχείριση επαληθεύσεων παραμένει κλειστή μέχρι την έγκριση της πολιτικής προστασίας παιδιών.</p>
     <button type="button" disabled={busy} onclick={()=>void availability()}>Έλεγχος διαθεσιμότητας</button>
   {:else}
+    <AdminFanSubscriptionAge/>
     <AdminTrainingAgePolicy {request} onChanged={resetSubject}/>
     <AdminTrainingLessonBand {request}/>
     <AdminTrainingCurriculum {request}/>
-    <p>Ελέγξτε μόνο τον συγκεκριμένο φάκελο. Μην καταχωρίζετε έγγραφα, ημερομηνίες γέννησης ή άλλα προσωπικά στοιχεία.</p>
+    <p>Για τον έλεγχο κηδεμονίας ή παλαιού ιστορικού καταχωρίστε μόνο την αναφορά του ελεγμένου φακέλου.</p>
     <fieldset disabled={busy}>
       <legend>Επιλογή φακέλου</legend>
       <label>Είδος ελέγχου<select bind:value={mode} onchange={resetSubject}><option value="fan">Συνδρομητής · κηδεμόνας</option><option value="legacy">Παλαιό ιστορικό εκπαίδευσης</option></select></label>
@@ -169,7 +171,7 @@
         <p>Οι βαθμοί και οι ημερομηνίες παραμένουν στα αρχικά αρχεία.</p>
       {:else if result.status==='reviewed'}
         <p>Ηλικιακή κατηγορία: {result.age_band} · Ισχύει έως: {result.valid_until}</p>
-        <p>Είδος επαλήθευσης: {result.authorization_kind==='reviewed_adult'?'Ενήλικος':'Κηδεμόνας'}</p>
+        <p>Είδος επαλήθευσης: {result.authorization_kind==='reviewed_adult'?'Ενήλικος':result.authorization_kind==='reviewed_learner'?'Παίκτης 18 ετών (μόνο εκπαίδευση)':'Κηδεμόνας'}</p>
       {/if}
       {#if (mode==='fan'&&['not_reviewed','reviewed','expired'].includes(String(result.status)))||(mode==='legacy'&&result.has_history===true)}
         <fieldset disabled={busy}>
