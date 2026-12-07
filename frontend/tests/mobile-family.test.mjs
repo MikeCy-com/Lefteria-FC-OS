@@ -210,3 +210,29 @@ test('child access summaries use only ready records for the same child and organ
     outgoingInvitations:{items:[{...record,organization_id:first.organization_id}]}}}).body;
   assert.doesNotMatch(wrongOrg,/Ενεργή πρόσβαση παίκτη|Προβολή εκκρεμούς/);
 });
+
+test('family settings use one schedule link and a single action per verified permission', async () => {
+  const {default: MobileFamily} = await import('../src/lib/mobile/components/MobileFamily.svelte');
+  const [first, second] = family.children;
+  const guardian = {id:'guardian-second', player_id:second.id, organization_id:second.organization_id,
+    kind:'guardian', status:'granted', expires_at:null, recipient_hint:'••••1234'};
+  const invitation = {id:'invite-second',player_id:second.id,organization_id:second.organization_id,
+    status:'pending',created_at:'2026-12-07T08:00:00Z',expires_at:'2026-12-10T12:00:00Z'};
+  const html = render(MobileFamily,{props:{
+    settingsPage:true, parentName:'Γονέας', status:'ready', family, error:null, onLoad:()=>true, onCalendar:()=>{},
+    activeStatus:'ready',activeDelegations:{items:[{player_id:first.id, organization_id:first.organization_id}]},
+    outgoingStatus:'ready',outgoingInvitations:{items:[invitation]},
+    guardianStatus:'ready',guardianPermissions:{items:[guardian,
+      {...guardian,id:'wrong-organization',organization_id:first.organization_id,recipient_hint:'hidden-contact'}]},
+    onCreatePermission:()=>true, onCancelOutgoing:()=>true, onRevokeDelegation:()=>true,
+    onRevokeGuardianPermission:()=>true
+  }}).body;
+  for(const child of family.children) {
+    assert.ok(html.includes('href="/app?tab=calendar&amp;player_id='+child.id+'"'));
+  }
+  assert.equal((html.match(/data-testid="family-revoke-start"/g) ?? []).length,1);
+  assert.equal((html.match(/data-testid="family-cancel-start"/g) ?? []).length,1);
+  assert.equal((html.match(/Διαγραφή άδειας/g) ?? []).length,1);
+  assert.match(html,/••••1234/);
+  assert.doesNotMatch(html,/hidden-contact/);
+});

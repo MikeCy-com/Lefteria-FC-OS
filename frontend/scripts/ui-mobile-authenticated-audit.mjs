@@ -15,6 +15,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigation.ts';
+import {verifyChatHistory} from './ui-mobile-chat-history-check.mjs';
 import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
 import {verifyGuardianLearningSummary} from './ui-mobile-guardian-learning-check.mjs';
 import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs';
@@ -30,7 +31,8 @@ const viewports=[
 const roleTab={parent:'children',player:'hub',coach:'squad',fan:'gamehub',management:'teams'};
 async function openClubDirectory(page) {
   await page.getByTestId('mobile-profile').click();
-  await page.getByRole('button',{name:'Ενότητες συλλόγου',exact:true}).click();
+  await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
+  await page.getByRole('main').getByRole('button',{name:'Ενότητες συλλόγου',exact:true}).click();
 }
 const results=[],failures=[];
 let server,browser,logs='';
@@ -220,7 +222,7 @@ try {
           await organizations.getByRole('button',{name:'Όλοι (10)',exact:true}).click();
           assert.equal(await rows.count(),10);
           await search.fill('ακαδημια ΑΝΔΡΕΑΣ');
-          const lastPlayer=panel.getByRole('button',{name:/Ανδρέας Δοκιμή/});
+          const lastPlayer=rows.filter({hasText:'Ανδρέας Δοκιμή'});
           await lastPlayer.waitFor();
           assert.equal(await rows.count(),1);
           assert.deepEqual(goalReads,[]);
@@ -229,16 +231,30 @@ try {
           await panel.getByText('Δεν υπάρχουν διαθέσιμοι στόχοι για προβολή.').waitFor();
           assert.deepEqual(goalReads,['lefteria_fc_academy']);
           assert.equal(await lastPlayer.getAttribute('aria-expanded'),'true');
-          await lastPlayer.click();
-          assert.equal(await lastPlayer.getAttribute('aria-expanded'),'false');
           await search.fill('ανύπαρκτος');
           await panel.getByText('Δεν βρέθηκαν παίκτες για αυτή την αναζήτηση.').waitFor();
           assert.equal(await rows.count(),0);
           await search.fill('');
           await rows.last().waitFor();
           assert.equal(await rows.count(),10);
+          assert.equal(await lastPlayer.getAttribute('aria-expanded'),'false');
+          assert.equal(await panel.getByTestId('coach-player-goal-summary').count(),0);
+          assert.deepEqual(goalReads,['lefteria_fc_academy']);
+          await lastPlayer.click();
+          const beforeFeedback=privateWrites;
+          await panel.getByRole('button',{name:'Ιδιωτική ανατροφοδότηση · Ανδρέας Δοκιμή'}).click();
+          const recipient='lefteria_fc_academy:directory-10';
+          await page.waitForURL(url=>url.searchParams.get('recipient')===recipient);
+          const recipientSelect=page.getByLabel('Παίκτης',{exact:true});
+          await recipientSelect.waitFor();
+          assert.equal(await recipientSelect.inputValue(),recipient);
+          assert.equal(privateWrites,beforeFeedback);
+          await page.goBack();
+          await search.waitFor();
           await panel.getByTestId('coach-player-directory-feedback').click();
           await page.waitForURL(url=>url.searchParams.get('from')==='roster');
+          await recipientSelect.waitFor();
+          assert.equal(await recipientSelect.inputValue(),'');
           await page.goBack();
           await panel.getByRole('searchbox').waitFor();
           await page.getByTestId('mobile-header-back').click();
@@ -393,6 +409,7 @@ try {
         const secondaryScreenshot='authenticated-app-'+role+'-'+viewport.name+'-'+secondary+'.png';
         await page.screenshot({path:path.join(artifacts,secondaryScreenshot),
           fullPage:true,animations:'disabled',timeout:30000});
+        if(role==='coach' && !desktop)await verifyChatHistory(page,origin,bearer);
         results.push({role,viewport:viewport.name,status:200,
           screenshot,secondaryScreenshot,secondary,kind:'synthetic-me-real-protected-route',
           meChecks,unavailablePrivateRequests:unexpected,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount,tick} from 'svelte';
+  import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {GroupChatRoom,GroupChatMessage} from '../group-chat.ts';
   import {validTextMessage} from '../group-chat.ts';
@@ -7,15 +7,26 @@
   import MobileHoldAction from './MobileHoldAction.svelte';
   import MobileMessageActionMenu from './MobileMessageActionMenu.svelte';
   import MobileIcon from './MobileIcon.svelte';
+  import {focusChatHeading} from './chat-focus.ts';
   import './mobile-chat.css';
   import type {ChatReaction} from '../chat-actions.ts';
 
-  let {controller,actorId,role,onReadConfirmed,onPrivate,initialOrganization=null,initialGroup=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;onPrivate?:(invite:boolean)=>void;initialOrganization?:string|null;initialGroup?:string|null}=$props();
+  interface Props {
+    controller: MobileAuthController;
+    actorId: string;
+    role: MobileRole;
+    initialOrganization?: string | null;
+    initialGroup?: string | null;
+    onOpenRoom: (room: GroupChatRoom) => Promise<void>;
+    onCloseRecord: () => Promise<void>;
+    onPrivate?: (invite: boolean) => void;
+    onReadConfirmed?: () => void;
+  }
+  let {controller,actorId,role,initialOrganization=null,initialGroup=null,
+    onOpenRoom,onCloseRecord,onPrivate,onReadConfirmed}:Props=$props();
   let rooms=$state.raw<GroupChatRoom[]>([]);
   let selected=$state.raw<GroupChatRoom|null>(null);
-  let threadOpen=$state(false);
-  let threadHeading=$state<HTMLHeadingElement>();
-  let listHeading=$state<HTMLHeadingElement>();
+  const threadOpen=$derived(!!selected && selected.organization_id===initialOrganization && selected.group_id===initialGroup);
   let messages=$state<GroupChatMessage[]>([]);
   let nextOffset=$state<number|null>(null);
   let draft=$state('');
@@ -61,19 +72,8 @@
     // Invalidate any in-flight read before changing rooms. A response from
     // the previous group must never appear in the newly selected room.
     ++requestNumber;messageBusy=false;
-    selected=room;threadOpen=true;messages=[];nextOffset=null;error=null;sendError=null;draft='';
+    selected=room;messages=[];nextOffset=null;error=null;sendError=null;draft='';
     await loadMessages(false);
-  }
-  async function showRoom(room:GroupChatRoom){
-    if(selected===room)threadOpen=true;
-    else void chooseRoom(room);
-    await tick();
-    threadHeading?.focus();
-  }
-  async function showRooms(){
-    threadOpen=false;
-    await tick();
-    listHeading?.focus();
   }
   async function loadMessages(more:boolean){
     const room=selected;
@@ -189,17 +189,17 @@
 </script>
 
 <section class="chat-layout member-chat app-destination" aria-labelledby="group-chat-title" data-testid="mobile-group-chat">
-  <header class="chat-heading" class:inside-thread={threadOpen && !!selected}>
+  <header class="chat-heading" class:inside-thread={threadOpen}>
     <div class="heading-copy"><h1 id="group-chat-title">Μηνύματα</h1><p>Συζητήσεις με την ομάδα</p></div>
     {#if onPrivate}<button type="button" class="new-conversation" aria-label="Νέα ιδιωτική συνομιλία" onclick={()=>onPrivate?.(true)}><MobileIcon name="plus" size={16}/></button>{/if}
   </header>
-  <div class="directory-actions" class:inside-thread={threadOpen && !!selected}>
+  <div class="directory-actions" class:inside-thread={threadOpen}>
     <button type="button" class="refresh" disabled={directoryBusy||sending||mutationBusy}
       onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων"><MobileIcon name="refresh" size={15}/>Ανανέωση</button>
   </div>
-  <div class="app-split-pane chat-views" class:thread-open={threadOpen&&!!selected}>
+  <div class="app-split-pane chat-views" class:thread-open={threadOpen}>
     <aside class="chat-directory chat-list-view" aria-label="Ομάδες">
-      <h2 bind:this={listHeading} tabindex="-1">Ομαδικές συζητήσεις</h2>
+      <h2 data-chat-list-heading tabindex="-1">Ομαδικές συζητήσεις</h2>
   {#if directoryBusy}<p role="status">Φόρτωση ομάδων…</p>
   {:else if !rooms.length && !error}
     <p class="empty" role="status">Δεν βρέθηκαν ενεργές ομάδες για αυτόν τον ρόλο.</p>
@@ -209,7 +209,7 @@
       {#each rooms as room (room.organization_id+':'+room.group_id)}
         <button type="button" class:active={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
-          disabled={sending||mutationBusy} onclick={()=>void showRoom(room)}>
+          disabled={sending||mutationBusy} onclick={()=>void onOpenRoom(room)}>
           <span class="room-mark" aria-hidden="true"><MobileIcon name="crest" size={18}/></span>
           <span><strong>{room.name}</strong><small>{room.kind==='team'?'Πρώτη ομάδα':'Ακαδημία'}</small></span>
         </button>
@@ -220,9 +220,9 @@
     </aside>
   {#if selected}
     <section class="thread chat-thread-view" aria-label={'Συζήτηση '+selected.name}>
-      <header><button type="button" class="outline thread-list-button" onclick={()=>void showRooms()}><MobileIcon name="back" size={18}/><span class="chat-sr-only">Ομάδες</span></button>
+      <header><button type="button" class="outline thread-list-button" onclick={()=>void onCloseRecord()}><MobileIcon name="back" size={18}/><span class="chat-sr-only">Ομάδες</span></button>
         <span class="thread-avatar team" aria-hidden="true"><MobileIcon name="crest" size={18}/></span>
-        <h2 bind:this={threadHeading} tabindex="-1">{selected.name}</h2><button type="button" class="outline thread-refresh" disabled={messageBusy||sending||mutationBusy}
+        <h2 use:focusChatHeading={threadOpen} tabindex="-1">{selected.name}</h2><button type="button" class="outline thread-refresh" disabled={messageBusy||sending||mutationBusy}
         onclick={()=>void loadMessages(false)}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 4M4 14l2 4a7 7 0 0 0 12-1"/></svg><span class="chat-sr-only">Ανανέωση</span></button></header>
       {#if nextOffset!==null}
         <button type="button" class="outline load-more" disabled={messageBusy||sending}

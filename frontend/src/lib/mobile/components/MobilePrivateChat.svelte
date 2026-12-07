@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount,tick,untrack} from 'svelte';
+  import {onMount} from 'svelte';
   import {SvelteSet} from 'svelte/reactivity';
   import type {MobileAuthController} from '../controller.ts';
   import type {MobileRole} from '../navigation.ts';
@@ -9,19 +9,30 @@
   import MobileHoldAction from './MobileHoldAction.svelte';
   import MobileMessageActionMenu from './MobileMessageActionMenu.svelte';
   import MobileIcon from './MobileIcon.svelte';
+  import {focusChatHeading} from './chat-focus.ts';
   import './mobile-chat.css';
 
-  let {controller,actorId,role,onReadConfirmed,onGroups,initialConversation=null,initialInvite=false}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;onGroups?:()=>void;initialConversation?:string|null;initialInvite?:boolean}=$props();
+  interface Props {
+    controller: MobileAuthController;
+    actorId: string;
+    role: MobileRole;
+    initialConversation?: string | null;
+    initialInvite?: boolean;
+    onOpenConversation: (id: string) => Promise<void>;
+    onOpenInvite: () => Promise<void>;
+    onCloseRecord: (outcome?: 'invite-sent') => Promise<void>;
+    onGroups?: () => void;
+    onReadConfirmed?: () => void;
+  }
+  let {controller,actorId,role,initialConversation=null,initialInvite=false,
+    onOpenConversation,onOpenInvite,onCloseRecord,onGroups,onReadConfirmed}:Props=$props();
   let rooms=$state<GroupChatRoom[]>([]);
   let roomKey=$state('');
   let contacts=$state<PrivateContact[]>([]);
   let contactId=$state('');
   let conversations=$state<PrivateConversation[]>([]);
   let selected=$state<PrivateConversation|null>(null);
-  let threadOpen=$state(false);
-  let composingInvitation=$state(untrack(()=>initialInvite));
-  let threadHeading=$state<HTMLHeadingElement>();
-  let listHeading=$state<HTMLHeadingElement>();
+  const composingInvitation=$derived(initialInvite && initialConversation===null);
   let messages=$state<PrivateMessage[]>([]);
   let nextOffset=$state<number|null>(null);
   let draft=$state('');
@@ -51,7 +62,7 @@
     menuConversation=null;menuMessage=null;
     try{
       const [inbox,directory]=await Promise.all([
-        controller.getPrivateConversations(),controller.getChatRooms()
+        controller.getPrivateConversations(),composingInvitation ? controller.getChatRooms() : []
       ]);
       if(!alive||request!==sequence)return;
       conversations=inbox;rooms=directory;loading=false;
@@ -87,10 +98,7 @@
     try{
       await controller.invitePrivateContact(room,target);
       if(!alive)return;
-      conversations=await controller.getPrivateConversations();
-      if(!alive)return;
-      contactId='';
-      composingInvitation=false;
+      await onCloseRecord('invite-sent');
     }catch(e){if(alive)error=fault(e);}
     finally{if(alive)busy=false;}
   }
@@ -109,7 +117,6 @@
     const request=++sequence;
     receiptError=null;
     selected=item;messages=[];nextOffset=null;messageError=null;draft='';
-    threadOpen=true;
     menuMessage=null;menuConversation=null;messageLoading=true;
     try{
       const page=await controller.getPrivateMessages(item.id,0);
@@ -117,17 +124,6 @@
       messages=page.messages;nextOffset=page.next_offset;
     }catch(e){if(alive&&request===sequence){messages=[];nextOffset=null;draft='';messageError=fault(e);}}
     finally{if(alive&&request===sequence)messageLoading=false;}
-  }
-  async function showConversation(item:PrivateConversation){
-    if(selected?.id===item.id)threadOpen=true;
-    else void openConversation(item);
-    await tick();
-    threadHeading?.focus();
-  }
-  async function showConversations(){
-    threadOpen=false;
-    await tick();
-    listHeading?.focus();
   }
   async function reloadMessages(more=false){
     const item=selected;
@@ -221,7 +217,11 @@
       const confirmed=await controller.hidePrivateConversationForMe(conv.id);
       if(!confirmed||!alive)return false;
       onReadConfirmed?.();
-      ++sequence;selected=null;messages=[];nextOffset=null;menuConversation=null;draft='';messageLoading=false;
+      if(initialConversation===conv.id){
+        await onCloseRecord();
+        return true;
+      }
+      menuConversation=null;
       conversations=await controller.getPrivateConversations();
       return true;
     }catch(e){if(alive)messageError=fault(e);return false;}
@@ -230,10 +230,10 @@
 </script>
 
 <section class="private-layout member-chat app-destination" data-testid="mobile-private-chat" aria-label="Ιδιωτικά μηνύματα">
-  <header class="chat-heading" class:inside-thread={threadOpen && !!selected}>
+  <header class="chat-heading" class:inside-thread={!!selected}>
     {#if onGroups}<button class="to-groups" type="button" aria-label="Επιστροφή στις ομαδικές συζητήσεις" onclick={onGroups}><MobileIcon name="back" size={18}/></button>{/if}
-    <h1>Ιδιωτικές συνομιλίες</h1>
-    {#if allowedRole}<button type="button" class="new-private" aria-expanded={composingInvitation} aria-label={composingInvitation ? 'Κλείσιμο νέας πρόσκλησης' : 'Νέα ιδιωτική συνομιλία'} disabled={busy || loading} onclick={() => { composingInvitation = !composingInvitation; }}>
+    <h1 data-chat-list-heading tabindex="-1">Ιδιωτικές συνομιλίες</h1>
+    {#if allowedRole}<button type="button" class="new-private" aria-expanded={composingInvitation} aria-label={composingInvitation ? 'Κλείσιμο νέας πρόσκλησης' : 'Νέα ιδιωτική συνομιλία'} disabled={busy || loading} onclick={()=>void (composingInvitation ? onCloseRecord() : onOpenInvite())}>
       <MobileIcon name="plus" size={18}/>
     </button>{/if}
     <button type="button" class="outline" disabled={busy||loading} onclick={()=>void refresh()}>Ανανέωση</button>
@@ -241,12 +241,12 @@
   </header>
   {#if !allowedRole}<p role="alert">Η λειτουργία δεν είναι διαθέσιμη σε αυτόν τον ρόλο.</p>
   {:else}
-    <div class="app-split-pane chat-views" class:thread-open={threadOpen&&!!selected}>
+    <div class="app-split-pane chat-views" class:thread-open={!!selected}>
     <div class="private-directory chat-list-view">
     {#if loading}<p role="status">Φόρτωση ιδιωτικών συνομιλιών…</p>
     {:else}
       {#if composingInvitation}<section class="invite app-surface" aria-label="Νέα πρόσκληση">
-        <h3>Νέα ιδιωτική συνομιλία</h3>
+        <h3 use:focusChatHeading={true} tabindex="-1">Νέα ιδιωτική συνομιλία</h3>
         <label for="private-group">Κοινή ομάδα</label>
         <select id="private-group" bind:value={roomKey} disabled={busy} onchange={changeRoom}>
           {#each rooms as room (room.organization_id+room.group_id)}
@@ -265,7 +265,7 @@
           onclick={()=>void invite()}>Αποστολή πρόσκλησης</button>
       </section>{/if}
       <section class="inbox" aria-label="Προσκλήσεις και συζητήσεις">
-        <h3 bind:this={listHeading} tabindex="-1">Συνομιλίες και προσκλήσεις</h3>
+        <h3>Συνομιλίες και προσκλήσεις</h3>
         {#if conversations.length===0}<p class="hint">Δεν υπάρχουν ακόμη ιδιωτικές συνομιλίες.</p>{/if}
         <div class="conversation-list">
           {#each conversations as conv (conv.id)}
@@ -275,8 +275,8 @@
                   label={'Ενέργειες ιδιωτικής συνομιλίας με '+conv.partner_name}
                   onOpen={()=>{menuConversation=conv;menuMessage=null;}}>
                   <div role="button" tabindex="0" class="conversation-target"
-                    onclick={()=>void showConversation(conv)}
-                    onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();void showConversation(conv);}}}>
+                    onclick={()=>void onOpenConversation(conv.id)}
+                    onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();void onOpenConversation(conv.id);}}}>
                     <span class="contact-avatar" aria-hidden="true">{conv.partner_name.trim().charAt(0)}</span><strong>{conv.partner_name}</strong><small>Αποδεκτή · Ιδιωτική</small>
                   </div>
                 </MobileHoldAction>
@@ -301,9 +301,9 @@
     {#if selected}
       <section class="thread chat-thread-view" aria-label={'Ιδιωτική συνομιλία με '+selected.partner_name}>
         <header>
-          <button type="button" class="outline thread-list-button" onclick={()=>void showConversations()}><MobileIcon name="back" size={18}/><span class="chat-sr-only">Συνομιλίες</span></button>
+          <button type="button" class="outline thread-list-button" onclick={()=>void onCloseRecord()}><MobileIcon name="back" size={18}/><span class="chat-sr-only">Συνομιλίες</span></button>
           <span class="thread-avatar" aria-hidden="true">{selected.partner_name.trim().charAt(0)}</span>
-          <h3 bind:this={threadHeading} tabindex="-1">{selected.partner_name}</h3>
+          <h3 use:focusChatHeading={true} tabindex="-1">{selected.partner_name}</h3>
           <button type="button" class="outline thread-refresh" disabled={busy||messageLoading} onclick={()=>void reloadMessages()}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 4M4 14l2 4a7 7 0 0 0 12-1"/></svg><span class="chat-sr-only">Ανανέωση</span></button>
         </header>
         {#if nextOffset!==null}

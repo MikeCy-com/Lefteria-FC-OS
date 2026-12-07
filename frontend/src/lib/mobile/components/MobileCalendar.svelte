@@ -32,6 +32,7 @@
     responsesLoadingMore?: boolean;
     onLoad: (month: string, playerId?: string) => boolean | Promise<boolean>;
     onDateChange?: (date: string) => void;
+    onPlayerChange?: (playerId: string) => Promise<void>;
     onLoadDetail?: (kind: CalendarKind, id: string, playerId?: string) => boolean | Promise<boolean>;
     onLoadMore: () => boolean | Promise<boolean>;
     onRespond: (item: MobileCalendarItem, status: AvailabilityStatus) => boolean | Promise<boolean>;
@@ -39,7 +40,7 @@
     onCloseResponses: () => void;
   }
 
-  let { role, matchController, initialPlayerId = null, initialDate = null, initialFilter = 'all', initialEvent = null, detailHref = '/app?tab=calendar', calendar, status, error, loadingMore = false, busy = false, responses, responsesKey, responsesStatus, onDateChange,
+  let { role, matchController, initialPlayerId = null, initialDate = null, initialFilter = 'all', initialEvent = null, detailHref = '/app?tab=calendar', calendar, status, error, loadingMore = false, busy = false, responses, responsesKey, responsesStatus, onDateChange, onPlayerChange,
     responsesError, responsesLoadingMore = false, onLoad, onLoadDetail, onLoadMore, onRespond, onLoadResponses, onCloseResponses }: Props = $props();
   const id = $props.id();
   let month = $state(untrack(() => initialDate?.slice(0, 7) ?? calendar?.month ?? clubToday().slice(0, 7)));
@@ -129,8 +130,14 @@
   }
 
   async function selectPlayer(event: Event) {
+    const next=(event.currentTarget as HTMLSelectElement).value;
+    if(!calendar?.players.some(player=>player.id===next))return;
     chosenMatchGroup=null;
-    playerId = (event.currentTarget as HTMLSelectElement).value;
+    if(onPlayerChange){
+      await onPlayerChange(next);
+      return;
+    }
+    playerId = next;
     await onLoad(month, playerId);
   }
 

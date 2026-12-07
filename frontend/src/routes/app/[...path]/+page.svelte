@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getContext } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import { browser } from '$app/env';
   import { mobileTabIcon } from '../../../lib/mobile/components/mobile-tab-icon.ts';
@@ -52,6 +52,7 @@
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
+  import {rosterFeedbackHref} from '../../../lib/mobile/coach-feedback-composer.ts';
   import OrganizationSwitcher from '../../../lib/mobile/components/OrganizationSwitcher.svelte';
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
@@ -81,10 +82,16 @@
     if (calendarDate) query.set('date', calendarDate);
     return '/app?'+query.toString();
   });
-  function saveCalendarDate(date: string) {
+  function replaceCalendarParameter(key: 'date'|'player_id', value: string) {
     const url = new URL(page.url.href);
-    url.searchParams.set('date', date);
-    void goto(url, { replace: true, reset: false, state: page.state });
+    url.searchParams.set(key,value);
+    const scope=(page.state as MobileHistoryState).mobileBackScope;
+    const hasOrigin=!!scope && scope===backScope;
+    return goto(url,{replace:true,reset:false,state:hasOrigin ? {mobileBackScope:scope} : {},persistState:hasOrigin});
+  }
+  async function selectCalendarChild(playerId: string) {
+    if(role!=='parent' || !$controller.calendar?.players.some(player=>player.id===playerId)) return;
+    await replaceCalendarParameter('player_id',playerId);
   }
   const directoryGroups = [
     { title: 'Εκπαίδευση', tabs: ['hub','traininghub','education'] },
@@ -106,16 +113,31 @@
         .filter(tab=>tab !== 'notifications' || (group.title === 'Οικογένεια') === (role === 'fan'))
     })).filter(group=>group.tabs.length || (role==='fan' && group.title==='Επικοινωνία'));
   });
-  type MobileHistoryState = { mobileBackScope?: string };
+  type ChatMode = 'groups' | 'private';
+  type MobileHistoryState = { mobileBackScope?: string; chatDirectory?: ChatMode };
   const backScope = $derived(user?.current_role_available && role
     ? JSON.stringify([user.id, role, role === 'management' ? $controller.organization?.organization_id : null])
     : undefined);
   const familySettings = $derived(role==='parent' && activeTab==='children' && page.url.searchParams.get('tab')==='family');
   const coachRoster = $derived(role==='coach' && activeTab==='squad' && page.url.searchParams.get('view')==='roster');
   const feedbackFromRoster = $derived(role==='coach' && activeTab==='squad' && page.url.searchParams.get('from')==='roster');
+  const rosterRecipient = $derived(feedbackFromRoster ? page.url.searchParams.get('recipient') : null);
   const locationTitle = $derived(familySettings ? 'Οικογένεια' : coachRoster ? 'Ρόστερ' : undefined);
-  const hasBack = $derived(!!backScope && !!role && (familySettings || coachRoster || feedbackFromRoster || !primaryTabs(role).includes(activeTab)));
+  const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&
+    $controller.calendar?.identity_id===user?.id && $controller.calendar?.role==='parent' &&
+    !!$controller.calendar.selected_player_id && $controller.calendar.selected_player_id===page.url.searchParams.get('player_id'));
+  const hasBack = $derived(!!backScope && !!role && (scopedChildCalendar || familySettings || coachRoster || feedbackFromRoster || !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
+  function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
+    return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
+  }
+  const inChatRecord=$derived(activeTab === 'chat' && hasChatRecord(page.url.searchParams));
+  afterNavigate(({from,to})=>{
+    if(!from || !to || !role || activeTab !== 'chat' || inChatRecord) return;
+    if(tabFromLocation(from.url,role) === 'chat' && hasChatRecord(from.url.searchParams)) {
+      document.querySelector<HTMLElement>('[data-chat-list-heading]')?.focus({preventScroll:true});
+    }
+  });
   const publicDestination = $derived(fanPublicDestination(activeTab, role));
   const brandOwner=$derived($controller.status==='anonymous' ? 'lefteria_fc' : brandOwnerForRole(role,
     $controller.organization?.organization_id??null));
@@ -197,10 +219,10 @@
     // An announcement-page response is only an invalidation, never the total.
     if(scope&&scope===notificationScope)refreshNotificationBadge();
   }
-  async function navigateFromApp(href: string) {
+  async function navigateFromApp(href: string, chatDirectory?: ChatMode) {
     if (href === page.url.pathname + page.url.search) return;
-    const state: MobileHistoryState = { mobileBackScope: backScope };
-    await goto(href, { reset: true, state });
+    const state: MobileHistoryState = { mobileBackScope: backScope, chatDirectory };
+    await goto(href, { reset: true, state, persistState: !!backScope });
   }
   async function goBack(fallback = '/app') {
     const state = page.state as MobileHistoryState;
@@ -231,12 +253,27 @@
       void goto(guestLoginHref(guestTab), { replace: true });
   });
   $effect(() => { void role; composing = false; });
-  async function openChatMode(mode:'groups'|'private', newInvitation = false){
+  async function openChatDestination(mode:ChatMode, record?:Record<string,string>){
     if(!role||role==='fan'||(mode==='private'&&!canOpenPrivateChat(role)))return;
     composing=false;
-    const query = new URLSearchParams({tab:'chat',chat_mode:mode});
-    if (mode === 'private' && newInvitation) query.set('compose','invite');
-    await navigateFromApp('/app?'+query.toString());
+    const query = new URLSearchParams({tab:'chat',chat_mode:mode,...record});
+    const fromDirectory=record && activeTab==='chat' && !inChatRecord ? chatMode : undefined;
+    await navigateFromApp('/app?'+query.toString(),fromDirectory);
+  }
+  function openChatMode(mode:ChatMode, newInvitation = false){
+    return openChatDestination(mode,newInvitation ? {compose:'invite'} : undefined);
+  }
+  async function closeChatRecord(outcome?:'invite-sent'){
+    const state=page.state as MobileHistoryState;
+    const cancelledGroupInvite=outcome!=='invite-sent' && state.chatDirectory==='groups'
+      && chatMode==='private' && page.url.searchParams.get('compose')==='invite';
+    if(backScope && state.mobileBackScope===backScope && (state.chatDirectory===chatMode || cancelledGroupInvite)){
+      window.history.back();
+      return;
+    }
+    const href=chatMode==='private' ? '/app?tab=chat&chat_mode=private' : '/app?tab=chat';
+    const hasOrigin=!!backScope && state.mobileBackScope===backScope;
+    await goto(href,{replace:true,state:hasOrigin ? {mobileBackScope:backScope} : {},persistState:hasOrigin});
   }
 
   async function openTab(tab: MobileTab, childId?: string) {
@@ -278,12 +315,12 @@
 <svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'authenticated' && user && role}
-  <MobileShell {role} {activeTab} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
+  <MobileShell {role} {activeTab} primaryDetail={inChatRecord || scopedChildCalendar} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => goBack(familySettings ? '/app?tab=profile' : feedbackFromRoster ? '/app?tab=squad&view=roster' : '/app') : undefined}
+    onBack={hasBack && !composing ? () => goBack(scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : feedbackFromRoster ? '/app?tab=squad&view=roster' : '/app') : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
@@ -417,11 +454,11 @@
         {/key}
         {/if}
       {:else if activeTab === 'squad' && role === 'coach' && !composing}
-        {#key user.id+':'+role}
+        {#key JSON.stringify([user.id,role,rosterRecipient])}
           {#if coachRoster}
-            <MobileCoachFeedbackTargets {controller} onOpenFeedback={()=>navigateFromApp('/app?tab=squad&from=roster')}/>
+            <MobileCoachFeedbackTargets {controller} onOpenFeedback={target=>navigateFromApp(rosterFeedbackHref(target))}/>
           {:else}
-            <MobileCoachFeedbackComposer {controller}/>
+            <MobileCoachFeedbackComposer {controller} {rosterRecipient}/>
           {/if}
         {/key}
       {:else if activeTab === 'financials' && role === 'parent' && !composing}
@@ -575,9 +612,12 @@
           {/if}
           {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')+':'+chatMode+':'+JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('conversation'),page.url.searchParams.get('compose')])}
             {#if chatMode==='private' && (role==='parent'||role==='coach'||role==='management')}
-              <MobilePrivateChat {controller} actorId={user.id} {role} initialConversation={page.url.searchParams.get('conversation')} initialInvite={page.url.searchParams.get('compose') === 'invite'} onGroups={()=>openChatMode('groups')} onReadConfirmed={()=>refreshNotificationBadge()}/>
+              <MobilePrivateChat {controller} actorId={user.id} {role} initialConversation={page.url.searchParams.get('conversation')} initialInvite={page.url.searchParams.get('compose') === 'invite'} onOpenConversation={conversation=>openChatDestination('private',{conversation})}
+                onOpenInvite={()=>openChatMode('private',true)} onCloseRecord={closeChatRecord}
+                onGroups={()=>openChatMode('groups')} onReadConfirmed={()=>refreshNotificationBadge()}/>
             {:else}
-              <MobileGroupChat {controller} actorId={user.id} {role} initialOrganization={page.url.searchParams.get('organization_id')} initialGroup={page.url.searchParams.get('group')} onPrivate={canOpenPrivateChat(role) ? (invite)=>openChatMode('private',invite) : undefined} onReadConfirmed={()=>refreshNotificationBadge()}/>
+              <MobileGroupChat {controller} actorId={user.id} {role} initialOrganization={page.url.searchParams.get('organization_id')} initialGroup={page.url.searchParams.get('group')} onOpenRoom={room=>openChatDestination('groups',{organization_id:room.organization_id,group:room.group_id})}
+                onCloseRecord={closeChatRecord} onPrivate={canOpenPrivateChat(role) ? (invite)=>openChatMode('private',invite) : undefined} onReadConfirmed={()=>refreshNotificationBadge()}/>
             {/if}
           {/key}
         {/if}
@@ -587,7 +627,7 @@
         {:else}
           {#key `${user.id}:${role}:${activeTab}:${trainingCalendar}:${calendarDetail?.kind ?? ''}:${calendarDetail?.id ?? ''}:${role === 'management' ? $controller.organization?.organization_id : ''}`}
             <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'} initialEvent={calendarDetail} detailHref={calendarReturnHref} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
-              initialDate={activeTab === 'calendar' && !calendarDetail ? calendarDate : null} onDateChange={saveCalendarDate}
+              initialDate={activeTab === 'calendar' && !calendarDetail ? calendarDate : null} onDateChange={date=>void replaceCalendarParameter('date',date)} onPlayerChange={selectCalendarChild}
               calendar={$controller.calendar} status={$controller.calendarStatus} error={$controller.calendarError}
               loadingMore={$controller.calendarLoadingMore} busy={$controller.busy}
               responses={$controller.calendarResponses} responsesKey={$controller.calendarResponsesKey}
