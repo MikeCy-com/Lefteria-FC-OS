@@ -4,10 +4,11 @@ import { createApiClient } from '../api/client';
 import { publishedHomeReviews } from '../public/home-reviews';
 import { publishedHomeSponsors } from '../public/home-sponsors';
 import { isPollList, type ClubPoll } from '../engagement/polls';
+import { validGroupSlug, withAcademyGroupSlugs } from '../public/academy-group-urls';
 import { verifiedPublicSite } from '../public/verified-site';
 import { projectPotm } from '../public/potm';
 import type { PublicSections } from '../public/sections-types';
-import type { HomeSponsorCard, PublicReview, PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
+import type { HomeSponsorCard, PublicReview, PublicArticle, PublicGroup, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
 
 export function publicOrganization(url: URL, fixed?: PublicOrganization): PublicOrganization {
   const value = fixed ?? url.searchParams.get('organization_id') ?? 'lefteria_fc';
@@ -27,12 +28,55 @@ export function publicApi() {
     // No browser RequestEvent/cookies/Authorization enters this server client.
     fetch(input, { ...init, headers: { accept: 'application/json' }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(3000) }) });
 }
-async function requestSite(organization: PublicOrganization): Promise<{ value: PublicSite | null; status: number }> {
+async function requestSite(organization: PublicOrganization, rejectRedirect = false): Promise<{ value: PublicSite | null; status: number }> {
   try {
-    const result = await publicApi().GET('/api/public/site', { params: { query: { organization_id: organization } } });
+    const result = await publicApi().GET('/api/public/site', { params: { query: { organization_id: organization } },
+      ...(rejectRedirect ? { redirect: 'error' } : {}) });
+    if (rejectRedirect && result.response.redirected) return { value: null, status: 503 };
     return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
 }
+const academyOrganization = 'lefteria_fc_academy';
+const groupNullableStrings = ['age_range', 'city', 'location_name', 'training_schedule', 'description',
+  'banner_url', 'season', 'city_id', 'location_id', 'city_slug', 'location_slug'] as const;
+const academyNavigationGroupKeys = new Set<string>(['id', 'organization_id', 'name', 'display_order',
+  'public_slug', 'public_slug_aliases', ...groupNullableStrings]);
+
+function isAcademyNavigationGroup(group: unknown): group is PublicGroup {
+  if (!group || typeof group !== 'object' || Array.isArray(group)) return false;
+  const row = group as Record<string, unknown>;
+  return Object.keys(row).every(key => academyNavigationGroupKeys.has(key))
+    && row.organization_id === academyOrganization && typeof row.id === 'string' && row.id.length > 0
+    && typeof row.name === 'string' && row.name.length > 0 && Number.isInteger(row.display_order)
+    && groupNullableStrings.every(key => row[key] == null || typeof row[key] === 'string')
+    && (row.public_slug == null || (typeof row.public_slug === 'string' && validGroupSlug(row.public_slug)))
+    && (row.public_slug_aliases == null || (Array.isArray(row.public_slug_aliases)
+      && row.public_slug_aliases.every(alias => typeof alias === 'string' && validGroupSlug(alias))));
+}
+
+function isAcademyNavigationDirectory(groups: unknown): groups is PublicGroup[] {
+  return Array.isArray(groups) && groups.every(isAcademyNavigationGroup)
+    && new Set(groups.map(group => group.id)).size === groups.length;
+}
+
+async function requestAcademyNavigation(): Promise<PublicGroup[]> {
+  try {
+    const result = await publicApi().GET('/api/public/academy/navigation', { redirect: 'error' });
+    // Old ASP.NET deployments have no route and return a bare 404. Explicit
+    // errors, redirects and malformed new responses must never widen the read.
+    if (result.response.status === 404 && !result.response.redirected && !result.response.headers.has('content-type')
+        && ((result.error as unknown) === '' || (result.error === undefined && result.response.headers.get('content-length') === '0'))) {
+      const legacy = await requestSite(academyOrganization, true);
+      if (legacy.status !== 200 || !isAcademyNavigationDirectory(legacy.value?.academy_groups)) return [];
+      return verifiedPublicSite(legacy.value, academyOrganization)?.academy_groups ?? [];
+    }
+    const value = result.data;
+    if (result.response.status !== 200 || result.response.redirected || value?.organization_id !== academyOrganization
+        || Object.keys(value).length !== 2 || !isAcademyNavigationDirectory(value.academy_groups)) return [];
+    return withAcademyGroupSlugs(value.academy_groups);
+  } catch { return []; }
+}
+
 export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
   try {
     const result = await publicApi().GET('/api/public/news', { params: { query: { ...(organization ? { organization_id: organization } : {}), offset, limit, ...(category ? { category } : {}) } } });
@@ -69,15 +113,15 @@ export async function loadPublicSite(url: URL, fixed?: PublicOrganization): Prom
   const resultTask = requestSite(organization);
   // Shared public navigation needs Academy groups even on an FC page. They
   // remain a separate explicit public request, never injected into FC site data.
-  const navigationTask = organization === 'lefteria_fc_academy' ? resultTask : requestSite('lefteria_fc_academy');
+  const navigationTask = organization === academyOrganization ? null : requestAcademyNavigation();
   // Organization branding is canonical to the page's selected organization.
   // Never substitute the First Team logo, contact details or social accounts
   // for Academy pages. Each organization's public profile is independently edited.
   const [result, navigation] = await Promise.all([resultTask, navigationTask]);
   const site = verifiedPublicSite(result.value, organization);
-  const academyNavigation = verifiedPublicSite(navigation.value, 'lefteria_fc_academy');
+  const navigationGroups = navigation ?? site?.academy_groups ?? [];
   return { site, available: result.status === 200 && site !== null, organization,
-    branding: site?.club ?? null, navigationGroups: academyNavigation?.academy_groups ?? [] };
+    branding: site?.club ?? null, navigationGroups };
 }
 
 type HomepageSections = {

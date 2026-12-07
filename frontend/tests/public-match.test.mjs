@@ -54,6 +54,7 @@ test('public match resolves both explicit organizations, preserves legacy IDs, d
       if(!row){response.statusCode=404;response.end('{}');return;}
       response.end(JSON.stringify({fixture:row,kickoff_at:row.id===fixture.id?'2026-11-07T13:00:00Z':null}));return;
     }
+    if(url.pathname==='/api/public/academy/navigation'){response.end(JSON.stringify({organization_id:academy.organization_id,academy_groups:[]}));return;}
     const selected=url.searchParams.get('organization_id')==='lefteria_fc_academy'?academy:fc;
     if(url.pathname==='/api/public/site'){
       response.end(JSON.stringify(wrongHydratedOwner?{...selected,organization_id:'lefteria_fc_academy'}:selected));return;
@@ -70,7 +71,7 @@ test('public match resolves both explicit organizations, preserves legacy IDs, d
     assert.equal(data.organization,'lefteria_fc');
     assert.equal(data.kickoffAt,'2026-11-07T13:00:00Z');
     assert.deepEqual(requests.map(({path,org,selector})=>[path,org,selector]),
-      [['/api/public/matches/lookup',null,'Recorded-ID'],['/api/public/site','lefteria_fc',null],['/api/public/site','lefteria_fc_academy',null]]);
+      [['/api/public/matches/lookup',null,'Recorded-ID'],['/api/public/site','lefteria_fc',null],['/api/public/academy/navigation',null,null]]);
     assert.ok(requests.every(row=>!row.cookie&&!row.authorization));
     assert.equal((await loadPublicMatch(url,'exact--ID')).fixture.id,'exact--ID');
     assert.equal((await loadPublicMatch(url,'leyteria-fc-vs-recorded-opponent--Recorded-ID')).fixture.id,'Recorded-ID');

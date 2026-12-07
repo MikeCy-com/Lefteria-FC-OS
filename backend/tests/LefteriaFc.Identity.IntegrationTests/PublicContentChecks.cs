@@ -45,6 +45,9 @@ internal sealed partial class IdentityHttpChecks
         if ((await client.GetAsync("/api/public/news")).StatusCode != HttpStatusCode.ServiceUnavailable ||
             (await client.GetAsync("/api/public/news/academy-only")).StatusCode != HttpStatusCode.ServiceUnavailable)
             throw new InvalidOperationException("Unimported global public news must be unavailable.");
+        using var unimportedNavigation = await client.GetAsync("/api/public/academy/navigation");
+        Check.Equal(HttpStatusCode.ServiceUnavailable, unimportedNavigation.StatusCode, "Unimported navigation must not look empty.");
+        Check.True(unimportedNavigation.Headers.CacheControl?.NoStore == true, "Unavailable navigation must not store.");
         var plan = PublicContentImportValidator.Validate(PublicContentFixture());
         try
         {
@@ -74,6 +77,7 @@ internal sealed partial class IdentityHttpChecks
                 academySite.RootElement.GetProperty("academy_groups").GetArrayLength() != 0 ||
                 academySite.RootElement.GetProperty("news").GetArrayLength() != 2)
                 throw new InvalidOperationException("An imported-only Academy group was published without an admin profile.");
+            await AssertAcademyNavigationAsync();
             var globalResponse = await client.GetAsync("/api/public/news");
             var globalText = await globalResponse.Content.ReadAsStringAsync();
             using var globalNews = JsonDocument.Parse(globalText);
@@ -143,6 +147,72 @@ internal sealed partial class IdentityHttpChecks
             await database.AssertPublicContentReplayDetectsChangeAsync(plan);
         }
         finally { await database.CleanupPublicContentAsync(plan); }
+    }
+
+    private async Task AssertAcademyNavigationAsync()
+    {
+        const string navigation = "/api/public/academy/navigation";
+        const string academySite = "/api/public/site?organization_id=lefteria_fc_academy";
+        using var anonymous = Client();
+        async Task<(JsonElement Groups, int Length)> ReadNavigation()
+        {
+            using var response = await anonymous.GetAsync(navigation);
+            Check.Equal(HttpStatusCode.OK, response.StatusCode, "Canonical navigation must be available.");
+            Check.True(response.Headers.CacheControl?.NoStore == true, "Navigation must not store.");
+            var bytes = await response.Content.ReadAsByteArrayAsync();
+            using var json = JsonDocument.Parse(bytes);
+            var root = json.RootElement;
+            Check.Equal(2, root.EnumerateObject().Count(), "Navigation exposed more than its two allowlisted fields.");
+            Check.Equal("lefteria_fc_academy", root.GetProperty("organization_id").GetString(), "Navigation changed owner.");
+            return (root.GetProperty("academy_groups").Clone(), bytes.Length);
+        }
+
+        Check.Equal(0, (await ReadNavigation()).Groups.GetArrayLength(), "Imported-only groups appeared in the thin directory.");
+        foreach (var path in new[] { navigation + "?organization_id=lefteria_fc", navigation + "?organization_id=lefteria_fc_academy",
+                     navigation + "?id=group", navigation + "?organization_id=x&organization_id=y" })
+        {
+            using var selector = await anonymous.GetAsync(path);
+            Check.Equal(HttpStatusCode.BadRequest, selector.StatusCode, "Navigation must not accept selectors.");
+            Check.True(selector.Headers.CacheControl?.NoStore == true, "Rejected selectors must not store.");
+        }
+        foreach (var path in new[] { navigation + "/", navigation + "/group", "/api/public/academy/Navigation" })
+        {
+            using var variant = await anonymous.GetAsync(path);
+            Check.Equal(HttpStatusCode.NotFound, variant.StatusCode, "A navigation path variant reached the directory.");
+        }
+        using var post = await anonymous.PostAsync(navigation, null);
+        Check.Equal(HttpStatusCode.MethodNotAllowed, post.StatusCode, "Navigation supports only GET.");
+
+        var id = Guid.NewGuid().ToString("N");
+        var first = "nav-a-" + id;
+        var second = "nav-b-" + id;
+        var hidden = "nav-hidden-" + id;
+        try
+        {
+            await database.SeedAcademyNavigationAsync(id, first, second, hidden);
+            var (groups, thinBytes) = await ReadNavigation();
+            var siteBytes = await anonymous.GetByteArrayAsync(academySite);
+            using var full = JsonDocument.Parse(siteBytes);
+            var fullGroups = full.RootElement.GetProperty("academy_groups");
+            Check.True(JsonElement.DeepEquals(fullGroups, groups), "Thin navigation lost group ordering or a published projection field.");
+            Check.True(groups.EnumerateArray().Select(group => group.GetProperty("id").GetString()).SequenceEqual(new[] { second, first }),
+                "Native display order changed or an unapproved group appeared.");
+            Check.Equal("nav-renamed-" + id, groups[1].GetProperty("public_slug").GetString(), "Current route is missing.");
+            Check.Equal("nav-original-" + id, groups[1].GetProperty("public_slug_aliases")[0].GetString(), "Former route is missing.");
+            Check.Equal("/media/fixture-academy.png", groups[1].GetProperty("banner_url").GetString(), "Published banner was dropped.");
+            Check.True(thinBytes < siteBytes.Length, "Populated anonymous navigation did not reduce UTF-8 bytes.");
+            Console.WriteLine($"ACADEMY_NAVIGATION_BYTES full={siteBytes.Length} thin={thinBytes}");
+            await database.SeedMalformedAcademyArticleAsync();
+            try
+            {
+                using var unavailableSite = await anonymous.GetAsync(academySite);
+                Check.Equal(HttpStatusCode.ServiceUnavailable, unavailableSite.StatusCode, "The synthetic article should break the legacy full-site read.");
+                Check.True(JsonElement.DeepEquals(groups, (await ReadNavigation()).Groups),
+                    "An unrelated malformed article must not break or broaden navigation.");
+            }
+            finally { await database.CleanupMalformedAcademyArticleAsync(); }
+        }
+        finally { await database.CleanupAcademyNavigationAsync(id, first, second, hidden); }
     }
 
     private async Task AssertCappedMatchLookupAsync(HttpClient client)
@@ -304,6 +374,71 @@ internal sealed partial class IdentityHttpChecks
 
 internal sealed partial class TestDatabase
 {
+    public async Task SeedMalformedAcademyArticleAsync()
+    {
+        await using var context = CreateContext();
+        // Keep the imported document and owner evidence intact; inject only a
+        // typed-projection failure in this fixture's unrelated editor overlay.
+        var source = await context.Set<PublicContentDocumentRecord>().AsNoTracking()
+            .SingleAsync(row => row.Kind == "news" && row.OrganizationId == "lefteria_fc_academy" && row.Id == "academy-only");
+        var data = System.Text.Json.Nodes.JsonNode.Parse(source.DataJson)!.AsObject();
+        data["content"] = 42;
+        context.Set<AdminClubEditRecord>().Add(new AdminClubEditRecord
+        {
+            Kind = source.Kind, OrganizationId = source.OrganizationId, Id = source.Id,
+            Version = 1, DataJson = data.ToJsonString()
+        });
+        await context.SaveChangesAsync();
+    }
+
+    public async Task CleanupMalformedAcademyArticleAsync()
+    {
+        await using var context = CreateContext();
+        var count = await context.Set<AdminClubEditRecord>()
+            .Where(row => row.Kind == "news" && row.OrganizationId == "lefteria_fc_academy" && row.Id == "academy-only" && row.Version == 1)
+            .ExecuteDeleteAsync();
+        Check.Equal(1, count, "Malformed article fixture did not clean up exactly one edit.");
+    }
+
+    public async Task SeedAcademyNavigationAsync(string id, string first, string second, string hidden)
+    {
+        await using var context = CreateContext();
+        await using var tx = await context.Database.BeginTransactionAsync();
+        var actor = Guid.ParseExact(id, "N");
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash,invite_pending,otp2fa_enabled)
+            VALUES({actor},{id},'Synthetic navigation editor','super_admin',true,'fixture_only',false,false)
+            """);
+        foreach (var (group, name, order, visible) in new[] {
+            (first, "Nav Original " + id, 2, true), (second, "Nav Earlier " + id, 1, true), (hidden, "Private " + id, 0, false) })
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO club.academy_groups(id,organization_id,name) VALUES({group},'lefteria_fc_academy',{name});
+                INSERT INTO club.academy_group_profiles(organization_id,group_id,age_range,display_order,banner_url,updated_by,is_public)
+                VALUES('lefteria_fc_academy',{group},'U12',{order},'/media/fixture-academy.png',{actor},{visible})
+                """);
+        }
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE club.academy_groups SET name={ "Nav Renamed " + id } WHERE id={first} AND organization_id='lefteria_fc_academy'
+            """);
+        await tx.CommitAsync();
+    }
+
+    public async Task CleanupAcademyNavigationAsync(string id, params string[] groups)
+    {
+        await using var context = CreateContext();
+        await using var tx = await context.Database.BeginTransactionAsync();
+        var actor = Guid.ParseExact(id, "N");
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM club.academy_group_profiles WHERE organization_id='lefteria_fc_academy' AND group_id=ANY({groups});
+            DELETE FROM club.academy_groups WHERE organization_id='lefteria_fc_academy' AND id=ANY({groups});
+            DELETE FROM public_content.route_slug_aliases WHERE organization_id='lefteria_fc_academy' AND route_kind='academy-group' AND entity_id=ANY({groups});
+            DELETE FROM public_content.route_legacy_names WHERE route_kind='academy-group' AND locale='el' AND slug=ANY({groups});
+            DELETE FROM identity.admin_accounts WHERE id={actor}
+            """);
+        await tx.CommitAsync();
+    }
+
     public async Task AssertPopulatedMatchUpgradeAsync(string id,string expectedRoute)
     {
         await using var context=CreateContext();

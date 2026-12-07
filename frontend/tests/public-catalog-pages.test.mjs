@@ -50,6 +50,7 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     requests.push({path:url.pathname,organization,cookie:request.headers.cookie,authorization:request.headers.authorization});
     response.setHeader('content-type','application/json');
     if(url.pathname==='/api/public/site'){response.end(JSON.stringify({organization_id:organization,club:null,teams:[],academy_groups:[],news:[],fixtures:[]}));return;}
+    if(url.pathname==='/api/public/academy/navigation'){response.end(JSON.stringify({organization_id:'lefteria_fc_academy',academy_groups:[]}));return;}
     if(unavailable && organization===academy){response.statusCode=503;response.end('{}');return;}
     response.end(JSON.stringify(sections[organization]));
   });
@@ -161,7 +162,7 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     const sponsorHtml=render(Detail,{props:{data:await detail(url('/sponsors/detail?scope=first_team'),'sponsors',sponsor.id)}}).body;
     assert.match(sponsorHtml,/Recorded block/);assert.match(sponsorHtml,/&lt;img/);assert.doesNotMatch(sponsorHtml,/<img src=x|href="javascript:/);
     const archiveHtml=render(Detail,{props:{data:season}}).body;assert.match(archiveHtml,/0 : 0/);assert.match(archiveHtml,/Ανδρέας Πα\./);assert.match(archiveHtml,/>—<\/td>/);assert.doesNotMatch(archiveHtml,/null|Παπαδόπουλος|medical|parent_phone/);
-    assert.ok(requests.every(row=>['/api/public/site','/api/public/sections'].includes(row.path)&&[club,academy].includes(row.organization)&&row.cookie===undefined&&row.authorization===undefined));
+    assert.ok(requests.every(row=>(row.path==='/api/public/academy/navigation'?row.organization===null:['/api/public/site','/api/public/sections'].includes(row.path)&&[club,academy].includes(row.organization))&&row.cookie===undefined&&row.authorization===undefined));
     // Real /vote server loader + SSR, not a component-only synthetic count.
     sections[club].players=[
       {id:'public-first',organization_id:club,team_type:'First Team',name:'Published First Team Player',number:8,position:'Midfielder',image_url:null},

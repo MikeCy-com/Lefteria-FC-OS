@@ -6,9 +6,12 @@ const get = file => readFileSync(new URL('../../' + file,import.meta.url),'utf8'
 test('Academy directory reads canonical groups rather than exposing disconnected public snapshot groups',()=>{
   const reader=get('backend/src/LefteriaFc.Infrastructure/PublicContent/PostgresPublicContentRepository.cs');
   const migration=get('backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261115110000_CanonicalAcademyPublicDirectory.cs');
-  assert.match(reader,/organizationId == "lefteria_fc_academy"/);
+  assert.match(reader,/const string AcademyOrganization = "lefteria_fc_academy"/);
+  assert.match(reader,/organizationId == AcademyOrganization \? await ReadAcademyGroupsAsync\(token\)/);
+  assert.match(reader,/if \(club is not null && club\.OrganizationId != AcademyOrganization\) return null;/);
   assert.match(reader,/club\.read_public_academy_group_directory\(\)::text/);
-  assert.match(reader,/if \(approvedJson is null\) return null;/);
+  assert.match(reader,/if \(json is null\) return null;/);
+  assert.match(reader,/groups\.All\(group => group\?\.OrganizationId == AcademyOrganization\)/);
   assert.doesNotMatch(reader,/Read<PublicAcademyGroup>\(PublicContentKinds\.AcademyGroup\)/);
   assert.match(migration,/FROM club\.academy_groups g/);
   assert.match(migration,/JOIN club\.academy_group_profiles p/);

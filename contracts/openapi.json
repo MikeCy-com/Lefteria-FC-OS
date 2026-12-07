@@ -8175,6 +8175,24 @@
         ],
         "type": "object"
       },
+      "PublicAcademyNavigation": {
+        "properties": {
+          "academy_groups": {
+            "items": {
+              "$ref": "#/components/schemas/PublicAcademyGroup"
+            },
+            "type": "array"
+          },
+          "organization_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "academy_groups"
+        ],
+        "type": "object"
+      },
       "PublicArticle": {
         "properties": {
           "audience": {
@@ -35410,6 +35428,49 @@
         },
         "tags": [
           "Payabl signed notifications"
+        ]
+      }
+    },
+    "/api/public/academy/navigation": {
+      "get": {
+        "operationId": "GetPublicAcademyNavigation",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAcademyNavigation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
         ]
       }
     },

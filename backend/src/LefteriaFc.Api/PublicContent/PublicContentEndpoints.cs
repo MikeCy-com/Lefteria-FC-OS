@@ -13,6 +13,22 @@ public static class PublicContentEndpoints
             return await Execute(organization_id,service,context,token,site=>SiteView(site,now),matchRoutesAt:now);
         })
             .WithName("GetPublicSite").Produces<PublicSiteResult>().Produces<PublicContentError>(400).Produces<PublicContentError>(503);
+        group.MapGet("/academy/navigation", async (PublicContentService service, HttpContext context, CancellationToken token) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            if (!string.Equals(context.Request.Path.Value, "/api/public/academy/navigation", StringComparison.Ordinal))
+                return Results.NotFound();
+            if (context.Request.Query.Count != 0)
+                return Results.Json(new PublicContentError("Μη έγκυρα φίλτρα.", "invalid_filters"), statusCode: 400);
+            try
+            {
+                var navigation = await service.GetAcademyNavigationAsync(token);
+                return navigation is null ? Unavailable() : Results.Ok(navigation);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception) { return Unavailable(); }
+        }).WithName("GetPublicAcademyNavigation").Produces<PublicAcademyNavigation>()
+            .Produces<PublicContentError>(400).Produces(404).Produces<PublicContentError>(503);
         group.MapGet("/news", async (string? organization_id, string? category, int? offset, int? limit,
             PublicContentService service, HttpContext context, CancellationToken token) =>
         {
