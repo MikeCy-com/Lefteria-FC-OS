@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -263,10 +264,26 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id) VALUES('lefteria_fc_academy',{input.Accounts.GroupId},{city},{site},{scope})");
             await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,403);
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_location_admin_grants(admin_account_id,location_id,role) SELECT id,{site},'location_manager' FROM identity.admin_accounts WHERE username={adminName}");
-            var monthlyAttendance=await CalendarRequestAsync(coach,HttpMethod.Get,"/api/mobile/coach/attendance/stats?month=2026-09",null,200);
-            Check.Equal("lefteria_fc_academy",monthlyAttendance.GetProperty("organization_id").GetString(),"Coach attendance had the wrong owner.");
-            Check.Equal("2026-09",monthlyAttendance.GetProperty("month").GetString(),"Coach attendance used the wrong month.");
-            Check.True(monthlyAttendance.GetProperty("sessions_with_marks").GetInt32()>=0,"Coach attendance count was negative.");
+            // The private attendance read binds a tracked device session. The normal fixture host
+            // intentionally keeps tracking disabled to exercise older calendar clients.
+            using(var tracked=factory.WithWebHostBuilder(host=>host.ConfigureAppConfiguration((_,config)=>
+                config.AddInMemoryCollection(new Dictionary<string,string?>{["MobileAuth:TrainingSessionTrackingEnabled"]="true"}))))
+            using(var reportCoach=tracked.CreateClient(new(){AllowAutoRedirect=false}))
+            {
+                var sequence=++clientSequence;
+                database.TrackClient(sequence);
+                reportCoach.DefaultRequestHeaders.Add("X-Identity-Test-Client",sequence.ToString());
+                var login=await LoginAsync(reportCoach,input.Accounts.StaffPhone,"coach");
+                var sid=Guid.Parse(Claims(login.GetProperty("token").GetString()!).GetProperty("sid").GetString()!);
+                try
+                {
+                    var monthlyAttendance=await CalendarRequestAsync(reportCoach,HttpMethod.Get,"/api/mobile/coach/attendance/stats?month=2026-09",null,200);
+                    Check.Equal("lefteria_fc_academy",monthlyAttendance.GetProperty("organization_id").GetString(),"Coach attendance had the wrong owner.");
+                    Check.Equal("2026-09",monthlyAttendance.GetProperty("month").GetString(),"Coach attendance used the wrong month.");
+                    Check.True(monthlyAttendance.GetProperty("sessions_with_marks").GetInt32()>=0,"Coach attendance count was negative.");
+                }
+                finally { await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM identity.training_mobile_sessions WHERE device_session_id={sid}"); }
+            }
             var rejected=await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,200);
             Check.Equal("rejected",rejected.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==guestReport).GetProperty("status").GetString(),"Location-authorized management could not reject a report.");
             await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},409);
