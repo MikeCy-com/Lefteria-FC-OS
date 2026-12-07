@@ -79,7 +79,7 @@
   const weekDays = $derived(calendarWeekDays(selectedDate));
   const monthDays = $derived(calendarMonthDays(month));
   const selectedPlayer = $derived(calendar?.players.find((player) => player.id === calendar.selected_player_id));
-  const responseChoices = Object.keys(AVAILABILITY_LABELS) as AvailabilityStatus[];
+  const responseChoices = ['going','not_going'] as const;
   const greekWords = new Intl.Collator('el-GR', {sensitivity:'base'});
   const filters: { value: 'all' | CalendarKind; label: string }[] = [
     { value: 'all', label: 'Όλα' }, { value: 'training', label: CALENDAR_KIND_LABELS.training },
@@ -165,10 +165,10 @@
   </a>
 {/snippet}
 
-{#snippet responseButton(item: MobileCalendarItem, value: AvailabilityStatus, current: string | undefined)}
-  <button type="button" class="response-choice" data-choice={value} aria-pressed={current===value}
+{#snippet responseButton(item: MobileCalendarItem, value: (typeof responseChoices)[number], current: string | undefined)}
+  <button type="button" class="response-choice binary-rsvp" data-choice={value} aria-label={AVAILABILITY_LABELS[value]} title={AVAILABILITY_LABELS[value]} aria-pressed={current===value}
     onclick={() => void onRespond(item, value)} data-testid={`calendar-rsvp-${value}-${calendarItemKey(item)}`}>
-    {#if value!=='maybe'}<span class="choice-icon"><MobileIcon name={value==='going'?'check':'close'} size={14}/></span>{/if}{AVAILABILITY_LABELS[value]}
+    <span class="choice-icon"><MobileIcon name={value==='going'?'check':'close'} size={21}/></span>
   </button>
 {/snippet}
 
@@ -334,7 +334,6 @@
                 {#if teams}
                   <div class="fixture-response-tools">
                     <div class="fixture-actions">{@render fixtureDetails(item, matchHref)}</div>
-                    {@render responseButton(item, 'maybe', ownResponse?.status)}
                   </div>
                   <div class="fixture-decisions">
                     {@render responseButton(item, 'going', ownResponse?.status)}
@@ -623,4 +622,10 @@
   }
   .calendar-page > header p { margin:2px 0 0; color:var(--lf-muted); font-size:12px; line-height:1.45; }
   .calendar-page.detail-only { grid-template-columns:minmax(0,1fr); }
+
+  button.binary-rsvp { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }
+  button.binary-rsvp[data-choice="going"] { color:#34d399; }
+  button.binary-rsvp[data-choice="not_going"] { color:#f87171; }
+  button.binary-rsvp[data-choice="going"][aria-pressed="true"] { color:#fff; background:#047857; border-color:#047857; }
+  button.binary-rsvp[data-choice="not_going"][aria-pressed="true"] { color:#fff; background:#b91c1c; border-color:#b91c1c; }
 </style>

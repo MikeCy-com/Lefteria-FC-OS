@@ -410,9 +410,9 @@
         {#if role==='player' && onRespond && !nextMatch.is_cancelled}
           <fieldset class="match-rsvp" disabled={busy} data-testid="player-matchday-rsvp">
             <legend>Η δήλωση συμμετοχής μου: {playerRsvp==='going'?'Θα έρθω':playerRsvp==='not_going'?'Δεν θα έρθω':playerRsvp==='maybe'?'Ίσως':'Χωρίς απάντηση'}</legend>
-            {#each [['going','Θα έρθω'],['not_going','Δεν θα έρθω'],['maybe','Ίσως']] as choice}
-              <button type="button" aria-pressed={playerRsvp===choice[0]}
-                onclick={()=>void onRespond?.(nextMatch,choice[0] as AvailabilityStatus)}>{choice[1]}</button>
+            {#each [['going','Θα έρθω'],['not_going','Δεν θα έρθω']] as choice}
+              <button type="button" class="binary-rsvp" data-choice={choice[0]} aria-label={choice[1]} title={choice[1]} aria-pressed={playerRsvp===choice[0]}
+                onclick={()=>void onRespond?.(nextMatch,choice[0] as AvailabilityStatus)}><MobileIcon name={choice[0]==='going'?'check':'close'} size={21}/></button>
             {/each}
           </fieldset>
         {/if}
@@ -453,8 +453,8 @@
                 <details class="training-rsvp">
                   <summary aria-label={'Δήλωση συμμετοχής · '+event.title}><MobileIcon name="chevron" size={15}/>Συμμετοχή</summary>
                   <div class="player-training-buttons" role="group" aria-label={'Διαθεσιμότητα προπόνησης '+event.title}>
-                    {#each [['going','Θα έρθω'],['not_going','Δεν θα έρθω'],['maybe','Ίσως']] as choice}
-                      <button type="button" disabled={busy} onclick={()=>void onRespond?.(event,choice[0] as AvailabilityStatus)}>{choice[1]}</button>
+                    {#each [['going','Θα έρθω'],['not_going','Δεν θα έρθω']] as choice}
+                      <button type="button" class="binary-rsvp" data-choice={choice[0]} aria-label={choice[1]} title={choice[1]} disabled={busy} onclick={()=>void onRespond?.(event,choice[0] as AvailabilityStatus)}><MobileIcon name={choice[0]==='going'?'check':'close'} size={21}/></button>
                     {/each}
                   </div>
                 </details>
@@ -798,4 +798,10 @@
     [data-home-role='management'] :is(.home-list .section-label,.agenda .panel-heading),
     [data-home-role='coach'] .training-list .section-label { min-height:44px; }
   }
+
+  button.binary-rsvp { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }
+  button.binary-rsvp[data-choice="going"] { color:#34d399; }
+  button.binary-rsvp[data-choice="not_going"] { color:#f87171; }
+  button.binary-rsvp[data-choice="going"][aria-pressed="true"] { color:#fff; background:#047857; border-color:#047857; }
+  button.binary-rsvp[data-choice="not_going"][aria-pressed="true"] { color:#fff; background:#b91c1c; border-color:#b91c1c; }
 </style>

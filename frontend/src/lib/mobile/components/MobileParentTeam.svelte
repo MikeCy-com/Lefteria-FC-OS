@@ -72,7 +72,7 @@
           <a class="own-reply" {href} onclick={e=>followChildLink(e,onNavigate)}><MobileIcon name="calendar" size={16}/>Δήλωση συμμετοχής · {own.player.name}</a>
         {/if}
         <div class="counts">{#each Object.entries(teamRsvpLabels) as [status,label]}<span>{label} <b>{rows.filter(row=>row.status===status).length}</b></span>{/each}</div>
-        <ul>{#each rows as r (r.player.id)}<li class="rsvp"><span>{r.player.name}</span><strong>{teamRsvpLabels[r.status]}</strong></li>{/each}</ul>
+        <ul>{#each rows as r (r.player.id)}<li class="rsvp"><span>{r.player.name}</span><strong class="team-rsvp-status" data-status={r.status} title={teamRsvpLabels[r.status]}><span class="rsvp-sr-only">{teamRsvpLabels[r.status]}</span>{#if r.status==='going' || r.status==='not_going'}<MobileIcon name={r.status==='going'?'check':'close'} size={20}/>{:else}<span aria-hidden="true">—</span>{/if}</strong></li>{/each}</ul>
       </div>
     {:else}<p>Δεν υπάρχει σημερινός αγώνας ή προπόνηση για δηλώσεις συμμετοχής.</p>{/each}
   </section>
@@ -96,4 +96,9 @@
   .schedule {white-space:pre-line;} .counts {display:flex;flex-wrap:wrap;gap:6px;}.counts span {padding:4px 7px;background:var(--lf-bg);border-radius:5px;color:var(--lf-muted);font-size:12px;}.counts b {color:var(--lf-text);}
   .rsvp,dl div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-block:8px;font-size:14px;}.rsvp strong,dd {text-align:end;}.rsvp strong {font-size:13px;} dt {color:var(--lf-muted);}
   .retry {min-height:44px;color:var(--lf-text);background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:6px;}
+
+  .team-rsvp-status { display:inline-flex; align-items:center; justify-content:center; min-width:24px; color:var(--lf-muted); }
+  .team-rsvp-status[data-status="going"] { color:#34d399; }
+  .team-rsvp-status[data-status="not_going"] { color:#f87171; }
+  .rsvp-sr-only { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 </style>
