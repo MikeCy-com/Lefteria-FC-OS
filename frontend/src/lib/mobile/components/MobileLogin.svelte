@@ -123,7 +123,7 @@
 
       {#if step === 'phone'}
         <form onsubmit={(event) => { event.preventDefault(); void run(() => onRequestOtp(phone.trim())); }}
-          aria-describedby={error ? `${id}-error` : undefined} data-testid="phone-step">
+          class="phone-step" aria-describedby={error ? `${id}-error` : undefined} data-testid="phone-step">
           <fieldset disabled={isBusy}>
             <label for={`${id}-phone`}>Αριθμός τηλεφώνου</label>
             <div class="phone-field">
@@ -279,7 +279,8 @@
     .login-topbar { grid-column:1; grid-row:2; justify-self:end; justify-content:center; min-height:44px; padding:0 16px; border:0; box-shadow:none; }
     .login-topbar .brand, .login-welcome { display:none; }
     .guest-login-link { font-size:13px; }
-    .login-content { grid-column:1/-1; grid-row:1; align-content:center; width:min(100vw,432px); padding:env(safe-area-inset-top,0px) 24px 24px; }
+    .login-content { grid-column:1/-1; grid-row:1; align-content:center; width:min(100vw,432px); padding:env(safe-area-inset-top,0px) 24px 28px; }
+    .login-content:has(.phone-step) { padding-bottom:30px; }
     .phone-brand { display:grid; justify-items:center; gap:0; margin-bottom:40px; text-align:center; }
     .phone-brand img { object-fit:contain; filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--lf-accent) 25%,transparent)); }
     .phone-brand a { display:block; height:128px; }
@@ -295,48 +296,61 @@
     fieldset { gap:8px; }
     label { margin:0; color:#a1a1aa; font-weight:400; }
     input, select { background:#161616; border:1px solid #2a2a2a; border-radius:12px; }
+    .phone-step .phone-field input { padding:14px 40px; line-height:28px; }
     .phone-field input { min-height:58px; font-size:18px; }
     .phone-field :global(svg) { top:50%; transform:translateY(-50%); }
     .hint, .remember-choice p { margin:0; color:var(--lf-muted); font-size:12px; }
     .remember-choice { gap:12px; margin:12px 0; }
-    .remember-toggle { min-height:24px; color:#d4d4d8; }
+    .remember-toggle { position:relative; min-height:20px; color:#d4d4d8; cursor:pointer; }
+    .remember-toggle::after { content:""; position:absolute; inset:-5px 0; }
+    .remember-toggle input { position:relative; z-index:1; appearance:none; box-sizing:border-box; width:16px; height:16px; padding:0; border:1px solid #71717a; border-radius:0; background:transparent; }
+    .remember-toggle input:checked { border-color:var(--lf-accent); background:var(--lf-accent); }
+    .remember-toggle input:checked::after { content:""; display:block; width:5px; height:9px; margin:0 auto; border:solid #080808; border-width:0 2px 2px 0; transform:rotate(45deg); }
     .remember-duration label { font-size:12px; }
-    .remember-duration select { height:40px; padding-block:0; border-radius:0; }
+    .remember-duration select { height:40px; padding-block:0; border-radius:0; font-size:14px; }
     select:disabled { opacity:.5; }
-    .primary { justify-content:center; min-height:52px; margin:0; border-radius:12px; }
+    .primary { justify-content:center; min-height:44px; padding:14px; border:0; margin:0; border-radius:12px; font-weight:600; line-height:1.6; color:#000; }
     .signup-prompt { display:grid; justify-content:center; justify-items:center; gap:0; margin-top:20px; padding-top:16px; text-align:center; }
-    .signup-prompt p { font-size:12px; }
+    .signup-prompt p { font-size:12px; line-height:16px; }
     .signup-prompt button { font-size:14px; }
-    .login-form-panel h2 { margin:0; font:400 32px/28px 'Bebas Neue',sans-serif; letter-spacing:.02em; text-align:center; text-transform:uppercase; }
+    .login-form-panel h2 { margin:0; font:500 32px/28px 'Bebas Neue',sans-serif; letter-spacing:.02em; text-align:center; text-transform:uppercase; }
     .login-form-panel .intro { margin:6px 0 20px; color:#a1a1aa; text-align:center; font-size:14px; line-height:20px; }
-    .phone-field input:focus-visible, .login-form-panel input:focus-visible, .otp-entry:focus-within .current { outline:2px solid var(--lf-accent); outline-offset:0; }
+    .phone-field input:focus-visible, .login-form-panel input:focus-visible { border-color:var(--lf-accent); outline:1px solid var(--lf-accent); outline-offset:0; }
+    .phone-step .phone-field input:focus-visible { outline:2px solid transparent; box-shadow:0 0 0 2px color-mix(in srgb,var(--lf-accent) 20%,transparent); }
     .phone-field input::placeholder { color:#71717a; }
     label { line-height:20px; }
     .hint, .remember-choice p { line-height:16px; }
-    .signup-prompt button { padding:2px 4px; min-height:32px; }
+    .signup-prompt button { position:relative; padding:0; min-height:20px; margin:4px 0 2px; font-weight:600; line-height:20px; }
+    .signup-prompt button::after { content:""; position:absolute; inset:-12px 0; }
+    .remember-choice p { line-height:20px; }
     .primary.verify-code:not(.ready) { display:none; }
     .login-form-panel form:has(.registration-phone) fieldset { gap:6px; }
-    form:has(.registration-phone) fieldset > label { margin-top:12px; font-size:12px; line-height:16px; }
+    form:has(.registration-phone) fieldset > label { margin-top:14px; font-size:12px; line-height:16px; }
     form:has(.registration-phone) h2:focus { outline:none; }
     form:has(.registration-phone) fieldset > label:first-child { margin-top:0; }
-    form:has(.registration-phone) fieldset input { min-height:52px; background:#1a1a1a; }
+    form:has(.registration-phone) .intro { margin-top:4px; }
+    form:has(.registration-phone) fieldset input { min-height:50px; padding:12px 16px; font-size:16px; line-height:1.6; background:#1a1a1a; border-color:#262626; }
+    form:has(.registration-phone) .registration-phone input { padding-left:48px; }
+    .registration-phone :global(svg) { left:16px; }
     form:has(.registration-phone) .primary { margin-top:14px; }
-    form:has(.registration-phone) .back { display:flex; width:100%; justify-content:center; color:#a1a1aa; font-size:14px; }
+    form:has(.registration-phone) .back { display:flex; width:100%; margin-top:8px; justify-content:center; color:#a1a1aa; font-size:14px; line-height:20px; }
     .remember-choice p, .hint, .signup-prompt p { color:#a1a1aa; }
-    .step-icon { width:56px; height:56px; margin:0 auto 16px; border-radius:50%; }
+    .step-icon { background:color-mix(in srgb,var(--lf-accent) 10%,transparent); width:56px; height:56px; margin:0 auto 16px; border-radius:50%; }
     .role-pill { margin:8px auto; }
     .code-label { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
     .otp-entry { position:relative; margin:8px 0; }
-    form:has(.otp-entry) .remember-choice { margin:0 0 4px; }
+    form:has(.otp-entry) .intro { margin-top:4px; }
+    form:has(.otp-entry) .intro strong { font-weight:500; }
+    form:has(.otp-entry) .remember-choice { margin:0 0 8px; }
     form:has(.otp-entry) .otp-entry { margin:4px 0; }
     .otp-actions { margin-top:16px; }
-    .otp-actions .text-button { position:relative; min-height:24px; padding:0; color:#a1a1aa; font-size:14px; }
+    .otp-actions .text-button { position:relative; line-height:20px; min-height:20px; padding:0; color:#a1a1aa; font-size:14px; }
     .otp-actions .text-button::after { content:""; position:absolute; inset:-10px 0; }
     .otp-actions .text-button.accent { color:var(--lf-accent); }
     .otp-entry input { position:absolute; z-index:1; inset:0; height:100%; opacity:0; cursor:text; }
     .otp-cells { display:grid; grid-template-columns:repeat(6,minmax(0,48px)); justify-content:center; gap:8px; }
     .otp-cells span { display:grid; place-items:center; height:56px; border:1px solid #2a2a2a; border-radius:12px; background:#161616; font-size:20px; font-weight:700; }
-    .otp-entry:focus-within .current { outline:2px solid var(--lf-accent); }
+    .otp-entry:focus-within .current { border-color:var(--lf-accent); outline:2px solid color-mix(in srgb,var(--lf-accent) 35%,transparent); outline-offset:2px; }
     .login-install { grid-column:2; grid-row:2; justify-self:start; align-items:center; min-height:52px; padding:0 12px; }
     .login-install :global(.public-app-open) { padding:4px 0; border:0; background:transparent; color:var(--lf-muted); font-size:12px; }
     .guest-login-link { font-size:12px; }

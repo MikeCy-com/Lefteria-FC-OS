@@ -151,10 +151,17 @@
   }
 </script>
 
+{#snippet dayDetail(item: MobileCalendarItem, href: string)}
+  <a class="agenda-detail" {href} aria-label={`Λεπτομέρειες · ${item.title}`}>
+    <span class="detail-label">{item.kind==='training'?'Λεπτομέρειες προπόνησης':'Λεπτομέρειες'}</span><span class="detail-short">Λεπτομέρειες</span><MobileIcon name="chevron" size={12}/>
+  </a>
+{/snippet}
+
 {#snippet monthNavigation()}
   <div class="month-heading">
     <button class="month-arrow" type="button" disabled={busy || month === '0001-01'} aria-label="Προηγούμενος μήνας" onclick={() => void changeMonth(-1)}><MobileIcon name="chevron" size={17}/></button>
-    <h2>{formatCalendarDate(`${month}-01`, { month: 'long', year: 'numeric' })}</h2>
+    <h2><span class="month-long">{formatCalendarDate(`${month}-01`, { month: 'long', year: 'numeric' })}</span>
+      {#if matchList}<span class="month-short">{formatCalendarDate(`${month}-01`, {month:'short'})}<small>{month.slice(0,4)}</small></span>{/if}</h2>
     <button class="month-arrow" type="button" disabled={busy || month === '9999-12'} aria-label="Επόμενος μήνας" onclick={() => void changeMonth(1)}><MobileIcon name="chevron" size={17}/></button>
     {#if !matchList}
     <button class="month-toggle" type="button" aria-expanded={showMonth} aria-controls={`${id}-month`} onclick={() => { showMonth = !showMonth; }}><MobileIcon name="calendar" size={14}/>{showMonth ? 'Κλείσιμο' : 'Μήνας'}</button>
@@ -163,7 +170,7 @@
 {/snippet}
 
 <section class="calendar-page" class:detail-only={!!initialEvent} class:match-list={matchList} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου ανά μήνα':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
+  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
 
   {#if !initialEvent}
   <div class="calendar-controls">
@@ -180,7 +187,7 @@
       {#each matchTabs as tab}
         {#if tab.value!=='other' || matchGroups.other.length || chosenMatchGroup==='other'}
           <button type="button" aria-pressed={matchGroup===tab.value} onclick={()=>{chosenMatchGroup=tab.value;}}
-            data-testid={'matches-filter-'+tab.value}>{tab.label}{#if status==='ready'} ({matchGroups[tab.value].length}{calendar?.next_offset!=null?'+':''}){/if}</button>
+            data-testid={'matches-filter-'+tab.value}>{tab.label}{#if status==='ready'}{' ('}{matchGroups[tab.value].length}{calendar?.next_offset!=null?'+':''}){/if}</button>
         {/if}
       {/each}
     </nav>
@@ -239,8 +246,9 @@
           {@const ownResponse = item.responses.find((response) => response.player_id === calendar.selected_player_id)}
           {@const mapUrl = safeCalendarLink(item.location_url)}
           {@const teams = matchList ? calendarMatchTeams(item.title) : null}
-          {@const matchHref = `/app/match/${encodeURIComponent(item.id)}${role === 'parent' && playerId ? '?player_id=' + encodeURIComponent(playerId) : ''}`}
-          <article class="event-card" class:paired-fixture={!!teams} class:cancelled={item.is_cancelled} data-testid={`calendar-item-${key}`}>
+          {@const matchHref = `/app/${item.kind}/${encodeURIComponent(item.id)}${role === 'parent' && playerId ? '?player_id=' + encodeURIComponent(playerId) : ''}`}
+          <article class="event-card" class:day-event={!matchList && !initialEvent} class:staff-day={staff && !matchList && !initialEvent} class:paired-fixture={!!teams} class:cancelled={item.is_cancelled} data-testid={`calendar-item-${key}`}>
+            <div class="event-information">
             {#if teams}
               <h3 class="fixture-pair">
                 {#each teams as team, index}
@@ -257,11 +265,11 @@
             <h3>{#if matchList}<a href={matchHref}>{item.title}</a>{:else}{item.title}{/if}</h3>
             {#if matchList && !item.is_cancelled && calendarMatchStatus(item)}<p class="fixture-status">{calendarMatchStatus(item)}</p>{/if}
             <div class="event-meta">
-              <time datetime={item.date}>{#if teams}<span class="fixture-meta-icon"><MobileIcon name="calendar" size={10}/></span><span class="fixture-weekday">{formatCalendarDate(item.date, { weekday: 'short' })} </span>{/if}{formatCalendarDate(item.date, { day: 'numeric', month: 'short' })}{#if item.end_date !== item.date} – {formatCalendarDate(item.end_date, { day: 'numeric', month: 'short' })}{/if}</time>
-              {#if item.start_time}<span>{#if teams}<span class="fixture-meta-icon"><MobileIcon name="clock" size={10}/></span>{/if}{item.start_time}</span>{/if}
+              <time class:agenda-date={item.date === item.end_date && item.date === selectedDate} datetime={item.date}>{#if teams}<span class="fixture-meta-icon"><MobileIcon name="calendar" size={10}/></span><span class="fixture-weekday">{formatCalendarDate(item.date, { weekday: 'short' })} </span>{/if}{formatCalendarDate(item.date, { day: 'numeric', month: 'short' })}{#if item.end_date !== item.date} – {formatCalendarDate(item.end_date, { day: 'numeric', month: 'short' })}{/if}</time>
+              {#if item.start_time}<span><span class="fixture-meta-icon"><MobileIcon name="clock" size={10}/></span>{item.start_time}</span>{/if}
               {#if item.arrival_time}<span>Άφιξη: {item.arrival_time}</span>{/if}
               {#if item.duration_minutes != null}<span>{item.duration_minutes} λεπτά</span>{/if}
-              {#if item.location}<span>{#if teams}<span class="fixture-meta-icon"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>{/if}{item.location}</span>{/if}
+              {#if item.location}<span><span class="fixture-meta-icon"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>{item.location}</span>{/if}
               {#if mapUrl}<a href={mapUrl} target="_blank" rel="noopener noreferrer">Χάρτης ↗</a>{/if}
             </div>
             </div>
@@ -269,6 +277,9 @@
               <div class="fixture-actions"><a href={matchHref} aria-label={`Λεπτομέρειες αγώνα · ${item.title}`}>Λεπτομέρειες αγώνα</a>
                 <small>{#if role === 'coach'}{calendarOrganizationLabel(item.organization_id)} {/if}{#if !item.is_cancelled}{calendarMatchStatus(item)}{/if}</small>
               </div>
+            {/if}
+            {#if !matchList && !initialEvent && (staff || !calendar.selected_player_id)}
+              {@render dayDetail(item, matchHref)}
             {/if}
             {#if item.is_cancelled}<p class="cancel-label">Ακυρώθηκε{item.cancel_reason ? ` · ${item.cancel_reason}` : ''}</p>{/if}
             {#if item.member_summary}<p class="event-text">{item.member_summary}</p>{/if}
@@ -280,12 +291,16 @@
                 <MobileMatchday controller={matchController} {item} {role}/>
               {/key}
             {/if}
+            </div>
             {#if !staff && calendar.selected_player_id}
+              <div class:day-responses={!initialEvent && !matchList}>
+              {#if !initialEvent && !matchList}{@render dayDetail(item, matchHref)}{/if}
               <fieldset class="availability" disabled={busy || item.is_cancelled} data-testid={`calendar-availability-${key}`}>
                 <legend>Η απάντησή {role === 'parent' ? `του παιδιού · ${selectedPlayer?.name ?? ''}` : 'μου'}</legend>
-                {#each responseChoices as [value, label]}<button type="button" aria-pressed={ownResponse?.status === value} onclick={() => void onRespond(item, value)} data-testid={`calendar-rsvp-${value}-${key}`}>{label}</button>{/each}
+                {#each responseChoices as [value, label]}<button type="button" aria-pressed={ownResponse?.status === value} onclick={() => void onRespond(item, value)} data-testid={`calendar-rsvp-${value}-${key}`}>{#if value!=='maybe'}<span class="choice-icon"><MobileIcon name={value==='going'?'check':'close'} size={14}/></span>{/if}{label}</button>{/each}
               </fieldset>
-              <p class="reply-state">{ownResponse ? `Αποθηκευμένη απάντηση: ${responseLabel(ownResponse.status)}` : 'Δεν έχει δοθεί απάντηση.'}</p>
+              </div>
+              <p class="reply-state" class:unanswered={!ownResponse}>{ownResponse ? `Αποθηκευμένη απάντηση: ${responseLabel(ownResponse.status)}` : 'Δεν έχει δοθεί απάντηση.'}</p>
             {:else if staff}
               {#if matchController && item.kind==='match' && !item.is_cancelled && (role==='coach'||role==='management')}
                 <button type="button" class="replies-toggle" aria-expanded={matchWorkspaceKey===key} disabled={busy}
@@ -330,11 +345,11 @@
     {/if}
     {#if !initialEvent && !matchList}
       <section class="upcoming" aria-labelledby={`${id}-upcoming`}>
-        <h2 id={`${id}-upcoming`}>Επερχόμενα του μήνα</h2>
+        <h2 id={`${id}-upcoming`}>Επερχόμενα</h2>
         {#each upcomingItems as item (calendarItemKey(item))}
           <a href={`/app/${item.kind}/${encodeURIComponent(item.id)}${role === 'parent' && playerId ? '?player_id=' + encodeURIComponent(playerId) : ''}`}>
-            <span><strong>{item.title}</strong><small>{formatCalendarDate(item.date)}{item.start_time ? ' · ' + item.start_time : ''}</small></span>
-            <MobileIcon name="arrow" size={16}/>
+            <span><strong>{item.title}</strong><small><time datetime={item.date} title={formatCalendarDate(item.date)}>{formatCalendarDate(item.date,{weekday:'short',day:'numeric',month:'short'})}</time>{item.start_time ? ' · ' + item.start_time : ''}</small></span>
+            <b class="upcoming-detail">Λεπτομέρειες</b><span class="upcoming-arrow"><MobileIcon name="arrow" size={16}/></span>
           </a>
         {:else}<p>Δεν εμφανίζονται επερχόμενες καταχωρίσεις για αυτό το φίλτρο.</p>{/each}
       </section>
@@ -357,6 +372,7 @@
   .match-empty { display:grid; justify-items:center; gap:12px; padding:50px 16px; text-align:center; color:var(--lf-muted); }
   .match-empty :global(svg) { color:#666; }
   .match-empty p { margin:0; font-size:14px; }
+  .detail-short,.month-short,.choice-icon,.agenda-detail,.upcoming-detail { display:none; }
   .fixture-pair,.fixture-actions,.fixture-meta-icon,.fixture-weekday,.match-title-compact,.match-month-bottom { display:none; }
   .fixture-status { margin:2px 0; color:var(--lf-accent); font-size:12px; }
   .event-heading h3 a { color:inherit; text-decoration:none; }
@@ -406,7 +422,7 @@
   .upcoming p { margin:4px 0; color:var(--lf-muted); font-size:12px; }
   .upcoming h2 { margin:0; font-size:16px; }
   .upcoming a { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border:1px solid #1e1e1e; border-radius:12px; background:#121212; color:#fff; text-decoration:none; }
-  .upcoming a span { display:grid; gap:3px; padding-inline-start:12px; border-inline-start:4px solid var(--lf-gold); }
+  .upcoming a > span:first-child { display:grid; gap:3px; padding-inline-start:12px; border-inline-start:4px solid var(--lf-gold); }
   .upcoming strong { font-size:14px; font-weight:500; }
   .upcoming small { color:var(--lf-muted); font-size:12px; }
   .event-card { padding:12px; border:1px solid #ffffff10; border-radius:6px; background:#111; overflow-wrap:anywhere; }
@@ -432,11 +448,46 @@
   .replies strong { flex-shrink:0; color:var(--lf-gold-light); font-size:11px; font-weight:500; }
   .more-events { margin:16px 0; color:var(--lf-muted); font-size:11px; text-align:center; }
   @media(max-width:729px) {
+    .day-event .event-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; gap:2px 8px; min-height:48px; }
+    .day-event .event-heading h3 { grid-area:1 / 1; align-self:center; margin:0; }
+    .day-event .event-type { grid-area:1 / 2; flex-wrap:wrap; justify-content:flex-end; align-self:center; margin:0; max-width:112px; color:var(--lf-muted); }
+    .day-event .event-meta { grid-column:1/-1; gap:4px 8px; align-items:center; color:var(--lf-muted); font-size:12px; }
+    .day-event .agenda-date { display:none; }
+    .day-event .fixture-meta-icon,.choice-icon { display:inline-flex; margin-inline-end:4px; vertical-align:middle; }
+    .day-event { border-radius:0; }
+    .agenda-detail { display:inline-flex; align-items:center; gap:4px; min-height:44px; margin-top:8px; color:var(--lf-accent); text-decoration:none; font-size:12px; }
+    .agenda-detail :global(svg) { transform:rotate(-90deg); }
+    .day-responses { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:8px; margin-top:8px; }
+    .day-responses .agenda-detail { margin:0; }
+    .day-responses .detail-label { display:none; }
+    .day-responses .detail-short { display:inline; }
+    .day-event .availability { gap:4px; margin:0; min-width:0; }
+    .day-event .availability button { min-width:0; }
+    .day-event .availability legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .day-event .availability button { font-size:12px; border-radius:8px; background:#1a1a1a; }
+    .day-event .availability button[aria-pressed="true"] { border-color:var(--lf-accent); color:var(--lf-accent); }
+    .staff-day { padding:0; border:0; background:none; }
+    .staff-day > .event-information { padding:12px; border:1px solid #ffffff10; background:#111; }
+    .staff-day .replies-toggle { margin-top:10px; padding-inline:12px; border-radius:4px; background:#0e0e0e; text-align:center; }
+    .day-event .reply-state.unanswered,.paired-fixture .reply-state.unanswered { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .upcoming a { min-height:70px; padding:12px 16px; border-radius:8px; }
+    .upcoming a > span:first-child { flex:1; }
+    .upcoming .upcoming-arrow { display:none; }
+    .upcoming { gap:8px; }
+    .upcoming h2 { font:700 16px/1.2 var(--lf-heading); }
+    .upcoming strong { font-weight:400; }
+    .upcoming-detail { display:inline; color:var(--lf-accent); font-size:12px; font-weight:400; }
     .calendar-page.match-list { position:relative; gap:20px; padding-top:16px; }
     .match-title-wide,.match-month-top { display:none; }
     .match-title-compact,.match-month-bottom { display:block; }
     .match-list .player-name { position:absolute; top:16px; right:0; max-width:30%; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .match-list:has(.player-name) > header { padding-inline-end:32%; }
+    .match-list[data-calendar-role="player"] > header { padding-inline-end:118px; }
+    .match-list .player-name { right:auto; left:60px; max-width:calc(100% - 177px); font-size:11px; color:var(--lf-muted); }
+    .match-list[data-calendar-role="player"] .match-month-top { position:absolute; top:12px; right:0; display:block; width:118px; }
+    .match-list[data-calendar-role="player"] .match-month-bottom,.match-month-top .month-long { display:none; }
+    .match-month-top .month-heading { gap:0; margin:0; }
+    .match-month-top .month-short { display:block; font:600 12px/1.25 var(--lf-heading); }
+    .match-month-top .month-short small { display:block; font:400 10px/1.2 var(--lf-body); color:var(--lf-muted); }
     .match-tabs { margin:0; }
     .match-tabs button { min-height:44px; padding:8px 16px; border-radius:8px; background:#141414; color:#a1a1aa; font-size:12px; }
     .match-list .paired-fixture { padding:0 16px 12px; border-radius:12px; }
@@ -447,7 +498,7 @@
     .versus { color:var(--lf-muted); font:600 12px/1.2 var(--lf-body); }
     .paired-fixture .event-heading { padding:0; border:0; }
     .paired-fixture .event-heading h3,.paired-fixture .fixture-status,.paired-fixture .event-type { display:none; }
-    .paired-fixture .event-meta { color:var(--lf-muted); font-size:12px; min-height:24px; align-items:flex-start; }
+    .paired-fixture .event-meta { color:var(--lf-muted); font-size:12px; min-height:32px; padding-top:2px; align-items:flex-start; }
     .fixture-meta-icon { display:inline-flex; margin-inline-end:4px; vertical-align:baseline; }
     .fixture-weekday { display:inline; margin-inline-end:.25em; }
     .fixture-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -457,9 +508,15 @@
     .paired-fixture .availability { margin:0; gap:8px; }
     .paired-fixture .availability legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .paired-fixture .availability button { padding:8px 3px; border-radius:8px; font-size:12px; }
+    .paired-fixture .availability button:last-of-type { flex:0 1 54px; }
     .paired-fixture .availability button:nth-of-type(1) { color:#34d399; background:#10b9811a; border-color:#10b98133; }
     .paired-fixture .availability button:nth-of-type(2) { color:#f87171; background:#ef44441a; border-color:#ef444433; }
     .paired-fixture .availability button[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:-2px; font-weight:700; }
+  }
+  @media(max-width:359px) {
+    .day-responses { gap:5px; }
+    .day-responses .choice-icon { display:none; }
+    .day-responses .availability button { padding-inline:1px; white-space:nowrap; }
   }
   @media(min-width:320px) and (max-width:819px) {
     .calendar-page:not(.match-list):has(.player-picker) { position:relative; --picker-width:clamp(78px,25vw,150px); }

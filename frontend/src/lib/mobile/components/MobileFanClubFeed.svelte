@@ -149,7 +149,7 @@
   .feed-sections summary { display:list-item; align-content:center; min-height:44px; }
   .feed-heading { margin:14px 0 12px; }
   .feed-heading p { margin:0 0 4px; font:700 12px var(--lf-heading); letter-spacing:.08em; color:var(--lf-accent); }
-  .feed-heading h1 { font-size:16px; margin:0; }
+  .feed-heading h1 { font:700 16px/1.2 var(--lf-heading); margin:0; }
   .empty-feed { display:grid; justify-items:center; align-content:center; min-height:190px; padding:24px; text-align:center; border:1px dashed #ffffff26; border-radius:12px; background:rgb(255 255 255 / 2%); }
   .empty-feed span { width:48px; height:48px; display:grid; place-items:center; margin-bottom:12px; border-radius:8px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); color:var(--lf-accent); }
   .empty-feed p { margin:8px 0 0; color:var(--lf-muted); font-size:14px; }
@@ -194,11 +194,13 @@
     .fan-feed { padding-inline:2px; }
     .fan-search { padding:18px 0 8px; }
     .fan-search input[type='search'] { font-size:14px; line-height:20px; }
-    .feed-heading { margin-top:21px; }
+    .feed-heading { margin-top:20px; }
     .stream { margin-top:16px; }
     .fan-search label { padding-inline:12px; border-radius:8px; background:rgb(0 0 0 / 35%); }
+    .fan-search label :global(svg) { flex:none; }
     .fan-search button:disabled { background:#262626; }
-    .empty-feed { padding:32px; min-height:194px; }
+    .empty-feed { margin-inline-end:4px; padding:32px; min-height:194px; }
+    .empty-feed p { line-height:20px; }
     .empty-feed span { border-radius:12px; }
   }
   @media (prefers-reduced-motion:no-preference) {

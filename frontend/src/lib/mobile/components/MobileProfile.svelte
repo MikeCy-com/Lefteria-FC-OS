@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import type { components } from '../../api/schema';
   import type { FavoriteTeam, MobilePlayerOption, MobilePlayerOptionsStatus, MobileProfileUpdate } from '../controller.ts';
   import { AVATAR_FILE_TYPES, avatarFileError } from '../controller.ts';
@@ -20,6 +21,8 @@
     onUploadAvatar: (file: File) => boolean | Promise<boolean>;
     onLoadPlayerOptions: () => boolean | Promise<boolean>;
     onLogout: () => void;
+    awards?: Snippet;
+    focusAward?: string | null;
     clubName?: string;
     clubLogoUrl?: string | null;
     onOpenMore?: () => void;
@@ -28,8 +31,16 @@
   }
 
   let { user, busy = false, error = null, playerOptions = [], playerOptionsStatus = 'idle', playerOptionsError = null,
-    onSaveFavoriteTeam, onSaveProfile, onUploadAvatar, onLoadPlayerOptions, onLogout, onSwitchRole, onOpenMore, onOpenFamily, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null }: Props = $props();
+    onSaveFavoriteTeam, onSaveProfile, onUploadAvatar, onLoadPlayerOptions, onLogout, onSwitchRole, onOpenMore, onOpenFamily, awards, focusAward = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null }: Props = $props();
   const id = $props.id();
+  const wideProfile = new MediaQuery('(min-width: 730px)');
+  let awardsOpen = $state(false);
+  $effect(() => {
+    void user.id;
+    void user.role;
+    const code = focusAward;
+    awardsOpen = wideProfile.current || !!code;
+  });
   let draft = $state('');
   let submitting = $state(false);
   let saved = $state(false);
@@ -236,6 +247,10 @@
   }
 </script>
 
+{#snippet menuArrow()}
+  <svg class="menu-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+{/snippet}
+
 {#snippet infoIcon()}
   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>
 {/snippet}
@@ -374,12 +389,12 @@
     </dialog>
   {:else}
     <div class="profile-actions">
-      {#if onOpenFamily}<button type="button" disabled={isBusy} onclick={onOpenFamily} data-testid="profile-family">{@render infoIcon()}<span>Οικογενειακές ρυθμίσεις</span></button>{/if}
-      <button bind:this={notificationsTrigger} type="button" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications"><MobileIcon name="bell" size={18}/><span>Ειδοποιήσεις</span></button>
-      {#if onOpenMore}<button type="button" disabled={isBusy} onclick={onOpenMore} data-testid="profile-more"><MobileIcon name="plus" size={18}/><span>Περισσότερες ενότητες</span></button>{/if}
-      {#if user.role === 'fan'}<button bind:this={playerTrigger} type="button" disabled={isBusy} onclick={openPlayer} data-testid="profile-edit-favorite-player"><MobileIcon name="user" size={18}/><span>Αγαπημένος παίκτης</span></button>{/if}
+      {#if onOpenFamily}<button type="button" disabled={isBusy} onclick={onOpenFamily} data-testid="profile-family">{@render infoIcon()}<span>Οικογενειακές ρυθμίσεις</span>{@render menuArrow()}</button>{/if}
+      <button bind:this={notificationsTrigger} type="button" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications"><MobileIcon name="bell" size={18}/><span>Ειδοποιήσεις</span>{@render menuArrow()}</button>
+      {#if onOpenMore}<button type="button" disabled={isBusy} onclick={onOpenMore} data-testid="profile-more"><MobileIcon name="plus" size={18}/><span>Περισσότερες ενότητες</span>{@render menuArrow()}</button>{/if}
+      {#if user.role === 'fan'}<button bind:this={playerTrigger} type="button" disabled={isBusy} onclick={openPlayer} data-testid="profile-edit-favorite-player"><MobileIcon name="user" size={18}/><span>Αγαπημένος παίκτης</span>{@render menuArrow()}</button>{/if}
     <details class="account-info">
-      <summary>{@render infoIcon()}<span>Στοιχεία λογαριασμού</span></summary>
+      <summary>{@render infoIcon()}<span>Στοιχεία λογαριασμού</span>{@render menuArrow()}</summary>
       <dl class="identity-details">
         <div><dt>Τηλέφωνο</dt><dd>{user.phone}</dd></div>
         {#if user.birthday}<div><dt>Ημερομηνία γέννησης</dt><dd>{user.birthday}</dd></div>{/if}
@@ -420,12 +435,24 @@
   {/if}
 
   <div class="club-info"><img src={clubLogoUrl || '/mobile/club-logo.png'} alt=""/><div><strong>{clubName}</strong><p>One Team • One Dream</p></div></div>
-  <button class="logout" type="button" disabled={isBusy} onclick={onLogout} data-testid="profile-logout"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H4V3h5m6 4 5 5-5 5m5-5H9"/></svg>Αποσύνδεση</button>
+  <button class="logout" type="button" disabled={isBusy} onclick={onLogout} data-testid="profile-logout"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5m5 5H3" transform="translate(6 0)"/><path d="M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>Αποσύνδεση</button>
   </div>
+  {#if awards}
+    <details class="profile-awards" bind:open={awardsOpen}>
+      <summary><MobileIcon name="trophy" size={18}/><span>Διακρίσεις και στατιστικά</span><MobileIcon name="chevron" size={16}/></summary>
+      {@render awards()}
+    </details>
+  {/if}
 </section>
 
 <style>
   .profile { display:grid; gap:16px; min-width:0; margin-inline:auto; }
+  .profile-awards { grid-column:1/-1; min-width:0; }
+  .profile-awards summary { display:flex; align-items:center; gap:12px; min-height:49px; padding:12px 16px; border:1px solid #1e1e1e; border-radius:12px; color:#a1a1aa; background:#121212; cursor:pointer; list-style:none; }
+  .profile-awards summary::-webkit-details-marker { display:none; }
+  .profile-awards summary:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
+  .profile-awards summary span { flex:1; font:400 14px/20px var(--lf-body); color:#fff; }
+  .profile-awards[open] summary :global(svg:last-child) { transform:rotate(180deg); }
   .profile-heading,.profile-actions,.account-info,.profile-editor,.preference-form,.account-roles {
     min-width:0; border:1px solid #1e1e1e; border-radius:16px; background:#121212;
   }
@@ -449,7 +476,7 @@
   .profile-actions button,.account-info summary { display:flex; align-items:center; gap:12px; min-height:48px; padding:14px 16px; border:0; border-bottom:1px solid #1e1e1e; border-radius:0; background:transparent; color:#a1a1aa; font-size:14px; line-height:20px; text-align:start; }
   .profile-actions button:focus-visible { outline-offset:-2px; }
   .profile-actions button span,.account-info summary span { flex:1; color:#fff; }
-  .profile-actions button::after,.account-info summary::after { margin-inline-end:5px; content:''; width:7px; height:7px; transform:rotate(-45deg); border-right:1.5px solid #52525b; border-bottom:1.5px solid #52525b; }
+  .menu-arrow { flex:none; color:var(--lf-muted); }
   .profile-editor,.preference-form,.account-roles { padding:16px; }
   dialog { position:fixed; inset:0; width:min(calc(100% - 32px),448px); max-width:none; max-height:85dvh; margin:auto; padding:16px; color:#fff; background:#101010; border:1px solid #292929; border-radius:16px; overflow-y:auto; overscroll-behavior:contain; }
   dialog::backdrop { background:#000b; }
@@ -459,7 +486,7 @@
   dialog .close-editor { float:right; position:relative; width:44px; height:44px; min-height:0; padding:0; border:0; border-radius:50%; background:transparent; color:#d4d4d8; font-size:24px; }
   .account-info { border:0; border-radius:0; }
   .account-info summary { border-bottom:0; }
-  .account-info[open] summary::after { transform:rotate(45deg); }
+  .account-info[open] summary .menu-arrow { transform:rotate(90deg); }
   .club-info { display:flex; align-items:center; gap:12px; padding:16px; border:1px solid #1e1e1e; border-radius:12px; background:#121212; }
   .club-info img { width:40px; height:40px; object-fit:contain; }
   .club-info strong { display:block; font-size:14px; line-height:20px; font-weight:500; }
@@ -512,7 +539,12 @@
   .logout { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; border:1px solid #ef444433; border-radius:16px; background:#ef44441a; color:#f87171; font-size:14px; font-weight:500; }
   @media(max-width:1023px) {
     .photo .camera { min-height:44px; }
-    .logout { min-height:50px; }
+    .profile-heading,.profile-actions,.logout { border-radius:12px; }
+    .role-cover .profile-heading { border-radius:0; }
+    .profile-name h1 { font-weight:700; }
+    .profile-name .role,.profile-name .email { line-height:16px; }
+    .profile-heading .edit { line-height:16px; border-radius:8px; }
+    .logout { min-height:49.5px; font-size:13px; line-height:19.5px; }
   }
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
     .profile { grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr); align-items:start; }
