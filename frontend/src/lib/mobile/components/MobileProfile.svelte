@@ -4,6 +4,8 @@
   import type { FavoriteTeam, MobilePlayerOption, MobilePlayerOptionsStatus, MobileProfileUpdate } from '../controller.ts';
   import { AVATAR_FILE_TYPES, avatarFileError } from '../controller.ts';
   import { ROLE_NAMES, isMobileRole, type MobileRole } from '../navigation.ts';
+  import MobileProfileCover from './MobileProfileCover.svelte';
+  import MobileIcon from './MobileIcon.svelte';
   import './mobile-theme.css';
 
   interface Props {
@@ -18,11 +20,15 @@
     onUploadAvatar: (file: File) => boolean | Promise<boolean>;
     onLoadPlayerOptions: () => boolean | Promise<boolean>;
     onLogout: () => void;
+    clubName?: string;
+    clubLogoUrl?: string | null;
+    onOpenMore?: () => void;
+    onOpenFamily?: () => void;
     onSwitchRole?: (role: MobileRole) => void | Promise<void>;
   }
 
   let { user, busy = false, error = null, playerOptions = [], playerOptionsStatus = 'idle', playerOptionsError = null,
-    onSaveFavoriteTeam, onSaveProfile, onUploadAvatar, onLoadPlayerOptions, onLogout, onSwitchRole }: Props = $props();
+    onSaveFavoriteTeam, onSaveProfile, onUploadAvatar, onLoadPlayerOptions, onLogout, onSwitchRole, onOpenMore, onOpenFamily, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null }: Props = $props();
   const id = $props.id();
   let draft = $state('');
   let submitting = $state(false);
@@ -186,6 +192,10 @@
     void tick().then(() => notificationHeading?.focus());
   }
 
+  function showEditor(dialog: HTMLDialogElement) {
+    dialog.showModal();
+  }
+
   function cancelEditor() {
     if (isBusy) return;
     const previous = editor;
@@ -227,29 +237,43 @@
 </script>
 
 <section class="lf-mobile-theme profile" aria-labelledby={`${id}-title`} aria-busy={isBusy} data-testid="mobile-own-profile">
-  <div class="profile-summary app-surface">
+  <div class="identity-card" class:role-cover={activeRole === 'coach' || activeRole === 'management' || activeRole === 'player'}>
+  {#if activeRole === 'coach' || activeRole === 'management' || activeRole === 'player'}
+    <MobileProfileCover {clubName} {clubLogoUrl} player={activeRole === 'player'}/>
+  {/if}
   <header class="profile-heading">
-    <div class="avatar" aria-hidden="true">
-      {#if avatar && !avatarFailed}<img src={avatar} alt="" onerror={() => { avatarFailed = true; }} />{:else}<span>{initial}</span>{/if}
+    <div class="photo">
+      <div class="avatar" aria-hidden="true">
+        {#if avatar && !avatarFailed}<img src={avatar} alt="" onerror={() => { avatarFailed = true; }} />{:else}<span>{initial}</span>{/if}
+      </div>
+      <button bind:this={avatarTrigger} class="camera" type="button" disabled={isBusy || editor !== null}
+        onclick={openAvatar} aria-label="Αλλαγή φωτογραφίας προφίλ" data-testid="profile-edit-avatar">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/>
+        </svg>
+      </button>
     </div>
-    <div><p>Το προφίλ μου</p><h1 bind:this={profileHeading} tabindex="-1" id={`${id}-title`}>{user.name}</h1></div>
+    <div class="profile-name">
+      <h1 bind:this={profileHeading} tabindex="-1" id={`${id}-title`}>{user.name}</h1>
+      {#if activeRole}<p class="role" data-testid="profile-active-role">{activeRole === 'parent' ? 'Γονέας / Κηδεμόνας' : ROLE_NAMES[activeRole]}</p>{/if}
+      {#if user.email}<p class="email">{user.email}</p>{/if}
+    </div>
+    <button bind:this={detailsTrigger} class="edit" type="button" disabled={isBusy || editor !== null} onclick={openDetails} data-testid="profile-edit-details">Επεξεργασία</button>
   </header>
-
-  <dl class="identity-details">
-    <div><dt>Τηλέφωνο</dt><dd>{user.phone}</dd></div>
-    {#if activeRole}<div><dt>Ενεργός ρόλος</dt><dd data-testid="profile-active-role">{ROLE_NAMES[activeRole]}</dd></div>{/if}
-    {#if user.birthday}<div><dt>Ημερομηνία γέννησης</dt><dd>{user.birthday}</dd></div>{/if}
-    {#if user.email}<div><dt>Email</dt><dd>{user.email}</dd></div>{/if}
-    {#if updatedAt && user.updated_at}<div><dt>Τελευταία ενημέρωση</dt><dd><time datetime={user.updated_at}>{updatedAt}</time></dd></div>{/if}
-  </dl>
   </div>
 
-  <div class="profile-settings app-surface">
-  {#if error}<p class="feedback error" role="alert" data-testid="profile-error">{error}</p>{/if}
+  <div class="profile-settings">
+  {#if error && !editor}<p class="feedback error" role="alert" data-testid="profile-error">{error}</p>{/if}
   {#if profileSaved}<p class="feedback success" role="status" data-testid="profile-saved">Οι αλλαγές σου αποθηκεύτηκαν.</p>{/if}
   {#if avatarSaved}<p class="feedback success" role="status" data-testid="avatar-saved">Η φωτογραφία προφίλ αποθηκεύτηκε.</p>{/if}
   {#if playerSaved}<p class="feedback success" role="status" data-testid="favorite-player-saved">Η προτίμηση παίκτη αποθηκεύτηκε.</p>{/if}
 
+  {#if editor}
+    <dialog use:showEditor class:full-editor={editor === 'details'}
+      aria-labelledby={`${id}-${editor === 'details' ? 'edit' : editor}-title`}
+      oncancel={event => { event.preventDefault(); cancelEditor(); }}>
+      <button class="close-editor" type="button" disabled={isBusy} onclick={cancelEditor} aria-label="Κλείσιμο">×</button>
+      {#if error}<p class="feedback error" role="alert" data-testid="profile-error">{error}</p>{/if}
   {#if editor === 'player' && user.role === 'fan'}
     <form class="profile-editor" onsubmit={savePlayer} aria-labelledby={`${id}-player-title`} aria-busy={playerOptionsStatus === 'loading' || isBusy} data-testid="favorite-player-form">
       <h2 id={`${id}-player-title`}>Αγαπημένος παίκτης</h2>
@@ -342,12 +366,22 @@
         </div>
       </fieldset>
     </form>
+  {/if}
+    </dialog>
   {:else}
     <div class="profile-actions">
-      <button bind:this={avatarTrigger} type="button" class="secondary" disabled={isBusy} onclick={openAvatar} data-testid="profile-edit-avatar">Αλλαγή φωτογραφίας</button>
-      <button bind:this={detailsTrigger} type="button" class="secondary" disabled={isBusy} onclick={openDetails} data-testid="profile-edit-details">Επεξεργασία στοιχείων</button>
-      <button bind:this={notificationsTrigger} type="button" class="secondary" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications">Προτιμήσεις ειδοποιήσεων</button>
-      {#if user.role === 'fan'}<button bind:this={playerTrigger} type="button" class="secondary" disabled={isBusy} onclick={openPlayer} data-testid="profile-edit-favorite-player">Αγαπημένος παίκτης</button>{/if}
+      {#if onOpenFamily}<button type="button" disabled={isBusy} onclick={onOpenFamily} data-testid="profile-family"><MobileIcon name="users" size={18}/><span>Οικογενειακές ρυθμίσεις</span></button>{/if}
+      <button bind:this={notificationsTrigger} type="button" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications"><MobileIcon name="bell" size={18}/><span>Προτιμήσεις ειδοποιήσεων</span></button>
+      {#if onOpenMore}<button type="button" disabled={isBusy} onclick={onOpenMore} data-testid="profile-more"><MobileIcon name="plus" size={18}/><span>Περισσότερες ενότητες</span></button>{/if}
+      {#if user.role === 'fan'}<button bind:this={playerTrigger} type="button" disabled={isBusy} onclick={openPlayer} data-testid="profile-edit-favorite-player"><MobileIcon name="user" size={18}/><span>Αγαπημένος παίκτης</span></button>{/if}
+    <details class="account-info">
+      <summary>Στοιχεία λογαριασμού</summary>
+      <dl class="identity-details">
+        <div><dt>Τηλέφωνο</dt><dd>{user.phone}</dd></div>
+        {#if user.birthday}<div><dt>Ημερομηνία γέννησης</dt><dd>{user.birthday}</dd></div>{/if}
+        {#if updatedAt && user.updated_at}<div><dt>Τελευταία ενημέρωση</dt><dd><time datetime={user.updated_at}>{updatedAt}</time></dd></div>{/if}
+      </dl>
+    </details>
     </div>
   {/if}
 
@@ -381,19 +415,54 @@
     </section>
   {/if}
 
-  <button class="logout" type="button" disabled={isBusy} onclick={onLogout} data-testid="profile-logout">Αποσύνδεση</button>
+  <div class="club-info"><img src={clubLogoUrl || '/mobile/club-logo.png'} alt=""/><div><strong>{clubName}</strong><p>One Team • One Dream</p></div></div>
+  <button class="logout" type="button" disabled={isBusy} onclick={onLogout} data-testid="profile-logout"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H4V3h5m6 4 5 5-5 5m5-5H9"/></svg>Αποσύνδεση</button>
   </div>
 </section>
 
 <style>
-  .profile { display:grid; gap:clamp(14px,2.4vw,26px); margin-inline:auto; }
-  .profile-summary { border-top:3px solid var(--lf-accent); padding:0; overflow:hidden; }
-  .profile-heading { display:flex; align-items:center; gap:15px; min-height:clamp(120px,15vw,180px); padding:clamp(16px,3vw,30px); background:linear-gradient(130deg,#372b16,var(--lf-bg) 85%); }
-  .profile-heading > div:last-child { min-width:0; }
-  .profile-heading p { margin:0 0 4px; color:var(--lf-gold-light); font-size:12px; }
-  h1 { margin:0; font-size:clamp(32px,5vw,58px); line-height:.97; overflow-wrap:anywhere; }
-  .avatar { display:grid; place-items:center; flex:0 0 auto; width:62px; height:62px; overflow:hidden; border:1px solid var(--lf-brand-edge); border-radius:50%; background:var(--lf-elevated); color:var(--lf-gold-light); font-family:var(--lf-heading); font-size:29px; }
+  .profile { display:grid; gap:16px; min-width:0; margin-inline:auto; }
+  .profile-heading,.profile-actions,.account-info,.profile-editor,.preference-form,.account-roles {
+    min-width:0; border:1px solid #1e1e1e; border-radius:16px; background:#121212;
+  }
+  .profile-heading { display:flex; align-items:center; gap:16px; padding:16px; border-color:#292929; }
+  .profile-name { flex:1; min-width:0; }
+  .profile-name h1 { margin:0; font-size:16px; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
+  .profile-name p { margin:4px 0 0; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+  .role { color:var(--lf-accent); }
+  .email { color:var(--lf-muted); }
+  .photo { position:relative; flex:none; }
+  .avatar { display:grid; place-items:center; width:64px; height:64px; overflow:hidden; border:2px solid color-mix(in srgb,var(--lf-accent) 30%,transparent); border-radius:50%; background:#1a1a1a; color:var(--lf-accent); font-size:16px; font-weight:700; }
   .avatar img { width:100%; height:100%; object-fit:cover; }
+  .photo .camera { position:absolute; bottom:-4px; right:-4px; display:grid; place-items:center; width:32px; min-height:32px; padding:0; border:0; border-radius:50%; background:var(--lf-accent); color:#080808; }
+  .camera::before { content:''; position:absolute; inset:-6px; border-radius:50%; }
+  .profile-heading .edit { flex:none; width:auto; min-height:44px; padding:0 12px; border:1px solid color-mix(in srgb,var(--lf-accent) 35%,transparent); border-radius:12px; background:transparent; color:var(--lf-accent); font-size:12px; font-weight:600; }
+  .profile-settings { min-width:0; display:grid; gap:16px; }
+  .account-info summary { padding:14px 16px; color:var(--lf-text); cursor:pointer; font-size:14px; }
+  .account-info summary:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
+  .profile-actions { overflow:hidden; }
+  .profile-actions button { display:flex; align-items:center; gap:12px; min-height:48px; padding:14px 16px; border:0; border-bottom:1px solid #1e1e1e; border-radius:0; background:transparent; color:#a6a6a6; font-size:14px; text-align:start; }
+    .profile-actions button:focus-visible { outline-offset:-2px; }
+  .profile-actions button span { flex:1; color:#fff; }
+  .profile-actions button::after { content:''; width:7px; height:7px; transform:rotate(-45deg); border-right:1.5px solid #777; border-bottom:1.5px solid #777; }
+  .profile-editor,.preference-form,.account-roles { padding:16px; }
+  dialog { position:fixed; inset:0; width:min(calc(100% - 32px),448px); max-width:none; max-height:85dvh; margin:auto; padding:16px; color:#fff; background:#101010; border:1px solid #292929; border-radius:16px; overflow-y:auto; overscroll-behavior:contain; }
+  dialog::backdrop { background:#000b; }
+  dialog.full-editor { inset:0 0 0 auto; width:min(100%,576px); height:100dvh; max-height:none; margin:0; padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px)); border-radius:0; }
+  dialog .profile-editor { border:0; background:transparent; padding:0; }
+  dialog .profile-editor h2 { min-height:44px; display:flex; align-items:center; }
+  dialog .close-editor { float:right; position:relative; width:44px; height:44px; min-height:0; padding:0; border:0; border-radius:50%; background:transparent; color:#d4d4d8; font-size:24px; }
+  .account-info { border:0; border-radius:0; }
+  .account-info summary { padding-inline-start:16px; }
+  .club-info { display:flex; align-items:center; gap:12px; padding:16px; border:1px solid #1e1e1e; border-radius:12px; background:#121212; }
+  .club-info img { width:40px; height:40px; object-fit:contain; }
+  .club-info strong { font-size:14px; font-weight:500; }
+  .club-info p { margin:0; color:var(--lf-muted); font-size:12px; }
+  .identity-card { min-width:0; }
+  .identity-card.role-cover { padding-bottom:14px; border-bottom:1px solid #292929; background:linear-gradient(180deg,#16120a,#0b0b0b 72%); }
+  .role-cover .profile-heading { position:relative; align-items:flex-end; gap:10px; margin-top:-34px; padding:0 16px; border:0; border-radius:0; background:transparent; }
+  .role-cover .avatar { width:78px; height:78px; border:3px solid var(--lf-accent); background:#171717; box-shadow:0 4px 22px #000c; }
+  .role-cover .profile-name { padding-bottom:4px; }
   .avatar-preview { margin:18px 0 0; }
   .avatar-preview img { display:block; width:160px; height:160px; max-width:100%; margin:0 auto; border:1px solid var(--lf-brand-edge); border-radius:8px; object-fit:contain; background:var(--lf-bg); }
   .avatar-preview figcaption { margin-top:8px; color:var(--lf-muted); font-size:12px; text-align:center; overflow-wrap:anywhere; }
@@ -407,15 +476,13 @@
   .identity-details > div:last-child { padding-bottom:0; border-bottom:0; }
   dt { color:var(--lf-muted); font-size:12px; }
   dd { margin:4px 0 0; color:var(--lf-text); overflow-wrap:anywhere; }
-  h2 { margin:0 0 8px; font-size:22px; line-height:1.2; }
+  h2 { margin:0 0 8px; font-size:16px; line-height:1.2; }
   form > p { margin:0 0 16px; color:var(--lf-muted); font-size:12px; line-height:1.5; }
   form .hint { color:#e0c58d; }
   label { display:block; margin:15px 0 7px; color:var(--lf-muted); font-size:13px; }
   input,select { width:100%; min-height:48px; padding:11px 12px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); color:#fff; }
   input[readonly] { color:var(--lf-muted); }
   fieldset { min-width:0; padding:0; margin:0; border:0; }
-  .profile-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:10px; margin-bottom:20px; }
-  .profile-editor { margin-bottom:18px; padding-bottom:18px; border-bottom:1px solid var(--lf-line); }
   .form-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px; }
   .form-actions .primary { margin-top:0; }
   .secondary { border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-gold-light); }
@@ -433,11 +500,11 @@
   .error { padding:11px; border:1px solid #ef444455; border-radius:6px; background:#ef444411; color:#fca5a5; font-size:13px; overflow-wrap:anywhere; }
   .success { color:#a4deb2; font-size:13px; }
   form .success { margin:13px 0 0; }
-  .account-roles { display:grid; gap:9px; margin-top:24px; padding-top:18px; border-top:1px solid var(--lf-line); }
+  .account-roles { display:grid; gap:9px; }
   .account-roles p { color:var(--lf-muted); font-size:12px; line-height:1.5; margin:0 0 5px; }
   .account-roles button { text-align:left; }
-  .logout { margin-top:20px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-gold-light); }
+  .logout { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; border:1px solid #ef444433; border-radius:16px; background:#ef44441a; color:#f87171; font-size:14px; font-weight:500; }
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
-    .profile { grid-template-columns:minmax(225px,.8fr) minmax(0,1.2fr); align-items:start; }
+    .profile { grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr); align-items:start; }
   }
 </style>

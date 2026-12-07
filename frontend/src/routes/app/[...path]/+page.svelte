@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { browser } from '$app/env';
+  import { mobileTabIcon } from '../../../lib/mobile/components/mobile-tab-icon.ts';
   import MobileShell from '../../../lib/mobile/components/MobileShell.svelte';
   import MobileIcon from '../../../lib/mobile/components/MobileIcon.svelte';
   import MobileGuestHome from '../../../lib/mobile/components/MobileGuestHome.svelte';
@@ -15,7 +16,7 @@
   import MobileProfile from '../../../lib/mobile/components/MobileProfile.svelte';
   import MobileMatchdayAwards from '../../../lib/mobile/components/MobileMatchdayAwards.svelte';
   import MobileAchievementCelebration from '../../../lib/mobile/components/MobileAchievementCelebration.svelte';
-  import type {AchievementCode} from '../../../lib/mobile/matchday.ts';
+  import type {AchievementCode,PlayerVerifiedMatchStatistics} from '../../../lib/mobile/matchday.ts';
   import MobileRecipientInvitations from '../../../lib/mobile/components/MobileRecipientInvitations.svelte';
   import MobileCalendar from '../../../lib/mobile/components/MobileCalendar.svelte';
   import MobileGroupChat from '../../../lib/mobile/components/MobileGroupChat.svelte';
@@ -58,6 +59,7 @@
   let {data}: {data:{publicView:MobilePublicView}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   let composing = $state(false);
+  let homeStatistics = $state<{identityId:string;rows:PlayerVerifiedMatchStatistics[]}|null>(null);
   const user = $derived($controller.user);
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
   const guestTab = $derived(guestRequestedTab(page.url));
@@ -70,14 +72,18 @@
     return '/app?'+query.toString();
   });
   const directoryGroups = [
-    { title: 'Ομάδα & αγώνες', tabs: ['calendar','matches','fixtures','standings','team','squad','teams','traininghub'] },
-    { title: 'Επικοινωνία', tabs: ['chat','announcements','notifications','social','news','contact'] },
-    { title: 'Υπηρεσίες μελών', tabs: ['children','financials','education','hub','shop'] },
-    { title: 'Ο σύλλογος', tabs: ['academy','about','events','gamehub','predict','potm'] }
+    { title: 'Εκπαίδευση', tabs: ['hub','traininghub','education'] },
+    { title: 'Οικογένεια', tabs: ['children'] },
+    { title: 'Σύλλογος', tabs: ['events','academy','about','contact'] },
+    { title: 'Επικοινωνία', tabs: ['chat','announcements','notifications','social'] },
+    { title: 'Ομάδα & αγώνες', tabs: ['calendar','matches','fixtures','team','standings','squad','teams'] },
+    { title: 'Ποδόσφαιρο', tabs: ['news','gamehub','predict','potm'] },
+    { title: 'Υπηρεσίες μελών', tabs: ['financials','shop'] }
   ] as const satisfies readonly { title: string; tabs: readonly MobileTab[] }[];
   const directory = $derived.by(()=>{
     if(!role)return [];
-    const tabs=allowedTabs(role);
+    const primary=primaryTabs(role);
+    const tabs=allowedTabs(role).filter(tab=>!primary.includes(tab));
     return directoryGroups.map(group=>({title:group.title,tabs:group.tabs.filter(tab=>tabs.includes(tab))}))
       .filter(group=>group.tabs.length);
   });
@@ -197,10 +203,12 @@
       void goto(guestLoginHref(guestTab), { replace: true });
   });
   $effect(() => { void role; composing = false; });
-  async function openChatMode(mode:'groups'|'private'){
+  async function openChatMode(mode:'groups'|'private', newInvitation = false){
     if(!role||role==='fan'||(mode==='private'&&!canOpenPrivateChat(role)))return;
     composing=false;
-    await goto('/app?'+new URLSearchParams({tab:'chat',chat_mode:mode}).toString(),{reset:true});
+    const query = new URLSearchParams({tab:'chat',chat_mode:mode});
+    if (mode === 'private' && newInvitation) query.set('compose','invite');
+    await navigateFromApp('/app?'+query.toString());
   }
 
   async function openTab(tab: MobileTab, childId?: string) {
@@ -244,7 +252,10 @@
     onTabChange={openTab} onRoleChange={changeRole}
     onBack={hasBack && !composing ? goBack : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
-    onCreatePost={() => { composing = true; }}
+    onCreatePost={user.current_role_available ? () => {
+      if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1');
+      composing = true;
+    } : undefined}
     >
     {#if $controller.error && $controller.error !== $controller.organizationError && !(activeTab === 'profile' && role === 'fan' && user.current_role_available && !composing)}<p class="error" role="alert">{$controller.error}</p>{/if}
     {#if !user.current_role_available}
@@ -257,10 +268,16 @@
         <button class="secondary" type="button" disabled={$controller.busy} onclick={logout}>Αποσύνδεση</button>
       </section>
     {:else}
-      {#if role==='player'}{#key user.id}<MobileAchievementCelebration {controller} onOpen={openAchievements}/>{/key}{/if}
+      {#if role==='player'}
+        {#key user.id}
+          {@const identityId=user.id}
+          <MobileAchievementCelebration {controller} onOpen={openAchievements}
+            onStatistics={rows=>{homeStatistics=rows?{identityId,rows}:null;}}/>
+        {/key}
+      {/if}
       {#if role === 'management'}
         {#if $controller.organization}
-          <OrganizationSwitcher organizations={$controller.organization.available_organizations}
+          <OrganizationSwitcher compact={activeTab==='home'} organizations={$controller.organization.available_organizations}
             selectedId={$controller.organization.organization_id} requiresSelection={$controller.organization.requires_organization_selection}
             busy={$controller.busy} error={$controller.organizationError}
             onSelect={async (id) => { await controller.selectOrganization(id); }} />
@@ -281,6 +298,7 @@
             onChildren={() => openTab('children')}
             onEducation={() => openTab('hub')}
             onMessages={() => openTab('chat')}
+            onAnnouncements={() => openTab('announcements')}
             onFinancials={() => openTab('financials')}
             onRespond={(item,status)=>controller.submitAvailability(item,status)}
             onCalendar={(childId) => openTab('calendar', childId)} />
@@ -295,7 +313,8 @@
         {/key}
       {:else if activeTab === 'home' && role !== 'parent' && !composing}
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
-          <MobileRoleHome {role} identityId={user.id} userName={user.name}
+          <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url}
+            playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
             {clubHome} {clubHomeLoading}
             organizationId={role==='management' && !$controller.organization?.requires_organization_selection
               ? $controller.organization?.organization_id : null}
@@ -315,14 +334,19 @@
         {/key}
       {:else if activeTab === 'profile' && !composing}
         {#key user.id+':'+role}
-        <MobileProfile {user} busy={$controller.busy} error={$controller.error}
+        {#if role==='fan'&&user.current_role_available}
+          <MobileFanCommunityProfile {controller} onOpenMore={()=>openTab('more')}/>
+        {/if}
+        <MobileProfile {user} clubName={mobileClubName} clubLogoUrl={publicClubBrand?.logoUrl}
+          busy={$controller.busy} error={$controller.error}
           playerOptions={$controller.playerOptions} playerOptionsStatus={$controller.playerOptionsStatus} playerOptionsError={$controller.playerOptionsError}
           onLoadPlayerOptions={() => controller.loadPlayerOptions()}
           onSaveFavoriteTeam={(value) => controller.updateFavoriteTeam(value)}
           onSaveProfile={(changes) => controller.updateProfile(changes)}
           onUploadAvatar={(file) => controller.uploadAvatar(file)} onLogout={logout}
+          onOpenMore={role === 'fan' && user.current_role_available ? undefined : ()=>openTab('more')}
+          onOpenFamily={role === 'parent' ? ()=>openTab('children') : undefined}
           onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
-        {#if role==='fan'&&user.current_role_available}<MobileFanCommunityProfile {controller}/>{/if}
         {#if role==='player'||role==='parent'}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/if}
         {/key}
         {#if role === 'fan'}
@@ -506,11 +530,11 @@
                 aria-pressed={chatMode==='private'} onclick={()=>void openChatMode('private')}>Ιδιωτικά</button>
             </div>
           {/if}
-          {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')+':'+chatMode+':'+JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('conversation')])}
+          {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')+':'+chatMode+':'+JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('conversation'),page.url.searchParams.get('compose')])}
             {#if chatMode==='private' && (role==='parent'||role==='coach'||role==='management')}
-              <MobilePrivateChat {controller} actorId={user.id} {role} initialConversation={page.url.searchParams.get('conversation')} onReadConfirmed={()=>refreshNotificationBadge()}/>
+              <MobilePrivateChat {controller} actorId={user.id} {role} initialConversation={page.url.searchParams.get('conversation')} initialInvite={page.url.searchParams.get('compose') === 'invite'} onGroups={()=>openChatMode('groups')} onReadConfirmed={()=>refreshNotificationBadge()}/>
             {:else}
-              <MobileGroupChat {controller} actorId={user.id} {role} initialOrganization={page.url.searchParams.get('organization_id')} initialGroup={page.url.searchParams.get('group')} onReadConfirmed={()=>refreshNotificationBadge()}/>
+              <MobileGroupChat {controller} actorId={user.id} {role} initialOrganization={page.url.searchParams.get('organization_id')} initialGroup={page.url.searchParams.get('group')} onPrivate={canOpenPrivateChat(role) ? (invite)=>openChatMode('private',invite) : undefined} onReadConfirmed={()=>refreshNotificationBadge()}/>
             {/if}
           {/key}
         {/if}
@@ -560,13 +584,19 @@
         </section>
       {:else if activeTab === 'more' && !composing}
         <section class="app-destination more-workspace" aria-labelledby="more-title" data-testid="mobile-more-workspace">
-          <header class="app-workspace-heading"><h1 id="more-title">{TAB_NAMES.more}</h1></header>
+          <header class="app-workspace-heading">
+            <p class="more-role">{ROLE_NAMES[role]}</p>
+            <h1 id="more-title">{TAB_NAMES.more}</h1>
+            <p>Οι υπόλοιπες ενότητες του συλλόγου και οι ρυθμίσεις σου.</p>
+          </header>
           <nav class="more-links" aria-label="Ενότητες εφαρμογής">
             {#each directory as group (group.title)}
               <section class="app-surface directory-group">
                 <h2>{group.title}</h2>
                 {#each group.tabs as tab (tab)}
-                  <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>{tabNameFor(tab, role)} <MobileIcon name="arrow" size={17} /></button>
+                  <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>
+                    <MobileIcon name={mobileTabIcon(tab)} size={22} /><span>{tabNameFor(tab, role)}</span><MobileIcon name="arrow" size={16} />
+                  </button>
                 {/each}
               </section>
             {/each}
@@ -672,6 +702,8 @@
   .club-mobile-contact h2, .club-mobile-contact p, .os-install-card h2, .os-install-card p { margin:0; }
   .club-mobile-contact-links { display:flex; flex-wrap:wrap; gap:8px; }
   .club-mobile-contact-links a { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
+  .more-role { color:var(--lf-accent); }
+  .directory-group button span { flex:1; }
   .more-workspace { margin-bottom:16px; }
   .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); align-items:start; gap:14px; }
   .directory-group { display:grid; align-content:start; }
@@ -687,6 +719,20 @@
     .member-hub-columns.player-hub { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
     .game-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
+  @media(max-width:1023px) {
+    .more-links { display:block; }
+    .directory-group { padding:12px 0 0; margin-top:16px; border:0; border-top:1px solid var(--lf-line); border-radius:0; background:none; }
+    .directory-group h2 { margin:0 0 6px; color:var(--lf-muted); font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
+    .directory-group button { min-height:50px; padding:7px 0; border-top:0; border-bottom:1px solid var(--lf-line); font:600 14px/1.3 var(--lf-heading); }
+    .directory-group button { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 16px; }
+    .directory-group button :global(svg:first-child) { justify-self:center; }
+    .directory-group button :global(svg:last-child) { color:var(--lf-muted); }
+    .more-workspace { gap:0; }
+    .more-workspace .app-workspace-heading { gap:4px; }
+    .more-workspace .more-role { margin:0 0 4px; color:var(--lf-accent); }
+    .more-workspace .app-workspace-heading p:last-child { font-size:14px; line-height:1.45; }
+
+  }
   .app-guide { margin-top:16px; }
   .app-guide :global(.setup) { border-color:var(--lf-line); background:var(--lf-surface); color:var(--lf-text); }
   .app-guide :global(.setup-eyebrow) { display:none; }
@@ -700,5 +746,6 @@
   .app-status p { max-width:32rem; margin:0; text-align:center; }
   .chat-mode-tabs { display:flex; gap:12px; margin-bottom:14px; border-bottom:1px solid var(--lf-line); }
   .chat-mode-tabs button { min-width:min(42%,160px); border:0; border-bottom:3px solid transparent; border-radius:0; background:transparent; }
+  @media(max-width:779px) { .chat-mode-tabs { display:none; } }
   .chat-mode-tabs button.current { border-bottom-color:var(--lf-accent); color:var(--lf-accent-bright); }
 </style>

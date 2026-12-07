@@ -212,3 +212,32 @@
     font-size: max(16px, 1rem);
   }
 }
+
+@media (max-width: 1023px) {
+  .lf-mobile-theme {
+    --lf-surface: #111111;
+    --lf-elevated: #1a1a1a;
+    --lf-line: #292929;
+    --lf-muted: #a6a6a6;
+    --lf-accent: #f5a623;
+    --lf-accent-bright: var(--lf-accent);
+    --lf-on-accent: #080808;
+    --lf-radius: 8px;
+  }
+  .lf-mobile-theme .mobile-content { font-size: var(--lf-type-body); }
+  .lf-mobile-theme .app-destination { gap: 16px; }
+  .lf-mobile-theme .app-workspace-heading {
+    min-height: auto;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .lf-mobile-theme .app-workspace-heading::before { content: none; }
+  .lf-mobile-theme .app-workspace-heading h1 {
+    font-size: var(--lf-type-title);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .lf-mobile-theme .app-surface { padding: 14px; }
+}
