@@ -189,6 +189,16 @@ test('parent response actions render only for trusted current child and retain s
   assert.match(active,/parent-home-response-needed/);
   assert.match(active,/ΧΡΕΙΑΖΕΤΑΙ ΑΠΑΝΤΗΣΗ/);
   assert.match(active,/Θα έρθει/);
+  const fourEvents=Array.from({length:4},(_,index)=>item({id:'training-'+index,date:'2026-11-1'+index,end_date:'2026-11-1'+index}));
+  const renderEvents=items=>render(Home,{props:{...common,calendar:calendar({items})}}).body;
+  const allPending=renderEvents(fourEvents);
+  const targets=[...allPending.matchAll(/aria-controls="([^"]+)"/g)].map(match=>match[1]);
+  assert.equal(new Set(targets).size,3,'Each queued event has its own destination');
+  for (const target of targets) assert.ok(allPending.includes('id="'+target+'"'),'Schedule points to an existing response group');
+  assert.equal(allPending.match(/data-testid="parent-home-rsvp-actions"/g)?.length,1,'The fourth event keeps inline actions');
+  const withAnswer=renderEvents([{...fourEvents[0],responses:[{player_id:'academy-child',status:'maybe'}]},...fourEvents.slice(1)]);
+  assert.equal(withAnswer.match(/data-testid="parent-home-rsvp-actions"/g)?.length,1,'The answered event can still be edited inline');
+  assert.match(withAnswer,/aria-pressed="true"/);
   const pendingWithoutConsent=render(Home,{props:{...common,onRespond:undefined}}).body;
   assert.doesNotMatch(pendingWithoutConsent,/parent-home-response-queue/);
   const mismatched=render(Home,{props:{...common,calendar:calendar({role:'coach'})}}).body;

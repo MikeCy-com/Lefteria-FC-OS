@@ -87,6 +87,7 @@ try {
       };
       let meChecks=0,unexpected=0,privateWrites=0;
       let expectedMeChecks=1;
+      let partialCoachMonth=false;
       const coachDirectory=Array.from({length:10},(_,i)=>({
         id:'directory-'+(i+1), organization_id:i===9?'lefteria_fc_academy':'lefteria_fc',
         name:i===9?'Ανδρέας Δοκιμή':'Δοκιμή '+(i+1)
@@ -117,6 +118,14 @@ try {
           if(apiPath==='/api/mobile/auth/me' && request.method()==='GET'){
             meChecks++;
             await route.fulfill({...response,status:200,body:JSON.stringify(identity)});
+          }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/calendar'){
+            const month=new URL(request.url()).searchParams.get('month');
+            const session={id:'session-a',kind:'training',event_type:'training',organization_id:'lefteria_fc_academy',
+              title:'Προπόνηση δοκιμής',date:month+'-01',end_date:month+'-01',is_cancelled:false,responses:[]};
+            const items=[session,{...session,id:'session-b',organization_id:'lefteria_fc'},
+              {...session,kind:'match',event_type:'match'},{...session,id:'cancelled',is_cancelled:true}];
+            await route.fulfill({json:{identity_id:identity.id,role,organization_id:null,month,time_zone:'Asia/Nicosia',
+              players:[],selected_player_id:null,items:partialCoachMonth?[]:items,next_offset:partialCoachMonth?200:null}});
           }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/coach/feedback/targets'){
             await route.fulfill({...response,status:200,body:JSON.stringify({items:coachDirectory})});
           }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/coach/players/directory-10/development-goals'){
@@ -155,6 +164,15 @@ try {
         });
         await page.evaluate(()=>document.fonts.ready);
         const desktop=viewport.width>=1024;
+        const monthSummary=page.getByTestId('coach-home-month-summary');
+        if(role==='coach' && !desktop){
+          await monthSummary.waitFor();
+          assert.deepEqual(await monthSummary.locator('dt').allTextContents(),['Προπονήσεις','Αγώνες','Εκδηλώσεις']);
+          assert.deepEqual(await monthSummary.locator('dd').allTextContents(),['2','1','0']);
+          assert.equal(await monthSummary.locator('a,button').count(),0);
+        }else{
+          assert.equal(await monthSummary.count(),0);
+        }
         if (!desktop) {
           const primary=primaryTabs(role);
           assert.equal(primary.includes('more'),false);
@@ -216,8 +234,12 @@ try {
             await recipient.waitFor();
             assert.equal(await recipient.inputValue(),'');
             assert.equal(await primaryRoster.getAttribute('aria-current'),'location');
+            partialCoachMonth=true;
             await page.getByTestId('mobile-header-back').click();
             await coachHome.waitFor();
+            await coachHome.getByText('Υπάρχουν επιπλέον καταχωρίσεις στο πλήρες πρόγραμμα.',{exact:true}).waitFor();
+            assert.equal(await monthSummary.count(),0,'An incomplete calendar must not show monthly totals');
+            partialCoachMonth=false;
             assert.equal(page.url(),homeUrl);
             assert.equal(privateWrites,writesBeforeOpening);
           }

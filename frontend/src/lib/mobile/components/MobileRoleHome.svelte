@@ -126,8 +126,10 @@
       (item.organization_id==='lefteria_fc' || item.organization_id==='lefteria_fc_academy'));
     return new Set(sessions.map(item=>item.organization_id+':'+item.id)).size;
   });
-  const monthlyItems=$derived(role==='management' && completeHomeMonth &&
-    completeHomeMonth.items.every(item=>item.organization_id===organizationId)
+  const monthlyItems=$derived(completeHomeMonth &&
+    completeHomeMonth.items.every(item=>role==='coach'
+      ? item.organization_id==='lefteria_fc' || item.organization_id==='lefteria_fc_academy'
+      : item.organization_id===organizationId)
     ? completeHomeMonth.items.filter(item=>!item.is_cancelled) : null);
   function monthlyCount(kind:'training'|'match'|'event'){
     return monthlyItems ? new Set(monthlyItems.filter(item=>item.kind===kind).map(item=>item.id)).size : null;
@@ -298,7 +300,16 @@
           </button>
         {/if}
       </header>
-      {#if role==='coach' && !hasBottomNavigation}
+      {#if role==='coach' && hasBottomNavigation && monthlyItems}
+        <section class="coach-month" aria-labelledby={id+'-month'} data-testid="coach-home-month-summary">
+          <h2 id={id+'-month'}>Πρόγραμμα · <time datetime={today.slice(0,7)}>{formatCalendarDate(today,{month:'long',year:'numeric'})}</time></h2>
+          <dl>
+            <div><dt>Προπονήσεις</dt><dd>{monthlyCount('training')}</dd></div>
+            <div><dt>Αγώνες</dt><dd>{monthlyCount('match')}</dd></div>
+            <div><dt>Εκδηλώσεις</dt><dd>{monthlyCount('event')}</dd></div>
+          </dl>
+        </section>
+      {:else if role==='coach' && !hasBottomNavigation}
         <nav class="coach-sections" aria-label="Ενότητες προπονητή">
           <span aria-current="page">Επισκόπηση</span>
           <a href={busy ? undefined : '/app?tab=squad&view=roster'} aria-disabled={busy} onclick={event=>followHomeLink(event,onOpenRoster)} data-testid="coach-roster-tab">Ρόστερ</a>
@@ -501,6 +512,13 @@
   .calendar-action span { font:700 12px/1.3 var(--lf-heading); }
   .calendar-action small { color:var(--lf-muted); font:400 10px/1.25 var(--lf-body); }
   .feedback-action { flex:none; text-decoration:none; }
+  .coach-month { grid-column:1/-1; }
+  .coach-month h2 { margin:0; padding:12px 0; border-bottom:1px solid var(--lf-line); color:var(--lf-accent); font:600 14px/1.3 var(--lf-heading); }
+  .coach-month dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:12px 0 0; padding:14px 0; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); }
+  .coach-month dl div { display:grid; gap:3px; text-align:center; }
+  .coach-month dl div + div { border-inline-start:1px solid var(--lf-line); }
+  .coach-month dt { color:var(--lf-muted); font:400 12px/1.3 var(--lf-body); }
+  .coach-month dd { margin:0; font:600 24px/1.1 var(--lf-heading); }
   .feedback-action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .coach-sections { display:flex; gap:14px; overflow-x:auto; border-bottom:1px solid var(--lf-line); scrollbar-width:none; }
   .coach-sections > * { position:relative; flex:none; display:grid; place-items:center; min-height:42px; padding:0 8px; border:0; font:400 13px/1.5 var(--lf-heading); color:#d0d0d0; background:transparent; text-decoration:none; }
