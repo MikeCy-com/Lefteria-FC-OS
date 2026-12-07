@@ -610,6 +610,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await page.setViewportSize({width:1100,height:viewport.height});
         await toggle.waitFor({state:'hidden'});
         await sidebar.waitFor({state:'visible'});
+        // CSS exposes the desktop sidebar as soon as the viewport changes; wait for its media-query listener to dismiss the modal and release the scroll lock.
+        await page.waitForFunction(()=>!document.querySelector('dialog:modal')&&document.body.style.overflow!=='hidden');
         assert.equal(await page.locator('dialog:modal').count(),0);
         assert.notEqual(await page.evaluate(()=>document.body.style.overflow),'hidden');
         await page.setViewportSize({width:viewport.width,height:viewport.height});
