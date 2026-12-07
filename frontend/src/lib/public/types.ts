@@ -22,6 +22,9 @@ export type PublicHomePotm = {
 };
 /** Published sponsor mark. The homepage must not carry the rest of a sections payload. */
 export type HomeSponsorCard = {
+  public_slug?: string;
+  public_slug_aliases?: string[];
+  transitional_slug?: string;
   id: string;
   organization_id: PublicOrganization;
   name: string;

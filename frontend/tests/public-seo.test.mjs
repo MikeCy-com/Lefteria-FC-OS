@@ -34,7 +34,7 @@ test('published sitemap includes actual public routes, global news and eligible 
     ],
     staff: [{ id: 'public-coach', organization_id: 'lefteria_fc' }],
     events: [{ id: 'shared-event', title: 'Club & Academy Day', organization_id: 'lefteria_fc' }],
-    partners: [{ slug: 'partner-one', organization_id: 'lefteria_fc' }],
+    partners: [{ id:'signed-partner', name:'Partner One', slug: 'partner-one', organization_id: 'lefteria_fc' }],
     sponsors: [{ id: 'sponsor-one', name: 'Sponsor', organization_id: 'lefteria_fc' }],
     archived_seasons: [{ id: 'old-season', season_name: '2024/2025', organization_id: 'lefteria_fc' }]
   };
@@ -94,7 +94,7 @@ test('XML serialization escapes query strings and rejects source IDs that alter 
       { id: 'event-1', title: 'A & B', organization_id: 'lefteria_fc' }
     ] }]
   });
-  assert.match(xml, /event-1\?scope=first_team/);
+  assert.match(xml, /\/events\/a-b\?scope=first_team/);
   assert.doesNotMatch(xml, /abc%2Fdef|\.\.\/match/);
   assert.doesNotMatch(xml, /<loc>[^<]*&(?!amp;)/);
 });

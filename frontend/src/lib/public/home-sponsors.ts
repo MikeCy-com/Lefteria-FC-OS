@@ -43,7 +43,9 @@ export function publishedHomeSponsors(
       organization_id: organization,
       name,
       logo_url: publicSponsorLogo(row.logo_url),
-      display_order
+      display_order,
+      ...(typeof row.public_slug === 'string' ? {public_slug:row.public_slug} : {}),
+      ...(Array.isArray(row.public_slug_aliases) ? {public_slug_aliases:row.public_slug_aliases.filter((alias): alias is string => typeof alias === 'string')} : {})
     });
   }
   return cards;

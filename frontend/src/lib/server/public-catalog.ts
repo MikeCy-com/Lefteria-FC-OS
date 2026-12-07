@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { loadPublicSite, publicApi } from './public-content';
 import type { components } from '../api/schema';
 import type { PublicOrganization, PublicPageData } from '../public/types';
-import { catalogHref, catalogListHref, type CatalogKind, type CatalogScope } from '../public/PublicCatalog';
+import { catalogHref, catalogListHref, matchingCatalogRows, withCatalogSlugs, type CatalogKind, type CatalogScope } from '../public/PublicCatalog';
 
 type Sections = components['schemas']['PublicSectionsResult'];
 type Event = components['schemas']['PublicSectionEvent'];
@@ -42,10 +42,9 @@ async function context(url: URL, fixed?: CatalogScope) {
   return { site, scope, sections: sections as Sections[] };
 }
 function rows(context: Sections[], kind: CatalogKind) {
-  if (kind === 'seasons') return context.flatMap(section => section.archived_seasons);
-  // A shared event/partner is present in both public organizations. Its stable
-  // identity appears once in a global list. Archives remain separate scoped views.
-  const source = context.flatMap<Event | Partner | Sponsor>(section => kind === 'events' ? section.events : kind === 'partners' ? section.partners : section.sponsors);
+  if (kind === 'seasons') return context.flatMap(section => withCatalogSlugs(kind,section.archived_seasons,section.organization_id));
+  const source = context.flatMap(section => withCatalogSlugs<Event | Partner | Sponsor>(kind,
+    kind === 'events' ? section.events : kind === 'partners' ? section.partners : section.sponsors, section.organization_id));
   return [...new Map(source.map(row => [row.id, row])).values()];
 }
 function card(kind: CatalogKind, row: Event | Partner | Sponsor | Archive): CatalogCard {
@@ -55,7 +54,7 @@ function card(kind: CatalogKind, row: Event | Partner | Sponsor | Archive): Cata
   }
   if (kind === 'partners') {
     const value = row as Partner;
-    return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.name, summary: value.tagline, image: value.hero_image_url ?? value.headshot_url, label: value.partner_type, meta: null, href: `/partners/${encodeURIComponent(value.slug)}?scope=${value.organization_id === academy ? 'academy' : 'first_team'}` };
+    return { id: value.id, organization: value.organization_id as PublicOrganization, title: value.name, summary: value.tagline, image: value.hero_image_url ?? value.headshot_url, label: value.partner_type, meta: null, href: catalogHref(kind,value,value.name) };
   }
   if (kind === 'sponsors') {
     const value = row as Sponsor;
@@ -119,10 +118,12 @@ export async function loadPublicCatalogDetail(url: URL, kind: CatalogKind, id: s
   // A detail opened from a scoped list cannot change owner by injecting
   // another scope query or by guessing a different organization's record ID.
   if (returnScope !== null && loaded.scope !== returnScope) error(404, 'Η σελίδα δεν βρέθηκε.');
-  const source = rows(loaded.sections, kind);
-  let matches = source.filter(row => row.id === id);
-  if (!matches.length && kind === 'partners') matches = (source as Partner[]).filter(row => row.slug === id);
-  if (!matches.length && id.indexOf('--') > 0) matches = source.filter(row => row.id === id.slice(id.indexOf('--') + 2));
+  const source = loaded.sections.flatMap<Event | Partner | Sponsor | Archive>(section => rows([section],kind));
+  let matches = matchingCatalogRows(kind,id,source);
+  // Two owners can publish the same signed identity. Unscoped legacy bookmarks
+  // used the final listing copy, while any scoped URL must select its actual owner.
+  if (!loaded.scope && kind !== 'seasons' && matches.length > 1 && new Set(matches.map(row => row.id)).size === 1)
+    matches = [matches[matches.length - 1]];
   if (!matches.length) error(404, 'Η σελίδα δεν βρέθηκε.');
   if (new Set(matches.map(row => row.id)).size > 1 || (kind !== 'seasons' && matches.length > 1)) error(503, 'Το περιεχόμενο δεν είναι προσωρινά διαθέσιμο.');
   const selected = matches[0];

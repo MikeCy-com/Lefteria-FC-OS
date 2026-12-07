@@ -44,6 +44,7 @@ GRANT SELECT ON public_sections.current,public_sections.documents TO :"app_role"
 REVOKE ALL ON TABLE public_content.sponsorship_editorial FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION public_content.read_published_sponsorship(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public_content.read_published_sponsorship(text) TO :"app_role";
+GRANT EXECUTE ON FUNCTION public_content.read_published_catalog_routes(text) TO :"app_role";
 
 -- Native published fixtures use a fixed, public-safe projection, not draft tables.
 REVOKE ALL ON FUNCTION public_content.read_native_match_fixtures(text) FROM PUBLIC;

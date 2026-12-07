@@ -5590,6 +5590,8 @@ export interface components {
             id: string;
             organization_id: string;
             player_stats: components["schemas"]["PublicSectionArchivePlayer"][];
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             season_id: string;
             season_name: string;
             standings: components["schemas"]["PublicSectionStanding"][];
@@ -5656,6 +5658,8 @@ export interface components {
             organization_id: string;
             /** Format: double */
             price_eur: null | number | string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             registration_url: null | string;
             /** Format: date-time */
             start_at: string;
@@ -5768,6 +5772,8 @@ export interface components {
             name: string;
             organization_id: string;
             partner_type: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             slug: string;
             socials: components["schemas"]["PublicSectionSocial"][];
             staff_members: components["schemas"]["PublicSectionPartnerStaff"][];
@@ -5878,6 +5884,8 @@ export interface components {
             logo_url: null | string;
             name: string;
             organization_id: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             sponsor_type: string;
             twitter: null | string;
             website: null | string;
