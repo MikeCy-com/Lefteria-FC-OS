@@ -34,7 +34,7 @@ test('club profile is managed centrally, preserving existing audited per-org sav
 test('public shell always uses the selected public organization rather than inherited First Team identity',()=>{
   assert.match(publicContent,/branding: site\?\.club \?\? null/);
   assert.doesNotMatch(publicContent,/brandingTask = organization === 'lefteria_fc'/);
-  assert.match(publicContent,/requestSite\('lefteria_fc_academy'\)/);
+  assert.match(publicContent,/organization === academyOrganization \? null : requestAcademyNavigation\(\)/);
 });
 
 test('mobile header consumes verified public-only club name and logo from role or management organization',()=>{
@@ -86,9 +86,11 @@ test('public contact email accepts ordinary addresses and rejects malformed or i
 test('public page loader rejects cross-organization site responses and Academy navigation',()=>{
   assert.match(publicContent,/import \{ verifiedPublicSite \} from '\.\.\/public\/verified-site'/);
   assert.match(publicContent,/verifiedPublicSite\(result\.value, organization\)/);
-  assert.match(publicContent,/verifiedPublicSite\(navigation\.value, 'lefteria_fc_academy'\)/);
+  assert.match(publicContent,/value\?\.organization_id !== academyOrganization/);
+  assert.match(publicContent,/isAcademyNavigationDirectory\(value\.academy_groups\)/);
+  assert.match(publicContent,/verifiedPublicSite\(legacy\.value, academyOrganization\)/);
   assert.match(publicContent,/branding: site\?\.club \?\? null/);
-  assert.match(publicContent,/navigationGroups: academyNavigation\?\.academy_groups \?\? \[\]/);
+  assert.match(publicContent,/const navigationGroups = navigation \?\? site\?\.academy_groups \?\? \[\]/);
 });
 
 test('organization response verification is fail-closed against mismatched payloads',()=>{
