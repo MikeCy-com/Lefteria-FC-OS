@@ -1,13 +1,14 @@
 <script lang="ts">
   import PublicShell from './PublicShell.svelte';
   import PublicImage from './PublicImage.svelte';
+  import PublicEventCard from './PublicEventCard.svelte';
   import PublicPartnersDirectory from './PublicPartnersDirectory.svelte';
   import PublicSponsorsDirectory from './PublicSponsorsDirectory.svelte';
   import Icon from './PublicIcon.svelte';
   import WebsitePageBlocks from './WebsitePageBlocks.svelte';
   import type {WebsiteBlock,WebsitePageLayout} from './website-pages';
   import { greekDate } from './content';
-  import { catalogTitles, catalogScopeLabel, catalogListHref, partnerIntroduction, eventTypeLabel, eventDateTime, eventPrice } from './PublicCatalog';
+  import { catalogTitles, catalogScopeLabel, catalogListHref, partnerIntroduction, eventTypeLabel } from './PublicCatalog';
   import type { CatalogData } from '../server/public-catalog';
   let { data }: { data: CatalogData & {editorialBlocks?:WebsiteBlock[];editorialLayout?:WebsitePageLayout|null} } = $props();
   const descriptions = {
@@ -89,30 +90,28 @@
       {@render filterForm()}
     {/if}
     <div class="catalog-results-heading"><p>{data.scope === 'academy' ? 'ΑΚΑΔΗΜΙΑ' : data.scope === 'first_team' ? 'ΠΡΩΤΗ ΟΜΑΔΑ' : 'ΟΛΟΣ Ο ΣΥΛΛΟΓΟΣ'}</p><span>{data.cards.length} {data.cards.length === 1 ? 'καταχώριση' : 'καταχωρίσεις'}</span></div>
-    {#if data.cards.length}<div class="catalog-grid">{#each data.cards as item (`${item.organization}:${item.id}`)}<a class="catalog-card" class:has-image={!!item.image} class:catalog-season={data.kind === 'seasons'} href={item.href}>
-      {#if item.event && item.meta}
-        <div class="event-date-rail">
-          <Icon name="calendar" size={20} />
-          <time datetime={item.meta}>{eventDateTime(item.meta)}</time>
-          <span>Ώρα Κύπρου</span>
-        </div>
-      {/if}
-      <div class="catalog-card-image">
-        {#if item.image}<PublicImage src={item.image} alt="" />{:else}<Icon name={kindIcon[data.kind]} size={32} />{/if}
+    {#if data.cards.length}
+      <div class="catalog-grid">
+        {#each data.cards as item (`${item.organization}:${item.id}`)}
+          {#if item.event}
+            <PublicEventCard {item} event={item.event} />
+          {:else}
+            <a class="catalog-card" class:catalog-season={data.kind === 'seasons'} href={item.href}>
+              <div class="catalog-card-image">
+                {#if item.image}<PublicImage src={item.image} alt="" />{:else}<Icon name={kindIcon[data.kind]} size={32} />{/if}
+              </div>
+              <div class="catalog-card-body">
+                <p class="public-eyebrow">{item.scopeLabel || catalogScopeLabel(item.organization)}</p>
+                <h2>{item.title}</h2>
+                <p class="directory-item-meta">{item.label}{item.meta ? ` · ${greekDate(item.meta)}` : ''}</p>
+                {#if item.summary}<p class="catalog-card-summary">{item.summary}</p>{/if}
+                <span class="catalog-card-action">{data.kind === 'seasons' ? 'Προβολή σεζόν' : 'Προβολή προφίλ'} <Icon name="external" size={16} /></span>
+              </div>
+            </a>
+          {/if}
+        {/each}
       </div>
-      <div class="catalog-card-body">
-        <p class="public-eyebrow">{item.scopeLabel || catalogScopeLabel(item.organization)}</p>
-        {#if item.event?.is_featured}<span class="catalog-card-featured" data-testid="published-featured-event">Επιλεγμένη εκδήλωση</span>{/if}
-        <h2>{item.title}</h2>
-        <p class="directory-item-meta">{data.kind === 'events' ? eventTypeLabel(item.label) : item.label}{item.meta && data.kind !== 'events' ? ` · ${greekDate(item.meta)}` : ''}</p>
-        {#if item.summary}<p class="catalog-card-summary">{item.summary}</p>{/if}
-        {#if item.event}<dl class="event-card-facts">
-        {#if item.event.location}<div><dt>Τοποθεσία</dt><dd>{item.event.location}</dd></div>{/if}
-        {#if item.event.price_eur !== null}<div><dt>Είσοδος</dt><dd>{eventPrice(item.event.price_eur)}</dd></div>{/if}
-        {#if item.event.capacity != null}<div data-testid="published-event-capacity"><dt>Θέσεις συνολικά</dt><dd>{item.event.capacity}</dd></div>{/if}
-        {#if item.event.status === 'cancelled' || item.event.status === 'completed'}<div><dt>Κατάσταση</dt><dd>{item.event.status === 'cancelled' ? 'Ακυρώθηκε' : 'Ολοκληρώθηκε'}</dd></div>{/if}
-      </dl>{/if}<span class="catalog-card-action">{data.kind === 'seasons' ? 'Προβολή σεζόν' : data.kind === 'events' ? 'Πληροφορίες εκδήλωσης' : 'Προβολή προφίλ'} <Icon name="external" size={16} /></span></div>
-    </a>{/each}</div>{:else}<div class="catalog-empty"><h2>ΔΕΝ ΥΠΑΡΧΟΥΝ ΚΑΤΑΧΩΡΙΣΕΙΣ</h2><p>{data.kind === 'events' ? 'Δεν έχουν δημοσιευτεί εκδηλώσεις για τα επιλεγμένα φίλτρα.' : 'Δεν έχουν δημοσιευτεί καταχωρίσεις σε αυτή την ενότητα.'}</p>{#if !data.fixedScope && (data.scope || data.kind === 'events')}<a href={`/${data.kind}${data.kind === 'events' ? '?when=all' : ''}`}>Προβολή όλων ↗</a>{/if}</div>{/if}
+    {:else}<div class="catalog-empty"><h2>ΔΕΝ ΥΠΑΡΧΟΥΝ ΚΑΤΑΧΩΡΙΣΕΙΣ</h2><p>{data.kind === 'events' ? 'Δεν έχουν δημοσιευτεί εκδηλώσεις για τα επιλεγμένα φίλτρα.' : 'Δεν έχουν δημοσιευτεί καταχωρίσεις σε αυτή την ενότητα.'}</p>{#if !data.fixedScope && (data.scope || data.kind === 'events')}<a href={`/${data.kind}${data.kind === 'events' ? '?when=all' : ''}`}>Προβολή όλων ↗</a>{/if}</div>{/if}
   </section>
   {/if}
 </PublicShell>
@@ -146,22 +145,10 @@
     display:inline-flex;align-items:center;gap:8px;
     margin-top:auto;padding-top:12px;color:var(--lf-color-link);
   }
-  .club-directory[data-kind="events"] .catalog-grid { display:grid;grid-template-columns:minmax(0,1fr); }
-  .club-directory[data-kind="events"] .catalog-card {
-    display:grid;grid-template-columns:minmax(0,9rem) minmax(0,1fr);
-  }
-  .club-directory[data-kind="events"] .catalog-card.has-image {
-    grid-template-columns:minmax(0,9rem) minmax(0,1fr) minmax(0,.7fr);
-  }
-  .club-directory[data-kind="events"] .catalog-card-body { grid-column:2;grid-row:1; }
-  .club-directory[data-kind="events"] .catalog-card-image {
-    grid-column:3;grid-row:1;height:100%;min-height:170px;aspect-ratio:auto;
-  }
-  .club-directory[data-kind="events"] .catalog-card:not(.has-image) .catalog-card-image { display:none; }
-  .event-date-rail { display:flex;flex-direction:column;justify-content:center;gap:9px;padding:15px;
-    color:var(--lf-color-accent);border-inline-end:1px solid var(--lf-color-border);background:var(--lf-color-bg); }
-  .event-date-rail time { color:var(--lf-color-text);font-weight:700;line-height:1.35; }
-  .event-date-rail span { color:var(--lf-color-muted);font-size:.77rem; }
+  .club-directory[data-kind="events"] .catalog-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 640px) { .club-directory[data-kind="events"] .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1024px) { .club-directory[data-kind="events"] .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 1280px) { .club-directory[data-kind="events"] .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .club-directory[data-kind="partners"] .catalog-grid { grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr)); }
   .club-directory[data-kind="partners"] .catalog-card { display:grid;grid-template-columns:minmax(76px,.35fr) minmax(0,1fr); }
   .club-directory[data-kind="partners"] .catalog-card-image { height:100%;aspect-ratio:auto; }
@@ -169,22 +156,7 @@
   .club-directory[data-kind="seasons"] .catalog-card { display:grid;grid-template-columns:minmax(46px,6rem) minmax(0,1fr); }
   .club-directory[data-kind="seasons"] .catalog-card-image { height:100%;aspect-ratio:auto;border-inline-end:1px solid var(--lf-color-border); }
   .club-directory .catalog-card-image > :global(svg) { color:var(--lf-color-accent); margin:auto; }
-  @media(max-width:620px) {
-    .club-directory[data-kind="events"] .catalog-card,
-    .club-directory[data-kind="events"] .catalog-card.has-image { grid-template-columns:minmax(0,1fr); }
-    .club-directory[data-kind="events"] .catalog-card-body,.club-directory[data-kind="events"] .catalog-card-image { grid-area:auto; }
-    .club-directory[data-kind="events"] .catalog-card-image { min-height:110px;max-height:190px; }
-    .event-date-rail { flex-direction:row;align-items:center;justify-content:flex-start;flex-wrap:wrap;border-inline-end:0;border-bottom:1px solid var(--lf-color-border); }
-  }
   .catalog-locked-scope {padding:10px 14px;border:1px solid var(--lf-color-accent,#a88935);color:var(--public-gold);font-weight:800;min-height:44px;display:flex;align-items:center;}
-  .event-card-facts { display:grid; gap:10px; margin:18px 0; padding:16px 0; border-block:1px solid var(--lf-color-accent,#65522d); font-size:13px; }
-  .event-card-facts>div { display:grid; grid-template-columns:80px minmax(0,1fr); gap:10px; }
-  .event-card-facts dt { color:var(--public-gold); font-weight:600; }
-  .event-card-facts dd { margin:0; color:var(--lf-color-text,#eeeeee); overflow-wrap:anywhere; }
-
-  .catalog-card-featured { font:700 .8rem/1.3 'Fira Sans',sans-serif;color:var(--lf-color-accent); }
-  .event-card-facts>div{min-width:0}
-  .event-card-facts dd{overflow-wrap:anywhere}
   .event-chip-filters{display:grid;gap:7px;border-block:1px solid var(--lf-color-border);padding-block:10px;}
   .event-chip-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
   .event-chip-heading{min-width:88px;color:var(--lf-color-muted,#a9a9a9);letter-spacing:.07em;font-weight:800;font-size:12px}

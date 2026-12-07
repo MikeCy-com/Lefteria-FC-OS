@@ -7,12 +7,12 @@ import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 const entry='virtual:academy-spotlight-fixture';
 const path='/__academy-spotlight-fixture';
 const resolved='\0'+entry;
-const reference='https://images.unsplash.com/photo-1622659097574-c814ee26068e?w=1400&q=85';
+const reference='/club/academy-training.webp';
 const approved='/__approved-academy.svg';
 const foreign='/__foreign-club.svg';
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><path fill="gold" d="M0 0H320V180H0Z"/></svg>';
 const server=await createServer({
-  root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,oxc:{tsconfig:false},
+  root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,publicDir:'static',oxc:{tsconfig:false},
   server:{host:'127.0.0.1',port:0,hmr:false},
   plugins:[svelte({ preprocess:vitePreprocess() }),{
     name:'synthetic-academy-spotlight-fixture',
@@ -47,7 +47,7 @@ try{
         await page.route('**/*',route=>{
           const url=new URL(route.request().url());
           if(route.request().resourceType()==='image')requests.push(url.href);
-          if(url.href===reference||url.origin===origin&&url.pathname===approved&&mode!=='broken')
+          if(url.origin===origin&&url.pathname===approved&&mode!=='broken')
             return route.fulfill({contentType:'image/svg+xml',body:svg});
           if(url.origin!==origin||[approved,foreign].includes(url.pathname))return route.abort();
           return route.continue();
@@ -55,17 +55,17 @@ try{
         await page.goto(origin+path+(mode==='absent'?'':'?academy'));
         const region=page.getByTestId('home-academy-spotlight');
         const image=region.locator('img');
-        const expected=mode==='published'?origin+approved:reference;
+        const expected=origin+(mode==='published'?approved:reference);
         await image.scrollIntoViewIfNeeded();
-        await page.waitForFunction(url=>{
+        await page.waitForFunction(({url,width})=>{
           const photo=document.querySelector('[data-testid="home-academy-spotlight"] img');
-          return photo?.currentSrc===url&&photo.complete&&photo.naturalWidth===320;
-        },expected);
+          return photo?.currentSrc===url&&photo.complete&&photo.naturalWidth===width;
+        }, {url:expected,width:mode==='published'?320:1400});
         assert.equal(await image.getAttribute('alt'),'');
         const box=await image.boundingBox();
         assert.ok(box?.width>200&&box?.height>=210,width+' '+mode+' photo bounds');
         assert.equal(await region.getByTestId('home-academy-link').getAttribute('href'),'/academy');
-        assert.deepEqual(requests,mode==='broken'?[origin+approved,reference]:[expected]);
+        assert.deepEqual(requests,mode==='broken'?[origin+approved,origin+reference]:[expected]);
       }finally{await page.close();}
     }
   }

@@ -129,6 +129,12 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     const {default:Detail}=await import('../src/lib/public/PublicCatalogDetail.svelte');
     const html=render(List,{props:{data:events}}).body;assert.match(html,/Recorded community day/);assert.match(html,/name="when"/);assert.match(html,/action="\/events"/);assert.doesNotMatch(html,/Recorded past event/);
     assert.match(html,/Recorded ground/);assert.match(html,/15:00/);assert.match(html,/Δωρεάν/);
+    // The date on the cover and the full local time must agree across midnight in Cyprus.
+    const late={...events,cards:events.cards.map(card=>({...card,meta:'2026-12-07T22:30:00Z',image:'/events-published-cover.jpg'}))};
+    const lateHtml=render(List,{props:{data:late}}).body;
+    assert.match(lateHtml,/src="\/events-published-cover\.jpg"/);
+    assert.match(lateHtml,/<strong[^>]*>8<\/strong>/);
+    assert.match(lateHtml,/00:30/);
     assert.match(html,/published-event-capacity/);
     assert.match(html,/Θέσεις συνολικά/);
     assert.equal(events.cards[0].event.capacity,0,'Only the published total capacity is shown, never an invented remaining count.');
