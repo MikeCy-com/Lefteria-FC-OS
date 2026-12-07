@@ -27,7 +27,13 @@ public sealed record PublicArticle(string Id, string OrganizationId, string Titl
 public sealed record PublicFixture(string Id, string OrganizationId, string HomeTeam, string AwayTeam,
     string? HomeTeamLogo, string? AwayTeamLogo, int? HomeScore, int? AwayScore,
     DateOnly MatchDate, string? MatchTime, string? Venue, string? Competition, string Status,
-    string? TeamId, string? AcademyGroupId);
+    string? TeamId, string? AcademyGroupId)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PublicSlugAliases { get; init; }
+}
 public sealed record PublicSiteResult(string OrganizationId, PublicClub? Club,
     IReadOnlyList<PublicTeam> Teams, IReadOnlyList<PublicAcademyGroup> AcademyGroups,
     IReadOnlyList<PublicArticle> News, IReadOnlyList<PublicFixture> Fixtures)

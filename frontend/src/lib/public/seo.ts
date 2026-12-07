@@ -4,6 +4,7 @@ import { articleLink, articlePublicSlug } from './content.ts';
 import { academyGroupLink } from './navigation.ts';
 import { catalogHref } from './PublicCatalog.ts';
 import { personPublicLink, fixturePublicLink, isIndexablePublicPlayer, withRosterRoutes } from './public-urls.ts';
+import {publishedFixtureDirectory} from './fixture-directory.ts';
 import { isHomepageEditorialSlug, isPublishedWebsitePage, websiteMenuParentAllowed, websitePagePath } from './website-pages.ts';
 import type { PublishedWebsitePage } from './website-pages.ts';
 
@@ -84,14 +85,12 @@ export function buildPublicSitemap(data: PublicSitemapData): string {
     if (group.organization_id === 'lefteria_fc_academy' && safeId(group.id)) add(academyGroupLink(group));
   }
 
-  // The public match-detail page requires an ID to be unique across the two
-  // organizations. Avoid advertising duplicate IDs that currently resolve 503.
-  const allFixtures = data.sites.flatMap(site => site.fixtures
-    .filter(fixture => fixture.organization_id === site.organization_id && safeId(fixture.id)));
-  const counts = new Map<string, number>();
-  for (const fixture of allFixtures) counts.set(fixture.id, (counts.get(fixture.id) ?? 0) + 1);
-  for (const fixture of allFixtures) {
-    if (counts.get(fixture.id) === 1) add(fixturePublicLink(fixture));
+  for (const site of data.sites) {
+    if(site.organization_id!=='lefteria_fc' && site.organization_id!=='lefteria_fc_academy') continue;
+    const section = data.sections.find(row=>row.organization_id===site.organization_id);
+    for (const fixture of publishedFixtureDirectory(site.fixtures,section?.fixtures??[],site.organization_id)) {
+      if(safeId(fixture.id)) add(fixturePublicLink(fixture));
+    }
   }
 
   for (const section of data.sections) {

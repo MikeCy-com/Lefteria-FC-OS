@@ -5,6 +5,7 @@ import {loadSectionPage} from './public-sections';
 import {loadPublicShop} from './public-shop';
 import {loadPublicCatalog} from './public-catalog';
 import {projectPotm} from '../public/potm';
+import {publishedFixtureDirectory} from '../public/fixture-directory';
 import type {PublicPageData,PublicArticle,PublicNews,PublicNewsScope,PublicFixture,PublicGroup,PublicTeam,PublicClub} from '../public/types';
 import type {PublicSections,SectionPlayer} from '../public/sections-types';
 import type {PublicShopData} from './public-shop';
@@ -15,7 +16,7 @@ export type MobilePublicView=
  | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab}
  | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
  | {kind:'article';article:PublicArticle;scope:PublicNewsScope}
- | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team';fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
+ | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team';matchSelector:string|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
  | {kind:'shop';catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
  | {kind:'events';cards:CatalogCard[];when:'upcoming'|'past'|'all'}
@@ -48,7 +49,9 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
   if(tab==='matches'||tab==='fixtures'||tab==='standings'||tab==='team'){
    const value=await loadSectionPage(request,'lefteria_fc');
    if(!value.available||!value.site)return unavailable;
-   return {kind:'football',tab,fixtures:value.site.fixtures.filter(row=>row.organization_id==='lefteria_fc'),
+   const selected=url.searchParams.get('match');
+   return {kind:'football',tab,matchSelector:tab==='matches' && selected && selected.length<=400?selected:null,
+    fixtures:publishedFixtureDirectory(value.site.fixtures,value.sections?.fixtures??[],'lefteria_fc'),
     teams:value.site.teams.filter(row=>row.organization_id==='lefteria_fc'),
     players:(value.sections?.players??[]).filter(row=>row.organization_id==='lefteria_fc'),
     standings:(value.sections?.standings??[]).filter(row=>row.organization_id==='lefteria_fc'),

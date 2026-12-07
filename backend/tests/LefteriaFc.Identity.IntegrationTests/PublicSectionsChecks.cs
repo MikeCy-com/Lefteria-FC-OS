@@ -41,6 +41,9 @@ internal sealed partial class IdentityHttpChecks
             }
             using (var club = await Read("lefteria_fc"))
             {
+                var match = club.RootElement.GetProperty("fixtures")[0];
+                Check.Equal("2026-11-07-fixture-club-vs-fixture-opponent",match.GetProperty("public_slug").GetString(),
+                    "The schedule and homepage projections must publish the same match URL.");
                 var players = club.RootElement.GetProperty("players");
                 Check.True(players.GetArrayLength() == 1 && players[0].GetProperty("name").GetString() == "Public Player v1", "First-team scope lost its roster.");
                 Check.Equal("public-player-v1",players[0].GetProperty("public_slug").GetString(),"Adult player did not receive the published name.");
@@ -117,6 +120,7 @@ internal sealed partial class TestDatabase
         // Native ballots reference publication snapshots. Rehearse the empty
         // down/up operations in dependency order, inside the existing rollback
         // transaction. Never drop populated ballot history or use CASCADE.
+        await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", true);
         await ExecuteMigrationOperationsAsync(context, "PublicSections", true);
@@ -124,6 +128,7 @@ internal sealed partial class TestDatabase
         await ExecuteMigrationOperationsAsync(context, "PublicSections", false);
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", false);
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", false);
+        await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", false);
         await AssertBaseForeignKeyAsync(context);
         await transaction.RollbackAsync(); // Preserve grants and unrelated migration history.
     }

@@ -79,7 +79,8 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             ?? throw new InvalidOperationException("Invalid native fixture projection.");
         var importedFixtures = Read<PublicFixture>(PublicContentKinds.Fixture);
         var importedFixtureIds = importedFixtures.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        var teamRoutes = await database.Database.SqlQueryRaw<TeamRoute>("""
+        var fixtureRoutes = await PublishedRoute.ReadMatchesAsync(database, organizationId, token);
+        var teamRoutes = await database.Database.SqlQueryRaw<PublishedRoute>("""
             SELECT id AS "Id",slug AS "Slug",aliases AS "Aliases"
             FROM public_content.published_team_routes WHERE organization_id={0}
             """, organizationId).ToDictionaryAsync(row=>row.Id,token);
@@ -90,7 +91,8 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         }).ToArray();
         var result = new PublicSiteResult(organizationId, club, teams, academyGroups,
             news, importedFixtures.Concat(nativeFixtures.Where(row => row.OrganizationId == organizationId && !importedFixtureIds.Contains(row.Id)))
-                .OrderBy(row => row.MatchDate).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray());
+                .OrderBy(row => row.MatchDate).ThenBy(row => row.Id, StringComparer.Ordinal)
+                .Select(row => row with { PublicSlug = fixtureRoutes[row.Id].Slug, PublicSlugAliases = fixtureRoutes[row.Id].Aliases }).ToArray());
         // A missing sections schema must not abort the public-content transaction.
         await database.Database.ExecuteSqlRawAsync("SAVEPOINT public_club_socials");
         try
@@ -178,13 +180,6 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         public string OrganizationId { get; init; } = "";
         public string ArticleId { get; init; } = "";
         public string CanonicalSlug { get; init; } = "";
-    }
-
-    private sealed class TeamRoute
-    {
-        public required string Id { get; init; }
-        public required string Slug { get; init; }
-        public required string[] Aliases { get; init; }
     }
 
     private async Task<Dictionary<(string Organization, string Id),string>> ReadNewsRoutesAsync(

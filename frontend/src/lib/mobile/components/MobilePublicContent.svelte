@@ -4,12 +4,22 @@
   import {guestLoginHref} from '../guest-navigation';
   import {articleSegment,greekDate,markdownBlocks,inlineTokens,fixtureStatus} from '../../public/content';
   import {formatShopPrice} from '../../public/shop';
+  import {fixtureSegment,resolveFixture} from '../../public/public-urls';
   import PublicImage from '../../public/PublicImage.svelte';
   let {tab,view,guest=false,matchId=null}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const featuredMatch=$derived(matches[0]);
-  const selectedMatch=$derived(view.kind==='football'&&matchId?view.fixtures.find(item=>item.id===matchId)??null:null);
-  const matchHref=(id:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(id)?'/app/match/'+encodeURIComponent(id):null;
+  const selector=$derived(view.kind==='football'?(view.matchSelector??matchId):null);
+  const selectedMatch=$derived(view.kind==='football'&&selector?resolveFixture(view.fixtures,selector):undefined);
+  $effect(()=>{
+    // The old path also opens private workspaces. Normalize it only here,
+    // when the guest/fan public screen has verified the published fixture.
+    if(!selectedMatch) return;
+    const canonical=publicAppHref('matches',{match:fixtureSegment(selectedMatch)});
+    if(window.location.pathname+window.location.search!==canonical){
+      void import('$app/navigation').then(({goto})=>goto(canonical,{replace:true,reset:false}));
+    }
+  });
   const scopeParams=(scope:string|null):Record<string,string>=>scope?{organization_id:scope}:{};
   const newsScopes=[{id:null,label:'Όλα'},{id:'lefteria_fc',label:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',label:'Ακαδημία'}] as const;
   const footballTabs=['matches','fixtures','standings','team'] as const;
@@ -82,7 +92,7 @@
         <h3>#{player.number} · {player.name}</h3><p>{player.position??''}</p>
       </article>{:else}<p>Δεν έχουν δημοσιευτεί παίκτες.</p>{/each}</div>{/if}
     {:else}
-      {#if matchId}
+      {#if selector}
         {#if selectedMatch}
           <article class="panel public-match-detail" data-testid="public-match-detail">
             <a href={publicAppHref('matches')}>‹ Όλοι οι αγώνες</a>
@@ -98,14 +108,10 @@
         {:else}<p class="panel" role="status" data-testid="public-match-unavailable">Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>{/if}
       {:else}
         <div class="cards match-cards">{#each matches as match (match.id)}
-          {@const href=matchHref(match.id)}
-          {#if href}<a class="panel match" class:featured-match={match===featuredMatch} href={href} data-testid="public-match-link">
+          <a class="panel match" class:featured-match={match===featuredMatch} href={publicAppHref('matches',{match:fixtureSegment(match)})} data-testid="public-match-link">
             <small><time datetime={match.match_date}>{greekDate(match.match_date)}</time> <span>{fixtureStatus(match)}</span></small>
             <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
-          </a>{:else}<article class="panel match">
-            <small><time datetime={match.match_date}>{greekDate(match.match_date)}</time> <span>{fixtureStatus(match)}</span></small>
-            <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
-          </article>{/if}
+          </a>
         {:else}<p>Δεν υπάρχουν δημοσιευμένοι αγώνες.</p>{/each}</div>
       {/if}
     {/if}

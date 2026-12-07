@@ -4,7 +4,7 @@
   import type {PublicFixture} from '../public/types.ts';
   import {greekDate,fixtureStatus} from '../public/content.ts';
   import {fixtureInAdminFilter,validCalendarDate} from './group-calendar.ts';
-  import {fixturePublicLink} from '../public/public-urls.ts';
+  import {fixturePublicLink,withFixtureRoutes} from '../public/public-urls.ts';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   let {groupId,organization,actorId,publicationRevision=0}: {groupId:string;organization:Owner;actorId:string;publicationRevision?:number}=$props();
   let fixtures=$state<PublicFixture[]>([]);
@@ -47,7 +47,7 @@
         if(!res.ok)throw Error('Οι δημοσιευμένοι αγώνες δεν είναι διαθέσιμοι.');
         const raw:unknown=await res.json();
         if(!verified(raw,org))throw Error('Μη επαληθευμένος κατάλογος αγώνων.');
-        if(!controller.signal.aborted)fixtures=raw.fixtures;
+        if(!controller.signal.aborted)fixtures=withFixtureRoutes(raw.fixtures);
       }catch{if(!controller.signal.aborted)unavailable=true;}
       finally{if(!controller.signal.aborted)loading=false;}
     })());

@@ -5411,6 +5411,8 @@ export interface components {
             match_date: string;
             match_time: null | string;
             organization_id: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             status: string;
             team_id: null | string;
             venue: null | string;
@@ -5557,6 +5559,8 @@ export interface components {
             match_date: string;
             match_time: null | string;
             organization_id: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             season: null | string;
             status: string;
             team_id: null | string;
@@ -5581,6 +5585,8 @@ export interface components {
             match_date?: string;
             match_time?: null | string;
             organization_id?: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             season?: null | string;
             status?: string;
             team_id?: null | string;

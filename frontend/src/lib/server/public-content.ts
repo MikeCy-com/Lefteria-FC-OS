@@ -6,6 +6,8 @@ import { publishedHomeSponsors } from '../public/home-sponsors';
 import { articlePublicSlug, transitionalNewsDirectory } from '../public/content';
 import { isPollList, type ClubPoll } from '../engagement/polls';
 import { verifiedPublicSite } from '../public/verified-site';
+import { withFixtureRoutes } from '../public/public-urls';
+import { publishedFixtureDirectory } from '../public/fixture-directory';
 import { projectPotm } from '../public/potm';
 import type { PublicSections } from '../public/sections-types';
 import type { HomeSponsorCard, PublicReview, PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
@@ -31,7 +33,19 @@ export function publicApi() {
 async function requestSite(organization: PublicOrganization): Promise<{ value: PublicSite | null; status: number }> {
   try {
     const result = await publicApi().GET('/api/public/site', { params: { query: { organization_id: organization } } });
-    return { value: result.data ?? null, status: result.response.status };
+    const data = verifiedPublicSite(result.data ?? null, organization);
+    if (!data) return {value:null,status:result.response.status};
+    const fixtures = (data.fixtures??[]).filter(row=>row.organization_id===organization);
+    if (fixtures.length>=50 && fixtures.some(row=>!row.public_slug)) {
+      // Earlier APIs cap this list before allocating names. Use the same
+      // complete directory as the schedule and match page to number homonyms.
+      const sections = await publicApi().GET('/api/public/sections', {params:{query:{organization_id:organization}}});
+      if(sections.data?.organization_id===organization) {
+        const directory = new Map(publishedFixtureDirectory(fixtures,sections.data.fixtures??[],organization).map(row=>[row.id,row]));
+        return {value:{...data,fixtures:fixtures.map(row=>directory.get(row.id)!)},status:result.response.status};
+      }
+    }
+    return {value:{...data,fixtures:withFixtureRoutes(fixtures)},status:result.response.status};
   } catch { return { value: null, status: 503 }; }
 }
 async function requestNewsPage(organization: PublicNewsScope, offset: number, category: string, limit: number): Promise<{ value: PublicNews | null; status: number }> {

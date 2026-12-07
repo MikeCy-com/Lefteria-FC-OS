@@ -1,7 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { loadPublicSite, publicApi } from './public-content';
 import { defaultPublicClubTeam, publishedClubTeams, requestedClubTeam } from '../public/team-scope';
-import {clubRouteSegment,hasRegisteredRoute,personBySlug,withRosterRoutes} from '../public/public-urls';
+import {clubRouteSegment,hasRegisteredRoute,personBySlug,withFixtureRoutes,withRosterRoutes} from '../public/public-urls';
+import {publishedSectionFixtures} from '../public/fixture-directory';
 import type { PublicOrganization } from '../public/types';
 import type { PublicSections, PublicSectionPageData, TeamPageData, TeamTab, PlayerPageData, StaffPageData } from '../public/sections-types';
 
@@ -10,7 +11,8 @@ export async function requestSections(organization: PublicOrganization): Promise
     const result = await publicApi().GET('/api/public/sections', { params: { query: { organization_id: organization } } });
     if (result.response.status !== 200 || result.data?.organization_id !== organization) return { value: null, status: 503 };
     const data=result.data;
-    return {value:{...data,players:withRosterRoutes('player',(data.players??[]).filter(row=>row.organization_id===organization)),
+    return {value:{...data,fixtures:withFixtureRoutes(publishedSectionFixtures(data.fixtures??[],organization)),
+      players:withRosterRoutes('player',(data.players??[]).filter(row=>row.organization_id===organization)),
       staff:withRosterRoutes('staff',(data.staff??[]).filter(row=>row.organization_id===organization))},status:200};
   } catch { return { value: null, status: 503 }; }
 }

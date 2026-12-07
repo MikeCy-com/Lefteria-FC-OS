@@ -1,6 +1,6 @@
 /**
  * Human-readable URLs for public, already-published identities.
- * Stable opaque IDs are retained for uniqueness, renames and old bookmarks.
+ * The server publishes the permanent URL and its historical names.
  * Never call this with private CRM names: use only public projection DTOs.
  */
 const greek: Record<string,string> = {
@@ -66,10 +66,34 @@ export function clubRouteSegment(kind: ClubRouteKind, person: PublicEntity): str
     validRosterSlug(person.transitional_slug)?person.transitional_slug:personBasis(kind,person);
 }
 
-export function fixturePublicLink(fixture: { id: string; home_team: string; away_team: string }): string {
-  const slug = fixture.home_team || fixture.away_team
-    ? publicSlug((fixture.home_team ?? '') + '-vs-' + (fixture.away_team ?? '')) : '';
-  return '/match/' + (slug ? slug + '--' : '') + encodeURIComponent(fixture.id);
+type FixtureIdentity = Omit<PublicEntity,'name'> & {home_team?:string;away_team?:string;match_date?:string};
+
+function fixtureName(fixture: FixtureIdentity): string {
+  const teams = [fixture.home_team, fixture.away_team].filter(Boolean).join('-vs-');
+  // During a rolling upgrade the two editions can be fetched separately.
+  const edition = fixture.organization_id === 'lefteria_fc_academy' ? 'akadimia' : '';
+  return [edition,fixture.match_date,teams].filter(Boolean).join('-') || 'match';
+}
+export function withFixtureRoutes<T extends FixtureIdentity>(rows: readonly T[]): T[] {
+  const numbered = withRosterRoutes('team',rows.map(row => ({...row,name:fixtureName(row)})));
+  return rows.map((row,index) => numbered[index].transitional_slug
+    ? {...row,transitional_slug:numbered[index].transitional_slug} : row);
+}
+export function fixtureSegment(fixture: FixtureIdentity): string {
+  return clubRouteSegment('team',{...fixture,name:fixtureName(fixture)});
+}
+export function resolveFixture<T extends FixtureIdentity>(rows: readonly T[], selector:string): T | undefined {
+  const registered = rows.find(row=>hasRegisteredRoute(row,selector));
+  if(registered) return registered;
+  const exact = rows.find(row=>row.id===selector);
+  if(exact) return exact;
+  const separator = selector.indexOf('--');
+  if(separator>0) return rows.find(row=>row.id===selector.slice(separator+2));
+  return rows.find(row => validRosterSlug(selector) &&
+    (fixtureSegment(row)===selector || row.public_slug_aliases?.includes(selector)));
+}
+export function fixturePublicLink(fixture: FixtureIdentity): string {
+  return '/match/' + fixtureSegment(fixture);
 }
 
 export function publicCanonicalHref(path: string): string {

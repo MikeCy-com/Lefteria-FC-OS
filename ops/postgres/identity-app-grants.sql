@@ -127,6 +127,7 @@ GRANT SELECT, INSERT ON identity.mobile_identities TO :"app_role";
 GRANT SELECT ON public_content.documents,public_content.import_state TO :"app_role";
 GRANT SELECT ON public_content.published_news_routes TO :"app_role";
 GRANT SELECT ON public_content.published_team_routes TO :"app_role";
+GRANT SELECT ON public_content.published_match_routes TO :"app_role";
 -- No public table access: only human-approved snapshots through this fixed projection.
 REVOKE ALL ON public_content.website_pages FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION public_content.read_published_website_pages(text,text) FROM PUBLIC, :"app_role";

@@ -57,6 +57,9 @@ internal sealed partial class IdentityHttpChecks
             var text = await response.Content.ReadAsStringAsync();
             if (response.StatusCode != HttpStatusCode.OK || text.Contains("sentinel-", StringComparison.Ordinal)) throw new InvalidOperationException("Public site exposed source data or inherited invalid credentials.");
             using var site = JsonDocument.Parse(text);
+            Check.Equal("2026-11-07-fixture-club-vs-fixture-opponent",
+                site.RootElement.GetProperty("fixtures")[0].GetProperty("public_slug").GetString(),
+                "The first-team fixture must publish a readable route from its verified date and opponents.");
             if (site.RootElement.GetProperty("time_zone").GetString() != PublicFixtureClock.TimeZone ||
                 !site.RootElement.GetProperty("generated_at").TryGetDateTimeOffset(out _) ||
                 site.RootElement.GetProperty("fixture_clock").GetArrayLength() != 1 ||

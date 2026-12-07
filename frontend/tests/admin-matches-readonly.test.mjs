@@ -31,7 +31,7 @@ test('Club and Academy groups are filtered by the organization set once in the a
   assert.match(source,/fixture\.status === 'Completed'/);
   assert.match(source,/fixture\.status === 'Scheduled'/);
   assert.match(source,/fixtureStatus\(fixture\)/);
-  assert.match(source,/href=\{'\/match\/' \+ encodeURIComponent\(fixture\.id\)\}/);
+  assert.match(source,/href=\{fixturePublicLink\(fixture\)\}/);
   assert.doesNotMatch(frame,/href="\/admin\/matches"/);
   const groupPage=readFileSync(new URL('../src/routes/admin/groups/+page.svelte', import.meta.url),'utf8');
   const groupWorkspace=readFileSync(new URL('../src/lib/admin/AdminGroupWorkspace.svelte',import.meta.url),'utf8');

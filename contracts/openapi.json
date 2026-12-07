@@ -7930,6 +7930,21 @@
           "organization_id": {
             "type": "string"
           },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "status": {
             "type": "string"
           },
@@ -8651,6 +8666,21 @@
           "organization_id": {
             "type": "string"
           },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "season": {
             "type": [
               "null",
@@ -8769,6 +8799,21 @@
           },
           "organization_id": {
             "type": "string"
+          },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "season": {
             "type": [

@@ -29,7 +29,7 @@ test('public content loader does not use mobile identities; app renders real con
  assert.doesNotMatch(component,/PublicShell|target="_blank"|window\.open|href="\/(?:news|team|shop|events|academy)/);
 });
 
-test('public match routes preserve the fixture ID and render a focused branded match detail',async()=>{
+test('public match routes accept old bookmarks and open a branded, readable match detail',async()=>{
  const hooks=registerHooks({resolve(specifier,context,nextResolve){
   if(specifier.startsWith('.')&&!/\.[a-z0-9]+$/i.test(specifier)){
    try{return nextResolve(specifier+'.ts',context);}catch{}
@@ -54,7 +54,10 @@ test('public match routes preserve the fixture ID and render a focused branded m
   assert.ok(detail.includes('/app?tab=matches'));
   assert.equal(detail.includes('public-match-link'),false);
   const listing=render(MobilePublicContent,{props:{tab:'matches',view,guest:true}}).body;
-  assert.ok(listing.includes('href="/app/match/match-2026"'));
+  const slug='2026-10-25-lefteria-fc-vs-ael-limassol';
+  assert.ok(listing.includes('href="/app?tab=matches&amp;match='+slug+'"'));
+  const readable=render(MobilePublicContent,{props:{tab:'matches',view:{...view,matchSelector:slug},guest:true}}).body;
+  assert.ok(readable.includes('data-testid="public-match-detail"'));
   const appSource=readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
   const guestSource=readFileSync(new URL('../src/lib/mobile/components/MobileGuestHome.svelte',import.meta.url),'utf8');
   assert.match(appSource,/matchId=\{calendarDetail\?\.kind==='match'\?calendarDetail\.id:null\}/);

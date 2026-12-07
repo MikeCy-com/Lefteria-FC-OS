@@ -51,12 +51,12 @@ test('published sitemap includes actual public routes, global news and eligible 
   ];
   const sites = [
     { organization_id: 'lefteria_fc', fixtures: [
-      { id: 'first-team-game', organization_id: 'lefteria_fc' },
-      { id: 'ambiguous-id', organization_id: 'lefteria_fc' }
+      { id: 'first-team-game', organization_id: 'lefteria_fc',public_slug:'first-team-derby' },
+      { id: 'ambiguous-id', organization_id: 'lefteria_fc',public_slug:'first-team-cup' }
     ] },
     { organization_id: 'lefteria_fc_academy', fixtures: [
-      { id: 'academy-game', organization_id: 'lefteria_fc_academy' },
-      { id: 'ambiguous-id', organization_id: 'lefteria_fc_academy' }
+      { id: 'academy-game', organization_id: 'lefteria_fc_academy',public_slug:'academy-derby' },
+      { id: 'ambiguous-id', organization_id: 'lefteria_fc_academy',public_slug:'academy-cup' }
     ] }
   ];
   const groups = [
@@ -66,8 +66,8 @@ test('published sitemap includes actual public routes, global news and eligible 
 
   const xml = buildPublicSitemap({ articles, groups, sites, sections: [fc, academy] });
   for (const item of ['/', '/academy', '/academy/philosophy', '/news', '/team', '/events',
-    '/player/senior-a', '/staff/head-coach', '/match/first-team-game',
-    '/match/academy-game', '/events/', '/partners/partner-one', '/sponsors/', '/seasons/']) {
+    '/player/senior-a', '/staff/head-coach', '/match/first-team-derby','/match/first-team-cup',
+    '/match/academy-derby','/match/academy-cup', '/events/', '/partners/partner-one', '/sponsors/', '/seasons/']) {
     assert.ok(xml.includes(CANONICAL_PUBLIC_ORIGIN + item), item);
   }
   assert.match(xml, /\/academy\/[^<]*--u12/);
