@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
+import {publicImages} from '../src/lib/public/images.ts';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const css=read('src/lib/public/club-home.css');
@@ -44,6 +45,10 @@ test('Academy spotlight presents a real scoped Academy link without sponsor gues
   assert.match(spotlight,/sections\.length/);
   assert.match(spotlight,/group\.banner_url/);
   assert.match(spotlight,/<EditorialPhoto src=\{image\} fallback=\{publicImages\.academy\} \/>/);
-  assert.match(read('src/lib/public/images.ts'), /academy: 'https:\/\/images\.unsplash\.com\/photo-1622659097574-c814ee26068e[?]/);
+  for(const photo of [publicImages.academy,publicImages.hero]) {
+    assert.ok(photo.startsWith('/club/'));
+    const image=readFileSync(new URL('../static'+photo,import.meta.url));
+    assert.equal(image.toString('ascii',8,12),'WEBP');
+  }
   assert.ok(!spotlight.includes('href="/team"'));
 });

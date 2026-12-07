@@ -86,8 +86,7 @@ export function parentActivityReturnHref(query:Pick<URLSearchParams,'getAll'>):s
       moreChildren.length || moreKinds.length || moreTeams.length) return null;
   return parentTeamHref(child,kind,id);
 }
-const positions:Record<string,string>={goalkeeper:'Τερματοφύλακας',defender:'Αμυντικός',midfielder:'Μέσος',forward:'Επιθετικός'};
-export function positionLabel(position:string) { return positions[position.trim().toLowerCase()] ?? (position.trim() || 'Δεν έχει οριστεί'); }
+export { positionLabel } from '../player-position.ts';
 export const teamRsvpLabels={going:'Θα συμμετάσχει',not_going:'Δεν θα συμμετάσχει',maybe:'Ίσως',no_response:'Χωρίς απάντηση'} as const;
 export function todayTeamResponses(detail:ParentTeamDetail,event:TeamActivity) {
   const declarations = new Map(detail.today_rsvps.filter(r=>r.event_id===event.id && r.kind===event.kind).map(r=>[r.player_id,r.status]));
