@@ -668,6 +668,8 @@ BEGIN
                   'marketing.social_authorization_begin(text,text,text)'::regprocedure,
                   'marketing.social_authorization_consume(text,text)'::regprocedure,
                   'marketing.social_authorization_stage(text,text,text,jsonb)'::regprocedure,
+                  'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)'::regprocedure,
+                  'club.fan_message_policy(text,integer,boolean)'::regprocedure,
                   'marketing.social_settings_read(text,text)'::regprocedure,
                   'marketing.social_authorization_select(text,text,text)'::regprocedure,
                   'marketing.social_connection_disconnect(text,text,uuid,integer)'::regprocedure,
