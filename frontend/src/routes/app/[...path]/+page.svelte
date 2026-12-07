@@ -109,7 +109,10 @@
     ? JSON.stringify([user.id, role, role === 'management' ? $controller.organization?.organization_id : null])
     : undefined);
   const familySettings = $derived(role==='parent' && activeTab==='children' && page.url.searchParams.get('tab')==='family');
-  const hasBack = $derived(!!backScope && !!role && (familySettings || !primaryTabs(role).includes(activeTab)));
+  const coachRoster = $derived(role==='coach' && activeTab==='squad' && page.url.searchParams.get('view')==='roster');
+  const feedbackFromRoster = $derived(role==='coach' && activeTab==='squad' && page.url.searchParams.get('from')==='roster');
+  const locationTitle = $derived(familySettings ? 'Οικογένεια' : coachRoster ? 'Ρόστερ' : undefined);
+  const hasBack = $derived(!!backScope && !!role && (familySettings || coachRoster || feedbackFromRoster || !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   const publicDestination = $derived(fanPublicDestination(activeTab, role));
   const brandOwner=$derived($controller.status==='anonymous' ? 'lefteria_fc' : brandOwnerForRole(role,
@@ -243,6 +246,11 @@
     if (role === 'parent' && tab === 'calendar' && childId) query.set('player_id', childId);
     await navigateFromApp('/app?' + query.toString());
   }
+  async function openCoachRoster() {
+    if (role !== 'coach') return;
+    composing = false;
+    await navigateFromApp('/app?tab=squad&view=roster');
+  }
   async function openAchievements(code?:AchievementCode){
     composing=false;
     await navigateFromApp('/app?'+new URLSearchParams({tab:'profile',achievement:code??'all'}).toString());
@@ -265,15 +273,15 @@
   }
 </script>
 
-<svelte:head><title>{familySettings ? 'Οικογένεια' : tabNameFor(activeTab, role)} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
+<svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'authenticated' && user && role}
   <MobileShell {role} {activeTab} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
-    avatarUrl={user.avatar_url} clubName={mobileClubName} locationTitle={familySettings ? 'Οικογένεια' : undefined}
+    avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
-    onTabChange={openTab} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => goBack(familySettings ? '/app?tab=profile' : '/app') : undefined}
+    onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
+    onBack={hasBack && !composing ? () => goBack(familySettings ? '/app?tab=profile' : feedbackFromRoster ? '/app?tab=squad&view=roster' : '/app') : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
@@ -340,6 +348,8 @@
           <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url}
             playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
             {clubHome} {clubHomeLoading}
+            onLoadCoachRoster={role==='coach' ? controller.getCoachFeedbackTargets : undefined}
+            onOpenRoster={openCoachRoster}
             onLoadGroupRooms={user.current_role_available && (role==='coach' || role==='management' &&
               $controller.organization?.organization_id && !$controller.organization.requires_organization_selection)
               ? controller.getChatRooms : undefined}
@@ -355,8 +365,6 @@
           {/if}
           {#if role==='player'}
             <MobilePlayerCoachFeedback {controller}/>
-          {:else if role==='coach'}
-            <MobileCoachFeedbackTargets {controller} onOpenFeedback={()=>openTab('squad')}/>
           {/if}
         {/key}
       {:else if activeTab === 'profile' && !composing}
@@ -408,7 +416,11 @@
         {/if}
       {:else if activeTab === 'squad' && role === 'coach' && !composing}
         {#key user.id+':'+role}
-          <MobileCoachFeedbackComposer {controller}/>
+          {#if coachRoster}
+            <MobileCoachFeedbackTargets {controller} onOpenFeedback={()=>navigateFromApp('/app?tab=squad&from=roster')}/>
+          {:else}
+            <MobileCoachFeedbackComposer {controller}/>
+          {/if}
         {/key}
       {:else if activeTab === 'financials' && role === 'parent' && !composing}
         {#key user.id+':'+role}
@@ -707,7 +719,7 @@
               steps={mobileGuide({...user,role})}
               scope={'mobile:'+user.id+':'+role}
               title="Πρώτα βήματα στον ρόλο μου"
-              initiallyOpen={false}
+              compact initiallyOpen={false}
               onNavigate={async href=>{await goto(href);}}/>
           </div>
         {/key}

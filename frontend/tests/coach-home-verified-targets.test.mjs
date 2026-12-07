@@ -18,8 +18,13 @@ test('coach target panel is a strict private, current-assignment read',()=>{
   assert.doesNotMatch(component,/fetch\(|localStorage|mockPlayer|playerPhone|birthday|date_of_birth/);
   assert.ok(compile(component,{filename:'MobileCoachFeedbackTargets.svelte',generate:'server'}).js.code.length>0);
 });
-test('coach panel mounts on coach home only and opens actual guarded feedback editor',()=>{
-  assert.match(route,/role==='coach'\}\s*<MobileCoachFeedbackTargets/);
-  assert.match(route,/onOpenFeedback=\{\(\)=>openTab\('squad'\)\}/);
-  assert.match(route,/activeTab === 'squad' && role === 'coach'/);
+test('coach home opens a dedicated roster and the existing guarded feedback editor',()=>{
+  const home=readFileSync(new URL('../src/lib/mobile/components/MobileRoleHome.svelte',import.meta.url),'utf8');
+  assert.match(home,/data-testid="coach-roster-shortcut"/);
+  assert.match(home,/data-testid="coach-roster-tab"/);
+  assert.match(route,/onOpenRoster=\{openCoachRoster\}/);
+  assert.match(route,/onTabChange=\{\(tab\) => role === 'coach' && tab === 'squad' \? openCoachRoster\(\) : openTab\(tab\)\}/);
+  assert.match(route,/navigateFromApp\('\/app\?tab=squad&view=roster'\)/);
+  assert.match(route,/activeTab === 'squad' && role === 'coach'[\s\S]*?\{#if coachRoster\}[\s\S]*?<MobileCoachFeedbackTargets[\s\S]*?\{:else\}\s*<MobileCoachFeedbackComposer/);
+  assert.match(route,/onOpenFeedback=\{\(\)=>navigateFromApp\('\/app\?tab=squad&from=roster'\)\}/);
 });

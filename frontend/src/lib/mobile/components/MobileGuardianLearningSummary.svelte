@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
+  import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {GuardianLearningSummary} from '../guardian-learning-summary.ts';
 
@@ -40,13 +41,15 @@
   });
 </script>
 
-<section class="app-surface guardian-progress" aria-label="Εκπαιδευτική πρόοδος"
+<section class="app-surface guardian-progress" class:idle={!loading && !unavailable && !summary} aria-label="Εκπαιδευτική πρόοδος"
   aria-busy={loading} data-testid="guardian-learning-summary">
-  <header>
-    <h2>Εκπαιδευτική πρόοδος</h2>
+  <h2>
     <button type="button" aria-disabled={loading} onclick={()=>void read()}
-      data-testid="guardian-learning-summary-read">Έλεγχος προόδου</button>
-  </header>
+      data-testid="guardian-learning-summary-read">
+      <MobileIcon name="book" size={16}/> Εκπαιδευτική πρόοδος
+      {#if summary || unavailable}<span>Ανανέωση</span>{/if}
+    </button>
+  </h2>
   <div aria-live="polite">
     {#if loading}<p role="status">Έλεγχος προόδου…</p>
     {:else if unavailable}
@@ -67,9 +70,11 @@
 </section>
 <style>
   .guardian-progress{padding:14px;min-width:0}
-  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .guardian-progress.idle{padding:0;border:0;background:transparent}
   h2{margin:0}
-  button{font:inherit;min-height:44px;max-width:100%;padding:8px 12px;border:1px solid var(--lf-accent);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+  button{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:4px 8px;border:0;background:transparent;color:var(--lf-text);font:600 13px/1.45 var(--lf-body);text-align:left;cursor:pointer}
+  button :global(svg),button span{color:var(--lf-accent)}
+  button:focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}
   button[aria-disabled=true]{opacity:.6;cursor:default}
   dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;margin:0}
   dd{margin:0;overflow-wrap:anywhere}

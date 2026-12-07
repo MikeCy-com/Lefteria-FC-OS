@@ -187,3 +187,26 @@ test('actual Svelte SSR differentiates empty, unavailable and role-scoped linked
   assert.match(unavailable, /data-testid="family-unavailable"/);
   assert.doesNotMatch(unavailable, /Παιδί Άλφα/);
 });
+
+test('child access summaries use only ready records for the same child and organization', async () => {
+  const {default: MobileFamily} = await import('../src/lib/mobile/components/MobileFamily.svelte');
+  const [first, second] = family.children;
+  const record = {id:'pending-for-second', player_id:second.id, organization_id:second.organization_id,
+    status:'pending', created_at:'2026-12-07T08:00:00Z', expires_at:'2026-12-10T12:00:00Z'};
+  const props = {family, status:'ready', error:null, onLoad:()=>true, onCalendar:()=>{}, onLoadOutgoing:()=>true,
+    activeStatus:'ready', activeDelegations:{items:[{player_id:first.id, organization_id:first.organization_id}]},
+    outgoingStatus:'ready', outgoingInvitations:{items:[record]}};
+  const html = render(MobileFamily,{props}).body;
+  const cards = [...html.matchAll(/<article[^>]+data-testid="family-child"[^>]*>([\s\S]*?)<\/article>/g)].map(match=>match[1]);
+  assert.equal(cards.length,2);
+  assert.match(cards[0],/Ενεργή πρόσβαση παίκτη/);
+  assert.doesNotMatch(cards[0],/Προβολή εκκρεμούς/);
+  assert.doesNotMatch(cards[1],/Ενεργή πρόσβαση παίκτη/);
+  const link = cards[1].match(/href="#([^"]+-pending-for-second)"/);
+  assert.ok(link && html.includes('id="'+link[1]+'"'));
+  const loading = render(MobileFamily,{props:{...props,activeStatus:'loading',outgoingStatus:'loading'}}).body;
+  assert.doesNotMatch(loading,/Ενεργή πρόσβαση παίκτη|Προβολή εκκρεμούς/);
+  const wrongOrg = render(MobileFamily,{props:{...props,activeDelegations:{items:[{player_id:first.id,organization_id:second.organization_id}]},
+    outgoingInvitations:{items:[{...record,organization_id:first.organization_id}]}}}).body;
+  assert.doesNotMatch(wrongOrg,/Ενεργή πρόσβαση παίκτη|Προβολή εκκρεμούς/);
+});

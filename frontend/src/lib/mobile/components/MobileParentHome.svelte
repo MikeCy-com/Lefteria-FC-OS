@@ -111,10 +111,10 @@
 
   <section class="parent-section app-surface" aria-labelledby={id + '-children-heading'} data-testid="parent-children-overview">
     <div class="parent-section-heading">
-      <h2 id={id + '-children-heading'}>Τα Παιδιά Μου</h2>
-      {#if familyStatus === 'ready' && family && family.children.length > 1}
-        <button type="button" disabled={busy} onclick={() => void onChildren()}>Όλα τα παιδιά <span aria-hidden="true">›</span></button>
-      {/if}
+      <h2 id={id + '-children-heading'}>
+        <button class="children-heading-link" type="button" disabled={busy} onclick={() => void onChildren()}
+          data-testid="parent-shortcut-children">Τα Παιδιά Μου <MobileIcon name="chevron" size={14}/></button>
+      </h2>
     </div>
     {#if familyStatus === 'idle' || familyStatus === 'loading'}
       <p class="parent-notice" role="status" data-testid="parent-home-family-loading">Έλεγχος επαληθευμένων συνδέσεων…</p>
@@ -130,16 +130,25 @@
         <div class="parent-child-list" data-testid="parent-home-child-list">
           {#each family.children as child (child.id)}
             <article class="parent-child-card" data-testid="parent-home-child">
-              <button class="parent-select-schedule" type="button" disabled={busy} aria-label={'Εμφάνιση προγράμματος για '+child.name}
-                aria-pressed={activeChild?.id===child.id} onclick={()=>{if(activeChild?.id!==child.id) expandedQueueChild=null; selectedChildId=child.id;}} data-testid="parent-home-select-child">
-              <span class="parent-child-avatar" aria-hidden="true"><MobileIcon name="user" size={18}/></span>
-              <span class="parent-child-copy">
-                <strong>{child.name}</strong>
-                <small>{family.children.length === 1 ? 'Πρόγραμμα παίκτη' : child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</small>
-              </span>
-              </button>
-              <button type="button" aria-label={'Πρόγραμμα για ' + child.name} disabled={busy}
-                onclick={() => void onCalendar(child.id)} data-testid="parent-home-child-calendar"><MobileIcon name="chevron" size={18}/></button>
+              {#snippet childIdentity()}
+                <span class="parent-child-avatar" aria-hidden="true"><MobileIcon name="user" size={18}/></span>
+                <span class="parent-child-copy"><strong>{child.name}</strong>
+                  <small>{family.children.length === 1 ? 'Πρόγραμμα παίκτη' : child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</small>
+                </span>
+              {/snippet}
+              {#if family.children.length===1}
+                <button class="parent-select-schedule direct-calendar" type="button" disabled={busy}
+                  aria-label={'Πρόγραμμα για '+child.name} onclick={()=>void onCalendar(child.id)} data-testid="parent-home-child-calendar">
+                  {@render childIdentity()}<MobileIcon name="chevron" size={18}/>
+                </button>
+              {:else}
+                <button class="parent-select-schedule" type="button" disabled={busy} aria-label={'Εμφάνιση προγράμματος για '+child.name}
+                  aria-pressed={activeChild?.id===child.id} onclick={()=>{if(activeChild?.id!==child.id) expandedQueueChild=null; selectedChildId=child.id;}} data-testid="parent-home-select-child">
+                  {@render childIdentity()}
+                </button>
+                <button type="button" aria-label={'Πρόγραμμα για ' + child.name} disabled={busy}
+                  onclick={() => void onCalendar(child.id)} data-testid="parent-home-child-calendar"><MobileIcon name="chevron" size={18}/></button>
+              {/if}
             </article>
           {/each}
         </div>
@@ -333,16 +342,6 @@
     {/key}
   {/if}
 
-  <nav class="parent-secondary" aria-label="Ενότητες οικογένειας">
-      <button type="button" disabled={busy} onclick={() => void onChildren()} data-testid="parent-shortcut-children">
-        <MobileIcon name="users" size={23} /><strong>Τα παιδιά μου</strong>
-      </button>
-      {#if activeChild}
-        <button type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)} data-testid="parent-shortcut-calendar">
-          <MobileIcon name="calendar" size={23} /><strong>Πρόγραμμα</strong>
-        </button>
-      {/if}
-  </nav>
   {#if controller&&activeChild&&summaryScope(identityId,activeChild.id)}
     {#key identityId+':'+activeChild.id}
       <MobileGuardianLearningSummary {controller} {identityId} playerId={activeChild.id} inScope={summaryScope}/>
@@ -393,10 +392,13 @@
   .parent-child-copy small { color:var(--lf-muted); font-size:10px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .parent-scope { margin:0 0 8px; color:var(--lf-muted); font-size:13px; }
   .parent-home-rsvp-actions button[aria-pressed='true'] { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-weight:700; }
-  .parent-child-card>button:not(.parent-select-schedule) { display:grid; place-items:center; flex:none; width:32px; min-height:44px; padding:0; border:0; background:transparent; color:var(--lf-accent); font-size:22px; cursor:pointer; }
+  .parent-child-card>button:not(.parent-select-schedule) { display:grid; place-items:center; flex:none; width:44px; min-height:44px; padding:0; border:0; background:transparent; color:var(--lf-accent); font-size:22px; cursor:pointer; }
   .parent-child-list:has(> :nth-child(2)) .parent-child-card:has([aria-pressed='true']) { border-color:var(--lf-accent); }
   .parent-child-card > button:not(.parent-select-schedule) :global(svg) { transform:rotate(-90deg); }
-  .parent-child-card:only-child .parent-select-schedule { flex:0 1 auto; }
+  .parent-select-schedule.direct-calendar { padding:7px; }
+  .direct-calendar > :global(svg), .children-heading-link :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }
+  .parent-section-heading .children-heading-link { position:relative; display:inline-flex; align-items:center; gap:5px; padding:0; min-height:0; color:inherit; font:inherit; }
+  .children-heading-link::after { position:absolute; inset:50% 0 auto; height:44px; transform:translateY(-50%); content:''; }
   .parent-schedule-list { border:1px solid var(--lf-line); border-radius:6px; overflow:hidden; }
   .parent-section.parent-cancellations { padding:12px; border:1px solid #9c654f; border-radius:7px; background:#332820; }
   .parent-cancellations h2 { color:#ffcbab; }
@@ -446,11 +448,10 @@
   .parent-shortcut-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
   .parent-shortcut-grid>button, .parent-shortcut-pending { display:grid; align-content:center; justify-items:center; gap:8px; min-width:0; min-height:77px; padding:8px 4px; border:1px solid var(--lf-line); border-radius:5px; background:linear-gradient(145deg,#151515,#0d0d0d); color:var(--lf-text); font:600 12px/1.1 var(--lf-heading); text-align:center; overflow-wrap:anywhere; }
   .parent-shortcut-grid>button { cursor:pointer; }
-  .parent-shortcut-grid>button strong { font-weight:inherit; }
+  .parent-shortcut-grid>button strong { min-width:0; max-width:100%; font-weight:inherit; }
+  .parent-shortcut-grid>button:not(:focus-visible) strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .parent-shortcut-grid>button:hover:not(:disabled) { border-color:var(--lf-brand-edge); background:var(--lf-elevated); }
   .parent-shortcut-grid :global(svg) { color:var(--lf-accent); }
-  .parent-secondary { display:flex; flex-wrap:wrap; gap:6px; grid-column:1/-1; }
-  .parent-secondary button { display:flex; align-items:center; gap:6px; min-height:44px; border:0; padding:4px 8px; background:none; color:var(--lf-accent); cursor:pointer; }
   .parent-shortcut-pending small { color:var(--lf-muted); font-size:12px; }
 
   .parent-promo { position:relative; isolation:isolate; grid-column:1/-1; display:flex; align-items:center; gap:12px; min-height:112px; width:100%; overflow:hidden; padding:18px 16px; border:1px solid color-mix(in srgb,var(--lf-accent) 26%,transparent); border-radius:6px; background:radial-gradient(ellipse at 80% 15%,color-mix(in srgb,var(--lf-accent) 30%,transparent),transparent 38%),repeating-linear-gradient(125deg,color-mix(in srgb,var(--lf-accent) 4%,transparent) 0 2px,transparent 2px 16px),linear-gradient(115deg,#251a08,#12100b 58%,#080808); color:#fff; text-align:left; cursor:pointer; }

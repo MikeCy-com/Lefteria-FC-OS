@@ -192,7 +192,7 @@ test('parent response actions render only for trusted current child and retain s
   assert.doesNotMatch(revoked,/parent-home-response-queue|Παιδί Άλφα/);
   const source=readFileSync(new URL('../src/lib/mobile/components/MobileParentHome.svelte',import.meta.url),'utf8');
   assert.match(source,/parentHomePendingResponses\(family,calendar,identityId,today,activeChild\?\.id\)/);
-  assert.match(source,/onCalendar\(activeChild\.id\)\} data-testid="parent-shortcut-calendar"/);
+  assert.match(source,/onCalendar\(activeChild\.id\)\}\s+data-testid="parent-home-open-calendar"/);
 });
 
 test('remembered child selection cannot leak across revoked, foreign or malformed parent contexts',()=>{
