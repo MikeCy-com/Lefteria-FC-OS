@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { loadPublicSite } from '../../../lib/server/public-content';
 import { requestSections } from '../../../lib/server/public-sections';
+import { resolveAcademyGroup, validGroupSlug } from '../../../lib/public/academy-group-urls';
 import { groupPagePath,isGroupPage } from '../../../lib/public/group-pages';
 
 export async function load({ url, params }: { url: URL; params: { slug: string; section?:string } }) {
@@ -9,14 +10,12 @@ export async function load({ url, params }: { url: URL; params: { slug: string; 
   const slug = params.slug;
   if (!slug || slug.length > 400) error(404, 'Το τμήμα δεν βρέθηκε.');
   const groups = data.site.academy_groups.filter(group => group.organization_id === 'lefteria_fc_academy');
-  const exact = groups.find(group => group.id === slug);
-  const separator = slug.indexOf('--');
-  const group = exact ?? (separator > 0 ? groups.find(group => group.id === slug.slice(separator + 2)) : undefined);
+  const group = resolveAcademyGroup(slug, groups);
   if (!group) error(404, 'Το τμήμα δεν βρέθηκε.');
   const section=params.section??'roster';
   if(!isGroupPage(section))error(404,'Η σελίδα δεν βρέθηκε.');
   const canonical = groupPagePath(group,section);
-  if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical)) redirect(301,canonical);
+  if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical)) redirect(validGroupSlug(group.public_slug) ? 301 : 307,canonical);
   // Never serialize unrelated public sections to a group page. The API
   // projection already abbreviates youth identities; filter membership again
   // by this published Academy group before rendering them.

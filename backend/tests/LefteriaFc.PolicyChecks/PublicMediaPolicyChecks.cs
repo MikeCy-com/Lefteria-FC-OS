@@ -8,6 +8,7 @@ internal static class PublicMediaPolicyChecks
         {
             Require(PublicMediaPolicy.ContentType("players", "29afab9715b4_Spartera News.png") == "image/png");
             Require(PublicMediaPolicy.ContentType("opponent", "a.jpg") == "image/jpeg");
+            Require(PublicMediaPolicy.ContentType("players", "published-news-photo.jfif") == "image/jpeg");
             foreach (var folder in new[] { "player_docs", "staff_docs", "expenses", "private_attachments", "avatars", "app", "", "Players" })
                 Require(PublicMediaPolicy.ContentType(folder, "a.jpg") is null);
         });

@@ -888,4 +888,12 @@ REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fa
 REVOKE ALL ON FUNCTION hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"app_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"app_role";
+REVOKE ALL ON club.fan_community_profiles FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.fan_community_adult(uuid) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.fan_community_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,text,text,text,text,bytea),
+  club.read_fan_owner_cover(uuid,bigint,uuid,text,text,timestamptz) TO :"app_role";
+REVOKE ALL ON club.fan_community_posts,club.fan_community_post_images FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.fan_owner_post_view(club.fan_community_posts) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.fan_owner_posts(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text,text,integer,integer,bytea),
+  club.fan_owner_post_image(uuid,bigint,uuid,text,text,timestamptz,uuid,integer) TO :"app_role";
 COMMIT;

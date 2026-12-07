@@ -77,6 +77,7 @@
   {:else}
     <header class="feed-heading"><h1 id={headingId}>Η ροή του συλλόγου</h1></header>
     <nav class="channels" aria-label="Δημοσιεύσεις συλλόγου">
+      <a href="/app?tab=home&channel=mine">Οι αναρτήσεις μου</a>
       <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => limit=8}>Όλα</a>
       {#each filters as [kind,label] (kind)}
         <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => limit=8}>{label}</a>

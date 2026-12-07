@@ -39,7 +39,7 @@ test('existing homepage, fixture, navigation and footer remain the content owner
   assert.match(footer, /const isAcademy = \$derived/);
   assert.match(footer, /footerSocialGroups\(site \?\? \{ club \}\)/);
   assert.match(home, /section==='match-center'/);
-  assert.match(home, /<HomeMatchShowcase site=\{data\.site\} available=\{data\.available\} \/>/);
+  assert.match(home, /<HomeMatchShowcase site=\{data\.site\} available=\{data\.available\} standings=\{standingsBesideMatches \? standings : undefined\} \/>/);
   assert.match(read('frontend/src/routes/pages/[slug]/+page.svelte'), /<WebsitePageBlocks\b/);
 });
 

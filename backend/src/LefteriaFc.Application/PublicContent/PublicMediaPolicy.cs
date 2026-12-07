@@ -15,7 +15,7 @@ public static partial class PublicMediaPolicy
 
     private static readonly Dictionary<string, string> Types = new(StringComparer.OrdinalIgnoreCase)
     {
-        [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png",
+        [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".jfif"] = "image/jpeg", [".png"] = "image/png",
         [".webp"] = "image/webp", [".gif"] = "image/gif", [".avif"] = "image/avif"
     };
 

@@ -360,6 +360,10 @@ export function protectedOperations(document) {
           if (!declaredParameters.some(value => value?.in === 'path' && value.name === parameter[1] && value.required === true)) {
             throw new Error('A path parameter must be explicitly required.');
           }
+          if (path.startsWith('/api/mobile/fan-community/posts/')) {
+            if (parameter[1] === 'postId') return '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+            if (parameter[1] === 'slot') return '[1-4]';
+          }
           return '[^/]+';
         }
         // Only two reviewed private invoice downloads use a literal .pdf
