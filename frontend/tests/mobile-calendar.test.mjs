@@ -594,7 +594,9 @@ test('rendered member and staff calendars show real content, safe links, unavail
       assert.equal(body.includes('href="javascript:'), false);
       if (role === 'parent' || role === 'player') {
         assert.match(body, /<fieldset[^>]*disabled/);
-        assert.ok(body.includes('calendar-rsvp-maybe-training:shared-id'));
+        assert.ok(body.includes('calendar-rsvp-going-training:shared-id'));
+        assert.ok(body.includes('calendar-rsvp-not_going-training:shared-id'));
+        assert.ok(!body.includes('calendar-rsvp-maybe-training:shared-id'));
         assert.equal(body.includes('Απαντήσεις συμμετοχής'), false);
       } else {
         assert.equal(body.includes('calendar-rsvp-'), false);
@@ -646,7 +648,9 @@ test('rendered member and staff calendars show real content, safe links, unavail
       assert.equal(filtered.includes('calendar-player-select'), role === 'parent');
       if (role === 'parent' || role === 'player') {
         assert.match(filtered, /<fieldset[^>]*disabled/);
-        assert.ok(filtered.includes('calendar-rsvp-maybe-match:real-match'));
+        assert.ok(filtered.includes('calendar-rsvp-going-match:real-match'));
+        assert.ok(filtered.includes('calendar-rsvp-not_going-match:real-match'));
+        assert.ok(!filtered.includes('calendar-rsvp-maybe-match:real-match'));
       } else {
         assert.equal(filtered.includes('calendar-rsvp-'), false);
         assert.ok(filtered.includes('Απαντήσεις συμμετοχής'));
