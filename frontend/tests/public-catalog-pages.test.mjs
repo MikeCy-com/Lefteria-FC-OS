@@ -117,11 +117,14 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     const academyPartnersHtml=render(List,{props:{data:await list(url('/partners?scope=academy'),'partners')}}).body;
     assert.match(academyPartnersHtml,/href="\/contact\?topic=partnership(?:&amp;|&)team=academy"/);
     const academySponsorHtml=render(List,{props:{data:academySponsors}}).body;
-    assert.ok(academySponsorHtml.includes('action="/sponsors/academy"'));
+    assert.match(academySponsorHtml.replaceAll(/<!--.*?-->/gs,''),/<h1[^>]*>Χορηγοί <em[^>]*>Ακαδημίας<\/em>/);
+    assert.match(academySponsorHtml,/href="\/contact\?topic=partnership(?:&amp;|&)team=academy"/);
     assert.match(academySponsorHtml,/data-testid="catalog-locked-organization"/);
     assert.doesNotMatch(academySponsorHtml,/Sponsor%2FID|<select name="scope"/);
     const firstTeamSponsorHtml=render(List,{props:{data:sponsors}}).body;
-    assert.ok(firstTeamSponsorHtml.includes('action="/sponsors/first-team"'));
+    assert.match(firstTeamSponsorHtml.replaceAll(/<!--.*?-->/gs,''),/<h1[^>]*>Χορηγοί <em[^>]*>Ομάδας<\/em>/);
+    assert.match(firstTeamSponsorHtml,/data-level="gold"/);
+    assert.doesNotMatch(firstTeamSponsorHtml,/Εφαρμογή φίλτρων/);
     assert.doesNotMatch(firstTeamSponsorHtml,/academy-sponsor|<select name="scope"/);
     const {default:Detail}=await import('../src/lib/public/PublicCatalogDetail.svelte');
     const html=render(List,{props:{data:events}}).body;assert.match(html,/Recorded community day/);assert.match(html,/name="when"/);assert.match(html,/action="\/events"/);assert.doesNotMatch(html,/Recorded past event/);
