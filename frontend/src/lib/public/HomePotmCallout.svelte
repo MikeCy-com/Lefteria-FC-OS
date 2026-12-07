@@ -11,7 +11,7 @@
 </script>
 
 <section class="home-potm" aria-labelledby="home-potm-title" data-testid="home-potm-callout">
-  <div class="potm-label"><p class="public-eyebrow">ΨΗΦΟΦΟΡΙΑ</p><h2 id="home-potm-title">ΠΑΙΚΤΗΣ <span>ΤΟΥ ΜΗΝΑ</span></h2>{#if month}<p>{month}</p>{/if}</div>
+  <div class="potm-label"><p class="public-eyebrow">ΨΗΦΟΦΟΡΙΑ</p><h2 id="home-potm-title">ΠΑΙΚΤΗΣ <span>ΤΟΥ ΜΗΝΑ</span></h2>{#if month}<p class="potm-month">{month}</p>{/if}</div>
   {#if candidate}
     <a class="potm-player" href={personPublicLink('player', candidate)}>
       <PublicImage src={candidate.imageUrl} alt={candidate.name} />
@@ -28,7 +28,7 @@
   .public-eyebrow{margin:0 0 7px;color:var(--lf-color-accent,#f6bb38);font-size:11px;font-weight:700;letter-spacing:.08em}
   h2{margin:0;font:700 clamp(22px,2.4vw,32px)/1.04 var(--club-display,'Fira Sans Extra Condensed',sans-serif)}
   h2 span{color:var(--lf-color-accent,#f6bb38)}
-  .potm-label>p:last-child{margin:7px 0 0;color:var(--lf-color-muted,#aaa);font-size:13px;text-transform:capitalize}
+  .potm-month{margin:7px 0 0;color:var(--lf-color-muted,#aaa);font-size:13px;text-transform:capitalize}
   .potm-player{display:flex;align-items:center;gap:12px;min-width:0;text-decoration:none}
   .potm-player :global(img){width:54px;height:54px;object-fit:cover;background:#171717}
   .potm-player>span{display:grid;gap:3px;min-width:0}

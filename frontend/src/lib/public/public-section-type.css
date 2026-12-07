@@ -1,0 +1,25 @@
+/* Native section titles share the compact voting-callout scale. CMS blocks,
+ * page-level h1s, card titles, and admin/member screens aren't targeted. The
+ * published global-design type rules keep precedence for their own tokens. */
+.public-site[data-experience="club"] .public-main :is(
+  .public-section-heading, .section-heading, .potm-label, .match-centre > header,
+  .home-standings > header, .home-reviews-heading, .home-academy-content,
+  .organization-sponsor-heading
+) h2 {
+  color: var(--lf-color-text, #fff);
+  font: 700 clamp(22px, 2.4vw, 32px)/1.04 var(--club-display, 'Fira Sans Extra Condensed', sans-serif);
+  overflow-wrap: anywhere;
+}
+.public-site[data-experience="club"] .public-main :is(
+  .public-section-heading, .section-heading, .potm-label, .match-centre > header,
+  .home-standings > header, .home-reviews-heading, .home-academy-content,
+  .organization-sponsor-heading
+) :is(.public-eyebrow, .home-academy-eyebrow) {
+  color: var(--lf-color-accent, #f6bb38);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.2;
+  margin: 0 0 7px;
+  text-transform: uppercase;
+}

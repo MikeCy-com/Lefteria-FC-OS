@@ -10,7 +10,7 @@
 </script>
 <section class="public-news-section club-home-news" aria-labelledby="club-news-heading" data-testid="public-home-news">
   <div class="public-section-heading">
-    <h2 id="club-news-heading">Νέα &amp; ανακοινώσεις</h2>
+    <div><p class="public-eyebrow">ΕΠΙΚΑΙΡΟΤΗΤΑ</p><h2 id="club-news-heading">Νέα &amp; ανακοινώσεις</h2></div>
     <a href="/news" data-testid="public-news-all">Όλα τα νέα <Icon name="external" size={17} /></a>
   </div>
   {#if categories.length}
