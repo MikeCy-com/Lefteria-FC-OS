@@ -161,7 +161,7 @@
         <PublicIcon name="home" size={19}/> <span>Επισκόπηση</span>
       </a>
       {#if user.role==='coach' && hasAdminPermission(user.permissions,'messages:write_assigned') && user.organizations.some(o=>o.id==='lefteria_fc'||o.id==='lefteria_fc_academy')}
-        <a class="admin-nav-home" href="/admin/evaluations" aria-current={active==='evaluations'?'page':undefined}
+        <a class="admin-nav-home" href="/admin/family-reports" aria-current={active==='evaluations'?'page':undefined}
           data-testid="admin-coach-family-reports-link"><PublicIcon name="users" size={19}/><span>Αναφορές προς οικογένειες</span></a>
       {/if}
       {#if liveIds.has('products') || liveIds.has('registers')}

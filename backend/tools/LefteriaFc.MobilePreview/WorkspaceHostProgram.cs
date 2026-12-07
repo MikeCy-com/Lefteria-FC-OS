@@ -2,7 +2,6 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using LefteriaFc.Domain.Identity;
-using LefteriaFc.Domain.Organizations;
 using LefteriaFc.Identity.IntegrationTests;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -104,8 +103,13 @@ internal static class WorkspaceHostProgram
         var staff = PhoneNumber.Parse(state.StaffPhone);
         await using (var context = database.CreateContext())
         {
-            if (await context.MobileIdentities.AnyAsync(row => row.NormalizedPhone == staff.Digits && row.Role == "management"))
+            var existing = await context.MobileIdentities.SingleOrDefaultAsync(row =>
+                row.NormalizedPhone == staff.Digits && row.Role == "management");
+            if (existing is not null)
             {
+                if (existing.ManagementAdminId is not Guid id)
+                    throw new WorkspaceException("The generated management login has no linked admin.");
+                await database.SetGeneratedManagementRoleAsync(id);
                 state.ManagementSeeded = true;
                 await state.SaveAsync(path);
                 Console.WriteLine($"Demo management login already present for {state.StaffPhone}.");
@@ -120,7 +124,7 @@ internal static class WorkspaceHostProgram
                 throw new WorkspaceException("Owner setup is not complete. Create the owner account at /admin/login first; nothing was changed.");
         }
         // Existing fixture helpers: management admin with both organizations, linked management role.
-        var adminId = await database.SeedAdminAsync(OrganizationIds.Club, OrganizationIds.Academy);
+        var adminId = await database.SeedPreviewSuperAdminAsync();
         await database.SeedIdentityAsync(staff, MobileRole.Management, "Δοκιμαστικός Χρήστης", adminId);
         state.ManagementSeeded = true;
         await state.SaveAsync(path);

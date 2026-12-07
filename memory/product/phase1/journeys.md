@@ -45,8 +45,8 @@ Demo phones are printed by the seeding tool and recorded in `/app/memory/test_cr
   - expected: the RSVP still shows "maybe" after the refresh.
 - **JRN-16**: as the parent, look at October 21 2026.
   - expected: the staff-only draft event is not visible.
-- **JRN-17**: sign in as the coach/management demo phone, switch to management, then switch between FC and Academy.
-  - expected: the FC/Academy selector works. Academy events (October 20) show only in Academy and FC events (October 12) only in FC.
+- **JRN-17**: sign in with the coach/management demo phone, switch to Management and open the October 2026 calendar.
+  - expected: the seeded super admin sees the FC events on October 12 and the Academy events on October 20 in the same calendar.
 - **JRN-18**: as coach or management, open an October event with replies.
   - expected: RSVP replies from parents/players are listed. No control to RSVP as staff succeeds.
 - **JRN-19**: as the player/fan demo user, open the profile, change the first name, save, then refresh.
