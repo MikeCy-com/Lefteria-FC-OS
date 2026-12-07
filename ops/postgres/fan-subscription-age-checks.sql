@@ -50,6 +50,11 @@ BEGIN
     IF EXISTS(SELECT 1 FROM finance.payment_requests WHERE id=pay) THEN
       RAISE EXCEPTION 'Rejected checkout wrote a payment request';
     END IF;
+    -- The subscriber who turns 19 today was still 18 at yesterday's season
+    -- cutoff. Their current age must still disqualify them from player checkout.
+    IF age_years=19 THEN
+      UPDATE hub.training_age_policies SET age_reference_date=today-1 WHERE version=1;
+    END IF;
     BEGIN
       PERFORM hub.admin_fan_subscription_age(session_digest,'verify_'||other_audience,phone,fan,birth,proof,true);
       RAISE EXCEPTION 'Wrong subscription age was approved: % / %',age_years,other_audience;
