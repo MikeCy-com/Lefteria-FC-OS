@@ -47,7 +47,7 @@
     {:else}
       <p>Τα νέα δεν είναι διαθέσιμα αυτή τη στιγμή.</p>
     {/if}
-    <a class="preview-link" href={publicAppHref('news')}>Όλα τα νέα <MobileIcon name="arrow" size={17} /></a>
+    <a class="preview-link news-archive" href={publicAppHref('news')}>Όλα τα νέα <MobileIcon name="arrow" size={17} /></a>
   </section>
 </div>
 
@@ -67,5 +67,6 @@
   .recent-news li a > span { display:grid; gap:3px; flex:1; min-width:0; }
   .recent-news li time { color:var(--lf-muted); font-size:12px; }
   .preview-link, .recent-news li a :global(svg) { color:var(--lf-accent-bright); font-weight:700; }
+  @media (max-width:1023px) { .news-archive { display:none; } }
   .preview-link:hover, .recent-news li a:hover { text-decoration:underline; }
 </style>

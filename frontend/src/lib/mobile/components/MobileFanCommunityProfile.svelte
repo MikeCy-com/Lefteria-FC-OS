@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import {TAB_NAMES} from '../navigation.ts';
   import MobileProfileCover from './MobileProfileCover.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
@@ -67,7 +68,7 @@
 
 <section class="community-profile" aria-labelledby={id+'-profile'} data-testid="fan-community-owner">
   <header class="topbar"><h2 id={id+'-profile'}>{profile?.handle ? '@' + profile.handle : 'Το προφίλ φιλάθλου μου'}</h2>
-    {#if onOpenMore}<button type="button" aria-label="Περισσότερες ενότητες" onclick={onOpenMore} data-testid="fan-profile-more"><MobileIcon name="menu" size={20}/></button>{/if}
+    {#if onOpenMore}<button type="button" aria-label={TAB_NAMES.more} title={TAB_NAMES.more} onclick={onOpenMore} data-testid="fan-profile-more"><MobileIcon name="grid" size={18}/><span>Ενότητες</span></button>{/if}
   </header>
   <MobileProfileCover image={cover}/>
   <div class="content">
@@ -111,9 +112,9 @@
 </section>
 <style>
   .community-profile { margin:0 0 16px; border-bottom:1px solid #292929; background:linear-gradient(180deg,#15110a,#0b0b0b 72%); color:var(--lf-text); }
-  .topbar { display:grid; grid-template-columns:44px 1fr 44px; align-items:center; min-height:48px; padding:0 12px; border-bottom:1px solid #292929; background:#080808; }
+  .topbar { display:grid; grid-template-columns:52px minmax(0,1fr) 52px; align-items:center; min-height:48px; padding:0 12px; border-bottom:1px solid #292929; background:#080808; }
   .topbar h2 { grid-column:2; margin:0; text-align:center; font:700 16px/1.2 var(--lf-heading); overflow-wrap:anywhere; }
-  .topbar button { display:grid; place-items:center; padding:0; border:0; color:var(--lf-accent); background:transparent; cursor:pointer; }
+  .topbar button { display:grid; place-content:center; justify-items:center; gap:2px; min-height:44px; padding:0; border:0; color:var(--lf-accent); background:transparent; font:600 11px/1.2 var(--lf-body); cursor:pointer; }
   .content { padding:0 14px 14px; }
   .identity { position:relative; display:flex; align-items:flex-end; gap:10px; min-width:0; margin-top:-34px; padding:0 2px; }
   .identity > span { display:grid; place-items:center; width:78px; height:78px; flex-shrink:0; border:3px solid var(--lf-accent); border-radius:50%; background:#171717; color:var(--lf-accent); box-shadow:0 4px 22px #000c; font:700 26px var(--lf-heading); }

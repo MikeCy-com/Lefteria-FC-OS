@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getContext } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { browser } from '$app/env';
@@ -59,6 +60,7 @@
 
   let {data}: {data:{publicView:MobilePublicView}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
+  const desktopNavigation = new MediaQuery('(min-width: 1024px)');
   let composing = $state(false);
   let homeStatistics = $state<{identityId:string;rows:PlayerVerifiedMatchStatistics[]}|null>(null);
   const user = $derived($controller.user);
@@ -320,7 +322,7 @@
       {/if}
       {#if activeTab === 'home' && role === 'parent' && !composing}
         {#key `${user.id}:${role}`}
-          <MobileParentHome identityId={user.id} parentName={user.name} {controller}
+          <MobileParentHome identityId={user.id} parentName={user.name} {controller} hasBottomNavigation={!desktopNavigation.current}
             family={$controller.family} familyStatus={$controller.familyStatus} familyError={$controller.familyError}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
             calendarError={$controller.calendarError} busy={$controller.busy}
@@ -345,7 +347,7 @@
         {/key}
       {:else if activeTab === 'home' && role !== 'parent' && !composing}
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
-          <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url}
+          <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url} hasBottomNavigation={!desktopNavigation.current}
             playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
             {clubHome} {clubHomeLoading}
             onLoadCoachRoster={role==='coach' ? controller.getCoachFeedbackTargets : undefined}
@@ -360,7 +362,7 @@
             onLoadCalendar={month=>controller.loadCalendar(month)}
             onNavigate={openTab}
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
-          {#if role==='player'||role==='fan'}
+          {#if role==='player'||(role==='fan'&&desktopNavigation.current)}
             <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
           {/if}
           {#if role==='player'}

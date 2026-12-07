@@ -5,7 +5,7 @@
   import MobileClubPreview from './MobileClubPreview.svelte';
   import type { ClubHomePreview } from '../club-home.ts';
   import type {MobilePublicView} from '../../server/mobile-public-content';
-  import { GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
+  import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
   import { TAB_NAMES, type MobileTab } from '../navigation.ts';
   import type { ClubBrand } from '../club-branding.ts';
   import AppInstallButton from '../../public/AppInstallButton.svelte';
@@ -50,11 +50,11 @@
       </section>
       <MobileClubPreview preview={clubHome} loading={clubHomeLoading} />
     {:else if activeTab === 'more'}
-      <header class="app-workspace-heading"><h1>Περισσότερα</h1></header>
+      <header class="app-workspace-heading"><h1>Σύλλογος</h1></header>
       <section class="app-surface guest-public" aria-labelledby="guest-public-heading">
         <h2 id="guest-public-heading">Ο σύλλογός μας</h2>
         <ul class="guest-links">
-          {#each GUEST_PUBLIC_LINKS as link (link.tab)}
+          {#each GUEST_PUBLIC_LINKS.filter(link => !GUEST_PRIMARY_TABS.includes(link.tab)) as link (link.tab)}
             <li><a href={link.href} data-testid={'guest-public-'+link.tab}>{link.label}<MobileIcon name="arrow" size={17} /></a></li>
           {/each}
         </ul>

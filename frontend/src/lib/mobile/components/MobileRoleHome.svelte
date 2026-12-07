@@ -3,7 +3,7 @@
   import type {CoachFeedbackTargets} from '../coach-feedback-composer.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
   import type {MobileRole,MobileTab} from '../navigation.ts';
-  import {tabNameFor,ROLE_NAMES} from '../navigation.ts';
+  import {primaryTabs,tabNameFor,ROLE_NAMES} from '../navigation.ts';
   import type {MobileCalendar,MobileCalendarItem,AvailabilityStatus} from '../calendar.ts';
   import {clubToday,calendarWeekDays,CALENDAR_KIND_LABELS,formatCalendarDate,isCalendarKind} from '../calendar.ts';
   import {ROLE_HOME_SHORTCUTS,trustedRoleHomeEvents,trustedNextRoleMatch,
@@ -19,6 +19,7 @@
 
   type HomeRole=Exclude<MobileRole,'parent'>;
   interface Props {
+    hasBottomNavigation?: boolean;
     role:HomeRole;identityId:string;userName:string;
     avatarUrl?:string|null;playerStatistics?:PlayerVerifiedMatchStatistics[]|null;
     organizationId?:string|null;calendar:MobileCalendar|null;
@@ -32,7 +33,7 @@
     onNavigate:(tab:MobileTab)=>Promise<void>|void;
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
-  let {role,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
+  let {role,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
     calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
@@ -40,6 +41,7 @@
     isTrustedRoleHomeContext(calendar,role,identityId,organizationId,today));
   const calendarUnavailable=$derived(calendarStatus==='error'||calendarStatus==='ready'&&!contextIsCurrent);
   const shortcuts=$derived(ROLE_HOME_SHORTCUTS[role]);
+  const bottomTabs=$derived(primaryTabs(role));
   const cancellations=$derived(role==='fan'||!contextIsCurrent?[]:
     trustedRoleHomeCancelledEvents(calendar,role,identityId,organizationId,today));
   const nextMatch=$derived(role==='fan'||!contextIsCurrent?null:
@@ -151,7 +153,13 @@
     coach: { chat:'Ομάδα', announcements:'Ενημερώσεις συλλόγου' },
     management: { announcements:'Ενημερώσεις', financials:'Τιμολόγια', calendar:'Προπονήσεις', teams:'Τμήματα' }
   };
-  const primaryShortcuts=$derived(role==='management' ? ['announcements','financials','calendar','teams'] as const : shortcuts.slice(0,4));
+  const primaryShortcuts=$derived.by(()=>{
+    const candidates=role==='management' ? ['announcements','financials','calendar','teams'] as const
+      : shortcuts.slice(0,hasBottomNavigation && role==='player' ? 5 : 4);
+    if(!hasBottomNavigation) return candidates;
+    // Coach training opens the filtered calendar, a different destination from the calendar tab.
+    return candidates.filter(tab=>!bottomTabs.includes(tab) || role==='coach' && tab==='calendar');
+  });
   const calendarScope=$derived(identityId+':'+role+':'+(organizationId??'')+':'+today.slice(0,7));
   let requestedScope=$state('');
   const trainingCalendar='/app?tab=calendar&kind=training';
@@ -188,7 +196,7 @@
             <small class="shortcut-detail">{rosterSize ?? 'Παίκτες για καθοδήγηση'}</small>
           </a>
         {:else if role==='coach' && tab==='calendar'}
-          <a class="shortcut" href={busy ? undefined : trainingCalendar} aria-disabled={busy}>
+          <a class="shortcut" data-testid="coach-home-training-filter" href={busy ? undefined : trainingCalendar} aria-disabled={busy}>
             {@render trainingIcon(19)}
             <strong>Προπόνηση</strong><small class="shortcut-detail">{weeklyTrainingCount===null ? 'Πρόγραμμα ομάδας' : weeklyTrainingCount+' αυτή την εβδομάδα'}</small>
           </a>
@@ -210,7 +218,7 @@
       <section class="home-list" aria-labelledby={id+'-groups'} data-testid={role+'-home-groups'}>
         {#if role==='management'}
           <div class="section-label"><h2 id={id+'-groups'}>Ομάδες &amp; Τμήματα</h2>
-            <button type="button" disabled={busy} onclick={()=>void onNavigate('teams')}>Όλες οι ομάδες</button>
+            {#if !hasBottomNavigation}<button type="button" disabled={busy} onclick={()=>void onNavigate('teams')}>Όλες οι ομάδες</button>{/if}
           </div>
         {:else}
           <h2 id={id+'-groups'}>Ομάδες μου</h2>
@@ -244,9 +252,12 @@
   {:else}
     {#if role==='player'}
       <header class="player-card" data-testid="player-hero-card">
-        <button class="identity-avatar" disabled={busy} onclick={()=>void onNavigate('profile')} aria-label="Το προφίλ μου">
-          {#if avatarUrl}<img src={avatarUrl} alt="" />{:else}<MobileIcon name="user" size={24} />{/if}
-        </button>
+        {#snippet playerAvatar()}{#if avatarUrl}<img src={avatarUrl} alt="" />{:else}<MobileIcon name="user" size={24} />{/if}{/snippet}
+        {#if hasBottomNavigation}
+          <span class="identity-avatar" aria-hidden="true">{@render playerAvatar()}</span>
+        {:else}
+          <button class="identity-avatar" disabled={busy} onclick={()=>void onNavigate('profile')} aria-label="Το προφίλ μου">{@render playerAvatar()}</button>
+        {/if}
         <div><h1 id={id+'-title'}>{ownPlayer?.name || userName}</h1>
           <p>{ownPlayer?.organization_id==='lefteria_fc_academy' ? 'Ακαδημία' : ownPlayer?.organization_id==='lefteria_fc' ? 'Λευτεριά FC' : ROLE_NAMES[role]}</p>
         </div>
@@ -275,14 +286,14 @@
         </div>
         {#if role==='management'}
           <time datetime={today}>{formatCalendarDate(today,{weekday:'long',day:'numeric',month:'short',year:'numeric'})}</time>
-        {:else}
+        {:else if !hasBottomNavigation}
           <button class="calendar-action" type="button" disabled={busy} onclick={()=>void onNavigate('calendar')}>
             <MobileIcon name="calendar" size={17} /><span>Πρόγραμμα</span>
             <small>{formatCalendarDate(today,{month:'long',year:'numeric'})}</small>
           </button>
         {/if}
       </header>
-      {#if role==='coach'}
+      {#if role==='coach' && !hasBottomNavigation}
         <nav class="coach-sections" aria-label="Ενότητες προπονητή">
           <span aria-current="page">Επισκόπηση</span>
           <a href={busy ? undefined : '/app?tab=squad&view=roster'} aria-disabled={busy} onclick={followRoster} data-testid="coach-roster-tab">Ρόστερ</a>
@@ -310,8 +321,9 @@
         aria-labelledby={id+'-cancellations'} data-testid="role-home-cancellations">
         <div class="panel-heading">
           <h2 id={id+'-cancellations'}>Ακυρώσεις προγράμματος</h2>
-          <button type="button" disabled={busy}
-            onclick={()=>void onNavigate('calendar')}>Ημερολόγιο ›</button>
+          {#if !hasBottomNavigation}
+            <button type="button" disabled={busy} onclick={()=>void onNavigate('calendar')}>Ημερολόγιο ›</button>
+          {/if}
         </div>
         <ul class="cancelled-events">
           {#each cancellations as item (item.organization_id+':'+item.kind+':'+item.id)}
@@ -343,9 +355,14 @@
           </fieldset>
         {/if}
         <div class="match-actions">
-          <button type="button" class="match-open" disabled={busy}
-            onclick={()=>void onNavigate('matches')}>Πρόγραμμα αγώνων ›</button>
-          {#if !showAgenda}
+          {#if hasBottomNavigation && bottomTabs.includes('matches')}
+            {@const href=detailHref(nextMatch)}
+            {#if href}<a class="match-detail" href={busy ? undefined : href} aria-disabled={busy}>Στοιχεία αγώνα ›</a>{/if}
+          {:else}
+            <button type="button" class="match-open" disabled={busy}
+              onclick={()=>void onNavigate('matches')}>Πρόγραμμα αγώνων ›</button>
+          {/if}
+          {#if !showAgenda && !hasBottomNavigation}
             <button type="button" disabled={busy} onclick={()=>void onNavigate('calendar')}>Πλήρες πρόγραμμα ›</button>
           {/if}
         </div>
@@ -356,7 +373,7 @@
     {#if trainingRows.length}
       <section class="home-list training-list" aria-labelledby={id+'-training'} data-testid={role+'-home-training'}>
         <div class="section-label"><h2 id={id+'-training'}>Προπονήσεις</h2>
-          {#if role==='coach'}<a href={busy ? undefined : trainingCalendar} aria-disabled={busy}>Όλες</a>{/if}
+          {#if role==='coach' && !hasBottomNavigation}<a href={busy ? undefined : trainingCalendar} aria-disabled={busy}>Όλες</a>{/if}
         </div>
         {#snippet trainingEntries()}
           {#each trainingRows as event (event.organization_id+':'+event.kind+':'+event.id)}
@@ -394,7 +411,7 @@
     <section class="panel app-surface agenda" aria-labelledby={id+'-schedule'} data-testid="role-home-schedule">
       <div class="panel-heading">
         <h2 id={id+'-schedule'}>{role==='player'?'Πρόγραμμα':'Σήμερα & Επόμενα'}</h2>
-        {#if role!=='player' || !contextIsCurrent || agendaRows.length || moreCalendarPages}
+        {#if !hasBottomNavigation && (role!=='player' || !contextIsCurrent || agendaRows.length || moreCalendarPages)}
           <button type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('calendar')}><span class="desktop-agenda">Πλήρες πρόγραμμα ›</span><span class="phone-agenda">Ημερολόγιο</span></button>
         {/if}
       </div>
@@ -407,9 +424,11 @@
         <p class="notice" role="status">Έλεγχος του προσωπικού προγράμματος…</p>
       {:else if agendaRows.length===0}
         {#if role==='player' && !moreCalendarPages}
-          <a class="empty-agenda" href={busy ? undefined : '/app?tab=calendar'} aria-disabled={busy} aria-label="Πρόγραμμα · άνοιγμα ημερολογίου">
-            <MobileIcon name="calendar" size={24}/><span>Δεν υπάρχουν άλλα γεγονότα αυτόν τον μήνα.</span>
-          </a>
+          {#snippet emptyAgenda()}<MobileIcon name="calendar" size={24}/><span>Δεν υπάρχουν άλλα γεγονότα αυτόν τον μήνα.</span>{/snippet}
+          {#if hasBottomNavigation}<p class="empty-agenda">{@render emptyAgenda()}</p>
+          {:else}
+            <a class="empty-agenda" href={busy ? undefined : '/app?tab=calendar'} aria-disabled={busy} aria-label="Πρόγραμμα · άνοιγμα ημερολογίου">{@render emptyAgenda()}</a>
+          {/if}
         {:else}
           <p class="notice">{moreCalendarPages ? 'Υπάρχουν επιπλέον καταχωρίσεις στο πλήρες πρόγραμμα.' : 'Δεν υπάρχουν επόμενες δημοσιευμένες δραστηριότητες στα φορτωμένα δεδομένα του μήνα.'}</p>
         {/if}
@@ -444,12 +463,14 @@
     </section>
     {/if}
     {#if role==='management'}
-      <button class="management-messages" type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('chat')}>
-        <MobileIcon name="messages" size={18}/>Μηνύματα
-      </button>
+      {#if !hasBottomNavigation || !bottomTabs.includes('chat')}
+        <button class="management-messages" type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('chat')}>
+          <MobileIcon name="messages" size={18}/>Μηνύματα
+        </button>
+      {/if}
       {@render shortcutPanel()}
       {@render groupPanel()}
-    {:else if shortcuts.length>4}
+    {:else if !hasBottomNavigation && shortcuts.length>4}
       <nav class="more-shortcuts" aria-label="Πρόσθετες ενότητες">
         {#each shortcuts.slice(4) as tab (tab)}
           <button type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate(tab)}>
@@ -677,5 +698,12 @@
   }
   @media(max-width:430px) {
     .match-rsvp button, .player-training-buttons button { flex:1 1 auto; }
+  }
+  @media(max-width:1023px) {
+    span.identity-avatar { cursor:default; }
+    p.empty-agenda { margin:0; }
+    .match-detail { display:inline-flex; align-items:center; min-height:44px; padding:0 10px; border:1px solid var(--lf-line); border-radius:7px; color:var(--lf-accent); text-decoration:none; }
+    [data-home-role='management'] .shortcuts { grid-template-columns:1fr; }
+    [data-home-role='management'] .shortcut { display:flex; flex-direction:row; justify-content:flex-start; align-items:center; gap:10px; min-height:48px; padding:8px 12px; }
   }
 </style>

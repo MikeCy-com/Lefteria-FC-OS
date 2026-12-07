@@ -129,7 +129,7 @@
             <h2>{filter ? 'Δεν υπάρχουν δημοσιεύσεις σε αυτή την ενότητα.' : 'Η ποδοσφαιρική ροή ξεκινά εδώ'}</h2>
             {#if !filter}<p>Οι δημόσιες αναρτήσεις θα εμφανιστούν εδώ μόλις τις μοιραστεί ο σύλλογος.</p>{/if}</div>{/if}{/each}
         </div>
-        {#if filtered.length>limit}<button class="more" onclick={() => limit+=8}>Περισσότερες δημοσιεύσεις</button>{/if}
+        {#if filtered.length>limit}<button class="more" onclick={() => limit+=8}>Εμφάνιση επόμενων δημοσιεύσεων</button>{/if}
         {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
       {/if}
     </section>

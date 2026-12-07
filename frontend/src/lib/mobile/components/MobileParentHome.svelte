@@ -13,6 +13,7 @@
   import { publicImages } from '../../public/images.ts';
 
   interface Props {
+    hasBottomNavigation?: boolean;
     controller?: MobileAuthController;
     identityId: string;
     parentName: string;
@@ -36,7 +37,7 @@
     onRespond?: (event:MobileCalendarItem,status:AvailabilityStatus) => boolean | Promise<boolean>;
   }
 
-  let { controller, identityId, parentName, family, familyStatus, familyError, calendar, calendarStatus, calendarError,
+  let { controller, hasBottomNavigation = false, identityId, parentName, family, familyStatus, familyError, calendar, calendarStatus, calendarError,
     busy = false, today = clubToday(), onLoadFamily, onLoadCalendar, onChildren, onFamilySettings, onCalendar, onEducation, onAnnouncements, onMessages, onFinancials, onRespond }: Props = $props();
 
   const id = $props.id();
@@ -46,6 +47,7 @@
   let expandedQueueChild = $state<string | null>(null);
   let pendingTrigger = $state<HTMLElement>();
   let calendarTrigger = $state<HTMLButtonElement>();
+  const childCalendarButtons: Record<string, HTMLButtonElement | undefined> = Object.create(null);
   const firstChild = $derived(familyStatus === 'ready' ? family?.children[0] ?? null : null);
   // Only linked children in the latest server-verified family may be selected.
   const activeChild = $derived(familyStatus === 'ready'
@@ -68,7 +70,7 @@
     await onRespond(event, status);
     await tick();
     if (activeChild?.id === childId && !focused?.isConnected && document.activeElement === document.body) {
-      (pendingTrigger ?? calendarTrigger)?.focus();
+      (pendingTrigger ?? calendarTrigger ?? childCalendarButtons[childId])?.focus();
     }
   }
 
@@ -112,8 +114,11 @@
   <section class="parent-section app-surface" aria-labelledby={id + '-children-heading'} data-testid="parent-children-overview">
     <div class="parent-section-heading">
       <h2 id={id + '-children-heading'}>
-        <button class="children-heading-link" type="button" disabled={busy} onclick={() => void onChildren()}
-          data-testid="parent-shortcut-children">Τα Παιδιά Μου <MobileIcon name="chevron" size={14}/></button>
+        {#if hasBottomNavigation}Τα Παιδιά Μου
+        {:else}
+          <button class="children-heading-link" type="button" disabled={busy} onclick={() => void onChildren()}
+            data-testid="parent-shortcut-children">Τα Παιδιά Μου <MobileIcon name="chevron" size={14}/></button>
+        {/if}
       </h2>
     </div>
     {#if familyStatus === 'idle' || familyStatus === 'loading'}
@@ -137,7 +142,7 @@
                 </span>
               {/snippet}
               {#if family.children.length===1}
-                <button class="parent-select-schedule direct-calendar" type="button" disabled={busy}
+                <button class="parent-select-schedule direct-calendar" type="button" disabled={busy} bind:this={childCalendarButtons[child.id]}
                   aria-label={'Πρόγραμμα για '+child.name} onclick={()=>void onCalendar(child.id)} data-testid="parent-home-child-calendar">
                   {@render childIdentity()}<MobileIcon name="chevron" size={18}/>
                 </button>
@@ -146,7 +151,7 @@
                   aria-pressed={activeChild?.id===child.id} onclick={()=>{if(activeChild?.id!==child.id) expandedQueueChild=null; selectedChildId=child.id;}} data-testid="parent-home-select-child">
                   {@render childIdentity()}
                 </button>
-                <button type="button" aria-label={'Πρόγραμμα για ' + child.name} disabled={busy}
+                <button type="button" aria-label={'Πρόγραμμα για ' + child.name} disabled={busy} bind:this={childCalendarButtons[child.id]}
                   onclick={() => void onCalendar(child.id)} data-testid="parent-home-child-calendar"><MobileIcon name="chevron" size={18}/></button>
               {/if}
             </article>
@@ -161,8 +166,9 @@
       aria-labelledby={id+'-cancellations-heading'} data-testid="parent-home-cancellations">
       <div class="parent-section-heading">
         <h2 id={id+'-cancellations-heading'}>Ακυρώσεις προγράμματος</h2>
-        <button type="button" disabled={busy}
-          onclick={()=>void onCalendar(activeChild.id)}>Ημερολόγιο <span aria-hidden="true">›</span></button>
+        {#if !hasBottomNavigation}
+          <button type="button" disabled={busy} onclick={()=>void onCalendar(activeChild.id)}>Ημερολόγιο <span aria-hidden="true">›</span></button>
+        {/if}
       </div>
       <p class="parent-scope">Για {activeChild.name} · επαληθευμένες αλλαγές τρέχοντος μήνα</p>
       <ul class="cancelled-list">
@@ -181,7 +187,7 @@
   <section class="parent-section app-surface" aria-labelledby={id + '-schedule-heading'} data-testid="parent-upcoming-schedule">
     <div class="parent-section-heading">
       <h2 id={id + '-schedule-heading'}>Σήμερα &amp; Επόμενα</h2>
-      {#if activeChild}
+      {#if activeChild && !hasBottomNavigation}
         <button bind:this={calendarTrigger} type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
           data-testid="parent-home-open-calendar">Ημερολόγιο</button>
       {/if}
@@ -262,11 +268,11 @@
   <section class="parent-section app-surface parent-shortcuts" aria-labelledby={id + '-shortcuts-heading'} data-testid="parent-home-shortcuts">
     <h2 class="visually-hidden" id={id + '-shortcuts-heading'}>Γρήγορη πρόσβαση</h2>
     <div class="parent-shortcut-grid">
-      {#if onMessages}
+      {#if !hasBottomNavigation && onMessages}
         <button type="button" disabled={busy} onclick={()=>void onMessages()} data-testid="parent-shortcut-messages">
           <MobileIcon name="messages" size={22} /><strong>Μηνύματα</strong>
         </button>
-      {:else}
+      {:else if !hasBottomNavigation}
         <div class="parent-shortcut-pending"><MobileIcon name="messages" size={22} /><strong>Μηνύματα</strong><small>Under Developments</small></div>
       {/if}
       {#if onAnnouncements}
@@ -281,16 +287,16 @@
       {:else}
         <div class="parent-shortcut-pending"><svg class="parent-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20"/></svg><strong>Πληρωμές</strong><small>Under Developments</small></div>
       {/if}
-      {#if onEducation}
+      {#if !hasBottomNavigation && onEducation}
         <button type="button" disabled={busy} onclick={() => void onEducation()} data-testid="parent-shortcut-education">
           <MobileIcon name="book" size={22} /><strong>Εκπαίδευση</strong>
         </button>
-      {:else}
+      {:else if !hasBottomNavigation}
         <div class="parent-shortcut-pending"><MobileIcon name="book" size={22} /><strong>Εκπαίδευση</strong><small>Under Developments</small></div>
       {/if}
     </div>
   </section>
-  {#if onEducation}
+  {#if onEducation && !hasBottomNavigation}
     <button class="parent-promo" type="button" disabled={busy} onclick={()=>void onEducation()} data-testid="parent-home-promo">
       <img class="promo-photo" src={publicImages.supporter} alt="" loading="lazy"/>
       <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
@@ -310,9 +316,11 @@
         </summary>
         <div class="parent-section-heading">
           <p class="parent-response-eyebrow">ΧΡΕΙΑΖΕΤΑΙ ΑΠΑΝΤΗΣΗ</p>
-          <button type="button" disabled={busy} onclick={()=>void onCalendar(activeChild.id)}>
-            Πλήρες ημερολόγιο <span aria-hidden="true">›</span>
-          </button>
+          {#if !hasBottomNavigation}
+            <button type="button" disabled={busy} onclick={()=>void onCalendar(activeChild.id)}>
+              Πλήρες ημερολόγιο <span aria-hidden="true">›</span>
+            </button>
+          {/if}
         </div>
         <p class="parent-scope">Για {activeChild.name} · δραστηριότητες χωρίς
           καταχωρισμένη απάντηση στο επιβεβαιωμένο πρόγραμμα.</p>
@@ -473,5 +481,8 @@
   @media(max-width:359px) {
     .parent-child-copy strong { font-size:12px; }
     .parent-shortcut-grid > button, .parent-shortcut-pending { min-height:85px; }
+  }
+  @media(max-width:1023px) {
+    .parent-shortcut-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
 </style>
