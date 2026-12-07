@@ -504,6 +504,7 @@
   .section-label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
   .section-label h2 { margin:0; }
   .section-label :is(a,button), .unavailable button { display:inline-flex; align-items:center; min-height:44px; padding:0 6px; border:0; background:transparent; color:var(--lf-accent); text-decoration:none; font-weight:600; cursor:pointer; }
+  .training-list .section-label a { min-width:44px; justify-content:flex-end; padding:0; font:500 13px/1.4 var(--lf-body); }
   .club-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
   .club-row { position:relative; display:flex; align-items:center; gap:12px; min-height:64px; padding:12px; border:1px solid var(--lf-line); border-radius:7px; background:#111; color:var(--lf-text); text-decoration:none; }
   .club-row.unavailable { justify-content:space-between; margin:0; color:var(--lf-muted); }

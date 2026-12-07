@@ -175,7 +175,12 @@
       {#if matchList}<span class="month-short">{formatCalendarDate(`${month}-01`, {month:'short'})}<small>{month.slice(0,4)}</small></span>{/if}</h2>
     <button class="month-arrow" type="button" disabled={busy || month === '9999-12'} aria-label="Επόμενος μήνας" onclick={() => void changeMonth(1)}><MobileIcon name="chevron" size={17}/></button>
     {#if !matchList}
-    <button class="month-toggle" type="button" aria-expanded={showMonth} aria-controls={`${id}-month`} onclick={() => { showMonth = !showMonth; }}><MobileIcon name="calendar" size={14}/>{showMonth ? 'Κλείσιμο' : 'Μήνας'}</button>
+    <button class="month-toggle" type="button" aria-expanded={showMonth} aria-controls={`${id}-month`} onclick={() => { showMonth = !showMonth; }}>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/>
+      </svg>
+      {showMonth ? 'Κλείσιμο' : 'Μήνας'}
+    </button>
     {/if}
   </div>
 {/snippet}
@@ -433,6 +438,7 @@
   .month-arrow { width:44px; min-width:44px; border:0; background:transparent; color:#aaa; font-size:24px; }
   .month-arrow { display:inline-grid; place-items:center; }
   .month-arrow :global(svg) { transform:rotate(-90deg); }
+  .month-arrow :global(svg),.agenda-detail :global(svg),.choice-icon :global(svg) { stroke-width:2; }
   .month-arrow:first-child :global(svg) { transform:rotate(90deg); }
   .month-toggle { display:inline-flex; align-items:center; justify-content:center; gap:4px; padding:0 8px; border-radius:4px; background:transparent; color:#ddd; font-size:12px; }
   .week-strip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }

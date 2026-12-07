@@ -133,7 +133,7 @@
               {#snippet childIdentity()}
                 <span class="parent-child-avatar" aria-hidden="true"><MobileIcon name="user" size={18}/></span>
                 <span class="parent-child-copy"><strong>{child.name}</strong>
-                  <small>{family.children.length === 1 ? 'Πρόγραμμα παίκτη' : child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</small>
+                  <small>{family.children.length === 1 ? 'Το πρόγραμμα' : child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</small>
                 </span>
               {/snippet}
               {#if family.children.length===1}
@@ -397,6 +397,7 @@
   .parent-child-card > button:not(.parent-select-schedule) :global(svg) { transform:rotate(-90deg); }
   .parent-select-schedule.direct-calendar { padding:7px; }
   .direct-calendar > :global(svg), .children-heading-link :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }
+  .direct-calendar > :global(svg) { margin-inline-start:2px; }
   .parent-section-heading .children-heading-link { position:relative; display:inline-flex; align-items:center; gap:5px; padding:0; min-height:0; color:inherit; font:inherit; }
   .children-heading-link::after { position:absolute; inset:50% 0 auto; height:44px; transform:translateY(-50%); content:''; }
   .parent-schedule-list { border:1px solid var(--lf-line); border-radius:6px; overflow:hidden; }

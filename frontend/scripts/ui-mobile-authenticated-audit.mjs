@@ -262,7 +262,8 @@ try {
             const editor=page.getByRole('dialog',{name:'Δημιουργία ανάρτησης',exact:true});
             await editor.waitFor();
             assert.equal(new URL(page.url()).searchParams.get('channel'),'mine');
-            await editor.getByLabel('Κείμενο ανάρτησης').fill('Ιδιωτική δοκιμή');
+            const postText=editor.getByRole('textbox',{name:'Γράψε μια ενημέρωση για τον αγώνα ή την ομάδα',exact:true});
+            await postText.fill('Ιδιωτική δοκιμή');
             await editor.getByRole('button',{name:'Προεπισκόπηση',exact:true}).click();
             const preview=page.getByRole('dialog',{name:'Προεπισκόπηση ανάρτησης'});
             await preview.getByText('Ιδιωτική δοκιμή',{exact:true}).waitFor();
@@ -270,7 +271,7 @@ try {
             await preview.waitFor({state:'hidden'});
             await editor.getByRole('button',{name:'Κλείσιμο δημιουργίας ανάρτησης'}).click();
             await editor.getByRole('button',{name:'Συνέχεια επεξεργασίας'}).click();
-            assert.equal(await editor.getByLabel('Κείμενο ανάρτησης').inputValue(),'Ιδιωτική δοκιμή');
+            assert.equal(await postText.inputValue(),'Ιδιωτική δοκιμή');
             await page.keyboard.press('Escape');
             await editor.getByRole('button',{name:'Απόρριψη',exact:true}).click();
           }else{
