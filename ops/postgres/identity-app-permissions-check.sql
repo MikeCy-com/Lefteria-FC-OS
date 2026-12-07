@@ -915,6 +915,13 @@ BEGIN
   IF NOT has_function_privilege(current_user,'club.open_mobile_matchday_window(uuid,text,text,timestamptz,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,'club.read_mobile_matchday(uuid,text,text,timestamptz,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer,integer,integer)','EXECUTE')
+    OR has_table_privilege(current_user,'club.matchday_confirmed_scores','SELECT,INSERT,UPDATE,DELETE')
+    OR NOT has_function_privilege(current_user,'club.mobile_rotation_alert(uuid,bigint,uuid,text,timestamptz,text,text,text,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.claim_rotation_alerts(integer)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.take_rotation_alert(text,uuid)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.finish_rotation_alert(text,uuid,text)','EXECUTE')
+    OR has_table_privilege(current_user,'club.match_rotation_alert_devices','SELECT,INSERT,UPDATE,DELETE')
     OR has_function_privilege(current_user,'club.matchday_member_players(uuid,text,text,timestamptz,text)','EXECUTE')
     OR has_function_privilege(current_user,'club.require_member_matchday(uuid,text,text,timestamptz,text)','EXECUTE')
     OR EXISTS (SELECT 1 FROM unnest(ARRAY['club.matchday_windows','club.matchday_reports','club.matchday_ballots']) t(name)
@@ -956,6 +963,12 @@ BEGIN
     PERFORM club.read_mobile_matchday_awards(gen_random_uuid(),'35799000000','player',clock_timestamp()+interval '1 hour',0);
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Forged matchday award identity accepted'; END IF;
+  IF has_table_privilege(current_user,'club.match_rotation_clocks','SELECT,INSERT,UPDATE,DELETE') OR
+    has_table_privilege(current_user,'club.match_rotation_events','SELECT,INSERT,UPDATE,DELETE') OR
+    has_function_privilege(current_user,'club.match_ranked_roster(text,text,text)','EXECUTE') OR
+    has_function_privilege(current_user,'club.build_match_rotation_periods(integer,integer,jsonb)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.mobile_match_rotation_clock(uuid,text,text,timestamptz,text,text,integer,integer)','EXECUTE')
+    THEN RAISE EXCEPTION 'Match rotation clock permissions are unsafe'; END IF;
   IF has_function_privilege(current_user,'club.read_player_attendance_achievements(uuid,text,text,timestamptz)','EXECUTE')
     THEN RAISE EXCEPTION 'Private attendance achievements helper executable by runtime'; END IF;
   IF has_function_privilege(current_user,'club.verified_player_match_statistics(text,text)','EXECUTE')

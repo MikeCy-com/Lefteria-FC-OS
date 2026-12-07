@@ -65,7 +65,12 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   assert.match(controller,/state\.user\?\.role!=='player'/);
   assert.match(controller,/revision!==actorRevision/);
   assert.match(controller,/validPlayerClassroomPage\(result,organization\)/);
-  assert.deepEqual(reviewedHiddenMobileEntries,[['get','/api/mobile/hub/player-classrooms'],
+  assert.deepEqual(reviewedHiddenMobileEntries,[
+    ['post','/api/mobile/calendar/match/{event_id}/rotation-clock'],
+    ['post','/api/mobile/calendar/match/{event_id}/rotation-alerts'],
+    ['post','/api/mobile/calendar/match/{event_id}/rotation-watch'],
+    ['post','/api/watch/rotation-clock'],
+    ['get','/api/mobile/hub/player-classrooms'],
     ['post','/api/mobile/auth/training-session/logout'],
     ['get','/api/mobile/hub/training-enrollment'],
     ['post','/api/mobile/hub/training-enrollment/start'],

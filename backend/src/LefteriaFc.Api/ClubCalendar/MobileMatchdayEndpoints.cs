@@ -13,7 +13,8 @@ public static class MobileMatchdayEndpoints
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record OpenMatchdayBody(DateTimeOffset FinishedAt);
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-    public sealed record MatchdayBody(string Action,string PlayerId,Guid? RequestId,int? MinutesPlayed,int? Goals,int? Assists);
+    public sealed record MatchdayBody(string Action,string PlayerId,Guid? RequestId,int? MinutesPlayed,int? Goals,int? Assists,
+        int? HomeScore=null,int? AwayScore=null);
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record ReviewMatchdayBody(Guid ReportId,string Action,string Reason);
 
@@ -63,7 +64,7 @@ public static class MobileMatchdayEndpoints
                 return MobileIdentityEndpoints.Execute(async()=>{
                     var actor=MobilePrincipal.Read(context.User);
                     await Preflight(actor,identity,ct);
-                    return await store.WriteAsync(actor,match,body.Action,body.PlayerId,body.RequestId,body.MinutesPlayed,body.Goals,body.Assists,ct);
+                    return await store.WriteAsync(actor,match,body.Action,body.PlayerId,body.RequestId,body.MinutesPlayed,body.Goals,body.Assists,body.HomeScore,body.AwayScore,ct);
                 },context);
             }).WithName("WriteMobileMatchday").Produces<JsonElement>().WithMobileErrors();
         group.MapPost("/open",([FromRoute(Name="event_id")]string match,OpenMatchdayBody body,HttpContext context,

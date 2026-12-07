@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' version '8.9.2' }
+
+def origin = providers.gradleProperty('clubOrigin').orElse('https://unconfigured.invalid').get()
+def uri = new URI(origin)
+if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragment || !(uri.path in ['', '/'])) {
+    throw new GradleException('clubOrigin must be an HTTPS origin without a path or credentials')
+}
+
+android {
+    namespace 'cy.lefteria.rotation'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'cy.lefteria.rotation'
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        resValue 'string', 'club_origin', origin.replaceAll('/$', '')
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

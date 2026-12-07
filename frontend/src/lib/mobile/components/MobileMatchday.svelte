@@ -2,11 +2,12 @@
   import {onDestroy} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {MobileCalendarItem} from '../calendar.ts';
-  import {validMatchdayStats,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from '../matchday.ts';
+  import {validMatchdayScore,validMatchdayStats,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from '../matchday.ts';
   let {controller,item,role}:{controller:MobileAuthController;item:MobileCalendarItem;role:'parent'|'player'|'coach'|'management'}=$props();
   let expanded=$state(false),busy=$state(false),error=$state(''),notice=$state('');
   let data=$state<Matchday|null>(null),window=$state<MatchdayWindow|null>(null);
   let player=$state(''),minutes=$state<number|undefined>(undefined),goals=$state<number|undefined>(0),assists=$state<number|undefined>(0);
+  let homeScore=$state<number|undefined>(),awayScore=$state<number|undefined>();
   let requestId=$state<string|null>(null),finished=$state(''),confirmed=$state(false);
   let generation=0;
   onDestroy(()=>{generation++;});
@@ -33,14 +34,14 @@
     try{
       const value=await controller.getMatchday(item,command);if(marker!==generation)return;
       apply(value);notice=command.action==='vote'?'Η ψήφος αποθηκεύτηκε.':'Η αναφορά υποβλήθηκε προς έγκριση.';
-      if(command.action==='submit'){minutes=undefined;goals=0;assists=0;requestId=null;}
+      if(command.action==='submit'){minutes=undefined;goals=0;assists=0;homeScore=undefined;awayScore=undefined;requestId=null;}
     }catch{if(marker===generation)error='Η αλλαγή δεν επιβεβαιώθηκε. Ελέγξτε την προθεσμία και ανανεώστε πριν προσπαθήσετε ξανά.';}
     finally{if(marker===generation)busy=false;}
   }
   function submit(){
-    if(!data||!data.own_player_ids.includes(player)||!validMatchdayStats(minutes,goals,assists,data.duration_minutes))return;
+    if(!data||!data.own_player_ids.includes(player)||!validMatchdayStats(minutes,goals,assists,data.duration_minutes)||!validMatchdayScore(homeScore,awayScore))return;
     requestId??=crypto.randomUUID();
-    void send({action:'submit',player_id:player,request_id:requestId,minutes_played:minutes??null,goals:goals??null,assists:assists??null});
+    void send({action:'submit',player_id:player,request_id:requestId,minutes_played:minutes??null,goals:goals??null,assists:assists??null,home_score:homeScore??null,away_score:awayScore??null});
   }
   async function loadStaff(){
     if(!staff||busy)return;const marker=++generation;busy=true;error='';
@@ -71,6 +72,8 @@
 <section class="matchday" data-testid="mobile-matchday">
   <button type="button" class="toggle" aria-expanded={expanded} onclick={()=>void toggle()}>Μετά τον αγώνα · Στατιστικά & MVP {expanded?'−':'+'}</button>
   {#if expanded}
+    {@const score=staff?staffData?.approved_score:data?.approved_score}
+    {#if score}<p><strong>Εγκεκριμένο τελικό σκορ:</strong> {score.home_score} – {score.away_score} (γηπεδούχος – φιλοξενούμενος)</p>{/if}
     {#if staff}
       <h4>Ενεργοποίηση 48 ωρών</h4>
       <button type="button" disabled={busy} onclick={()=>void loadStaff()}>Ανανέωση αναφορών</button>
@@ -86,6 +89,7 @@
           <div class="report">
             <strong>{report.name} · {labels[report.status]}</strong>
             <p>{report.minutes_played}′ · {report.goals} γκολ · {report.assists} ασίστ</p>
+            {#if report.home_score!=null}<p>Προτεινόμενο σκορ: {report.home_score} – {report.away_score} (γηπεδούχος – φιλοξενούμενος)</p>{/if}
             {#if report.status==='pending'}
               <button type="button" disabled={busy} onclick={()=>void review(report.id,'approve')}>Έγκριση</button>
               <label>Αιτιολογία απόρριψης<input value={reasons[report.id]??''} maxlength="500" disabled={busy} oninput={event=>reasons={...reasons,[report.id]:event.currentTarget.value}}/></label>
@@ -110,7 +114,11 @@
               <label>Γκολ<input type="number" min="0" max="50" step="1" required bind:value={goals} oninput={resetRequest} disabled={busy}/></label>
               <label>Ασίστ<input type="number" min="0" max="50" step="1" required bind:value={assists} oninput={resetRequest} disabled={busy}/></label>
             </div>
-            <button type="submit" disabled={busy||!player||!validMatchdayStats(minutes,goals,assists,data.duration_minutes)||data.reports.some(r=>r.player_id===player&&(r.status==='pending'||r.status==='approved'))}>Υποβολή για έγκριση</button>
+            <fieldset class="score-fields"><legend>Τελικό σκορ αγώνα (προαιρετικό)</legend>
+              <label>Γηπεδούχος<input type="number" min="0" max="99" step="1" bind:value={homeScore} oninput={resetRequest} disabled={busy}/></label>
+              <label>Φιλοξενούμενος<input type="number" min="0" max="99" step="1" bind:value={awayScore} oninput={resetRequest} disabled={busy}/></label>
+            </fieldset>
+            <button type="submit" disabled={busy||!player||!validMatchdayScore(homeScore,awayScore)||!validMatchdayStats(minutes,goals,assists,data.duration_minutes)||data.reports.some(r=>r.player_id===player&&(r.status==='pending'||r.status==='approved'))}>Υποβολή για έγκριση</button>
           </form>
           <h4>Παίκτης του αγώνα</h4>
           <p>Μία ψήφος ανά λογαριασμό. Μπορείς να την αλλάξεις έως τη λήξη.</p>
@@ -124,7 +132,7 @@
           {#each data.winners as winner (winner.player_id)}<p>{data.candidates.find(p=>p.id===winner.player_id)?.name} · {winner.votes} ψήφοι</p>{:else}<p>Δεν καταγράφηκαν ψήφοι.</p>{/each}
         {/if}
         {#each data.reports as report (report.id)}
-          <div class="report">{data.candidates.find(p=>p.id===report.player_id)?.name} · {report.minutes_played}′ · {report.goals} γκολ · {report.assists} ασίστ <strong>{labels[report.status]}</strong></div>
+          <div class="report">{data.candidates.find(p=>p.id===report.player_id)?.name} · {report.minutes_played}′ · {report.goals} γκολ · {report.assists} ασίστ {#if report.home_score!=null}· Σκορ: {report.home_score} – {report.away_score}{/if} <strong>{labels[report.status]}</strong></div>
         {/each}
       {/if}
     {/if}
@@ -138,6 +146,7 @@
   .matchday h4,.matchday p{margin:0}.matchday form,.matchday label{display:grid;gap:8px}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .matchday :is(input,select,button){min-width:0;min-height:44px;border:1px solid #746344;border-radius:6px;padding:8px;background:var(--lf-surface);color:#fff}
   .matchday button[aria-pressed=true],.matchday button[type=submit]{background:var(--lf-accent);color:#111;font-weight:700}
+  .score-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
   .matchday button:disabled{opacity:.5}.candidates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.confirm{display:flex!important;align-items:center}
   .report{padding:8px;border-top:1px solid #444;font-size:13px}.report strong{display:block;color:var(--lf-accent)}.matchday [role=alert]{color:#ffb6ad}
 </style>

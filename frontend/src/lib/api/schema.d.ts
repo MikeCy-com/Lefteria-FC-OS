@@ -5012,7 +5012,11 @@ export interface components {
             /** Format: int32 */
             assists: null | number | string;
             /** Format: int32 */
+            away_score?: null | number | string;
+            /** Format: int32 */
             goals: null | number | string;
+            /** Format: int32 */
+            home_score?: null | number | string;
             /** Format: int32 */
             minutes_played: null | number | string;
             player_id: string;
@@ -5028,6 +5032,8 @@ export interface components {
             position: null | string;
             /** Format: int32 */
             reserves: number | string;
+            /** Format: int32 */
+            rotation_rank: null | number | string;
             /** Format: int32 */
             starts: number | string;
         };

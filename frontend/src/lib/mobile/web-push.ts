@@ -17,7 +17,7 @@ export function hasDevicePushSupport():boolean{
     'serviceWorker' in navigator&&'PushManager' in window&&
     'Notification' in window;
 }
-function decodeBase64Url(value:string):Uint8Array<ArrayBuffer> {
+export function decodeBase64Url(value:string):Uint8Array<ArrayBuffer> {
   if(!/^[A-Za-z0-9_-]+={0,2}$/.test(value))throw new Error('Invalid device push key.');
   const text=atob(value.replace(/-/g,'+').replace(/_/g,'/')
     .padEnd(Math.ceil(value.length/4)*4,'='));
@@ -88,10 +88,10 @@ export async function educationalPushHash(endpoint:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(endpoint));
   return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 }
-async function waitForEducationalActivation(reg:ServiceWorkerRegistration):Promise<void>{
+export async function waitForPushActivation(reg:ServiceWorkerRegistration):Promise<void>{
   if(reg.active?.state==='activated')return;
   const worker=reg.installing??reg.waiting??reg.active;
-  if(!worker)throw new Error('Δεν ενεργοποιήθηκε η εκπαιδευτική υπηρεσία.');
+  if(!worker)throw new Error('Δεν ενεργοποιήθηκε η υπηρεσία ειδοποιήσεων.');
   await new Promise<void>((resolve,reject)=>{
     const done=(error?:Error)=>{window.clearTimeout(timer);worker.removeEventListener('statechange',changed);error?reject(error):resolve();};
     const changed=()=>{if(worker.state==='activated')done();else if(worker.state==='redundant')done(new Error('Η υπηρεσία δεν ενεργοποιήθηκε.'));};
@@ -109,7 +109,7 @@ export async function enableEducationalPush(publicKey:string,
   const reg=await navigator.serviceWorker.register(EDUCATIONAL_PUSH_SCOPE+'push-service-worker.js',
     {scope:EDUCATIONAL_PUSH_SCOPE,updateViaCache:'none'});
   if(reg.scope!==new URL(EDUCATIONAL_PUSH_SCOPE,window.location.origin).href||!isCurrent())return false;
-  await waitForEducationalActivation(reg);
+  await waitForPushActivation(reg);
   if(!isCurrent())return false;
   const existing=await reg.pushManager.getSubscription();
   if(!isCurrent())return false;

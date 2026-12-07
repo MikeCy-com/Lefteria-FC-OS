@@ -93,3 +93,16 @@ test('verified statistics are bounded and tied to the same exact player collecti
   assert.equal(validVerifiedMatchStatistics({...verifiedStats[0].statistics,appearances:0}),false);
   assert.equal(validVerifiedMatchStatistics({verified_matches:0,appearances:0,minutes_played:0,goals:0,assists:0,first_match_date:null,last_match_date:null}),true);
 });
+
+test('member and staff views distinguish proposed scores, approved draws and legacy scoreless reports',async()=>{
+  const {validMatchdayScore,validStaffMatchday}=await import('../src/lib/mobile/matchday.ts');
+  assert.equal(validMatchdayScore(0,0),true);
+  assert.equal(validMatchdayScore(null,null),true);
+  for(const pair of [[1,null],[null,2],[0,-1],[100,0],['1',2],[1.5,3]])assert.equal(validMatchdayScore(...pair),false);
+  const staff={match_id:'match',organization_id:'lefteria_fc_academy',host_id:'group',finished_at:null,closes_at:null,
+    approved_score:{home_score:0,away_score:0},reports:[{id:'r',name:'Player',player_id:'kid',minutes_played:10,goals:0,assists:0,
+      review_reason:'',home_score:0,away_score:0,status:'approved'}]};
+  assert.equal(validStaffMatchday(staff,'match','lefteria_fc_academy'),true);
+  assert.equal(validStaffMatchday({...staff,approved_score:{home_score:0}},'match','lefteria_fc_academy'),false);
+  assert.equal(validStaffMatchday({...staff,reports:[{...staff.reports[0],away_score:null}]},'match','lefteria_fc_academy'),false);
+});

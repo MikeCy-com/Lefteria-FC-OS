@@ -73,6 +73,9 @@ internal static class WebPushDeliveryChecks
         Require(accepted=="accepted"&&code==201&&fake.Requests==1&&
             fake.LastBodyBytes==0&&fake.LastVapidValid&&fake.LastTtl=="3600",
             "Payload-free push was not accepted with an authenticated VAPID request.");
+        var rotation=await sender.SendAsync(endpoint.AbsoluteUri,CancellationToken.None,rotationAlert:true);
+        Require(rotation.Outcome=="accepted"&&fake.LastTtl=="15"&&fake.LastUrgency=="high"&&fake.LastBodyBytes==0,
+            "Rotation reminders must expire promptly without carrying any match or player data.");
         fake.Status=HttpStatusCode.Gone;
         var (gone,oldCode)=await sender.SendAsync(endpoint.AbsoluteUri,
             CancellationToken.None);
@@ -83,7 +86,7 @@ internal static class WebPushDeliveryChecks
         Require(retry=="retry"&&retryCode==429,"Throttled provider not retried.");
         var (rejected,_) = await sender.SendAsync(
             "https://push.attacker.invalid/send",CancellationToken.None);
-        Require(rejected=="rejected"&&fake.Requests==3,
+        Require(rejected=="rejected"&&fake.Requests==4,
             "Untrusted endpoint reached outbound HTTP.");
     }
 
@@ -110,6 +113,7 @@ internal static class WebPushDeliveryChecks
         public int LastBodyBytes {get;private set;}
         public bool LastVapidValid {get;private set;}
         public string? LastTtl {get;private set;}
+        public string? LastUrgency {get;private set;}
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,CancellationToken token)
         {
@@ -122,6 +126,7 @@ internal static class WebPushDeliveryChecks
                 request.Method==HttpMethod.Post;
             LastTtl=request.Headers.TryGetValues("TTL",out var ttl)?
                 ttl.Single():null;
+            LastUrgency=request.Headers.TryGetValues("Urgency",out var urgency)?urgency.Single():null;
             return new HttpResponseMessage(Status);
         }
     }

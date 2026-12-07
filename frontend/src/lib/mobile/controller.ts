@@ -44,6 +44,7 @@ import {validCoachFeedbackTargets,validCoachDraft,validCoachApproval,validCoachS
   validCoachText,type CoachFeedbackTargets,type CoachFeedbackTarget,
   type CoachFeedbackDraft,type CoachFeedbackApproved,type CoachFeedbackSent
 } from './coach-feedback-composer.ts';
+import {validRotationClock,type ClockCommand,type RotationClock} from './rotation-clock.ts';
 import {validMatchWorkspace,type MatchWorkspace,type MatchCommand} from './match-workspace.ts';
 import {validCelebrationKeys,validMatchdayAwards,type MatchdayAwardsPage,validMatchday,validMatchdayWindow,validStaffMatchday,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from './matchday.ts';
 import {validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivityPage} from './notification-activity.ts';
@@ -2585,7 +2586,8 @@ export function createMobileAuthController(options: {
       const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(current.id)+'/matchday',command?'POST':'GET',command);
       if(!calendarScopeCurrent(identity,bearer,owner)||!validMatchday(result,current.id,current.organization_id)||
         (command?.action==='vote'&&result.my_vote_player_id!==command.player_id)||
-        (command?.action==='submit'&&!result.reports.some(r=>r.request_id===command.request_id&&r.player_id===command.player_id&&r.minutes_played===command.minutes_played&&r.goals===command.goals&&r.assists===command.assists)))
+        (command?.action==='submit'&&!result.reports.some(r=>r.request_id===command.request_id&&r.player_id===command.player_id&&r.minutes_played===command.minutes_played&&r.goals===command.goals&&r.assists===command.assists&&
+          (r.home_score??null)===(command.home_score??null)&&(r.away_score??null)===(command.away_score??null))))
         throw new Error('Η απάντηση του αγώνα δεν επαληθεύτηκε.');
       return result;
     },
@@ -2613,6 +2615,38 @@ export function createMobileAuthController(options: {
         Date.parse(result.finished_at)!==Date.parse(finishedAt))
         throw new Error('Η ώρα λήξης δεν επαληθεύτηκε.');
       return result;
+    },
+    async rotationDeviceAlert(item:MobileCalendarItem,operation:'status'|'enable'|'disable',endpoint:string):Promise<boolean>{
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      if(identity?.role!=='coach'||item.kind!=='match'||item.organization_id!=='lefteria_fc_academy'||
+        !state.calendar?.items.some(row=>row.kind==='match'&&row.id===item.id&&row.organization_id===item.organization_id))
+        throw new Error('Απαιτείται ανάθεση προπονητή στον αγώνα.');
+      const raw=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(item.id)+'/rotation-alerts','POST',{operation,endpoint});
+      if(!calendarScopeCurrent(identity,bearer,owner)||!raw||typeof raw!=='object'||!('enabled' in raw)||typeof raw.enabled!=='boolean')
+        throw new Error('Η ρύθμιση ειδοποιήσεων δεν επιβεβαιώθηκε.');
+      return raw.enabled;
+    },
+    async rotationClock(item:MobileCalendarItem,command:ClockCommand):Promise<RotationClock>{
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      if(!identity||identity.role!=='coach'||item.kind!=='match'||item.organization_id!=='lefteria_fc_academy'||
+        !state.calendar?.items.some(row=>row.kind==='match'&&row.id===item.id&&row.organization_id===item.organization_id&&!row.is_cancelled))
+        throw new Error('Απαιτείται ανάθεση προπονητή.');
+      const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(item.id)+'/rotation-clock','POST',command);
+      if(!calendarScopeCurrent(identity,bearer,owner)||!validRotationClock(result))throw new Error('Μη έγκυρο χρονόμετρο.');
+      return result;
+    },
+    async pairRotationWatch(matchId:string,action:'status'|'pair'|'revoke',code?:string):Promise<{paired:boolean;expires_at:string|null}> {
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      const current=state.calendarStatus==='ready'&&state.calendar?.items.find(candidate=>
+        candidate.kind==='match'&&candidate.id===matchId&&!candidate.is_cancelled);
+      if(identity?.role!=='coach'||!current)throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον αγώνα.');
+      const raw=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(matchId)+'/rotation-watch','POST',
+        action==='pair'?{action,code}:{action});
+      if(!calendarScopeCurrent(identity,bearer,owner)||typeof raw!=='object'||raw===null||
+        !('paired' in raw)||!('expires_at' in raw)||typeof raw.paired!=='boolean'||
+        (raw.paired?typeof raw.expires_at!=='string'||!Number.isFinite(Date.parse(raw.expires_at)):raw.expires_at!==null))
+        throw new Error('Η σύνδεση ρολογιού δεν επαληθεύτηκε.');
+      return {paired:raw.paired,expires_at:typeof raw.expires_at==='string'?raw.expires_at:null};
     },
     async getMatchWorkspace(item:MobileCalendarItem,command?:MatchCommand):Promise<MatchWorkspace> {
       const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;

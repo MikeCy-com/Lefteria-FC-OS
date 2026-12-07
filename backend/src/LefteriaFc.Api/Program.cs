@@ -147,6 +147,7 @@ builder.Services.AddHttpClient("web-push",client=>
     });
 builder.Services.AddSingleton<WebPushDeliverySender>();
 builder.Services.AddHostedService<WebPushDispatchWorker>();
+builder.Services.AddHostedService<RotationAlertWorker>();
 // Explicit test-environment opt-in only. No API model key or worker DB role
 // is required unless LEFTERIA_AI_ENABLED=true.
 builder.Services.AddSingleton<HubAiEducationSettings>();
@@ -242,6 +243,8 @@ app.MapMobileFamilyTeamMessaging();
 app.MapMobileFamilyTeams();
 app.MapMobileCalendar();
 app.MapMobileMatchWorkspace();
+app.MapMobileRotationClock();
+app.MapMatchRotationWatch();
 app.MapMobileCoachAttendance();
 app.MapMobileMatchday();
 app.MapMobileGroupChat();
@@ -249,6 +252,7 @@ app.MapMobileCoachFeedback();
 app.MapMobilePrivateChat();
 app.MapMobileAppAnnouncements();
 app.MapMobileWebPush();
+app.MapRotationDeviceAlerts();
 app.MapWebAdmin();
 app.MapAdminUserDirectory();
 app.MapAdminProviderSettings();

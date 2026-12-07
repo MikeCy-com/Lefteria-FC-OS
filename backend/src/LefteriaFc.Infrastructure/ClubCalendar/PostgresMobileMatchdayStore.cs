@@ -77,11 +77,11 @@ public sealed class PostgresMobileMatchdayStore(LefteriaDbContext database)
     }
 
     public Task<JsonElement> ReadAsync(MobileSession actor,string match,CancellationToken ct)
-        => QueryAsync(actor,match,null,null,null,null,null,null,null,ct);
+        => QueryAsync(actor,match,null,null,null,null,null,null,null,null,null,ct);
     public Task<JsonElement> OpenAsync(MobileSession actor,string match,DateTimeOffset finished,CancellationToken ct)
-        => QueryAsync(actor,match,finished,null,null,null,null,null,null,ct);
-    public Task<JsonElement> WriteAsync(MobileSession actor,string match,string action,string player,Guid? request,int? minutes,int? goals,int? assists,CancellationToken ct)
-        => QueryAsync(actor,match,null,action,player,request,minutes,goals,assists,ct);
+        => QueryAsync(actor,match,finished,null,null,null,null,null,null,null,null,ct);
+    public Task<JsonElement> WriteAsync(MobileSession actor,string match,string action,string player,Guid? request,int? minutes,int? goals,int? assists,int? homeScore,int? awayScore,CancellationToken ct)
+        => QueryAsync(actor,match,null,action,player,request,minutes,goals,assists,homeScore,awayScore,ct);
 
     public Task<JsonElement> ReadStaffAsync(MobileSession actor,string match,CancellationToken ct)
         => QueryStaffAsync(actor,match,null,null,null,ct);
@@ -136,7 +136,7 @@ public sealed class PostgresMobileMatchdayStore(LefteriaDbContext database)
     }
 
     private async Task<JsonElement> QueryAsync(MobileSession actor,string match,DateTimeOffset? finished,string? action,
-        string? player,Guid? request,int? minutes,int? goals,int? assists,CancellationToken ct)
+        string? player,Guid? request,int? minutes,int? goals,int? assists,int? homeScore,int? awayScore,CancellationToken ct)
     {
         if(string.IsNullOrWhiteSpace(match)||match.Length>128||match!=match.Trim()||match.Any(char.IsControl))
             throw Invalid();
@@ -157,7 +157,7 @@ public sealed class PostgresMobileMatchdayStore(LefteriaDbContext database)
                     ?"SELECT club.open_mobile_matchday_window(@actor,@phone,@role,@expires,@match,@finished)::text"
                     :action is null
                     ?"SELECT club.read_mobile_matchday(@actor,@phone,@role,@expires,@match)::text"
-                    :"SELECT club.write_mobile_matchday(@actor,@phone,@role,@expires,@match,@action,@player,@request,@minutes,@goals,@assists)::text";
+                    :"SELECT club.write_mobile_matchday(@actor,@phone,@role,@expires,@match,@action,@player,@request,@minutes,@goals,@assists,@home,@away)::text";
                 await using var command=new NpgsqlCommand(sql,connection);
                 command.Parameters.AddWithValue("actor",actor.IdentityId);
                 command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
@@ -173,6 +173,8 @@ public sealed class PostgresMobileMatchdayStore(LefteriaDbContext database)
                     command.Parameters.Add("minutes",NpgsqlDbType.Integer).Value=(object?)minutes??DBNull.Value;
                     command.Parameters.Add("goals",NpgsqlDbType.Integer).Value=(object?)goals??DBNull.Value;
                     command.Parameters.Add("assists",NpgsqlDbType.Integer).Value=(object?)assists??DBNull.Value;
+                    command.Parameters.Add("home",NpgsqlDbType.Integer).Value=(object?)homeScore??DBNull.Value;
+                    command.Parameters.Add("away",NpgsqlDbType.Integer).Value=(object?)awayScore??DBNull.Value;
                 }
                 var raw=await command.ExecuteScalarAsync(ct) as string;
                 if(raw is null)throw Unavailable();

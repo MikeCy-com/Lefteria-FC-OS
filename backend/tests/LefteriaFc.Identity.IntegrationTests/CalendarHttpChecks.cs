@@ -162,6 +162,9 @@ internal sealed partial class IdentityHttpChecks
             var nextView=await CalendarRequestAsync(coach,HttpMethod.Get,next,null,200);
             var priorReserve=nextView.GetProperty("roster").EnumerateArray().Single(p=>p.GetProperty("player_id").GetString()==guest);
             Check.Equal("reserve",priorReserve.GetProperty("last_assignment").GetString(),"Previous confirmed reserve not projected.");
+            var priorStarter=nextView.GetProperty("roster").EnumerateArray().Single(p=>p.GetProperty("player_id").GetString()==child);
+            Check.True(priorReserve.GetProperty("rotation_rank").GetInt32()<priorStarter.GetProperty("rotation_rank").GetInt32(),
+                "The previous reserve must have priority over a returning starter.");
             await CalendarRequestAsync(coach,HttpMethod.Post,next,Squad(0,chosen),422);
             var changed=await CalendarRequestAsync(coach,HttpMethod.Post,next,Squad(0,rotated),200);
             Check.Equal("starter",changed.GetProperty("squad").EnumerateArray().Single(p=>p.GetProperty("player_id").GetString()==guest).GetProperty("assignment").GetString(),
@@ -189,20 +192,33 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.group_match_timing SET duration_minutes=60,players_on_field=9,version=2 WHERE organization_id='lefteria_fc_academy' AND host_id={input.Accounts.GroupId}");
             var frozen=await CalendarRequestAsync(coach,HttpMethod.Get,first,null,200);
             Check.Equal(45,frozen.GetProperty("timing").GetProperty("duration_minutes").GetInt32(),"Later group settings changed the match snapshot.");
-            var corrected=await CalendarRequestAsync(coach,HttpMethod.Post,first,Attendance(2,child,guest),200);
+            var corrected=await CalendarRequestAsync(coach,HttpMethod.Post,first,Attendance(2,guest,child),200);
             Check.Equal(3,corrected.GetProperty("version").GetInt32(),"Attendance correction not persisted.");
+            var opening=corrected.GetProperty("timing").GetProperty("attendance_ids").EnumerateArray().Select(id=>id.GetString()).ToArray();
+            Check.True(opening.SequenceEqual(new[]{child,guest}),"Checkbox sequence replaced the coach-confirmed opening order.");
+            var reopened=await CalendarRequestAsync(coach,HttpMethod.Get,first,null,200);
+            Check.True(reopened.GetProperty("timing").GetProperty("attendance_ids").EnumerateArray().Select(id=>id.GetString()).SequenceEqual(opening),
+                "Reload changed the confirmed order.");
             Check.Equal(7,corrected.GetProperty("timing").GetProperty("players_on_field").GetInt32(),"Attendance correction changed frozen format.");
             object Stats(int version)=>new{action="submit_statistics",expected_version=version,squad=(object?)null,
                 statistics=new[]{new{player_id=child,minutes_played=20,goals=4,assists=0},
                     new{player_id=guest,minutes_played=20,goals=1,assists=0}},rotation_note=(string?)null,review_reason=(string?)null};
             await CalendarRequestAsync(coach,HttpMethod.Post,first,Stats(3),409);
-            await db.CalendarItems.Where(row=>row.Kind=="match"&&row.Id==input.Id("rotation-one"))
-                .ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.Status,"completed"));
+
             // Exercise the real authenticated matchday endpoints with the frozen
             // actual-attendance snapshot, not RSVP or the full group roster.
             var matchday="/api/mobile/calendar/match/"+input.Id("rotation-one")+"/matchday";
             await CalendarRequestAsync(parent,HttpMethod.Get,matchday,null,403);
-            var finished=DateTimeOffset.UtcNow;
+            await RotationClockHttpChecksAsync(input,coach,parent,player,fan,management,opening);
+            await CalendarRequestAsync(coach,HttpMethod.Post,first,Attendance(3,guest),409);
+            var fullTime=await CalendarRequestAsync(coach,HttpMethod.Get,matchday+"/staff",null,200);
+            var finished=fullTime.GetProperty("finished_at").GetDateTimeOffset();
+            var calendarMatch=await CalendarRequestAsync(coach,HttpMethod.Get,
+                "/api/mobile/calendar/match/"+input.Id("rotation-one"),null,200);
+            Check.Equal("completed",calendarMatch.GetProperty("item").GetProperty("status").GetString(),
+                "Final whistle did not update the effective mobile fixture status.");
+            var imported=await db.CalendarItems.AsNoTracking().SingleAsync(row=>row.Kind=="match"&&row.Id==input.Id("rotation-one"));
+            Check.Equal("scheduled",imported.Status,"Final whistle overwrote the imported match record.");
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday+"/open",new{finished_at=finished},403);
             var window=await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/open",new{finished_at=finished},200);
             Check.Equal(48d,(window.GetProperty("closes_at").GetDateTimeOffset()-window.GetProperty("finished_at").GetDateTimeOffset()).TotalHours,
@@ -213,22 +229,28 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(2,member.GetProperty("candidates").GetArrayLength(),"MVP list is not the actual attendance.");
             await CalendarRequestAsync(player,HttpMethod.Get,matchday,null,403);
             await CalendarRequestAsync(fan,HttpMethod.Get,matchday,null,403);
-            object Report(string id,Guid request,int minutes,int goals=0)=>new{
-                action="submit",player_id=id,request_id=request,minutes_played=minutes,goals,assists=0};
+            object Report(string id,Guid request,int minutes,int goals=0,int? home=null,int? away=null)=>new{
+                action="submit",player_id=id,request_id=request,minutes_played=minutes,goals,assists=0,home_score=home,away_score=away};
             object Vote(string id)=>new{action="vote",player_id=id,request_id=(Guid?)null,
                 minutes_played=(int?)null,goals=(int?)null,assists=(int?)null};
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(input.FcChild,Guid.NewGuid(),20),403);
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,Guid.NewGuid(),46),422);
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,Guid.NewGuid(),20,0,1,null),422);
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,Guid.NewGuid(),20,0,-1,0),422);
             var request=Guid.NewGuid();
-            var reported=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,20,4),200);
+            var reported=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,20,4,5,2),200);
             var report=reported.GetProperty("reports").EnumerateArray().Single();
             Check.Equal("pending",report.GetProperty("status").GetString(),"Member report bypassed approval.");
+            Check.Equal(5,report.GetProperty("home_score").GetInt32(),"Pending proposal lost the home score.");
+            Check.Equal(2,report.GetProperty("away_score").GetInt32(),"Pending proposal lost the away score.");
+            Check.True(reported.GetProperty("approved_score").ValueKind==JsonValueKind.Null,"Pending score was published to the group.");
             var reportId=report.GetProperty("id").GetGuid();
-            var repeated=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,20,4),200);
+            var repeated=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,20,4,5,2),200);
             Check.Equal(1,repeated.GetProperty("reports").GetArrayLength(),"Retry created a duplicate report.");
+            await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,20,4,5,3),409);
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,request,21),409);
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(child,Guid.NewGuid(),20),409);
-            var other=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(guest,Guid.NewGuid(),20,1),200);
+            var other=await CalendarRequestAsync(parent,HttpMethod.Post,matchday,Report(guest,Guid.NewGuid(),20,1,3,2),200);
             var guestReport=other.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==guest).GetProperty("id").GetGuid();
             await CalendarRequestAsync(parent,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},403);
             const string trophies="/api/mobile/profile/matchday-awards";
@@ -242,6 +264,11 @@ internal sealed partial class IdentityHttpChecks
             var reviewed=await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},200);
             Check.Equal("approved",reviewed.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==reportId).GetProperty("status").GetString(),
                 "Assigned coach could not approve an attended child's report.");
+            var approvedScore=reviewed.GetProperty("approved_score");
+            Check.Equal(5,approvedScore.GetProperty("home_score").GetInt32(),"Staff approval lost the home score.");
+            var reread=await CalendarRequestAsync(parent,HttpMethod.Get,matchday,null,200);
+            Check.Equal(2,reread.GetProperty("approved_score").GetProperty("away_score").GetInt32(),"Member read did not return the approved score.");
+            await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/staff",new{report_id=guestReport,action="approve",reason=""},409);
             var goalAwards=await CalendarRequestAsync(parent,HttpMethod.Get,trophies,null,200);
             var approvedTotals=goalAwards.GetProperty("verified_statistics").EnumerateArray().Single(x=>x.GetProperty("player_id").GetString()==child).GetProperty("statistics");
             Check.Equal(1,approvedTotals.GetProperty("verified_matches").GetInt32(),"Approved match counted incorrectly.");
@@ -294,6 +321,7 @@ internal sealed partial class IdentityHttpChecks
                 var sid=Guid.Parse(Claims(login.GetProperty("token").GetString()!).GetProperty("sid").GetString()!);
                 try
                 {
+                    await RotationAlertChecksAsync(db,input,sid);
                     var monthlyAttendance=await CalendarRequestAsync(reportCoach,HttpMethod.Get,"/api/mobile/coach/attendance/stats?month=2026-09",null,200);
                     Check.Equal("lefteria_fc_academy",monthlyAttendance.GetProperty("organization_id").GetString(),"Coach attendance had the wrong owner.");
                     Check.Equal("2026-09",monthlyAttendance.GetProperty("month").GetString(),"Coach attendance used the wrong month.");
@@ -352,7 +380,11 @@ internal sealed partial class IdentityHttpChecks
         }
         finally
         {
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE club.calendar_items SET rotation_finished_at=NULL WHERE kind='match' AND id={input.Id("rotation-one")}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.match_rotation_events WHERE match_id={input.Id("rotation-one")}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.match_rotation_clocks WHERE match_id={input.Id("rotation-one")}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_ballots WHERE match_id={input.Id("rotation-one")}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_confirmed_scores WHERE match_id={input.Id("rotation-one")}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_reports WHERE match_id={input.Id("rotation-one")}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.matchday_windows WHERE match_id={input.Id("rotation-one")}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM club.football_location_admin_grants WHERE location_id={site}");
