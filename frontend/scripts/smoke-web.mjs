@@ -79,7 +79,7 @@ try {
   for (const pathname of ['/app/login', '/app', '/app/calendar']) {
     const mobile = await fetch(origin + pathname);
     assert.equal(mobile.status, 200, `Mobile path ${pathname} must render without browser storage on the server.`);
-    assert.match(await mobile.text(), /Έλεγχος σύνδεσης/);
+    assert.match(await mobile.text(), /data-testid="mobile-app-launch"/);
   }
   console.log('Production web smoke passed with build, package.json and production-only dependencies.');
 } finally {

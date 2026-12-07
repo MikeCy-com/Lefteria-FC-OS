@@ -105,7 +105,7 @@ test('navigation worker never intercepts API requests and returns a noncached ge
     assert.equal(mobileOffline.status, 503);
     assert.equal(mobileOffline.headers.get('Cache-Control'), 'no-store');
     assert.match(html, /Είσαι εκτός σύνδεσης/);
-    assert.match(html, /href="\/app">Δοκίμασε ξανά/);
+    assert.match(html, /href="">Δοκίμασε ξανά/);
     const [, style] = html.match(/<style>(.*?)<\/style>/);
     const digest = createHash('sha256').update(style).digest('base64');
     assert.equal(mobileOffline.headers.get('Content-Security-Policy'),

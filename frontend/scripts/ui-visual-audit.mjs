@@ -395,8 +395,8 @@ async function verifyAppInstall(browser, base, artifacts) {
     const manifest = await manifestResponse.json();
     assert.equal(manifest.start_url, '/app'); assert.equal(manifest.scope, '/');
     assert.equal(manifest.id,'/lefteria-fc-os');
-    assert.ok(manifest.icons.some(icon => icon.sizes==='192x192' && icon.src==='/os/icon-192.png'));
-    assert.ok(manifest.icons.some(icon => icon.sizes==='512x512' && icon.src==='/os/icon-512.png'));
+    assert.ok(manifest.icons.some(icon => icon.sizes==='192x192' && icon.src==='/os/crest-192.png'));
+    assert.ok(manifest.icons.some(icon => icon.sizes==='512x512' && icon.src==='/os/crest-512.png'));
     const worker = await context.request.get(base + '/app-service-worker.js');
     assert.equal(worker.status(), 200);
     assert.match(worker.headers()['content-type'] ?? '', /(?:text|application)\/javascript/);

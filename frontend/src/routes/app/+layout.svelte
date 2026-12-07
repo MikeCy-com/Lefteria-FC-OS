@@ -59,12 +59,20 @@
     {/if}
   </main>
 {:else}
+  {#if offline}
+    <p class="app-offline-notice" role="status">Είσαι εκτός σύνδεσης. Για ενημερώσεις χρειάζεται σύνδεση στο διαδίκτυο.</p>
+  {/if}
   {@render children()}
 {/if}
 
 <style>
   .app-launch { display:grid; place-items:center; min-height:100vh; min-height:100dvh; padding:24px;
     box-sizing:border-box; background:#080808; color:#f8f8f8; text-align:center; }
+  .app-offline-notice {
+    margin:0; padding:max(.65rem, env(safe-area-inset-top)) 1rem .65rem;
+    position:sticky; top:0; z-index:30; text-align:center;
+    background:#f5c648; color:#111; font:600 .9rem/1.45 system-ui,sans-serif;
+  }
   .app-launch img { display:block; width:clamp(112px, 30vw, 160px); height:auto; }
   .app-launch h1 { margin:0 0 8px; font-size:clamp(1.45rem, 5vw, 2rem); }
   .app-launch p { margin:0; max-width:32ch; color:#d5d5d5; line-height:1.55; }

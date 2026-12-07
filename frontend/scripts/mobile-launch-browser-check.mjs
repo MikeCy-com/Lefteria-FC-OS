@@ -75,6 +75,10 @@ try{
       await splash.waitFor({state:'hidden'});
       await page.getByRole('button',{name:'Νέα σύνδεση'}).waitFor();
       assert.equal(authReads,1);
+      await page.evaluate(()=>{window.fixtureOffline=true;window.dispatchEvent(new Event('offline'));});
+      await page.getByText('Είσαι εκτός σύνδεσης.', {exact:false}).waitFor();
+      await page.evaluate(()=>{window.fixtureOffline=false;window.dispatchEvent(new Event('online'));});
+      await page.getByText('Είσαι εκτός σύνδεσης.', {exact:false}).waitFor({state:'hidden'});
     } finally {unblock();await context.close();}
   }
 
@@ -97,7 +101,7 @@ try{
     assert.equal(offline?.status(),503);
     assert.equal(offline?.headers()['cache-control'],'no-store');
     await page.getByRole('heading',{name:'Είσαι εκτός σύνδεσης'}).waitFor();
-    assert.equal(await page.getByRole('link',{name:'Δοκίμασε ξανά'}).getAttribute('href'),'/app');
+    assert.equal(await page.getByRole('link',{name:'Δοκίμασε ξανά'}).getAttribute('href'),'');
   } finally {await context.close();}
 
   console.log('Mobile launch browser: offline before boot, logo-only authenticated check, normal login and real offline worker passed.');
