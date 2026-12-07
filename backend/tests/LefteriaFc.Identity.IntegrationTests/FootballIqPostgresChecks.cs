@@ -26,12 +26,20 @@ internal static class FootballIqPostgresChecks
       [{"tick":1,"action":"pass","x":0,"y":0,"target":2},
        {"tick":2,"action":"wait","x":0,"y":0,"target":0}]
       """;
+    private const string SafeSupportDefinition = """
+      {"rule_version":1,"width":6000,"height":4000,"tick_limit":10,"move_speed":50,
+       "pressure_speed":10,"ball_speed":500,"contact_radius":40,"initial_carrier":1,
+       "actors":[{"id":1,"attacker":true,"start":{"x":1500,"y":1000}},
+       {"id":2,"attacker":true,"start":{"x":1500,"y":1800}},
+       {"id":3,"attacker":true,"start":{"x":1500,"y":2600}},
+       {"id":4,"attacker":false,"start":{"x":5000,"y":1000}}]}
+      """;
     private const string ReadSignature="hub.read_training_passing_verifier_authority(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid)";
     private const string RecordSignature="hub.record_training_passing_result(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,uuid,uuid,text,text,integer,integer,integer,integer,integer,integer,integer)";
 
     public static async Task RunAsync(WebApplicationFactory<global::Program> tracked,HttpClient client,LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
         Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit,
-        Guid articleId,Guid articleRevision,Guid briefId)
+        Guid articleId,Guid articleRevision,Guid briefId,bool safeSupportCalibration=false)
     {
         var ownerConnection=db.Database.GetConnectionString()??throw new InvalidOperationException("Missing fixture connection.");
         FixtureConfiguration.ValidateConnection(ownerConnection,"lefteria_tests");
@@ -71,7 +79,8 @@ internal static class FootballIqPostgresChecks
                 Check.True(await reader.ReadAsync()&&reader.GetString(0)==role&&reader.GetString(1)==FixtureConfiguration.ExpectedDatabase&&
                     !reader.GetBoolean(2)&&!reader.GetBoolean(3),"Verifier fixture is not isolated.");
             }
-            var prepared=await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'prepare',{scenario},0,{policy},'U12','el',{position},'Passing space','Find the free player',{Definition}::jsonb,NULL,NULL,NULL,NULL,NULL)::text AS \"Value\"");
+            var definition=safeSupportCalibration?SafeSupportDefinition:Definition;
+            var prepared=await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'prepare',{scenario},0,{policy},'U12','el',{position},'Passing space','Find the free player',{definition}::jsonb,NULL,NULL,NULL,NULL,NULL)::text AS \"Value\"");
             var scenarioVersion=prepared.GetProperty("version_id").GetGuid();
             var fingerprint=prepared.GetProperty("fingerprint").GetString()!;
             await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'approve',{scenario},1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,{fingerprint},{Guid.NewGuid()},{Guid.NewGuid()},'Synthetic replay acceptance',true)::text AS \"Value\"");
@@ -134,6 +143,108 @@ internal static class FootballIqPostgresChecks
                 Check.True(response.Headers.CacheControl?.NoStore==true,"Submission response must not be cached.");
                 using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 return json.RootElement.Clone();
+            }
+            if(safeSupportCalibration)
+            {
+                const string calibrationPath="/api/mobile/hub/football-iq/passing/recommendation";
+                using(var anonymous=submitHost.CreateClient(new(){AllowAutoRedirect=false}))
+                {
+                    anonymous.DefaultRequestHeaders.TryAddWithoutValidation("X-Identity-Test-Client","249");
+                    using var denied=await anonymous.GetAsync(calibrationPath);
+                    Check.Equal(401,(int)denied.StatusCode,"Anonymous calibration recommendation must be denied.");
+                }
+                using(var lesson=await client.PostAsJsonAsync("/api/mobile/hub/training-delivery",
+                    new{operation="complete",assignment_id=assignment,unit_version_id=unit}))
+                    Check.Equal(200,(int)lesson.StatusCode,"Calibration lesson completion failed.");
+                Task<JsonElement> DeliveryState()=>Query($"""
+                    WITH exact AS (SELECT learner_id FROM hub.training_learner_units WHERE id={assignment} AND unit_version_id={unit})
+                    SELECT jsonb_build_object(
+                        'assignments',(SELECT count(*) FROM hub.training_learner_units WHERE learner_id=(SELECT learner_id FROM exact)),
+                        'lesson_notices',(SELECT count(*) FROM hub.training_lesson_ready_notices WHERE assignment_id={assignment}),
+                        'quiz_notices',(SELECT count(*) FROM hub.training_quiz_notice_queue WHERE assignment_id={assignment}),
+                        'material_pushes',(SELECT count(*) FROM hub.training_material_push_queue WHERE assignment_id={assignment}),
+                        'acknowledgments',(SELECT count(*) FROM hub.training_material_acknowledgments WHERE assignment_id={assignment}))::text AS "Value"
+                    """);
+                async Task<JsonElement> ReadRecommendation()
+                {
+                    using var response=await submitClient.GetAsync(calibrationPath);
+                    Check.Equal(200,(int)response.StatusCode,"Calibration recommendation HTTP status.");
+                    Check.True(response.Headers.CacheControl?.NoStore==true,"Calibration recommendation must be private/no-store.");
+                    using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                    var payload=json.RootElement;
+                    Check.True(payload.EnumerateObject().All(entry=>entry.Name is "status" or "policy_version"
+                        or "assignment_id" or "unit_version_id" or "scenario_version_id" or "focus"),
+                        "Calibration recommendation exposed private evidence.");
+                    var status=payload.GetProperty("status").GetString();
+                    if(status=="optional_practice")
+                    {
+                        Check.True(payload.EnumerateObject().Count()==6&&
+                            payload.GetProperty("assignment_id").GetGuid()==assignment&&
+                            payload.GetProperty("unit_version_id").GetGuid()==unit&&
+                            payload.GetProperty("scenario_version_id").GetGuid()==scenarioVersion,
+                            "Calibration recommendation did not target the exact reviewed fixture.");
+                    }
+                    else Check.Equal(2,payload.EnumerateObject().Count(),"Calibration hold exposed private fields.");
+                    return payload.Clone();
+                }
+                var baseline=await DeliveryState();
+                Check.Equal(1,baseline.GetProperty("assignments").GetInt32(),"Wrong calibration learner assignment.");
+                Check.True((await ReadRecommendation()).GetProperty("status").GetString()!="optional_practice",
+                    "An unplayed scenario cannot yield a recommendation.");
+                var passCommands=Enumerable.Range(1,10).Select(t=>new{
+                    tick=t,action=t%2==0?"wait":"pass",x=0,y=0,target=t%2==0?0:t%4==1?2:1}).ToArray();
+                string? previousCommandDigest=null;
+                for(var i=0;i<2;i++)
+                {
+                    var issuedRun=runId;
+                    if(i==1)
+                    {
+                        var next=await Game(new{operation="start",assignment_id=assignment,unit_version_id=unit,request_id=Guid.NewGuid()});
+                        Check.Equal("issued",next.GetProperty("status").GetString(),"Second trusted run was not issued.");
+                        issuedRun=next.GetProperty("run_id").GetGuid();
+                        Check.True(runId!=issuedRun,"Distinct calibration requests must issue distinct runs.");
+                    }
+                    // Trusted verifier rejects commands submitted sooner than
+                    // the number of 100ms server ticks they claim.
+                    await Task.Delay(TimeSpan.FromMilliseconds(1200));
+                    var body=new{assignment_id=assignment,unit_version_id=unit,run_id=issuedRun,commands=passCommands};
+                    var receipt=await Submit(body);
+                    Check.True(receipt.GetProperty("run_id").GetGuid()==issuedRun&&
+                        receipt.GetProperty("ticks").GetInt32()==10&&receipt.GetProperty("opportunities").GetInt32()==5&&
+                        receipt.GetProperty("received").GetInt32()==5&&receipt.GetProperty("intercepted").GetInt32()==0&&
+                        !receipt.TryGetProperty("command_digest",out _)&&!receipt.TryGetProperty("commands",out _)&&
+                        !receipt.TryGetProperty("learner_id",out _),"Trusted support receipt leaked data or lost a clean pass.");
+                    Task<JsonElement> ReadEvidence()=>Query($"""
+                        SELECT jsonb_build_object('digest',result.command_digest,'ticks',result.ticks,
+                            'received',result.received,'intercepted',result.intercepted)::text AS "Value"
+                          FROM hub.training_passing_runs issued
+                          JOIN hub.training_passing_results result ON result.run_id=issued.id
+                         WHERE issued.id={issuedRun} AND issued.assignment_id={assignment} AND issued.unit_version_id={unit}
+                           AND issued.identity_id={identity} AND issued.scenario_version_id={scenarioVersion}
+                        """);
+                    var calibratedEvidence=await ReadEvidence();
+                    var digest=calibratedEvidence.GetProperty("digest").GetString();
+                    Check.True(digest is {Length:64}&&digest.All(Uri.IsHexDigit)&&digest!=previousCommandDigest&&
+                        calibratedEvidence.GetProperty("ticks").GetInt32()==10&&calibratedEvidence.GetProperty("received").GetInt32()==5&&
+                        calibratedEvidence.GetProperty("intercepted").GetInt32()==0,"Stored calibration evidence was not the exact verified replay.");
+                    previousCommandDigest=digest;
+                    Check.True(JsonElement.DeepEquals(receipt,await Submit(body))&&
+                        JsonElement.DeepEquals(calibratedEvidence,await ReadEvidence()),"Calibration retry changed immutable evidence.");
+                    var recommendation=await ReadRecommendation();
+                    var status=recommendation.GetProperty("status").GetString();
+                    if(i==0)Check.True(status!="optional_practice","One attempt is not repeated evidence.");
+                    // Policy and point values are observations, never a coaching assertion.
+                    var decision=receipt.GetProperty("decision_points").GetInt32();
+                    var execution=receipt.GetProperty("execution_points").GetInt32();
+                    var focus=recommendation.TryGetProperty("focus",out var value)?value.GetString():"none";
+                    Console.WriteLine($"Synthetic safe support: run {i+1}, decision {decision}, execution {execution}, recommendation {status}/{focus}.");
+                }
+                Check.True(JsonElement.DeepEquals(baseline,await DeliveryState()),
+                    "Calibration created new assignment, delivery or acknowledgment state.");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE hub.training_delivery_release SET passing_game_enabled=false WHERE approved_by={owner}");
+                using(var disabled=await submitClient.GetAsync(calibrationPath))
+                    Check.Equal(503,(int)disabled.StatusCode,"Disabled calibration recommendation must fail closed.");
+                return;
             }
             const string demandPath="/api/mobile/hub/football-iq/passing/cohort-demand";
             using(var disabled=await client.PostAsync(demandPath,null))
