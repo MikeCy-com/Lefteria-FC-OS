@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { CALENDAR_KIND_LABELS, clubToday, formatCalendarDate, isCalendarKind } from '../calendar.ts';
   import type { CalendarLoadStatus,AvailabilityStatus,MobileCalendarItem } from '../calendar.ts';
   import { matchingParentHomeCalendar, parentHomeCalendarMonth, parentHomeSchedule,
@@ -27,6 +27,7 @@
     onLoadFamily: () => boolean | Promise<boolean>;
     onLoadCalendar: (month: string, childId: string) => boolean | Promise<boolean>;
     onChildren: () => void | Promise<void>;
+    onFamilySettings: () => void | Promise<void>;
     onCalendar: (childId: string) => void | Promise<void>;
     onEducation?: () => void | Promise<void>;
     onAnnouncements?: () => void | Promise<void>;
@@ -36,12 +37,15 @@
   }
 
   let { controller, identityId, parentName, family, familyStatus, familyError, calendar, calendarStatus, calendarError,
-    busy = false, today = clubToday(), onLoadFamily, onLoadCalendar, onChildren, onCalendar, onEducation, onAnnouncements, onMessages, onFinancials, onRespond }: Props = $props();
+    busy = false, today = clubToday(), onLoadFamily, onLoadCalendar, onChildren, onFamilySettings, onCalendar, onEducation, onAnnouncements, onMessages, onFinancials, onRespond }: Props = $props();
 
   const id = $props.id();
   let familyRequested = $state(false);
   let calendarRequestedFor = $state<string | null>(null);
   let selectedChildId = $state<string | null>(null);
+  let expandedQueueChild = $state<string | null>(null);
+  let pendingTrigger = $state<HTMLElement>();
+  let calendarTrigger = $state<HTMLButtonElement>();
   const firstChild = $derived(familyStatus === 'ready' ? family?.children[0] ?? null : null);
   // Only linked children in the latest server-verified family may be selected.
   const activeChild = $derived(familyStatus === 'ready'
@@ -56,6 +60,17 @@
   const cancellations = $derived(trustworthyCalendar ? parentHomeCancelledEvents(family,calendar,identityId,today,activeChild?.id) : []);
   const pendingResponses = $derived(trustworthyCalendar && onRespond
     ? parentHomePendingResponses(family,calendar,identityId,today,activeChild?.id):[]);
+
+  async function answerPending(event: MobileCalendarItem, status: AvailabilityStatus) {
+    if (!activeChild || !onRespond || busy) return;
+    const childId = activeChild.id;
+    const focused = document.activeElement;
+    await onRespond(event, status);
+    await tick();
+    if (activeChild?.id === childId && !focused?.isConnected && document.activeElement === document.body) {
+      (pendingTrigger ?? calendarTrigger)?.focus();
+    }
+  }
 
   // Preserve the previously active child only when the current authenticated
   // calendar and the newly verified family independently agree on its identity.
@@ -90,8 +105,8 @@
 <section class="parent-home" aria-labelledby={id + '-home-heading'} data-testid="parent-dashboard-home">
   <header class="parent-greeting" data-testid="parent-home-hero">
     <div><p>Καλώς ήρθες,</p><h1 id={id + '-home-heading'}>{parentName || 'Γονέας'}</h1></div>
-    <button class="parent-settings" type="button" onclick={() => void onChildren()} disabled={busy}
-      data-testid="parent-home-family-link"><MobileIcon name="settings" size={17} /> Οικογενειακές ρυθμίσεις</button>
+    <button class="parent-settings" type="button" onclick={() => void onFamilySettings()} disabled={busy}
+      data-testid="parent-home-family-link"><MobileIcon name="settings" size={17} /><span>Οικογενειακές ρυθμίσεις</span></button>
   </header>
 
   <section class="parent-section app-surface" aria-labelledby={id + '-children-heading'} data-testid="parent-children-overview">
@@ -116,7 +131,7 @@
           {#each family.children as child (child.id)}
             <article class="parent-child-card" data-testid="parent-home-child">
               <button class="parent-select-schedule" type="button" disabled={busy} aria-label={'Εμφάνιση προγράμματος για '+child.name}
-                aria-pressed={activeChild?.id===child.id} onclick={()=>{selectedChildId=child.id;}} data-testid="parent-home-select-child">
+                aria-pressed={activeChild?.id===child.id} onclick={()=>{if(activeChild?.id!==child.id) expandedQueueChild=null; selectedChildId=child.id;}} data-testid="parent-home-select-child">
               <span class="parent-child-avatar" aria-hidden="true"><MobileIcon name="user" size={18}/></span>
               <span class="parent-child-copy">
                 <strong>{child.name}</strong>
@@ -158,7 +173,7 @@
     <div class="parent-section-heading">
       <h2 id={id + '-schedule-heading'}>Σήμερα &amp; Επόμενα</h2>
       {#if activeChild}
-        <button type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
+        <button bind:this={calendarTrigger} type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
           data-testid="parent-home-open-calendar">Ημερολόγιο</button>
       {/if}
     </div>
@@ -275,42 +290,47 @@
     </button>
   {/if}
   {#if activeChild && pendingResponses.length>0 && onRespond}
-    <section class="parent-section app-surface parent-response-queue"
-      aria-labelledby={id+'-responses-heading'} data-testid="parent-home-response-queue">
-      <div class="parent-section-heading">
-        <div>
+    {#key activeChild.id}
+      <details class="parent-response-queue" data-testid="parent-home-response-queue" open={expandedQueueChild===activeChild.id}
+        ontoggle={event=>{if(event.currentTarget.isConnected) expandedQueueChild=event.currentTarget.open ? activeChild.id : null;}}>
+        <summary bind:this={pendingTrigger}>
+          <MobileIcon name="calendar" size={17}/>
+          <span>Δηλώσεις για τα επόμενα</span>
+          <strong>{pendingResponses.length}</strong>
+          <MobileIcon name="chevron" size={16}/>
+        </summary>
+        <div class="parent-section-heading">
           <p class="parent-response-eyebrow">ΧΡΕΙΑΖΕΤΑΙ ΑΠΑΝΤΗΣΗ</p>
-          <h2 id={id+'-responses-heading'}>Δηλώσεις συμμετοχής</h2>
+          <button type="button" disabled={busy} onclick={()=>void onCalendar(activeChild.id)}>
+            Πλήρες ημερολόγιο <span aria-hidden="true">›</span>
+          </button>
         </div>
-        <button type="button" disabled={busy} onclick={()=>void onCalendar(activeChild.id)}>
-          Πλήρες ημερολόγιο <span aria-hidden="true">›</span>
-        </button>
-      </div>
-      <p class="parent-scope">Για {activeChild.name} · δραστηριότητες χωρίς
-        καταχωρισμένη απάντηση στο επιβεβαιωμένο πρόγραμμα.</p>
-      <ul class="parent-response-list">
-        {#each pendingResponses as event (event.kind+':'+event.id)}
-          <li data-testid="parent-home-response-needed">
-            <div>
-              <strong>{event.title}</strong>
-              <span>{calendarDateLabel(event.date)}
-                {event.start_time?' · '+event.start_time:''}</span>
-            </div>
-            <div class="parent-response-buttons" role="group"
-              aria-label={'Συμμετοχή '+activeChild.name+' · '+event.title}>
-              <button type="button" disabled={busy}
-                onclick={()=>void onRespond?.(event,'going')}>Θα έρθει</button>
-              <button type="button" disabled={busy}
-                onclick={()=>void onRespond?.(event,'not_going')}>Δεν θα έρθει</button>
-              <button type="button" disabled={busy}
-                onclick={()=>void onRespond?.(event,'maybe')}>Ίσως</button>
-            </div>
-          </li>
-        {/each}
-      </ul>
-      <p class="parent-response-note">Εμφανίζονται μόνο οι επόμενες διαθέσιμες
-        δραστηριότητες αυτού του παιδιού. Η απάντηση ενημερώνεται όταν επιβεβαιωθεί από το σύστημα.</p>
-    </section>
+        <p class="parent-scope">Για {activeChild.name} · δραστηριότητες χωρίς
+          καταχωρισμένη απάντηση στο επιβεβαιωμένο πρόγραμμα.</p>
+        <ul class="parent-response-list">
+          {#each pendingResponses as event (event.kind+':'+event.id)}
+            <li data-testid="parent-home-response-needed">
+              <div>
+                <strong>{event.title}</strong>
+                <span>{calendarDateLabel(event.date)}
+                  {event.start_time?' · '+event.start_time:''}</span>
+              </div>
+              <div class="parent-response-buttons" role="group"
+                aria-label={'Συμμετοχή '+activeChild.name+' · '+event.title}>
+                <button type="button" disabled={busy}
+                  onclick={()=>void answerPending(event,'going')}>Θα έρθει</button>
+                <button type="button" disabled={busy}
+                  onclick={()=>void answerPending(event,'not_going')}>Δεν θα έρθει</button>
+                <button type="button" disabled={busy}
+                  onclick={()=>void answerPending(event,'maybe')}>Ίσως</button>
+              </div>
+            </li>
+          {/each}
+        </ul>
+        <p class="parent-response-note">Εμφανίζονται μόνο οι επόμενες διαθέσιμες
+          δραστηριότητες αυτού του παιδιού. Η απάντηση ενημερώνεται όταν επιβεβαιωθεί από το σύστημα.</p>
+      </details>
+    {/key}
   {/if}
 
   <nav class="parent-secondary" aria-label="Ενότητες οικογένειας">
@@ -336,9 +356,9 @@
   .parent-icon { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   .parent-home { display:grid; min-width:0; gap:14px; }
   .parent-greeting { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .parent-greeting h1 { margin:0; font:700 16px/1.2 var(--lf-heading); overflow-wrap:anywhere; }
+  .parent-greeting h1 { margin:0; font:700 16px/1.04 var(--lf-heading); overflow-wrap:anywhere; }
   .parent-greeting p { margin:0 0 3px; color:#d6d6d6; font:400 16px/1.25 system-ui,sans-serif; }
-  .parent-settings { flex:none; display:flex; align-items:center; gap:7px; text-align:left; max-width:142px; min-height:44px; padding:6px 9px; border:1px solid var(--lf-accent); border-radius:4px; background:transparent; color:var(--lf-accent); font:700 12px/1 var(--lf-heading); cursor:pointer; }
+  .parent-settings { flex:none; display:flex; align-items:center; gap:10px; text-align:left; max-width:142px; min-height:44px; padding:6px 9px; border:1px solid var(--lf-accent); border-radius:4px; background:transparent; color:var(--lf-accent); font:700 12px/1 var(--lf-heading); cursor:pointer; }
   .parent-settings :global(svg) { flex:none; }
   .parent-section.app-surface { padding:0; border:0; background:none; }
   .parent-section-heading { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; }
@@ -386,7 +406,14 @@
   .cancelled-list span { color:#ffcbab; font-size:13px; }
   .cancelled-list p { margin:0; font-size:14px; }
   .parent-cancel-note, .parent-response-note { margin:10px 0 0; color:var(--lf-muted); font-size:14px; }
-  .parent-section.parent-response-queue { padding:12px; border:1px solid var(--lf-line); border-left:3px solid var(--lf-accent); border-radius:7px; background:var(--lf-surface); }
+  .parent-response-queue { grid-column:1/-1; }
+  .parent-response-queue summary { display:flex; align-items:center; gap:8px; min-height:44px; padding:2px 8px; color:var(--lf-text); font:600 13px/1.4 var(--lf-body); list-style:none; cursor:pointer; }
+  .parent-response-queue summary::-webkit-details-marker { display:none; }
+  .parent-response-queue summary > :global(svg) { flex:none; color:var(--lf-accent); }
+  .parent-response-queue summary > strong { color:var(--lf-accent); }
+  .parent-response-queue summary > :global(svg:last-child) { margin-left:auto; }
+  .parent-response-queue[open] summary > :global(svg:last-child) { transform:rotate(180deg); }
+  .parent-response-queue[open] { padding:0 12px 12px; border:1px solid var(--lf-line); border-radius:7px; background:var(--lf-surface); }
   .parent-response-eyebrow { margin:0 0 6px; color:var(--lf-accent); font-size:12px; font-weight:700; letter-spacing:.06em; }
   .parent-response-list li>div:first-child { display:grid; gap:3px; }
   .parent-response-list span { color:var(--lf-muted); font-size:13px; }
@@ -401,10 +428,10 @@
   .event-symbol { display:grid; place-items:center; width:32px; height:32px; border-radius:3px; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
   .parent-event-copy { min-width:0; }
   .parent-event-copy > span { display:block; color:var(--lf-accent); font-size:13px; line-height:1.4; text-transform:uppercase; letter-spacing:.025em; }
-  .parent-event-copy h3 { margin:2px 0; font-size:16px; line-height:1; overflow-wrap:anywhere; }
+  .parent-event-copy h3 { margin:2px 0; font-family:var(--lf-body); font-size:16px; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
   .parent-event-copy h3 :is(button,a) { text-decoration:none; color:inherit; font:inherit; text-align:left; padding:0; border:0; background:transparent; cursor:pointer; }
   .parent-event-copy h3 :is(button,a)::after { content:''; position:absolute; inset:0 54px auto 0; height:70px; }
-  .parent-event-copy p { margin:0; color:var(--lf-muted); font-size:14px; line-height:1.3; }
+  .parent-event-copy p { margin:0; color:var(--lf-muted); font-size:14px; line-height:1.4; }
   .parent-rsvp { margin:0; color:var(--lf-muted); font-size:13px; }
   .parent-rsvp summary { position:absolute; inset:0 0 auto auto; width:54px; min-height:70px; display:grid; align-content:center; justify-items:center; gap:4px; padding:3px; color:var(--lf-muted); font-size:10px; line-height:1.1; cursor:pointer; list-style:none; text-align:center; }
   .parent-rsvp summary span { white-space:nowrap; font-size:10px; }
@@ -419,6 +446,7 @@
   .parent-shortcut-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
   .parent-shortcut-grid>button, .parent-shortcut-pending { display:grid; align-content:center; justify-items:center; gap:8px; min-width:0; min-height:77px; padding:8px 4px; border:1px solid var(--lf-line); border-radius:5px; background:linear-gradient(145deg,#151515,#0d0d0d); color:var(--lf-text); font:600 12px/1.1 var(--lf-heading); text-align:center; overflow-wrap:anywhere; }
   .parent-shortcut-grid>button { cursor:pointer; }
+  .parent-shortcut-grid>button strong { font-weight:inherit; }
   .parent-shortcut-grid>button:hover:not(:disabled) { border-color:var(--lf-brand-edge); background:var(--lf-elevated); }
   .parent-shortcut-grid :global(svg) { color:var(--lf-accent); }
   .parent-secondary { display:flex; flex-wrap:wrap; gap:6px; grid-column:1/-1; }

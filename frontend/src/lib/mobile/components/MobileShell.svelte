@@ -17,6 +17,7 @@
     userName: string;
     avatarUrl?: string | null;
     clubName?: string;
+    locationTitle?: string;
     clubLogoUrl?: string | null;
     notificationCount?: number;
     busy?: boolean;
@@ -29,7 +30,7 @@
     onBack?: () => UiAction;
   }
 
-  let { role, guest = false, activeTab, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null, notificationCount = 0,
+  let { role, guest = false, activeTab, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', locationTitle, clubLogoUrl = null, notificationCount = 0,
     busy = false, children, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
   const id = $props.id();
   let roleDialog = $state<HTMLDialogElement>();
@@ -96,7 +97,7 @@
 {#snippet identity()}
   <span class="brand-lockup">
     <span class="brand-role">{guest ? 'Επισκέπτης' : ROLE_NAMES[role]}</span>
-    <span class="brand-name" data-testid="mobile-club-brand-name">{activeTab === 'home' ? clubName : tabNameFor(activeTab, role)}</span>
+    <span class="brand-name" data-testid="mobile-club-brand-name">{locationTitle ?? (activeTab === 'home' ? clubName : tabNameFor(activeTab, role))}</span>
   </span>
 {/snippet}
 
@@ -252,7 +253,7 @@
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .skip-link:focus { transform:none; }
   @media(max-width:1023px) {
-    .brand-lockup { font-size:16px; line-height:1.6; }
+    .brand-lockup { font-size:16px; line-height:1.5; }
     .brand-role { display:inline; }
     .brand-name { font:700 16px/1.1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
     .profile-action span { color:var(--lf-accent); font:600 13px/28px var(--lf-body); }

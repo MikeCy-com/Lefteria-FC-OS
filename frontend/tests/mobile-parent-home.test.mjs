@@ -97,7 +97,7 @@ test('Svelte Parent Home renders only verified children and their current scoped
     family, familyStatus:'ready', familyError:null,
     calendar:calendar(), calendarStatus:'ready', calendarError:null, busy:false,
     onLoadFamily:()=>true, onLoadCalendar:()=>true,
-    onChildren:()=>{}, onCalendar:()=>{}
+    onChildren:()=>{}, onFamilySettings:()=>{}, onCalendar:()=>{}
   };
   const html = render(Home,{props:common}).body;
   for(const text of ['parent-dashboard-home','parent-children-overview',
@@ -142,6 +142,9 @@ test('parent home is role-gated in app router and reuses guarded family/calendar
   assert.match(route,/onLoadCalendar=\{\(month, childId\) => controller\.loadCalendar\(month, childId\)\}/);
   assert.match(route,/onCalendar=\{\(childId\) => openTab\('calendar', childId\)\}/);
   assert.match(route,/onChildren=\{\(\) => openTab\('children'\)\}/);
+  assert.match(route,/onFamilySettings=\{\(\) => navigateFromApp\('\/app\?tab=family'\)\}/);
+  const component = readFileSync(new URL('../src/lib/mobile/components/MobileParentHome.svelte',import.meta.url),'utf8');
+  assert.match(component,/onclick=\{\(\) => void onFamilySettings\(\)\}[^>]*data-testid="parent-home-family-link"/);
   assert.match(route,/<MobileParentHome identityId=\{user\.id\} parentName=\{user\.name\}/);
   assert.match(route,/!user\.current_role_available/);
 });
@@ -173,7 +176,7 @@ test('parent response actions render only for trusted current child and retain s
     identityId,parentName:'Ελεγχόμενος γονέας',today,
     family,familyStatus:'ready',familyError:null,
     calendar:calendar(),calendarStatus:'ready',calendarError:null,busy:false,
-    onLoadFamily:()=>true,onLoadCalendar:()=>true,onChildren:()=>{},
+    onLoadFamily:()=>true,onLoadCalendar:()=>true,onChildren:()=>{}, onFamilySettings:()=>{},
     onCalendar:()=>{},onRespond:()=>true
   };
   const active=render(Home,{props:common}).body;

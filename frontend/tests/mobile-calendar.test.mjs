@@ -531,6 +531,7 @@ test('club date-only and time values survive browser timezones, DST boundaries a
       process.env.TZ = zone;
       assert.equal(formatCalendarDate('2026-10-01', { day: 'numeric' }), '1');
       assert.deepEqual(calendarWeekDays('2026-10-01'), ['2026-09-28', '2026-09-29', '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04']);
+      assert.equal(calendarWeekDays('9999-12-31').at(-1), '9999-12-31');
       assert.deepEqual(calendarMonthDays('2026-10').slice(0, 5), [null, null, null, '2026-10-01', '2026-10-02']);
       assert.equal(clubToday('Asia/Nicosia', Date.parse('2026-10-24T21:30:00Z')), '2026-10-25');
       assert.equal(shiftCalendarMonth('2026-12', 1), '2027-01');
@@ -587,6 +588,11 @@ test('rendered member and staff calendars show real content, safe links, unavail
     assert.ok(futureMatches.includes('matches-filter-completed'));
     assert.ok(!futureMatches.includes('calendar-week-strip'));
     assert.ok(!futureMatches.includes('Real training'));
+    const returnDay = futureMonth + '-14';
+    const dayView = render(MobileCalendar, {props:{...base,role:'parent',initialDate:returnDay,
+      calendar:calendar('parent',{month:futureMonth,items:[laterFixture]})}}).body;
+    assert.ok(dayView.includes('datetime="'+returnDay+'"'));
+    assert.ok(dayView.includes('/app/match/later-fixture?player_id=first-child&amp;date='+returnDay+'"'));
     for (const role of ['parent', 'player', 'coach', 'management']) {
       const match = item({ id: 'real-match', kind: 'match', event_type: 'match', title: 'Scoped match',
         is_cancelled: true, cancel_reason: 'Weather' });
@@ -609,6 +615,15 @@ test('rendered member and staff calendars show real content, safe links, unavail
       assert.ok(ordinary.includes('Real training'), 'Ordinary calendar retains all kinds.');
       assert.ok(ordinary.includes('Scoped match'));
     }
+    const onlyChild = render(MobileCalendar,{props:{...base,role:'parent',calendar:calendar('parent',{players:[players[0]]})}}).body;
+    assert.ok(onlyChild.includes('First child'));
+    assert.ok(!onlyChild.includes('calendar-player-select'));
+    const trainingOnly = render(MobileCalendar, { props: { ...base, role:'parent', initialFilter:'training',
+      calendar:calendar('parent', {items:[item(), item({kind:'event', id:'separate-event', title:'Club meeting'})]}) } }).body;
+    assert.ok(trainingOnly.includes('calendar-week-strip'));
+    assert.ok(trainingOnly.includes('Real training'));
+    assert.ok(!trainingOnly.includes('Club meeting'));
+    assert.ok(trainingOnly.includes('player_id=first-child&amp;kind=training'));
     const unavailable = render(MobileCalendar, { props: { ...base, role: 'parent', status: 'error', error: 'Import unavailable', calendar: null } }).body;
     assert.ok(unavailable.includes('calendar-unavailable'));
     assert.ok(unavailable.includes('Δοκιμή ξανά'));
@@ -671,7 +686,8 @@ test('legacy family settings links resolve only for parents and private matches 
 test('member matches mount the existing scoped calendar with a fresh filter per tab', () => {
   const source = readFileSync(new URL('../src/routes/app/[...path]/+page.svelte', import.meta.url), 'utf8');
   assert.ok(source.includes("(activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan' && !composing"));
-  assert.ok(source.includes("initialFilter={activeTab === 'matches' ? 'match' : 'all'}"));
+  assert.ok(source.includes("initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'}"));
+  assert.ok(source.includes("page.url.searchParams.get('kind') === 'training'"));
   assert.ok(source.includes("${user.id}:${role}:${activeTab}:"));
   assert.ok(source.includes("initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}"));
   assert.ok(source.includes('onRespond={(item, status) => controller.submitAvailability(item, status)}'));
