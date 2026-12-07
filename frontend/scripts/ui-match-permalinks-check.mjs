@@ -1,0 +1,102 @@
+// Actual web/admin/mobile pages against loopback-only synthetic public fixtures.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createServer} from 'node:http';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+const frontend=fileURLToPath(new URL('../',import.meta.url));
+import {chromium} from 'playwright';
+const club='lefteria_fc',academy='lefteria_fc_academy';
+const team={id:'fixture-team',name:'Fixture First Team',organization_id:club,level:'First Team',public_slug:'fixture-team-route',public_legacy_id_available:true,description:null,banner_url:null};
+const group={id:'fixture-group',name:'Fixture Group',organization_id:academy,public_slug:'fixture-group-route'};
+const clock='2095-10-12';
+function match(owner,id,slug,venue,score,time){return {id,organization_id:owner,public_slug:slug,home_team:'Recorded FC',away_team:'Recorded Opponent',team_id:owner===club?team.id:null,academy_group_id:owner===academy?group.id:null,match_date:clock,match_time:time,status:'Completed',home_score:score,away_score:0,venue,competition:'Fixture Cup',home_team_logo:null,away_team_logo:null};}
+const visible=match(club,'match-z-visible','club-confirmed-2','Exact visible fixture ground',2,'06:00');
+const hidden=match(club,'match-a-beyond','club-confirmed','Different fixture ground',3,'23:00');
+const groupVisible=match(academy,'academy-z-visible','academy-confirmed-2','Exact group fixture ground',1,'08:00');
+const groupHidden=match(academy,'academy-a-beyond','academy-confirmed','Different group fixture ground',4,'22:00');
+const fillers=Array.from({length:49},(_,i)=>({...match(club,'fill-'+i,'fill-link-'+i,'Fixture Ground',0,'12:00'),away_team:'Fill '+i}));
+const groupFillers=fillers.map((row,i)=>({...row,organization_id:academy,id:'academy-fill-'+i,public_slug:'academy-fill-link-'+i,team_id:null,academy_group_id:group.id}));
+const site=owner=>({organization_id:owner,club:null,teams:owner===club?[team]:[],academy_groups:owner===academy?[group]:[],fixtures:owner===club?[visible,...fillers]:[groupVisible,...groupFillers],news:[],fixture_clock:[],time_zone:'Asia/Nicosia'});
+const full=owner=>owner===club?[hidden,visible,...fillers]:[groupHidden,groupVisible,...groupFillers];
+const sections=owner=>({...site(owner),players:[],staff:[],gallery:[],venues:[],standings:[],modules:[],fixtures:full(owner),seasons:[],sponsors:[],partners:[],events:[],products:[],tickets:[],archived_seasons:[],reviews:[],academy_stats:null,trial_settings:null,branding:null});
+const bySelector=new Map([visible,hidden,groupVisible,groupHidden].flatMap(row=>[[row.id,row],[row.public_slug,row]]));
+bySelector.set('historic-match-alias',visible);
+const requests=[];
+const respond=(res,s,d)=>{res.statusCode=s;res.setHeader('content-type','application/json');res.end(JSON.stringify(d));};
+const service=createServer((req,res)=>{
+ const url=new URL(req.url,'http://fixture.invalid');const owner=url.searchParams.get('organization_id')??club;
+ requests.push({path:url.pathname,selector:url.searchParams.get('selector'),owner,cookie:req.headers.cookie,authorization:req.headers.authorization});
+ if(url.pathname==='/api/public/site')return respond(res,200,site(owner));
+ if(url.pathname==='/api/public/sections')return respond(res,200,sections(owner));
+ if(url.pathname==='/api/public/matches/lookup'){
+   const selector=url.searchParams.get('selector');
+   if(selector==='unavailable')return respond(res,503,{});
+   const fixture=bySelector.get(selector);
+   return fixture?respond(res,200,{fixture,kickoff_at:null}):respond(res,404,{});
+ }
+ return respond(res,404,{});
+});
+const session={user:{id:'11111111-1111-4111-8111-111111111111',username:'fixture-admin',name:'Fixture Audit',role:'super_admin',permissions:['*:*'],organizations:[{id:club,name:'Fixture FC'},{id:academy,name:'Fixture Academy'}]},expires_at:'2099-01-01T00:00:00Z'};
+service.listen(0,'127.0.0.1');await once(service,'listening');
+const available=createServer();available.listen(0,'127.0.0.1');await once(available,'listening');const port=available.address().port;await new Promise(r=>available.close(r));
+const origin='http://127.0.0.1:'+port;
+let runtime,app,groupRoute;
+try{
+ // Mount the actual reusable group panel with a fake, already selected group.
+ // This fixture route exists only while the isolated Vite process runs.
+ groupRoute=await mkdtemp(path.join(frontend,'src/routes/lf810-fixture-'));
+ await writeFile(path.join(groupRoute,'+page.svelte'),"<script>import GroupFixtures from '../../lib/admin/AdminGroupPublishedFixtures.svelte';</script>\n<GroupFixtures groupId='fixture-group' organization='lefteria_fc_academy' actorId='fixture-admin'/>");
+ runtime=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:frontend,env:{...process.env,INTERNAL_API_ORIGIN:'http://127.0.0.1:'+service.address().port},stdio:['ignore','pipe','pipe']});
+ let output='';for(const stream of [runtime.stdout,runtime.stderr])stream.on('data',x=>output=(output+x).slice(-6000));
+ const deadline=Date.now()+90000;let ready=false;
+ while(Date.now()<deadline&&!ready){try{ready=(await fetch(origin+'/login',{signal:AbortSignal.timeout(7000)})).ok;}catch{}
+  if(!ready){assert.equal(runtime.exitCode,null,output);await delay(400);}}
+ assert.ok(ready,output);
+ app=await chromium.launch();
+ for(const width of [390,1440]){
+   const page=await app.newPage({viewport:{width,height:900}});
+   await page.route('**/*',r=>{
+     const u=new URL(r.request().url());
+     if(u.hostname!=='127.0.0.1')return r.abort();
+     if(u.pathname==='/api/admin/auth/me')return r.fulfill({status:200,json:session});
+     if(u.pathname==='/api/public/site')return r.fulfill({status:200,json:site(u.searchParams.get('organization_id')??club)});
+     if(u.pathname.startsWith('/api/'))return r.fulfill({status:401,json:{}});
+     return r.continue();
+   });
+   await page.goto(origin+'/admin/matches',{waitUntil:'domcontentloaded'});
+   await page.getByRole('button',{name:'ΑΠΟΤΕΛΕΣΜΑΤΑ',exact:true}).click();
+   await page.locator('a[href="/match/club-confirmed-2"]').click();
+   await page.waitForURL('**/match/club-confirmed-2');
+   await page.getByText('Exact visible fixture ground',{exact:true}).first().waitFor();
+   assert.doesNotMatch(await page.getByTestId('public-match-detail').innerText(),/Different fixture ground/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'website overflow '+width);
+   await page.goto(origin+'/'+path.basename(groupRoute),{waitUntil:'domcontentloaded'});
+   await page.getByTestId('admin-group-published-fixtures').locator('a[href="/match/academy-confirmed-2"]').click();
+   await page.waitForURL('**/match/academy-confirmed-2');
+   await page.getByText('Exact group fixture ground',{exact:true}).first().waitFor();
+   assert.doesNotMatch(await page.getByTestId('public-match-detail').innerText(),/Different group fixture ground/);
+   await page.goto(origin+'/app?tab=matches',{waitUntil:'domcontentloaded'});
+   const matchHref='/app?tab=matches&match=club-confirmed-2';
+   await page.locator('a[href="'+matchHref+'"]').first().click();
+   await page.waitForURL(u=>u.pathname==='/app'&&u.searchParams.get('match')==='club-confirmed-2');
+   await page.getByTestId('public-match-detail').getByText(/Exact visible fixture ground/).waitFor();
+   await page.goto(origin+'/app/match/match-z-visible',{waitUntil:'domcontentloaded'});
+   await page.waitForURL(u=>u.pathname==='/app'&&u.searchParams.get('match')==='club-confirmed-2');
+   await page.getByTestId('public-match-detail').getByText(/Exact visible fixture ground/).waitFor();
+   await page.close();
+ }
+ for(const [selector,status,location] of [['historic-match-alias',301,'/match/club-confirmed-2'],['arbitrary--match-z-visible',404,null],['unavailable',503,null]]){
+   const response=await fetch(origin+'/match/'+selector,{redirect:'manual'});
+   assert.equal(response.status,status,selector);assert.equal(response.headers.get('location'),location,selector);
+ }
+ assert.ok(requests.filter(r=>r.path==='/api/public/matches/lookup').every(r=>!r.cookie&&!r.authorization),'lookup cannot forward identity');
+ console.log('Match links: 51 synthetic fixtures per scope; actual capped Admin and group links, website, Guest shell, legacy and unavailable controls at phone and desktop widths.');
+}finally{
+ await app?.close();runtime?.kill();
+ await new Promise(r=>service.close(r));
+ if(groupRoute)await rm(groupRoute,{recursive:true});
+}

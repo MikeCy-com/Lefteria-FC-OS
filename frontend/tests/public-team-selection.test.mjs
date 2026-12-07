@@ -11,9 +11,10 @@ const loader=read('frontend/src/lib/server/public-sections.ts');
 
 test('public team pages keep published team context across tabs and scoped records',()=>{
   assert.ok(compile(page,{filename:'routes/team/+page.svelte',generate:'server'}).js.code.length>100);
-  const teams=publishedClubTeams([{id:'130d36bf-d0ae-4b6a-98f0-b29cbba629c5',name:'Women',organization_id:'lefteria_fc',public_slug:'women-team',public_slug_aliases:['women']}]);
+  const teams=publishedClubTeams([{id:'130d36bf-d0ae-4b6a-98f0-b29cbba629c5',name:'Women',organization_id:'lefteria_fc',public_legacy_id_available:true,public_slug:'women-team',public_slug_aliases:['women']}]);
   const link=withPublishedTeam('/team?tab=roster',teams[0]);
   assert.equal(link,'/team?tab=roster&team=women-team');
+  assert.equal(withPublishedTeam('/team?tab=roster',{...teams[0],public_slug:null,public_legacy_id_available:false}),undefined);
   for(const path of [link,'/team?team=women','/team?team_id='+teams[0].id])
     assert.equal(requestedClubTeam(new URL(path,'https://fixture.test'),teams).id,teams[0].id);
   assert.equal(requestedClubTeam(new URL('https://fixture.test/team?team=unknown'),teams),undefined);
@@ -24,7 +25,7 @@ test('public team pages keep published team context across tabs and scoped recor
   assert.match(page,/matchesTeam\(item\.team_id\)/);
   assert.match(page,/matchesTeam\(row\.team_id\)/);
   assert.match(page,/row\.team_ids\.includes\(data\.selectedTeamId\)/);
-  assert.match(page,/filter\(team => team\.id === data\.selectedTeamId\)/);
+  assert.match(page,/{#if selectedTeam}{@const team=selectedTeam}/);
   assert.match(page,/withTeam\(tabPath\(id\)\)/);
   assert.match(page,/withTeam\(tabPath\(data\.tab\), team\.id\)/);
   assert.match(page,/withTeam\('\/team\?tab=roster'\)/);

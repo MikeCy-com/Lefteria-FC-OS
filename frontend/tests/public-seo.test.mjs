@@ -22,11 +22,11 @@ test('production origin only: preview, localhost, HTTP, alternate host and port 
   }
 });
 
-test('published sitemap includes actual public routes, global news and eligible adults but never Academy minors', () => {
+test('published sitemap includes actual public routes, global news and team staff but no player profiles', () => {
   const fc = {
     organization_id: 'lefteria_fc',
     players: [
-      { id: 'first-team-adult', organization_id: 'lefteria_fc', team_type: 'First Team', age: 24, name: 'Senior A' },
+      { id: 'first-team-adult', organization_id: 'lefteria_fc', team_type: 'First Team', age: 24, name: 'Senior A', public_slug:'paiktis' },
       { id: 'minor-first-team', organization_id: 'lefteria_fc', team_type: 'First Team', age: 17, name: 'Minor B' },
       { id: 'unknown-age', organization_id: 'lefteria_fc', team_type: 'First Team', age: null },
       { id: 'malformed-age', organization_id: 'lefteria_fc', team_type: 'First Team', age: '24' },
@@ -34,7 +34,7 @@ test('published sitemap includes actual public routes, global news and eligible 
     ],
     staff: [{ id: 'public-coach', public_slug:'head-coach', organization_id: 'lefteria_fc' }],
     events: [{ id: 'shared-event', title: 'Club & Academy Day', organization_id: 'lefteria_fc' }],
-    partners: [{ slug: 'partner-one', organization_id: 'lefteria_fc' }],
+    partners: [{ id:'signed-partner', name:'Partner One', slug: 'partner-one', organization_id: 'lefteria_fc' }],
     sponsors: [{ id: 'sponsor-one', name: 'Sponsor', organization_id: 'lefteria_fc' }],
     archived_seasons: [{ id: 'old-season', season_name: '2024/2025', organization_id: 'lefteria_fc' }]
   };
@@ -51,12 +51,12 @@ test('published sitemap includes actual public routes, global news and eligible 
   ];
   const sites = [
     { organization_id: 'lefteria_fc', fixtures: [
-      { id: 'first-team-game', organization_id: 'lefteria_fc',public_slug:'first-team-derby' },
-      { id: 'ambiguous-id', organization_id: 'lefteria_fc',public_slug:'first-team-cup' }
+      { id: 'first-team-game', public_slug:'first-team-game', organization_id: 'lefteria_fc' },
+      { id: 'ambiguous-id', public_slug:'ambiguous-id', organization_id: 'lefteria_fc' }
     ] },
     { organization_id: 'lefteria_fc_academy', fixtures: [
-      { id: 'academy-game', organization_id: 'lefteria_fc_academy',public_slug:'academy-derby' },
-      { id: 'ambiguous-id', organization_id: 'lefteria_fc_academy',public_slug:'academy-cup' }
+      { id: 'academy-game', public_slug:'academy-game', organization_id: 'lefteria_fc_academy' },
+      { id: 'ambiguous-id', public_slug:'ambiguous-id', organization_id: 'lefteria_fc_academy' }
     ] }
   ];
   const groups = [
@@ -66,15 +66,15 @@ test('published sitemap includes actual public routes, global news and eligible 
 
   const xml = buildPublicSitemap({ articles, groups, sites, sections: [fc, academy] });
   for (const item of ['/', '/academy', '/academy/philosophy', '/news', '/team', '/events',
-    '/player/senior-a', '/staff/head-coach', '/match/first-team-derby','/match/first-team-cup',
-    '/match/academy-derby','/match/academy-cup', '/events/', '/partners/partner-one', '/sponsors/', '/seasons/']) {
+    '/staff/head-coach', '/match/first-team-game',
+    '/match/academy-game', '/events/', '/partners/partner-one', '/sponsors/', '/seasons/']) {
     assert.ok(xml.includes(CANONICAL_PUBLIC_ORIGIN + item), item);
   }
-  assert.match(xml, /\/academy\/[^<]*--u12/);
+  assert.match(xml, /\/academy\/u12-lemesoy<\/loc>/);
   assert.ok(xml.includes('/news/podosfairo-akadimia'));
   assert.match(xml, /<lastmod>2026-11-01<\/lastmod>/);
   assert.match(xml, /\/events\/[^<]+\?scope=academy/);
-  assert.doesNotMatch(xml, /minor-first-team|academy-minor|unknown-age|malformed-age|youth-record|foreign-group/);
+  assert.doesNotMatch(xml, /\/player\/|minor-first-team|academy-minor|unknown-age|malformed-age|youth-record|foreign-group/);
   assert.doesNotMatch(xml, /academy-private-coach|ambiguous-id|<script>|medical_notes|phone_number/);
   assert.doesNotMatch(xml, /\/app\/|\/admin\/|\/checkout\/|\/cart\/|\/register\//);
   assert.equal((xml.match(/<loc>https:\/\/lefteriafc\.cy\//g) ?? []).length,
@@ -94,7 +94,7 @@ test('XML serialization escapes query strings and rejects source IDs that alter 
       { id: 'event-1', title: 'A & B', organization_id: 'lefteria_fc' }
     ] }]
   });
-  assert.match(xml, /event-1\?scope=first_team/);
+  assert.match(xml, /\/events\/a-b\?scope=first_team/);
   assert.doesNotMatch(xml, /abc%2Fdef|\.\.\/match/);
   assert.doesNotMatch(xml, /<loc>[^<]*&(?!amp;)/);
 });

@@ -5,7 +5,7 @@ export type PublicNewsScope = PublicOrganization | null;
 export type PublicClub = components['schemas']['PublicClub'];
 export type PublicTeam = components['schemas']['PublicTeam'];
 export type PublicGroup = components['schemas']['PublicAcademyGroup'];
-export type PublicArticle = components['schemas']['PublicArticle'] & { transitional_slug?: string };
+export type PublicArticle = components['schemas']['PublicArticle'];
 export type PublicFixture = components['schemas']['PublicFixture'];
 export type PublicSectionFixture = components['schemas']['PublicSectionFixtureView'];
 export type PublicSectionStanding = components['schemas']['PublicSectionStanding'];
@@ -22,6 +22,9 @@ export type PublicHomePotm = {
 };
 /** Published sponsor mark. The homepage must not carry the rest of a sections payload. */
 export type HomeSponsorCard = {
+  public_slug?: string;
+  public_slug_aliases?: string[];
+  transitional_slug?: string;
   id: string;
   organization_id: PublicOrganization;
   name: string;

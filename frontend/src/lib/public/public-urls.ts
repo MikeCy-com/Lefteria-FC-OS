@@ -1,6 +1,6 @@
 /**
  * Human-readable URLs for public, already-published identities.
- * The server publishes the permanent URL and its historical names.
+ * Stable opaque IDs are retained for uniqueness, renames and old bookmarks.
  * Never call this with private CRM names: use only public projection DTOs.
  */
 const greek: Record<string,string> = {
@@ -18,82 +18,78 @@ export function publicSlug(value: string): string {
 type PersonKind = 'player' | 'staff';
 type ClubRouteKind = PersonKind | 'team';
 type PublicEntity = {
-  id: string; name: string; organization_id?: string; age?: number | string | null;
-  public_slug?: string | null; public_slug_aliases?: readonly string[] | null; transitional_slug?: string;
+  id: string; organization_id?: string; name?: string;
+  public_slug?: string | null; public_slug_aliases?: readonly string[] | null;
+  public_legacy_id_available?: boolean | null;
 };
+const canonicalAscii = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const uuidLike = /[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/;
+const opaqueId = /^(?:[0-9a-f]{24}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+const legacyId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+function exactPattern(value: string, pattern: RegExp): boolean {
+  return pattern.exec(value)?.[0] === value;
+}
+function knownOwner(row: PublicEntity): boolean {
+  return row.organization_id === 'lefteria_fc' || row.organization_id === 'lefteria_fc_academy';
+}
 export function validRosterSlug(slug?: string | null): slug is string {
-  return typeof slug === 'string' && slug.length<=80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
-    && !/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/.test(slug);
+  return typeof slug === 'string' && slug.length <= 80 && exactPattern(slug, canonicalAscii) && !uuidLike.test(slug);
 }
-function personBasis(kind: ClubRouteKind, person: PublicEntity): string {
-  if(kind==='player' && (person.organization_id==='lefteria_fc_academy' || typeof person.age!=='number' || person.age<18))
-    return person.organization_id==='lefteria_fc_academy'?'akadimia-paiktis':'paiktis';
-  return publicSlug((person.name??'').replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/gi,'')) || kind;
+export function registeredRosterSlug(kind: ClubRouteKind, row: PublicEntity): string | undefined {
+  const slug = row.public_slug;
+  if (!knownOwner(row) || !validRosterSlug(slug)) return;
+  if (kind !== 'player') return slug;
+  const neutral = row.organization_id === 'lefteria_fc_academy'
+    ? /^akadimia-paiktis(?:-[2-9]|-[1-9][0-9]+)?$/
+    : /^paiktis(?:-[2-9]|-[1-9][0-9]+)?$/;
+  if (exactPattern(slug, neutral)) return slug;
 }
-// Older API versions have no persisted aliases. Allocate transitional names
-// using the complete visible edition, then keep the published order for display.
-export function withRosterRoutes<T extends PublicEntity>(kind: ClubRouteKind, rows: readonly T[]): (T & {transitional_slug?:string})[] {
-  if(rows.every(row=>validRosterSlug(row.public_slug))) return [...rows];
-  const reserved=new Set(rows.flatMap(row=>[row.id,row.public_slug??'',...(row.public_slug_aliases??[])]));
-  const names=new Map<string,string>();
-  const pending=rows.filter(row=>!validRosterSlug(row.public_slug)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
-  for(const person of pending){
-    const basis=personBasis(kind,person);
-    let slug=basis;
-    for(let ordinal=2;reserved.has(slug);ordinal++){
-      const suffix='-'+ordinal;
-      slug=basis.slice(0,80-suffix.length).replace(/-+$/,'')+suffix;
-    }
-    reserved.add(slug);
-    names.set(person.id,slug);
-  }
-  return rows.map(person=>names.has(person.id)?{...person,transitional_slug:names.get(person.id)}:person);
+export function legacyRosterId(kind: ClubRouteKind, row: PublicEntity): string | undefined {
+  if (knownOwner(row) && row.public_legacy_id_available === true &&
+    exactPattern(row.id, kind === 'player' ? opaqueId : legacyId)) return row.id;
 }
-export function personBySlug<T extends PublicEntity>(rows: readonly T[], slug: string): T | undefined {
-  if(!validRosterSlug(slug)) return undefined;
-  const found=rows.filter(row=>row.public_slug===slug || row.public_slug_aliases?.includes(slug) || row.transitional_slug===slug);
-  return found.length===1 ? found[0] : undefined;
+// A compound staff path and the explicit team_id parameter already identify
+// their legacy namespace. A collision with a bare alias does not erase their
+// exact legacy identity, but the row still needs a verified canonical route.
+export function explicitRosterId(kind: 'staff' | 'team', row: PublicEntity): string | undefined {
+  if (registeredRosterSlug(kind, row) && exactPattern(row.id, legacyId)) return row.id;
 }
-export function hasRegisteredRoute(row: Pick<PublicEntity,'public_slug'|'public_slug_aliases'>, value:string): boolean {
-  return validRosterSlug(row.public_slug) && validRosterSlug(value) &&
-    (row.public_slug===value || row.public_slug_aliases?.includes(value)===true);
+export function hasRegisteredRoute(kind: ClubRouteKind, row: PublicEntity, value: string): boolean {
+  const canonical = registeredRosterSlug(kind, row);
+  return !!canonical && validRosterSlug(value) && (canonical === value ||
+    (kind !== 'player' && Array.isArray(row.public_slug_aliases) && row.public_slug_aliases.includes(value)));
 }
-export function personPublicLink(kind: 'player'|'staff', person: PublicEntity): string {
-  return '/' + kind + '/' + clubRouteSegment(kind,person);
+export function rosterIdentity<T extends PublicEntity>(kind: ClubRouteKind, rows: readonly T[], value: string): T | undefined {
+  const registered = rows.filter(row => hasRegisteredRoute(kind, row, value));
+  if (registered.length) return registered.length === 1 ? registered[0] : undefined;
+  const raw = rows.filter(row => legacyRosterId(kind, row) === value);
+  if (raw.length) return raw.length === 1 ? raw[0] : undefined;
+  if (kind !== 'staff') return;
+  const compounds = rows.filter(row => {
+    const id = explicitRosterId(kind, row);
+    if (!id || !value.endsWith('--' + id)) return false;
+    const prefix = value.slice(0, -id.length - 2);
+    return validRosterSlug(prefix) && (hasRegisteredRoute(kind, row, prefix) ||
+      (typeof row.name === 'string' && prefix === publicSlug(row.name)));
+  });
+  return compounds.length === 1 ? compounds[0] : undefined;
 }
-export function clubRouteSegment(kind: ClubRouteKind, person: PublicEntity): string {
-  return validRosterSlug(person.public_slug)?person.public_slug:
-    validRosterSlug(person.transitional_slug)?person.transitional_slug:personBasis(kind,person);
+export function personPublicLink(kind: PersonKind, row: PublicEntity): string | undefined {
+  const segment = clubRouteSegment(kind, row);
+  return segment === undefined ? undefined : '/' + kind + '/' + segment;
+}
+export function clubRouteSegment(kind: ClubRouteKind, row: PublicEntity): string | undefined {
+  return registeredRosterSlug(kind, row) ?? legacyRosterId(kind, row);
 }
 
-type FixtureIdentity = Omit<PublicEntity,'name'> & {home_team?:string;away_team?:string;match_date?:string};
-
-function fixtureName(fixture: FixtureIdentity): string {
-  const teams = [fixture.home_team, fixture.away_team].filter(Boolean).join('-vs-');
-  // During a rolling upgrade the two editions can be fetched separately.
-  const edition = fixture.organization_id === 'lefteria_fc_academy' ? 'akadimia' : '';
-  return [edition,fixture.match_date,teams].filter(Boolean).join('-') || 'match';
+type FixtureRoute = {organization_id?:string|null;public_slug?:string|null};
+export function fixtureSegment(fixture:FixtureRoute):string|undefined {
+  return (fixture.organization_id==='lefteria_fc'||fixture.organization_id==='lefteria_fc_academy') &&
+    validRosterSlug(fixture.public_slug) ? fixture.public_slug : undefined;
 }
-export function withFixtureRoutes<T extends FixtureIdentity>(rows: readonly T[]): T[] {
-  const numbered = withRosterRoutes('team',rows.map(row => ({...row,name:fixtureName(row)})));
-  return rows.map((row,index) => numbered[index].transitional_slug
-    ? {...row,transitional_slug:numbered[index].transitional_slug} : row);
-}
-export function fixtureSegment(fixture: FixtureIdentity): string {
-  return clubRouteSegment('team',{...fixture,name:fixtureName(fixture)});
-}
-export function resolveFixture<T extends FixtureIdentity>(rows: readonly T[], selector:string): T | undefined {
-  const registered = rows.find(row=>hasRegisteredRoute(row,selector));
-  if(registered) return registered;
-  const exact = rows.find(row=>row.id===selector);
-  if(exact) return exact;
-  const separator = selector.indexOf('--');
-  if(separator>0) return rows.find(row=>row.id===selector.slice(separator+2));
-  return rows.find(row => validRosterSlug(selector) &&
-    (fixtureSegment(row)===selector || row.public_slug_aliases?.includes(selector)));
-}
-export function fixturePublicLink(fixture: FixtureIdentity): string {
-  return '/match/' + fixtureSegment(fixture);
+export function fixturePublicLink(fixture:FixtureRoute):string|undefined {
+  const segment=fixtureSegment(fixture);
+  return segment ? '/match/'+segment : undefined;
 }
 
 export function publicCanonicalHref(path: string): string {
@@ -132,11 +128,4 @@ export function publicSocialImage(value: string | null | undefined): string | nu
     if (url.protocol !== 'https:' || url.username || url.password) return null;
     return url.href;
   } catch { return null; }
-}
-
-/** A confirmed adult First Team public record is the only player identity
- * eligible for search indexing and social cards. Never coerce unknown ages. */
-export function isIndexablePublicPlayer(player:{organization_id:unknown;team_type:unknown;age:unknown}):boolean {
-  return player.organization_id === 'lefteria_fc' && player.team_type === 'First Team' &&
-    typeof player.age === 'number' && Number.isInteger(player.age) && player.age >= 18;
 }

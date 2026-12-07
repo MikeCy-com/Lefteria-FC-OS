@@ -16,11 +16,12 @@ test('original-style match showcase uses the existing public snapshot, links and
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
  const component=read('src/lib/public/HomeMatchShowcase.svelte');
  assert.doesNotThrow(()=>compile(component,{filename:'HomeMatchShowcase.svelte',generate:'server'}));
- for(const marker of ['nextPublicFixture(firstTeam,current)','fixtureCountdown(next,current)','latestCompletedFirstTeamFixtures(firstTeam)','fixturePublicLink(next)','fixturePublicLink(last)','--lf-color-accent','--lf-layout-card-gap'])assert.ok(component.includes(marker),marker);
+ for(const marker of ['upcomingPublicFixtures(timed','matchesPublicClubTeam(match.team_id, teamId, teams.length)','latestCompletedFirstTeamFixtures(firstTeam)','fixturePublicLink(match)','displayedFinalScore(match)','--lf-color-accent','--lf-layout-card-gap'])assert.ok(component.includes(marker),marker);
  assert.doesNotMatch(component,/fetch\(|localStorage|Math\.random/);
  const page=read('src/routes/+page.svelte');
  assert.match(page,/<HomeHero/);
- assert.match(page,/section==='match-center'[\s\S]*?<HomeMatchShowcase site=\{data\.site\} available=\{data\.available\} \/>/);
+ assert.match(page,/section==='match-center'[\s\S]*?<HomeMatchShowcase site=\{data\.site\} available=\{data\.available\} standings=\{standingsBesideMatches \? standings : undefined\}/);
+ assert.ok(page.includes("homeSections[centreIndex + 1] === 'standings'"));
  assert.match(page,/homeSections = \$derived\(resolveNativeSectionLayout\('canonical-home-sections'/);
  assert.doesNotMatch(page,/<Fixtures/);
  const frame=read('src/lib/admin/AdminFrame.svelte');

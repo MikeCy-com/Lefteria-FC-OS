@@ -30,52 +30,58 @@ function hooks(origin) {
 }
 
 test('public match resolves both explicit organizations, preserves legacy IDs, distinguishes unavailable from unknown, and renders only recorded match information', async () => {
-  const fixture = { id:'Recorded-ID',organization_id:'lefteria_fc',home_team:'ΛΕΥΤΕΡΙΑ FC',away_team:'Recorded opponent',home_team_logo:null,away_team_logo:null,
+  const fixture = { id:'Recorded-ID',public_slug:'verified-match',organization_id:'lefteria_fc',home_team:'ΛΕΥΤΕΡΙΑ FC',away_team:'Recorded opponent',home_team_logo:null,away_team_logo:null,
     home_score:0,away_score:0,match_date:'2026-11-07',match_time:'15:00',venue:'Recorded ground',competition:'Recorded competition',status:'Completed',team_id:null,academy_group_id:null };
-  const academyFixture = { ...fixture,id:'Academy-ID',organization_id:'lefteria_fc_academy',academy_group_id:'group',status:'Scheduled',home_score:null,away_score:null,match_time:null };
-  const exact = { ...fixture, id:'exact--ID',public_slug:'published-derby',public_slug_aliases:['old-derby'] };
-  const historical = {...fixture,id:'historical-id',public_slug:'december-cup',public_slug_aliases:[],kickoff_at:'2025-12-01T10:00:00Z'};
-  const clashing={...academyFixture,id:'old-derby',public_slug:'academy-league',public_slug_aliases:[]};
+  const academyFixture = { ...fixture,id:'Academy-ID',public_slug:'verified-academy-match',organization_id:'lefteria_fc_academy',academy_group_id:'group',status:'Scheduled',home_score:null,away_score:null,match_time:null };
+  const exact = { ...fixture, id:'exact--ID',public_slug:'verified-exact-match' };
   const fc = { organization_id:'lefteria_fc',club:null,teams:[],academy_groups:[],fixtures:[fixture,exact],news:[],fixture_clock:[{id:fixture.id,kickoff_at:'2026-11-07T13:00:00Z'}],time_zone:'Asia/Nicosia',generated_at:'2026-11-02T12:00:00Z' };
-  const academy = { ...fc,organization_id:'lefteria_fc_academy',fixtures:[academyFixture,clashing],academy_groups:[{id:'group',organization_id:'lefteria_fc_academy',name:'U12'}],fixture_clock:[{id:academyFixture.id,kickoff_at:null}] };
+  const academy = { ...fc,organization_id:'lefteria_fc_academy',fixtures:[academyFixture],academy_groups:[{id:'group',organization_id:'lefteria_fc_academy',name:'U12'}],fixture_clock:[{id:academyFixture.id,kickoff_at:null}] };
   let unavailable = false;
+  let wrongHydratedOwner = false;
   const requests = [];
   const server = createServer((request,response) => {
     const url = new URL(request.url,'http://fixture.test');
-    requests.push({ path:url.pathname,org:url.searchParams.get('organization_id'),cookie:request.headers.cookie,authorization:request.headers.authorization });
+    requests.push({ path:url.pathname,org:url.searchParams.get('organization_id'),selector:url.searchParams.get('selector'),cookie:request.headers.cookie,authorization:request.headers.authorization });
     response.setHeader('content-type','application/json');
-    if (unavailable && url.searchParams.get('organization_id') === 'lefteria_fc_academy') { response.statusCode=503; response.end('{}'); return; }
-    if(url.pathname==='/api/public/sections'){
-      const owner=url.searchParams.get('organization_id');
-      response.end(JSON.stringify({organization_id:owner,fixtures:owner==='lefteria_fc'?[historical]:[]}));return;
+    if(url.pathname==='/api/public/matches/lookup'){
+      if(unavailable){response.statusCode=503;response.end('{}');return;}
+      const selector=url.searchParams.get('selector');
+      const row=new Map([
+        ['Recorded-ID',fixture],['verified-match',fixture],['old-verified',fixture],
+        ['leyteria-fc-vs-recorded-opponent--Recorded-ID',fixture],['exact--ID',exact],
+        ['Academy-ID',academyFixture]
+      ]).get(selector);
+      if(!row){response.statusCode=404;response.end('{}');return;}
+      response.end(JSON.stringify({fixture:row,kickoff_at:row.id===fixture.id?'2026-11-07T13:00:00Z':null}));return;
     }
-    response.end(JSON.stringify(url.searchParams.get('organization_id') === 'lefteria_fc_academy' ? academy : fc));
+    const selected=url.searchParams.get('organization_id')==='lefteria_fc_academy'?academy:fc;
+    if(url.pathname==='/api/public/site'){
+      response.end(JSON.stringify(wrongHydratedOwner?{...selected,organization_id:'lefteria_fc_academy'}:selected));return;
+    }
+    response.statusCode=404;response.end('{}');
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   const installed = hooks('http://127.0.0.1:' + server.address().port);
   try {
     const {loadPublicMatch} = await import('../src/lib/server/public-match.ts');
-    const url = new URL('https://preview.test/match/Recorded-ID?organization_id=other&upstream=https://evil.test');
+    const url = new URL('https://preview.test/match/Recorded-ID?upstream=https://evil.test');
     const data = await loadPublicMatch(url,'Recorded-ID');
     assert.equal(data.fixture.id,'Recorded-ID');
     assert.equal(data.organization,'lefteria_fc');
     assert.equal(data.kickoffAt,'2026-11-07T13:00:00Z');
-    assert.ok(requests.every(row => ['/api/public/site','/api/public/sections'].includes(row.path) && ['lefteria_fc','lefteria_fc_academy'].includes(row.org) && row.cookie === undefined && row.authorization === undefined));
+    assert.deepEqual(requests.map(({path,org,selector})=>[path,org,selector]),
+      [['/api/public/matches/lookup',null,'Recorded-ID'],['/api/public/site','lefteria_fc',null],['/api/public/site','lefteria_fc_academy',null]]);
+    assert.ok(requests.every(row=>!row.cookie&&!row.authorization));
     assert.equal((await loadPublicMatch(url,'exact--ID')).fixture.id,'exact--ID');
-    assert.equal((await loadPublicMatch(url,'recorded-opponent--Recorded-ID')).fixture.id,'Recorded-ID');
-    assert.equal((await loadPublicMatch(url,'published-derby')).fixture.id,'exact--ID');
-    assert.equal((await loadPublicMatch(url,'old-derby')).fixture.id,'exact--ID');
-    assert.equal((await loadPublicMatch(url,'academy-league--old-derby')).fixture.id,'old-derby');
-    assert.equal((await loadPublicMatch(url,'academy-league')).fixture.id,'old-derby');
-    assert.equal((await loadPublicMatch(url,'2026-11-07-leyteria-fc-vs-recorded-opponent')).fixture.id,'Recorded-ID');
-    const archived=await loadPublicMatch(url,'december-cup');
-    assert.equal(archived.fixture.id,'historical-id');assert.equal(archived.kickoffAt,historical.kickoff_at);
-    const {load}=await import('../src/routes/match/[id]/+page.server.ts');
-    await assert.rejects(load({url,params:{id:'old-derby'}}),reason=>reason.status===301 && reason.location==='/match/published-derby');
-    await assert.rejects(load({url,params:{id:'Recorded-ID'}}),reason=>reason.status===307 && reason.location==='/match/2026-11-07-leyteria-fc-vs-recorded-opponent');
+    assert.equal((await loadPublicMatch(url,'leyteria-fc-vs-recorded-opponent--Recorded-ID')).fixture.id,'Recorded-ID');
     await assert.rejects(loadPublicMatch(url,'recorded-id'), error => error.status === 404);
     await assert.rejects(loadPublicMatch(url,'not-in-snapshot'), error => error.status === 404);
     await assert.rejects(loadPublicMatch(url,'x'.repeat(401)), error => error.status === 404);
+    await assert.rejects(loadPublicMatch(url,'arbitrary--Recorded-ID'),error=>error.status===404);
+    await assert.rejects(loadPublicMatch(new URL(url+'&organization_id=lefteria_fc_academy'),'Recorded-ID'),error=>error.status===404);
+    wrongHydratedOwner=true;
+    await assert.rejects(loadPublicMatch(url,'Recorded-ID'),error=>error.status===503);
+    wrongHydratedOwner=false;
     const academyData = await loadPublicMatch(url,'Academy-ID');
     assert.equal(academyData.organization,'lefteria_fc_academy');
     const {default:Page} = await import('../src/routes/match/[id]/+page.svelte');
@@ -96,11 +102,23 @@ test('public match resolves both explicit organizations, preserves legacy IDs, d
     assert.match(pending,/\/academy#academy-fixtures/);
     const {default:Fixtures} = await import('../src/lib/public/Fixtures.svelte');
     const rows = render(Fixtures,{props:{fixtures:[{...fixture,id:'opaque/id'}]}}).body;
-    assert.match(rows,/href="\/match\/2026-11-07-leyteria-fc-vs-recorded-opponent"/);
+    assert.match(rows,/href="\/match\/verified-match"/);
     assert.match(rows,/Λεπτομέρειες αγώνα/);
+    const {loadMobilePublicContent}=await import('../src/lib/server/mobile-public-content.ts');
+    const before=requests.length;
+    for(const path of ['/app/match/Broken%ZZ','/app?tab=matches&match=verified-match&match=old-verified',
+      '/app?tab=matches&match=verified-match&organization_id=lefteria_fc&organization_id=lefteria_fc_academy']){
+      const result=await loadMobilePublicContent(new URL('https://preview.test'+path));
+      assert.equal(result.kind,'football');
+      assert.equal(result.selectedMatch,null);
+    }
+    assert.equal(requests.length,before,'malformed/duplicate app links may not start a match lookup');
+    const mobile=await loadMobilePublicContent(new URL('https://preview.test/app/match/Recorded-ID'));
+    assert.equal(mobile.selectedMatch.id,'Recorded-ID');
+    assert.equal(requests.at(-1).path,'/api/public/matches/lookup');
     unavailable = true;
     await assert.rejects(loadPublicMatch(url,'not-in-snapshot'), error => error.status === 503);
-    assert.equal((await loadPublicMatch(url,'Recorded-ID')).fixture.id,'Recorded-ID');
+    await assert.rejects(loadPublicMatch(url,'Recorded-ID'),error=>error.status===503);
   } finally {
     installed.deregister();
     await new Promise(resolve => server.close(resolve));

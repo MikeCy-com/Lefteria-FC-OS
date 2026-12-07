@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {fixturePublicLink} from '../../../lib/public/public-urls';
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
@@ -9,7 +10,6 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import { greekDate, fixtureStatus } from '../../../lib/public/content.ts';
-  import {fixturePublicLink,withFixtureRoutes} from '../../../lib/public/public-urls.ts';
   import type { PublicFixture } from '../../../lib/public/types.ts';
 
   type Organization = 'lefteria_fc' | 'lefteria_fc_academy';
@@ -123,7 +123,7 @@
         const data: unknown = await response.json();
         if (!verifiedSite(data, owner)) throw new Error('Unverified public matches.');
         if (!request.signal.aborted) {
-          fixtures = withFixtureRoutes(data.fixtures);
+          fixtures = data.fixtures;
           choices = owner === 'lefteria_fc' ? data.teams : data.academy_groups;
           // Deep links originate from a verified, selected group. Reject unknown
           // ids rather than showing another organization's fixtures.
@@ -229,10 +229,10 @@
                     <small>{fixture.competition ?? 'Διοργάνωση μη διαθέσιμη'}</small>
                     <small>{fixture.venue ?? 'Γήπεδο μη διαθέσιμο'}</small>
                   </div>
-                  <a class="admin-match-detail" href={fixturePublicLink(fixture)}
+                  {#if fixturePublicLink(fixture)}<a class="admin-match-detail" href={fixturePublicLink(fixture)}
                     aria-label={'Λεπτομέρειες αγώνα ' + fixture.home_team + ' – ' + fixture.away_team}>
                     ΛΕΠΤΟΜΕΡΕΙΕΣ <span aria-hidden="true">↗</span>
-                  </a>
+                  </a>{/if}
                 </article>
               {/each}
             </div>

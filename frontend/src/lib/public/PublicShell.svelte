@@ -38,7 +38,7 @@
   {#if !isIndexablePublicOrigin(page.url)}<meta name="robots" content="noindex,nofollow" />{/if}
 </svelte:head>
 <div class="public-site" lang="el" data-ui-refresh="2026" data-experience="club" data-organization={organization} data-global-design={globalTheme ? "true" : undefined} style={globalTheme ? globalDesignCssVars(globalTheme) : undefined} data-route={page.route?.id ?? page.url?.pathname} data-testid="public-site">
-  <PublicNavigation {club} {organization} groups={navigationGroups} />
+  <PublicNavigation {club} {organization} groups={navigationGroups} teams={site?.teams ?? []} />
   <div class="public-content">
     <main id="public-main" class="public-main" tabindex="-1" data-testid="public-main">
       {@render children()}

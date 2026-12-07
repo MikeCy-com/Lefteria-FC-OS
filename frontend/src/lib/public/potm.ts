@@ -1,11 +1,10 @@
 import type { PublicSections } from './sections-types';
-import {withRosterRoutes} from './public-urls.ts';
 
 const club = 'lefteria_fc';
 const zone = 'Asia/Nicosia';
 
 export type PotmCandidate = {
-  id: string; name: string; number: number; position: string | null; public_slug?:string;
+  id: string; name: string; number: number; position: string | null; organization_id: string; public_slug?: string | null; public_legacy_id_available?: boolean | null;
   imageUrl: string | null; votes: number | null;
 };
 export type PotmView = {
@@ -55,14 +54,14 @@ export function projectPotm(sections: PublicSections | null): PotmView {
 
   const ids = new Set<string>();
   const candidates: PotmCandidate[] = [];
-  for (const row of withRosterRoutes('player',sections.players.filter(row=>row && row.organization_id===club))) {
+  for (const row of sections.players) {
     if (!row || row.organization_id !== club || row.team_type !== 'First Team') continue;
     if (typeof row.id !== 'string' || !row.id || row.id.length > 128 || ids.has(row.id) ||
         typeof row.name !== 'string' || !row.name.trim() || typeof row.number !== 'number' || !Number.isSafeInteger(row.number))
       return unavailable([], monthKey, sections.snapshot_at);
     ids.add(row.id);
     candidates.push({ id: row.id, name: row.name, number: row.number, position: row.position ?? null,
-      imageUrl: safeImage(row.image_url), votes: null, public_slug:row.public_slug??row.transitional_slug });
+      imageUrl: safeImage(row.image_url), votes: null, organization_id: row.organization_id, public_slug: row.public_slug, public_legacy_id_available: row.public_legacy_id_available });
   }
   candidates.sort((a,b) => a.number-b.number || a.name.localeCompare(b.name, 'el') || a.id.localeCompare(b.id));
   const result = sections.potm;

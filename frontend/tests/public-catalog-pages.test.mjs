@@ -84,7 +84,7 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     assert.equal((await detail(url('/events/event'),'events',event.id)).event.id,event.id);
     await assert.rejects(detail(url('/events/event'),'events','event--case'),error=>error.status===404);
     const sponsors=await list(url('/sponsors/first-team?scope=academy'),'sponsors','first_team');assert.equal(sponsors.cards.length,1);assert.equal(sponsors.cards[0].organization,club);
-    assert.match(sponsors.cards[0].href,/Sponsor%2FID/);
+    assert.equal(new URL(sponsors.cards[0].href,url('/')).pathname,'/sponsors/recorded-sponsor');
     assert.equal(sponsors.fixedScope,'first_team');
     const firstTeamSponsorLink=new URL(sponsors.cards[0].href,'https://preview.test');
     assert.equal(firstTeamSponsorLink.searchParams.get('scope'),'first_team');
@@ -109,6 +109,12 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     assert.equal((await detail(url('/seasons/Archive--ID?scope=academy'),'seasons','Archive--ID')).archives[0].organization_id,academy);
     await assert.rejects(detail(url('/seasons/missing'),'seasons','missing'),error=>error.status===404);
     const {default:List}=await import('../src/lib/public/PublicCatalogList.svelte');
+    const partnersHtml=render(List,{props:{data:partnerList}}).body;
+    assert.match(partnersHtml,/ΛΕΥΤΕΡΙΑ FC <em[^>]*>PARTNERS<\/em>/);
+    assert.match(partnersHtml,/ΣΥΛΛΟΓΟΣ &amp; ΑΚΑΔΗΜΙΑ/);
+    assert.match(partnersHtml,/href="\/contact\?topic=partnership"/);
+    const academyPartnersHtml=render(List,{props:{data:await list(url('/partners?scope=academy'),'partners')}}).body;
+    assert.match(academyPartnersHtml,/href="\/contact\?topic=partnership(?:&amp;|&)team=academy"/);
     const academySponsorHtml=render(List,{props:{data:academySponsors}}).body;
     assert.ok(academySponsorHtml.includes('action="/sponsors/academy"'));
     assert.match(academySponsorHtml,/data-testid="catalog-locked-organization"/);

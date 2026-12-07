@@ -4,7 +4,7 @@
   import Icon from './PublicIcon.svelte';
   import MarkdownContent from './MarkdownContent.svelte';
   import { greekDate, safePublicHref } from './content';
-  import { catalogTitles, catalogScopeLabel, catalogListHref, catalogCanonicalDetailLink, eventTypeLabel } from './PublicCatalog';
+  import { catalogTitles, catalogScopeLabel, catalogListHref, catalogCanonicalDetailLink, partnerTypeLabel, eventTypeLabel } from './PublicCatalog';
   import type { CatalogDetailData } from '../server/public-catalog';
   import { publicCanonicalHref, publicSocialImage } from './public-urls';
   let { data }: { data: CatalogDetailData } = $props();
@@ -20,6 +20,7 @@
     : undefined);
   const image = $derived(data.event?.cover_image_url ?? data.partner?.hero_image_url ?? data.sponsor?.banner_url ?? null);
   const socialImage = $derived(publicSocialImage(image));
+  const partnerWords = $derived(data.partner?.name.trim().split(/\s+/) ?? []);
   const socialUrl = $derived(canonicalPath ? publicCanonicalHref(canonicalPath) : null);
 </script>
 {#snippet link(url: string | null, label: string | null)}{#if safe(url)}<a href={safe(url)!} rel="noreferrer" target={safe(url)?.startsWith('https:') ? '_blank' : undefined} class="public-button public-button-outline">{label || 'ΠΕΡΙΣΣΟΤΕΡΑ'} ↗</a>{/if}{/snippet}
@@ -39,12 +40,17 @@
       <header class="catalog-heading directory-profile-heading">
         <a class="directory-back" href={back}><Icon name="back" size={18}/>{catalogTitles[data.kind]}</a>
         <div>
-          <h1>{data.title}</h1>
+          {#if data.partner}
+            <span class="partner-profile-type">{partnerTypeLabel(data.partner.partner_type)}</span>
+            <h1>{partnerWords.slice(0,-1).join(' ')} <em>{partnerWords.at(-1)}</em></h1>
+          {:else}
+            <h1>{data.title}</h1>
+          {/if}
           {#if data.event}<p>{eventTypeLabel(data.event.event_type)} · {catalogScopeLabel(data.event.organization_id)}</p>{/if}
           {#if data.partner?.tagline}<p>{data.partner.tagline}</p>{/if}
         </div>
       </header>
-      {#if image}<div class="catalog-detail-image"><PublicImage src={image} alt="" eager /></div>{/if}
+      {#if image}<div class="catalog-detail-image" class:partner-cover={!!data.partner?.hero_image_url}><PublicImage src={image} alt="" eager /></div>{/if}
     </div>
     {#if data.event}{@const event = data.event}<div class="catalog-detail-columns"><section class="catalog-prose"><p class="public-eyebrow">{eventTypeLabel(event.event_type)} · {catalogScopeLabel(event.organization_id)}</p><h2>Η ΕΚΔΗΛΩΣΗ</h2>{#if event.description}<MarkdownContent content={event.description} />{/if}</section><aside class="catalog-facts"><h2>ΜΕ ΜΙΑ ΜΑΤΙΑ</h2><dl><dt>Έναρξη</dt><dd><time datetime={event.start_at}>{dateTime(event.start_at)}</time></dd>{#if event.end_at}<dt>Λήξη</dt><dd><time datetime={event.end_at}>{dateTime(event.end_at)}</time></dd>{/if}<dt>Ζώνη ώρας</dt><dd>Κύπρος · Asia/Nicosia</dd>{#if event.location}<dt>Τοποθεσία</dt><dd>{event.location}</dd>{/if}{#if event.price_eur !== null}<dt>Τιμή</dt><dd>{Number(event.price_eur) === 0 ? 'Δωρεάν' : price(event.price_eur)}</dd>{/if}{#if event.capacity !== null}<dt>Χωρητικότητα</dt><dd>{event.capacity}</dd>{/if}<dt>Κατάσταση</dt><dd>{event.status === 'cancelled' ? 'Ακυρώθηκε' : event.status === 'completed' ? 'Ολοκληρώθηκε' : 'Δημοσιευμένη'}</dd></dl>{#if event.status === 'live'}
     {#if safe(event.registration_url)}
@@ -54,7 +60,7 @@
       <a class="public-button public-button-outline" href={event.organization_id === 'lefteria_fc_academy' ? '/contact?organization_id=lefteria_fc_academy' : '/contact?organization_id=lefteria_fc'} data-testid="event-contact-inquiry">ΕΠΙΚΟΙΝΩΝΙΑ ΓΙΑ ΤΗΝ ΕΚΔΗΛΩΣΗ ↗</a>
     {/if}
   {/if}</aside></div>{/if}
-    {#if data.partner}{@const partner = data.partner}<div class="catalog-detail-columns"><section class="catalog-prose"><p class="public-eyebrow">{partner.partner_type} · {catalogScopeLabel(partner.organization_id)}</p>{#if partner.bio}<MarkdownContent content={partner.bio} />{/if}{#if partner.bio_bullets.length}<ul>{#each partner.bio_bullets as bullet}<li>{bullet}</li>{/each}</ul>{/if}</section><aside class="catalog-facts">{#if partner.headshot_url}<PublicImage src={partner.headshot_url} alt={partner.executive_name || partner.name} />{/if}{#if partner.executive_name}<h2>{partner.executive_name}</h2>{#if partner.executive_role}<p>{partner.executive_role}</p>{/if}{/if}{@render link(partner.website_url, 'ΕΠΙΣΗΜΗ ΙΣΤΟΣΕΛΙΔΑ')}<div class="catalog-socials">{#each partner.socials as social}{@render link(social.url, social.platform)}{/each}</div></aside></div>
+    {#if data.partner}{@const partner = data.partner}<div class="catalog-detail-columns"><section class="catalog-prose"><p class="public-eyebrow">{partnerTypeLabel(partner.partner_type)} · {catalogScopeLabel(partner.organization_id)}</p>{#if partner.bio}<MarkdownContent content={partner.bio} />{/if}{#if partner.bio_bullets.length}<ul>{#each partner.bio_bullets as bullet}<li>{bullet}</li>{/each}</ul>{/if}</section><aside class="catalog-facts">{#if partner.headshot_url}<PublicImage src={partner.headshot_url} alt={partner.executive_name || partner.name} />{/if}{#if partner.executive_name}<h2>{partner.executive_name}</h2>{#if partner.executive_role}<p>{partner.executive_role}</p>{/if}{/if}{@render link(partner.website_url, 'ΕΠΙΣΗΜΗ ΙΣΤΟΣΕΛΙΔΑ')}<div class="catalog-socials">{#each partner.socials as social}{@render link(social.url, social.platform)}{/each}</div></aside></div>
       {#if partner.benefits.length}<section class="catalog-block"><h2>Η ΣΥΝΕΡΓΑΣΙΑ ΜΑΣ</h2><div class="catalog-feature-grid">{#each partner.benefits as benefit}<article><h3>{benefit.title}</h3>{#if benefit.description}<MarkdownContent content={benefit.description} />{/if}</article>{/each}</div></section>{/if}
       {#if partner.staff_members.length}<section class="catalog-block"><h2>ΟΙ ΑΝΘΡΩΠΟΙ</h2><div class="catalog-feature-grid">{#each partner.staff_members as member}<article>{#if member.photo_url}<PublicImage src={member.photo_url} alt={member.name} />{/if}<h3>{member.name}</h3>{#if member.role}<p class="public-eyebrow">{member.role}</p>{/if}{#if member.bio}<MarkdownContent content={member.bio} />{/if}</article>{/each}</div></section>{/if}
       {#if partner.cta_title || partner.cta_text || safe(partner.cta_button1_url) || safe(partner.cta_button2_url)}<section class="catalog-cta">{#if partner.cta_title}<h2>{partner.cta_title}</h2>{/if}{#if partner.cta_text}<MarkdownContent content={partner.cta_text} />{/if}<div>{@render link(partner.cta_button1_url, partner.cta_button1_label)}{@render link(partner.cta_button2_url, partner.cta_button2_label)}</div></section>{/if}
@@ -95,7 +101,7 @@
     display:inline-flex;align-items:center;gap:6px;min-height:44px;
     color:var(--lf-color-link);font-weight:700;
   }
-  .club-directory-profile .catalog-detail-image { position:relative;min-block-size:clamp(185px,24vw,355px);margin:0;border:0;border-radius:0;overflow:hidden; }
+  .club-directory-profile .catalog-detail-image { position:relative;width:100%;min-width:0;aspect-ratio:auto;min-block-size:clamp(185px,24vw,355px);margin:0;border:0;border-radius:0;overflow:hidden; }
   .club-directory-profile .catalog-detail-image :global(img) { inset:0;position:absolute;display:block;width:100%;height:100%;object-fit:cover; }
   .club-directory-profile:is([data-kind="sponsors"],[data-kind="partners"]) .catalog-detail-image :global(img) {
     object-fit:contain;padding:clamp(14px,3vw,34px);
@@ -121,6 +127,19 @@
     min-width:0;
     overflow-wrap:anywhere;
   }
+  .club-directory-profile[data-kind="partners"] .directory-masthead { display:block;border:0;background:transparent; }
+  :global(.public-site[data-experience="club"]) .club-directory-profile[data-kind="partners"] .directory-profile-heading {
+    padding:clamp(20px,3vw,44px) 0;gap:clamp(16px,2vw,28px);
+  }
+  .club-directory-profile[data-kind="partners"] .directory-profile-heading h1 {
+    margin-top:12px;font-size:clamp(38px,4.2vw,64px);line-height:1.04;
+  }
+  .directory-profile-heading h1 em { font-style:normal;color:var(--lf-color-accent); }
+  .partner-profile-type { display:inline-block;padding:5px 10px;border:1px solid var(--lf-color-border);background:var(--lf-color-surface);color:var(--lf-color-accent);font:700 .78rem/1.1 var(--club-display);text-transform:uppercase; }
+  .club-directory-profile[data-kind="partners"] .directory-profile-heading p { max-width:66ch;margin-top:18px;line-height:1.6; }
+  .club-directory-profile[data-kind="partners"] .catalog-detail-image { min-block-size:0;height:clamp(190px,29vw,384px);background:var(--lf-color-surface); }
+  .club-directory-profile[data-kind="partners"] .partner-cover :global(img) { object-fit:cover;padding:0; }
+  .club-directory-profile[data-kind="partners"] .catalog-detail-image :global(img[data-fallback="true"]) { visibility:hidden; }
   @media(max-width:767px){
     .directory-masthead.with-image { grid-template-columns:minmax(0,1fr); }
     .club-directory-profile .catalog-detail-image { min-block-size:clamp(158px,55vw,250px); }

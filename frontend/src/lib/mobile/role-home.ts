@@ -92,8 +92,8 @@ export function trustedRoleHomeCancelledEvents(
 }
 
 export const ROLE_HOME_SHORTCUTS={
-  player:['calendar','hub','chat','announcements','profile'],
-  coach:['calendar','squad','chat','announcements','profile'],
+  player:['calendar','matches','hub','chat','announcements','profile'],
+  coach:['squad','calendar','chat','announcements','profile'],
   management:['calendar','teams','financials','chat','announcements'],
   fan:['matches','news','team','shop','potm','hub']
 } as const;

@@ -1,37 +1,19 @@
 import type { PublicArticle, PublicFixture, PublicNewsScope, PublicOrganization } from './types';
-import { publicSlug } from './public-urls.ts';
 
-type ArticleAddress = Pick<PublicArticle,'title'|'organization_id'|'created_at'|'public_slug'|'transitional_slug'>;
+type ArticleAddress = Pick<PublicArticle,'id'|'public_slug'>;
 export function articlePublicSlug(article: Pick<ArticleAddress,'public_slug'>): string | null {
   const slug = article.public_slug;
   return typeof slug === 'string' && slug.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
     && !/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/.test(slug) ? slug : null;
 }
 export function articleLink(article: PublicArticle, newsScope: PublicNewsScope = null): string {
-  return '/news/' + articleSegment(article) + (newsScope ? '?organization_id=' + newsScope : '');
-}
-function transitionalArticleBasis(article: ArticleAddress): string {
-  const headline = article.title.replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/gi, '');
-  const date = article.created_at?.slice(0,10) ?? '';
-  const edition = article.organization_id === 'lefteria_fc_academy' ? 'akadimia' : 'omada';
-  return publicSlug('anagnosi-' + edition + '-' + date + '-' + headline);
+  const slug = articlePublicSlug(article);
+  const owner = article.organization_id;
+  const scope = newsScope ?? (!slug && (owner === 'lefteria_fc' || owner === 'lefteria_fc_academy') ? owner : null);
+  return '/news/' + encodeURIComponent(slug ?? article.id) + (scope ? '?organization_id=' + scope : '');
 }
 export function articleSegment(article: ArticleAddress): string {
-  return articlePublicSlug(article) ?? article.transitional_slug ?? transitionalArticleBasis(article);
-}
-export function transitionalNewsDirectory(articles: readonly PublicArticle[]): PublicArticle[] {
-  const reserved = new Set(articles.flatMap(row => [row.id, articlePublicSlug(row) ?? '']));
-  const sorted = [...articles].sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  return sorted.map(article => {
-    const basis = transitionalArticleBasis(article);
-    let candidate = basis;
-    for (let ordinal = 2; reserved.has(candidate); ordinal++) {
-      const suffix = '-' + ordinal;
-      candidate = basis.slice(0,80-suffix.length).replace(/-+$/,'') + suffix;
-    }
-    reserved.add(candidate);
-    return { ...article, transitional_slug: candidate };
-  });
+  return articlePublicSlug(article) ?? article.id;
 }
 export function newsLink(newsScope: PublicNewsScope, category = '', page = 1): string {
   const query = new URLSearchParams();

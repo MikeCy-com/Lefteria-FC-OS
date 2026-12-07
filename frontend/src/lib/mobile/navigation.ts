@@ -7,7 +7,7 @@ export const ROLE_NAMES = {
 
 export const TAB_NAMES = {
   home: 'Αρχική', calendar: 'Πρόγραμμα', matches: 'Αγώνες', chat: 'Μηνύματα',
-  profile: 'Προφίλ', notifications: 'Ειδοποιήσεις', more: 'Περισσότερα',
+  profile: 'Προφίλ', notifications: 'Ειδοποιήσεις', more: 'Ενότητες συλλόγου',
   social: 'Lefteria', financials: 'Οικονομικά', reels: 'Στιγμές', gamehub: 'Παιχνίδια',
   news: 'Νέα', announcements: 'Ανακοινώσεις', shop: 'Κατάστημα', team: 'Ομάδα & Ακαδημία',
   teams: 'Ομάδες', squad: 'Ρόστερ', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'HUB', traininghub: 'Training Hub', fixtures: 'Πρόγραμμα αγώνων',
@@ -17,7 +17,7 @@ export const TAB_NAMES = {
 
 export type MobileTab = keyof typeof TAB_NAMES;
 
-/** A coach's squad shortcut opens the feedback workspace, not a roster. */
+/** The coach's original, unqualified squad URL opens the feedback workspace. */
 export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
   return tab === 'squad' && role === 'coach' ? 'Καθοδήγηση' : TAB_NAMES[tab];
 }
@@ -38,31 +38,31 @@ export const MOBILE_ROLE_DEFINITIONS = {
   fan: {
     label: ROLE_NAMES.fan,
     defaultTab: 'home',
-    primaryTabs: ['home', 'matches', 'gamehub', 'shop', 'more'],
+    primaryTabs: ['home', 'matches', 'gamehub', 'shop'],
     allowedTabs: [...commonTabs, 'matches', 'gamehub', 'news', 'shop', 'team', 'fixtures', 'standings', 'predict', 'potm', 'hub', 'traininghub','academy','events','about','contact']
   },
   player: {
     label: ROLE_NAMES.player,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
+    primaryTabs: ['home', 'matches', 'social', 'shop'],
     allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub', 'traininghub']
   },
   parent: {
     label: ROLE_NAMES.parent,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'hub', 'chat', 'children'],
     allowedTabs: [...commonTabs, ...memberTabs, 'children', 'education', 'hub', 'financials']
   },
   coach: {
     label: ROLE_NAMES.coach,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'squad', 'chat', 'matches'],
     allowedTabs: [...commonTabs, ...memberTabs, 'squad']
   },
   management: {
     label: ROLE_NAMES.management,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'teams', 'financials', 'chat'],
     allowedTabs: [...commonTabs, ...memberTabs, 'teams', 'financials']
   }
 } as const satisfies Record<MobileRole, MobileRoleDefinition>;
@@ -147,7 +147,7 @@ export function publicAppHref(tab:PublicAppTab,parameters:Record<string,string>=
   const query=new URLSearchParams({tab});
   for(const key of ['article','match','organization_id','page','catalog','when']){
     const value=parameters[key];
-    if(typeof value==='string'&&value.length<=210)query.set(key,value);
+    if(typeof value==='string'&&value.length<=(key==='match'?400:210))query.set(key,value);
   }
   return '/app?'+query.toString();
 }
@@ -158,20 +158,18 @@ export function fanPublicDestination(tab: string, role: MobileRole | null): stri
 // A secondary destination may highlight its *own* parent section, but never
 // borrow another role's tab. Header destinations remain intentionally unselected.
 const CONTEXTUAL_PRIMARY_TABS: Readonly<Partial<Record<MobileRole, Partial<Record<MobileTab, MobileTab>>>>> = {
-  fan: {news:'more',team:'matches',fixtures:'matches',standings:'matches',academy:'more',events:'more',about:'more',contact:'more',hub:'more',traininghub:'gamehub',potm:'gamehub',predict:'gamehub'},
-  player: {calendar:'more',chat:'more',social:'more',announcements:'more',hub:'more',traininghub:'more'},
-  parent: { children:'more',financials:'more',education:'more',hub:'more',social:'more',announcements:'chat' },
-  coach: { squad:'more',social:'more',announcements:'chat' },
-  management: { teams:'more',financials:'more',social:'more',announcements:'more' }
+  fan: {team:'matches', fixtures:'matches', standings:'matches', traininghub:'gamehub', potm:'gamehub', predict:'gamehub'},
+  parent: {education:'hub', announcements:'chat'},
+  coach: {announcements:'chat'},
+  management: {matches:'calendar', announcements:'chat'}
 };
 
 export function contextualBottomTabFor(activeTab: MobileTab, role: MobileRole): MobileTab | null {
   const direct = bottomTabFor(activeTab, role);
   if (direct) return direct;
   if (!allowedTabs(role).includes(activeTab)) return null;
-  if (activeTab === 'more') return 'more';
   const contextual = CONTEXTUAL_PRIMARY_TABS[role]?.[activeTab];
-  return contextual && (primaryTabs(role).includes(contextual) || contextual === 'more') ? contextual : null;
+  return contextual && primaryTabs(role).includes(contextual) ? contextual : null;
 }
 
 // Desktop exposes more of the verified active role's navigation without

@@ -127,7 +127,8 @@ GRANT SELECT, INSERT ON identity.mobile_identities TO :"app_role";
 GRANT SELECT ON public_content.documents,public_content.import_state TO :"app_role";
 GRANT SELECT ON public_content.published_news_routes TO :"app_role";
 GRANT SELECT ON public_content.published_team_routes TO :"app_role";
-GRANT SELECT ON public_content.published_match_routes TO :"app_role";
+GRANT EXECUTE ON FUNCTION public_content.read_published_match_routes(text,text[]) TO :"app_role";
+GRANT EXECUTE ON FUNCTION public_content.lookup_published_match_routes(text,text[]) TO :"app_role";
 -- No public table access: only human-approved snapshots through this fixed projection.
 REVOKE ALL ON public_content.website_pages FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION public_content.read_published_website_pages(text,text) FROM PUBLIC, :"app_role";
@@ -890,4 +891,23 @@ REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fa
 REVOKE ALL ON FUNCTION hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"app_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"app_role";
+REVOKE ALL ON club.fan_community_profiles FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.fan_community_adult(uuid) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.fan_community_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,text,text,text,text,bytea),
+  club.read_fan_owner_cover(uuid,bigint,uuid,text,text,timestamptz) TO :"app_role";
+REVOKE ALL ON club.fan_community_posts,club.fan_community_post_images FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.fan_owner_post_view(club.fan_community_posts) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.fan_owner_posts(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text,text,integer,integer,bytea),
+  club.fan_owner_post_image(uuid,bigint,uuid,text,text,timestamptz,uuid,integer) TO :"app_role";
+REVOKE ALL ON club.fan_network_members,club.fan_network_follows,club.fan_network_exclusions,club.fan_network_search_rates,club.fan_network_messages,club.fan_network_policy FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.fan_network_review(text,text,text,uuid,integer,boolean,integer),
+  club.fan_message_policy(text,integer,boolean),
+  club.fan_network_active(uuid),
+  club.fan_network_age(uuid),
+  club.fan_network_hidden(uuid,uuid),
+  club.fan_network_owner_view(uuid) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.fan_network_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,boolean,boolean,boolean),
+  club.fan_network_page(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,integer),
+  club.fan_network_relation(uuid,bigint,uuid,text,text,timestamptz,text,uuid),
+  club.fan_network_mail(uuid,bigint,uuid,text,text,timestamptz,uuid,bigint,uuid,text) TO :"app_role";
 COMMIT;

@@ -33,7 +33,8 @@ function setup(handler, role = 'parent') {
   const calls = [];
   const controller = createMobileAuthController({
     baseUrl: 'https://club.example', storage,
-    fetch: async request => {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
       const call = { path: new URL(request.url).pathname, method: request.method,
         authorization: request.headers.get('Authorization'), cache: request.cache };
       calls.push(call);
@@ -104,6 +105,40 @@ test('malformed, cross-organization or duplicate records never populate the pare
   }
 });
 
+test('refreshing linked children clears cached permissions and ignores old list responses', async () => {
+  const first = family.children[0];
+  let children = [first];
+  const active = {player_id:first.id, organization_id:first.organization_id};
+  const guardian = {...active, id:identityId, kind:'guardian', status:'granted', expires_at:null, recipient_hint:'••••1234'};
+  const oldActive = Promise.withResolvers();
+  let delayActive = false;
+  const {controller} = setup(({path}) => {
+    if (path === '/api/mobile/auth/me') return Response.json(user());
+    if (path === '/api/mobile/family') return Response.json({children});
+    if (path.endsWith('/active-children')) return delayActive ? oldActive.promise : Response.json({items:[active]});
+    if (path.endsWith('/guardian-permissions')) return Response.json({items:children.includes(first) ? [guardian] : []});
+    throw Error('Unexpected path ' + path);
+  });
+  await controller.bootstrap();
+  await controller.loadFamily();
+  assert.equal(await controller.loadActiveFamilyDelegations(), true);
+  assert.equal(await controller.loadGuardianPermissions(), true);
+  delayActive = true;
+  const pending = controller.loadActiveFamilyDelegations();
+  children = [family.children[1]];
+  assert.equal(await controller.loadFamily(), true);
+  const state = controller.getState();
+  assert.equal(state.activeFamilyDelegations, null);
+  assert.equal(state.guardianPermissions, null);
+  assert.equal(state.activeFamilyStatus, 'idle');
+  assert.equal(state.guardianStatus, 'idle');
+  oldActive.resolve(Response.json({items:[active]}));
+  assert.equal(await pending, false);
+  assert.equal(controller.getState().activeFamilyDelegations, null);
+  assert.equal(await controller.loadGuardianPermissions(), true);
+  assert.deepEqual(controller.getState().guardianPermissions, {items:[]});
+});
+
 test('late family response after logout cannot restore private children', async () => {
   const pending = Promise.withResolvers();
   const { controller } = setup(({ path }) => path === '/api/mobile/auth/me'
@@ -151,4 +186,53 @@ test('actual Svelte SSR differentiates empty, unavailable and role-scoped linked
   const unavailable = render(MobileFamily,{props:{...props,family:null,status:'error',error:'Προσωρινά μη διαθέσιμο'}}).body;
   assert.match(unavailable, /data-testid="family-unavailable"/);
   assert.doesNotMatch(unavailable, /Παιδί Άλφα/);
+});
+
+test('child access summaries use only ready records for the same child and organization', async () => {
+  const {default: MobileFamily} = await import('../src/lib/mobile/components/MobileFamily.svelte');
+  const [first, second] = family.children;
+  const record = {id:'pending-for-second', player_id:second.id, organization_id:second.organization_id,
+    status:'pending', created_at:'2026-12-07T08:00:00Z', expires_at:'2026-12-10T12:00:00Z'};
+  const props = {family, status:'ready', error:null, onLoad:()=>true, onCalendar:()=>{}, onLoadOutgoing:()=>true,
+    activeStatus:'ready', activeDelegations:{items:[{player_id:first.id, organization_id:first.organization_id}]},
+    outgoingStatus:'ready', outgoingInvitations:{items:[record]}};
+  const html = render(MobileFamily,{props}).body;
+  const cards = [...html.matchAll(/<article[^>]+data-testid="family-child"[^>]*>([\s\S]*?)<\/article>/g)].map(match=>match[1]);
+  assert.equal(cards.length,2);
+  assert.match(cards[0],/Ενεργή πρόσβαση παίκτη/);
+  assert.doesNotMatch(cards[0],/Προβολή εκκρεμούς/);
+  assert.doesNotMatch(cards[1],/Ενεργή πρόσβαση παίκτη/);
+  const link = cards[1].match(/href="#([^"]+-pending-for-second)"/);
+  assert.ok(link && html.includes('id="'+link[1]+'"'));
+  const loading = render(MobileFamily,{props:{...props,activeStatus:'loading',outgoingStatus:'loading'}}).body;
+  assert.doesNotMatch(loading,/Ενεργή πρόσβαση παίκτη|Προβολή εκκρεμούς/);
+  const wrongOrg = render(MobileFamily,{props:{...props,activeDelegations:{items:[{player_id:first.id,organization_id:second.organization_id}]},
+    outgoingInvitations:{items:[{...record,organization_id:first.organization_id}]}}}).body;
+  assert.doesNotMatch(wrongOrg,/Ενεργή πρόσβαση παίκτη|Προβολή εκκρεμούς/);
+});
+
+test('family settings use one schedule link and a single action per verified permission', async () => {
+  const {default: MobileFamily} = await import('../src/lib/mobile/components/MobileFamily.svelte');
+  const [first, second] = family.children;
+  const guardian = {id:'guardian-second', player_id:second.id, organization_id:second.organization_id,
+    kind:'guardian', status:'granted', expires_at:null, recipient_hint:'••••1234'};
+  const invitation = {id:'invite-second',player_id:second.id,organization_id:second.organization_id,
+    status:'pending',created_at:'2026-12-07T08:00:00Z',expires_at:'2026-12-10T12:00:00Z'};
+  const html = render(MobileFamily,{props:{
+    settingsPage:true, parentName:'Γονέας', status:'ready', family, error:null, onLoad:()=>true, onCalendar:()=>{},
+    activeStatus:'ready',activeDelegations:{items:[{player_id:first.id, organization_id:first.organization_id}]},
+    outgoingStatus:'ready',outgoingInvitations:{items:[invitation]},
+    guardianStatus:'ready',guardianPermissions:{items:[guardian,
+      {...guardian,id:'wrong-organization',organization_id:first.organization_id,recipient_hint:'hidden-contact'}]},
+    onCreatePermission:()=>true, onCancelOutgoing:()=>true, onRevokeDelegation:()=>true,
+    onRevokeGuardianPermission:()=>true
+  }}).body;
+  for(const child of family.children) {
+    assert.ok(html.includes('href="/app?tab=calendar&amp;player_id='+child.id+'"'));
+  }
+  assert.equal((html.match(/data-testid="family-revoke-start"/g) ?? []).length,1);
+  assert.equal((html.match(/data-testid="family-cancel-start"/g) ?? []).length,1);
+  assert.equal((html.match(/Διαγραφή άδειας/g) ?? []).length,1);
+  assert.match(html,/••••1234/);
+  assert.doesNotMatch(html,/hidden-contact/);
 });

@@ -3,11 +3,8 @@ import { error } from '@sveltejs/kit';
 import { createApiClient } from '../api/client';
 import { publishedHomeReviews } from '../public/home-reviews';
 import { publishedHomeSponsors } from '../public/home-sponsors';
-import { articlePublicSlug, transitionalNewsDirectory } from '../public/content';
 import { isPollList, type ClubPoll } from '../engagement/polls';
 import { verifiedPublicSite } from '../public/verified-site';
-import { withFixtureRoutes } from '../public/public-urls';
-import { publishedFixtureDirectory } from '../public/fixture-directory';
 import { projectPotm } from '../public/potm';
 import type { PublicSections } from '../public/sections-types';
 import type { HomeSponsorCard, PublicReview, PublicArticle, PublicHomeData, PublicNews, PublicNewsScope, PublicOrganization, PublicPageData, PublicSite } from '../public/types';
@@ -33,69 +30,14 @@ export function publicApi() {
 async function requestSite(organization: PublicOrganization): Promise<{ value: PublicSite | null; status: number }> {
   try {
     const result = await publicApi().GET('/api/public/site', { params: { query: { organization_id: organization } } });
-    const data = verifiedPublicSite(result.data ?? null, organization);
-    if (!data) return {value:null,status:result.response.status};
-    const fixtures = (data.fixtures??[]).filter(row=>row.organization_id===organization);
-    if (fixtures.length>=50 && fixtures.some(row=>!row.public_slug)) {
-      // Earlier APIs cap this list before allocating names. Use the same
-      // complete directory as the schedule and match page to number homonyms.
-      const sections = await publicApi().GET('/api/public/sections', {params:{query:{organization_id:organization}}});
-      if(sections.data?.organization_id===organization) {
-        const directory = new Map(publishedFixtureDirectory(fixtures,sections.data.fixtures??[],organization).map(row=>[row.id,row]));
-        return {value:{...data,fixtures:fixtures.map(row=>directory.get(row.id)!)},status:result.response.status};
-      }
-    }
-    return {value:{...data,fixtures:withFixtureRoutes(fixtures)},status:result.response.status};
+    return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
 }
-async function requestNewsPage(organization: PublicNewsScope, offset: number, category: string, limit: number): Promise<{ value: PublicNews | null; status: number }> {
+export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
   try {
     const result = await publicApi().GET('/api/public/news', { params: { query: { ...(organization ? { organization_id: organization } : {}), offset, limit, ...(category ? { category } : {}) } } });
     return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
-}
-type LegacyArticleRoute = { id: string; slug: string };
-const pendingNewsRoutes = new Map<PublicOrganization, Promise<LegacyArticleRoute[] | null>>();
-// Older API versions accept only raw IDs. Build a deterministic directory from
-// their published edition. Modern API responses take the direct detail path.
-async function readLegacyNewsRoutes(owner: PublicOrganization): Promise<LegacyArticleRoute[] | null> {
-  const rows: PublicArticle[] = [];
-  const seen = new Set<string>();
-  const limit = 100;
-  let total: number | null = null;
-  for (let offset=0; offset<=20000; offset+=limit) {
-    const page = (await requestNewsPage(owner,offset,'',limit)).value;
-    if (!page || typeof page.total !== 'number' || !Number.isSafeInteger(page.total) || page.total < 0 ||
-      total !== null && total !== page.total || page.total > 20100 || !Array.isArray(page.items) ||
-      page.items.length !== Math.min(limit,page.total-offset)) return null;
-    total = page.total;
-    for (const article of page.items) {
-      if (article.organization_id !== owner || seen.has(article.id)) return null;
-      seen.add(article.id);
-      // Discard body, media and excerpts as each page arrives.
-      rows.push({...article,content:'',excerpt:'',image_url:null});
-    }
-    if (offset+limit>=total)
-      return transitionalNewsDirectory(rows).map(article => ({id:article.id,slug:article.transitional_slug!}));
-  }
-  return null;
-}
-function legacyNewsRoutes(owner: PublicOrganization): Promise<LegacyArticleRoute[] | null> {
-  const pending = pendingNewsRoutes.get(owner);
-  if (pending) return pending;
-  const task = readLegacyNewsRoutes(owner).finally(() => pendingNewsRoutes.delete(owner));
-  pendingNewsRoutes.set(owner,task);
-  return task;
-}
-export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
-  const result = await requestNewsPage(organization,offset,category,limit);
-  if (!result.value || result.value.items.every(article => articlePublicSlug(article))) return result;
-  const entries = await Promise.all((['lefteria_fc','lefteria_fc_academy'] as const)
-    .filter(owner => result.value!.items.some(article => article.organization_id===owner && !articlePublicSlug(article)))
-    .map(async owner => [owner,new Map((await legacyNewsRoutes(owner))?.map(route => [route.id,route.slug]))] as const));
-  const routes = new Map(entries);
-  const items = result.value.items.map(article => ({...article,transitional_slug:routes.get(article.organization_id as PublicOrganization)?.get(article.id)}));
-  return {...result, value:{...result.value,items}};
 }
 async function requestArticle(organization: PublicNewsScope, id: string): Promise<{ value: PublicArticle | null; status: number }> {
   try {
@@ -228,24 +170,10 @@ export async function loadPublicArticle(url: URL, slug: string) {
   const articleTask = (async () => {
     let result = await requestArticle(newsScope, candidates[0]);
     if (result.status === 404 && candidates.length > 1) result = await requestArticle(newsScope, candidates[1]);
-    if (result.status === 404 && /^anagnosi-(akadimia|omada)-/.test(slug)) {
-      const owner = slug.startsWith('anagnosi-akadimia-') ? 'lefteria_fc_academy' : 'lefteria_fc';
-      if (newsScope && newsScope !== owner) return result;
-      const directory = await legacyNewsRoutes(owner);
-      if (!directory) return {value:null,status:503};
-      const match = directory.find(route => route.slug===slug);
-      if (match) {
-        result = await requestArticle(owner,match.id);
-        if (result.value?.organization_id !== owner || result.value.id !== match.id) return {value:null,status:503};
-        return {...result,value:{...result.value,transitional_slug:match.slug}};
-      }
-    }
-    if (result.value && !articlePublicSlug(result.value)) {
+    if (result.status === 200 && result.value) {
       const owner = result.value.organization_id;
-      if (owner !== 'lefteria_fc' && owner !== 'lefteria_fc_academy') return {value:null,status:503};
-      const id = result.value.id;
-      const slug = (await legacyNewsRoutes(owner))?.find(route => route.id===id)?.slug;
-      if (slug) return {...result,value:{...result.value,transitional_slug:slug}};
+      if ((owner !== 'lefteria_fc' && owner !== 'lefteria_fc_academy') || (newsScope && newsScope !== owner))
+        return {value:null,status:404};
     }
     return result;
   })();

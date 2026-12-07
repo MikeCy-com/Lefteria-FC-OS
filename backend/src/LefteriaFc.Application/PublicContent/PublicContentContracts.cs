@@ -13,11 +13,20 @@ public sealed record PublicTeam(string Id, string OrganizationId, string Name, s
     public string? PublicSlug { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? PublicSlugAliases { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PublicLegacyIdAvailable { get; init; }
 }
 public sealed record PublicAcademyGroup(string Id, string OrganizationId, string Name, string? AgeRange,
     string? City, string? LocationName, string? TrainingSchedule, string? Description,
     string? BannerUrl, string? Season, int DisplayOrder,
-    string? CityId = null, string? LocationId = null, string? CitySlug = null, string? LocationSlug = null);
+    string? CityId = null, string? LocationId = null, string? CitySlug = null, string? LocationSlug = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PublicSlugAliases { get; init; }
+}
 public sealed record PublicArticle(string Id, string OrganizationId, string Title, string Content,
     string Excerpt, string? ImageUrl, string Category, string Audience, bool IsFeatured, DateTimeOffset? CreatedAt)
 {
@@ -48,24 +57,29 @@ public sealed record PublicSiteResult(string OrganizationId, PublicClub? Club,
     public IReadOnlyList<PublicSectionSocial> AcademySocials { get; init; } = [];
     public IReadOnlyList<PublicSectionSocial> LegacySocials { get; init; } = [];
 }
+public sealed record PublicMatchLookup(PublicFixture Fixture, DateTimeOffset? KickoffAt);
 public sealed record PublicFixtureInstant(string Id, DateTimeOffset? KickoffAt);
 public sealed record PublicNewsResult(IReadOnlyList<PublicArticle> Items, int Total, int Offset, int Limit);
 public sealed record PublicContentError(string Detail, string Code);
 
 public interface IPublicContentRepository
 {
-    Task<PublicSiteResult?> ReadAsync(string organizationId, CancellationToken token);
+    Task<IReadOnlyList<PublicFixture>?> ReadMatchAsync(string selector, CancellationToken token);
+    Task<PublicSiteResult?> ReadAsync(string organizationId, CancellationToken token, DateTimeOffset? matchRoutesAt = null);
     Task<IReadOnlyList<PublicArticle>?> ReadNewsAsync(string? organizationId, CancellationToken token, string? articleId = null);
 }
 
 public sealed class PublicContentService(IPublicContentRepository repository)
 {
+    public Task<IReadOnlyList<PublicFixture>?> GetMatchAsync(string selector, CancellationToken token) =>
+        repository.ReadMatchAsync(selector, token);
+
     public static bool IsOrganization(string value) => value is "lefteria_fc" or "lefteria_fc_academy";
 
-    public async Task<PublicSiteResult?> GetSiteAsync(string organizationId, CancellationToken token)
+    public async Task<PublicSiteResult?> GetSiteAsync(string organizationId, CancellationToken token, DateTimeOffset? matchRoutesAt = null)
     {
         if (!IsOrganization(organizationId)) throw new ArgumentException("Unknown public organization.");
-        return await repository.ReadAsync(organizationId, token);
+        return await repository.ReadAsync(organizationId, token, matchRoutesAt);
     }
 
     public Task<IReadOnlyList<PublicArticle>?> GetNewsAsync(string? organizationId, CancellationToken token, string? articleId = null)

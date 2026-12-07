@@ -9,7 +9,7 @@
   import PublishedMediaBrowser from '../../../lib/admin/PublishedMediaBrowser.svelte';
   import { publishedMediaUrl, type PublishedMediaAsset } from '../../../lib/admin/published-media.ts';
   import PublicImage from '../../../lib/public/PublicImage.svelte';
-  import { catalogHref } from '../../../lib/public/PublicCatalog.ts';
+  import { catalogHref, withCatalogSlugs } from '../../../lib/public/PublicCatalog.ts';
   import type { PublicOrganization } from '../../../lib/public/types.ts';
 
   type Kind = 'sponsor'|'partner';
@@ -214,8 +214,30 @@
     draft.image_url=url;mediaOpen=false;
     notice='Η εικόνα επιλέχθηκε. Αποθηκεύστε το πρόχειρο για να διατηρηθεί.';
   }
-  const href=(item:Item)=>catalogHref(item.kind==='sponsor'?'sponsors':'partners',
-    {id:item.item_id,organization_id:item.organization_id},item.published?.name??item.draft.name);
+  let publicPreview = $state<string | null>(null);
+  $effect(() => {
+    const item = selected;
+    publicPreview = null;
+    if (!browser || !item?.published) return;
+    const controller = new AbortController();
+    const kind = item.kind === 'sponsor' ? 'sponsors' : 'partners';
+    void (async () => {
+      try {
+        const response = await fetch('/api/public/sections?organization_id='+encodeURIComponent(item.organization_id),
+          {credentials:'omit',cache:'no-store',signal:controller.signal});
+        if (!response.ok) return;
+        const sections = await response.json();
+        if (sections?.organization_id !== item.organization_id || !Array.isArray(sections[kind])) return;
+        const rows = sections[kind].filter((row: {id?: unknown; name?: unknown} | null) =>
+          row && typeof row.id === 'string' && typeof row.name === 'string');
+        const published = withCatalogSlugs(kind,rows,item.organization_id).find(row => row.id === item.item_id);
+        if (published && !controller.signal.aborted) publicPreview = catalogHref(kind,published,published.name ?? '');
+      } catch {
+        // A missing public projection leaves the editable record available.
+      }
+    })();
+    return () => controller.abort();
+  });
 </script>
 
 <svelte:head><title>Χορηγοί & συνεργάτες | Διαχείριση Λευτεριά FC</title></svelte:head>
@@ -302,7 +324,7 @@
                     <h2>{draft.name}</h2>
                     <p class="admin-muted">Έκδοση {selected.version} · {selected.is_native?'Εγγραφή OS':'Εισαγμένη εγγραφή'} · {selected.published_at?'Δημοσιευμένη ενημέρωση':'Χωρίς δημοσιευμένη ενημέρωση'}</p>
                   </div>
-                  {#if selected.published}<a class="admin-secondary" href={href(selected)}
+                  {#if publicPreview}<a class="admin-secondary" href={publicPreview}
                     target="_blank" rel="noopener noreferrer">Δημόσια προβολή</a>{/if}
                 </div>
                 <form onsubmit={e=>{e.preventDefault();void save();}}>

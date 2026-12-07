@@ -9,7 +9,7 @@ import { createMobileAuthController } from '../src/lib/mobile/controller.ts';
 import { normalizeTab, tabFromLocation, fanPublicDestination } from '../src/lib/mobile/navigation.ts';
 import { createMobileSessionStorage } from '../src/lib/mobile/session.ts';
 import { calendarItemKey, calendarItemOnDate, calendarMonthDays, calendarWeekDays, clubToday,
-  formatCalendarDate, isCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../src/lib/mobile/calendar.ts';
+  calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, formatCalendarDate, isCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../src/lib/mobile/calendar.ts';
 
 const identityId = '11111111-1111-4111-8111-111111111111';
 const players = [{ id: 'first-child', name: 'First child', organization_id: 'fc' },
@@ -531,6 +531,7 @@ test('club date-only and time values survive browser timezones, DST boundaries a
       process.env.TZ = zone;
       assert.equal(formatCalendarDate('2026-10-01', { day: 'numeric' }), '1');
       assert.deepEqual(calendarWeekDays('2026-10-01'), ['2026-09-28', '2026-09-29', '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04']);
+      assert.equal(calendarWeekDays('9999-12-31').at(-1), '9999-12-31');
       assert.deepEqual(calendarMonthDays('2026-10').slice(0, 5), [null, null, null, '2026-10-01', '2026-10-02']);
       assert.equal(clubToday('Asia/Nicosia', Date.parse('2026-10-24T21:30:00Z')), '2026-10-25');
       assert.equal(shiftCalendarMonth('2026-12', 1), '2027-01');
@@ -577,6 +578,37 @@ test('rendered member and staff calendars show real content, safe links, unavail
       }
       assert.equal(body.includes('calendar-player-select'), role === 'parent');
     }
+    const futureMonth=shiftCalendarMonth(clubToday().slice(0,7),1);
+    const laterFixture=item({id:'later-fixture',kind:'match',event_type:'match',status:'Scheduled',
+      title:'Published later fixture',date:futureMonth+'-21',end_date:futureMonth+'-21'});
+    const futureMatches=render(MobileCalendar,{props:{...base,role:'parent',initialFilter:'match',
+      calendar:calendar('parent',{month:futureMonth,items:[laterFixture,item()]})}}).body;
+    assert.ok(futureMatches.includes('Published later fixture'));
+    assert.ok(futureMatches.includes('/app/match/later-fixture?player_id=first-child'));
+    assert.ok(futureMatches.includes('matches-filter-completed'));
+    assert.ok(!futureMatches.includes('calendar-week-strip'));
+    assert.ok(!futureMatches.includes('Real training'));
+    const returnDay = futureMonth + '-14';
+    const dayView = render(MobileCalendar, {props:{...base,role:'parent',initialDate:returnDay,
+      calendar:calendar('parent',{month:futureMonth,items:[laterFixture]})}}).body;
+    assert.ok(dayView.includes('datetime="'+returnDay+'"'));
+    assert.ok(dayView.includes('/app/match/later-fixture?player_id=first-child&amp;date='+returnDay+'"'));
+    for (const [title, showType] of [['ΠΡΟΠΟΝΗΣΗ: U10',false],['Προπονήσεις U10',true],['Προπόνηση2',true],['Προπόνηση_U10',true],['Ασκήσεις κατοχής',true]]) {
+      const result = calendar('coach',{items:[item({title,organization_id:'lefteria_fc_academy'})]});
+      const html = render(MobileCalendar,{props:{...base,role:'coach',calendar:result}}).body;
+      assert.equal(/<span[^>]*>Προπόνηση<\/span>/.test(html),showType);
+      assert.match(html,/<span[^>]*>Ακαδημία<\/span>/);
+    }
+    const answeredFixture = { ...laterFixture, responses: [
+      { player_id:'first-child', status:'maybe' }, { player_id:'second-child', status:'not_going' }
+    ] };
+    const owned = render(MobileCalendar,{props:{...base,role:'parent',initialDate:returnDay,
+      calendar:calendar('parent',{month:futureMonth,items:[answeredFixture]})}}).body;
+    assert.match(owned,/data-status="maybe"[^>]*>Ίσως</);
+    assert.doesNotMatch(owned,/data-status="not_going"/);
+    const staffView = render(MobileCalendar,{props:{...base,role:'coach',initialDate:returnDay,
+      calendar:calendar('coach',{month:futureMonth,items:[answeredFixture]})}}).body;
+    assert.doesNotMatch(staffView,/class="upcoming-response/);
     for (const role of ['parent', 'player', 'coach', 'management']) {
       const match = item({ id: 'real-match', kind: 'match', event_type: 'match', title: 'Scoped match',
         is_cancelled: true, cancel_reason: 'Weather' });
@@ -599,6 +631,15 @@ test('rendered member and staff calendars show real content, safe links, unavail
       assert.ok(ordinary.includes('Real training'), 'Ordinary calendar retains all kinds.');
       assert.ok(ordinary.includes('Scoped match'));
     }
+    const onlyChild = render(MobileCalendar,{props:{...base,role:'parent',calendar:calendar('parent',{players:[players[0]]})}}).body;
+    assert.ok(onlyChild.includes('First child'));
+    assert.ok(!onlyChild.includes('calendar-player-select'));
+    const trainingOnly = render(MobileCalendar, { props: { ...base, role:'parent', initialFilter:'training',
+      calendar:calendar('parent', {items:[item(), item({kind:'event', id:'separate-event', title:'Club meeting'})]}) } }).body;
+    assert.ok(trainingOnly.includes('calendar-week-strip'));
+    assert.ok(trainingOnly.includes('Real training'));
+    assert.ok(!trainingOnly.includes('Club meeting'));
+    assert.ok(trainingOnly.includes('player_id=first-child&amp;kind=training'));
     const unavailable = render(MobileCalendar, { props: { ...base, role: 'parent', status: 'error', error: 'Import unavailable', calendar: null } }).body;
     assert.ok(unavailable.includes('calendar-unavailable'));
     assert.ok(unavailable.includes('Δοκιμή ξανά'));
@@ -622,6 +663,31 @@ test('rendered member and staff calendars show real content, safe links, unavail
   } finally { hooks.deregister(); }
 });
 
+test('only unambiguous generated fixture titles supply both team names', () => {
+  assert.deepEqual(calendarMatchTeams('Λευτεριά FC – Άρης'), ['Λευτεριά FC', 'Άρης']);
+  for (const title of ['Final', 'A - B', 'A–B', ' – B', 'A – ', 'A – B – C', 'A – – B']) {
+    assert.equal(calendarMatchTeams(title), null, title);
+  }
+});
+
+test('match groups retain live games, date order, server decisions, and unresolved historical fixtures',()=>{
+  const make=(id,date,status,more={})=>item({id,date,end_date:date,status,kind:'match',...more});
+  const matches=[
+    make('later','2026-12-24','Scheduled'), make('earlier','2026-12-09','Scheduled'),
+    make('live','2026-12-06','Live'), make('done-a','2026-12-01','FT'), make('done-b','2026-12-05','Completed'),
+    make('pending','2026-12-06','Scheduled'), make('cancelled','2026-12-09','Cancelled'),
+    make('postponed','2026-12-09','Postponed'),make('cancel-flag','2026-12-12','Scheduled',{is_cancelled:true}),
+    make('training','2026-12-09','Scheduled',{kind:'training'})
+  ];
+  const groups=groupCalendarMatches(matches,'2026-12-07');
+  assert.deepEqual(groups.upcoming.map(i=>i.id),['live','earlier','later']);
+  assert.deepEqual(groups.completed.map(i=>i.id),['done-b','done-a']);
+  assert.deepEqual(groups.other.map(i=>i.id),['pending','cancelled','postponed','cancel-flag']);
+  assert.equal(calendarMatchStatus(groups.other[1]),'Ακυρώθηκε');
+  assert.equal(calendarMatchStatus(groups.other[2]),'Αναβλήθηκε');
+  assert.equal(calendarMatchStatus(groups.other[3]),'Ακυρώθηκε');
+});
+
 test('legacy family settings links resolve only for parents and private matches never redirect publicly', () => {
   for (const role of ['parent', 'player', 'coach', 'management', 'fan']) {
     const expected = role === 'parent' ? 'children' : 'home';
@@ -636,7 +702,8 @@ test('legacy family settings links resolve only for parents and private matches 
 test('member matches mount the existing scoped calendar with a fresh filter per tab', () => {
   const source = readFileSync(new URL('../src/routes/app/[...path]/+page.svelte', import.meta.url), 'utf8');
   assert.ok(source.includes("(activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan' && !composing"));
-  assert.ok(source.includes("initialFilter={activeTab === 'matches' ? 'match' : 'all'}"));
+  assert.ok(source.includes("initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'}"));
+  assert.ok(source.includes("page.url.searchParams.get('kind') === 'training'"));
   assert.ok(source.includes("${user.id}:${role}:${activeTab}:"));
   assert.ok(source.includes("initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}"));
   assert.ok(source.includes('onRespond={(item, status) => controller.submitAvailability(item, status)}'));

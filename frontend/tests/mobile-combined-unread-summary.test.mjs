@@ -39,6 +39,8 @@ test('badge remains unified on inbox and receives only confirmed receipt invalid
   assert.match(route,/notificationSnapshot\?\.scope===notificationScope/);
   assert.match(route,/if\(scope&&scope===notificationScope\)refreshNotificationBadge\(\)/);
   assert.doesNotMatch(route,/notificationCount=count|inboxOwnsCount/);
-  assert.match(route,/MobilePrivateChat[^\n]*onReadConfirmed/);
-  assert.match(route,/MobileGroupChat[^\n]*onReadConfirmed/);
+  for(const component of ['MobilePrivateChat','MobileGroupChat']){
+    const tag=route.match(new RegExp('<'+component+'\\b[\\s\\S]*?/>'))?.[0] ?? '';
+    assert.match(tag,/onReadConfirmed=\{\(\)=>refreshNotificationBadge\(\)\}/);
+  }
 });

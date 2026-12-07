@@ -5,7 +5,7 @@
   import MobileClubPreview from './MobileClubPreview.svelte';
   import type { ClubHomePreview } from '../club-home.ts';
   import type {MobilePublicView} from '../../server/mobile-public-content';
-  import { GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
+  import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
   import { TAB_NAMES, type MobileTab } from '../navigation.ts';
   import type { ClubBrand } from '../club-branding.ts';
   import AppInstallButton from '../../public/AppInstallButton.svelte';
@@ -50,11 +50,11 @@
       </section>
       <MobileClubPreview preview={clubHome} loading={clubHomeLoading} />
     {:else if activeTab === 'more'}
-      <header class="app-workspace-heading"><h1>Περισσότερα</h1></header>
+      <header class="app-workspace-heading"><h1>Σύλλογος</h1></header>
       <section class="app-surface guest-public" aria-labelledby="guest-public-heading">
         <h2 id="guest-public-heading">Ο σύλλογός μας</h2>
         <ul class="guest-links">
-          {#each GUEST_PUBLIC_LINKS as link (link.tab)}
+          {#each GUEST_PUBLIC_LINKS.filter(link => !GUEST_PRIMARY_TABS.includes(link.tab)) as link (link.tab)}
             <li><a href={link.href} data-testid={'guest-public-'+link.tab}>{link.label}<MobileIcon name="arrow" size={17} /></a></li>
           {/each}
         </ul>
@@ -93,6 +93,16 @@
   .guest-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
   .sign-in { width:fit-content; padding:8px 14px; border:1px solid var(--lf-accent); border-radius:3px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .sign-in:hover { background:var(--lf-accent-bright); }
+  @media(max-width:767px) {
+    .guest-welcome { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:0; padding:0 0 16px; background:none; }
+    .guest-welcome::after { display:none; }
+    .guest-welcome h1 { margin:0; font-size:26px; }
+    .guest-actions { margin:0; }
+    .sign-in { font-size:13px; border-radius:8px; }
+    .guest-content h2 { font-size:16px; }
+    .guest-public, .guest-member { padding:0; border:0; background:transparent; }
+    .guest-links a { font:600 14px/1.3 var(--lf-heading); }
+  }
   @media(min-width:660px) and (max-width:1023px), (min-width:1220px) {
     .guest-public .guest-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }

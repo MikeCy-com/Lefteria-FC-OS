@@ -2,10 +2,10 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {CoachFeedbackTarget,CoachFeedbackDraft,CoachFeedbackApproved} from '../coach-feedback-composer.ts';
-  import {validCoachText} from '../coach-feedback-composer.ts';
+  import {coachFeedbackTargetKey as key,validCoachText} from '../coach-feedback-composer.ts';
   import './mobile-theme.css';
 
-  let {controller}:{controller:MobileAuthController}=$props();
+  let {controller,rosterRecipient=null}:{controller:MobileAuthController;rosterRecipient?:string|null}=$props();
   type Stage='edit'|'draft'|'approved'|'sent';
   let targets=$state<CoachFeedbackTarget[]>([]);
   let selectedKey=$state('');
@@ -23,21 +23,22 @@
   let loading=$state(true);
   let error=$state<string|null>(null);
   let alive=false;
-  const key=(target:CoachFeedbackTarget)=>target.organization_id+':'+target.id;
   const selected=$derived(targets.find(target=>key(target)===selectedKey));
 
   onMount(()=>{
     alive=true;
-    void loadTargets();
+    void loadTargets(rosterRecipient);
     return()=>{alive=false;targets=[];draft=null;approved=null;signedText='';};
   });
-  async function loadTargets(){
+  async function loadTargets(requestedRecipient:string|null=null){
     loading=true;error=null;
     try{
       const result=await controller.getCoachFeedbackTargets();
       if(!alive)return;
       targets=result.items;
-      selectedKey='';
+      const verified=requestedRecipient ? targets.find(target=>key(target)===requestedRecipient) : undefined;
+      selectedKey=verified ? key(verified) : '';
+      if(requestedRecipient && !verified)error='Δεν βρέθηκε επαληθευμένη ανάθεση για τον επιλεγμένο παίκτη.';
     }catch{
       if(alive)error='Δεν ήταν δυνατή η επαλήθευση των παικτών που προπονείς.';
     }finally{if(alive)loading=false;}
@@ -103,7 +104,7 @@
       <h2>Προσωπική ενθάρρυνση παίκτη</h2>
       <p class="explain">Γράψε τι παρατήρησες πραγματικά και ένα σημείο βελτίωσης. Το μήνυμα αποστέλλεται μόνο μετά τον έλεγχο και την έγκρισή σου.</p>
       <label for="coach-feedback-player">Παίκτης</label>
-      <select id="coach-feedback-player" bind:value={selectedKey} disabled={stage!=='edit'||busy}>
+      <select id="coach-feedback-player" bind:value={selectedKey} onchange={()=>{error=null;}} disabled={stage!=='edit'||busy}>
         <option value="">Επίλεξε παίκτη</option>
         {#each targets as item (key(item))}
           <option value={key(item)}>{item.name} · {item.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</option>

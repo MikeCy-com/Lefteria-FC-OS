@@ -24,9 +24,11 @@ internal sealed partial class IdentityHttpChecks
         await database.AssertEmptySectionsMigrationAsync();
         try
         {
+            await database.SeedHistoricalTeamAliasAsync();
             await database.ApplyPublicContentAsync(basis);
             var changedBase = PublicSectionsImportValidator.Validate(SectionsFixture(basis, 1, changeBase: true));
             await Refuses(() => database.ApplyPublicSectionsAsync(changedBase), "base_source_reconciliation_failed");
+            await database.SeedHistoricalPlayerAliasAsync();
             var outcomes = await Task.WhenAll(database.ApplyPublicSectionsAsync(first), database.ApplyPublicSectionsAsync(first));
             Check.True(outcomes.Count(row => row.Applied) == 1 && outcomes.Count(row => row.Noop) == 1, "Concurrent same-version import must apply exactly once.");
             client.DefaultRequestHeaders.Add("Cookie", "access_token=invalid; active_organization_id=lefteria_fc_academy");
@@ -39,14 +41,28 @@ internal sealed partial class IdentityHttpChecks
                 Check.True(response.Headers.CacheControl?.NoStore == true && !text.Contains("sentinel-private", StringComparison.Ordinal) && !text.Contains("Παπαδόπουλος", StringComparison.Ordinal), "Private source data must never leave the projection.");
                 return JsonDocument.Parse(text);
             }
+            using (var response = await client.GetAsync("/api/public/site?organization_id=lefteria_fc"))
+            using (var site = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+            {
+                Check.Equal(HttpStatusCode.OK,response.StatusCode,"Team site projection is unavailable.");
+                var team = site.RootElement.GetProperty("teams").EnumerateArray().Single(row=>row.GetProperty("id").GetString()=="team");
+                Check.Equal("fixture-first-team",team.GetProperty("public_slug").GetString(),"Import did not publish the exact team slug.");
+                Check.True(team.GetProperty("public_slug_aliases").EnumerateArray().Any(alias=>alias.GetString()=="legacy-match-team"),"Historical team link lost its registered owner.");
+            }
             using (var club = await Read("lefteria_fc"))
             {
-                var match = club.RootElement.GetProperty("fixtures")[0];
-                Check.Equal("2026-11-07-fixture-club-vs-fixture-opponent",match.GetProperty("public_slug").GetString(),
-                    "The schedule and homepage projections must publish the same match URL.");
                 var players = club.RootElement.GetProperty("players");
                 Check.True(players.GetArrayLength() == 1 && players[0].GetProperty("name").GetString() == "Public Player v1", "First-team scope lost its roster.");
-                Check.Equal("public-player-v1",players[0].GetProperty("public_slug").GetString(),"Adult player did not receive the published name.");
+                Check.Equal("paiktis",players[0].GetProperty("public_slug").GetString(),"Historical age must not authorize an identifying URL.");
+                Check.Equal(0,players[0].GetProperty("public_slug_aliases").GetArrayLength(),"Historical player alias leaked.");
+                Check.True(players[0].GetProperty("public_legacy_id_available").GetBoolean(),"Exact opaque legacy identifier should remain available.");
+                var staff = club.RootElement.GetProperty("staff").EnumerateArray().ToArray();
+                var renamedCoach = staff.Single(row=>row.GetProperty("id").GetString()=="fixture-roster-coach");
+                var newCoach = staff.Single(row=>row.GetProperty("id").GetString()=="old-roster-coach");
+                Check.Equal("fixture-roster-coach-new",renamedCoach.GetProperty("public_slug").GetString(),"Assigned coach's current URL is not persisted.");
+                Check.True(renamedCoach.GetProperty("public_slug_aliases").EnumerateArray().Any(alias=>alias.GetString()=="old-roster-coach"),"Earlier coach alias did not retain its scope.");
+                Check.True(!newCoach.GetProperty("public_legacy_id_available").GetBoolean(),"New staff ID can shadow an earlier registered alias.");
+                Check.Equal("fixture-assistant",newCoach.GetProperty("public_slug").GetString(),"Colliding raw ID lost its own registered address.");
                 Check.True(players[0].GetProperty("statistics").GetProperty("goals").GetInt32() == 0 && players[0].GetProperty("statistics").GetProperty("assists").ValueKind == JsonValueKind.Null, "Known zero and unknown statistics must remain distinct through PostgreSQL and HTTP.");
             }
             using (var academy = await Read("lefteria_fc_academy"))
@@ -55,6 +71,7 @@ internal sealed partial class IdentityHttpChecks
                 var youth = academy.RootElement.GetProperty("players")[0];
                 Check.Equal("akadimia-paiktis",youth.GetProperty("public_slug").GetString(),"Youth player had a personal identity in the route.");
                 Check.Equal(0,youth.GetProperty("public_slug_aliases").GetArrayLength(),"Historical youth route names were exposed.");
+                Check.True(!youth.GetProperty("public_legacy_id_available").GetBoolean(),"Name-shaped legacy identifier must not be used for a player.");
             }
             await database.AssertSectionsRuntimeBoundaryAsync();
             await database.ApplyPublicSectionsAsync(second);
@@ -63,18 +80,25 @@ internal sealed partial class IdentityHttpChecks
             {
                 Check.True(latest.RootElement.GetProperty("players")[0].GetProperty("name").GetString() == "Public Player v2", "Historical replay rolled current publication backwards.");
                 var player = latest.RootElement.GetProperty("players")[0];
-                Check.Equal("public-player-v2",player.GetProperty("public_slug").GetString(),"New publication did not update the player URL.");
-                Check.True(player.GetProperty("public_slug_aliases").EnumerateArray().Any(alias=>alias.GetString()=="public-player-v1"),"A public player rename lost its prior address.");
+                Check.Equal("paiktis",player.GetProperty("public_slug").GetString(),"Rename or age change moved the neutral player address.");
+                Check.Equal(0,player.GetProperty("public_slug_aliases").GetArrayLength(),"A renamed player exposed the old identifying alias.");
             }
+            await database.AssertHistoricalPlayerAliasReservedAsync();
             await database.AssertSectionsTamperRefusedAsync(second);
             await database.AssertPopulatedSectionsMigrationAsync();
+            await database.AssertPopulatedRosterUpgradeAsync();
+            using var afterUpgrade = await Read("lefteria_fc");
+            Check.Equal("paiktis",afterUpgrade.RootElement.GetProperty("players")[0].GetProperty("public_slug").GetString(),
+                "Restricted role lost the exact neutral address after migration rehearsal.");
         }
         finally
         {
             await database.CleanupSectionsAsync(first, second);
             await database.CleanupPublicContentAsync(basis);
+            await database.CleanupHistoricalTeamAliasAsync();
         }
         await database.AssertEmptySectionsMigrationAsync();
+        await AssertCappedMatchLookupAsync(client);
     }
 
     private static async Task Refuses(Func<Task<PublicSectionsImportResult>> action, string code)
@@ -100,8 +124,13 @@ internal sealed partial class IdentityHttpChecks
         if (changeBase) root["teams"]![0]!["name"] = "Conflicting source";
         root["players"] = JsonSerializer.SerializeToNode(new object[]
         {
-            new { id="public-player",name="Public Player v"+version,age=25,number=9,is_active=true,team_type="First Team",statistics=new { goals=0 },medical_notes="sentinel-private" },
+            new { id="130d36bf-d0ae-4b6a-98f0-b29cbba629c5",name="Public Player v"+version,age=version==1?25:16,number=9,is_active=true,team_type="First Team",statistics=new { goals=0 },medical_notes="sentinel-private" },
             new { id="academy-player",name="Ανδρέας Παπαδόπουλος",number=7,is_active=true,team_type="Academy",academy_group_id="group",parent_phone="sentinel-private" }
+        });
+        root["staff"] = JsonSerializer.SerializeToNode(new[]
+        {
+            new { id="fixture-roster-coach", name=version==1?"Fixture Roster Coach New":"Fixture Roster Coach Later", role="Coach", team_ids=new[] {"team"} },
+            new { id="old-roster-coach", name="Fixture Assistant", role="Coach", team_ids=new[] {"team"} }
         });
         return Encoding.UTF8.GetBytes(root.ToJsonString());
     }
@@ -149,16 +178,112 @@ internal sealed partial class TestDatabase
         throw new InvalidOperationException("Populated sections rollback must require forward recovery.");
     }
 
+    public async Task AssertPopulatedRosterUpgradeAsync()
+    {
+        await using var context = CreateContext();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        const string history = """
+            SELECT count(*)::int AS "Value" FROM public_content.route_slug_aliases
+             WHERE route_kind='player' AND locale='el' AND organization_id='lefteria_fc'
+               AND slug='historically-named-public-player' AND NOT is_current
+               AND entity_id='130d36bf-d0ae-4b6a-98f0-b29cbba629c5'
+            """;
+        const string news = """
+            SELECT count(*)::int AS "Value" FROM public_content.news_slug_current
+            """;
+        const string sibling = """
+            SELECT count(*)::int AS "Value" FROM public_content.route_slug_aliases
+             WHERE route_kind='event' AND locale='el' AND organization_id='lefteria_fc'
+               AND entity_id='fixture-roster-upgrade-catalog' AND slug='retained-catalog-address' AND is_current
+            """;
+        await context.Database.ExecuteSqlRawAsync("""
+            SELECT public_content.claim_route_slug('event','lefteria_fc','el','fixture-roster-upgrade-catalog','Retained Catalog Address');
+            """);
+        var newsBefore = await context.Database.SqlQueryRaw<int>(news).SingleAsync();
+        Check.True(newsBefore > 0,"Upgrade fixture must have published news before reapplying roster migration.");
+        var versionBefore = await context.Set<PublicSectionsCurrentRecord>().Select(row=>row.SnapshotVersion).SingleAsync();
+        await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", true);
+        await context.Database.ExecuteSqlRawAsync("""
+            DELETE FROM public_content.route_slug_aliases
+             WHERE route_kind='player' AND locale='el' AND organization_id='lefteria_fc'
+               AND slug='paiktis' AND entity_id='130d36bf-d0ae-4b6a-98f0-b29cbba629c5';
+            SELECT public_content.claim_route_slug('player','lefteria_fc','el',
+              '130d36bf-d0ae-4b6a-98f0-b29cbba629c5','Historically Named Public Player');
+            """);
+        await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", false);
+        var versionAfter = await context.Set<PublicSectionsCurrentRecord>().Select(row=>row.SnapshotVersion).SingleAsync();
+        Check.Equal(versionBefore,versionAfter,"Roster migration changed the published snapshot pointer.");
+        var neutral = await context.Database.SqlQueryRaw<string>("""
+            SELECT slug AS "Value" FROM public_sections.published_roster_routes
+             WHERE kind='player' AND organization_id='lefteria_fc' AND id='130d36bf-d0ae-4b6a-98f0-b29cbba629c5'
+            """).SingleAsync();
+        Check.Equal("paiktis",neutral,"Populated legacy snapshot was not safely backfilled.");
+        Check.Equal(1,await context.Database.SqlQueryRaw<int>(history).SingleAsync(),"Upgrade lost the reserved historical player identity.");
+        Check.Equal(newsBefore,await context.Database.SqlQueryRaw<int>(news).SingleAsync(),"Upgrade disturbed the news registry.");
+        Check.Equal(1,await context.Database.SqlQueryRaw<int>(sibling).SingleAsync(),"Upgrade disturbed catalog address history.");
+        await transaction.RollbackAsync(); // Test-only replay; restores current role grants.
+    }
+
+    public async Task SeedHistoricalTeamAliasAsync()
+    {
+        await using var context = CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            SELECT public_content.claim_route_slug('team','lefteria_fc','el','team','Legacy Match Team');
+            """);
+    }
+
+    public async Task CleanupHistoricalTeamAliasAsync()
+    {
+        await using var context = CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            DELETE FROM public_content.route_slug_aliases
+             WHERE route_kind='team' AND locale='el' AND organization_id='lefteria_fc'
+               AND entity_id='team' AND slug='legacy-match-team';
+            """);
+    }
+
+    public async Task SeedHistoricalPlayerAliasAsync()
+    {
+        await using var context = CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            SELECT public_content.claim_route_slug('player','lefteria_fc','el',
+              '130d36bf-d0ae-4b6a-98f0-b29cbba629c5','Historically Named Public Player');
+            SELECT public_content.claim_route_slug('staff','lefteria_fc','el','fixture-roster-coach','Old Roster Coach');
+            """);
+    }
+
+    public async Task AssertHistoricalPlayerAliasReservedAsync()
+    {
+        await using var context = CreateContext();
+        var count = await context.Database.SqlQueryRaw<int>("""
+            SELECT count(*)::int AS "Value" FROM public_content.route_slug_aliases
+             WHERE route_kind='player' AND locale='el' AND organization_id='lefteria_fc'
+               AND slug='historically-named-public-player' AND NOT is_current
+               AND entity_id='130d36bf-d0ae-4b6a-98f0-b29cbba629c5'
+            """).SingleAsync();
+        Check.Equal(1,count,"An identifying historical alias must stay reserved but no longer current.");
+    }
+
     public async Task AssertSectionsRuntimeBoundaryAsync()
     {
         await using var connection = new NpgsqlConnection(fixture.AppConnectionString);
         await connection.OpenAsync();
+        await using var routeRights = new NpgsqlCommand("""
+            SELECT has_table_privilege(current_user,'public_sections.published_roster_routes','SELECT')
+               AND NOT has_table_privilege(current_user,'public_sections.published_roster_routes','INSERT, UPDATE, DELETE, TRUNCATE')
+               AND has_table_privilege(current_user,'public_content.published_team_routes','SELECT')
+               AND NOT has_table_privilege(current_user,'public_content.published_team_routes','INSERT, UPDATE, DELETE, TRUNCATE')
+            """,connection);
+        Check.True(await routeRights.ExecuteScalarAsync() is true,"Runtime must have only read grants on roster route projections.");
+
         foreach (var sql in new[]
         {
             "SELECT source_json FROM migration.public_sections_source LIMIT 1",
             "SELECT manifest_bytes FROM migration.public_sections_evidence LIMIT 1",
             "SELECT * FROM migration.public_sections_issues LIMIT 1",
             "SELECT source_commit FROM public_sections.snapshots LIMIT 1",
+            "SELECT * FROM public_content.route_slug_aliases LIMIT 1",
+            "SELECT * FROM public_content.route_legacy_names LIMIT 1",
             "UPDATE public_sections.documents SET display_order=0 WHERE false",
             "DELETE FROM public_sections.current WHERE false",
             "TRUNCATE public_sections.documents"
@@ -201,6 +326,17 @@ internal sealed partial class TestDatabase
         await context.Set<PublicSectionsEvidenceRecord>().Where(row => digests.Contains(row.Digest)).ExecuteDeleteAsync();
         await context.Set<PublicSectionsSnapshotRecord>().Where(row => digests.Contains(row.Digest)).ExecuteDeleteAsync();
         await context.SecurityAuditEvents.Where(row => row.Action == "public_sections.import" && row.SubjectDigest != null && digests.Contains(row.SubjectDigest)).ExecuteDeleteAsync();
+        await context.Database.ExecuteSqlRawAsync("""
+            DELETE FROM public_content.route_slug_aliases WHERE route_kind='player' AND locale='el'
+             AND ((organization_id='lefteria_fc' AND entity_id='130d36bf-d0ae-4b6a-98f0-b29cbba629c5')
+               OR (organization_id='lefteria_fc_academy' AND entity_id='academy-player'));
+            DELETE FROM public_content.route_slug_aliases WHERE route_kind='staff' AND locale='el'
+             AND organization_id='lefteria_fc' AND entity_id IN ('fixture-roster-coach','old-roster-coach');
+            DELETE FROM public_content.route_legacy_names WHERE route_kind='staff' AND locale='el'
+             AND slug IN ('fixture-roster-coach','old-roster-coach');
+            DELETE FROM public_content.route_legacy_names WHERE route_kind='player' AND locale='el'
+             AND slug IN ('130d36bf-d0ae-4b6a-98f0-b29cbba629c5','academy-player');
+            """);
         await transaction.CommitAsync();
     }
 }

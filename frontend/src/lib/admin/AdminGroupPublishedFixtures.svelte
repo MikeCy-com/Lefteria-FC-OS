@@ -4,7 +4,7 @@
   import type {PublicFixture} from '../public/types.ts';
   import {greekDate,fixtureStatus} from '../public/content.ts';
   import {fixtureInAdminFilter,validCalendarDate} from './group-calendar.ts';
-  import {fixturePublicLink,withFixtureRoutes} from '../public/public-urls.ts';
+  import {fixturePublicLink} from '../public/public-urls.ts';
   type Owner='lefteria_fc'|'lefteria_fc_academy';
   let {groupId,organization,actorId,publicationRevision=0}: {groupId:string;organization:Owner;actorId:string;publicationRevision?:number}=$props();
   let fixtures=$state<PublicFixture[]>([]);
@@ -47,7 +47,7 @@
         if(!res.ok)throw Error('Οι δημοσιευμένοι αγώνες δεν είναι διαθέσιμοι.');
         const raw:unknown=await res.json();
         if(!verified(raw,org))throw Error('Μη επαληθευμένος κατάλογος αγώνων.');
-        if(!controller.signal.aborted)fixtures=withFixtureRoutes(raw.fixtures);
+        if(!controller.signal.aborted)fixtures=raw.fixtures;
       }catch{if(!controller.signal.aborted)unavailable=true;}
       finally{if(!controller.signal.aborted)loading=false;}
     })());
@@ -83,7 +83,7 @@
               {#if fixture.match_time}<small>{fixture.match_time}</small>{/if}</td>
             <th scope="row">{fixture.home_team} <span class="group-score">{fixture.home_score!==null&&fixture.away_score!==null?fixture.home_score+' : '+fixture.away_score:'–'}</span> {fixture.away_team}</th>
             <td>{fixture.venue??'—'}</td><td>{fixtureStatus(fixture)}</td>
-            <td><a href={fixturePublicLink(fixture)}>Προβολή ↗</a></td>
+            <td>{#if fixturePublicLink(fixture)}<a href={fixturePublicLink(fixture)}>Προβολή ↗</a>{:else}—{/if}</td>
           </tr>
         {/each}</tbody>
       </table>

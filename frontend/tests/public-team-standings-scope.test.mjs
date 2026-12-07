@@ -20,7 +20,7 @@ test('non-first Club views never inherit First Team sponsor strip as fallback', 
   assert.match(page, /\{#snippet teamSponsors\(\)\}\s*\{#if isSelectedFirstTeam\}[\s\S]*?<OrganizationSponsorStrip organization="lefteria_fc"/);
   assert.doesNotMatch(page, /data\.site\?\.teams\[0\]\?\.id/);
   assert.match(page, /const matchesTeam =/);
-  assert.match(page, /withPublishedTeam\(path,clubTeams\.find/);
+  assert.match(page, /withPublishedTeam\(path,team\)/);
   assert.match(page, /<PublicTeamMatchOverview \{fixtures\} standings=\{firstTeamStandings\}/);
 });
 
