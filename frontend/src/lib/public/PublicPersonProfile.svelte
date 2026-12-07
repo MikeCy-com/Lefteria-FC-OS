@@ -66,10 +66,11 @@
 {/snippet}
 <section class="person-hero" class:player-profile-hero={!!player} data-testid={player ? "player-hero" : undefined}>
   {#if player}
+    <div class="player-hero-inner">
     {@render portrait()}
     <div class="person-identity">
       <div class="player-nameplate">
-        <span class="person-number" aria-label={`Αριθμός φανέλας ${player.number}`}>{player.number}</span>
+        {#if player.number != null && player.number !== ''}<span class="person-number" aria-label={`Αριθμός φανέλας ${player.number}`}>{player.number}</span>{/if}
         <h1 data-testid="player-name">
           {#if nameParts.length > 1}<span>{nameParts.slice(0,-1).join(' ')}</span>{/if}
           <span class="person-name-highlight">{nameParts.at(-1)}</span>
@@ -94,6 +95,7 @@
         </dl>
       {/if}
     </aside>
+    </div>
   {:else}
     <div class="person-identity">
       <p class="public-eyebrow">ΛΕΥΤΕΡΙΑ FC · ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</p>
@@ -113,6 +115,7 @@
   </nav>
 {/if}
 <section id="player-overview" class="public-section person-content" class:player-content={!!player}>
+  {#if player}<h2 class="profile-overview-title">Επισκόπηση</h2>{/if}
   <dl class="person-facts">{#each facts as [label, value]}{#if value !== null && value !== undefined && value !== ''}<div><dt>{label}</dt><dd>{value}</dd></div>{/if}{/each}</dl>
   {#if player}<section id="player-statistics"><h2>ΣΤΑΤΙΣΤΙΚΑ</h2><PlayerStatistics statistics={player.statistics} />{#if !isAcademyPlayer}<a href={'/team?tab=statistics' + teamQuery}>Στατιστικά ομάδας →</a>{/if}</section>{/if}
   {#if person.bio}<section id={player ? 'player-biography' : undefined} class="person-story"><p class="public-eyebrow">ΤΟ ΠΡΟΦΙΛ</p><h2>ΓΝΩΡΙΣΕ ΤΟΝ {player ? 'ΠΑΙΚΤΗ' : 'ΑΝΘΡΩΠΟ'}</h2><p class="preserve-lines">{person.bio}</p></section>{/if}
@@ -133,12 +136,12 @@
 
 <style>
   .person-breadcrumbs,
-  :global(.public-site) .player-profile-hero,
+  .player-hero-inner,
   :global(.public-site) .player-sections,
   :global(.public-site) .player-content {
     box-sizing: border-box;
     width: 100%;
-    max-width: 1024px;
+    max-width: 1120px;
     margin-inline: auto;
     padding-inline: 16px;
   }
@@ -158,20 +161,28 @@
     outline-offset: 3px;
   }
   :global(.public-site) .player-profile-hero {
+    display: block;
+    min-height: 0;
+    border: 0;
+    background:
+      radial-gradient(ellipse at 34% 0%, color-mix(in srgb, var(--public-gold) 12%, transparent), transparent 68%),
+      linear-gradient(165deg, var(--lf-color-surface), var(--lf-color-bg) 75%);
+  }
+  .player-hero-inner {
     display: grid;
     grid-template-columns: minmax(0, 280px) minmax(0, 1fr) minmax(0, 280px);
-    align-items: start;
-    gap: 32px;
-    min-height: 0;
-    padding-block: 64px;
-    border: 0;
-    background: var(--lf-color-bg);
+    align-items: end;
+    gap: clamp(24px, 3vw, 42px);
+    padding-block: clamp(34px, 5vw, 66px);
   }
   :global(.public-site) .player-profile-hero .person-portrait {
     padding: 0;
     width: 100%;
     height: 320px;
     background: var(--lf-color-surface);
+    border-block-end: 3px solid var(--public-gold);
+    border-radius: 2px;
+    overflow: hidden;
   }
   :global(.public-site) .player-profile-hero .person-portrait :global(img) {
     display: block;
@@ -195,6 +206,7 @@
   :global(.public-site) .player-profile-hero .person-number {
     position: static;
     color: var(--public-gold);
+    z-index: auto;
     font: 800 68px/1 var(--club-display);
   }
   :global(.public-site) .player-profile-hero .person-identity h1 {
@@ -219,7 +231,7 @@
   }
   .player-hero-facts dt { color: var(--public-gold); }
   .player-hero-facts dd { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
-  .player-record { min-width: 0; }
+  .player-record { min-width: 0; padding: 18px; border: 1px solid var(--lf-color-border); background: var(--lf-color-bg); }
   .person-share {
     display: inline-flex;
     align-items: center;
@@ -236,7 +248,7 @@
   }
   .person-share:hover { border-color: var(--public-gold); color: var(--public-gold); }
   .person-share-status { margin-block: 8px 0; font-size: 13px; }
-  .person-stat-line { display: grid; gap: 14px; margin: 32px 0 0; }
+  .person-stat-line { display: grid; gap: 14px; margin: 18px 0 0; }
   .person-stat-label {
     display: flex;
     justify-content: space-between;
@@ -249,6 +261,7 @@
   .person-stat-label dd { margin: 0; color: var(--public-gold); font-variant-numeric: tabular-nums; }
   :global(.public-site) .player-sections {
     display: flex;
+    flex-wrap: wrap;
     gap: 0;
     padding-block: 0;
     border-block-end: 1px solid var(--lf-color-border);
@@ -261,21 +274,37 @@
     text-decoration: none;
   }
   .player-sections a:hover, .player-sections a:focus-visible { color: var(--public-gold); border-color: currentColor; }
-  :global(.public-site) .player-content { padding-block: 40px 64px; }
+  :global(.public-site) .player-content { padding-block: 36px 64px; }
+  .player-content, .player-content section[id] { scroll-margin-block-start: calc(var(--public-header, 72px) + 12px); }
+  .profile-overview-title { margin: 0 0 20px; }
+  .player-content .person-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+    gap: 12px;
+    padding: 0;
+    border: 0;
+  }
+  .player-content .person-facts > div {
+    padding: 14px;
+    min-width: 0;
+    background: var(--lf-color-surface);
+    border-block-start: 2px solid var(--lf-color-border);
+    overflow-wrap: anywhere;
+  }
   .player-return { display: inline-block; padding-block: 14px; color: var(--public-gold); }
 
   @media (max-width: 1120px) {
-    :global(.public-site) .player-profile-hero {
+    .player-hero-inner {
       grid-template-columns: minmax(0, 224px) minmax(0, 1fr) minmax(0, 185px);
       gap: 24px;
     }
   }
   @media (max-width: 850px) {
-    :global(.public-site) .player-profile-hero {
+    .player-hero-inner {
       grid-template-columns: minmax(0, 1fr);
       justify-items: center;
-      gap: 32px;
-      padding-block: 48px;
+      gap: 22px;
+      padding-block: 28px 34px;
       text-align: center;
     }
     :global(.public-site) .player-profile-hero .person-portrait { width: min(224px, 100%); height: 288px; }
