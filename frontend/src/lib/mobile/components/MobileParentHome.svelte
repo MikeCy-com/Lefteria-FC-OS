@@ -185,11 +185,13 @@
   {/if}
 
   <section class="parent-section app-surface" aria-labelledby={id + '-schedule-heading'} data-testid="parent-upcoming-schedule">
-    <div class="parent-section-heading">
+    <div class="parent-section-heading" class:compact-schedule-heading={hasBottomNavigation && activeChild && family?.children.length === 1}>
       <h2 id={id + '-schedule-heading'}>Σήμερα &amp; Επόμενα</h2>
       {#if activeChild && !hasBottomNavigation}
         <button bind:this={calendarTrigger} type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
           data-testid="parent-home-open-calendar">Ημερολόγιο</button>
+      {:else if activeChild && family?.children.length === 1}
+        <span class="schedule-month" aria-hidden="true">{formatCalendarDate(today, { month: 'long', year: 'numeric' })}</span>
       {/if}
     </div>
     {#if activeChild}
@@ -369,6 +371,8 @@
   .parent-settings :global(svg) { flex:none; }
   .parent-section.app-surface { padding:0; border:0; background:none; }
   .parent-section-heading { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; }
+  .compact-schedule-heading { min-height:44px; }
+  .schedule-month { color:var(--lf-muted); font-size:12px; text-align:end; }
   .parent-section h2 { margin:0 0 8px; font:600 16px/1.45 system-ui,sans-serif; }
   .parent-section-heading h2 { margin:0; font:600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   .parent-section:has(.parent-child-list) .parent-section-heading, .parent-section[data-testid="parent-upcoming-schedule"] .parent-section-heading { margin-bottom:10px; }
