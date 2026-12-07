@@ -504,7 +504,7 @@
     .upcoming h2 { font:700 16px/1.2 var(--lf-heading); }
     .upcoming a > span:first-child { gap:0; min-height:40px; align-content:center; }
     .upcoming strong { font-weight:400; line-height:1.45; }
-    .upcoming small { line-height:19.5px; }
+    .upcoming small { position:relative; top:1px; line-height:19.5px; }
     .date-heading { font:700 16px/1.2 var(--lf-heading); }
     .upcoming-detail { display:inline; color:var(--lf-accent); font-size:12px; font-weight:400; }
     .calendar-page.match-list { position:relative; gap:20px; padding-top:16px; }
@@ -578,7 +578,7 @@
     .calendar-page:not(.match-list) .month-heading button { margin-block:-6px; }
     .calendar-page:not(.match-list) .month-arrow { margin-inline:-7px; }
     .month-toggle { position:relative; padding-inline-end:7px; border-color:transparent; }
-    .month-toggle::after { content:''; position:absolute; inset:6px -1px; border:1px solid var(--lf-line); border-radius:4px; pointer-events:none; }
+    .month-toggle::after { content:''; position:absolute; inset:5px -1px; border:1px solid var(--lf-line); border-radius:4px; pointer-events:none; }
   }
   @media(min-width:820px) and (max-width:1023px), (min-width:1200px) {
     .calendar-page { grid-template-columns:minmax(320px,.82fr) minmax(0,1.18fr); align-items:start; }

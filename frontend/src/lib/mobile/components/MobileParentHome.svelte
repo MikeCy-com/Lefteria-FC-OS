@@ -423,7 +423,7 @@
 
   .parent-event { position:relative; border-bottom:1px solid var(--lf-line); background:#0d0f10; }
   .parent-event:last-child { border:0; }
-  .parent-event-row { display:grid; grid-template-columns:48px 32px minmax(0,1fr); align-items:center; gap:12px; min-height:70.4px; padding:7px 54px 7px 9px; }
+  .parent-event-row { display:grid; grid-template-columns:48px 32px minmax(0,1fr); align-items:center; gap:12px; min-height:70.4px; padding:4.75px 54px 4.75px 9px; }
   .parent-event-date { text-align:center; font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; }
   .event-symbol { display:grid; place-items:center; width:32px; height:32px; border-radius:3px; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
   .parent-event-copy { min-width:0; }
@@ -469,7 +469,6 @@
     .parent-child-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
   @media(max-width:359px) {
-    .parent-event-row { grid-template-columns:40px 32px minmax(0,1fr); column-gap:7px; }
     .parent-child-copy strong { font-size:12px; }
     .parent-shortcut-grid > button, .parent-shortcut-pending { min-height:85px; }
   }
