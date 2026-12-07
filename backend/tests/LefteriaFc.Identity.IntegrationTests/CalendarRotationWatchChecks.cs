@@ -10,6 +10,7 @@ internal sealed partial class IdentityHttpChecks
         await using var transaction = await context.Database.BeginTransactionAsync();
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             SELECT set_config('lefteria.fixture_watch_match',{input.Id("rotation-one")},true),
+              set_config('lefteria.fixture_watch_unconfirmed_match',{input.Id("rotation-two")},true),
               set_config('lefteria.fixture_watch_phone',{input.Accounts.StaffPhone.Digits},true)
             """);
         using var resource = typeof(IdentityHttpChecks).Assembly.GetManifestResourceStream("match-rotation-watch-checks.sql")

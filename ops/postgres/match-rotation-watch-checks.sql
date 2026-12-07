@@ -2,6 +2,7 @@
 DO $watch_test$
 DECLARE
   game text:=current_setting('lefteria.fixture_watch_match');
+  unconfirmed_game text:=current_setting('lefteria.fixture_watch_unconfirmed_match');
   phone text:=current_setting('lefteria.fixture_watch_phone');
   session_id uuid:=gen_random_uuid(); actor uuid;
   deadline timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
@@ -25,8 +26,11 @@ BEGIN
     RAISE EXCEPTION 'Future fixture allowed watch pairing';
   EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'watch_match_not_available' THEN RAISE; END IF; END;
   BEGIN
-    UPDATE club.match_workspaces SET attendance_ids=NULL,rotation_order=NULL WHERE kind='match' AND match_id=game;
-    PERFORM club.mobile_pair_rotation_watch(session_id,1,actor,phone,'coach',deadline,game,'pair',code);
+    -- Use the selected fixture whose attendance has never been confirmed.
+    UPDATE club.calendar_items target SET staff_day=confirmed.staff_day,staff_end_day=confirmed.staff_end_day
+      FROM club.calendar_items confirmed WHERE target.kind='match' AND target.id=unconfirmed_game
+        AND confirmed.kind='match' AND confirmed.id=game;
+    PERFORM club.mobile_pair_rotation_watch(session_id,1,actor,phone,'coach',deadline,unconfirmed_game,'pair',code);
     RAISE EXCEPTION 'Unconfirmed attendance allowed watch pairing';
   EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'attendance_required' THEN RAISE; END IF; END;
   result:=club.mobile_pair_rotation_watch(session_id,1,actor,phone,'coach',deadline,game,'pair',code);
