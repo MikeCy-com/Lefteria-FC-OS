@@ -63,13 +63,21 @@ if ! timeout 5m bash -c 'adb wait-for-device && until [[ $(adb shell getprop sys
   tail -45 "$scratch/emulator.log"
   exit 1
 fi
+# A booted Wear emulator defaults to its charging cradle. On Wear OS 5.1 the
+# charging Activity takes the foreground even on an unlocked interactive screen.
+# Simulate a coach wearing an unplugged, charged watch before finishing setup.
+adb emu power ac off
+adb emu power capacity 85
+adb emu power status discharging
+adb shell dumpsys battery unplug
+adb shell dumpsys battery set level 85
+adb shell dumpsys battery set status 3
 adb shell pm list features | tr -d '\r' | grep -Fx 'feature:android.hardware.type.watch'
 adb shell settings put global device_provisioned 1
 adb shell settings put secure user_setup_complete 1
 adb shell settings put secure wearable_setup_complete 1
 adb shell settings put global heads_up_notifications_enabled 0
 adb shell settings put system screen_off_timeout 600000
-adb shell svc power stayon true
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb reverse tcp:18443 tcp:18443
@@ -77,6 +85,11 @@ adb install -g watch/build/outputs/apk/debug/*.apk
 adb install watch/build/outputs/apk/androidTest/debug/*.apk
 # sys.boot_completed can precede the current user's unlocked, credential-ready state.
 timeout 60s bash -c 'until adb shell am get-started-user-state 0 | tr -d "\r" | grep -q RUNNING_UNLOCKED; do sleep 1; done'
+adb shell dumpsys battery | tr -d '\r' > battery.txt
+grep -Eq '^[[:space:]]*AC powered:[[:space:]]*false[[:space:]]*$' battery.txt
+grep -Eq '^[[:space:]]*USB powered:[[:space:]]*false[[:space:]]*$' battery.txt
+grep -Eq '^[[:space:]]*Wireless powered:[[:space:]]*false[[:space:]]*$' battery.txt
+grep -Eq '^[[:space:]]*status:[[:space:]]*3[[:space:]]*$' battery.txt
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 if ! timeout 2m adb shell am instrument -w -r cy.lefteria.rotation.test/cy.lefteria.rotation.WatchSmoke | tee result.txt ||
