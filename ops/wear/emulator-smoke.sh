@@ -68,14 +68,24 @@ adb shell settings put global device_provisioned 1
 adb shell settings put secure user_setup_complete 1
 adb shell settings put secure wearable_setup_complete 1
 adb shell settings put global heads_up_notifications_enabled 0
+adb shell settings put system screen_off_timeout 600000
 adb shell svc power stayon true
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb reverse tcp:18443 tcp:18443
 adb install -g watch/build/outputs/apk/debug/*.apk
 adb install watch/build/outputs/apk/androidTest/debug/*.apk
-timeout 2m adb shell am instrument -w -r cy.lefteria.rotation.test/cy.lefteria.rotation.WatchSmoke | tee result.txt
-grep -F 'INSTRUMENTATION_CODE: -1' result.txt
+# sys.boot_completed can precede the current user's unlocked, credential-ready state.
+timeout 60s bash -c 'until adb shell am get-started-user-state 0 | tr -d "\r" | grep -q RUNNING_UNLOCKED; do sleep 1; done'
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+if ! timeout 2m adb shell am instrument -w -r cy.lefteria.rotation.test/cy.lefteria.rotation.WatchSmoke | tee result.txt ||
+   ! grep -F 'INSTRUMENTATION_CODE: -1' result.txt; then
+  # Record foreground components and lifecycle events only. Never dump the pairing code or HTTP headers.
+  adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
+  adb logcat -d -b events -s wm_on_create_called wm_on_resume_called wm_on_paused_called wm_on_destroy_called | tail -30 || true
+  exit 1
+fi
 grep -F 'pairing and one substitution confirmed' result.txt
 test "$(cat confirmation-count)" = 1
 adb exec-out run-as cy.lefteria.rotation cat files/wear-next-change.png > "$RUNNER_TEMP/wear-next-change.png"

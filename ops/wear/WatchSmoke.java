@@ -27,7 +27,26 @@ import org.json.JSONObject;
 
 /** Runs on the disposable watch. Interacts with the same activity controls as the coach. */
 public final class WatchSmoke extends Instrumentation {
+    // The Wear system can recreate the activity as its display configuration settles after boot.
+    // Keep the current resumed instance. A view tree returned on first launch can be detached.
     private Activity activity;
+    private int resumes, pauses, destroys;
+
+    @Override public void callActivityOnResume(Activity resumed) {
+        super.callActivityOnResume(resumed);
+        if (resumed instanceof MatchActivity) { activity = resumed; resumes++; }
+    }
+
+    @Override public void callActivityOnPause(Activity paused) {
+        if (paused instanceof MatchActivity) { pauses++; if (activity == paused) activity = null; }
+        super.callActivityOnPause(paused);
+    }
+
+    @Override public void callActivityOnDestroy(Activity destroyed) {
+        if (destroyed instanceof MatchActivity) { destroys++; if (activity == destroyed) activity = null; }
+        super.callActivityOnDestroy(destroyed);
+    }
+
     @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
 
     @Override public void onStart() {
@@ -35,7 +54,9 @@ public final class WatchSmoke extends Instrumentation {
         try {
             Intent launch = new Intent().setClassName(getTargetContext(), "cy.lefteria.rotation.MatchActivity");
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            activity = startActivitySync(launch);
+            startActivitySync(launch);
+            waitText(Pattern.compile("Σύνδεση αγώνα"));
+            verifyRecreatedScreen();
             click("Σύνδεση αγώνα");
             TextView code = waitText(Pattern.compile("(?:[A-F0-9]{4} ){5}[A-F0-9]{4}"));
             AtomicReference<String> displayed = new AtomicReference<>();
@@ -54,9 +75,35 @@ public final class WatchSmoke extends Instrumentation {
             report.putString("summary", "pairing and one substitution confirmed");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable error) {
+            AtomicReference<String> state = new AtomicReference<>();
+            runOnMainSync(() -> {
+                View root = activity == null ? null : activity.getWindow().getDecorView();
+                state.set("resumes=" + resumes + ", pauses=" + pauses + ", destroys=" + destroys
+                    + ", attached=" + (root != null && root.isAttachedToWindow())
+                    + ", focused=" + (root != null && root.hasWindowFocus())
+                    + ", interactive=" + getTargetContext().getSystemService(android.os.PowerManager.class).isInteractive()
+                    + ", locked=" + getTargetContext().getSystemService(android.app.KeyguardManager.class).isDeviceLocked());
+            });
             report.putString("failure", error.getClass().getSimpleName() + ": " + error.getMessage());
+            report.putString("watch_lifecycle", state.get());
             finish(Activity.RESULT_CANCELED, report);
         }
+    }
+
+    private void verifyRecreatedScreen() throws Exception {
+        AtomicReference<Activity> original = new AtomicReference<>();
+        runOnMainSync(() -> {
+            original.set(activity);
+            activity.recreate();
+        });
+        long deadline = SystemClock.elapsedRealtime() + 15_000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            AtomicReference<Boolean> replaced = new AtomicReference<>(false);
+            runOnMainSync(() -> replaced.set(activity != null && activity != original.get() && original.get().isDestroyed()));
+            if (replaced.get()) return;
+            Thread.sleep(100);
+        }
+        throw new IllegalStateException("Watch activity was not recreated and resumed");
     }
 
     private void click(String label) throws Exception {
@@ -70,7 +117,11 @@ public final class WatchSmoke extends Instrumentation {
         long deadline = SystemClock.elapsedRealtime() + 25_000;
         while (SystemClock.elapsedRealtime() < deadline) {
             AtomicReference<TextView> found = new AtomicReference<>();
-            runOnMainSync(() -> found.set(find(activity.getWindow().getDecorView(), pattern)));
+            runOnMainSync(() -> {
+                if (activity == null) return;
+                View root = activity.getWindow().getDecorView();
+                if (root.isAttachedToWindow() && root.hasWindowFocus()) found.set(find(root, pattern));
+            });
             if (found.get() != null) return found.get();
             Thread.sleep(200);
         }
