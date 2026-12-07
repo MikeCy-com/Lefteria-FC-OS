@@ -22,7 +22,8 @@ test('homepage puts the principal club journeys ahead of editorial and supporter
   assert.match(home,/\{#if !data\.available && data\.newsAvailable\}/);
   assert.match(home,/site=\{data\.site\} groups=\{data\.navigationGroups\}/);
   assert.match(home,/available=\{data\.newsAvailable\}/);
-  assert.match(hero,/club\?\.motto\?\.trim\(\) \|\| 'ΜΙΑ ΟΜΑΔΑ\. ΕΝΑ ΟΝΕΙΡΟ\.'/);
+  assert.ok(hero.includes('club?.motto?.trim()'));
+  assert.ok(hero.includes('One Team <b aria-hidden="true">•</b> One Dream'));
   assert.match(hero,/class="club-hero-controls"[\s\S]*data-testid="home-brand-interval"/);
   assert.match(home,/section==='match-center'[\s\S]*<HomeMatchShowcase site=\{data\.site\}/);
   assert.doesNotMatch(homeMarkup,/<Fixtures\b/);
@@ -35,7 +36,7 @@ test('masthead and hero remain usable across the inspected desktop and compact v
   assert.match(css,/\.club-hero-media\s*\{[^}]*position: absolute;[^}]*inset: 0;/);
   assert.match(css,/\.club-fixture-strip\s*\{[^}]*grid-column: 2;/);
   assert.match(css,/\.club-hero-controls\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2;/);
-  assert.match(frame,/@media \(min-width: 1024px\)[\s\S]*?--public-rail: 116px/);
+  assert.match(frame,/@media \(min-width: 1024px\)[\s\S]*?--public-rail: clamp\(164px, 12vw, 202px\)/);
   assert.match(css,/min-height: var\(--lf-layout-motto-height, 120px\)/);
   assert.match(css,/\.club-home-community/);
   assert.match(css,/\.home-brand-motto/);

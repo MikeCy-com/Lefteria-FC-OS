@@ -122,6 +122,8 @@ internal sealed partial class IdentityHttpChecks
             // Protect the query contract before moving pagination into SQL.
             // Use the existing disposable fixture, never a hosted database.
             await AssertNewsQueryParityAsync(client);
+            await database.AssertPublicRouteSlugRegistryAsync();
+            await database.AssertPublicCatalogRoutePublicationAsync();
             await database.AssertNewsSlugRegistryAsync();
             await database.AssertConcurrentNewsSlugClaimAsync();
             await database.AssertPublicContentRuntimeBoundaryAsync();

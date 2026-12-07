@@ -9,7 +9,7 @@
     trustedPlayerTrainingResponsesNeeded} from '../role-home.ts';
   import './mobile-theme.css';
   import MobileIcon from './MobileIcon.svelte';
-  import MobileClubPreview from './MobileClubPreview.svelte';
+  import MobileFanClubFeed from './MobileFanClubFeed.svelte';
   import { publicImages } from '../../public/images.ts';
   import type {ClubHomePreview} from '../club-home.ts';
 
@@ -25,7 +25,7 @@
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
   let {role,identityId,userName,organizationId=null,calendar,calendarStatus,
-    calendarError,busy=false,today=clubToday(),clubHome=null,clubHomeLoading=false,onLoadCalendar,onNavigate,onRespond}:Props=$props();
+    calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
   const contextIsCurrent=$derived(calendarStatus==='ready'&&role!=='fan'&&
@@ -74,25 +74,23 @@
 {/snippet}
 
 <section class="role-home" data-testid={role+'-dashboard-home'} data-home-role={role} aria-labelledby={id+'-title'}>
-  <header class="hero app-hero" class:hero-photographic={role==='player'||role==='coach'}
-    data-testid="mobile-role-home-hero"
-    style:background-image={role==='player'||role==='coach'
-      ? `linear-gradient(90deg, color-mix(in srgb, var(--lf-bg) 96%, transparent), color-mix(in srgb, var(--lf-bg) 54%, transparent)), url("${publicImages.hero}")` : undefined}>
-    {#if role==='player'||role==='coach'}<span class="sr-only" data-testid="mobile-role-photo-hero"></span>{/if}
-    {#if role!=='fan'}<p class="app-kicker">{ROLE_NAMES[role]}</p>{/if}
-    <h1 id={id+'-title'}>{homeTitles[role]}</h1>
-    <p class="intro">{userName}</p>
-    {#if role==='fan'}
-      <a class="app-hero-action" href="/app?tab=matches">Αγώνες <MobileIcon name="arrow" size={17} /></a>
-    {:else if !needsOrganization}
-      <button class="app-hero-action" type="button" disabled={busy} onclick={()=>void onNavigate('calendar')}>
-        Άνοιγμα προγράμματος <MobileIcon name="arrow" size={17} />
-      </button>
-    {/if}
-  </header>
   {#if role==='fan'}
-    <MobileClubPreview preview={clubHome} loading={clubHomeLoading} />
+    <MobileFanClubFeed headingId={id+'-title'} preview={clubHome}/>
   {:else}
+    <header class="hero app-hero" class:hero-photographic={role==='player'||role==='coach'}
+      data-testid="mobile-role-home-hero"
+      style:background-image={role==='player'||role==='coach'
+        ? `linear-gradient(90deg, color-mix(in srgb, var(--lf-bg) 96%, transparent), color-mix(in srgb, var(--lf-bg) 54%, transparent)), url("${publicImages.hero}")` : undefined}>
+      {#if role==='player'||role==='coach'}<span class="sr-only" data-testid="mobile-role-photo-hero"></span>{/if}
+      <p class="app-kicker">{ROLE_NAMES[role]}</p>
+      <h1 id={id+'-title'}>{homeTitles[role]}</h1>
+      <p class="intro">{userName}</p>
+      {#if !needsOrganization}
+        <button class="app-hero-action" type="button" disabled={busy} onclick={()=>void onNavigate('calendar')}>
+          Άνοιγμα προγράμματος <MobileIcon name="arrow" size={17} />
+        </button>
+      {/if}
+    </header>
     {#if cancellations.length}
       <section class="panel app-surface cancellations" role="status"
         aria-labelledby={id+'-cancellations'} data-testid="role-home-cancellations">
@@ -216,7 +214,6 @@
 <style>
   .role-home { display:grid; gap:clamp(15px,2.4vw,27px); }
   .hero { grid-column:1/-1; min-height:clamp(216px,26vw,340px); }
-  .role-home[data-home-role='fan'] .hero { min-height:clamp(270px,32vw,455px); }
   .role-home[data-home-role='management'] .hero { min-height:clamp(190px,23vw,255px); }
   .hero-photographic { background-position:center,right center; background-size:cover; background-repeat:no-repeat; }
   .hero .intro { max-width:42ch; margin:0; color:var(--lf-paper); font-size:15px; }

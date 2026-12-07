@@ -3,18 +3,76 @@ export type CatalogKind = 'events' | 'partners' | 'sponsors' | 'seasons';
 export type CatalogScope = 'first_team' | 'academy' | null;
 export const catalogTitles: Record<CatalogKind, string> = { events: 'ΕΚΔΗΛΩΣΕΙΣ', partners: 'ΟΙ ΣΥΝΕΡΓΑΤΕΣ ΜΑΣ', sponsors: 'ΟΙ ΧΟΡΗΓΟΙ ΜΑΣ', seasons: 'ΠΑΛΑΙΟΤΕΡΕΣ ΣΕΖΟΝ' };
 export function catalogScopeLabel(value: string) { return value === 'lefteria_fc_academy' ? 'ΑΚΑΔΗΜΙΑ' : 'ΠΡΩΤΗ ΟΜΑΔΑ'; }
-export function catalogHref(kind: CatalogKind, row: { id: string; organization_id: string }, title: string) {
-  const slug = publicSlug(title).slice(0,70).replace(/-+$/g, '');
-  return `/${kind}/${slug ? slug + '--' : ''}${encodeURIComponent(row.id)}?scope=${row.organization_id === 'lefteria_fc_academy' ? 'academy' : 'first_team'}`;
+type RouteFields = {
+  id: string; organization_id: string; public_slug?: string | null;
+  public_slug_aliases?: readonly string[] | null; transitional_slug?: string;
+  slug?: string; title?: string; name?: string; season_name?: string;
+};
+
+const fallbackName: Record<CatalogKind,string> = { events:'event', partners:'partner', sponsors:'sponsor', seasons:'season' };
+const opaqueToken = /[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|(?:cms-)?[a-f0-9]{32}/gi;
+function readable(kind: CatalogKind, value: string | null | undefined): value is string {
+  return typeof value === 'string' && value.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+    && value.replace(opaqueToken, '') === value && !(kind === 'sponsors' && ['academy','first-team'].includes(value));
+}
+function stem(kind: CatalogKind, row: RouteFields, title: string) {
+  if (kind === 'partners' && row.slug !== row.id && readable(kind,row.slug)) return row.slug;
+  return publicSlug(title.replace(opaqueToken,'')) || fallbackName[kind];
+}
+function nextName(kind: CatalogKind, basis: string, unavailable: ReadonlySet<string>) {
+  let slug = basis;
+  let ordinal = 2;
+  while (!readable(kind,slug) || unavailable.has(slug)) {
+    const suffix = '-' + ordinal++;
+    slug = basis.slice(0,80-suffix.length).replace(/-+$/,'') + suffix;
+  }
+  return slug;
 }
 
+export function catalogTitle(row: RouteFields) { return row.title ?? row.season_name ?? row.name ?? ''; }
 
-/** The canonical detail identity always comes from a published API DTO. */
-export function catalogCanonicalDetailLink(kind: CatalogKind, row: {id:string; organization_id:string}, title: string, partnerSlug?: string|null): string {
-  if(kind === 'partners' && partnerSlug && /^[a-z0-9][a-z0-9-]{0,95}$/.test(partnerSlug))
-    return '/partners/' + encodeURIComponent(partnerSlug)
-      + '?scope=' + (row.organization_id === 'lefteria_fc_academy' ? 'academy' : 'first_team');
-  return catalogHref(kind,row,title);
+/** Scope the complete visible directory before filtering, paginating or rendering marks. */
+export function withCatalogSlugs<T extends RouteFields>(kind: CatalogKind, rows: readonly T[], organization: string): T[] {
+  const visible = rows.filter(row => row.organization_id === organization);
+  const taken = new Set(visible.map(row => row.id));
+  for (const row of visible) {
+    if (readable(kind,row.public_slug)) taken.add(row.public_slug);
+    for (const alias of row.public_slug_aliases ?? []) taken.add(alias);
+  }
+  const names = new Map<string,string>();
+  for (const row of [...visible].sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {
+    if (readable(kind,row.public_slug)) continue;
+    const slug = nextName(kind,stem(kind,row,catalogTitle(row)),taken);
+    taken.add(slug);
+    names.set(row.id,slug);
+  }
+  return visible.map(row => names.has(row.id) ? { ...row, transitional_slug:names.get(row.id) } : row);
+}
+
+export function registeredCatalogRoute(kind: CatalogKind, row: RouteFields) { return readable(kind,row.public_slug); }
+
+export function catalogHref(kind: CatalogKind, row: RouteFields, title: string) {
+  const slug = readable(kind,row.public_slug) ? row.public_slug : readable(kind,row.transitional_slug) ? row.transitional_slug
+    : nextName(kind,stem(kind,row,title),new Set([row.id]));
+  return '/' + kind + '/' + slug + '?scope=' + (row.organization_id === 'lefteria_fc_academy' ? 'academy' : 'first_team');
+}
+
+export function catalogCanonicalDetailLink(kind: CatalogKind, row: RouteFields, title: string, partnerSlug?: string|null) {
+  return catalogHref(kind, partnerSlug ? { ...row, slug:partnerSlug } : row, title);
+}
+
+export function matchingCatalogRows<T extends RouteFields>(kind: CatalogKind, value: string, rows: readonly T[]): T[] {
+  const registered = rows.filter(row => registeredCatalogRoute(kind,row) && row.public_slug === value);
+  if (registered.length) return registered;
+  const aliases = rows.filter(row => registeredCatalogRoute(kind,row) && row.public_slug_aliases?.includes(value));
+  if (aliases.length) return aliases;
+  const exact = rows.filter(row => row.id === value);
+  if (exact.length) return exact;
+  const former = rows.filter(row => kind === 'partners' && row.slug === value);
+  if (former.length) return former;
+  const separator = value.indexOf('--');
+  if (separator > 0) return rows.filter(row => row.id === value.slice(separator + 2));
+  return rows.filter(row => !registeredCatalogRoute(kind,row) && row.transitional_slug === value);
 }
 
 /** Only forward validated list-navigation context, never secrets or arbitrary queries. */

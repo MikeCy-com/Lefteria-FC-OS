@@ -1,10 +1,13 @@
 <script lang="ts">
   import PublicImage from './PublicImage.svelte';
-  import { catalogHref } from './PublicCatalog';
+  import { catalogHref, withCatalogSlugs } from './PublicCatalog';
   import type { PublicOrganization } from './types';
 
   type SponsorMark = {
     id: string;
+    public_slug?: string | null;
+    public_slug_aliases?: readonly string[] | null;
+    transitional_slug?: string;
     organization_id: string;
     name: string;
     logo_url?: string | null;
@@ -18,7 +21,7 @@
 
   // Never reuse a Club sponsor just because it shares a name or logo with
   // an Academy sponsor. The server-projected organization is authoritative.
-  const matching = $derived(sponsors.filter(item => item.organization_id === organization)
+  const matching = $derived(withCatalogSlugs('sponsors',sponsors,organization)
     .sort((a,b) => Number(a.display_order)-Number(b.display_order)||a.name.localeCompare(b.name)));
   const owner = $derived(organization === 'lefteria_fc_academy' ? 'ΑΚΑΔΗΜΙΑΣ' : 'ΠΡΩΤΗΣ ΟΜΑΔΑΣ');
   const directory = $derived(organization === 'lefteria_fc_academy' ? '/sponsors/academy' : '/sponsors/first-team');

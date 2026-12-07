@@ -3,6 +3,7 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {CoachFeedbackTarget} from '../coach-feedback-composer.ts';
   import type {CoachPlayerGoal,CoachGoalOwner} from '../coach-player-goals.ts';
+  import MobileIcon from './MobileIcon.svelte';
   import './mobile-theme.css';
 
   let {controller,onOpenFeedback}:{
@@ -10,6 +11,7 @@
     onOpenFeedback:()=>void|Promise<void>;
   }=$props();
   let targets=$state<CoachFeedbackTarget[]>([]);
+  let search=$state('');
   let loading=$state(true);
   let error=$state<string|null>(null);
   let alive=false,revision=0,goalRevision=0;
@@ -18,6 +20,15 @@
   let goalsBusy=$state(false);
   let goalsError=$state<string|null>(null);
   const key=(target:CoachFeedbackTarget)=>target.organization_id+':'+target.id;
+  const organizationName=(target:CoachFeedbackTarget)=>
+    target.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα';
+  const normalized=(value:string)=>value.normalize('NFD')
+    .replace(/\p{M}/gu,'').toLocaleLowerCase('el-GR').replace(/ς/g,'σ');
+  const searchTerms=$derived(normalized(search.trim()).split(/\s+/).filter(Boolean));
+  const visibleTargets=$derived(targets.filter(target=>{
+    const label=normalized(target.name+' '+organizationName(target));
+    return searchTerms.every(term=>label.includes(term));
+  }));
   const goalCategory:Record<CoachPlayerGoal['category'],string>={
     general:'Γενικός',physical:'Φυσική κατάσταση',technical:'Τεχνική',
     tactical:'Τακτική',mental:'Πνευματική ανάπτυξη',social:'Ομαδικότητα'
@@ -56,12 +67,10 @@
 </script>
 <section class="targets" data-testid="coach-home-feedback-targets" aria-labelledby="coach-home-players-heading">
   <div class="heading">
-    <div><p class="eyebrow">ΠΡΟΠΟΝΗΤΗΣ · ΙΔΙΩΤΙΚΗ ΚΑΘΟΔΗΓΗΣΗ</p>
-      <h2 id="coach-home-players-heading">Παίκτες για προσωπικό feedback</h2>
-    </div>
-    <button type="button" class="refresh" disabled={loading} onclick={()=>void refresh()}>Ανανέωση</button>
+    <h2 id="coach-home-players-heading">Παίκτες για ανατροφοδότηση</h2>
+    <button type="button" class="refresh" data-testid="coach-player-directory-refresh" disabled={loading} onclick={()=>void refresh()}>Ανανέωση</button>
   </div>
-  <p class="hint">Εμφανίζονται μόνο παίκτες με τρέχουσα επαληθευμένη ανάθεση και δυνατότητα ασφαλούς ιδιωτικής αποστολής. Δεν αποτελεί ολόκληρο το ρόστερ.</p>
+  <p class="hint">Παίκτες που σου έχουν ανατεθεί και μπορούν να λάβουν ιδιωτική ανατροφοδότηση.</p>
   {#if loading}
     <p class="state" role="status">Επαλήθευση αναθέσεων…</p>
   {:else if error}
@@ -69,79 +78,120 @@
   {:else if targets.length===0}
     <p class="state">Δεν υπάρχουν αυτή τη στιγμή επιτρεπόμενοι παραλήπτες.</p>
   {:else}
-    <p class="state" role="status" aria-live="polite">{targets.length} επαληθευμένοι παραλήπτες</p>
-    <ul>
-      {#each targets.slice(0,8) as target (target.organization_id+':'+target.id)}
-        <li class="player-row">
-          <span class="avatar" aria-hidden="true">{target.name.charAt(0).toLocaleUpperCase('el-GR')}</span>
-          <span class="player-name"><strong>{target.name}</strong><small>{target.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</small></span>
-          <button type="button" class="goal-toggle"
-            data-testid="coach-player-goals-toggle" disabled={loading}
-            aria-expanded={goalKey===key(target)}
-            onclick={()=>void showGoals(target)}>
-            {goalKey===key(target)?'Κλείσιμο στόχων':'Στόχοι ανάπτυξης'}
-          </button>
-          {#if goalKey===key(target)}
-            <div class="goal-summary" data-testid="coach-player-goal-summary">
-              <p class="privacy-note">Προβολή μόνο · επαληθευμένοι στόχοι της ομάδας σου. Δεν εμφανίζονται αξιολογήσεις ή ιδιωτικές σημειώσεις.</p>
-              {#if goalsBusy}
-                <p class="state" role="status">Επαλήθευση στόχων…</p>
-              {:else if goalsError}
-                <p class="state error" role="alert">{goalsError}</p>
-              {:else if goals.length===0}
-                <p class="state">Δεν υπάρχουν διαθέσιμοι στόχοι για προβολή.</p>
-              {:else}
-                <ul class="goal-list">
-                  {#each goals as goal (goal.id)}
-                    <li class="goal-item">
-                      <strong>{goal.title}</strong>
-                      <small>{goalCategory[goal.category]} · {goal.status==='completed'?'Ολοκληρώθηκε':'Σε εξέλιξη'}
-                        {goal.target_date?' · Έως '+goal.target_date:''}</small>
-                      <label>Πρόοδος {goal.progress}%
-                        <progress value={goal.progress} max="100"></progress>
-                      </label>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-    {#if targets.length>8}<p class="state">Άλλοι {targets.length-8} παραλήπτες διατίθενται στη σύνθεση μηνύματος.</p>{/if}
-    <button type="button" class="open" onclick={()=>void onOpenFeedback()}>
-      Προσωπικό feedback με έλεγχο & υπογραφή ›
+    <label class="directory-search">
+      <span>Αναζήτηση παικτών</span>
+      <input type="search" bind:value={search} autocomplete="off" data-testid="coach-player-directory-search" placeholder="Όνομα ή ομάδα" />
+    </label>
+    <p class="state" role="status">
+      {visibleTargets.length ? `Παίκτες: ${visibleTargets.length} / ${targets.length}` : 'Δεν βρέθηκαν παίκτες για αυτή την αναζήτηση.'}
+    </p>
+    {#if visibleTargets.length}
+      <ul class="directory-list">
+        {#each visibleTargets as target (target.organization_id+':'+target.id)}
+          <li class="player-row">
+            <button type="button" class="goal-toggle"
+              data-testid="coach-player-goals-toggle" disabled={loading}
+              aria-expanded={goalKey===key(target)}
+              onclick={()=>void showGoals(target)}>
+              <span class="avatar" aria-hidden="true"><MobileIcon name="user" size={18}/></span>
+              <span class="player-name"><strong>{target.name}</strong><small>{organizationName(target)}</small></span>
+              <span class="action">{goalKey===key(target)?'Κλείσιμο στόχων':'Στόχοι ανάπτυξης'}</span>
+              <span class="chevron"><MobileIcon name="chevron" size={16}/></span>
+            </button>
+            {#if goalKey===key(target)}
+              <div class="goal-summary" data-testid="coach-player-goal-summary">
+                <p class="privacy-note">Προβολή μόνο · επαληθευμένοι στόχοι της ομάδας σου. Δεν εμφανίζονται αξιολογήσεις ή ιδιωτικές σημειώσεις.</p>
+                {#if goalsBusy}
+                  <p class="state" role="status">Επαλήθευση στόχων…</p>
+                {:else if goalsError}
+                  <p class="state error" role="alert">{goalsError}</p>
+                {:else if goals.length===0}
+                  <p class="state">Δεν υπάρχουν διαθέσιμοι στόχοι για προβολή.</p>
+                {:else}
+                  <ul class="goal-list">
+                    {#each goals as goal (goal.id)}
+                      <li class="goal-item">
+                        <strong>{goal.title}</strong>
+                        <small>{goalCategory[goal.category]} · {goal.status==='completed'?'Ολοκληρώθηκε':'Σε εξέλιξη'}
+                          {goal.target_date?' · Έως '+goal.target_date:''}</small>
+                        <label>Πρόοδος {goal.progress}%
+                          <progress value={goal.progress} max="100"></progress>
+                        </label>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <button type="button" class="open" data-testid="coach-player-directory-feedback" onclick={()=>void onOpenFeedback()}>
+      Ιδιωτική ανατροφοδότηση <MobileIcon name="arrow" size={18}/>
     </button>
   {/if}
 </section>
 <style>
-  .targets{padding:18px 15px;margin:0 14px 22px;border:1px solid #4e3e20;border-radius:13px;background:linear-gradient(135deg,#221d14,#121416);color:var(--lf-text);font-family:var(--lf-body)}
-  .heading{display:flex;align-items:start;justify-content:space-between;gap:10px}
-  .eyebrow{font-size:10px;color:var(--lf-accent-bright);letter-spacing:.1em;font-weight:700}
-  h2{font-size:22px;font-family:var(--lf-heading);line-height:1.15;margin:6px 0}
-  .hint,.state{font-size:12px;line-height:1.65;color:var(--lf-muted)}
-  .error{color:#ffb5af}
-  ul{list-style:none;margin:14px 0;padding:0;display:grid;gap:8px}
-  li{display:flex;gap:10px;align-items:center;border:1px solid #35332e;border-radius:9px;padding:9px}
-  .avatar{width:38px;height:38px;display:grid;place-items:center;flex:0 0 38px;border-radius:10px;background:var(--lf-accent-wash);color:var(--lf-accent-bright);font-weight:700}
-  li .player-name{display:grid;gap:2px;min-width:0;flex:1}
-  .player-row{display:flex;flex-wrap:wrap}
-  .goal-toggle{margin-left:auto;border:1px solid #9d7737;background:#252116;padding:9px 12px}
-  .goal-toggle[aria-expanded='true']{background:#4d3816}
-  .goal-summary{width:100%;border-top:1px solid #655232;padding-top:10px}
-  .privacy-note{font-size:11px;color:var(--lf-muted)}
-  .goal-list{display:grid;gap:7px;padding:0;margin:10px 0}
-  .goal-item{display:grid;gap:5px;background:#191d1e;border-color:#5b4c31}
-  .goal-item strong{font-size:13px}
-  .goal-item small{font-size:11px}
-  .goal-item label{display:grid;gap:5px;font-size:11px}
-  .goal-item progress{width:100%;height:10px;accent-color:#f6bf48}
-  li strong{font-size:13px;overflow-wrap:anywhere}
-  li small{font-size:11px;color:var(--lf-muted)}
-  button{font:inherit;min-height:44px;border-radius:8px;color:var(--lf-accent-bright);cursor:pointer}
-  .refresh{background:transparent;border:1px solid #60502f;padding:8px}
-  .open{width:100%;margin-top:8px;background:#3b2f18;border:1px solid #a87d28;padding:12px}
-  button:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:3px}
-  button:disabled{opacity:.5;cursor:wait}
+  .targets {
+    margin: 0 14px 22px;
+    padding: clamp(14px, 3vw, 24px);
+    border-top: 3px solid var(--lf-accent);
+    background: var(--lf-surface);
+    color: var(--lf-text);
+    font-family: var(--lf-body);
+  }
+  .heading, .open { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h2 { margin: 0; font: 800 clamp(22px, 3vw, 30px)/1.08 var(--lf-heading); }
+  .hint, .state, .privacy-note { color: var(--lf-muted); font-size: 13px; line-height: 1.5; }
+  .error { color: #ffb5af; }
+  button, input { box-sizing: border-box; min-height: 44px; font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: wait; }
+  .refresh { border: 0; padding: 0 4px; background: transparent; color: var(--lf-accent-bright); }
+  .directory-search { display: grid; gap: 4px; margin: 16px 0 8px; }
+  .directory-search span { color: var(--lf-text); font-size: 13px; font-weight: 600; }
+  .directory-search input {
+    width: 100%; padding: 8px 12px; border: 1px solid var(--lf-brand-edge);
+    border-radius: var(--lf-radius); background: var(--lf-bg); color: var(--lf-text);
+  }
+  .directory-list, .goal-list { list-style: none; margin: 0; padding: 0; }
+  .player-row { border-top: 1px solid var(--lf-line); }
+  .player-row:last-child { border-bottom: 1px solid var(--lf-line); }
+  .goal-toggle {
+    display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 16px;
+    align-items: center; gap: 8px; width: 100%; min-height: 58px; padding: 7px 4px;
+    text-align: left; border: 0; background: transparent; color: var(--lf-text);
+  }
+  .goal-toggle:hover, .goal-toggle[aria-expanded='true'] { background: var(--lf-elevated); }
+  .avatar {
+    display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--lf-radius);
+    background: var(--lf-elevated); color: var(--lf-muted);
+  }
+  .player-name { display: grid; gap: 1px; overflow-wrap: anywhere; }
+  .player-name strong { font-size: 15px; }
+  .player-name small, .goal-item small { color: var(--lf-muted); font-size: 12px; }
+  .action { color: var(--lf-muted); font-size: 12px; }
+  .chevron { display: grid; color: var(--lf-accent); }
+  .goal-toggle[aria-expanded='true'] .chevron { transform: rotate(180deg); }
+  .goal-summary { padding: 0 12px 12px; border-inline-start: 2px solid var(--lf-accent); }
+  .privacy-note { margin: 0; padding-top: 10px; }
+  .goal-item { display: grid; gap: 4px; margin-top: 10px; overflow-wrap: anywhere; }
+  .goal-item label { display: grid; gap: 4px; font-size: 12px; }
+  .goal-item progress { width: 100%; height: 8px; accent-color: var(--lf-accent); }
+  .open {
+    width: 100%; margin-top: 16px; padding: 10px 12px; border: 0; border-radius: var(--lf-radius);
+    background: var(--lf-accent); color: var(--lf-on-accent); font-weight: 700;
+  }
+  @media (max-width: 430px) {
+    .goal-toggle { grid-template-columns: 36px minmax(0, 1fr) 16px; column-gap: 10px; row-gap: 0; }
+    .avatar, .chevron { grid-row: span 2; }
+    .player-name { grid-column: 2; }
+    .action { grid-column: 2; grid-row: 2; }
+    .chevron { grid-column: 3; grid-row: 1 / 3; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .goal-toggle { transition: background-color 140ms ease; }
+    .chevron { transition: transform 140ms ease; }
+  }
 </style>

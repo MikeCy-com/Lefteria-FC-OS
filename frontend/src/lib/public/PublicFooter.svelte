@@ -7,7 +7,7 @@
   import type { PublicIconName } from './icon-types';
   import { footerSocialGroups } from './footer-socials.mjs';
   let { club, site = null, organization = 'lefteria_fc' }: { club: PublicClub | null; site?: PublicSite | null; organization?: PublicOrganization } = $props();
-  const clubLinks = [['home','Αρχική','/'],['about','Ο σύλλογος','/about'],['team','Πρώτη ομάδα','/team'],['academy','Ακαδημία','/academy'],['news','Νέα','/news'],['events','Εκδηλώσεις','/events'],['shop','Κατάστημα','/shop'],['contact','Επικοινωνία','/contact'],['registration','Εγγραφές','/academy/registration'],['seasons','Παλαιότερες σεζόν','/seasons'],['partners','Συνεργάτες','/partners']];
+  const clubLinks = [['home','Αρχική','/'],['about','Ο σύλλογος','/about'],['team','Ομάδα','/team'],['academy','Ακαδημία','/academy'],['news','Νέα','/news'],['events','Εκδηλώσεις','/events'],['shop','Κατάστημα','/shop'],['contact','Επικοινωνία','/contact'],['registration','Εγγραφές','/academy/registration'],['seasons','Παλαιότερες σεζόν','/seasons'],['partners','Συνεργάτες','/partners']];
   const academyLinks = [
     ['home','Αρχική','/'],
     ['academy','Ακαδημία','/academy'],

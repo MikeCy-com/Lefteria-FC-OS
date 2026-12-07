@@ -44,6 +44,9 @@ public static partial class MobileIdentityEndpoints
                 context.Request.Path.StartsWithSegments("/api/mobile/chat") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/private") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/app/announcements") ||
+                context.Request.Path.StartsWithSegments("/api/mobile/fan-community/network") ||
+                (HttpMethods.IsPut(context.Request.Method) && context.Request.Path.StartsWithSegments("/api/mobile/fan-community/posts")) ||
+                string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/mobile/fan-community/profile", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/mobile/profile", StringComparison.OrdinalIgnoreCase))
             {
                 const long limit = 16 * 1024;
@@ -109,6 +112,9 @@ public static partial class MobileIdentityEndpoints
                 Execute(() => service.SelectOrganizationAsync(MobilePrincipal.Read(context.User), body.OrganizationId, token), context))
             .WithName("SelectMobileOrganization").Produces<MobileOrganizationContextDto>().WithMobileErrors();
         MapMobileAvatar(endpoints);
+        MapFanCommunityProfile(endpoints);
+        MapFanCommunityPosts(endpoints);
+        MapFanCommunityNetwork(endpoints);
         return endpoints;
     }
 
@@ -129,9 +135,12 @@ public static partial class MobileIdentityEndpoints
             "Επιλέξτε πρώτη ομάδα, ακαδημία ή και τις δύο.")
     };
 
-    internal static async Task<IResult> Execute<T>(Func<Task<T>> action, HttpContext context)
+    internal static Task<IResult> Execute<T>(Func<Task<T>> action, HttpContext context) =>
+        ExecuteResult(async () => TypedResults.Ok(await action()), context);
+
+    private static async Task<IResult> ExecuteResult(Func<Task<IResult>> action, HttpContext context)
     {
-        try { return TypedResults.Ok(await action()); }
+        try { return await action(); }
         catch (MobileAuthException exception)
         {
             if (exception.RetryAfterSeconds is { } retry)

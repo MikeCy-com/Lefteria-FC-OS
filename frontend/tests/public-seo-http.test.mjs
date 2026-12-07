@@ -99,7 +99,7 @@ test('published sitemap endpoint renders actual anonymous projections; preview n
   const xml = await published.text();
   assert.match(xml, /<loc>https:\/\/lefteriafc\.cy\/<\/loc>/);
   assert.match(xml, /\/news\/[^<]+--public-news/);
-  assert.match(xml, /\/academy\/[^<]+--academy-group/);
+  assert.match(xml, /\/academy\/u12<\/loc>/);
   assert.match(xml, /\/pages\/club-history<\/loc>/);
   assert.match(xml, /\/pages\/academy-values\?organization_id=lefteria_fc_academy<\/loc>/);
   assert.doesNotMatch(xml, /\/admin\/|\/app\/|private-user|medical_notes/);

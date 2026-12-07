@@ -8,7 +8,7 @@ export type AdminSectionId = 'website' | 'hub' | 'app' | 'crm' | 'pos' | 'financ
 export interface AdminModule {
   id: string; name: string; description: string;
   status: 'live' | 'planned';
-  href?: '/admin/drills' | '/admin/club' | '/admin/news' | '/admin/website-pages' | '/admin/media' | '/admin/sponsors' | '/admin/trials' | '/admin/pos' | '/admin/groups' | '/admin/announcements' | '/admin/communications' | '/admin/onboarding' | '/admin/leads' | '/admin/referrals' | '/admin/campaigns' | '/admin/finance' | '/admin/attendance' | '/admin/evaluations' | '/admin/documents' | '/admin/hub' | '/admin/hub/subscriptions' | '/admin/schedule' | '/admin/academy-office' | '/admin/matches' | '/admin/staff' | '/admin/users' | '/admin/territories' | '/admin/polls';
+  href?: '/admin/drills' | '/admin/club' | '/admin/news' | '/admin/website-pages' | '/admin/media' | '/admin/sponsors' | '/admin/trials' | '/admin/pos' | '/admin/groups' | '/admin/announcements' | '/admin/communications' | '/admin/onboarding' | '/admin/leads' | '/admin/referrals' | '/admin/campaigns' | '/admin/finance' | '/admin/attendance' | '/admin/evaluations' | '/admin/documents' | '/admin/hub' | '/admin/hub/subscriptions' | '/admin/schedule' | '/admin/academy-office' | '/admin/matches' | '/admin/staff' | '/admin/users' | '/admin/territories' | '/admin/polls' | '/admin/social';
 }
 export interface AdminSection {
   id: AdminSectionId; name: string; description: string; modules: AdminModule[];
@@ -34,6 +34,7 @@ const catalog: readonly Section[] = [
   ] },
   { id: 'app', name: 'Εφαρμογή · Επικοινωνία', description: 'Μόνο η ιδιωτική εφαρμογή μελών: μηνύματα, ανακοινώσεις, ειδοποιήσεις και κανόνες ορατότητας. Δεν αφορά τη δημόσια ιστοσελίδα.', modules: [
     { id: 'communications', name: 'Κέντρο επικοινωνίας εφαρμογής', description: 'Ενοποιημένη εικόνα ανακοινώσεων, ιδιωτικών συνομιλιών, ειδοποιήσεων και συνημμένων με πραγματικές καταστάσεις υλοποίησης.', status: 'live', href: '/admin/communications', scope: 'any', anyPermission: ['teams:write','academy:write'] },
+    { id: 'fan_network', name: 'Κερκίδα φιλάθλων', description: 'Έλεγχος προφίλ και επικοινωνίας φιλάθλων.', status: 'live', href: '/admin/social', scope: 'first-team', anyPermission: ['users:read'] },
     { id: 'announcements', name: 'Ανακοινώσεις εφαρμογής', description: 'Πρόχειρα, εικόνες και PDF, δημοσίευση ανά ομάδα, αναγνώστες και απόσυρση από την εφαρμογή.', status: 'live', href: '/admin/announcements', scope: 'any', anyPermission: ['teams:write','academy:write'] },
     { id: 'polls', name: 'Δημοσκοπήσεις', description: 'Ερωτήσεις προς μέλη ανά οργανισμό. Κάθε επαληθευμένος λογαριασμός ψηφίζει μία φορά. Η αποθήκευση επιλογών καθαρίζει τις ψήφους της ερώτησης.', status: 'live', href: '/admin/polls', scope: 'any', anyPermission: ['wall:read'] },
     { id: 'messages', name: 'Μηνύματα εφαρμογής', description: 'Ιδιωτικές συνομιλίες, ομαδικά μηνύματα, αντιδράσεις και επιβεβαιώσεις ανάγνωσης· σε υλοποίηση.', status: 'planned', scope: 'any', anyPermission: ['messages:read'] },
@@ -103,7 +104,7 @@ export function adminSectionsFor(user: AdminUser): AdminSection[] {
       // Server-side provider/fee operations are independently Super Admin-only.
       if (['payabl','charges','reports'].includes(item.id)) return ['super_admin','accountant'].includes(user.role) &&
         hasAdminPermission(user.permissions,'finance:read');
-      if (item.id === 'users') return user.role === 'super_admin' && hasAdminPermission(user.permissions,'users:read');
+      if (item.id === 'users' || item.id === 'fan_network') return user.role === 'super_admin' && hasAdminPermission(user.permissions,'users:read');
       if (item.id === 'hub_subscriptions') return user.role==='super_admin' && hasAdminPermission(user.permissions,'finance:read');
       if (item.id === 'facilities') return ['manager','super_admin'].includes(user.role) && (
         (organizations.includes('lefteria_fc') && hasAdminPermission(user.permissions,'teams:read')) ||

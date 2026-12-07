@@ -13,9 +13,9 @@ test('public navigation groups match destinations inside First Team', () => {
   assert.ok(paths.every(path => path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/admin') && !path.startsWith('/app')));
 });
 
-test('Academy category appends transliterated readable group links with stable opaque IDs', () => {
+test('Academy category appends transliterated readable group links without exposing database IDs', () => {
   const group = {id:'Case/opaque--id',name:'Ακαδημία Κ-12'};
-  assert.equal(academyGroupLink(group),'/academy/akadimia-k-12--Case%2Fopaque--id');
+  assert.equal(academyGroupLink(group),'/academy/akadimia-k-12');
   const academy = publicNavigation.find(item => item.id === 'academy');
   const links = categoryLinks(academy,[group]);
   assert.equal(links.length,6); assert.deepEqual(links.at(-1),[group.id,group.name,academyGroupLink(group)]);

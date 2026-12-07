@@ -937,6 +937,34 @@ BEGIN
     PERFORM club.ack_mobile_achievement_celebrations(gen_random_uuid(),'35799000000','parent',clock_timestamp()+interval '1 hour',ARRAY[repeat('a',64)]);
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Parent accessed player celebration acknowledgement'; END IF;
+  IF has_table_privilege(current_user,'club.fan_community_profiles','SELECT,INSERT,UPDATE,DELETE') OR
+    has_function_privilege(current_user,'club.fan_community_adult(uuid)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_community_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,text,text,text,text,bytea)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.read_fan_owner_cover(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    THEN RAISE EXCEPTION 'Fan owner profile permission boundary is unsafe'; END IF;
+  IF has_table_privilege(current_user,'club.fan_community_posts','SELECT,INSERT,UPDATE,DELETE') OR
+    has_table_privilege(current_user,'club.fan_community_post_images','SELECT,INSERT,UPDATE,DELETE') OR
+    has_function_privilege(current_user,'club.fan_owner_post_view(club.fan_community_posts)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_owner_posts(uuid,bigint,uuid,text,text,timestamptz,text,uuid,integer,text,text,integer,integer,bytea)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_owner_post_image(uuid,bigint,uuid,text,text,timestamptz,uuid,integer)','EXECUTE')
+    THEN RAISE EXCEPTION 'Fan owner post permissions are unsafe'; END IF;
+  IF has_table_privilege(current_user,'club.fan_network_members','SELECT,INSERT,UPDATE,DELETE') OR
+    has_table_privilege(current_user,'club.fan_network_follows','SELECT,INSERT,UPDATE,DELETE') OR
+    has_table_privilege(current_user,'club.fan_network_exclusions','SELECT,INSERT,UPDATE,DELETE') OR
+    has_table_privilege(current_user,'club.fan_network_search_rates','SELECT,INSERT,UPDATE,DELETE') OR
+    has_table_privilege(current_user,'club.fan_network_messages','SELECT,INSERT,UPDATE,DELETE') OR
+    has_table_privilege(current_user,'club.fan_network_policy','SELECT,INSERT,UPDATE,DELETE') OR
+    has_function_privilege(current_user,'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)','EXECUTE') OR
+    has_function_privilege(current_user,'club.fan_message_policy(text,integer,boolean)','EXECUTE') OR
+    has_function_privilege(current_user,'club.fan_network_active(uuid)','EXECUTE') OR
+    has_function_privilege(current_user,'club.fan_network_age(uuid)','EXECUTE') OR
+    has_function_privilege(current_user,'club.fan_network_hidden(uuid,uuid)','EXECUTE') OR
+    has_function_privilege(current_user,'club.fan_network_owner_view(uuid)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_network_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,boolean,boolean,boolean)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_network_page(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,integer)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_network_relation(uuid,bigint,uuid,text,text,timestamptz,text,uuid)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.fan_network_mail(uuid,bigint,uuid,text,text,timestamptz,uuid,bigint,uuid,text)','EXECUTE')
+  THEN RAISE EXCEPTION 'Fan network privileges are unsafe'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;

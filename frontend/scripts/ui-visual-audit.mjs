@@ -257,42 +257,56 @@ async function verifyPublicNavigation(browser, base) {
       assert.equal(await masthead.getByTestId('public-account-link').getAttribute('href'), '/app');
       assert.equal(await masthead.getByTestId('public-cart-link').getAttribute('href'), '/cart');
       const trigger = masthead.getByTestId('public-menu-open');
-      await trigger.click();
-      const menu = page.getByTestId('public-menu-drawer');
-      await menu.waitFor();
-      assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'none');
-      assert.equal(await menu.getByTestId('public-menu-matches').count(), 0);
-      await menu.getByTestId('public-menu-team').click();
-      await page.waitForFunction(() => document.activeElement?.id === 'public-menu-heading');
-      for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings']]) {
-        assert.equal(await menu.getByTestId('public-submenu-team-'+tab).getAttribute('href'),path);
+      assert.equal(await trigger.isVisible(), !desktop);
+      if (desktop) {
+        const team = navigation.getByTestId('public-rail-team');
+        await team.click();
+        assert.equal(await team.getAttribute('aria-expanded'), 'true');
+        await navigation.locator('a[href="/team?tab=schedule"]:visible').waitFor();
+        await team.click();
+        assert.equal(await team.getAttribute('aria-expanded'), 'false');
+        for (const landmark of [masthead, page.getByTestId('footer')]) {
+          const box = await landmark.boundingBox();
+          assert.ok(box && box.x === 0 && Math.abs(box.width - viewport.width) <= 2);
+        }
+      } else {
+        await trigger.click();
+        const menu = page.getByTestId('public-menu-drawer');
+        await menu.waitFor();
+        assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'none');
+        assert.equal(await menu.getByTestId('public-menu-matches').count(), 0);
+        await menu.getByTestId('public-menu-team').click();
+        await page.waitForFunction(() => document.activeElement?.id === 'public-menu-heading');
+        for (const [tab, path] of [['schedule','/team?tab=schedule'],['results','/team?tab=results'],['standings','/team/standings']]) {
+          assert.equal(await menu.getByTestId('public-submenu-team-'+tab).getAttribute('href'),path);
+        }
+        await menu.getByRole('button',{name:'Όλες οι ενότητες'}).click();
+        await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-team');
+        await menu.getByTestId('public-menu-academy').click();
+        assert.equal(await menu.getByTestId('public-submenu-academy-registration').getAttribute('href'), '/academy/registration');
+        await page.keyboard.press('Escape');
+        await menu.waitFor({state:'hidden'});
+        await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-open');
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.setViewportSize({width:viewport.width,height:420});
+        await trigger.click();
+        await menu.waitFor();
+        assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'club-menu-enter');
+        await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+        const dismiss = menu.getByTestId('public-menu-close');
+        const before = await dismiss.boundingBox();
+        // The drawer can scroll independently of its heading and close button.
+        const scrollTop = await menu.locator('.club-menu-body').evaluate(element => {
+          element.scrollTop = element.scrollHeight;
+          return element.scrollTop;
+        });
+        assert.ok(scrollTop > 0);
+        assert.deepEqual(await dismiss.boundingBox(), before);
+        await dismiss.click();
+        await page.setViewportSize({width:viewport.width,height:viewport.height});
+        await page.emulateMedia({reducedMotion:'reduce'});
       }
-      await menu.getByRole('button',{name:'Όλες οι ενότητες'}).click();
-      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-team');
-      await menu.getByTestId('public-menu-academy').click();
-      assert.equal(await menu.getByTestId('public-submenu-academy-registration').getAttribute('href'), '/academy/registration');
-      await page.keyboard.press('Escape');
-      await menu.waitFor({state:'hidden'});
-      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-menu-open');
-      await page.emulateMedia({reducedMotion:'no-preference'});
-      await page.setViewportSize({width:viewport.width,height:420});
-      await trigger.click();
-      await menu.waitFor();
-      assert.equal(await menu.evaluate(element => getComputedStyle(element).animationName), 'club-menu-enter');
-      await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
-      const dismiss = menu.getByTestId('public-menu-close');
-      const before = await dismiss.boundingBox();
-      // The drawer can scroll independently of its heading and close button.
-      const scrollTop = await menu.locator('.club-menu-body').evaluate(element => {
-        element.scrollTop = element.scrollHeight;
-        return element.scrollTop;
-      });
-      assert.ok(scrollTop > 0);
-      assert.deepEqual(await dismiss.boundingBox(), before);
-      await dismiss.click();
-      await page.setViewportSize({width:viewport.width,height:viewport.height});
-      await page.emulateMedia({reducedMotion:'reduce'});
-      await page.getByRole('button',{name:'Προβολή εικόνας: Πρώτη ομάδα'}).click();
+      await page.getByRole('button',{name:'Προβολή εικόνας: Ομάδα'}).click();
       assert.equal(await page.getByTestId('hero-carousel').getAttribute('data-slide'), 'first-team');
       assert.equal(await page.getByTestId('hero-first-team-link').getAttribute('href'), '/team');
       assert.equal(await page.getByTestId('footer-privacy-link').getAttribute('href'), '/privacy');
@@ -543,14 +557,67 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       });
       const response = await page.goto(base+'/admin',{waitUntil:'domcontentloaded',timeout:30000});
       assert.equal(response?.status(),200);
+      const actions = page.getByTestId('admin-role-action-list');
+      await actions.waitFor({state:'visible',timeout:20000});
+      const clubMetrics = page.getByRole('region',{name:'Στατιστικά συλλόγου',exact:true});
+      await clubMetrics.locator('.admin-club-metrics-grid[aria-busy="false"]').waitFor({state:'visible'});
+      const metricValues = clubMetrics.locator('.admin-club-metrics-grid strong');
+      await metricValues.first().filter({hasText:/^1$/}).waitFor({state:'visible'});
+      assert.deepEqual(await metricValues.allTextContents(),['1','0','0','0']);
+      const cards = actions.getByRole('link');
+      assert.equal(await cards.count(),6);
+      const actionBox = await actions.boundingBox(), panelBox = await clubMetrics.boundingBox();
+      assert.ok(actionBox && panelBox && panelBox.y >= actionBox.y + actionBox.height);
+      assert.ok(Math.abs(actionBox.x-panelBox.x) < 2 && Math.abs(actionBox.width-panelBox.width) < 2);
+      if (viewport.width >= 1440) {
+        const actionTops = await cards.evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
+        const metricTops = await metricValues.evaluateAll(items => items.map(item => item.parentElement.getBoundingClientRect().top));
+        assert.equal(new Set(actionTops).size,1,'Six actions should share a desktop row');
+        assert.equal(new Set(metricTops).size,1,'Club counts should share a desktop row');
+      }
+      await page.screenshot({path:path.join(artifacts,'admin-dashboard-cards-'+viewport.name+'.png'),animations:'disabled'});
       const sidebar = page.getByTestId('admin-structured-navigation');
-      if (viewport.width <= 760) {
-        const toggle = page.locator('button[aria-controls="admin-navigation"]');
+      const compactAdmin = viewport.width < 1024;
+      const toggle = page.locator('button[aria-controls="admin-navigation"]');
+      if (compactAdmin) {
+        const drawer = page.getByRole('dialog',{name:'Μενού'});
+        const close = drawer.getByRole('button',{name:'Κλείσιμο μενού'});
+        const main = page.locator('#admin-main');
         await toggle.waitFor({state:'visible',timeout:20000});
+        const mainBefore = await main.boundingBox();
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
         assert.equal(await sidebar.isVisible(), false);
         await toggle.click();
+        await close.waitFor({state:'visible'});
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+        assert.ok(await drawer.evaluate(dialog => dialog.matches(':modal')));
+        assert.ok(await close.evaluate(button => button === document.activeElement));
+        const box = await drawer.boundingBox();
+        const mainAfter = await main.boundingBox();
+        assert.ok(box && box.x === 0 && box.y === 0 && box.width === 288 && box.height === viewport.height);
+        assert.equal(mainAfter?.y,mainBefore?.y,'Opening the drawer moved the workspace');
+        assert.ok(await main.evaluate(el => { el.focus(); return document.activeElement !== el; }));
+        await page.keyboard.press('Escape');
+        await drawer.waitFor({state:'hidden'});
+        assert.ok(await toggle.evaluate(button => button === document.activeElement));
+        await toggle.click();
+        await close.click();
+        await drawer.waitFor({state:'hidden'});
+        await toggle.click();
+        await page.mouse.click(viewport.width-4,56);
+        await drawer.waitFor({state:'hidden'});
+        await toggle.click();
+        await page.setViewportSize({width:1100,height:viewport.height});
+        await toggle.waitFor({state:'hidden'});
+        await sidebar.waitFor({state:'visible'});
+        // CSS exposes the desktop sidebar as soon as the viewport changes; wait for its media-query listener to dismiss the modal and release the scroll lock.
+        await page.waitForFunction(()=>!document.querySelector('dialog:modal')&&document.body.style.overflow!=='hidden');
+        assert.equal(await page.locator('dialog:modal').count(),0);
+        assert.notEqual(await page.evaluate(()=>document.body.style.overflow),'hidden');
+        await page.setViewportSize({width:viewport.width,height:viewport.height});
+        await toggle.waitFor({state:'visible'});
+        await toggle.click();
+        await close.waitFor({state:'visible'});
       }
       await sidebar.waitFor({state:'visible',timeout:20000});
       // The new sidebar is deliberately compact: only work-area headers show
@@ -626,7 +693,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         viewport.name+' authenticated admin overflows document');
       assert.ok(values.sidebarScrollWidth <= values.sidebarClientWidth + 2,
         viewport.name+' admin menu should not scroll horizontally');
-      if (viewport.width > 760) {
+      if (!compactAdmin) {
         assert.ok(values.sidebarWidth >= 204 && values.sidebarWidth <= 249,
           viewport.name+' admin sidebar must fit the shared work area');
       }
@@ -649,6 +716,13 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const screenshot = 'admin-auth-sidebar-' + viewport.name + '.png';
       await page.screenshot({path:path.join(artifacts,screenshot),fullPage:!routeFilter,animations:'disabled',timeout:30000});
       measurements.push({viewport:viewport.name,screenshot,...values,contrast:Math.round(textContrast(values.linkColor,values.navColor)*100)/100});
+      if (compactAdmin) {
+        await news.click();
+        await page.waitForURL(url => url.pathname === '/admin/news');
+        await toggle.waitFor({state:'visible'});
+        assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+        assert.equal(await page.locator('dialog:modal').count(),0);
+      }
       for (const [route,testid] of [
         ['users','admin-users-directory'],['staff','admin-staff-workspace'],
         ['drills','central-academy-drills'],['territories?organization_id=lefteria_fc_academy','admin-football-territories']

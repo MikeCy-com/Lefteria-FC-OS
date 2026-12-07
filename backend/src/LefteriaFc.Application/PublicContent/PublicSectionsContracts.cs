@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LefteriaFc.Application.PublicContent;
 
 // Source public React cards, not the overbroad legacy API objects, define these
@@ -26,9 +28,17 @@ public sealed record PublicSectionGallery(string Id, string OrganizationId, stri
 public sealed record PublicSectionHighlight(string? Value, string? Label);
 public sealed record PublicSectionBlock(string? Id, string Type, string? Title, string? Content, string? ImageUrl, string? LinkUrl,
     string? LinkText, IReadOnlyList<string> Images, IReadOnlyList<PublicSectionHighlight> Items);
+public abstract record PublicCatalogIdentity
+{
+    // Absent while assembling immutable signed import documents.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PublicSlugAliases { get; init; }
+}
 public sealed record PublicSectionSponsor(string Id, string OrganizationId, string Name, string? Description, string? LogoUrl,
     string? BannerUrl, string? Website, string? Facebook, string? Instagram, string? Twitter, string? Youtube, string? Linkedin,
-    string Level, string SponsorType, int DisplayOrder, IReadOnlyList<PublicSectionBlock> ContentBlocks);
+    string Level, string SponsorType, int DisplayOrder, IReadOnlyList<PublicSectionBlock> ContentBlocks) : PublicCatalogIdentity;
 public sealed record PublicSectionPartnerStaff(string Name, string? Role, string? PhotoUrl, string? Bio);
 public sealed record PublicSectionBenefit(string Title, string? Description, string? Icon);
 public sealed record PublicSectionSocial(string Platform, string Url);
@@ -36,10 +46,10 @@ public sealed record PublicSectionPartner(string Id, string OrganizationId, stri
     string? Tagline, string? HeroImageUrl, string? HeadshotUrl, string? ExecutiveName, string? ExecutiveRole, string? Bio,
     IReadOnlyList<string> BioBullets, IReadOnlyList<PublicSectionPartnerStaff> StaffMembers, IReadOnlyList<PublicSectionBenefit> Benefits,
     string? WebsiteUrl, IReadOnlyList<PublicSectionSocial> Socials, string? CtaTitle, string? CtaText,
-    string? CtaButton1Label, string? CtaButton1Url, string? CtaButton2Label, string? CtaButton2Url, int DisplayOrder);
+    string? CtaButton1Label, string? CtaButton1Url, string? CtaButton2Label, string? CtaButton2Url, int DisplayOrder) : PublicCatalogIdentity;
 public sealed record PublicSectionEvent(string Id, string OrganizationId, string Title, string? Description, string EventType,
     DateTimeOffset StartAt, DateTimeOffset? EndAt, string? Location, string? CoverImageUrl, int? Capacity, decimal? PriceEur,
-    string? RegistrationUrl, string Status, bool IsFeatured);
+    string? RegistrationUrl, string Status, bool IsFeatured) : PublicCatalogIdentity;
 public sealed record PublicSectionProduct(string Id, string OrganizationId, string Name, string? Description, decimal Price,
     string? ImageUrl, string Category, IReadOnlyList<string> Sizes, bool InStock, string ProductType, IReadOnlyList<string> DeliveryOptions);
 public sealed record PublicSectionTrials(string Id, string OrganizationId, bool Open, string? Headline, string? Subtitle,
@@ -51,7 +61,7 @@ public sealed record PublicSectionReview(string Id, string OrganizationId, strin
 public sealed record PublicSectionArchivePlayer(string PlayerId, string Name, int? Number, string? ImageUrl, PublicSectionStatistics Statistics);
 public sealed record PublicSectionArchive(string Id, string OrganizationId, string SeasonId, string SeasonName, DateTimeOffset? ArchivedAt,
     string TeamType, IReadOnlyList<PublicSectionFixture> Fixtures, IReadOnlyList<PublicSectionStanding> Standings,
-    IReadOnlyList<PublicSectionArchivePlayer> PlayerStats, string? TopScorerName, int TopScorerGoals);
+    IReadOnlyList<PublicSectionArchivePlayer> PlayerStats, string? TopScorerName, int TopScorerGoals) : PublicCatalogIdentity;
 public sealed record PublicSectionAcademyStats(string Id, string OrganizationId, int AgeGroups, int Athletes,
     int? TrainingsPerWeek, int? DedicationPct, DateTimeOffset MeasuredAt);
 public sealed record PublicSectionPotmCandidate(string PlayerId, string Name, int Number, string? Position, string? ImageUrl, int Votes);

@@ -27,13 +27,16 @@ test('native one-level category disclosures expose keyboard focus and selected-p
   assert.match(frame,/aria-current=\{active==='account'/);
 });
 
-test('phone admin navigation is a toggled bounded menu with a single column on narrow devices',()=>{
-  assert.match(frame,/aria-controls="admin-navigation" aria-expanded=\{navigationOpen\}/);
-  assert.match(frame,/id="admin-navigation" data-navigation-open=\{navigationOpen\}/);
-  assert.match(css,/@media \(max-width: 760px\)/);
-  assert.match(css,/max-height:\s*min\(72dvh, 550px\)/);
-  assert.match(css,/\.admin-sidebar\[data-navigation-open='false'\] \{ display:\s*none/);
-  assert.match(css,/grid-template-columns:\s*minmax\(0, 1fr\)/);
+test('narrow admin navigation uses a labelled modal drawer and the shared role-scoped menu',()=>{
+  assert.match(frame,/aria-haspopup="dialog" aria-controls="admin-navigation" aria-expanded=\{navigationOpen\}/);
+  assert.match(frame,/<dialog id="admin-navigation"[^>]*aria-labelledby="admin-drawer-title"/);
+  assert.match(frame,/drawer\.showModal\(\)/);
+  assert.match(frame,/lockPageScroll\(document\)/);
+  assert.equal((frame.match(/\{@render workspaceNavigation\(\)\}/g)||[]).length,2);
+  assert.match(css,/@media \(max-width: 1023px\)/);
+  assert.match(css,/\.admin-drawer::backdrop/);
+  assert.match(css,/width:\s*min\(18rem, 85vw\)/);
+  assert.match(css,/prefers-reduced-motion: no-preference/);
   assert.match(css,/scrollbar-width:\s*thin/);
 });
 

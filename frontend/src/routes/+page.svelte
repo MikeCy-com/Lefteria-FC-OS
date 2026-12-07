@@ -26,7 +26,9 @@
   const academySpotlight = $derived(homepageAcademySpotlightPage(websitePages?.lefteria_fc_academy ?? [], 'lefteria_fc_academy'));
   const homePageRecord = $derived(websitePages?.lefteria_fc?.find(item=>item.slug==='canonical-home-sections'));
   const homeSections = $derived(resolveNativeSectionLayout('canonical-home-sections',homePageRecord?.page.native_sections)
-    ?.placements.filter(item=>item.enabled&&item.id!=='hero').map(item=>item.id) ?? ['destinations','editorial','sideline-promo','news','match-center','player-of-the-month','standings','academy-spotlight','reviews','sponsors']);
+    ?.placements.filter(item=>item.enabled&&item.id!=='hero').map(item=>item.id) ?? ['destinations','editorial','sideline-promo','news','match-center','standings','player-of-the-month','academy-spotlight','reviews','sponsors']);
+  const centreIndex = $derived(homeSections.indexOf('match-center'));
+  const standingsBesideMatches = $derived(centreIndex >= 0 && homeSections[centreIndex + 1] === 'standings');
   const homeEditorialBlocks = $derived(nativeEditorialBlocks(websitePages?.lefteria_fc ?? [],'lefteria_fc','canonical-home-sections'));
   const homeEditorialLayout = $derived(nativeEditorialPageLayout(websitePages?.lefteria_fc ?? [],'lefteria_fc','canonical-home-sections'));
 </script>
@@ -63,10 +65,15 @@
           {#if !data.available && data.newsAvailable}<div class="home-public-feed-unavailable" role="status" data-testid="home-source-unavailable"><Unavailable /></div>{/if}
           <div data-native-section="news"><HomeNews articles={data.news?.items ?? []} available={data.newsAvailable} /></div>
         {:else if section==='match-center'}
-          <div data-native-section="match-center"><HomeMatchShowcase site={data.site} available={data.available} /></div>
+          <div data-native-section="match-center">
+            {#snippet standings()}
+              <div data-native-section="standings"><HomeStandingsPreview standings={data.homeStandings} available={data.homeFootballAvailable} compact /></div>
+            {/snippet}
+            <HomeMatchShowcase site={data.site} available={data.available} standings={standingsBesideMatches ? standings : undefined} />
+          </div>
         {:else if section==='player-of-the-month'}
           <div data-native-section="player-of-the-month"><HomePotmCallout potm={data.homePotm} available={data.homeFootballAvailable} /></div>
-        {:else if section==='standings'}
+        {:else if section==='standings' && !standingsBesideMatches}
           <div data-native-section="standings"><HomeStandingsPreview standings={data.homeStandings} available={data.homeFootballAvailable} /></div>
         {:else if section==='academy-spotlight' && data.available}
           <div data-native-section="academy-spotlight"><HomeAcademySpotlight site={data.site} groups={data.navigationGroups} editorial={academySpotlight} /></div>

@@ -10,10 +10,11 @@ const styles=read('club-site.css');
 const navigation=read('PublicNavigation.svelte');
 const footer=read('PublicFooter.svelte');
 
-test('homepage hero uses canonical editorial asset independent of academy groups',()=>{
-  assert.match(hero,/const backgrounds = \$derived\(\[firstTeamBanner \|\| club\?\.stadium_image_url \|\| publicImages\.hero,\s*academyBanner\]\)/);
+test('homepage opens with the Academy player and keeps separate published covers for both slides',()=>{
+  assert.ok(hero.includes('src: academyBanner, fallback: publicImages.hero'));
+  assert.ok(hero.includes('src: firstTeamBanner || club?.stadium_image_url, fallback: publicImages.pitch'));
   assert.match(hero,/firstTeamHeroBanner\(site\?\.teams\)/);
-  assert.match(hero,/const academySlide = \$derived\(index === 1\)/);
+  assert.match(hero,/const academySlide = \$derived\(index === 0\)/);
   assert.match(hero,/data-testid="hero-carousel"/);
   assert.match(hero,/data-testid="public-hero-fixture"/);
   assert.match(hero,/data-testid="hero-slide-controls"/);

@@ -84,7 +84,7 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     assert.equal((await detail(url('/events/event'),'events',event.id)).event.id,event.id);
     await assert.rejects(detail(url('/events/event'),'events','event--case'),error=>error.status===404);
     const sponsors=await list(url('/sponsors/first-team?scope=academy'),'sponsors','first_team');assert.equal(sponsors.cards.length,1);assert.equal(sponsors.cards[0].organization,club);
-    assert.match(sponsors.cards[0].href,/Sponsor%2FID/);
+    assert.equal(new URL(sponsors.cards[0].href,url('/')).pathname,'/sponsors/recorded-sponsor');
     assert.equal(sponsors.fixedScope,'first_team');
     const firstTeamSponsorLink=new URL(sponsors.cards[0].href,'https://preview.test');
     assert.equal(firstTeamSponsorLink.searchParams.get('scope'),'first_team');

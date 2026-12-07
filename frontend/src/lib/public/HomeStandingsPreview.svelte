@@ -3,11 +3,15 @@
   import PublicImage from './PublicImage.svelte';
   import Icon from './PublicIcon.svelte';
 
-  let { standings = [], available = true }: { standings: PublicSectionStanding[]; available?: boolean } = $props();
+  let { standings = [], available = true, compact = false }: { standings: PublicSectionStanding[]; available?: boolean; compact?: boolean } = $props();
+  function isClubRow(name:string) {
+    const key = name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('el');
+    return ['lefteria fc','λευτερια fc','λευτερια φκ'].includes(key);
+  }
   const rows = $derived(standings.slice(0, 5));
 </script>
 
-<section class="home-standings" aria-labelledby="home-standings-title" data-testid="home-standings-preview">
+<section class="home-standings" class:compact aria-labelledby="home-standings-title" data-testid="home-standings-preview">
   <header>
     <div><p class="public-eyebrow">{rows[0]?.competition || 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p><h2 id="home-standings-title">ΒΑΘΜΟΛΟΓΙΑ</h2></div>
     <a href="/team/standings">ΠΛΗΡΗΣ ΒΑΘΜΟΛΟΓΙΑ <Icon name="arrow" size={17} /></a>
@@ -19,7 +23,7 @@
         <thead><tr><th scope="col">Θ.</th><th scope="col">ΟΜΑΔΑ</th><th scope="col">ΑΓ</th><th scope="col">Ν</th><th scope="col">Ι</th><th scope="col">Η</th><th scope="col">ΔΓ</th><th scope="col">ΒΑΘ</th></tr></thead>
         <tbody>
           {#each rows as row, index (row.id)}
-            <tr class:club-row={row.team_name.trim().toLocaleLowerCase('el') === 'lefteria fc' || row.team_name.trim().toLocaleLowerCase('el') === 'λευτερια fc'}>
+            <tr class:club-row={isClubRow(row.team_name)}>
               <td>{index + 1}</td>
               <th scope="row"><span class="standing-team">{#if row.team_logo}<PublicImage src={row.team_logo} alt="" />{/if}<span>{row.team_name}</span></span></th>
               <td>{row.played}</td><td>{row.won}</td><td>{row.drawn}</td><td>{row.lost}</td>
@@ -55,4 +59,15 @@
   tr.club-row{background:color-mix(in srgb,var(--lf-color-accent,#f6bb38) 9%,transparent)}
   .home-standings-empty{margin:0;padding:22px 0;color:var(--lf-color-muted,#aaa)}
   @media(max-width:600px){header{align-items:start;flex-direction:column} th,td{padding:11px 8px}}
+  .compact { padding:clamp(12px,1.5vw,20px);background:var(--lf-color-surface);border:1px solid var(--lf-color-border); }
+  .compact header { align-items:center;gap:8px; }
+  .compact header a { min-height:44px; }
+  .compact h2 { font-size:clamp(20px,2vw,28px); }
+  .compact table { min-width:0; }
+  .compact :is(td,th) { padding:10px 4px;white-space:normal;overflow-wrap:anywhere; }
+  .compact tr > :nth-child(n+4):nth-child(-n+6) { display:none; }
+  .compact .standing-team { gap:4px; }
+  .compact .standing-team :global(img) { width:21px;height:21px; }
+  .compact tr.club-row { background:var(--lf-color-text);color:var(--lf-color-bg); }
+  .compact tr.club-row td { color:inherit; }
 </style>

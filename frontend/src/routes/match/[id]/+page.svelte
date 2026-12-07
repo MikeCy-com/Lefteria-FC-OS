@@ -1,6 +1,7 @@
 <script lang="ts">
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import TeamCrest from '../../../lib/public/TeamCrest.svelte';
+  import MatchHistory from '../../../lib/public/MatchHistory.svelte';
   import PublicIcon from '../../../lib/public/PublicIcon.svelte';
   import { fixtureStatus, greekDate } from '../../../lib/public/content';
   import { CLUB_TIME_ZONE, kickoffInstant } from '../../../lib/public/fixture-clock';
@@ -57,6 +58,7 @@
         {#if fixture.venue}<p><PublicIcon name="pin" size={17} /><span>{fixture.venue}</span></p>{/if}
       </footer>
     </article>
+    <MatchHistory {fixture} fixtures={data.site?.fixtures ?? []} />
   </section>
 </PublicShell>
 
