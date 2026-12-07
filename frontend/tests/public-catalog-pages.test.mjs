@@ -111,6 +111,7 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     const {default:List}=await import('../src/lib/public/PublicCatalogList.svelte');
     const partnersHtml=render(List,{props:{data:partnerList}}).body;
     assert.match(partnersHtml,/ΛΕΥΤΕΡΙΑ FC <em[^>]*>PARTNERS<\/em>/);
+    assert.match(partnersHtml,/ΣΥΛΛΟΓΟΣ &amp; ΑΚΑΔΗΜΙΑ/);
     assert.match(partnersHtml,/href="\/contact\?topic=partnership"/);
     const academyPartnersHtml=render(List,{props:{data:await list(url('/partners?scope=academy'),'partners')}}).body;
     assert.match(academyPartnersHtml,/href="\/contact\?topic=partnership(?:&amp;|&)team=academy"/);

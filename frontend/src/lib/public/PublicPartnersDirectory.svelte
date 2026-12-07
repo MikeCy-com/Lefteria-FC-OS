@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CatalogData } from '../server/public-catalog';
-  import { catalogListHref, partnerIntroduction, partnerTypeLabel, type CatalogScope } from './PublicCatalog';
+  import { catalogListHref, catalogScopeLabel, partnerIntroduction, partnerTypeLabel, type CatalogScope } from './PublicCatalog';
   import PublicIcon from './PublicIcon.svelte';
   import PublicImage from './PublicImage.svelte';
 
@@ -36,7 +36,10 @@
               {#if card.image}<PublicImage src={card.image} alt="" />{:else}<PublicIcon name="users" size={32} />{/if}
             </div>
             <div class="partner-copy">
-              <span class="partner-badge">{partnerTypeLabel(card.label)}</span>
+              <div class="partner-card-badges">
+                <span class="partner-badge">{partnerTypeLabel(card.label)}</span>
+                <span class="partner-badge partner-scope">{card.scopeLabel || catalogScopeLabel(card.organization)}</span>
+              </div>
               <h3>{card.title}</h3>
               {#if card.summary}<p>{card.summary}</p>{/if}
               {#if card.executiveName}<p class="executive">{#if card.executiveRole}{card.executiveRole} · {/if}{card.executiveName}</p>{/if}
@@ -83,6 +86,8 @@
   .partner-photo :global(img[data-fallback="true"]) { visibility:hidden; }
   .partner-card:is(:hover,:focus-visible) .partner-photo :global(img) {transform:scale(1.025);}
   .partner-copy { display:grid;align-content:start;justify-items:start;gap:12px;padding:clamp(16px,1.6vw,24px); }
+  .partner-card-badges { display:flex;flex-wrap:wrap;gap:6px; }
+  .partner-scope { color:var(--lf-color-muted); }
   .partner-copy h3 { font-size:clamp(21px,1.8vw,27px);line-height:1.08;overflow-wrap:anywhere; }
   .partner-copy p,.join-partners p { color:var(--lf-color-muted);line-height:1.55; }
   .partner-copy .executive { width:100%;border-top:1px solid var(--lf-color-border);padding-top:12px;font-size:.85rem; }

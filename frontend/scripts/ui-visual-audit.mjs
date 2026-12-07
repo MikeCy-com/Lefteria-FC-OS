@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
 import { verifyPlayer360Navigation } from './player360-browser-check.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
@@ -610,6 +611,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await page.setViewportSize({width:1100,height:viewport.height});
         await toggle.waitFor({state:'hidden'});
         await sidebar.waitFor({state:'visible'});
+        // CSS exposes the desktop sidebar as soon as the viewport changes; wait for its media-query listener to dismiss the modal and release the scroll lock.
+        await page.waitForFunction(()=>!document.querySelector('dialog:modal')&&document.body.style.overflow!=='hidden');
         assert.equal(await page.locator('dialog:modal').count(),0);
         assert.notEqual(await page.evaluate(()=>document.body.style.overflow),'hidden');
         await page.setViewportSize({width:viewport.width,height:viewport.height});
@@ -1277,6 +1280,10 @@ try {
   catch(error){failures.push('Native WYSIWYG palette override: '+(error.stack??error.message));}
   if (!routeFilter && !viewportFilter) try {await verifyPublicNavigation(browser,base);}
   catch(error){failures.push('Public menu and homepage navigation: '+(error.stack??error.message));}
+  if (!routeFilter && !viewportFilter) try {
+    const publicPartners = await verifyPublicPartnerDirectory(browser);
+    await writeFile(path.join(artifacts,'public-partner-directory.json'),JSON.stringify(publicPartners,null,2)+'\n');
+  } catch(error) { failures.push('Public partner directory browser check: '+(error.stack??error.message)); }
   let installation = [];
   if (!routeFilter && !viewportFilter) try { installation = await verifyAppInstall(browser, base, artifacts); }
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }

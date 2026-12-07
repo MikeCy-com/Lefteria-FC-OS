@@ -668,6 +668,8 @@ BEGIN
                   'marketing.social_authorization_begin(text,text,text)'::regprocedure,
                   'marketing.social_authorization_consume(text,text)'::regprocedure,
                   'marketing.social_authorization_stage(text,text,text,jsonb)'::regprocedure,
+                  'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)'::regprocedure,
+                  'club.fan_message_policy(text,integer,boolean)'::regprocedure,
                   'marketing.social_settings_read(text,text)'::regprocedure,
                   'marketing.social_authorization_select(text,text,text)'::regprocedure,
                   'marketing.social_connection_disconnect(text,text,uuid,integer)'::regprocedure,
@@ -792,4 +794,15 @@ REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fa
 REVOKE ALL ON FUNCTION hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean), hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON club.fan_network_members,club.fan_network_follows,club.fan_network_exclusions,club.fan_network_search_rates,club.fan_network_messages,club.fan_network_policy FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.fan_network_owner(uuid,bigint,uuid,text,text,timestamptz,text,integer,boolean,boolean,boolean),
+  club.fan_network_page(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,integer),
+  club.fan_network_relation(uuid,bigint,uuid,text,text,timestamptz,text,uuid),
+  club.fan_network_mail(uuid,bigint,uuid,text,text,timestamptz,uuid,bigint,uuid,text),
+  club.fan_network_active(uuid),
+  club.fan_network_age(uuid),
+  club.fan_network_hidden(uuid,uuid),
+  club.fan_network_owner_view(uuid) FROM PUBLIC, :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION club.fan_network_review(text,text,text,uuid,integer,boolean,integer),
+  club.fan_message_policy(text,integer,boolean) TO :"admin_auth_role";
 COMMIT;
