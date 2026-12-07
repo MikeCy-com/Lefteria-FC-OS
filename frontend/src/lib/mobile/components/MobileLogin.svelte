@@ -101,7 +101,7 @@
 
   <main class="login-content">
     <div class="phone-brand">
-      <img src="/mobile/club-logo.png" width="128" height="128" alt="" />
+      <a href="/" aria-label="Λευτεριά FC · Ιστοσελίδα συλλόγου"><img src="/mobile/club-logo.png" width="128" height="128" alt="" /></a>
       <p>ΛΕΥΤΕΡΙΑ FC</p>
       <span>Μία Ομάδα <b>•</b> Ένα Όνειρο</span>
     </div>
@@ -268,14 +268,15 @@
   .login-install :global(.public-app-open:hover) { border-color:var(--lf-brand-edge); }
   @media(min-width:840px) { .login-content { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); } }
   @media(max-width:839px) {
-    .login-page { font-family:'Manrope',-apple-system,BlinkMacSystemFont,sans-serif; font-size:16px; line-height:1.6; min-height:100svh; background:radial-gradient(ellipse at 0 0, #20180c 0, transparent 38%), radial-gradient(ellipse at 100% 100%, #0a1711 0, transparent 38%), #0a0a0a; }
-    .login-topbar { order:2; justify-content:center; min-height:44px; padding:0 16px; border:0; box-shadow:none; }
+    .login-page { display:grid; grid-template-columns:auto auto; grid-template-rows:1fr auto; justify-content:center; font-family:'Manrope',-apple-system,BlinkMacSystemFont,sans-serif; font-size:16px; line-height:1.6; min-height:100svh; background:radial-gradient(ellipse at 0 0, #20180c 0, transparent 38%), radial-gradient(ellipse at 100% 100%, #0a1711 0, transparent 38%), #0a0a0a; }
+    .login-topbar { grid-column:1; grid-row:2; justify-self:end; justify-content:center; min-height:44px; padding:0 16px; border:0; box-shadow:none; }
     .login-topbar .brand, .login-welcome { display:none; }
     .guest-login-link { font-size:13px; }
-    .login-content { flex:1; align-content:center; width:min(100%,432px); padding:calc(24px + env(safe-area-inset-top,0px)) 24px 20px; }
+    .login-content { grid-column:1/-1; grid-row:1; align-content:center; width:min(100vw,432px); padding:calc(24px + env(safe-area-inset-top,0px)) 24px 20px; }
     .phone-brand { display:grid; justify-items:center; gap:0; margin-bottom:40px; text-align:center; }
     .phone-brand img { object-fit:contain; filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--lf-accent) 25%,transparent)); }
-    .phone-brand p { margin:20px 0 0; font:400 40px/40px 'Bebas Neue',sans-serif; letter-spacing:.08em; }
+    .phone-brand a { display:block; height:128px; }
+    .phone-brand p { margin:20px 0 0; font:400 40px/40px 'Bebas Neue',serif; letter-spacing:.08em; }
     .login-form-panel :is(label,p,select,button,input) { font-family:inherit; }
     .login-install:has(:global(.public-app-open)) { padding-bottom:0; }
     .login-install:empty { display:none; }
@@ -293,7 +294,7 @@
     .remember-choice { gap:12px; margin:12px 0; }
     .remember-toggle { min-height:24px; color:#d4d4d8; }
     .remember-duration label { font-size:12px; }
-    .remember-duration select { border-radius:8px; }
+    .remember-duration select { height:40px; padding-block:0; border-radius:0; }
     select:disabled { opacity:.5; }
     .primary { justify-content:center; min-height:52px; margin:0; border-radius:12px; }
     .signup-prompt { display:grid; justify-content:center; justify-items:center; gap:0; margin-top:20px; padding-top:16px; text-align:center; }
@@ -308,6 +309,11 @@
     .otp-cells { display:grid; grid-template-columns:repeat(6,minmax(0,48px)); justify-content:center; gap:8px; }
     .otp-cells span { display:grid; place-items:center; height:56px; border:1px solid #2a2a2a; border-radius:12px; background:#161616; font-size:20px; font-weight:700; }
     .otp-entry:focus-within .current { outline:2px solid var(--lf-accent); }
-    .login-install { order:3; }
+    .login-install { grid-column:2; grid-row:2; justify-self:start; align-items:center; min-height:52px; padding:0 12px; }
+    .login-install :global(.public-app-open) { padding:4px 0; border:0; background:transparent; color:var(--lf-muted); font-size:12px; }
+    .guest-login-link { font-size:12px; }
+    .login-topbar { padding-inline:8px; }
+    .login-page:not(:has(.login-install)) .login-topbar { grid-column:1/-1; justify-self:center; }
+
   }
 </style>

@@ -103,6 +103,18 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.member-chat .thread-avatar { display:grid; place-items:center; flex:0 0 36px; height:36px; border-radius:50%; background:#1a1a1a; color:var(--lf-muted); font-size:14px; font-weight:700; }
+.member-chat .thread-avatar.team { background:#10b98126; color:#34d399; }
+.member-chat .thread header :is(h2,h3) { flex:1; min-width:0; margin:0; }
+.member-chat .thread header :is(.thread-refresh,.thread-list-button) { min-width:44px; min-height:44px; justify-content:center; border:0; padding:0; color:var(--lf-muted); }
 @media (max-width:779px) {
+  .lf-mobile-theme .mobile-content:has(.member-chat .thread-open) {
+    display:flex; flex-direction:column; height:calc(100dvh - var(--app-bar,72px) - 69px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); min-height:0; padding-bottom:0;
+  }
+  .member-chat:has(.thread-open) { display:flex; flex:1; width:100%; min-height:260px; flex-direction:column; }
+  .member-chat .thread-open { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); }
+  .member-chat .thread-open .chat-thread-view { display:flex; min-height:0; height:100%; flex-direction:column; }
+  .member-chat .thread-open .messages { flex:1; min-height:0; max-height:none; }
+  .member-chat .thread-open .chat-composer { order:1; flex:none; }
   .member-chat .chat-heading.inside-thread { display: none; }
 }

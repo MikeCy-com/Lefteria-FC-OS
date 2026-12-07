@@ -192,7 +192,7 @@
                 onclick={() => void onCalendar(activeChild.id)}><span aria-hidden="true">›</span></button>
               {#if onRespond && !event.is_cancelled}
                 <details class="parent-rsvp">
-                  <summary data-testid="parent-home-event-rsvp">Δήλωση συμμετοχής · {ownRsvp==='going'?'Θα έρθει':ownRsvp==='not_going'?'Δεν θα έρθει':ownRsvp==='maybe'?'Ίσως':'Χωρίς απάντηση'}</summary>
+                  <summary data-testid="parent-home-event-rsvp">Δήλωση συμμετοχής: {ownRsvp==='going'?'Θα έρθει':ownRsvp==='not_going'?'Δεν θα έρθει':ownRsvp==='maybe'?'Ίσως':'Χωρίς απάντηση'}</summary>
                   <fieldset class="parent-home-rsvp-actions" disabled={busy} data-testid="parent-home-rsvp-actions">
                     <legend>Απάντηση συμμετοχής για {activeChild.name}</legend>
                     {#each [['going','Θα έρθει'],['not_going','Δεν θα έρθει'],['maybe','Ίσως']] as choice}
@@ -202,7 +202,7 @@
                   </fieldset>
                 </details>
               {:else}
-                <p class="parent-rsvp" data-testid="parent-home-event-rsvp">Δήλωση συμμετοχής · {ownRsvp==='going'?'Θα έρθει':ownRsvp==='not_going'?'Δεν θα έρθει':ownRsvp==='maybe'?'Ίσως':'Χωρίς απάντηση'}</p>
+                <p class="parent-rsvp" data-testid="parent-home-event-rsvp">Δήλωση συμμετοχής: {ownRsvp==='going'?'Θα έρθει':ownRsvp==='not_going'?'Δεν θα έρθει':ownRsvp==='maybe'?'Ίσως':'Χωρίς απάντηση'}</p>
               {/if}
             </article>
           {/each}
@@ -317,8 +317,8 @@
 <style>
   .parent-home { display:grid; min-width:0; gap:14px; }
   .parent-greeting { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .parent-greeting h1 { margin:0; font:700 25px/1.04 var(--lf-heading); overflow-wrap:anywhere; }
-  .parent-greeting p { margin:0 0 3px; color:#d6d6d6; font:400 12px/1.25 var(--lf-body); }
+  .parent-greeting h1 { margin:0; font:700 16px/1.2 var(--lf-heading); overflow-wrap:anywhere; }
+  .parent-greeting p { margin:0 0 3px; color:#d6d6d6; font:400 16px/1.25 system-ui,sans-serif; }
   .parent-settings { flex:none; display:flex; align-items:center; gap:7px; text-align:left; max-width:142px; min-height:44px; padding:6px 9px; border:1px solid var(--lf-accent); border-radius:4px; background:transparent; color:var(--lf-accent); font:700 12px/1 var(--lf-heading); cursor:pointer; }
   .parent-settings :global(svg) { flex:none; }
   .parent-section.app-surface { padding:0; border:0; background:none; }

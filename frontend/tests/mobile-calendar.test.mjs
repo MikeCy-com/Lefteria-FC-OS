@@ -9,7 +9,7 @@ import { createMobileAuthController } from '../src/lib/mobile/controller.ts';
 import { normalizeTab, tabFromLocation, fanPublicDestination } from '../src/lib/mobile/navigation.ts';
 import { createMobileSessionStorage } from '../src/lib/mobile/session.ts';
 import { calendarItemKey, calendarItemOnDate, calendarMonthDays, calendarWeekDays, clubToday,
-  formatCalendarDate, isCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../src/lib/mobile/calendar.ts';
+  calendarMatchStatus, groupCalendarMatches, formatCalendarDate, isCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../src/lib/mobile/calendar.ts';
 
 const identityId = '11111111-1111-4111-8111-111111111111';
 const players = [{ id: 'first-child', name: 'First child', organization_id: 'fc' },
@@ -577,6 +577,16 @@ test('rendered member and staff calendars show real content, safe links, unavail
       }
       assert.equal(body.includes('calendar-player-select'), role === 'parent');
     }
+    const futureMonth=shiftCalendarMonth(clubToday().slice(0,7),1);
+    const laterFixture=item({id:'later-fixture',kind:'match',event_type:'match',status:'Scheduled',
+      title:'Published later fixture',date:futureMonth+'-21',end_date:futureMonth+'-21'});
+    const futureMatches=render(MobileCalendar,{props:{...base,role:'parent',initialFilter:'match',
+      calendar:calendar('parent',{month:futureMonth,items:[laterFixture,item()]})}}).body;
+    assert.ok(futureMatches.includes('Published later fixture'));
+    assert.ok(futureMatches.includes('/app/match/later-fixture?player_id=first-child'));
+    assert.ok(futureMatches.includes('matches-filter-completed'));
+    assert.ok(!futureMatches.includes('calendar-week-strip'));
+    assert.ok(!futureMatches.includes('Real training'));
     for (const role of ['parent', 'player', 'coach', 'management']) {
       const match = item({ id: 'real-match', kind: 'match', event_type: 'match', title: 'Scoped match',
         is_cancelled: true, cancel_reason: 'Weather' });
@@ -620,6 +630,24 @@ test('rendered member and staff calendars show real content, safe links, unavail
     assert.equal(detail.includes('calendar-week-strip'),false);
     assert.equal(detail.includes('calendar-player-select'),false);
   } finally { hooks.deregister(); }
+});
+
+test('match groups retain live games, date order, server decisions, and unresolved historical fixtures',()=>{
+  const make=(id,date,status,more={})=>item({id,date,end_date:date,status,kind:'match',...more});
+  const matches=[
+    make('later','2026-12-24','Scheduled'), make('earlier','2026-12-09','Scheduled'),
+    make('live','2026-12-06','Live'), make('done-a','2026-12-01','FT'), make('done-b','2026-12-05','Completed'),
+    make('pending','2026-12-06','Scheduled'), make('cancelled','2026-12-09','Cancelled'),
+    make('postponed','2026-12-09','Postponed'),make('cancel-flag','2026-12-12','Scheduled',{is_cancelled:true}),
+    make('training','2026-12-09','Scheduled',{kind:'training'})
+  ];
+  const groups=groupCalendarMatches(matches,'2026-12-07');
+  assert.deepEqual(groups.upcoming.map(i=>i.id),['live','earlier','later']);
+  assert.deepEqual(groups.completed.map(i=>i.id),['done-b','done-a']);
+  assert.deepEqual(groups.other.map(i=>i.id),['pending','cancelled','postponed','cancel-flag']);
+  assert.equal(calendarMatchStatus(groups.other[1]),'Ακυρώθηκε');
+  assert.equal(calendarMatchStatus(groups.other[2]),'Αναβλήθηκε');
+  assert.equal(calendarMatchStatus(groups.other[3]),'Ακυρώθηκε');
 });
 
 test('legacy family settings links resolve only for parents and private matches never redirect publicly', () => {

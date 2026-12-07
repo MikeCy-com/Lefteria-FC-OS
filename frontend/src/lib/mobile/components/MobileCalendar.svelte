@@ -3,8 +3,8 @@
   import type { MobileRole } from '../navigation.ts';
   import type { CalendarDeepLink } from '../navigation.ts';
   import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, WEEKDAY_LABELS, calendarItemKey, calendarItemOnDate,
-    calendarMonthDays, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
-  import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses } from '../calendar.ts';
+    calendarMonthDays, calendarMatchStatus, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
+  import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses, MatchListGroup } from '../calendar.ts';
   import MobileIcon from './MobileIcon.svelte';
   import MobileMatchWorkspace from './MobileMatchWorkspace.svelte';
   import MobileMatchday from './MobileMatchday.svelte';
@@ -62,7 +62,15 @@
     .toSorted((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.title.localeCompare(b.title, 'el-GR')));
   const detailItem = $derived(initialEvent ? calendar?.items.find((item) =>
     item.id === initialEvent.id && item.kind === initialEvent.kind) ?? null : null);
-  const agendaItems = $derived(initialEvent ? (detailItem ? [detailItem] : []) : dayItems);
+  const matchList=$derived(initialFilter==='match' && !initialEvent);
+  let chosenMatchGroup=$state<MatchListGroup|null>(null);
+  const matchGroups=$derived(groupCalendarMatches(matchList ? calendar?.items??[] : [], today));
+  const matchGroup=$derived(chosenMatchGroup ?? (matchGroups.upcoming.length ? 'upcoming'
+    : matchGroups.completed.length ? 'completed' : matchGroups.other.length ? 'other' : 'upcoming'));
+  const matchTabs: {value:MatchListGroup;label:string}[]=[
+    {value:'upcoming',label:'Επόμενοι'}, {value:'completed',label:'Ολοκληρωμένοι'}, {value:'other',label:'Λοιποί'}
+  ];
+  const agendaItems = $derived(initialEvent ? (detailItem ? [detailItem] : []) : matchList ? matchGroups[matchGroup] : dayItems);
   const weekDays = $derived(calendarWeekDays(selectedDate));
   const monthDays = $derived(calendarMonthDays(month));
   const selectedPlayer = $derived(calendar?.players.find((player) => player.id === calendar.selected_player_id));
@@ -110,6 +118,7 @@
   });
 
   async function changeMonth(offset: number) {
+    chosenMatchGroup=null;
     month = shiftCalendarMonth(month, offset);
     selectedDate = `${month}-01`;
     await onLoad(month, playerId);
@@ -121,6 +130,7 @@
   }
 
   async function selectPlayer(event: Event) {
+    chosenMatchGroup=null;
     playerId = (event.currentTarget as HTMLSelectElement).value;
     await onLoad(month, playerId);
   }
@@ -141,8 +151,8 @@
   }
 </script>
 
-<section class="calendar-page" class:detail-only={!!initialEvent} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : initialFilter === 'match' ? 'Οι αγώνες μας' : 'Ημερολόγιο'}</h1>{#if !initialEvent}<p>Προπονήσεις, αγώνες &amp; εκδηλώσεις</p>{/if}</div></header>
+<section class="calendar-page" class:detail-only={!!initialEvent} class:match-list={matchList} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
+  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : initialFilter === 'match' ? 'Οι αγώνες μας' : 'Ημερολόγιο'}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου ανά μήνα':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
 
   {#if !initialEvent}
   <div class="calendar-controls">
@@ -154,15 +164,29 @@
     </div>
   {:else if role === 'player' && selectedPlayer}<p class="player-name">{selectedPlayer.name}</p>{/if}
 
+  {#if matchList}
+    <nav class="match-tabs" aria-label="Κατάσταση αγώνα">
+      {#each matchTabs as tab}
+        {#if tab.value!=='other' || matchGroups.other.length || chosenMatchGroup==='other'}
+          <button type="button" aria-pressed={matchGroup===tab.value} onclick={()=>{chosenMatchGroup=tab.value;}}
+            data-testid={'matches-filter-'+tab.value}>{tab.label}{#if status==='ready'} ({matchGroups[tab.value].length}{calendar?.next_offset!=null?'+':''}){/if}</button>
+        {/if}
+      {/each}
+    </nav>
+  {:else}
   <nav class="category-tabs" aria-label="Κατηγορίες προγράμματος">
     {#each filters as category (category.value)}<button type="button" aria-pressed={filter === category.value} onclick={() => { filter = category.value; }} data-testid={`calendar-filter-${category.value}`}>{category.label}</button>{/each}
   </nav>
+  {/if}
   <div class="month-heading">
     <button class="month-arrow" type="button" disabled={busy || month === '0001-01'} aria-label="Προηγούμενος μήνας" onclick={() => void changeMonth(-1)}>‹</button>
     <h2>{formatCalendarDate(`${month}-01`, { month: 'long', year: 'numeric' })}</h2>
     <button class="month-arrow" type="button" disabled={busy || month === '9999-12'} aria-label="Επόμενος μήνας" onclick={() => void changeMonth(1)}>›</button>
+    {#if !matchList}
     <button class="month-toggle" type="button" aria-expanded={showMonth} aria-controls={`${id}-month`} onclick={() => { showMonth = !showMonth; }}><MobileIcon name="calendar" size={14}/>{showMonth ? 'Κλείσιμο' : 'Μήνας'}</button>
+    {/if}
   </div>
+  {#if !matchList}
   <nav class="week-strip" aria-label="Ημέρες εβδομάδας" data-testid="calendar-week-strip">
     {#each weekDays as date (date)}
       <button type="button" aria-pressed={selectedDate === date} aria-label={formatCalendarDate(date)} disabled={busy} onclick={() => void selectDate(date)}>
@@ -181,6 +205,7 @@
       {/each}
     </div>
   {/if}
+  {/if}
   </div>
   {/if}
 
@@ -191,9 +216,18 @@
     <div class="notice failure" role="alert" data-testid="calendar-unavailable"><p>{error ?? 'Το πρόγραμμα δεν είναι διαθέσιμο.'}</p>
       <button type="button" disabled={busy} onclick={() => void retryCalendar()}>Δοκιμή ξανά</button></div>
   {:else if calendar}
-    {#if !initialEvent}<h2 class="date-heading" aria-live="polite" aria-atomic="true"><time datetime={selectedDate}>{formatCalendarDate(selectedDate)}</time></h2>{/if}
+    {#if !initialEvent && !matchList}<h2 class="date-heading" aria-live="polite" aria-atomic="true"><time datetime={selectedDate}>{formatCalendarDate(selectedDate)}</time></h2>{/if}
     {#if agendaItems.length === 0}
+      {#if matchList}
+        <div class="match-empty" data-testid="calendar-empty">
+          <MobileIcon name="trophy" size={40}/>
+          <p>{calendar.next_offset!=null?'Δεν εμφανίζονται αγώνες σε αυτή την κατηγορία στις φορτωμένες καταχωρίσεις.'
+            :matchGroup==='upcoming'?'Δεν υπάρχουν επόμενοι αγώνες αυτόν τον μήνα.'
+            :matchGroup==='completed'?'Δεν υπάρχουν ολοκληρωμένοι αγώνες αυτόν τον μήνα.':'Δεν υπάρχουν άλλοι αγώνες αυτόν τον μήνα.'}</p>
+        </div>
+      {:else}
       <p class="notice" data-testid="calendar-empty">{initialEvent ? 'Δεν βρέθηκε αυτό το γεγονός ή δεν είναι διαθέσιμο στον λογαριασμό σου.' : calendar.next_offset !== null ? 'Δεν εμφανίζεται πρόγραμμα για αυτή την ημέρα. Φόρτωσε και την υπόλοιπη λίστα.' : 'Δεν υπάρχουν γεγονότα για αυτή την ημέρα.'}</p>
+      {/if}
     {:else}
       <div class="event-list">
         {#each agendaItems as item (calendarItemKey(item))}
@@ -203,7 +237,8 @@
           <article class="event-card" class:cancelled={item.is_cancelled} data-testid={`calendar-item-${key}`}>
             <div class="event-heading">
             <div class="event-type"><span>{CALENDAR_KIND_LABELS[item.kind as CalendarKind]}</span>{#if role === 'coach'}<span>{calendarOrganizationLabel(item.organization_id)}</span>{/if}</div>
-            <h3>{item.title}</h3>
+            <h3>{#if matchList}<a href={`/app/match/${encodeURIComponent(item.id)}${role === 'parent' && playerId ? '?player_id=' + encodeURIComponent(playerId) : ''}`}>{item.title}</a>{:else}{item.title}{/if}</h3>
+            {#if matchList && !item.is_cancelled && calendarMatchStatus(item)}<p class="fixture-status">{calendarMatchStatus(item)}</p>{/if}
             <div class="event-meta">
               <time datetime={item.date}>{formatCalendarDate(item.date, { day: 'numeric', month: 'short' })}{#if item.end_date !== item.date} – {formatCalendarDate(item.end_date, { day: 'numeric', month: 'short' })}{/if}</time>
               {#if item.start_time}<span>{item.start_time}</span>{/if}
@@ -218,7 +253,7 @@
             {#if item.description && item.description !== item.member_summary}<p class="event-text">{item.description}</p>{/if}
             {#if item.session_journey}<div class="member-detail"><h4>Η προπόνηση</h4><p>{item.session_journey}</p></div>{/if}
             {#if item.preparation}<div class="member-detail"><h4>Προετοιμασία</h4><p>{item.preparation}</p></div>{/if}
-            {#if matchController && item.kind==='match' && !item.is_cancelled && ['completed','finished','ft','final'].includes((item.status??'').toLowerCase())}
+            {#if matchController && item.kind==='match' && isCompletedMatch(item)}
               {#key item.organization_id+':'+key+':'+role}
                 <MobileMatchday controller={matchController} {item} {role}/>
               {/key}
@@ -271,7 +306,7 @@
         {/each}
       </div>
     {/if}
-    {#if !initialEvent}
+    {#if !initialEvent && !matchList}
       <section class="upcoming" aria-labelledby={`${id}-upcoming`}>
         <h2 id={`${id}-upcoming`}>Επερχόμενα του μήνα</h2>
         {#each upcomingItems as item (calendarItemKey(item))}
@@ -291,6 +326,17 @@
 
 <style>
   .calendar-page { display:grid; gap:clamp(14px,2.4vw,25px); margin-inline:auto; }
+  .calendar-page.match-list { grid-template-columns:minmax(0,1fr); }
+  .match-tabs { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
+  .match-tabs button { min-height:40px; padding:6px 12px; border-radius:7px; font-size:13px; font-weight:600; }
+  .match-tabs button[aria-pressed='true'] { background:var(--lf-accent); color:#080808; }
+  .match-list .month-heading { max-width:360px; }
+  .match-empty { display:grid; justify-items:center; gap:12px; padding:50px 16px; text-align:center; color:var(--lf-muted); }
+  .match-empty :global(svg) { color:#666; }
+  .match-empty p { margin:0; font-size:14px; }
+  .fixture-status { margin:2px 0; color:var(--lf-accent); font-size:12px; }
+  .event-heading h3 a { color:inherit; text-decoration:none; }
+  .event-heading h3 a:hover { text-decoration:underline; }
   .calendar-page.detail-only { max-width:860px; }
   .calendar-back { display:inline-block; margin-bottom:8px; color:var(--lf-gold-light); font-size:12px; text-decoration:none; }
   .calendar-back:hover { color:#fff; }

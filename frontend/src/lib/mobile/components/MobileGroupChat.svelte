@@ -10,7 +10,7 @@
   import './mobile-chat.css';
   import type {ChatReaction} from '../chat-actions.ts';
 
-  let {controller,actorId,role,onReadConfirmed,initialOrganization=null,initialGroup=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;initialOrganization?:string|null;initialGroup?:string|null}=$props();
+  let {controller,actorId,role,onReadConfirmed,onPrivate,initialOrganization=null,initialGroup=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;onPrivate?:(invite:boolean)=>void;initialOrganization?:string|null;initialGroup?:string|null}=$props();
   let rooms=$state.raw<GroupChatRoom[]>([]);
   let selected=$state.raw<GroupChatRoom|null>(null);
   let threadOpen=$state(false);
@@ -191,9 +191,12 @@
 <section class="chat-layout member-chat app-destination" aria-labelledby="group-chat-title" data-testid="mobile-group-chat">
   <header class="chat-heading" class:inside-thread={threadOpen && !!selected}>
     <div class="heading-copy"><h1 id="group-chat-title">Μηνύματα</h1><p>Συζητήσεις με την ομάδα</p></div>
-    <button type="button" class="outline" disabled={directoryBusy||sending||mutationBusy}
-      onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων">Ανανέωση</button>
+    {#if onPrivate}<button type="button" class="new-conversation" aria-label="Νέα ιδιωτική συνομιλία" onclick={()=>onPrivate?.(true)}><MobileIcon name="plus" size={18}/></button>{/if}
   </header>
+  <div class="directory-actions" class:inside-thread={threadOpen && !!selected}>
+    <button type="button" class="refresh" disabled={directoryBusy||sending||mutationBusy}
+      onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 4M4 14l2 4a7 7 0 0 0 12-1"/></svg>Ανανέωση</button>
+  </div>
   <div class="app-split-pane chat-views" class:thread-open={threadOpen&&!!selected}>
     <aside class="chat-directory chat-list-view" aria-label="Ομάδες">
       <h2 bind:this={listHeading} tabindex="-1">Ομαδικές συζητήσεις</h2>
@@ -213,12 +216,14 @@
       {/each}
     </div>
   {/if}
+    {#if onPrivate}<button class="open-inbox" type="button" onclick={()=>onPrivate?.(false)}><MobileIcon name="messages" size={18}/><span>Ιδιωτικές συνομιλίες</span><MobileIcon name="arrow" size={16}/></button>{/if}
     </aside>
   {#if selected}
     <section class="thread chat-thread-view" aria-label={'Συζήτηση '+selected.name}>
-      <header><button type="button" class="outline thread-list-button" onclick={()=>void showRooms()}><MobileIcon name="back" size={17}/>Ομάδες</button>
-        <h2 bind:this={threadHeading} tabindex="-1">{selected.name}</h2><button type="button" class="outline" disabled={messageBusy||sending||mutationBusy}
-        onclick={()=>void loadMessages(false)}>Ανανέωση</button></header>
+      <header><button type="button" class="outline thread-list-button" onclick={()=>void showRooms()}><MobileIcon name="back" size={18}/><span class="chat-sr-only">Ομάδες</span></button>
+        <span class="thread-avatar team" aria-hidden="true"><MobileIcon name="shield" size={18}/></span>
+        <h2 bind:this={threadHeading} tabindex="-1">{selected.name}</h2><button type="button" class="outline thread-refresh" disabled={messageBusy||sending||mutationBusy}
+        onclick={()=>void loadMessages(false)}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 4M4 14l2 4a7 7 0 0 0 12-1"/></svg><span class="chat-sr-only">Ανανέωση</span></button></header>
       {#if nextOffset!==null}
         <button type="button" class="outline load-more" disabled={messageBusy||sending}
           onclick={()=>void loadMessages(true)}>Παλαιότερα μηνύματα</button>
@@ -263,7 +268,7 @@
       {#if sendError}<p role="alert" class="error">{sendError}</p>{/if}
     </section>
   {:else if rooms.length && !directoryBusy && !error}
-    <div class="app-surface empty">Επίλεξε ομάδα για να δεις τη συζήτησή της.</div>
+    <div class="app-surface empty desktop-chat-hint">Επίλεξε ομάδα για να δεις τη συζήτησή της.</div>
   {/if}
   </div>
   {#if error}<p role="alert" class="error">{error}</p>{/if}
@@ -284,6 +289,12 @@
 {/if}
 
 <style>
+  .new-conversation{display:grid;place-items:center;width:36px;height:44px;padding:0;border:0;border-radius:50%;background:var(--lf-accent);color:#080808;cursor:pointer}
+  .directory-actions .refresh,.open-inbox{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:transparent;color:var(--lf-accent);font-size:13px;cursor:pointer}
+  .open-inbox{width:100%;margin-top:12px;border-top:1px solid var(--lf-line);text-align:start}
+  .open-inbox span{flex:1}
+  @media(min-width:780px){.open-inbox,.new-conversation{display:none}}
+  @media(max-width:779px){.directory-actions.inside-thread,.desktop-chat-hint{display:none}}
   .heading-copy{flex:1;min-width:0}
   .heading-copy p{margin:2px 0 0;color:var(--lf-muted);font-size:12px}
   .chat-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}

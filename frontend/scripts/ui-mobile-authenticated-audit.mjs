@@ -87,7 +87,7 @@ try {
         available_roles:[role],current_role_available:true,
         avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]
       };
-      let meChecks=0,unexpected=0;
+      let meChecks=0,unexpected=0,privateWrites=0;
       const coachDirectory=Array.from({length:10},(_,i)=>({
         id:'directory-'+(i+1), organization_id:i===9?'lefteria_fc_academy':'lefteria_fc',
         name:i===9?'Ανδρέας Δοκιμή':'Δοκιμή '+(i+1)
@@ -105,6 +105,7 @@ try {
         await context.route('**/api/mobile/**',async route=>{
           const request=route.request();
           const apiPath=new URL(request.url()).pathname;
+          if (!['GET','HEAD','OPTIONS'].includes(request.method())) privateWrites++;
           const response={status:503,contentType:'application/json',
             headers:{'Cache-Control':'no-store'},
             body:JSON.stringify({code:'isolated_private_api_unavailable',
@@ -158,6 +159,8 @@ try {
           const feed=page.getByTestId('mobile-club-preview');
           await feed.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
           assert.match(await feed.getByRole('link',{name:/Είδηση δοκιμής/}).getAttribute('href'),/tab=news.*article=club-story.*organization_id=lefteria_fc/);
+          const channels=feed.locator('details.feed-sections');
+          if (!await channels.evaluate(el=>el.open)) await channels.locator('summary').click();
           await feed.getByRole('link',{name:'Χορηγοί',exact:true}).click();
           await feed.getByRole('link',{name:'Χορηγός δοκιμής'}).click();
           const detail=feed.getByTestId('fan-publication-detail');
@@ -166,6 +169,7 @@ try {
           await page.goBack();
           await feed.getByRole('link',{name:'Χορηγός δοκιμής'}).waitFor();
           assert.equal(await feed.getByRole('link',{name:/Είδηση δοκιμής/}).count(),0);
+          if (!await channels.evaluate(el=>el.open)) await channels.locator('summary').click();
           await feed.getByRole('link',{name:'Όλα',exact:true}).click();
           await feed.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
           assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
@@ -218,7 +222,7 @@ try {
         assert.equal(await composer.count(),canComposePost(role)?1:0,
           'Only a verified fan/player can enter the post composer state');
         if(canComposePost(role)){
-          const beforeComposer=unexpected;
+          const beforeComposer=privateWrites;
           await composer.click();
           if(role==='fan'){
             await page.getByRole('heading',{name:'Νέα ανάρτηση'}).waitFor();
@@ -229,7 +233,7 @@ try {
             assert.equal(await page.getByRole('heading',{name:'Δημιουργία ανάρτησης'}).count(),1);
             await page.getByRole('button',{name:'Πίσω',exact:true}).click();
           }
-          assert.equal(unexpected,beforeComposer,'Opening a composer must not publish a post');
+          assert.equal(privateWrites,beforeComposer,'Opening a composer must not publish a post');
           await page.getByTestId(role+'-dashboard-home').waitFor({state:'visible'});
         }
         const desktop=viewport.width>=1024;

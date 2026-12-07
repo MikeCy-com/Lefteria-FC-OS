@@ -37,7 +37,7 @@
     onChooseRole={async (role, selection) => { await controller.chooseRole(role, selection); }}
     onRegisterFan={async (registration) => { await controller.registerFan(registration); }}
     onStepChange={(step) => controller.changeStep(step)}>
-    {#snippet install()}<div data-testid="mobile-login-os-install"><AppInstallButton /></div>{/snippet}
+    {#snippet install()}<div data-testid="mobile-login-os-install"><AppInstallButton compact /></div>{/snippet}
   </MobileLogin>
 {:else}
   <main class="lf-mobile-theme login-status">

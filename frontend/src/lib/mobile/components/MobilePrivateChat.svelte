@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount,tick} from 'svelte';
+  import {onMount,tick,untrack} from 'svelte';
   import {SvelteSet} from 'svelte/reactivity';
   import type {MobileAuthController} from '../controller.ts';
   import type {MobileRole} from '../navigation.ts';
@@ -11,7 +11,7 @@
   import MobileIcon from './MobileIcon.svelte';
   import './mobile-chat.css';
 
-  let {controller,actorId,role,onReadConfirmed,initialConversation=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;initialConversation?:string|null}=$props();
+  let {controller,actorId,role,onReadConfirmed,onGroups,initialConversation=null,initialInvite=false}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;onGroups?:()=>void;initialConversation?:string|null;initialInvite?:boolean}=$props();
   let rooms=$state<GroupChatRoom[]>([]);
   let roomKey=$state('');
   let contacts=$state<PrivateContact[]>([]);
@@ -19,7 +19,7 @@
   let conversations=$state<PrivateConversation[]>([]);
   let selected=$state<PrivateConversation|null>(null);
   let threadOpen=$state(false);
-  let composingInvitation=$state(false);
+  let composingInvitation=$state(untrack(()=>initialInvite));
   let threadHeading=$state<HTMLHeadingElement>();
   let listHeading=$state<HTMLHeadingElement>();
   let messages=$state<PrivateMessage[]>([]);
@@ -231,6 +231,7 @@
 
 <section class="private-layout member-chat app-destination" data-testid="mobile-private-chat" aria-label="Ιδιωτικά μηνύματα">
   <header class="chat-heading" class:inside-thread={threadOpen && !!selected}>
+    {#if onGroups}<button class="to-groups" type="button" aria-label="Επιστροφή στις ομαδικές συζητήσεις" onclick={onGroups}><MobileIcon name="back" size={18}/></button>{/if}
     <h1>Ιδιωτικές συνομιλίες</h1>
     {#if allowedRole}<button type="button" class="new-private" aria-expanded={composingInvitation} aria-label={composingInvitation ? 'Κλείσιμο νέας πρόσκλησης' : 'Νέα ιδιωτική συνομιλία'} disabled={busy || loading} onclick={() => { composingInvitation = !composingInvitation; }}>
       <MobileIcon name="plus" size={18}/>
@@ -300,9 +301,10 @@
     {#if selected}
       <section class="thread chat-thread-view" aria-label={'Ιδιωτική συνομιλία με '+selected.partner_name}>
         <header>
-          <button type="button" class="outline thread-list-button" onclick={()=>void showConversations()}><MobileIcon name="back" size={17}/>Συνομιλίες</button>
+          <button type="button" class="outline thread-list-button" onclick={()=>void showConversations()}><MobileIcon name="back" size={18}/><span class="chat-sr-only">Συνομιλίες</span></button>
+          <span class="thread-avatar" aria-hidden="true">{selected.partner_name.trim().charAt(0)}</span>
           <h3 bind:this={threadHeading} tabindex="-1">{selected.partner_name}</h3>
-          <button type="button" class="outline" disabled={busy||messageLoading} onclick={()=>void reloadMessages()}>Ανανέωση</button>
+          <button type="button" class="outline thread-refresh" disabled={busy||messageLoading} onclick={()=>void reloadMessages()}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 4M4 14l2 4a7 7 0 0 0 12-1"/></svg><span class="chat-sr-only">Ανανέωση</span></button>
         </header>
         {#if nextOffset!==null}
           <button type="button" class="outline older" disabled={busy||messageLoading}
@@ -344,7 +346,7 @@
         {#if messageError}<p role="alert" class="error">{messageError}</p>{/if}
       </section>
     {:else if !loading && conversations.some(conversation => conversation.status === 'accepted') && !error}
-      <div class="app-surface">Επίλεξε μια αποδεκτή συνομιλία για να δεις τα μηνύματα.</div>
+      <div class="app-surface desktop-chat-hint">Επίλεξε μια αποδεκτή συνομιλία για να δεις τα μηνύματα.</div>
     {/if}
     </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -372,10 +374,13 @@
 {/if}
 
 <style>
+  @media(max-width:779px){.desktop-chat-hint{display:none}}
   .private-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
   .private-directory{display:grid;gap:12px;min-width:0}
   .thread header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--lf-line)}
   h3{font:700 16px/1.2 var(--lf-heading);margin:0 0 10px}
+  .to-groups{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;color:var(--lf-muted);cursor:pointer}
+  @media(min-width:780px){.to-groups{display:none}}
   .new-private{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--lf-accent);color:#080808;cursor:pointer}
   .new-private[aria-expanded=true] :global(svg){transform:rotate(45deg)}
   .inbox h3{font:700 13px/1.4 var(--lf-body);text-transform:uppercase;color:var(--lf-muted)}

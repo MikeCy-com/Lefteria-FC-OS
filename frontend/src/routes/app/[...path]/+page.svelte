@@ -203,10 +203,12 @@
       void goto(guestLoginHref(guestTab), { replace: true });
   });
   $effect(() => { void role; composing = false; });
-  async function openChatMode(mode:'groups'|'private'){
+  async function openChatMode(mode:'groups'|'private', newInvitation = false){
     if(!role||role==='fan'||(mode==='private'&&!canOpenPrivateChat(role)))return;
     composing=false;
-    await goto('/app?'+new URLSearchParams({tab:'chat',chat_mode:mode}).toString(),{reset:true});
+    const query = new URLSearchParams({tab:'chat',chat_mode:mode});
+    if (mode === 'private' && newInvitation) query.set('compose','invite');
+    await navigateFromApp('/app?'+query.toString());
   }
 
   async function openTab(tab: MobileTab, childId?: string) {
@@ -275,7 +277,7 @@
       {/if}
       {#if role === 'management'}
         {#if $controller.organization}
-          <OrganizationSwitcher organizations={$controller.organization.available_organizations}
+          <OrganizationSwitcher compact={activeTab==='home'} organizations={$controller.organization.available_organizations}
             selectedId={$controller.organization.organization_id} requiresSelection={$controller.organization.requires_organization_selection}
             busy={$controller.busy} error={$controller.organizationError}
             onSelect={async (id) => { await controller.selectOrganization(id); }} />
@@ -342,7 +344,7 @@
           onSaveFavoriteTeam={(value) => controller.updateFavoriteTeam(value)}
           onSaveProfile={(changes) => controller.updateProfile(changes)}
           onUploadAvatar={(file) => controller.uploadAvatar(file)} onLogout={logout}
-          onOpenMore={role === 'fan' ? undefined : ()=>openTab('more')}
+          onOpenMore={role === 'fan' && user.current_role_available ? undefined : ()=>openTab('more')}
           onOpenFamily={role === 'parent' ? ()=>openTab('children') : undefined}
           onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
         {#if role==='player'||role==='parent'}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/if}
@@ -528,11 +530,11 @@
                 aria-pressed={chatMode==='private'} onclick={()=>void openChatMode('private')}>Ιδιωτικά</button>
             </div>
           {/if}
-          {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')+':'+chatMode+':'+JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('conversation')])}
+          {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')+':'+chatMode+':'+JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('conversation'),page.url.searchParams.get('compose')])}
             {#if chatMode==='private' && (role==='parent'||role==='coach'||role==='management')}
-              <MobilePrivateChat {controller} actorId={user.id} {role} initialConversation={page.url.searchParams.get('conversation')} onReadConfirmed={()=>refreshNotificationBadge()}/>
+              <MobilePrivateChat {controller} actorId={user.id} {role} initialConversation={page.url.searchParams.get('conversation')} initialInvite={page.url.searchParams.get('compose') === 'invite'} onGroups={()=>openChatMode('groups')} onReadConfirmed={()=>refreshNotificationBadge()}/>
             {:else}
-              <MobileGroupChat {controller} actorId={user.id} {role} initialOrganization={page.url.searchParams.get('organization_id')} initialGroup={page.url.searchParams.get('group')} onReadConfirmed={()=>refreshNotificationBadge()}/>
+              <MobileGroupChat {controller} actorId={user.id} {role} initialOrganization={page.url.searchParams.get('organization_id')} initialGroup={page.url.searchParams.get('group')} onPrivate={canOpenPrivateChat(role) ? (invite)=>openChatMode('private',invite) : undefined} onReadConfirmed={()=>refreshNotificationBadge()}/>
             {/if}
           {/key}
         {/if}
@@ -726,6 +728,10 @@
     .directory-group button :global(svg:first-child) { justify-self:center; }
     .directory-group button :global(svg:last-child) { color:var(--lf-muted); }
     .more-workspace { gap:0; }
+    .more-workspace .app-workspace-heading { gap:4px; }
+    .more-workspace .more-role { margin:0 0 4px; color:var(--lf-accent); }
+    .more-workspace .app-workspace-heading p:last-child { font-size:14px; line-height:1.45; }
+
   }
   .app-guide { margin-top:16px; }
   .app-guide :global(.setup) { border-color:var(--lf-line); background:var(--lf-surface); color:var(--lf-text); }
@@ -740,5 +746,6 @@
   .app-status p { max-width:32rem; margin:0; text-align:center; }
   .chat-mode-tabs { display:flex; gap:12px; margin-bottom:14px; border-bottom:1px solid var(--lf-line); }
   .chat-mode-tabs button { min-width:min(42%,160px); border:0; border-bottom:3px solid transparent; border-radius:0; background:transparent; }
+  @media(max-width:779px) { .chat-mode-tabs { display:none; } }
   .chat-mode-tabs button.current { border-bottom-color:var(--lf-accent); color:var(--lf-accent-bright); }
 </style>
