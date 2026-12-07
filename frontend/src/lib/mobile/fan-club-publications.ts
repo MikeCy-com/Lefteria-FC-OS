@@ -1,7 +1,7 @@
 import type { PublicArticle, PublicOrganization } from '../public/types.ts';
 import type { PublicSections } from '../public/sections-types.ts';
 import { publicLogoUrl } from './club-branding.ts';
-import { articleSegment } from '../public/content.ts';
+import { articlePublicSlug } from '../public/content.ts';
 
 export const FAN_PUBLICATION_LABELS = {
   story: 'Νέα', photo: 'Φωτογραφίες', sponsor: 'Χορηγοί', product: 'Κατάστημα'
@@ -68,7 +68,7 @@ export function projectFanPublications(scopes: FanPublishingScope[]): FanPublish
 
     if (articles === null) partial = true;
     for (const row of articles ?? [])
-      add(dated, 'story', row, row.title, row.excerpt, row.image_url, row.created_at, null, articleSegment(row));
+      add(dated, 'story', row, row.title, row.excerpt, row.image_url, row.created_at, null, articlePublicSlug(row) ?? undefined);
 
     if (sections?.organization_id !== owner) {
       partial = true;

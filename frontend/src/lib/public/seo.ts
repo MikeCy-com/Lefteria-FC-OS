@@ -2,7 +2,7 @@ import type { PublicArticle, PublicFixture, PublicGroup } from './types';
 import type { PublicSections } from './sections-types';
 import { articleLink, articlePublicSlug } from './content.ts';
 import { academyGroupLink } from './navigation.ts';
-import { catalogHref } from './PublicCatalog.ts';
+import { catalogHref, withCatalogSlugs } from './PublicCatalog.ts';
 import { personPublicLink, fixturePublicLink, isIndexablePublicPlayer } from './public-urls.ts';
 import { isHomepageEditorialSlug, isPublishedWebsitePage, websiteMenuParentAllowed, websitePagePath } from './website-pages.ts';
 import type { PublishedWebsitePage } from './website-pages.ts';
@@ -109,20 +109,19 @@ export function buildPublicSitemap(data: PublicSitemapData): string {
     }
     // Other published catalog records are safe public projections, not
     // unrestricted CRM, family, payments or player-development records.
-    for (const event of section.events) {
+    for (const event of withCatalogSlugs('events',section.events,section.organization_id)) {
       if (event.organization_id === section.organization_id && safeId(event.id))
         add(catalogHref('events', event, event.title));
     }
-    for (const partner of section.partners) {
-      if (partner.organization_id === section.organization_id && safeId(partner.slug))
-        add('/partners/' + encodeURIComponent(partner.slug)
-          + (section.organization_id === 'lefteria_fc_academy' ? '?scope=academy' : '?scope=first_team'));
+    for (const partner of withCatalogSlugs('partners',section.partners,section.organization_id)) {
+      if (partner.organization_id === section.organization_id && safeId(partner.id))
+        add(catalogHref('partners', partner, partner.name));
     }
-    for (const sponsor of section.sponsors) {
+    for (const sponsor of withCatalogSlugs('sponsors',section.sponsors,section.organization_id)) {
       if (sponsor.organization_id === section.organization_id && safeId(sponsor.id))
         add(catalogHref('sponsors', sponsor, sponsor.name));
     }
-    for (const season of section.archived_seasons) {
+    for (const season of withCatalogSlugs('seasons',section.archived_seasons,section.organization_id)) {
       if (season.organization_id === section.organization_id && safeId(season.id))
         add(catalogHref('seasons', season, season.season_name));
     }

@@ -13,6 +13,7 @@
   let failed = $state(false);
   let loading = $state(true);
   let limit = $state(8);
+  let query = $state('');
   let pending: AbortController | null = null;
   const filters = Object.entries(FAN_PUBLICATION_LABELS) as [FanPublicationKind,string][];
   const filter = $derived(filters.find(([kind]) => kind === page.url.searchParams.get('channel'))?.[0] ?? null);
@@ -27,7 +28,7 @@
     return '/app?' + params;
   }
   function detailHref(item: FanPublication) {
-    return item.kind === 'story' && item.articleSlug ? publicAppHref('news', { article:item.articleSlug, organization_id:item.owner })
+    return item.kind === 'story' ? publicAppHref('news', { article:item.articleSlug ?? item.id, organization_id:item.owner })
       : feedHref(filter, publicationKey(item));
   }
   const ownerName = (item: FanPublication) => item.owner === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Ακαδημία';
@@ -75,14 +76,31 @@
       {:else}<p>Η δημοσίευση δεν βρέθηκε.</p>{/if}
     {/if}
   {:else}
-    <header class="feed-heading"><h1 id={headingId}>Η ροή του συλλόγου</h1></header>
-    <nav class="channels" aria-label="Δημοσιεύσεις συλλόγου">
-      <a href="/app?tab=home&channel=mine">Οι αναρτήσεις μου</a>
-      <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => limit=8}>Όλα</a>
-      {#each filters as [kind,label] (kind)}
-        <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => limit=8}>{label}</a>
-      {/each}
-    </nav>
+    <form class="fan-search" action="/app" method="get" role="search">
+      <input type="hidden" name="tab" value="home"/><input type="hidden" name="channel" value="members"/><input type="hidden" name="view" value="discover"/>
+      <label><MobileIcon name="search" size={16}/><input name="q" type="search" bind:value={query}
+        aria-label="Αναζήτηση φιλάθλων" placeholder="Αναζήτησε φιλάθλους στην κερκίδα" maxlength="30" required/></label>
+      <button type="submit" disabled={query.trim().length<2}>Αναζήτηση</button>
+      <a href="/app?tab=home&channel=members&view=following" aria-label="Επαφές για μηνύματα"><MobileIcon name="messages" size={18}/></a>
+    </form>
+    <div class="feed-tools">
+      <details class="feed-sections">
+        <summary>Ενότητες κερκίδας</summary>
+        <nav class="channels" aria-label="Δημοσιεύσεις συλλόγου">
+          <a href="/app?tab=home&channel=members">Κερκίδα</a>
+          <a href="/app?tab=home&channel=mine">Οι αναρτήσεις μου</a>
+          <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => limit=8}>Όλα</a>
+          {#each filters as [kind,label] (kind)}
+            <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => limit=8}>{label}</a>
+          {/each}
+        </nav>
+      </details>
+      <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={18}/></button>
+    </div>
+    <header class="feed-heading">
+      <p>MATCHDAY · EVERY DAY</p>
+      <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
+    </header>
     {#if !filter && preview?.next}
       <a class="fixture" href={publicAppHref('fixtures')} data-testid="mobile-club-next-match">
         <span><small>{preview.next.status==='Live'?'Ζωντανά':preview.next.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(preview.next.date)}</small>
@@ -96,52 +114,93 @@
       <div class="stream">
         {#each filtered.slice(0,limit) as item,index (publicationKey(item))}
           <article class="publication" data-kind={item.kind}>
-            <div class="byline"><span>{ownerName(item)}</span><span>{FAN_PUBLICATION_LABELS[item.kind]}</span></div>
             <a href={detailHref(item)} data-testid="fan-publication-link">
               {#if item.image}<div class="frame"><PublicImage src={item.image} alt="" eager={index===0}/></div>{/if}
               <div class="caption"><div>
-                {#if item.date}<time datetime={item.date}>{greekDate(item.date)}</time>{/if}
+                <p class="byline"><span>{FAN_PUBLICATION_LABELS[item.kind]}</span><span>{ownerName(item)}</span></p>
                 <h2>{item.title}</h2>
+                {#if item.summary}<p class="excerpt">{item.summary}</p>{/if}
+                {#if item.date}<time datetime={item.date}>{greekDate(item.date)}</time>{/if}
               </div><MobileIcon name="arrow" size={21}/></div>
             </a>
           </article>
-        {:else}{#if !feed?.partial}<p>Δεν υπάρχουν δημοσιεύσεις σε αυτή την ενότητα.</p>{/if}{/each}
+        {:else}{#if !feed?.partial}<div class="empty-feed"><span><MobileIcon name="users" size={24}/></span>
+          <h2>{filter ? 'Δεν υπάρχουν δημοσιεύσεις σε αυτή την ενότητα.' : 'Η ποδοσφαιρική ροή ξεκινά εδώ'}</h2>
+          {#if !filter}<p>Οι δημοσιεύσεις του συλλόγου θα εμφανιστούν εδώ.</p>{/if}</div>{/if}{/each}
       </div>
       {#if filtered.length>limit}<button class="more" onclick={() => limit+=8}>Περισσότερες δημοσιεύσεις</button>{/if}
       {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
     {/if}
+
   {/if}
 </div>
 
 <style>
   .fan-feed { grid-column:1/-1; width:min(100%,48rem); min-width:0; justify-self:center; color:var(--lf-text); }
-  .feed-heading, .publication-detail { padding-top:8px; }
+  .fan-search, .fan-search label, .fan-search a, .feed-tools button { display:flex; align-items:center; gap:8px; }
+  .fan-search { padding:8px 0; }
+  .fan-search label { flex:1; min-width:0; padding:0 8px; border:1px solid #ffffff1a; border-radius:6px; color:var(--lf-muted); }
+  .fan-search input[type='search'] { min-width:0; width:100%; min-height:44px; padding:6px 0; border:0; color:var(--lf-text); background:none; font:400 13px var(--lf-body); }
+  .fan-search a, .fan-search button, .feed-tools button { min-width:44px; min-height:44px; margin:0; justify-content:center; border:1px solid #ffffff1a; border-radius:6px; background:#121212; color:var(--lf-accent); }
+  .fan-search a { text-decoration:none; }
+  .fan-search button { padding:0 10px; color:var(--lf-text); font-size:12px; }
+  .feed-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:8px; margin-top:16px; }
+  .feed-tools button { background:transparent; color:var(--lf-text); }
+  .feed-sections summary { display:list-item; align-content:center; min-height:44px; }
+  .feed-heading { margin:14px 0 12px; }
+  .feed-heading p { margin:0 0 4px; font:700 12px var(--lf-heading); letter-spacing:.08em; color:var(--lf-accent); }
+  .feed-heading h1 { font-size:16px; margin:0; }
+  .empty-feed { display:grid; justify-items:center; align-content:center; min-height:190px; padding:24px; text-align:center; border:1px dashed #ffffff26; border-radius:12px; background:rgb(255 255 255 / 2%); }
+  .empty-feed span { width:48px; height:48px; display:grid; place-items:center; margin-bottom:12px; border-radius:8px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); color:var(--lf-accent); }
+  .empty-feed p { margin:8px 0 0; color:var(--lf-muted); font-size:14px; }
+  .publication-detail { padding-top:8px; }
   h1 { margin:0 0 12px; font:800 clamp(30px,5vw,46px)/1.04 var(--lf-heading); }
+  .feed-sections { min-width:0; }
+  .feed-sections summary { width:fit-content; color:var(--lf-muted); font-size:12px; padding:6px 0; cursor:pointer; }
   .channels { display:flex; gap:16px; overflow-x:auto; min-width:0; border-bottom:1px solid var(--lf-line); }
   a { color:inherit; text-decoration:none; }
   .channels a, .back, .action { display:inline-flex; align-items:center; gap:8px; min-height:44px; }
   .channels a { flex:none; border-bottom:2px solid transparent; color:var(--lf-muted); font-weight:600; }
   .channels a[aria-current] { border-color:var(--lf-accent); color:var(--lf-text); }
   .fixture, .caption { display:flex; align-items:center; justify-content:space-between; gap:16px; }
-  .fixture { min-height:58px; margin:14px 0; padding:10px 12px; border-inline-start:3px solid var(--lf-accent); background:var(--lf-surface); }
+  .fixture { min-height:58px; margin:12px 0; padding:16px; border:1px solid #262626; border-radius:16px; background:#121212; }
   .fixture span { display:grid; gap:2px; }
   .fixture small, time { color:var(--lf-muted); font-size:12px; }
-  .stream { display:grid; gap:24px; }
-  .publication { min-width:0; border-bottom:1px solid var(--lf-line); }
+  .stream { display:grid; gap:12px; margin-top:12px; }
+  .publication { min-width:0; overflow:hidden; border:1px solid #262626; border-radius:16px; background:#121212; }
+  .publication:focus-within { outline:2px solid var(--lf-accent); }
   .publication a { display:block; }
-  .byline { display:flex; justify-content:space-between; gap:12px; padding:10px 0; color:var(--lf-muted); font-size:13px; font-weight:600; }
-  .byline span:last-child, .caption :global(svg), .fixture :global(svg), .back, .action { color:var(--lf-accent-bright); }
-  .frame { width:100%; height:clamp(250px,56svh,620px); overflow:hidden; background:var(--lf-surface); }
-  .frame :global(img), .detail-media :global(img) { display:block; width:100%; height:100%; object-fit:contain; }
-  .publication[data-kind='story'] .frame :global(img) { object-fit:cover; }
-  .caption { padding:12px 0 18px; }
-  .caption :global(svg), .fixture :global(svg) { flex-shrink:0; }
-  h2 { margin:3px 0; font:800 clamp(24px,4vw,36px)/1.08 var(--lf-heading); overflow-wrap:anywhere; }
+  .publication a:hover { background:#171717; }
+  .publication .byline { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 6px; font-size:10px; line-height:1.3; font-weight:700; color:var(--lf-muted); }
+  .byline span:first-child { color:var(--lf-accent); letter-spacing:.13em; text-transform:uppercase; }
+  .fixture :global(svg), .caption :global(svg), .back, .action { flex:none; color:var(--lf-accent); }
+  .frame { width:100%; height:176px; overflow:hidden; background:#0a0a0a; }
+  .frame :global(img), .detail-media :global(img) { display:block; width:100%; height:100%; object-fit:cover; }
+  .publication[data-kind='photo'] .frame { height:clamp(250px,56svh,620px); }
+  .publication[data-kind='photo'] .frame :global(img), .detail-media :global(img) { object-fit:contain; }
+  .publication[data-kind='sponsor'] a { display:flex; align-items:center; gap:12px; padding:12px; }
+  .publication[data-kind='sponsor'] .frame { flex:0 0 48px; width:48px; height:48px; padding:4px; border-radius:8px; background:white; }
+  .publication[data-kind='sponsor'] .frame :global(img) { object-fit:contain; }
+  .publication[data-kind='sponsor'] .caption { flex:1; padding:0; }
+  .caption { padding:16px; }
+  h2 { margin:0; font:700 16px/1.2 var(--lf-heading); overflow-wrap:anywhere; }
+  .excerpt { display:-webkit-box; line-clamp:2; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin:6px 0; color:var(--lf-muted); font-size:12px; }
   .detail-media { margin:16px 0; max-height:72svh; }
   .detail-media :global(img) { max-height:72svh; width:auto; max-width:100%; margin:auto; }
   .body { white-space:pre-line; overflow-wrap:anywhere; line-height:1.55; }
   .more, button { margin:10px 0; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-text); cursor:pointer; }
   .more { width:100%; }
+  @media(max-width:839px) {
+    .fan-feed { padding-inline:2px; }
+    .fan-search { padding:18px 0 8px; }
+    .fan-search input[type='search'] { font-size:14px; line-height:20px; }
+    .feed-heading { margin-top:21px; }
+    .stream { margin-top:16px; }
+    .fan-search label { padding-inline:12px; border-radius:8px; background:rgb(0 0 0 / 35%); }
+    .fan-search button:disabled { background:#262626; }
+    .empty-feed { padding:32px; min-height:194px; }
+    .empty-feed span { border-radius:12px; }
+  }
   @media (prefers-reduced-motion:no-preference) {
     .caption :global(svg) { transition:transform 150ms ease; }
     .publication a:hover .caption :global(svg), .publication a:focus-visible .caption :global(svg) { transform:translateX(3px); }

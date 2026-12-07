@@ -10,6 +10,7 @@ export const load = async ({ url, params }: { url: URL; params: { slug: string }
       data.article.organization_id !== data.newsScope) {
     error(404, 'Το άρθρο δεν βρέθηκε.');
   }
+  if (!data.articleAvailable) error(503, 'Το περιεχόμενο δεν είναι προσωρινά διαθέσιμο.');
   if (data.articleAvailable && data.article &&
       (!data.newsScope || data.article.organization_id === data.newsScope)) {
     const canonical = articleLink(data.article, data.newsScope);

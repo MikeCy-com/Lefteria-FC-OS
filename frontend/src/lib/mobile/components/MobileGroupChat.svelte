@@ -7,9 +7,10 @@
   import MobileHoldAction from './MobileHoldAction.svelte';
   import MobileMessageActionMenu from './MobileMessageActionMenu.svelte';
   import MobileIcon from './MobileIcon.svelte';
+  import './mobile-chat.css';
   import type {ChatReaction} from '../chat-actions.ts';
 
-  let {controller,actorId,role,onReadConfirmed,initialOrganization=null,initialGroup=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;initialOrganization?:string|null;initialGroup?:string|null}=$props();
+  let {controller,actorId,role,onReadConfirmed,onPrivate,initialOrganization=null,initialGroup=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;onPrivate?:(invite:boolean)=>void;initialOrganization?:string|null;initialGroup?:string|null}=$props();
   let rooms=$state.raw<GroupChatRoom[]>([]);
   let selected=$state.raw<GroupChatRoom|null>(null);
   let threadOpen=$state(false);
@@ -50,7 +51,7 @@
         const target=result.find(room=>room.organization_id===initialOrganization&&room.group_id===initialGroup);
         if(target)void chooseRoom(target);
         else error='Η ζητούμενη ομάδα δεν είναι πλέον διαθέσιμη.';
-      }else if(result.length===1)void chooseRoom(result[0]);
+      }else if(result.length===1 && window.matchMedia('(min-width:780px)').matches)void chooseRoom(result[0]);
     }catch(caught){if(alive&&request===requestNumber){rooms=[];error=messageOf(caught);}}
     finally{if(alive&&request===requestNumber)directoryBusy=false;}
   }
@@ -187,15 +188,18 @@
   }
 </script>
 
-<section class="chat-layout app-destination" aria-labelledby="group-chat-title" data-testid="mobile-group-chat">
-  <header class="app-workspace-heading">
-    <h1 id="group-chat-title">Μηνύματα ομάδας</h1>
-    <button type="button" class="outline" disabled={directoryBusy||sending||mutationBusy}
-      onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων">Ανανέωση</button>
+<section class="chat-layout member-chat app-destination" aria-labelledby="group-chat-title" data-testid="mobile-group-chat">
+  <header class="chat-heading" class:inside-thread={threadOpen && !!selected}>
+    <div class="heading-copy"><h1 id="group-chat-title">Μηνύματα</h1><p>Συζητήσεις με την ομάδα</p></div>
+    {#if onPrivate}<button type="button" class="new-conversation" aria-label="Νέα ιδιωτική συνομιλία" onclick={()=>onPrivate?.(true)}><MobileIcon name="plus" size={16}/></button>{/if}
   </header>
+  <div class="directory-actions" class:inside-thread={threadOpen && !!selected}>
+    <button type="button" class="refresh" disabled={directoryBusy||sending||mutationBusy}
+      onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων"><MobileIcon name="refresh" size={15}/>Ανανέωση</button>
+  </div>
   <div class="app-split-pane chat-views" class:thread-open={threadOpen&&!!selected}>
-    <aside class="chat-directory app-surface chat-list-view" aria-label="Ομάδες">
-      <h2 bind:this={listHeading} tabindex="-1">Οι ομάδες μου</h2>
+    <aside class="chat-directory chat-list-view" aria-label="Ομάδες">
+      <h2 bind:this={listHeading} tabindex="-1">Ομαδικές συζητήσεις</h2>
   {#if directoryBusy}<p role="status">Φόρτωση ομάδων…</p>
   {:else if !rooms.length && !error}
     <p class="empty" role="status">Δεν βρέθηκαν ενεργές ομάδες για αυτόν τον ρόλο.</p>
@@ -206,18 +210,20 @@
         <button type="button" class:active={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           disabled={sending||mutationBusy} onclick={()=>void showRoom(room)}>
-          <span class="room-mark" aria-hidden="true">{room.name.trim().charAt(0)}</span>
+          <span class="room-mark" aria-hidden="true"><MobileIcon name="crest" size={18}/></span>
           <span><strong>{room.name}</strong><small>{room.kind==='team'?'Πρώτη ομάδα':'Ακαδημία'}</small></span>
         </button>
       {/each}
     </div>
   {/if}
+    {#if onPrivate}<button class="open-inbox" type="button" onclick={()=>onPrivate?.(false)}><MobileIcon name="messages" size={18}/><span>Ιδιωτικές συνομιλίες</span><MobileIcon name="arrow" size={16}/></button>{/if}
     </aside>
   {#if selected}
-    <section class="thread app-surface chat-thread-view" aria-label={'Συζήτηση '+selected.name}>
-      <header><button type="button" class="outline thread-list-button" onclick={()=>void showRooms()}><MobileIcon name="back" size={17}/>Ομάδες</button>
-        <h2 bind:this={threadHeading} tabindex="-1">{selected.name}</h2><button type="button" class="outline" disabled={messageBusy||sending||mutationBusy}
-        onclick={()=>void loadMessages(false)}>Ανανέωση</button></header>
+    <section class="thread chat-thread-view" aria-label={'Συζήτηση '+selected.name}>
+      <header><button type="button" class="outline thread-list-button" onclick={()=>void showRooms()}><MobileIcon name="back" size={18}/><span class="chat-sr-only">Ομάδες</span></button>
+        <span class="thread-avatar team" aria-hidden="true"><MobileIcon name="crest" size={18}/></span>
+        <h2 bind:this={threadHeading} tabindex="-1">{selected.name}</h2><button type="button" class="outline thread-refresh" disabled={messageBusy||sending||mutationBusy}
+        onclick={()=>void loadMessages(false)}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 4M4 14l2 4a7 7 0 0 0 12-1"/></svg><span class="chat-sr-only">Ανανέωση</span></button></header>
       {#if nextOffset!==null}
         <button type="button" class="outline load-more" disabled={messageBusy||sending}
           onclick={()=>void loadMessages(true)}>Παλαιότερα μηνύματα</button>
@@ -251,18 +257,18 @@
           </li>
         {/each}
       </ol>
-      <form onsubmit={event=>{event.preventDefault();void send();}}>
+      <form class="chat-composer" onsubmit={event=>{event.preventDefault();void send();}}>
         <label for="group-message-input">Νέο μήνυμα</label>
         <input id="group-message-input" type="text" bind:value={draft} maxlength="10000"
           disabled={sending||messageBusy||mutationBusy||!!error} placeholder="Γράψε μήνυμα στην ομάδα…" />
         <button class="send" type="submit" disabled={sending||messageBusy||mutationBusy||!!error||!validTextMessage(draft.trim())}>
-          {sending?'Αποστολή…':'Αποστολή'}
+          <span class="chat-sr-only">{sending?'Αποστολή…':'Αποστολή'}</span><MobileIcon name="arrow" size={19}/>
         </button>
       </form>
       {#if sendError}<p role="alert" class="error">{sendError}</p>{/if}
     </section>
   {:else if rooms.length && !directoryBusy && !error}
-    <div class="app-surface empty">Επίλεξε ομάδα για να δεις τη συζήτησή της.</div>
+    <div class="app-surface empty desktop-chat-hint">Επίλεξε ομάδα για να δεις τη συζήτησή της.</div>
   {/if}
   </div>
   {#if error}<p role="alert" class="error">{error}</p>{/if}
@@ -283,20 +289,31 @@
 {/if}
 
 <style>
+  .new-conversation{display:grid;place-items:center;width:36px;height:44px;padding:0;border:0;border-radius:50%;background:var(--lf-accent);color:#080808;cursor:pointer}
+  .directory-actions .refresh,.open-inbox{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:transparent;color:var(--lf-accent);font-size:13px;cursor:pointer}
+  .open-inbox{width:100%;margin-top:12px;border-top:1px solid var(--lf-line);text-align:start}
+  .open-inbox span{flex:1}
+  @media(min-width:780px){.open-inbox,.new-conversation{display:none}}
+  @media(max-width:779px){
+    .chat-layout .chat-heading { padding-block-start:0; }
+    .directory-actions { margin:4px 0 -8px; }
+    .directory-actions.inside-thread,.desktop-chat-hint { display:none; }
+    .chat-directory .rooms button { padding:13px; box-shadow:inset 0 0 0 1px #151515; }
+  }
+  .heading-copy{flex:1;min-width:0}
+  .heading-copy p{margin:2px 0 0;color:var(--lf-muted);font-size:12px}
   .chat-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
   .thread header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--lf-line)}
   .outline{border:1px solid var(--lf-brand-edge);border-radius:8px;background:transparent;color:var(--lf-gold-light);min-height:44px;padding:7px 12px;cursor:pointer}
-  .rooms{display:grid;gap:1px;margin:12px 0 0;background:var(--lf-line);border:1px solid var(--lf-line)}
-  .rooms button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--lf-bg);border:0;border-inline-start:3px solid transparent;color:white;min-height:58px;padding:9px 12px;cursor:pointer}
-  .rooms button.active{border-inline-start-color:var(--lf-gold);background:var(--lf-accent-wash)}
-  .room-mark{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:8px;background:var(--lf-accent-wash);color:var(--lf-accent-bright);font-size:20px;font-weight:700}
+  .rooms{display:grid;gap:6px;margin:8px 0 0}
+  .rooms button{display:flex;align-items:center;gap:12px;text-align:left;background:#0e0e0e;border:1px solid #151515;border-radius:12px;color:white;min-height:68px;padding:12px;cursor:pointer}
+  .rooms button.active{border-color:#10b98155}
+  .rooms strong{font-size:14px;font-weight:500}.room-mark{display:grid;place-items:center;flex:0 0 44px;height:44px;border-radius:50%;background:#10b98126;color:#34d399}
   .rooms strong,.rooms small{display:block;overflow-wrap:anywhere}.rooms small{color:var(--lf-muted);font-size:12px;margin-top:4px}
   .thread{min-width:0}
-  h2{font-family:var(--lf-heading);font-size:24px;margin:0}
+  h2{font:700 16px/1.2 var(--lf-heading);margin:0}
+  .chat-directory h2{font:700 13px/1.4 var(--lf-body);text-transform:uppercase;color:var(--lf-muted)}
   .load-more{width:100%;margin:10px 0}
-  .messages{list-style:none;margin:16px 0;padding:0;display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto}
-  .messages li{align-self:flex-start;width:min(94%,360px);border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-elevated);padding:10px 12px;overflow-wrap:anywhere}
-  .messages li.own{align-self:flex-end;border-color:var(--lf-brand-edge);background:var(--lf-accent-wash)}
   .messages li.deleted{opacity:.74}.messages li.deleted p{font-style:italic;color:var(--lf-muted)}
   .edited{display:block;margin-top:6px;font-size:10px;color:var(--lf-muted)}
   .reaction-summary{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
@@ -307,12 +324,6 @@
   .reaction-summary button:focus-visible{outline:2px solid var(--lf-gold);outline-offset:2px}
   .reaction-summary button:disabled{opacity:.5}
   .reaction-summary span{font-size:11px;color:var(--lf-gold-light)}
-  .message-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .message-head strong{font-size:11px;color:var(--lf-gold-light)}.message-head time{font-size:10px;color:var(--lf-muted)}
-  .messages p{margin:7px 0 0;color:var(--lf-text);white-space:pre-wrap}
-  .thread label{display:block;font-weight:600;font-size:12px;margin:10px 0 7px}
-  .thread input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #56595a;border-radius:8px;background:var(--lf-bg);color:#fff;padding:10px;font:inherit}
-  .send{min-height:44px;border:0;background:var(--lf-gold);color:#111;border-radius:8px;font-weight:700;padding:10px 18px;margin-top:9px;cursor:pointer}
   .empty{color:var(--lf-muted);text-align:center;padding:15px}
   .error{border:1px solid #8b433d;border-radius:8px;color:#ffd3cd;background:#301918;padding:11px;margin:12px 0}
 </style>

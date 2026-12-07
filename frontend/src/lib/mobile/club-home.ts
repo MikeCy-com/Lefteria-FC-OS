@@ -35,7 +35,7 @@ export function readClubHome(raw: unknown, today = clubToday()): ClubHomePreview
     const item = record(value);
     if (item?.organization_id !== OWNER || !publicText(item.id, 128) || !publicText(item.title, 240) ||
       typeof item.created_at !== 'string' || !Number.isFinite(Date.parse(item.created_at)) || stories.has(item.id)) continue;
-    const slug = articleSegment({title:item.title,created_at:item.created_at,organization_id:OWNER,
+    const slug = articleSegment({id:item.id,
       public_slug:typeof item.public_slug==='string'?item.public_slug:null});
     stories.set(item.id, { id: item.id, slug, title: item.title, date: item.created_at, image: publicLogoUrl(item.image_url) });
   }

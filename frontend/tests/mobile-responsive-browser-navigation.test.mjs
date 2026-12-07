@@ -18,5 +18,5 @@ test('desktop browser uses a full-width grid with one navigation landmark and co
  assert.match(shell,/@media\(min-width:1024px\)[\s\S]*?\.bottom-nav\s*\{[^}]*position:sticky/);
  assert.match(shell,/grid-template-columns:220px minmax\(0,1fr\)/);
  assert.match(shell,/\.mobile-content\s*\{[^}]*width:100%;[^}]*min-width:0/);
- for(const role of ['fan','player'])assert.ok(primaryTabs(role).includes('more'));
+ for(const role of ['fan','player','parent'])assert.ok(desktopSecondaryTabs(role).includes('more'));
 });

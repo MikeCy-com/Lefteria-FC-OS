@@ -1,9 +1,11 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import MobileProfileCover from './MobileProfileCover.svelte';
+  import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {FanCommunityProfile} from '../fan-community-profile.ts';
 
-  let {controller}:{controller:MobileAuthController}=$props();
+  let {controller,onOpenMore}:{controller:MobileAuthController;onOpenMore?:()=>void}=$props();
   let profile=$state<FanCommunityProfile|null>(null);
   let busy=$state(false), editing=$state(false);
   let handle=$state(''), displayName=$state(''), bio=$state(''), city=$state('');
@@ -64,9 +66,18 @@
 </script>
 
 <section class="community-profile" aria-labelledby={id+'-profile'} data-testid="fan-community-owner">
-  {#if cover}<img class="cover" src={cover} alt="Εξώφυλλο προφίλ"/>{/if}
+  <header class="topbar"><h2 id={id+'-profile'}>{profile?.handle ? '@' + profile.handle : 'Το προφίλ φιλάθλου μου'}</h2>
+    {#if onOpenMore}<button type="button" aria-label="Περισσότερες ενότητες" onclick={onOpenMore} data-testid="fan-profile-more"><MobileIcon name="menu" size={20}/></button>{/if}
+  </header>
+  <MobileProfileCover image={cover}/>
   <div class="content">
-    <h2 id={id+'-profile'}>Το προφίλ φιλάθλου μου</h2>
+    {#if profile && !editing}
+      <div class="identity"><span aria-hidden="true">{profile.display_name.trim().charAt(0)}</span>
+        <div><strong>{profile.display_name}</strong>{#if profile.handle}<p>@{profile.handle}</p>{/if}</div>
+      </div>
+      {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}{#if profile.city}<p>{profile.city}</p>{/if}
+    {/if}
+    <a class="network-settings" href="/app?tab=home&channel=members&view=settings">Ορατότητα &amp; επικοινωνία</a>
     {#if busy&&!profile}<p role="status">Φόρτωση προφίλ…</p>{/if}
     {#if profile}
       {#if editing}
@@ -79,10 +90,6 @@
             <button type="button" disabled={busy} onclick={()=>{editing=false;}}>Ακύρωση</button></div>
         </form>
       {:else}
-        {#if profile.handle}
-          <strong class="name">{profile.display_name}</strong><p>@{profile.handle}</p>
-          {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}{#if profile.city}<p>{profile.city}</p>{/if}
-        {/if}
         <button type="button" disabled={busy} onclick={()=>{
           if(profile){handle=profile.handle??'';displayName=profile.display_name;bio=profile.bio;city=profile.city;editing=true;}
         }}>{profile.handle?'Επεξεργασία προφίλ':'Δημιουργία προφίλ φιλάθλου'}</button>
@@ -103,11 +110,16 @@
   </div>
 </section>
 <style>
-  .community-profile { margin: 0 0 18px; border-top: 3px solid var(--lf-accent); background:var(--lf-surface); color:var(--lf-text); }
-  .cover { display:block; width:100%; aspect-ratio:3/1; object-fit:cover; }
-  .content { padding:clamp(14px,3vw,24px); }
-  h2 { margin:0 0 12px; font:800 clamp(23px,3vw,32px)/1.1 var(--lf-heading); }
-  .name { font-size:18px; }
+  .community-profile { margin:0 0 16px; border-bottom:1px solid #292929; background:linear-gradient(180deg,#15110a,#0b0b0b 72%); color:var(--lf-text); }
+  .topbar { display:grid; grid-template-columns:44px 1fr 44px; align-items:center; min-height:48px; padding:0 12px; border-bottom:1px solid #292929; background:#080808; }
+  .topbar h2 { grid-column:2; margin:0; text-align:center; font:700 16px/1.2 var(--lf-heading); overflow-wrap:anywhere; }
+  .topbar button { display:grid; place-items:center; padding:0; border:0; color:var(--lf-accent); background:transparent; cursor:pointer; }
+  .content { padding:0 14px 14px; }
+  .identity { position:relative; display:flex; align-items:flex-end; gap:10px; min-width:0; margin-top:-34px; padding:0 2px; }
+  .identity > span { display:grid; place-items:center; width:78px; height:78px; flex-shrink:0; border:3px solid var(--lf-accent); border-radius:50%; background:#171717; color:var(--lf-accent); box-shadow:0 4px 22px #000c; font:700 26px var(--lf-heading); }
+  .identity strong { font:700 16px/1.2 var(--lf-heading); }
+  .identity p { margin-bottom:2px; font-size:13px; }
+  .network-settings { display:inline-flex;align-items:center;min-height:44px;color:var(--lf-accent); }
   p { color:var(--lf-muted); margin:4px 0 10px; overflow-wrap:anywhere; }
   .bio { white-space:pre-line; }
   form,label { display:grid; gap:5px; }

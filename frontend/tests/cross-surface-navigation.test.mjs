@@ -23,8 +23,8 @@ test('admin differentiates public website from authenticated member app', () => 
 
 test('mobile role menu can be dismissed by tapping outside without changing identity', () => {
   const shell = read('mobile/components/MobileShell.svelte');
-  assert.match(shell, /<svelte:window onpointerdown=\{dismissRoles\}/);
-  assert.match(shell, /roleMenu\?\.contains\(target\) \|\| roleTrigger\?\.contains\(target\)/);
-  assert.match(shell, /roleMenuOpen = false;/);
+  assert.match(shell, /roleDialog\.showModal\(\)/);
+  assert.match(shell, /if \(event\.target === roleDialog\) closeRoles\(\)/);
+  assert.match(shell, /onclose=\{\(\) => \{ roleMenuOpen = false;/);
   assert.match(shell, /onRoleChange\(option\)/);
 });

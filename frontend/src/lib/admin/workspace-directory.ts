@@ -56,7 +56,7 @@ export function workspaceDirectoryFor(user:User):Area[]{
     custom(shop&&admin,'pos-stock','Απόθεμα ανά τοποθεσία','/admin/pos#pos-stock')
   ]);
   section('website','Web & περιεχόμενο',[entry('pages'),entry('news'),entry('media'),entry('sponsors')]);
-  section('app','App & HUB',[entry('communications'),entry('announcements'),entry('polls'),
+  section('app','App & HUB',[entry('communications'),entry('fan_network'),entry('announcements'),entry('polls'),
     entry('hub_editorial'),
     custom(links.has('hub_editorial')&&['manager','super_admin','editor'].includes(user.role),'hub-quizzes','Εβδομαδιαία κουίζ ποδοσφαίρου','/admin/hub/player-quizzes'),
     entry('hub_subscriptions')]);

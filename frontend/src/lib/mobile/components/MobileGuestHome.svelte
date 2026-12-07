@@ -93,6 +93,16 @@
   .guest-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
   .sign-in { width:fit-content; padding:8px 14px; border:1px solid var(--lf-accent); border-radius:3px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .sign-in:hover { background:var(--lf-accent-bright); }
+  @media(max-width:767px) {
+    .guest-welcome { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:0; padding:0 0 16px; background:none; }
+    .guest-welcome::after { display:none; }
+    .guest-welcome h1 { margin:0; font-size:26px; }
+    .guest-actions { margin:0; }
+    .sign-in { font-size:13px; border-radius:8px; }
+    .guest-content h2 { font-size:16px; }
+    .guest-public, .guest-member { padding:0; border:0; background:transparent; }
+    .guest-links a { font:600 14px/1.3 var(--lf-heading); }
+  }
   @media(min-width:660px) and (max-width:1023px), (min-width:1220px) {
     .guest-public .guest-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }

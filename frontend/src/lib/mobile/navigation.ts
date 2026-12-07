@@ -38,31 +38,31 @@ export const MOBILE_ROLE_DEFINITIONS = {
   fan: {
     label: ROLE_NAMES.fan,
     defaultTab: 'home',
-    primaryTabs: ['home', 'matches', 'gamehub', 'shop', 'more'],
+    primaryTabs: ['home', 'matches', 'gamehub', 'shop'],
     allowedTabs: [...commonTabs, 'matches', 'gamehub', 'news', 'shop', 'team', 'fixtures', 'standings', 'predict', 'potm', 'hub', 'traininghub','academy','events','about','contact']
   },
   player: {
     label: ROLE_NAMES.player,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
+    primaryTabs: ['home', 'matches', 'social', 'shop'],
     allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub', 'traininghub']
   },
   parent: {
     label: ROLE_NAMES.parent,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'hub', 'chat', 'children'],
     allowedTabs: [...commonTabs, ...memberTabs, 'children', 'education', 'hub', 'financials']
   },
   coach: {
     label: ROLE_NAMES.coach,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'squad', 'chat', 'more'],
     allowedTabs: [...commonTabs, ...memberTabs, 'squad']
   },
   management: {
     label: ROLE_NAMES.management,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'matches', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'teams', 'financials', 'more'],
     allowedTabs: [...commonTabs, ...memberTabs, 'teams', 'financials']
   }
 } as const satisfies Record<MobileRole, MobileRoleDefinition>;
@@ -158,20 +158,18 @@ export function fanPublicDestination(tab: string, role: MobileRole | null): stri
 // A secondary destination may highlight its *own* parent section, but never
 // borrow another role's tab. Header destinations remain intentionally unselected.
 const CONTEXTUAL_PRIMARY_TABS: Readonly<Partial<Record<MobileRole, Partial<Record<MobileTab, MobileTab>>>>> = {
-  fan: {news:'more',team:'matches',fixtures:'matches',standings:'matches',academy:'more',events:'more',about:'more',contact:'more',hub:'more',traininghub:'gamehub',potm:'gamehub',predict:'gamehub'},
-  player: {calendar:'more',chat:'more',social:'more',announcements:'more',hub:'more',traininghub:'more'},
-  parent: { children:'more',financials:'more',education:'more',hub:'more',social:'more',announcements:'chat' },
-  coach: { squad:'more',social:'more',announcements:'chat' },
-  management: { teams:'more',financials:'more',social:'more',announcements:'more' }
+  fan: {team:'matches', fixtures:'matches', standings:'matches', traininghub:'gamehub', potm:'gamehub', predict:'gamehub'},
+  parent: {education:'hub', announcements:'chat'},
+  coach: {matches:'calendar', social:'more', announcements:'chat'},
+  management: {matches:'calendar', chat:'more', social:'more', announcements:'more'}
 };
 
 export function contextualBottomTabFor(activeTab: MobileTab, role: MobileRole): MobileTab | null {
   const direct = bottomTabFor(activeTab, role);
   if (direct) return direct;
   if (!allowedTabs(role).includes(activeTab)) return null;
-  if (activeTab === 'more') return 'more';
   const contextual = CONTEXTUAL_PRIMARY_TABS[role]?.[activeTab];
-  return contextual && (primaryTabs(role).includes(contextual) || contextual === 'more') ? contextual : null;
+  return contextual && primaryTabs(role).includes(contextual) ? contextual : null;
 }
 
 // Desktop exposes more of the verified active role's navigation without

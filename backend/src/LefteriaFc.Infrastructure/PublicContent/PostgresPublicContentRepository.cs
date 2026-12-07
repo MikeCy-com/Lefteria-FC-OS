@@ -44,7 +44,7 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             .Select(row => newsEdits.TryGetValue(row.Id, out var edited)
                 ? JsonSerializer.Deserialize<PublicArticle>(edited, Options) ??
                     throw new InvalidOperationException("Invalid edited public article.") : row)
-            .Select(row => row with { PublicSlug = newsRoutes[(row.OrganizationId,row.Id)] })
+            .Select(row => row with { PublicSlug = newsRoutes.GetValueOrDefault((row.OrganizationId,row.Id)) })
             .OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
 
         // Academy navigation must reflect the actual group records managed in
@@ -128,9 +128,8 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             return Array.Empty<PublicArticle>();
         }
         var routes = await ReadNewsRoutesAsync(organizationId, articleId, token);
-        if (articleId is not null)
+        if (articleId is not null && routes.Count > 0)
         {
-            if (routes.Count == 0) return Array.Empty<PublicArticle>();
             // An unscoped legacy ID can identify the same imported story in
             // both editions. A registered URL identifies precisely one edition.
             if (routes.Count == 1) organizationId = routes.Keys.Single().Organization;
@@ -138,6 +137,8 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         }
         var query = database.Set<PublicContentDocumentRecord>().AsNoTracking().Where(row => row.Kind == PublicContentKinds.News);
         if (organizationId is not null) query = query.Where(row => row.OrganizationId == organizationId);
+        // No registered route may still mean an exact published raw ID. Never
+        // resolve a title or a date, or look at another edition for a scoped read.
         // Detail reads materialize only the requested ID across permitted
         // organizations. Preserve the existing .NET ordinal owner precedence.
         if (articleId is not null) query = query.Where(row => row.Id == articleId);
@@ -158,7 +159,7 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
                 newsEdits.TryGetValue((row.OrganizationId, row.Id), out var edited)
                     ? edited : row.DataJson, Options) ??
                 throw new InvalidOperationException("Invalid public projection."))
-            .Select(row => row with { PublicSlug = routes[(row.OrganizationId,row.Id)] })
+            .Select(row => row with { PublicSlug = routes.GetValueOrDefault((row.OrganizationId,row.Id)) })
             .GroupBy(row => row.Id, StringComparer.Ordinal).Select(group => group.First())
             .OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
         await transaction.CommitAsync(token);

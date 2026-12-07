@@ -238,19 +238,19 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     await assert.rejects(loadPublicNews(new URL('https://preview.test/news?organization_id=all')), error => error.status === 400);
     olderEdition = ['0d78f47f-f20a-4a2d-b423-d53535b1901f','7cdd7aad-fd23-4f25-95f2-3df143acaac1'].map(id =>
       ({...academyArticle,id,public_slug:undefined,title:'Νέα ομάδας'}));
+    const oldRequests = requests.length;
     const oldList = await loadPublicNews(new URL('https://preview.test/news?organization_id=lefteria_fc_academy'));
     const oldLinks = oldList.news.items.map(row => articleLink(row,'lefteria_fc_academy'));
     assert.equal(new Set(oldLinks).size,2);
+    assert.equal(requests.slice(oldRequests).filter(row => row.url.pathname === '/api/public/news').length,1);
     const {load:mobilePage}=await import('../src/routes/app/[...path]/+page.server.ts');
     for (const [index,href] of oldLinks.entries()) {
-      assert.equal(href.includes(olderEdition[index].id),false);
+      assert.equal(href,'/news/'+encodeURIComponent(olderEdition[index].id)+'?organization_id=lefteria_fc_academy');
       const url = new URL(href,'https://preview.test');
       const slug = url.pathname.split('/').pop();
       assert.equal((await newsDetail({url,params:{slug}})).article.id,olderEdition[index].id);
       const mobile = new URL('/app?tab=news&organization_id=lefteria_fc_academy','https://preview.test');
       mobile.searchParams.set('article',olderEdition[index].id);
-      await assert.rejects(mobilePage({url:mobile}),error=>error.status===307 && new URL(error.location,mobile).searchParams.get('article')===slug);
-      mobile.searchParams.set('article',slug);
       assert.equal((await mobilePage({url:mobile})).publicView.article.id,olderEdition[index].id);
     }
   } finally { hooks.deregister(); await new Promise(resolve => server.close(resolve)); }

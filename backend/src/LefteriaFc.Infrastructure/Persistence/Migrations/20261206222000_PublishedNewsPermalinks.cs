@@ -28,6 +28,10 @@ public sealed class PublishedNewsPermalinks : Migration
           WHERE c.organization_id=_org AND c.article_id=_id;
         IF current_slug IS NOT NULL AND current_slug !~ '[a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12}' THEN RETURN; END IF;
         stem := public_content.route_slug_stem(coalesce(_title,''),'nea');
+        -- Normalization can join space/underscore-separated hex groups into
+        -- a UUID even when the original title contained no hyphenated UUID.
+        -- Never publish any substring of that derived identifier.
+        IF stem ~ '[a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12}' THEN stem := 'nea'; END IF;
         LOOP
           ending := CASE WHEN ordinal=1 THEN '' ELSE '-'||ordinal::text END;
           candidate := rtrim(left(stem,80-length(ending)),'-')||ending;
