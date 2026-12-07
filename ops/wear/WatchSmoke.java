@@ -2,6 +2,9 @@ package cy.lefteria.rotation;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.service.notification.StatusBarNotification;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
@@ -37,13 +40,16 @@ public final class WatchSmoke extends Instrumentation {
             TextView code = waitText(Pattern.compile("(?:[A-F0-9]{4} ){5}[A-F0-9]{4}"));
             AtomicReference<String> displayed = new AtomicReference<>();
             runOnMainSync(() -> displayed.set(code.getText().toString().replace(" ", "").toLowerCase(Locale.ROOT)));
-            pair(displayed.get());
+            fixtureCommand("pair", new JSONObject().put("code", displayed.get()));
+            waitText(Pattern.compile("00:00"));
+            waitText(Pattern.compile(".*Αναμονή για τη σέντρα.*"));
+            fixtureCommand("kickoff", new JSONObject());
             waitText(Pattern.compile("[0-9]{2}:[0-9]{2}"));
             waitText(Pattern.compile("(?s).*Fixture In.*Fixture Out.*"));
             TextView confirm = waitText(Pattern.compile("Έγινε η αλλαγή"));
             runOnMainSync(() -> confirm.requestRectangleOnScreen(new Rect(0, 0, confirm.getWidth(), confirm.getHeight()), true));
             captureSyntheticClock();
-            click("Έγινε η αλλαγή");
+            notificationConfirmation().actionIntent.send();
             waitText(Pattern.compile("Δεν απομένουν προγραμματισμένες αλλαγές\\."));
             report.putString("summary", "pairing and one substitution confirmed");
             finish(Activity.RESULT_OK, report);
@@ -100,8 +106,30 @@ public final class WatchSmoke extends Instrumentation {
         } finally { bitmap.recycle(); }
     }
 
-    private static void pair(String code) throws Exception {
-        HttpsURLConnection connection = (HttpsURLConnection) new URL("https://localhost:18443/fixture/pair").openConnection();
+    private Notification.Action notificationConfirmation() throws Exception {
+        NotificationManager manager = getTargetContext().getSystemService(NotificationManager.class);
+        long deadline = SystemClock.elapsedRealtime() + 5000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            for (StatusBarNotification active : manager.getActiveNotifications()) {
+                Notification note = active.getNotification();
+                if (!"match-due".equals(note.getChannelId())) continue;
+                String title = note.extras.getString(Notification.EXTRA_TITLE);
+                String text = note.extras.getString(Notification.EXTRA_TEXT);
+                if (note.visibility != Notification.VISIBILITY_PRIVATE || !"Λευτεριά · Αγώνας".equals(title)
+                    || !"Ώρα για την επόμενη αλλαγή.".equals(text))
+                    throw new IllegalStateException("Unexpected notification privacy or text");
+                if (note.actions == null || note.actions.length != 1 || !"Έγινε".contentEquals(note.actions[0].title)
+                    || !note.actions[0].isAuthenticationRequired() || note.actions[0].actionIntent == null)
+                    throw new IllegalStateException("Missing single protected notification action");
+                return note.actions[0];
+            }
+            Thread.sleep(150);
+        }
+        throw new IllegalStateException("Android did not post a due notification");
+    }
+
+    private static void fixtureCommand(String action, JSONObject payload) throws Exception {
+        HttpsURLConnection connection = (HttpsURLConnection) new URL("https://localhost:18443/fixture/" + action).openConnection();
         try {
             connection.setRequestMethod("POST");
             connection.setInstanceFollowRedirects(false);
@@ -110,9 +138,9 @@ public final class WatchSmoke extends Instrumentation {
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json");
             try (OutputStream body = connection.getOutputStream()) {
-                body.write(new JSONObject().put("code", code).toString().getBytes(StandardCharsets.UTF_8));
+                body.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             }
-            if (connection.getResponseCode() != 200) throw new IllegalStateException("Fixture rejected displayed watch code");
+            if (connection.getResponseCode() != 200) throw new IllegalStateException("Fixture rejected synthetic phone " + action + " action");
         } finally { connection.disconnect(); }
     }
 }

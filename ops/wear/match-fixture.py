@@ -35,11 +35,22 @@ class MatchFixture(BaseHTTPRequestHandler):
                 return self.reply(400)
             self.server.pair_code = code
             return self.reply(200)
+        if self.path == "/fixture/kickoff":
+            if not self.server.ready_observed or self.server.running or command != {}:
+                return self.reply(409)
+            self.server.running = True
+            return self.reply(200)
         if self.path != "/api/watch/rotation-clock":
             return self.reply(404)
         auth = re.fullmatch(r"MatchWatch ([0-9a-f]{64})", self.headers.get("Authorization", ""))
         if not auth or hashlib.sha256(bytes.fromhex(auth[1])).hexdigest()[:24] != self.server.pair_code:
             return self.reply(403)
+        if not self.server.running:
+            if command != {"action": "read"}:
+                return self.reply(409)
+            self.server.ready_observed = True
+            return self.reply(200, {"status": "ready", "version": 7, "elapsed_seconds": 0, "duration_seconds": 120,
+                                    "next_step": None, "next_due_seconds": None, "enter": [], "leave": []})
         if command == {"action": "confirm", "version": 8, "step": 1} and not self.server.confirmed:
             self.server.confirmed = True
             Path("confirmation-count").write_text("1")
@@ -61,4 +72,6 @@ if __name__ == "__main__":
     server.socket = context.wrap_socket(server.socket, server_side=True)
     server.pair_code = None
     server.confirmed = False
+    server.running = False
+    server.ready_observed = False
     server.serve_forever()
