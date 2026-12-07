@@ -83,7 +83,7 @@
               {#if fixture.match_time}<small>{fixture.match_time}</small>{/if}</td>
             <th scope="row">{fixture.home_team} <span class="group-score">{fixture.home_score!==null&&fixture.away_score!==null?fixture.home_score+' : '+fixture.away_score:'–'}</span> {fixture.away_team}</th>
             <td>{fixture.venue??'—'}</td><td>{fixtureStatus(fixture)}</td>
-            <td><a href={fixturePublicLink(fixture)}>Προβολή ↗</a></td>
+            <td>{#if fixturePublicLink(fixture)}<a href={fixturePublicLink(fixture)}>Προβολή ↗</a>{:else}—{/if}</td>
           </tr>
         {/each}</tbody>
       </table>

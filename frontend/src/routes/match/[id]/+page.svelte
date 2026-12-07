@@ -10,7 +10,8 @@
   import { fixturePublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
   let { data }: { data: PublicMatchData } = $props();
   const fixture = $derived(data.fixture);
-  const canonical = $derived(publicCanonicalHref(fixturePublicLink(fixture)));
+  const matchPath = $derived(fixturePublicLink(fixture));
+  const canonical = $derived(matchPath ? publicCanonicalHref(matchPath) : undefined);
   const socialImage = $derived(publicSocialImage(fixture.home_team_logo ?? fixture.away_team_logo));
   const academy = $derived(data.organization === 'lefteria_fc_academy');
   const team = $derived(publishedClubTeams(data.site?.teams).find(row=>row.id===fixture.team_id));

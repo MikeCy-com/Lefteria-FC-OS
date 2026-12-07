@@ -42,11 +42,11 @@ test('public match routes preserve the fixture ID and render a focused branded m
  }});
  try{
   const {default:MobilePublicContent}=await import('../src/lib/mobile/components/MobilePublicContent.svelte');
-  const fixture={id:'match-2026',organization_id:'lefteria_fc',academy_group_id:null,team_id:null,
+  const fixture={id:'match-2026',public_slug:'verified-match-2026',organization_id:'lefteria_fc',academy_group_id:null,team_id:null,
    match_date:'2026-10-25',match_time:'16:00',home_team:'Lefteria FC',away_team:'AEL Limassol',
    home_team_logo:'/club.svg',away_team_logo:null,home_score:2,away_score:1,status:'Completed',competition:'League',venue:'Limassol'};
   const view={kind:'football',tab:'matches',fixtures:[fixture],teams:[],players:[],standings:[],sectionsAvailable:true};
-  const detail=render(MobilePublicContent,{props:{tab:'matches',view,guest:true,matchId:'match-2026'}}).body;
+  const detail=render(MobilePublicContent,{props:{tab:'matches',view:{...view,matchSelector:'match-2026',selectedMatch:fixture},guest:true,matchId:'match-2026'}}).body;
   assert.ok(detail.includes('data-testid="public-match-detail"'));
   assert.ok(detail.includes('Lefteria FC'));
   assert.ok(detail.includes('2 – 1'));
@@ -54,7 +54,7 @@ test('public match routes preserve the fixture ID and render a focused branded m
   assert.ok(detail.includes('/app?tab=matches'));
   assert.equal(detail.includes('public-match-link'),false);
   const listing=render(MobilePublicContent,{props:{tab:'matches',view,guest:true}}).body;
-  assert.ok(listing.includes('href="/app/match/match-2026"'));
+  assert.ok(listing.includes('href="/app?tab=matches&amp;match=verified-match-2026"'));
   const appSource=readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
   const guestSource=readFileSync(new URL('../src/lib/mobile/components/MobileGuestHome.svelte',import.meta.url),'utf8');
   assert.match(appSource,/matchId=\{calendarDetail\?\.kind==='match'\?calendarDetail\.id:null\}/);

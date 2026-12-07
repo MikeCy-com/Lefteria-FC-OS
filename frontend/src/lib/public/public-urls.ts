@@ -82,10 +82,14 @@ export function clubRouteSegment(kind: ClubRouteKind, row: PublicEntity): string
   return registeredRosterSlug(kind, row) ?? legacyRosterId(kind, row);
 }
 
-export function fixturePublicLink(fixture: { id: string; home_team: string; away_team: string }): string {
-  const slug = fixture.home_team || fixture.away_team
-    ? publicSlug((fixture.home_team ?? '') + '-vs-' + (fixture.away_team ?? '')) : '';
-  return '/match/' + (slug ? slug + '--' : '') + encodeURIComponent(fixture.id);
+type FixtureRoute = {organization_id?:string|null;public_slug?:string|null};
+export function fixtureSegment(fixture:FixtureRoute):string|undefined {
+  return (fixture.organization_id==='lefteria_fc'||fixture.organization_id==='lefteria_fc_academy') &&
+    validRosterSlug(fixture.public_slug) ? fixture.public_slug : undefined;
+}
+export function fixturePublicLink(fixture:FixtureRoute):string|undefined {
+  const segment=fixtureSegment(fixture);
+  return segment ? '/match/'+segment : undefined;
 }
 
 export function publicCanonicalHref(path: string): string {

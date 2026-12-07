@@ -98,6 +98,7 @@ internal sealed partial class IdentityHttpChecks
             await database.CleanupHistoricalTeamAliasAsync();
         }
         await database.AssertEmptySectionsMigrationAsync();
+        await AssertCappedMatchLookupAsync(client);
     }
 
     private static async Task Refuses(Func<Task<PublicSectionsImportResult>> action, string code)
@@ -148,6 +149,7 @@ internal sealed partial class TestDatabase
         // Native ballots reference publication snapshots. Rehearse the empty
         // down/up operations in dependency order, inside the existing rollback
         // transaction. Never drop populated ballot history or use CASCADE.
+        await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", true);
         await ExecuteMigrationOperationsAsync(context, "PublicSections", true);
@@ -155,6 +157,7 @@ internal sealed partial class TestDatabase
         await ExecuteMigrationOperationsAsync(context, "PublicSections", false);
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", false);
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", false);
+        await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", false);
         await AssertBaseForeignKeyAsync(context);
         await transaction.RollbackAsync(); // Preserve grants and unrelated migration history.
     }

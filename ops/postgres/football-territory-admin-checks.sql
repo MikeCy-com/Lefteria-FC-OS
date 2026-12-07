@@ -326,6 +326,10 @@ BEGIN
     WHERE f->>'id'='os-match-'||v_staged_match::text) THEN RAISE EXCEPTION 'staged_result_leaked'; END IF;
   IF EXISTS(SELECT 1 FROM club.calendar_items WHERE id='os-match-'||v_staged_match::text)
     THEN RAISE EXCEPTION 'private_native_match_calendar_leak'; END IF;
+  IF EXISTS(SELECT 1 FROM public_content.lookup_published_match_routes(
+      'os-match-'||v_staged_match::text,ARRAY['os-match-'||v_staged_match::text]))
+    OR EXISTS(SELECT 1 FROM public_content.route_slug_aliases WHERE route_kind='match' AND entity_id='os-match-'||v_staged_match::text)
+    THEN RAISE EXCEPTION 'private_native_match_reserved_or_resolved_address'; END IF;
   BEGIN
     PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,0,'stage_score',1,2,true);
     RAISE EXCEPTION 'stale_private_score_accepted';
@@ -335,6 +339,9 @@ BEGIN
     RAISE EXCEPTION 'private_score_silently_discarded';
   EXCEPTION WHEN unique_violation THEN NULL; END;
   PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,1,'clear_private',NULL,NULL,true);
+  IF EXISTS(SELECT 1 FROM public_content.lookup_published_match_routes(
+      'os-match-'||v_staged_match::text,ARRAY['os-match-'||v_staged_match::text]))
+    THEN RAISE EXCEPTION 'private_pending_match_resolved_address'; END IF;
   PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,2,'stage_score',3,2,true);
   v_result:=club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_staged_match,3,'publish_result',NULL,NULL,true);
   IF v_result->>'version' IS DISTINCT FROM '4' OR v_result->>'status' IS DISTINCT FROM 'Completed'
@@ -343,6 +350,16 @@ BEGIN
       WHERE f->>'id'='os-match-'||v_staged_match::text AND f->>'status'='Completed' AND f->>'home_score'='3' AND f->>'away_score'='2')
     OR (SELECT count(*) FROM club.football_match_publication_revisions WHERE draft_id=v_staged_match)<>4
   THEN RAISE EXCEPTION 'staged_match_result_publication_failed'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public_content.lookup_published_match_routes(
+      'os-match-'||v_staged_match::text,ARRAY['os-match-'||v_staged_match::text]) r
+    WHERE r.organization_id='lefteria_fc_academy' AND r.id='os-match-'||v_staged_match::text
+      AND r.fixture::jsonb->>'home_score'='3' AND r.fixture::jsonb->>'away_score'='2')
+    THEN RAISE EXCEPTION 'published_native_match_missing_exact_address'; END IF;
+  UPDATE club.academy_group_profiles SET is_public=false WHERE group_id=v_group_a1;
+  IF EXISTS(SELECT 1 FROM public_content.lookup_published_match_routes(
+      'os-match-'||v_staged_match::text,ARRAY['os-match-'||v_staged_match::text]))
+    THEN RAISE EXCEPTION 'withdrawn_native_match_resolved_address'; END IF;
+  UPDATE club.academy_group_profiles SET is_public=true WHERE group_id=v_group_a1;
   IF NOT EXISTS(SELECT 1 FROM club.calendar_items WHERE kind='match' AND id='os-match-'||v_staged_match::text AND status='completed')
     THEN RAISE EXCEPTION 'native_calendar_published_result_missing'; END IF;
   BEGIN
