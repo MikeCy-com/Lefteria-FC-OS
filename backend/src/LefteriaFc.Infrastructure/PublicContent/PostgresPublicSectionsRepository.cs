@@ -101,7 +101,21 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
             } : item).Concat(nativePartners)
             .OrderBy(item => item.DisplayOrder).ThenBy(item => item.Name, StringComparer.Ordinal).ToArray();
 
-        var players = Read<PublicSectionPlayer>("player");
+        var rosterRoutes = await database.Database.SqlQueryRaw<RosterRoute>("""
+            SELECT kind AS "Kind",id AS "Id",slug AS "Slug",aliases AS "Aliases"
+            FROM public_sections.published_roster_routes WHERE organization_id={0}
+            """, organizationId).ToArrayAsync(token);
+        var routes = rosterRoutes.ToDictionary(row => (row.Kind,row.Id));
+        var players = Read<PublicSectionPlayer>("player").Select(player =>
+        {
+            var route = routes[("player",player.Id)];
+            return player with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases };
+        }).ToArray();
+        var staff = Read<PublicSectionStaff>("staff").Select(person =>
+        {
+            var route = routes[("staff",person.Id)];
+            return person with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases };
+        }).ToArray();
         var potm = Read<PublicSectionPotm>("potm").SingleOrDefault(row => row.MonthKey == month)
             ?? new PublicSectionPotm(month, organizationId, month, 0, []);
         if (organizationId == "lefteria_fc")
@@ -113,7 +127,7 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
             potm = SelectNativePotm(nativeJson, month, players, potm);
         }
 
-        var response = new PublicSectionsResult(organizationId, players, Read<PublicSectionStaff>("staff"), Read<PublicSectionGroup>("academy_group"),
+        var response = new PublicSectionsResult(organizationId, players, staff, Read<PublicSectionGroup>("academy_group"),
             Read<PublicSectionStanding>("standing").OrderByDescending(row => row.Points).ThenByDescending(row => row.GoalDifference).ThenBy(row => row.TeamName, StringComparer.Ordinal).ToArray(),
             Read<PublicSectionVenue>("venue"), Read<PublicSectionSeason>("season").OrderByDescending(row => row.StartDate, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray(),
             Read<PublicSectionGallery>("gallery").OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray(), sponsors,
@@ -125,6 +139,14 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
             branding, Read<PublicSectionModule>("module"), snapshot.ExportedAt, now, PublicFixtureClock.TimeZone);
         await transaction.CommitAsync(token);
         return response;
+    }
+
+    private sealed class RosterRoute
+    {
+        public required string Kind { get; init; }
+        public required string Id { get; init; }
+        public required string Slug { get; init; }
+        public required string[] Aliases { get; init; }
     }
 
     private sealed record NativePotmCount(string PlayerId, int Votes);

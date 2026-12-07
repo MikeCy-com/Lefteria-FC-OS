@@ -3,7 +3,7 @@ import type { PublicSections } from './sections-types';
 import { articleLink, articlePublicSlug } from './content.ts';
 import { academyGroupLink } from './navigation.ts';
 import { catalogHref } from './PublicCatalog.ts';
-import { personPublicLink, fixturePublicLink, isIndexablePublicPlayer } from './public-urls.ts';
+import { personPublicLink, fixturePublicLink, isIndexablePublicPlayer, withRosterRoutes } from './public-urls.ts';
 import { isHomepageEditorialSlug, isPublishedWebsitePage, websiteMenuParentAllowed, websitePagePath } from './website-pages.ts';
 import type { PublishedWebsitePage } from './website-pages.ts';
 
@@ -98,11 +98,11 @@ export function buildPublicSitemap(data: PublicSitemapData): string {
     if (section.organization_id !== 'lefteria_fc' && section.organization_id !== 'lefteria_fc_academy') continue;
     // Youth Academy profiles and unconfirmed ages are intentionally not indexed.
     if (section.organization_id === 'lefteria_fc') {
-      for (const player of section.players) {
+      for (const player of withRosterRoutes('player',section.players.filter(row=>row.organization_id===section.organization_id))) {
         if (isIndexablePublicPlayer(player) && safeId(player.id))
           add(personPublicLink('player', player));
       }
-      for (const staff of section.staff) {
+      for (const staff of withRosterRoutes('staff',section.staff.filter(row=>row.organization_id===section.organization_id))) {
         if (staff.organization_id === 'lefteria_fc' && safeId(staff.id))
           add(personPublicLink('staff', staff));
       }

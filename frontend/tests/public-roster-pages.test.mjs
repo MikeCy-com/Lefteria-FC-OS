@@ -118,7 +118,7 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     for(const [tab,text] of [['roster','Recorded Player'],['staff','Recorded Coach'],['gallery','Δεν έχουν δημοσιευτεί φωτογραφίες.'],['venues','Δεν έχουν δημοσιευτεί γήπεδα.'],['statistics','ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ']]) {
       const data=await loadTeamPage(new URL('https://preview.test/team?tab='+tab));assert.equal(data.tab,tab);
       const html=render(Team,{props:{data}}).body;assert.match(html,new RegExp(text));assert.doesNotMatch(html,/sentinel-academy|sentinel-private|<script>Recorded Player/);
-      if(tab==='roster')assert.match(html,/href="\/player\/script-recorded-player-script--Case--ID"/);
+      if(tab==='roster')assert.match(html,/href="\/player\/paiktis"/);
       if(tab==='statistics')assert.match(html,/>0<\/td>/);
     }
     assert.equal((await loadTeamPage(new URL('https://preview.test/team?tab=unknown'))).tab,'overview');
@@ -150,7 +150,7 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     ];
     sections.players = [
       {...player,team_id:'first-team-id'},
-      {...player,id:'women-player',name:'Recorded Women Player',team_id:'women-id',team_type:'Women'}
+      {...player,id:'women-player',name:'Recorded Women Player',age:23,team_id:'women-id',team_type:'Women'}
     ];
     const baseGallery=sections.gallery[0], baseVenue=sections.venues[0];
     sections.gallery = [
@@ -201,18 +201,18 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     assert.match(scopedFirstVenues,/First Team home ground/);
     assert.doesNotMatch(scopedFirstVenues,/Women Ground|Unrelated training pitch/);
     assert.doesNotMatch(womenHtml,/Recorded Player&lt;\/script>|href="\/player\/script-recorded-player-script--Case--ID"/);
-    assert.match(womenHtml,/\/player\/recorded-women-player--women-player\?team_id=women-id/);
+    assert.match(womenHtml,/\/player\/recorded-women-player\?team=women-team/);
     await assert.rejects(loadTeamPage(new URL('https://preview.test/team?team_id=not-published')),error=>error.status===404);
     const womenProfile=await loadPlayerPage(new URL('https://preview.test/player/women-player?team_id=women-id'),'women-player');
     assert.equal(womenProfile.returnTeamId,'women-id');
-    const womenProfileHtml=render(Profile,{props:{player:womenProfile.player,returnTeamId:womenProfile.returnTeamId}}).body;
-    assert.match(womenProfileHtml,/\/team\?tab=roster&amp;team_id=women-id/);
-    assert.match(womenProfileHtml,/\/team\?tab=statistics&amp;team_id=women-id/);
+    const womenProfileHtml=render(Profile,{props:womenProfile}).body;
+    assert.match(womenProfileHtml,/\/team\?tab=roster&amp;team=women-team/);
+    assert.match(womenProfileHtml,/\/team\?tab=statistics&amp;team=women-team/);
     const directWomen = await loadPlayerPage(new URL('https://preview.test/player/women-player'), 'women-player');
     assert.equal(directWomen.returnTeamId, 'women-id');
-    const directWomenHtml = render(Profile, { props: { player: directWomen.player, returnTeamId: directWomen.returnTeamId } }).body;
-    assert.match(directWomenHtml, /href="\/team\?tab=roster&amp;team_id=women-id"[^>]*>ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ/);
-    assert.match(directWomenHtml, /href="\/team\?tab=statistics&amp;team_id=women-id"/);
+    const directWomenHtml = render(Profile, { props:directWomen }).body;
+    assert.match(directWomenHtml, /href="\/team\?tab=roster&amp;team=women-team"[^>]*>ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ/);
+    assert.match(directWomenHtml, /href="\/team\?tab=statistics&amp;team=women-team"/);
     const forgedProfile=await loadPlayerPage(new URL('https://preview.test/player/women-player?team_id=first-team-id'),'women-player');
     assert.equal(forgedProfile.returnTeamId,null);
     const academyForged=await loadPlayerPage(new URL('https://preview.test/player/academy-child?team_id=women-id'),'academy-child');
@@ -226,12 +226,12 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     ];
     const womenStaffPage=await loadTeamPage(new URL('https://preview.test/team?tab=staff&team_id=women-id'));
     const womenStaffHtml=render(Team,{props:{data:womenStaffPage}}).body;
-    assert.match(womenStaffHtml,/\/staff\/recorded-women-coach--women-coach\?team_id=women-id/);
+    assert.match(womenStaffHtml,/\/staff\/recorded-women-coach\?team=women-team/);
     assert.doesNotMatch(womenStaffHtml,/href="\/staff\/staff-ID"/);
     const womenCoach=await loadStaffPage(new URL('https://preview.test/staff/women-coach?team_id=women-id'),'women-coach');
     assert.equal(womenCoach.returnTeamId,'women-id');
-    const womenCoachHtml=render(Profile,{props:{staff:womenCoach.staff,returnTeamId:womenCoach.returnTeamId}}).body;
-    assert.match(womenCoachHtml,/\/team\?tab=staff&amp;team_id=women-id/);
+    const womenCoachHtml=render(Profile,{props:womenCoach}).body;
+    assert.match(womenCoachHtml,/\/team\?tab=staff&amp;team=women-team/);
     const forgedCoach=await loadStaffPage(new URL('https://preview.test/staff/women-coach?team_id=first-team-id'),'women-coach');
     assert.equal(forgedCoach.returnTeamId,null);
     sections.staff=originalStaff;

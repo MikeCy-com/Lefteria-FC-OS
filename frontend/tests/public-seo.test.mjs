@@ -32,7 +32,7 @@ test('published sitemap includes actual public routes, global news and eligible 
       { id: 'malformed-age', organization_id: 'lefteria_fc', team_type: 'First Team', age: '24' },
       { id: 'youth-record', organization_id: 'lefteria_fc', team_type: 'Academy', age: 23 }
     ],
-    staff: [{ id: 'public-coach', organization_id: 'lefteria_fc' }],
+    staff: [{ id: 'public-coach', public_slug:'head-coach', organization_id: 'lefteria_fc' }],
     events: [{ id: 'shared-event', title: 'Club & Academy Day', organization_id: 'lefteria_fc' }],
     partners: [{ slug: 'partner-one', organization_id: 'lefteria_fc' }],
     sponsors: [{ id: 'sponsor-one', name: 'Sponsor', organization_id: 'lefteria_fc' }],
@@ -66,7 +66,7 @@ test('published sitemap includes actual public routes, global news and eligible 
 
   const xml = buildPublicSitemap({ articles, groups, sites, sections: [fc, academy] });
   for (const item of ['/', '/academy', '/academy/philosophy', '/news', '/team', '/events',
-    '/player/senior-a--first-team-adult', '/staff/public-coach', '/match/first-team-game',
+    '/player/senior-a', '/staff/head-coach', '/match/first-team-game',
     '/match/academy-game', '/events/', '/partners/partner-one', '/sponsors/', '/seasons/']) {
     assert.ok(xml.includes(CANONICAL_PUBLIC_ORIGIN + item), item);
   }

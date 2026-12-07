@@ -10,7 +10,7 @@
   import Unavailable from '../../lib/public/Unavailable.svelte';
   import { greekDate, safePublicHref } from '../../lib/public/content';
   import { personPublicLink } from '../../lib/public/public-urls';
-  import { isPublishedFirstTeam, matchesPublicClubTeam, publishedClubTeams, selectTeamGallery, selectTeamVenues } from '../../lib/public/team-scope';
+  import { isPublishedFirstTeam, matchesPublicClubTeam, publishedClubTeams, selectTeamGallery, selectTeamVenues, withPublishedTeam } from '../../lib/public/team-scope';
   import { publishedCurrentSeason } from '../../lib/public/current-season';
   import type { TeamPageData, TeamTab } from '../../lib/public/sections-types';
   import WebsitePageBlocks from '../../lib/public/WebsitePageBlocks.svelte';
@@ -22,7 +22,8 @@
   const teamSectionOrder = $derived(data.nativeSectionOrder?.length
     ? data.nativeSectionOrder : ['editorial','team-content','sponsors']);
   const isMatchView = $derived(data.tab === 'schedule' || data.tab === 'results');
-  const selectedTeam = $derived((data.site?.teams ?? []).find(team => team.id === data.selectedTeamId));
+  const clubTeams = $derived(publishedClubTeams(data.site?.teams));
+  const selectedTeam = $derived(clubTeams.find(team => team.id === data.selectedTeamId));
   // Only a verified club team or club profile may contribute published media.
   // Missing artwork stays neutral instead of borrowing generic stock art.
   const teamHeadingPhoto = $derived(
@@ -37,7 +38,7 @@
     ? (data.sections?.standings ?? []).filter(row=>row.organization_id==='lefteria_fc')
     : []);
   const withTeam = (path: string, id: string | null = data.selectedTeamId) =>
-    id ? path + (path.includes('?') ? '&' : '?') + 'team_id=' + encodeURIComponent(id) : path;
+    withPublishedTeam(path,clubTeams.find(team=>team.id===id));
   const tabPath=(tab:TeamTab)=>tab==='overview'?'/team':tab==='standings'?'/team/standings':'/team?tab='+tab;
   onMount(()=>{const followOldStandings=()=>{if(data.tab==='overview'&&window.location.hash==='#standings')window.location.replace(withTeam('/team/standings'));};followOldStandings();window.addEventListener('hashchange',followOldStandings);return()=>window.removeEventListener('hashchange',followOldStandings);});
   const matchesTeam = (teamId: string | null) => matchesPublicClubTeam(teamId,data.selectedTeamId,teamsCount);
@@ -226,7 +227,7 @@
       </div>
       {#if data.tab === 'schedule'}
         <PublicTeamMatchOverview {fixtures} standings={firstTeamStandings}
-          site={data.site} teamId={data.selectedTeamId} clubName={data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
+          site={data.site} team={selectedTeam} clubName={data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
           clubLogo={data.site?.club?.logo_url ?? null} />
       {/if}
       <PublicMatchScheduleTable {fixtures} view={data.tab === 'results' ? 'results' : 'schedule'} clubName={selectedTeam?.name ?? data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}

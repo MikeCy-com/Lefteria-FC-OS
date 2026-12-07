@@ -43,15 +43,26 @@ internal sealed partial class IdentityHttpChecks
             {
                 var players = club.RootElement.GetProperty("players");
                 Check.True(players.GetArrayLength() == 1 && players[0].GetProperty("name").GetString() == "Public Player v1", "First-team scope lost its roster.");
+                Check.Equal("public-player-v1",players[0].GetProperty("public_slug").GetString(),"Adult player did not receive the published name.");
                 Check.True(players[0].GetProperty("statistics").GetProperty("goals").GetInt32() == 0 && players[0].GetProperty("statistics").GetProperty("assists").ValueKind == JsonValueKind.Null, "Known zero and unknown statistics must remain distinct through PostgreSQL and HTTP.");
             }
             using (var academy = await Read("lefteria_fc_academy"))
+            {
                 Check.True(academy.RootElement.GetProperty("players").GetArrayLength() == 1 && academy.RootElement.GetProperty("players")[0].GetProperty("name").GetString() == "Ανδρέας Πα.", "Academy scope or surname privacy failed.");
+                var youth = academy.RootElement.GetProperty("players")[0];
+                Check.Equal("akadimia-paiktis",youth.GetProperty("public_slug").GetString(),"Youth player had a personal identity in the route.");
+                Check.Equal(0,youth.GetProperty("public_slug_aliases").GetArrayLength(),"Historical youth route names were exposed.");
+            }
             await database.AssertSectionsRuntimeBoundaryAsync();
             await database.ApplyPublicSectionsAsync(second);
             Check.True((await database.ApplyPublicSectionsAsync(first)).Noop, "Historical replay must remain safe.");
             using (var latest = await Read("lefteria_fc"))
+            {
                 Check.True(latest.RootElement.GetProperty("players")[0].GetProperty("name").GetString() == "Public Player v2", "Historical replay rolled current publication backwards.");
+                var player = latest.RootElement.GetProperty("players")[0];
+                Check.Equal("public-player-v2",player.GetProperty("public_slug").GetString(),"New publication did not update the player URL.");
+                Check.True(player.GetProperty("public_slug_aliases").EnumerateArray().Any(alias=>alias.GetString()=="public-player-v1"),"A public player rename lost its prior address.");
+            }
             await database.AssertSectionsTamperRefusedAsync(second);
             await database.AssertPopulatedSectionsMigrationAsync();
         }
@@ -86,7 +97,7 @@ internal sealed partial class IdentityHttpChecks
         if (changeBase) root["teams"]![0]!["name"] = "Conflicting source";
         root["players"] = JsonSerializer.SerializeToNode(new object[]
         {
-            new { id="public-player",name="Public Player v"+version,number=9,is_active=true,team_type="First Team",statistics=new { goals=0 },medical_notes="sentinel-private" },
+            new { id="public-player",name="Public Player v"+version,age=25,number=9,is_active=true,team_type="First Team",statistics=new { goals=0 },medical_notes="sentinel-private" },
             new { id="academy-player",name="Ανδρέας Παπαδόπουλος",number=7,is_active=true,team_type="Academy",academy_group_id="group",parent_phone="sentinel-private" }
         });
         return Encoding.UTF8.GetBytes(root.ToJsonString());
@@ -106,11 +117,13 @@ internal sealed partial class TestDatabase
         // Native ballots reference publication snapshots. Rehearse the empty
         // down/up operations in dependency order, inside the existing rollback
         // transaction. Never drop populated ballot history or use CASCADE.
+        await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", true);
         await ExecuteMigrationOperationsAsync(context, "PublicSections", true);
         await AssertBaseForeignKeyAsync(context);
         await ExecuteMigrationOperationsAsync(context, "PublicSections", false);
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", false);
+        await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", false);
         await AssertBaseForeignKeyAsync(context);
         await transaction.RollbackAsync(); // Preserve grants and unrelated migration history.
     }

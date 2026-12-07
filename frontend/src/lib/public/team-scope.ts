@@ -1,11 +1,21 @@
 import type { PublicSections, SectionPlayer } from './sections-types';
 import type { PublicFixture, PublicTeam } from './types';
+import {clubRouteSegment,personBySlug,withRosterRoutes} from './public-urls.ts';
 
 type Gallery = PublicSections['gallery'][number];
 type Venue = PublicSections['venues'][number];
 
 export function publishedClubTeams(teams: readonly PublicTeam[] | null | undefined): PublicTeam[] {
-  return (teams ?? []).filter(team => team.organization_id === 'lefteria_fc');
+  return withRosterRoutes('team',(teams ?? []).filter(team => team.organization_id === 'lefteria_fc'));
+}
+export function requestedClubTeam(url: URL, teams: readonly PublicTeam[]): PublicTeam | undefined {
+  const slug=url.searchParams.get('team');
+  if(slug) return personBySlug(teams,slug);
+  const legacy=url.searchParams.get('team_id');
+  return legacy ? teams.find(row=>row.id===legacy) : undefined;
+}
+export function withPublishedTeam(path:string,team?:PublicTeam):string{
+  return team ? path+(path.includes('?')?'&':'?')+'team='+clubRouteSegment('team',team) : path;
 }
 
 export function isPublishedFirstTeam(team: PublicTeam | null | undefined): boolean {

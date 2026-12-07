@@ -17,4 +17,4 @@
   <meta name="twitter:card" content={socialImage ? 'summary_large_image' : 'summary'} />
   {#if socialImage}<meta property="og:image" content={socialImage} />{/if}
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}><PublicPersonProfile staff={data.staff} returnTeamId={data.returnTeamId} /></PublicShell>
+<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}><PublicPersonProfile staff={data.staff} returnTeamId={data.returnTeamId} returnTeamSlug={data.returnTeamSlug} /></PublicShell>

@@ -7,7 +7,13 @@ public sealed record PublicClub(string Id, string OrganizationId, string Name, s
     string? StadiumImageUrl, string? City, string? Country, string? Address, string? Email,
     string? Phone, string? Website, IReadOnlyDictionary<string, string> SocialLinks);
 public sealed record PublicTeam(string Id, string OrganizationId, string Name, string? Level,
-    string? Description, string? BannerUrl);
+    string? Description, string? BannerUrl)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PublicSlugAliases { get; init; }
+}
 public sealed record PublicAcademyGroup(string Id, string OrganizationId, string Name, string? AgeRange,
     string? City, string? LocationName, string? TrainingSchedule, string? Description,
     string? BannerUrl, string? Season, int DisplayOrder,

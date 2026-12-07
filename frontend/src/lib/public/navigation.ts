@@ -14,7 +14,7 @@ export const publicNavigation: readonly PublicNavigationItem[] = [
     ["about", "Η ιστορία μας", "/about"], ["join", "Γίνε μέλος", "/join"], ["seasons", "Παλαιότερες σεζόν", "/seasons"],
     ["partners", "Συνεργάτες", "/partners"], ["sponsors-team", "Χορηγοί πρώτης ομάδας", "/sponsors/first-team"], ["sponsors-academy", "Χορηγοί ακαδημίας", "/sponsors/academy"],
   ] },
-  { id: "team", label: "ΟΜΑΔΑ", icon: 'users', items: [
+  { id: "team", label: "ΠΡΩΤΗ ΟΜΑΔΑ", icon: 'users', items: [
     ["overview", "Πρώτη ομάδα", "/team"], ["roster", "Ρόστερ", "/team?tab=roster"], ["staff", "Τεχνικό επιτελείο", "/team?tab=staff"],
     ["schedule", "Πρόγραμμα αγώνων", "/team?tab=schedule"], ["results", "Αποτελέσματα", "/team?tab=results"],
     ["standings", "Βαθμολογία", "/team/standings"], ["statistics", "Στατιστικά", "/team?tab=statistics"],
@@ -71,8 +71,9 @@ export function matchNavigationKey(location: NavigationLocation): string | null 
   const match = path === '/team/standings' ||
     (path === '/team' && (tab === 'standings' || (tab === 'overview' && raw.hash === '#standings')))
     ? 'standings' : path === '/team' && (tab === 'schedule' || tab === 'results') ? tab : null;
-  const team = raw.searchParams.get('team_id');
-  return match && team ? match + '?team_id=' + encodeURIComponent(team) : match;
+  const selector=raw.searchParams.has('team')?'team':'team_id';
+  const team = raw.searchParams.get(selector);
+  return match && team ? match + '?' + selector + '=' + encodeURIComponent(team) : match;
 }
 export function navigationOwner(location: NavigationLocation, organization: PublicOrganization = 'lefteria_fc'): string | null {
   const url = navigationLocation(location); const path = url.pathname;
@@ -142,7 +143,7 @@ export function navigationLinkCurrent(path: string, location: NavigationLocation
   if (target.pathname === '/team' && current.pathname === '/team') {
     const targetTab = teamTab(target);
     const currentTab = teamTab(current);
-    if (targetTab !== currentTab || target.searchParams.get('team_id') !== current.searchParams.get('team_id')) return undefined;
+    if (targetTab !== currentTab || ['team','team_id'].some(key=>target.searchParams.get(key)!==current.searchParams.get(key))) return undefined;
     if (target.hash) return target.hash === current.hash ? 'location' : undefined;
     // The standings link owns this anchored destination, not generic overview.
     return current.hash === '#standings' && targetTab === 'overview' ? undefined : 'page';

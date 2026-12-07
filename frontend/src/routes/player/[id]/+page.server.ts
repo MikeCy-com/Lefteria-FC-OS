@@ -10,9 +10,10 @@ export const load = async ({ url, params, setHeaders }: {
     setHeaders({'x-robots-tag':'noindex, nofollow, noarchive','cache-control':'private, no-store'});
   }
   const canonical = personPublicLink('player', data.player);
-  if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical)) {
-    const team = data.returnTeamId ? '?team_id=' + encodeURIComponent(data.returnTeamId) : '';
-    redirect(301, canonical + team);
+  if (decodeURIComponent(url.pathname) !== decodeURIComponent(canonical) || url.searchParams.has('team_id') ||
+      url.searchParams.has('team') && url.searchParams.get('team') !== data.returnTeamSlug) {
+    const team = data.returnTeamSlug ? '?team=' + data.returnTeamSlug : '';
+    redirect(data.player.public_slug ? 301 : 307, canonical + team);
   }
   return data;
 };

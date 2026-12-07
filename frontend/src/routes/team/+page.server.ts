@@ -1,3 +1,6 @@
+import {redirect} from '@sveltejs/kit';
+import {clubRouteSegment} from '../../lib/public/public-urls';
+import {publishedClubTeams} from '../../lib/public/team-scope';
 import { loadTeamPage } from '../../lib/server/public-sections';
 import { readWebsitePages } from '../../lib/server/website-pages';
 import { nativeEditorialBlocks, nativeEditorialPageLayout } from '../../lib/public/native-editorial-regions';
@@ -21,6 +24,18 @@ export async function load({ url }: { url: URL }) {
     loadTeamPage(url),
     readWebsitePages('lefteria_fc')
   ]);
+  if(url.searchParams.has('team_id')||url.searchParams.has('team')){
+    const selected=publishedClubTeams(team.site?.teams).find(row=>row.id===team.selectedTeamId);
+    if(selected){
+      const slug=clubRouteSegment('team',selected);
+      if(url.searchParams.has('team_id')||url.searchParams.get('team')!==slug){
+        const query=new URLSearchParams();
+        if(url.pathname!=='/team/standings'&&team.tab!=='overview')query.set('tab',team.tab);
+        query.set('team',slug);
+        redirect(selected.public_slug?301:307,url.pathname+'?'+query);
+      }
+    }
+  }
   const region = regions[team.tab];
   const nativeSections = resolveNativeSectionLayout(region,pages.find(item=>item.slug===region)?.page.native_sections)
     ?? defaultNativeSectionLayout(region);

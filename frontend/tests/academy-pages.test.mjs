@@ -109,7 +109,7 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.match(listHtml,/Verified Academy Coach/);
     assert.match(listHtml,/data-testid="academy-published-player"/);
     assert.match(listHtml,/Ανδρέας Πα\./);
-    assert.match(listHtml,/\/player\/andreas-pa--academy-public-player/);
+    assert.match(listHtml,/href="\/player\/akadimia-paiktis"/);
     assert.doesNotMatch(listHtml,/Different group sentinel|Club player sentinel|sentinel-private/);
     const directoryNoProjection=render(ListPage,{props:{data:{...list,
       sections:null,sectionsAvailable:false}}}).body;

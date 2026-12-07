@@ -15,10 +15,55 @@ export function publicSlug(value: string): string {
     .replace(/[^a-z0-9]+/g,'-').slice(0,80).replace(/^-+|-+$/g,'');
 }
 
-type PublicEntity = { id: string; name: string };
+type PersonKind = 'player' | 'staff';
+type ClubRouteKind = PersonKind | 'team';
+type PublicEntity = {
+  id: string; name: string; organization_id?: string; age?: number | string | null;
+  public_slug?: string | null; public_slug_aliases?: readonly string[] | null; transitional_slug?: string;
+};
+export function validRosterSlug(slug?: string | null): slug is string {
+  return typeof slug === 'string' && slug.length<=80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    && !/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/.test(slug);
+}
+function personBasis(kind: ClubRouteKind, person: PublicEntity): string {
+  if(kind==='player' && (person.organization_id==='lefteria_fc_academy' || typeof person.age!=='number' || person.age<18))
+    return person.organization_id==='lefteria_fc_academy'?'akadimia-paiktis':'paiktis';
+  return publicSlug((person.name??'').replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/gi,'')) || kind;
+}
+// Older API versions have no persisted aliases. Allocate transitional names
+// using the complete visible edition, then keep the published order for display.
+export function withRosterRoutes<T extends PublicEntity>(kind: ClubRouteKind, rows: readonly T[]): (T & {transitional_slug?:string})[] {
+  if(rows.every(row=>validRosterSlug(row.public_slug))) return [...rows];
+  const reserved=new Set(rows.flatMap(row=>[row.id,row.public_slug??'',...(row.public_slug_aliases??[])]));
+  const names=new Map<string,string>();
+  const pending=rows.filter(row=>!validRosterSlug(row.public_slug)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  for(const person of pending){
+    const basis=personBasis(kind,person);
+    let slug=basis;
+    for(let ordinal=2;reserved.has(slug);ordinal++){
+      const suffix='-'+ordinal;
+      slug=basis.slice(0,80-suffix.length).replace(/-+$/,'')+suffix;
+    }
+    reserved.add(slug);
+    names.set(person.id,slug);
+  }
+  return rows.map(person=>names.has(person.id)?{...person,transitional_slug:names.get(person.id)}:person);
+}
+export function personBySlug<T extends PublicEntity>(rows: readonly T[], slug: string): T | undefined {
+  if(!validRosterSlug(slug)) return undefined;
+  const found=rows.filter(row=>row.public_slug===slug || row.public_slug_aliases?.includes(slug) || row.transitional_slug===slug);
+  return found.length===1 ? found[0] : undefined;
+}
+export function hasRegisteredRoute(row: Pick<PublicEntity,'public_slug'|'public_slug_aliases'>, value:string): boolean {
+  return validRosterSlug(row.public_slug) && validRosterSlug(value) &&
+    (row.public_slug===value || row.public_slug_aliases?.includes(value)===true);
+}
 export function personPublicLink(kind: 'player'|'staff', person: PublicEntity): string {
-  const slug = publicSlug(person.name ?? '');
-  return '/' + kind + '/' + (slug ? slug + '--' : '') + encodeURIComponent(person.id);
+  return '/' + kind + '/' + clubRouteSegment(kind,person);
+}
+export function clubRouteSegment(kind: ClubRouteKind, person: PublicEntity): string {
+  return validRosterSlug(person.public_slug)?person.public_slug:
+    validRosterSlug(person.transitional_slug)?person.transitional_slug:personBasis(kind,person);
 }
 
 export function fixturePublicLink(fixture: { id: string; home_team: string; away_team: string }): string {

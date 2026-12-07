@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LefteriaFc.Application.PublicContent;
 
 // Source public React cards, not the overbroad legacy API objects, define these
@@ -7,12 +9,24 @@ public sealed record PublicSectionStatistics(int? Appearances, int? Goals, int? 
 public sealed record PublicSectionPreviousClub(string ClubName);
 public sealed record PublicSectionPlayer(string Id, string OrganizationId, string Name, int Number, string? ImageUrl, string TeamType,
     string? Position, int? Age, string? Nationality, string? Bio, string? Height, string? Weight, string? PreferredFoot,
-    string? TeamId, string? AcademyGroupName, IReadOnlyList<string> AcademyGroupIds, PublicSectionStatistics? Statistics, IReadOnlyList<PublicSectionPreviousClub> PreviousClubs);
+    string? TeamId, string? AcademyGroupName, IReadOnlyList<string> AcademyGroupIds, PublicSectionStatistics? Statistics, IReadOnlyList<PublicSectionPreviousClub> PreviousClubs)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PublicSlugAliases { get; init; }
+}
 public sealed record PublicSectionExperience(string? Club, string? Role, string? Years);
 public sealed record PublicSectionStaff(string Id, string OrganizationId, string Name, string Role, string? ImageUrl, string TeamType,
     string? Nationality, string? Bio, string? JoinedDate, IReadOnlyList<string> Qualifications, IReadOnlyList<string> Badges,
     string? CoachingPhilosophy, string? FavoriteQuote, IReadOnlyList<string> TeamIds, IReadOnlyList<string> AcademyGroupIds,
-    IReadOnlyList<PublicSectionExperience> PreviousExperience);
+    IReadOnlyList<PublicSectionExperience> PreviousExperience)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PublicSlugAliases { get; init; }
+}
 public sealed record PublicSectionGroup(string Id, string OrganizationId, string? CoachId, string? CoachName, string? CoachRole, string? CoachImageUrl);
 public sealed record PublicSectionStanding(string Id, string OrganizationId, string TeamName, string? TeamLogo,
     int Played, int Won, int Drawn, int Lost, int GoalsFor, int GoalsAgainst, int GoalDifference, int Points,

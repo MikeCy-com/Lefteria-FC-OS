@@ -79,8 +79,16 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             ?? throw new InvalidOperationException("Invalid native fixture projection.");
         var importedFixtures = Read<PublicFixture>(PublicContentKinds.Fixture);
         var importedFixtureIds = importedFixtures.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        var result = new PublicSiteResult(organizationId, club,
-            Read<PublicTeam>(PublicContentKinds.Team), academyGroups,
+        var teamRoutes = await database.Database.SqlQueryRaw<TeamRoute>("""
+            SELECT id AS "Id",slug AS "Slug",aliases AS "Aliases"
+            FROM public_content.published_team_routes WHERE organization_id={0}
+            """, organizationId).ToDictionaryAsync(row=>row.Id,token);
+        var teams = Read<PublicTeam>(PublicContentKinds.Team).Select(team =>
+        {
+            var route=teamRoutes[team.Id];
+            return team with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases };
+        }).ToArray();
+        var result = new PublicSiteResult(organizationId, club, teams, academyGroups,
             news, importedFixtures.Concat(nativeFixtures.Where(row => row.OrganizationId == organizationId && !importedFixtureIds.Contains(row.Id)))
                 .OrderBy(row => row.MatchDate).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray());
         // A missing sections schema must not abort the public-content transaction.
@@ -170,6 +178,13 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         public string OrganizationId { get; init; } = "";
         public string ArticleId { get; init; } = "";
         public string CanonicalSlug { get; init; } = "";
+    }
+
+    private sealed class TeamRoute
+    {
+        public required string Id { get; init; }
+        public required string Slug { get; init; }
+        public required string[] Aliases { get; init; }
     }
 
     private async Task<Dictionary<(string Organization, string Id),string>> ReadNewsRoutesAsync(
