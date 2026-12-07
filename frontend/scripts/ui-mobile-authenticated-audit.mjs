@@ -86,6 +86,7 @@ try {
         avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]
       };
       let meChecks=0,unexpected=0,privateWrites=0;
+      let expectedMeChecks=1;
       const coachDirectory=Array.from({length:10},(_,i)=>({
         id:'directory-'+(i+1), organization_id:i===9?'lefteria_fc_academy':'lefteria_fc',
         name:i===9?'Ανδρέας Δοκιμή':'Δοκιμή '+(i+1)
@@ -208,6 +209,8 @@ try {
             await feedback.focus();
             await page.keyboard.press('Enter');
             await page.waitForURL(url=>url.search==='?tab=squad');
+            assert.equal(meChecks,expectedMeChecks,'Client-side navigation must reuse the verified session');
+            expectedMeChecks++;
             await page.reload();
             const recipient=page.getByLabel('Παίκτης',{exact:true});
             await recipient.waitFor();
@@ -301,7 +304,7 @@ try {
         }));
         assert.equal(snapshot.pathname,'/app','Real protected route must stay at /app');
         assert.equal(snapshot.role,role,'Signed-in role must come from /me');
-        assert.equal(meChecks,1,'Bootstrap should validate synthetic /me exactly once');
+        assert.equal(meChecks,expectedMeChecks,'Each full page load must validate the synthetic identity exactly once');
         assert.deepEqual(snapshot.tabs,primaryTabs(role),
           'Actual /app bottom tabs must reflect only verified role');
         assert.equal(snapshot.mainLandmarks,1);
