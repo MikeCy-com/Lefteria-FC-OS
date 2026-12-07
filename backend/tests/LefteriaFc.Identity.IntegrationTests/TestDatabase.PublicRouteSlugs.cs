@@ -29,7 +29,11 @@ internal sealed partial class TestDatabase
               IF public_content.claim_route_slug(kind,org,'el','first','Ομάδα') <> 'omada-2'
                 OR public_content.claim_route_slug(kind,org,'el','static-name','registration') <> 'registration-2'
                 OR public_content.claim_route_slug('staff','lefteria_fc','el','namesake','Ομάδα') <> 'omada'
-                OR public_content.claim_route_slug('match','lefteria_fc','el','id','2a3babd8-3e4a-4928-956f-c68025141dfe') <> 'match'
+                -- The real EL fixture now reserves its original raw 'match'
+                -- bookmark. Isolate the UUID stem behavior in an unused locale.
+                OR public_content.claim_route_slug('match','lefteria_fc','en','id','2a3babd8-3e4a-4928-956f-c68025141dfe') <> 'match'
+                OR NOT EXISTS (SELECT 1 FROM public_content.route_legacy_names
+                    WHERE route_kind='match' AND locale='el' AND slug='match')
                 THEN RAISE EXCEPTION 'Static route, UUID fallback or namespace mishandled'; END IF;
               BEGIN
                 PERFORM public_content.reserve_route_legacy_id(kind,'el','omada-2');
