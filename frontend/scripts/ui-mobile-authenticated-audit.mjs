@@ -225,9 +225,20 @@ try {
           const beforeComposer=privateWrites;
           await composer.click();
           if(role==='fan'){
-            await page.getByRole('heading',{name:'Νέα ανάρτηση'}).waitFor();
+            const editor=page.getByRole('dialog',{name:'Δημιουργία ανάρτησης',exact:true});
+            await editor.waitFor();
             assert.equal(new URL(page.url()).searchParams.get('channel'),'mine');
-            await page.getByTestId('bottom-tab-home').click();
+            await editor.getByLabel('Κείμενο ανάρτησης').fill('Ιδιωτική δοκιμή');
+            await editor.getByRole('button',{name:'Προεπισκόπηση',exact:true}).click();
+            const preview=page.getByRole('dialog',{name:'Προεπισκόπηση ανάρτησης'});
+            await preview.getByText('Ιδιωτική δοκιμή',{exact:true}).waitFor();
+            await page.keyboard.press('Escape');
+            await preview.waitFor({state:'hidden'});
+            await editor.getByRole('button',{name:'Κλείσιμο δημιουργίας ανάρτησης'}).click();
+            await editor.getByRole('button',{name:'Συνέχεια επεξεργασίας'}).click();
+            assert.equal(await editor.getByLabel('Κείμενο ανάρτησης').inputValue(),'Ιδιωτική δοκιμή');
+            await page.keyboard.press('Escape');
+            await editor.getByRole('button',{name:'Απόρριψη',exact:true}).click();
           }else{
             await page.getByTestId('under-developments').waitFor({state:'visible'});
             assert.equal(await page.getByRole('heading',{name:'Δημιουργία ανάρτησης'}).count(),1);

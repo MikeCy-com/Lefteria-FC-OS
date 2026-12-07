@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { CALENDAR_KIND_LABELS, clubToday, formatCalendarDate } from '../calendar.ts';
+  import { CALENDAR_KIND_LABELS, clubToday, formatCalendarDate, isCalendarKind } from '../calendar.ts';
   import type { CalendarLoadStatus,AvailabilityStatus,MobileCalendarItem } from '../calendar.ts';
   import { matchingParentHomeCalendar, parentHomeCalendarMonth, parentHomeSchedule,
     parentHomeRsvp, parentHomeCancelledEvents, parentHomePendingResponses,
@@ -192,8 +192,15 @@
                 </span>
                 <div class="parent-event-copy">
                   <span>{CALENDAR_KIND_LABELS[event.kind as keyof typeof CALENDAR_KIND_LABELS] ?? 'Δραστηριότητα'} · {calendarDateLabel(event.date)}</span>
-                  <h3><button type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
-                    aria-label={event.title + ' · Ημερολόγιο για ' + activeChild.name}>{event.title}</button></h3>
+                  <h3>
+                    {#if !busy && isCalendarKind(event.kind) && /^[A-Za-z0-9_-]{1,128}$/.test(event.id) && /^[A-Za-z0-9_-]{1,128}$/.test(activeChild.id)}
+                      <a href={'/app/'+event.kind+'/'+encodeURIComponent(event.id)+'?player_id='+encodeURIComponent(activeChild.id)}
+                        aria-label={event.title+' · '+activeChild.name}>{event.title}</a>
+                    {:else}
+                      <button type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
+                        aria-label={event.title + ' · Ημερολόγιο για ' + activeChild.name}>{event.title}</button>
+                    {/if}
+                  </h3>
                   {#if event.location}<p>{event.location}</p>{/if}
                 </div>
               </div>
@@ -395,13 +402,13 @@
   .parent-event-copy { min-width:0; }
   .parent-event-copy > span { display:block; color:var(--lf-accent); font-size:13px; line-height:1.4; text-transform:uppercase; letter-spacing:.025em; }
   .parent-event-copy h3 { margin:2px 0; font-size:16px; line-height:1; overflow-wrap:anywhere; }
-  .parent-event-copy h3 button { color:inherit; font:inherit; text-align:left; padding:0; border:0; background:transparent; cursor:pointer; }
-  .parent-event-copy h3 button::after { content:''; position:absolute; inset:0 54px auto 0; height:70px; }
+  .parent-event-copy h3 :is(button,a) { text-decoration:none; color:inherit; font:inherit; text-align:left; padding:0; border:0; background:transparent; cursor:pointer; }
+  .parent-event-copy h3 :is(button,a)::after { content:''; position:absolute; inset:0 54px auto 0; height:70px; }
   .parent-event-copy p { margin:0; color:var(--lf-muted); font-size:14px; line-height:1.3; }
   .parent-rsvp { margin:0; color:var(--lf-muted); font-size:13px; }
   .parent-rsvp summary { position:absolute; inset:0 0 auto auto; width:54px; min-height:70px; display:grid; align-content:center; justify-items:center; gap:4px; padding:3px; color:var(--lf-muted); font-size:10px; line-height:1.1; cursor:pointer; list-style:none; text-align:center; }
   .parent-rsvp summary span { white-space:nowrap; font-size:10px; }
-  .parent-event-copy button:focus-visible::after { outline:2px solid var(--lf-accent); outline-offset:-3px; }
+  .parent-event-copy :is(button,a):focus-visible::after { outline:2px solid var(--lf-accent); outline-offset:-3px; }
   .parent-rsvp summary::-webkit-details-marker { display:none; }
   .parent-rsvp summary :global(svg) { transform:rotate(-90deg); }
   .parent-rsvp[open] summary :global(svg) { transform:none; color:var(--lf-accent); }

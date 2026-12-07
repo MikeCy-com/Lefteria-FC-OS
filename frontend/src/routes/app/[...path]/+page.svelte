@@ -73,19 +73,23 @@
   });
   const directoryGroups = [
     { title: 'Εκπαίδευση', tabs: ['hub','traininghub','education'] },
-    { title: 'Οικογένεια', tabs: ['children'] },
-    { title: 'Σύλλογος', tabs: ['events','academy','about','contact'] },
+    { title: 'Οικογένεια', tabs: ['children','notifications'] },
+    { title: 'Σύλλογος', tabs: ['events'] },
     { title: 'Επικοινωνία', tabs: ['chat','announcements','notifications','social'] },
     { title: 'Ομάδα & αγώνες', tabs: ['calendar','matches','fixtures','team','standings','squad','teams'] },
     { title: 'Ποδόσφαιρο', tabs: ['news','gamehub','predict','potm'] },
-    { title: 'Υπηρεσίες μελών', tabs: ['financials','shop'] }
+    { title: 'Υπηρεσίες μελών', tabs: ['financials','shop'] },
+    { title: 'Πληροφορίες συλλόγου', tabs: ['academy','about','contact'] }
   ] as const satisfies readonly { title: string; tabs: readonly MobileTab[] }[];
   const directory = $derived.by(()=>{
     if(!role)return [];
     const primary=primaryTabs(role);
     const tabs=allowedTabs(role).filter(tab=>!primary.includes(tab));
-    return directoryGroups.map(group=>({title:group.title,tabs:group.tabs.filter(tab=>tabs.includes(tab))}))
-      .filter(group=>group.tabs.length);
+    return directoryGroups.map(group=>({
+      title:group.title,
+      tabs:group.tabs.filter(tab=>tabs.includes(tab))
+        .filter(tab=>tab !== 'notifications' || (group.title === 'Οικογένεια') === (role === 'fan'))
+    })).filter(group=>group.tabs.length || (role==='fan' && group.title==='Επικοινωνία'));
   });
   type MobileHistoryState = { mobileBackScope?: string };
   const backScope = $derived(user?.current_role_available && role
@@ -179,13 +183,18 @@
     const state: MobileHistoryState = { mobileBackScope: backScope };
     await goto(href, { reset: true, state });
   }
-  async function goBack() {
+  async function goBack(fallback = '/app') {
     const state = page.state as MobileHistoryState;
     if (backScope && state.mobileBackScope === backScope) {
       window.history.back();
       return;
     }
-    await goto('/app', { replaceState: true });
+    await goto(fallback, { replace: true });
+  }
+  function closeFanComposer() {
+    const origin = page.url.searchParams.get('from');
+    const tab = allowedTabs('fan').find(option => option === origin);
+    return goBack(tab ? '/app?tab=' + tab : '/app?tab=home&channel=mine');
   }
   async function openActivity(item:NotificationActivity){
     if(!notificationScope||item.kind==='private_message'&&!canOpenPrivateChat(role))return;
@@ -250,10 +259,10 @@
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={openTab} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? goBack : undefined}
+    onBack={hasBack && !composing ? () => goBack() : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
-      if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1');
+      if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
       composing = true;
     } : undefined}
     >
@@ -309,13 +318,16 @@
         {/key}
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='mine' && !composing}
         {#key user.id+':'+role+':'+page.url.search}
-          <MobileFanPostTimeline {controller} tag={page.url.searchParams.get('tag')} postId={page.url.searchParams.get('post')} composing={page.url.searchParams.get('write')==='1'}/>
+          <MobileFanPostTimeline {controller} onCloseComposer={closeFanComposer} tag={page.url.searchParams.get('tag')} postId={page.url.searchParams.get('post')} composing={page.url.searchParams.get('write')==='1'}/>
         {/key}
       {:else if activeTab === 'home' && role !== 'parent' && !composing}
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
           <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url}
             playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
             {clubHome} {clubHomeLoading}
+            onLoadGroupRooms={user.current_role_available && (role==='coach' || role==='management' &&
+              $controller.organization?.organization_id && !$controller.organization.requires_organization_selection)
+              ? controller.getChatRooms : undefined}
             organizationId={role==='management' && !$controller.organization?.requires_organization_selection
               ? $controller.organization?.organization_id : null}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
@@ -337,7 +349,9 @@
         {#if role==='fan'&&user.current_role_available}
           <MobileFanCommunityProfile {controller} onOpenMore={()=>openTab('more')}/>
         {/if}
-        <MobileProfile {user} clubName={mobileClubName} clubLogoUrl={publicClubBrand?.logoUrl}
+        {#snippet profileAwards()}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/snippet}
+        <MobileProfile {user} clubName={mobileClubName}
+          awards={role==='player'||role==='parent' ? profileAwards : undefined} focusAward={page.url.searchParams.get('achievement')} clubLogoUrl={publicClubBrand?.logoUrl}
           busy={$controller.busy} error={$controller.error}
           playerOptions={$controller.playerOptions} playerOptionsStatus={$controller.playerOptionsStatus} playerOptionsError={$controller.playerOptionsError}
           onLoadPlayerOptions={() => controller.loadPlayerOptions()}
@@ -347,7 +361,6 @@
           onOpenMore={role === 'fan' && user.current_role_available ? undefined : ()=>openTab('more')}
           onOpenFamily={role === 'parent' ? ()=>openTab('children') : undefined}
           onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
-        {#if role==='player'||role==='parent'}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/if}
         {/key}
         {#if role === 'fan'}
         {#key `${user.id}:${user.phone}`}
@@ -590,14 +603,24 @@
             <p>Οι υπόλοιπες ενότητες του συλλόγου και οι ρυθμίσεις σου.</p>
           </header>
           <nav class="more-links" aria-label="Ενότητες εφαρμογής">
-            {#each directory as group (group.title)}
-              <section class="app-surface directory-group">
-                <h2>{group.title}</h2>
-                {#each group.tabs as tab (tab)}
-                  <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>
-                    <MobileIcon name={mobileTabIcon(tab)} size={22} /><span>{tabNameFor(tab, role)}</span><MobileIcon name="arrow" size={16} />
-                  </button>
-                {/each}
+            {#each directory as group, groupIndex (group.title)}
+              <section class="app-surface directory-group" aria-labelledby={`more-group-${groupIndex}`}>
+                <h2 id={`more-group-${groupIndex}`}>{group.title}</h2>
+                <div class:education-links={group.tabs.includes('hub') && group.tabs.includes('traininghub')}>
+                  {#each group.tabs as tab (tab)}
+                    {@const familyInvitations = role === 'fan' && tab === 'notifications'}
+                    <button class="secondary" class:training-link={tab==='traininghub'} type="button" disabled={$controller.busy} onclick={() => void openTab(tab)}>
+                      <MobileIcon name={familyInvitations ? 'users' : mobileTabIcon(tab)} size={22} />
+                      <span>{familyInvitations ? 'Προσκλήσεις οικογένειας' : tabNameFor(tab, role)}</span><MobileIcon name="arrow" size={16} />
+                    </button>
+                  {/each}
+                  {#if role==='fan' && group.title==='Επικοινωνία'}
+                    <button class="secondary" type="button" aria-label="Μηνύματα · επαφές κοινότητας" disabled={$controller.busy}
+                      onclick={()=>void navigateFromApp('/app?tab=home&channel=members&view=following')}>
+                      <MobileIcon name="messages" size={22}/><span>Μηνύματα</span><MobileIcon name="arrow" size={16}/>
+                    </button>
+                  {/if}
+                </div>
               </section>
             {/each}
           </nav>
@@ -707,7 +730,7 @@
   .more-workspace { margin-bottom:16px; }
   .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); align-items:start; gap:14px; }
   .directory-group { display:grid; align-content:start; }
-  .directory-group button { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0; padding-inline:0; min-height:49px; border:0; border-top:1px solid var(--lf-line); border-radius:0; background:transparent; text-align:start; }
+  .directory-group button { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0; padding-inline:0; min-height:49px; border:0; border-top:1px solid var(--lf-line); border-radius:0; background:transparent; text-align:start; }
   .more-links button :global(svg) { flex-shrink:0; color:var(--lf-accent); }
   .more-account-actions { display:flex; flex-wrap:wrap; gap:8px; padding-top:12px; border-top:1px solid var(--lf-line); }
   .notification-columns,.notification-columns > div,.member-hub-columns,.member-hub-columns > div,.game-options { display:grid; gap:16px; min-width:0; align-items:start; }
@@ -722,14 +745,20 @@
   @media(max-width:1023px) {
     .more-links { display:block; }
     .directory-group { padding:12px 0 0; margin-top:16px; border:0; border-top:1px solid var(--lf-line); border-radius:0; background:none; }
-    .directory-group h2 { margin:0 0 6px; color:var(--lf-muted); font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
-    .directory-group button { min-height:50px; padding:7px 0; border-top:0; border-bottom:1px solid var(--lf-line); font:600 14px/1.3 var(--lf-heading); }
+    .directory-group h2 { margin:0 0 6px; color:var(--lf-muted); font:700 13px/1.2 var(--lf-heading); letter-spacing:-.015em; text-transform:uppercase; }
+    .directory-group button { min-height:50px; padding:7px 0; border-top:0; border-bottom:1px solid var(--lf-line); font:400 14px/1.3 var(--lf-heading); }
     .directory-group button { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 16px; }
     .directory-group button :global(svg:first-child) { justify-self:center; color:var(--lf-text); }
-    .directory-group button :global(svg:last-child) { color:var(--lf-muted); }
+    .directory-group button :global(svg:last-child) { color:var(--lf-text); }
+    .education-links { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:stretch; box-shadow:inset 0 -1px var(--lf-line); }
+    .education-links button { border-bottom:0; }
+    .education-links button:first-child { grid-template-columns:minmax(0,calc((min(100vw,720px) - 72px)/2)) auto; justify-content:start; gap:12px; }
+    .education-links button:first-child :global(svg:last-child),.education-links .training-link :global(svg:first-child) { display:none; }
+    .education-links .training-link { display:flex; justify-content:flex-end; padding-inline:8px 0; color:var(--lf-accent); }
+    .education-links .training-link :global(svg:last-child) { color:var(--lf-accent); }
     .more-workspace { gap:0; }
     .more-workspace .app-workspace-heading { gap:4px; }
-    .more-workspace .more-role { margin:0 0 4px; color:var(--lf-accent); }
+    .more-workspace .more-role { margin:0 0 4px; line-height:1.45; color:var(--lf-accent); }
     .more-workspace .app-workspace-heading p:last-child { font-size:14px; line-height:1.45; }
 
   }
