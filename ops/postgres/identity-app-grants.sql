@@ -488,6 +488,10 @@ REVOKE ALL ON FUNCTION club.read_mobile_chat_groups(uuid,text,text,timestamptz)
 GRANT EXECUTE ON FUNCTION club.read_mobile_chat_groups(uuid,text,text,timestamptz)
   TO :"app_role";
 
+-- Mobile coaches can read the recorded training totals for their current groups.
+GRANT EXECUTE ON FUNCTION club.read_mobile_coach_training_attendance(uuid,bigint,uuid,text,text,timestamptz,date)
+  TO :"app_role";
+
 -- Private coach-authored player feedback stays in a separate draft store.
 -- The member runtime can invoke only the canonical assignment-checked writer;
 -- no one can read a stored draft or deliver it as a coach message.

@@ -913,6 +913,15 @@ BEGIN
     PERFORM club.review_staff_matchday_report(gen_random_uuid(),'35799000000','parent',clock_timestamp()+interval '1 hour','fake',gen_random_uuid(),'approve','');
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Parent bypassed matchday review authority'; END IF;
+  IF NOT has_function_privilege(current_user,
+       'club.read_mobile_coach_training_attendance(uuid,bigint,uuid,text,text,timestamptz,date)','EXECUTE')
+     OR has_any_column_privilege(current_user,'club.academy_training_attendance','SELECT,INSERT,UPDATE')
+     OR has_table_privilege(current_user,'club.academy_training_attendance','DELETE,TRUNCATE')
+     OR EXISTS (SELECT 1 FROM pg_proc p CROSS JOIN LATERAL
+       aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+       WHERE p.oid='club.read_mobile_coach_training_attendance(uuid,bigint,uuid,text,text,timestamptz,date)'::regprocedure
+         AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    THEN RAISE EXCEPTION 'Mobile coach attendance execution or table boundary differs'; END IF;
   IF NOT has_function_privilege(current_user,'club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer)','EXECUTE')
     THEN RAISE EXCEPTION 'Matchday award reader missing'; END IF;
   denied:=false;
