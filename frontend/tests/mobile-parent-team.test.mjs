@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMobileAuthController} from '../src/lib/mobile/controller.ts';
 import {clubToday} from '../src/lib/mobile/calendar.ts';
-import {readParentTeams,readParentTeamDetail,todayTeamResponses,readGuardianOptions,parentTeamHref,positionLabel} from '../src/lib/mobile/parent-team.ts';
+import {readParentTeams,readParentTeamDetail,todayTeamResponses,readGuardianOptions,parentTeamHref,parentTeamActivityHref,parentActivityReturnHref,positionLabel} from '../src/lib/mobile/parent-team.ts';
 
 const actor='11111111-1111-4111-8111-111111111111', owner='lefteria_fc_academy', child='child-1';
 const today=clubToday();
@@ -24,6 +24,26 @@ test('team membership, player-only fields, correct Cyprus date and roster/event 
   assert.deepEqual(todayTeamResponses(detail,event).map(r=>r.status),['no_response','maybe']);
   assert.equal(positionLabel('Goalkeeper'),'Τερματοφύλακας');
   assert.deepEqual(parse({team:{...team,banner_url:'javascript:alert(1)'}})?.team.banner_url,null);
+});
+
+test('a team activity opens the exact child and calendar event and returns to the same private team',()=>{
+  const scopedTeam={...team,id:'ομάδα & U10'};
+  for (const kind of ['training','match']) {
+    const url=new URL(parentTeamActivityHref(child,scopedTeam,{...event,kind}), 'https://club.example');
+    assert.equal(url.pathname,'/app/'+kind+'/event');
+    assert.equal(url.searchParams.get('player_id'),child);
+    assert.equal(url.searchParams.get('date'),today);
+    assert.equal(parentActivityReturnHref(url.searchParams),parentTeamHref(child,team.kind,scopedTeam.id));
+  }
+  const valid=new URLSearchParams({player_id:child,team_kind:team.kind,team_id:team.id});
+  for (const key of valid.keys()) {
+    const duplicate=new URLSearchParams(valid);duplicate.append(key,'another');
+    assert.equal(parentActivityReturnHref(duplicate),null);
+  }
+  assert.equal(parentActivityReturnHref(new URLSearchParams({return_to:'https://elsewhere.example'})),null);
+  assert.equal(parentTeamActivityHref(child,team,{...event,id:'bad/encoded'}),null);
+  assert.equal(parentTeamActivityHref('bad/child',team,event),null);
+  assert.equal(parentTeamActivityHref(child,{...team,id:'a'.repeat(129)},event),null);
 });
 
 test('team links and adult eligibility carry exact opaque scope',()=>{

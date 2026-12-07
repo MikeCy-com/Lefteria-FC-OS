@@ -24,6 +24,8 @@
   import MobileGroupChat from '../../../lib/mobile/components/MobileGroupChat.svelte';
   import MobilePrivateChat from '../../../lib/mobile/components/MobilePrivateChat.svelte';
   import MobileAppAnnouncements from '../../../lib/mobile/components/MobileAppAnnouncements.svelte';
+  import MobileAnnouncementArchive from '../../../lib/mobile/components/MobileAnnouncementArchive.svelte';
+  import { announcementArchiveHref, announcementOffset } from '../../../lib/mobile/app-announcements.ts';
   import MobileAppNotificationInbox from '../../../lib/mobile/components/MobileAppNotificationInbox.svelte';
   import MobileMemberActions from '../../../lib/mobile/components/MobileMemberActions.svelte';
   import MobileInvitationActions from '../../../lib/mobile/components/MobileInvitationActions.svelte';
@@ -37,7 +39,7 @@
   import MobileGuardianEducationalSharing from '../../../lib/mobile/components/MobileGuardianEducationalSharing.svelte';
   import MobileParentChildProfile from '../../../lib/mobile/components/MobileParentChildProfile.svelte';
   import { childProfileHref } from '../../../lib/mobile/parent-child-progress.ts';
-  import { parentTeamHref,teamKind } from '../../../lib/mobile/parent-team.ts';
+  import { parentActivityReturnHref,parentTeamHref,teamKind } from '../../../lib/mobile/parent-team.ts';
   import MobileParentHome from '../../../lib/mobile/components/MobileParentHome.svelte';
   import MobileCoachReports from '../../../lib/mobile/components/MobileCoachReports.svelte';
   import MobileManagementTeams from '../../../lib/mobile/components/MobileManagementTeams.svelte';
@@ -79,7 +81,10 @@
     const date = page.url.searchParams.get('date');
     return isCalendarDate(date) && isCalendarMonth(date.slice(0,7)) ? date : null;
   });
+  const calendarTeamReturn = $derived(role==='parent' && calendarDetail && calendarDetail.kind!=='event'
+    ? parentActivityReturnHref(page.url.searchParams) : null);
   const calendarReturnHref = $derived.by(() => {
+    if (calendarTeamReturn) return calendarTeamReturn;
     const query = new URLSearchParams({tab:calendarDetail?.kind === 'match' && !calendarDate ? 'matches' : 'calendar'});
     const playerId = role === 'parent' ? page.url.searchParams.get('player_id') : null;
     if (playerId && /^[A-Za-z0-9_-]{1,128}$/.test(playerId)) query.set('player_id',playerId);
@@ -140,7 +145,10 @@
   const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&
     $controller.calendar?.identity_id===user?.id && $controller.calendar?.role==='parent' &&
     !!$controller.calendar.selected_player_id && $controller.calendar.selected_player_id===page.url.searchParams.get('player_id'));
-  const hasBack = $derived(!!backScope && !!role && (scopedChildCalendar || familySettings || coachSquad || !primaryTabs(role).includes(activeTab)));
+  const announcementSection=$derived(activeTab==='announcements' && (role==='parent'||role==='management') &&
+    (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
+  const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
+  const hasBack = $derived(!!backScope && !!role && (announcementSection || calendarTeamReturn || scopedChildCalendar || familySettings || coachSquad || !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
@@ -328,12 +336,12 @@
 <svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'authenticated' && user && role}
-  <MobileShell {role} {activeTab} primaryDetail={inChatRecord || scopedChildCalendar || coachFeedback} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
+  <MobileShell {role} {activeTab} primaryDetail={announcementSection || !!calendarTeamReturn || inChatRecord || scopedChildCalendar || coachFeedback} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => goBack(parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app') : undefined}
+    onBack={hasBack && !composing ? () => goBack(announcementBack ?? calendarTeamReturn ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
@@ -576,13 +584,24 @@
           </section>
         {:else}
           {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')}
-            {#key JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('notice')])}
-            <MobileAppAnnouncements {controller}
-              onReadConfirmed={()=>refreshNotificationBadge()}
-              initialOrganization={page.url.searchParams.get('organization_id')}
-              initialGroup={page.url.searchParams.get('group')}
-              initialAnnouncementId={page.url.searchParams.get('notice')}/>
-            {/key}
+            {@const archiveRole=role==='parent'||role==='management'}
+            {@const archiveOffset=announcementOffset(page.url.searchParams.get('archive_offset'),20)}
+            {#if archiveRole && !['organization_id','group','notice'].some(key=>page.url.searchParams.has(key)) && page.url.searchParams.get('view')!=='groups'}
+              {#key archiveOffset}
+                <MobileAnnouncementArchive {controller} offset={archiveOffset} onNavigate={navigateFromApp}/>
+              {/key}
+            {:else}
+              {#if archiveRole}
+                <button type="button" class="secondary" onclick={()=>void navigateFromApp(announcementArchiveHref(archiveOffset))}>Όλες οι ανακοινώσεις</button>
+              {/if}
+              {#key JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('notice'),page.url.searchParams.get('view')])}
+                <MobileAppAnnouncements {controller} onReadConfirmed={()=>refreshNotificationBadge()}
+                  initialOrganization={page.url.searchParams.get('organization_id')}
+                  initialGroup={page.url.searchParams.get('group')}
+                  singleNotice={archiveRole && (page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='notice')}
+                  initialAnnouncementId={page.url.searchParams.get('notice')}/>
+              {/key}
+            {/if}
           {/key}
         {/if}
       {:else if activeTab === 'notifications' && !composing}
@@ -649,7 +668,7 @@
           <section class="app-surface content-card" data-testid="calendar-organization-required"><h1>Πρόγραμμα</h1><p>Η πρόσβαση στο πρόγραμμα δεν έχει επιβεβαιωθεί.</p></section>
         {:else}
           {#key `${user.id}:${role}:${activeTab}:${trainingCalendar}:${calendarDetail?.kind ?? ''}:${calendarDetail?.id ?? ''}:${role === 'management' ? $controller.organization?.organization_id : ''}`}
-            <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'} initialEvent={calendarDetail} detailHref={calendarReturnHref} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
+            <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'} initialEvent={calendarDetail} detailHref={calendarReturnHref} onBackToTeam={calendarTeamReturn ? goBack : undefined} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
               initialDate={activeTab === 'calendar' && !calendarDetail ? calendarDate : null} onDateChange={date=>void replaceCalendarParameter('date',date)} onPlayerChange={selectCalendarChild}
               calendar={$controller.calendar} status={$controller.calendarStatus} error={$controller.calendarError}
               loadingMore={$controller.calendarLoadingMore} busy={$controller.busy}
@@ -659,7 +678,7 @@
               onLoad={(month, playerId) => controller.loadCalendar(month, playerId)}
               onLoadDetail={(kind, id, playerId) => controller.loadCalendarEvent(kind, id, playerId)}
               onLoadMore={() => controller.loadMoreCalendar()}
-              onRespond={(item, status) => controller.submitAvailability(item, status)}
+              onRespond={(item, status) => controller.submitAvailability(item, status, calendarDetail ? 'event' : 'month')}
               onLoadResponses={(item, append) => controller.loadCalendarResponses(item, append)}
               onCloseResponses={() => controller.clearCalendarResponses()} />
           {/key}

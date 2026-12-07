@@ -166,6 +166,30 @@ test('parent explicitly selects second child and RSVP payload includes child and
   assert.deepEqual(requests.at(-1).query, { month: '2026-10', offset: '0', player_id: 'second-child' });
 });
 
+test('a response made from a detail link refreshes the exact event and selected child without a paginated month lookup',async()=>{
+  let saved=false;
+  const player=players[1], detailPath='/api/mobile/calendar/training/shared-id';
+  const {controller,requests}=setup(({path,body,query})=>{
+    if(path===detailPath) {
+      assert.equal(query.player_id,player.id);
+      return Response.json({identity_id:identityId,role:'parent',time_zone:'Asia/Nicosia',organization_id:player.organization_id,
+        selected_player_id:player.id,players,item:item({organization_id:player.organization_id,
+          responses:saved?[{player_id:player.id,status:'going',updated_at:null}]:[]})});
+    }
+    if(path==='/api/mobile/availability') {
+      assert.deepEqual(body,{event_id:'shared-id',event_type:'training',player_id:player.id,status:'going'});
+      saved=true;
+      return Response.json({...body,message:'Saved'});
+    }
+  });
+  await controller.bootstrap();
+  assert.equal(await controller.loadCalendarEvent('training','shared-id',player.id),true);
+  assert.equal(await controller.submitAvailability(controller.getState().calendar.items[0],'going','event'),true);
+  assert.equal(requests.filter(req=>req.path===detailPath).length,2);
+  assert.equal(requests.some(req=>req.path==='/api/mobile/calendar'),false);
+  assert.equal(controller.getState().calendar.items[0].responses[0].status,'going');
+});
+
 test('cancelled events and staff views cannot write RSVP; past member events remain eligible', async () => {
   for (const role of ['parent', 'player', 'coach', 'management']) {
     const cancelled = calendar(role, { items: [item({ is_cancelled: true, cancel_reason: 'Weather' })] });
@@ -706,7 +730,7 @@ test('member matches mount the existing scoped calendar with a fresh filter per 
   assert.ok(source.includes("page.url.searchParams.get('kind') === 'training'"));
   assert.ok(source.includes("${user.id}:${role}:${activeTab}:"));
   assert.ok(source.includes("initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}"));
-  assert.ok(source.includes('onRespond={(item, status) => controller.submitAvailability(item, status)}'));
+  assert.ok(source.includes("controller.submitAvailability(item, status, calendarDetail ? 'event' : 'month')"));
   assert.ok(source.includes('onLoadResponses={(item, append) => controller.loadCalendarResponses(item, append)}'));
   assert.ok(source.includes('onLoadDetail={(kind, id, playerId) => controller.loadCalendarEvent(kind, id, playerId)}'));
   assert.ok(source.includes('calendarDeepLinkFromLocation(page.url)'));

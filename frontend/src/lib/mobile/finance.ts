@@ -1,13 +1,24 @@
+import { isCalendarDate } from './calendar.ts';
+
 export type TrainingFee = {
   id:string;player_id:string;child_name:string;fee_month:string;
   amount_cents:number;currency:'EUR';status:'issued'|'paid'|'review_required';
   payment_status:string;checkout_url:string|null;due_date:string;
 };
-export type ParentTrainingFees = {
-  fees:TrainingFee[];preferred_day:number;save_card_requested:boolean;
+export type TrainingFeePreferences = {
+  preferred_day:number;save_card_requested:boolean;
   automatic_collection_requested:boolean;automatic_collection_active:false;
   saved_card_available:false;
 };
+
+export type ParentTrainingFees = TrainingFeePreferences & { fees:TrainingFee[] };
+
+export function trainingFeeSummary(fees: readonly TrainingFee[]) {
+  return {
+    billedMonths: new Set(fees.map(fee => fee.fee_month)).size,
+    outstandingCents: fees.reduce((total, fee) => fee.status === 'issued' ? total + fee.amount_cents : total, 0)
+  };
+}
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const month=/^20\d{2}-(?:0[1-9]|1[0-2])-01$/;
@@ -31,7 +42,7 @@ export function validTrainingFee(value:unknown):value is TrainingFee {
     typeof f.player_id==='string'&&f.player_id.length>0&&f.player_id.length<=128 &&
     typeof f.child_name==='string'&&f.child_name.length<=200 &&
     typeof f.fee_month==='string'&&month.test(f.fee_month) &&
-    typeof f.due_date==='string'&&date.test(f.due_date) &&
+    typeof f.due_date==='string'&&date.test(f.due_date)&&isCalendarDate(f.due_date) &&
     typeof f.amount_cents==='number'&&Number.isSafeInteger(f.amount_cents) &&
       f.amount_cents>=1&&f.amount_cents<=100000000 &&
     f.currency==='EUR' &&
@@ -41,13 +52,17 @@ export function validTrainingFee(value:unknown):value is TrainingFee {
        (f.status==='issued' && f.payment_status==='ready' && payablHostedLink(f.checkout_url)));
 }
 
-export function validParentTrainingFees(value:unknown):value is ParentTrainingFees {
+export function validTrainingFeePreferences(value:unknown):value is TrainingFeePreferences {
   if(!value||typeof value!=='object'||Array.isArray(value))return false;
   const row=value as Record<string,unknown>;
-  return Array.isArray(row.fees)&&row.fees.length<=100&&row.fees.every(validTrainingFee) &&
-    typeof row.preferred_day==='number'&&Number.isInteger(row.preferred_day) &&
+  return typeof row.preferred_day==='number'&&Number.isInteger(row.preferred_day) &&
       row.preferred_day>=1&&row.preferred_day<=31 &&
     typeof row.save_card_requested==='boolean' &&
     typeof row.automatic_collection_requested==='boolean' &&
     row.automatic_collection_active===false&&row.saved_card_available===false;
+}
+
+export function validParentTrainingFees(value:unknown):value is ParentTrainingFees {
+  return validTrainingFeePreferences(value) && 'fees' in value &&
+    Array.isArray(value.fees) && value.fees.length <= 100 && value.fees.every(validTrainingFee);
 }

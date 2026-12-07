@@ -20,6 +20,7 @@ test('existing backend controller refuses unverified players and refreshes confi
   assert.match(controller,/identity\.role !== 'parent' && identity\.role !== 'player'/);
   assert.match(controller,/!calendar\?\.selected_player_id \|\| !currentItem \|\| currentItem\.is_cancelled/);
   assert.match(controller,/api\.POST\('\/api\/mobile\/availability'/);
-  assert.match(controller,/if \(!await loadCalendar\(calendar\.month, playerId\)/);
+  assert.match(controller,/: await loadCalendar\(calendar\.month, playerId\)/);
+  assert.match(controller,/if \(!confirmed && revision === operationRevision\)/);
   assert.doesNotMatch(home,/fetch\(|localStorage|mockRsvp|optimisticRsvp/);
 });

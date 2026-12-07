@@ -44,6 +44,26 @@ public sealed class PostgresMobileGroupChatStore(LefteriaDbContext database)
             """,actor,null,null,offset,null,token);
     }
 
+    public Task<MobileAnnouncementArchivePageDto> AnnouncementArchiveAsync(MobileSession actor,int offset,CancellationToken token)
+    {
+        if(offset is <0 or >100000)throw Invalid();
+        return QueryAsync<MobileAnnouncementArchivePageDto>("""
+            SELECT club.read_mobile_announcement_archive(@sid,@generation,@identity,@phone,@role,@expires,@offset)::text
+            """,actor,null,null,offset,null,token);
+    }
+
+    public Task<MobileAppAnnouncementPageDto> AppAnnouncementByIdAsync(MobileSession actor,string organization,
+        string group,string notice,CancellationToken token)
+    {
+        ValidateRoom(organization,group);
+        if(notice.Length!=36 || !notice.StartsWith("ann_",StringComparison.Ordinal) ||
+            !notice.Skip(4).All(c=>char.IsAsciiDigit(c)||c is >= 'a' and <= 'f'))throw Invalid();
+        return QueryAsync<MobileAppAnnouncementPageDto>("""
+            SELECT club.read_mobile_announcement_by_id(@sid,@generation,@identity,@phone,@role,@expires,
+              @organization,@group,@announcement)::text
+            """,actor,organization,group,null,null,token,announcementId:notice);
+    }
+
     public Task<MobileAppAnnouncementPageDto> AppAnnouncementsAsync(
         MobileSession actor,string organization,string group,int offset,CancellationToken token)
     {
@@ -218,6 +238,8 @@ public sealed class PostgresMobileGroupChatStore(LefteriaDbContext database)
             {
                 var connection=(NpgsqlConnection)database.Database.GetDbConnection();
                 await using var command=new NpgsqlCommand(sql,connection);
+                command.Parameters.AddWithValue("sid",actor.DeviceSessionId);
+                command.Parameters.AddWithValue("generation",actor.TrainingGeneration);
                 command.Parameters.AddWithValue("identity",actor.IdentityId);
                 command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
                 command.Parameters.AddWithValue("role",actor.Role.ToString().ToLowerInvariant());

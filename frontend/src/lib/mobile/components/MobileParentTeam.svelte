@@ -2,7 +2,7 @@
   import { clubToday, formatCalendarDate } from '../calendar.ts';
   import type { MobileAuthController } from '../controller.ts';
   import { followChildLink } from '../parent-child-progress.ts';
-  import { parentTeamHref, positionLabel, teamKind, teamRsvpLabels, todayTeamResponses, type ParentTeamDetail } from '../parent-team.ts';
+  import { parentTeamActivityHref, parentTeamHref, positionLabel, teamKind, teamRsvpLabels, todayTeamResponses, type ParentTeamDetail } from '../parent-team.ts';
   import MobileParentTeamActivities from './MobileParentTeamActivities.svelte';
   import MobileParentTeamMessage from './MobileParentTeamMessage.svelte';
   import MobileIcon from './MobileIcon.svelte';
@@ -51,7 +51,7 @@
     {#if detail.team.banner_url}<img src={detail.team.banner_url} alt="" referrerpolicy="no-referrer" onerror={event=>event.currentTarget.setAttribute('hidden','')}/>{/if}
     <div><small>{detail.organization_id==='lefteria_fc_academy'?'ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑΣ FC':'ΛΕΥΤΕΡΙΑ FC'}</small><h1>{detail.team.name}</h1></div>
   </header>
-  <section class="panel" data-testid="parent-team-games"><h2>Αγώνες</h2><MobileParentTeamActivities activities={detail.activities.filter(a=>a.kind==='match')} empty="Δεν υπάρχουν προγραμματισμένοι αγώνες τις επόμενες 30 ημέρες."/></section>
+  <section class="panel" data-testid="parent-team-games"><h2>Αγώνες</h2><MobileParentTeamActivities {childId} {onNavigate} team={detail.team} activities={detail.activities.filter(a=>a.kind==='match')} empty="Δεν υπάρχουν προγραμματισμένοι αγώνες τις επόμενες 30 ημέρες."/></section>
   <section class="panel" data-testid="parent-team-roster"><h2>Ρόστερ ομάδας</h2>
     <ul class="roster">{#each detail.roster as p (p.id)}<li><a href={parentTeamHref(childId,detail.team.kind,detail.team.id,p.id)} onclick={e=>followChildLink(e,onNavigate)}>
         <span class="squad-number" aria-hidden="true">{p.number>0?p.number:'—'}</span><span><strong>{p.name}</strong><small>{positionLabel(p.position)}</small></span><MobileIcon name="chevron" size={15}/>
@@ -59,13 +59,18 @@
   </section>
   <section class="panel" data-testid="parent-team-training"><h2>Πρόγραμμα προπονήσεων</h2>
     {#if detail.training_schedule}<p class="schedule">{detail.training_schedule}</p>{/if}
-    <MobileParentTeamActivities activities={detail.activities.filter(a=>a.kind==='training')} empty="Δεν υπάρχουν προπονήσεις στο ημερολόγιο των επόμενων 30 ημερών."/>
+    <MobileParentTeamActivities {childId} {onNavigate} team={detail.team} activities={detail.activities.filter(a=>a.kind==='training')} empty="Δεν υπάρχουν προπονήσεις στο ημερολόγιο των επόμενων 30 ημερών."/>
   </section>
   <section class="panel" data-testid="parent-team-staff"><h2>Τεχνική ομάδα</h2>{#each detail.staff as person}<div class="staff"><strong>{person.name}</strong><small>{staffRoles[person.role]??person.role}</small></div>{:else}<p>Δεν έχουν αναρτηθεί μέλη της τεχνικής ομάδας.</p>{/each}</section>
   <section class="panel" data-testid="parent-team-rsvps"><h2>Σημερινές δηλώσεις συμμετοχής</h2><small>{formatCalendarDate(detail.today)}</small>
     {#each activitiesToday as event (event.kind+':'+event.id)}
       {@const rows=todayTeamResponses(detail,event)}
+      {@const href=parentTeamActivityHref(childId, detail.team, event)}
+      {@const own=rows.find(row=>row.player.id===childId)}
       <div class="event"><h3>{event.title}</h3>
+        {#if href && own}
+          <a class="own-reply" {href} onclick={e=>followChildLink(e,onNavigate)}><MobileIcon name="calendar" size={16}/>Δήλωση συμμετοχής · {own.player.name}</a>
+        {/if}
         <div class="counts">{#each Object.entries(teamRsvpLabels) as [status,label]}<span>{label} <b>{rows.filter(row=>row.status===status).length}</b></span>{/each}</div>
         <ul>{#each rows as r (r.player.id)}<li class="rsvp"><span>{r.player.name}</span><strong>{teamRsvpLabels[r.status]}</strong></li>{/each}</ul>
       </div>
@@ -87,6 +92,7 @@
   .roster a span:nth-child(2),.staff {display:grid;gap:2px;} .roster :global(svg){margin-inline-start:auto;transform:rotate(-90deg);color:var(--lf-accent);}
   .squad-number,.member-avatar { display:grid;place-items:center;flex:none;border-radius:6px;background:var(--lf-accent-wash);color:var(--lf-accent);font:700 18px var(--lf-heading);}
   .squad-number {width:34px;height:34px;} .member-avatar {width:62px;height:62px;border-radius:50%;} .staff {padding-block:8px;}
+  .own-reply {display:inline-flex;align-items:center;justify-self:start;gap:7px;min-height:44px;color:var(--lf-accent);font-size:14px;font-weight:600;text-underline-offset:3px;}
   .schedule {white-space:pre-line;} .counts {display:flex;flex-wrap:wrap;gap:6px;}.counts span {padding:4px 7px;background:var(--lf-bg);border-radius:5px;color:var(--lf-muted);font-size:12px;}.counts b {color:var(--lf-text);}
   .rsvp,dl div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-block:8px;font-size:14px;}.rsvp strong,dd {text-align:end;}.rsvp strong {font-size:13px;} dt {color:var(--lf-muted);}
   .retry {min-height:44px;color:var(--lf-text);background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:6px;}

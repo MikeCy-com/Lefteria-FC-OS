@@ -693,7 +693,11 @@ BEGIN
       OR has_function_privilege(current_user,
         'club.app_announcement_admin_actor(text,text)','EXECUTE')
       OR NOT has_function_privilege(current_user,
-        'club.read_mobile_app_announcements(uuid,text,text,timestamptz,text,text,integer)','EXECUTE') THEN
+        'club.read_mobile_app_announcements(uuid,text,text,timestamptz,text,text,integer)','EXECUTE')
+      OR NOT has_function_privilege(current_user,
+        'club.read_mobile_announcement_archive(uuid,bigint,uuid,text,text,timestamptz,integer)','EXECUTE')
+      OR NOT has_function_privilege(current_user,
+        'club.read_mobile_announcement_by_id(uuid,bigint,uuid,text,text,timestamptz,text,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'App notice mobile runtime can publish/read raw rows';
   END IF;
   denied := false;

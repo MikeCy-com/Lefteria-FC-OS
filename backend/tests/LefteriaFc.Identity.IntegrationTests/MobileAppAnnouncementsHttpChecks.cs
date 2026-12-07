@@ -21,6 +21,7 @@ internal sealed partial class IdentityHttpChecks
         var academyId="ann_"+Guid.NewGuid().ToString("N");
         var teamId="ann_"+Guid.NewGuid().ToString("N");
         var draftId="ann_"+Guid.NewGuid().ToString("N");
+        const string archivePath="/api/mobile/app/announcements";
         var pdfMediaId=Guid.NewGuid();
         var pushSubscriptionId=Guid.NewGuid();
         var pdfContent=Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF");
@@ -188,6 +189,18 @@ internal sealed partial class IdentityHttpChecks
                 new {notification_prefs=new Dictionary<string,bool> {["administrative"]=false}});
             Check.True(!opted.GetProperty("notification_prefs").GetProperty("administrative").GetBoolean(),
                 "Notification preference opt-out did not persist.");
+            var archive=(await GetAsync(parent,archivePath,200)).GetProperty("announcements");
+            Check.Equal(1,archive.GetArrayLength(),"Parent archive crossed group or draft visibility.");
+            Check.Equal(academyId,archive[0].GetProperty("id").GetString(),"Opt-out removed the parent publication.");
+            var exact=(await GetAsync(parent,academyPath+"?notice="+academyId,200)).GetProperty("announcements");
+            Check.True(exact.GetArrayLength()==1 && exact[0].GetProperty("id").GetString()==academyId &&
+                exact[0].GetProperty("media").GetArrayLength()==1,"Exact notice lost its scoped attachment.");
+            await GetAsync(parent,academyPath+"?notice="+teamId,403);
+            await GetAsync(parent,academyPath+"?notice="+draftId,403);
+            await GetAsync(parent,academyPath+"?notice="+academyId+"&offset=0",422);
+            await GetAsync(parent,archivePath+"?offset=-1",422);
+            await GetAsync(fan,archivePath,403);
+            await GetAsync(coach,archivePath,403);
             var off=await GetAsync(parent,inboxPath,200);
             Check.True(!off.GetProperty("enabled").GetBoolean() &&
                 off.GetProperty("notifications").GetArrayLength()==0 &&
@@ -268,6 +281,9 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(1,(await GetAsync(coach,teamPath,200))
                 .GetProperty("announcements").GetArrayLength(),
                 "Current team coach cannot see their team announcement.");
+            var managedArchive=(await GetAsync(management,archivePath,200)).GetProperty("announcements");
+            Check.True(managedArchive.GetArrayLength()==1 && managedArchive[0].GetProperty("id").GetString()==teamId,
+                "Management archive crossed organization grants.");
             await GetAsync(management,academyPath,403);
             Check.Equal(1,(await GetAsync(management,teamPath,200))
                 .GetProperty("announcements").GetArrayLength(),
@@ -310,6 +326,9 @@ internal sealed partial class IdentityHttpChecks
                     UPDATE club.app_announcements SET removed_at=clock_timestamp()
                     WHERE id={academyId}
                     """);
+            await GetAsync(parent,academyPath+"?notice="+academyId,403);
+            Check.Equal(0,(await GetAsync(parent,archivePath,200)).GetProperty("announcements").GetArrayLength(),
+                "Removed notice persisted in the archive.");
             await PostAsync(parent,reactAcademy,new {emoji="👍",active=true},403);
             await PostAsync(parent,seenAcademy,new{},403);
             await GetAsync(parent,pdfPath,403);

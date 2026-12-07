@@ -4611,6 +4611,66 @@
         ],
         "type": "object"
       },
+      "MobileAnnouncementArchiveItemDto": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "group_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "group_id",
+          "group_name",
+          "title",
+          "body",
+          "published_at"
+        ],
+        "type": "object"
+      },
+      "MobileAnnouncementArchivePageDto": {
+        "properties": {
+          "announcements": {
+            "items": {
+              "$ref": "#/components/schemas/MobileAnnouncementArchiveItemDto"
+            },
+            "type": "array"
+          },
+          "next_offset": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "announcements",
+          "next_offset"
+        ],
+        "type": "object"
+      },
       "MobileAppAnnouncementDto": {
         "properties": {
           "body": {
@@ -23130,6 +23190,110 @@
         ]
       }
     },
+    "/api/mobile/app/announcements": {
+      "get": {
+        "operationId": "GetMobileAnnouncementArchive",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAnnouncementArchivePageDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "Mobile": []
+          }
+        ],
+        "tags": [
+          "Mobile app announcements"
+        ]
+      }
+    },
     "/api/mobile/app/announcements/{organization}/{group}": {
       "get": {
         "operationId": "GetMobileAppAnnouncements",
@@ -23153,6 +23317,13 @@
           {
             "in": "query",
             "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "notice",
             "schema": {
               "type": "string"
             }
@@ -37469,10 +37640,10 @@
       "name": "Mobile player education"
     },
     {
-      "name": "Mobile app notifications"
+      "name": "Mobile app announcements"
     },
     {
-      "name": "Mobile app announcements"
+      "name": "Mobile app notifications"
     },
     {
       "name": "Mobile app push"
