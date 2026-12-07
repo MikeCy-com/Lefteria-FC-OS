@@ -82,16 +82,16 @@
     if (calendarDate) query.set('date', calendarDate);
     return '/app?'+query.toString();
   });
-  function saveCalendarDate(date: string) {
+  function replaceCalendarParameter(key: 'date'|'player_id', value: string) {
     const url = new URL(page.url.href);
-    url.searchParams.set('date', date);
-    void goto(url, { replace: true, reset: false, state: page.state });
+    url.searchParams.set(key,value);
+    const scope=(page.state as MobileHistoryState).mobileBackScope;
+    const hasOrigin=!!scope && scope===backScope;
+    return goto(url,{replace:true,reset:false,state:hasOrigin ? {mobileBackScope:scope} : {},persistState:hasOrigin});
   }
   async function selectCalendarChild(playerId: string) {
     if(role!=='parent' || !$controller.calendar?.players.some(player=>player.id===playerId)) return;
-    const url = new URL(page.url.href);
-    url.searchParams.set('player_id',playerId);
-    await goto(url,{replace:true,reset:false,state:page.state});
+    await replaceCalendarParameter('player_id',playerId);
   }
   const directoryGroups = [
     { title: 'Εκπαίδευση', tabs: ['hub','traininghub','education'] },
@@ -222,7 +222,7 @@
   async function navigateFromApp(href: string, chatDirectory?: ChatMode) {
     if (href === page.url.pathname + page.url.search) return;
     const state: MobileHistoryState = { mobileBackScope: backScope, chatDirectory };
-    await goto(href, { reset: true, state });
+    await goto(href, { reset: true, state, persistState: !!backScope });
   }
   async function goBack(fallback = '/app') {
     const state = page.state as MobileHistoryState;
@@ -272,7 +272,8 @@
       return;
     }
     const href=chatMode==='private' ? '/app?tab=chat&chat_mode=private' : '/app?tab=chat';
-    await goto(href,{replace:true, state:{mobileBackScope:state.mobileBackScope===backScope ? backScope : undefined}});
+    const hasOrigin=!!backScope && state.mobileBackScope===backScope;
+    await goto(href,{replace:true,state:hasOrigin ? {mobileBackScope:backScope} : {},persistState:hasOrigin});
   }
 
   async function openTab(tab: MobileTab, childId?: string) {
@@ -626,7 +627,7 @@
         {:else}
           {#key `${user.id}:${role}:${activeTab}:${trainingCalendar}:${calendarDetail?.kind ?? ''}:${calendarDetail?.id ?? ''}:${role === 'management' ? $controller.organization?.organization_id : ''}`}
             <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'} initialEvent={calendarDetail} detailHref={calendarReturnHref} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
-              initialDate={activeTab === 'calendar' && !calendarDetail ? calendarDate : null} onDateChange={saveCalendarDate} onPlayerChange={selectCalendarChild}
+              initialDate={activeTab === 'calendar' && !calendarDetail ? calendarDate : null} onDateChange={date=>void replaceCalendarParameter('date',date)} onPlayerChange={selectCalendarChild}
               calendar={$controller.calendar} status={$controller.calendarStatus} error={$controller.calendarError}
               loadingMore={$controller.calendarLoadingMore} busy={$controller.busy}
               responses={$controller.calendarResponses} responsesKey={$controller.calendarResponsesKey}

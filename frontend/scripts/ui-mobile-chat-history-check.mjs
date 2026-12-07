@@ -49,7 +49,7 @@ export async function verifyChatHistory(page, origin, bearer) {
     await heading.waitFor();
     await chat.getByRole('button',{name: mode==='groups'?'Ομάδες':'Συνομιλίες',exact:true}).click();
     await row.waitFor();
-    assert.equal(new URL(page.url()).searchParams.has(param),false);
+    assert.equal(page.url(),directory);
     await page.reload();
     await row.waitFor();
     assert.equal(await heading.count(),0);
