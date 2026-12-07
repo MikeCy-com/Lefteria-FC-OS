@@ -1187,7 +1187,7 @@ try {
         await submit.waitFor();
         stage='withdrawn';
         await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
-        const recover=journey.getByRole('button',{name:'Έλεγχος εγκεκριμένης συνέχειας'});
+        const recover=journey.getByRole('group',{name:'Συνέχεια στη γλώσσα του προηγούμενου μαθήματος',exact:true}).getByRole('button',{name:'Ελληνικά',exact:true});
         await recover.waitFor();
         assert.equal(await submit.count(),0,'Withdrawn quiz still exposed submit controls');
         assert.equal(await reminder.count(),0,'Withdrawn quiz still showed a reminder');
@@ -1216,7 +1216,7 @@ try {
       if(role==='player'){
         stage='reclassified';
         await page.getByTestId('training-hub-workspace').getByRole('button',{name:'Ανανέωση',exact:true}).click();
-        const transition=journey.getByRole('button',{name:'Έλεγχος επόμενης ενότητας'});
+        const transition=journey.getByRole('group',{name:'Συνέχεια στη γλώσσα του προηγούμενου μαθήματος',exact:true}).getByRole('button',{name:'Ελληνικά',exact:true});
         await transition.waitFor();
         assert.equal(await journey.getByRole('heading',{name:'Fixture passing lesson'}).count(),0);
         await transition.click();
@@ -1227,7 +1227,7 @@ try {
       }else{
         stage='graded-withdrawn';
         await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
-        const recover=journey.getByRole('button',{name:'Έλεγχος εγκεκριμένης συνέχειας'});
+        const recover=journey.getByRole('group',{name:'Συνέχεια στη γλώσσα του προηγούμενου μαθήματος',exact:true}).getByRole('button',{name:'Ελληνικά',exact:true});
         await recover.waitFor();
         assert.equal(await journey.getByRole('heading',{name:'Fixture replacement lesson'}).count(),0);
         assert.equal(await submit.count(),0);

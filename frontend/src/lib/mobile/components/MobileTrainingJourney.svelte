@@ -207,8 +207,12 @@
       <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>Έναρξη πρώτης ενότητας</button>
     {/if}
     {#if !unit&&(status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit'||status==='unit_review_required')}
-      <label>Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
-      <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>{status==='unit_review_required'?'Έλεγχος εγκεκριμένης συνέχειας':'Έλεγχος επόμενης ενότητας'}</button>
+      <fieldset>
+        <legend>Συνέχεια στη γλώσσα του προηγούμενου μαθήματος</legend>
+        <p>Διάλεξε την αρχική γλώσσα για να ελέγξεις αν υπάρχει εγκεκριμένο υλικό.</p>
+        <button type="button" onclick={()=>void perform({operation:'release',locale:'el'})}>Ελληνικά</button>
+        <button type="button" onclick={()=>void perform({operation:'release',locale:'en'})}><span lang="en">English</span></button>
+      </fieldset>
     {/if}
     {#if reminderPreference!==undefined&&!questions.length}
       <button type="button" aria-pressed={reminderPreference} data-testid="training-reminder-preference"
