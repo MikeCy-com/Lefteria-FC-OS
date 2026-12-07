@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { positionLabel } from '../player-position';
   import PublicImage from './PublicImage.svelte';
   import PublicIcon from './PublicIcon.svelte';
   import { groupPagePath } from './group-pages';
@@ -29,7 +31,28 @@
     (player?.organization_id === 'lefteria_fc' && player.team_id === returnTeamId ||
       staff?.organization_id === 'lefteria_fc' && staff.team_ids.includes(returnTeamId))
       ? '&team=' + encodeURIComponent(returnTeamSlug) : '');
-  const facts = $derived(player ? [['ΘΕΣΗ', player.position], ['ΗΛΙΚΙΑ', player.age], ['ΕΘΝΙΚΟΤΗΤΑ', player.nationality], ['ΥΨΟΣ', player.height], ['ΒΑΡΟΣ', player.weight], ['ΠΟΔΙ', player.preferred_foot]] : [['ΡΟΛΟΣ', staff?.role], ['ΕΘΝΙΚΟΤΗΤΑ', staff?.nationality]]);
+  const position = $derived(player?.position?.trim() ? positionLabel(player.position) : null);
+  const facts = $derived(player
+    ? [['ΘΕΣΗ', position], ['ΗΛΙΚΙΑ', player.age], ['ΕΘΝΙΚΟΤΗΤΑ', player.nationality], ['ΥΨΟΣ', player.height], ['ΒΑΡΟΣ', player.weight], ['ΠΟΔΙ', player.preferred_foot]]
+    : [['ΡΟΛΟΣ', staff?.role], ['ΕΘΝΙΚΟΤΗΤΑ', staff?.nationality]]);
+  const tabs = $derived([
+    { id:'player-overview', label:'Επισκόπηση' },
+    { id:'player-statistics', label:'Στατιστικά' },
+    ...(player?.bio || player?.previous_clubs.length ? [{ id:'player-biography', label:'Βιογραφικό' }] : []),
+    ...(gallery.length ? [{ id:'player-gallery', label:'Φωτογραφίες' }] : [])
+  ]);
+  let fragment = $state<string | null>(null);
+  onMount(() => {
+    const sync = () => { fragment = window.location.hash; };
+    sync();
+    window.addEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
+    return () => {
+      window.removeEventListener('hashchange', sync);
+      window.removeEventListener('popstate', sync);
+    };
+  });
+  const currentPanel = $derived(fragment === null ? null : tabs.find(tab => '#' + tab.id === fragment)?.id ?? 'player-overview');
   const group = $derived.by(() => {
     if (!isAcademyPlayer || !player) return null;
     const assignments = groups.filter(group => group.organization_id === 'lefteria_fc_academy'
@@ -77,11 +100,9 @@
         </h1>
       </div>
       <dl class="player-hero-facts">
-        {#if player.age != null && player.age !== ''}<div><dt>Ηλικία</dt><dd>{player.age}</dd></div>{/if}
-        <div><dt>Ομάδα</dt><dd>{rosterLabel}</dd></div>
-        {#if player.nationality}<div><dt>Εθνικότητα</dt><dd>{player.nationality}</dd></div>{/if}
+        <div><dt>Ομάδα</dt><dd><a href={rosterHref}>{rosterLabel}</a></dd></div>
+        {#if position}<div><dt>Θέση</dt><dd>{position}</dd></div>{/if}
         {#if season}<div><dt>Σεζόν</dt><dd>{season}</dd></div>{/if}
-        {#if player.position}<div><dt>Θέση</dt><dd>{player.position}</dd></div>{/if}
       </dl>
     </div>
     <aside class="player-record">
@@ -106,33 +127,57 @@
     {@render portrait()}
   {/if}
 </section>
-{#if player}
-  <nav class="profile-links player-sections" aria-label="Ενότητες προφίλ">
-    <a href="#player-overview">Επισκόπηση</a>
-    <a href="#player-statistics">Στατιστικά</a>
-    {#if player.bio || player.previous_clubs.length}<a href="#player-biography">Βιογραφικό</a>{/if}
-    {#if gallery.length}<a href="#player-gallery">Φωτογραφίες</a>{/if}
-  </nav>
-{/if}
-<section id="player-overview" class="public-section person-content" class:player-content={!!player}>
-  {#if player}<h2 class="profile-overview-title">Επισκόπηση</h2>{/if}
+{#snippet personFacts()}
   <dl class="person-facts">{#each facts as [label, value]}{#if value !== null && value !== undefined && value !== ''}<div><dt>{label}</dt><dd>{value}</dd></div>{/if}{/each}</dl>
-  {#if player}<section id="player-statistics"><h2>ΣΤΑΤΙΣΤΙΚΑ</h2><PlayerStatistics statistics={player.statistics} />{#if !isAcademyPlayer}<a href={'/team?tab=statistics' + teamQuery}>Στατιστικά ομάδας →</a>{/if}</section>{/if}
-  {#if person.bio}<section id={player ? 'player-biography' : undefined} class="person-story"><p class="public-eyebrow">ΤΟ ΠΡΟΦΙΛ</p><h2>ΓΝΩΡΙΣΕ ΤΟΝ {player ? 'ΠΑΙΚΤΗ' : 'ΑΝΘΡΩΠΟ'}</h2><p class="preserve-lines">{person.bio}</p></section>{/if}
-  {#if player?.previous_clubs.length}<section id={player.bio ? undefined : 'player-biography'} class="person-story"><h2>ΠΡΟΗΓΟΥΜΕΝΕΣ ΟΜΑΔΕΣ</h2><ul>{#each player.previous_clubs as club}<li>{club.club_name}</li>{/each}</ul></section>{/if}
-    {#if gallery.length}
-    <section class="person-story" id="player-gallery"><h2>Φωτογραφίες</h2>
-      <div class="player-gallery">{#each gallery as photo (photo.id)}
-        <figure><PublicImage src={photo.image_url} alt={photo.title} /><figcaption>{photo.title}</figcaption></figure>
-      {/each}</div>
-    </section>
-  {/if}
-  {#if player}<a class="player-return" href={rosterHref}>← {group ? group.name : (isAcademyPlayer ? 'Τα τμήματα της Ακαδημίας' : 'Όλο το ρόστερ')}</a>{/if}
+{/snippet}
+{#if player}
+  <div class="player-detail">
+    <nav class="profile-links player-sections" aria-label="Ενότητες προφίλ">
+      {#each tabs as tab (tab.id)}
+        <a data-sveltekit-reload href={'#' + tab.id} aria-current={currentPanel === tab.id ? 'location' : undefined}>{tab.label}</a>
+      {/each}
+    </nav>
+    <div class="public-section person-content player-content">
+      <section id="player-overview" class="profile-panel" tabindex="-1" aria-labelledby="profile-overview-title">
+        <div class="public-section-heading"><h2 id="profile-overview-title">Προφίλ παίκτη</h2></div>
+        {@render personFacts()}
+        <a class="player-return" href={rosterHref}>← {group ? group.name : (isAcademyPlayer ? 'Τα τμήματα της Ακαδημίας' : 'Όλο το ρόστερ')}</a>
+      </section>
+      <section id="player-statistics" class="profile-panel" tabindex="-1" aria-labelledby="profile-statistics-title">
+        <div class="public-section-heading"><h2 id="profile-statistics-title">Στατιστικά παίκτη</h2></div>
+        <PlayerStatistics statistics={player.statistics} />
+        {#if !isAcademyPlayer}<a href={'/team?tab=statistics' + teamQuery}>Στατιστικά ομάδας →</a>{/if}
+      </section>
+      {#if player.bio || player.previous_clubs.length}
+        <section id="player-biography" class="profile-panel" tabindex="-1" aria-labelledby="profile-bio-title">
+          <div class="public-section-heading"><h2 id="profile-bio-title">Βιογραφικό</h2></div>
+          {#if player.bio}<p class="profile-bio preserve-lines">{player.bio}</p>{/if}
+          {#if player.previous_clubs.length}
+            <h3>Προηγούμενες ομάδες</h3>
+            <ul class="previous-clubs">{#each player.previous_clubs as club}<li>{club.club_name}</li>{/each}</ul>
+          {/if}
+        </section>
+      {/if}
+      {#if gallery.length}
+        <section id="player-gallery" class="profile-panel" tabindex="-1" aria-labelledby="profile-gallery-title">
+          <div class="public-section-heading"><h2 id="profile-gallery-title">Φωτογραφίες</h2></div>
+          <div class="player-gallery">{#each gallery as photo (photo.id)}
+            <figure><PublicImage src={photo.image_url} alt={photo.title} /><figcaption>{photo.title}</figcaption></figure>
+          {/each}</div>
+        </section>
+      {/if}
+    </div>
+  </div>
+{:else}
+<section class="public-section person-content">
+  {@render personFacts()}
+  {#if staff?.bio}<section class="person-story"><p class="public-eyebrow">ΤΟ ΠΡΟΦΙΛ</p><h2>ΓΝΩΡΙΣΕ ΤΟΝ ΑΝΘΡΩΠΟ</h2><p class="preserve-lines">{staff.bio}</p></section>{/if}
   {#if staff?.qualifications.length}<section class="person-story"><h2>ΠΡΟΣΟΝΤΑ</h2><ul>{#each staff.qualifications as item}<li>{item}</li>{/each}</ul></section>{/if}
   {#if staff?.badges.length}<section class="person-story"><h2>ΔΙΠΛΩΜΑΤΑ</h2><ul>{#each staff.badges as item}<li>{item}</li>{/each}</ul></section>{/if}
   {#if staff?.coaching_philosophy}<section class="person-story"><h2>ΦΙΛΟΣΟΦΙΑ</h2><p class="preserve-lines">{staff.coaching_philosophy}</p></section>{/if}
   {#if staff?.previous_experience.length}<section class="person-story"><h2>ΕΜΠΕΙΡΙΑ</h2>{#each staff.previous_experience as item}<p>{[item.club,item.role,item.years].filter(Boolean).join(' · ')}</p>{/each}</section>{/if}
 </section>
+{/if}
 
 <style>
   .person-breadcrumbs,
@@ -276,7 +321,6 @@
   .player-sections a:hover, .player-sections a:focus-visible { color: var(--public-gold); border-color: currentColor; }
   :global(.public-site) .player-content { padding-block: 36px 64px; }
   .player-content, .player-content section[id] { scroll-margin-block-start: calc(var(--public-header, 72px) + 12px); }
-  .profile-overview-title { margin: 0 0 20px; }
   .player-content .person-facts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
@@ -293,6 +337,23 @@
   }
   .player-return { display: inline-block; padding-block: 14px; color: var(--public-gold); }
 
+  /* Fragment navigation also selects the correct panel on first paint and without JavaScript. */
+  .profile-panel:not(#player-overview):not(:target),
+  .player-content:has(> .profile-panel:target:not(#player-overview)) > #player-overview { display: none; }
+  .profile-panel { scroll-margin-top: calc(var(--public-header) + 64px); }
+  .profile-panel:focus { outline: none; }
+  .profile-panel:focus-visible { outline: 2px solid var(--public-gold); outline-offset: 4px; }
+  .profile-panel .public-section-heading { margin-block: 0 24px; }
+  .player-detail:not(:has(.profile-panel:target)) a[href="#player-overview"],
+  .player-detail:has(#player-overview:target) a[href="#player-overview"],
+  .player-detail:has(#player-statistics:target) a[href="#player-statistics"],
+  .player-detail:has(#player-biography:target) a[href="#player-biography"],
+  .player-detail:has(#player-gallery:target) a[href="#player-gallery"] { color: var(--public-gold); border-color: currentColor; }
+  .profile-bio { max-width: 70ch; font-size: 1.05rem; line-height: 1.7; overflow-wrap: anywhere; }
+  .previous-clubs { border-inline-start: 2px solid var(--public-gold); padding-inline-start: 18px; list-style: none; }
+  .previous-clubs li + li { margin-top: 12px; }
+
+  .player-hero-facts a { color: inherit; text-underline-offset: .22em; }
   @media (max-width: 1120px) {
     .player-hero-inner {
       grid-template-columns: minmax(0, 224px) minmax(0, 1fr) minmax(0, 185px);
