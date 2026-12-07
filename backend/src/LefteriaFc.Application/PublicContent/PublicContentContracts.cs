@@ -57,6 +57,7 @@ public sealed record PublicSiteResult(string OrganizationId, PublicClub? Club,
     public IReadOnlyList<PublicSectionSocial> AcademySocials { get; init; } = [];
     public IReadOnlyList<PublicSectionSocial> LegacySocials { get; init; } = [];
 }
+public sealed record PublicAcademyNavigation(string OrganizationId, IReadOnlyList<PublicAcademyGroup> AcademyGroups);
 public sealed record PublicMatchLookup(PublicFixture Fixture, DateTimeOffset? KickoffAt);
 public sealed record PublicFixtureInstant(string Id, DateTimeOffset? KickoffAt);
 public sealed record PublicNewsResult(IReadOnlyList<PublicArticle> Items, int Total, int Offset, int Limit);
@@ -64,6 +65,7 @@ public sealed record PublicContentError(string Detail, string Code);
 
 public interface IPublicContentRepository
 {
+    Task<PublicAcademyNavigation?> ReadAcademyNavigationAsync(CancellationToken token);
     Task<IReadOnlyList<PublicFixture>?> ReadMatchAsync(string selector, CancellationToken token);
     Task<PublicSiteResult?> ReadAsync(string organizationId, CancellationToken token, DateTimeOffset? matchRoutesAt = null);
     Task<IReadOnlyList<PublicArticle>?> ReadNewsAsync(string? organizationId, CancellationToken token, string? articleId = null);
@@ -73,6 +75,9 @@ public sealed class PublicContentService(IPublicContentRepository repository)
 {
     public Task<IReadOnlyList<PublicFixture>?> GetMatchAsync(string selector, CancellationToken token) =>
         repository.ReadMatchAsync(selector, token);
+
+    public Task<PublicAcademyNavigation?> GetAcademyNavigationAsync(CancellationToken token) =>
+        repository.ReadAcademyNavigationAsync(token);
 
     public static bool IsOrganization(string value) => value is "lefteria_fc" or "lefteria_fc_academy";
 

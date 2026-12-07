@@ -63,6 +63,7 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
       const site = { organization_id: org, club: null, academy_groups: [], teams: [], fixtures: [], news: [] };
       response.end(JSON.stringify(site)); return;
     }
+    if(url.pathname==='/api/public/academy/navigation'){response.end(JSON.stringify({organization_id:'lefteria_fc_academy',academy_groups:[]}));return;}
     if (url.pathname === '/api/public/sections') {
       if (org === 'lefteria_fc_academy' && academyUnavailable) {
         response.statusCode = 503; response.end(JSON.stringify({detail:'unavailable'})); return;
@@ -133,8 +134,8 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
     assert.match(render(Shop,{props:{data:emptyResult}}).body,/Δεν βρέθηκαν προϊόντα για τα επιλεγμένα φίλτρα/);
     assert.ok(requests.length > 0);
     assert.ok(requests.every(row => row.cookie === undefined && row.authorization === undefined));
-    assert.ok(requests.every(row => ['/api/public/site','/api/public/sections','/api/public/website/pages'].includes(row.path)));
-    assert.ok(requests.every(row => ['lefteria_fc','lefteria_fc_academy'].includes(row.org)));
+    assert.ok(requests.every(row => (row.path==='/api/public/academy/navigation'?row.org===null:['/api/public/site','/api/public/sections','/api/public/website/pages'].includes(row.path))));
+    assert.ok(requests.every(row => (row.path==='/api/public/academy/navigation'?row.org===null:['lefteria_fc','lefteria_fc_academy'].includes(row.org))));
 
     academyUnavailable = true;
     const outage = await load({url:new URL('https://fixture.test/shop?tab=merchandise')});

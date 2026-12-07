@@ -81,16 +81,32 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
   const homeFeed = [academyArticle, { ...academyArticle, id: 'academy-second' }, { ...academyArticle, id: 'academy-third' },
     { ...first, id: 'older-general', title: 'Fixture older general article', category: 'Νέα' }];
   const separatorArticle = { ...first, public_slug:'recorded-article', id: 'record--legacy', title: 'Recorded article' };
-  const group = { id: 'academy-group', organization_id: 'lefteria_fc_academy', name: 'Fixture public Academy group', age_range: 'U12', description: '', training_schedule: '', banner_url: null };
+  const group = { id: 'academy-group', organization_id: 'lefteria_fc_academy', name: 'Fixture public Academy group', display_order: 0, public_slug: 'current-group', public_slug_aliases: ['former-group'], age_range: 'U12', description: '', training_schedule: '', banner_url: null };
   const fcSite = { organization_id: 'lefteria_fc', club: null, teams: [], academy_groups: [], fixtures: [], news: [first] };
   const academySite = { ...fcSite, organization_id: 'lefteria_fc_academy', academy_groups: [group], news: [academyArticle] };
   const requests = [];
   let olderEdition = null;
+  let navStatus = 200;
+  let legacySite = academySite;
+  let legacyRedirect = false;
+  const privateSentinel = 'fixture-nonpublic-navigation-sentinel';
+  const unknownGroup = { ...group, unrelated_record: { value: privateSentinel } };
+  let navBody = JSON.stringify({ organization_id: 'lefteria_fc_academy', academy_groups: [group] });
   const server = createServer((request, response) => {
     requests.push({ url: new URL(request.url, 'http://fixture.test'), cookie: request.headers.cookie, authorization: request.headers.authorization });
     const url = requests.at(-1).url;
     response.setHeader('content-type', 'application/json');
-    if (url.pathname === '/api/public/site') response.end(JSON.stringify(url.searchParams.get('organization_id') === 'lefteria_fc_academy' ? academySite : fcSite));
+    if (url.pathname === '/api/public/site') {
+      const isAcademy = url.searchParams.get('organization_id') === 'lefteria_fc_academy';
+      if (isAcademy && legacyRedirect) response.writeHead(302, { location: '/unexpected-navigation-redirect' }).end();
+      else response.end(JSON.stringify(isAcademy ? legacySite : fcSite));
+    }
+    else if (url.pathname === '/api/public/academy/navigation') {
+      if (navStatus === 302) response.setHeader('location', '/unexpected-navigation-redirect');
+      if (navStatus === 404 && navBody === '') response.removeHeader('content-type');
+      response.statusCode = navStatus;
+      response.end(navBody);
+    }
     else if (url.pathname === '/api/public/sections') {
       const organization = url.searchParams.get('organization_id');
       const own = organization === 'lefteria_fc_academy'
@@ -127,13 +143,50 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const hooks = installPublicModuleHooks('http://127.0.0.1:' + server.address().port);
   try {
-    const { loadPublicHome, loadPublicNews, loadPublicArticle } = await import('../src/lib/server/public-content.ts');
+    const { loadPublicSite, loadPublicHome, loadPublicNews, loadPublicArticle } = await import('../src/lib/server/public-content.ts');
     const { verifiedPublicSite } = await import('../src/lib/public/verified-site.ts');
     assert.equal(verifiedPublicSite(fcSite, 'lefteria_fc'), fcSite, 'Valid unbranded site remains readable');
     assert.equal(verifiedPublicSite(fcSite, 'lefteria_fc_academy'), null, 'Reject wrong public site owner');
     assert.equal(verifiedPublicSite({...fcSite, club:{organization_id:'lefteria_fc_academy',name:'Foreign club'}},'lefteria_fc'),null,
       'Reject other-organization branding inside a correctly scoped site');
     assert.equal(verifiedPublicSite({...fcSite,club:{organization_id:'lefteria_fc',name:'FC'}},'lefteria_fc')?.club.name,'FC');
+    async function probe(fixed, expectedGroups, expectedPaths) {
+      const current = requests.length;
+      const data = await loadPublicSite(new URL('https://preview.test/about?token=never-forward'), fixed);
+      assert.equal(data.available, true);
+      assert.deepEqual(data.navigationGroups, expectedGroups);
+      assert.equal(JSON.stringify(data).includes(privateSentinel), false);
+      assert.deepEqual(requests.slice(current).map(row => row.url.pathname + row.url.search).sort(), expectedPaths.sort());
+    }
+    const fcPath = '/api/public/site?organization_id=lefteria_fc';
+    const academyPath = '/api/public/site?organization_id=lefteria_fc_academy';
+    const navPath = '/api/public/academy/navigation';
+    await probe('lefteria_fc', [group], [fcPath, navPath]);
+    await probe('lefteria_fc_academy', [group], [academyPath]);
+    for (const [status, body] of [
+      [200, JSON.stringify({organization_id: 'lefteria_fc_academy', academy_groups: []})],
+      [200, JSON.stringify({organization_id: 'lefteria_fc', academy_groups: [group]})],
+      [200, JSON.stringify({organization_id: 'lefteria_fc_academy', academy_groups: [group, {...group, organization_id: 'lefteria_fc'}]})],
+      [200, JSON.stringify({organization_id: 'lefteria_fc_academy', academy_groups: [group, group]})],
+      [200, JSON.stringify({organization_id: 'lefteria_fc_academy', academy_groups: [unknownGroup]})],
+      [200, JSON.stringify({organization_id: 'lefteria_fc_academy', academy_groups: [{...group, public_slug_aliases: 'not-an-array'}]})],
+      [200, JSON.stringify({organization_id: 'lefteria_fc_academy', academy_groups: [group], club: null})],
+      [200, 'broken JSON'], [302, ''], [404, '{"code":"not_found"}'], [503, '']
+    ]) {
+      navStatus = status; navBody = body;
+      await probe('lefteria_fc', [], [fcPath, navPath]);
+    }
+    navStatus = 404; navBody = '';
+    await probe('lefteria_fc', [group], [fcPath, navPath, academyPath]);
+    for (const academy_groups of [[unknownGroup], [group, group], [group, {...group, organization_id: 'lefteria_fc'}]]) {
+      legacySite = { ...academySite, academy_groups };
+      await probe('lefteria_fc', [], [fcPath, navPath, academyPath]);
+    }
+    legacySite = academySite;
+    legacyRedirect = true;
+    await probe('lefteria_fc', [], [fcPath, navPath, academyPath]);
+    legacyRedirect = false;
+    navStatus = 200; navBody = JSON.stringify({ organization_id: 'lefteria_fc_academy', academy_groups: [group] });
     const home = await loadPublicHome(new URL('https://preview.test/'));
     assert.equal(home.available, true, JSON.stringify(requests));
     assert.equal(home.organization, 'lefteria_fc');

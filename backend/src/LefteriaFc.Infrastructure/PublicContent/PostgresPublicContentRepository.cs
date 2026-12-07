@@ -12,24 +12,73 @@ namespace LefteriaFc.Infrastructure.PublicContent;
 public sealed class PostgresPublicContentRepository(LefteriaDbContext database) : IPublicContentRepository
 {
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    private const string AcademyOrganization = "lefteria_fc_academy";
+
+    public async Task<PublicAcademyNavigation?> ReadAcademyNavigationAsync(CancellationToken token)
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        if (!await PublicImportReadyAsync(token)) return null;
+
+        var clubJson = await database.Set<PublicContentDocumentRecord>().AsNoTracking()
+            .Where(row => row.OrganizationId == AcademyOrganization && row.Kind == PublicContentKinds.Club)
+            .Select(row => row.DataJson).SingleOrDefaultAsync(token);
+        var original = clubJson is null ? null : DeserializeClub(clubJson);
+        var (club, _) = await ReadEffectiveClubAsync(AcademyOrganization, original, token);
+        if (club is not null && club.OrganizationId != AcademyOrganization) return null;
+
+        var groups = await ReadAcademyGroupsAsync(token);
+        if (groups is null) return null;
+        await transaction.CommitAsync(token);
+        return new PublicAcademyNavigation(AcademyOrganization, groups);
+    }
+
+    private async Task<bool> PublicImportReadyAsync(CancellationToken token)
+    {
+        var state = await database.Set<PublicContentImportStateRecord>().AsNoTracking().SingleOrDefaultAsync(token);
+        return state is not null && state.DocumentsCount == await database.Set<PublicContentDocumentRecord>().CountAsync(token);
+    }
+
+    private static PublicClub DeserializeClub(string json) =>
+        JsonSerializer.Deserialize<PublicClub>(json, Options) ?? throw new InvalidOperationException("Invalid club projection.");
+
+    private async Task<(PublicClub? Club, string? EditJson)> ReadEffectiveClubAsync(string organizationId, PublicClub? club, CancellationToken token)
+    {
+        if (club is null) return (null, null);
+        // The runtime sees safe payload columns, never editor version metadata.
+        var edit = await database.Set<AdminClubEditRecord>().AsNoTracking()
+            .Where(row => row.Kind == PublicContentKinds.Club && row.OrganizationId == organizationId && row.Id == club.Id)
+            .Select(row => row.DataJson).SingleOrDefaultAsync(token);
+        return (edit is null ? club : DeserializeClub(edit), edit);
+    }
+
+    private async Task<PublicAcademyGroup[]?> ReadAcademyGroupsAsync(CancellationToken token)
+    {
+        // Only the canonical directory confers visibility. Imported documents
+        // supply presentation fields for matching native IDs, not extra groups.
+        string? json;
+        try
+        {
+            json = await database.Database.SqlQueryRaw<string>(
+                "SELECT club.read_public_academy_group_directory()::text AS \"Value\"").SingleOrDefaultAsync(token);
+        }
+        catch (PostgresException ex) when (ex.SqlState is "42883" or "42501" or "3F000")
+        {
+            // Missing migration/explicit runtime grant is not an empty directory.
+            return null;
+        }
+        if (json is null) return null;
+        var groups = JsonSerializer.Deserialize<PublicAcademyGroup[]>(json, Options);
+        return groups is not null && groups.All(group => group?.OrganizationId == AcademyOrganization) ? groups : null;
+    }
+
     public async Task<PublicSiteResult?> ReadAsync(string organizationId, CancellationToken token, DateTimeOffset? matchRoutesAt = null)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var state = await database.Set<PublicContentImportStateRecord>().AsNoTracking().SingleOrDefaultAsync(token);
-        if (state is null || state.DocumentsCount != await database.Set<PublicContentDocumentRecord>().CountAsync(token)) return null;
+        if (!await PublicImportReadyAsync(token)) return null;
         var rows = await database.Set<PublicContentDocumentRecord>().AsNoTracking().Where(row => row.OrganizationId == organizationId).ToArrayAsync(token);
         T[] Read<T>(string kind) where T : class => rows.Where(row => row.Kind == kind).OrderBy(row => row.DisplayOrder).ThenBy(row => row.Id, StringComparer.Ordinal)
             .Select(row => JsonSerializer.Deserialize<T>(row.DataJson, Options) ?? throw new InvalidOperationException("Invalid public projection.")).ToArray();
-        var club = Read<PublicClub>(PublicContentKinds.Club).SingleOrDefault();
-        string? clubEditJson = null;
-        if (club is not null)
-        {
-            // The runtime sees safe payload columns, never editor version metadata.
-            clubEditJson = await database.Set<AdminClubEditRecord>().AsNoTracking()
-                .Where(row => row.Kind == PublicContentKinds.Club && row.OrganizationId == organizationId && row.Id == club.Id)
-                .Select(row => row.DataJson).SingleOrDefaultAsync(token);
-            if (clubEditJson is not null) club = JsonSerializer.Deserialize<PublicClub>(clubEditJson, Options) ?? throw new InvalidOperationException("Invalid club edit.");
-        }
+        var (club, clubEditJson) = await ReadEffectiveClubAsync(organizationId, Read<PublicClub>(PublicContentKinds.Club).SingleOrDefault(), token);
         // Overlay only safe, full public DTOs under the current organization's
         // immutable imported news IDs. The initial import/evidence count stays
         // unchanged and the public response never contains a version or source.
@@ -47,32 +96,8 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             .Select(row => row with { PublicSlug = newsRoutes.GetValueOrDefault((row.OrganizationId,row.Id)) })
             .OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
 
-        // Academy navigation must reflect the actual group records managed in
-        // the authenticated admin backend. Imported public group documents can
-        // provide original presentation fields ONLY for the same canonical ID;
-        // they cannot invent a website group by existing in the import alone.
-        // The fixed SECURITY DEFINER reader returns an allowlisted JSON array:
-        // no parent, child contact, staff, attendance or private table access.
-        PublicAcademyGroup[] academyGroups = [];
-        if (organizationId == "lefteria_fc_academy")
-        {
-            string? approvedJson;
-            try
-            {
-                approvedJson = await database.Database.SqlQueryRaw<string>(
-                    "SELECT club.read_public_academy_group_directory()::text AS \"Value\"")
-                    .SingleOrDefaultAsync(token);
-            }
-            catch (PostgresException ex) when (ex.SqlState is "42883" or "42501" or "3F000")
-            {
-                // Missing migration/explicit runtime grant is unavailable
-                // rather than a misleading "no Academy groups" success.
-                return null;
-            }
-            if (approvedJson is null) return null; // canonical roster not initialized
-            academyGroups = JsonSerializer.Deserialize<PublicAcademyGroup[]>(approvedJson, Options)
-                ?? throw new InvalidOperationException("Invalid canonical Academy projection.");
-        }
+        PublicAcademyGroup[]? academyGroups = organizationId == AcademyOrganization ? await ReadAcademyGroupsAsync(token) : [];
+        if (academyGroups is null) return null;
         var nativeFixtureJson = await database.Database.SqlQueryRaw<string>(
             "SELECT public_content.read_native_match_fixtures({0})::text AS \"Value\"", organizationId).SingleAsync(token);
         var nativeFixtures = JsonSerializer.Deserialize<PublicFixture[]>(nativeFixtureJson, Options)
