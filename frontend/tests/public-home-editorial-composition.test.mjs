@@ -43,6 +43,7 @@ test('Academy spotlight presents a real scoped Academy link without sponsor gues
   assert.ok(spotlight.includes('href="/academy"'));
   assert.match(spotlight,/sections\.length/);
   assert.match(spotlight,/group\.banner_url/);
-  assert.match(spotlight,/<PublicImage src=\{image\}/);
+  assert.match(spotlight,/<EditorialPhoto src=\{image\} fallback=\{publicImages\.academy\} \/>/);
+  assert.match(read('src/lib/public/images.ts'), /academy: 'https:\/\/images\.unsplash\.com\/photo-1622659097574-c814ee26068e[?]/);
   assert.ok(!spotlight.includes('href="/team"'));
 });
