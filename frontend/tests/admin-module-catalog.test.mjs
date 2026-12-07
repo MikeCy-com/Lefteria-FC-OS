@@ -18,7 +18,7 @@ test('admin categories follow legacy website, CRM, POS, finance and football own
   assert.deepEqual(groups(all), ['website', 'hub', 'app', 'crm', 'pos', 'finance', 'football', 'operations']);
   const available = modules(all).filter(module => module.status === 'live');
   assert.deepEqual(available.map(module => [module.id, module.href]), [
-    ['pages', '/admin/website-pages'], ['news', '/admin/news'], ['sponsors', '/admin/sponsors'], ['media', '/admin/media'], ['hub_editorial', '/admin/hub'], ['hub_subscriptions', '/admin/hub/subscriptions'], ['communications', '/admin/communications'], ['announcements', '/admin/announcements'], ['polls', '/admin/polls'], ['leads', '/admin/leads'], ['registrations', '/admin/academy-office'], ['referrals', '/admin/referrals'], ['campaigns', '/admin/campaigns'], ['registers', '/admin/pos'], ['products', '/admin/pos'], ['orders', '/admin/pos'], ['payabl', '/admin/finance'], ['trials', '/admin/trials'], ['groups', '/admin/groups'], ['drills', '/admin/drills'], ['territories', '/admin/territories'], ['club', '/admin/club'], ['onboarding', '/admin/onboarding'], ['staff', '/admin/staff'], ['facilities', '/admin/territories'], ['users', '/admin/users']
+    ['pages', '/admin/website-pages'], ['news', '/admin/news'], ['sponsors', '/admin/sponsors'], ['media', '/admin/media'], ['hub_editorial', '/admin/hub'], ['hub_subscriptions', '/admin/hub/subscriptions'], ['communications', '/admin/communications'], ['fan_network', '/admin/social'], ['announcements', '/admin/announcements'], ['polls', '/admin/polls'], ['leads', '/admin/leads'], ['registrations', '/admin/academy-office'], ['referrals', '/admin/referrals'], ['campaigns', '/admin/campaigns'], ['registers', '/admin/pos'], ['products', '/admin/pos'], ['orders', '/admin/pos'], ['payabl', '/admin/finance'], ['trials', '/admin/trials'], ['groups', '/admin/groups'], ['drills', '/admin/drills'], ['territories', '/admin/territories'], ['club', '/admin/club'], ['onboarding', '/admin/onboarding'], ['staff', '/admin/staff'], ['facilities', '/admin/territories'], ['users', '/admin/users']
   ]);
   const planned = modules(all).filter(module => module.status === 'planned');
   assert.ok(planned.length >= 8, 'remaining placeholder modules are explicitly planned');
@@ -26,7 +26,7 @@ test('admin categories follow legacy website, CRM, POS, finance and football own
   assert.ok(planned.some(module => module.id === 'social'));
   for(const item of modules(all)) {
     assert.equal(item.status === 'live', item.href !== undefined, item.id);
-    assert.ok(!item.href || ['/admin/club', '/admin/website-pages', '/admin/news', '/admin/media', '/admin/sponsors', '/admin/hub', '/admin/hub/subscriptions', '/admin/pos', '/admin/trials', '/admin/groups', '/admin/drills', '/admin/announcements', '/admin/communications', '/admin/onboarding', '/admin/leads', '/admin/referrals', '/admin/campaigns', '/admin/finance', '/admin/attendance', '/admin/schedule', '/admin/documents', '/admin/evaluations', '/admin/academy-office', '/admin/matches','/admin/staff','/admin/users','/admin/territories','/admin/polls'].includes(item.href));
+    assert.ok(!item.href || ['/admin/club', '/admin/website-pages', '/admin/social', '/admin/news', '/admin/media', '/admin/sponsors', '/admin/hub', '/admin/hub/subscriptions', '/admin/pos', '/admin/trials', '/admin/groups', '/admin/drills', '/admin/announcements', '/admin/communications', '/admin/onboarding', '/admin/leads', '/admin/referrals', '/admin/campaigns', '/admin/finance', '/admin/attendance', '/admin/schedule', '/admin/documents', '/admin/evaluations', '/admin/academy-office', '/admin/matches','/admin/staff','/admin/users','/admin/territories','/admin/polls'].includes(item.href));
   }
 });
 
@@ -150,6 +150,10 @@ test('application communications are isolated from the public website and CRM',(
   const crm=sections.find(s=>s.id==='crm');
   assert.ok(app && website && crm);
   assert.ok(app.modules.some(m=>m.id==='announcements' && m.href==='/admin/announcements'));
+  assert.ok(app.modules.some(m=>m.id==='fan_network' && m.href==='/admin/social'));
+  assert.ok(!website.modules.some(m=>m.id==='fan_network'));
+  assert.ok(!ids(user(['users:read'],['lefteria_fc'],'manager')).includes('fan_network'));
+  assert.ok(!ids(user(['users:read'],['lefteria_fc_academy'],'super_admin')).includes('fan_network'));
   assert.ok(app.modules.some(m=>m.id==='messages' && m.status==='planned' && !m.href));
   assert.ok(!website.modules.some(m=>m.id==='announcements' || m.id==='messages'));
   assert.ok(!crm.modules.some(m=>m.id==='announcements' || m.id==='messages'));
