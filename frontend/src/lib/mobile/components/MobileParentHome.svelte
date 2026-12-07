@@ -45,6 +45,7 @@
   let calendarRequestedFor = $state<string | null>(null);
   let selectedChildId = $state<string | null>(null);
   let expandedQueueChild = $state<string | null>(null);
+  let queueOrigin: string | null = null;
   let pendingTrigger = $state<HTMLElement>();
   let calendarTrigger = $state<HTMLButtonElement>();
   const childCalendarButtons: Record<string, HTMLButtonElement | undefined> = Object.create(null);
@@ -63,14 +64,51 @@
   const pendingResponses = $derived(trustworthyCalendar && onRespond
     ? parentHomePendingResponses(family,calendar,identityId,today,activeChild?.id):[]);
 
+  function responseGroupId(childId: string, event: MobileCalendarItem) {
+    return id+'-response-'+encodeURIComponent(JSON.stringify([childId,event.organization_id,event.kind,event.id]));
+  }
+  const queuedGroups = $derived.by(() => {
+    const child = activeChild;
+    return new Set(child ? pendingResponses.map(event => responseGroupId(child.id,event)) : []);
+  });
+
+  async function openQueuedResponse(childId: string, groupId: string) {
+    if (busy || activeChild?.id!==childId || !queuedGroups.has(groupId)) return;
+    queueOrigin=groupId;
+    expandedQueueChild=childId;
+    await tick();
+    if (activeChild?.id===childId && queueOrigin===groupId && queuedGroups.has(groupId))
+      document.getElementById(groupId)?.focus();
+  }
+  function toggleQueue(details: HTMLDetailsElement, childId: string | undefined) {
+    if (!childId || !details.isConnected || activeChild?.id!==childId) return;
+    expandedQueueChild=details.open ? childId : null;
+    if (!details.open && queueOrigin) {
+      if (details.contains(document.activeElement) || document.activeElement===document.body)
+        document.getElementById(queueOrigin+'-trigger')?.focus();
+      queueOrigin=null;
+    }
+  }
+  function closeQueueOnEscape(event: KeyboardEvent) {
+    if (event.key!=='Escape' || event.defaultPrevented) return;
+    const queue = pendingTrigger?.closest('details');
+    if (!queue?.open || !(event.target instanceof Node) || !queue.contains(event.target)) return;
+    event.preventDefault();
+    queue.open=false;
+    if (!queueOrigin) pendingTrigger?.focus();
+  }
+
   async function answerPending(event: MobileCalendarItem, status: AvailabilityStatus) {
     if (!activeChild || !onRespond || busy) return;
     const childId = activeChild.id;
+    const groupId = responseGroupId(childId,event);
     const focused = document.activeElement;
     await onRespond(event, status);
     await tick();
     if (activeChild?.id === childId && !focused?.isConnected && document.activeElement === document.body) {
-      (pendingTrigger ?? calendarTrigger ?? childCalendarButtons[childId])?.focus();
+      const rowTrigger = queueOrigin===groupId ? document.getElementById(groupId+'-trigger') : null;
+      queueOrigin=null;
+      (rowTrigger ?? pendingTrigger ?? calendarTrigger ?? childCalendarButtons[childId])?.focus();
     }
   }
 
@@ -104,6 +142,7 @@
   }
 </script>
 
+<svelte:window onkeydown={closeQueueOnEscape}/>
 <section class="parent-home" aria-labelledby={id + '-home-heading'} data-testid="parent-dashboard-home">
   <header class="parent-greeting" data-testid="parent-home-hero">
     <div><p>Καλώς ήρθες,</p><h1 id={id + '-home-heading'}>{parentName || 'Γονέας'}</h1></div>
@@ -148,7 +187,7 @@
                 </button>
               {:else}
                 <button class="parent-select-schedule" type="button" disabled={busy} aria-label={'Εμφάνιση προγράμματος για '+child.name}
-                  aria-pressed={activeChild?.id===child.id} onclick={()=>{if(activeChild?.id!==child.id) expandedQueueChild=null; selectedChildId=child.id;}} data-testid="parent-home-select-child">
+                  aria-pressed={activeChild?.id===child.id} onclick={()=>{if(activeChild?.id!==child.id){expandedQueueChild=null;queueOrigin=null;} selectedChildId=child.id;}} data-testid="parent-home-select-child">
                   {@render childIdentity()}
                 </button>
                 <button type="button" aria-label={'Πρόγραμμα για ' + child.name} disabled={busy} bind:this={childCalendarButtons[child.id]}
@@ -185,11 +224,13 @@
   {/if}
 
   <section class="parent-section app-surface" aria-labelledby={id + '-schedule-heading'} data-testid="parent-upcoming-schedule">
-    <div class="parent-section-heading">
+    <div class="parent-section-heading" class:compact-schedule-heading={hasBottomNavigation && activeChild && family?.children.length === 1}>
       <h2 id={id + '-schedule-heading'}>Σήμερα &amp; Επόμενα</h2>
       {#if activeChild && !hasBottomNavigation}
         <button bind:this={calendarTrigger} type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
           data-testid="parent-home-open-calendar">Ημερολόγιο</button>
+      {:else if activeChild && family?.children.length === 1}
+        <span class="schedule-month" aria-hidden="true">{formatCalendarDate(today, { month: 'long', year: 'numeric' })}</span>
       {/if}
     </div>
     {#if activeChild}
@@ -209,6 +250,7 @@
         <div class="parent-schedule-list" data-testid="parent-home-events">
           {#each upcoming as event (event.kind + ':' + event.id)}
             {@const ownRsvp=parentHomeRsvp(event,activeChild.id)}
+            {@const groupId=responseGroupId(activeChild.id,event)}
             {@const rsvpLabel = ownRsvp === 'going' ? 'Θα έρθει' : ownRsvp === 'not_going' ? 'Δεν θα έρθει' : ownRsvp === 'maybe' ? 'Ίσως' : 'Χωρίς απάντηση'}
             <article class="parent-event" data-testid="parent-home-event">
               <div class="parent-event-row">
@@ -235,19 +277,28 @@
                 </div>
               </div>
               {#if onRespond && !event.is_cancelled}
-                <details class="parent-rsvp">
-                  <summary data-testid="parent-home-event-rsvp" aria-label={'Δήλωση συμμετοχής: ' + rsvpLabel + ' · ' + event.title + ' · ' + activeChild.name}>
-                    <MobileIcon name="chevron" size={15}/>
-                    <span>{ownRsvp ? rsvpLabel : 'Συμμετοχή'}</span>
-                  </summary>
-                  <fieldset class="parent-home-rsvp-actions" disabled={busy} data-testid="parent-home-rsvp-actions">
-                    <legend>Απάντηση συμμετοχής για {activeChild.name}</legend>
-                    {#each [['going','Θα έρθει'],['not_going','Δεν θα έρθει'],['maybe','Ίσως']] as choice}
-                      <button type="button" aria-pressed={ownRsvp===choice[0]}
-                        onclick={()=>void onRespond?.(event,choice[0] as AvailabilityStatus)}>{choice[1]}</button>
-                    {/each}
-                  </fieldset>
-                </details>
+                {#if queuedGroups.has(groupId)}
+                  <button type="button" class="queued-rsvp" id={groupId+'-trigger'} disabled={busy}
+                    aria-label={'Δήλωση συμμετοχής: '+rsvpLabel+' · '+event.title+' · '+activeChild.name}
+                    aria-controls={groupId} aria-expanded={expandedQueueChild===activeChild.id}
+                    onclick={()=>void openQueuedResponse(activeChild.id,groupId)} data-testid="parent-home-event-rsvp">
+                    <MobileIcon name="chevron" size={15}/><span>Συμμετοχή</span>
+                  </button>
+                {:else}
+                  <details class="parent-rsvp">
+                    <summary id={groupId+'-trigger'} data-testid="parent-home-event-rsvp" aria-label={'Δήλωση συμμετοχής: ' + rsvpLabel + ' · ' + event.title + ' · ' + activeChild.name}>
+                      <MobileIcon name="chevron" size={15}/>
+                      <span>{ownRsvp ? rsvpLabel : 'Συμμετοχή'}</span>
+                    </summary>
+                    <fieldset class="parent-home-rsvp-actions" disabled={busy} data-testid="parent-home-rsvp-actions">
+                      <legend>Απάντηση συμμετοχής για {activeChild.name}</legend>
+                      {#each [['going','Θα έρθει'],['not_going','Δεν θα έρθει'],['maybe','Ίσως']] as choice}
+                        <button type="button" aria-pressed={ownRsvp===choice[0]}
+                          onclick={()=>void onRespond?.(event,choice[0] as AvailabilityStatus)}>{choice[1]}</button>
+                      {/each}
+                    </fieldset>
+                  </details>
+                {/if}
               {:else}
                 <p class="parent-rsvp" data-testid="parent-home-event-rsvp">Δήλωση συμμετοχής: {rsvpLabel}</p>
               {/if}
@@ -296,18 +347,32 @@
       {/if}
     </div>
   </section>
+  {#snippet featureContent(title: string, subtitle: string)}
+    <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
+    <span class="promo-copy"><strong>{title}</strong><small>{subtitle}</small></span>
+    <MobileIcon name="chevron" size={22}/>
+  {/snippet}
   {#if onEducation && !hasBottomNavigation}
     <button class="parent-promo" type="button" disabled={busy} onclick={()=>void onEducation()} data-testid="parent-home-promo">
       <img class="promo-photo" src={publicImages.supporter} alt="" loading="lazy"/>
-      <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
-      <span><strong>Μαζί για το μέλλον τους</strong><small>ΛΕΥΤΕΡΙΑ FC · ΜΙΑ ΟΜΑΔΑ, ΜΙΑ ΟΙΚΟΓΕΝΕΙΑ</small></span>
-      <MobileIcon name="chevron" size={22}/>
+      {@render featureContent('Μαζί για το μέλλον τους', 'ΛΕΥΤΕΡΙΑ FC · ΜΙΑ ΟΜΑΔΑ, ΜΙΑ ΟΙΚΟΓΕΝΕΙΑ')}
     </button>
+  {/if}
+  {#if controller&&activeChild&&summaryScope(identityId,activeChild.id)}
+    {#key identityId+':'+activeChild.id}
+      {#snippet progressHeading(refresh: boolean)}
+        <span class="parent-promo">
+          {@render featureContent('Μαζί για το μέλλον τους', (refresh ? 'Ανανέωση προόδου' : 'Εκπαιδευτική πρόοδος') + ' · ' + activeChild.name)}
+        </span>
+      {/snippet}
+      <MobileGuardianLearningSummary {controller} {identityId} playerId={activeChild.id} inScope={summaryScope}
+        featuredHeading={hasBottomNavigation ? progressHeading : undefined}/>
+    {/key}
   {/if}
   {#if activeChild && pendingResponses.length>0 && onRespond}
     {#key activeChild.id}
       <details class="parent-response-queue" data-testid="parent-home-response-queue" open={expandedQueueChild===activeChild.id}
-        ontoggle={event=>{if(event.currentTarget.isConnected) expandedQueueChild=event.currentTarget.open ? activeChild.id : null;}}>
+        ontoggle={event=>toggleQueue(event.currentTarget,activeChild?.id)}>
         <summary bind:this={pendingTrigger}>
           <MobileIcon name="calendar" size={17}/>
           <span>Δηλώσεις για τα επόμενα</span>
@@ -332,7 +397,7 @@
                 <span>{calendarDateLabel(event.date)}
                   {event.start_time?' · '+event.start_time:''}</span>
               </div>
-              <div class="parent-response-buttons" role="group"
+              <div class="parent-response-buttons" role="group" tabindex="-1" id={responseGroupId(activeChild.id,event)}
                 aria-label={'Συμμετοχή '+activeChild.name+' · '+event.title}>
                 <button type="button" disabled={busy}
                   onclick={()=>void answerPending(event,'going')}>Θα έρθει</button>
@@ -350,12 +415,6 @@
     {/key}
   {/if}
 
-  {#if controller&&activeChild&&summaryScope(identityId,activeChild.id)}
-    {#key identityId+':'+activeChild.id}
-      <MobileGuardianLearningSummary {controller} {identityId} playerId={activeChild.id} inScope={summaryScope}/>
-    {/key}
-  {/if}
-
 </section>
 
 <style>
@@ -369,6 +428,8 @@
   .parent-settings :global(svg) { flex:none; }
   .parent-section.app-surface { padding:0; border:0; background:none; }
   .parent-section-heading { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; }
+  .compact-schedule-heading { min-height:44px; }
+  .schedule-month { color:var(--lf-muted); font-size:12px; text-align:end; }
   .parent-section h2 { margin:0 0 8px; font:600 16px/1.45 system-ui,sans-serif; }
   .parent-section-heading h2 { margin:0; font:600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   .parent-section:has(.parent-child-list) .parent-section-heading, .parent-section[data-testid="parent-upcoming-schedule"] .parent-section-heading { margin-bottom:10px; }
@@ -434,21 +495,23 @@
 
   .parent-event { position:relative; border-bottom:1px solid var(--lf-line); background:#0d0f10; }
   .parent-event:last-child { border:0; }
-  .parent-event-row { display:grid; grid-template-columns:48px 32px minmax(0,1fr); align-items:center; gap:12px; min-height:70.4px; padding:4.75px 54px 4.75px 9px; }
+  .parent-event-row { position:relative; display:grid; grid-template-columns:48px 32px minmax(0,1fr); align-items:center; gap:12px; min-height:70.4px; padding:4.75px 54px 4.75px 9px; }
   .parent-event-date { text-align:center; font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; }
   .event-symbol { display:grid; place-items:center; width:32px; height:32px; border-radius:3px; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
   .parent-event-copy { min-width:0; }
   .parent-event-copy > span { display:block; color:var(--lf-accent); font-size:13px; line-height:1.4; text-transform:uppercase; letter-spacing:.025em; }
   .parent-event-copy h3 { margin:2px 0; font-family:var(--lf-body); font-size:16px; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
   .parent-event-copy h3 :is(button,a) { text-decoration:none; color:inherit; font:inherit; text-align:left; padding:0; border:0; background:transparent; cursor:pointer; }
-  .parent-event-copy h3 :is(button,a)::after { content:''; position:absolute; inset:0 54px auto 0; height:70px; }
+  .parent-event-copy h3 :is(button,a)::after { content:''; position:absolute; inset:0 54px 0 0; }
   .parent-event-copy p { margin:0; color:var(--lf-muted); font-size:14px; line-height:1.4; }
   .parent-rsvp { margin:0; color:var(--lf-muted); font-size:13px; }
-  .parent-rsvp summary { position:absolute; inset:0 0 auto auto; width:54px; min-height:70px; display:grid; align-content:center; justify-items:center; gap:4px; padding:3px; color:var(--lf-muted); font-size:10px; line-height:1.1; cursor:pointer; list-style:none; text-align:center; }
+  .queued-rsvp { border:0; background:transparent; font:inherit; }
+  .parent-rsvp summary,.queued-rsvp { position:absolute; inset:0 0 auto auto; width:54px; min-height:70px; display:grid; align-content:center; justify-items:center; gap:4px; padding:3px; color:var(--lf-muted); font-size:10px; line-height:1.1; cursor:pointer; list-style:none; text-align:center; }
   .parent-rsvp summary span { white-space:nowrap; font-size:10px; }
   .parent-event-copy :is(button,a):focus-visible::after { outline:2px solid var(--lf-accent); outline-offset:-3px; }
   .parent-rsvp summary::-webkit-details-marker { display:none; }
-  .parent-rsvp summary :global(svg) { transform:rotate(-90deg); }
+  .parent-rsvp summary :global(svg),.queued-rsvp :global(svg) { transform:rotate(-90deg); }
+  .queued-rsvp:focus-visible,.parent-response-buttons:focus-visible { outline:2px solid var(--lf-accent); outline-offset:-2px; }
   .parent-rsvp[open] summary :global(svg) { transform:none; color:var(--lf-accent); }
   .parent-rsvp fieldset, p.parent-rsvp { padding:5px 9px 12px; }
   .parent-more-note { font-size:14px; }
@@ -468,7 +531,7 @@
   .promo-photo { object-fit:cover; opacity:.48; }
   .parent-promo::after { content:''; background:linear-gradient(90deg,#000d,#0006 64%,#0003); }
   .promo-crest { flex:none; object-fit:contain; }
-  .parent-promo span { flex:1; display:grid; gap:7px; }
+  .promo-copy { flex:1; display:grid; min-width:0; gap:7px; overflow-wrap:anywhere; }
   .parent-promo strong { max-width:210px; font:800 26px/.98 var(--lf-heading); text-transform:uppercase; }
   .parent-promo small { color:var(--lf-accent); font:700 11px/1.15 var(--lf-heading); letter-spacing:.08em; }
   .parent-promo :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }

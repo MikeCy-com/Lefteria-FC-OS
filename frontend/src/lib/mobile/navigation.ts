@@ -10,7 +10,7 @@ export const TAB_NAMES = {
   profile: 'Προφίλ', notifications: 'Ειδοποιήσεις', more: 'Ενότητες συλλόγου',
   social: 'Lefteria', financials: 'Οικονομικά', reels: 'Στιγμές', gamehub: 'Παιχνίδια',
   news: 'Νέα', announcements: 'Ανακοινώσεις', shop: 'Κατάστημα', team: 'Ομάδα & Ακαδημία',
-  teams: 'Ομάδες', squad: 'Ρόστερ', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'HUB', traininghub: 'Training Hub', fixtures: 'Πρόγραμμα αγώνων',
+  teams: 'Ομάδες', squad: 'Ρόστερ', reports: 'Αναφορές', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'HUB', traininghub: 'Training Hub', fixtures: 'Πρόγραμμα αγώνων',
   standings: 'Βαθμολογία', predict: 'Προβλέψεις', potm: 'Παίκτης του μήνα',
   academy:'Ακαδημία', events:'Εκδηλώσεις', about:'Ο σύλλογος', contact:'Επικοινωνία'
 } as const;
@@ -57,7 +57,7 @@ export const MOBILE_ROLE_DEFINITIONS = {
     label: ROLE_NAMES.coach,
     defaultTab: 'home',
     primaryTabs: ['home', 'calendar', 'squad', 'chat', 'matches'],
-    allowedTabs: [...commonTabs, ...memberTabs, 'squad']
+    allowedTabs: [...commonTabs, ...memberTabs, 'squad', 'reports']
   },
   management: {
     label: ROLE_NAMES.management,

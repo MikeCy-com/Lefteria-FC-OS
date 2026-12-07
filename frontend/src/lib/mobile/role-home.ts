@@ -1,4 +1,4 @@
-import type {MobileCalendar,MobileCalendarItem} from './calendar.ts';
+import {calendarItemKey,isCalendarKind,type MobileCalendar,type MobileCalendarItem} from './calendar.ts';
 import type {MobileRole} from './navigation.ts';
 
 /**
@@ -41,14 +41,15 @@ function trustedRoleHomeItems(
   today:string
 ):MobileCalendarItem[] {
   if(!isTrustedRoleHomeContext(calendar,role,identityId,organizationId,today))return [];
+  const missingTime=role==='management' ? '24:00' : '';
   return calendar.items.filter(item=>
     (role==='coach'
       ? (item.organization_id==='lefteria_fc'||item.organization_id==='lefteria_fc_academy')
       :item.organization_id===calendar.organization_id)&&
     item.end_date>=today&&!item.is_cancelled&&
-    item.date.slice(0,7)===calendar.month)
+    (item.date.slice(0,7)===calendar.month || role==='management' && item.date<today))
     .toSorted((a,b)=>a.date.localeCompare(b.date)||
-      (a.start_time??'').localeCompare(b.start_time??'')||
+      (a.start_time || missingTime).localeCompare(b.start_time || missingTime)||
       a.id.localeCompare(b.id));
 }
 
@@ -59,6 +60,32 @@ export function trustedRoleHomeEvents(
 ):MobileCalendarItem[] {
   return trustedRoleHomeItems(calendar,role,identityId,organizationId,today)
     .slice(0,Math.max(0,Math.min(limit,10)));
+}
+
+/** The caller supplies the complete calendar loaded by Home, never a detail view. */
+export function managementMonthReport(
+  calendar:MobileCalendar|null, identityId:string, organizationId:string|null, today:string
+) {
+  if (!isTrustedRoleHomeContext(calendar,'management',identityId,organizationId,today) ||
+      calendar.next_offset !== null) return null;
+  const totals = {
+    training: {past:0, currentAndUpcoming:0, cancelled:0},
+    match: {past:0, currentAndUpcoming:0, cancelled:0},
+    event: {past:0, currentAndUpcoming:0, cancelled:0}
+  };
+  const seen = new Set<string>();
+  for (const item of calendar.items) {
+    const key = calendarItemKey(item);
+    if (item.organization_id !== organizationId || !isCalendarKind(item.kind) ||
+        item.date.slice(0,7) > calendar.month || item.end_date.slice(0,7) < calendar.month ||
+        seen.has(key)) return null;
+    seen.add(key);
+    const counts = totals[item.kind];
+    if (item.is_cancelled) counts.cancelled++;
+    else if (item.end_date < today) counts.past++;
+    else counts.currentAndUpcoming++;
+  }
+  return totals;
 }
 
 export function trustedNextRoleMatch(
@@ -84,7 +111,7 @@ export function trustedRoleHomeCancelledEvents(
       ? (item.organization_id==='lefteria_fc'||item.organization_id==='lefteria_fc_academy')
       :item.organization_id===calendar.organization_id)&&
     item.end_date>=today&&item.is_cancelled===true&&
-    item.date.slice(0,7)===calendar.month)
+    (item.date.slice(0,7)===calendar.month || role==='management' && item.date<today))
     .toSorted((a,b)=>a.date.localeCompare(b.date)||
       (a.start_time??'').localeCompare(b.start_time??'')||
       a.id.localeCompare(b.id))

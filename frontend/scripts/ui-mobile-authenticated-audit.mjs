@@ -86,6 +86,8 @@ try {
         avatar_url:null,team_id:null,academy_group_ids:[],linked_player_ids:[]
       };
       let meChecks=0,unexpected=0,privateWrites=0;
+      let expectedMeChecks=1;
+      let partialCoachMonth=false;
       const coachDirectory=Array.from({length:10},(_,i)=>({
         id:'directory-'+(i+1), organization_id:i===9?'lefteria_fc_academy':'lefteria_fc',
         name:i===9?'Ανδρέας Δοκιμή':'Δοκιμή '+(i+1)
@@ -116,6 +118,14 @@ try {
           if(apiPath==='/api/mobile/auth/me' && request.method()==='GET'){
             meChecks++;
             await route.fulfill({...response,status:200,body:JSON.stringify(identity)});
+          }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/calendar'){
+            const month=new URL(request.url()).searchParams.get('month');
+            const session={id:'session-a',kind:'training',event_type:'training',organization_id:'lefteria_fc_academy',
+              title:'Προπόνηση δοκιμής',date:month+'-01',end_date:month+'-01',is_cancelled:false,responses:[]};
+            const items=[session,{...session,id:'session-b',organization_id:'lefteria_fc'},
+              {...session,kind:'match',event_type:'match'},{...session,id:'cancelled',is_cancelled:true}];
+            await route.fulfill({json:{identity_id:identity.id,role,organization_id:null,month,time_zone:'Asia/Nicosia',
+              players:[],selected_player_id:null,items:partialCoachMonth?[]:items,next_offset:partialCoachMonth?200:null}});
           }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/coach/feedback/targets'){
             await route.fulfill({...response,status:200,body:JSON.stringify({items:coachDirectory})});
           }else if(role==='coach' && request.method()==='GET' && apiPath==='/api/mobile/coach/players/directory-10/development-goals'){
@@ -154,6 +164,15 @@ try {
         });
         await page.evaluate(()=>document.fonts.ready);
         const desktop=viewport.width>=1024;
+        const monthSummary=page.getByTestId('coach-home-month-summary');
+        if(role==='coach' && !desktop){
+          await monthSummary.waitFor();
+          assert.deepEqual(await monthSummary.locator('dt').allTextContents(),['Προπονήσεις','Αγώνες','Εκδηλώσεις']);
+          assert.deepEqual(await monthSummary.locator('dd').allTextContents(),['2','1','0']);
+          assert.equal(await monthSummary.locator('a,button').count(),0);
+        }else{
+          assert.equal(await monthSummary.count(),0);
+        }
         if (!desktop) {
           const primary=primaryTabs(role);
           assert.equal(primary.includes('more'),false);
@@ -202,6 +221,27 @@ try {
           } else {
             assert.equal(await homeRoster.isVisible(),false);
             assert.equal(await page.getByTestId('coach-roster-tab').isVisible(),false);
+            const homeUrl=page.url();
+            const feedback=coachHome.getByRole('link',{name:'Ιδιωτική ανατροφοδότηση παίκτη',exact:true});
+            const writesBeforeOpening=privateWrites;
+            await feedback.focus();
+            await page.keyboard.press('Enter');
+            await page.waitForURL(url=>url.search==='?tab=squad');
+            assert.equal(meChecks,expectedMeChecks,'Client-side navigation must reuse the verified session');
+            expectedMeChecks++;
+            await page.reload();
+            const recipient=page.getByLabel('Παίκτης',{exact:true});
+            await recipient.waitFor();
+            assert.equal(await recipient.inputValue(),'');
+            assert.equal(await primaryRoster.getAttribute('aria-current'),'location');
+            partialCoachMonth=true;
+            await page.getByTestId('mobile-header-back').click();
+            await coachHome.waitFor();
+            await coachHome.getByText('Υπάρχουν επιπλέον καταχωρίσεις στο πλήρες πρόγραμμα.',{exact:true}).waitFor();
+            assert.equal(await monthSummary.count(),0,'An incomplete calendar must not show monthly totals');
+            partialCoachMonth=false;
+            assert.equal(page.url(),homeUrl);
+            assert.equal(privateWrites,writesBeforeOpening);
           }
           await (desktop ? homeRoster : primaryRoster).focus();
           await page.keyboard.press('Enter');
@@ -286,7 +326,7 @@ try {
         }));
         assert.equal(snapshot.pathname,'/app','Real protected route must stay at /app');
         assert.equal(snapshot.role,role,'Signed-in role must come from /me');
-        assert.equal(meChecks,1,'Bootstrap should validate synthetic /me exactly once');
+        assert.equal(meChecks,expectedMeChecks,'Each full page load must validate the synthetic identity exactly once');
         assert.deepEqual(snapshot.tabs,primaryTabs(role),
           'Actual /app bottom tabs must reflect only verified role');
         assert.equal(snapshot.mainLandmarks,1);
