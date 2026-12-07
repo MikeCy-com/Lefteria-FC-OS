@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {homeOwner} from '../management-scope.ts';
   import {tick,untrack} from 'svelte';
   import type {CoachFeedbackTargets} from '../coach-feedback-composer.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
@@ -103,7 +104,7 @@
     let current=true;
     read().then(rooms=>{
       if(!current)return;
-      if(managing && rooms.some(room=>room.organization_id!==owner)){
+      if(managing && rooms.some(room=>!homeOwner(owner,room.organization_id))){
         roomState={scope,rooms:[],status:'error'};
       }else{
         roomState={scope,rooms,status:'ready'};
@@ -129,10 +130,10 @@
   const monthlyItems=$derived(completeHomeMonth &&
     completeHomeMonth.items.every(item=>role==='coach'
       ? item.organization_id==='lefteria_fc' || item.organization_id==='lefteria_fc_academy'
-      : item.organization_id===organizationId)
+      : homeOwner(organizationId,item.organization_id))
     ? completeHomeMonth.items.filter(item=>!item.is_cancelled) : null);
   function monthlyCount(kind:'training'|'match'|'event'){
-    return monthlyItems ? new Set(monthlyItems.filter(item=>item.kind===kind).map(item=>item.id)).size : null;
+    return monthlyItems ? new Set(monthlyItems.filter(item=>item.kind===kind).map(item=>item.organization_id+':'+item.id)).size : null;
   }
   const managementMetrics=$derived([
     {label:'Προπονήσεις μήνα',value:monthlyCount('training'),icon:'calendar'},

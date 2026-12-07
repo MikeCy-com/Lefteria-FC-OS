@@ -48,11 +48,5 @@ public static class MobileMatchWorkspaceEndpoints
         var profile=await identity.GetMeAsync(actor,token);
         if(!profile.CurrentRoleAvailable)
             throw new MobileAuthException(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.AccountUnavailable,"The current account is unavailable.");
-        if(actor.Role==MobileRole.Management)
-        {
-            var owner=await identity.GetOrganizationAsync(actor,token);
-            if(owner.RequiresOrganizationSelection||owner.OrganizationId is null)
-                throw new MobileAuthException(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.OrganizationSelectionRequired,"Select an organization.");
-        }
     }
 }

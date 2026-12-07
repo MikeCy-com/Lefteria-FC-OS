@@ -14,7 +14,7 @@ test('Hub entry is available to parent, player and fan without becoming a role s
     assert.ok(!allowedTabs(role).includes('hub'), role);
     assert.equal(normalizeTab('hub', role), 'home', role);
   }
-  assert.equal(normalizeTab('education', 'parent'), 'education');
+  assert.equal(normalizeTab('education', 'parent'), 'hub');
   assert.ok(!primaryTabs('fan').includes('hub'));
 });
 

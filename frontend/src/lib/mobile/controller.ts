@@ -1,3 +1,5 @@
+import {combinedManagement,managementReady,managementOwner} from './management-scope.ts';
+import { verifiedGuardianChildProgress } from './parent-child-progress.ts';
 import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
 import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
 import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
@@ -418,7 +420,7 @@ export function createMobileAuthController(options: {
 
   async function organizationContext(headers: { Authorization: string }, operationRevision: number) {
     try {
-      const data = responseData(await api.GET('/api/mobile/management/organization', { headers }));
+      const data = responseData(await api.GET('/api/mobile/management/workspace', { headers }));
       if (revision === operationRevision) update({ organization: data, organizationError: null });
     } catch (error) {
       if (revision !== operationRevision) return;
@@ -489,7 +491,7 @@ export function createMobileAuthController(options: {
   function calendarIdentity() {
     const identity = state.user;
     if (state.status !== 'authenticated' || !identity?.current_role_available || identity.role === 'fan' ||
-        (identity.role === 'management' && (!state.organization?.organization_id || state.organization.requires_organization_selection))) return null;
+        (identity.role === 'management' && !managementReady(state.organization))) return null;
     return identity;
   }
 
@@ -527,7 +529,7 @@ export function createMobileAuthController(options: {
       'member_summary', 'session_journey', 'preparation', 'status', 'cancel_reason', 'content_status'] as const;
     return data.items.every((item) => item && typeof item.id === 'string' && !!item.id.trim() && isCalendarKind(item.kind) &&
       typeof item.event_type === 'string' && typeof item.organization_id === 'string' && !!item.organization_id.trim() &&
-      (data.organization_id === null || item.organization_id === data.organization_id) && typeof item.title === 'string' &&
+      (identity.role !== 'management' || managementOwner(state.organization,item.organization_id)) && (data.organization_id === null || item.organization_id === data.organization_id) && typeof item.title === 'string' &&
       isCalendarDate(item.date) && isCalendarDate(item.end_date) && item.end_date >= item.date &&
       item.date <= `${month}-31` && item.end_date >= `${month}-01` && typeof item.is_cancelled === 'boolean' &&
       optionalText.every((field) => item[field] == null || typeof item[field] === 'string') &&
@@ -600,7 +602,7 @@ export function createMobileAuthController(options: {
         time_zone: result.time_zone,
         // Coach calendars are deliberately cross-organization and keep a null
         // selected organization; the event itself still carries its owner.
-        organization_id: identity.role === 'coach' ? null : result.organization_id,
+        organization_id: identity.role === 'coach' || identity.role==='management' && combinedManagement(state.organization) ? null : result.organization_id,
         selected_player_id: result.selected_player_id,
         players: result.players,
         items: [result.item],
@@ -608,7 +610,7 @@ export function createMobileAuthController(options: {
       };
       if (!validCalendar(data, identity, month, playerId, 0) ||
           result.item.id !== eventId || result.item.kind !== kind ||
-          (identity.role === 'management' && result.organization_id !== organizationId)) {
+          (identity.role === 'management' && (!managementOwner(state.organization,result.organization_id) || result.item.organization_id!==result.organization_id))) {
         throw new Error('Unverified calendar event response');
       }
       update({ calendar: data, calendarStatus: 'ready', calendarError: null, calendarLoadingMore: false });
@@ -1669,6 +1671,18 @@ export function createMobileAuthController(options: {
       data.append('file',file,file.name);
       return readFanCommunityProfile(await chatRequest(path,'POST',data));
     },
+    async publishFamilyCoachReport(target:CoachFeedbackTarget,requestId:string,text:string):Promise<void> {
+      if(state.user?.role!=='coach'||!state.user.current_role_available||
+        !validCoachFeedbackTargets({items:[target]})||!requestId||
+        !text.trim()||text.length>1600)throw new Error('Invalid family report.');
+      const result=await chatRequest('/api/mobile/coach/players/'+encodeURIComponent(target.id)+'/family-reports',
+        'POST',{organization_id:target.organization_id,request_id:requestId,text});
+      if(!result||typeof result!=='object'||!('id' in result)||typeof result.id!=='string'||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.id)||
+        !('player_id' in result)||result.player_id!==target.id||
+        !('organization_id' in result)||result.organization_id!==target.organization_id)
+        throw new Error('Unverified family report receipt.');
+    },
     async getCoachFeedbackTargets():Promise<CoachFeedbackTargets> {
       if(state.user?.role!=='coach'||!state.user.current_role_available)
         throw new Error('Current verified coach role required.');
@@ -1972,6 +1986,35 @@ export function createMobileAuthController(options: {
           }
         }
       };
+    },
+    guardianChildProgressSession(identityId: string, playerId: string) {
+      const actor = state.user, bearer = token, actorRevision = revision, linksRevision = familyRevision;
+      const child = state.family?.children.find(item => item.id === playerId);
+      const isCurrent = () => !!actor && !!bearer && !!child && actor.id === identityId && actor.role === 'parent' &&
+        !state.busy && calendarScopeCurrent(actor, bearer, null) && revision === actorRevision &&
+        familyRevision === linksRevision && state.familyStatus === 'ready' &&
+        !!state.family?.children.some(item => item.id === playerId && item.organization_id === child.organization_id);
+      if (!child || !isCurrent()) return null;
+      return { isCurrent, async read(signal: AbortSignal) {
+        if (!isCurrent() || signal.aborted) throw new Error('Η πρόσβαση άλλαξε.');
+        try {
+          const response = await api.GET('/api/mobile/family/children/{player_id}/training-progress', {
+            params:{path:{player_id:playerId}}, headers:authorization(), cache:'no-store', signal
+          });
+          if (!isCurrent() || signal.aborted) throw new Error('Η πρόσβαση άλλαξε.');
+          const data = responseData(response);
+          if (!verifiedGuardianChildProgress(data, playerId, child.organization_id)) throw new Error('Τα στοιχεία δεν επαληθεύτηκαν.');
+          return data;
+        } catch (error) {
+          if (!isCurrent() || signal.aborted) throw error;
+          if (error instanceof ApiFailure) {
+            if (error.status === 401) endSession(error.message);
+            else if (error.status === 403 && error.code === 'account_unavailable') revokeCurrentRole(error.message);
+            else if (error.status === 403 || error.status === 404) return null;
+          }
+          throw error;
+        }
+      }};
     },
     guardianLearningSummarySession(identityId:string,playerId:string){
       const actor=state.user,sessionToken=token,sessionRevision=revision,verifiedFamilyRevision=familyRevision;
@@ -2434,7 +2477,7 @@ export function createMobileAuthController(options: {
     async getPendingPrivateInvitationCount():Promise<number> {
       const identity=state.user,owner=state.organization?.organization_id??null;
       if(!identity||!canOpenPrivateChat(identity.role)||
-        (identity.role==='management'&&(!owner||state.organization?.requires_organization_selection)))
+        (identity.role==='management'&&!managementReady(state.organization)))
         throw new Error('Private invitation scope required.');
       const result=await chatRequest('/api/mobile/private/conversations');
       if(!validPrivateInbox(result)||
@@ -2480,7 +2523,7 @@ export function createMobileAuthController(options: {
       const current=state.calendarStatus==='ready'&&state.calendar?.items.find(candidate=>
         candidate.kind==='match'&&candidate.id===item.id&&candidate.organization_id===item.organization_id);
       if(!identity||(identity.role!=='coach'&&identity.role!=='management')||!current||current.is_cancelled||
-        (identity.role==='management'&&owner!==current.organization_id))throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον αγώνα.');
+        (identity.role==='management'&&!managementOwner(state.organization,current.organization_id)))throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον αγώνα.');
       const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(current.id)+'/matchday/staff',review?'POST':'GET',review);
       if(!calendarScopeCurrent(identity,bearer,owner)||!validStaffMatchday(result,current.id,current.organization_id)||
         (review&&!result.reports.some(r=>r.id===review.report_id&&r.status===(review.action==='approve'?'approved':'rejected'))))
@@ -2492,7 +2535,7 @@ export function createMobileAuthController(options: {
       const current=state.calendarStatus==='ready'&&state.calendar?.items.find(candidate=>
         candidate.kind==='match'&&candidate.id===item.id&&candidate.organization_id===item.organization_id);
       if(!identity||(identity.role!=='coach'&&identity.role!=='management')||!current||current.is_cancelled||
-        (identity.role==='management'&&owner!==current.organization_id))
+        (identity.role==='management'&&!managementOwner(state.organization,current.organization_id)))
         throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον αγώνα.');
       const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(current.id)+'/matchday/open','POST',{finished_at:finishedAt});
       if(!calendarScopeCurrent(identity,bearer,owner)||!validMatchdayWindow(result,current.id)||
@@ -2505,7 +2548,7 @@ export function createMobileAuthController(options: {
       const current=state.calendarStatus==='ready'&&state.calendar?.items.find(candidate=>
         candidate.kind==='match'&&candidate.id===item.id&&candidate.organization_id===item.organization_id);
       if(!identity||(identity.role!=='coach'&&identity.role!=='management')||!current||current.is_cancelled||
-        (identity.role==='management'&&owner!==current.organization_id))
+        (identity.role==='management'&&!managementOwner(state.organization,current.organization_id)))
         throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον αγώνα.');
       const result=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(current.id)+'/workspace',
         command?'POST':'GET',command);

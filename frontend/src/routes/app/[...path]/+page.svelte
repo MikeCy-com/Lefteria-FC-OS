@@ -35,8 +35,11 @@
   import {createNotificationBadgeRefresher} from '../../../lib/mobile/notification-badge.ts';
   import MobileFamily from '../../../lib/mobile/components/MobileFamily.svelte';
   import MobileGuardianEducationalSharing from '../../../lib/mobile/components/MobileGuardianEducationalSharing.svelte';
+  import MobileParentChildProfile from '../../../lib/mobile/components/MobileParentChildProfile.svelte';
+  import { childProfileHref } from '../../../lib/mobile/parent-child-progress.ts';
   import MobileParentHome from '../../../lib/mobile/components/MobileParentHome.svelte';
   import MobileCoachReports from '../../../lib/mobile/components/MobileCoachReports.svelte';
+  import MobileManagementTeams from '../../../lib/mobile/components/MobileManagementTeams.svelte';
   import MobileRoleHome from '../../../lib/mobile/components/MobileRoleHome.svelte';
   import MobileTrainingFees from '../../../lib/mobile/components/MobileTrainingFees.svelte';
   import MobileAcademyEducation from '../../../lib/mobile/components/MobileAcademyEducation.svelte';
@@ -54,7 +57,7 @@
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
   import {rosterFeedbackHref} from '../../../lib/mobile/coach-feedback-composer.ts';
-  import OrganizationSwitcher from '../../../lib/mobile/components/OrganizationSwitcher.svelte';
+  import {BOTH_ORGANIZATIONS,combinedManagement,managementReady} from '../../../lib/mobile/management-scope.ts';
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
@@ -120,12 +123,14 @@
     ? JSON.stringify([user.id, role, role === 'management' ? $controller.organization?.organization_id : null])
     : undefined);
   const familySettings = $derived(role==='parent' && activeTab==='children' && page.url.searchParams.get('tab')==='family');
+  const parentChildId = $derived(role === 'parent' && activeTab === 'children' && !familySettings ? page.url.searchParams.get('player_id') : null);
+  const childProgress = $derived(!!parentChildId && page.url.searchParams.get('view') === 'progress');
   const coachSquad = $derived(role==='coach' && activeTab==='squad');
   const coachRoster = $derived(coachSquad && page.url.searchParams.get('view')==='roster');
   const coachFeedback = $derived(coachSquad && !coachRoster);
   const feedbackFromRoster = $derived(coachFeedback && page.url.searchParams.get('from')==='roster');
   const rosterRecipient = $derived(feedbackFromRoster ? page.url.searchParams.get('recipient') : null);
-  const locationTitle = $derived(familySettings ? 'Οικογένεια' : coachRoster ? 'Ρόστερ' : coachFeedback ? 'Ιδιωτική ανατροφοδότηση' : undefined);
+  const locationTitle = $derived(familySettings ? 'Οικογένεια' : parentChildId ? (childProgress ? 'Προπονητική πρόοδος' : 'Προφίλ παίκτη') : coachRoster ? 'Ρόστερ' : coachFeedback ? 'Ιδιωτική ανατροφοδότηση' : undefined);
   const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&
     $controller.calendar?.identity_id===user?.id && $controller.calendar?.role==='parent' &&
     !!$controller.calendar.selected_player_id && $controller.calendar.selected_player_id===page.url.searchParams.get('player_id'));
@@ -183,8 +188,7 @@
   let notificationSnapshot=$state<{scope:string;count:number}|null>(null);
   const notificationScope=$derived(
     $controller.status==='authenticated'&&user?.current_role_available&&role&&role!=='fan'&&
-    (role!=='management'||($controller.organization?.organization_id&&
-      !$controller.organization.requires_organization_selection))
+    (role!=='management'||managementReady($controller.organization))
       ?JSON.stringify([user.id,role,role==='management'?$controller.organization?.organization_id:null])
       :null);
   const notificationCount=$derived(notificationSnapshot?.scope===notificationScope?notificationSnapshot?.count??0:0);
@@ -323,7 +327,7 @@
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => goBack(scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app') : undefined}
+    onBack={hasBack && !composing ? () => goBack(childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app') : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
@@ -350,10 +354,17 @@
       {/if}
       {#if role === 'management'}
         {#if $controller.organization}
-          <OrganizationSwitcher compact={activeTab==='home'} organizations={$controller.organization.available_organizations}
-            selectedId={$controller.organization.organization_id} requiresSelection={$controller.organization.requires_organization_selection}
-            busy={$controller.busy} error={$controller.organizationError}
-            onSelect={async (id) => { await controller.selectOrganization(id); }} />
+          {#if managementReady($controller.organization)}
+            <aside class="management-territory" data-testid="management-territory" aria-label="Πεδίο διαχείρισης">
+              <MobileIcon name="crest" size={18}/>
+              <span><strong>{$controller.organization.scope_mode==='location_manager' ? 'Ακαδημία' :
+                combinedManagement($controller.organization) ? 'Σύλλογος & Ακαδημία' : $controller.organization.organization_name}</strong>
+                {#if $controller.organization.scope_mode==='location_manager'}
+                  <small>{$controller.organization.locations?.map(site=>site.name).join(' · ')}</small>
+                {/if}
+              </span>
+            </aside>
+          {/if}
         {:else if $controller.organizationError}
           <section class="app-surface content-card"><p class="error" role="alert">{$controller.organizationError}</p>
             <button class="secondary" type="button" disabled={$controller.busy} onclick={() => void controller.refreshOrganization()}>Δοκιμή ξανά</button>
@@ -362,7 +373,7 @@
       {/if}
       {#if activeTab === 'home' && role === 'parent' && !composing}
         {#key `${user.id}:${role}`}
-          <MobileParentHome identityId={user.id} parentName={user.name} {controller} hasBottomNavigation={!desktopNavigation.current}
+          <MobileParentHome identityId={user.id} parentName={user.name} onNavigate={navigateFromApp} hasBottomNavigation={!desktopNavigation.current}
             family={$controller.family} familyStatus={$controller.familyStatus} familyError={$controller.familyError}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
             calendarError={$controller.calendarError} busy={$controller.busy}
@@ -370,10 +381,6 @@
             onLoadCalendar={(month, childId) => controller.loadCalendar(month, childId)}
             onChildren={() => openTab('children')}
             onFamilySettings={() => navigateFromApp('/app?tab=family')}
-            onEducation={() => openTab('hub')}
-            onMessages={() => openTab('chat')}
-            onAnnouncements={() => openTab('announcements')}
-            onFinancials={() => openTab('financials')}
             onRespond={(item,status)=>controller.submitAvailability(item,status)}
             onCalendar={(childId) => openTab('calendar', childId)} />
         {/key}
@@ -385,6 +392,8 @@
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanPostTimeline {controller} onCloseComposer={closeFanComposer} tag={page.url.searchParams.get('tag')} postId={page.url.searchParams.get('post')} composing={page.url.searchParams.get('write')==='1'}/>
         {/key}
+      {:else if activeTab==='teams' && role==='management' && !composing}
+        {#key user.id}<MobileManagementTeams context={$controller.organization} read={controller.getChatRooms}/>{/key}
       {:else if activeTab === 'reports' && role === 'coach'}
         {#key user.id}<MobileCoachReports {controller} identityId={user.id}/>{/key}
       {:else if activeTab === 'home' && role !== 'parent' && !composing}
@@ -395,10 +404,10 @@
             onLoadCoachRoster={user.current_role_available && role==='coach' ? controller.getCoachFeedbackTargets : undefined}
             onOpenRoster={openCoachRoster}
             onLoadGroupRooms={user.current_role_available && (role==='coach' || role==='management' &&
-              $controller.organization?.organization_id && !$controller.organization.requires_organization_selection)
+              managementReady($controller.organization))
               ? controller.getChatRooms : undefined}
             organizationId={role==='management' && !$controller.organization?.requires_organization_selection
-              ? $controller.organization?.organization_id : null}
+              ? combinedManagement($controller.organization) ? BOTH_ORGANIZATIONS : $controller.organization?.organization_id : null}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
             calendarError={$controller.calendarError} busy={$controller.busy}
             onLoadCalendar={month=>controller.loadCalendar(month)}
@@ -509,6 +518,10 @@
             </section>
           {/if}
         {/key}
+      {:else if parentChildId !== null && role === 'parent' && !composing}
+        {#key user.id+':'+parentChildId}
+          <MobileParentChildProfile {controller} identityId={user.id} playerId={parentChildId} showProgress={childProgress} onNavigate={navigateFromApp}/>
+        {/key}
       {:else if activeTab === 'children' && role === 'parent' && !composing}
         {#key `${user.id}:${role}:${familySettings}`}
           <MobileFamily family={$controller.family} settingsPage={familySettings} parentName={user.current_role_available ? user.name : undefined}
@@ -541,7 +554,7 @@
             onCancelOutgoing={(id) => controller.cancelOutgoingInvitation(id)}
             onLoadOutgoing={() => controller.loadOutgoingInvitations()}
             onLoad={() => controller.loadFamily()} onNavigate={navigateFromApp} onCalendar={(childId) => openTab('calendar', childId)} />
-          {#if $controller.familyStatus==='ready'&&$controller.family}
+          {#if familySettings && $controller.familyStatus==='ready'&&$controller.family}
             {#each $controller.family.children.filter(child=>child.organization_id==='lefteria_fc_academy'&&child.team_type==='Academy') as child (child.id)}
               <section class="app-surface content-card">
                 <h2>{child.name}</h2>
@@ -551,9 +564,9 @@
           {/if}
         {/key}
       {:else if activeTab === 'announcements' && role !== 'fan' && !composing}
-        {#if role==='management' && (!$controller.organization?.organization_id || $controller.organization.requires_organization_selection)}
+        {#if role==='management' && !managementReady($controller.organization)}
           <section class="app-surface content-card" data-testid="announcements-organization-required">
-            <h1>Ανακοινώσεις</h1><p>Επίλεξε πρώτα οργανισμό.</p>
+            <h1>Ανακοινώσεις</h1><p>Η πρόσβαση διαχείρισης δεν έχει επιβεβαιωθεί.</p>
           </section>
         {:else}
           {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')}
@@ -575,9 +588,8 @@
             <MobileInvitationActions {controller} {role} onOpen={()=>openTab('profile')}/>
           {/key}
         {:else if role==='management' &&
-            (!$controller.organization?.organization_id ||
-             $controller.organization.requires_organization_selection)}
-          <p class="app-surface">Επίλεξε πρώτα οργανισμό.</p>
+            !managementReady($controller.organization)}
+          <p class="app-surface">Η πρόσβαση διαχείρισης δεν έχει επιβεβαιωθεί.</p>
         {:else}
           {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')}
             <div class="notification-columns">
@@ -604,8 +616,8 @@
         {/if}
         </section>
       {:else if activeTab === 'chat' && role !== 'fan' && !composing}
-        {#if role === 'management' && (!$controller.organization?.organization_id || $controller.organization.requires_organization_selection)}
-          <section class="app-surface content-card" data-testid="chat-organization-required"><h1>Μηνύματα</h1><p>Επίλεξε οργανισμό για να δεις τις συνομιλίες.</p></section>
+        {#if role === 'management' && !managementReady($controller.organization)}
+          <section class="app-surface content-card" data-testid="chat-organization-required"><h1>Μηνύματα</h1><p>Η πρόσβαση στα μηνύματα δεν έχει επιβεβαιωθεί.</p></section>
         {:else}
           {#if role==='parent'||role==='coach'||role==='management'}
             <div class="chat-mode-tabs" role="group" aria-label="Τύπος συνομιλίας">
@@ -627,8 +639,8 @@
           {/key}
         {/if}
       {:else if (activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan' && !composing}
-        {#if role === 'management' && (!$controller.organization?.organization_id || $controller.organization.requires_organization_selection)}
-          <section class="app-surface content-card" data-testid="calendar-organization-required"><h1>Πρόγραμμα</h1><p>Επίλεξε οργανισμό για να δεις το πρόγραμμά του.</p></section>
+        {#if role === 'management' && !managementReady($controller.organization)}
+          <section class="app-surface content-card" data-testid="calendar-organization-required"><h1>Πρόγραμμα</h1><p>Η πρόσβαση στο πρόγραμμα δεν έχει επιβεβαιωθεί.</p></section>
         {:else}
           {#key `${user.id}:${role}:${activeTab}:${trainingCalendar}:${calendarDetail?.kind ?? ''}:${calendarDetail?.id ?? ''}:${role === 'management' ? $controller.organization?.organization_id : ''}`}
             <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'} initialEvent={calendarDetail} detailHref={calendarReturnHref} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
@@ -787,6 +799,10 @@
 {/if}
 
 <style>
+  .management-territory {display:flex;gap:.6rem;align-items:center;padding:.55rem .8rem;margin:0 0 .6rem;border:1px solid var(--lf-line);border-radius:6px;background:var(--lf-surface);color:var(--lf-text);}
+  .management-territory span {display:grid;gap:.15rem;font-size:.85rem;}
+  .management-territory small {color:var(--lf-muted);}
+
   .content-card { margin-bottom:16px; }
   .content-card h1 { font-size:clamp(28px,4vw,40px); }
   .content-card h2 { font-size:clamp(22px,3vw,30px); }

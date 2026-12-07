@@ -24,13 +24,13 @@ public sealed partial class PostgresMobileCalendarRepository
                   LEFT JOIN club.calendar_responses r ON r.collection='event_attendance' AND r.kind=c.kind AND r.event_id=c.id AND r.player_id=p.id
                   WHERE p.is_active AND NOT p.is_archived AND NOT p.is_transferred AND
                 """+"\n"+CalendarAccessSql.PlayerEligible+"\n"+"""
-                    AND (@role='management' OR (
+                    AND ((@role='management' AND EXISTS(SELECT 1 FROM scope_players own WHERE own.id=p.id AND own.organization_id=p.organization_id)) OR (@role='coach' AND (
                       EXISTS(SELECT 1 FROM scope_players own WHERE own.id=p.id)
                       OR ((
                 """+"\n"+CalendarAccessSql.HostAssigned+"\n"+"""
                       ) AND (EXISTS(SELECT 1 FROM club.calendar_item_guests guest WHERE guest.kind=c.kind AND guest.event_id=c.id AND guest.player_id=p.id)
                         OR (c.source_collection='os_match' AND club.os_native_match_primary_member(c.organization_id,c.id,p.id))))
-                    ))
+                    )))
                   ORDER BY p.number,p.id COLLATE "C" OFFSET @offset LIMIT 201
                 )
                 SELECT

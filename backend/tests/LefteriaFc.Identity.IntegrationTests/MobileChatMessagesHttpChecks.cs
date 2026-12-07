@@ -110,10 +110,9 @@ internal sealed partial class IdentityHttpChecks
                 "Current FC management cannot read an authorized team message.");
             await GetAsync(management,academy,403);
 
-            // The selected organization is current DB state, never a forged
-            // query-string owner. Switching must immediately revoke FC access.
-            await PostAsync(management,"/api/mobile/management/organization",
-                new{organization_id=OrganizationIds.Academy},200);
+            // The organization grant is current DB state, never a forged
+            // query-string owner. Changing grants must immediately revoke FC access.
+            await SetManagementTestGrantsAsync(fixture,"super_admin",OrganizationIds.Academy);
             try
             {
                 await GetAsync(management,team,403);
@@ -123,8 +122,7 @@ internal sealed partial class IdentityHttpChecks
             }
             finally
             {
-                await PostAsync(management,"/api/mobile/management/organization",
-                    new{organization_id=OrganizationIds.Club},200);
+                await SetManagementTestGrantsAsync(fixture,"super_admin",OrganizationIds.Club);
             }
 
 
@@ -350,8 +348,7 @@ internal sealed partial class IdentityHttpChecks
 
             // Only currently linked Academy parents may acknowledge. Their
             // stored receipt ceases to be revealed after roster removal.
-            await PostAsync(management,"/api/mobile/management/organization",
-                new{organization_id=OrganizationIds.Academy},200);
+            await SetManagementTestGrantsAsync(fixture,"super_admin",OrganizationIds.Academy);
             try
             {
                 var academyManagerSent=await PostAsync(management,academy,
@@ -385,8 +382,7 @@ internal sealed partial class IdentityHttpChecks
             }
             finally
             {
-                await PostAsync(management,"/api/mobile/management/organization",
-                    new{organization_id=OrganizationIds.Club},200);
+                await SetManagementTestGrantsAsync(fixture,"super_admin",OrganizationIds.Club);
             }
         }
         finally

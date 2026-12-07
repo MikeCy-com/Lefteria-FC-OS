@@ -63,6 +63,7 @@ internal sealed partial class IdentityHttpChecks
             await CalendarRequestAsync(player,HttpMethod.Get,"/api/mobile/calendar?month=2026-10",null,503);
             await CalendarReadinessChecksAsync(input,player);
             await CalendarOwnerChecksAsync(input);
+            await SetManagementTestGrantsAsync(accounts,"super_admin",OrganizationIds.Club,OrganizationIds.Academy);
             await CalendarScopeChecksAsync(input,player,parent,coach,management,fan);
             await CalendarRoleSwitchBoundaryChecksAsync(input);
             await CalendarAvailabilityChecksAsync(input,player,parent,coach,management,fan);
@@ -256,7 +257,8 @@ internal sealed partial class IdentityHttpChecks
             // An imported group without a verified location is not sufficient
             // authority for management. Keep this negative test, then grant
             // the exact disposable Academy location before testing review.
-            await PostAsync(management,"/api/mobile/management/organization",new{organization_id=OrganizationIds.Academy},200);
+            await SetManagementTestGrantsAsync(input.Accounts,"manager",OrganizationIds.Academy,OrganizationIds.Club);
+            await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/management/workspace",null,403);
             await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,403);
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_cities(id,name,slug) VALUES({city},'CI Matchday City',{city.ToString("N")})");
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_locations(id,city_id,name,slug) VALUES({site},{city},'CI Matchday Site',{site.ToString("N")})");
@@ -264,6 +266,13 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id) VALUES('lefteria_fc_academy',{input.Accounts.GroupId},{city},{site},{scope})");
             await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,403);
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_location_admin_grants(admin_account_id,location_id,role) SELECT id,{site},'location_manager' FROM identity.admin_accounts WHERE username={adminName}");
+            var territory=await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/management/workspace",null,200);
+            Check.Equal("location_manager",territory.GetProperty("scope_mode").GetString(),"Incorrect mobile management scope.");
+            Check.Equal(1,territory.GetProperty("available_organizations").GetArrayLength(),"Location manager saw more than the Academy.");
+            Check.Equal(site,territory.GetProperty("locations")[0].GetProperty("id").GetGuid(),"Wrong location.");
+            var localItems=await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/calendar?month=2026-10",null,200);
+            Check.True(CalendarIds(localItems).Contains(input.Id("host"))&&!CalendarIds(localItems).Contains(input.Id("group-two"))&&
+                !CalendarIds(localItems).Contains(input.Id("shared")),"Location manager saw another location or club fixture.");
             // The private attendance read binds a tracked device session. The normal fixture host
             // intentionally keeps tracking disabled to exercise older calendar clients.
             using(var tracked=factory.WithWebHostBuilder(host=>host.ConfigureAppConfiguration((_,config)=>
@@ -480,13 +489,16 @@ internal sealed partial class IdentityHttpChecks
         var draft=coachNovember.GetProperty("items").EnumerateArray().Single(row=>row.GetProperty("id").GetString()==input.Id("published"));
         Check.Equal("Staff draft training title",draft.GetProperty("title").GetString(),"Staff calendar did not use current draft date/title.");
         Check.True(!CalendarIds(await CalendarRequestAsync(parent,HttpMethod.Get,"/api/mobile/calendar?month=2026-11",null,200)).Contains(input.Id("published")),"Member month filtering used draft date instead of publication date.");
+        var workspace=await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/management/workspace",null,200);
+        Check.Equal("super_admin",workspace.GetProperty("scope_mode").GetString(),"Combined scope missing.");
+        Check.Equal(2,workspace.GetProperty("available_organizations").GetArrayLength(),"Super admin did not see both grants.");
         var club=await CalendarRequestAsync(management,HttpMethod.Get,path,null,200);
-        Check.True(CalendarIds(club).Contains(input.Id("shared"))&&!CalendarIds(club).Contains(input.Id("host")),"Management calendar unioned its multiple organization grants.");
+        Check.True(CalendarIds(club).Contains(input.Id("shared"))&&CalendarIds(club).Contains(input.Id("host")),"Super admin calendar omitted a granted organization.");
         var unsigned=await CalendarRequestAsync(management,HttpMethod.Get,path+"&organization_id="+OrganizationIds.Academy+"&role=management",null,200);
         Check.True(CalendarIds(unsigned).SequenceEqual(CalendarIds(club)),"Unsigned organization selector changed management authority.");
         await PostAsync(management,"/api/mobile/management/organization",new{organization_id=OrganizationIds.Academy},200);
         var academy=await CalendarRequestAsync(management,HttpMethod.Get,path,null,200);
-        Check.True(CalendarIds(academy).Contains(input.Id("host"))&&CalendarIds(academy).Contains(input.Id("group-two"))&&!CalendarIds(academy).Contains(input.Id("shared")),"Management organization selection was ignored.");
+        Check.True(CalendarIds(academy).Contains(input.Id("host"))&&CalendarIds(academy).Contains(input.Id("group-two"))&&CalendarIds(academy).Contains(input.Id("shared")),"An old organization preference incorrectly narrowed the super admin calendar.");
         await CalendarRequestAsync(management,HttpMethod.Get,path+"&player_id="+input.Accounts.ChildId,null,403);
         foreach(var invalid in new[]{"", "2026-1","2026-13","9999-12","2026-10&month=2026-11","2026-10&offset=-1","2026-10&offset=100001","2026-10&offset=1&offset=2"})
             await CalendarRequestAsync(parent,HttpMethod.Get,"/api/mobile/calendar?month="+invalid,null,400);
@@ -616,12 +628,12 @@ internal sealed partial class IdentityHttpChecks
         Check.Equal(OrganizationIds.Academy,staff.GetProperty("item").GetProperty("organization_id").GetString(),"Coach event lookup lost the event organization.");
         var wrongGroup=await CalendarRequestAsync(coach,HttpMethod.Get,"/api/mobile/calendar/event/"+input.Id("group-two"),null,404);
         await CalendarRequestAsync(management,HttpMethod.Get,hostPath,null,200);
-        var managementWrongOrganization=await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/calendar/match/"+input.Id("shared"),null,404);
+        await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/calendar/match/"+input.Id("shared"),null,200);
         var archived=await CalendarRequestAsync(parent,HttpMethod.Get,"/api/mobile/calendar/event/"+input.Id("archived"),null,404);
         var missing=await CalendarRequestAsync(parent,HttpMethod.Get,"/api/mobile/calendar/event/"+input.Id("missing"),null,404);
         var unlinked=await CalendarRequestAsync(parent,HttpMethod.Get,hostPath+"?player_id="+input.Accounts.PlayerId,null,404);
         var notFoundCode=missing.GetProperty("code").GetString();
-        Check.True(new[]{wrongChild,wrongOrganization,wrongGroup,managementWrongOrganization,archived,unlinked}.All(result=>result.GetProperty("code").GetString()==notFoundCode),
+        Check.True(new[]{wrongChild,wrongOrganization,wrongGroup,archived,unlinked}.All(result=>result.GetProperty("code").GetString()==notFoundCode),
             "Missing, archived and unauthorized calendar event responses were distinguishable.");
         await CalendarRequestAsync(fan,HttpMethod.Get,hostPath,null,403);
         await CalendarRequestAsync(coach,HttpMethod.Get,hostPath+"?player_id="+input.Accounts.ChildId,null,404);
@@ -687,7 +699,7 @@ internal sealed partial class IdentityHttpChecks
             ()=>context.MobileIdentities.Where(row=>row.Id==parentId).ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.IsActive,false)),
             ()=>context.MobileIdentities.Where(row=>row.Id==parentId).ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.IsActive,true)));
         await context.AdminAccounts.Where(row=>row.Id==admin.Id).ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.ActiveOrganizationId,(string?)null));
-        try{await CalendarRequestAsync(management,HttpMethod.Get,month,null,403);}
+        try{await CalendarRequestAsync(management,HttpMethod.Get,month,null,200);}
         finally{await context.AdminAccounts.Where(row=>row.Id==admin.Id).ExecuteUpdateAsync(setters=>setters.SetProperty(row=>row.ActiveOrganizationId,OrganizationIds.Academy));}
         Check.Equal("maybe",(await context.CalendarResponses.AsNoTracking().SingleAsync(row=>row.Collection=="availability"&&row.EventId==input.Id("host")&&row.PlayerId==input.Accounts.ChildId)).Status,
             "A revoked final binding still changed RSVP state.");

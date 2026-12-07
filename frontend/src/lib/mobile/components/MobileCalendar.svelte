@@ -172,7 +172,7 @@
 
 {#snippet fixtureDetails(item: MobileCalendarItem, href: string)}
   <a href={href} aria-label={`Λεπτομέρειες αγώνα · ${item.title}`}>Λεπτομέρειες αγώνα</a>
-  <small>{#if role === 'coach'}{calendarOrganizationLabel(item.organization_id)} {/if}{#if !item.is_cancelled}{calendarMatchStatus(item)}{/if}</small>
+  <small>{#if role === 'coach' || role === 'management'}{calendarOrganizationLabel(item.organization_id)} {/if}{#if !item.is_cancelled}{calendarMatchStatus(item)}{/if}</small>
 {/snippet}
 
 {#snippet monthNavigation()}
@@ -293,7 +293,7 @@
             {#if showType || role === 'coach'}
               <div class="event-type">
                 {#if showType}<span>{typeLabel}</span>{/if}
-                {#if role === 'coach'}<span>{calendarOrganizationLabel(item.organization_id)}</span>{/if}
+                {#if role === 'coach' || role === 'management'}<span>{calendarOrganizationLabel(item.organization_id)}</span>{/if}
               </div>
             {/if}
             <h3>{#if matchList}<a href={matchHref}>{item.title}</a>{:else}{item.title}{/if}</h3>

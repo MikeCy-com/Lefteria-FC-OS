@@ -244,7 +244,7 @@
   }
   .recipient-development { margin: 17px 0; padding: 14px; border-top: 1px solid #393d3e;
     color: #b5b6b2; font-size: 12px; line-height: 1.7; }
-  .recipient-development strong { display: block; color: #f5b847; margin-bottom: 4px; }
+  .recipient-development strong { display: block; color: var(--lf-accent); margin-bottom: 4px; }
   .recipient-refresh { font-size: 12px; }
   button:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
   button:disabled { cursor: default; opacity: .6; }

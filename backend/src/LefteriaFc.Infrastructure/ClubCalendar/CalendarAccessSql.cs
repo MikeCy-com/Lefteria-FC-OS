@@ -50,7 +50,12 @@ internal static class CalendarAccessSql
             SELECT 1 FROM chosen_player p WHERE
         """+"\n"+PlayerEligible+"\n"+"""
           ))
-          OR (@role='management' AND EXISTS(SELECT 1 FROM selected_management selected WHERE selected.organization_id=c.organization_id)
+          OR (@role='management' AND EXISTS(SELECT 1 FROM selected_management selected WHERE selected.organization_id=c.organization_id AND (
+              selected.scope_mode='super_admin' OR (
+                EXISTS(SELECT 1 FROM club.calendar_item_scopes s WHERE s.event_id=c.id AND s.kind=c.kind AND s.organization_id=c.organization_id)
+                AND NOT EXISTS(SELECT 1 FROM club.calendar_item_scopes s WHERE s.event_id=c.id AND s.kind=c.kind
+                  AND s.organization_id=c.organization_id AND (s.scope_kind<>'group' OR NOT EXISTS (
+                    SELECT 1 FROM management_territory t WHERE t.organization_id=s.organization_id AND t.group_id=s.record_id))))))
             AND (c.source_collection<>'os_match' OR club.native_match_management_allowed(@identity,@phone,@expires,c.id)))
           OR (@role='coach' AND (
         """+"\n"+HostAssigned+"\n"+"""
@@ -63,7 +68,7 @@ internal static class CalendarAccessSql
     public const string Metadata="""
         EXISTS(SELECT 1 FROM bound WHERE role_available),EXISTS(SELECT 1 FROM ready),
         (@role<>'management' OR EXISTS(SELECT 1 FROM selected_management)),
-        CASE WHEN @role='management' THEN (SELECT organization_id FROM selected_management)
+        CASE WHEN @role='management' THEN (SELECT min(organization_id) FROM selected_management HAVING count(*)=1)
           WHEN @role IN ('parent','player') THEN (SELECT organization_id FROM chosen_player) ELSE NULL END
         """;
 }

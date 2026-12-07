@@ -19,7 +19,7 @@ function setup(reply, role = 'coach') {
         id, role, name:'Synthetic', phone:'+35799000000', current_role_available:true, available_roles:[role],
         platform:'Web/PWA',created_at:'2026-01-01T00:00:00Z',last_login:'2026-12-01T00:00:00Z'
       });
-      if (pathname.endsWith('/organization')) return Response.json({organization_id:'lefteria_fc_academy',
+      if ((pathname.endsWith('/organization') || pathname.endsWith('/management/workspace'))) return Response.json({organization_id:'lefteria_fc_academy',
         organization_name:'Academy',available_organizations:[{id:'lefteria_fc_academy',name:'Academy'}],requires_organization_selection:false});
       if (pathname.endsWith('/logout')) return Response.json({});
       throw new Error('Unexpected route ' + pathname);

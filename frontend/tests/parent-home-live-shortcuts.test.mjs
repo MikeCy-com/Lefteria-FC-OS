@@ -5,15 +5,9 @@ import {compile} from 'svelte/compiler';
 
 const home=readFileSync(new URL('../src/lib/mobile/components/MobileParentHome.svelte',import.meta.url),'utf8');
 const app=readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
-test('parent home quick actions route to implemented private chat and training fees',()=>{
-  assert.match(home,/onMessages\?: \(\) => void \| Promise<void>/);
-  assert.match(home,/onFinancials\?: \(\) => void \| Promise<void>/);
-  assert.match(home,/data-testid="parent-shortcut-messages"/);
-  assert.match(home,/data-testid="parent-shortcut-financials"/);
-  assert.match(home,/onclick=\{\(\)=>void onMessages\(\)\}/);
-  assert.match(home,/onclick=\{\(\)=>void onFinancials\(\)\}/);
-  assert.match(app,/onMessages=\{\(\) => openTab\('chat'\)\}/);
-  assert.match(app,/onFinancials=\{\(\) => openTab\('financials'\)\}/);
+test('Parent Home links to its own educational material while the bottom menu owns announcements, messages and payments',()=>{
+  assert.match(home,/href="\/app\?tab=hub"[^>]*[\s\S]{0,170}data-testid="parent-home-promo"/);
+  assert.doesNotMatch(home,/data-testid="parent-shortcut-(announcements|financials|messages)"/);
   assert.match(app,/activeTab === 'financials' && role === 'parent'/);
   assert.match(app,/<MobileTrainingFees \{controller\}\/>/);
   assert.match(app,/activeTab === 'chat' && role !== 'fan'/);

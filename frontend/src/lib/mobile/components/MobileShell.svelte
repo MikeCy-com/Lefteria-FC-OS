@@ -179,7 +179,7 @@
           aria-current={selectedPrimaryTab === tab ? (activeTab === tab && !primaryDetail ? 'page' : 'location') : undefined}
           disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`bottom-tab-${tab}`}>
           <span class="nav-icon"><MobileIcon name={mobileTabIcon(guest && tab === 'more' ? 'team' : tab)} size={23} /></span>
-          <span class="nav-label">{guest && tab === 'more' ? 'Σύλλογος' : TAB_NAMES[tab]}</span>
+          <span class="nav-label">{guest && tab === 'more' ? 'Σύλλογος' : role === 'parent' ? tabNameFor(tab,role) : TAB_NAMES[tab]}</span>
         </button>
         {#if hasComposer && index === 1}
           <button type="button" class="fan-create-action desktop-composer-action" aria-label="Δημιουργία ανάρτησης"

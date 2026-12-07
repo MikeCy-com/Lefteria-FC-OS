@@ -144,14 +144,6 @@ public sealed class MobileCalendarService(MobileAuthService identity,IMobileCale
         if(!profile.CurrentRoleAvailable)throw AccountUnavailable();
         if(!roles.Contains(session.Role))throw new MobileAuthException(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.RoleUnavailable,
             "The current role cannot access this calendar operation.");
-        if(session.Role==MobileRole.Management)
-        {
-            // This also persists the sole organization grant, using the identity
-            // service's fresh durable selection path. The final repository query
-            // must still rejoin current identity, grants and organization context.
-            var organization=await identity.GetOrganizationAsync(session,token);
-            if(organization.RequiresOrganizationSelection||organization.OrganizationId is null)throw SelectionRequired();
-        }
     }
 
     private static DateOnly Month(string? value)

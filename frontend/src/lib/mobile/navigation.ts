@@ -19,6 +19,8 @@ export type MobileTab = keyof typeof TAB_NAMES;
 
 /** The coach's original, unqualified squad URL opens the feedback workspace. */
 export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
+  if (role === 'parent' && tab === 'hub') return 'Εκπαίδευση γονέων';
+  if (role === 'parent' && tab === 'financials') return 'Πληρωμές';
   return tab === 'squad' && role === 'coach' ? 'Καθοδήγηση' : TAB_NAMES[tab];
 }
 
@@ -50,8 +52,8 @@ export const MOBILE_ROLE_DEFINITIONS = {
   parent: {
     label: ROLE_NAMES.parent,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'hub', 'chat', 'children'],
-    allowedTabs: [...commonTabs, ...memberTabs, 'children', 'education', 'hub', 'financials']
+    primaryTabs: ['home', 'calendar', 'announcements', 'chat', 'financials'],
+    allowedTabs: [...commonTabs, ...memberTabs, 'children', 'hub', 'financials']
   },
   coach: {
     label: ROLE_NAMES.coach,
@@ -89,9 +91,14 @@ export function canComposePost(role: MobileRole): boolean {
   return role === 'fan' || role === 'player';
 }
 
+export function isParentEducationAlias(value: string | null | undefined) {
+  return value === 'hub' || value === 'education' || value === 'education_hub';
+}
+
 export function normalizeTab(rawTab: string | null | undefined, role: MobileRole): MobileTab {
   const fallback = MOBILE_ROLE_DEFINITIONS[role].defaultTab;
   if (!rawTab) return fallback;
+  if (role === 'parent' && isParentEducationAlias(rawTab)) return 'hub';
   // Preserve the old family-settings URL without granting another role access.
   if (rawTab === 'family') return role === 'parent' ? 'children' : fallback;
   const candidate = role === 'fan' && (rawTab === 'social' || rawTab === 'reels')
@@ -159,7 +166,7 @@ export function fanPublicDestination(tab: string, role: MobileRole | null): stri
 // borrow another role's tab. Header destinations remain intentionally unselected.
 const CONTEXTUAL_PRIMARY_TABS: Readonly<Partial<Record<MobileRole, Partial<Record<MobileTab, MobileTab>>>>> = {
   fan: {team:'matches', fixtures:'matches', standings:'matches', traininghub:'gamehub', potm:'gamehub', predict:'gamehub'},
-  parent: {education:'hub', announcements:'chat'},
+  parent: {children:'home', hub:'home'},
   coach: {announcements:'chat'},
   management: {matches:'calendar', announcements:'chat'}
 };

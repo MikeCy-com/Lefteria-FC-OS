@@ -133,10 +133,22 @@ try {
             await route.fulfill({...response,status:200,body:JSON.stringify({
               player_id:'directory-10',organization_id:'lefteria_fc_academy',total:0,goals:[]
             })});
-          }else if(apiPath==='/api/mobile/management/organization' && role==='management'){
-            await route.fulfill({...response,status:200,
-              body:JSON.stringify({available_organizations:[],organization_id:null,
-                organization_name:null,requires_organization_selection:true})});
+          }else if(role==='management' && request.method()==='GET' && apiPath==='/api/mobile/management/workspace'){
+            await route.fulfill({json:{scope_mode:'super_admin',organization_id:null,organization_name:null,
+              available_organizations:[{id:'lefteria_fc',name:'Lefteria FC'},{id:'lefteria_fc_academy',name:'Lefteria FC Academy'}],
+              requires_organization_selection:false,locations:[]}});
+          }else if(role==='management' && request.method()==='GET' && apiPath==='/api/mobile/chat/groups'){
+            await route.fulfill({json:{ready:true,groups:[
+              {id:'club-team',kind:'team',name:'Πρώτη ομάδα δοκιμής',organization_id:'lefteria_fc'},
+              {id:'academy-group',kind:'academy_group',name:'Τμήμα υποδομής δοκιμής',organization_id:'lefteria_fc_academy'}]}});
+          }else if(role==='management' && request.method()==='GET' && apiPath==='/api/mobile/calendar'){
+            const month=new URL(request.url()).searchParams.get('month');
+            const activity={date:month+'-01',end_date:month+'-01',start_time:'10:00',is_cancelled:false,responses:[]};
+            await route.fulfill({json:{identity_id:identity.id,role,organization_id:null,month,time_zone:'Asia/Nicosia',
+              players:[],selected_player_id:null,items:[
+                {...activity,id:'club-fixture',kind:'match',event_type:'match',title:'Αγώνας συλλόγου',organization_id:'lefteria_fc'},
+                {...activity,id:'academy-session',kind:'training',event_type:'training',title:'Προπόνηση Ακαδημίας',organization_id:'lefteria_fc_academy'}
+              ],next_offset:null}});
           }else{
             unexpected++;
             await route.fulfill(response);
@@ -446,6 +458,11 @@ try {
           'Role was changed by tab navigation');
         assert.equal(await page.locator('[data-testid^="switch-role-"]').count(),0,
           'A role-choice dialog must not remain open on deep links');
+        if(role==='management'){
+          await page.getByRole('link',{name:'Πρώτη ομάδα δοκιμής',exact:true}).waitFor();
+          await page.getByRole('link',{name:'Τμήμα υποδομής δοκιμής',exact:true}).waitFor();
+          assert.equal(await page.getByTestId('organization-switcher').count(),0);
+        }
         const secondaryScreenshot='authenticated-app-'+role+'-'+viewport.name+'-'+secondary+'.png';
         await page.screenshot({path:path.join(artifacts,secondaryScreenshot),
           fullPage:true,animations:'disabled',timeout:30000});

@@ -1,3 +1,4 @@
+import {BOTH_ORGANIZATIONS,homeOwner} from './management-scope.ts';
 import {calendarItemKey,isCalendarKind,type MobileCalendar,type MobileCalendarItem} from './calendar.ts';
 import type {MobileRole} from './navigation.ts';
 
@@ -30,7 +31,7 @@ export function isTrustedRoleHomeContext(
   }
   return calendar.selected_player_id===null&&calendar.players.length===0&&
     (role==='coach'?calendar.organization_id===null:
-      !!organizationId&&calendar.organization_id===organizationId);
+      organizationId===BOTH_ORGANIZATIONS ? calendar.organization_id===null : !!organizationId&&calendar.organization_id===organizationId);
 }
 
 function trustedRoleHomeItems(
@@ -45,7 +46,7 @@ function trustedRoleHomeItems(
   return calendar.items.filter(item=>
     (role==='coach'
       ? (item.organization_id==='lefteria_fc'||item.organization_id==='lefteria_fc_academy')
-      :item.organization_id===calendar.organization_id)&&
+      :role==='management' ? homeOwner(organizationId,item.organization_id) : item.organization_id===calendar.organization_id)&&
     item.end_date>=today&&!item.is_cancelled&&
     (item.date.slice(0,7)===calendar.month || role==='management' && item.date<today))
     .toSorted((a,b)=>a.date.localeCompare(b.date)||
@@ -75,8 +76,8 @@ export function managementMonthReport(
   };
   const seen = new Set<string>();
   for (const item of calendar.items) {
-    const key = calendarItemKey(item);
-    if (item.organization_id !== organizationId || !isCalendarKind(item.kind) ||
+    const key = item.organization_id+'/'+calendarItemKey(item);
+    if (!homeOwner(organizationId,item.organization_id) || !isCalendarKind(item.kind) ||
         item.date.slice(0,7) > calendar.month || item.end_date.slice(0,7) < calendar.month ||
         seen.has(key)) return null;
     seen.add(key);
@@ -109,7 +110,7 @@ export function trustedRoleHomeCancelledEvents(
   return calendar.items.filter(item=>
     (role==='coach'
       ? (item.organization_id==='lefteria_fc'||item.organization_id==='lefteria_fc_academy')
-      :item.organization_id===calendar.organization_id)&&
+      :role==='management' ? homeOwner(organizationId,item.organization_id) : item.organization_id===calendar.organization_id)&&
     item.end_date>=today&&item.is_cancelled===true&&
     (item.date.slice(0,7)===calendar.month || role==='management' && item.date<today))
     .toSorted((a,b)=>a.date.localeCompare(b.date)||

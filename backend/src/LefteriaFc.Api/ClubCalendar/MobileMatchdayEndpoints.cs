@@ -106,11 +106,5 @@ public static class MobileMatchdayEndpoints
         var profile=await identity.GetMeAsync(actor,ct);
         if(!profile.CurrentRoleAvailable)
             throw new MobileAuthException(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.AccountUnavailable,"The current account is unavailable.");
-        if(actor.Role==MobileRole.Management)
-        {
-            var owner=await identity.GetOrganizationAsync(actor,ct);
-            if(owner.RequiresOrganizationSelection||owner.OrganizationId is null)
-                throw new MobileAuthException(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.OrganizationSelectionRequired,"Select an organization.");
-        }
     }
 }

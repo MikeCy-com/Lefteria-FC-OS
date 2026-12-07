@@ -205,17 +205,17 @@
  <p class="note">Η επιλογή ενδιαφέροντος δεν αλλάζει τον πραγματικό ρόλο σου και δεν δίνει πρόσβαση σε προσωπικά στοιχεία παιδιών.</p>
 </section>
 <style>
- .fan-hub{margin:18px 0;padding:24px;background:#1b1d1c;border:1px solid #775d2b;border-radius:15px;color:#f1f0ee}
- .kicker{color:#efb74b;font-weight:700;letter-spacing:.13em;font-size:11px}
+ .fan-hub{margin:18px 0;padding:24px;background:#1b1d1c;border:1px solid var(--lf-brand-edge);border-radius:15px;color:#f1f0ee}
+ .kicker{color:var(--lf-accent);font-weight:700;letter-spacing:.13em;font-size:11px}
  h2{font-size:clamp(25px,5vw,34px);margin:8px 0}h3{font-size:23px;margin:9px 0}
  p{line-height:1.7;font-size:14px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
- button{min-height:44px;border:1px solid #a57c2a;background:#30271c;color:#ffd68c;border-radius:9px;padding:10px 16px;cursor:pointer}
- button:disabled{opacity:.5;cursor:default}.chosen,.primary{background:#b88723;color:#151411;font-weight:700}
+ button{min-height:44px;border:1px solid var(--lf-brand-edge);background:var(--lf-accent-wash);color:var(--lf-accent-bright);border-radius:9px;padding:10px 16px;cursor:pointer}
+ button:disabled{opacity:.5;cursor:default}.chosen,.primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}
  .form{display:grid;gap:12px;max-width:560px;margin:20px 0}
  label{display:grid;gap:7px;font-size:14px;font-weight:600}
  input,select{background:#0f1111;color:white;border:1px solid #777;border-radius:9px;padding:10px;min-height:44px;font:inherit}
  .consent{display:flex;gap:12px;align-items:flex-start}.consent input{width:20px;min-height:20px}
  .note{font-size:12px;color:#c6beb0}.error{color:#ffbfb0}.success{color:#d8efa8}
  .lesson{padding-top:14px;border-top:1px solid #575047}.body{white-space:pre-wrap;overflow-wrap:anywhere}
- a{color:#f8d48d}button:focus-visible,a:focus-visible{outline:2px solid #ffd177;outline-offset:3px}
+ a{color:var(--lf-accent-bright)}button:focus-visible,a:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:3px}
 </style>

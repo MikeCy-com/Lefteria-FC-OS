@@ -272,8 +272,7 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(1,(await GetAsync(management,teamPath,200))
                 .GetProperty("announcements").GetArrayLength(),
                 "Selected FC manager cannot read active FC notice.");
-            await PostAsync(management,"/api/mobile/management/organization",
-                new{organization_id=OrganizationIds.Academy},200);
+            await SetManagementTestGrantsAsync(fixture,"super_admin",OrganizationIds.Academy);
             try
             {
                 await GetAsync(management,teamPath,403);
@@ -283,8 +282,7 @@ internal sealed partial class IdentityHttpChecks
             }
             finally
             {
-                await PostAsync(management,"/api/mobile/management/organization",
-                    new{organization_id=OrganizationIds.Club},200);
+                await SetManagementTestGrantsAsync(fixture,"super_admin",OrganizationIds.Club);
             }
             await GetAsync(parent,academyPath+"?offset=-1",422);
             await GetAsync(parent,academyPath+"?offset=100001",422);

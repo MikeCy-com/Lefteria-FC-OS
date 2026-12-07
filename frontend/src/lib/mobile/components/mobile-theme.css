@@ -46,7 +46,7 @@
   outline: 2px solid var(--lf-accent-bright);
   outline-offset: 3px;
 }
-.lf-mobile-theme :is(button, a) { -webkit-tap-highlight-color: #f6bb3820; }
+.lf-mobile-theme :is(button, a) { -webkit-tap-highlight-color: color-mix(in srgb,var(--lf-accent) 13%,transparent); }
 .lf-mobile-theme button:disabled { opacity: .58; cursor: default; }
 .lf-mobile-theme :where(img, video) { max-width: 100%; }
 
@@ -106,7 +106,7 @@
   width: min(42%, 310px);
   height: 245%;
   transform: skewX(-23deg);
-  background: linear-gradient(90deg, transparent 0 15%, #ebae352e 15% 16%, transparent 16% 26%, #ebae351b 26% 27%, transparent 27% 44%, #ebae351f 44% 88%, transparent 88%);
+  background: linear-gradient(90deg, transparent 0 15%, color-mix(in srgb,var(--lf-accent) 18%,transparent) 15% 16%, transparent 16% 26%, color-mix(in srgb,var(--lf-accent) 11%,transparent) 26% 27%, transparent 27% 44%, color-mix(in srgb,var(--lf-accent) 12%,transparent) 44% 88%, transparent 88%);
   content: '';
   pointer-events: none;
 }
@@ -164,7 +164,7 @@
   inset: -20% -22% -20% auto;
   width: 68%;
   transform: skewX(-23deg);
-  background: linear-gradient(90deg, transparent 0 18%, #ebae353d 18% 19%, transparent 19% 23%, #ebae3527 23% 24%, transparent 24% 32%, #ebae3517 32% 80%, transparent 80%);
+  background: linear-gradient(90deg, transparent 0 18%, color-mix(in srgb,var(--lf-accent) 24%,transparent) 18% 19%, transparent 19% 23%, color-mix(in srgb,var(--lf-accent) 15%,transparent) 23% 24%, transparent 24% 32%, color-mix(in srgb,var(--lf-accent) 9%,transparent) 32% 80%, transparent 80%);
   pointer-events: none;
 }
 .lf-mobile-theme .app-hero h1 {
@@ -219,8 +219,6 @@
     --lf-elevated: #1a1a1a;
     --lf-line: #292929;
     --lf-muted: #a6a6a6;
-    --lf-accent: #f5a623;
-    --lf-accent-bright: var(--lf-accent);
     --lf-on-accent: #080808;
     --lf-radius: 8px;
   }
