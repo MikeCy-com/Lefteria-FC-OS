@@ -47,9 +47,28 @@ export async function verifyChatHistory(page, origin, bearer) {
     await heading.waitFor();
     await page.reload();
     await heading.waitFor();
+    const headerBack=page.getByTestId('mobile-header-back');
+    await headerBack.waitFor({state:'visible'});
+    await headerBack.click();
+    await row.waitFor();
+    assert.equal(page.url(),directory);
+    await headerBack.waitFor({state:'detached'});
+    await row.click();
+    await page.waitForURL(url=>url.searchParams.get(param)===id);
+    await heading.waitFor();
+    const recordUrl=page.url();
     await chat.getByRole('button',{name: mode==='groups'?'Ομάδες':'Συνομιλίες',exact:true}).click();
     await row.waitFor();
     assert.equal(page.url(),directory);
+    // Cold direct links must return to the correct directory without relying on history.
+    await page.goto(recordUrl);
+    await heading.waitFor();
+    await headerBack.waitFor({state:'visible'});
+    await headerBack.click();
+    await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='chat'&&
+      (mode==='groups'?!url.searchParams.has('chat_mode'):url.searchParams.get('chat_mode')==='private')&&
+      !url.searchParams.has(param));
+    await row.waitFor();
     await page.reload();
     await row.waitFor();
     assert.equal(await heading.count(),0);
