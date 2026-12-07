@@ -674,15 +674,17 @@ export function createMobileAuthController(options: {
 
   async function loadFamily() {
     const identity = state.user;
-    if (state.busy || state.familyStatus === 'loading' || state.status !== 'authenticated' ||
+    if (state.busy || state.familyStatus === 'loading' || state.guardianPending ||
+        state.guardianRevokingId || state.familyRevokingPlayerId || state.outgoingCancellingId || state.status !== 'authenticated' ||
         !identity?.current_role_available || identity.role !== 'parent' || !token) return false;
-    const operationRevision = ++familyRevision;
+    // A different set of children invalidates all three dependent permission lists.
+    clearFamily();
+    const operationRevision = familyRevision;
     const bearer = token;
     const isCurrent = () => familyRevision === operationRevision && token === bearer &&
       state.status === 'authenticated' && state.user?.id === identity.id &&
       state.user?.phone === identity.phone && state.user?.role === 'parent' &&
       state.user.current_role_available;
-    clearOutgoingInvitations();
     update({ family: null, familyStatus: 'loading', familyError: null });
     try {
       const data = responseData(await api.GET('/api/mobile/family', { headers: authorization() }));

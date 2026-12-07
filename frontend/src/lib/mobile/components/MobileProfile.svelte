@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, type Snippet } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import type { components } from '../../api/schema';
   import type { FavoriteTeam, MobilePlayerOption, MobilePlayerOptionsStatus, MobileProfileUpdate } from '../controller.ts';
@@ -23,6 +23,7 @@
     onLogout: () => void;
     awards?: Snippet;
     focusAward?: string | null;
+    showNotificationPreferences?: boolean;
     clubName?: string;
     clubLogoUrl?: string | null;
     onOpenMore?: () => void;
@@ -31,7 +32,7 @@
   }
 
   let { user, busy = false, error = null, playerOptions = [], playerOptionsStatus = 'idle', playerOptionsError = null,
-    onSaveFavoriteTeam, onSaveProfile, onUploadAvatar, onLoadPlayerOptions, onLogout, onSwitchRole, onOpenMore, onOpenFamily, awards, focusAward = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null }: Props = $props();
+    onSaveFavoriteTeam, onSaveProfile, onUploadAvatar, onLoadPlayerOptions, onLogout, onSwitchRole, onOpenMore, onOpenFamily, awards, focusAward = null, showNotificationPreferences = false, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null }: Props = $props();
   const id = $props.id();
   const wideProfile = new MediaQuery('(min-width: 730px)');
   let awardsOpen = $state(false);
@@ -202,6 +203,9 @@
     editor = 'notifications';
     void tick().then(() => notificationHeading?.focus());
   }
+  onMount(() => {
+    if (showNotificationPreferences && user.current_role_available) openNotifications();
+  });
 
   function showEditor(dialog: HTMLDialogElement) {
     dialog.showModal();
