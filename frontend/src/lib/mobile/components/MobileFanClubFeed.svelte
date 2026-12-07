@@ -79,7 +79,7 @@
     <form class="fan-search" action="/app" method="get" role="search">
       <input type="hidden" name="tab" value="home"/><input type="hidden" name="channel" value="members"/><input type="hidden" name="view" value="discover"/>
       <label><MobileIcon name="search" size={16}/><input name="q" type="search" bind:value={query}
-        aria-label="Αναζήτηση φιλάθλων" placeholder="Αναζήτησε φιλάθλους, μέλη ή παίκτες" maxlength="30" required/></label>
+        aria-label="Αναζήτηση φιλάθλων" placeholder="Αναζήτησε φιλάθλους στην κερκίδα" maxlength="30" required/></label>
       <button type="submit" disabled={query.trim().length<2}>Αναζήτηση</button>
       <a href="/app?tab=home&channel=members&view=following" aria-label="Επαφές για μηνύματα"><MobileIcon name="messages" size={18}/></a>
     </form>
