@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { createInstallController, isAppleMobile } from '../src/lib/mobile/app-install.ts';
 
@@ -87,15 +88,30 @@ test('navigation worker never intercepts API requests and returns a noncached ge
   const source = readFileSync(new URL('../static/app-service-worker.js', import.meta.url), 'utf8');
   vm.runInNewContext(source, {
     self: { addEventListener: (name, fn) => { assert.equal(name, 'fetch'); handler = fn; } },
-    fetch: async () => { requests++; throw new Error('offline'); }, Response
+    fetch: async () => { requests++; throw new Error('offline'); }, Response, URL
   });
   handler({ request: { mode: 'cors', url: 'https://example.test/api/mobile/profile' },
     respondWith: () => assert.fail('API fetch was intercepted') });
   assert.equal(requests, 0);
-  handler({ request: { mode: 'navigate' }, respondWith: value => { response = value; } });
+  handler({ request: { mode: 'navigate', url: 'https://example.test/academy' }, respondWith: value => { response = value; } });
   const offline = await response;
   assert.equal(offline.status, 503); assert.equal(offline.headers.get('Cache-Control'), 'no-store');
   assert.match(await offline.text(), /Δεν υπάρχει σύνδεση/);
+  assert.doesNotMatch(offline.headers.get('Content-Security-Policy'), /style-src/);
+  for (const appPath of ['/app', '/app/login', '/app?tab=family']) {
+    handler({ request: { mode: 'navigate', url: 'https://example.test' + appPath }, respondWith: value => { response = value; } });
+    const mobileOffline = await response;
+    const html = await mobileOffline.text();
+    assert.equal(mobileOffline.status, 503);
+    assert.equal(mobileOffline.headers.get('Cache-Control'), 'no-store');
+    assert.match(html, /Είσαι εκτός σύνδεσης/);
+    assert.match(html, /href="\/app">Δοκίμασε ξανά/);
+    const [, style] = html.match(/<style>(.*?)<\/style>/);
+    const digest = createHash('sha256').update(style).digest('base64');
+    assert.equal(mobileOffline.headers.get('Content-Security-Policy'),
+      `default-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'sha256-${digest}'`);
+    assert.doesNotMatch(html, /<script|token|tab=family/);
+  }
   assert.doesNotMatch(source, /caches\.|localStorage|sessionStorage|pushManager/);
 });
 

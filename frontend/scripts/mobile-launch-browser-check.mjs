@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createServer} from 'node:http';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+import {chromium} from 'playwright';
+
+const club='lefteria_fc',academy='lefteria_fc_academy';
+const fixture=createServer((req,res)=>{
+  const url=new URL(req.url,'http://fixture.invalid');
+  const owner=url.searchParams.get('organization_id')??club;
+  const json=(body,status=200)=>{
+    res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(body));
+  };
+  if(url.pathname==='/api/public/site')return json({organization_id:owner,
+    club:{organization_id:owner,name:owner===club?'Fixture FC':'Fixture Academy',
+      address:owner===club?'Fixture club venue':'Fixture academy venue',city:'Limassol',country:'Cyprus',
+      phone:'22000000',email:owner===club?'club@example.test':'academy@example.test'},
+    academy_groups:[],teams:[],fixtures:[],news:[]});
+  if(url.pathname==='/api/public/academy/navigation')return json({organization_id:academy,academy_groups:[]});
+  return json({code:'not_found'},404);
+});
+fixture.listen(0,'127.0.0.1');await once(fixture,'listening');
+const available=createServer();available.listen(0,'127.0.0.1');await once(available,'listening');
+const port=available.address().port;await new Promise(resolve=>available.close(resolve));
+const origin='http://127.0.0.1:'+port;
+let runtime,browser;
+try{
+  runtime=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{
+    cwd:fileURLToPath(new URL('../',import.meta.url)),
+    env:{...process.env,INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port},stdio:['ignore','pipe','pipe']
+  });
+  let output='';for(const stream of [runtime.stdout,runtime.stderr])stream.on('data',x=>output=(output+x).slice(-6000));
+  const deadline=Date.now()+90000;let ready=false;
+  while(Date.now()<deadline&&!ready){
+    try{ready=(await fetch(origin+'/app/login',{signal:AbortSignal.timeout(7000)})).ok;}catch{}
+    if(!ready){assert.equal(runtime.exitCode,null,output);await delay(400);}
+  }
+  assert.ok(ready,output);
+  browser=await chromium.launch();
+  for(const width of [390,1440]){
+    const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});
+    await context.addInitScript(()=>{
+      window.fixtureOffline=true;
+      Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>!window.fixtureOffline});
+      localStorage.setItem('mobile_token','isolated-launch-fixture');
+    });
+    let unblock,authReads=0;
+    const pendingAuth=new Promise(resolve=>unblock=resolve);
+    await context.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==origin)return route.abort();
+      if(url.pathname==='/api/mobile/auth/me'){
+        authReads++;
+        await pendingAuth;
+        return route.fulfill({status:503,json:{code:'fixture_unavailable'}});
+      }
+      return route.continue();
+    });
+    try {
+      const page=await context.newPage();
+      await page.goto(origin+'/app/login',{waitUntil:'domcontentloaded'});
+      const splash=page.getByTestId('mobile-app-launch');
+      await splash.getByRole('heading',{name:'Είσαι εκτός σύνδεσης'}).waitFor();
+      assert.equal(authReads,0);
+      assert.equal(await page.getByTestId('mobile-login-os-install').count(),0);
+      await page.evaluate(()=>{window.fixtureOffline=false;window.dispatchEvent(new Event('online'));});
+      const crest=splash.getByRole('img',{name:'Λευτεριά FC'});
+      await crest.waitFor();
+      assert.equal(await crest.evaluate(async image=>{await image.decode();return image.naturalWidth>0;}),true);
+      assert.equal(await splash.getByRole('heading').count(),0);
+      assert.equal(await page.getByTestId('mobile-login-os-install').count(),0);
+      unblock();
+      await splash.waitFor({state:'hidden'});
+      await page.getByRole('button',{name:'Νέα σύνδεση'}).waitFor();
+      assert.equal(authReads,1);
+    } finally {unblock();await context.close();}
+  }
+
+  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'});
+  try {
+    await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    const page=await context.newPage();
+    await page.goto(origin+'/app/login',{waitUntil:'domcontentloaded'});
+    await page.getByTestId('mobile-login-os-install').waitFor();
+    await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    // Chromium's offline emulation need not cut the service worker's own
+    // network. Stop the disposable origin so the worker fetch actually fails.
+    const stopped=once(runtime,'exit');
+    runtime.kill();
+    await stopped;
+    runtime=null;
+    const offline=await page.goto(origin+'/app/login?fixture=offline',{waitUntil:'domcontentloaded'});
+    assert.equal(offline?.status(),503);
+    assert.equal(offline?.headers()['cache-control'],'no-store');
+    await page.getByRole('heading',{name:'Είσαι εκτός σύνδεσης'}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Δοκίμασε ξανά'}).getAttribute('href'),'/app');
+  } finally {await context.close();}
+
+  console.log('Mobile launch browser: offline before boot, logo-only authenticated check, normal login and real offline worker passed.');
+} finally {
+  await browser?.close();
+  runtime?.kill();
+  await new Promise(resolve=>fixture.close(resolve));
+}
