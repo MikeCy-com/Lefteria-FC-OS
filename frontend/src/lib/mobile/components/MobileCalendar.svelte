@@ -3,7 +3,7 @@
   import type { MobileRole } from '../navigation.ts';
   import type { CalendarDeepLink } from '../navigation.ts';
   import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, WEEKDAY_LABELS, calendarItemKey, calendarItemOnDate,
-    calendarMonthDays, calendarMatchStatus, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
+    calendarMonthDays, calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses, MatchListGroup } from '../calendar.ts';
   import MobileIcon from './MobileIcon.svelte';
   import MobileMatchWorkspace from './MobileMatchWorkspace.svelte';
@@ -151,18 +151,29 @@
   }
 </script>
 
+{#snippet monthNavigation()}
+  <div class="month-heading">
+    <button class="month-arrow" type="button" disabled={busy || month === '0001-01'} aria-label="Προηγούμενος μήνας" onclick={() => void changeMonth(-1)}><MobileIcon name="chevron" size={17}/></button>
+    <h2>{formatCalendarDate(`${month}-01`, { month: 'long', year: 'numeric' })}</h2>
+    <button class="month-arrow" type="button" disabled={busy || month === '9999-12'} aria-label="Επόμενος μήνας" onclick={() => void changeMonth(1)}><MobileIcon name="chevron" size={17}/></button>
+    {#if !matchList}
+    <button class="month-toggle" type="button" aria-expanded={showMonth} aria-controls={`${id}-month`} onclick={() => { showMonth = !showMonth; }}><MobileIcon name="calendar" size={14}/>{showMonth ? 'Κλείσιμο' : 'Μήνας'}</button>
+    {/if}
+  </div>
+{/snippet}
+
 <section class="calendar-page" class:detail-only={!!initialEvent} class:match-list={matchList} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : initialFilter === 'match' ? 'Οι αγώνες μας' : 'Ημερολόγιο'}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου ανά μήνα':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
+  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου ανά μήνα':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
 
   {#if !initialEvent}
   <div class="calendar-controls">
   {#if role === 'parent' && calendar && calendar.players.length > 0}
-    <div class="player-picker"><label for={`${id}-player`}>Πρόγραμμα παιδιού</label>
+    <div class="player-picker"><label for={`${id}-player`}><span class="picker-label-full">Πρόγραμμα παιδιού</span><span class="picker-label-compact">Παιδί</span></label>
       <select id={`${id}-player`} value={calendar.selected_player_id ?? ''} disabled={busy} onchange={(event) => void selectPlayer(event)} data-testid="calendar-player-select">
         {#each calendar.players as player (player.id)}<option value={player.id}>{player.name}</option>{/each}
       </select>
     </div>
-  {:else if role === 'player' && selectedPlayer}<p class="player-name">{selectedPlayer.name}</p>{/if}
+  {:else if role === 'player' && selectedPlayer}<p class="player-name" title={selectedPlayer.name}>{selectedPlayer.name}</p>{/if}
 
   {#if matchList}
     <nav class="match-tabs" aria-label="Κατάσταση αγώνα">
@@ -178,14 +189,7 @@
     {#each filters as category (category.value)}<button type="button" aria-pressed={filter === category.value} onclick={() => { filter = category.value; }} data-testid={`calendar-filter-${category.value}`}>{category.label}</button>{/each}
   </nav>
   {/if}
-  <div class="month-heading">
-    <button class="month-arrow" type="button" disabled={busy || month === '0001-01'} aria-label="Προηγούμενος μήνας" onclick={() => void changeMonth(-1)}>‹</button>
-    <h2>{formatCalendarDate(`${month}-01`, { month: 'long', year: 'numeric' })}</h2>
-    <button class="month-arrow" type="button" disabled={busy || month === '9999-12'} aria-label="Επόμενος μήνας" onclick={() => void changeMonth(1)}>›</button>
-    {#if !matchList}
-    <button class="month-toggle" type="button" aria-expanded={showMonth} aria-controls={`${id}-month`} onclick={() => { showMonth = !showMonth; }}><MobileIcon name="calendar" size={14}/>{showMonth ? 'Κλείσιμο' : 'Μήνας'}</button>
-    {/if}
-  </div>
+  {#if matchList}<div class="match-month-top">{@render monthNavigation()}</div>{:else}{@render monthNavigation()}{/if}
   {#if !matchList}
   <nav class="week-strip" aria-label="Ημέρες εβδομάδας" data-testid="calendar-week-strip">
     {#each weekDays as date (date)}
@@ -234,20 +238,38 @@
           {@const key = calendarItemKey(item)}
           {@const ownResponse = item.responses.find((response) => response.player_id === calendar.selected_player_id)}
           {@const mapUrl = safeCalendarLink(item.location_url)}
-          <article class="event-card" class:cancelled={item.is_cancelled} data-testid={`calendar-item-${key}`}>
+          {@const teams = matchList ? calendarMatchTeams(item.title) : null}
+          {@const matchHref = `/app/match/${encodeURIComponent(item.id)}${role === 'parent' && playerId ? '?player_id=' + encodeURIComponent(playerId) : ''}`}
+          <article class="event-card" class:paired-fixture={!!teams} class:cancelled={item.is_cancelled} data-testid={`calendar-item-${key}`}>
+            {#if teams}
+              <h3 class="fixture-pair">
+                {#each teams as team, index}
+                  {#if index === 1}<span class="versus">VS</span>{/if}
+                  <span class="fixture-side" class:club-side={/λευτερι[αά]|lefteria/i.test(team)}>
+                    <span class="fixture-crest" aria-hidden="true">{Array.from(team).slice(0, 3).join('').toLocaleUpperCase('el-GR')}</span>
+                    <span>{team}</span>
+                  </span>
+                {/each}
+              </h3>
+            {/if}
             <div class="event-heading">
             <div class="event-type"><span>{CALENDAR_KIND_LABELS[item.kind as CalendarKind]}</span>{#if role === 'coach'}<span>{calendarOrganizationLabel(item.organization_id)}</span>{/if}</div>
-            <h3>{#if matchList}<a href={`/app/match/${encodeURIComponent(item.id)}${role === 'parent' && playerId ? '?player_id=' + encodeURIComponent(playerId) : ''}`}>{item.title}</a>{:else}{item.title}{/if}</h3>
+            <h3>{#if matchList}<a href={matchHref}>{item.title}</a>{:else}{item.title}{/if}</h3>
             {#if matchList && !item.is_cancelled && calendarMatchStatus(item)}<p class="fixture-status">{calendarMatchStatus(item)}</p>{/if}
             <div class="event-meta">
-              <time datetime={item.date}>{formatCalendarDate(item.date, { day: 'numeric', month: 'short' })}{#if item.end_date !== item.date} – {formatCalendarDate(item.end_date, { day: 'numeric', month: 'short' })}{/if}</time>
-              {#if item.start_time}<span>{item.start_time}</span>{/if}
+              <time datetime={item.date}>{#if teams}<span class="fixture-meta-icon"><MobileIcon name="calendar" size={10}/></span><span class="fixture-weekday">{formatCalendarDate(item.date, { weekday: 'short' })} </span>{/if}{formatCalendarDate(item.date, { day: 'numeric', month: 'short' })}{#if item.end_date !== item.date} – {formatCalendarDate(item.end_date, { day: 'numeric', month: 'short' })}{/if}</time>
+              {#if item.start_time}<span>{#if teams}<span class="fixture-meta-icon"><MobileIcon name="clock" size={10}/></span>{/if}{item.start_time}</span>{/if}
               {#if item.arrival_time}<span>Άφιξη: {item.arrival_time}</span>{/if}
               {#if item.duration_minutes != null}<span>{item.duration_minutes} λεπτά</span>{/if}
-              {#if item.location}<span>{item.location}</span>{/if}
+              {#if item.location}<span>{#if teams}<span class="fixture-meta-icon"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span>{/if}{item.location}</span>{/if}
               {#if mapUrl}<a href={mapUrl} target="_blank" rel="noopener noreferrer">Χάρτης ↗</a>{/if}
             </div>
             </div>
+            {#if teams}
+              <div class="fixture-actions"><a href={matchHref} aria-label={`Λεπτομέρειες αγώνα · ${item.title}`}>Λεπτομέρειες αγώνα</a>
+                <small>{#if role === 'coach'}{calendarOrganizationLabel(item.organization_id)} {/if}{#if !item.is_cancelled}{calendarMatchStatus(item)}{/if}</small>
+              </div>
+            {/if}
             {#if item.is_cancelled}<p class="cancel-label">Ακυρώθηκε{item.cancel_reason ? ` · ${item.cancel_reason}` : ''}</p>{/if}
             {#if item.member_summary}<p class="event-text">{item.member_summary}</p>{/if}
             {#if item.description && item.description !== item.member_summary}<p class="event-text">{item.description}</p>{/if}
@@ -322,6 +344,7 @@
     {#if !initialEvent && calendar.next_offset !== null}<div class="more-events"><p>Εμφανίζεται μέρος του προγράμματος του μήνα.</p><button type="button" disabled={busy || loadingMore} onclick={() => void onLoadMore()} data-testid="calendar-load-more">{loadingMore ? 'Φόρτωση…' : 'Φόρτωση περισσότερων'}</button></div>{/if}
   {/if}
   </div>
+  {#if matchList}<div class="match-month-bottom">{@render monthNavigation()}</div>{/if}
 </section>
 
 <style>
@@ -334,6 +357,7 @@
   .match-empty { display:grid; justify-items:center; gap:12px; padding:50px 16px; text-align:center; color:var(--lf-muted); }
   .match-empty :global(svg) { color:#666; }
   .match-empty p { margin:0; font-size:14px; }
+  .fixture-pair,.fixture-actions,.fixture-meta-icon,.fixture-weekday,.match-title-compact,.match-month-bottom { display:none; }
   .fixture-status { margin:2px 0; color:var(--lf-accent); font-size:12px; }
   .event-heading h3 a { color:inherit; text-decoration:none; }
   .event-heading h3 a:hover { text-decoration:underline; }
@@ -344,6 +368,7 @@
   .time-zone,.player-name { color:var(--lf-muted); font-size:13px; }
   .calendar-agenda { min-width:0; }
   .player-picker { display:grid; gap:7px; margin-bottom:16px; }
+  .picker-label-compact { display:none; }
   .player-picker label { color:var(--lf-muted); font-size:12px; }
   select { width:100%; min-height:44px; padding:10px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); color:var(--lf-gold-light); }
   button { min-height:44px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); color:#d6d8da; cursor:pointer; }
@@ -354,6 +379,9 @@
   .month-heading { display:flex; align-items:center; gap:5px; margin:0 0 8px; }
   .month-heading h2 { flex:1; min-width:0; margin:0; color:#fff; font:700 16px/1.2 var(--lf-heading); text-align:center; text-transform:capitalize; }
   .month-arrow { width:44px; min-width:44px; border:0; background:transparent; color:#aaa; font-size:24px; }
+  .month-arrow { display:inline-grid; place-items:center; }
+  .month-arrow :global(svg) { transform:rotate(-90deg); }
+  .month-arrow:first-child :global(svg) { transform:rotate(90deg); }
   .month-toggle { display:inline-flex; align-items:center; justify-content:center; gap:4px; padding:0 8px; border-radius:4px; background:transparent; color:#ddd; font-size:12px; }
   .week-strip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
   .week-strip button { position:relative; display:grid; align-content:center; justify-items:center; gap:2px; min-height:67px; padding:5px 1px; border-radius:5px; background:#111; color:#ccc; }
@@ -403,6 +431,53 @@
   .replies li { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid #ffffff08; }
   .replies strong { flex-shrink:0; color:var(--lf-gold-light); font-size:11px; font-weight:500; }
   .more-events { margin:16px 0; color:var(--lf-muted); font-size:11px; text-align:center; }
+  @media(max-width:729px) {
+    .calendar-page.match-list { position:relative; gap:20px; padding-top:16px; }
+    .match-title-wide,.match-month-top { display:none; }
+    .match-title-compact,.match-month-bottom { display:block; }
+    .match-list .player-name { position:absolute; top:16px; right:0; max-width:30%; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .match-list:has(.player-name) > header { padding-inline-end:32%; }
+    .match-tabs { margin:0; }
+    .match-tabs button { min-height:44px; padding:8px 16px; border-radius:8px; background:#141414; color:#a1a1aa; font-size:12px; }
+    .match-list .paired-fixture { padding:0 16px 12px; border-radius:12px; }
+    .paired-fixture .fixture-pair { display:grid; grid-template-columns:minmax(0,96px) minmax(24px,1fr) minmax(0,96px); align-items:center; gap:6px; margin:0; padding:12px 0; text-align:center; }
+    .fixture-side { display:grid; justify-items:center; gap:6px; font:500 12px/1.25 var(--lf-body); }
+    .fixture-side.club-side { color:var(--lf-accent); }
+    .fixture-crest { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:white; color:#27272a; font:700 12px/1 var(--lf-heading); box-shadow:0 0 0 1px #ffffff1a; }
+    .versus { color:var(--lf-muted); font:600 12px/1.2 var(--lf-body); }
+    .paired-fixture .event-heading { padding:0; border:0; }
+    .paired-fixture .event-heading h3,.paired-fixture .fixture-status,.paired-fixture .event-type { display:none; }
+    .paired-fixture .event-meta { color:var(--lf-muted); font-size:12px; min-height:24px; align-items:flex-start; }
+    .fixture-meta-icon { display:inline-flex; margin-inline-end:4px; vertical-align:baseline; }
+    .fixture-weekday { display:inline; margin-inline-end:.25em; }
+    .fixture-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .fixture-actions a { display:inline-flex; align-items:center; min-height:44px; color:var(--lf-accent); text-decoration:none; font-size:14px; }
+    .fixture-actions a:focus-visible { outline:2px solid var(--lf-accent); }
+    .fixture-actions small { color:var(--lf-muted); font-size:11px; }
+    .paired-fixture .availability { margin:0; gap:8px; }
+    .paired-fixture .availability legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .paired-fixture .availability button { padding:8px 3px; border-radius:8px; font-size:12px; }
+    .paired-fixture .availability button:nth-of-type(1) { color:#34d399; background:#10b9811a; border-color:#10b98133; }
+    .paired-fixture .availability button:nth-of-type(2) { color:#f87171; background:#ef44441a; border-color:#ef444433; }
+    .paired-fixture .availability button[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:-2px; font-weight:700; }
+  }
+  @media(min-width:320px) and (max-width:819px) {
+    .calendar-page:not(.match-list):has(.player-picker) { position:relative; --picker-width:clamp(78px,25vw,150px); }
+    .calendar-page:not(.match-list):has(.player-picker) > header { padding-inline-end:calc(var(--picker-width) + 8px); }
+    .calendar-page:not(.match-list) .player-picker { position:absolute; inset:0 0 auto auto; width:var(--picker-width); margin:0; }
+    .calendar-page:not(.match-list) .picker-label-full { display:none; }
+    .calendar-page:not(.match-list) .picker-label-compact { display:inline; }
+    .calendar-page:not(.match-list) .player-picker label { position:absolute; top:4px; left:8px; font-size:10px; line-height:13px; pointer-events:none; }
+    .calendar-page:not(.match-list) .player-picker select { height:44px; padding:16px 4px 2px; font-size:12px; }
+  }
+  @media(max-width:819px) {
+    .category-tabs { margin-top:6px; }
+    /* The reference's 32px month row sits inside a 44px touch target. */
+    .calendar-page:not(.match-list) .month-heading button { margin-block:-6px; }
+    .calendar-page:not(.match-list) .month-arrow { margin-inline:-7px; }
+    .month-toggle { position:relative; border-color:transparent; }
+    .month-toggle::after { content:''; position:absolute; inset:6px -1px; border:1px solid var(--lf-line); border-radius:4px; pointer-events:none; }
+  }
   @media(min-width:820px) and (max-width:1023px), (min-width:1200px) {
     .calendar-page { grid-template-columns:minmax(320px,.82fr) minmax(0,1.18fr); align-items:start; }
   }

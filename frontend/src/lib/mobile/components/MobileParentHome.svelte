@@ -82,9 +82,6 @@
     }
   });
 
-  function organizationLabel(id: string): string {
-    return id === 'lefteria_fc_academy' ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC';
-  }
   function calendarDateLabel(day: string): string {
     return formatCalendarDate(day, { weekday: 'short', day: 'numeric', month: 'short' });
   }
@@ -99,8 +96,10 @@
 
   <section class="parent-section app-surface" aria-labelledby={id + '-children-heading'} data-testid="parent-children-overview">
     <div class="parent-section-heading">
-      <h2 id={id + '-children-heading'}>Τα παιδιά μου</h2>
-      <button type="button" disabled={busy} onclick={() => void onChildren()}>Όλα τα παιδιά <span aria-hidden="true">›</span></button>
+      <h2 id={id + '-children-heading'}>Τα Παιδιά Μου</h2>
+      {#if familyStatus === 'ready' && family && family.children.length > 1}
+        <button type="button" disabled={busy} onclick={() => void onChildren()}>Όλα τα παιδιά <span aria-hidden="true">›</span></button>
+      {/if}
     </div>
     {#if familyStatus === 'idle' || familyStatus === 'loading'}
       <p class="parent-notice" role="status" data-testid="parent-home-family-loading">Έλεγχος επαληθευμένων συνδέσεων…</p>
@@ -118,14 +117,14 @@
             <article class="parent-child-card" data-testid="parent-home-child">
               <button class="parent-select-schedule" type="button" disabled={busy} aria-label={'Εμφάνιση προγράμματος για '+child.name}
                 aria-pressed={activeChild?.id===child.id} onclick={()=>{selectedChildId=child.id;}} data-testid="parent-home-select-child">
-              <span class="parent-child-avatar" aria-hidden="true">{child.name.trim().charAt(0).toLocaleUpperCase('el-GR')}</span>
+              <span class="parent-child-avatar" aria-hidden="true"><MobileIcon name="user" size={18}/></span>
               <span class="parent-child-copy">
                 <strong>{child.name}</strong>
-                <small>{organizationLabel(child.organization_id)} · {child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</small>
+                <small>{family.children.length === 1 ? 'Πρόγραμμα παίκτη' : child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</small>
               </span>
               </button>
               <button type="button" aria-label={'Πρόγραμμα για ' + child.name} disabled={busy}
-                onclick={() => void onCalendar(child.id)} data-testid="parent-home-child-calendar"><span aria-hidden="true">›</span></button>
+                onclick={() => void onCalendar(child.id)} data-testid="parent-home-child-calendar"><MobileIcon name="chevron" size={18}/></button>
             </article>
           {/each}
         </div>
@@ -157,14 +156,14 @@
 
   <section class="parent-section app-surface" aria-labelledby={id + '-schedule-heading'} data-testid="parent-upcoming-schedule">
     <div class="parent-section-heading">
-      <h2 id={id + '-schedule-heading'}>Σήμερα & επόμενα</h2>
+      <h2 id={id + '-schedule-heading'}>Σήμερα &amp; Επόμενα</h2>
       {#if activeChild}
         <button type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
-          data-testid="parent-home-open-calendar">Ημερολόγιο <span aria-hidden="true">›</span></button>
+          data-testid="parent-home-open-calendar">Ημερολόγιο</button>
       {/if}
     </div>
     {#if activeChild}
-      <p class="parent-scope" data-testid="parent-home-schedule-scope">Πρόγραμμα: {activeChild.name} · {formatCalendarDate(today, { month: 'long', year: 'numeric' })}</p>
+      <p class="parent-scope" class:visually-hidden={family?.children.length === 1} data-testid="parent-home-schedule-scope">Πρόγραμμα: {activeChild.name} · {formatCalendarDate(today, { month: 'long', year: 'numeric' })}</p>
       {#if calendarStatus === 'error'}
         <div class="parent-notice parent-error" role="alert" data-testid="parent-home-calendar-error">
           <p>{calendarError || 'Το πρόγραμμα δεν είναι διαθέσιμο.'}</p>
@@ -180,19 +179,30 @@
         <div class="parent-schedule-list" data-testid="parent-home-events">
           {#each upcoming as event (event.kind + ':' + event.id)}
             {@const ownRsvp=parentHomeRsvp(event,activeChild.id)}
+            {@const rsvpLabel = ownRsvp === 'going' ? 'Θα έρθει' : ownRsvp === 'not_going' ? 'Δεν θα έρθει' : ownRsvp === 'maybe' ? 'Ίσως' : 'Χωρίς απάντηση'}
             <article class="parent-event" data-testid="parent-home-event">
-              <strong class="parent-event-date">{event.start_time || '—'}</strong>
-              <span class="event-symbol"><MobileIcon name={event.kind==='match'?'trophy':'calendar'} size={16}/></span>
-              <div class="parent-event-copy">
-                <span>{CALENDAR_KIND_LABELS[event.kind as keyof typeof CALENDAR_KIND_LABELS] ?? 'Δραστηριότητα'} · {calendarDateLabel(event.date)}</span>
-                <h3>{event.title}</h3>
-                {#if event.location}<p>{event.location}</p>{/if}
+              <div class="parent-event-row">
+                <strong class="parent-event-date">{event.start_time || '—'}</strong>
+                <span class="event-symbol">
+                  {#if event.kind === 'training'}
+                    <svg class="parent-icon" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 19 8.1-16.4a1 1 0 0 1 1.8 0L21 19M3 19c0 1.66 4.03 3 9 3s9-1.34 9-3-4.03-3-9-3-9 1.34-9 3Z"/></svg>
+                  {:else}
+                    <MobileIcon name={event.kind==='match'?'trophy':'calendar'} size={17}/>
+                  {/if}
+                </span>
+                <div class="parent-event-copy">
+                  <span>{CALENDAR_KIND_LABELS[event.kind as keyof typeof CALENDAR_KIND_LABELS] ?? 'Δραστηριότητα'} · {calendarDateLabel(event.date)}</span>
+                  <h3><button type="button" disabled={busy} onclick={() => void onCalendar(activeChild.id)}
+                    aria-label={event.title + ' · Ημερολόγιο για ' + activeChild.name}>{event.title}</button></h3>
+                  {#if event.location}<p>{event.location}</p>{/if}
+                </div>
               </div>
-              <button type="button" aria-label={'Ημερολόγιο για ' + activeChild.name} disabled={busy}
-                onclick={() => void onCalendar(activeChild.id)}><span aria-hidden="true">›</span></button>
               {#if onRespond && !event.is_cancelled}
                 <details class="parent-rsvp">
-                  <summary data-testid="parent-home-event-rsvp">Δήλωση συμμετοχής: {ownRsvp==='going'?'Θα έρθει':ownRsvp==='not_going'?'Δεν θα έρθει':ownRsvp==='maybe'?'Ίσως':'Χωρίς απάντηση'}</summary>
+                  <summary data-testid="parent-home-event-rsvp" aria-label={'Δήλωση συμμετοχής: ' + rsvpLabel + ' · ' + event.title + ' · ' + activeChild.name}>
+                    <MobileIcon name="chevron" size={15}/>
+                    <span>{ownRsvp ? rsvpLabel : 'Συμμετοχή'}</span>
+                  </summary>
                   <fieldset class="parent-home-rsvp-actions" disabled={busy} data-testid="parent-home-rsvp-actions">
                     <legend>Απάντηση συμμετοχής για {activeChild.name}</legend>
                     {#each [['going','Θα έρθει'],['not_going','Δεν θα έρθει'],['maybe','Ίσως']] as choice}
@@ -202,7 +212,7 @@
                   </fieldset>
                 </details>
               {:else}
-                <p class="parent-rsvp" data-testid="parent-home-event-rsvp">Δήλωση συμμετοχής: {ownRsvp==='going'?'Θα έρθει':ownRsvp==='not_going'?'Δεν θα έρθει':ownRsvp==='maybe'?'Ίσως':'Χωρίς απάντηση'}</p>
+                <p class="parent-rsvp" data-testid="parent-home-event-rsvp">Δήλωση συμμετοχής: {rsvpLabel}</p>
               {/if}
             </article>
           {/each}
@@ -219,33 +229,33 @@
   </section>
 
   <section class="parent-section app-surface parent-shortcuts" aria-labelledby={id + '-shortcuts-heading'} data-testid="parent-home-shortcuts">
-    <h2 class="sr-only" id={id + '-shortcuts-heading'}>Γρήγορη πρόσβαση</h2>
+    <h2 class="visually-hidden" id={id + '-shortcuts-heading'}>Γρήγορη πρόσβαση</h2>
     <div class="parent-shortcut-grid">
       {#if onMessages}
         <button type="button" disabled={busy} onclick={()=>void onMessages()} data-testid="parent-shortcut-messages">
-          <MobileIcon name="messages" size={23} /><strong>Μηνύματα</strong>
+          <MobileIcon name="messages" size={22} /><strong>Μηνύματα</strong>
         </button>
       {:else}
-        <div class="parent-shortcut-pending"><MobileIcon name="messages" size={23} /><strong>Μηνύματα</strong><small>Under Developments</small></div>
+        <div class="parent-shortcut-pending"><MobileIcon name="messages" size={22} /><strong>Μηνύματα</strong><small>Under Developments</small></div>
       {/if}
       {#if onAnnouncements}
         <button type="button" disabled={busy} onclick={()=>void onAnnouncements()} data-testid="parent-shortcut-announcements">
-          <MobileIcon name="bell" size={23}/><strong>Ανακοινώσεις</strong>
+          <svg class="parent-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-5v12L3 14zM7.5 15.3l1.6 4.5a1 1 0 0 1-.94 1.34h-1a1 1 0 0 1-.95-.68L4 14.5"/></svg><strong>Ανακοινώσεις</strong>
         </button>
       {/if}
       {#if onFinancials}
         <button type="button" disabled={busy} onclick={()=>void onFinancials()} data-testid="parent-shortcut-financials">
-          <MobileIcon name="wallet" size={23} /><strong>Πληρωμές</strong>
+          <svg class="parent-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20"/></svg><strong>Πληρωμές</strong>
         </button>
       {:else}
-        <div class="parent-shortcut-pending"><MobileIcon name="wallet" size={23} /><strong>Πληρωμές</strong><small>Under Developments</small></div>
+        <div class="parent-shortcut-pending"><svg class="parent-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20"/></svg><strong>Πληρωμές</strong><small>Under Developments</small></div>
       {/if}
       {#if onEducation}
         <button type="button" disabled={busy} onclick={() => void onEducation()} data-testid="parent-shortcut-education">
-          <MobileIcon name="grid" size={23} /><strong>Εκπαίδευση</strong>
+          <MobileIcon name="book" size={22} /><strong>Εκπαίδευση</strong>
         </button>
       {:else}
-        <div class="parent-shortcut-pending"><MobileIcon name="grid" size={23} /><strong>Εκπαίδευση</strong><small>Under Developments</small></div>
+        <div class="parent-shortcut-pending"><MobileIcon name="book" size={22} /><strong>Εκπαίδευση</strong><small>Under Developments</small></div>
       {/if}
     </div>
   </section>
@@ -254,7 +264,7 @@
       <img class="promo-photo" src={publicImages.supporter} alt="" loading="lazy"/>
       <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
       <span><strong>Μαζί για το μέλλον τους</strong><small>ΛΕΥΤΕΡΙΑ FC · ΜΙΑ ΟΜΑΔΑ, ΜΙΑ ΟΙΚΟΓΕΝΕΙΑ</small></span>
-      <MobileIcon name="arrow" size={22}/>
+      <MobileIcon name="chevron" size={22}/>
     </button>
   {/if}
   {#if activeChild && pendingResponses.length>0 && onRespond}
@@ -315,6 +325,8 @@
 </section>
 
 <style>
+  .visually-hidden { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .parent-icon { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   .parent-home { display:grid; min-width:0; gap:14px; }
   .parent-greeting { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .parent-greeting h1 { margin:0; font:700 16px/1.2 var(--lf-heading); overflow-wrap:anywhere; }
@@ -324,7 +336,9 @@
   .parent-section.app-surface { padding:0; border:0; background:none; }
   .parent-section-heading { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; }
   .parent-section h2 { margin:0 0 8px; font:600 16px/1.45 system-ui,sans-serif; }
-  .parent-section-heading h2 { margin:0; }
+  .parent-section-heading h2 { margin:0; font:600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  .parent-section:has(.parent-child-list) .parent-section-heading, .parent-section[data-testid="parent-upcoming-schedule"] .parent-section-heading { margin-bottom:10px; }
+  .parent-section:has(.parent-child-list) { margin-bottom:6px; }
   .parent-section-heading button, .parent-error button, .parent-select-schedule, .parent-home-rsvp-actions button, .parent-response-buttons button {
     min-height:44px;
     padding:8px 11px;
@@ -345,15 +359,17 @@
   .parent-child-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
   .parent-child-card { display:flex; min-width:0; min-height:68px; align-items:center; border:1px solid var(--lf-line); border-left:2px solid var(--lf-accent); border-radius:5px; background:linear-gradient(115deg,color-mix(in srgb,var(--lf-accent) 8%,transparent),#111 55%); }
   .parent-select-schedule { display:flex; flex:1; align-self:stretch; align-items:center; gap:7px; min-width:0; padding:7px 0 7px 7px; border:0; background:transparent; text-align:left; }
-  .parent-select-schedule[aria-pressed='true'] .parent-child-avatar { border-color:var(--lf-accent); }
-  .parent-child-avatar { display:grid; flex:none; place-items:center; width:38px; height:38px; border:2px solid color-mix(in srgb,var(--lf-accent) 40%,transparent); border-radius:50%; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
+  .parent-child-list:has(> :nth-child(2)) .parent-select-schedule[aria-pressed='true'] .parent-child-avatar { border-color:var(--lf-accent); }
+  .parent-child-avatar { display:grid; flex:none; place-items:center; width:38px; height:38px; border:2px solid color-mix(in srgb,var(--lf-accent) 65%,transparent); border-radius:50%; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
   .parent-child-copy { display:grid; gap:4px; min-width:0; }
   .parent-child-copy strong { font:700 14px/1.05 var(--lf-heading); overflow-wrap:anywhere; }
-  .parent-child-copy small { color:var(--lf-muted); font-size:10px; line-height:1.25; overflow-wrap:anywhere; }
+  .parent-child-copy small { color:var(--lf-muted); font-size:10px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .parent-scope { margin:0 0 8px; color:var(--lf-muted); font-size:13px; }
   .parent-home-rsvp-actions button[aria-pressed='true'] { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-weight:700; }
-  .parent-child-card>button:not(.parent-select-schedule), .parent-event>button { display:grid; place-items:center; flex:none; width:32px; min-height:44px; padding:0; border:0; background:transparent; color:var(--lf-accent); font-size:22px; cursor:pointer; }
-  .parent-child-card:has([aria-pressed='true']) { border-color:var(--lf-accent); }
+  .parent-child-card>button:not(.parent-select-schedule) { display:grid; place-items:center; flex:none; width:32px; min-height:44px; padding:0; border:0; background:transparent; color:var(--lf-accent); font-size:22px; cursor:pointer; }
+  .parent-child-list:has(> :nth-child(2)) .parent-child-card:has([aria-pressed='true']) { border-color:var(--lf-accent); }
+  .parent-child-card > button:not(.parent-select-schedule) :global(svg) { transform:rotate(-90deg); }
+  .parent-child-card:only-child .parent-select-schedule { flex:0 1 auto; }
   .parent-schedule-list { border:1px solid var(--lf-line); border-radius:6px; overflow:hidden; }
   .parent-section.parent-cancellations { padding:12px; border:1px solid #9c654f; border-radius:7px; background:#332820; }
   .parent-cancellations h2 { color:#ffcbab; }
@@ -371,20 +387,30 @@
   .parent-home-rsvp-actions { border:0; padding:0; margin:8px 0 0; }
   .parent-home-rsvp-actions legend { margin-bottom:5px; color:var(--lf-muted); font-size:14px; }
 
-  .parent-event { display:grid; grid-template-columns:40px 32px minmax(0,1fr) 32px; align-items:center; gap:7px; min-height:56px; padding:7px 9px; border-bottom:1px solid var(--lf-line); background:#0d0f10; }
+  .parent-event { position:relative; border-bottom:1px solid var(--lf-line); background:#0d0f10; }
   .parent-event:last-child { border:0; }
-  .parent-event-date { text-align:center; font-size:13px; font-variant-numeric:tabular-nums; }
-  .event-symbol { display:grid; place-items:center; width:32px; height:32px; border-radius:3px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); color:var(--lf-accent); }
-  .parent-event-copy > span { color:var(--lf-accent); font-size:11px; }
-  .parent-rsvp { grid-column:1/-1; margin:0; color:var(--lf-muted); font-size:13px; }
-  .parent-rsvp summary { padding:6px 0; cursor:pointer; }
+  .parent-event-row { display:grid; grid-template-columns:48px 32px minmax(0,1fr); align-items:center; gap:12px; min-height:70.4px; padding:7px 54px 7px 9px; }
+  .parent-event-date { text-align:center; font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; }
+  .event-symbol { display:grid; place-items:center; width:32px; height:32px; border-radius:3px; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
   .parent-event-copy { min-width:0; }
-  .parent-event-copy h3 { margin:4px 0; font-size:16px; overflow-wrap:anywhere; }
-  .parent-event-copy p { margin:0; color:var(--lf-muted); font-size:14px; }
+  .parent-event-copy > span { display:block; color:var(--lf-accent); font-size:13px; line-height:1.4; text-transform:uppercase; letter-spacing:.025em; }
+  .parent-event-copy h3 { margin:2px 0; font-size:16px; line-height:1; overflow-wrap:anywhere; }
+  .parent-event-copy h3 button { color:inherit; font:inherit; text-align:left; padding:0; border:0; background:transparent; cursor:pointer; }
+  .parent-event-copy h3 button::after { content:''; position:absolute; inset:0 54px auto 0; height:70px; }
+  .parent-event-copy p { margin:0; color:var(--lf-muted); font-size:14px; line-height:1.3; }
+  .parent-rsvp { margin:0; color:var(--lf-muted); font-size:13px; }
+  .parent-rsvp summary { position:absolute; inset:0 0 auto auto; width:54px; min-height:70px; display:grid; align-content:center; justify-items:center; gap:4px; padding:3px; color:var(--lf-muted); font-size:10px; line-height:1.1; cursor:pointer; list-style:none; text-align:center; }
+  .parent-rsvp summary span { white-space:nowrap; font-size:10px; }
+  .parent-event-copy button:focus-visible::after { outline:2px solid var(--lf-accent); outline-offset:-3px; }
+  .parent-rsvp summary::-webkit-details-marker { display:none; }
+  .parent-rsvp summary :global(svg) { transform:rotate(-90deg); }
+  .parent-rsvp[open] summary :global(svg) { transform:none; color:var(--lf-accent); }
+  .parent-rsvp fieldset, p.parent-rsvp { padding:5px 9px 12px; }
   .parent-more-note { font-size:14px; }
 
-  .parent-shortcut-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
-  .parent-shortcut-grid>button, .parent-shortcut-pending { display:grid; align-content:center; justify-items:center; gap:6px; min-width:0; min-height:76px; padding:8px 4px; border:1px solid var(--lf-line); border-radius:5px; background:#101212; color:var(--lf-text); font:700 12px/1.05 var(--lf-heading); text-align:center; overflow-wrap:anywhere; }
+  .parent-shortcuts { margin-top:6px; margin-bottom:2px; }
+  .parent-shortcut-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+  .parent-shortcut-grid>button, .parent-shortcut-pending { display:grid; align-content:center; justify-items:center; gap:8px; min-width:0; min-height:77px; padding:8px 4px; border:1px solid var(--lf-line); border-radius:5px; background:linear-gradient(145deg,#151515,#0d0d0d); color:var(--lf-text); font:600 12px/1.1 var(--lf-heading); text-align:center; overflow-wrap:anywhere; }
   .parent-shortcut-grid>button { cursor:pointer; }
   .parent-shortcut-grid>button:hover:not(:disabled) { border-color:var(--lf-brand-edge); background:var(--lf-elevated); }
   .parent-shortcut-grid :global(svg) { color:var(--lf-accent); }
@@ -392,7 +418,7 @@
   .parent-secondary button { display:flex; align-items:center; gap:6px; min-height:44px; border:0; padding:4px 8px; background:none; color:var(--lf-accent); cursor:pointer; }
   .parent-shortcut-pending small { color:var(--lf-muted); font-size:12px; }
 
-  .parent-promo { position:relative; isolation:isolate; grid-column:1/-1; display:flex; align-items:center; gap:12px; min-height:112px; width:100%; overflow:hidden; padding:18px 16px; border:1px solid color-mix(in srgb,var(--lf-accent) 26%,transparent); border-radius:6px; background:#251a08; color:#fff; text-align:left; cursor:pointer; }
+  .parent-promo { position:relative; isolation:isolate; grid-column:1/-1; display:flex; align-items:center; gap:12px; min-height:112px; width:100%; overflow:hidden; padding:18px 16px; border:1px solid color-mix(in srgb,var(--lf-accent) 26%,transparent); border-radius:6px; background:radial-gradient(ellipse at 80% 15%,color-mix(in srgb,var(--lf-accent) 30%,transparent),transparent 38%),repeating-linear-gradient(125deg,color-mix(in srgb,var(--lf-accent) 4%,transparent) 0 2px,transparent 2px 16px),linear-gradient(115deg,#251a08,#12100b 58%,#080808); color:#fff; text-align:left; cursor:pointer; }
   .promo-photo, .parent-promo::after { position:absolute; inset:0; z-index:-1; width:100%; height:100%; }
   .promo-photo { object-fit:cover; opacity:.48; }
   .parent-promo::after { content:''; background:linear-gradient(90deg,#000d,#0006 64%,#0003); }
@@ -400,7 +426,7 @@
   .parent-promo span { flex:1; display:grid; gap:7px; }
   .parent-promo strong { max-width:210px; font:800 26px/.98 var(--lf-heading); text-transform:uppercase; }
   .parent-promo small { color:var(--lf-accent); font:700 11px/1.15 var(--lf-heading); letter-spacing:.08em; }
-  .parent-promo :global(svg) { flex:none; color:var(--lf-accent); }
+  .parent-promo :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
     .parent-home { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:start; }
     .parent-section:not(.parent-shortcuts) { grid-column:1/-1; }
@@ -408,7 +434,8 @@
     .parent-child-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
   @media(max-width:359px) {
-    .parent-event { column-gap:6px; }
-    .parent-child-list { grid-template-columns:minmax(0,1fr); }
+    .parent-event-row { grid-template-columns:40px 32px minmax(0,1fr); column-gap:7px; }
+    .parent-child-copy strong { font-size:12px; }
+    .parent-shortcut-grid > button, .parent-shortcut-pending { min-height:85px; }
   }
 </style>

@@ -98,6 +98,16 @@ export function isCompletedMatch(item: MobileCalendarItem): boolean {
   return !item.is_cancelled && finishedMatchStatuses.has((item.status ?? '').trim().toLowerCase());
 }
 
+/** Native and imported member fixtures join their two team names with this separator. */
+export function calendarMatchTeams(title: string): [string, string] | null {
+  const separator = ' – ';
+  const at = title.indexOf(separator);
+  if (at < 0 || at !== title.lastIndexOf(separator)) return null;
+  const home = title.slice(0, at).trim();
+  const away = title.slice(at + separator.length).trim();
+  return home && away ? [home, away] : null;
+}
+
 export function calendarMatchStatus(item: MobileCalendarItem): string {
   if (item.is_cancelled) return 'Ακυρώθηκε';
   if (isCompletedMatch(item)) return 'Ολοκληρώθηκε';
