@@ -13,7 +13,7 @@ const teamScope=read('frontend/src/lib/public/team-scope.ts');
 test('academy and Club sponsor strips use only matching record organizations',()=>{
   for(const [name,source] of [['OrganizationSponsorStrip',strip],['academy/+page',academy],['team/+page',team]])
     assert.ok(compile(source,{filename:name+'.svelte',generate:'server'}).js.code.length>100);
-  assert.match(strip,/sponsors\.filter\(item => item\.organization_id === organization\)/);
+  assert.match(strip,/withCatalogSlugs\('sponsors',sponsors,organization\)/);
   assert.match(strip,/\/sponsors\/academy/);
   assert.match(strip,/\/sponsors\/first-team/);
   assert.match(strip,/catalogHref\('sponsors',sponsor,sponsor\.name\)/);

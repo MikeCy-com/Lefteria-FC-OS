@@ -1,6 +1,8 @@
+import type { PublicTeam } from './types';
+import { requestedClubTeam } from './team-scope.ts';
 import type { PublicGroup, PublicArticle, PublicOrganization } from './types';
 import { articleLink, newsLink } from './content.ts';
-import { publicSlug } from './public-urls.ts';
+import { academyGroupSegment, resolveAcademyGroup } from './academy-group-urls.ts';
 import type { PublicIconName } from './icon-types';
 
 export type PublicMenuLink = readonly [id: string, label: string, path: string];
@@ -14,7 +16,7 @@ export const publicNavigation: readonly PublicNavigationItem[] = [
     ["about", "Η ιστορία μας", "/about"], ["join", "Γίνε μέλος", "/join"], ["seasons", "Παλαιότερες σεζόν", "/seasons"],
     ["partners", "Συνεργάτες", "/partners"], ["sponsors-team", "Χορηγοί πρώτης ομάδας", "/sponsors/first-team"], ["sponsors-academy", "Χορηγοί ακαδημίας", "/sponsors/academy"],
   ] },
-  { id: "team", label: "ΠΡΩΤΗ ΟΜΑΔΑ", icon: 'users', items: [
+  { id: "team", label: "ΟΜΑΔΑ", icon: 'users', items: [
     ["overview", "Πρώτη ομάδα", "/team"], ["roster", "Ρόστερ", "/team?tab=roster"], ["staff", "Τεχνικό επιτελείο", "/team?tab=staff"],
     ["schedule", "Πρόγραμμα αγώνων", "/team?tab=schedule"], ["results", "Αποτελέσματα", "/team?tab=results"],
     ["standings", "Βαθμολογία", "/team/standings"], ["statistics", "Στατιστικά", "/team?tab=statistics"],
@@ -33,8 +35,7 @@ export const publicNavigation: readonly PublicNavigationItem[] = [
   { id: "contact", label: "ΕΠΙΚΟΙΝΩΝΙΑ", path: "/contact", icon: 'phone' },
 ];
 export function academyGroupLink(group: Pick<PublicGroup, 'id' | 'name'>): string {
-  const slug = publicSlug(group.name);
-  return '/academy/' + (slug ? slug + '--' : '') + encodeURIComponent(group.id);
+  return '/academy/' + academyGroupSegment(group);
 }
 export function categoryLinks(item: PublicNavigationItem, groups: PublicGroup[]): readonly PublicMenuLink[] {
   return item.id === 'academy' ? [...(item.items ?? []), ...groups.map(group =>
@@ -60,7 +61,15 @@ function scopedOwner(url: URL): 'academy' | 'team' | 'club' {
   if (url.pathname === '/sponsors/first-team') return 'team';
   return url.searchParams.get('scope') === 'academy' ? 'academy' : url.searchParams.get('scope') === 'first_team' ? 'team' : 'club';
 }
-export function matchNavigationKey(location: NavigationLocation): string | null {
+function teamNavigationIdentity(url: URL, teams?: readonly PublicTeam[]): string | null {
+  const values = [...url.searchParams.getAll('team'), ...url.searchParams.getAll('team_id')];
+  if (!values.length) return '';
+  if (values.length !== 1 || !values[0]) return null;
+  if (teams !== undefined) return requestedClubTeam(url,teams)?.id ?? null;
+  const selector=url.searchParams.has('team')?'team':'team_id';
+  return selector+'='+values[0];
+}
+export function matchNavigationKey(location: NavigationLocation, teams?: readonly PublicTeam[]): string | null {
   const raw = new URL(typeof location === 'string' ? location : location.href, 'https://navigation.invalid');
   const path = raw.pathname.replace(/\/+$/, '');
   // The actual redirect routes discard query parameters.
@@ -71,9 +80,12 @@ export function matchNavigationKey(location: NavigationLocation): string | null 
   const match = path === '/team/standings' ||
     (path === '/team' && (tab === 'standings' || (tab === 'overview' && raw.hash === '#standings')))
     ? 'standings' : path === '/team' && (tab === 'schedule' || tab === 'results') ? tab : null;
-  const selector=raw.searchParams.has('team')?'team':'team_id';
-  const team = raw.searchParams.get(selector);
-  return match && team ? match + '?' + selector + '=' + encodeURIComponent(team) : match;
+  const scoped=teamNavigationIdentity(raw,teams);
+  if (!match || scoped === null) return null;
+  if (!scoped) return match;
+  const equal=scoped.indexOf('=');
+  return teams !== undefined ? match+'?team_id='+encodeURIComponent(scoped) :
+    match+'?'+scoped.slice(0,equal)+'='+encodeURIComponent(scoped.slice(equal+1));
 }
 export function navigationOwner(location: NavigationLocation, organization: PublicOrganization = 'lefteria_fc'): string | null {
   const url = navigationLocation(location); const path = url.pathname;
@@ -114,12 +126,9 @@ function academyIdentity(pathname: string, groups: readonly PublicGroup[]): stri
   if (!pathname.startsWith('/academy/')) return null;
   let value: string;
   try { value = decodeURIComponent(pathname.slice('/academy/'.length).split('/')[0]); } catch { return null; }
-  if (groups.some(group => group.id === value)) return value;
-  const separator = value.indexOf('--');
-  const suffix = separator > 0 ? value.slice(separator + 2) : null;
-  return suffix && groups.some(group => group.id === suffix) ? suffix : null;
+  return resolveAcademyGroup(value, groups)?.id ?? null;
 }
-export function navigationLinkCurrent(path: string, location: NavigationLocation, groups: readonly PublicGroup[] = []): 'page' | 'location' | undefined {
+export function navigationLinkCurrent(path: string, location: NavigationLocation, groups: readonly PublicGroup[] = [], teams?: readonly PublicTeam[]): 'page' | 'location' | undefined {
   if (!path.startsWith('/') || path.startsWith('//')) return undefined;
   const target = navigationLocation(path); const current = navigationLocation(location);
   if (within(target.pathname, '/pages') && within(current.pathname, '/pages')) {
@@ -134,8 +143,8 @@ export function navigationLinkCurrent(path: string, location: NavigationLocation
         (target.hash && target.hash !== current.hash)) return undefined;
     return 'page';
   }
-  const targetMatch = matchNavigationKey(path);
-  const currentMatch = matchNavigationKey(location);
+  const targetMatch = matchNavigationKey(path,teams);
+  const currentMatch = matchNavigationKey(location,teams);
   if (targetMatch || currentMatch) {
     if (!targetMatch || targetMatch !== currentMatch || (target.hash && target.hash !== current.hash)) return undefined;
     return target.hash || (current.pathname === '/team' && teamTab(current) === 'overview' && current.hash === '#standings') ? 'location' : 'page';
@@ -143,7 +152,8 @@ export function navigationLinkCurrent(path: string, location: NavigationLocation
   if (target.pathname === '/team' && current.pathname === '/team') {
     const targetTab = teamTab(target);
     const currentTab = teamTab(current);
-    if (targetTab !== currentTab || ['team','team_id'].some(key=>target.searchParams.get(key)!==current.searchParams.get(key))) return undefined;
+    const targetTeam=teamNavigationIdentity(target,teams), currentTeam=teamNavigationIdentity(current,teams);
+    if (targetTab !== currentTab || targetTeam === null || targetTeam !== currentTeam) return undefined;
     if (target.hash) return target.hash === current.hash ? 'location' : undefined;
     // The standings link owns this anchored destination, not generic overview.
     return current.hash === '#standings' && targetTab === 'overview' ? undefined : 'page';

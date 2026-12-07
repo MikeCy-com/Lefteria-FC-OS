@@ -31,8 +31,9 @@ public sealed class PublicRosterPermalinks : Migration
         PERFORM public_content.reserve_imported_route_id(kind,id)
           FROM public_sections.documents WHERE snapshot_version=_version AND kind IN ('player','staff')
           ORDER BY kind COLLATE "C",id COLLATE "C";
+        -- Archived or declared ages are not current publication authority.
         PERFORM public_content.claim_route_slug(kind,organization_id,'el',id,
-          CASE WHEN kind='player' AND (organization_id='lefteria_fc_academy' OR coalesce((data_json->>'age')::int,0)<18)
+          CASE WHEN kind='player'
             THEN CASE WHEN organization_id='lefteria_fc_academy' THEN 'akadimia-paiktis' ELSE 'paiktis' END
             ELSE coalesce(nullif(btrim(data_json->>'name'),''),kind) END)
           FROM public_sections.documents WHERE snapshot_version=_version AND kind IN ('player','staff')
@@ -53,9 +54,16 @@ public sealed class PublicRosterPermalinks : Migration
         FOR EACH ROW EXECUTE FUNCTION public_sections.reserve_current_roster_routes();
 
       CREATE VIEW public_sections.published_roster_routes WITH (security_barrier=true) AS
-        SELECT d.kind,d.organization_id,d.id,max(a.slug) FILTER(WHERE a.is_current) AS slug,
-          coalesce(array_agg(a.slug ORDER BY a.slug) FILTER(WHERE NOT a.is_current AND
-            (d.kind='staff' OR (d.organization_id='lefteria_fc' AND (d.data_json->>'age')::int>=18))),ARRAY[]::text[]) AS aliases
+        SELECT d.kind,d.organization_id,d.id,max(a.slug) FILTER(WHERE a.is_current AND
+            (d.kind='staff' OR (a.basis=CASE WHEN d.organization_id='lefteria_fc_academy'
+              THEN 'akadimia-paiktis' ELSE 'paiktis' END
+              AND a.slug COLLATE "C" ~ CASE WHEN d.organization_id='lefteria_fc_academy'
+                THEN '^akadimia-paiktis(-[2-9]|-[1-9][0-9]+)?$' ELSE '^paiktis(-[2-9]|-[1-9][0-9]+)?$' END))) AS slug,
+          coalesce(array_agg(a.slug ORDER BY a.slug) FILTER(WHERE NOT a.is_current AND d.kind='staff'),ARRAY[]::text[]) AS aliases,
+          ((CASE WHEN d.kind='player' THEN d.id COLLATE "C" ~ '^(?:[0-9a-f]{24}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$'
+                 ELSE d.id COLLATE "C" ~ '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$' END)
+           AND NOT EXISTS (SELECT 1 FROM public_content.route_slug_aliases r WHERE r.route_kind=d.kind AND r.locale='el'
+             AND r.slug=d.id)) AS legacy_available
         FROM public_sections.current c JOIN public_sections.documents d USING(snapshot_version)
         JOIN public_content.route_slug_aliases a ON a.route_kind=d.kind AND a.organization_id=d.organization_id
           AND a.entity_id=d.id AND a.locale='el'
@@ -82,7 +90,10 @@ public sealed class PublicRosterPermalinks : Migration
         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public_content.reserve_imported_team_routes();
       CREATE VIEW public_content.published_team_routes WITH (security_barrier=true) AS
         SELECT d.organization_id,d.id,max(a.slug) FILTER(WHERE a.is_current) AS slug,
-          coalesce(array_agg(a.slug ORDER BY a.slug) FILTER(WHERE NOT a.is_current),ARRAY[]::text[]) AS aliases
+          coalesce(array_agg(a.slug ORDER BY a.slug) FILTER(WHERE NOT a.is_current),ARRAY[]::text[]) AS aliases,
+          (d.id COLLATE "C" ~ '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$'
+           AND NOT EXISTS (SELECT 1 FROM public_content.route_slug_aliases r WHERE r.route_kind='team' AND r.locale='el'
+             AND r.slug=d.id)) AS legacy_available
         FROM public_content.documents d JOIN public_content.route_slug_aliases a ON a.route_kind='team'
           AND a.organization_id=d.organization_id AND a.entity_id=d.id AND a.locale='el'
         WHERE d.kind='team' GROUP BY d.organization_id,d.id;

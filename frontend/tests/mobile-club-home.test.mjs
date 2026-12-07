@@ -29,7 +29,7 @@ test('club home projects the next published first-team match and two most recent
     ['release-3', null],
     ['release-2', '/media/story.webp']
   ]);
-  assert.deepEqual(preview?.recent.map(item=>item.slug),['nea-proponisis','anagnosi-omada-2026-12-04-training-update']);
+  assert.deepEqual(preview?.recent.map(item=>item.slug),['nea-proponisis','release-2']);
 });
 
 test('club home distinguishes unavailable projection from an empty verified publication', () => {

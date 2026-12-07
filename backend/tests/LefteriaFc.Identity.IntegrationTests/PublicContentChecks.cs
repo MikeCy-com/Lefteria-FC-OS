@@ -132,7 +132,9 @@ internal sealed partial class IdentityHttpChecks
             // Use the existing disposable fixture, never a hosted database.
             await AssertNewsQueryParityAsync(client);
             await database.AssertPublicRouteSlugRegistryAsync();
+            await database.AssertPublicCatalogRoutePublicationAsync();
             await database.AssertNewsSlugRegistryAsync();
+            await database.AssertNewsPermalinkTitleNormalizationAsync();
             await database.AssertConcurrentNewsSlugClaimAsync();
             await database.AssertConcurrentNewsPublicationsAsync();
             await database.AssertPublicContentRuntimeBoundaryAsync();
@@ -381,6 +383,44 @@ internal sealed partial class TestDatabase
             error.MessageText == "news_slug_history_requires_forward_recovery")
         { await transaction.RollbackAsync(); return; }
         throw new InvalidOperationException("Reserved URL history did not block destructive rollback.");
+    }
+
+    public async Task AssertNewsPermalinkTitleNormalizationAsync()
+    {
+        await using var context = CreateContext();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await ExecuteMigrationOperationsAsync(context, "PublishedNewsPermalinks", true);
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO public_content.documents(kind,organization_id,id,data_json,display_order)
+              SELECT kind,organization_id,'normalization-backfill',
+                data_json||jsonb_build_object('id','normalization-backfill','title','Match 12345678 1234 1234 1234 123456789012'),display_order
+              FROM public_content.documents WHERE kind='news' AND organization_id='lefteria_fc' AND id='first';
+            """);
+        await ExecuteMigrationOperationsAsync(context, "PublishedNewsPermalinks", false);
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO public_content.documents(kind,organization_id,id,data_json,display_order)
+              SELECT kind,organization_id,'normalization-ingest',
+                data_json||jsonb_build_object('id','normalization-ingest','title','Match 12345678_1234_1234_1234_123456789012'),display_order
+              FROM public_content.documents WHERE kind='news' AND organization_id='lefteria_fc' AND id='first';
+            SET CONSTRAINTS ALL IMMEDIATE;
+            UPDATE public_content.import_state SET documents_count=documents_count+2 WHERE id='initial';
+            DO $normalization_test$
+            DECLARE ingest_slug text; ingest_revision bigint;
+            BEGIN
+              IF (SELECT count(DISTINCT canonical_slug) FROM public_content.published_news_routes
+                WHERE organization_id='lefteria_fc' AND article_id IN ('normalization-backfill','normalization-ingest')
+                  AND alias=canonical_slug AND canonical_slug ~ '^nea(-[0-9]+)?$')<>2
+              THEN RAISE EXCEPTION 'normalization leaked an identifier or broke readable article allocation'; END IF;
+              SELECT slug,revision INTO STRICT ingest_slug,ingest_revision FROM public_content.news_slug_current
+                WHERE organization_id='lefteria_fc' AND article_id='normalization-ingest';
+              PERFORM public_content.claim_news_slug('lefteria_fc','normalization-ingest','safe-editorial-name',ingest_revision);
+              IF NOT EXISTS (SELECT 1 FROM public_content.published_news_routes
+                WHERE organization_id='lefteria_fc' AND article_id='normalization-ingest'
+                  AND alias=ingest_slug AND canonical_slug='safe-editorial-name')
+              THEN RAISE EXCEPTION 'normalization fallback lost its historical alias on rename'; END IF;
+            END $normalization_test$;
+            """);
+        await transaction.RollbackAsync();
     }
 
     public async Task AssertWebPlatformForwardRecoveryAsync()

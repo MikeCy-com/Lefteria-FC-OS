@@ -1,3 +1,6 @@
+import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
+import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
+import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
@@ -334,15 +337,16 @@ export function createMobileAuthController(options: {
     return { Authorization: `Bearer ${token}` };
   }
 
-  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>):Promise<unknown> {
+  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>,responseType:'json'|'jpeg'='json'):Promise<unknown> {
     const current=state.user;
     if(state.status!=='authenticated' || !current?.current_role_available || !token)
       throw new ApiFailure(401,'Απαιτείται ενεργή σύνδεση.');
     const sessionToken=token, opRevision=revision;
+    const multipart=typeof FormData!=='undefined' && content instanceof FormData;
     const reply=await (options.fetch??globalThis.fetch)(options.baseUrl+path,{
       method,cache:'no-store',
-      headers:{...requestHeaders,...authorization(),...(content===undefined?{}:{'Content-Type':'application/json'})},
-      ...(content===undefined?{}:{body:JSON.stringify(content)})
+      headers:{...requestHeaders,...authorization(),...(content===undefined||multipart?{}:{'Content-Type':'application/json'})},
+      ...(content===undefined?{}:multipart?{body:content}:{body:JSON.stringify(content)})
     });
     // The network request and JSON stream can each resolve after a role,
     // account or token change. Check again *after* parsing; otherwise a
@@ -362,9 +366,17 @@ export function createMobileAuthController(options: {
         typeof payload.detail==='string'?payload.detail:'Η υπηρεσία μηνυμάτων δεν είναι διαθέσιμη.';
       throw new ApiFailure(reply.status,detail);
     }
+    if(responseType==='jpeg'){
+      const image=await readPrivateFanCover(reply);
+      verifyActor();
+      return image;
+    }
     const payload:unknown=await reply.json();
     verifyActor();
     return payload;
+  }
+  function requireCommunityFan(){
+    if(state.user?.role!=='fan'||!state.user.current_role_available)throw new Error('Απαιτείται ενεργός λογαριασμός φιλάθλου.');
   }
   function chatRoomPath(room:GroupChatRoom):string {
     if(!validRoom(room))throw new Error('Invalid chat room.');
@@ -662,15 +674,17 @@ export function createMobileAuthController(options: {
 
   async function loadFamily() {
     const identity = state.user;
-    if (state.busy || state.familyStatus === 'loading' || state.status !== 'authenticated' ||
+    if (state.busy || state.familyStatus === 'loading' || state.guardianPending ||
+        state.guardianRevokingId || state.familyRevokingPlayerId || state.outgoingCancellingId || state.status !== 'authenticated' ||
         !identity?.current_role_available || identity.role !== 'parent' || !token) return false;
-    const operationRevision = ++familyRevision;
+    // A different set of children invalidates all three dependent permission lists.
+    clearFamily();
+    const operationRevision = familyRevision;
     const bearer = token;
     const isCurrent = () => familyRevision === operationRevision && token === bearer &&
       state.status === 'authenticated' && state.user?.id === identity.id &&
       state.user?.phone === identity.phone && state.user?.role === 'parent' &&
       state.user.current_role_available;
-    clearOutgoingInvitations();
     update({ family: null, familyStatus: 'loading', familyError: null });
     try {
       const data = responseData(await api.GET('/api/mobile/family', { headers: authorization() }));
@@ -1564,6 +1578,95 @@ export function createMobileAuthController(options: {
       if(!validCoachGoalPage(result,owner,playerId))
         throw new Error('Unverified private coach goal summary.');
       return result;
+    },
+    async getFanNetworkOwner(){
+      requireCommunityFan();
+      return networkOwner(await chatRequest('/api/mobile/fan-community/network/preferences'));
+    },
+    async updateFanNetwork(action:'submit'|'withdraw'|'preferences',expected_version:number,discoverable:boolean,allow_follows:boolean,allow_messages:boolean){
+      requireCommunityFan();
+      return networkOwner(await chatRequest('/api/mobile/fan-community/network/preferences','PUT',
+        {action,expected_version,discoverable,allow_follows,allow_messages}));
+    },
+    async findFanMembers(view:NetworkView,query='',member:string|null=null,offset=0){
+      requireCommunityFan();
+      const search=new URLSearchParams({view,query,offset:String(offset)});
+      if(member){if(!networkId(member))throw new Error('Μη έγκυρο μέλος.');search.set('member',member);}
+      return networkPage(await chatRequest('/api/mobile/fan-community/network/members?'+search));
+    },
+    async changeFanRelationship(member:string,action:NetworkAction){
+      requireCommunityFan();
+      if(!networkId(member))throw new Error('Μη έγκυρο μέλος.');
+      const result=await chatRequest('/api/mobile/fan-community/network/members/'+member+'/relationships','POST',{action});
+      if(!result||typeof result!=='object'||!('updated' in result)||result.updated!==true)throw new Error('Η αλλαγή δεν αποθηκεύτηκε.');
+    },
+    async fetchFanMail(member:string,before:number|null=null){
+      requireCommunityFan();
+      if(!networkId(member))throw new Error('Μη έγκυρο μέλος.');
+      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages'+(before?'?before='+before:'')));
+    },
+    async sendFanMail(member:string,client_id:string,body:string){
+      requireCommunityFan();
+      if(!networkId(member)||!networkId(client_id))throw new Error('Μη έγκυρο μήνυμα.');
+      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages','POST',{client_id,body}));
+    },
+    async listFanPosts(tag:string|null,offset=0){
+      requireCommunityFan();
+      const query=new URLSearchParams({offset:String(offset)});
+      if(tag)query.set('tag',tag);
+      return readFanPostPage(await chatRequest('/api/mobile/fan-community/posts?'+query));
+    },
+    async getFanPost(id:string){
+      requireCommunityFan();
+      if(!fanPostId(id))throw new Error('Μη έγκυρη ανάρτηση.');
+      return readFanPost(await chatRequest('/api/mobile/fan-community/posts/'+id));
+    },
+    async saveFanPost(id:string,body:string,version:number){
+      requireCommunityFan();
+      if(!fanPostId(id))throw new Error('Μη έγκυρη ανάρτηση.');
+      return readFanPost(await chatRequest('/api/mobile/fan-community/posts/'+id,'PUT',{body,expected_version:version}));
+    },
+    async removeFanPost(id:string,version:number){
+      requireCommunityFan();
+      if(!fanPostId(id))throw new Error('Μη έγκυρη ανάρτηση.');
+      const result=await chatRequest('/api/mobile/fan-community/posts/'+id+'?version='+version,'DELETE');
+      if(!result||typeof result!=='object'||!('deleted' in result)||result.deleted!==true)throw new Error('Αδυναμία διαγραφής.');
+    },
+    async getFanPostImage(id:string,slot:number){
+      requireCommunityFan();
+      if(!fanPostId(id)||!Number.isInteger(slot)||slot<1||slot>4)throw new Error('Μη έγκυρη εικόνα.');
+      return await chatRequest('/api/mobile/fan-community/posts/'+id+'/images/'+slot,'GET',undefined,undefined,'jpeg') as Blob;
+    },
+    async changeFanPostImage(id:string,slot:number,version:number,file:File|null){
+      requireCommunityFan();
+      if(!fanPostId(id)||!Number.isInteger(slot)||slot<1||slot>4)throw new Error('Μη έγκυρη εικόνα.');
+      const path='/api/mobile/fan-community/posts/'+id+'/images/'+slot+'?version='+version;
+      if(!file)return readFanPost(await chatRequest(path,'DELETE'));
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||avatarFileError(file))throw new Error('Επίλεξε εικόνα JPG, PNG ή WebP έως 5 MiB.');
+      const data=new FormData();
+      data.append('file',file,file.name);
+      return readFanPost(await chatRequest(path,'POST',data));
+    },
+    async getFanCommunityProfile(){
+      requireCommunityFan();
+      return readFanCommunityProfile(await chatRequest('/api/mobile/fan-community/profile'));
+    },
+    async saveFanCommunityProfile(changes:FanProfileChanges){
+      requireCommunityFan();
+      return readFanCommunityProfile(await chatRequest('/api/mobile/fan-community/profile','PUT',changes));
+    },
+    async getFanCommunityCover():Promise<Blob>{
+      requireCommunityFan();
+      return await chatRequest('/api/mobile/fan-community/profile/cover','GET',undefined,undefined,'jpeg') as Blob;
+    },
+    async updateFanCommunityCover(version:number,file:File|null){
+      requireCommunityFan();
+      const path='/api/mobile/fan-community/profile/cover?version='+encodeURIComponent(version);
+      if(!file)return readFanCommunityProfile(await chatRequest(path,'DELETE'));
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||avatarFileError(file))throw new Error('Επίλεξε εικόνα JPG, PNG ή WebP έως 5 MiB.');
+      const data=new FormData();
+      data.append('file',file,file.name);
+      return readFanCommunityProfile(await chatRequest(path,'POST',data));
     },
     async getCoachFeedbackTargets():Promise<CoachFeedbackTargets> {
       if(state.user?.role!=='coach'||!state.user.current_role_available)

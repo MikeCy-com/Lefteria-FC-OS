@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
 import { publicApi } from '../../lib/server/public-content';
+import { withAcademyGroupSlugs } from '../../lib/public/academy-group-urls';
 import { buildPublicSitemap, isIndexablePublicOrigin } from '../../lib/public/seo';
 import { readWebsitePages } from '../../lib/server/website-pages';
 import type { PublicArticle } from '../../lib/public/types';
@@ -71,7 +72,7 @@ export const GET: RequestHandler = async ({ url }) => {
 
     return new Response(buildPublicSitemap({
       articles,
-      groups: academySite.data.academy_groups,
+      groups: withAcademyGroupSlugs(academySite.data.academy_groups),
       sites: [fcSite.data, academySite.data],
       sections: [fcSections.data, academySections.data],
       websitePages: [...fcPages, ...academyPages]

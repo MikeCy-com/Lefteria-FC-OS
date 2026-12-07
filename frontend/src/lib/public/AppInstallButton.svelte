@@ -3,7 +3,7 @@
   import { lockPageScroll } from './dialog-scroll';
   import { appInstall } from '../mobile/app-install';
   import Icon from './PublicIcon.svelte';
-  let { footer = false }: { footer?: boolean } = $props();
+  let { footer = false, compact = false }: { footer?: boolean; compact?: boolean } = $props();
   const instance = $props.id();
   const titleId = `${instance}-app-install-title`;
   const descriptionId = `${instance}-app-install-description`;
@@ -36,9 +36,9 @@
 
 {:else}
 {#if $appInstall.installed}
-  <a href="/app" class="public-app-open" data-testid="official-app-open"><Icon name="external" size={21} />Άνοιξε την επίσημη εφαρμογή</a>
+  <a href="/app" class="public-app-open" data-testid="official-app-open"><Icon name="external" size={21} />{compact ? 'Άνοιγμα εφαρμογής' : 'Άνοιξε την επίσημη εφαρμογή'}</a>
 {:else}
-  <button type="button" class="public-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" data-testid="official-app-install"><Icon name="download" size={21} />{$appInstall.busy ? 'Αναμονή επιβεβαίωσης…' : 'Εγκατάσταση επίσημης εφαρμογής'}</button>
+  <button type="button" class="public-app-open" onclick={install} disabled={$appInstall.busy} aria-haspopup="dialog" data-testid="official-app-install"><Icon name="download" size={21} />{$appInstall.busy ? 'Αναμονή επιβεβαίωσης…' : compact ? 'Εγκατάσταση' : 'Εγκατάσταση επίσημης εφαρμογής'}</button>
 {/if}
 
 {/if}

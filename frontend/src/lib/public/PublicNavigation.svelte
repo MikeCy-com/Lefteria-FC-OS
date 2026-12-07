@@ -4,12 +4,12 @@
   import { publicNavigation, categoryLinks, navigationActive, navigationLinkCurrent, matchNavigationKey } from './navigation';
   import { withWebsitePages, type WebsiteNavigationData } from './website-pages';
   import {publishedNavigationDesign,withNavigationDesign} from './navigation-design';
-  import type { PublicClub, PublicGroup, PublicOrganization } from './types';
+  import type { PublicClub, PublicGroup, PublicOrganization, PublicTeam } from './types';
   import Icon from './PublicIcon.svelte';
   import PublicImage from './PublicImage.svelte';
   import SiteSearch from './SiteSearch.svelte';
   import { lockPageScroll } from './dialog-scroll';
-  let { club, groups = [], organization = 'lefteria_fc' }: { club: PublicClub | null; groups?: PublicGroup[]; organization?: PublicOrganization } = $props();
+  let { club, groups = [], teams = [], organization = 'lefteria_fc' }: { club: PublicClub | null; groups?: PublicGroup[]; teams?: PublicTeam[]; organization?: PublicOrganization } = $props();
   let menu: HTMLDialogElement;
   let title: HTMLHeadingElement;
   let menuBody: HTMLDivElement;
@@ -22,10 +22,10 @@
     {lefteria_fc:[],lefteria_fc_academy:[]})[organization] ?? []);
   const websiteNavigation = $derived(withNavigationDesign(
     withWebsitePages(publicNavigation, publishedPages, organization),
-    publishedNavigationDesign(publishedPages,organization)));
-  const activeMatchItem = $derived(matchNavigationKey(page.url) ? websiteNavigation.find(item =>
-    item.path ? navigationLinkCurrent(item.path,page.url) :
-      item.items?.some(([, , path])=>navigationLinkCurrent(path,page.url))) : undefined);
+    publishedNavigationDesign(publishedPages,organization), teams));
+  const activeMatchItem = $derived(matchNavigationKey(page.url, teams) ? websiteNavigation.find(item =>
+    item.path ? navigationLinkCurrent(item.path,page.url,groups,teams) :
+      item.items?.some(([, , path])=>navigationLinkCurrent(path,page.url,groups,teams))) : undefined);
   const isCurrent=(item:(typeof websiteNavigation)[number])=>activeMatchItem ?
     activeMatchItem.id===item.id : navigationActive(item,page.url,organization);
   const category = $derived(websiteNavigation.find(item => item.id === selectedCategory));
@@ -87,11 +87,11 @@
         </button>
         <div id={`rail-links-${item.id}`} class="club-rail-children" hidden={railCategory !== item.id}>
           {#each categoryLinks(item, groups) as [id, label, href] (id)}
-            <a {href} aria-current={navigationLinkCurrent(href, page.url, groups)}>{label}</a>
+            <a {href} aria-current={navigationLinkCurrent(href, page.url, groups, teams)}>{label}</a>
           {/each}
         </div>
       {:else}
-        <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups)}
+        <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups, teams)}
           class:is-current={isCurrent(item)} data-testid={`public-rail-${item.id}`}>
           <Icon name={item.icon} size={19} /><span>{item.label}</span>
         </a>
@@ -136,7 +136,7 @@
           </button>
           <div class="public-submenu public-submenu-only" data-testid={`public-submenu-${category.id}`}>
             {#each items as [id, label, path] (id)}
-              <a href={path} aria-current={navigationLinkCurrent(path, page.url, groups)}
+              <a href={path} aria-current={navigationLinkCurrent(path, page.url, groups, teams)}
                 onclick={followLink} data-testid={`public-submenu-${category.id}-${id}`}>{label}<Icon name="arrow" size={14} /></a>
             {/each}
           </div>
@@ -150,7 +150,7 @@
                   <Icon name={item.icon} size={21} /><span>{item.label}</span><Icon name="chevron" size={18} />
                 </button>
               {:else}
-                <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups)}
+                <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups, teams)}
                   onclick={followLink} class="public-menu-row" class:is-current={navigationActive(item, page.url, organization)}
                   data-testid={`public-menu-${item.id}`}><Icon name={item.icon} size={21} /><span>{item.label}</span></a>
               {/if}

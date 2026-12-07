@@ -199,8 +199,8 @@ const homeSectionDefinitions:NativeSectionDefinition[] = [
   {id:'sideline-promo',label:'Καμπάνια Sideline',required:false},
   {id:'news',label:'Νέα συλλόγου',required:false},
   {id:'match-center',label:'Κέντρο αγώνων',required:false},
-  {id:'player-of-the-month',label:'Παίκτης του μήνα',required:false},
   {id:'standings',label:'Βαθμολογία',required:false},
+  {id:'player-of-the-month',label:'Παίκτης του μήνα',required:false},
   {id:'academy-spotlight',label:'Ακαδημία',required:false},
   {id:'reviews',label:'Ιστορίες φιλάθλων',required:false},
   {id:'sponsors',label:'Χορηγοί',required:false}

@@ -73,8 +73,8 @@ export function calendarWeekDays(selected: string): string[] {
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(first);
     date.setUTCDate(first.getUTCDate() + index);
-    return date.toISOString().slice(0, 10);
-  });
+    return date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 ? null : date.toISOString().slice(0, 10);
+  }).filter((day): day is string => day !== null);
 }
 
 export function calendarItemKey(item: Pick<MobileCalendarItem, 'id' | 'kind'>): string {
@@ -89,4 +89,47 @@ export function safeCalendarLink(value: string | null | undefined): string | nul
   if (!value) return null;
   try { const url = new URL(value); return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null; }
   catch { return null; }
+}
+
+export type MatchListGroup = 'upcoming' | 'completed' | 'other';
+
+const finishedMatchStatuses = new Set(['completed', 'finished', 'ft', 'final']);
+export function isCompletedMatch(item: MobileCalendarItem): boolean {
+  return !item.is_cancelled && finishedMatchStatuses.has((item.status ?? '').trim().toLowerCase());
+}
+
+/** Native and imported member fixtures join their two team names with this separator. */
+export function calendarMatchTeams(title: string): [string, string] | null {
+  const separator = ' – ';
+  const at = title.indexOf(separator);
+  if (at < 0 || at !== title.lastIndexOf(separator)) return null;
+  const home = title.slice(0, at).trim();
+  const away = title.slice(at + separator.length).trim();
+  return home && away ? [home, away] : null;
+}
+
+export function calendarMatchStatus(item: MobileCalendarItem): string {
+  if (item.is_cancelled) return 'Ακυρώθηκε';
+  if (isCompletedMatch(item)) return 'Ολοκληρώθηκε';
+  const labels: Record<string, string> = {
+    scheduled: 'Προγραμματισμένος', live: 'Ζωντανά', 'half time': 'Ημίχρονο',
+    postponed: 'Αναβλήθηκε', cancelled: 'Ακυρώθηκε', canceled: 'Ακυρώθηκε'
+  };
+  const status = (item.status ?? '').trim().toLowerCase();
+  return Object.hasOwn(labels,status) ? labels[status] : item.status ?? '';
+}
+
+export function groupCalendarMatches(items: readonly MobileCalendarItem[], today: string) {
+  const groups: Record<MatchListGroup, MobileCalendarItem[]> = {upcoming: [], completed: [], other: []};
+  const sorted = items.filter(item => item.kind === 'match')
+    .toSorted((a, b) => a.date.localeCompare(b.date) || (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.id.localeCompare(b.id));
+  for (const item of sorted) {
+    const state = (item.status ?? '').trim().toLowerCase();
+    if (item.is_cancelled || ['cancelled', 'canceled', 'postponed'].includes(state)) groups.other.push(item);
+    else if (isCompletedMatch(item)) groups.completed.push(item);
+    else if (item.end_date >= today || ['live','half time'].includes(state)) groups.upcoming.push(item);
+    else groups.other.push(item);
+  }
+  groups.completed.reverse();
+  return groups;
 }

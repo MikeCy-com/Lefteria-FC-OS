@@ -2,8 +2,8 @@ import type { PublicArticle, PublicFixture, PublicGroup } from './types';
 import type { PublicSections } from './sections-types';
 import { articleLink, articlePublicSlug } from './content.ts';
 import { academyGroupLink } from './navigation.ts';
-import { catalogHref } from './PublicCatalog.ts';
-import { personPublicLink, fixturePublicLink, isIndexablePublicPlayer, withRosterRoutes } from './public-urls.ts';
+import { catalogHref, withCatalogSlugs } from './PublicCatalog.ts';
+import { fixturePublicLink, registeredRosterSlug } from './public-urls.ts';
 import { isHomepageEditorialSlug, isPublishedWebsitePage, websiteMenuParentAllowed, websitePagePath } from './website-pages.ts';
 import type { PublishedWebsitePage } from './website-pages.ts';
 
@@ -96,33 +96,30 @@ export function buildPublicSitemap(data: PublicSitemapData): string {
 
   for (const section of data.sections) {
     if (section.organization_id !== 'lefteria_fc' && section.organization_id !== 'lefteria_fc_academy') continue;
-    // Youth Academy profiles and unconfirmed ages are intentionally not indexed.
+    // Imported ages are not current authority to index any player.
     if (section.organization_id === 'lefteria_fc') {
-      for (const player of withRosterRoutes('player',section.players.filter(row=>row.organization_id===section.organization_id))) {
-        if (isIndexablePublicPlayer(player) && safeId(player.id))
-          add(personPublicLink('player', player));
-      }
-      for (const staff of withRosterRoutes('staff',section.staff.filter(row=>row.organization_id===section.organization_id))) {
-        if (staff.organization_id === 'lefteria_fc' && safeId(staff.id))
-          add(personPublicLink('staff', staff));
-      }
+      const staffSlugs=section.staff.flatMap(staff => {
+        const slug=staff.organization_id === section.organization_id && registeredRosterSlug('staff',staff);
+        return slug ? [slug] : [];
+      });
+      const duplicateSlugs=new Set(staffSlugs.filter((slug,index)=>staffSlugs.indexOf(slug)!==index));
+      for (const slug of staffSlugs) if (!duplicateSlugs.has(slug)) add('/staff/'+slug);
     }
     // Other published catalog records are safe public projections, not
     // unrestricted CRM, family, payments or player-development records.
-    for (const event of section.events) {
+    for (const event of withCatalogSlugs('events',section.events,section.organization_id)) {
       if (event.organization_id === section.organization_id && safeId(event.id))
         add(catalogHref('events', event, event.title));
     }
-    for (const partner of section.partners) {
-      if (partner.organization_id === section.organization_id && safeId(partner.slug))
-        add('/partners/' + encodeURIComponent(partner.slug)
-          + (section.organization_id === 'lefteria_fc_academy' ? '?scope=academy' : '?scope=first_team'));
+    for (const partner of withCatalogSlugs('partners',section.partners,section.organization_id)) {
+      if (partner.organization_id === section.organization_id && safeId(partner.id))
+        add(catalogHref('partners', partner, partner.name));
     }
-    for (const sponsor of section.sponsors) {
+    for (const sponsor of withCatalogSlugs('sponsors',section.sponsors,section.organization_id)) {
       if (sponsor.organization_id === section.organization_id && safeId(sponsor.id))
         add(catalogHref('sponsors', sponsor, sponsor.name));
     }
-    for (const season of section.archived_seasons) {
+    for (const season of withCatalogSlugs('seasons',section.archived_seasons,section.organization_id)) {
       if (season.organization_id === section.organization_id && safeId(season.id))
         add(catalogHref('seasons', season, season.season_name));
     }

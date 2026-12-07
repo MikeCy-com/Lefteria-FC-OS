@@ -254,6 +254,7 @@ app.MapFirstTeamTrialsAdmin();
 app.MapPublicSections();
 app.MapPublicChangelog();
 app.MapPublicCurrentSeason();
+app.MapPublicClub();
 app.MapPublicLiveStatus();
 app.MapPublicMedia();
 app.MapAcademyRegistration();

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
-import {publicSocialImage,personPublicLink,publicCanonicalHref,isIndexablePublicPlayer} from '../src/lib/public/public-urls.ts';
+import {publicSocialImage,personPublicLink,publicCanonicalHref} from '../src/lib/public/public-urls.ts';
 
 const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 
@@ -17,7 +17,6 @@ test('Only explicit published HTTPS pictures are used for OpenGraph (no relative
 
 test('All dynamic public details declare honest per-record social metadata without fake source content',()=>{
   const routes=[
-    ['routes/player/[id]/+page.svelte','personPublicLink'],
     ['routes/staff/[id]/+page.svelte','personPublicLink'],
     ['routes/academy/[slug]/+page.svelte','groupPagePath'],
     ['routes/match/[id]/+page.svelte','fixturePublicLink'],
@@ -37,22 +36,18 @@ test('All dynamic public details declare honest per-record social metadata witho
   }
 });
 
-test('Young academy players cannot acquire crawlable social cards from their public profile',()=>{
-  const page=read('routes/player/[id]/+page.svelte');
-  assert.match(page,/isIndexablePublicPlayer\(data\.player\)/);
-  assert.match(page,/\{#if !indexable\}<meta name="robots" content="noindex,nofollow,noarchive"\s*\/>/);
-  const adult={organization_id:'lefteria_fc',team_type:'First Team',age:18};
-  assert.equal(isIndexablePublicPlayer(adult),true);
-  for(const age of [null,undefined,17,'18',NaN,Infinity,18.5])
-    assert.equal(isIndexablePublicPlayer({...adult,age}),false);
-  assert.equal(isIndexablePublicPlayer({...adult,organization_id:'lefteria_fc_academy'}),false);
-  assert.equal(isIndexablePublicPlayer({...adult,team_type:'Academy'}),false);
-  assert.match(page,/\{#if indexable && canonical\}/);
-  assert.match(page,/indexable \? publicSocialImage\(data\.player\.image_url\) : null/);
-  const a=personPublicLink('player',{id:'130d36bf-d0ae-4b6a-98f0-b29cbba629c5',name:'Δημόσιο Όνομα'});
-  assert.ok(publicCanonicalHref(a).startsWith('https://lefteriafc.cy/player/'));
-  assert.ok(!a.includes('private'));
-  assert.doesNotMatch(page,/\+ '?team_id='|data\.returnTeamId\)\)/);
+test('Player profiles have no crawlable social cards, regardless of archived age',()=>{
+  const path='routes/player/[id]/+page.svelte';
+  const page=read(path);
+  const loader=read('routes/player/[id]/+page.server.ts');
+  assert.doesNotThrow(()=>compile(page,{filename:path,generate:'server'}));
+  assert.match(page,/<meta name="robots" content="noindex,nofollow,noarchive"/);
+  assert.match(loader,/'x-robots-tag':'noindex, nofollow, noarchive','cache-control':'private, no-store'/);
+  assert.doesNotMatch(page,/og:|twitter:|publicSocialImage|data\.player\.name/);
+  const player={id:'130d36bf-d0ae-4b6a-98f0-b29cbba629c5',name:'Δημόσιο Όνομα',
+    organization_id:'lefteria_fc',public_slug:'paiktis',public_legacy_id_available:false};
+  for(const age of [null,undefined,17,18,'18',NaN,Infinity,18.5])
+    assert.equal(publicCanonicalHref(personPublicLink('player',{...player,age})), 'https://lefteriafc.cy/player/paiktis');
 });
 
 test('News social metadata uses only the available public article and safe HTTPS images',()=>{

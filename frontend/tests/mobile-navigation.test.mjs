@@ -28,11 +28,12 @@ test('role and tab labels retain the Greek source navigation contract', () => {
 });
 
 test('primary tabs preserve the role-specific source order', () => {
-  assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop', 'more']);
-  assert.deepEqual(primaryTabs('player'), ['home', 'calendar', 'matches', 'chat', 'more']);
-  assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'matches', 'chat', 'more']);
-  assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'matches', 'chat', 'more']);
-  assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'matches', 'chat', 'more']);
+  assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop']);
+  assert.deepEqual(primaryTabs('player'), ['home', 'matches', 'social', 'shop']);
+  assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'hub', 'chat', 'children']);
+  assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'matches']);
+  assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'chat']);
+  for (const role of roles) assert.equal(primaryTabs(role).length + Number(canComposePost(role)), 5);
 });
 
 test('every role starts at home and each primary destination is allowed', () => {
@@ -138,11 +139,11 @@ test('only fan/player expose the composer; parent mode has no plus action', () =
   assert.equal(canComposePost('management'), false);
 });
 
-test('More is the phone destination for role pages outside the four direct workflows', () => {
+test('direct destinations and header actions retain their own selected states', () => {
   assert.equal(bottomTabFor('calendar', 'parent'), 'calendar');
-  assert.equal(contextualBottomTabFor('social', 'player'), 'more');
-  assert.equal(bottomTabFor('financials', 'management'), null);
-  assert.equal(contextualBottomTabFor('financials', 'management'), 'more');
+  assert.equal(contextualBottomTabFor('social', 'player'), 'social');
+  assert.equal(bottomTabFor('financials', 'management'), 'financials');
+  assert.equal(contextualBottomTabFor('financials', 'management'), 'financials');
   assert.equal(bottomTabFor('financials', 'parent'), null);
   for (const role of roles) {
     assert.equal(bottomTabFor('profile', role), null);
@@ -181,13 +182,13 @@ test('fan shortcuts never substitute public data for private role or unfinished 
 });
 
 test('contextual destinations highlight only their own role-specific parent sections', () => {
-  for (const tab of ['financials', 'education', 'hub']) {
-    assert.equal(contextualBottomTabFor(tab, 'parent'), 'more');
-  }
+  assert.equal(contextualBottomTabFor('financials', 'parent'), null);
+  assert.equal(contextualBottomTabFor('education', 'parent'), 'hub');
+  assert.equal(contextualBottomTabFor('hub', 'parent'), 'hub');
   for (const role of ['parent', 'coach']) {
     assert.equal(contextualBottomTabFor('announcements', role), 'chat');
   }
-  assert.equal(contextualBottomTabFor('announcements', 'management'), 'more');
+  assert.equal(contextualBottomTabFor('announcements', 'management'), 'chat');
   for (const role of roles) {
     for (const tab of primaryTabs(role)) assert.equal(contextualBottomTabFor(tab, role), tab);
     for (const tab of ['profile', 'notifications']) assert.equal(contextualBottomTabFor(tab, role), null);
@@ -195,9 +196,9 @@ test('contextual destinations highlight only their own role-specific parent sect
   assert.equal(contextualBottomTabFor('financials', 'player'), null);
   assert.equal(contextualBottomTabFor('children', 'coach'), null);
   assert.equal(contextualBottomTabFor('announcements', 'fan'), null);
-  assert.equal(contextualBottomTabFor('hub', 'fan'), 'more');
+  assert.equal(contextualBottomTabFor('hub', 'fan'), null);
   assert.equal(contextualBottomTabFor('traininghub','fan'),'gamehub');
-  assert.equal(contextualBottomTabFor('traininghub','player'),'more');
+  assert.equal(contextualBottomTabFor('traininghub','player'),null);
 });
 
 test('cross-role deep links never select or highlight a destination outside the active role', () => {

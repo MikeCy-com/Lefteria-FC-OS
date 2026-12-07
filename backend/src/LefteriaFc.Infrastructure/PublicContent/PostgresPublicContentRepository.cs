@@ -44,7 +44,7 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             .Select(row => newsEdits.TryGetValue(row.Id, out var edited)
                 ? JsonSerializer.Deserialize<PublicArticle>(edited, Options) ??
                     throw new InvalidOperationException("Invalid edited public article.") : row)
-            .Select(row => row with { PublicSlug = newsRoutes[(row.OrganizationId,row.Id)] })
+            .Select(row => row with { PublicSlug = newsRoutes.GetValueOrDefault((row.OrganizationId,row.Id)) })
             .OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
 
         // Academy navigation must reflect the actual group records managed in
@@ -80,13 +80,14 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         var importedFixtures = Read<PublicFixture>(PublicContentKinds.Fixture);
         var importedFixtureIds = importedFixtures.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
         var teamRoutes = await database.Database.SqlQueryRaw<TeamRoute>("""
-            SELECT id AS "Id",slug AS "Slug",aliases AS "Aliases"
+            SELECT id AS "Id",slug AS "Slug",aliases AS "Aliases",legacy_available AS "LegacyAvailable"
             FROM public_content.published_team_routes WHERE organization_id={0}
             """, organizationId).ToDictionaryAsync(row=>row.Id,token);
         var teams = Read<PublicTeam>(PublicContentKinds.Team).Select(team =>
         {
-            var route=teamRoutes[team.Id];
-            return team with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases };
+            return teamRoutes.TryGetValue(team.Id,out var route)
+                ? team with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases,PublicLegacyIdAvailable=route.LegacyAvailable }
+                : team;
         }).ToArray();
         var result = new PublicSiteResult(organizationId, club, teams, academyGroups,
             news, importedFixtures.Concat(nativeFixtures.Where(row => row.OrganizationId == organizationId && !importedFixtureIds.Contains(row.Id)))
@@ -136,9 +137,8 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             return Array.Empty<PublicArticle>();
         }
         var routes = await ReadNewsRoutesAsync(organizationId, articleId, token);
-        if (articleId is not null)
+        if (articleId is not null && routes.Count > 0)
         {
-            if (routes.Count == 0) return Array.Empty<PublicArticle>();
             // An unscoped legacy ID can identify the same imported story in
             // both editions. A registered URL identifies precisely one edition.
             if (routes.Count == 1) organizationId = routes.Keys.Single().Organization;
@@ -146,6 +146,8 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         }
         var query = database.Set<PublicContentDocumentRecord>().AsNoTracking().Where(row => row.Kind == PublicContentKinds.News);
         if (organizationId is not null) query = query.Where(row => row.OrganizationId == organizationId);
+        // No registered route may still mean an exact published raw ID. Never
+        // resolve a title or a date, or look at another edition for a scoped read.
         // Detail reads materialize only the requested ID across permitted
         // organizations. Preserve the existing .NET ordinal owner precedence.
         if (articleId is not null) query = query.Where(row => row.Id == articleId);
@@ -166,7 +168,7 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
                 newsEdits.TryGetValue((row.OrganizationId, row.Id), out var edited)
                     ? edited : row.DataJson, Options) ??
                 throw new InvalidOperationException("Invalid public projection."))
-            .Select(row => row with { PublicSlug = routes[(row.OrganizationId,row.Id)] })
+            .Select(row => row with { PublicSlug = routes.GetValueOrDefault((row.OrganizationId,row.Id)) })
             .GroupBy(row => row.Id, StringComparer.Ordinal).Select(group => group.First())
             .OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
         await transaction.CommitAsync(token);
@@ -185,6 +187,7 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
         public required string Id { get; init; }
         public required string Slug { get; init; }
         public required string[] Aliases { get; init; }
+        public required bool LegacyAvailable { get; init; }
     }
 
     private async Task<Dictionary<(string Organization, string Id),string>> ReadNewsRoutesAsync(

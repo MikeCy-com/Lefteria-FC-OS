@@ -49,7 +49,8 @@ test('mobile roles share themed typography with the organization logo and primar
     assert.match(mobile,new RegExp('--lf-type-'+name+':\\s*\\d+px'));
   assert.match(mobile,/--lf-accent:/);
   assert.match(mobile,/Fira Sans Extra Condensed/);
-  assert.match(shell,/src=\{clubLogoUrl\}/);
+  assert.match(shell,/src=\{crestUrl\}/);
+  assert.match(shell,/clubLogoUrl && failedCrest !== clubLogoUrl \? clubLogoUrl : '\/mobile\/club-logo\.png'/);
   for(const testid of ['mobile-app','bottom-nav','role-switcher','mobile-notifications','mobile-profile'])
     assert.ok(shell.includes(testid),testid);
 });

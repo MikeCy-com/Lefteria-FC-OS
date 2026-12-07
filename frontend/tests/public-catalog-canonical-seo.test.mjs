@@ -9,19 +9,19 @@ import { publicCanonicalHref } from '../src/lib/public/public-urls.ts';
 
 const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 
-test('All public catalog entity links transliterate Greek and retain stable ID and owner',()=>{
+test('All public catalog entity links transliterate Greek, keep the published owner and omit internal IDs',()=>{
   const academy={id:'130d36bf-d0ae-4b6a-98f0-b29cbba629c5',organization_id:'lefteria_fc_academy'};
   const club={...academy,organization_id:'lefteria_fc'};
   assert.equal(catalogHref('events',academy,'Ημέρα Ακαδημίας'),
-    '/events/imera-akadimias--130d36bf-d0ae-4b6a-98f0-b29cbba629c5?scope=academy');
+    '/events/imera-akadimias?scope=academy');
   assert.equal(catalogHref('events',club,'Ημέρα Ακαδημίας'),
-    '/events/imera-akadimias--130d36bf-d0ae-4b6a-98f0-b29cbba629c5?scope=first_team');
+    '/events/imera-akadimias?scope=first_team');
   assert.equal(catalogCanonicalDetailLink('partners',academy,'Συνεργάτης','verified-partner'),
     '/partners/verified-partner?scope=academy');
   assert.equal(catalogCanonicalDetailLink('partners',club,'Συνεργάτης','/evil?scope=academy'),
-    '/partners/synergatis--130d36bf-d0ae-4b6a-98f0-b29cbba629c5?scope=first_team');
+    '/partners/synergatis?scope=first_team');
   assert.equal(catalogCanonicalDetailLink('seasons',academy,'Σεζόν 2025/26'),
-    '/seasons/sezon-2025-26--130d36bf-d0ae-4b6a-98f0-b29cbba629c5?scope=academy');
+    '/seasons/sezon-2025-26?scope=academy');
 });
 
 test('Existing opaque and renamed URLs redirect permanently only after record resolution, with safe filters',()=>{
@@ -47,7 +47,7 @@ test('Each catalog detail redirects after its owner-scoped loader resolves a rea
     assert.match(route,/await loadPublicCatalogDetail\(url,/);
     assert.match(route,/catalogCanonicalDetailLink\(/);
     assert.match(route,/catalogCanonicalRedirect\(url,canonical\)/);
-    assert.match(route,/if\(redirectTo\) redirect\(301,redirectTo\)/);
+    assert.match(route,/redirect\(registeredCatalogRoute\([^)]*\) \? 301 : 307,redirectTo\)/);
     assert.match(route,/if \(!row\) error\(404,/);
     assert.doesNotMatch(route,/fetch\(|credentials|authorization/);
   }

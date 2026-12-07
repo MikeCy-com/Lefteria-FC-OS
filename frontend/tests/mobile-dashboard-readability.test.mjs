@@ -17,7 +17,7 @@ test('parent event and participation labels are readable with safe touch targets
     /\.parent-home-rsvp-actions legend\s*\{[^}]*font-size:14px/,
     /\.parent-home-rsvp-actions button,[^{]+\{\s*min-height:44px/,
     /\.parent-event-copy p\s*\{[^}]*font-size:14px/,
-    /\.parent-event-copy h3\s*\{[^}]*font-size:20px/,
+    /\.parent-event-copy h3\s*\{[^}]*font-size:16px/,
     /\.parent-select-schedule,[^{]+\{\s*min-height:44px/,
     /@media\(max-width:359px\)/
   ])assert.match(parent,rule);
@@ -27,8 +27,8 @@ test('parent event and participation labels are readable with safe touch targets
 
 test('player and staff cards expose large labels, keyboard focus and a compact phone layout',()=>{
   for(const rule of [
-    /\.intro\s*\{[^}]*font-size:15px/,
-    /\.shortcut strong\s*\{[^}]*font-size:15px/,
+    /\.role-greeting h1, \.player-card h1\s*\{[^}]*font:700 16px/,
+    /\.shortcut\s*\{[^}]*min-height:76px/,
     /\.event-copy strong\s*\{[^}]*font-size:16px/,
     /\.event-copy small\s*\{[^}]*font-size:14px/,
     /\.match-rsvp legend\s*\{[^}]*font-size:14px/,

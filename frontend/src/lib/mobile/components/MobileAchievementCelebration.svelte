@@ -1,9 +1,13 @@
 <script lang="ts">
   import {onMount,tick} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
-  import {achievementDefinitions,nextAchievement,type AchievementCelebration,type AchievementCollectionEntry,type AchievementCode} from '../matchday.ts';
+  import {achievementDefinitions,nextAchievement,type AchievementCelebration,type AchievementCollectionEntry,type AchievementCode,type PlayerVerifiedMatchStatistics} from '../matchday.ts';
   import AchievementIcon from './AchievementIcon.svelte';
-  let {controller,onOpen}:{controller:MobileAuthController;onOpen:(code?:AchievementCode)=>void|Promise<void>}=$props();
+  let {controller,onOpen,onStatistics}:{
+    controller:MobileAuthController;
+    onOpen:(code?:AchievementCode)=>void|Promise<void>;
+    onStatistics?:(rows:PlayerVerifiedMatchStatistics[]|null)=>void;
+  }=$props();
   let dialog=$state<HTMLDialogElement>(),events=$state<AchievementCelebration[]>([]),collection=$state<AchievementCollectionEntry[]>([]);
   let busy=$state(false),error=$state(''),alive=false,loading=false,generation=0;
   let index=$state(0);
@@ -14,11 +18,13 @@
     loading=true;const marker=++generation;
     try{
       const data=await controller.getMatchdayAwards();
-      if(!alive||marker!==generation||!data.celebrations.length)return;
+      if(!alive||marker!==generation)return;
+      onStatistics?.(data.verified_statistics);
+      if(!data.celebrations.length)return;
       collection=data.collection;events=data.celebrations;index=0;error='';
       await tick();
       if(alive&&marker===generation&&dialog&&!dialog.open)dialog.showModal();
-    }catch{/* An unavailable award check never prevents app entry. */}
+    }catch{if(alive&&marker===generation)onStatistics?.(null);}
     finally{loading=false;}
   }
   async function finish(action:'close'|'collection'|'next'){
@@ -38,7 +44,7 @@
     alive=true;void load();
     const resume=()=>{if(document.visibilityState==='visible')void load();};
     document.addEventListener('visibilitychange',resume);
-    return()=>{alive=false;generation++;document.removeEventListener('visibilitychange',resume);dialog?.close();};
+    return()=>{alive=false;generation++;onStatistics?.(null);document.removeEventListener('visibilitychange',resume);dialog?.close();};
   });
 </script>
 {#if current}

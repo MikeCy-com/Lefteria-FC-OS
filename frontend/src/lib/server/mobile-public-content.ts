@@ -33,9 +33,10 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
  if(owner==='lefteria_fc'||owner==='lefteria_fc_academy')request.searchParams.set('organization_id',owner);
  try{
   if(tab==='news'){
+   if(owner!==null&&owner!=='lefteria_fc'&&owner!=='lefteria_fc_academy')return unavailable;
    const article=url.searchParams.get('article');
    if(article){
-    if(article.length>128)return unavailable;
+    if(article.length>210)return unavailable;
     const value=await loadPublicArticle(request,article);
     if(!value.articleAvailable||!value.article||value.newsScope&&value.article.organization_id!==value.newsScope)return unavailable;
     return {kind:'article',article:value.article,scope:value.newsScope};

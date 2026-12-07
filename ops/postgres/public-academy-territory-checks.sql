@@ -100,7 +100,7 @@ BEGIN
   IF EXISTS(SELECT 1 FROM jsonb_object_keys(v_group) k(name)
     WHERE k.name NOT IN ('id','organization_id','name','age_range','city',
       'location_name','city_id','location_id','city_slug','location_slug',
-      'training_schedule','description','banner_url','season','display_order')) THEN
+      'training_schedule','description','banner_url','season','display_order','public_slug','public_slug_aliases')) THEN
     RAISE EXCEPTION 'Private Academy information leaked into public territory projection';
   END IF;
 

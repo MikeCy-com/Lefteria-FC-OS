@@ -64,10 +64,15 @@ try {
   assert.equal(await guestPage.locator('[data-mobile-role]').count(),0);
   await guestPage.getByTestId('mobile-club-preview').waitFor();
   assert.equal(await guestPage.getByTestId('guest-public-potm').count(),0,'Guest home is a club preview');
+  assert.equal(await guestPage.getByTestId('bottom-tab-more').innerText(),'Σύλλογος');
+  assert.equal(await guestPage.getByTestId('guest-home').getByRole('link',{name:'Όλα τα νέα'}).count(),0);
   await guestPage.getByTestId('bottom-tab-more').click();
   await guestPage.waitForURL(url=>url.searchParams.get('tab')==='more');
-  assert.equal(await guestPage.getByTestId('guest-public-news').getAttribute('href'),'/app?tab=news');
-  assert.equal(await guestPage.getByTestId('guest-public-matches').getAttribute('href'),'/app?tab=matches');
+  for (const tab of ['news','matches','shop']) {
+    assert.equal(await guestPage.getByTestId('guest-public-'+tab).count(),0);
+    assert.equal(await guestPage.getByTestId('bottom-tab-'+tab).isVisible(),true);
+  }
+  assert.equal(await guestPage.getByTestId('guest-public-fixtures').getAttribute('href'),'/app?tab=fixtures');
   assert.equal(await guestPage.getByTestId('guest-public-potm').getAttribute('href'),'/app?tab=potm');
   assert.equal(await guestPage.getByTestId('guest-restricted-potm').getAttribute('href'),'/app/login?return_tab=potm');
   assert.equal(await guestPage.getByTestId('mobile-potm-ballot').count(),0);

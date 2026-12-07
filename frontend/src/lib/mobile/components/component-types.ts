@@ -21,6 +21,6 @@ export interface OrganizationOption {
   name: string;
 }
 
-export type MobileIconName = 'home' | 'calendar' | 'users' | 'messages' | 'menu' |
+export type MobileIconName = 'target' | 'star' | 'clock' | 'settings' | 'book' | 'bag' | 'gamepad' | 'close' | 'film' | 'news' | 'crest' | 'chart' | 'home' | 'calendar' | 'users' | 'messages' | 'menu' |
   'bell' | 'user' | 'plus' | 'chevron' | 'arrow' | 'phone' | 'shield' | 'trophy' |
-  'cart' | 'wallet' | 'grid' | 'back' | 'check';
+  'search' | 'refresh' | 'cart' | 'wallet' | 'euro' | 'members' | 'grid' | 'back' | 'check';

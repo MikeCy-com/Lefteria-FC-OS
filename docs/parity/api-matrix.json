@@ -320,9 +320,9 @@
     ],
     "external": []
    },
-   "os_status": "missing",
-   "os_endpoint": null,
-   "status_reason": "no OS endpoint yet",
+   "os_status": "partial",
+   "os_endpoint": "GET /api/club",
+   "status_reason": "Legacy read-only adapter of the existing PublicClub projection from GET /api/public/site. Missing club returns 404 and does not insert. Original get_club_profile write and full ClubProfile are not ported.",
    "target_phase": 3,
    "module_group": "club"
   },
