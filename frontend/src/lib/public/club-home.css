@@ -149,7 +149,7 @@
   z-index: 1;
   align-self: center;
   justify-self: end;
-  width: min(100%, 390px);
+  width: min(100%, calc(400px + var(--club-page-padding) + 18px));
   margin-inline-end: max(0px, calc((100vw - var(--public-rail) - var(--club-page-width)) / 2 - var(--club-page-padding)));
   padding: 18px var(--club-page-padding) 18px 18px;
 }
@@ -162,7 +162,7 @@
   margin: 0;
   padding: clamp(13px, 1.65vw, 23px);
   border: 1px solid var(--lf-color-border);
-  border-block-start: 4px solid var(--lf-color-accent);
+  border-block-start: 3px solid var(--lf-color-accent);
   border-radius: var(--club-card-radius);
   background: var(--lf-color-bg);
   box-shadow: 0 14px 36px color-mix(in srgb, var(--lf-color-bg) 42%, transparent);
@@ -175,14 +175,16 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 7px;
-  align-items: start;
+  align-items: center;
   color: var(--lf-color-text);
 }
 .club-fixture-strip .public-fixture-heading h2 {
   display: flex;
   align-items: center;
   gap: 8px;
-  font: 800 clamp(21px, 2.4vw, 32px)/1.1 var(--lf-h2-family, var(--club-display));
+  margin: 0;
+  font: 800 clamp(20px, 1.65vw, 24px)/1.1 var(--lf-h2-family, var(--club-display));
+  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 .club-fixture-strip .public-fixture-heading svg { flex: none; color: var(--lf-color-accent); }
@@ -192,10 +194,10 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 1px solid var(--lf-color-border);
+  color: var(--lf-color-accent);
   border-radius: var(--club-button-radius);
 }
-.club-fixture-overview:is(:hover, :focus-visible) { border-color: var(--lf-color-accent); }
+.club-fixture-overview:is(:hover, :focus-visible) { background: var(--lf-color-surface); }
 .public-site[data-experience="club"] .club-fixture-strip .public-fixture-empty-copy {
   min-width: 0;
   min-height: 0;
@@ -223,7 +225,15 @@
   text-align: center;
 }
 .club-fixture-strip .public-fixture-teams .public-team-crest { width: 48px; height: 48px; flex: none; }
-.club-fixture-strip .public-fixture-meta { display: grid; gap: 5px; color: var(--lf-color-muted); }
+.club-fixture-strip .public-fixture-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 10px;
+  border-block-start: 1px solid var(--lf-color-border);
+  padding-block-start: 8px;
+  color: var(--lf-color-muted);
+}
 .club-fixture-strip .public-fixture-meta :is(.public-fixture-date, .public-fixture-venue) {
   display: flex;
   align-items: center;
@@ -241,15 +251,24 @@
   width: 100%;
   margin: 0;
 }
-.club-fixture-strip .public-countdown > div {
+.public-site[data-experience="club"] .club-fixture-strip .public-countdown > div {
   min-width: 0;
-  padding: 4px 3px;
-  border-radius: var(--club-button-radius);
+  padding: 6px 3px;
+  background: var(--lf-color-surface);
+  border: 0;
+  border-bottom: 2px solid var(--lf-color-accent);
+  border-radius: 0;
 }
-.club-fixture-strip .public-countdown strong { font-size: 23px; font-variant-numeric: tabular-nums; }
+.public-site[data-experience="club"] .club-fixture-strip .public-countdown strong {
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lf-color-text);
+}
 .public-site[data-experience="club"] .club-fixture-strip .public-fixture-details {
   width: auto;
-  margin: 0;
+  margin-inline: clamp(0px, 1vw, 16px);
+  justify-content: center;
+  gap: 14px;
 }
 
 .club-home-inner {
