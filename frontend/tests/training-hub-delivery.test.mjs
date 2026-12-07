@@ -62,7 +62,9 @@ test('delivery is a private exact route; independent release gate and current ac
   const controller=read('../src/lib/mobile/controller.ts');
   assert.ok(sql.includes('identity.assert_training_mobile_session'));
   assert.ok(sql.includes('r.singleton AND r.enabled'));
-  assert.ok(api.includes('configuration["TrainingHub:DeliveryEnabled"]!="true"'));
+  assert.ok(api.includes('TrainingHubAvailability.CanReadDelivery(configuration,actor.Role)'));
+  const availability=read('../../backend/src/LefteriaFc.Api/Hub/MobileTrainingEnrollmentEndpoints.cs');
+  assert.ok(availability.includes('CanEnroll(configuration, role) && configuration["TrainingHub:DeliveryEnabled"] == "true"'));
   assert.ok(api.includes('RequireAuthorization(IdentityServices.Policy)'));
   assert.ok(api.includes('ExcludeFromDescription()'));
   assert.ok(component.includes("operation:'submit'"));

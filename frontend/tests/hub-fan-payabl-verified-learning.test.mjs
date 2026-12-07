@@ -46,6 +46,14 @@ test('only Payabl sandbox hosted checkout destinations can be followed',()=>{
  assert.equal(validFanHubCheckout({id,status:'pending',created:true,
    payment_id:rev,amount_cents:1500,checkout_url:null}),true);
 });
+test('an age review exposes neither a paid audience nor a hosted checkout',()=>{
+ const paused={...active,status:'age_review_required',audience_parent:false,audience_player:false,
+   expires_at:null,checkout_url:null};
+ assert.equal(validFanHubStatus(paused,org),true);
+ for(const fields of [{audience_player:true},{audience_parent:true},{checkout_url:'https://sandbox.payabl.com/test'}])
+   assert.equal(validFanHubStatus({...paused,...fields},org),false);
+ assert.equal(validFanHubStatus({...paused,status:'active',expires_at:active.expires_at},org),false);
+});
 test('subscription is strictly sandbox priced, and never activates from redirect',()=>{
  assert.match(checkout,/CREATE TABLE hub\.fan_plan_prices/);
  assert.match(checkout,/is_enabled boolean NOT NULL DEFAULT false/);

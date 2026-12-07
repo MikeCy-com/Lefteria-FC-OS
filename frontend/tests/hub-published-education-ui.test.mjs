@@ -10,7 +10,7 @@ test('real parent/player HUB mounts individual approved pathway, not shared arch
  assert.doesNotMatch(route,/import MobilePublishedHubEducation from/);
  assert.match(route,/\{#if role === 'parent' \|\| role === 'player'\}\s*<MobilePersonalLearningJourney \{controller\} viewerRole=\{role\}\/>/);
  assert.doesNotMatch(route,/<MobilePublishedHubEducation/);
- assert.match(route,/\{#if role === 'fan'\}\s*<MobileAcademyEducation viewerRole=\{role\}/);
+ assert.match(route,/\{#if role === 'fan'\}\s*<MobileFanPayablHub \{controller\}/);
  assert.match(component,/getPublishedHubEducation\(organization,0\)/);
  assert.match(component,/onMount\(\(\)=>/);
  assert.match(component,/if\(!alive\|\|current!==request\|\|page\.audience!==viewerRole\)return/);

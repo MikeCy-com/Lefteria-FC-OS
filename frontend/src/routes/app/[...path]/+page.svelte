@@ -45,7 +45,6 @@
   import MobileManagementTeams from '../../../lib/mobile/components/MobileManagementTeams.svelte';
   import MobileRoleHome from '../../../lib/mobile/components/MobileRoleHome.svelte';
   import MobileTrainingFees from '../../../lib/mobile/components/MobileTrainingFees.svelte';
-  import MobileAcademyEducation from '../../../lib/mobile/components/MobileAcademyEducation.svelte';
   import MobileFanPayablHub from '../../../lib/mobile/components/MobileFanPayablHub.svelte';
   import MobilePotmBallot from '../../../lib/mobile/components/MobilePotmBallot.svelte';
   import MobilePolls from '../../../lib/mobile/components/MobilePolls.svelte';
@@ -503,9 +502,7 @@
       {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan') && !composing}
         {#key user.id+':'+role}
           {#if role === 'fan'}
-            <MobileAcademyEducation viewerRole={role} />
-            <MobileFanPayablHub {controller} />
-            <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+            <MobileFanPayablHub {controller} onOpenTraining={()=>openTab('traininghub')}/>
           {:else}
             <section class="app-destination" aria-labelledby="member-hub-title">
               <header class="app-workspace-heading">
@@ -702,6 +699,7 @@
               <h2>Training Hub</h2>
               <p>Ασκήσεις Football IQ, μαθήματα και πρόοδος για εγγεγραμμένους συνδρομητές.</p>
               <button type="button" class="primary" onclick={()=>void openTab('traininghub')}>Άνοιγμα Training Hub</button>
+              <button type="button" class="secondary" onclick={()=>void openTab('hub')}>Συνδρομές και μαθήματα φιλάθλων</button>
             </article>
             <article class="app-surface">
               <MobileIcon name="trophy" size={27}/>
