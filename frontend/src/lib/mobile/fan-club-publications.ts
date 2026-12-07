@@ -8,6 +8,16 @@ export const FAN_PUBLICATION_LABELS = {
 } as const;
 
 export type FanPublicationKind = keyof typeof FAN_PUBLICATION_LABELS;
+
+/** Return only to the public feed, never a private community destination. */
+export function fanPublicationBackHref(params: Pick<URLSearchParams, 'get'>): string | null {
+  const channel = params.get('channel');
+  if (!params.get('publication') || channel === 'members' || channel === 'mine') return null;
+  const query = new URLSearchParams({tab:'home'});
+  if (channel && Object.hasOwn(FAN_PUBLICATION_LABELS,channel)) query.set('channel',channel);
+  return '/app?' + query.toString();
+}
+
 export type FanPublication = {
   owner: PublicOrganization;
   kind: FanPublicationKind;
