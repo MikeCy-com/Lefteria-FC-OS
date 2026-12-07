@@ -263,10 +263,10 @@ internal sealed partial class IdentityHttpChecks
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id) VALUES('lefteria_fc_academy',{input.Accounts.GroupId},{city},{site},{scope})");
             await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,403);
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.football_location_admin_grants(admin_account_id,location_id,role) SELECT id,{site},'location_manager' FROM identity.admin_accounts WHERE username={adminName}");
-            var attendance=await CalendarRequestAsync(coach,HttpMethod.Get,"/api/mobile/coach/attendance/stats?month=2026-09",null,200);
-            Check.Equal("lefteria_fc_academy",attendance.GetProperty("organization_id").GetString(),"Coach attendance had the wrong owner.");
-            Check.Equal("2026-09",attendance.GetProperty("month").GetString(),"Coach attendance used the wrong month.");
-            Check.True(attendance.GetProperty("sessions_with_marks").GetInt32()>=0,"Coach attendance count was negative.");
+            var monthlyAttendance=await CalendarRequestAsync(coach,HttpMethod.Get,"/api/mobile/coach/attendance/stats?month=2026-09",null,200);
+            Check.Equal("lefteria_fc_academy",monthlyAttendance.GetProperty("organization_id").GetString(),"Coach attendance had the wrong owner.");
+            Check.Equal("2026-09",monthlyAttendance.GetProperty("month").GetString(),"Coach attendance used the wrong month.");
+            Check.True(monthlyAttendance.GetProperty("sessions_with_marks").GetInt32()>=0,"Coach attendance count was negative.");
             var rejected=await CalendarRequestAsync(management,HttpMethod.Post,matchday+"/staff",rejectReport,200);
             Check.Equal("rejected",rejected.GetProperty("reports").EnumerateArray().Single(x=>x.GetProperty("id").GetGuid()==guestReport).GetProperty("status").GetString(),"Location-authorized management could not reject a report.");
             await CalendarRequestAsync(coach,HttpMethod.Post,matchday+"/staff",new{report_id=reportId,action="approve",reason=""},409);
