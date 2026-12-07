@@ -265,8 +265,9 @@ BEGIN
 
   -- Isolated new player-track capture; use the existing finance authority.
   INSERT INTO identity.mobile_identities
-    (id,normalized_phone,role,display_name,is_active,platform,created_at)
-  VALUES(v_player_fan,'35799670112','fan','CI player track fan',true,'mobile',clock_timestamp());
+    (id,normalized_phone,role,display_name,is_active,platform,created_at,birthday)
+  VALUES(v_player_fan,'35799670112','fan','CI player track fan',true,'mobile',clock_timestamp(),
+    ((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date);
   INSERT INTO finance.payment_requests
     (id,organization_id,actor_id,client_request_id,order_id,purpose,
      amount_cents,currency,payer_email,payer_first_name,payer_last_name,
@@ -292,6 +293,15 @@ BEGIN
     '300112','capture',0,1794260000,
     'LFC'||left(replace(v_player_payment::text,'-',''),27),'',1800,'EUR');
   IF NOT v_capture THEN RAISE EXCEPTION 'synthetic player track capture failed'; END IF;
+  PERFORM hub.sync_mobile_fan_payabl(v_player_fan,'lefteria_fc_academy');
+  IF (SELECT status FROM hub.fan_subscriptions WHERE id=v_player_subscription) IS DISTINCT FROM 'pending'
+    THEN RAISE EXCEPTION 'capture_activated_fan_without_age_review'; END IF;
+  -- Model an already-active combined subscription imported from before age checks.
+  -- Its captured payment remains discoverable to the reviewer before enrollment.
+  UPDATE hub.fan_subscriptions s SET status='active',provider_reference=p.captured_transaction_id,
+    verified_at=p.updated_at,expires_at=p.updated_at+interval '30 days'
+    FROM finance.payment_requests p
+    WHERE s.id=v_player_subscription AND p.id=v_player_payment AND p.status='paid';
   IF NOT EXISTS (
     SELECT 1 FROM hub.resolve_training_learner_candidate(v_player_fan,'35799670112',
       'fan',clock_timestamp()+interval '1 hour','lefteria_fc_academy') c
@@ -394,6 +404,9 @@ BEGIN
     RAISE EXCEPTION 'adult_review_without_sharing_release_accepted';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL; END;
   BEGIN
+    UPDATE identity.mobile_identities
+      SET birthday=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years')::date
+      WHERE id=v_player_fan;
     INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled)
       VALUES(true,v_super,true);
     PERFORM hub.admin_manage_training_educational_release(v_review_token,'update',0,true,false,gen_random_uuid(),true);
@@ -574,3 +587,5 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $hub_fan_verified_overview$;
 ROLLBACK;
+
+\ir fan-subscription-age-checks.sql

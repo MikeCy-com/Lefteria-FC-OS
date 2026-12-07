@@ -71,7 +71,9 @@ public sealed class MobileFanPayablStore(
             var result=await ExecuteAsync<MobileFanHubStatus>("status",actor,
                 organization,null,null,null,null,null,null,null,null,ct);
             if(result is null || result.OrganizationId!=organization ||
-               result.Status is not ("none" or "pending" or "active" or "past_due") ||
+               result.Status is not ("none" or "pending" or "active" or "past_due" or "age_review_required") ||
+               (result.Status=="age_review_required" &&
+                 (result.AudienceParent || result.AudiencePlayer || result.CheckoutUrl is not null)) ||
                (result.Status=="active" &&
                  (result.ExpiresAt is null || result.ExpiresAt<=DateTimeOffset.UtcNow)) ||
                (result.CheckoutUrl is not null && !ValidHostedUrl(result.CheckoutUrl)))
@@ -108,6 +110,16 @@ public sealed class MobileFanPayablStore(
                 body.OrganizationId,body.Track,body.ExpectedAmountCents,paymentId,
                 PayablSignature.CallbackDigest(nonce),
                 body.Email,body.FirstName,body.LastName,null,ct);
+        }
+        catch(PostgresException ex) when(ex.SqlState=="42501" && ex.MessageText=="fan_age_review_required")
+        {
+            throw new MobileAuthException(MobileAuthFaultKind.Forbidden,MobileAuthErrorCode.RoleUnavailable,
+                "This subscription requires a current age review for the selected track.");
+        }
+        catch(PostgresException ex) when(ex.SqlState=="40001" && ex.MessageText=="pending_track_changed")
+        {
+            throw new MobileAuthException(MobileAuthFaultKind.Conflict,MobileAuthErrorCode.InvalidInput,
+                "A different checkout is already pending for this account.");
         }
         catch(PostgresException ex) when(ex.SqlState=="42501"){throw Forbidden();}
         catch(PostgresException ex) when(ex.SqlState=="40001")

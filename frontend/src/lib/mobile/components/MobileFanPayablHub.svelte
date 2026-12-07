@@ -6,7 +6,9 @@
  import {validHostedPayablUrl} from '../fan-payabl.ts';
  import './mobile-theme.css';
 
- let {controller}:{controller:MobileAuthController}=$props();
+ let {controller,onOpenTraining}:{
+   controller:MobileAuthController;onOpenTraining:()=>void|Promise<void>;
+ }=$props();
  let organization=$state<FanHubOrganization>('lefteria_fc_academy');
  let track=$state<FanHubTrack>('parent');
  let audience=$state<FanHubAudience>('parent');
@@ -18,26 +20,29 @@
  let email=$state(''),firstName=$state(''),lastName=$state('');
  let consent=$state(false);
  let busy=$state(true),error=$state<string|null>(null);
- let alive=false,epoch=0,lessonEpoch=0;
+ let alive=$state(false),epoch=0,lessonEpoch=0;
+ let legacyPlayerLessons=$state(false);
  const active=$derived(status?.status==='active');
  const selectedPlan=$derived(plans.find(p=>p.track===track)??null);
  const allowed=$derived(active&&
    (audience==='parent'?status?.audience_parent:status?.audience_player));
 
+ const academyPlayer=$derived(allowed&&audience==='player'&&organization==='lefteria_fc_academy');
  onMount(()=>{
-   alive=true;void refresh();
+   alive=true;
    return()=>{alive=false;epoch++;lessonEpoch++;status=null;plans=[];lesson=null;schedule=null;inbox=null;};
  });
  $effect(()=>{
    const owner=organization;
-   if(alive)untrack(()=>void refresh(owner));
+   if(alive)untrack(()=>{legacyPlayerLessons=false;void refresh(owner);});
  });
  $effect(()=>{
    const a=audience;
-   if(alive&&active)untrack(()=>void readLesson(a));
+   if(alive&&allowed&&(!academyPlayer||legacyPlayerLessons))untrack(()=>void readLesson(a));
  });
  async function refresh(owner=organization){
-   const token=++epoch;lessonEpoch++;busy=true;error=null;status=null;lesson=null;
+   const token=++epoch;lessonEpoch++;busy=true;error=null;status=null;
+   lesson=null;schedule=null;inbox=null;plans=[];consent=false;
    try{
      const data=await controller.getFanHubSubscription(owner);
      if(alive&&epoch===token&&organization===owner){
@@ -58,7 +63,7 @@
  }
  async function readLesson(selected=audience){
    const owner=organization,token=++lessonEpoch;
-   lesson=null;error=null;
+   lesson=null;schedule=null;inbox=null;error=null;
    try{
      const data=await controller.getFanHubNextLesson(owner,selected);
      if(alive&&lessonEpoch===token&&organization===owner&&audience===selected){
@@ -87,10 +92,10 @@
        email,firstName,lastName,consent,selectedPlan.monthly_price_cents);
      if(!alive||epoch!==token||organization!==owner)return;
      await refresh(owner);
-     if(data.checkout_url&&validHostedPayablUrl(data.checkout_url)){
-       // Redirect only after server returns a validated Payabl sandbox HPP.
+     if(!alive||organization!==owner||!status)return;
+     if(status.status==='pending'&&status.checkout_url===data.checkout_url&&validHostedPayablUrl(data.checkout_url)){
        window.location.assign(data.checkout_url);
-     }else if(data.status!=='active'){
+     }else if(status.status==='pending'){
        error='Υπάρχει ήδη αίτημα πληρωμής. Δεν θα ξεκινήσουμε δεύτερη χρέωση. Επικοινώνησε με τη διαχείριση.';
      }
    }catch{
@@ -110,17 +115,15 @@
  }
 </script>
 
-<section class="fan-hub" data-testid="fan-payabl-verified-hub">
+<section class="fan-hub" data-testid="fan-payabl-verified-hub" aria-labelledby="fan-hub-title">
  <header>
-  <p class="kicker">LEFTERIA FC · FAN HUB</p>
-  <h2>Η δική μου εκπαιδευτική διαδρομή</h2>
-  <p>Κάθε συνδρομητής ξεκινά από το πρώτο εγκεκριμένο μάθημα, ανεξάρτητα από την ημερομηνία εγγραφής.</p>
+  <h1 id="fan-hub-title">Εκπαιδευτικό Hub φιλάθλων</h1>
  </header>
  <div class="toolbar" role="group" aria-label="Οργανισμός">
   <button type="button" class:chosen={organization==='lefteria_fc_academy'}
-   disabled={busy} onclick={()=>organization='lefteria_fc_academy'}>Ακαδημία</button>
+   aria-pressed={organization==='lefteria_fc_academy'} disabled={busy} onclick={()=>organization='lefteria_fc_academy'}>Ακαδημία</button>
   <button type="button" class:chosen={organization==='lefteria_fc'}
-   disabled={busy} onclick={()=>organization='lefteria_fc'}>Lefteria FC</button>
+   aria-pressed={organization==='lefteria_fc'} disabled={busy} onclick={()=>organization='lefteria_fc'}>Lefteria FC</button>
   <button type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση κατάστασης</button>
  </div>
  {#if busy}
@@ -128,16 +131,24 @@
  {:else if active}
   <p role="status" class="success">Ενεργή επαληθευμένη συνδρομή.
    Λήξη: {status?.expires_at?.slice(0,10)}.</p>
-  <div class="toolbar" role="group" aria-label="Εκπαιδευτική διαδρομή">
-   {#if status?.audience_parent}
-    <button type="button" class:chosen={audience==='parent'}
-     onclick={()=>audience='parent'}>Μαθήματα γονέων</button>
+  {#if status?.audience_parent&&status.audience_player}
+   <div class="toolbar" role="group" aria-label="Εκπαιδευτική διαδρομή">
+    <button type="button" aria-pressed={audience==='parent'} onclick={()=>audience='parent'}>Γονέας</button>
+    <button type="button" aria-pressed={audience==='player'} onclick={()=>audience='player'}>Παίκτης</button>
+   </div>
+  {/if}
+  <h2>{audience==='parent'?'Μαθήματα γονέων':'Εκπαίδευση παίκτη'}</h2>
+  {#if academyPlayer}
+   <p>Στο Training Hub θα βρεις την προπόνησή σου, τις ασκήσεις Football IQ και τα μαθήματα της ποδοσφαιρικής τάξης.</p>
+   <button type="button" class="primary" onclick={()=>void onOpenTraining()}>Άνοιγμα προπόνησης και τάξης</button>
+   {#if !legacyPlayerLessons}
+    <details>
+     <summary>Προηγούμενο πρόγραμμα μαθημάτων</summary>
+     <p>Με το άνοιγμα ξεκινά η εβδομαδιαία διανομή μαθημάτων του προηγούμενου προγράμματος.</p>
+     <button type="button" onclick={()=>legacyPlayerLessons=true}>Άνοιγμα προηγούμενου προγράμματος</button>
+    </details>
    {/if}
-   {#if status?.audience_player}
-    <button type="button" class:chosen={audience==='player'}
-     onclick={()=>audience='player'}>Ποδοσφαιρικά μαθήματα</button>
-   {/if}
-  </div>
+  {/if}
   {#if schedule}
    <p data-testid="fan-personal-weekly-schedule" role="status">
     Εβδομαδιαία προσωπική ειδοποίηση. Επόμενος έλεγχος:
@@ -161,8 +172,15 @@
   {:else if allowed&&lesson}
    <p role="status">Ολοκλήρωσες τα εγκεκριμένα μαθήματα αυτής της διαδρομής.</p>
   {/if}
- {:else}
-  <p>Το εκπαιδευτικό υλικό ξεκλειδώνει μόνο μετά από επαληθευμένη πληρωμή Payabl.</p>
+ {:else if status?.status==='age_review_required'}
+  <p role="status">Για πρόσβαση στη συνδρομή χρειάζεται επαλήθευση της ηλικίας σου για την επιλεγμένη διαδρομή. Επικοινώνησε με τη γραμματεία του συλλόγου.</p>
+ {:else if status}
+  <p>Η συνδρομή γονέα δίνει πρόσβαση σε μαθήματα για γονείς από 19 ετών. Η γραμματεία επαληθεύει την ηλικία του συνδρομητή πριν από την πληρωμή.</p>
+  {#if organization==='lefteria_fc_academy'}
+   <p>Η συνδρομή παίκτη καλύπτει ηλικίες από 6 έως και 18 ετών, σύμφωνα με την ενεργή πολιτική της Ακαδημίας. Περιλαμβάνει προπόνηση και μαθήματα της ποδοσφαιρικής τάξης.</p>
+  {:else}
+   <p>Για συνδρομή παίκτη με προπόνηση και ποδοσφαιρική τάξη, επίλεξε «Ακαδημία».</p>
+  {/if}
   {#if status?.status==='pending'&&status.checkout_url}
    <p>Η συνδρομή σου αναμένει πληρωμή. Δεν έχει ενεργοποιηθεί.</p>
    {#if validHostedPayablUrl(status.checkout_url)}
@@ -170,13 +188,15 @@
    {/if}
   {:else if status?.status==='pending'}
    <p role="status">Η προηγούμενη πληρωμή βρίσκεται σε διαδικασία συμφωνίας. Δεν δημιουργείται δεύτερο αίτημα.</p>
-  {:else}
+  {:else if status.status==='past_due'}
+   <p role="status">Η συνδρομή σου έχει λήξει. Επικοινώνησε με τη γραμματεία για ανανέωση.</p>
+  {:else if !error}
    {#if !plans.length}
-    <p role="status">Δεν υπάρχει ακόμη ενεργοποιημένο πρόγραμμα και τιμή συνδρομής για αυτόν τον οργανισμό.</p>
+    <p role="status">Δεν υπάρχει διαθέσιμο πρόγραμμα για τον λογαριασμό σου σε αυτόν τον οργανισμό. Για έλεγχο ηλικίας και προγραμμάτων, επικοινώνησε με τη γραμματεία.</p>
    {:else}
    <div class="form">
     <label>Ενδιαφέρον συνδρομής
-     <select bind:value={track}>
+     <select bind:value={track} onchange={()=>consent=false}>
       {#each plans as plan (plan.track)}
        <option value={plan.track}>{plan.track==='parent'?'Μαθήματα γονέων':plan.track==='player'?'Μαθήματα αθλητών':'Και οι δύο διαδρομές'} · {(plan.monthly_price_cents/100).toFixed(2)} € / 30 ημέρες</option>
       {/each}
@@ -207,7 +227,7 @@
 <style>
  .fan-hub{margin:18px 0;padding:24px;background:#1b1d1c;border:1px solid var(--lf-brand-edge);border-radius:15px;color:#f1f0ee}
  .kicker{color:var(--lf-accent);font-weight:700;letter-spacing:.13em;font-size:11px}
- h2{font-size:clamp(25px,5vw,34px);margin:8px 0}h3{font-size:23px;margin:9px 0}
+ h1{font-size:clamp(25px,5vw,34px);margin:8px 0}h2{font-size:24px}details{margin-block:18px}summary{cursor:pointer}h3{font-size:23px;margin:9px 0}
  p{line-height:1.7;font-size:14px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
  button{min-height:44px;border:1px solid var(--lf-brand-edge);background:var(--lf-accent-wash);color:var(--lf-accent-bright);border-radius:9px;padding:10px 16px;cursor:pointer}
  button:disabled{opacity:.5;cursor:default}.chosen,.primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}

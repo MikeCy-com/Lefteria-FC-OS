@@ -137,7 +137,8 @@ internal sealed partial class IdentityHttpChecks
             await using var settlement=await db.Database.BeginTransactionAsync();
             await Exec($"SELECT finance.apply_payabl_notification({entry.Payment},{entry.Digest},{entry.Capture},{kind},0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{renewalOrder},'',1800,'EUR')");
             await Exec($"SELECT hub.sync_mobile_fan_payabl({fanIdentity},'lefteria_fc_academy')");
-            var state=kind=="capture"?"active":"cancelled";
+            // A signed Parent payment for this U12 Fan stays pending until refunded.
+            var state=kind=="refund"?"cancelled":track=="parent"?"pending":"active";
             Check.True(await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS(SELECT 1 FROM hub.fan_subscriptions s JOIN hub.fan_checkout_links l ON l.subscription_id=s.id
                     JOIN finance.payment_requests p ON p.id=l.payment_request_id
@@ -807,6 +808,7 @@ internal sealed partial class IdentityHttpChecks
                 await Exec($"INSERT INTO identity.canonical_contact_bindings(collection,source_id,kind,normalized_phone,player_id,import_digest) VALUES('players',{player},'player_own',{phone.Digits},{player},{accountDigest})");
                 await Exec($"INSERT INTO identity.mobile_record_links(identity_id,record_id,kind,role,normalized_phone,collection,is_primary) VALUES({playerIdentity},{player},'player_own','player',{phone.Digits},'players',true)");
                 await Exec($"INSERT INTO club.academy_player_private_profiles(player_id,organization_id,birth_date_override,updated_by) VALUES({player},'lefteria_fc_academy',((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '9 years')::date,{owner})");
+                await Exec($"UPDATE identity.mobile_identities SET birthday=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date WHERE id={fanIdentity}");
                 await Exec($"INSERT INTO hub.training_age_policies(version,season_start,season_end,age_reference_date,reviewed_by,enabled,fan_enrollment_enabled) VALUES({version},(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-30,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date+100,(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date,{owner},true,true)");
                 await Exec($"INSERT INTO hub.training_age_policy_bands(policy_version,age_years,age_band) SELECT {version},y,CASE WHEN y=6 THEN 'U6' WHEN y<=8 THEN 'U8' WHEN y<=10 THEN 'U10' WHEN y<=12 THEN 'U12' WHEN y<=14 THEN 'U14' WHEN y<=16 THEN 'U16' ELSE 'U18' END FROM generate_series(6,18) y");
                 if(!paidFanFourWeeks)
@@ -1369,6 +1371,7 @@ internal sealed partial class IdentityHttpChecks
             // lifecycle is tested separately and never overwrites a real case.
             await using(var sharing=await db.Database.BeginTransactionAsync())
             {
+                await Exec($"UPDATE identity.mobile_identities SET birthday=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years')::date WHERE id={fanIdentity}");
                 await Exec($"UPDATE hub.training_fan_age_reviews SET authorization_kind='reviewed_adult',age_band='U18' WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
                 // The raw command deliberately preserves PostgreSQL SQLSTATE
                 // for expected denials; EF may wrap provider transient errors.
@@ -1442,7 +1445,7 @@ internal sealed partial class IdentityHttpChecks
                     """).SingleAsync();
                 Check.True(history,"Fan transfer changed historical evidence or did not pin the existing subject.");
                 await PostAsync(client,"/api/mobile/hub/fan-learning/schedule",new{organization_id="lefteria_fc_academy",audience="player"},403);
-                await PostAsync(client,"/api/mobile/hub/fan-learning/schedule",new{organization_id="lefteria_fc_academy",audience="parent"},200);
+                await PostAsync(client,"/api/mobile/hub/fan-learning/schedule",new{organization_id="lefteria_fc_academy",audience="parent"},403);
             }
             await Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')");
             await Read(403);await Start(403);

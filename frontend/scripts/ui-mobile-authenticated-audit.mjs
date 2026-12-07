@@ -16,6 +16,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigation.ts';
 import {verifyChatHistory} from './ui-mobile-chat-history-check.mjs';
+import {verifyFanSubscriptions} from './ui-mobile-fan-subscription-check.mjs';
 import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
 import {verifyGuardianLearningSummary} from './ui-mobile-guardian-learning-check.mjs';
 import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs';
@@ -65,7 +66,9 @@ try {
   }
   assert.ok(ready,'Isolated app routes did not start: '+logs);
   browser=await chromium.launch({headless:true});
-  if(process.argv.includes('--guardian-summary-only')){
+  if(process.argv.includes('--fan-subscriptions-only')){
+    await verifyFanSubscriptions(browser,origin,viewports,results,failures);
+  }else if(process.argv.includes('--guardian-summary-only')){
     await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--fan-worker-only')){
     await verifyMobileFanWorker(browser,origin,viewports,results,failures);
@@ -1347,6 +1350,7 @@ try {
   await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
   await verifyMobileFanWorker(browser,origin,viewports,results,failures);
   await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);
+  await verifyFanSubscriptions(browser,origin,viewports,results,failures);
   }
   await writeFile(path.join(artifacts,'authenticated-role-results.json'),
     JSON.stringify({kind:'real-app-controller-with-synthetic-identity-not-real-backend-auth',

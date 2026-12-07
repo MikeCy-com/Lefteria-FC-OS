@@ -1,7 +1,7 @@
 export type FanHubOrganization='lefteria_fc'|'lefteria_fc_academy';
 export type FanHubTrack='parent'|'player'|'both';
 export type FanHubAudience='parent'|'player';
-export type FanHubStatusKind='none'|'pending'|'active'|'past_due';
+export type FanHubStatusKind='none'|'pending'|'active'|'past_due'|'age_review_required';
 export interface FanHubPlan{
  track:FanHubTrack;monthly_price_cents:number;currency:'EUR';duration_days:30;
 }
@@ -61,10 +61,12 @@ export const validHostedPayablUrl=(x:unknown):x is string=>{
 };
 export function validFanHubStatus(v:unknown,org:FanHubOrganization):v is FanHubStatus{
  if(!record(v)||v.organization_id!==org||
-  !['none','pending','active','past_due'].includes(v.status as string)||
+  !['none','pending','active','past_due','age_review_required'].includes(v.status as string)||
   typeof v.audience_parent!=='boolean'||typeof v.audience_player!=='boolean'||
   (v.checkout_url!==null&&!validHostedPayablUrl(v.checkout_url))||
   (v.expires_at!==null&&!iso(v.expires_at)))return false;
+ if(v.status==='age_review_required')
+  return !v.audience_parent&&!v.audience_player&&v.checkout_url===null;
  if(v.status==='active')
   return (v.audience_parent||v.audience_player)&&
     iso(v.expires_at)&&Date.parse(v.expires_at)>Date.now();
