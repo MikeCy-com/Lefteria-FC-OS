@@ -73,7 +73,7 @@ function legacyNewsRoutes(owner: PublicOrganization): Promise<LegacyArticleRoute
   pendingNewsRoutes.set(owner,task);
   return task;
 }
-async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
+export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
   const result = await requestNewsPage(organization,offset,category,limit);
   if (!result.value || result.value.items.every(article => articlePublicSlug(article))) return result;
   const entries = await Promise.all((['lefteria_fc','lefteria_fc_academy'] as const)

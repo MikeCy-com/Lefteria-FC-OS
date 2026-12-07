@@ -19,7 +19,7 @@ test('club home projects the next published first-team match and two most recent
     news: [
       story,
       { ...story, id: 'release-1', created_at: '2026-12-03T18:00:00Z' },
-      { ...story, id: 'release-3', created_at: '2026-12-05T18:00:00Z', image_url: '//example.invalid/test' },
+      { ...story, id: 'release-3', public_slug:'nea-proponisis', created_at: '2026-12-05T18:00:00Z', image_url: '//example.invalid/test' },
       { ...story, id: 'release-4', created_at: '2026-12-06T18:00:00Z', organization_id: 'lefteria_fc_academy' }
     ]
   }, '2026-12-05');
@@ -29,6 +29,7 @@ test('club home projects the next published first-team match and two most recent
     ['release-3', null],
     ['release-2', '/media/story.webp']
   ]);
+  assert.deepEqual(preview?.recent.map(item=>item.slug),['nea-proponisis','anagnosi-omada-2026-12-04-training-update']);
 });
 
 test('club home distinguishes unavailable projection from an empty verified publication', () => {

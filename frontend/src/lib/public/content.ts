@@ -1,7 +1,8 @@
 import type { PublicArticle, PublicFixture, PublicNewsScope, PublicOrganization } from './types';
 import { publicSlug } from './public-urls.ts';
 
-export function articlePublicSlug(article: PublicArticle): string | null {
+type ArticleAddress = Pick<PublicArticle,'title'|'organization_id'|'created_at'|'public_slug'|'transitional_slug'>;
+export function articlePublicSlug(article: Pick<ArticleAddress,'public_slug'>): string | null {
   const slug = article.public_slug;
   return typeof slug === 'string' && slug.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
     && !/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/.test(slug) ? slug : null;
@@ -9,13 +10,13 @@ export function articlePublicSlug(article: PublicArticle): string | null {
 export function articleLink(article: PublicArticle, newsScope: PublicNewsScope = null): string {
   return '/news/' + articleSegment(article) + (newsScope ? '?organization_id=' + newsScope : '');
 }
-function transitionalArticleBasis(article: PublicArticle): string {
+function transitionalArticleBasis(article: ArticleAddress): string {
   const headline = article.title.replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/gi, '');
   const date = article.created_at?.slice(0,10) ?? '';
   const edition = article.organization_id === 'lefteria_fc_academy' ? 'akadimia' : 'omada';
   return publicSlug('anagnosi-' + edition + '-' + date + '-' + headline);
 }
-export function articleSegment(article: PublicArticle): string {
+export function articleSegment(article: ArticleAddress): string {
   return articlePublicSlug(article) ?? article.transitional_slug ?? transitionalArticleBasis(article);
 }
 export function transitionalNewsDirectory(articles: readonly PublicArticle[]): PublicArticle[] {

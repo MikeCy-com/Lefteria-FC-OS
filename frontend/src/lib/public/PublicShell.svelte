@@ -48,8 +48,8 @@
         </section>
       {/if}
     </main>
-    <PublicFooter {club} {site} {organization} />
   </div>
+  <PublicFooter {club} {site} {organization} />
   <!-- Keep cookie controls inside this organization scope, so published
        palette/typography reach the public consent dialog as well. -->
   <CookieConsent />

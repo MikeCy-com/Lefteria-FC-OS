@@ -65,28 +65,36 @@
   margin-block-start: 24px;
 }
 .club-hero-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
   grid-column: 1 / -1;
   grid-row: 2;
   z-index: 1;
   min-width: 0;
   min-height: var(--lf-layout-motto-height, 120px);
-  padding: 8px var(--club-page-padding) max(10px, env(safe-area-inset-bottom));
-  border-block-start: 1px solid color-mix(in srgb, var(--lf-color-text) 32%, transparent);
+  padding: 0;
 }
 .home-brand-interval {
   display: flex;
   align-items: center;
+  justify-content: center;
+  gap: clamp(8px,2vw,28px);
   min-height: var(--lf-layout-motto-height, 120px);
   min-width: 0;
-  color: var(--lf-color-accent);
-  font: 800 13px/1.2 var(--club-display);
+  padding: 12px var(--club-page-padding);
+  border-block-start: 1px solid var(--lf-color-border);
+  background: var(--lf-color-bg);
+  color: var(--lf-color-text);
+  font: italic 900 clamp(24px,3.8vw,60px)/1 var(--club-display);
+  text-align: center;
+  overflow-wrap: anywhere;
   text-transform: uppercase;
-  letter-spacing: .025em;
+  letter-spacing: -.025em;
 }
-.club-hero-control-buttons { display: flex; flex: none; align-items: center; gap: 4px; }
+.home-brand-interval::before, .home-brand-interval::after {
+  content: ""; height: 1px; flex: 1 1 0; max-width: 16rem; background: var(--lf-color-accent);
+}
+.home-brand-interval b { color: var(--lf-color-accent); }
+.club-hero-control-buttons { display: flex; align-items: center; justify-self: start; gap: 4px; margin: 0 var(--club-page-padding) 8px; }
 .club-hero-controls button {
   display: inline-flex;
   align-items: center;
@@ -119,12 +127,11 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  background-size: cover;
-  background-position: center 42%;
   transform: scale(1.035);
   transition: opacity .45s ease, transform .65s ease;
 }
 .club-hero-image.is-active { opacity: 1; transform: scale(1); }
+.club-hero-image img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 42%; }
 .club-hero-media::after {
   position: absolute;
   inset: 0;
@@ -472,8 +479,7 @@
   }
   .club-fixture-strip { grid-column: 1; grid-row: 2; width: 100%; padding: 14px var(--club-page-padding) 24px; margin-inline-end: 0; }
   .club-hero-actions { margin-block-start: 16px; }
-  .club-hero-controls { grid-column: 1; grid-row: 3; gap: 8px; padding: 8px var(--club-page-padding) 12px; }
-  .home-brand-interval { max-width: 42%; font-size: 11px; }
+  .club-hero-controls { grid-column: 1; grid-row: 3; gap: 4px; }
   .club-hero-control-buttons { gap: 0; }
   .club-hero-control-buttons .club-slide-arrow { display: inline-flex; min-width: 30px; width: 30px; }
   .club-hero-control-buttons .club-slide-select { min-width: 20px; width: 20px; padding: 0; overflow: hidden; font-size: 0; }

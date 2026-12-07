@@ -208,6 +208,11 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     const womenProfileHtml=render(Profile,{props:{player:womenProfile.player,returnTeamId:womenProfile.returnTeamId}}).body;
     assert.match(womenProfileHtml,/\/team\?tab=roster&amp;team_id=women-id/);
     assert.match(womenProfileHtml,/\/team\?tab=statistics&amp;team_id=women-id/);
+    const directWomen = await loadPlayerPage(new URL('https://preview.test/player/women-player'), 'women-player');
+    assert.equal(directWomen.returnTeamId, 'women-id');
+    const directWomenHtml = render(Profile, { props: { player: directWomen.player, returnTeamId: directWomen.returnTeamId } }).body;
+    assert.match(directWomenHtml, /href="\/team\?tab=roster&amp;team_id=women-id"[^>]*>ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ/);
+    assert.match(directWomenHtml, /href="\/team\?tab=statistics&amp;team_id=women-id"/);
     const forgedProfile=await loadPlayerPage(new URL('https://preview.test/player/women-player?team_id=first-team-id'),'women-player');
     assert.equal(forgedProfile.returnTeamId,null);
     const academyForged=await loadPlayerPage(new URL('https://preview.test/player/academy-child?team_id=women-id'),'academy-child');

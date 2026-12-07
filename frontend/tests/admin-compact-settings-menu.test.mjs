@@ -22,7 +22,7 @@ test('all admin roles share compact one-level navigation and one account header'
   assert.doesNotMatch(frame,/class="admin-nav-settings-details"/);
   assert.match(css,/\.admin-app \.admin-sidebar :is\(\.admin-nav-category, \.admin-nav-home, \.admin-nav-settings-home\)/);
   assert.match(css,/font:\s*600 \.875rem\/1\.25 var\(--admin-type\)/);
-  assert.match(css,/@media \(max-width: 760px\)/);
+  assert.match(css,/@media \(max-width: 1023px\)/);
   assert.match(css,/\.admin-app \.admin-sidebar :is\(\.admin-nav-category, a\):focus-visible/);
   assert.doesNotMatch(frame,/href="\/admin\/(?:matches|evaluations|documents)"/);
   assert.match(frame,/\{#if academyCoachTools\}[\s\S]*?href="\/admin\/schedule"/);

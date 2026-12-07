@@ -1,9 +1,10 @@
 import { clubToday } from './calendar.ts';
 import { publicLogoUrl } from './club-branding.ts';
+import { articleSegment } from '../public/content.ts';
 
 const OWNER = 'lefteria_fc';
 type UpcomingMatch = { date: string; home: string; away: string; status: 'Scheduled' | 'Live' | 'Half Time' };
-type ClubStory = { id: string; title: string; date: string; image: string | null };
+type ClubStory = { id: string; slug: string; title: string; date: string; image: string | null };
 export type ClubHomePreview = { next: UpcomingMatch | undefined; recent: ClubStory[] };
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -34,7 +35,9 @@ export function readClubHome(raw: unknown, today = clubToday()): ClubHomePreview
     const item = record(value);
     if (item?.organization_id !== OWNER || !publicText(item.id, 128) || !publicText(item.title, 240) ||
       typeof item.created_at !== 'string' || !Number.isFinite(Date.parse(item.created_at)) || stories.has(item.id)) continue;
-    stories.set(item.id, { id: item.id, title: item.title, date: item.created_at, image: publicLogoUrl(item.image_url) });
+    const slug = articleSegment({title:item.title,created_at:item.created_at,organization_id:OWNER,
+      public_slug:typeof item.public_slug==='string'?item.public_slug:null});
+    stories.set(item.id, { id: item.id, slug, title: item.title, date: item.created_at, image: publicLogoUrl(item.image_url) });
   }
   const recent = [...stories.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 2);
   return { next, recent };

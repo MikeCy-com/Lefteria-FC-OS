@@ -15,7 +15,14 @@
     .filter(group=>group.organization_id==='lefteria_fc_academy'&&group.banner_url)
     .map(group=>group.banner_url as string))]);
   const academyBanner = $derived(academyImages[0] ?? null);
-  const academySecondaryImage = $derived(academyImages[1] ?? null);
+  // Original Academy training and stadium photographs from the club's published site.
+  const referenceTrainingPhoto = 'https://images.unsplash.com/photo-1622659097574-c814ee26068e?w=1400&q=85';
+  const referenceStadiumPhoto = 'https://images.unsplash.com/photo-1765130729366-b54d7b2c8ea2?auto=format&fit=crop&w=1800&q=85';
+  const stadiumPhoto = $derived(
+    (data.site?.club?.organization_id === 'lefteria_fc_academy' && data.site.club.stadium_image_url)
+      || referenceStadiumPhoto
+  );
+  const registrationPhoto = $derived(academyBanner || referenceTrainingPhoto);
   const academyStats = $derived(data.sections?.academy_stats?.organization_id === 'lefteria_fc_academy' ? data.sections.academy_stats : null);
   // The public sections endpoint is already publication-allowlisted. Do not
   // fetch private CRM reviews, invent aggregate ratings, or borrow club reviews.
@@ -162,6 +169,7 @@
     {/if}
   </section>
 
+  <div class="academy-editorial-bands">
   <section class="academy-philosophy public-section" aria-labelledby="academy-philosophy-title" data-testid="academy-development-philosophy">
     <div class="academy-philosophy-copy"><p class="public-eyebrow">ΦΙΛΟΣΟΦΙΑ ΑΝΑΠΤΥΞΗΣ</p>
       <h2 id="academy-philosophy-title">ΜΕΓΑΛΩΝΟΥΜΕ ΜΑΖΙ.<br/><em>ΜΕΣΑ ΚΑΙ ΕΞΩ ΑΠΟ ΤΟ ΓΗΠΕΔΟ.</em></h2>
@@ -172,15 +180,17 @@
         <li>Σταδιακή εξέλιξη και πορεία προς την πρώτη ομάδα.</li></ul>
       <a class="public-button public-button-outline" href="/academy/philosophy">ΔΕΣ ΤΗ ΦΙΛΟΣΟΦΙΑ ΜΑΣ <PublicIcon name="arrow" size={18} /></a>
     </div>
-    <div class="academy-philosophy-art">{#if academySecondaryImage}<PublicImage src={academySecondaryImage} alt="" />{/if}</div>
+    <div class="academy-philosophy-art"><PublicImage src={stadiumPhoto} alt="" /></div>
   </section>
   <section class="academy-reference-fees" aria-labelledby="academy-fees-heading">
-    <div class="academy-fees-art" aria-hidden="true">{#if academyBanner}<PublicImage src={academyBanner} alt="" />{/if}</div>
+    <div class="academy-fees-art" aria-hidden="true"><PublicImage src={registrationPhoto} alt="" /></div>
     <div class="academy-fees-copy"><h2 id="academy-fees-heading">ΓΙΝΕ ΜΕΛΟΣ<br/>ΤΗΣ ΑΚΑΔΗΜΙΑΣ ΜΑΣ</h2>
       <p>Τα ισχύοντα τέλη εγγραφής και προπονήσεων επιβεβαιώνονται από την Ακαδημία κατά την αίτηση. Δεν πραγματοποιείται χρέωση σε αυτή τη σελίδα.</p>
       <a class="academy-fees-action" href="/academy/registration">ΚΑΝΕ ΕΓΓΡΑΦΗ ΤΩΡΑ <PublicIcon name="arrow" size={19}/></a>
     </div>
   </section>
+
+  </div>
 
   <section class="academy-key-figures public-section" aria-labelledby="academy-figures-heading" data-testid="academy-stats">
     <div class="section-heading"><h2 id="academy-figures-heading">Η ΑΚΑΔΗΜΙΑ ΣΕ ΑΡΙΘΜΟΥΣ</h2></div>
@@ -198,7 +208,7 @@
       <p>Γνώρισε από κοντά τη Λευτεριά FC Academy και το προπονητικό της περιβάλλον. Δες τις διαθέσιμες πληροφορίες εγγραφής ή επικοινώνησε με τον σύλλογο για το πρόγραμμα του παιδιού σου.</p>
     </div>
     <div class="academy-enquiry-actions"><a class="public-button" href="/academy/registration" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ <PublicIcon name="arrow" size={18} /></a>
-      <a class="public-button public-button-outline" href="/contact">ΡΩΤΗΣΕ ΜΑΣ <PublicIcon name="arrow" size={18} /></a></div>
+      <a class="public-button public-button-outline" href="/contact?organization_id=lefteria_fc_academy">ΡΩΤΗΣΕ ΜΑΣ <PublicIcon name="arrow" size={18} /></a></div>
   </section>
   <OrganizationSponsorStrip organization="lefteria_fc_academy" sponsors={data.sections?.sponsors ?? []} />
   {#if academyReviews.length}
@@ -380,32 +390,90 @@
   .academy-age-details p{margin:6px 0;color:var(--lf-color-text,#dddddd)}
   .academy-published-empty{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:18px 0}
   .academy-published-empty p{color:var(--lf-color-muted,#bbbbbb);font-size:13px;margin:0}
-  :global(.public-site[data-route="/academy"]) .academy-philosophy{
-    min-height:218px;padding:0;background:var(--lf-color-bg,#0b0c0c);gap:0;
-    grid-template-columns:minmax(0,1fr) minmax(0,.44fr);
-    border-top:1px solid var(--lf-color-border,#62552f);
+  .academy-editorial-bands {
+    container-type: inline-size;
+    width: 100%;
   }
-  .academy-philosophy-copy{padding:22px clamp(22px,3vw,42px)}
-  .academy-philosophy h2{font-size:clamp(22px,2.15vw,34px)}
-  .academy-philosophy-copy>p:not(.public-eyebrow){font-size:13px;line-height:1.5;margin:10px 0}
-  .academy-philosophy ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 14px;margin:12px 0}
-  .academy-philosophy li{font-size:12px;padding-left:10px}
-  .academy-philosophy-art{min-height:200px;max-height:340px;clip-path:polygon(8% 0,100% 0,100% 100%,0 100%)}
-  .academy-reference-fees{
-    display:grid;grid-template-columns:minmax(0,.42fr) minmax(0,1fr);
-    min-height:132px;margin:0;padding:0;border-top:1px solid var(--public-gold);
-    background:linear-gradient(110deg,var(--public-gold),var(--public-gold));color:var(--lf-color-bg,#070707);
+  :global(.public-site[data-route="/academy"]) .academy-philosophy {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+    gap: 0;
+    max-width: none;
+    min-height: clamp(265px, 19.5cqi, 410px);
+    margin: 0;
+    padding: 0;
+    border-block: 1px solid var(--lf-color-border);
+    background: var(--lf-color-bg);
   }
-  .academy-fees-art{position:relative;overflow:hidden;clip-path:polygon(0 0,100% 0,90% 100%,0 100%)}
-  .academy-fees-art :global(img){width:100%;height:100%;object-fit:cover;filter:saturate(.8)}
-  .academy-fees-copy{display:flex;align-items:center;justify-content:space-between;gap:26px;padding:22px 28px 22px 10px}
-  .academy-fees-copy h2{font:italic 900 clamp(28px,2.8vw,47px)/.97 'Fira Sans Extra Condensed',sans-serif;margin:0;flex-shrink:0}
-  .academy-fees-copy p{font-size:12px;line-height:1.4;max-width:34ch;margin:0}
-  .academy-fees-action{display:inline-flex;align-items:center;gap:10px;min-height:43px;white-space:nowrap;padding:10px 13px;background:var(--lf-color-bg,#090909);color:var(--lf-color-text,#ffffff);text-decoration:none;font:800 15px 'Fira Sans Extra Condensed',sans-serif}
+  .academy-philosophy-copy { padding: clamp(20px, 2.05cqi, 40px) clamp(20px, 2.65cqi, 52px); }
+  .academy-philosophy h2 { font-size: clamp(25px, 2cqi, 36px); }
+  .academy-philosophy-copy > p:not(.public-eyebrow) { max-width: 510px; font-size: 13px; line-height: 1.5; margin: 10px 0; }
+  .academy-philosophy ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 18px; margin: 12px 0; }
+  .academy-philosophy li { font-size: 13px; padding-left: 10px; }
+  .academy-philosophy-art, .academy-fees-art {
+    position: relative;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+  .academy-philosophy-art { clip-path: polygon(8% 0, 100% 0, 100% 100%, 0 100%); }
+  .academy-fees-art { clip-path: polygon(0 0, 100% 0, 90% 100%, 0 100%); }
+  .academy-philosophy-art :global(img), .academy-fees-art :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+  .academy-reference-fees {
+    display: grid;
+    grid-template-columns: minmax(0, 30fr) minmax(0, 70fr);
+    min-height: clamp(250px, 22cqi, 440px);
+    margin: 0;
+    padding: 0;
+    background: var(--public-gold);
+    color: var(--lf-color-bg);
+  }
+  .academy-fees-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(16px, 2.4cqi, 44px);
+    padding: 24px clamp(16px, 1.6cqi, 32px) 24px 10px;
+  }
+  .academy-fees-copy h2 {
+    margin: 0;
+    color: inherit;
+    font: italic 900 clamp(28px, 2.6cqi, 48px)/1 var(--club-display);
+    overflow-wrap: anywhere;
+  }
+  .academy-fees-copy p { margin: 0; max-width: 29ch; font-size: 13px; line-height: 1.35; color: inherit; }
+  .academy-fees-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 10px 15px;
+    background: var(--lf-color-bg);
+    color: var(--lf-color-text);
+    text-decoration: none;
+    font: 800 14px/1.2 var(--club-display);
+  }
+  .academy-fees-action :global(svg) { transition: transform 160ms ease; }
+  .academy-fees-action:is(:hover, :focus-visible) :global(svg) { transform: translateX(3px); }
+  .academy-fees-action:focus-visible { outline: 2px solid var(--lf-color-bg); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) {
+    .academy-fees-action :global(svg) { transition: none; }
+    .academy-fees-action:is(:hover, :focus-visible) :global(svg) { transform: none; }
+  }
+  @container (max-width: 920px) {
+    .academy-fees-copy { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; }
+    .academy-fees-copy h2 { grid-column: 1 / -1; }
+  }
   @media(max-width:1200px){
     .academy-program-overview{grid-template-columns:1fr;gap:12px}
     .academy-program-facts{max-width:100%}
-    .academy-fees-copy{flex-wrap:wrap}
     .academy-age-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
   @media(max-width:700px){
@@ -427,10 +495,11 @@
     .academy-age-caption{min-height:170px}
     :global(.public-site[data-route="/academy"]) .academy-philosophy{grid-template-columns:1fr}
     .academy-philosophy ul{grid-template-columns:1fr}
-    .academy-philosophy-art{clip-path:none;max-height:230px}
+    .academy-philosophy-art{height:clamp(150px,40vw,230px);clip-path:none;}
     .academy-reference-fees{grid-template-columns:1fr}
-    .academy-fees-art{min-height:130px;max-height:180px;clip-path:none}
-    .academy-fees-copy{padding:20px;gap:18px}
+    .academy-fees-art{height:clamp(160px,48vw,240px);clip-path:none;}
+    .academy-fees-copy{grid-template-columns:1fr;justify-items:start;padding:24px 20px;gap:16px}
+    .academy-fees-copy p{max-width:48ch}
     .academy-published-empty{align-items:flex-start;flex-direction:column}
   }
   :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro {

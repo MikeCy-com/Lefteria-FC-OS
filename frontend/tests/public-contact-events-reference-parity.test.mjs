@@ -12,7 +12,7 @@ test('Contact keeps the selected organization directory and accessible form with
   assert.doesNotThrow(()=>compile(page,{filename:'contact/+page.svelte',generate:'server'}));
   for(const id of ['contact-page','contact-details','contact-form','contact-name','contact-email','contact-subject','contact-message','contact-submit'])
     assert.match(page,new RegExp('data-testid="'+id+'"'));
-  for(const label of ['<h2>{owner}</h2>','Στείλτε μήνυμα','ΔΙΕΥΘΥΝΣΗ','ΤΗΛΕΦΩΝΟ','EMAIL'])
+  for(const label of ['Πληροφορίες Ακαδημίας','Πληροφορίες συλλόγου','Στείλτε μήνυμα','ΔΙΕΥΘΥΝΣΗ','ΤΗΛΕΦΩΝΟ','EMAIL'])
     assert.ok(page.includes(label),label);
   assert.match(page,/organization_id=lefteria_fc_academy/);
   assert.match(page,/safeContactEmail\(club\?\.email\)/);

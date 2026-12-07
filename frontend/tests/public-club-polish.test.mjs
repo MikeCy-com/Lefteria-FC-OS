@@ -40,12 +40,12 @@ test('homepage organization boundaries are visible in the media and fixture sele
   assert.match(hero,/site\?\.fixtures\.filter\(row => row\.organization_id === 'lefteria_fc' &&\s*matchesPublicClubTeam\(row\.team_id,defaultTeamId,clubTeams\.length\)\)/);
   assert.match(hero,/firstTeamHeroBanner\(site\?\.teams\)/);
   assert.match(cards,/'Ακαδημία'[^\n]*'\/academy'/);
-  assert.match(cards,/'Πρώτη ομάδα'[^\n]*'\/team'/);
+  assert.match(cards,/'Ομάδα'[^\n]*'\/team'/);
   assert.match(cards,/'Αγώνες'[^\n]*'\/team\?tab=schedule'/);
   assert.match(cards,/'Κατάστημα'[^\n]*'\/shop\?tab=merchandise'/);
   assert.match(cards,/group\.organization_id === 'lefteria_fc_academy' && group\.banner_url/);
   assert.match(cards,/firstTeamHeroBanner\(site\?\.teams\)/);
-  assert.match(cards,/<PublicImage src=\{image\} alt="" \/>/);
+  assert.match(cards,/<EditorialPhoto src=\{image\} \{fallback\} \/>/);
   assert.match(spotlight,/group\.organization_id === 'lefteria_fc_academy'/);
 });
 
