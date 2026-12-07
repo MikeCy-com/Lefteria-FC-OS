@@ -475,6 +475,21 @@ try {
         await page.screenshot({path:path.join(artifacts,secondaryScreenshot),
           fullPage:true,animations:'disabled',timeout:30000});
         if(role==='coach' && !desktop)await verifyChatHistory(page,origin,bearer);
+        if(role==='coach'){
+          // Cold event links must expose the app header Back even if the scoped
+          // event API is unavailable. Neither a URL nor Back grants access.
+          for(const [suffix,tab,returnTab,date] of [
+            ['match/session-a','matches','matches',null],
+            ['training/session-a?date=2026-12-07','calendar','calendar','2026-12-07']
+          ]){
+            await page.goto(origin+'/app/'+suffix,{waitUntil:'domcontentloaded',timeout:30000});
+            await page.getByTestId('mobile-app').waitFor({state:'visible',timeout:25000});
+            await back.waitFor({state:'visible'});
+            assert.equal(await page.getByTestId('bottom-tab-'+tab).getAttribute('aria-current'),'location');
+            await back.click();
+            await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')===returnTab&&url.searchParams.get('date')===date);
+          }
+        }
         results.push({role,viewport:viewport.name,status:200,
           screenshot,secondaryScreenshot,secondary,kind:'synthetic-me-real-protected-route',
           meChecks,unavailablePrivateRequests:unexpected,

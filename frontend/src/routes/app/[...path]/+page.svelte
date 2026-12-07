@@ -76,6 +76,7 @@
   const guestTab = $derived(guestRequestedTab(page.url));
   const activeTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
   const calendarDetail = $derived(calendarDeepLinkFromLocation(page.url));
+  const memberCalendarDetail = $derived(!!role && role!=='fan' && !!calendarDetail && (activeTab==='calendar' || activeTab==='matches'));
   const trainingCalendar = $derived(activeTab === 'calendar' && page.url.searchParams.get('kind') === 'training');
   const calendarDate = $derived.by(() => {
     const date = page.url.searchParams.get('date');
@@ -148,7 +149,7 @@
   const announcementSection=$derived(activeTab==='announcements' && (role==='parent'||role==='management') &&
     (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
   const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
-  const hasBack = $derived(!!backScope && !!role && (announcementSection || calendarTeamReturn || scopedChildCalendar || familySettings || coachSquad || !primaryTabs(role).includes(activeTab)));
+  const hasBack = $derived(!!backScope && !!role && (announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
@@ -336,12 +337,12 @@
 <svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'authenticated' && user && role}
-  <MobileShell {role} {activeTab} primaryDetail={announcementSection || !!calendarTeamReturn || inChatRecord || scopedChildCalendar || coachFeedback} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
+  <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => goBack(announcementBack ?? calendarTeamReturn ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
+    onBack={hasBack && !composing ? () => goBack(announcementBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
