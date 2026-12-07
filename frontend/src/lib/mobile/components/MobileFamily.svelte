@@ -90,10 +90,11 @@
     return onLoad();
   }
 
-  function followLink(event:MouseEvent & {currentTarget:HTMLAnchorElement}) {
-    if (!onNavigate || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  function followLink(event:MouseEvent & {currentTarget:HTMLAnchorElement}, open?:()=>void|Promise<void>) {
+    if ((!open && !onNavigate) || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    void onNavigate(event.currentTarget.pathname + event.currentTarget.search);
+    if (open) void open();
+    else void onNavigate?.(event.currentTarget.pathname + event.currentTarget.search);
   }
 
   // One child is automatically selected. Each additional child can
@@ -101,6 +102,11 @@
   // the same second parent. Individual records remain revocable.
   const resolvedChild=$derived(family?.children.length===1
     ? family.children[0].id : permissionChild);
+  const childById=$derived(new Map(family?.children.map(child=>[child.id,child])));
+  const linkedInvitations=$derived(outgoingStatus==='ready'
+    ? outgoingInvitations?.items.filter(item=>childById.get(item.player_id)?.organization_id===item.organization_id) ?? [] : []);
+  const linkedGuardians=$derived(guardianStatus==='ready'
+    ? guardianPermissions?.items.filter(item=>childById.get(item.player_id)?.organization_id===item.organization_id) ?? [] : []);
   let submitting=$state(false);
   async function editChildAccess(childId:string) {
     if (!onCreatePermission || busy || submitting || guardianPending ||
@@ -143,26 +149,42 @@
         if(ok){
           permissionPhone='';requestId='';
           permissionNotice=permissionType==='player'
-            ?'Η άδεια παίκτη καταχωρίστηκε για το επιλεγμένο παιδί.'
+            ?'Η πρόσκληση καταχωρίστηκε για το επιλεγμένο παιδί. Εκκρεμεί η αποδοχή της.'
             :'Η άδεια κηδεμόνα αποθηκεύτηκε. Ο παραλήπτης συνδέεται με επαληθευμένο κινητό.';
         }
       }
     }finally{submitting=false;}
   }
-  async function confirmGuardianRevoke(id:string){
-    if(!onRevokeGuardianPermission||guardianRevokingId)return;
-    if(await onRevokeGuardianPermission(id)){
-      confirmingGuardianId=null;
-      permissionNotice='Η άδεια ανακλήθηκε.';
+  async function returnToChildAfterRemoval(origin:Element|null, childId:string) {
+    await tick();
+    if (origin && !origin.isConnected && document.activeElement===document.body) {
+      document.getElementById(id+'-calendar-'+childId)?.focus();
     }
   }
-  async function confirmCancel(id: string) {
+  async function confirmGuardianRevoke(permission:GuardianPermission) {
+    if(!onRevokeGuardianPermission||guardianRevokingId)return;
+    const origin = document.activeElement;
+    if(await onRevokeGuardianPermission(permission.id)){
+      confirmingGuardianId=null;
+      permissionNotice='Η άδεια ανακλήθηκε.';
+      await returnToChildAfterRemoval(origin,permission.player_id);
+    }
+  }
+  async function confirmCancel(invitationId:string, childId:string) {
     if (!onCancelOutgoing || outgoingCancellingId) return;
-    if (await onCancelOutgoing(id)) confirmingId = null;
+    const origin = document.activeElement;
+    if (await onCancelOutgoing(invitationId)) {
+      confirmingId = null;
+      await returnToChildAfterRemoval(origin,childId);
+    }
   }
   async function confirmRevoke(childId: string) {
     if (!onRevokeDelegation || revokingPlayerId) return;
-    if (await onRevokeDelegation(childId)) confirmingRevokeId = null;
+    const origin = document.activeElement;
+    if (await onRevokeDelegation(childId)) {
+      confirmingRevokeId = null;
+      await returnToChildAfterRemoval(origin,childId);
+    }
   }
   const id = $props.id();
 
@@ -228,17 +250,20 @@
         {#each family.children as child (child.id)}
           {@const active = activeStatus === 'ready' && activeDelegations?.items.some(item =>
             item.player_id === child.id && item.organization_id === child.organization_id)}
-          {@const pending = outgoingStatus === 'ready' && onLoadOutgoing
-            ? outgoingInvitations?.items.find(item => item.player_id === child.id && item.organization_id === child.organization_id)
-            : null}
+          {@const pending = linkedInvitations.find(item=>item.player_id===child.id)}
           <article class="family-child" data-testid="family-child">
-            <div class="child-identity"><div class="family-child-avatar" aria-hidden="true">{child.name.trim().charAt(0).toLocaleUpperCase('el-GR')}</div>
+            <a class="child-identity" id={id+'-calendar-'+child.id} href={busy ? undefined : '/app?'+new URLSearchParams({tab:'calendar',player_id:child.id})}
+              aria-label={`Πρόγραμμα για ${child.name}`} aria-disabled={busy}
+              onclick={(event)=>{ if (!busy) followLink(event,()=>onCalendar(child.id)); }} data-testid="family-child-calendar">
+              <span class="family-child-avatar" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m2 2 20 20m-11.59-11.59a2 2 0 1 1-2.83-2.83M13.5 13.5 6 21m12-9 3 3"/>
+                  <path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59M21 15V5a2 2 0 0 0-2-2H9"/>
+                </svg>
+              </span>
               <div><h3>{child.name}</h3><p>{#if child.team_type==='Academy' && child.organization_id==='lefteria_fc_academy'}{organizationLabel(child.organization_id)}{:else}{teamTypeLabel(child.team_type)} · {organizationLabel(child.organization_id)}{/if}</p></div>
-              <button type="button" disabled={busy} onclick={() => void onCalendar(child.id)}
-                class="family-calendar-link child-calendar" aria-label={`Πρόγραμμα για ${child.name}`} data-testid="family-child-calendar">
-                <MobileIcon name="calendar" size={15}/><span>Πρόγραμμα</span>
-              </button>
-            </div>
+              <span class="child-schedule"><MobileIcon name="calendar" size={15}/><span>Πρόγραμμα</span></span>
+            </a>
             <div class="family-child-body">
               {#if active}
                 <p class="active-access"><MobileIcon name="shield" size={15}/>Ενεργή πρόσβαση παίκτη</p>
@@ -246,12 +271,13 @@
               {#if pending}
                 <a class="pending-access" href={'#'+id+'-pending-'+pending.id}>Προβολή εκκρεμούς καταχώρισης για {child.name}<MobileIcon name="arrow" size={14}/></a>
               {:else if !active && onCreatePermission}
-                <p>Πρόσθεσε το κινητό του παιδιού για σύνδεση στο προφίλ παίκτη με κωδικό επιβεβαίωσης.</p>
+                <p>Προσθέστε το δικό του κινητό για πρόσβαση στο προφίλ παίκτη με κωδικό επιβεβαίωσης.</p>
               {/if}
               {#if onCreatePermission}
-                <button type="button" class="family-access" disabled={busy||submitting||guardianPending}
-                  aria-label={'Ρύθμιση πρόσβασης παίκτη για '+child.name} onclick={()=>void editChildAccess(child.id)}>
-                  <MobileIcon name="phone" size={15}/>Άδεια σύνδεσης με κινητό
+                {@const actionLabel = active || pending ? 'Νέα πρόσκληση παίκτη' : 'Προσθήκη κινητού παιδιού'}
+                <button type="button" id={id+'-access-'+child.id} class="family-access" disabled={busy||submitting||guardianPending}
+                  aria-label={actionLabel+' · '+child.name} onclick={()=>void editChildAccess(child.id)}>
+                  <MobileIcon name="phone" size={15}/>{actionLabel}
                 </button>
               {/if}
               {#if onRevokeDelegation && active}
@@ -352,64 +378,13 @@
           αφορά μόνο τα παιδιά που επιλέχθηκαν. Το κινητό του παραλήπτη
           επαληθεύεται κατά τη σύνδεσή του στην εφαρμογή.</p>
         {#if permissionNotice}<p role="status">{permissionNotice}</p>{/if}
+        {#if childById.has(permissionChild)}
+          <a class="return-to-child" href={'#'+id+'-access-'+permissionChild}>Επιστροφή στην κάρτα · {childById.get(permissionChild)?.name}</a>
+        {/if}
         {#if guardianError}<p role="alert">{guardianError}</p>{/if}
       </section>
       <section class="family-invitations app-surface" data-testid="family-guardian-permissions">
-        <h2>Όλες οι άδειες πρόσβασης</h2>
-        <p>Άδειες παίκτη και γονέα / κηδεμόνα για κάθε παιδί, με ξεχωριστή ανάκληση.</p>
-        {#if outgoingStatus==='ready' && outgoingInvitations}
-          {#each outgoingInvitations.items.filter(item=>
-            family.children.some(child=>child.id===item.player_id&&
-              child.organization_id===item.organization_id)) as invitation (invitation.id)}
-            {@const child=family.children.find(ch=>ch.id===invitation.player_id)}
-            <article class="family-outgoing-row" data-testid="family-player-permission">
-              <strong>{child?.name??'Παιδί'} · Παίκτης</strong>
-              <p>Εκκρεμεί η αποδοχή της πρόσκλησης.</p>
-              {#if onCancelOutgoing}
-                {#if confirmingId===invitation.id}
-                  <div class="family-cancel-actions">
-                    <button type="button" onclick={()=>confirmingId=null}>Όχι</button>
-                    <button type="button" disabled={!!outgoingCancellingId}
-                      onclick={()=>void confirmCancel(invitation.id)}>
-                      Διαγραφή άδειας
-                    </button>
-                  </div>
-                {:else}
-                  <button class="family-cancel-start" type="button"
-                    onclick={()=>confirmingId=invitation.id}>Διαγραφή άδειας</button>
-                {/if}
-              {/if}
-            </article>
-          {/each}
-        {/if}
-        {#if activeStatus==='ready' && activeDelegations}
-          {#each activeDelegations.items.filter(item=>
-            family.children.some(child=>child.id===item.player_id&&
-              child.organization_id===item.organization_id)) as permission (permission.player_id)}
-            {@const child=family.children.find(ch=>ch.id===permission.player_id)}
-            <article class="family-outgoing-row" data-testid="family-active-player-permission">
-              <strong>{child?.name??'Παιδί'} · Παίκτης</strong>
-              <p>Ενεργή σύνδεση παίκτη</p>
-              {#if onRevokeDelegation}
-                {#if confirmingRevokeId===permission.player_id}
-                  <div class="family-cancel-actions">
-                    <button type="button" onclick={()=>confirmingRevokeId=null}>Όχι</button>
-                    <button type="button" disabled={!!revokingPlayerId}
-                      onclick={()=>void confirmRevoke(permission.player_id)}>
-                      Διαγραφή άδειας
-                    </button>
-                  </div>
-                {:else}
-                  <button class="family-cancel-start" type="button"
-                    onclick={()=>confirmingRevokeId=permission.player_id}>
-                    Διαγραφή άδειας
-                  </button>
-                {/if}
-              {/if}
-            </article>
-          {/each}
-        {/if}
-        <h3>Γονείς / Κηδεμόνες</h3>
+        <h2>Άδειες γονέων και κηδεμόνων</h2>
         {#if guardianStatus==='idle'||guardianStatus==='loading'}
           <p role="status">Έλεγχος αδειών…</p>
         {:else if guardianStatus==='error'}
@@ -419,12 +394,12 @@
               Επανάληψη
             </button>
           {/if}
-        {:else if guardianPermissions?.items.length===0}
+        {:else if guardianPermissions && linkedGuardians.length===0}
           <p>Δεν υπάρχουν ενεργές ή εκκρεμείς άδειες άλλου κηδεμόνα.</p>
         {:else if guardianPermissions}
           <div class="family-outgoing-list">
-            {#each guardianPermissions.items as permission (permission.id)}
-              {@const child=family.children.find(item=>item.id===permission.player_id)}
+            {#each linkedGuardians as permission (permission.id)}
+              {@const child=childById.get(permission.player_id)}
               <article class="family-outgoing-row" data-testid="family-guardian-permission">
                 <strong>{child?.name??'Παιδί'} · Γονέας / Κηδεμόνας · {permission.recipient_hint}</strong>
                 <p>{'Άδεια στο κινητό · απαιτείται επαληθευμένη σύνδεση'}</p>
@@ -436,7 +411,7 @@
                         Όχι
                       </button>
                       <button type="button" disabled={!!guardianRevokingId}
-                        onclick={()=>void confirmGuardianRevoke(permission.id)}>
+                        onclick={()=>void confirmGuardianRevoke(permission)}>
                         Ναι, ανάκληση
                       </button>
                     </div>
@@ -468,7 +443,7 @@
     {#if revokeSuccess}
       <p class="family-notice" role="status" data-testid="family-revoke-success">{revokeSuccess}</p>
     {/if}
-    {#if onLoadOutgoing}
+    {#if onLoadOutgoing || (outgoingStatus === 'ready' && outgoingInvitations)}
       <section class="family-invitations app-surface" aria-labelledby={id + '-outgoing'} data-testid="family-outgoing-invitations">
         <h2 id={id + '-outgoing'}>Εκκρεμείς προσκλήσεις</h2>
         {#if outgoingStatus === 'idle' || outgoingStatus === 'loading'}
@@ -476,15 +451,15 @@
         {:else if outgoingStatus === 'error'}
           <div class="family-outgoing-error" role="alert" data-testid="family-outgoing-error">
             <p>{outgoingError || 'Δεν είναι δυνατή η φόρτωση των προσκλήσεων.'}</p>
-            <button type="button" disabled={busy} onclick={() => void onLoadOutgoing()}>Δοκιμή ξανά</button>
+            <button type="button" disabled={busy} onclick={() => void onLoadOutgoing?.()}>Δοκιμή ξανά</button>
           </div>
         {:else if outgoingInvitations}
-          {#if outgoingInvitations.items.length === 0}
+          {#if linkedInvitations.length === 0}
             <p class="family-outgoing-status" data-testid="family-outgoing-empty">Δεν υπάρχουν εκκρεμείς καταχωρίσεις.</p>
           {:else}
             <div class="family-outgoing-list" data-testid="family-outgoing-list">
-              {#each outgoingInvitations.items.filter(item => family.children.some(child => child.id === item.player_id && child.organization_id === item.organization_id)) as item (item.id)}
-                {@const child = family.children.find(child => child.id === item.player_id)}
+              {#each linkedInvitations as item (item.id)}
+                {@const child = childById.get(item.player_id)}
                 <article class="family-outgoing-row" id={id+'-pending-'+item.id} tabindex="-1" data-testid="family-outgoing-row">
                   <strong>{child?.name ?? 'Παιδί'}</strong>
                   <p>Καταχώριση σε αναμονή · {new Intl.DateTimeFormat('el-CY', { dateStyle: 'medium', timeZone: 'Asia/Nicosia' }).format(new Date(item.expires_at))}</p>
@@ -497,7 +472,7 @@
                           <button type="button" disabled={busy || !!outgoingCancellingId}
                             onclick={() => { confirmingId = null; }} data-testid="family-cancel-back">Όχι</button>
                           <button type="button" disabled={busy || !!outgoingCancellingId}
-                            onclick={() => void confirmCancel(item.id)} data-testid="family-cancel-submit">
+                            onclick={() => void confirmCancel(item.id,item.player_id)} data-testid="family-cancel-submit">
                             {outgoingCancellingId === item.id ? 'Ακύρωση…' : 'Ναι, ακύρωση'}
                           </button>
                         </div>
@@ -580,16 +555,19 @@
   .family-error button:focus-visible, .family-calendar-link:focus-visible { outline: 2px solid var(--lf-accent-bright); outline-offset: 3px; }
   .family-children { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; }
   .family-child { min-width:0; display:grid; align-content:start; gap:12px; padding:12px; border:1px solid var(--lf-line); border-radius:8px; background:rgb(0 0 0 / 25%); }
-  .child-identity { display:flex; align-items:center; gap:12px; overflow-wrap:anywhere; }
+  .child-identity { display:flex; align-items:center; gap:12px; min-height:44px; color:var(--lf-text); text-decoration:none; overflow-wrap:anywhere; }
+  .child-identity:hover h3 { text-decoration:underline; }
   .child-identity p { margin:2px 0 0; font-size:11px; line-height:1.6; }
-  .family-child-avatar { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:50%; background:#222426; color:var(--lf-accent); font-weight:750; }
+  .family-child-avatar { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:50%; background:#202020; color:#d4d4d8; }
   .family-child-body { min-width:0; overflow-wrap:anywhere; }
   .family-child-body > p { margin:0 0 8px; font-size:12px; line-height:1.625; color:var(--lf-muted); }
   .family-child-body .active-access,.pending-access { display:flex; align-items:center; gap:6px; }
   .family-child-body .active-access { color:#86efac; }
   .pending-access { width:fit-content; min-height:44px; margin-bottom:8px; color:var(--lf-accent); font-size:13px; }
   .family-outgoing-row[id] { scroll-margin-top:calc(var(--app-bar,64px) + env(safe-area-inset-top,0px) + 12px); }
-  .child-calendar { margin-inline-start:auto; flex:none; }
+  .child-schedule { display:inline-flex; align-items:center; gap:6px; margin-inline-start:auto; flex:none; color:var(--lf-accent); font-size:12px; }
+  .family-access,.child-identity { scroll-margin-top:calc(var(--app-bar,64px) + env(safe-area-inset-top,0px) + 12px); }
+  .return-to-child { display:inline-flex; align-items:center; min-height:44px; color:var(--lf-accent); }
   .family-calendar-link { padding:8px 12px; font-size:13px; text-decoration:none; }
   .family-invitations h2 { font-size: 25px; margin: 0 0 8px; }
   .family-outgoing-list { display: grid; gap: 10px; margin: 14px 0 20px; }
@@ -614,12 +592,15 @@
   .family-invitations span { font-size: 13px; color: #a6abac; line-height: 1.65; }
   @media(max-width:1023px) {
     .family-page { padding-top:6px; }
-    .family-heading h1,.panel-title,.child-identity h3 { font:700 16px/1.2 var(--lf-heading); }
+    .family-heading h1,.panel-title,.child-identity h3 { font:700 16px/1.2 var(--lf-heading); letter-spacing:-.015em; }
     .family-heading p,.family-child-body > p { font-size:12px; line-height:1.45; }
     .family-heading .eyebrow { margin:0 0 8px; font-size:13px; font-weight:400; line-height:1.45; }
     .family-heading h1 + p { margin-top:4px; }
     .family-panel,.family-invitations.app-surface { border:1px solid #ffffff1a; border-radius:12px; background:#111416; }
     .family-access,.family-calendar-link { font-size:12px; line-height:16px; }
+    .family-access { color:#000; }
+    .family-heading p:not(.eyebrow),.family-child-body > p:not(.active-access) { color:#a1a1aa; }
+    .family-account > p,.family-calendar-link { color:#e4e4e7; }
     .child-identity p { font-size:13px; line-height:1.4; }
     .family-destination strong { font-weight:600; }
     .family-destination small { font-size:13px; line-height:1.4; }
@@ -630,7 +611,6 @@
     .family-permission-fields input,.family-permission-fields select { width:100%; min-width:0; border-radius:10px; }
   }
   @media(max-width:359px) {
-    .child-calendar { width:44px; padding:0; }
-    .child-calendar span { display:none; }
+    .child-schedule span { display:none; }
   }
 </style>

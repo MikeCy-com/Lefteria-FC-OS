@@ -29,5 +29,5 @@ test('coach home opens a dedicated roster and the existing guarded feedback edit
   assert.match(route,/onTabChange=\{\(tab\) => role === 'coach' && tab === 'squad' \? openCoachRoster\(\) : openTab\(tab\)\}/);
   assert.match(route,/navigateFromApp\('\/app\?tab=squad&view=roster'\)/);
   assert.match(route,/activeTab === 'squad' && role === 'coach'[\s\S]*?\{#if coachRoster\}[\s\S]*?<MobileCoachFeedbackTargets[\s\S]*?\{:else\}\s*<MobileCoachFeedbackComposer/);
-  assert.match(route,/onOpenFeedback=\{\(\)=>navigateFromApp\('\/app\?tab=squad&from=roster'\)\}/);
+  assert.match(route,/onOpenFeedback=\{target=>navigateFromApp\(rosterFeedbackHref\(target\)\)\}/);
 });

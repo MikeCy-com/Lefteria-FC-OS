@@ -6,6 +6,13 @@ export interface CoachFeedbackTarget {
   name:string;
 }
 export interface CoachFeedbackTargets {items:CoachFeedbackTarget[];}
+export const coachFeedbackTargetKey=(target:CoachFeedbackTarget)=>target.organization_id+':'+target.id;
+
+export function rosterFeedbackHref(target?:CoachFeedbackTarget):string {
+  const query=new URLSearchParams({tab:'squad',from:'roster'});
+  if(target)query.set('recipient',coachFeedbackTargetKey(target));
+  return '/app?'+query.toString();
+}
 export interface CoachFeedbackDraft {
   id:string;organization_id:FeedbackOrganization;player_id:string;status:'draft';
   version:1;language:'el'|'en';requires_coach_approval:true;

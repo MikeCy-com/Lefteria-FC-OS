@@ -13,7 +13,7 @@ const validators=read('frontend/src/lib/mobile/coach-feedback-composer.ts');
 test('coach Squad mounts guarded three-step feedback composer only for coach',()=>{
  assert.match(route,/import MobileCoachFeedbackComposer from/);
  assert.match(route,/activeTab === 'squad' && role === 'coach'/);
- assert.match(route,/<MobileCoachFeedbackComposer \{controller\}\/>/);
+ assert.match(route,/<MobileCoachFeedbackComposer \{controller\} \{rosterRecipient\}\/>/);
  assert.doesNotMatch(route,/role === 'parent'[^\n]*<MobileCoachFeedbackComposer/);
  assert.doesNotMatch(route,/role === 'fan'[^\n]*<MobileCoachFeedbackComposer/);
  assert.match(component,/getCoachFeedbackTargets\(\)/);

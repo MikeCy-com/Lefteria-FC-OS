@@ -13,6 +13,7 @@
     role: MobileRole;
     guest?: boolean;
     activeTab: MobileTab;
+    primaryDetail?: boolean;
     availableRoles: readonly MobileRole[];
     userName: string;
     avatarUrl?: string | null;
@@ -30,7 +31,7 @@
     onBack?: () => UiAction;
   }
 
-  let { role, guest = false, activeTab, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', locationTitle, clubLogoUrl = null, notificationCount = 0,
+  let { role, guest = false, activeTab, primaryDetail = false, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', locationTitle, clubLogoUrl = null, notificationCount = 0,
     busy = false, children, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
   const id = $props.id();
   let roleDialog = $state<HTMLDialogElement>();
@@ -175,7 +176,7 @@
     <div class="bottom-items">
       {#each tabs as tab, index (tab)}
         <button type="button" class:active={selectedPrimaryTab === tab}
-          aria-current={selectedPrimaryTab === tab ? (activeTab === tab ? 'page' : 'location') : undefined}
+          aria-current={selectedPrimaryTab === tab ? (activeTab === tab && !primaryDetail ? 'page' : 'location') : undefined}
           disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`bottom-tab-${tab}`}>
           <span class="nav-icon"><MobileIcon name={mobileTabIcon(guest && tab === 'more' ? 'team' : tab)} size={23} /></span>
           <span class="nav-label">{guest && tab === 'more' ? 'Σύλλογος' : TAB_NAMES[tab]}</span>
