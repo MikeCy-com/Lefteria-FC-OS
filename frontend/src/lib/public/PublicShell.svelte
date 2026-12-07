@@ -18,6 +18,7 @@
   import './ui-refresh.css';
   import './club-site.css';
   import './public-desktop-frame.css';
+  import './public-section-type.css';
   let { site, branding, organization = 'lefteria_fc', navigationGroups = [], canonicalPath, children }: { site: PublicSite | null; branding?: PublicClub | null; organization?: PublicOrganization; navigationGroups?: PublicGroup[]; canonicalPath?: string; children: Snippet } = $props();
   const club = $derived(branding === undefined ? site?.club ?? null : branding);
   const publishedPages = $derived(page.data?.websitePages?.[organization] ?? []);

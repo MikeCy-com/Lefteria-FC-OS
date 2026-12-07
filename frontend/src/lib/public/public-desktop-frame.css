@@ -43,21 +43,16 @@
     inset: var(--public-header) auto 0 var(--public-rail);
     width: min(340px, calc(100vw - var(--public-rail)));
     margin: 0;
-    padding: 18px 16px;
-    align-content: start;
-    overflow: auto;
+    padding: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
     overscroll-behavior: contain;
     border-inline-end: 1px solid var(--lf-color-border);
-    background: var(--lf-color-bg);
+    background: var(--lf-color-surface);
     box-shadow: 14px 0 36px #0005;
   }
-  .public-site[data-experience="club"] .club-rail-children h2 {
-    margin: 0 0 12px;
-    padding-inline: 8px;
-  }
-  .public-site[data-experience="club"] .club-rail-children a {
-    display: flex;
-    justify-content: space-between;
-    padding-inline: 10px;
+  .club-rail-children .public-icon-button {
+    width: 44px;
+    height: 44px;
   }
 }

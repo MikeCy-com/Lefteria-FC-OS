@@ -32,7 +32,7 @@ test('homepage puts the principal club journeys ahead of editorial and supporter
 
 test('masthead and hero remain usable across the inspected desktop and compact viewports',()=>{
   assert.match(frame,/\.club-masthead\s*\{/);
-  assert.match(frame,/\.club-rail-links :is\(a, button\)/);
+  assert.match(frame,/\.club-rail-links > :is\(a, button\)/);
   assert.match(css,/\.club-hero-media\s*\{[^}]*position: absolute;[^}]*inset: 0;/);
   assert.match(css,/\.club-fixture-strip\s*\{[^}]*grid-column: 2;/);
   assert.match(css,/\.club-hero-controls\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2;/);

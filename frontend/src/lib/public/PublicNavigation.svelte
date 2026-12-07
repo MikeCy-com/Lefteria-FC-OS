@@ -81,11 +81,14 @@
     if (restore) restoreFocus();
     else returnFocus = null;
   }
-  function closeRailOnEscape(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || !railCategory || !rail?.contains(document.activeElement)) return;
+  function closeRail() {
     const trigger = rail.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
     railCategory = null;
     trigger?.focus();
+  }
+  function closeRailOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !railCategory || !rail?.contains(document.activeElement)) return;
+    closeRail();
     event.preventDefault();
   }
   function closeRailOutside(event: Event) {
@@ -108,11 +111,18 @@
           aria-controls={`rail-links-${item.id}`} onclick={() => railCategory = railCategory === item.id ? null : item.id} data-testid={`public-rail-${item.id}`}>
           <Icon name={item.icon} size={21} /><span>{item.label}</span><Icon name="chevron" size={16} />
         </button>
-        <div id={`rail-links-${item.id}`} class="club-rail-children public-submenu" hidden={railCategory !== item.id}>
-          <h2>{item.label}</h2>
-          {#each categoryLinks(item, groups) as [id, label, href] (id)}
-            <a {href} onclick={followLink} aria-current={navigationLinkCurrent(href, page.url, groups, teams)}>{label}<Icon name="arrow" size={14} /></a>
-          {/each}
+        <div id={`rail-links-${item.id}`} class="club-rail-children" hidden={railCategory !== item.id}>
+          <div class="club-menu-heading">
+            <h2 class="public-menu-title">{item.label}</h2>
+            <button type="button" class="public-icon-button" onclick={closeRail} aria-label="Κλείσιμο υπομενού"><Icon name="close" size={18} /></button>
+          </div>
+          <div class="club-menu-body">
+            <div class="public-submenu public-submenu-only">
+              {#each categoryLinks(item, groups) as [id, label, href] (id)}
+                <a {href} onclick={followLink} aria-current={navigationLinkCurrent(href, page.url, groups, teams)}>{label}<Icon name="arrow" size={14} /></a>
+              {/each}
+            </div>
+          </div>
         </div>
       {:else}
         <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups, teams)}

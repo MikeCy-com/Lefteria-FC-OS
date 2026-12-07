@@ -32,7 +32,7 @@
 </script>
 <section class="match-centre" aria-labelledby="home-match-centre-title" data-testid="home-match-showcase">
   <header>
-    <div><p>Ομάδα</p><h2 id="home-match-centre-title" lang="en">Match Centre</h2></div>
+    <div><p class="public-eyebrow">ΟΜΑΔΑ</p><h2 id="home-match-centre-title">ΑΓΩΝΙΣΤΙΚΗ ΔΡΑΣΗ</h2></div>
     <a href={fullSchedule}>Όλοι οι αγώνες <Icon name="arrow" size={16}/></a>
   </header>
   <div class="centre-columns" class:with-standings={!!standings}>

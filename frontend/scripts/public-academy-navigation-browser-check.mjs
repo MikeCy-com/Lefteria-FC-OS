@@ -79,6 +79,14 @@ try{
       await sidebar.waitFor({state:'hidden'});
       await drawerTrigger.click();
       await page.getByTestId('public-menu-drawer').waitFor();
+      const typography = node => {
+        const style=getComputedStyle(node);
+        return [style.fontFamily,style.fontSize,style.fontWeight,style.lineHeight];
+      };
+      const drawer=page.getByTestId('public-menu-drawer');
+      await drawer.getByTestId('public-menu-academy').click();
+      const drawerType=await drawer.locator('.public-submenu a').first().evaluate(typography);
+      const drawerHeading=await drawer.getByRole('heading').evaluate(typography);
       await page.setViewportSize({width:1024,height:900});
       await page.getByTestId('public-menu-drawer').waitFor({state:'hidden'});
       await sidebar.waitFor();
@@ -101,6 +109,14 @@ try{
       await page.keyboard.press('Enter');
       await page.keyboard.press('Tab');
       assert.equal(await page.evaluate(()=>document.activeElement?.closest('.club-rail-children')?.id),'rail-links-academy');
+      const panel=sidebar.locator('#rail-links-academy');
+      assert.deepEqual(await panel.locator('a').first().evaluate(typography),drawerType);
+      assert.deepEqual(await panel.getByRole('heading').evaluate(typography),drawerHeading);
+      const dismiss=panel.getByRole('button',{name:'Κλείσιμο υπομενού'});
+      assert.equal(await dismiss.evaluate(node=>document.activeElement===node),true);
+      await page.keyboard.press('Enter');
+      assert.equal(await category.evaluate(node=>document.activeElement===node),true);
+      await category.click();
       const submenu=await sidebar.locator('#rail-links-academy').boundingBox();
       assert.ok(submenu&&rail&&Math.abs(submenu.x-rail.width)<2);
       await page.keyboard.press('Escape');
@@ -110,13 +126,13 @@ try{
       assert.equal(await category.locator('svg').last().evaluate(node=>getComputedStyle(node).transform),'none');
       await masthead.getByTestId('public-header-logo').focus();
       assert.equal(await category.getAttribute('aria-expanded'),'false');
-      const clubCategory = sidebar.getByTestId('public-rail-club');
-      await clubCategory.click();
-      await sidebar.locator('#rail-links-club a[href="/about"]').click();
-      assert.equal(await clubCategory.getAttribute('aria-expanded'),'false');
       await category.click();
       await sidebar.getByRole('link',{name:group.name,exact:true}).click();
       await page.waitForURL('**/academy/'+group.public_slug);
+      assert.equal(await category.getAttribute('aria-expanded'),'false');
+      // Reactivate the same published destination; no path change is needed to dismiss.
+      await category.click();
+      await sidebar.getByRole('link',{name:group.name,exact:true}).click();
       assert.equal(await category.getAttribute('aria-expanded'),'false');
     }
     const alias='/academy/'+group.public_slug_aliases[0];
