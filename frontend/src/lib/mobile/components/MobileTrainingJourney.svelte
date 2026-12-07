@@ -11,6 +11,7 @@
   let reminderPreference=$state<boolean|undefined>(undefined);
   let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
   let alive=false,epoch=0,focusEpoch=0;
+  let journey=$state<HTMLElement>();
   let assessmentHeading=$state<HTMLHeadingElement>(),gradeHeading=$state<HTMLHeadingElement>();
   let gameOpen=$state(false);
   let recommendedPractice=$state<OptionalPassingPractice|null>(null);
@@ -58,10 +59,13 @@
   async function perform(request:TrainingDeliveryRequest,trigger?:HTMLButtonElement){
     if(!alive||gameOpen||busy&&request.operation!=='read')return;
     const id=++epoch;
-    const origin=trigger===document.activeElement?trigger:undefined;
+    const active=document.activeElement;
+    const radio=request.operation==='read'&&active instanceof HTMLInputElement&&
+      active.type==='radio'&&active.hasAttribute('data-training-choice')&&journey?.contains(active)?active:undefined;
+    const origin=trigger===active?trigger:radio;
     const originFocusEpoch=focusEpoch;
     const focusSession=origin?controller.passingGameSession():null;
-    let focusResult:'assessment'|'grade'|undefined;
+    let focusResult:'assessment'|'grade'|'option'|undefined;
     const sameUnit=(response:{assignment_id:string;unit_version_id:string})=>'assignment_id' in request&&
       request.assignment_id===response.assignment_id&&request.unit_version_id===response.unit_version_id;
     let matchingGrade=false;
@@ -74,7 +78,7 @@
     try{
       let result=await controller.trainingDelivery(request);
       if(!alive||id!==epoch||pageIsHidden())return;
-      if(result===null){unavailable=true;return;}
+      if(result===null||radio&&!focusSession?.isCurrent()){unavailable=true;return;}
       if(result.status==='assessed'){
         matchingGrade=request.operation==='submit'&&sameUnit(result);
         result=await controller.trainingDelivery({operation:'read'});
@@ -90,9 +94,14 @@
           oldQuestions.length&&result.clock.quiz_ready){
           const q=await controller.trainingDelivery({operation:'assessment',assignment_id:result.assignment_id,unit_version_id:result.unit_version_id});
           if(!alive||id!==epoch||pageIsHidden())return;
-          if(q===null){unit=null;unavailable=true;return;}
-          if(q.status==='ready'&&JSON.stringify(q.questions)===JSON.stringify(oldQuestions)){questions=q.questions;answers=oldAnswers;}
-          else if(q.status==='ready'){questions=q.questions;}
+          if(q===null||radio&&!focusSession?.isCurrent()||
+            q.status==='ready'&&(q.assignment_id!==result.assignment_id||q.unit_version_id!==result.unit_version_id)){
+            unit=null;unavailable=true;return;
+          }
+          if(q.status==='ready'&&JSON.stringify(q.questions)===JSON.stringify(oldQuestions)){
+            questions=q.questions;answers=oldAnswers;
+            if(radio)focusResult='option';
+          }else if(q.status==='ready'){questions=q.questions;}
           else if(q.status!=='assessed'){unit=null;status=q.status as TrainingHold;}
         }
       }else if(result.status==='ready'&&prior&&request.operation==='assessment'){
@@ -112,10 +121,19 @@
     finally{if(alive&&id===epoch){syncRecommendationUnit(unit);busy=false;}}
     if(!focusResult||!origin||!focusSession)return;
     await tick();
-    // Only continue a real interaction whose button was removed by the
-    // pending state, never a background read or focus moved by the learner.
+    // Only continue an interaction whose focused control was removed by
+    // the pending state. Never override focus moved by the learner.
     if(!alive||id!==epoch||busy||pageIsHidden()||!focusSession.isCurrent()||
-      focusEpoch!==originFocusEpoch||origin.isConnected||document.activeElement!==document.body||!unit||!sameUnit(unit))return;
+      focusEpoch!==originFocusEpoch||origin.isConnected||document.activeElement!==document.body||!unit)return;
+    if(focusResult==='option'){
+      if(!document.hasFocus()||!radio||!prior||unit.assignment_id!==prior.assignment_id||
+        unit.unit_version_id!==prior.unit_version_id)return;
+      const options=journey?.querySelectorAll<HTMLInputElement>('input[type="radio"][data-training-choice]');
+      const option=Array.from(options??[]).find(input=>input.name===radio.name&&input.dataset.trainingChoice===radio.dataset.trainingChoice);
+      if(option?.isConnected)option.focus();
+      return;
+    }
+    if(!sameUnit(unit))return;
     const heading=focusResult==='assessment'?assessmentHeading:gradeHeading;
     if(heading?.isConnected)heading.focus();
   }
@@ -145,7 +163,7 @@
     return()=>{alive=false;clear();unsubscribe();document.removeEventListener('focusin',focused);document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
   });
 </script>
-<section class="journey" data-testid="training-weekly-learning" aria-busy={busy}>
+<section bind:this={journey} class="journey" data-testid="training-weekly-learning" aria-busy={busy}>
   <h2>Η εβδομαδιαία μου διαδρομή</h2>
   {#if gameOpen&&unit}
     {#key unit.assignment_id+':'+unit.unit_version_id}
@@ -211,7 +229,7 @@
           <fieldset>
             <legend>{question.sequence}. {question.prompt}</legend>
             {#each question.choices as choice,i}
-              <label class="choice"><input type="radio" name={'training-'+question.id} checked={answers[question.id]===i} onchange={()=>{answers={...answers,[question.id]:i};}}/>{choice}</label>
+              <label class="choice"><input type="radio" data-training-choice={i} name={'training-'+question.id} checked={answers[question.id]===i} onchange={()=>{answers={...answers,[question.id]:i};}}/>{choice}</label>
             {/each}
           </fieldset>
         {/each}
