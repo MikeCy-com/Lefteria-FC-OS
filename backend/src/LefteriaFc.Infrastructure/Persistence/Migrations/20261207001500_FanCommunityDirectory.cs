@@ -14,6 +14,9 @@ public sealed class FanCommunityDirectory : Migration
         member_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
         state text NOT NULL DEFAULT 'private' CHECK(state IN ('private','requested','listed','declined','suspended')),
         submitted_profile_revision integer NOT NULL,
+        submitted_handle text NOT NULL CHECK(length(submitted_handle) BETWEEN 3 AND 30),
+        submitted_name text NOT NULL CHECK(length(submitted_name) BETWEEN 1 AND 60),
+        submitted_bio text NOT NULL CHECK(length(submitted_bio)<=240),
         reviewed_adult boolean NOT NULL DEFAULT false,
         discoverable boolean NOT NULL DEFAULT false,
         allow_follows boolean NOT NULL DEFAULT false,
@@ -96,9 +99,10 @@ public sealed class FanCommunityDirectory : Migration
             SELECT * INTO profile FROM club.fan_community_profiles WHERE identity_id=_id FOR SHARE;
             IF profile.handle IS NULL THEN RAISE EXCEPTION 'invalid' USING ERRCODE='22023'; END IF;
             IF item.state='requested' AND item.submitted_profile_revision=profile.revision THEN RAISE EXCEPTION 'conflict' USING ERRCODE='40001'; END IF;
-            INSERT INTO club.fan_network_members(identity_id,state,submitted_profile_revision,discoverable,allow_follows,allow_messages,revision)
-              VALUES(_id,'requested',profile.revision,_discover,_follows,_messages,1)
+            INSERT INTO club.fan_network_members(identity_id,state,submitted_profile_revision,submitted_handle,submitted_name,submitted_bio,discoverable,allow_follows,allow_messages,revision)
+              VALUES(_id,'requested',profile.revision,profile.handle,profile.display_name,profile.bio,_discover,_follows,_messages,1)
               ON CONFLICT(identity_id) DO UPDATE SET state='requested',submitted_profile_revision=EXCLUDED.submitted_profile_revision,
+                submitted_handle=EXCLUDED.submitted_handle,submitted_name=EXCLUDED.submitted_name,submitted_bio=EXCLUDED.submitted_bio,
                 reviewed_adult=false,discoverable=EXCLUDED.discoverable,allow_follows=EXCLUDED.allow_follows,allow_messages=EXCLUDED.allow_messages,
                 revision=fan_network_members.revision+1,updated_at=clock_timestamp();
           ELSE
@@ -121,7 +125,7 @@ public sealed class FanCommunityDirectory : Migration
         IF _action='list' THEN
           IF _state IS NULL OR _state NOT IN ('requested','listed','suspended','declined') OR _offset IS NULL OR _offset NOT BETWEEN 0 AND 10000
             THEN RAISE EXCEPTION 'invalid' USING ERRCODE='22023'; END IF;
-          WITH page AS (SELECT n.member_id,p.handle,p.display_name,p.bio,n.state,n.revision,n.updated_at,
+          WITH page AS (SELECT n.member_id,n.submitted_handle AS handle,n.submitted_name AS display_name,n.submitted_bio AS bio,n.state,n.revision,n.updated_at,
               n.submitted_profile_revision=p.revision AS current_version,club.fan_network_age(n.identity_id) AS age_eligible
             FROM club.fan_network_members n JOIN club.fan_community_profiles p USING(identity_id) WHERE n.state=_state
             ORDER BY n.updated_at,n.member_id OFFSET _offset LIMIT 21),
