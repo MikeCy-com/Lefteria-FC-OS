@@ -23,12 +23,16 @@ internal sealed partial class IdentityHttpChecks
 
     private Task TrainingGuardianLearningSummaryAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,guardianSummary:true);
 
-    private Task TrainingAcademyFourWeekJourneyAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,academyFourWeeks:true);
+    private async Task TrainingAcademyFourWeekJourneyAcceptanceAsync()
+    {
+        await TrainingEnrollmentAcceptanceAsync(false,academyFourWeeks:true);
+        await TrainingEnglishAcademyJourneyAcceptanceAsync();
+    }
 
     private Task TrainingFanFourWeekJourneyAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,paidFanFourWeeks:true);
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
-        bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false)
+        bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -56,14 +60,14 @@ internal sealed partial class IdentityHttpChecks
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
         if(guardianShare||guardianSummary)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
-        if(academyFourWeeks||paidFanFourWeeks)
+        if(academyFourWeeks||paidFanFourWeeks||academyEnglish)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
             Check.True(await db.Database.SqlQuery<bool>($"""
                 SELECT (current_database()={FixtureConfiguration.ExpectedDatabase} AND host(inet_server_addr())='127.0.0.1'
                     AND inet_server_port()={FixtureConfiguration.ExpectedPort} AND current_user='lefteria_tests'
                     AND session_user='lefteria_tests') AS "Value"
-                """).SingleAsync(),"Four-week journey refused a non-fixture server.");
+                """).SingleAsync(),"Native training journey refused a non-fixture server.");
         }
         if(renewFan)
         {
@@ -313,7 +317,7 @@ internal sealed partial class IdentityHttpChecks
             Check.True(response.Headers.CacheControl?.NoStore==true,"Private delivery must not be cached.");
             return await ExpectAsync(response,expected);
         }
-        async Task SeedUnit(string band,int ageMin,int ageMax,int week,string position,int previousVersion=0)
+        async Task<Guid> SeedUnit(string band,int ageMin,int ageMax,int week,string position,int previousVersion=0,string locale="el")
         {
             var key=(week,position);
             if(!quizzes.TryGetValue(key,out var quizId))
@@ -321,14 +325,17 @@ internal sealed partial class IdentityHttpChecks
                 quizId=Guid.NewGuid();
                 quizzes.Add(key,quizId);
                 await Exec($"INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,reviewed_by,reviewed_at,published_at,created_by) VALUES({quizId},'lefteria_fc_academy',{week},'passing',{position},'Fixture assessment','published',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',{owner})");
-                await Exec($"INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation) SELECT gen_random_uuid(),{quizId},n,'Fixture question '||n,jsonb_build_array('One','Two','Three','Four'),0,'Fixture explanation' FROM generate_series(1,3) n");
+                var questionPrompt=locale=="en"?EnglishQuizPrompt(week):"Fixture question ";
+                await Exec($"INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation) SELECT gen_random_uuid(),{quizId},n,{questionPrompt}||n,jsonb_build_array('One','Two','Three','Four'),0,'Fixture explanation' FROM generate_series(1,3) n");
             }
             var material=(Content:Guid.NewGuid(),Revision:Guid.NewGuid(),Quiz:quizId);
             curriculum.Add(material);
             await Exec($"INSERT INTO hub.content(id,organization_id,kind,status,title,audience_player,age_min,age_max,provenance,approved_by,approved_at,published_at) VALUES({material.Content},'lefteria_fc_academy','article','published','Fixture lesson',true,{ageMin},{ageMax},'human',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day')");
-            await Exec($"INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review) VALUES({material.Revision},{material.Content},1,'Fixture lesson body','passed','passed')");
-            await Exec($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{material.Content},{version},{band},'el',{material.Revision},1,0,'passing',{reviewReason},true)");
-            await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},{band},'el',{position},{week},{previousVersion},{material.Content},1,{material.Quiz},hub.training_quiz_fingerprint({material.Quiz}),'Fixture passing objective',10,{reviewReason},true)");
+            var lessonBody=locale=="en"?EnglishLessonBody(week):"Fixture lesson body";
+            await Exec($"INSERT INTO hub.revisions(id,content_id,revision,body_text,text_review,visual_review) VALUES({material.Revision},{material.Content},1,{lessonBody},'passed','passed')");
+            await Exec($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{material.Content},{version},{band},{locale},{material.Revision},1,0,'passing',{reviewReason},true)");
+            await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'approve',{version},{band},{locale},{position},{week},{previousVersion},{material.Content},1,{material.Quiz},hub.training_quiz_fingerprint({material.Quiz}),'Fixture passing objective',10,{reviewReason},true)");
+            return material.Revision;
         }
         async Task AgeSyntheticAssignment(Guid assignment,Guid learner,int hours)
         {
@@ -801,6 +808,24 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            if(academyEnglish)
+            {
+                var learner=academy.GetProperty("learner_id").GetGuid();
+                var position=academy.GetProperty("verified_position").GetString()!;
+                Task<Guid> Approve(int week,string locale)=>SeedUnit("U10",9,10,week,position,locale:locale);
+                Task<string> SnapshotWeekOne()=>db.Database.SqlQuery<string>($"""
+                    SELECT jsonb_build_array(to_jsonb(a),to_jsonb(c),to_jsonb(g))::text AS "Value"
+                    FROM hub.training_learner_units a
+                    JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id AND c.unit_version_id=a.unit_version_id
+                    JOIN hub.training_unit_assessments g ON g.assignment_id=a.id AND g.unit_version_id=a.unit_version_id
+                    JOIN hub.training_learners l ON l.id=a.learner_id
+                    WHERE a.learner_id={learner} AND a.unit_number=1 AND l.organization_id='lefteria_fc_academy'
+                      AND l.kind='academy_player' AND l.academy_player_id={player} AND l.fan_identity_id IS NULL
+                    """).SingleAsync();
+                await VerifyEnglishAcademyJourneyAsync(learner,Deliver,Approve,AgeSyntheticAssignment,SnapshotWeekOne,
+                    async ()=>{await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);});
+                return;
+            }
             if(academyFourWeeks||paidFanFourWeeks)
             {
                 var subjectEnrollment=academy;
