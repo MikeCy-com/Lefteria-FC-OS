@@ -118,7 +118,7 @@ export async function loadPublicCatalogDetail(url: URL, kind: CatalogKind, id: s
   // A detail opened from a scoped list cannot change owner by injecting
   // another scope query or by guessing a different organization's record ID.
   if (returnScope !== null && loaded.scope !== returnScope) error(404, 'Η σελίδα δεν βρέθηκε.');
-  const source = loaded.sections.flatMap(section => rows([section],kind));
+  const source = loaded.sections.flatMap<Event | Partner | Sponsor | Archive>(section => rows([section],kind));
   let matches = matchingCatalogRows(kind,id,source);
   // Two owners can publish the same signed identity. Unscoped legacy bookmarks
   // used the final listing copy, while any scoped URL must select its actual owner.
