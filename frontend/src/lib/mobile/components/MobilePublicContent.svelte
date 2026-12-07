@@ -27,7 +27,13 @@
   });
   const scopeParams=(scope:string|null):Record<string,string>=>scope?{organization_id:scope}:{};
   const newsScopes=[{id:null,label:'Όλα'},{id:'lefteria_fc',label:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',label:'Ακαδημία'}] as const;
-  const footballTabs=['matches','fixtures','standings','team'] as const;
+  const academyFootball=$derived(view.kind==='football'&&
+    (selectedMatch?.organization_id==='lefteria_fc_academy'||view.organization==='lefteria_fc_academy'));
+  const academyRetry=$derived(view.kind==='unavailable'&&view.organization==='lefteria_fc_academy');
+  const footballTabs=$derived(academyFootball ? ['matches','fixtures'] as const : ['matches','fixtures','standings','team'] as const);
+  function footballHref(section:'matches'|'fixtures'|'standings'|'team'){
+    return publicAppHref(section,scopeParams(academyFootball?'lefteria_fc_academy':null));
+  }
 </script>
 {#snippet text(value:string)}
   {#each inlineTokens(value) as token}
@@ -45,9 +51,9 @@
   {#if match.venue}<small>{match.venue}</small>{/if}
 {/snippet}
 <section class="in-app-public" data-testid="mobile-public-screen" data-public-tab={tab}>
-  <header class="app-workspace-heading"><h1>{view.kind==='article'?view.article.title:TAB_NAMES[tab]}</h1></header>
+  <header class="app-workspace-heading"><h1>{view.kind==='article'?view.article.title:TAB_NAMES[tab]}{academyFootball||academyRetry?' · Ακαδημία':''}</h1></header>
   {#if view.kind==='none'||view.kind==='unavailable'}
-    <div class="panel" role="status"><p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p><a href={publicAppHref(tab)} data-sveltekit-reload>Δοκίμασε ξανά</a></div>
+    <div class="panel" role="status"><p>Το περιεχόμενο δεν είναι διαθέσιμο αυτή τη στιγμή.</p><a href={publicAppHref(tab,scopeParams(academyRetry?'lefteria_fc_academy':null))} data-sveltekit-reload>Δοκίμασε ξανά</a></div>
   {:else if view.kind==='news'}
     <nav aria-label="Νέα ανά οργανισμό">
       {#each newsScopes as scope}
@@ -82,7 +88,7 @@
   {:else if view.kind==='football'}
     <nav aria-label="Ποδόσφαιρο">
       {#each footballTabs as section}
-        <a href={publicAppHref(section)} aria-current={tab===section?'page':undefined}>{TAB_NAMES[section]}</a>
+        <a href={footballHref(section)} aria-current={tab===section?'page':undefined}>{TAB_NAMES[section]}</a>
       {/each}
     </nav>
     {#if tab==='standings'}
@@ -109,8 +115,9 @@
     {:else}
       {#if showingMatch}
         {#if selectedMatch}
+          {@const backTab=selectedMatch.status==='Completed'?'matches':'fixtures'}
           <article class="panel public-match-detail" data-testid="public-match-detail">
-            <a href={publicAppHref('matches')}>‹ Όλοι οι αγώνες</a>
+            <a href={footballHref(backTab)} data-testid="public-match-back">‹ {backTab==='matches'?'Αποτελέσματα αγώνων':'Πρόγραμμα αγώνων'}</a>
             <small>{selectedMatch.competition??'Lefteria FC'} · <time datetime={selectedMatch.match_date}>{greekDate(selectedMatch.match_date)}</time> · {fixtureStatus(selectedMatch)}</small>
             <div class="detail-scoreboard">
               <div class="detail-team">{#if selectedMatch.home_team_logo}<PublicImage src={selectedMatch.home_team_logo} alt=""/>{/if}<strong>{selectedMatch.home_team}</strong></div>

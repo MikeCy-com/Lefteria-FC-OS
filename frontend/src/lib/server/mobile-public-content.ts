@@ -13,10 +13,10 @@ import type {CatalogCard} from './public-catalog';
 import type {PotmView} from '../public/potm';
 
 export type MobilePublicView=
- | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab}
+ | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab;organization?:PublicPageData['organization']}
  | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
  | {kind:'article';article:PublicArticle;scope:PublicNewsScope}
- | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; matchSelector?:string|null; selectedMatch?:PublicFixture|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
+ | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; organization?:PublicPageData['organization']; matchSelector?:string|null; selectedMatch?:PublicFixture|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
  | {kind:'shop';catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
  | {kind:'events';cards:CatalogCard[];when:'upcoming'|'past'|'all'}
@@ -62,6 +62,17 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
       if(lookup && (owner===null || owner===lookup.fixture.organization_id)) selectedMatch=lookup.fixture;
     }
     return {kind:'football',tab,matchSelector:selected??'',selectedMatch,fixtures:[],teams:[],players:[],standings:[],sectionsAvailable:false};
+   }
+   if(url.searchParams.getAll('organization_id').length>1 ||
+      owner!==null&&owner!=='lefteria_fc'&&owner!=='lefteria_fc_academy')return unavailable;
+   if(owner==='lefteria_fc_academy'){
+    if(tab!=='matches'&&tab!=='fixtures')return unavailable;
+    const value=await loadPublicSite(request,'lefteria_fc_academy');
+    if(!value.available||value.organization!==owner||value.site?.organization_id!==owner||!Array.isArray(value.site.fixtures))
+      return {...unavailable,organization:owner};
+    return {kind:'football',tab,organization:owner,
+     fixtures:value.site.fixtures.filter(row=>row.organization_id===owner).slice(0,50),
+     teams:[],players:[],standings:[],sectionsAvailable:false};
    }
    const value=await loadSectionPage(request,'lefteria_fc');
    if(!value.available||!value.site)return unavailable;

@@ -51,7 +51,23 @@ test('public match routes preserve the fixture ID and render a focused branded m
   assert.ok(detail.includes('Lefteria FC'));
   assert.ok(detail.includes('2 – 1'));
   assert.ok(detail.includes('Limassol'));
-  assert.ok(detail.includes('/app?tab=matches'));
+  assert.match(detail,/href="\/app\?tab=matches" data-testid="public-match-back"/);
+  for(const [status,owner,target] of [
+   ['Scheduled','lefteria_fc','fixtures'],
+   ['Cancelled','lefteria_fc_academy','fixtures'],
+   ['Scheduled','lefteria_fc_academy','fixtures'],
+   ['Completed','lefteria_fc_academy','matches']
+  ]){
+   const selectedMatch={...fixture,status,organization_id:owner};
+   const html=render(MobilePublicContent,{props:{tab:'matches',view:{...view,matchSelector:'match-2026',selectedMatch}}}).body;
+   const scope=owner==='lefteria_fc_academy'?'&amp;organization_id='+owner:'';
+   assert.ok(html.includes('href="/app?tab='+target+scope+'" data-testid="public-match-back"'));
+   if(scope){
+    assert.ok(html.includes('href="/app?tab=matches'+scope+'"'));
+    assert.ok(html.includes('href="/app?tab=fixtures'+scope+'"'));
+    assert.doesNotMatch(html,/tab=(?:team|standings)/);
+   }
+  }
   assert.equal(detail.includes('public-match-link'),false);
   const listing=render(MobilePublicContent,{props:{tab:'matches',view,guest:true}}).body;
   assert.ok(listing.includes('href="/app?tab=matches&amp;match=verified-match-2026"'));
