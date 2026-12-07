@@ -56,7 +56,7 @@ test('shared public components cannot reintroduce a second fixed color palette',
   const components=[
     'AcademyDirectoryGroupCard','AppInstallButton','HomeAcademySpotlight',
     'OrganizationSponsorStrip','PublicMatchScheduleTable','PublicCatalogDetail',
-    'PublicCatalogList','PublicPersonProfile','PublicShell','PublicTeamMatchOverview'
+    'PublicCatalogList','PublicEventCard','PublicPersonProfile','PublicShell','PublicTeamMatchOverview'
   ];
   for(const name of components){
     const source=read('lib/public/'+name+'.svelte');
