@@ -155,12 +155,13 @@
     coach: { chat:'Ομάδα', announcements:'Ενημερώσεις συλλόγου' },
     management: { announcements:'Ενημερώσεις', financials:'Τιμολόγια', calendar:'Προπονήσεις', teams:'Τμήματα' }
   };
+  const showCoachMonth=$derived(role==='coach' && hasBottomNavigation && monthlyItems!==null);
   const primaryShortcuts=$derived.by(()=>{
     const candidates=role==='management' ? ['announcements','financials','calendar','teams'] as const
       : shortcuts.slice(0,hasBottomNavigation && role==='player' ? 5 : 4);
     if(!hasBottomNavigation) return candidates;
     // Coach training opens the filtered calendar, a different destination from the calendar tab.
-    return candidates.filter(tab=>!bottomTabs.includes(tab) || role==='coach' && tab==='calendar');
+    return candidates.filter(tab=>!bottomTabs.includes(tab) || role==='coach' && tab==='calendar' && !showCoachMonth);
   });
   const calendarScope=$derived(identityId+':'+role+':'+(organizationId??'')+':'+today.slice(0,7));
   const reportRows=[
@@ -197,6 +198,12 @@
     <path d="m3 19 8.1-16.4a1 1 0 0 1 1.8 0L21 19M3 19c0 1.66 4.03 3 9 3s9-1.34 9-3-4.03-3-9-3-9 1.34-9 3Z"/>
   </svg>
 {/snippet}
+{#snippet coachTrainingShortcut()}
+  <a class="shortcut" data-testid="coach-home-training-filter" href={busy ? undefined : trainingCalendar} aria-disabled={busy}>
+    {@render trainingIcon(19)}
+    <strong>Προπόνηση</strong><small class="shortcut-detail">{weeklyTrainingCount===null ? 'Πρόγραμμα ομάδας' : weeklyTrainingCount+' αυτή την εβδομάδα'}</small>
+  </a>
+{/snippet}
 {#snippet shortcutPanel()}
   <section class="panel app-surface shortcut-panel" aria-labelledby={id+'-tools'}>
     <h2 class="visually-hidden" id={id+'-tools'}>Γρήγορη πρόσβαση</h2>
@@ -208,10 +215,7 @@
             <small class="shortcut-detail">{rosterSize ?? 'Παίκτες για καθοδήγηση'}</small>
           </a>
         {:else if role==='coach' && tab==='calendar'}
-          <a class="shortcut" data-testid="coach-home-training-filter" href={busy ? undefined : trainingCalendar} aria-disabled={busy}>
-            {@render trainingIcon(19)}
-            <strong>Προπόνηση</strong><small class="shortcut-detail">{weeklyTrainingCount===null ? 'Πρόγραμμα ομάδας' : weeklyTrainingCount+' αυτή την εβδομάδα'}</small>
-          </a>
+          {@render coachTrainingShortcut()}
         {:else}
           <button type="button" class="shortcut" disabled={busy||(needsOrganization&&role==='management')}
             onclick={()=>void onNavigate(tab)}>
@@ -221,6 +225,12 @@
           </button>
         {/if}
       {/each}
+      {#if role==='coach'}
+        <a class="shortcut" href={busy ? undefined : '/app?tab=reports'} aria-disabled={busy}
+          data-testid="coach-home-reports" onclick={event=>followHomeLink(event,()=>onNavigate('reports'))}>
+          <MobileIcon name="chart" size={19}/><strong>Αναφορές</strong><small class="shortcut-detail">Πρόσφατοι αγώνες</small>
+        </a>
+      {/if}
       {#if monthReport}
         <button type="button" class="shortcut" disabled={busy} data-testid="management-home-report-toggle"
           aria-expanded={reportExpanded} aria-controls={id+'-report'}
@@ -332,14 +342,17 @@
           </button>
         {/if}
       </header>
-      {#if role==='coach' && hasBottomNavigation && monthlyItems}
+      {#if showCoachMonth}
         <section class="coach-month" aria-labelledby={id+'-month'} data-testid="coach-home-month-summary">
           <h2 id={id+'-month'}>Πρόγραμμα · <time datetime={today.slice(0,7)}>{formatCalendarDate(today,{month:'long',year:'numeric'})}</time></h2>
-          <dl>
-            <div><dt>Προπονήσεις</dt><dd>{monthlyCount('training')}</dd></div>
-            <div><dt>Αγώνες</dt><dd>{monthlyCount('match')}</dd></div>
-            <div><dt>Εκδηλώσεις</dt><dd>{monthlyCount('event')}</dd></div>
-          </dl>
+          <div class="coach-month-tools">
+            <dl>
+              <div><dt>Προπονήσεις</dt><dd>{monthlyCount('training')}</dd></div>
+              <div><dt>Αγώνες</dt><dd>{monthlyCount('match')}</dd></div>
+              <div><dt>Εκδηλώσεις</dt><dd>{monthlyCount('event')}</dd></div>
+            </dl>
+            {@render coachTrainingShortcut()}
+          </div>
         </section>
       {:else if role==='coach' && !hasBottomNavigation}
         <nav class="coach-sections" aria-label="Ενότητες προπονητή">
@@ -554,11 +567,11 @@
   .feedback-action { flex:none; text-decoration:none; }
   .coach-month { grid-column:1/-1; }
   .coach-month h2 { margin:0; padding:12px 0; border-bottom:1px solid var(--lf-line); color:var(--lf-accent); font:600 14px/1.3 var(--lf-heading); }
-  .coach-month dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:12px 0 0; padding:14px 0; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); }
-  .coach-month dl div { display:grid; gap:3px; text-align:center; }
-  .coach-month dl div + div { border-inline-start:1px solid var(--lf-line); }
-  .coach-month dt { color:var(--lf-muted); font:400 12px/1.3 var(--lf-body); }
-  .coach-month dd { margin:0; font:600 24px/1.1 var(--lf-heading); }
+  .coach-month-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
+  .coach-month dl { display:grid; align-content:center; gap:4px; margin:0; min-height:80px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:5px; background:var(--lf-surface); }
+  .coach-month dl div { display:flex; justify-content:space-between; align-items:baseline; gap:5px; }
+  .coach-month dt { color:var(--lf-muted); font:400 12px/1.35 var(--lf-body); }
+  .coach-month dd { margin:0; font:600 14px/1.2 var(--lf-body); font-variant-numeric:tabular-nums; }
   .feedback-action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .coach-sections { display:flex; gap:14px; overflow-x:auto; border-bottom:1px solid var(--lf-line); scrollbar-width:none; }
   .coach-sections > * { position:relative; flex:none; display:grid; place-items:center; min-height:42px; padding:0 8px; border:0; font:400 13px/1.5 var(--lf-heading); color:#d0d0d0; background:transparent; text-decoration:none; }
@@ -709,6 +722,7 @@
     [data-home-role='player'] .shortcut { display:grid; grid-template-columns:26px minmax(0,1fr); align-content:center; justify-items:start; gap:3px 9px; min-height:58px; padding:11px 12px; border-left:0; border-radius:0; text-align:left; }
     [data-home-role='player'] .shortcut :global(svg) { grid-row:1/3; justify-self:center; }
     [data-home-role='player'] .shortcut strong { font-size:14px; line-height:1.3; }
+    .coach-month { margin-bottom:-5px; }
     [data-home-role='coach'] .role-greeting { min-height:62px; }
     [data-home-role='coach'] .role-greeting > div { align-self:flex-start; }
     .coach-sections { margin-inline:-14px; }

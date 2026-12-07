@@ -65,6 +65,8 @@ test('role-specific destinations stay within the selected role', () => {
   assert.equal(normalizeTab('children', 'parent'), 'children');
   assert.equal(normalizeTab('financials', 'parent'), 'financials');
   assert.equal(normalizeTab('squad', 'coach'), 'squad');
+  assert.equal(normalizeTab('reports', 'coach'), 'reports');
+  for(const role of ['management','parent','player','fan']) assert.equal(normalizeTab('reports',role),'home');
   assert.equal(normalizeTab('teams', 'management'), 'teams');
   assert.equal(normalizeTab('financials', 'management'), 'financials');
   assert.equal(normalizeTab('shop', 'player'), 'shop');
@@ -202,7 +204,7 @@ test('contextual destinations highlight only their own role-specific parent sect
 });
 
 test('cross-role deep links never select or highlight a destination outside the active role', () => {
-  const privateDestinations = ['children', 'squad', 'teams', 'financials', 'education'];
+  const privateDestinations = ['children', 'squad', 'teams', 'financials', 'education', 'reports'];
   for (const role of roles) {
     for (const tab of privateDestinations) {
       const expected = allowedTabs(role).includes(tab) ? tab : 'home';

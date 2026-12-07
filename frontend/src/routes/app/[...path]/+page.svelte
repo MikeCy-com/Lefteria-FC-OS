@@ -36,6 +36,7 @@
   import MobileFamily from '../../../lib/mobile/components/MobileFamily.svelte';
   import MobileGuardianEducationalSharing from '../../../lib/mobile/components/MobileGuardianEducationalSharing.svelte';
   import MobileParentHome from '../../../lib/mobile/components/MobileParentHome.svelte';
+  import MobileCoachReports from '../../../lib/mobile/components/MobileCoachReports.svelte';
   import MobileRoleHome from '../../../lib/mobile/components/MobileRoleHome.svelte';
   import MobileTrainingFees from '../../../lib/mobile/components/MobileTrainingFees.svelte';
   import MobileAcademyEducation from '../../../lib/mobile/components/MobileAcademyEducation.svelte';
@@ -384,6 +385,8 @@
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanPostTimeline {controller} onCloseComposer={closeFanComposer} tag={page.url.searchParams.get('tag')} postId={page.url.searchParams.get('post')} composing={page.url.searchParams.get('write')==='1'}/>
         {/key}
+      {:else if activeTab === 'reports' && role === 'coach'}
+        {#key user.id}<MobileCoachReports {controller} identityId={user.id}/>{/key}
       {:else if activeTab === 'home' && role !== 'parent' && !composing}
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
           <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url} hasBottomNavigation={!desktopNavigation.current}
