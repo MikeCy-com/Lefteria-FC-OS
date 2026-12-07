@@ -377,4 +377,24 @@
     .person-stat-line { text-align: left; }
     .player-sections a { padding-inline: 10px; }
   }
+  @media (max-width: 600px) {
+    .player-hero-inner {
+      grid-template-columns: minmax(76px,.55fr) minmax(0,1fr);
+      align-items: center;
+      justify-items: stretch;
+      gap: 16px;
+      text-align: start;
+    }
+    :global(.public-site) .player-profile-hero .person-portrait { width: 100%; height: auto; aspect-ratio: 3 / 4; }
+    :global(.public-site) .player-profile-hero .person-identity { align-items: start; }
+    .player-nameplate { display: grid; gap: 4px; }
+    :global(.public-site) .player-profile-hero .person-number { font-size: 1.9rem; }
+    :global(.public-site) .player-profile-hero .person-identity h1 { font-size: clamp(25px,6.7vw,39px); }
+    .player-hero-facts { margin-block-start: 12px; gap: 8px 12px; }
+    .player-hero-facts dd { font-size: .85rem; }
+    .player-record { width: 100%; grid-column: 1 / -1; padding: 12px; }
+    .person-stat-line { grid-template-columns: repeat(auto-fit, minmax(55px,1fr)); gap: 8px; }
+    .person-stat-label { flex-direction: column-reverse; gap: 4px; border: 0; }
+    .person-stat-label dd { font: 800 1.5rem/1 var(--club-display); }
+  }
 </style>
