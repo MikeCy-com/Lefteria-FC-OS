@@ -7,7 +7,7 @@
   import type {MobileCalendar,MobileCalendarItem,AvailabilityStatus} from '../calendar.ts';
   import {clubToday,calendarWeekDays,CALENDAR_KIND_LABELS,formatCalendarDate,isCalendarKind} from '../calendar.ts';
   import {ROLE_HOME_SHORTCUTS,trustedRoleHomeEvents,trustedNextRoleMatch,
-    isTrustedRoleHomeContext,trustedRoleHomeCancelledEvents,
+    isTrustedRoleHomeContext,trustedRoleHomeCancelledEvents,managementMonthReport,
     trustedPlayerTrainingResponsesNeeded} from '../role-home.ts';
   import './mobile-theme.css';
   import MobileIcon from './MobileIcon.svelte';
@@ -44,7 +44,7 @@
   const bottomTabs=$derived(primaryTabs(role));
   const cancellations=$derived(role==='fan'||!contextIsCurrent?[]:
     trustedRoleHomeCancelledEvents(calendar,role,identityId,organizationId,today));
-  const nextMatch=$derived(role==='fan'||!contextIsCurrent?null:
+  const nextMatch=$derived(role==='fan'||role==='management'||!contextIsCurrent?null:
     trustedNextRoleMatch(calendar,role,identityId,organizationId,today));
   const upcoming=$derived(role==='fan'||!contextIsCurrent?[]:
     trustedRoleHomeEvents(calendar,role,identityId,organizationId,today,5)
@@ -163,6 +163,16 @@
     return candidates.filter(tab=>!bottomTabs.includes(tab) || role==='coach' && tab==='calendar');
   });
   const calendarScope=$derived(identityId+':'+role+':'+(organizationId??'')+':'+today.slice(0,7));
+  const reportRows=[
+    {kind:'training',label:'Προπονήσεις'}, {kind:'match',label:'Αγώνες'}, {kind:'event',label:'Εκδηλώσεις'}
+  ] as const;
+  const monthReport=$derived(role==='management' ?
+    managementMonthReport(completeHomeMonth,identityId,organizationId,today) : null);
+  let expandedReportScope=$state<string|null>(null);
+  const reportExpanded=$derived(!!monthReport && expandedReportScope===calendarScope);
+  $effect(()=>{
+    if (!monthReport || expandedReportScope!==calendarScope) expandedReportScope=null;
+  });
   let requestedScope=$state('');
   const trainingCalendar='/app?tab=calendar&kind=training';
   async function refreshHomeCalendar(){
@@ -211,7 +221,29 @@
           </button>
         {/if}
       {/each}
+      {#if monthReport}
+        <button type="button" class="shortcut" disabled={busy} data-testid="management-home-report-toggle"
+          aria-expanded={reportExpanded} aria-controls={id+'-report'}
+          onclick={()=>expandedReportScope=reportExpanded ? null : calendarScope}>
+          <MobileIcon name="chart" size={19}/><strong>Αναφορές</strong><small class="shortcut-detail">Πρόγραμμα μήνα</small>
+        </button>
+      {/if}
     </div>
+    {#if monthReport}
+      <div id={id+'-report'} class="month-report" hidden={!reportExpanded} data-testid="management-home-schedule-report">
+        <table>
+          <caption>Πρόγραμμα · {formatCalendarDate(today,{month:'long',year:'numeric'})}</caption>
+          <thead><tr><th scope="col">Δραστηριότητα</th><th scope="col">Πριν από σήμερα</th><th scope="col">Από σήμερα</th><th scope="col">Ακυρωμένες</th></tr></thead>
+          <tbody>
+            {#each reportRows as {kind,label} (kind)}
+              {@const row=monthReport[kind]}
+              <tr><th scope="row">{label}</th>
+                <td>{row.past}</td><td>{row.currentAndUpcoming}</td><td>{row.cancelled}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
   </section>
 {/snippet}
 
@@ -479,11 +511,19 @@
     </section>
     {/if}
     {#if role==='management'}
-      {#if !hasBottomNavigation || !bottomTabs.includes('chat')}
-        <button class="management-messages" type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('chat')}>
-          <MobileIcon name="messages" size={18}/>Μηνύματα
-        </button>
-      {/if}
+      <div class="management-actions">
+        {#if !needsOrganization}
+          <a class="management-action" href={busy ? undefined : '/app?tab=matches'} aria-disabled={busy}
+            data-testid="management-home-matches" onclick={event=>followHomeLink(event,()=>onNavigate('matches'))}>
+            <MobileIcon name="trophy" size={18}/>Πρόγραμμα αγώνων
+          </a>
+        {/if}
+        {#if !hasBottomNavigation || !bottomTabs.includes('chat')}
+          <button class="management-action" type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('chat')}>
+            <MobileIcon name="messages" size={18}/>Μηνύματα
+          </button>
+        {/if}
+      </div>
       {@render shortcutPanel()}
       {@render groupPanel()}
     {:else if !hasBottomNavigation && shortcuts.length>4}
@@ -542,7 +582,16 @@
   .management-metrics dt { color:#bdbdbd; font:400 12px/1.25 var(--lf-body); }
   .management-metrics dd { grid-column:1; grid-row:2; margin:0; font:700 16px/1 var(--lf-heading); }
   .management-metrics :global(svg) { grid-column:2; grid-row:1/3; justify-self:center; color:var(--lf-accent); }
-  .management-messages { display:inline-flex; justify-self:end; align-items:center; gap:8px; min-height:44px; margin-top:6px; padding:0 12px; border:1px solid var(--lf-line); background:transparent; color:var(--lf-accent); font-size:12px; cursor:pointer; }
+  .management-actions { display:flex; justify-content:flex-end; align-items:flex-start; flex-wrap:wrap; gap:8px; }
+  .management-actions:empty { display:none; }
+  .management-action { text-decoration:none; display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-top:6px; padding:0 12px; border:1px solid var(--lf-line); background:transparent; color:var(--lf-accent); font-size:12px; cursor:pointer; }
+  .month-report { margin-top:10px; padding:12px; background:#111; border:1px solid var(--lf-line); border-radius:6px; }
+  .month-report table { width:100%; border-collapse:collapse; text-align:right; font:400 13px/1.4 var(--lf-body); font-variant-numeric:tabular-nums; }
+  .month-report caption { padding-bottom:8px; text-align:left; font-weight:700; }
+  .month-report th, .month-report td { padding:7px 4px; border-top:1px solid var(--lf-line); }
+  .month-report thead th { color:var(--lf-muted); font-size:12px; font-weight:500; }
+  .month-report th:first-child { padding-left:0; text-align:left; }
+  .management-action:focus-visible, .shortcut:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .summary-note { margin:0; color:var(--lf-muted); font-size:13px; }
   .agenda-chevron { display:none; }
   .home-list { min-width:0; }
@@ -645,7 +694,7 @@
   @media(min-width:730px) {
     [data-home-role='coach'] .shortcut-detail { display:block; font:400 12px/1.4 var(--lf-body); color:var(--lf-muted); }
     .management-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
-    .management-messages { align-self:start; }
+    .management-actions { align-self:start; }
   }
   @media(max-width:729px) {
     .shortcut-detail { display:block; min-width:0; max-width:100%; font:400 10px/1.25 var(--lf-body); color:var(--lf-muted); }

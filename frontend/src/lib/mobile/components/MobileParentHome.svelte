@@ -362,7 +362,7 @@
     {#key identityId+':'+activeChild.id}
       {#snippet progressHeading(refresh: boolean)}
         <span class="parent-promo">
-          {@render featureContent('Εκπαιδευτική πρόοδος', (refresh ? 'Ανανέωση · ' : '') + activeChild.name)}
+          {@render featureContent('Μαζί για το μέλλον τους', (refresh ? 'Ανανέωση προόδου' : 'Εκπαιδευτική πρόοδος') + ' · ' + activeChild.name)}
         </span>
       {/snippet}
       <MobileGuardianLearningSummary {controller} {identityId} playerId={activeChild.id} inScope={summaryScope}
@@ -495,14 +495,14 @@
 
   .parent-event { position:relative; border-bottom:1px solid var(--lf-line); background:#0d0f10; }
   .parent-event:last-child { border:0; }
-  .parent-event-row { display:grid; grid-template-columns:48px 32px minmax(0,1fr); align-items:center; gap:12px; min-height:70.4px; padding:4.75px 54px 4.75px 9px; }
+  .parent-event-row { position:relative; display:grid; grid-template-columns:48px 32px minmax(0,1fr); align-items:center; gap:12px; min-height:70.4px; padding:4.75px 54px 4.75px 9px; }
   .parent-event-date { text-align:center; font-size:12px; line-height:16px; font-variant-numeric:tabular-nums; }
   .event-symbol { display:grid; place-items:center; width:32px; height:32px; border-radius:3px; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
   .parent-event-copy { min-width:0; }
   .parent-event-copy > span { display:block; color:var(--lf-accent); font-size:13px; line-height:1.4; text-transform:uppercase; letter-spacing:.025em; }
   .parent-event-copy h3 { margin:2px 0; font-family:var(--lf-body); font-size:16px; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
   .parent-event-copy h3 :is(button,a) { text-decoration:none; color:inherit; font:inherit; text-align:left; padding:0; border:0; background:transparent; cursor:pointer; }
-  .parent-event-copy h3 :is(button,a)::after { content:''; position:absolute; inset:0 54px auto 0; height:70px; }
+  .parent-event-copy h3 :is(button,a)::after { content:''; position:absolute; inset:0 54px 0 0; }
   .parent-event-copy p { margin:0; color:var(--lf-muted); font-size:14px; line-height:1.4; }
   .parent-rsvp { margin:0; color:var(--lf-muted); font-size:13px; }
   .queued-rsvp { border:0; background:transparent; font:inherit; }
