@@ -8522,6 +8522,21 @@
           "organization_id": {
             "type": "string"
           },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "status": {
             "type": "string"
           },
@@ -8635,6 +8650,25 @@
           "home_score",
           "away_score",
           "team_type"
+        ],
+        "type": "object"
+      },
+      "PublicMatchLookup": {
+        "properties": {
+          "fixture": {
+            "$ref": "#/components/schemas/PublicFixture"
+          },
+          "kickoff_at": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "fixture",
+          "kickoff_at"
         ],
         "type": "object"
       },
@@ -9273,6 +9307,21 @@
           "organization_id": {
             "type": "string"
           },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "season": {
             "type": [
               "null",
@@ -9391,6 +9440,21 @@
           },
           "organization_id": {
             "type": "string"
+          },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "season": {
             "type": [
@@ -35387,6 +35451,55 @@
         },
         "tags": [
           "Academy registration"
+        ]
+      }
+    },
+    "/api/public/matches/lookup": {
+      "get": {
+        "operationId": "LookupPublicMatch",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "selector",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMatchLookup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
         ]
       }
     },

@@ -145,9 +145,9 @@ export function isPublicAppTab(tab:unknown):tab is PublicAppTab {
 }
 export function publicAppHref(tab:PublicAppTab,parameters:Record<string,string>={}):string {
   const query=new URLSearchParams({tab});
-  for(const key of ['article','organization_id','page','catalog','when']){
+  for(const key of ['article','match','organization_id','page','catalog','when']){
     const value=parameters[key];
-    if(typeof value==='string'&&value.length<=210)query.set(key,value);
+    if(typeof value==='string'&&value.length<=(key==='match'?400:210))query.set(key,value);
   }
   return '/app?'+query.toString();
 }

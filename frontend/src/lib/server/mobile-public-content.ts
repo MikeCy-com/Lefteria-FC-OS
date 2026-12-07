@@ -2,6 +2,7 @@ import {guestRequestedTab} from '../mobile/guest-navigation';
 import {isPublicAppTab,type PublicAppTab} from '../mobile/navigation';
 import {loadPublicSite,loadPublicNews,loadPublicArticle} from './public-content';
 import {loadSectionPage} from './public-sections';
+import { lookupPublicMatch } from './public-match';
 import {loadPublicShop} from './public-shop';
 import {loadPublicCatalog} from './public-catalog';
 import {projectPotm} from '../public/potm';
@@ -15,7 +16,7 @@ export type MobilePublicView=
  | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab}
  | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
  | {kind:'article';article:PublicArticle;scope:PublicNewsScope}
- | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team';fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
+ | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; matchSelector?:string|null; selectedMatch?:PublicFixture|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
  | {kind:'shop';catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
  | {kind:'events';cards:CatalogCard[];when:'upcoming'|'past'|'all'}
@@ -47,9 +48,25 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
    return value.newsAvailable&&value.news?{kind:'news',scope:value.newsScope,page:value.page,news:value.news}:unavailable;
   }
   if(tab==='matches'||tab==='fixtures'||tab==='standings'||tab==='team'){
+   const selectors=url.searchParams.getAll('match');
+   const legacyPath=/^\/app\/match\/([^/]+)$/.exec(url.pathname);
+   if(tab==='matches' && (selectors.length || legacyPath)){
+    let selected=selectors.length===1 && !legacyPath ? selectors[0] : null;
+    if(!selectors.length && legacyPath){
+      try { selected=decodeURIComponent(legacyPath[1]); }
+      catch { /* malformed escapes do not initiate a request */ }
+    }
+    let selectedMatch:PublicFixture|null=null;
+    if(selected && url.searchParams.getAll('organization_id').length<=1){
+      const lookup=await lookupPublicMatch(selected).catch(()=>null);
+      if(lookup && (owner===null || owner===lookup.fixture.organization_id)) selectedMatch=lookup.fixture;
+    }
+    return {kind:'football',tab,matchSelector:selected??'',selectedMatch,fixtures:[],teams:[],players:[],standings:[],sectionsAvailable:false};
+   }
    const value=await loadSectionPage(request,'lefteria_fc');
    if(!value.available||!value.site)return unavailable;
-   return {kind:'football',tab,fixtures:value.site.fixtures.filter(row=>row.organization_id==='lefteria_fc'),
+   return {kind:'football',tab,
+    fixtures:value.site.fixtures.filter(row=>row.organization_id==='lefteria_fc'),
     teams:value.site.teams.filter(row=>row.organization_id==='lefteria_fc'),
     players:(value.sections?.players??[]).filter(row=>row.organization_id==='lefteria_fc'),
     standings:(value.sections?.standings??[]).filter(row=>row.organization_id==='lefteria_fc'),

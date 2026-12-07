@@ -145,6 +145,65 @@ internal sealed partial class IdentityHttpChecks
         finally { await database.CleanupPublicContentAsync(plan); }
     }
 
+    private async Task AssertCappedMatchLookupAsync(HttpClient client)
+    {
+        const string visible = "match-cap-z-visible";
+        const string beyond = "match-cap-a-beyond";
+        var fixture = System.Text.Json.Nodes.JsonNode.Parse(PublicContentFixture())!.AsObject();
+        var rows=Enumerable.Range(0,49).Select(i=>new
+        {
+            id=$"match-cap-fill-{i:00}", home_team=$"Fill {i:00}",away_team="Opponent",
+            match_date="2095-10-12",match_time="12:00",status="Scheduled"
+        }).Append(new { id=visible,home_team="Original Club",away_team="Opposition",match_date="2095-10-12",match_time="06:00",status="Scheduled" })
+          .Append(new { id=beyond,home_team="Original Club",away_team="Opposition",match_date="2095-10-12",match_time="23:00",status="Scheduled" }).ToArray();
+        fixture["fixtures"]=System.Text.Json.JsonSerializer.SerializeToNode(rows);
+        var plan=PublicContentImportValidator.Validate(System.Text.Encoding.UTF8.GetBytes(fixture.ToJsonString()));
+        try
+        {
+            await database.ApplyPublicContentAsync(plan);
+            using var list=await client.GetAsync("/api/public/site?organization_id=lefteria_fc");
+            Check.Equal(HttpStatusCode.OK,list.StatusCode,"Public fixture list is unavailable.");
+            using var site=JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+            var projected=site.RootElement.GetProperty("fixtures").EnumerateArray().ToArray();
+            Check.Equal(50,projected.Length,"Site projection must remain capped.");
+            Check.True(projected.All(row=>row.GetProperty("id").GetString()!=beyond),"Fixture must be outside the capped projection.");
+            var route=projected.Single(row=>row.GetProperty("id").GetString()==visible).GetProperty("public_slug").GetString();
+            async Task<string?> AssertLookup(string selector,string? expected)
+            {
+                using var response=await client.GetAsync("/api/public/matches/lookup?selector="+Uri.EscapeDataString(selector));
+                Check.True(response.Headers.CacheControl?.NoStore == true,"Public match lookup must not store.");
+                Check.Equal(expected is null?HttpStatusCode.NotFound:HttpStatusCode.OK,response.StatusCode,"Unexpected exact match result.");
+                if(expected is null) return null;
+                using var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                var row=data.RootElement.GetProperty("fixture");
+                Check.Equal(expected,row.GetProperty("id").GetString(),"Match link opened the wrong fixture.");
+                Check.Equal("lefteria_fc",row.GetProperty("organization_id").GetString(),"Match crossed owner scope.");
+                return row.GetProperty("public_slug").GetString();
+            }
+            Check.Equal(route,await AssertLookup(route!,visible),"Capped site route disagrees with global lookup.");
+            var outsideRoute=await AssertLookup(beyond,beyond);
+            Check.True(route!=outsideRoute,"Same names and date must never share a route.");
+            await AssertLookup(outsideRoute!,beyond);
+            await AssertLookup("original-club-vs-opposition--"+visible,visible);
+            await AssertLookup("arbitrary-prefix--"+visible,null);
+            await AssertLookup("MATCH-CAP-Z-VISIBLE",null);
+            using var duplicate=await client.GetAsync("/api/public/matches/lookup?selector="+visible+"&selector="+beyond);
+            Check.Equal(HttpStatusCode.NotFound,duplicate.StatusCode,"Duplicate selectors cannot choose a match.");
+            await database.SeedRetiredAcademyMatchAliasAsync(visible);
+            await AssertLookup(visible,null);
+            await AssertLookup("original-club-vs-opposition--"+visible,null);
+            await AssertLookup(route!,visible);
+            await AssertLookup("fixture-historical-academy-match",null);
+            await database.AssertPopulatedMatchUpgradeAsync(visible,route!);
+            await AssertLookup(route!,visible);
+        }
+        finally
+        {
+            await database.CleanupRetiredAcademyMatchAliasAsync(visible);
+            await database.CleanupPublicContentAsync(plan);
+        }
+    }
+
     private async Task AssertNewsQueryParityAsync(HttpClient client)
     {
         async Task AssertPage(string query, int total, int offset, int limit, params string[] expectedIds)
@@ -245,6 +304,63 @@ internal sealed partial class IdentityHttpChecks
 
 internal sealed partial class TestDatabase
 {
+    public async Task AssertPopulatedMatchUpgradeAsync(string id,string expectedRoute)
+    {
+        await using var context=CreateContext();
+        await using var tx=await context.Database.BeginTransactionAsync();
+        const string newsCount="""SELECT count(*)::int AS "Value" FROM public_content.news_slug_current""";
+        var newsBefore=await context.Database.SqlQueryRaw<int>(newsCount).SingleAsync();
+        Check.True(newsBefore>0,"A populated upgrade must preserve existing public news.");
+        await ExecuteMigrationOperationsAsync(context,"PublicMatchPermalinks",true);
+        // Model the older installation: fixture data exists before its first
+        // permalink registration. Remove only this synthetic current route.
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM public_content.route_slug_aliases
+             WHERE route_kind='match' AND locale='el' AND organization_id='lefteria_fc'
+               AND entity_id={id} AND slug={expectedRoute} AND is_current
+            """);
+        await ExecuteMigrationOperationsAsync(context,"PublicMatchPermalinks",false);
+        var route=await context.Database.SqlQueryRaw<string>("""
+            SELECT slug AS "Value" FROM public_content.lookup_published_match_routes({0},ARRAY[]::text[])
+             WHERE registered AND organization_id='lefteria_fc' AND id={1}
+            """,expectedRoute,id).SingleAsync();
+        Check.Equal(expectedRoute,route,"Existing populated fixtures must receive the same registered addresses.");
+        Check.Equal(newsBefore,await context.Database.SqlQueryRaw<int>(newsCount).SingleAsync(),"Match migration affected the news registry.");
+        await context.Database.ExecuteSqlRawAsync("SET LOCAL enable_seqscan=off");
+        await using var connectionCommand=context.Database.GetDbConnection().CreateCommand();
+        connectionCommand.Transaction=Microsoft.EntityFrameworkCore.Storage.DbContextTransactionExtensions.GetDbTransaction(tx);
+        connectionCommand.CommandText="""
+            EXPLAIN (FORMAT JSON) SELECT r.id FROM public_content.authoritative_match_routes r
+             WHERE r.organization_id='lefteria_fc' AND r.id=@fixture_id
+            """;
+        var parameter=connectionCommand.CreateParameter();
+        parameter.ParameterName="fixture_id";
+        parameter.Value=id;
+        connectionCommand.Parameters.Add(parameter);
+        var plan=await connectionCommand.ExecuteScalarAsync() as string;
+        Check.True(plan?.Contains("Index Cond",StringComparison.Ordinal)==true && plan.Contains(id,StringComparison.Ordinal),
+            "Fixture selector must be eligible for an exact indexed predicate.");
+        await tx.RollbackAsync(); // Test-only replay preserves the runtime grants and registry contents.
+    }
+
+    public async Task SeedRetiredAcademyMatchAliasAsync(string id)
+    {
+        await using var context=CreateContext();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT public_content.claim_route_slug('match','lefteria_fc_academy','el',{id},'Fixture Historical Academy Match')
+            """);
+    }
+
+    public async Task CleanupRetiredAcademyMatchAliasAsync(string id)
+    {
+        await using var context=CreateContext();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM public_content.route_slug_aliases
+             WHERE route_kind='match' AND locale='el' AND organization_id='lefteria_fc_academy'
+               AND entity_id={id} AND slug='fixture-historical-academy-match'
+            """);
+    }
+
     // Fixture-only owner writes seed safe public overlays. HTTP reads below
     // are still performed through the real application and restricted DB role.
     public async Task AddPublicNewsParityOverlaysAsync()

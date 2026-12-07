@@ -5,12 +5,26 @@
   import {articleSegment,greekDate,markdownBlocks,inlineTokens,fixtureStatus} from '../../public/content';
   import {formatShopPrice} from '../../public/shop';
   import type { PublicFixture } from '../../public/types';
+  import {fixtureSegment} from '../../public/public-urls';
   import PublicImage from '../../public/PublicImage.svelte';
   let {tab,view,guest=false,matchId=null}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const featuredMatch=$derived(matches[0]);
-  const selectedMatch=$derived(view.kind==='football'&&matchId?view.fixtures.find(item=>item.id===matchId)??null:null);
-  const matchHref=(id:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(id)?'/app/match/'+encodeURIComponent(id):null;
+  const selectedMatch=$derived(view.kind==='football'?view.selectedMatch??null:null);
+  const showingMatch=$derived(view.kind==='football'&&view.matchSelector!==undefined || matchId!==null);
+  function matchHref(row:PublicFixture){const match=fixtureSegment(row);return match?publicAppHref('matches',{match}):null;}
+  $effect(()=>{
+    // This component only runs in the public Guest/Fan experience.
+    const canonical=selectedMatch&&matchHref(selectedMatch);
+    const current=window.location.pathname+window.location.search;
+    if(!canonical||current===canonical)return;
+    let active=true;
+    void import('$app/navigation').then(({goto})=>{
+      if(active&&window.location.pathname+window.location.search===current)
+        return goto(canonical,{replace:true,reset:false});
+    }).catch(()=>{ /* The already verified match remains readable without canonical navigation. */ });
+    return ()=>{active=false;};
+  });
   const scopeParams=(scope:string|null):Record<string,string>=>scope?{organization_id:scope}:{};
   const newsScopes=[{id:null,label:'Όλα'},{id:'lefteria_fc',label:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',label:'Ακαδημία'}] as const;
   const footballTabs=['matches','fixtures','standings','team'] as const;
@@ -93,7 +107,7 @@
         <h3>#{player.number} · {player.name}</h3><p>{player.position??''}</p>
       </article>{:else}<p>Δεν έχουν δημοσιευτεί παίκτες.</p>{/each}</div>{/if}
     {:else}
-      {#if matchId}
+      {#if showingMatch}
         {#if selectedMatch}
           <article class="panel public-match-detail" data-testid="public-match-detail">
             <a href={publicAppHref('matches')}>‹ Όλοι οι αγώνες</a>
@@ -109,7 +123,7 @@
         {:else}<p class="panel" role="status" data-testid="public-match-unavailable">Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>{/if}
       {:else}
         <div class="cards match-cards">{#each matches as match (match.id)}
-          {@const href=matchHref(match.id)}
+          {@const href=matchHref(match)}
           {#if href}<a class="panel match" class:featured-match={match===featuredMatch} href={href} data-testid="public-match-link">
             {@render matchCard(match)}
           </a>{:else}<article class="panel match">

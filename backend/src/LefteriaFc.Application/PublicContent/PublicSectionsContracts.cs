@@ -91,7 +91,13 @@ public sealed record PublicSectionBranding(string Id, string OrganizationId, str
 public sealed record PublicSectionModule(string Id, string OrganizationId, string Status, int PublishedCount, int QuarantinedCount);
 public record PublicSectionFixture(string Id, string OrganizationId, string HomeTeam, string AwayTeam,
     string? HomeTeamLogo, string? AwayTeamLogo, int? HomeScore, int? AwayScore, DateOnly MatchDate, string? MatchTime,
-    string? Venue, string? Competition, string Status, string? TeamId, string? AcademyGroupId, string? Season, string TeamType);
+    string? Venue, string? Competition, string Status, string? TeamId, string? AcademyGroupId, string? Season, string TeamType)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PublicSlugAliases { get; init; }
+}
 public sealed record PublicSectionFixtureView : PublicSectionFixture
 {
     public DateTimeOffset? KickoffAt { get; }

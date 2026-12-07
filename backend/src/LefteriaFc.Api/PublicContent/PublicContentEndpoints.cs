@@ -8,7 +8,10 @@ public static class PublicContentEndpoints
     {
         var group = endpoints.MapGroup("/api/public").AllowAnonymous().WithTags("Public website");
         group.MapGet("/site", async (string? organization_id, PublicContentService service, TimeProvider clock, HttpContext context, CancellationToken token) =>
-            await Execute(organization_id, service, context, token, site => SiteView(site, clock.GetUtcNow())))
+        {
+            var now = clock.GetUtcNow();
+            return await Execute(organization_id,service,context,token,site=>SiteView(site,now),matchRoutesAt:now);
+        })
             .WithName("GetPublicSite").Produces<PublicSiteResult>().Produces<PublicContentError>(400).Produces<PublicContentError>(503);
         group.MapGet("/news", async (string? organization_id, string? category, int? offset, int? limit,
             PublicContentService service, HttpContext context, CancellationToken token) =>
@@ -25,6 +28,24 @@ public static class PublicContentEndpoints
         group.MapGet("/news/{id}", async (string id, string? organization_id, PublicContentService service, HttpContext context, CancellationToken token) =>
             await ExecuteNews(organization_id, service, context, token, news => news.SingleOrDefault(), notFoundWhenNull: true, articleId: id))
             .WithName("GetPublicNewsArticle").Produces<PublicArticle>().Produces<PublicContentError>(400).Produces<PublicContentError>(404).Produces<PublicContentError>(503);
+        group.MapGet("/matches/lookup", async (string? selector, PublicContentService service, HttpContext context, CancellationToken token) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            if (context.Request.Query.Count != 1 || context.Request.Query["selector"].Count != 1 ||
+                selector is null || selector.Length is < 1 or > 400 || selector.Any(char.IsControl) ||
+                selector.Contains('/') || selector.Contains('\\'))
+                return MatchNotFound();
+            try
+            {
+                var results = await service.GetMatchAsync(selector, token);
+                if (results is null || results.Count > 1) return Unavailable();
+                if (results.Count == 0) return MatchNotFound();
+                var fixture = results[0];
+                return Results.Ok(new PublicMatchLookup(fixture, PublicFixtureClock.KickoffAt(fixture.MatchDate, fixture.MatchTime)));
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception) { return Unavailable(); }
+        }).WithName("LookupPublicMatch").Produces<PublicMatchLookup>().Produces<PublicContentError>(404).Produces<PublicContentError>(503);
         return endpoints;
     }
     private static async Task<IResult> ExecuteNews<T>(string? organization, PublicContentService service, HttpContext context, CancellationToken token,
@@ -49,19 +70,13 @@ public static class PublicContentEndpoints
 
     private static PublicSiteResult SiteView(PublicSiteResult site, DateTimeOffset now)
     {
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(PublicFixtureClock.TimeZone);
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
-        bool Future(PublicFixture row) => PublicFixtureClock.KickoffAt(row.MatchDate, row.MatchTime) is { } kickoff
-            ? kickoff > now : row.MatchTime is null && row.MatchDate >= today;
-        var fixtures = site.Fixtures.OrderBy(row => Future(row) ? 0 : 1)
-            .ThenBy(row => Future(row) ? row.MatchDate.DayNumber : -row.MatchDate.DayNumber)
-            .ThenBy(row => row.MatchTime, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal).Take(50).ToArray();
+        var fixtures = PublicFixtureClock.SelectSiteFixtures(site.Fixtures,now);
         return site with { News = site.News.Take(20).ToArray(), Fixtures = fixtures, GeneratedAt = now,
             TimeZone = PublicFixtureClock.TimeZone,
             FixtureClock = fixtures.Select(row => new PublicFixtureInstant(row.Id, PublicFixtureClock.KickoffAt(row.MatchDate, row.MatchTime))).ToArray() };
     }
     private static async Task<IResult> Execute<T>(string? organization, PublicContentService service, HttpContext context, CancellationToken token,
-        Func<PublicSiteResult, T> project, bool notFoundWhenNull = false)
+        Func<PublicSiteResult, T> project, bool notFoundWhenNull = false, DateTimeOffset? matchRoutesAt = null)
     {
         // Public organization selection never reads an admin cookie/principal.
         organization ??= "lefteria_fc";
@@ -70,7 +85,7 @@ public static class PublicContentEndpoints
             return Results.Json(new PublicContentError("Μη έγκυρος οργανισμός.", "invalid_organization"), statusCode: 400);
         try
         {
-            var site = await service.GetSiteAsync(organization, token);
+            var site = await service.GetSiteAsync(organization, token, matchRoutesAt);
             if (site is null) return Unavailable();
             var result = project(site);
             return notFoundWhenNull && result is null
@@ -83,5 +98,6 @@ public static class PublicContentEndpoints
             return Unavailable();
         }
     }
+    private static IResult MatchNotFound() => Results.Json(new PublicContentError("Ο αγώνας δεν βρέθηκε.", "not_found"), statusCode: 404);
     private static IResult Unavailable() => Results.Json(new PublicContentError("Το περιεχόμενο δεν είναι προσωρινά διαθέσιμο.", "public_content_unavailable"), statusCode: 503);
 }

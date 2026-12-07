@@ -31,8 +31,16 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
             ?? throw new InvalidOperationException("Invalid native fixture projection.");
         var importedFixtures = Read<PublicSectionFixture>("fixture");
         var importedFixtureIds = importedFixtures.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        var fixtures = importedFixtures.Concat(nativeFixtures.Where(row => row.OrganizationId == organizationId && !importedFixtureIds.Contains(row.Id))).OrderBy(row => row.MatchDate).ThenBy(row => row.MatchTime, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal)
-            .Select(row => new PublicSectionFixtureView(row, PublicFixtureClock.KickoffAt(row.MatchDate, row.MatchTime))).ToArray();
+        var listedFixtures = importedFixtures.Concat(nativeFixtures.Where(row => row.OrganizationId == organizationId && !importedFixtureIds.Contains(row.Id))).OrderBy(row => row.MatchDate).ThenBy(row => row.MatchTime, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
+        var fixtureRoutes = await PublishedRoute.ReadMatchesAsync(database, organizationId, listedFixtures.Select(row=>row.Id), token);
+        var fixtures = listedFixtures.Select(row =>
+            {
+                var view=new PublicSectionFixtureView(row, PublicFixtureClock.KickoffAt(row.MatchDate, row.MatchTime));
+                var match=new PublicFixture(row.Id,row.OrganizationId,row.HomeTeam,row.AwayTeam,row.HomeTeamLogo,row.AwayTeamLogo,
+                    row.HomeScore,row.AwayScore,row.MatchDate,row.MatchTime,row.Venue,row.Competition,row.Status,row.TeamId,row.AcademyGroupId);
+                return fixtureRoutes.TryGetValue(row.Id,out var route) && route.Matches(match)
+                    ? view with { PublicSlug=route.Slug,PublicSlugAliases=route.Aliases } : view;
+            }).ToArray();
         var now = clock.GetUtcNow();
         var month = TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(PublicFixtureClock.TimeZone))
             .ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);

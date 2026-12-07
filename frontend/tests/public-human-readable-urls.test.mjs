@@ -54,9 +54,9 @@ test('team selectors are explicit and cannot guess or override registered addres
 
 test('canonical URLs do not expose private query and match formatting remains unchanged', () => {
   assert.equal(publicSlug(' <script>alert(1)</script> '),'script-alert-1-script');
-  assert.equal(fixturePublicLink({id:'abc--ID',home_team:'Λευτεριά FC',away_team:'ΑΕΛ Λεμεσού'}),
-    '/match/leyteria-fc-vs-ael-lemesoy--abc--ID');
-  assert.equal(fixturePublicLink({id:'raw',home_team:'',away_team:''}),'/match/raw');
+  assert.equal(fixturePublicLink({organization_id:club,public_slug:'confirmed-match'}),'/match/confirmed-match');
+  assert.equal(fixturePublicLink({organization_id:club,id:'raw',home_team:'Λευτεριά FC',away_team:'ΑΕΛ Λεμεσού'}),undefined);
+  assert.equal(fixturePublicLink({organization_id:'other',public_slug:'confirmed-match'}),undefined);
   assert.equal(publicCanonicalHref('/player/paiktis?team_id=private&token=secret'),'https://lefteriafc.cy/player/paiktis');
   assert.equal(publicCanonicalHref('//evil.test/'), 'https://lefteriafc.cy/');
 });

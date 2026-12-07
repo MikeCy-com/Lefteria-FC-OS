@@ -3611,6 +3611,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/matches/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LookupPublicMatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/news": {
         parameters: {
             query?: never;
@@ -5749,6 +5765,8 @@ export interface components {
             match_date: string;
             match_time: null | string;
             organization_id: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             status: string;
             team_id: null | string;
             venue: null | string;
@@ -5771,6 +5789,11 @@ export interface components {
             home_team: string;
             id: string;
             team_type: string;
+        };
+        PublicMatchLookup: {
+            fixture: components["schemas"]["PublicFixture"];
+            /** Format: date-time */
+            kickoff_at: null | string;
         };
         PublicNewsResult: {
             items: components["schemas"]["PublicArticle"][];
@@ -5899,6 +5922,8 @@ export interface components {
             match_date: string;
             match_time: null | string;
             organization_id: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             season: null | string;
             status: string;
             team_id: null | string;
@@ -5923,6 +5948,8 @@ export interface components {
             match_date?: string;
             match_time?: null | string;
             organization_id?: string;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             season?: null | string;
             status?: string;
             team_id?: null | string;
@@ -24107,6 +24134,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    LookupPublicMatch: {
+        parameters: {
+            query?: {
+                selector?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicMatchLookup"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
+                };
             };
         };
     };

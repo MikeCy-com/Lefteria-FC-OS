@@ -7,6 +7,20 @@ public static class PublicFixtureClock
     public const string TimeZone = "Asia/Nicosia";
     private static readonly TimeZoneInfo ClubTimeZone = TimeZoneInfo.FindSystemTimeZoneById(TimeZone);
 
+    public static PublicFixture[] SelectSiteFixtures(IReadOnlyCollection<PublicFixture> candidates, DateTimeOffset now)
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, ClubTimeZone).DateTime);
+        return candidates.Select(row => new
+            {
+                Row = row,
+                Future = KickoffAt(row.MatchDate,row.MatchTime) is { } kickoff
+                    ? kickoff > now : row.MatchTime is null && row.MatchDate >= today
+            }).OrderBy(item => item.Future ? 0 : 1)
+            .ThenBy(item => item.Future ? item.Row.MatchDate.DayNumber : -item.Row.MatchDate.DayNumber)
+            .ThenBy(item => item.Row.MatchTime,StringComparer.Ordinal).ThenBy(item => item.Row.Id,StringComparer.Ordinal)
+            .Take(50).Select(item=>item.Row).ToArray();
+    }
+
     // This is a read view only. The imported wall date/time and original bytes
     // remain unchanged; a missing, invalid or ambiguous kickoff has no offset.
     public static DateTimeOffset? KickoffAt(DateOnly date, string? time)

@@ -51,12 +51,12 @@ test('published sitemap includes actual public routes, global news and team staf
   ];
   const sites = [
     { organization_id: 'lefteria_fc', fixtures: [
-      { id: 'first-team-game', organization_id: 'lefteria_fc' },
-      { id: 'ambiguous-id', organization_id: 'lefteria_fc' }
+      { id: 'first-team-game', public_slug:'first-team-game', organization_id: 'lefteria_fc' },
+      { id: 'ambiguous-id', public_slug:'ambiguous-id', organization_id: 'lefteria_fc' }
     ] },
     { organization_id: 'lefteria_fc_academy', fixtures: [
-      { id: 'academy-game', organization_id: 'lefteria_fc_academy' },
-      { id: 'ambiguous-id', organization_id: 'lefteria_fc_academy' }
+      { id: 'academy-game', public_slug:'academy-game', organization_id: 'lefteria_fc_academy' },
+      { id: 'ambiguous-id', public_slug:'ambiguous-id', organization_id: 'lefteria_fc_academy' }
     ] }
   ];
   const groups = [

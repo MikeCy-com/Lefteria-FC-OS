@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {fixturePublicLink} from '../../../lib/public/public-urls';
   import { getContext } from 'svelte';
   import { browser } from '$app/env';
   import { page } from '$app/state';
@@ -228,10 +229,10 @@
                     <small>{fixture.competition ?? 'Διοργάνωση μη διαθέσιμη'}</small>
                     <small>{fixture.venue ?? 'Γήπεδο μη διαθέσιμο'}</small>
                   </div>
-                  <a class="admin-match-detail" href={'/match/' + encodeURIComponent(fixture.id)}
+                  {#if fixturePublicLink(fixture)}<a class="admin-match-detail" href={fixturePublicLink(fixture)}
                     aria-label={'Λεπτομέρειες αγώνα ' + fixture.home_team + ' – ' + fixture.away_team}>
                     ΛΕΠΤΟΜΕΡΕΙΕΣ <span aria-hidden="true">↗</span>
-                  </a>
+                  </a>{/if}
                 </article>
               {/each}
             </div>

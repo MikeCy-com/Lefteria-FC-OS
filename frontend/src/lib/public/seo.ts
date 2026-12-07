@@ -4,6 +4,7 @@ import { articleLink, articlePublicSlug } from './content.ts';
 import { academyGroupLink } from './navigation.ts';
 import { catalogHref, withCatalogSlugs } from './PublicCatalog.ts';
 import { fixturePublicLink, registeredRosterSlug } from './public-urls.ts';
+import { publishedFixtureDirectory } from './fixture-directory.ts';
 import { isHomepageEditorialSlug, isPublishedWebsitePage, websiteMenuParentAllowed, websitePagePath } from './website-pages.ts';
 import type { PublishedWebsitePage } from './website-pages.ts';
 
@@ -84,15 +85,17 @@ export function buildPublicSitemap(data: PublicSitemapData): string {
     if (group.organization_id === 'lefteria_fc_academy' && safeId(group.id)) add(academyGroupLink(group));
   }
 
-  // The public match-detail page requires an ID to be unique across the two
-  // organizations. Avoid advertising duplicate IDs that currently resolve 503.
-  const allFixtures = data.sites.flatMap(site => site.fixtures
-    .filter(fixture => fixture.organization_id === site.organization_id && safeId(fixture.id)));
-  const counts = new Map<string, number>();
-  for (const fixture of allFixtures) counts.set(fixture.id, (counts.get(fixture.id) ?? 0) + 1);
-  for (const fixture of allFixtures) {
-    if (counts.get(fixture.id) === 1) add(fixturePublicLink(fixture));
+  // Publish only stored routes, never assign ordinals from a page-sized subset.
+  const matchPaths=new Map<string,number>();
+  for (const site of data.sites) {
+    if(site.organization_id!=='lefteria_fc'&&site.organization_id!=='lefteria_fc_academy') continue;
+    const sections=data.sections.find(row=>row.organization_id===site.organization_id);
+    for(const fixture of publishedFixtureDirectory(site.fixtures,sections?.fixtures??[],site.organization_id)){
+      const path=fixturePublicLink(fixture);
+      if(safeId(fixture.id)&&path) matchPaths.set(path,(matchPaths.get(path)??0)+1);
+    }
   }
+  for(const [path,count] of matchPaths) if(count===1) add(path);
 
   for (const section of data.sections) {
     if (section.organization_id !== 'lefteria_fc' && section.organization_id !== 'lefteria_fc_academy') continue;
