@@ -17,6 +17,8 @@ internal sealed partial class IdentityHttpChecks
 
     private Task TrainingFirstUnitClassificationAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,true);
 
+    private Task FootballIqSafeSupportAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,beforeFirst:true,safeSupportCalibration:true);
+
     private Task TrainingFanLearningRenewalAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,renewFan:true);
 
     private Task TrainingGuardianEducationShareAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,guardianShare:true);
@@ -32,7 +34,8 @@ internal sealed partial class IdentityHttpChecks
     private Task TrainingFanFourWeekJourneyAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,paidFanFourWeeks:true);
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
-        bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false)
+        bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false,
+        bool safeSupportCalibration=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -1083,7 +1086,8 @@ internal sealed partial class IdentityHttpChecks
                 await AgeSyntheticAssignment(first.GetProperty("assignment_id").GetGuid(),learner,49);
                 await FootballIqPostgresChecks.RunAsync(tracked,client,db,database.AppConnectionStringForTest(),owner,
                     adminDigest,passingScenario,version,academyPosition,phone.Digits,playerIdentity,
-                    first.GetProperty("assignment_id").GetGuid(),pinned,passingArticle,passingArticleRevision,passingArticleBrief);
+                    first.GetProperty("assignment_id").GetGuid(),pinned,passingArticle,passingArticleRevision,passingArticleBrief,safeSupportCalibration);
+                if(safeSupportCalibration) return;
                 await CheckTrainingMaterialPushClaimContentionAsync(first.GetProperty("assignment_id").GetGuid(),
                     pinned,curriculum[^1].Revision);
                 return;
