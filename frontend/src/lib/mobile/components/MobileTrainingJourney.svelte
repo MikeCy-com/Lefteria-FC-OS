@@ -222,9 +222,9 @@
       {:else if unit.quiz_ready_notice}<p role="status" class="notice" data-testid="training-quiz-ready">Η αξιολόγησή σου είναι διαθέσιμη.</p>{/if}
       {#if unit.lesson_ready_notice}<p role="status" class="notice" data-testid="training-lesson-ready">Το μάθημά σου είναι διαθέσιμο.</p>{/if}
       <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
-      <h3>{unit.lesson.title}</h3>
-      <p><strong>Στόχος:</strong> {unit.objective}</p>
-      <div class="lesson-body">{unit.lesson.body}</div>
+      <h3 lang={unit.locale}>{unit.lesson.title}</h3>
+      <p><strong>Στόχος:</strong> <span lang={unit.locale}>{unit.objective}</span></p>
+      <div class="lesson-body" lang={unit.locale}>{unit.lesson.body}</div>
       {#if unit.lesson_completed_at}<p role="status">✓ Μάθημα ολοκληρωμένο</p>
       {:else}<button class="primary" type="button" onclick={()=>action('complete')}>Ολοκλήρωσα το μάθημα</button>{/if}
       {#if gameNow>=Date.parse(unit.clock.practice_at)&&!questions.length}
@@ -253,9 +253,9 @@
           <ol class="assessment-feedback">
             {#each feedback as item (item.question_id)}
               <li>
-                <strong>{item.prompt}</strong>
+                <strong lang={unit.locale}>{item.prompt}</strong>
                 <p>{item.correct?'Σωστή απάντηση':'Λανθασμένη απάντηση'}</p>
-                {#if item.explanation.trim()}<p class="reviewed-explanation">{item.explanation}</p>{/if}
+                {#if item.explanation.trim()}<p class="reviewed-explanation" lang={unit.locale}>{item.explanation}</p>{/if}
               </li>
             {/each}
           </ol>
@@ -266,7 +266,7 @@
       {#if questions.length}
         <h3 bind:this={assessmentHeading} tabindex="-1">Αξιολόγηση</h3>
         {#each questions as question (question.id)}
-          <fieldset>
+          <fieldset lang={unit.locale}>
             <legend>{question.sequence}. {question.prompt}</legend>
             {#each question.choices as choice,i}
               <label class="choice"><input type="radio" data-training-choice={i} name={'training-'+question.id} checked={answers[question.id]===i} onchange={()=>{answers={...answers,[question.id]:i};}}/>{choice}</label>

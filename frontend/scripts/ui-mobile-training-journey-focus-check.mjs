@@ -11,6 +11,7 @@ const at='2030-01-01T10:00:00Z';
 const unit={status:'released',...target,unit_number:1,released_at:at,locale:'el',objective:'Fixture',
   estimated_minutes:3,lesson:{title:'Fixture lesson',body:'Fixture material',revision_id:'fixture-lesson'},
   lesson_completed_at:at,assessment:null,clock:{practice_at:at,quiz_at:at,next_at:at,quiz_ready:true,next_ready:false}};
+const englishUnit={...unit,locale:'en'};
 const ready={status:'ready',...target,questions:[1,2,3].map(sequence=>({id:'question-'+sequence,
   sequence,prompt:'Fixture question '+sequence,choices:['First','Second','Third','Fourth']}))};
 const grade={score:2,total:3,submitted_at:at};
@@ -30,7 +31,7 @@ const server=await createServer({
       window.fixture={calls,replaceSession:()=>{current++;listeners.forEach(fn=>fn());},respond:(index,response)=>calls[index].resolve(response)};
       const controller={
         trainingDelivery(request){
-          if(initial){initial=false;return Promise.resolve(${JSON.stringify(unit)});}
+          if(initial){initial=false;return Promise.resolve(window.fixtureLocale==='en'?${JSON.stringify(englishUnit)}:${JSON.stringify(unit)});}
           return new Promise(resolve=>calls.push({request,resolve}));
         },
         passingGameSession(){const snapshot=current;return {isCurrent:()=>current===snapshot};},
@@ -64,9 +65,10 @@ try{
     assert.deepEqual(await page.evaluate(i=>window.fixture.calls[i].request,index),request);
   };
   const respond=(page,index,response)=>page.evaluate(([i,r])=>window.fixture.respond(i,r),[index,response]);
-  async function fixture(width,clock=false){
+  async function fixture(width,clock=false,locale='el'){
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
     if(clock)await page.clock.install();
+    await page.addInitScript(value=>{window.fixtureLocale=value;},locale);
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.goto(origin+path);
     await openButton(page).waitFor();
@@ -80,6 +82,8 @@ try{
   }
   for(const width of [390,1440]){
     const page=await fixture(width,true);
+    assert.equal(await page.getByRole('heading',{name:'Fixture lesson'}).evaluate(element=>
+      element.closest('[lang]')?.getAttribute('lang')),'el','A Greek unit must not be relabeled as English');
     // Actual keyboard entry: only the outside button then the assessment
     // action are tabbable on this fixture before the refresh action.
     await page.keyboard.press('Tab');
@@ -134,6 +138,59 @@ try{
     }
     await page.close();
   }
+  const mismatches=[];
+  for(const width of [390,1440]){
+    const page=await fixture(width,false,'en');
+    async function expectLanguage(locator,expected,subject,text){
+      const actual=await locator.evaluate((element,text)=>{
+        if(text===undefined)return element.closest('[lang]')?.getAttribute('lang');
+        const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+        while(walker.nextNode()){
+          if(walker.currentNode.nodeValue.trim()===text)
+            return walker.currentNode.parentElement.closest('[lang]')?.getAttribute('lang');
+        }
+        throw new Error('Authored text missing: '+text);
+      },text);
+      if(actual!==expected)mismatches.push({width,subject,expected,actual});
+    }
+    await expectLanguage(page.getByRole('heading',{name:'Fixture lesson'}),'en','lesson title');
+    const objective=page.locator('p').filter({has:page.getByText('Στόχος:',{exact:true})});
+    await expectLanguage(objective,'en','lesson objective','Fixture');
+    await expectLanguage(page.getByText('Fixture material',{exact:true}),'en','lesson body');
+    await expectLanguage(page.getByText('Στόχος:',{exact:true}),'el','objective label');
+    await expectLanguage(openButton(page),'el','open assessment button');
+    await start(page);
+    await respond(page,0,ready);
+    await align(page,'Αξιολόγηση');
+    await expectLanguage(quiz(page),'el','assessment heading');
+    for(const q of ready.questions){
+      const group=page.getByRole('group',{name:q.sequence+'. '+q.prompt});
+      await expectLanguage(group.locator('legend'),'en','question prompt');
+      await expectLanguage(group.getByText('First',{exact:true}),'en','authored choice text','First');
+      const radio=group.getByRole('radio',{name:'First'});
+      await expectLanguage(radio,'en','choice input');
+      await radio.check();
+    }
+    const submit=page.getByRole('button',{name:'Υποβολή αξιολόγησης'});
+    await expectLanguage(submit,'el','submit button');
+    await submit.click();
+    await waitCall(page,1,{operation:'submit',...target,
+      answers:ready.questions.map(q=>({question_id:q.id,selected_index:0}))});
+    await respond(page,1,reviewed);
+    await waitCall(page,2,{operation:'read'});
+    await respond(page,2,{...englishUnit,assessment:grade});
+    await explanationHeading(page).waitFor();
+    await expectLanguage(result(page),'el','grade heading');
+    await expectLanguage(explanationHeading(page),'el','feedback heading');
+    const feedback=page.getByRole('listitem').filter({hasText:'Fixture question 2'});
+    await expectLanguage(feedback.getByText('Fixture question 2',{exact:true}),'en','feedback prompt');
+    await expectLanguage(feedback.getByText('Reviewed <b>plain text</b>',{exact:true}),'en','reviewed explanation');
+    await expectLanguage(feedback.getByText('Λανθασμένη απάντηση',{exact:true}),'el','feedback status');
+    await expectLanguage(page.getByRole('button',{name:'Ανανέωση διαδρομής'}),'el','refresh button');
+    await page.close();
+  }
+  assert.deepEqual(mismatches,[],'Authored English and surrounding Greek must retain their exact languages at both widths');
+  console.log('Training Hub language markup: authored English and Greek UI verified at 390 and 1440 px');
   for(const kind of ['moved','session-switch','denied','held','mismatch','background','grade-mismatch','stale-epoch']){
     const page=await fixture(390);
     if(kind==='background'){
