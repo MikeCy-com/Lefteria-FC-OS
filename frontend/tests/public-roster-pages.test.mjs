@@ -8,11 +8,12 @@ import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 
 test('public roster routes use scoped recorded sections, preserve opaque IDs and distinguish unavailable from missing', async () => {
-  const player = { id:'Case--ID',organization_id:'lefteria_fc',name:'<script>Recorded Player</script>',number:9,image_url:null,team_type:'First Team',
+  const stableId='130d36bf-d0ae-4b6a-98f0-b29cbba629c5';
+  const player = { id:stableId,public_slug:'paiktis',public_slug_aliases:['recorded-player'],public_legacy_id_available:true,organization_id:'lefteria_fc',name:'<script>Recorded Player</script>',number:9,image_url:null,team_type:'First Team',
     position:'Forward',age:null,nationality:'Cyprus',bio:'Recorded public biography',height:null,weight:null,preferred_foot:null,team_id:null,academy_group_name:null,academy_group_ids:[],
     statistics:{appearances:4,goals:0,assists:null,minutes_played:null,clean_sheets:null,yellow_cards:1,red_cards:null},previous_clubs:[],
     date_of_birth:'sentinel-private',medical_notes:'sentinel-private',parent_phone:'sentinel-private' };
-  const staff = { id:'staff-ID',organization_id:'lefteria_fc',name:'Recorded Coach',role:'Head Coach',image_url:null,team_type:'First Team',nationality:null,bio:'Public coaching biography',joined_date:null,
+  const staff = { id:'staff-ID',public_slug:'recorded-coach',public_legacy_id_available:true,organization_id:'lefteria_fc',name:'Recorded Coach',role:'Head Coach',image_url:null,team_type:'First Team',nationality:null,bio:'Public coaching biography',joined_date:null,
     qualifications:['Recorded qualification'],badges:[],coaching_philosophy:null,favorite_quote:null,team_ids:[],academy_group_ids:[],previous_experience:[] };
   const sections = { organization_id:'lefteria_fc',players:[player,{...player,id:'academy-child',organization_id:'lefteria_fc_academy',team_type:'Academy',name:'sentinel-academy'}],
     staff:[staff,{...staff,id:'academy-coach',organization_id:'lefteria_fc_academy',team_type:'Academy'}],
@@ -20,7 +21,7 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     venues:[{id:'venue',organization_id:'lefteria_fc',name:'Recorded Stadium',address:null,city:'Limassol',country:'Cyprus',capacity:1000,surface:'Grass',image_url:null,map_url:null,is_home_ground:true}],
     standings:[{id:'standing',organization_id:'lefteria_fc',competition:'Recorded league',team_name:'Fixture Club',played:4,won:2,drawn:1,lost:1,goals_for:6,goals_against:4,points:7}],
     modules:[],fixtures:[],academy_groups:[],seasons:[],sponsors:[],partners:[],events:[],products:[],tickets:[],archived_seasons:[],reviews:[],academy_stats:null,trial_settings:null,branding:null };
-  const academyPlayers = [{...player,id:'academy-child',organization_id:'lefteria_fc_academy',team_type:'Academy',name:'Ανδρέας Πα.',bio:null,nationality:null}];
+  const academyPlayers = [{...player,id:'academy-child',public_slug:'akadimia-paiktis',public_legacy_id_available:false,organization_id:'lefteria_fc_academy',team_type:'Academy',name:'Ανδρέας Πα.',bio:null,nationality:null}];
   let unavailable = false; let firstTeamUnavailable = false; let wrongScope = false;
   let publishedTeams = [];
   let publishedFixtures = [];
@@ -55,29 +56,19 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
   });
   try {
     const {loadTeamPage,loadPlayerPage,loadStaffPage}=await import('../src/lib/server/public-sections.ts');
-    const url=new URL('https://preview.test/player/Case--ID?organization_id=lefteria_fc_academy');
-    const loaded=await loadPlayerPage(url,'Case--ID');assert.equal(loaded.player.id,'Case--ID');assert.equal(loaded.organization,'lefteria_fc');
-    assert.equal(loaded.sections,undefined,'A player profile must not serialize unrelated public section collections.');
-    assert.equal((await loadPlayerPage(url,'recorded-player--Case--ID')).player.id,'Case--ID');
-    // The API order must not let an ID matching the suffix hijack a raw ID.
-    const originalPlayers = sections.players;
-    const suffixPlayer = {...player,id:'ID',name:'Different suffix player'};
-    for (const ordered of [[suffixPlayer,...originalPlayers],[...originalPlayers,suffixPlayer]]) {
-      sections.players = ordered;
-      assert.equal((await loadPlayerPage(url,'Case--ID')).player.id,'Case--ID',
-        'An exact opaque ID wins over a different record matching its suffix.');
-      assert.equal((await loadPlayerPage(url,'recorded-player--Case--ID')).player.id,'Case--ID',
-        'Generated title slugs still resolve to an opaque ID containing the separator.');
-      assert.equal((await loadPlayerPage(url,'ID')).player.name,'Different suffix player');
-    }
-    academyPlayers.push({...academyPlayers[0],id:'academy--ID',name:'Exact Academy Player'});
-    assert.equal((await loadPlayerPage(url,'academy--ID')).player.name,'Exact Academy Player',
-      'An Academy exact ID wins over a different First Team record matching only its suffix.');
-    assert.equal((await loadPlayerPage(url,'academy-player--academy--ID')).player.id,'academy--ID');
+    const url=new URL('https://preview.test/player/paiktis?organization_id=lefteria_fc_academy');
+    const loaded=await loadPlayerPage(url,'paiktis');
+    assert.equal(loaded.player.id,stableId);
+    assert.equal(loaded.organization,'lefteria_fc');
+    assert.equal(loaded.sections,undefined,'A profile must not serialize unrelated collections.');
+    assert.equal((await loadPlayerPage(url,stableId)).player.id,stableId);
+    const originalPlayers=sections.players;
+    for(const id of ['recorded-player','recorded-player--'+stableId,'Case--ID','unknown'])
+      await assert.rejects(loadPlayerPage(url,id),error=>error.status===404);
+    academyPlayers.push({...academyPlayers[0],id:stableId,public_slug:'akadimia-paiktis-2',public_legacy_id_available:true});
+    await assert.rejects(loadPlayerPage(url,stableId),error=>error.status===404,'An ambiguous raw ID must not resolve.');
     academyPlayers.pop();
-    sections.players = originalPlayers;
-    for(const id of ['case--id','unknown'])await assert.rejects(loadPlayerPage(url,id),error=>error.status===404);
-    const academy=await loadPlayerPage(url,'academy-child');
+    const academy=await loadPlayerPage(url,'akadimia-paiktis');
     assert.equal(academy.player.name,'Ανδρέας Πα.','Academy players keep the original profile page with the API-abbreviated name.');
     assert.equal(academy.player.organization_id,'lefteria_fc_academy');
     const {load:loadPlayerRoute}=await import('../src/routes/player/[id]/+page.server.ts');
@@ -93,7 +84,7 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     assert.deepEqual(await routeHeaders(academy.player),blocked);
     assert.deepEqual(await routeHeaders(loaded.player),blocked);
     sections.players=[{...player,age:18},...originalPlayers.filter(p=>p.id!==player.id)];
-    assert.deepEqual(await routeHeaders({...player,age:18}),{});
+    assert.deepEqual(await routeHeaders({...player,age:18}),blocked);
     sections.players=originalPlayers;
     assert.equal((await loadStaffPage(url,'staff-ID')).staff.name,'Recorded Coach');
     await assert.rejects(loadStaffPage(url,'academy-coach'),error=>error.status===404);
@@ -118,7 +109,7 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     for(const [tab,text] of [['roster','Recorded Player'],['staff','Recorded Coach'],['gallery','Δεν έχουν δημοσιευτεί φωτογραφίες.'],['venues','Δεν έχουν δημοσιευτεί γήπεδα.'],['statistics','ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ']]) {
       const data=await loadTeamPage(new URL('https://preview.test/team?tab='+tab));assert.equal(data.tab,tab);
       const html=render(Team,{props:{data}}).body;assert.match(html,new RegExp(text));assert.doesNotMatch(html,/sentinel-academy|sentinel-private|<script>Recorded Player/);
-      if(tab==='roster')assert.match(html,/href="\/player\/script-recorded-player-script--Case--ID"/);
+      if(tab==='roster')assert.match(html,/href="\/player\/paiktis"/);
       if(tab==='statistics')assert.match(html,/>0<\/td>/);
     }
     assert.equal((await loadTeamPage(new URL('https://preview.test/team?tab=unknown'))).tab,'overview');
@@ -145,12 +136,14 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     // Two published Club teams: all roster links and profiles must preserve
     // their independently authorized team identity without cross-team data.
     publishedTeams = [
-      {id:'first-team-id',name:'First Team',organization_id:'lefteria_fc',level:'First Team',description:null,banner_url:null},
-      {id:'women-id',name:'Women Team',organization_id:'lefteria_fc',level:'Women',description:null,banner_url:null}
+      {id:'first-team-id',public_slug:'first-team',public_slug_aliases:['women-id'],public_legacy_id_available:true,name:'First Team',organization_id:'lefteria_fc',level:'First Team',description:null,banner_url:null},
+      {id:'women-id',public_slug:'women-team',public_legacy_id_available:false,name:'Women Team',organization_id:'lefteria_fc',level:'Women',description:null,banner_url:null},
+      {id:'women-id',public_slug:'foreign-team',public_legacy_id_available:true,name:'Wrong organization sentinel',organization_id:'lefteria_fc_academy',level:'Academy',description:null,banner_url:null},
+      {id:'partial-team',name:'Unresolved team sentinel',organization_id:'lefteria_fc',level:'Selected',description:null,banner_url:null}
     ];
     sections.players = [
       {...player,team_id:'first-team-id'},
-      {...player,id:'women-player',name:'Recorded Women Player',team_id:'women-id',team_type:'Women'}
+      {...player,id:'women-player',public_slug:'paiktis-2',public_legacy_id_available:false,name:'Recorded Women Player',age:23,team_id:'women-id',team_type:'Women'}
     ];
     const baseGallery=sections.gallery[0], baseVenue=sections.venues[0];
     sections.gallery = [
@@ -178,9 +171,11 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     assert.match(lastHtml,/Recorded club/);
     assert.match(lastHtml,/2 - 1/);
     const womenOverview=render(Team,{props:{data:await loadTeamPage(new URL('https://preview.test/team?team_id=women-id'))}}).body;
-    assert.doesNotMatch(womenOverview,/team-last-match|Recorded opponent/);
+    assert.doesNotMatch(womenOverview,/team-last-match|Recorded opponent|Wrong organization sentinel|Unresolved team sentinel/);
+    await assert.rejects(loadTeamPage(new URL('https://preview.test/team?team_id=partial-team')),error=>error.status===404);
     const womenPage=await loadTeamPage(new URL('https://preview.test/team?tab=roster&team_id=women-id'));
     assert.equal(womenPage.selectedTeamId,'women-id');
+    assert.equal((await loadTeamPage(new URL('https://preview.test/team?team=women-id'))).selectedTeamId,'first-team-id');
     const womenHtml=render(Team,{props:{data:womenPage}}).body;
     assert.match(womenHtml,/Recorded Women Player/);
     const scopedWomenGallery=render(Team,{props:{data:await loadTeamPage(
@@ -201,38 +196,38 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     assert.match(scopedFirstVenues,/First Team home ground/);
     assert.doesNotMatch(scopedFirstVenues,/Women Ground|Unrelated training pitch/);
     assert.doesNotMatch(womenHtml,/Recorded Player&lt;\/script>|href="\/player\/script-recorded-player-script--Case--ID"/);
-    assert.match(womenHtml,/\/player\/recorded-women-player--women-player\?team_id=women-id/);
+    assert.match(womenHtml,/\/player\/paiktis-2\?team=women-team/);
     await assert.rejects(loadTeamPage(new URL('https://preview.test/team?team_id=not-published')),error=>error.status===404);
-    const womenProfile=await loadPlayerPage(new URL('https://preview.test/player/women-player?team_id=women-id'),'women-player');
+    const womenProfile=await loadPlayerPage(new URL('https://preview.test/player/paiktis-2?team_id=women-id'),'paiktis-2');
     assert.equal(womenProfile.returnTeamId,'women-id');
-    const womenProfileHtml=render(Profile,{props:{player:womenProfile.player,returnTeamId:womenProfile.returnTeamId}}).body;
-    assert.match(womenProfileHtml,/\/team\?tab=roster&amp;team_id=women-id/);
-    assert.match(womenProfileHtml,/\/team\?tab=statistics&amp;team_id=women-id/);
-    const directWomen = await loadPlayerPage(new URL('https://preview.test/player/women-player'), 'women-player');
+    const womenProfileHtml=render(Profile,{props:womenProfile}).body;
+    assert.match(womenProfileHtml,/\/team\?tab=roster&amp;team=women-team/);
+    assert.match(womenProfileHtml,/\/team\?tab=statistics&amp;team=women-team/);
+    const directWomen = await loadPlayerPage(new URL('https://preview.test/player/paiktis-2'), 'paiktis-2');
     assert.equal(directWomen.returnTeamId, 'women-id');
-    const directWomenHtml = render(Profile, { props: { player: directWomen.player, returnTeamId: directWomen.returnTeamId } }).body;
-    assert.match(directWomenHtml, /href="\/team\?tab=roster&amp;team_id=women-id"[^>]*>ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ/);
-    assert.match(directWomenHtml, /href="\/team\?tab=statistics&amp;team_id=women-id"/);
-    const forgedProfile=await loadPlayerPage(new URL('https://preview.test/player/women-player?team_id=first-team-id'),'women-player');
+    const directWomenHtml = render(Profile, { props:directWomen }).body;
+    assert.match(directWomenHtml, /href="\/team\?tab=roster&amp;team=women-team"[^>]*>ΓΥΝΑΙΚΕΙΑ ΟΜΑΔΑ/);
+    assert.match(directWomenHtml, /href="\/team\?tab=statistics&amp;team=women-team"/);
+    const forgedProfile=await loadPlayerPage(new URL('https://preview.test/player/paiktis-2?team_id=first-team-id'),'paiktis-2');
     assert.equal(forgedProfile.returnTeamId,null);
-    const academyForged=await loadPlayerPage(new URL('https://preview.test/player/academy-child?team_id=women-id'),'academy-child');
+    const academyForged=await loadPlayerPage(new URL('https://preview.test/player/akadimia-paiktis?team_id=women-id'),'akadimia-paiktis');
     assert.equal(academyForged.returnTeamId,null);
     // Staff backlinks are also scoped to actual assignments and published
     // teams. Never let a forged team_id redirect a Women's coach to the First Team.
     const originalStaff=sections.staff;
     sections.staff=[
-      {...staff,team_ids:['first-team-id']},
-      {...staff,id:'women-coach',name:'Recorded Women Coach',team_type:'Women',team_ids:['women-id']}
+      {...staff,public_slug_aliases:['women-coach'],team_ids:['first-team-id']},
+      {...staff,id:'women-coach',public_slug:'recorded-women-coach',public_legacy_id_available:false,name:'Recorded Women Coach',team_type:'Women',team_ids:['women-id']}
     ];
     const womenStaffPage=await loadTeamPage(new URL('https://preview.test/team?tab=staff&team_id=women-id'));
     const womenStaffHtml=render(Team,{props:{data:womenStaffPage}}).body;
-    assert.match(womenStaffHtml,/\/staff\/recorded-women-coach--women-coach\?team_id=women-id/);
+    assert.match(womenStaffHtml,/\/staff\/recorded-women-coach\?team=women-team/);
     assert.doesNotMatch(womenStaffHtml,/href="\/staff\/staff-ID"/);
-    const womenCoach=await loadStaffPage(new URL('https://preview.test/staff/women-coach?team_id=women-id'),'women-coach');
+    const womenCoach=await loadStaffPage(new URL('https://preview.test/staff/recorded-women-coach--women-coach?team_id=women-id'),'recorded-women-coach--women-coach');
     assert.equal(womenCoach.returnTeamId,'women-id');
-    const womenCoachHtml=render(Profile,{props:{staff:womenCoach.staff,returnTeamId:womenCoach.returnTeamId}}).body;
-    assert.match(womenCoachHtml,/\/team\?tab=staff&amp;team_id=women-id/);
-    const forgedCoach=await loadStaffPage(new URL('https://preview.test/staff/women-coach?team_id=first-team-id'),'women-coach');
+    const womenCoachHtml=render(Profile,{props:womenCoach}).body;
+    assert.match(womenCoachHtml,/\/team\?tab=staff&amp;team=women-team/);
+    const forgedCoach=await loadStaffPage(new URL('https://preview.test/staff/recorded-women-coach--women-coach?team_id=first-team-id'),'recorded-women-coach--women-coach');
     assert.equal(forgedCoach.returnTeamId,null);
     sections.staff=originalStaff;
     sections.players = originalPlayers;
@@ -241,8 +236,7 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     publishedFixtures = [];
     publishedTeams = [];
     firstTeamUnavailable=true;
-    const academyWithoutFirstTeam=await loadPlayerPage(url,'academy-child');
-    assert.equal(academyWithoutFirstTeam.organization,'lefteria_fc_academy');
+    await assert.rejects(loadPlayerPage(url,'akadimia-paiktis'),error=>error.status===503);
     await assert.rejects(loadPlayerPage(url,'unknown'),error=>error.status===503,
       'Unknown ID must not become a false 404 while First Team projection is unavailable.');
     firstTeamUnavailable=false;
@@ -251,7 +245,7 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     await assert.rejects(loadTeamPage(new URL('https://preview.test/team?tab=roster')),error=>error.status===503);
     assert.equal((await loadTeamPage(new URL('https://preview.test/team?tab=schedule'))).available,true);
     unavailable=false;wrongScope=true;
-    await assert.rejects(loadPlayerPage(url,'Case--ID'),error=>error.status===503);
+    await assert.rejects(loadPlayerPage(url,stableId),error=>error.status===503);
     assert.ok(requests.filter(row=>row.url.pathname==='/api/public/sections').every(row=>['lefteria_fc','lefteria_fc_academy'].includes(row.url.searchParams.get('organization_id'))));
     assert.ok(requests.every(row=>!row.cookie&&!row.authorization));
   } finally {hooks.deregister();await new Promise(resolve=>server.close(resolve));}

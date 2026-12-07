@@ -4,7 +4,8 @@
   import type { StaffPageData } from '../../../lib/public/sections-types';
   import { personPublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
   let { data }: { data: StaffPageData } = $props();
-  const canonical = $derived(publicCanonicalHref(personPublicLink('staff',data.staff)));
+  const staffPath = $derived(personPublicLink('staff',data.staff));
+  const canonical = $derived(staffPath ? publicCanonicalHref(staffPath) : null);
   const socialImage = $derived(publicSocialImage(data.staff.image_url));
 </script>
 <svelte:head>
@@ -13,8 +14,8 @@
   <meta property="og:type" content="profile" />
   <meta property="og:title" content={data.staff.name+' | ΛΕΥΤΕΡΙΑ FC'} />
   <meta property="og:description" content={data.staff.role+' · Λευτεριά FC'} />
-  <meta property="og:url" content={canonical} />
+  {#if canonical}<meta property="og:url" content={canonical} />{/if}
   <meta name="twitter:card" content={socialImage ? 'summary_large_image' : 'summary'} />
   {#if socialImage}<meta property="og:image" content={socialImage} />{/if}
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}><PublicPersonProfile staff={data.staff} returnTeamId={data.returnTeamId} /></PublicShell>
+<PublicShell site={data.site} branding={data.branding} organization="lefteria_fc" navigationGroups={data.navigationGroups}><PublicPersonProfile staff={data.staff} returnTeamId={data.returnTeamId} returnTeamSlug={data.returnTeamSlug} /></PublicShell>

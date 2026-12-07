@@ -10,7 +10,7 @@
   import Unavailable from '../../lib/public/Unavailable.svelte';
   import { greekDate, safePublicHref } from '../../lib/public/content';
   import { personPublicLink } from '../../lib/public/public-urls';
-  import { isPublishedFirstTeam, matchesPublicClubTeam, publishedClubTeams, selectTeamGallery, selectTeamVenues } from '../../lib/public/team-scope';
+  import { defaultPublicClubTeam, isPublishedFirstTeam, matchesPublicClubTeam, publishedClubTeams, selectTeamGallery, selectTeamVenues, withPublishedTeam } from '../../lib/public/team-scope';
   import { publishedCurrentSeason } from '../../lib/public/current-season';
   import type { TeamPageData, TeamTab } from '../../lib/public/sections-types';
   import WebsitePageBlocks from '../../lib/public/WebsitePageBlocks.svelte';
@@ -22,7 +22,8 @@
   const teamSectionOrder = $derived(data.nativeSectionOrder?.length
     ? data.nativeSectionOrder : ['editorial','team-content','sponsors']);
   const isMatchView = $derived(data.tab === 'schedule' || data.tab === 'results');
-  const selectedTeam = $derived((data.site?.teams ?? []).find(team => team.id === data.selectedTeamId));
+  const clubTeams = $derived(publishedClubTeams(data.site?.teams));
+  const selectedTeam = $derived(clubTeams.find(team => team.id === data.selectedTeamId));
   // Only a verified club team or club profile may contribute published media.
   // Missing artwork stays neutral instead of borrowing generic stock art.
   const teamHeadingPhoto = $derived(
@@ -36,10 +37,19 @@
   const firstTeamStandings = $derived(isSelectedFirstTeam
     ? (data.sections?.standings ?? []).filter(row=>row.organization_id==='lefteria_fc')
     : []);
-  const withTeam = (path: string, id: string | null = data.selectedTeamId) =>
-    id ? path + (path.includes('?') ? '&' : '?') + 'team_id=' + encodeURIComponent(id) : path;
+  const withTeam = (path: string, id: string | null = data.selectedTeamId) => {
+    if (id === null) return path;
+    const team=clubTeams.find(row=>row.id===id);
+    if (!team) return undefined;
+    return withPublishedTeam(path,team) ?? (team===defaultPublicClubTeam(clubTeams) ? path : undefined);
+  };
+  const selectableTeams=$derived(clubTeams.filter(team=>withTeam('/team',team.id)!==undefined));
   const tabPath=(tab:TeamTab)=>tab==='overview'?'/team':tab==='standings'?'/team/standings':'/team?tab='+tab;
-  onMount(()=>{const followOldStandings=()=>{if(data.tab==='overview'&&window.location.hash==='#standings')window.location.replace(withTeam('/team/standings'));};followOldStandings();window.addEventListener('hashchange',followOldStandings);return()=>window.removeEventListener('hashchange',followOldStandings);});
+  function profileInTeam(kind: 'player' | 'staff', row: Parameters<typeof personPublicLink>[1]) {
+    const path = personPublicLink(kind,row);
+    return path ? withTeam(path) : undefined;
+  }
+  onMount(()=>{const followOldStandings=()=>{const destination=withTeam('/team/standings'); if(destination&&data.tab==='overview'&&window.location.hash==='#standings')window.location.replace(destination);};followOldStandings();window.addEventListener('hashchange',followOldStandings);return()=>window.removeEventListener('hashchange',followOldStandings);});
   const matchesTeam = (teamId: string | null) => matchesPublicClubTeam(teamId,data.selectedTeamId,teamsCount);
   const fixtures = $derived((data.site?.fixtures ?? []).filter(item =>
     item.organization_id === 'lefteria_fc' && matchesTeam(item.team_id) &&
@@ -113,9 +123,9 @@
         <h1>{title}</h1>
       {/if}
     </div>
-    {#if teamsCount > 1}
+    {#if selectableTeams.length > 1}
       <nav class="public-team-selector" aria-label="Επίλεξε ομάδα" data-testid="public-team-selector">
-        {#each (data.site?.teams ?? []).filter(team => team.organization_id === 'lefteria_fc') as team (team.id)}
+        {#each selectableTeams as team (team.id)}
           <a href={withTeam(tabPath(data.tab), team.id)}
             aria-current={team.id === data.selectedTeamId ? 'page' : undefined}
             data-testid="public-team-select">{team.name}</a>
@@ -138,7 +148,7 @@
   {#snippet teamContent()}
   {#if !data.available || (!data.sectionsAvailable && !isMatchView)}<Unavailable />{:else}<section class="public-section team-section" data-native-section="team-content">
     {#if data.tab === 'overview'}
-      {#each (data.site?.teams ?? []).filter(team => team.id === data.selectedTeamId) as team (team.id)}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><p class="public-eyebrow">{team.level || 'ΛΕΥΤΕΡΙΑ FC'}</p><h2>{team.name}</h2>{#if team.description}<p class="preserve-lines">{team.description}</p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/each}
+      {#if selectedTeam}{@const team=selectedTeam}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><p class="public-eyebrow">{team.level || 'ΛΕΥΤΕΡΙΑ FC'}</p><h2>{team.name}</h2>{#if team.description}<p class="preserve-lines">{team.description}</p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/if}
       {#if !selectedTeam?.description && data.site?.club?.description}<p class="team-overview-description">{data.site.club.description}</p>{/if}
       <div class="team-overview-grid" data-testid="team-overview-sections">
         {#if lastMatch}<article class="team-overview-card team-overview-last-match" data-testid="team-last-match">
@@ -154,7 +164,7 @@
           {#if overviewPlayers.length}
             <ul class="team-overview-roster-list" aria-label="Προεπισκόπηση ρόστερ">
               {#each overviewPlayers as player (player.id)}
-                <li><a href={withTeam(personPublicLink('player',player))} class="team-overview-player">
+                <li><a href={profileInTeam('player',player)} class="team-overview-player">
                   <span class="team-overview-player-number">{player.number}</span>
                   <PublicImage src={player.image_url} alt="" eager={false}/>
                   <strong>{player.name}</strong><span>{player.position??'—'}</span>
@@ -197,7 +207,7 @@
         </article>
         <article class="team-overview-card" data-testid="team-overview-staff">
           <div class="team-overview-card-heading"><h2>ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</h2><a href={withTeam('/team?tab=staff')}>ΟΛΟ ΤΟ ΕΠΙΤΕΛΕΙΟ ↗</a></div>
-          {#if overviewStaff.length}<div class="team-overview-staff-list">{#each overviewStaff as person (person.id)}<a href={withTeam(personPublicLink('staff',person))}><PublicImage src={person.image_url} alt="" eager={false}/><span><strong>{person.name}</strong><small>{person.role}</small></span><b aria-hidden="true">↗</b></a>{/each}</div>
+          {#if overviewStaff.length}<div class="team-overview-staff-list">{#each overviewStaff as person (person.id)}<a href={profileInTeam('staff',person)}><PublicImage src={person.image_url} alt="" eager={false}/><span><strong>{person.name}</strong><small>{person.role}</small></span><b aria-hidden="true">↗</b></a>{/each}</div>
           {:else}<p class="team-overview-empty">Δεν έχει δημοσιευτεί τεχνικό επιτελείο.</p>{/if}
         </article>
       </div>
@@ -226,7 +236,7 @@
       </div>
       {#if data.tab === 'schedule'}
         <PublicTeamMatchOverview {fixtures} standings={firstTeamStandings}
-          site={data.site} teamId={data.selectedTeamId} clubName={data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
+          site={data.site} team={selectedTeam} clubName={data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
           clubLogo={data.site?.club?.logo_url ?? null} />
       {/if}
       <PublicMatchScheduleTable {fixtures} view={data.tab === 'results' ? 'results' : 'schedule'} clubName={selectedTeam?.name ?? data.site?.club?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}
@@ -254,7 +264,7 @@
             <tbody>{#each filtered as player (player.id)}
               <tr>
                 <td class="roster-number">{player.number}</td>
-                <th scope="row"><a class="roster-player-link" href={withTeam(personPublicLink('player',player))}>
+                <th scope="row"><a class="roster-player-link" href={profileInTeam('player',player)}>
                   <PublicImage src={player.image_url} alt="" eager={false} /><span>{player.name}</span><span class="roster-open" aria-hidden="true">↗</span>
                 </a></th>
                 <td>{player.position || selectedTeam?.name || 'ΛΕΥΤΕΡΙΑ FC'}</td>
@@ -269,10 +279,10 @@
         <p class="public-empty">{players.length ? 'Δεν βρέθηκαν παίκτες με αυτά τα φίλτρα.' : 'Δεν έχουν δημοσιευτεί παίκτες.'}</p>
       {/if}
     {:else if data.tab === 'staff'}
-      <div class="section-heading"><h2>ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</h2></div><div class="people-grid">{#each staff as person (person.id)}<a class="person-card" href={withTeam(personPublicLink('staff',person))}><div class="person-image"><PublicImage src={person.image_url} alt="" /></div><div class="person-card-copy"><p>{person.role}<span aria-hidden="true">↗</span></p><h3>{person.name}</h3><span class="profile-label">ΓΝΩΡΙΣΕ ΤΟ ΕΠΙΤΕΛΕΙΟ</span></div></a>{:else}<p class="public-empty">Δεν έχει δημοσιευτεί τεχνικό επιτελείο.</p>{/each}</div>
+      <div class="section-heading"><h2>ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</h2></div><div class="people-grid">{#each staff as person (person.id)}<a class="person-card" href={profileInTeam('staff',person)}><div class="person-image"><PublicImage src={person.image_url} alt="" /></div><div class="person-card-copy"><p>{person.role}<span aria-hidden="true">↗</span></p><h3>{person.name}</h3><span class="profile-label">ΓΝΩΡΙΣΕ ΤΟ ΕΠΙΤΕΛΕΙΟ</span></div></a>{:else}<p class="public-empty">Δεν έχει δημοσιευτεί τεχνικό επιτελείο.</p>{/each}</div>
     {:else if data.tab === 'statistics'}
       <div class="section-heading"><h2>ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ</h2></div><p class="table-description">Τα καταγεγραμμένα στοιχεία της ομάδας. Η παύλα σημαίνει ότι δεν υπάρχει καταγεγραμμένο στοιχείο.</p>
-      {#if players.length}<div class="table-scroll"><table><caption class="sr-only">Στατιστικά παικτών {selectedTeam?.name ?? 'της ομάδας'}</caption><thead><tr><th scope="col">ΠΑΙΚΤΗΣ</th><th scope="col">ΣΥΜΜΕΤΟΧΕΣ</th><th scope="col">ΓΚΟΛ</th><th scope="col">ΑΣΙΣΤ</th><th scope="col">ΛΕΠΤΑ</th><th scope="col">ΚΙΤΡΙΝΕΣ</th><th scope="col">ΚΟΚΚΙΝΕΣ</th></tr></thead><tbody>{#each players as player (player.id)}<tr><th scope="row"><a href={withTeam(personPublicLink('player',player))}>{player.number} · {player.name} ↗</a></th><td>{player.statistics?.appearances ?? '—'}</td><td class="points">{player.statistics?.goals ?? '—'}</td><td>{player.statistics?.assists ?? '—'}</td><td>{player.statistics?.minutes_played ?? '—'}</td><td>{player.statistics?.yellow_cards ?? '—'}</td><td>{player.statistics?.red_cards ?? '—'}</td></tr>{/each}</tbody></table></div>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί στοιχεία παικτών.</p>{/if}
+      {#if players.length}<div class="table-scroll"><table><caption class="sr-only">Στατιστικά παικτών {selectedTeam?.name ?? 'της ομάδας'}</caption><thead><tr><th scope="col">ΠΑΙΚΤΗΣ</th><th scope="col">ΣΥΜΜΕΤΟΧΕΣ</th><th scope="col">ΓΚΟΛ</th><th scope="col">ΑΣΙΣΤ</th><th scope="col">ΛΕΠΤΑ</th><th scope="col">ΚΙΤΡΙΝΕΣ</th><th scope="col">ΚΟΚΚΙΝΕΣ</th></tr></thead><tbody>{#each players as player (player.id)}<tr><th scope="row"><a href={profileInTeam('player',player)}>{player.number} · {player.name} ↗</a></th><td>{player.statistics?.appearances ?? '—'}</td><td class="points">{player.statistics?.goals ?? '—'}</td><td>{player.statistics?.assists ?? '—'}</td><td>{player.statistics?.minutes_played ?? '—'}</td><td>{player.statistics?.yellow_cards ?? '—'}</td><td>{player.statistics?.red_cards ?? '—'}</td></tr>{/each}</tbody></table></div>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί στοιχεία παικτών.</p>{/if}
     {:else if data.tab === 'gallery'}
       <div class="section-heading"><h2>ΣΤΙΓΜΕΣ ΤΗΣ ΟΜΑΔΑΣ</h2></div><div class="gallery-grid">{#each gallery as image (image.id)}<figure><PublicImage src={image.image_url} alt={image.title} /><figcaption><p class="public-eyebrow">{image.category}</p><h3>{image.title}</h3>{#if image.description}<p>{image.description}</p>{/if}</figcaption></figure>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί φωτογραφίες.</p>{/each}</div>
     {:else if data.tab === 'venues'}

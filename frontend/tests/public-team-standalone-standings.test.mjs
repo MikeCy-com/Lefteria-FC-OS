@@ -14,6 +14,6 @@ test('First Team standings preserve direct URLs under the team navigation',()=>{
  assert.doesNotThrow(()=>compile(team,{filename:'team/+page.svelte',generate:'server'}));
  assert.match(team,/{:else if data.tab === 'standings'}\s*<div id="standings"/);
  assert.doesNotMatch(team,/href="[^"]*#standings"/);
- assert.match(team,/window.location.replace\(withTeam\('\/team\/standings'\)\)/);
+ assert.match(team,/const destination=withTeam\('\/team\/standings'\); if\(destination&&.*\)window\.location\.replace\(destination\)/);
  assert.match(read('src/lib/server/public-sections.ts'),/url.pathname==='\/team\/standings'\?'standings'/);
 });

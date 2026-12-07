@@ -9874,6 +9874,27 @@
             },
             "type": "array"
           },
+          "public_legacy_id_available": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "statistics": {
             "oneOf": [
               {
@@ -10392,6 +10413,27 @@
               "$ref": "#/components/schemas/PublicSectionExperience"
             },
             "type": "array"
+          },
+          "public_legacy_id_available": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "qualifications": {
             "items": {
@@ -11118,6 +11160,27 @@
           },
           "organization_id": {
             "type": "string"
+          },
+          "public_legacy_id_available": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "public_slug_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           }
         },
         "required": [

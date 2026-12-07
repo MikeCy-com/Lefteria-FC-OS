@@ -6015,6 +6015,9 @@ export interface components {
             position: null | string;
             preferred_foot: null | string;
             previous_clubs: components["schemas"]["PublicSectionPreviousClub"][];
+            public_legacy_id_available?: null | boolean;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             statistics: null | components["schemas"]["PublicSectionStatistics"];
             team_id: null | string;
             team_type: string;
@@ -6144,6 +6147,9 @@ export interface components {
             nationality: null | string;
             organization_id: string;
             previous_experience: components["schemas"]["PublicSectionExperience"][];
+            public_legacy_id_available?: null | boolean;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
             qualifications: string[];
             role: string;
             team_ids: string[];
@@ -6252,6 +6258,9 @@ export interface components {
             level: null | string;
             name: string;
             organization_id: string;
+            public_legacy_id_available?: null | boolean;
+            public_slug?: null | string;
+            public_slug_aliases?: null | string[];
         };
         PublishTrainingPlanCommand: {
             confirm_publication: boolean;

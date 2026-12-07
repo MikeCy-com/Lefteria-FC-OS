@@ -4,7 +4,7 @@ const club = 'lefteria_fc';
 const zone = 'Asia/Nicosia';
 
 export type PotmCandidate = {
-  id: string; name: string; number: number; position: string | null;
+  id: string; name: string; number: number; position: string | null; organization_id: string; public_slug?: string | null; public_legacy_id_available?: boolean | null;
   imageUrl: string | null; votes: number | null;
 };
 export type PotmView = {
@@ -61,7 +61,7 @@ export function projectPotm(sections: PublicSections | null): PotmView {
       return unavailable([], monthKey, sections.snapshot_at);
     ids.add(row.id);
     candidates.push({ id: row.id, name: row.name, number: row.number, position: row.position ?? null,
-      imageUrl: safeImage(row.image_url), votes: null });
+      imageUrl: safeImage(row.image_url), votes: null, organization_id: row.organization_id, public_slug: row.public_slug, public_legacy_id_available: row.public_legacy_id_available });
   }
   candidates.sort((a,b) => a.number-b.number || a.name.localeCompare(b.name, 'el') || a.id.localeCompare(b.id));
   const result = sections.potm;

@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { loadPublicSite, publicApi } from './public-content';
-import { defaultPublicClubTeam, publishedClubTeams } from '../public/team-scope';
+import { defaultPublicClubTeam, publishedClubTeams, requestedClubTeam } from '../public/team-scope';
+import {clubRouteSegment,rosterIdentity} from '../public/public-urls';
 import type { PublicOrganization } from '../public/types';
 import type { PublicSections, PublicSectionPageData, TeamPageData, TeamTab, PlayerPageData, StaffPageData } from '../public/sections-types';
 
@@ -8,7 +9,9 @@ export async function requestSections(organization: PublicOrganization): Promise
   try {
     const result = await publicApi().GET('/api/public/sections', { params: { query: { organization_id: organization } } });
     if (result.response.status !== 200 || result.data?.organization_id !== organization) return { value: null, status: 503 };
-    return { value: result.data, status: 200 };
+    const data=result.data;
+    return {value:{...data,players:(data.players??[]).filter(row=>row.organization_id===organization),
+      staff:(data.staff??[]).filter(row=>row.organization_id===organization)},status:200};
   } catch { return { value: null, status: 503 }; }
 }
 
@@ -24,56 +27,30 @@ export async function loadTeamPage(url: URL): Promise<TeamPageData> {
   const data = await loadSectionPage(url, 'lefteria_fc');
   if (['roster', 'staff', 'gallery', 'venues', 'statistics', 'standings'].includes(tab) && !data.sectionsAvailable)
     error(503, 'Το περιεχόμενο της ομάδας δεν είναι προσωρινά διαθέσιμο.');
-  const requestedTeam = url.searchParams.get('team_id');
+  const hasSelection=url.searchParams.has('team')||url.searchParams.has('team_id');
   // A team selector is a published club ID, never a free-form client scope.
   // Default to the actual first-team entry; other club teams require an
   // explicit selection and all downstream data must follow the chosen ID.
   const teams = publishedClubTeams(data.site?.teams);
-  if (requestedTeam && !teams.some(team => team.id === requestedTeam))
+  const requestedTeam=requestedClubTeam(url,teams);
+  if (hasSelection && !requestedTeam)
     error(404, 'Η ομάδα δεν βρέθηκε.');
   const firstTeam = defaultPublicClubTeam(teams);
-  return { ...data, tab, selectedTeamId: requestedTeam ?? firstTeam?.id ?? null };
+  return { ...data, tab, selectedTeamId: requestedTeam?.id ?? firstTeam?.id ?? null };
 }
 
-export function requirePublicId<T extends { id: string }>(rows: readonly T[], value: string): T {
-  if (!value || value.length > 400) error(404, 'Η σελίδα δεν βρέθηκε.');
-  const exact = rows.find(row => row.id === value);
-  const separator = value.indexOf('--');
-  const found = exact ?? (separator > 0 ? rows.find(row => row.id === value.slice(separator + 2)) : undefined);
-  if (!found) error(404, 'Η σελίδα δεν βρέθηκε.');
-  return found;
-}
-
-// Original PlayerProfilePage serves First Team and Academy players; Academy names arrive abbreviated from the API.
+// A player path is shared by the two organizations. An incomplete projection
+// cannot establish uniqueness, so never select a legacy ID from just one side.
 async function findPlayer(url: URL, id: string) {
-  let missingProjection = false;
-  const separator = id.indexOf('--');
-  const slugMatches: { data: PublicSectionPageData; player: PlayerPageData['player'] }[] = [];
-  // First Team takes precedence for a shared legacy ID. An unavailable
-  // First Team projection must not block an otherwise published Academy
-  // player, but an unresolved ID cannot be called 404 if either source failed.
-  for (const [organization, type] of [['lefteria_fc', 'First Team'], ['lefteria_fc_academy', 'Academy']] as const) {
-    const data = await loadSectionPage(url, organization);
-    if (!data.sectionsAvailable) {
-      missingProjection = true;
-      continue;
-    }
-    // Club players can belong to First, Women's, Selected or another published
-    // team. Academy players remain separate and their names are abbreviated
-    // in the Academy public projection. Never exclude a Club player merely
-    // because their team_type is not the historical 'First Team' label.
-    const rows = data.sections!.players.filter(row =>
-      row.organization_id === organization && (organization === 'lefteria_fc' || row.team_type === type));
-    // Raw legacy IDs may themselves contain '--'. Search both organizations
-    // for the exact ID before allowing a title-slug suffix to match another player.
-    const exact = rows.find(row => row.id === id);
-    if (exact) return { data, player: exact };
-    const suffix = separator > 0 ? rows.find(row => row.id === id.slice(separator + 2)) : undefined;
-    if (suffix) slugMatches.push({ data, player: suffix });
-  }
-  if (slugMatches.length) return slugMatches[0];
-  if (missingProjection) error(503, 'Το προφίλ δεν είναι προσωρινά διαθέσιμο.');
-  error(404, 'Η σελίδα δεν βρέθηκε.');
+  const sources = await Promise.all([loadSectionPage(url, 'lefteria_fc'), loadSectionPage(url, 'lefteria_fc_academy')]);
+  if (sources.some(source => !source.sectionsAvailable)) error(503, 'Το προφίλ δεν είναι προσωρινά διαθέσιμο.');
+  const rows = sources.flatMap(source => source.sections!.players.filter(player =>
+    player.organization_id === source.sections!.organization_id &&
+    (player.organization_id === 'lefteria_fc' || player.team_type === 'Academy')));
+  const player = rosterIdentity('player', rows, id);
+  const data = player && sources.find(source => source.sections!.organization_id === player.organization_id);
+  if (!player || !data) error(404, 'Η σελίδα δεν βρέθηκε.');
+  return { data, player };
 }
 
 export async function loadPlayerPage(url: URL, id: string): Promise<PlayerPageData> {
@@ -85,13 +62,14 @@ export async function loadPlayerPage(url: URL, id: string): Promise<PlayerPageDa
   // Accept a team return context only for a player assigned to exactly that
   // published team. A forged query can never redirect a player to an
   // unrelated Club roster or turn Academy identity into a Club link.
-  const requestedTeam = url.searchParams.get('team_id') ?? player.team_id;
-  const returnTeamId = player.organization_id === 'lefteria_fc' &&
-    requestedTeam && player.team_id === requestedTeam &&
-    data.site?.teams.some(team => team.id === requestedTeam && team.organization_id === 'lefteria_fc')
-      ? requestedTeam : null;
+  const teams=publishedClubTeams(data.site?.teams);
+  const requested=url.searchParams.has('team')||url.searchParams.has('team_id')
+    ?requestedClubTeam(url,teams):teams.find(team=>team.id===player.team_id);
+  const team=player.organization_id==='lefteria_fc'&&requested?.id===player.team_id?requested:undefined;
+  const returnTeamId=team?.id??null;
+  const returnTeamSlug=team?(clubRouteSegment('team',team)??null):null;
   return { site: data.site, available: data.available, organization: data.organization,
-    branding: data.branding, navigationGroups: data.navigationGroups, player, gallery, season, returnTeamId };
+    branding: data.branding, navigationGroups: data.navigationGroups, player, gallery, season, returnTeamId, returnTeamSlug };
 }
 
 export async function loadStaffPage(url: URL, id: string): Promise<StaffPageData> {
@@ -99,13 +77,15 @@ export async function loadStaffPage(url: URL, id: string): Promise<StaffPageData
   if (!data.sectionsAvailable) error(503, 'Το προφίλ δεν είναι προσωρινά διαθέσιμο.');
   // A coach can be explicitly assigned to both organizations. The public
   // organization projection, rather than their primary team_type, owns scope.
-  const staff = requirePublicId(data.sections!.staff.filter(row => row.organization_id === 'lefteria_fc'), id);
+  const published=data.sections!.staff.filter(row=>row.organization_id==='lefteria_fc');
+  const staff=rosterIdentity('staff',published,id);
+  if (!staff) error(404, 'Η σελίδα δεν βρέθηκε.');
   // Navigation context only: never accept an unrelated team_id as a return
   // destination. The staff member must be assigned to that published Club team.
-  const requestedTeam = url.searchParams.get('team_id');
-  const returnTeamId = requestedTeam && staff.team_ids.includes(requestedTeam) &&
-    data.site?.teams.some(team => team.id === requestedTeam && team.organization_id === 'lefteria_fc')
-      ? requestedTeam : null;
+  const requested=requestedClubTeam(url,publishedClubTeams(data.site?.teams));
+  const team=requested&&staff.team_ids.includes(requested.id)?requested:undefined;
+  const returnTeamId=team?.id??null;
+  const returnTeamSlug=team?(clubRouteSegment('team',team)??null):null;
   return { site: data.site, available: data.available, organization: data.organization,
-    branding: data.branding, navigationGroups: data.navigationGroups, staff, returnTeamId };
+    branding: data.branding, navigationGroups: data.navigationGroups, staff, returnTeamId, returnTeamSlug };
 }

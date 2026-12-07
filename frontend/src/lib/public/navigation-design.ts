@@ -1,3 +1,4 @@
+import type { PublicTeam } from './types';
 import {isPublishedWebsitePage,type PublishedWebsitePage} from './website-pages.ts';
 import type {PublicOrganization} from './types.ts';
 import {matchNavigationKey,navigationOwner,type PublicNavigationItem,type PublicMenuLink} from './navigation.ts';
@@ -76,7 +77,7 @@ export function publishedNavigationDesign(pages:readonly PublishedWebsitePage[],
 /** Custom links only supplement existing verified public navigation and CMS
  * pages. A submenu can be attached to existing categories without replacing
  * operational destinations or their permission checks. */
-export function withNavigationDesign(base:readonly PublicNavigationItem[],design:NavigationDesign|null):PublicNavigationItem[]{
+export function withNavigationDesign(base:readonly PublicNavigationItem[],design:NavigationDesign|null,teams?:readonly PublicTeam[]):PublicNavigationItem[]{
   const result=base.map(item=>item.items?{...item,items:[...item.items]}:{...item}) as PublicNavigationItem[];
   if(!design)return result;
   if(design.category_labels){
@@ -93,7 +94,7 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
   // First explicit placement wins for an equivalent native Matches destination.
   // Leave the stored configuration unchanged and retain distinct team scopes.
   const orderedLinks=[...design.links].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
-  const explicitMatchKeys=new Set(orderedLinks.map(link=>matchNavigationKey(link.path)).filter((key):key is string=>key!==null));
+  const explicitMatchKeys=new Set(orderedLinks.map(link=>matchNavigationKey(link.path,teams)).filter((key):key is string=>key!==null));
   const projectedMatches=new Set<string>();
   // An explicit CMS match placement owns its exact destination and replaces
   // the built-in duplicate. Distinct team_id destinations remain available.
@@ -101,7 +102,7 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
     const item=result[i];
     if(!item.items)continue;
     const links=item.items.filter(([, ,path])=>{
-      const key=matchNavigationKey(path);
+      const key=matchNavigationKey(path,teams);
       return !key||!explicitMatchKeys.has(key);
     });
     if(links.length!==item.items.length)result[i]={...item,items:links};
@@ -117,7 +118,7 @@ export function withNavigationDesign(base:readonly PublicNavigationItem[],design
     if(i<0)continue;
     const item=result[i];
     const links:PublicMenuLink[]=item.items?[...item.items]:item.path?[[item.id+'-home',item.label,item.path]]:[];
-    const matchKey=matchNavigationKey(link.path);
+    const matchKey=matchNavigationKey(link.path,teams);
     if(matchKey&&projectedMatches.has(matchKey))continue;
     if(matchKey)projectedMatches.add(matchKey);
     links.splice(Math.min(link.order,links.length),0,[link.id,link.label,link.path]);

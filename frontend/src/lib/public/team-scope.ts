@@ -1,11 +1,26 @@
 import type { PublicSections, SectionPlayer } from './sections-types';
 import type { PublicFixture, PublicTeam } from './types';
+import {clubRouteSegment,explicitRosterId,legacyRosterId,rosterIdentity} from './public-urls.ts';
 
 type Gallery = PublicSections['gallery'][number];
 type Venue = PublicSections['venues'][number];
 
 export function publishedClubTeams(teams: readonly PublicTeam[] | null | undefined): PublicTeam[] {
   return (teams ?? []).filter(team => team.organization_id === 'lefteria_fc');
+}
+export function requestedClubTeam(url: URL, teams: readonly PublicTeam[]): PublicTeam | undefined {
+  const slugs=url.searchParams.getAll('team');
+  const ids=url.searchParams.getAll('team_id');
+  if (slugs.length + ids.length !== 1) return;
+  const published=publishedClubTeams(teams);
+  if (slugs.length) return slugs[0] ? rosterIdentity('team',published,slugs[0]) : undefined;
+  const raw=published.filter(team=>(explicitRosterId('team',team)??legacyRosterId('team',team))===ids[0]);
+  return raw.length===1 ? raw[0] : undefined;
+}
+export function withPublishedTeam(path:string,team?:PublicTeam):string | undefined{
+  if (!team) return path;
+  const slug=clubRouteSegment('team',team);
+  return slug ? path+(path.includes('?')?'&':'?')+'team='+slug : undefined;
 }
 
 export function isPublishedFirstTeam(team: PublicTeam | null | undefined): boolean {

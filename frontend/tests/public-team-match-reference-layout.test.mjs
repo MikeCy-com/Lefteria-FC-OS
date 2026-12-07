@@ -24,13 +24,13 @@ test('first team match overview presents reference next game, upcoming and stand
 test('selected team scope stays on all match pages and individual fixtures',()=>{
   assert.ok(team.includes('item.organization_id === \'lefteria_fc\' && matchesTeam(item.team_id)'));
   assert.ok(team.includes('<PublicTeamMatchOverview {fixtures} standings={firstTeamStandings}'));
-  assert.ok(team.includes('site={data.site} teamId={data.selectedTeamId}'));
+  assert.ok(team.includes('site={data.site} team={selectedTeam}'));
   assert.ok(team.includes('firstTeamStandings = $derived(isSelectedFirstTeam'));
   assert.ok(team.includes('isPublishedFirstTeam(selectedTeam)'));
   assert.ok(team.includes("row.organization_id==='lefteria_fc'"));
-  assert.ok(matches.includes('teamId?'));
-  assert.ok(matches.includes("encodeURIComponent(teamId)"));
-  assert.ok(server.includes("if (requestedTeam && !teams.some(team => team.id === requestedTeam))"));
+  assert.ok(matches.includes("withPublishedTeam('/team?tab=schedule',team)"));
+  assert.ok(matches.includes("withPublishedTeam('/team/standings',team)"));
+  assert.ok(server.includes("if (hasSelection && !requestedTeam)"));
   assert.ok(fixtures.includes('href={fixturePublicLink(fixture)}'));
   assert.ok(team.includes('<PublicMatchScheduleTable {fixtures}'),'full schedule uses the scoped schedule table');
   assert.ok(!matches.includes('lefteria_fc_academy'));

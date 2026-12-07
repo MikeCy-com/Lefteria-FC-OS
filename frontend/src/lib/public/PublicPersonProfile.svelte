@@ -5,9 +5,9 @@
   import type { PublicGroup } from './types';
   import PlayerStatistics from './PlayerStatistics.svelte';
   import type { PublicSections, SectionPlayer, SectionStaff } from './sections-types';
-  let { player, staff, gallery = [], season = null, returnTeamId = null, groups = [] }: {
+  let { player, staff, gallery = [], season = null, returnTeamId = null, returnTeamSlug = null, groups = [] }: {
     player?: SectionPlayer; staff?: SectionStaff; gallery?: PublicSections['gallery'];
-    season?: string | null; returnTeamId?: string | null; groups?: PublicGroup[]
+    season?: string | null; returnTeamId?: string | null; returnTeamSlug?: string | null; groups?: PublicGroup[]
   } = $props();
   const person = $derived(player ?? staff!);
   const nameParts=$derived(person.name.trim().split(/\s+/));
@@ -25,10 +25,10 @@
       : player?.team_type === 'Selected' ? 'ΕΠΙΛΕΓΜΕΝΗ ΟΜΑΔΑ'
       : player?.team_type || 'ΟΜΑΔΑ'
   );
-  const teamQuery = $derived(returnTeamId &&
+  const teamQuery = $derived(returnTeamId && returnTeamSlug &&
     (player?.organization_id === 'lefteria_fc' && player.team_id === returnTeamId ||
       staff?.organization_id === 'lefteria_fc' && staff.team_ids.includes(returnTeamId))
-      ? '&team_id=' + encodeURIComponent(returnTeamId) : '');
+      ? '&team=' + encodeURIComponent(returnTeamSlug) : '');
   const facts = $derived(player ? [['ΘΕΣΗ', player.position], ['ΗΛΙΚΙΑ', player.age], ['ΕΘΝΙΚΟΤΗΤΑ', player.nationality], ['ΥΨΟΣ', player.height], ['ΒΑΡΟΣ', player.weight], ['ΠΟΔΙ', player.preferred_foot]] : [['ΡΟΛΟΣ', staff?.role], ['ΕΘΝΙΚΟΤΗΤΑ', staff?.nationality]]);
   const group = $derived.by(() => {
     if (!isAcademyPlayer || !player) return null;

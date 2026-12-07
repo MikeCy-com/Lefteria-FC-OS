@@ -1,3 +1,5 @@
+import type { PublicTeam } from './types';
+import { requestedClubTeam } from './team-scope.ts';
 import type { PublicGroup, PublicArticle, PublicOrganization } from './types';
 import { articleLink, newsLink } from './content.ts';
 import { academyGroupSegment, resolveAcademyGroup } from './academy-group-urls.ts';
@@ -59,7 +61,15 @@ function scopedOwner(url: URL): 'academy' | 'team' | 'club' {
   if (url.pathname === '/sponsors/first-team') return 'team';
   return url.searchParams.get('scope') === 'academy' ? 'academy' : url.searchParams.get('scope') === 'first_team' ? 'team' : 'club';
 }
-export function matchNavigationKey(location: NavigationLocation): string | null {
+function teamNavigationIdentity(url: URL, teams?: readonly PublicTeam[]): string | null {
+  const values = [...url.searchParams.getAll('team'), ...url.searchParams.getAll('team_id')];
+  if (!values.length) return '';
+  if (values.length !== 1 || !values[0]) return null;
+  if (teams !== undefined) return requestedClubTeam(url,teams)?.id ?? null;
+  const selector=url.searchParams.has('team')?'team':'team_id';
+  return selector+'='+values[0];
+}
+export function matchNavigationKey(location: NavigationLocation, teams?: readonly PublicTeam[]): string | null {
   const raw = new URL(typeof location === 'string' ? location : location.href, 'https://navigation.invalid');
   const path = raw.pathname.replace(/\/+$/, '');
   // The actual redirect routes discard query parameters.
@@ -70,8 +80,12 @@ export function matchNavigationKey(location: NavigationLocation): string | null 
   const match = path === '/team/standings' ||
     (path === '/team' && (tab === 'standings' || (tab === 'overview' && raw.hash === '#standings')))
     ? 'standings' : path === '/team' && (tab === 'schedule' || tab === 'results') ? tab : null;
-  const team = raw.searchParams.get('team_id');
-  return match && team ? match + '?team_id=' + encodeURIComponent(team) : match;
+  const scoped=teamNavigationIdentity(raw,teams);
+  if (!match || scoped === null) return null;
+  if (!scoped) return match;
+  const equal=scoped.indexOf('=');
+  return teams !== undefined ? match+'?team_id='+encodeURIComponent(scoped) :
+    match+'?'+scoped.slice(0,equal)+'='+encodeURIComponent(scoped.slice(equal+1));
 }
 export function navigationOwner(location: NavigationLocation, organization: PublicOrganization = 'lefteria_fc'): string | null {
   const url = navigationLocation(location); const path = url.pathname;
@@ -114,7 +128,7 @@ function academyIdentity(pathname: string, groups: readonly PublicGroup[]): stri
   try { value = decodeURIComponent(pathname.slice('/academy/'.length).split('/')[0]); } catch { return null; }
   return resolveAcademyGroup(value, groups)?.id ?? null;
 }
-export function navigationLinkCurrent(path: string, location: NavigationLocation, groups: readonly PublicGroup[] = []): 'page' | 'location' | undefined {
+export function navigationLinkCurrent(path: string, location: NavigationLocation, groups: readonly PublicGroup[] = [], teams?: readonly PublicTeam[]): 'page' | 'location' | undefined {
   if (!path.startsWith('/') || path.startsWith('//')) return undefined;
   const target = navigationLocation(path); const current = navigationLocation(location);
   if (within(target.pathname, '/pages') && within(current.pathname, '/pages')) {
@@ -129,8 +143,8 @@ export function navigationLinkCurrent(path: string, location: NavigationLocation
         (target.hash && target.hash !== current.hash)) return undefined;
     return 'page';
   }
-  const targetMatch = matchNavigationKey(path);
-  const currentMatch = matchNavigationKey(location);
+  const targetMatch = matchNavigationKey(path,teams);
+  const currentMatch = matchNavigationKey(location,teams);
   if (targetMatch || currentMatch) {
     if (!targetMatch || targetMatch !== currentMatch || (target.hash && target.hash !== current.hash)) return undefined;
     return target.hash || (current.pathname === '/team' && teamTab(current) === 'overview' && current.hash === '#standings') ? 'location' : 'page';
@@ -138,7 +152,8 @@ export function navigationLinkCurrent(path: string, location: NavigationLocation
   if (target.pathname === '/team' && current.pathname === '/team') {
     const targetTab = teamTab(target);
     const currentTab = teamTab(current);
-    if (targetTab !== currentTab || target.searchParams.get('team_id') !== current.searchParams.get('team_id')) return undefined;
+    const targetTeam=teamNavigationIdentity(target,teams), currentTeam=teamNavigationIdentity(current,teams);
+    if (targetTab !== currentTab || targetTeam === null || targetTeam !== currentTeam) return undefined;
     if (target.hash) return target.hash === current.hash ? 'location' : undefined;
     // The standings link owns this anchored destination, not generic overview.
     return current.hash === '#standings' && targetTab === 'overview' ? undefined : 'page';

@@ -30,7 +30,7 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
       id:'academy',organization_id:'lefteria_fc_academy',age_groups:1,athletes:2,trainings_per_week:3,dedication_pct:95
     },
     players:[
-      {id:'academy-public-player',organization_id:'lefteria_fc_academy',team_type:'Academy',name:'Ανδρέας Πα.',
+      {id:'academy-public-player',public_slug:'akadimia-paiktis',organization_id:'lefteria_fc_academy',team_type:'Academy',name:'Ανδρέας Πα.',
         academy_group_ids:[group.id],number:7,position:'Defender',image_url:null,
         statistics:{appearances:3,goals:0,assists:1,minutes_played:120},medical_notes:'sentinel-private'},
       {id:'wrong-group-player',organization_id:'lefteria_fc_academy',team_type:'Academy',name:'Different group sentinel',
@@ -111,7 +111,7 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.match(listHtml,/Verified Academy Coach/);
     assert.match(listHtml,/data-testid="academy-published-player"/);
     assert.match(listHtml,/Ανδρέας Πα\./);
-    assert.match(listHtml,/\/player\/andreas-pa--academy-public-player/);
+    assert.match(listHtml,/href="\/player\/akadimia-paiktis"/);
     assert.doesNotMatch(listHtml,/Different group sentinel|Club player sentinel|sentinel-private/);
     const directoryNoProjection=render(ListPage,{props:{data:{...list,
       sections:null,sectionsAvailable:false}}}).body;

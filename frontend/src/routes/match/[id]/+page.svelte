@@ -6,16 +6,16 @@
   import { fixtureStatus, greekDate } from '../../../lib/public/content';
   import { CLUB_TIME_ZONE, kickoffInstant } from '../../../lib/public/fixture-clock';
   import type { PublicMatchData } from '../../../lib/server/public-match';
+  import {publishedClubTeams,withPublishedTeam} from '../../../lib/public/team-scope';
   import { fixturePublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
   let { data }: { data: PublicMatchData } = $props();
   const fixture = $derived(data.fixture);
   const canonical = $derived(publicCanonicalHref(fixturePublicLink(fixture)));
   const socialImage = $derived(publicSocialImage(fixture.home_team_logo ?? fixture.away_team_logo));
   const academy = $derived(data.organization === 'lefteria_fc_academy');
-  const team = $derived(data.site?.teams.find(row => row.organization_id === data.organization && row.id === fixture.team_id));
-  const back = $derived(academy ? '/academy#academy-fixtures' :
-    (fixture.status === 'Completed' ? '/team?tab=results' : '/team?tab=schedule') +
-    (team ? '&team_id=' + encodeURIComponent(team.id) : ''));
+  const team = $derived(publishedClubTeams(data.site?.teams).find(row=>row.id===fixture.team_id));
+  const back = $derived(academy ? '/academy#academy-fixtures' : fixture.team_id && !team ? undefined :
+    withPublishedTeam(fixture.status === 'Completed' ? '/team?tab=results' : '/team?tab=schedule',team));
   const group = $derived(data.site?.academy_groups.find(row => row.organization_id === data.organization && row.id === fixture.academy_group_id));
   const kickoff = $derived(kickoffInstant({ ...fixture, kickoff_at: data.kickoffAt }));
   const clockTime = $derived(kickoff === null ? null : new Intl.DateTimeFormat('el-GR', { timeZone: CLUB_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(kickoff));
@@ -35,7 +35,7 @@
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="match-detail" data-testid="public-match-detail">
     <header class="match-intro">
-      <a class="match-back" href={back}>← {academy ? 'Αγώνες Ακαδημίας' : fixture.status === 'Completed' ? 'Αποτελέσματα ομάδας' : 'Πρόγραμμα ομάδας'}</a>
+      {#if back}<a class="match-back" href={back}>← {academy ? 'Αγώνες Ακαδημίας' : fixture.status === 'Completed' ? 'Αποτελέσματα ομάδας' : 'Πρόγραμμα ομάδας'}</a>{/if}
       <p class="public-eyebrow">{academy ? 'Ακαδημία Λευτεριάς FC' : team?.name || 'Λευτεριά FC'}{group ? ` · ${group.name}` : ''}</p>
       <h1>{fixture.home_team} – {fixture.away_team}</h1>
     </header>

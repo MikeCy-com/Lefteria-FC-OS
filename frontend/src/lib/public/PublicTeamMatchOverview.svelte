@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import type {PublicFixture, PublicSite} from './types';
+  import type {PublicFixture, PublicSite, PublicTeam} from './types';
+  import {withPublishedTeam} from './team-scope';
   import type {PublicSections} from './sections-types';
   import {greekDate} from './content';
   import {fixtureStatus} from './content';
@@ -9,11 +10,11 @@
   import TeamCrest from './TeamCrest.svelte';
   import {snapshotInstant, upcomingPublicFixtures} from './fixture-clock';
 
-  let {fixtures=[],standings=[],site=null,teamId=null,clubLogo=null,clubName='ΛΕΥΤΕΡΙΑ FC'}:{
+  let {fixtures=[],standings=[],site=null,team,clubLogo=null,clubName='ΛΕΥΤΕΡΙΑ FC'}:{
     fixtures:PublicFixture[];
     standings?:PublicSections['standings'];
     site?:Pick<PublicSite,'generated_at'|'time_zone'|'fixture_clock'>|null;
-    teamId:string|null;
+    team?:PublicTeam;
     clubLogo?:string|null;
     clubName?:string;
   }=$props();
@@ -31,10 +32,8 @@
   const table=$derived(competition
     ? standings.filter(row=>row.competition===competition).slice(0,6)
     : standings.slice(0,6));
-  const moreHref=$derived(teamId?
-    '/team?tab=schedule&team_id='+encodeURIComponent(teamId):'/team?tab=schedule');
-  const standingsHref=$derived(teamId?
-    '/team/standings?team_id='+encodeURIComponent(teamId):'/team/standings');
+  const moreHref=$derived(withPublishedTeam('/team?tab=schedule',team));
+  const standingsHref=$derived(withPublishedTeam('/team/standings',team));
 
   onMount(()=>{
     const update=()=>{clock=Date.now();};
