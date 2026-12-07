@@ -2,6 +2,7 @@
   import PublicShell from './PublicShell.svelte';
   import PublicImage from './PublicImage.svelte';
   import PublicPartnersDirectory from './PublicPartnersDirectory.svelte';
+  import PublicSponsorsDirectory from './PublicSponsorsDirectory.svelte';
   import Icon from './PublicIcon.svelte';
   import WebsitePageBlocks from './WebsitePageBlocks.svelte';
   import type {WebsiteBlock,WebsitePageLayout} from './website-pages';
@@ -23,6 +24,14 @@
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   {#if data.kind === 'partners'}
     <PublicPartnersDirectory {data} />
+  {:else if data.kind==='sponsors'}
+    <PublicSponsorsDirectory {data}>
+      {#snippet editorial()}
+        {#if data.editorialBlocks?.length}
+          <div class="catalog-cms-region" data-testid="sponsors-cms-region" aria-label="Δημοσιευμένες ενότητες χορηγών"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks}/></div>
+        {/if}
+      {/snippet}
+    </PublicSponsorsDirectory>
   {:else}
   <section class="catalog club-directory" data-kind={data.kind} data-testid={`public-${data.kind}-catalog`}>
     <header class="catalog-heading directory-heading">
@@ -31,9 +40,6 @@
         <h1>{title}</h1><p>{descriptions[data.kind]}</p>
       </div>
     </header>
-    {#if data.kind==='sponsors' && data.editorialBlocks?.length}
-      <div class="catalog-cms-region" data-testid="sponsors-cms-region" aria-label="Δημοσιευμένες ενότητες χορηγών"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks}/></div>
-    {/if}
     {#if data.kind === 'events'}
       <nav class="event-chip-filters" aria-label="Φίλτρα εκδηλώσεων" data-testid="events-original-chip-filters">
         <div class="event-chip-row" data-testid="filter-scope">
@@ -61,9 +67,7 @@
     {/if}
     {#snippet filterForm()}
       <form method="GET"
-      action={data.kind === 'sponsors' && data.fixedScope === 'academy' ? '/sponsors/academy'
-        : data.kind === 'sponsors' && data.fixedScope === 'first_team' ? '/sponsors/first-team'
-        : `/${data.kind}`}
+      action={`/${data.kind}`}
       class="catalog-filters" aria-label="Φίλτρα ενότητας">
       {#if data.fixedScope}
         <p class="catalog-locked-scope" data-testid="catalog-locked-organization">
@@ -85,7 +89,7 @@
       {@render filterForm()}
     {/if}
     <div class="catalog-results-heading"><p>{data.scope === 'academy' ? 'ΑΚΑΔΗΜΙΑ' : data.scope === 'first_team' ? 'ΠΡΩΤΗ ΟΜΑΔΑ' : 'ΟΛΟΣ Ο ΣΥΛΛΟΓΟΣ'}</p><span>{data.cards.length} {data.cards.length === 1 ? 'καταχώριση' : 'καταχωρίσεις'}</span></div>
-    {#if data.cards.length}<div class="catalog-grid">{#each data.cards as item (`${item.organization}:${item.id}`)}<a class="catalog-card" class:has-image={!!item.image} class:catalog-sponsor={data.kind === 'sponsors'} class:catalog-season={data.kind === 'seasons'} href={item.href}>
+    {#if data.cards.length}<div class="catalog-grid">{#each data.cards as item (`${item.organization}:${item.id}`)}<a class="catalog-card" class:has-image={!!item.image} class:catalog-season={data.kind === 'seasons'} href={item.href}>
       {#if item.event && item.meta}
         <div class="event-date-rail">
           <Icon name="calendar" size={20} />
@@ -158,9 +162,6 @@
     color:var(--lf-color-accent);border-inline-end:1px solid var(--lf-color-border);background:var(--lf-color-bg); }
   .event-date-rail time { color:var(--lf-color-text);font-weight:700;line-height:1.35; }
   .event-date-rail span { color:var(--lf-color-muted);font-size:.77rem; }
-  .club-directory[data-kind="sponsors"] .catalog-grid { grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); }
-  .club-directory[data-kind="sponsors"] .catalog-card-image { min-height:104px;aspect-ratio:2.6;padding:14px; }
-  .club-directory[data-kind="sponsors"] .catalog-card-image :global(img) { object-fit:contain; }
   .club-directory[data-kind="partners"] .catalog-grid { grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr)); }
   .club-directory[data-kind="partners"] .catalog-card { display:grid;grid-template-columns:minmax(76px,.35fr) minmax(0,1fr); }
   .club-directory[data-kind="partners"] .catalog-card-image { height:100%;aspect-ratio:auto; }
