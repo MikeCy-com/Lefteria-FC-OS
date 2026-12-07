@@ -97,41 +97,42 @@
       </details>
       <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={18}/></button>
     </div>
-    <header class="feed-heading">
-      <p>MATCHDAY · EVERY DAY</p>
-      <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
-    </header>
-    {#if !filter && preview?.next}
-      <a class="fixture" href={publicAppHref('fixtures')} data-testid="mobile-club-next-match">
-        <span><small>{preview.next.status==='Live'?'Ζωντανά':preview.next.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(preview.next.date)}</small>
-        <strong>{preview.next.home} – {preview.next.away}</strong></span><MobileIcon name="arrow" size={19}/>
-      </a>
-    {/if}
-    {#if loading && !feed}<p role="status">Φόρτωση δημοσιεύσεων…</p>
-    {:else if failed}<p role="status">Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
-    {:else}
-      {#if feed?.partial}<p role="status">Ορισμένες δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()} disabled={loading}>Ανανέωση</button>{/if}
-      <div class="stream">
-        {#each filtered.slice(0,limit) as item,index (publicationKey(item))}
-          <article class="publication" data-kind={item.kind}>
-            <a href={detailHref(item)} data-testid="fan-publication-link">
-              {#if item.image}<div class="frame"><PublicImage src={item.image} alt="" eager={index===0}/></div>{/if}
-              <div class="caption"><div>
-                <p class="byline"><span>{FAN_PUBLICATION_LABELS[item.kind]}</span><span>{ownerName(item)}</span></p>
-                <h2>{item.title}</h2>
-                {#if item.summary}<p class="excerpt">{item.summary}</p>{/if}
-                {#if item.date}<time datetime={item.date}>{greekDate(item.date)}</time>{/if}
-              </div><MobileIcon name="arrow" size={21}/></div>
-            </a>
-          </article>
-        {:else}{#if !feed?.partial}<div class="empty-feed"><span><MobileIcon name="users" size={24}/></span>
-          <h2>{filter ? 'Δεν υπάρχουν δημοσιεύσεις σε αυτή την ενότητα.' : 'Η ποδοσφαιρική ροή ξεκινά εδώ'}</h2>
-          {#if !filter}<p>Οι δημοσιεύσεις του συλλόγου θα εμφανιστούν εδώ.</p>{/if}</div>{/if}{/each}
-      </div>
-      {#if filtered.length>limit}<button class="more" onclick={() => limit+=8}>Περισσότερες δημοσιεύσεις</button>{/if}
-      {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
-    {/if}
-
+    <section class="feed-viewport" aria-label="Δημοσιεύσεις συλλόγου">
+      <header class="feed-heading">
+        <p>MATCHDAY · EVERY DAY</p>
+        <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
+      </header>
+      {#if !filter && preview?.next}
+        <a class="fixture" href={publicAppHref('fixtures')} data-testid="mobile-club-next-match">
+          <span><small>{preview.next.status==='Live'?'Ζωντανά':preview.next.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(preview.next.date)}</small>
+          <strong>{preview.next.home} – {preview.next.away}</strong></span><MobileIcon name="arrow" size={19}/>
+        </a>
+      {/if}
+      {#if loading && !feed}<p role="status">Φόρτωση δημοσιεύσεων…</p>
+      {:else if failed}<p role="status">Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
+      {:else}
+        {#if feed?.partial}<p role="status">Ορισμένες δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()} disabled={loading}>Ανανέωση</button>{/if}
+        <div class="stream">
+          {#each filtered.slice(0,limit) as item,index (publicationKey(item))}
+            <article class="publication" data-kind={item.kind}>
+              <a href={detailHref(item)} data-testid="fan-publication-link">
+                {#if item.image}<div class="frame"><PublicImage src={item.image} alt="" eager={index===0}/></div>{/if}
+                <div class="caption"><div>
+                  <p class="byline"><span>{FAN_PUBLICATION_LABELS[item.kind]}</span><span>{ownerName(item)}</span></p>
+                  <h2>{item.title}</h2>
+                  {#if item.summary}<p class="excerpt">{item.summary}</p>{/if}
+                  {#if item.date}<time datetime={item.date}>{greekDate(item.date)}</time>{/if}
+                </div><MobileIcon name="arrow" size={21}/></div>
+              </a>
+            </article>
+          {:else}{#if !feed?.partial}<div class="empty-feed"><span><MobileIcon name="users" size={22}/></span>
+            <h2>{filter ? 'Δεν υπάρχουν δημοσιεύσεις σε αυτή την ενότητα.' : 'Η ποδοσφαιρική ροή ξεκινά εδώ'}</h2>
+            {#if !filter}<p>Οι δημόσιες αναρτήσεις θα εμφανιστούν εδώ μόλις τις μοιραστεί ο σύλλογος.</p>{/if}</div>{/if}{/each}
+        </div>
+        {#if filtered.length>limit}<button class="more" onclick={() => limit+=8}>Περισσότερες δημοσιεύσεις</button>{/if}
+        {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
+      {/if}
+    </section>
   {/if}
 </div>
 
@@ -192,16 +193,25 @@
   .more { width:100%; }
   @media(max-width:839px) {
     .fan-feed { padding-inline:2px; }
-    .fan-search { padding:18px 0 8px; }
-    .fan-search input[type='search'] { font-size:14px; line-height:20px; }
-    .feed-heading { margin-top:20px; }
+    .fan-search { align-items:stretch; padding:18px 0 8px; }
+    .fan-search input[type='search'] { padding:10px 16px; border:1px solid #404040; border-radius:8px; font-size:14px; line-height:20px; }
+    .fan-search input[type='search']::placeholder { color:#71717a; }
+    .fan-search button { padding:0 12px; border:0; border-radius:8px; background:#ffffff1a; font-weight:600; line-height:16px; }
+    .fan-search a { min-width:46px; border-radius:8px; background:transparent; }
+    .feed-viewport { height:calc(100dvh - 17rem); min-height:480px; margin-top:16px; padding-inline-end:4px; overflow-y:auto; scroll-snap-type:y mandatory; }
+    .feed-heading,.publication,.fixture,.more,.action { scroll-snap-align:start; }
+    .feed-heading { margin:0; }
+    .feed-heading p { font:700 13px/1.4 var(--lf-body); letter-spacing:normal; }
     .stream { margin-top:16px; }
     .fan-search label { padding-inline:12px; border-radius:8px; background:rgb(0 0 0 / 35%); }
     .fan-search label :global(svg) { flex:none; }
-    .fan-search button:disabled { background:#262626; }
-    .empty-feed { margin-inline-end:4px; padding:32px; min-height:194px; }
-    .empty-feed p { line-height:20px; }
-    .empty-feed span { border-radius:12px; }
+    .fan-search button:disabled { opacity:.5; }
+    .empty-feed { padding:32px; min-height:0; }
+    .empty-feed p { color:#a1a1aa; line-height:1.45; }
+    .empty-feed span { border-radius:12px; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .feed-viewport { scroll-snap-type:none; }
   }
   @media (prefers-reduced-motion:no-preference) {
     .caption :global(svg) { transition:transform 150ms ease; }

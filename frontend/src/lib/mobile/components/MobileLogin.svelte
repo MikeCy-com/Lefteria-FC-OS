@@ -127,19 +127,19 @@
           <fieldset disabled={isBusy}>
             <label for={`${id}-phone`}>Αριθμός τηλεφώνου</label>
             <div class="phone-field">
-              <MobileIcon name="phone" size={19} />
+              <MobileIcon name="phone" size={18} />
               <input bind:this={phoneInput} id={`${id}-phone`} type="tel" autocomplete="tel" bind:value={phone}
                 placeholder="+357 99 123456" required maxlength="40" aria-describedby={`${id}-phone-help`} data-testid="phone-input" />
             </div>
-            <p class="hint" id={`${id}-phone-help`}>Εισήγαγε τον αριθμό που είναι καταχωρημένος στη Λευτεριά FC.</p>
+            <p class="hint" id={`${id}-phone-help`}>Πληκτρολόγησε τον αριθμό που έχεις δηλώσει στη Λευτεριά FC.</p>
             {@render rememberChoice()}
             <button class="primary" type="submit" data-testid="request-otp-btn">
-              {isBusy ? 'Αποστολή…' : 'Αποστολή κωδικού'}<MobileIcon name="arrow" size={20} />
+              {isBusy ? 'Αποστολή…' : 'Αποστολή Κωδικού'}<MobileIcon name="arrow" size={18} />
             </button>
           </fieldset>
           <div class="signup-prompt">
             <p>Δεν είσαι μέλος της Λευτεριά FC;</p>
-            <button type="button" class="text-button accent" disabled={isBusy} onclick={() => changeStep('fan_register')} data-testid="fan-register-link" aria-label="Εγγράψου τώρα ως φίλαθλος">Εγγράψου τώρα →</button>
+            <button type="button" class="text-button accent" disabled={isBusy} onclick={() => changeStep('fan_register')} data-testid="fan-register-link" aria-label="Εγγράψου τώρα ως φίλαθλος">Εγγράψου Τώρα →</button>
           </div>
         </form>
       {:else if step === 'fan_register'}
@@ -280,7 +280,7 @@
     .login-topbar .brand, .login-welcome { display:none; }
     .guest-login-link { font-size:13px; }
     .login-content { grid-column:1/-1; grid-row:1; align-content:center; width:min(100vw,432px); padding:env(safe-area-inset-top,0px) 24px 28px; }
-    .login-content:has(.phone-step) { padding-bottom:30px; }
+    .login-content:has(.phone-step) { padding-bottom:29px; }
     .phone-brand { display:grid; justify-items:center; gap:0; margin-bottom:40px; text-align:center; }
     .phone-brand img { object-fit:contain; filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--lf-accent) 25%,transparent)); }
     .phone-brand a { display:block; height:128px; }
@@ -310,7 +310,7 @@
     .remember-duration select { height:40px; padding-block:0; border-radius:0; font-size:14px; }
     select:disabled { opacity:.5; }
     .primary { justify-content:center; min-height:44px; padding:14px; border:0; margin:0; border-radius:12px; font-weight:600; line-height:1.6; color:#000; }
-    .signup-prompt { display:grid; justify-content:center; justify-items:center; gap:0; margin-top:20px; padding-top:16px; text-align:center; }
+    .signup-prompt { display:grid; justify-items:center; gap:0; margin-top:20px; padding-top:16px; border-color:#1a1a1a; text-align:center; }
     .signup-prompt p { font-size:12px; line-height:16px; }
     .signup-prompt button { font-size:14px; }
     .login-form-panel h2 { margin:0; font:500 32px/28px 'Bebas Neue',sans-serif; letter-spacing:.02em; text-align:center; text-transform:uppercase; }
@@ -320,7 +320,7 @@
     .phone-field input::placeholder { color:#71717a; }
     label { line-height:20px; }
     .hint, .remember-choice p { line-height:16px; }
-    .signup-prompt button { position:relative; padding:0; min-height:20px; margin:4px 0 2px; font-weight:600; line-height:20px; }
+    .phone-step .signup-prompt .text-button { position:relative; padding:0; min-height:20px; margin:4px 0 2px; font-weight:600; line-height:20px; }
     .signup-prompt button::after { content:""; position:absolute; inset:-12px 0; }
     .remember-choice p { line-height:20px; }
     .primary.verify-code:not(.ready) { display:none; }
@@ -335,6 +335,7 @@
     form:has(.registration-phone) .primary { margin-top:14px; }
     form:has(.registration-phone) .back { display:flex; width:100%; margin-top:8px; justify-content:center; color:#a1a1aa; font-size:14px; line-height:20px; }
     .remember-choice p, .hint, .signup-prompt p { color:#a1a1aa; }
+    .phone-step .hint,.signup-prompt p { color:#87878f; }
     .step-icon { background:color-mix(in srgb,var(--lf-accent) 10%,transparent); width:56px; height:56px; margin:0 auto 16px; border-radius:50%; }
     .role-pill { margin:8px auto; }
     .code-label { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
