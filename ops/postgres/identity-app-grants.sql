@@ -489,7 +489,7 @@ GRANT EXECUTE ON FUNCTION club.read_mobile_chat_groups(uuid,text,text,timestampt
   TO :"app_role";
 
 -- Mobile coaches can read the recorded training totals for their current groups.
-GRANT EXECUTE ON FUNCTION club.mobile_management_session_current(uuid,bigint,uuid,text,timestamptz), club.mobile_management_territory(uuid,text,timestamptz) TO :"app_role";
+GRANT EXECUTE ON FUNCTION club.mobile_management_roster_scope(uuid,text,timestamptz), club.mobile_management_session_current(uuid,bigint,uuid,text,timestamptz), club.mobile_management_territory(uuid,text,timestamptz) TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_mobile_coach_training_attendance(uuid,bigint,uuid,text,text,timestamptz,date)
   TO :"app_role";
 

@@ -50,15 +50,14 @@ internal static class OperationalScopeSql
             WHERE actual.academy_group_id=g.academy_group_id AND actual.staff_id=s.id))
         ), coach_teams AS (
           SELECT DISTINCT t.team_id FROM coach_staff s JOIN club.staff_teams t ON t.staff_id=s.id
+        ), management_players AS MATERIALIZED (
+          SELECT member.* FROM requested i CROSS JOIN LATERAL
+            club.mobile_management_roster_scope(i.id,i.normalized_phone,@expires) member WHERE i.role='management'
         ), scope_players AS (
           SELECT p.id,p.organization_id,p.team_id FROM club.players p
           WHERE p.is_active AND NOT p.is_archived AND NOT p.is_transferred AND (
             EXISTS(SELECT 1 FROM linked_players owned WHERE owned.id=p.id)
-            OR EXISTS(SELECT 1 FROM selected_management selected WHERE selected.organization_id=p.organization_id
-              AND (selected.scope_mode='super_admin' OR EXISTS (
-                SELECT 1 FROM management_territory t WHERE t.organization_id=p.organization_id AND
-                  (t.group_id=p.primary_academy_group_id OR EXISTS (SELECT 1 FROM club.player_academy_groups m
-                    WHERE m.player_id=p.id AND m.organization_id=t.organization_id AND m.academy_group_id=t.group_id)))))
+            OR EXISTS(SELECT 1 FROM management_players permitted WHERE permitted.player_id=p.id AND permitted.organization_id=p.organization_id)
             OR EXISTS(SELECT 1 FROM club.player_academy_groups membership JOIN coach_groups assigned
               ON assigned.academy_group_id=membership.academy_group_id
               WHERE membership.player_id=p.id AND membership.organization_id=p.organization_id)

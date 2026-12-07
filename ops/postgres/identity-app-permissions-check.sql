@@ -15,6 +15,10 @@ DECLARE
   training_probe_exp timestamptz := date_trunc('second',clock_timestamp())+interval '1 hour';
   probe_phone text := '999' || lpad(trunc(random() * 10000000000)::bigint::text, 10, '0');
 BEGIN
+  IF has_column_privilege(current_user,'club.players','primary_academy_group_id','SELECT')
+    OR NOT has_function_privilege(current_user,'club.mobile_management_roster_scope(uuid,text,timestamptz)','EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid restricted management roster permission'; END IF;
+  PERFORM count(*) FROM club.mobile_management_roster_scope(gen_random_uuid(),'35799000000',clock_timestamp()+interval '1 minute');
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user
              AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN
     RAISE EXCEPTION 'Permission checks must use an unprivileged runtime role';
