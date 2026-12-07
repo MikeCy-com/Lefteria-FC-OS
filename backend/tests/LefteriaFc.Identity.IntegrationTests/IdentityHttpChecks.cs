@@ -64,6 +64,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Profile details support all active roles and deny mismatched or revoked sessions", ProfileDetailsRoleBindingAsync),
         ("Fan community profile ownership, age, optimistic updates and private image access", FanCommunityOwnersAsync),
         ("Fan-owned posts preserve visibility, hashtag navigation, attachment bounds, and edit revisions", FanCommunityPostsAsync),
+        ("Fan directory publication, bilateral consent, messaging and immediate block revocation", FanNetworkAsync),
         ("Avatar upload publishes sanitized JPEG with safe public GET/HEAD and bounded replacement", AvatarDeliveryAsync),
         ("Avatar codec validates types/dimensions/truncation and strips metadata/orientation", AvatarValidationAsync),
         ("Avatar current identity binding isolates roles and rejects revocation during decode", AvatarAuthorizationAsync),
