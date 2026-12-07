@@ -99,6 +99,22 @@ export function catalogListHref(kind: CatalogKind, scope: CatalogScope, when: 'u
   }
   return '/' + kind + (query.size ? '?' + query.toString() : '');
 }
+const partnerHeadings = {
+    all: { badge:'Στρατηγικές συνεργασίες', lead:'ΛΕΥΤΕΡΙΑ FC', accent:'PARTNERS',
+      description:'Ενισχύουμε το πρόγραμμα ανάπτυξης μέσα από συνεργασίες με ελίτ ακαδημίες, τεχνικούς και επαγγελματίες παγκόσμιου επιπέδου.' },
+    first_team: { badge:'Πρώτη ομάδα', lead:'ΣΥΝΕΡΓΑΤΕΣ', accent:'ΠΡΩΤΗΣ ΟΜΑΔΑΣ',
+      description:'Οι στρατηγικοί συνεργάτες που στηρίζουν την αγωνιστική δραστηριότητα της πρώτης ομάδας της Λευτεριάς FC.' },
+    academy: { badge:'Ακαδημία', lead:'ΣΥΝΕΡΓΑΤΕΣ', accent:'ΑΚΑΔΗΜΙΑΣ',
+      description:'Οι στρατηγικοί συνεργάτες που ενισχύουν το πρόγραμμα ανάπτυξης της Ακαδημίας Λευτεριάς FC.' }
+  };
+export function partnerIntroduction(scope: CatalogScope) { return partnerHeadings[scope ?? 'all']; }
+
+export function partnerTypeLabel(value: string): string {
+  const labels: Record<string,string> = { technical:'Τεχνικός συνεργάτης',coaching:'Coaching',sponsor:'Χορηγός',
+    academic:'Ακαδημαϊκός', medical:'Ιατρικός', media:'Media',other:'Συνεργάτης' };
+  return Object.hasOwn(labels,value) ? labels[value] : value;
+}
+
 export function eventTypeLabel(value: string): string {
   const labels: Record<string, string> = { open_day: 'Open Day', camp: 'Camp', tournament: 'Τουρνουά', webinar: 'Webinar', social: 'Κοινωνική', trial: 'Δοκιμαστικά', other: 'Εκδήλωση' };
   return Object.hasOwn(labels, value) ? labels[value] : value;

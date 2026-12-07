@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
 import { verifyPlayer360Navigation } from './player360-browser-check.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
@@ -1279,6 +1280,10 @@ try {
   catch(error){failures.push('Native WYSIWYG palette override: '+(error.stack??error.message));}
   if (!routeFilter && !viewportFilter) try {await verifyPublicNavigation(browser,base);}
   catch(error){failures.push('Public menu and homepage navigation: '+(error.stack??error.message));}
+  if (!routeFilter && !viewportFilter) try {
+    const publicPartners = await verifyPublicPartnerDirectory(browser);
+    await writeFile(path.join(artifacts,'public-partner-directory.json'),JSON.stringify(publicPartners,null,2)+'\n');
+  } catch(error) { failures.push('Public partner directory browser check: '+(error.stack??error.message)); }
   let installation = [];
   if (!routeFilter && !viewportFilter) try { installation = await verifyAppInstall(browser, base, artifacts); }
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }

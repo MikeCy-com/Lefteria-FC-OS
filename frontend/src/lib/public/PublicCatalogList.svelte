@@ -1,11 +1,12 @@
 <script lang="ts">
   import PublicShell from './PublicShell.svelte';
   import PublicImage from './PublicImage.svelte';
+  import PublicPartnersDirectory from './PublicPartnersDirectory.svelte';
   import Icon from './PublicIcon.svelte';
   import WebsitePageBlocks from './WebsitePageBlocks.svelte';
   import type {WebsiteBlock,WebsitePageLayout} from './website-pages';
   import { greekDate } from './content';
-  import { catalogTitles, catalogScopeLabel, catalogListHref, eventTypeLabel, eventDateTime, eventPrice } from './PublicCatalog';
+  import { catalogTitles, catalogScopeLabel, catalogListHref, partnerIntroduction, eventTypeLabel, eventDateTime, eventPrice } from './PublicCatalog';
   import type { CatalogData } from '../server/public-catalog';
   let { data }: { data: CatalogData & {editorialBlocks?:WebsiteBlock[];editorialLayout?:WebsitePageLayout|null} } = $props();
   const descriptions = {
@@ -15,10 +16,14 @@
     seasons: 'Αποτελέσματα, βαθμολογίες και στατιστικά από τις προηγούμενες σεζόν.'
   };
   const kindIcon = {events:'calendar',partners:'users',sponsors:'shield',seasons:'trophy'} as const;
-  const title = $derived(catalogTitles[data.kind]);
+  const partnerHeading = $derived(data.kind === 'partners' ? partnerIntroduction(data.scope) : null);
+  const title = $derived(partnerHeading ? partnerHeading.lead+' '+partnerHeading.accent : catalogTitles[data.kind]);
 </script>
-<svelte:head><title>{title} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={descriptions[data.kind]} /></svelte:head>
+<svelte:head><title>{title} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={partnerHeading?.description ?? descriptions[data.kind]} /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
+  {#if data.kind === 'partners'}
+    <PublicPartnersDirectory {data} />
+  {:else}
   <section class="catalog club-directory" data-kind={data.kind} data-testid={`public-${data.kind}-catalog`}>
     <header class="catalog-heading directory-heading">
       <div>
@@ -105,6 +110,7 @@
       </dl>{/if}<span class="catalog-card-action">{data.kind === 'seasons' ? 'Προβολή σεζόν' : data.kind === 'events' ? 'Πληροφορίες εκδήλωσης' : 'Προβολή προφίλ'} <Icon name="external" size={16} /></span></div>
     </a>{/each}</div>{:else}<div class="catalog-empty"><h2>ΔΕΝ ΥΠΑΡΧΟΥΝ ΚΑΤΑΧΩΡΙΣΕΙΣ</h2><p>{data.kind === 'events' ? 'Δεν έχουν δημοσιευτεί εκδηλώσεις για τα επιλεγμένα φίλτρα.' : 'Δεν έχουν δημοσιευτεί καταχωρίσεις σε αυτή την ενότητα.'}</p>{#if !data.fixedScope && (data.scope || data.kind === 'events')}<a href={`/${data.kind}${data.kind === 'events' ? '?when=all' : ''}`}>Προβολή όλων ↗</a>{/if}</div>{/if}
   </section>
+  {/if}
 </PublicShell>
 
 <style>
