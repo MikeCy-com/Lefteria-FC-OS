@@ -79,14 +79,17 @@
 
 <PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}>
   <section class="public-page-heading contact-page-heading" data-testid="contact-page">
-    <div class="contact-masthead">
-      <h1>Επικοινωνία</h1>
-      {#if data.contactLead}<p class="contact-lead">{data.contactLead}</p>{/if}
+    <div class="contact-frame">
+      <div class="contact-masthead">
+        <p class="contact-kicker">Επικοινωνήστε μαζί μας</p>
+        <h1>Επικοινωνία</h1>
+        {#if data.contactLead}<p class="contact-lead">{data.contactLead}</p>{/if}
+      </div>
+      <nav class="public-subnav" aria-label="Στοιχεία οργανισμού">
+        <a href="/contact?organization_id=lefteria_fc" aria-current={data.organization === 'lefteria_fc' ? 'page' : undefined}>ΛΕΥΤΕΡΙΑ FC</a>
+        <a href="/contact?organization_id=lefteria_fc_academy" aria-current={data.organization === 'lefteria_fc_academy' ? 'page' : undefined}>ΑΚΑΔΗΜΙΑ</a>
+      </nav>
     </div>
-    <nav class="public-subnav" aria-label="Στοιχεία οργανισμού">
-      <a href="/contact?organization_id=lefteria_fc" aria-current={data.organization === 'lefteria_fc' ? 'page' : undefined}>ΛΕΥΤΕΡΙΑ FC</a>
-      <a href="/contact?organization_id=lefteria_fc_academy" aria-current={data.organization === 'lefteria_fc_academy' ? 'page' : undefined}>ΑΚΑΔΗΜΙΑ</a>
-    </nav>
   </section>
 
   {#if !data.available}
@@ -174,34 +177,53 @@
 
 <style>
   :global(.public-site[data-experience="club"]) .contact-page-heading {
-    display:grid;
-    gap:0;
-    padding:0 var(--club-page-padding,clamp(16px,5vw,56px));
+    display:block;
+    padding:0;
     background:var(--lf-color-bg);
     border-block-end:1px solid var(--lf-color-border);
   }
-  .contact-masthead { padding-block:clamp(30px,4vw,60px) 22px; }
+  .contact-frame,.contact-original-layout {
+    box-sizing:border-box;width:100%;margin-inline:auto;
+    max-width:min(100%,var(--lf-layout-page-max-width,1280px));
+    padding-inline:var(--club-page-padding,clamp(16px,4vw,48px));
+  }
+  .contact-masthead { padding-block:clamp(36px,6vw,80px) clamp(26px,4vw,52px); }
+  .contact-kicker {
+    display:inline-flex;align-items:center;margin:0 0 16px;padding:7px 12px;
+    color:var(--lf-color-accent);background:color-mix(in srgb,var(--lf-color-accent) 10%,var(--lf-color-bg));
+    border:1px solid color-mix(in srgb,var(--lf-color-accent) 40%,var(--lf-color-border));
+    font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  }
   .contact-masthead h1 { margin:0;text-transform:uppercase; }
   :global(.public-site[data-experience="club"]:not([data-global-design])) .contact-masthead h1 { color:var(--lf-color-accent); }
   .contact-lead { max-width:56ch;margin:12px 0 0;color:var(--lf-color-muted); }
-  .contact-page-heading .public-subnav { display:flex;flex-wrap:wrap;gap:0 18px;border:0;margin:0; }
+  .contact-page-heading .public-subnav { display:flex;flex-wrap:wrap;gap:0 24px;border:0;margin:0; }
   .contact-page-heading .public-subnav a { min-height:46px;padding-inline:0;border-bottom:2px solid transparent; }
   .contact-page-heading .public-subnav a[aria-current="page"] { color:var(--lf-color-accent);border-color:currentColor; }
-  .contact-original-layout { display:grid;width:100%;max-width:var(--club-page-width,100%);margin-inline:auto;
-    grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(22px,3vw,54px);align-items:start;
-    padding:clamp(28px,4vw,68px) var(--club-page-padding,clamp(16px,4vw,56px)); }
-  .contact-info-column h2,.contact-form-column h2 { margin:0;font:800 1.15rem/1.2 var(--club-display);text-transform:uppercase; }
-  .contact-info-column h2::after,.contact-form-column h2::after { display:block;content:"";width:46px;height:2px;margin-top:8px;background:var(--lf-color-accent); }
-  .contact-info-cards { display:grid;gap:15px;margin-top:18px; }
-  .contact-info-card { display:grid;grid-template-columns:24px minmax(0,1fr);gap:14px;align-items:start;
-    padding:clamp(14px,1.8vw,25px);border:1px solid var(--lf-color-border);background:var(--lf-color-surface); }
-  .contact-icon { color:var(--lf-color-accent); }
-  .contact-info-card h3 { font:800 1rem/1.2 var(--club-display);color:var(--lf-color-text);margin:0 0 4px; }
+  .contact-original-layout {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(30px,5vw,64px);align-items:start;
+    padding-block:clamp(34px,5vw,72px);
+  }
+  .contact-info-column h2,.contact-form-column h2 {
+    margin:0;font:800 clamp(1.45rem,2.4vw,2rem)/1.15 var(--club-display);text-transform:uppercase;
+  }
+  .contact-info-column h2::after,.contact-form-column h2::after {
+    display:block;content:"";width:46px;height:2px;margin-top:10px;background:var(--lf-color-accent);
+  }
+  .contact-info-cards { display:grid;gap:clamp(14px,2vw,24px);margin-top:24px; }
+  .contact-info-card {
+    display:grid;grid-template-columns:26px minmax(0,1fr);gap:16px;align-items:start;
+    padding:clamp(16px,2vw,28px);border:1px solid var(--lf-color-border);
+    border-radius:var(--club-card-radius,3px);background:var(--lf-color-surface);
+  }
+  .contact-info-card > .public-empty { grid-column:1 / -1; }
+  .contact-icon { display:inline-flex;color:var(--lf-color-accent); }
+  .contact-info-card h3 { font:800 1.15rem/1.2 var(--club-display);color:var(--lf-color-text);margin:0 0 6px; }
   .contact-info-card p { margin:0;line-height:1.55;overflow-wrap:anywhere; }
   .contact-info-card a { color:var(--lf-color-text);text-decoration:underline;text-underline-offset:3px; }
   .contact-info-card a:hover,.contact-other-links a { color:var(--lf-color-link); }
   .contact-other-links a { display:inline-flex;align-items:center;gap:9px;min-height:44px;margin-top:8px;font-weight:700; }
-  .contact-message-form { display:grid;gap:10px;padding-block-start:17px; }
+  .contact-message-form { display:grid;gap:12px;padding-block-start:24px; }
   .contact-direct-fields { display:grid;gap:14px; }
   .contact-direct-fields label { display:grid;gap:8px; }
   .contact-message-form label { margin-top:5px;font-weight:700;font-size:.88rem;color:var(--lf-color-text); }
@@ -222,6 +244,6 @@
   .contact-send-button:disabled { opacity:.55;cursor:not-allowed; }
   .contact-compose-status,.contact-unavailable { padding:12px 14px;border-inline-start:2px solid var(--lf-color-accent);background:var(--lf-color-surface); }
   .contact-form-note { margin:7px 0 0;font-size:.8rem;line-height:1.55;color:var(--lf-color-muted); }
-  @media(max-width:820px) { .contact-original-layout { grid-template-columns:minmax(0,1fr); } }
+  @media(max-width:1023px) { .contact-original-layout { grid-template-columns:minmax(0,1fr); } }
   @media(max-width:440px) { .contact-direct-fields { grid-template-columns:minmax(0,1fr);gap:8px; } }
 </style>

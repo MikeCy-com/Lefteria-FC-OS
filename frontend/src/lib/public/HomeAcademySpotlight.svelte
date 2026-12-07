@@ -2,7 +2,8 @@
   import type {PublicGroup,PublicSite} from './types';
   import type {WebsitePageContent} from './website-pages.ts';
   import Icon from './PublicIcon.svelte';
-  import PublicImage from './PublicImage.svelte';
+  import EditorialPhoto from './EditorialPhoto.svelte';
+  import { publicImages } from './images';
   let {site,groups=[],editorial=null}:{site:PublicSite|null;groups?:PublicGroup[];editorial?:WebsitePageContent|null}=$props();
   const spotlightWords=$derived(editorial?.blocks[0]?.text.split('·').map(word=>word.trim()) ?? null);
   const sections=$derived((groups.length ? groups : (site?.academy_groups??[]))
@@ -13,7 +14,7 @@
 
 <section class="home-academy-spotlight" aria-labelledby="home-academy-title"
   data-testid="home-academy-spotlight">
-  <div class="home-academy-image">{#if image}<PublicImage src={image} alt="" />{/if}</div>
+  <div class="home-academy-image"><EditorialPhoto src={image} fallback={publicImages.academy} /></div>
   <div class="home-academy-content">
     <p class="home-academy-eyebrow">Ακαδημία Λευτεριάς FC</p>
     {#if spotlightWords}
@@ -56,7 +57,6 @@
     width:100%;height:100%;
     object-fit:cover;
   }
-  .home-academy-image :global(img[data-fallback="true"]) { object-fit:contain; padding:24px; }
   .home-academy-content {
     padding:clamp(20px,4vw,48px);
     align-self:center;

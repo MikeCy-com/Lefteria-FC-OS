@@ -1,6 +1,8 @@
 <script lang="ts">
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
+  import { publicImages } from '../../lib/public/images';
+  import EditorialPhoto from '../../lib/public/EditorialPhoto.svelte';
   import Fixtures from '../../lib/public/Fixtures.svelte';
   import Unavailable from '../../lib/public/Unavailable.svelte';
   import type { PublicSectionPageData } from '../../lib/public/sections-types';
@@ -16,7 +18,7 @@
     .map(group=>group.banner_url as string))]);
   const academyBanner = $derived(academyImages[0] ?? null);
   // Original Academy training and stadium photographs from the club's published site.
-  const referenceTrainingPhoto = 'https://images.unsplash.com/photo-1622659097574-c814ee26068e?w=1400&q=85';
+  const referenceTrainingPhoto = publicImages.academy;
   const referenceStadiumPhoto = 'https://images.unsplash.com/photo-1765130729366-b54d7b2c8ea2?auto=format&fit=crop&w=1800&q=85';
   const stadiumPhoto = $derived(
     (data.site?.club?.organization_id === 'lefteria_fc_academy' && data.site.club.stadium_image_url)
@@ -73,11 +75,7 @@
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="public-page-heading academy-intro" data-testid="academy-landing-page">
-    {#if academyBanner}
-      <PublicImage src={academyBanner} alt="" class="academy-hero-image" eager />
-    {:else}
-      <PublicImage src={referenceTrainingPhoto} alt="" class="academy-hero-image" />
-    {/if}
+    <EditorialPhoto src={academyBanner} fallback={publicImages.hero} class="academy-hero-image" eager />
     <div class="academy-intro-copy">
       <p class="academy-hero-kicker">Ακαδημία Λευτεριάς FC</p>
       <h1>Λευτεριά FC <span class="academy-title-gold">Ακαδημία</span></h1>
@@ -521,11 +519,6 @@
   :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro > :global(.academy-hero-image) {
     position:absolute;inset:0;width:100%;height:100%;
     object-fit:cover;object-position:center 42%;filter:none;
-  }
-  :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro > :global(.academy-hero-image[data-fallback="true"]) {
-    object-fit:contain;object-position:85% center;
-    padding:24px;opacity:.5;
-    background:linear-gradient(115deg,var(--lf-color-bg),var(--lf-color-surface));
   }
   :global(.public-site[data-experience="club"][data-route="/academy"]) .academy-intro-copy {
     grid-area:1/1;position:relative;z-index:2;

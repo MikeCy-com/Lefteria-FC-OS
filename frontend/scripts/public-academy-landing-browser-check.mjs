@@ -11,7 +11,7 @@ const group={id:'fixture-academy-group',name:'Fixture Academy Group',display_ord
   organization_id:academy,banner_url:'/club/fixture-academy-art.svg'};
 const foreign={...group,id:'fixture-foreign-group',organization_id:club,
   banner_url:'/club/fixture-foreign-art.svg',name:'Wrong Owner Group'};
-const trainingPhoto='https://images.unsplash.com/photo-1622659097574-c814ee26068e?w=1400&q=85';
+const referenceHero='/club/academy-hero.webp';
 let published=true;
 const fixture=createServer((req,res)=>{
   const url=new URL(req.url,'http://fixture.invalid');
@@ -42,18 +42,21 @@ try{
   }
   assert.ok(ready,output);
   browser=await chromium.launch();
-  for(const width of [390,1440])for(const hasPhoto of [true,false]){
+  for(const width of [390,1440])for(const state of ['published','absent','broken']){
+    const hasPhoto=state!=='absent';
     published=hasPhoto;
     const page=await browser.newPage({viewport:{width,height:900}});
     let loadImage;
     const imageReady=new Promise(resolve=>{loadImage=resolve;});
-    const expected=hasPhoto?origin+group.banner_url:trainingPhoto;
+    const expected=origin+(state==='published'?group.banner_url:referenceHero);
     await page.route('**/*',async route=>{
       const url=route.request().url();
-      if(url===expected){
+      if(url===origin+group.banner_url){
         await imageReady;
+        if(state==='broken')return route.abort();
         return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="100%" height="100%" fill="#556751"/></svg>'});
       }
+      if(url===origin+referenceHero)await imageReady;
       return new URL(url).origin===origin?route.continue():route.abort();
     });
     try {
@@ -62,8 +65,8 @@ try{
       const heading=hero.getByRole('heading',{level:1});
       await heading.waitFor();
       await page.evaluate(()=>document.fonts.ready);
-      assert.equal(await image.getAttribute('src'),hasPhoto?group.banner_url:trainingPhoto);
-      assert.equal(await image.getAttribute('loading'),hasPhoto?'eager':'lazy');
+      assert.equal(await image.getAttribute('src'),hasPhoto?group.banner_url:referenceHero);
+      assert.equal(await image.getAttribute('loading'),'eager');
       assert.equal(await hero.getByText('Ακαδημία Λευτεριάς FC',{exact:true}).isVisible(),true);
       assert.equal(await hero.getByTestId('academy-hero-register').getAttribute('href'),'/academy/registration');
       assert.equal(await hero.getByTestId('academy-hero-groups').getAttribute('href'),'/academy/groups');
@@ -77,7 +80,12 @@ try{
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       const before=await hero.boundingBox();
       loadImage();
+      await page.waitForFunction(url=>{
+        const photo=document.querySelector('.academy-hero-image');
+        return photo?.currentSrc===url&&photo.complete&&photo.naturalWidth>0;
+      },expected);
       await image.evaluate(el=>el.decode());
+      assert.equal(await image.evaluate(el=>el.naturalWidth),state==='published'?1600:1264);
       assert.deepEqual(await hero.boundingBox(),before,'Decoding hero media must not move page layout');
       const action=await hero.getByTestId('academy-hero-groups').boundingBox();
       assert.ok(before&&action&&action.y+action.height<=before.y+before.height);

@@ -9,8 +9,8 @@ test('Academy hero keeps its organization image, fallback and registration actio
   assert.ok(compile(source,{filename:'routes/academy/+page.svelte',generate:'server'}).js.code.length>100);
   assert.match(source,/group\.organization_id==='lefteria_fc_academy'&&group\.banner_url/);
   assert.match(source,/const academyBanner = \$derived\(academyImages\[0\] \?\? null\)/);
-  assert.match(source,/\{#if academyBanner\}\s*<PublicImage src=\{academyBanner\} alt="" class="academy-hero-image" eager \/>\s*\{:else\}\s*<PublicImage src=\{referenceTrainingPhoto\} alt="" class="academy-hero-image" \/>\s*\{\/if\}/);
-  const eagerImages=source.match(/<PublicImage[^>]*\beager\b[^>]*>/g) ?? [];
+  assert.match(source, /<EditorialPhoto src=\{academyBanner\} fallback=\{publicImages.hero\} class="academy-hero-image" eager \/>/);
+  const eagerImages=source.match(/<(?:PublicImage|EditorialPhoto)[^>]*\beager\b[^>]*>/g) ?? [];
   assert.equal(eagerImages.length,1,'Only the first Academy hero should opt into eager loading');
   assert.match(source,/<PublicImage src=\{group\.banner_url\} alt="" \/>/);
   assert.match(source,/<h1>Λευτεριά FC <span class="academy-title-gold">Ακαδημία<\/span><\/h1>/);
