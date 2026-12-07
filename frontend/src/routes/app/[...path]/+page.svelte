@@ -146,15 +146,15 @@
   const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&
     $controller.calendar?.identity_id===user?.id && $controller.calendar?.role==='parent' &&
     !!$controller.calendar.selected_player_id && $controller.calendar.selected_player_id===page.url.searchParams.get('player_id'));
+  const inChatRecord=$derived(activeTab === 'chat' && hasChatRecord(page.url.searchParams));
   const announcementSection=$derived(activeTab==='announcements' && (role==='parent'||role==='management') &&
     (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
   const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
-  const hasBack = $derived(!!backScope && !!role && (announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || !primaryTabs(role).includes(activeTab)));
+  const hasBack = $derived(!!backScope && !!role && (announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
   }
-  const inChatRecord=$derived(activeTab === 'chat' && hasChatRecord(page.url.searchParams));
   afterNavigate(({from,to})=>{
     if(!from || !to || !role || activeTab !== 'chat' || inChatRecord) return;
     if(tabFromLocation(from.url,role) === 'chat' && hasChatRecord(from.url.searchParams)) {
@@ -342,7 +342,7 @@
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => goBack(announcementBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
+    onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
