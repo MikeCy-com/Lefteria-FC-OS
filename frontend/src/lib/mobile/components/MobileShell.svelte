@@ -1,11 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
+  import { ROLE_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
-  import type { MobileIconName, UiAction } from './component-types.ts';
+  import type { UiAction } from './component-types.ts';
   import MobileIcon from './MobileIcon.svelte';
+  import { mobileTabIcon } from './mobile-tab-icon.ts';
   import './mobile-theme.css';
 
   interface Props {
@@ -31,20 +32,14 @@
   let { role, guest = false, activeTab, availableRoles, userName, avatarUrl = null, clubName = 'ΛΕΥΤΕΡΙΑ FC', clubLogoUrl = null, notificationCount = 0,
     busy = false, children, onTabChange, onRoleChange, onNotifications, onProfile, onCreatePost, onBack }: Props = $props();
   const id = $props.id();
+  let roleDialog = $state<HTMLDialogElement>();
   let roleMenuOpen = $state(false);
   let avatarFailed = $state(false);
-  let roleTrigger = $state<HTMLButtonElement>();
-  let roleMenu = $state<HTMLDivElement>();
+  let failedCrest = $state<string | null>(null);
+  const crestUrl = $derived(clubLogoUrl && failedCrest !== clubLogoUrl ? clubLogoUrl : '/mobile/club-logo.png');
   let mainContent = $state<HTMLElement>();
   let keyboardDestination = $state<MobileTab | null>(null);
   let paintedTab: MobileTab | undefined;
-  function dismissRoles(event: PointerEvent) {
-    if (!roleMenuOpen) return;
-    const target = event.target;
-    if (!(target instanceof Node)) return;
-    if (roleMenu?.contains(target) || roleTrigger?.contains(target)) return;
-    roleMenuOpen = false;
-  }
   const guestTabs: readonly MobileTab[] = ['home', 'matches', 'news', 'shop', 'more'];
   const roles = $derived(guest ? [] : [...new Set(availableRoles)]);
   const tabs = $derived(guest ? guestTabs : primaryTabs(role));
@@ -54,10 +49,21 @@
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
 
   $effect(() => { if (avatarUrl) avatarFailed = false; });
-  $effect(() => { if (busy) roleMenuOpen = false; });
-  $effect(() => {
-    if (roleMenuOpen) void tick().then(() => roleMenu?.querySelector('button')?.focus());
-  });
+  $effect(() => { if (busy) roleDialog?.close(); });
+
+  function closeRoles() {
+    roleDialog?.close();
+    roleMenuOpen = false;
+  }
+
+  async function openRoles() {
+    if (busy || guest || !roleDialog || roleDialog.open) return;
+    roleMenuOpen = true;
+    await tick();
+    if (!roleDialog || busy || guest) { roleMenuOpen = false; return; }
+    roleDialog.showModal();
+    roleDialog.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+  }
   $effect(() => {
     const region = mainContent;
     const tab = activeTab;
@@ -79,79 +85,57 @@
   });
 
   async function selectTab(tab: MobileTab, keyboard: boolean) {
-    roleMenuOpen = false;
+    closeRoles();
     keyboardDestination=keyboard?tab:null;
     await onTabChange(tab);
     if(!keyboard)keyboardDestination=null;
   }
 
-  function closeRoles(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      roleMenuOpen = false;
-      roleTrigger?.focus();
-    }
-  }
-
-  function iconForTab(tab: MobileTab): MobileIconName {
-    if (tab === 'home') return 'home';
-    if (tab === 'calendar' || tab === 'fixtures') return 'calendar';
-    if (tab === 'chat') return 'messages';
-    if (tab === 'more') return 'menu';
-    if (tab === 'financials') return 'wallet';
-    if (tab === 'shop') return 'cart';
-    if (tab === 'matches' || tab === 'gamehub' || tab === 'potm') return 'trophy';
-    if (tab === 'profile') return 'user';
-    if (tab === 'announcements') return 'bell';
-    if (tab === 'hub' || tab === 'traininghub' || tab === 'education' || tab === 'news') return 'grid';
-    return 'users';
-  }
 </script>
 
-{#snippet brandLockup()}
-  {#if clubLogoUrl}
-    <img class="club-crest" src={clubLogoUrl} alt="" width="34" height="42" data-testid="mobile-club-brand-logo" />
-  {/if}
+{#snippet identity()}
   <span class="brand-lockup">
-    <span class="brand-name" data-testid="mobile-club-brand-name">{clubName}</span>
-    <span class="brand-role">
-      {guest ? 'Επισκέπτης' : ROLE_NAMES[role]}
-      {#if !guest}<MobileIcon name="chevron" size={14} />{/if}
-    </span>
+    <span class="brand-role">{guest ? 'Επισκέπτης' : ROLE_NAMES[role]}</span>
+    <span class="brand-name" data-testid="mobile-club-brand-name">{activeTab === 'home' ? clubName : tabNameFor(activeTab, role)}</span>
   </span>
 {/snippet}
 
-<svelte:window onpointerdown={dismissRoles} />
 <div class="lf-mobile-theme mobile-shell" data-mobile-role={guest ? undefined : role} data-mobile-tab={activeTab} data-testid={guest ? "mobile-guest-app" : "mobile-app"} aria-busy={busy}>
   <a class="skip-link" href={`#${id}-content`}>Μετάβαση στο περιεχόμενο</a>
   <header class="mobile-header">
     <div class="header-inner">
       {#if onBack}
-        <button type="button" class="header-action" aria-label="Πίσω" disabled={busy}
-          onclick={() => { roleMenuOpen = false; void onBack?.(); }} data-testid="mobile-header-back">
-          <MobileIcon name="back" size={21} />
-        </button>
+        <button type="button" class="header-action back-action" aria-label="Πίσω" disabled={busy}
+          onclick={onBack} data-testid="mobile-header-back"><MobileIcon name="back" size={23} /></button>
+      {:else}
+        <img class="club-crest" src={crestUrl} onerror={() => { failedCrest = clubLogoUrl; }} alt="" width="35" height="44" data-testid="mobile-club-brand-logo" />
       {/if}
       <div class="brand">
-        {#if guest}
-          {@render brandLockup()}
+        {#if guest || roles.length > 1}
+          {@render identity()}
         {:else}
-          <button bind:this={roleTrigger} type="button" class="role-trigger"
-            aria-label={`${clubName} · ${ROLE_NAMES[role]} · Αλλαγή ρόλου`}
-            aria-expanded={roleMenuOpen} aria-controls={roleMenuOpen ? `${id}-roles` : undefined} disabled={busy}
-            onclick={() => { roleMenuOpen = !roleMenuOpen; }} onkeydown={closeRoles} data-testid="role-switcher">
-            {@render brandLockup()}
+          <button type="button" class="role-trigger" disabled={busy}
+            aria-label={`${clubName} · ${ROLE_NAMES[role]} · Διαθέσιμοι ρόλοι`}
+            aria-haspopup="dialog" aria-expanded={roleMenuOpen} onclick={openRoles} data-testid="role-switcher">
+            {@render identity()}
           </button>
         {/if}
       </div>
       <div class="header-actions">
+        {#if !guest && roles.length > 1}
+          <button type="button" class="header-action" disabled={busy} aria-label="Αλλαγή ρόλου"
+            aria-haspopup="dialog" aria-expanded={roleMenuOpen} onclick={openRoles} data-testid="role-switcher">
+            <MobileIcon name="users" size={21} />
+          </button>
+        {/if}
         <button type="button" class="header-action" disabled={busy} aria-current={activeTab === 'notifications' ? 'page' : undefined}
           aria-label={notificationCount > 0 ? `Ειδοποιήσεις: ${notificationCount} μη αναγνωσμένες` : 'Ειδοποιήσεις'}
-          onclick={() => { roleMenuOpen = false; void onNotifications(); }} data-testid="mobile-notifications">
-          <MobileIcon name="bell" size={21} />
+          onclick={onNotifications} data-testid="mobile-notifications">
+          <MobileIcon name="bell" size={23} />
           {#if notificationCount > 0}<span class="notification-count" aria-hidden="true">{notificationCount > 99 ? '99+' : notificationCount}</span>{/if}
         </button>
         <button type="button" class="profile-action" disabled={busy} aria-current={activeTab === 'profile' ? 'page' : undefined} aria-label={guest ? 'Σύνδεση / Εγγραφή' : 'Το προφίλ μου'}
-          onclick={() => { roleMenuOpen = false; void onProfile(); }} data-testid="mobile-profile">
+          onclick={onProfile} data-testid="mobile-profile">
           {#if avatarUrl && !avatarFailed}
             <img src={avatarUrl} alt="" onerror={() => { avatarFailed = true; }} />
           {:else if guest}
@@ -161,20 +145,31 @@
           {/if}
         </button>
       </div>
-      {#if roleMenuOpen && !guest}
-        <div bind:this={roleMenu} class="role-menu" id={`${id}-roles`}>
-          <p>Διαθέσιμοι ρόλοι</p>
+    </div>
+  </header>
+  {#if !guest}
+    <dialog bind:this={roleDialog} class="role-sheet" aria-labelledby={`${id}-roles-title`}
+      onclose={() => { roleMenuOpen = false; }}
+      onkeydown={event => { if (event.key === 'Escape') { event.preventDefault(); closeRoles(); } }}
+      onclick={event => { if (event.target === roleDialog) closeRoles(); }}>
+      {#if roleMenuOpen}
+      <section class="role-menu">
+        <header><h2 id={`${id}-roles-title`}>Αλλαγή ρόλου</h2>
+          <button type="button" aria-label="Κλείσιμο" onclick={closeRoles}><MobileIcon name="close" size={18} /></button>
+        </header>
+        <div class="role-options">
           {#each roles as option (option)}
-            <button type="button" aria-pressed={option === role} disabled={busy} onkeydown={closeRoles}
-              onclick={() => { roleMenuOpen = false; roleTrigger?.focus(); void onRoleChange(option); }} data-testid={`switch-role-${option}`}>
+            <button type="button" aria-pressed={option === role} disabled={busy}
+              onclick={() => { closeRoles(); if (option !== role) void onRoleChange(option); }} data-testid={`switch-role-${option}`}>
               <span>{ROLE_NAMES[option]}</span>
               <MobileIcon name={option === role ? 'check' : 'arrow'} size={18} />
             </button>
           {/each}
         </div>
+      </section>
       {/if}
-    </div>
-  </header>
+    </dialog>
+  {/if}
 
   <nav class="bottom-nav" aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
     <div class="bottom-items">
@@ -182,14 +177,14 @@
         <button type="button" class:active={selectedPrimaryTab === tab}
           aria-current={selectedPrimaryTab === tab ? (activeTab === tab ? 'page' : 'location') : undefined}
           disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`bottom-tab-${tab}`}>
-          <span class="nav-icon"><MobileIcon name={iconForTab(tab)} size={21} /></span>
+          <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={23} /></span>
           <span class="nav-label">{tabNameFor(tab, role)}</span>
         </button>
-        {#if hasComposer && index === 2}
+        {#if hasComposer && index === 1}
           <button type="button" class="fan-create-action desktop-composer-action" aria-label="Δημιουργία ανάρτησης"
             title="Δημιουργία ανάρτησης" disabled={busy} onclick={() => void onCreatePost?.()}
             data-testid="mobile-create-post">
-            <span class="nav-icon" aria-hidden="true"><MobileIcon name="plus" size={23} /></span>
+            <span class="nav-icon" aria-hidden="true"><MobileIcon name="plus" size={26} /></span>
             <span class="desktop-composer-label">Δημιουργία ανάρτησης</span>
           </button>
         {/if}
@@ -201,7 +196,7 @@
         {#each desktopTabs as tab (tab)}
           <button type="button" aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
             onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`desktop-tab-${tab}`}>
-            <span class="nav-icon"><MobileIcon name={iconForTab(tab)} size={20} /></span>
+            <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={20} /></span>
             <span class="nav-label">{tabNameFor(tab, role)}</span>
           </button>
         {/each}
@@ -214,70 +209,75 @@
 </div>
 
 <style>
-  .mobile-shell { --app-bar: 68px; min-height:100dvh; }
-  .mobile-header { position:sticky; top:0; z-index:50; height:calc(var(--app-bar) + env(safe-area-inset-top,0px)); border-bottom:1px solid var(--lf-line); background:var(--lf-bg); box-shadow:inset 0 2px var(--lf-accent); }
-  .header-inner { position:relative; display:flex; align-items:center; gap:10px; height:100%; margin-inline:auto; padding:env(safe-area-inset-top,0px) clamp(12px,3vw,34px) 0; }
-  .brand { display:flex; flex:1; align-items:center; gap:10px; min-width:0; }
-  .role-trigger { display:flex; align-items:center; gap:8px; max-width:100%; min-width:0; min-height:48px; padding:3px 4px; border:1px solid transparent; border-radius:9px; background:none; color:inherit; text-align:start; cursor:pointer; }
-  .role-trigger:hover:not(:disabled), .role-trigger[aria-expanded='true'] { border-color:var(--lf-line); background:var(--lf-surface); }
-  .club-crest { flex:0 0 34px; width:34px; height:42px; object-fit:contain; }
+  .mobile-shell { --app-bar:72px; min-height:100dvh; }
+  .mobile-header { position:sticky; top:0; z-index:50; height:calc(var(--app-bar) + env(safe-area-inset-top,0px)); border-bottom:1px solid var(--lf-line); background:var(--lf-bg); }
+  .header-inner { display:flex; align-items:center; gap:12px; height:100%; padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px)); }
+  .brand { flex:1; min-width:0; }
+  .role-trigger { display:flex; align-items:center; max-width:100%; min-height:44px; padding:0; border:0; background:none; color:inherit; text-align:start; cursor:pointer; }
+  .club-crest { flex:none; width:35px; height:44px; object-fit:contain; }
   .brand-lockup { display:block; min-width:0; }
-  .brand-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; font:800 clamp(16px,5vw,25px)/1 var(--lf-heading); overflow-wrap:anywhere; }
-  .brand-role { display:flex; align-items:center; gap:5px; margin-top:3px; color:var(--lf-accent-bright); font-size:12px; line-height:1.15; font-weight:600; }
-  .brand-role :global(svg) { flex-shrink:0; }
-  .header-actions { display:flex; align-items:center; gap:6px; }
-  .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:0 0 auto; width:44px; height:44px; padding:0; border:1px solid var(--lf-line); border-radius:3px; background:var(--lf-surface); color:var(--lf-text); cursor:pointer; }
-  .header-action:hover:not(:disabled), .profile-action:hover:not(:disabled), .header-action[aria-current='page'] { border-color:var(--lf-brand-edge); color:var(--lf-accent); }
-  .profile-action { overflow:hidden; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
-  .profile-action:hover:not(:disabled) { background:var(--lf-accent-bright); color:var(--lf-on-accent); }
-  .profile-action[aria-current='page'] { border-color:var(--lf-accent-bright); box-shadow:0 0 0 2px var(--lf-accent-wash); }
+  .brand-role { display:block; color:var(--lf-accent); font-size:13px; font-weight:400; line-height:1.5; }
+  .brand-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:700 24px/1.1 var(--lf-heading); }
+  .header-actions { display:flex; align-items:center; flex:none; gap:4px; }
+  .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; border-radius:2px; background:transparent; color:var(--lf-accent); cursor:pointer; }
+  .back-action { color:var(--lf-text); }
+  .header-action:hover:not(:disabled), .header-action[aria-current='page'] { background:var(--lf-elevated); }
+  .profile-action { overflow:hidden; border:1px solid color-mix(in srgb,var(--lf-accent) 40%,transparent); border-radius:50%; background:var(--lf-elevated); color:var(--lf-text); font-size:18px; font-weight:600; }
+  .profile-action[aria-current='page'] { border-color:var(--lf-accent); }
   .profile-action img { width:100%; height:100%; object-fit:cover; }
-  .notification-count { position:absolute; top:-4px; right:-4px; min-width:20px; padding:2px 4px; border:2px solid var(--lf-bg); border-radius:12px; background:var(--lf-accent); color:var(--lf-on-accent); font-size:10px; font-weight:700; line-height:1.15; text-align:center; }
-  .role-menu { position:absolute; z-index:70; top:calc(61px + env(safe-area-inset-top,0px)); left:clamp(12px,3vw,34px); width:min(285px,calc(100vw - 24px)); padding:8px; border:1px solid var(--lf-line); border-radius:14px; background:var(--lf-surface); box-shadow:0 16px 40px #000000b0; }
-  .role-menu > p { margin:7px 10px 6px; color:var(--lf-muted); font-size:12px; }
-  .role-menu button { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:46px; padding:10px; border:0; border-radius:8px; background:transparent; color:var(--lf-text); text-align:left; cursor:pointer; }
-  .role-menu button:hover:not(:disabled) { background:var(--lf-elevated); }
-  .role-menu button[aria-pressed='true'] { background:var(--lf-accent-wash); color:var(--lf-accent-bright); }
+  .notification-count { position:absolute; top:0; right:0; min-width:16px; padding:2px 4px; border:1px solid var(--lf-bg); border-radius:12px; background:var(--lf-accent); color:var(--lf-on-accent); font-size:10px; font-weight:700; line-height:1.15; text-align:center; }
+  .role-sheet { position:fixed; inset:auto 0 max(16px,env(safe-area-inset-bottom,0px)); width:min(448px,calc(100% - 32px)); max-height:80dvh; margin:0 auto; padding:0; border:0; border-radius:12px; background:transparent; color:var(--lf-text); }
+  .role-sheet::backdrop { background:rgb(0 0 0 / .8); backdrop-filter:blur(4px); }
+  .role-menu { border:1px solid #262626; border-radius:12px; background:#161616; }
+  .role-menu header { display:flex; justify-content:space-between; align-items:center; padding:8px 20px; border-bottom:1px solid #262626; }
+  .role-menu h2 { margin:0; font-size:16px; }
+  .role-menu button { display:flex; align-items:center; justify-content:space-between; min-height:44px; padding:8px 12px; border:0; background:transparent; color:inherit; cursor:pointer; }
+  .role-options { display:grid; gap:10px; padding:20px; }
+  .role-options button { border:1px solid #262626; border-radius:8px; background:#0a0a0a; }
+  .role-options button[aria-pressed='true'] { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-accent); }
+  @media(min-width:640px) { .role-sheet { inset:0; margin:auto; height:fit-content; } }
   .mobile-content { display:block; width:100%; min-width:0; min-height:calc(100dvh - var(--app-bar)); padding:clamp(13px,3vw,32px) clamp(13px,3vw,38px) calc(94px + env(safe-area-inset-bottom,0px)); outline:none; }
   .mobile-content:focus-visible { outline:2px solid var(--lf-accent); outline-offset:-2px; }
-  .bottom-nav { position:fixed; z-index:40; inset:auto 0 0; padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--lf-line); background:#101010; }
-  .bottom-items { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; min-height:68px; padding:5px max(5px,env(safe-area-inset-right,0px)) 5px max(5px,env(safe-area-inset-left,0px)); }
-  .bottom-items > button { display:grid; justify-items:center; align-content:center; gap:4px; min-width:0; min-height:56px; padding:3px 1px; border:0; border-radius:0; border-top:2px solid transparent; background:transparent; color:var(--lf-muted); cursor:pointer; }
-  .nav-icon { display:grid; place-items:center; width:42px; height:27px; }
-  .nav-label { width:100%; font-size:clamp(11px,3vw,13px); font-weight:700; line-height:1.15; text-align:center; overflow-wrap:anywhere; }
-  .bottom-items > button:hover:not(:disabled) { background:var(--lf-surface); color:var(--lf-text); }
-  .bottom-items > button.active { border-top-color:var(--lf-accent); background:#231c12; color:var(--lf-accent-bright); }
-  .composer-action { color:var(--lf-accent); }
-  .mobile-more-action { color:var(--lf-muted); }
-  .mobile-more-action[aria-current='page'] { color:var(--lf-accent); }
-  .fan-create-action { display:grid; place-items:center; align-self:center; justify-self:center; width:48px; height:48px; margin-top:-13px; padding:0; border:1px solid #ffffff52; border-radius:50%; background:var(--lf-accent); color:var(--lf-on-accent); box-shadow:0 5px 22px color-mix(in srgb,var(--lf-accent) 24%,transparent); cursor:pointer; }
-  .fan-create-action:hover:not(:disabled) { transform:translateY(-2px); }
-  .fan-create-action:disabled, .desktop-composer-action:disabled { opacity:.55; cursor:wait; }
-  .desktop-composer-action { display:none; }
-  .fan-create-action.desktop-composer-action { display:grid; }
+  .bottom-nav { position:fixed; z-index:40; inset:auto 0 0; padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--lf-line); background:var(--lf-bg); }
+  .bottom-items { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); min-height:68px; padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px)); }
+  .bottom-items > button { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; min-width:0; min-height:68px; padding:8px 0 5px; border:0; background:transparent; color:#d4d4d8; cursor:pointer; }
+  .nav-icon { display:grid; place-items:center; }
+  .nav-label { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 14px/1.15 var(--lf-heading); color:#b5b5b5; }
+  .bottom-items > button:hover:not(:disabled) { background:var(--lf-surface); }
+  .bottom-items > button.active, .bottom-items > button.active .nav-label { color:var(--lf-accent); }
+  .bottom-items > button.active::before { content:''; position:absolute; top:0; width:20px; height:2px; border-radius:2px; background:var(--lf-accent); }
+  .fan-create-action .nav-icon { width:48px; height:48px; border-radius:50%; background:var(--lf-accent); color:#080808; }
   .desktop-composer-label { display:none; }
   .desktop-extra-nav, .desktop-website { display:none; }
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .skip-link:focus { transform:none; }
+  @media(max-width:1023px) {
+    .brand-lockup { font-size:16px; line-height:1.6; }
+    .brand-role { display:inline; }
+    .brand-name { font:700 16px/1.1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
+    .profile-action span { color:var(--lf-accent); font:600 13px/28px var(--lf-body); }
+    .mobile-content { padding:18px max(16px,env(safe-area-inset-right,0px)) calc(92px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); }
+    :is([data-mobile-tab='calendar'],[data-mobile-tab='matches'],[data-mobile-tab='chat']) .mobile-content { padding-top:4px; }
+    [data-mobile-tab='profile'] .mobile-content { padding-top:16px; }
+    [data-mobile-tab='home'] .mobile-content { padding:14px max(14px,env(safe-area-inset-right,0px)) calc(92px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px)); }
+  }
   @media(max-width:359px) {
-    .header-inner { gap:6px; padding-inline:8px; }
-    .brand { gap:6px; }
-    .role-trigger { gap:5px; padding-inline:1px; }
-    .club-crest { flex-basis:28px; width:28px; }
-    .header-actions { gap:3px; }
-    .nav-label { font-family:var(--lf-heading); font-size:12px; white-space:nowrap; }
+    .header-inner { gap:8px; padding-inline:12px; }
+    .header-actions { gap:0; }
+
+    .nav-label { font-size:13px; }
   }
   @media(min-width:1024px) {
     .mobile-shell { --app-bar:72px; display:grid; grid-template-columns:220px minmax(0,1fr); grid-template-rows:auto 1fr; align-items:start; }
     .mobile-header { grid-column:1/-1; }
     .mobile-content { grid-column:2; grid-row:2; padding-bottom:48px; }
-    .mobile-more-action { display:none; }
     .bottom-nav { position:sticky; grid-column:1; grid-row:2; inset:var(--app-bar) auto auto; top:calc(var(--app-bar) + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; min-height:calc(100dvh - var(--app-bar) - env(safe-area-inset-top,0px)); max-height:calc(100dvh - var(--app-bar) - env(safe-area-inset-top,0px)); overflow:auto; border-top:0; border-right:1px solid var(--lf-line); padding:22px 14px; }
     .bottom-items { display:flex; flex:none; flex-direction:column; gap:4px; padding:0; }
-    .bottom-items > button, .desktop-website { display:flex; align-items:center; gap:10px; min-height:48px; padding:7px 9px; }
+    .bottom-items > button, .desktop-website { display:flex; flex-direction:row; justify-content:flex-start; align-items:center; gap:10px; min-height:48px; padding:7px 9px; }
     .nav-icon { flex:0 0 36px; width:36px; height:34px; }
     .nav-label { width:auto; font-size:14px; text-align:start; }
-    .fan-create-action { display:none; }
+    .fan-create-action .nav-icon { width:36px; height:34px; border-radius:3px; }
+    .bottom-items > button.active::before { inset:0 auto 0 0; width:2px; height:auto; }
     .desktop-composer-action { display:flex; align-items:center; gap:10px; min-height:46px; margin:9px 0 0; padding:8px 10px; border:1px solid var(--lf-line); border-radius:3px; background:var(--lf-surface); color:var(--lf-accent-bright); font-weight:700; text-align:start; cursor:pointer; }
     .desktop-composer-label { display:inline; }
     .desktop-extra-nav { display:grid; flex:none; gap:4px; margin-top:18px; padding-top:12px; border-top:1px solid var(--lf-line); }

@@ -4,6 +4,7 @@
   import {guestLoginHref} from '../guest-navigation';
   import {greekDate,markdownBlocks,inlineTokens,fixtureStatus} from '../../public/content';
   import {formatShopPrice} from '../../public/shop';
+  import type { PublicFixture } from '../../public/types';
   import PublicImage from '../../public/PublicImage.svelte';
   let {tab,view,guest=false,matchId=null}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
@@ -18,6 +19,16 @@
   {#each inlineTokens(value) as token}
     {#if token.kind==='strong'}<strong>{token.text}</strong>{:else}{token.text}{/if}
   {/each}
+{/snippet}
+{#snippet matchCard(match: PublicFixture)}
+  {#if match.competition}<small class="competition">{match.competition}</small>{/if}
+  <h2>
+    <span class="team-name">{#if match.home_team_logo}<PublicImage src={match.home_team_logo} alt="" />{/if}{match.home_team}</span>
+    <strong>{match.home_score!==null && match.away_score!==null ? match.home_score+' – '+match.away_score : 'VS'}</strong>
+    <span class="team-name">{#if match.away_team_logo}<PublicImage src={match.away_team_logo} alt="" />{/if}{match.away_team}</span>
+  </h2>
+  <small><time datetime={match.match_date}>{greekDate(match.match_date)} {match.match_time ?? ''}</time> <span>{fixtureStatus(match)}</span></small>
+  {#if match.venue}<small>{match.venue}</small>{/if}
 {/snippet}
 <section class="in-app-public" data-testid="mobile-public-screen" data-public-tab={tab}>
   <header class="app-workspace-heading"><h1>{view.kind==='article'?view.article.title:TAB_NAMES[tab]}</h1></header>
@@ -100,11 +111,9 @@
         <div class="cards match-cards">{#each matches as match (match.id)}
           {@const href=matchHref(match.id)}
           {#if href}<a class="panel match" class:featured-match={match===featuredMatch} href={href} data-testid="public-match-link">
-            <small><time datetime={match.match_date}>{greekDate(match.match_date)}</time> <span>{fixtureStatus(match)}</span></small>
-            <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
+            {@render matchCard(match)}
           </a>{:else}<article class="panel match">
-            <small><time datetime={match.match_date}>{greekDate(match.match_date)}</time> <span>{fixtureStatus(match)}</span></small>
-            <h2><span>{match.home_team}</span><strong>{match.home_score!==null&&match.away_score!==null?match.home_score+' – '+match.away_score:'–'}</strong><span>{match.away_team}</span></h2>
+            {@render matchCard(match)}
           </article>{/if}
         {:else}<p>Δεν υπάρχουν δημοσιευμένοι αγώνες.</p>{/each}</div>
       {/if}
@@ -204,6 +213,8 @@
   .match h2 strong { padding:5px 9px; background:var(--lf-bg); color:var(--lf-accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
   .featured-match { grid-column:1/-1; gap:19px; padding:clamp(18px,4vw,40px); border-top:3px solid var(--lf-accent); background:linear-gradient(130deg,#2c2619,var(--lf-surface)); }
   .featured-match h2 { font-size:clamp(23px,5.3vw,58px); }
+  .team-name { display:grid; justify-items:center; align-content:center; gap:6px; }
+  .team-name :global(img) { width:36px; height:36px; object-fit:contain; }
   .roster-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr)); }
   .roster-card :global(img) { aspect-ratio:1; object-fit:cover; }
   .catalog-item { align-content:stretch; }
@@ -212,6 +223,25 @@
   .catalog-details strong { color:var(--lf-accent-bright); font-size:19px; font-variant-numeric:tabular-nums; }
   .catalog-details span { padding:3px 6px; border:1px solid var(--lf-line); border-radius:6px; color:var(--lf-muted); font-size:12px; }
   .catalog-details .available { border-color:var(--lf-brand-edge); color:var(--lf-text); }
+  @media(max-width:767px) {
+    .in-app-public { gap:12px; }
+    .in-app-public[data-public-tab='matches'] { padding-top:12px; }
+    .panel { gap:8px; border-radius:12px; }
+    .panel h2, .news-lead h2, .featured-match h2 { font-size:16px; line-height:1.2; }
+    .news-card { padding:16px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-text); }
+    .news-copy, .news-lead .news-copy { gap:6px; padding:0; }
+    .news-card :global(img) { max-height:240px; border-radius:8px; }
+    .news-card small { color:var(--lf-muted); }
+    nav { gap:6px; border:0; }
+    nav a { padding:8px 10px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-surface); font-size:12px; }
+    nav a[aria-current='page'] { border-color:var(--lf-accent); background:var(--lf-accent); color:var(--lf-on-accent); }
+    .article p { font-size:14px; }
+    .public-match-detail, .featured-match { padding:16px; gap:9px; border:1px solid var(--lf-line); background:var(--lf-surface); }
+    .match h2 { padding:8px 0; font:600 13px/1.3 var(--lf-body); }
+    .match h2 strong { background:transparent; color:var(--lf-text); font:700 26px/1 var(--lf-heading); }
+    .match small { font-size:12px; }
+    .competition { text-transform:uppercase; letter-spacing:.04em; }
+  }
   @media(min-width:730px) and (max-width:1023px), (min-width:1180px) {
     .news-lead:has(:global(img)) { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); align-items:stretch; }
     .news-lead :global(img) { height:100%; max-height:430px; }
