@@ -8,7 +8,7 @@ import { render } from 'svelte/server';
 import { newsStructuredData } from '../src/lib/public/news-structured-data.ts';
 
 const article = {
-  id: 'public-news', organization_id: 'lefteria_fc', title: 'Νέα της ομάδας',
+  id: 'public-news', public_slug:'nea-tis-omadas', organization_id: 'lefteria_fc', title: 'Νέα της ομάδας',
   excerpt: 'Αποτελέσματα & ενημέρωση', image_url: 'https://images.example.test/news.jpg',
   created_at: '2026-11-12T10:00:00+02:00', content: 'Body not needed',
   private_note: 'private-sentinel', author_phone: 'private-sentinel'
@@ -27,7 +27,7 @@ test('News structured data contains only visible verified public metadata', () =
   assert.equal(schema.description, article.excerpt);
   assert.equal(schema.dateCreated, '2026-11-12T08:00:00.000Z');
   assert.deepEqual(schema.image, [article.image_url]);
-  assert.match(schema.url, /^https:\/\/lefteriafc\.cy\/news\/[^?]+--public-news$/);
+  assert.equal(schema.url, 'https://lefteriafc.cy/news/nea-tis-omadas');
   assert.equal(schema.mainEntityOfPage['@id'], schema.url);
   for (const key of ['author','publisher','datePublished','dateModified','articleBody'])
     assert.ok(!(key in schema));

@@ -33,7 +33,7 @@
     {#if preview?.recent.length}
       <ul>
         {#each preview.recent as story (story.id)}
-          <li><a href={publicAppHref('news',{article:story.id,organization_id:'lefteria_fc'})} data-testid="mobile-club-recent-story">
+          <li><a href={publicAppHref('news',{article:story.slug,organization_id:'lefteria_fc'})} data-testid="mobile-club-recent-story">
             {#if story.image}<PublicImage src={story.image} alt="" />{/if}
             <span><time datetime={story.date}>{greekDate(story.date)}</time><strong>{story.title}</strong></span>
             <MobileIcon name="arrow" size={17} />

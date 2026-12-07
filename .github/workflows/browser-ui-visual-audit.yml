@@ -59,6 +59,9 @@ jobs:
         env:
           LEFTERIA_UI_ARTIFACTS: ${{ runner.temp }}/lefteria-ui-screenshots
         run: node scripts/ui-mobile-authenticated-audit.mjs
+      - name: Verify news permalinks in the real Fan feed
+        working-directory: frontend
+        run: node scripts/ui-news-permalinks-check.mjs
       - name: Verify Training Hub assessment keyboard focus
         working-directory: frontend
         run: node scripts/ui-mobile-training-journey-focus-check.mjs

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
-const newsArticle = (id) => ({id, title:'Νέα της ομάδας', created_at:'2026-11-01T00:00:00Z'});
+const newsArticle = (id,slug='nea-'+id) => ({id,public_slug:slug,title:'Νέα της ομάδας',created_at:'2026-11-01T00:00:00Z'});
 const newsFixture = {read: () => ({total:1,items:[newsArticle('public-news')]})};
 globalThis.__seoNewsFixture = newsFixture;
 
@@ -98,7 +98,7 @@ test('published sitemap endpoint renders actual anonymous projections; preview n
   assert.equal(globalThis.__seoPageCalls, 2);
   const xml = await published.text();
   assert.match(xml, /<loc>https:\/\/lefteriafc\.cy\/<\/loc>/);
-  assert.match(xml, /\/news\/[^<]+--public-news/);
+  assert.match(xml, /\/news\/nea-public-news<\/loc>/);
   assert.match(xml, /\/academy\/u12<\/loc>/);
   assert.match(xml, /\/pages\/club-history<\/loc>/);
   assert.match(xml, /\/pages\/academy-values\?organization_id=lefteria_fc_academy<\/loc>/);
@@ -152,29 +152,28 @@ test('sitemap accepts zero news and complete offset pages up to the existing 500
     assert.equal(result.status, 200);
     assert.equal(result.headers.get('cache-control'), 'public, max-age=300');
     const xml = await result.text();
-    assert.equal([...xml.matchAll(/--paged-\d+<\/loc>/g)].length, listed);
+    assert.equal([...xml.matchAll(/\/news\/nea-paged-\d+<\/loc>/g)].length, listed);
     if (listed) {
-      assert.match(xml, /--paged-0<\/loc>/);
-      assert.ok(xml.includes('--paged-'+(listed-1)+'</loc>'));
-      assert.ok(!xml.includes('--paged-'+listed+'</loc>'));
+      assert.match(xml, /\/news\/nea-paged-0<\/loc>/);
+      assert.ok(xml.includes('/news/nea-paged-'+(listed-1)+'</loc>'));
+      assert.ok(!xml.includes('/news/nea-paged-'+listed+'</loc>'));
     }
     assert.deepEqual(calls, Array.from({length:Math.max(1,Math.ceil(listed/100))},
       (_, index) => ({offset:index*100,limit:100})));
   }
 });
 
-test('sitemap preserves valid opaque article IDs exactly as emitted by the importer', async (t) => {
+test('sitemap keeps distinct articles with visually similar record IDs at their own published permalinks', async (t) => {
   mockCms(t);
   const { GET } = await import('../src/routes/sitemap.xml/+server.ts');
   t.mock.method(newsFixture, 'read', () => ({
-    total:3,items:[newsArticle('opaque'),newsArticle('\uFEFFopaque\uFEFF'),newsArticle('Opaque')]
+    total:3,items:[newsArticle('opaque','nea-omadas'),newsArticle('\uFEFFopaque\uFEFF','nea-omadas-2'),newsArticle('Opaque','nea-omadas-3')]
   }));
   const result = await GET({url:new URL('https://lefteriafc.cy/sitemap.xml')});
   assert.equal(result.status, 200);
   const xml = await result.text();
-  assert.match(xml, /--opaque<\/loc>/);
-  assert.match(xml, /--%EF%BB%BFopaque%EF%BB%BF<\/loc>/);
-  assert.match(xml, /--Opaque<\/loc>/);
+  for (const slug of ['nea-omadas','nea-omadas-2','nea-omadas-3']) assert.ok(xml.includes('/news/'+slug+'</loc>'));
+  assert.doesNotMatch(xml,/opaque/i);
 });
 
 test('sitemap fails closed on malformed news pages and repeated IDs across a stable total', async (t) => {

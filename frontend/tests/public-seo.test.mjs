@@ -46,7 +46,7 @@ test('published sitemap includes actual public routes, global news and eligible 
     partners: [], sponsors: [], archived_seasons: []
   };
   const articles = [
-    { id: 'published-news', title: 'Ποδόσφαιρο & Ακαδημία', created_at: '2026-11-01T08:00:00Z' },
+    { id: 'published-news', public_slug:'podosfairo-akadimia', title: 'Ποδόσφαιρο & Ακαδημία', created_at: '2026-11-01T08:00:00Z' },
     { id: '<unsafe&', title: 'Other <script>alert(1)</script>', created_at: null }
   ];
   const sites = [
@@ -71,7 +71,7 @@ test('published sitemap includes actual public routes, global news and eligible 
     assert.ok(xml.includes(CANONICAL_PUBLIC_ORIGIN + item), item);
   }
   assert.match(xml, /\/academy\/u12-lemesoy<\/loc>/);
-  assert.match(xml, /\/news\/[^<]+--published-news/);
+  assert.ok(xml.includes('/news/podosfairo-akadimia'));
   assert.match(xml, /<lastmod>2026-11-01<\/lastmod>/);
   assert.match(xml, /\/events\/[^<]+\?scope=academy/);
   assert.doesNotMatch(xml, /minor-first-team|academy-minor|unknown-age|malformed-age|youth-record|foreign-group/);

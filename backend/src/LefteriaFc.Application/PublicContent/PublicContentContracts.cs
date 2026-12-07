@@ -20,7 +20,11 @@ public sealed record PublicAcademyGroup(string Id, string OrganizationId, string
     public IReadOnlyList<string>? PublicSlugAliases { get; init; }
 }
 public sealed record PublicArticle(string Id, string OrganizationId, string Title, string Content,
-    string Excerpt, string? ImageUrl, string Category, string Audience, bool IsFeatured, DateTimeOffset? CreatedAt);
+    string Excerpt, string? ImageUrl, string Category, string Audience, bool IsFeatured, DateTimeOffset? CreatedAt)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublicSlug { get; init; }
+}
 public sealed record PublicFixture(string Id, string OrganizationId, string HomeTeam, string AwayTeam,
     string? HomeTeamLogo, string? AwayTeamLogo, int? HomeScore, int? AwayScore,
     DateOnly MatchDate, string? MatchTime, string? Venue, string? Competition, string Status,

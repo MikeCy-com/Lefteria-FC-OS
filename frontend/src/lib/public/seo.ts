@@ -1,6 +1,6 @@
 import type { PublicArticle, PublicFixture, PublicGroup } from './types';
 import type { PublicSections } from './sections-types';
-import { articleLink } from './content.ts';
+import { articleLink, articlePublicSlug } from './content.ts';
 import { academyGroupLink } from './navigation.ts';
 import { catalogHref, withCatalogSlugs } from './PublicCatalog.ts';
 import { personPublicLink, fixturePublicLink, isIndexablePublicPlayer } from './public-urls.ts';
@@ -77,7 +77,7 @@ export function buildPublicSitemap(data: PublicSitemapData): string {
   // The authenticated source database never enters this feed. Articles come
   // exclusively from the safe, anonymous public-content projection.
   for (const article of data.articles) {
-    if (safeId(article.id)) add(articleLink(article), 'weekly', '0.8', validLastMod(article.created_at));
+    if (safeId(article.id) && articlePublicSlug(article)) add(articleLink(article), 'weekly', '0.8', validLastMod(article.created_at));
   }
 
   for (const group of data.groups) {

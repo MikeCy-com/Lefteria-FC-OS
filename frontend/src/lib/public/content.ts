@@ -1,9 +1,19 @@
 import type { PublicArticle, PublicFixture, PublicNewsScope, PublicOrganization } from './types';
 
+type ArticleAddress = Pick<PublicArticle,'id'|'public_slug'>;
+export function articlePublicSlug(article: Pick<ArticleAddress,'public_slug'>): string | null {
+  const slug = article.public_slug;
+  return typeof slug === 'string' && slug.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+    && !/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/.test(slug) ? slug : null;
+}
 export function articleLink(article: PublicArticle, newsScope: PublicNewsScope = null): string {
-  const slug = article.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('el-GR')
-    .replace(/[^a-z0-9α-ω]+/g, '-').slice(0, 80).replace(/^-+|-+$/g, '');
-  return `/news/${slug ? slug + '--' : ''}${encodeURIComponent(article.id)}${newsScope ? '?organization_id=' + newsScope : ''}`;
+  const slug = articlePublicSlug(article);
+  const owner = article.organization_id;
+  const scope = newsScope ?? (!slug && (owner === 'lefteria_fc' || owner === 'lefteria_fc_academy') ? owner : null);
+  return '/news/' + encodeURIComponent(slug ?? article.id) + (scope ? '?organization_id=' + scope : '');
+}
+export function articleSegment(article: ArticleAddress): string {
+  return articlePublicSlug(article) ?? article.id;
 }
 export function newsLink(newsScope: PublicNewsScope, category = '', page = 1): string {
   const query = new URLSearchParams();

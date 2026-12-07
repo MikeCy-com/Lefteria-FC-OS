@@ -1,6 +1,7 @@
 import type { PublicArticle, PublicOrganization } from '../public/types.ts';
 import type { PublicSections } from '../public/sections-types.ts';
 import { publicLogoUrl } from './club-branding.ts';
+import { articlePublicSlug } from '../public/content.ts';
 
 export const FAN_PUBLICATION_LABELS = {
   story: 'Νέα', photo: 'Φωτογραφίες', sponsor: 'Χορηγοί', product: 'Κατάστημα'
@@ -11,6 +12,7 @@ export type FanPublication = {
   owner: PublicOrganization;
   kind: FanPublicationKind;
   id: string;
+  articleSlug?: string;
   title: string;
   summary: string | null;
   image: string | null;
@@ -53,11 +55,11 @@ export function projectFanPublications(scopes: FanPublishingScope[]): FanPublish
   for (const { owner, articles, sections } of scopes) {
     const add = (target: FanPublication[], kind: FanPublicationKind,
       row: {id: string; organization_id: string}, title: string, summary: string | null,
-      image: string | null, date: string | null = null, link: string | null = null) => {
+      image: string | null, date: string | null = null, link: string | null = null, articleSlug?: string) => {
       if (row.organization_id !== owner || !clean(row.id, 128) || !clean(title, 300)) return;
       const item = { owner, kind, id: row.id, title: title.trim(), summary: clean(summary, 12000),
         image: publicLogoUrl(image), date: date && Number.isFinite(Date.parse(date)) ? date : null,
-        website: website(link) };
+        website: website(link),articleSlug };
       const key = publicationKey(item);
       if (seen.has(key) || (kind === 'photo' && !item.image)) return;
       seen.add(key);
@@ -66,7 +68,7 @@ export function projectFanPublications(scopes: FanPublishingScope[]): FanPublish
 
     if (articles === null) partial = true;
     for (const row of articles ?? [])
-      add(dated, 'story', row, row.title, row.excerpt, row.image_url, row.created_at);
+      add(dated, 'story', row, row.title, row.excerpt, row.image_url, row.created_at, null, articlePublicSlug(row) ?? undefined);
 
     if (sections?.organization_id !== owner) {
       partial = true;

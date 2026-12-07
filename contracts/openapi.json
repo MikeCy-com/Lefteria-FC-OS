@@ -8211,6 +8211,12 @@
           "organization_id": {
             "type": "string"
           },
+          "public_slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "title": {
             "type": "string"
           }

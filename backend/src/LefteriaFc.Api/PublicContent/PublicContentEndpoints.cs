@@ -23,7 +23,7 @@ public static class PublicContentEndpoints
             });
         }).WithName("GetPublicNews").Produces<PublicNewsResult>().Produces<PublicContentError>(400).Produces<PublicContentError>(503);
         group.MapGet("/news/{id}", async (string id, string? organization_id, PublicContentService service, HttpContext context, CancellationToken token) =>
-            await ExecuteNews(organization_id, service, context, token, news => news.SingleOrDefault(row => row.Id == id), notFoundWhenNull: true, articleId: id))
+            await ExecuteNews(organization_id, service, context, token, news => news.SingleOrDefault(), notFoundWhenNull: true, articleId: id))
             .WithName("GetPublicNewsArticle").Produces<PublicArticle>().Produces<PublicContentError>(400).Produces<PublicContentError>(404).Produces<PublicContentError>(503);
         return endpoints;
     }

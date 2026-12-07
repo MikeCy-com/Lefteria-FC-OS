@@ -1,17 +1,16 @@
 import { json } from '@sveltejs/kit';
-import { publicApi } from '../../../lib/server/public-content';
+import { requestNews } from '../../../lib/server/public-content';
 import { requestSections } from '../../../lib/server/public-sections';
 import { projectFanPublications, type FanPublishingScope } from '../../../lib/mobile/fan-club-publications';
 import type { PublicOrganization } from '../../../lib/public/types';
 
 async function readScope(owner: PublicOrganization): Promise<FanPublishingScope> {
   const [news, sections] = await Promise.all([
-    publicApi().GET('/api/public/news', { params: { query: { organization_id: owner, limit: 24, offset: 0 } } })
-      .catch(() => null),
+    requestNews(owner,0,'',24),
     requestSections(owner)
   ]);
-  return { owner, articles: news?.response.status === 200 && Array.isArray(news.data?.items)
-    ? news.data.items : null, sections: sections.value };
+  return { owner, articles: news.status === 200 && Array.isArray(news.value?.items)
+    ? news.value.items : null, sections: sections.value };
 }
 
 // This endpoint exposes published club content only. Both upstream clients omit credentials.

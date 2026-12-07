@@ -93,11 +93,14 @@ public sealed class PostgresAdminNewsRepository(WebAdminConnections connections,
                     throw new WebAdminException(503, "public_content_unavailable", "Public content is not initialized.");
 
             PublicArticle article;
+            string publicSlug;
             long version;
             await using (var fetch = Command("""
-                SELECT COALESCE(e.data_json,d.data_json)::text,COALESCE(e.version,0)
+                SELECT COALESCE(e.data_json,d.data_json)::text,COALESCE(e.version,0),r.canonical_slug
                 FROM public_content.documents d
                 LEFT JOIN public_content.edits e USING(kind,organization_id,id)
+                JOIN public_content.published_news_routes r ON r.organization_id=d.organization_id
+                  AND r.article_id=d.id AND r.alias=r.canonical_slug
                 WHERE d.kind='news' AND d.organization_id=@org AND d.id=@id
                 """))
             {
@@ -108,6 +111,7 @@ public sealed class PostgresAdminNewsRepository(WebAdminConnections connections,
                 article = JsonSerializer.Deserialize<PublicArticle>(reader.GetString(0), Json) ??
                     throw new InvalidOperationException("Invalid safe public article.");
                 version = reader.GetInt64(1);
+                publicSlug = reader.GetString(2);
                 if (await reader.ReadAsync(ct)) throw new InvalidOperationException("Ambiguous public article.");
                 if (article.Id != articleId || article.OrganizationId != organization)
                     throw new InvalidOperationException("Incorrect public article owner.");
@@ -159,7 +163,7 @@ public sealed class PostgresAdminNewsRepository(WebAdminConnections connections,
             }
 
             await transaction.CommitAsync(ct);
-            return new(version, article);
+            return new(version, article with { PublicSlug = publicSlug });
         }
         catch (PostgresException e) when (e.SqlState == "P0001" && e.MessageText == "admin_club_session_lock_missing")
         { throw DeniedSession(); }

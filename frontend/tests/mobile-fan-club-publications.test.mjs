@@ -9,7 +9,7 @@ const row=(owner,id)=>({id,organization_id:owner,title:id,name:id,description:nu
 
 test('fan stream preserves the owner and published identity across different content types',()=>{
   const club=source(first),school=source(academy);
-  club.articles=[row(first,'same'),row(academy,'foreign')];
+  club.articles=[{...row(first,'same'),public_slug:'nea-prwtis-omadas'},row(academy,'foreign')];
   school.sections.gallery=[row(academy,'same'),row(academy,'same'),{...row(academy,'bad'),image_url:'javascript:document.cookie'}];
   club.sections.sponsors=[{...row(first,'partner'),website:'https://example.test/partner'}];
   club.sections.products=[row(first,'kit')];
@@ -18,6 +18,7 @@ test('fan stream preserves the owner and published identity across different con
   assert.deepEqual(feed.items.map(publicationKey),[
     'story:lefteria_fc:same','photo:lefteria_fc_academy:same','sponsor:lefteria_fc:partner','product:lefteria_fc:kit']);
   assert.equal(feed.items[2].website,'https://example.test/partner');
+  assert.equal(feed.items[0].articleSlug,'nea-prwtis-omadas');
 });
 
 test('reports separate publication outages and strips unsafe sponsor links and images',()=>{

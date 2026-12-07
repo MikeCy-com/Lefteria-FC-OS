@@ -39,10 +39,12 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             // never materialize Version (or any editor metadata) under its role.
             .Select(row => new { row.Id, row.DataJson })
             .ToDictionaryAsync(row => row.Id, row => row.DataJson, token);
+        var newsRoutes = await ReadNewsRoutesAsync(organizationId, null, token);
         var news = Read<PublicArticle>(PublicContentKinds.News)
             .Select(row => newsEdits.TryGetValue(row.Id, out var edited)
                 ? JsonSerializer.Deserialize<PublicArticle>(edited, Options) ??
                     throw new InvalidOperationException("Invalid edited public article.") : row)
+            .Select(row => row with { PublicSlug = newsRoutes.GetValueOrDefault((row.OrganizationId,row.Id)) })
             .OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
 
         // Academy navigation must reflect the actual group records managed in
@@ -125,8 +127,18 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
             await transaction.CommitAsync(token);
             return Array.Empty<PublicArticle>();
         }
+        var routes = await ReadNewsRoutesAsync(organizationId, articleId, token);
+        if (articleId is not null && routes.Count > 0)
+        {
+            // An unscoped legacy ID can identify the same imported story in
+            // both editions. A registered URL identifies precisely one edition.
+            if (routes.Count == 1) organizationId = routes.Keys.Single().Organization;
+            articleId = routes.Keys.First().Id;
+        }
         var query = database.Set<PublicContentDocumentRecord>().AsNoTracking().Where(row => row.Kind == PublicContentKinds.News);
         if (organizationId is not null) query = query.Where(row => row.OrganizationId == organizationId);
+        // No registered route may still mean an exact published raw ID. Never
+        // resolve a title or a date, or look at another edition for a scoped read.
         // Detail reads materialize only the requested ID across permitted
         // organizations. Preserve the existing .NET ordinal owner precedence.
         if (articleId is not null) query = query.Where(row => row.Id == articleId);
@@ -147,10 +159,35 @@ public sealed class PostgresPublicContentRepository(LefteriaDbContext database) 
                 newsEdits.TryGetValue((row.OrganizationId, row.Id), out var edited)
                     ? edited : row.DataJson, Options) ??
                 throw new InvalidOperationException("Invalid public projection."))
+            .Select(row => row with { PublicSlug = routes.GetValueOrDefault((row.OrganizationId,row.Id)) })
             .GroupBy(row => row.Id, StringComparer.Ordinal).Select(group => group.First())
             .OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
         await transaction.CommitAsync(token);
         return articles;
+    }
+
+    private sealed class NewsRoute
+    {
+        public string OrganizationId { get; init; } = "";
+        public string ArticleId { get; init; } = "";
+        public string CanonicalSlug { get; init; } = "";
+    }
+
+    private async Task<Dictionary<(string Organization, string Id),string>> ReadNewsRoutesAsync(
+        string? organization, string? selector, CancellationToken token)
+    {
+        var rows = await database.Database.SqlQueryRaw<string>("""
+            SELECT COALESCE(jsonb_agg(jsonb_build_object('organization_id',organization_id,
+              'article_id',article_id,'canonical_slug',canonical_slug)),'[]'::jsonb)::text AS "Value"
+            FROM public_content.published_news_routes
+            WHERE (@owner IS NULL OR organization_id=@owner)
+              AND ((alias=canonical_slug AND (@selector IS NULL OR article_id=@selector)) OR alias=@selector)
+            """,
+            new NpgsqlParameter("owner",NpgsqlTypes.NpgsqlDbType.Text) { Value=(object?)organization ?? DBNull.Value },
+            new NpgsqlParameter("selector",NpgsqlTypes.NpgsqlDbType.Text) { Value=(object?)selector ?? DBNull.Value })
+            .SingleAsync(token);
+        return (JsonSerializer.Deserialize<NewsRoute[]>(rows,Options) ?? [])
+            .ToDictionary(row => (row.OrganizationId,row.ArticleId), row => row.CanonicalSlug);
     }
 }
 

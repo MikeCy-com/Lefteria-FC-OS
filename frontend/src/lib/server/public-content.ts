@@ -33,7 +33,7 @@ async function requestSite(organization: PublicOrganization): Promise<{ value: P
     return { value: result.data ?? null, status: result.response.status };
   } catch { return { value: null, status: 503 }; }
 }
-async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
+export async function requestNews(organization: PublicNewsScope, offset: number, category: string, limit = 12): Promise<{ value: PublicNews | null; status: number }> {
   try {
     const result = await publicApi().GET('/api/public/news', { params: { query: { ...(organization ? { organization_id: organization } : {}), offset, limit, ...(category ? { category } : {}) } } });
     return { value: result.data ?? null, status: result.response.status };
@@ -170,6 +170,11 @@ export async function loadPublicArticle(url: URL, slug: string) {
   const articleTask = (async () => {
     let result = await requestArticle(newsScope, candidates[0]);
     if (result.status === 404 && candidates.length > 1) result = await requestArticle(newsScope, candidates[1]);
+    if (result.status === 200 && result.value) {
+      const owner = result.value.organization_id;
+      if ((owner !== 'lefteria_fc' && owner !== 'lefteria_fc_academy') || (newsScope && newsScope !== owner))
+        return {value:null,status:404};
+    }
     return result;
   })();
   const [site, article] = await Promise.all([loadPublicSite(url), articleTask]);

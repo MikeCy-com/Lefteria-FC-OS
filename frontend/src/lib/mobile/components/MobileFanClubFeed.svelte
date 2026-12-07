@@ -28,7 +28,7 @@
     return '/app?' + params;
   }
   function detailHref(item: FanPublication) {
-    return item.kind === 'story' ? publicAppHref('news', { article:item.id, organization_id:item.owner })
+    return item.kind === 'story' ? publicAppHref('news', { article:item.articleSlug ?? item.id, organization_id:item.owner })
       : feedHref(filter, publicationKey(item));
   }
   const ownerName = (item: FanPublication) => item.owner === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Ακαδημία';
