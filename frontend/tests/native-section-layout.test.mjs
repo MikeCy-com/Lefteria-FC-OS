@@ -15,7 +15,7 @@ const roster='canonical-team-roster-sections';
 test('native section layouts resolve legacy records to the current native module order',()=>{
   assert.deepEqual(defaultNativeSectionLayout(home)?.placements.map(item=>item.id),[
     'hero','destinations','editorial','sideline-promo','news','match-center',
-    'player-of-the-month','standings','academy-spotlight','reviews','sponsors'
+    'standings','player-of-the-month','academy-spotlight','reviews','sponsors'
   ]);
   assert.deepEqual(defaultNativeSectionLayout(roster)?.placements.map(item=>item.id),[
     'editorial','team-content','sponsors'
