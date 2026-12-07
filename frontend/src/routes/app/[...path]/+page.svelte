@@ -87,6 +87,12 @@
     url.searchParams.set('date', date);
     void goto(url, { replace: true, reset: false, state: page.state });
   }
+  async function selectCalendarChild(playerId: string) {
+    if(role!=='parent' || !$controller.calendar?.players.some(player=>player.id===playerId)) return;
+    const url = new URL(page.url.href);
+    url.searchParams.set('player_id',playerId);
+    await goto(url,{replace:true,reset:false,state:page.state});
+  }
   const directoryGroups = [
     { title: 'Εκπαίδευση', tabs: ['hub','traininghub','education'] },
     { title: 'Οικογένεια', tabs: ['children','notifications'] },
@@ -117,7 +123,10 @@
   const feedbackFromRoster = $derived(role==='coach' && activeTab==='squad' && page.url.searchParams.get('from')==='roster');
   const rosterRecipient = $derived(feedbackFromRoster ? page.url.searchParams.get('recipient') : null);
   const locationTitle = $derived(familySettings ? 'Οικογένεια' : coachRoster ? 'Ρόστερ' : undefined);
-  const hasBack = $derived(!!backScope && !!role && (familySettings || coachRoster || feedbackFromRoster || !primaryTabs(role).includes(activeTab)));
+  const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&
+    $controller.calendar?.identity_id===user?.id && $controller.calendar?.role==='parent' &&
+    !!$controller.calendar.selected_player_id && $controller.calendar.selected_player_id===page.url.searchParams.get('player_id'));
+  const hasBack = $derived(!!backScope && !!role && (scopedChildCalendar || familySettings || coachRoster || feedbackFromRoster || !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
@@ -305,12 +314,12 @@
 <svelte:head><title>{locationTitle ?? tabNameFor(activeTab, role)} | Λευτεριά FC</title><meta name="robots" content="noindex" /></svelte:head>
 
 {#if $controller.status === 'authenticated' && user && role}
-  <MobileShell {role} {activeTab} primaryDetail={inChatRecord} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
+  <MobileShell {role} {activeTab} primaryDetail={inChatRecord || scopedChildCalendar} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => goBack(familySettings ? '/app?tab=profile' : feedbackFromRoster ? '/app?tab=squad&view=roster' : '/app') : undefined}
+    onBack={hasBack && !composing ? () => goBack(scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : feedbackFromRoster ? '/app?tab=squad&view=roster' : '/app') : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
@@ -617,7 +626,7 @@
         {:else}
           {#key `${user.id}:${role}:${activeTab}:${trainingCalendar}:${calendarDetail?.kind ?? ''}:${calendarDetail?.id ?? ''}:${role === 'management' ? $controller.organization?.organization_id : ''}`}
             <MobileCalendar {role} matchController={controller} initialFilter={activeTab === 'matches' ? 'match' : trainingCalendar ? 'training' : 'all'} initialEvent={calendarDetail} detailHref={calendarReturnHref} initialPlayerId={role === 'parent' ? page.url.searchParams.get('player_id') : null}
-              initialDate={activeTab === 'calendar' && !calendarDetail ? calendarDate : null} onDateChange={saveCalendarDate}
+              initialDate={activeTab === 'calendar' && !calendarDetail ? calendarDate : null} onDateChange={saveCalendarDate} onPlayerChange={selectCalendarChild}
               calendar={$controller.calendar} status={$controller.calendarStatus} error={$controller.calendarError}
               loadingMore={$controller.calendarLoadingMore} busy={$controller.busy}
               responses={$controller.calendarResponses} responsesKey={$controller.calendarResponsesKey}

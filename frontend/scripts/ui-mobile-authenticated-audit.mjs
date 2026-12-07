@@ -31,7 +31,8 @@ const viewports=[
 const roleTab={parent:'children',player:'hub',coach:'squad',fan:'gamehub',management:'teams'};
 async function openClubDirectory(page) {
   await page.getByTestId('mobile-profile').click();
-  await page.getByRole('button',{name:'Ενότητες συλλόγου',exact:true}).click();
+  await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
+  await page.getByRole('main').getByRole('button',{name:'Ενότητες συλλόγου',exact:true}).click();
 }
 const results=[],failures=[];
 let server,browser,logs='';
