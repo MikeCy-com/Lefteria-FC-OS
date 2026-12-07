@@ -234,6 +234,8 @@ try {
           await publicationBack.click();
           await page.waitForURL(url=>url.searchParams.get('channel')==='sponsor' && !url.searchParams.has('publication'));
           await feed.getByRole('heading',{name:'Χορηγοί',exact:true}).waitFor();
+          assert.equal(meChecks,expectedMeChecks,'Publication navigation must reuse the verified session');
+          expectedMeChecks++;
           await page.goto(publicationUrl);
           await detail.getByRole('heading',{name:'Χορηγός δοκιμής'}).waitFor();
           await publicationBack.click();
