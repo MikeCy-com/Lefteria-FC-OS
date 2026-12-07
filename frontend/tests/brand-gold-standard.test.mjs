@@ -18,11 +18,7 @@ function scan(root, results = []) {
       if (path === join(backend, 'LefteriaFc.Infrastructure', 'Persistence', 'Migrations')) continue;
       scan(path, results);
     } else if (item.isFile() && activeTypes.test(path)) {
-      // The original phone application's accent is local to its compact theme.
-      const source = readFileSync(path, 'utf8');
-      const text = path === join(frontend, 'lib/mobile/components/mobile-theme.css')
-        ? source.replace(/(@media \(max-width: 1023px\)\s*\{\s*\.lf-mobile-theme\s*\{[^}]*?)--lf-accent: #f5a623;/, '$1')
-        : source;
+      const text = readFileSync(path, 'utf8');
       if (forbidden.test(text)) results.push(path);
     }
   }

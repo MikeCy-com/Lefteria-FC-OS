@@ -105,6 +105,9 @@ public static partial class MobileIdentityEndpoints
 
         var management = endpoints.MapGroup("/api/mobile/management").WithTags("Mobile organization")
             .RequireAuthorization(IdentityServices.Policy);
+        management.MapGet("/workspace", (HttpContext context, LefteriaFc.Infrastructure.ClubCalendar.PostgresManagementTerritory store, CancellationToken token) =>
+                Execute(() => store.ReadAsync(MobilePrincipal.Read(context.User),token),context))
+            .WithName("GetMobileManagementWorkspace").Produces<MobileOrganizationContextDto>().WithMobileErrors();
         management.MapGet("/organization", (MobileAuthService service, HttpContext context, CancellationToken token) =>
                 Execute(() => service.GetOrganizationAsync(MobilePrincipal.Read(context.User), token), context))
             .WithName("GetMobileOrganization").Produces<MobileOrganizationContextDto>().WithMobileErrors();

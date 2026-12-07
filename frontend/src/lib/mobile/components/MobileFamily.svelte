@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { childProfileHref } from '../parent-child-progress.ts';
   import MobileIcon from './MobileIcon.svelte';
   import type { components } from '../../api/schema';
   import './mobile-theme.css';
@@ -265,6 +266,8 @@
               <span class="child-schedule"><MobileIcon name="calendar" size={15}/><span>Πρόγραμμα</span></span>
             </a>
             <div class="family-child-body">
+              <a class="family-calendar-link" href={busy ? undefined : childProfileHref(child.id)} aria-disabled={busy}
+                onclick={followLink} data-testid="family-child-profile"><MobileIcon name="user" size={15}/>Προφίλ παίκτη</a>
               {#if active}
                 <p class="active-access"><MobileIcon name="shield" size={15}/>Ενεργή πρόσβαση παίκτη</p>
               {/if}

@@ -86,7 +86,7 @@ test('bootstrap exchanges an opaque saved token only after me rejects it and ado
         assert.equal(controller.getState().user, null);
         return Response.json({ token: newToken, user: returnedUser, role, available_roles: profile.available_roles });
       }
-      assert.equal(path, '/api/mobile/management/organization');
+      assert.equal(path, '/api/mobile/management/workspace');
       assert.equal(authorization, `Bearer ${newToken}`);
       return Response.json({ available_organizations: [], organization_id: null, organization_name: null, requires_organization_selection: true });
     }, { mobile_token: oldToken, mobile_available_roles: '["management"]' });
@@ -236,7 +236,7 @@ test('an unavailable legacy handoff clears previously rendered private profile o
   const { controller, values } = setup(({ path, authorization }) => {
     if (path.endsWith('/exchange-legacy')) return Response.json({ detail: 'Bridge unavailable' }, { status: 503 });
     if (authorization === 'Bearer old-token') return Response.json({ detail: 'Old token' }, { status: 401 });
-    if (path.endsWith('/organization')) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
+    if ((path.endsWith('/organization') || path.endsWith('/management/workspace'))) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
       organization_id: 'club', organization_name: 'Club', requires_organization_selection: false });
     if (path.endsWith('/players-list')) return Response.json({ players: playerOptions });
     return Response.json(profile);
@@ -417,7 +417,7 @@ test('team preference PUT uses each selected role identity JWT with no caller-se
   for (const role of ['fan', 'parent', 'player', 'coach', 'management']) {
     const profile = identity(role, { favorite_team: 'first_team' });
     const { controller, requests, values } = setup(({ path, method, body }) => {
-      if (path.endsWith('/organization')) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
+      if ((path.endsWith('/organization') || path.endsWith('/management/workspace'))) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
         organization_id: 'club', organization_name: 'Club', requires_organization_selection: false });
       if (method === 'GET') return Response.json(profile);
       return Response.json({ ok: true, user: { ...profile, favorite_team: body.favorite_team } });
@@ -567,7 +567,7 @@ test('own profile details PUT applies fresh server fields and timestamp without 
     const changed = { ...profile, first_name: 'Updated', last_name: 'Member', name: 'Updated Member',
       birthday: '2000-01-02', email: '', updated_at: '2026-10-25T18:30:00Z' };
     const { controller, requests, values } = setup(({ path, method }) => {
-      if (path.endsWith('/organization')) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
+      if ((path.endsWith('/organization') || path.endsWith('/management/workspace'))) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
         organization_id: 'club', organization_name: 'Club', requires_organization_selection: false });
       return Response.json(method === 'PUT' ? changed : profile);
     }, { mobile_token: `${role}-token` });
@@ -655,7 +655,7 @@ test('avatar upload sends one authenticated multipart file and applies only the 
     let stored = profile;
     const avatarUrl = '/api/uploads/avatars/verified-photo.jpg';
     const { controller, requests, values } = setup(({ path, method }) => {
-      if (path.endsWith('/organization')) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
+      if ((path.endsWith('/organization') || path.endsWith('/management/workspace'))) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
         organization_id: 'club', organization_name: 'Club', requires_organization_selection: false });
       if (method === 'POST') {
         assert.equal(controller.getState().user.avatar_url, profile.avatar_url);
@@ -808,7 +808,7 @@ test('player picker loads the authenticated minimal directory for all five roles
   for (const role of ['fan', 'parent', 'player', 'coach', 'management']) {
     const profile = identity(role, { favourite_player_id: 'unlisted-saved-id' });
     const { controller, requests, writes, values } = setup(({ path }) => {
-      if (path.endsWith('/organization')) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
+      if ((path.endsWith('/organization') || path.endsWith('/management/workspace'))) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
         organization_id: 'club', organization_name: 'Club', requires_organization_selection: false });
       return Response.json(path.endsWith('/players-list') ? { players: playerOptions } : profile);
     }, { mobile_token: `${role}-token` });
@@ -943,7 +943,7 @@ test('favourite-player save and explicit empty-string clear use the current own 
   for (const role of ['fan', 'parent', 'player', 'coach', 'management']) {
     let profile = identity(role, { favourite_player_id: 'unlisted-saved-id' });
     const { controller, requests, values } = setup(({ path, method, body }) => {
-      if (path.endsWith('/organization')) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
+      if ((path.endsWith('/organization') || path.endsWith('/management/workspace'))) return Response.json({ available_organizations: [{ id: 'club', name: 'Club' }],
         organization_id: 'club', organization_name: 'Club', requires_organization_selection: false });
       if (path.endsWith('/players-list')) return Response.json({ players: playerOptions });
       if (method === 'PUT') profile = { ...profile, favourite_player_id: body.favourite_player_id || null };
@@ -1004,7 +1004,7 @@ test('picker 401 invalidates pending own writes and organization requests before
       let organizationReads = 0;
       const { controller, values } = setup(({ path, method }) => {
         if (path.endsWith('/players-list')) { pickerStarted.resolve(); return picker.promise; }
-        if (path.endsWith('/organization')) {
+        if ((path.endsWith('/organization') || path.endsWith('/management/workspace'))) {
           if (method === 'GET' && ++organizationReads === 1) return Response.json(organization);
           workStarted.resolve();
           return work.promise;

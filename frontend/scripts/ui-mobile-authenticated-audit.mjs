@@ -133,7 +133,7 @@ try {
             await route.fulfill({...response,status:200,body:JSON.stringify({
               player_id:'directory-10',organization_id:'lefteria_fc_academy',total:0,goals:[]
             })});
-          }else if(apiPath==='/api/mobile/management/organization' && role==='management'){
+          }else if(apiPath==='/api/mobile/management/workspace' && role==='management'){
             await route.fulfill({...response,status:200,
               body:JSON.stringify({available_organizations:[],organization_id:null,
                 organization_name:null,requires_organization_selection:true})});

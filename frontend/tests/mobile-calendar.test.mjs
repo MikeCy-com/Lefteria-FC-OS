@@ -54,7 +54,7 @@ function setup(handler, role = 'parent') {
       requests.push(call);
       const result = await handler(call, requests);
       if (result !== undefined) return result;
-      if (call.path.endsWith('/organization')) return Response.json(organization());
+      if ((call.path.endsWith('/organization') || call.path.endsWith('/management/workspace'))) return Response.json(organization());
       if (call.path.endsWith('/me')) return Response.json(identity(role));
       throw new Error(`Unexpected request ${call.method} ${call.path}`);
     }
@@ -73,7 +73,7 @@ test('all four member roles load real scoped calendars; fan and missing organiza
       authorization: `Bearer ${role}-token`, cache: 'no-store', body: undefined });
   }
   for (const role of ['fan', 'management']) {
-    const { controller, requests } = setup(({ path }) => path.endsWith('/organization') ? Response.json(organization(null)) : undefined, role);
+    const { controller, requests } = setup(({ path }) => (path.endsWith('/organization') || path.endsWith('/management/workspace')) ? Response.json(organization(null)) : undefined, role);
     await controller.bootstrap();
     const before = requests.length;
     assert.equal(await controller.loadCalendar('2026-10'), false);
@@ -129,7 +129,7 @@ test('detail event failure is visible and fan or malformed identities cannot req
   assert.equal(await unavailable.controller.loadCalendarEvent('training','missing'),false);
   assert.equal(unavailable.controller.getState().calendarStatus,'error');
   for (const [role,id] of [['fan','event'],['parent','../secret']]) {
-    const {controller,requests}=setup(({path})=>path.endsWith('/organization')?Response.json(organization()):undefined,role);
+    const {controller,requests}=setup(({path})=>(path.endsWith('/organization') || path.endsWith('/management/workspace'))?Response.json(organization()):undefined,role);
     await controller.bootstrap();
     const count=requests.length;
     assert.equal(await controller.loadCalendarEvent('event',id),false);
@@ -301,7 +301,7 @@ test('role, organization, logout, new bootstrap and revoked current identities i
     const { controller, values } = setup(({ path, method }) => {
       if (path === '/api/mobile/calendar') { started.resolve(); return old.promise; }
       if (path.endsWith('/switch-role')) return Response.json({ token: 'coach-token', user: identity('coach'), role: 'coach', available_roles: ['coach', 'fan'] });
-      if (path.endsWith('/organization') && method === 'POST') return Response.json(organization('academy'));
+      if ((path.endsWith('/organization') || path.endsWith('/management/workspace')) && method === 'POST') return Response.json(organization('academy'));
       if (path.endsWith('/me') && restored) return Response.json(identity(role, { current_role_available: transition !== 'revoked' }));
     }, role);
     await controller.bootstrap();

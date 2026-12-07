@@ -34,10 +34,10 @@ test('education materials cover four stages and both family audiences without se
     assert.doesNotMatch(JSON.stringify(article),
       /phone|medical_record|private_token|student_id|student_number|password|api_key/i);
   }
-  assert.equal(allowedTabs('parent').includes('education'),true);
+  assert.equal(allowedTabs('parent').includes('hub'),true);
   for(const role of ['fan','player','coach','management'])
     assert.equal(allowedTabs(role).includes('education'),false);
-  assert.equal(normalizeTab('education','parent'),'education');
+  assert.equal(normalizeTab('education','parent'),'hub');
   for(const role of ['fan','player','coach','management'])
     assert.equal(normalizeTab('education',role),'home');
 });
@@ -84,10 +84,10 @@ test('Academy education SSR includes age filters, educational disclaimers and sa
   assert.match(route,/activeTab === 'hub'/);
   assert.match(route,/role === 'parent' \|\| role === 'player' \|\| role === 'fan'/);
   assert.match(route,/<MobileAcademyEducation viewerRole=\{role\} \/>/);
-  assert.match(route,/onEducation=\{\(\) => openTab\('hub'\)\}/);
+  assert.match(route,/<MobilePersonalLearningJourney/);
   const home=readFileSync(new URL('../src/lib/mobile/components/MobileParentHome.svelte',import.meta.url),'utf8');
-  assert.match(home,/data-testid="parent-shortcut-education"/);
-  assert.match(home,/onEducation\(\)/);
+  assert.match(home,/data-testid="parent-home-promo"/);
+  assert.match(home,/href="\/app\?tab=hub"/);
 });
 
 test('first-party education has no unauthorized Academy approval or fake publish backend',()=>{

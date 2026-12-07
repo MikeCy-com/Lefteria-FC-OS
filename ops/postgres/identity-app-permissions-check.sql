@@ -34,6 +34,12 @@ BEGIN
     THEN RAISE EXCEPTION 'training_hub_private_storage_exposed: %',private_table;
     END IF;
   END LOOP;
+  IF NOT row_security_active('club.family_coach_reports')
+    OR has_table_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,REFERENCES')
+    OR NOT has_function_privilege(current_user,'club.read_mobile_family_child_progress(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.publish_mobile_family_coach_report(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,text)','EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid restricted family coach report permissions'; END IF;
   IF has_function_privilege(current_user,
        'hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text)','EXECUTE')
     THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';

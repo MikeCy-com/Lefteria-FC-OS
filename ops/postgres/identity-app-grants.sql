@@ -489,8 +489,14 @@ GRANT EXECUTE ON FUNCTION club.read_mobile_chat_groups(uuid,text,text,timestampt
   TO :"app_role";
 
 -- Mobile coaches can read the recorded training totals for their current groups.
+GRANT EXECUTE ON FUNCTION club.mobile_management_session_current(uuid,bigint,uuid,text,timestamptz), club.mobile_management_territory(uuid,text,timestamptz) TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_mobile_coach_training_attendance(uuid,bigint,uuid,text,text,timestamptz,date)
   TO :"app_role";
+
+-- Family reports require a current direct guardian or assigned coach in the verified device session.
+REVOKE ALL ON TABLE club.family_coach_reports FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_mobile_family_child_progress(uuid,bigint,uuid,text,text,timestamptz,text),
+  club.publish_mobile_family_coach_report(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,text) TO :"app_role";
 
 -- Private coach-authored player feedback stays in a separate draft store.
 -- The member runtime can invoke only the canonical assignment-checked writer;

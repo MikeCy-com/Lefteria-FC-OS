@@ -44,9 +44,8 @@ internal sealed partial class IdentityHttpChecks
                 "Scoped app chat directory exposed private identities or children.");
         }
 
-        // Management sees only their currently selected, granted organization.
-        await PostAsync(management,"/api/mobile/management/organization",
-            new{organization_id=OrganizationIds.Academy},200);
+        // Management sees only their currently granted organization.
+        await SetManagementTestGrantsAsync(input,"super_admin",OrganizationIds.Academy);
         try
         {
             AssertGroups(await GetAsync(management,ChatDirectoryPath,200),
@@ -54,8 +53,7 @@ internal sealed partial class IdentityHttpChecks
         }
         finally
         {
-            await PostAsync(management,"/api/mobile/management/organization",
-                new{organization_id=OrganizationIds.Club},200);
+            await SetManagementTestGrantsAsync(input,"super_admin",OrganizationIds.Club);
         }
     }
 

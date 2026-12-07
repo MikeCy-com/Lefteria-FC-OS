@@ -19,7 +19,7 @@ test('all declared deep links remain inside the active mobile role', () => {
       ]) {
         const resolved = tabFromLocation(location, role);
         assert.ok(allowed.has(resolved), `${role} exposed ${resolved} via ${tab}`);
-        assert.equal(resolved, allowed.has(tab) ? tab : 'home', `${role} resolved ${tab}`);
+        assert.equal(resolved, role==='parent' && tab==='education' ? 'hub' : allowed.has(tab) ? tab : 'home', `${role} resolved ${tab}`);
         const highlighted = contextualBottomTabFor(resolved, role);
         assert.ok(highlighted === null || primary.has(highlighted), `${role} highlighted ${highlighted}`);
         if (role !== 'fan') assert.equal(fanPublicDestination(resolved, role), null);

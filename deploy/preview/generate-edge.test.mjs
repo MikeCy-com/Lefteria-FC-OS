@@ -9,9 +9,17 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 116 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 119 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 116);
+  assert.equal(operations.length, 119);
+  for (const [method, path] of [
+    ['GET','/api/mobile/management/workspace'],
+    ['GET','/api/mobile/family/children/player-1/training-progress'],
+    ['POST','/api/mobile/coach/players/player-1/family-reports']
+  ]) {
+    assert.equal(permits(contract, method, path), true);
+    assert.equal(permits(contract, method==='GET'?'POST':'GET', path), false);
+  }
   assert.equal(permits(contract, 'GET', '/api/mobile/coach/attendance/stats'), true);
   assert.equal(permits(contract, 'POST', '/api/mobile/coach/attendance/stats'), false);
   for (const operation of operations) {
@@ -286,7 +294,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 116);
+  assert.equal(protectedOperations(changed).length, 119);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });

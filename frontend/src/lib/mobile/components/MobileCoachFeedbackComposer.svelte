@@ -3,6 +3,7 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {CoachFeedbackTarget,CoachFeedbackDraft,CoachFeedbackApproved} from '../coach-feedback-composer.ts';
   import {coachFeedbackTargetKey as key,validCoachText} from '../coach-feedback-composer.ts';
+  import MobileFamilyReportComposer from './MobileFamilyReportComposer.svelte';
   import './mobile-theme.css';
 
   let {controller,rosterRecipient=null}:{controller:MobileAuthController;rosterRecipient?:string|null}=$props();
@@ -165,6 +166,9 @@
       </section>
     {/if}
     </div>
+  {/if}
+  {#if selected && stage==='edit'}
+    {#key key(selected)}<MobileFamilyReportComposer {controller} target={selected}/>{/key}
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <p class="explain">Μην καταγράφεις ιατρικές πληροφορίες, συγκρίσεις με συμπαίκτες ή παρατηρήσεις που δεν έχεις κάνει προσωπικά. Ο AI agent δεν μπορεί να εγκρίνει ή να στείλει μήνυμα αντί για εσένα.</p>

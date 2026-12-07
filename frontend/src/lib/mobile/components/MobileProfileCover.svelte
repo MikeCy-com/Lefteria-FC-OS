@@ -17,13 +17,13 @@
 <style>
   .profile-cover {
     position:relative; isolation:isolate; height:144px; overflow:hidden;
-    background:radial-gradient(ellipse at 76% 15%,#ffbe318c,transparent 33%),
+    background:radial-gradient(ellipse at 76% 15%,color-mix(in srgb,var(--lf-accent) 55%,transparent),transparent 33%),
       repeating-linear-gradient(112deg,color-mix(in srgb,var(--lf-accent) 9%,transparent) 0 2px,transparent 2px 28px),
       linear-gradient(120deg,#352508,#16120c 50%,#090909);
   }
   .profile-cover.player {
     height:176px;
-    background:radial-gradient(ellipse at 78% 28%,#ffb9258a,transparent 35%),
+    background:radial-gradient(ellipse at 78% 28%,color-mix(in srgb,var(--lf-accent) 54%,transparent),transparent 35%),
       repeating-linear-gradient(125deg,color-mix(in srgb,var(--lf-accent) 9%,transparent) 0 2px,transparent 2px 23px),
       linear-gradient(130deg,#352609,#110e09 70%);
   }

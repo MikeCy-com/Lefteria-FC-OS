@@ -61,9 +61,33 @@ public static class IdentityServices
             };
             options.Events = new JwtBearerEvents
             {
+                OnTokenValidated = async context =>
+                {
+                    if(context.Principal?.FindFirst("role")?.Value!="management" ||
+                        !context.Request.Path.StartsWithSegments("/api/mobile") ||
+                        context.Request.Path.StartsWithSegments("/api/mobile/auth"))return;
+                    try
+                    {
+                        var session=MobilePrincipal.Read(context.Principal);
+                        var store=context.HttpContext.RequestServices.GetRequiredService<LefteriaFc.Infrastructure.ClubCalendar.PostgresManagementTerritory>();
+                        if(!await store.SessionCurrentAsync(session,context.HttpContext.RequestAborted))context.Fail("Management session expired.");
+                    }
+                    catch(MobileAuthException){context.Fail("Invalid mobile session.");}
+                    catch(System.Data.Common.DbException)
+                    {
+                        context.HttpContext.Items["ManagementDatabaseUnavailable"]=true;
+                        context.Fail("Management access is temporarily unavailable.");
+                    }
+                },
                 OnChallenge = async context =>
                 {
                     context.HandleResponse();
+                    if(context.HttpContext.Items.ContainsKey("ManagementDatabaseUnavailable"))
+                    {
+                        context.Response.StatusCode=StatusCodes.Status503ServiceUnavailable;
+                        await context.Response.WriteAsJsonAsync(new MobileAuthError("Management access unavailable","organization_unavailable"));
+                        return;
+                    }
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     await context.Response.WriteAsJsonAsync(new MobileAuthError("Not authenticated", "not_authenticated"));
                 },

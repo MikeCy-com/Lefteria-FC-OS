@@ -100,15 +100,15 @@ test('Svelte Parent Home renders only verified children and their current scoped
     onChildren:()=>{}, onFamilySettings:()=>{}, onCalendar:()=>{}
   };
   const html = render(Home,{props:common}).body;
-  const phone=render(Home,{props:{...common,hasBottomNavigation:true,onEducation:()=>{},onMessages:()=>{},onAnnouncements:()=>{},onFinancials:()=>{}}}).body;
-  for(const duplicate of ['parent-shortcut-messages','parent-shortcut-children','parent-shortcut-education','parent-home-promo','parent-home-open-calendar'])
+  const phone=render(Home,{props:{...common,hasBottomNavigation:true}}).body;
+  for(const duplicate of ['parent-shortcut-messages','parent-shortcut-children','parent-shortcut-education','parent-shortcut-financials','parent-shortcut-announcements','parent-home-open-calendar'])
     assert.ok(!phone.includes('data-testid="'+duplicate+'"'),duplicate);
-  for(const unique of ['parent-home-child-calendar','parent-home-select-child','parent-home-family-link','parent-shortcut-announcements','parent-shortcut-financials'])
+  for(const unique of ['parent-home-child-calendar','parent-home-select-child','parent-home-family-link','parent-home-child-profile','parent-home-promo'])
     assert.ok(phone.includes('data-testid="'+unique+'"'),unique);
   for(const text of ['parent-dashboard-home','parent-children-overview',
-    'parent-upcoming-schedule','parent-home-shortcuts','parent-home-child-calendar',
+    'parent-upcoming-schedule','parent-home-child-profile','parent-home-child-calendar',
     'Παιδί Άλφα','Παιδί Βήτα','Προπόνηση Ακαδημίας','Γονέας Δοκιμής',
-    'Καλώς ήρθες,','Under Developments']) {
+    'Καλώς ήρθες,','Εκπαιδευτικό υλικό για γονείς']) {
     assert.ok(html.includes(text),text);
   }
   assert.equal((html.match(/data-testid="parent-home-child"/g)??[]).length,2);

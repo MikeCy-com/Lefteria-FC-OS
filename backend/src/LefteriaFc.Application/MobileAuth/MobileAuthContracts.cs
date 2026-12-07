@@ -119,8 +119,12 @@ public sealed record OrganizationOptionDto(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("name")] string Name);
 
+public sealed record ManagementLocationDto(Guid Id,string Name);
+
 public sealed record MobileOrganizationContextDto(
     [property: JsonPropertyName("organization_id")] string? OrganizationId,
     [property: JsonPropertyName("organization_name")] string? OrganizationName,
     [property: JsonPropertyName("available_organizations")] IReadOnlyList<OrganizationOptionDto> AvailableOrganizations,
-    [property: JsonPropertyName("requires_organization_selection")] bool RequiresOrganizationSelection);
+    [property: JsonPropertyName("requires_organization_selection")] bool RequiresOrganizationSelection,
+    [property: JsonPropertyName("scope_mode")] string? ScopeMode = null,
+    [property: JsonPropertyName("locations")] IReadOnlyList<ManagementLocationDto>? Locations = null);

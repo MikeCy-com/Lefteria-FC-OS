@@ -124,10 +124,15 @@ internal sealed partial class IdentityHttpChecks
         using var player=Client();using var parent=Client();using var coach=Client();using var management=Client();using var fan=Client();
         await LoginAsync(player,input.PlayerPhone,"player");await LoginAsync(parent,input.ParentPhone,"parent");
         await LoginAsync(coach,input.StaffPhone,"coach");await LoginAsync(management,input.StaffPhone,"management");await LoginAsync(fan,input.PlayerPhone,"fan");
-        await ChatGroupDirectoryHttpChecksAsync(input,parent,player,coach,management,fan);
-        await ChatMessageHttpChecksAsync(input,parent,player,coach,management,fan);
-        await PrivateChatHttpChecksAsync(input,parent,player,coach,management,fan);
-        await AppAnnouncementHttpChecksAsync(input,parent,player,coach,management,fan);
+        await SetManagementTestGrantsAsync(input,"super_admin",OrganizationIds.Club);
+        try
+        {
+            await ChatGroupDirectoryHttpChecksAsync(input,parent,player,coach,management,fan);
+            await ChatMessageHttpChecksAsync(input,parent,player,coach,management,fan);
+            await PrivateChatHttpChecksAsync(input,parent,player,coach,management,fan);
+            await AppAnnouncementHttpChecksAsync(input,parent,player,coach,management,fan);
+        }
+        finally { await SetManagementTestGrantsAsync(input,"manager",OrganizationIds.Club,OrganizationIds.Academy); }
         var playerMe=await GetAsync(player,"/api/mobile/auth/me",200);var parentMe=await GetAsync(parent,"/api/mobile/auth/me",200);
         var coachMe=await GetAsync(coach,"/api/mobile/auth/me",200);var managementMe=await GetAsync(management,"/api/mobile/auth/me",200);
         Check.Equal(input.PlayerId,playerMe.GetProperty("linked_player_id").GetString(),"Imported player self link was not freshly projected.");
