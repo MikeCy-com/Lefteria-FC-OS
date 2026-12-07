@@ -64,6 +64,7 @@ try{
       const next=page.getByTestId('next-step-btn');
       await next.click();
       assert.equal(await page.getByTestId('step-2').count(),0,'Blank required fields still block advancement');
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('data-testid')==='player-first-name');
       for(const [id,value] of [
         ['player-first-name','Synthetic'],['player-last-name','Player'],['player-dob','2016-01-02'],
         ['player-address','Fixture street'],['player-city','Limassol'],['player-preferred-number','10'],
@@ -73,6 +74,8 @@ try{
       await page.getByTestId('koa-card-no').check();
       const documents=page.getByTestId('child-document-picker');
       await documents.locator('input[value=birth]').check();
+      await next.click();
+      await page.waitForFunction(()=>document.activeElement?.matches('input[type=file]'));
       await documents.locator('input[type=file]').setInputFiles({
         name:'synthetic-fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 fixture')
       });
