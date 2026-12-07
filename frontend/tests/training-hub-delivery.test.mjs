@@ -32,6 +32,28 @@ test('delivery decoder rejects unexpected source fields, answer keys and mismatc
   assert.equal(validTrainingDelivery({status:'assessed',assignment_id:id,unit_version_id:v,score:0,total:3,submitted_at:date},req),true);
   assert.equal(validTrainingDelivery({status:'assessed',assignment_id:id,unit_version_id:v,score:4,total:3,submitted_at:date},req),false);
 });
+test('reviewed feedback requires a submit receipt with exactly the submitted questions and grade',()=>{
+  const questions=['014','015','016'].map(x=>'12345678-1234-1234-1234-123456789'+x);
+  const request={operation:'submit',assignment_id:id,unit_version_id:v,
+    answers:questions.map(question_id=>({question_id,selected_index:1}))};
+  const receipt={status:'assessed',assignment_id:id,unit_version_id:v,score:2,total:3,submitted_at:date};
+  const feedback=questions.map((question_id,i)=>({question_id,sequence:i+1,correct:i!==1,explanation:i===0?'Reviewed α':''}));
+  const reviewed={...receipt,feedback};
+  assert.equal(validTrainingDelivery(receipt,request),true,'old server remains compatible');
+  assert.equal(validTrainingDelivery(reviewed,request),true);
+  assert.equal(validTrainingDelivery(reviewed,{...request,operation:'assessment'}),false);
+  assert.equal(validTrainingDelivery({...page,assessment:{score:2,total:3,submitted_at:date,feedback}},{operation:'read'}),false);
+  assert.equal(validTrainingDelivery({status:'locked',feedback},request),false);
+  assert.equal(validTrainingDelivery({...reviewed,score:1},request),false);
+  assert.equal(validTrainingDelivery({...reviewed,unit_version_id:id},request),false);
+  for(const items of [
+    feedback.slice(1),[feedback[0],feedback[0],feedback[2]], [feedback[1],feedback[0],feedback[2]],
+    [{...feedback[0],correct_index:1},...feedback.slice(1)],
+    [{...feedback[0],explanation:'x'.repeat(4001)},...feedback.slice(1)],
+    [{...feedback[0],correct:'true'},...feedback.slice(1)],
+    [{...feedback[0],question_id:id},...feedback.slice(1)]
+  ])assert.equal(validTrainingDelivery({...reviewed,feedback:items},request),false);
+});
 test('delivery is a private exact route; independent release gate and current actor fence',()=>{
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
   const sql=read('../../backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/20261203050000_TrainingHubMobileDeliveryBoundary.cs');
@@ -47,5 +69,6 @@ test('delivery is a private exact route; independent release gate and current ac
   assert.ok(component.includes('unit.clock.next_ready'));
   assert.ok(component.includes('document.visibilityState'));
   assert.ok(!component.includes('localStorage')&&!component.includes('correct_index')&&!component.includes('{@html'));
-  assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-delivery','POST',request,{'X-Lefteria-Lesson-Notice':'3'})"));
+  assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-delivery','POST',request,request.operation==='submit'"));
+  assert.ok(controller.includes("?{'X-Lefteria-Lesson-Notice':'3','X-Lefteria-Assessment-Feedback':'1'}:{'X-Lefteria-Lesson-Notice':'3'}"));
 });

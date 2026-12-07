@@ -815,6 +815,8 @@ try {
         if(revoked)return send(403,{code:'role_unavailable'});
         const body=req.postDataJSON();
         const noticeCapability=req.headers()['x-lefteria-lesson-notice'];
+        assert.equal(req.headers()['x-lefteria-assessment-feedback'],body.operation==='submit'?'1':undefined,
+          'Reviewed feedback must be negotiated on quiz submission only');
         if(noticeCapability==='4'||noticeCapability==='5'){
           assert.equal(noticeCapability,role==='fan'?'4':'5','Automatic release preference used the wrong learner track');
           if(body.operation==='read_auto_release')assert.deepEqual(body,{operation:'read_auto_release'});
@@ -863,7 +865,9 @@ try {
         if(body.operation==='submit'){
           assert.equal(stage,'completed');
           assert.deepEqual(body.answers,answerSet.map((q,i)=>({question_id:q.id,selected_index:i===0?0:1})));
-          stage='assessed';return send(200,{status:'assessed',...target,...grade});
+          stage='assessed';return send(200,{status:'assessed',...target,...grade,
+            feedback:answerSet.map((q,i)=>({question_id:q.id,sequence:i+1,correct:i===0,
+              explanation:i===1?'Fixture reviewed passing explanation':''}))});
         }
         assert.equal(body.operation,'advance');
         assert.equal(stage,'assessed');
@@ -1164,12 +1168,17 @@ try {
 
       await submit.waitFor();
       assert.ok(await submit.isDisabled(),'An incomplete assessment must not be submitted');
+      const reviewedExplanation=journey.getByText('Fixture reviewed passing explanation',{exact:true});
+      assert.equal(await reviewedExplanation.count(),0,'An open quiz must not show post-submit explanations');
       for(const [i,q] of answerSet.entries())
         await journey.getByRole('group',{name:i+1+'. '+q.prompt}).getByRole('radio',{name:q.choices[i===0?0:1]}).check();
       await submit.click();
       await reminder.waitFor({state:'hidden'});
       await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).waitFor();
       assert.equal(await quizNotice.count(),0,'An assessed quiz still showed a ready notice');
+      await reviewedExplanation.waitFor();
+      const feedbackWidth=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
+      assert.ok(feedbackWidth[0]<=feedbackWidth[1]+2,'Assessment feedback overflows viewport');
       if(role==='player'){
         stage='reclassified';
         await page.getByTestId('training-hub-workspace').getByRole('button',{name:'Ανανέωση',exact:true}).click();
@@ -1193,6 +1202,7 @@ try {
       await journey.getByRole('heading',{name:'Fixture follow-up lesson'}).waitFor();
       await deliveryNotice.waitFor();
       assert.equal(await journey.getByRole('heading',{name:'Αποτέλεσμα: 1/3'}).count(),0);
+      assert.equal(await reviewedExplanation.count(),0,'A successor must not show prior reviewed explanations');
       await page.getByTestId('training-achievements-open').click();
       const badges=page.getByTestId('training-achievements');
       await badges.getByTestId('training-achievements-count').waitFor();

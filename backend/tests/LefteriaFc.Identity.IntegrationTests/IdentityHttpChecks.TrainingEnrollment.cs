@@ -312,10 +312,14 @@ internal sealed partial class IdentityHttpChecks
         var curriculum=new List<(Guid Content,Guid Revision,Guid Quiz)>();
         var quizzes=new Dictionary<(int Week,string Position),Guid>();
         var deliveryJson=new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
-        async Task<JsonElement> Deliver(object request,int expected=200,int noticeVersion=2)
+        object? fanFeedbackReplay=null;
+        Task<JsonElement> Deliver(object request,int expected=200,int noticeVersion=2)=>SendDelivery(request,expected,noticeVersion,null);
+        Task<JsonElement> DeliverFeedback(object request,int expected=200)=>SendDelivery(request,expected,3,"1");
+        async Task<JsonElement> SendDelivery(object request,int expected,int noticeVersion,string? feedback)
         {
             using var http=new HttpRequestMessage(HttpMethod.Post,deliveryEndpoint){Content=JsonContent.Create(request,options:deliveryJson)};
             if(noticeVersion>0)http.Headers.Add("X-Lefteria-Lesson-Notice",noticeVersion.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if(feedback is not null)http.Headers.Add("X-Lefteria-Assessment-Feedback",feedback);
             using var response=await client.SendAsync(http);
             Check.True(response.Headers.CacheControl?.NoStore==true,"Private delivery must not be cached.");
             return await ExpectAsync(response,expected);
@@ -329,7 +333,8 @@ internal sealed partial class IdentityHttpChecks
                 quizzes.Add(key,quizId);
                 await Exec($"INSERT INTO hub.player_quizzes(id,organization_id,week_number,topic,position,title,status,reviewed_by,reviewed_at,published_at,created_by) VALUES({quizId},'lefteria_fc_academy',{week},'passing',{position},'Fixture assessment','published',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day',{owner})");
                 var questionPrompt=locale=="en"?EnglishQuizPrompt(week):"Fixture question ";
-                await Exec($"INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation) SELECT gen_random_uuid(),{quizId},n,{questionPrompt}||n,jsonb_build_array('One','Two','Three','Four'),0,'Fixture explanation' FROM generate_series(1,3) n");
+                for(var sequence=1;sequence<=3;sequence++)
+                    await Exec($"INSERT INTO hub.player_quiz_questions(id,quiz_id,sequence,prompt,choices,correct_index,explanation) VALUES(gen_random_uuid(),{quizId},{sequence},{questionPrompt+sequence},jsonb_build_array('One','Two','Three','Four'),0,{FeedbackFixture(locale,sequence)})");
             }
             var material=(Content:Guid.NewGuid(),Revision:Guid.NewGuid(),Quiz:quizId);
             curriculum.Add(material);
@@ -426,6 +431,10 @@ internal sealed partial class IdentityHttpChecks
             Status(await Deliver(new{operation="assessment",assignmentId,unitVersionId}),"locked");
             Check.True(!completed.GetProperty("quiz_ready_notice").GetBoolean(),"The Day 4 notice bypassed the lesson clock.");
             Check.Equal(0,await PrepareQuizNotices(fanScope),"The worker prepared an early quiz notice.");
+            var earlyFeedback=await DeliverFeedback(new{operation="submit",assignmentId,unitVersionId,
+                answers=Enumerable.Range(1,3).Select(_=>new{questionId=Guid.NewGuid(),selectedIndex=0}).ToArray()});
+            Status(earlyFeedback,"locked");
+            Check.Equal(1,earlyFeedback.EnumerateObject().Count(),"Locked quiz included assessment feedback.");
 
             var lessonAwards=await EducationalAwards(fanScope?fanIdentity:playerIdentity,fanScope?"fan":"player",true);
             AwardProgress(lessonAwards,"first_lesson",1);
@@ -498,6 +507,9 @@ internal sealed partial class IdentityHttpChecks
                 }).ToArray();
                 await Exec($"SELECT hub.admin_review_training_unit({adminDigest},'withdraw',{version},'U12','el','all',1,1,NULL,NULL,NULL,NULL,NULL,NULL,{reviewReason},true)");
                 Status(await Deliver(new{operation="submit",assignmentId,unitVersionId,answers=submitted}),"unit_review_required");
+                var withdrawn=await DeliverFeedback(new{operation="submit",assignmentId,unitVersionId,answers=submitted});
+                Status(withdrawn,"unit_review_required");
+                Check.Equal(1,withdrawn.EnumerateObject().Count(),"A withdrawn review must not expose feedback.");
                 Status(await Deliver(new{operation="release",locale="el"}),"unit_review_required");
                 await SeedUnit("U12",11,12,1,"all",2);
                 Status(await Deliver(new{operation="release",locale="en"}),"unit_review_required");
@@ -556,12 +568,26 @@ internal sealed partial class IdentityHttpChecks
                 Check.True(question.EnumerateObject().Select(property=>property.Name).ToHashSet().SetEquals(new[]{"id","sequence","prompt","choices"}),
                     "Pre-submit question exposed unexpected fields.");
             var answers=questions.EnumerateArray().Select((question,index)=>new{questionId=question.GetProperty("id").GetGuid(),selectedIndex=index==0?0:1}).ToArray();
-            var grade=await Deliver(new{operation="submit",assignmentId,unitVersionId,answers});
+            var submission=new{operation="submit",assignmentId,unitVersionId,answers};
+            if(fanScope)fanFeedbackReplay=submission;
+            AssertNoFeedback(await DeliverFeedback(new{operation="assessment",assignmentId,unitVersionId},422));
+            AssertNoFeedback(await SendDelivery(submission,422,2,"1"));
+            AssertNoFeedback(await SendDelivery(submission,422,3,"2"));
+            AssertNoFeedback(await DeliverFeedback(new{operation="submit",assignmentId,unitVersionId=Guid.NewGuid(),answers},422));
+            AssertNoFeedback(await DeliverFeedback(new{operation="submit",assignmentId,unitVersionId,answers=answers[..2]},422));
+            var grade=await DeliverFeedback(submission);
             Status(grade,"assessed");
             Check.Equal(1,grade.GetProperty("score").GetInt32(),"Incorrect server-side grade.");
             Check.Equal(3,grade.GetProperty("total").GetInt32(),"Incorrect assessment total.");
-            var gradeReplay=await Deliver(new{operation="submit",assignmentId,unitVersionId,answers=answers.Reverse().ToArray()});
+            AssertReviewedFeedback(grade,questions,"el");
+            var reversed=new{operation="submit",assignmentId,unitVersionId,answers=answers.Reverse().ToArray()};
+            Check.True(JsonElement.DeepEquals(grade,await DeliverFeedback(reversed)),"Feedback retry changed immutable grade or reviewed explanations.");
+            var gradeReplay=await Deliver(reversed);
+            AssertNoFeedback(gradeReplay);
             Check.Equal(grade.GetProperty("submitted_at").GetString(),gradeReplay.GetProperty("submitted_at").GetString(),"Retry wrote a second grade.");
+            AssertNoFeedback(await Deliver(new{operation="assessment",assignmentId,unitVersionId}));
+            var changed=answers.Select((answer,index)=>new{answer.questionId,selectedIndex=index==0?1:0}).ToArray();
+            AssertNoFeedback(await DeliverFeedback(new{operation="submit",assignmentId,unitVersionId,answers=changed},422));
             var assessedAwards=await EducationalAwards(fanScope?fanIdentity:playerIdentity,fanScope?"fan":"player",true);
             AwardProgress(assessedAwards,"first_assessment",1);
             AwardProgress(assessedAwards,"learning_consistency",1);
@@ -572,7 +598,10 @@ internal sealed partial class IdentityHttpChecks
             Check.True(!gradedUnit.GetProperty("quiz_reminder").GetBoolean(),"A submitted quiz still showed a reminder.");
             Status(gradedUnit,"released");
             Check.True(!gradedUnit.GetProperty("quiz_ready_notice").GetBoolean(),"Completed assessment notice reappeared.");
-            Check.Equal(1,gradedUnit.GetProperty("assessment").GetProperty("score").GetInt32(),"Saved grade disappeared on resume.");
+            var savedGrade=gradedUnit.GetProperty("assessment");
+            Check.Equal(1,savedGrade.GetProperty("score").GetInt32(),"Saved grade disappeared on resume.");
+            AssertNoFeedback(gradedUnit);
+            AssertNoFeedback(savedGrade);
             Status(await Deliver(new{operation="advance",assignmentId,unitVersionId}),"locked");
             if(fanScope&&renewFan)
             {
@@ -825,7 +854,7 @@ internal sealed partial class IdentityHttpChecks
                     WHERE a.learner_id={learner} AND a.unit_number=1 AND l.organization_id='lefteria_fc_academy'
                       AND l.kind='academy_player' AND l.academy_player_id={player} AND l.fan_identity_id IS NULL
                     """).SingleAsync();
-                await VerifyEnglishAcademyJourneyAsync(learner,Deliver,Approve,AgeSyntheticAssignment,SnapshotWeekOne,
+                await VerifyEnglishAcademyJourneyAsync(learner,Deliver,DeliverFeedback,Approve,AgeSyntheticAssignment,SnapshotWeekOne,
                     async ()=>{await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);});
                 return;
             }
@@ -1427,6 +1456,7 @@ internal sealed partial class IdentityHttpChecks
             await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},403);
             await Deliver(new{operation="read"},403,3);
             await Deliver(new{operation="set_reminders",remindersEnabled=false},403,3);
+            AssertNoFeedback(await DeliverFeedback(fanFeedbackReplay??throw new InvalidOperationException("No submitted Fan fixture."),403));
             await Deliver(new{operation="read_auto_release"},403,4);
             await Deliver(new{operation="set_auto_release",autoReleaseEnabled=false},403,4);
             var returned=(await PostAsync(client,"/api/mobile/auth/switch-role",new{role="player"},200)).GetProperty("token").GetString()!;

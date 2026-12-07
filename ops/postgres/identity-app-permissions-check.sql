@@ -201,6 +201,11 @@ BEGIN
     OR has_function_privilege(current_user,'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.mobile_training_assessment_feedback(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,jsonb)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hub.mobile_training_assessment_feedback(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,jsonb)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_project_lesson_ready(jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_record_lesson_ready()','EXECUTE')

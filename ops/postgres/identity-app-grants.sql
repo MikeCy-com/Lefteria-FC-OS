@@ -870,6 +870,7 @@ REVOKE ALL ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,t
   hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean),
+  hub.mobile_training_assessment_feedback(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,jsonb),
   hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean),
   hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,text,timestamptz),
@@ -879,6 +880,7 @@ GRANT EXECUTE ON FUNCTION hub.read_training_enrollment(uuid,bigint,uuid,text,tex
   hub.mobile_training_delivery_with_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb),
   hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean),
+  hub.mobile_training_assessment_feedback(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid,jsonb),
   hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean),
   hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean),
   hub.mobile_training_passing_game(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid),
