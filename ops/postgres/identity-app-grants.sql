@@ -142,6 +142,7 @@ GRANT SELECT (legacy_subject,identity_id) ON identity.imported_mobile_subjects T
 GRANT SELECT (id,time_zone,is_complete) ON club.calendar_import_state TO :"app_role";
 GRANT SELECT (id,organization_id) ON club.teams,club.academy_groups TO :"app_role";
 GRANT SELECT ON club.calendar_items,club.calendar_item_scopes,club.calendar_item_guests,club.calendar_responses TO :"app_role";
+GRANT EXECUTE ON FUNCTION club.effective_match_status(text,timestamptz) TO :"app_role";
 GRANT INSERT (collection,kind,event_id,player_id,organization_id,status,actor_identity_id,updated_at)
 ON club.calendar_responses TO :"app_role";
 GRANT UPDATE (status,actor_identity_id,updated_at) ON club.calendar_responses TO :"app_role";
@@ -744,6 +745,11 @@ GRANT EXECUTE ON FUNCTION public_sections.read_native_potm(text) TO :"app_role";
 REVOKE ALL ON TABLE club.match_workspaces,club.match_workspace_revisions FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.require_mobile_match_host(uuid,text,text,timestamptz,text),
   club.match_workspace_roster(text,text,text) FROM PUBLIC, :"app_role";
+REVOKE ALL ON club.match_rotation_watches FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.mobile_pair_rotation_watch(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
+  club.watch_rotation_clock(bytea,text,integer,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.mobile_pair_rotation_watch(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
+  club.watch_rotation_clock(bytea,text,integer,integer) TO :"app_role";
 REVOKE ALL ON FUNCTION club.read_mobile_match_workspace(uuid,text,text,timestamptz,text),
   club.write_mobile_match_workspace(uuid,text,text,timestamptz,text,text,integer,jsonb,jsonb,text,text)
   FROM PUBLIC, :"app_role";
@@ -753,6 +759,11 @@ GRANT EXECUTE ON FUNCTION club.read_mobile_match_workspace(uuid,text,text,timest
 REVOKE ALL ON TABLE club.group_match_timing FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.read_mobile_match_timing(uuid,text,text,timestamptz,text),
   club.confirm_mobile_match_attendance(uuid,text,text,timestamptz,text,integer,jsonb) FROM PUBLIC, :"app_role";
+REVOKE ALL ON TABLE club.match_rotation_clocks,club.match_rotation_events FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.build_match_rotation_periods(integer,integer,jsonb),club.lock_started_match_roster(),
+  club.match_ranked_roster(text,text,text),club.match_legacy_rotation_order(jsonb,jsonb),
+  club.match_attendance_rotation_order(jsonb,jsonb,jsonb) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.mobile_match_rotation_clock(uuid,text,text,timestamptz,text,text,integer,integer) TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_mobile_match_timing(uuid,text,text,timestamptz,text),
   club.confirm_mobile_match_attendance(uuid,text,text,timestamptz,text,integer,jsonb) TO :"app_role";
 -- Polls: runtime calls checked functions only. Tables stay private.
@@ -769,8 +780,12 @@ GRANT EXECUTE ON FUNCTION engagement.read_public_polls(text),
   TO :"app_role";
 REVOKE ALL ON TABLE club.matchday_windows,club.matchday_reports,club.matchday_ballots FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.matchday_member_players(uuid,text,text,timestamptz,text),club.require_member_matchday(uuid,text,text,timestamptz,text) FROM PUBLIC, :"app_role";
-REVOKE ALL ON FUNCTION club.open_mobile_matchday_window(uuid,text,text,timestamptz,text,timestamptz),club.read_mobile_matchday(uuid,text,text,timestamptz,text),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer) FROM PUBLIC, :"app_role";
-GRANT EXECUTE ON FUNCTION club.open_mobile_matchday_window(uuid,text,text,timestamptz,text,timestamptz),club.read_mobile_matchday(uuid,text,text,timestamptz,text),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer) TO :"app_role";
+REVOKE ALL ON club.match_rotation_alert_devices FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.due_rotation_alert_step(club.match_rotation_clocks) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.mobile_rotation_alert(uuid,bigint,uuid,text,timestamptz,text,text,text,text),
+  club.claim_rotation_alerts(integer),club.take_rotation_alert(text,uuid),club.finish_rotation_alert(text,uuid,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.open_mobile_matchday_window(uuid,text,text,timestamptz,text,timestamptz),club.read_mobile_matchday(uuid,text,text,timestamptz,text),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer,integer,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.open_mobile_matchday_window(uuid,text,text,timestamptz,text,timestamptz),club.read_mobile_matchday(uuid,text,text,timestamptz,text),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer),club.write_mobile_matchday(uuid,text,text,timestamptz,text,text,text,uuid,integer,integer,integer,integer,integer) TO :"app_role";
 REVOKE ALL ON FUNCTION club.read_staff_matchday(uuid,text,text,timestamptz,text),club.review_staff_matchday_report(uuid,text,text,timestamptz,text,uuid,text,text),club.check_matchday_approved_statistics() FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_staff_matchday(uuid,text,text,timestamptz,text),club.review_staff_matchday_report(uuid,text,text,timestamptz,text,uuid,text,text) TO :"app_role";
 REVOKE ALL ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timestamptz,integer) FROM PUBLIC, :"app_role";

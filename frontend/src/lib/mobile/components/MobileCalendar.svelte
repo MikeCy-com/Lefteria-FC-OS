@@ -57,6 +57,7 @@
   let filter = $state<'all' | CalendarKind>(untrack(() => initialFilter));
   const staff = $derived(role === 'coach' || role === 'management');
   let matchWorkspaceKey=$state<string|null>(null);
+  let calendarSection = $state<HTMLElement>();
   const timeZone = $derived(calendar?.time_zone ?? 'Asia/Nicosia');
   const visibleItems = $derived((calendar?.items ?? []).filter((item) => filter === 'all' || item.kind === filter));
   const today = $derived(clubToday(timeZone));
@@ -67,6 +68,8 @@
     .toSorted((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.title.localeCompare(b.title, 'el-GR')));
   const detailItem = $derived(initialEvent ? calendar?.items.find((item) =>
     item.id === initialEvent.id && item.kind === initialEvent.kind) ?? null : null);
+  const clockDetailKey = $derived(role === 'coach' && detailItem?.kind === 'match' && !detailItem.is_cancelled
+    && detailItem.organization_id === 'lefteria_fc_academy' ? calendarItemKey(detailItem) : null);
   const matchList=$derived(initialFilter==='match' && !initialEvent);
   let chosenMatchGroup=$state<MatchListGroup|null>(null);
   const matchGroups=$derived(groupCalendarMatches(matchList ? calendar?.items??[] : [], today));
@@ -100,6 +103,34 @@
   });
   $effect(() => {
     if (detailItem) untrack(() => { month = detailItem.date.slice(0, 7); selectedDate = detailItem.date; });
+  });
+  $effect(() => {
+    const key = clockDetailKey, section = calendarSection;
+    if (!key || !section) return;
+    let observer: MutationObserver | undefined;
+    const revealClock = () => {
+      observer?.disconnect();
+      if (window.location.hash !== '#rotation-clock-title') return;
+      matchWorkspaceKey = key;
+      const scrollToClock = () => {
+        const heading = section.querySelector<HTMLElement>('#rotation-clock-title');
+        if (!heading) return false;
+        heading.scrollIntoView({block:'start'});
+        observer?.disconnect();
+        return true;
+      };
+      // The clock heading mounts after the authorized workspace read finishes.
+      if (!scrollToClock()) {
+        observer = new MutationObserver(scrollToClock);
+        observer.observe(section, {childList:true, subtree:true});
+      }
+    };
+    revealClock();
+    window.addEventListener('hashchange', revealClock);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('hashchange', revealClock);
+    };
   });
   $effect(() => {
     const date = initialDate;
@@ -194,7 +225,7 @@
   </div>
 {/snippet}
 
-<section class="calendar-page" class:detail-only={!!initialEvent} class:match-list={matchList} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
+<section bind:this={calendarSection} class="calendar-page" class:detail-only={!!initialEvent} class:match-list={matchList} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
   <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref} onclick={event=>followChildLink(event,onBackToTeam)}>‹ {onBackToTeam ? 'Επιστροφή στην ομάδα' : 'Επιστροφή στο πρόγραμμα'}</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
 
   {#if !initialEvent}

@@ -395,6 +395,10 @@ export function protectedOperations(document) {
 
 // Explicitly reviewed internal Mobile GET. Never expose a generic path prefix.
 export const reviewedHiddenMobileEntries = [
+  ['post','/api/mobile/calendar/match/{event_id}/rotation-clock'],
+  ['post','/api/mobile/calendar/match/{event_id}/rotation-alerts'],
+  ['post','/api/mobile/calendar/match/{event_id}/rotation-watch'],
+  ['post','/api/watch/rotation-clock'],
   ['get','/api/mobile/hub/player-classrooms'],
   ['post','/api/mobile/auth/training-session/logout'],
   ['get','/api/mobile/hub/training-enrollment'],

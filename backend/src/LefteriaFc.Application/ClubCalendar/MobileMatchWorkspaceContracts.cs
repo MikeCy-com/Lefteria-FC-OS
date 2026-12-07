@@ -5,7 +5,7 @@ namespace LefteriaFc.Application.ClubCalendar;
 public sealed record MatchSquadPlayerDto([property:JsonRequired]string PlayerId,[property:JsonRequired]string Assignment,[property:JsonRequired]string? Position);
 public sealed record MatchStatisticDto([property:JsonRequired]string PlayerId,[property:JsonRequired]int MinutesPlayed,[property:JsonRequired]int Goals,[property:JsonRequired]int Assists);
 public sealed record MatchEligiblePlayerDto(string PlayerId,string Name,int Number,string? Position,
-    string? LastAssignment,int Starts,int Reserves);
+    string? LastAssignment,int Starts,int Reserves,int? RotationRank);
 public sealed record MatchTimingDto(bool Frozen,int? SettingsVersion,int? DurationMinutes,int? PlayersOnField,IReadOnlyList<string>? AttendanceIds);
 public sealed record MobileMatchWorkspaceDto(string MatchId,string OrganizationId,string HostId,string Mode,
     int Version,string State,bool Completed,bool RosterStale,IReadOnlyList<MatchEligiblePlayerDto> Roster,

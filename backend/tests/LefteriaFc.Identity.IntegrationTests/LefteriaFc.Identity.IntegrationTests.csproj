@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.153.1" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="../../../ops/postgres/match-rotation-watch-checks.sql" LogicalName="match-rotation-watch-checks.sql" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.13" PrivateAssets="all" />
     <ProjectReference Include="../../src/LefteriaFc.Api/LefteriaFc.Api.csproj" />
     <ProjectReference Include="../../tools/LefteriaFc.RosterImport/LefteriaFc.RosterImport.csproj" />

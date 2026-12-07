@@ -27,6 +27,14 @@ test('grassroots recommendations prioritize last reserves and never add unselect
   const next=roster.map(p=>({...p,last_assignment:result.find(s=>s.player_id===p.player_id)?.assignment??null}));
   assert.deepEqual(recommendGrassrootsStarters(next,result,2).filter(p=>p.assignment==='starter').map(p=>p.player_id),['a','b']);
 });
+test('server ranking honors consecutive bench turns and measured participation without reordering the selected list',()=>{
+  const ranked=roster.map((p,i)=>({...p,rotation_rank:[4,2,3,1,5][i]}));
+  assert.equal(validMatchWorkspace({...base,roster:ranked},'match-a','lefteria_fc_academy'),true);
+  assert.deepEqual(recommendGrassrootsStarters(ranked,squad,2).filter(p=>p.assignment==='starter').map(p=>p.player_id),['b','d']);
+  for(const bad of [0,501,null,ranked[1].rotation_rank,undefined]){
+    assert.equal(validMatchWorkspace({...base,roster:[{...ranked[0],rotation_rank:bad},...ranked.slice(1)]},'match-a','lefteria_fc_academy'),false);
+  }
+});
 test('rotation refuses unknown, duplicate or invalid participants and group sizes',()=>{
   assert.throws(()=>recommendGrassrootsStarters(roster,squad,5));
   assert.throws(()=>recommendGrassrootsStarters(roster,[squad[0],squad[0]],1));

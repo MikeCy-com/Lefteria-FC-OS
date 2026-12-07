@@ -66,6 +66,6 @@ test('settings and match attendance are authorized, frozen and not confused with
   assert.match(sql,/match_attendance_statistics_invalid/);
   assert.match(group,/<AdminGroupMatchSettings \{organization\} groupId=\{group.id\}/);
   assert.match(workspace,/attendanceDraft=\[\.\.\.\(value.timing.attendance_ids\?\?\[\]\)\]/);
-  assert.match(workspace,/planGrassrootsRotation\(duration_minutes,players_on_field,ordered\)/);
+  assert.match(workspace,/planGrassrootsRotation\(duration_minutes,players_on_field,attendance_ids\)/);
   assert.doesNotMatch(admin,/rotation_interval_minutes/);
 });

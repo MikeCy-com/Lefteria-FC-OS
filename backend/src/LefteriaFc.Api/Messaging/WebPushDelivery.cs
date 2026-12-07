@@ -145,7 +145,7 @@ public sealed class WebPushDeliverySender(
     WebPushDeliverySettings settings,IHttpClientFactory factory)
 {
     public async Task<(string Outcome,int? Status)> SendAsync(
-        string rawEndpoint,CancellationToken cancellationToken)
+        string rawEndpoint,CancellationToken cancellationToken,bool rotationAlert=false)
     {
         if(!settings.Enabled || !WebPushEndpointPolicy.TryEndpoint(rawEndpoint,out var endpoint))
             return ("rejected",null);
@@ -153,8 +153,8 @@ public sealed class WebPushDeliverySender(
         request.Content=new ByteArrayContent([]);
         request.Headers.TryAddWithoutValidation("Authorization",
             "vapid t="+settings.CreateToken(endpoint)+", k="+settings.PublicKey);
-        request.Headers.TryAddWithoutValidation("TTL","3600");
-        request.Headers.TryAddWithoutValidation("Urgency","normal");
+        request.Headers.TryAddWithoutValidation("TTL",rotationAlert?"15":"3600");
+        request.Headers.TryAddWithoutValidation("Urgency",rotationAlert?"high":"normal");
         request.Headers.CacheControl=new System.Net.Http.Headers.CacheControlHeaderValue{
             NoStore=true
         };

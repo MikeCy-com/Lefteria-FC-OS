@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import MobileRotationClock from './MobileRotationClock.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {MobileCalendarItem} from '../calendar.ts';
   import {planGrassrootsRotation,rotationClock} from '../match-timing.ts';
@@ -9,7 +10,7 @@
   type StatInput={minutes:string;goals:string;assists:string};
   let workspace=$state<MatchWorkspace|null>(null),squad=$state<SquadPlayer[]>([]);
   let statDraft=$state<Record<string,StatInput>>({});
-  let attendanceDraft=$state<string[]>([]);
+  let attendanceDraft=$state<string[]>([]),clockStarted=$state(false),automaticLineup=$state(true);
   let rotationNote=$state(''),reviewReason=$state(''),search=$state(''),startingCount=$state(0);
   let busy=$state(true),error=$state(''),notice=$state(''),reviewConfirmed=$state(false);
   let alive=false,request=0;
@@ -20,16 +21,14 @@
   const configuredFormat=$derived(workspace?.timing.players_on_field??null);
   const targetStarters=$derived(configuredFormat===null?startingCount:Math.min(configuredFormat,squad.length));
   const gameDay=$derived(item.date===new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Nicosia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
-  const canAttendance=$derived(role==='coach'&&grassroots&&gameDay&&workspace?.state==='selected'&&!workspace.completed&&
+  const canAttendance=$derived(!clockStarted&&role==='coach'&&grassroots&&gameDay&&workspace?.state==='selected'&&!workspace.completed&&
     !workspace.roster_stale&&workspace.timing.duration_minutes!==null&&configuredFormat!==null&&
     JSON.stringify(squad)===JSON.stringify(workspace.squad));
   const plan=$derived.by(()=>{
     if(!workspace||!grassroots||workspace.roster_stale)return null;
     const {attendance_ids,duration_minutes,players_on_field}=workspace.timing;
     if(!attendance_ids||duration_minutes===null||players_on_field===null)return null;
-    const ordered=workspace.squad.filter(p=>attendance_ids.includes(p.player_id))
-      .sort((a,b)=>Number(b.assignment==='starter')-Number(a.assignment==='starter')).map(p=>p.player_id);
-    return planGrassrootsRotation(duration_minutes,players_on_field,ordered);
+    return planGrassrootsRotation(duration_minutes,players_on_field,attendance_ids);
   });
   const starters=$derived(squad.filter(p=>p.assignment==='starter').length);
   const reserves=$derived(squad.length-starters);
@@ -44,6 +43,8 @@
   }
   function apply(value:MatchWorkspace){
     workspace=value;squad=value.squad.map(row=>({...row}));rotationNote=value.rotation_note;
+    // A saved squad may contain an intentional coach override.
+    automaticLineup=value.mode==='grassroots'&&value.timing.players_on_field!==null&&squad.length===0;
     startingCount=value.squad.filter(row=>row.assignment==='starter').length;
     attendanceDraft=[...(value.timing.attendance_ids??[])];
     reviewReason='';reviewConfirmed=false;
@@ -78,6 +79,18 @@
     const position=grassroots?null:prior?.position??(player.position?.trim().slice(0,40)||null);
     const row:SquadPlayer={player_id:playerId,assignment:value,position};
     squad=prior?squad.map(p=>p.player_id===playerId?row:p):[...squad,row];error='';notice='';
+  }
+  function selectParticipant(id:string,included:boolean){
+    if(!canEdit||busy||!workspace||!configuredFormat)return;
+    if(included&&squad.length>=60){error='Η αποστολή επιτρέπει έως 60 παίκτες.';return;}
+    const participants=squad.filter(p=>p.player_id!==id);
+    if(included)participants.push({player_id:id,assignment:'reserve',position:null});
+    squad=participants.length?recommendGrassrootsStarters(workspace.roster,participants,Math.min(configuredFormat,participants.length)):[];
+    error='';notice='';
+  }
+  function setAutomatic(enabled:boolean){
+    automaticLineup=enabled;
+    if(enabled&&squad.length)suggest();
   }
   function position(playerId:string,value:string){
     if(!canEdit||busy||grassroots)return;
@@ -184,7 +197,7 @@
     {:else}
       <p role="status" class="hint">{workspace.timing.frozen?'Δεν υπάρχει ιστορική ρύθμιση διάρκειας για αυτόν τον αγώνα.':'Δεν έχουν οριστεί διάρκεια και μορφή στις ρυθμίσεις τμήματος.'}</p>
     {/if}
-    {#if grassroots}<p class="hint">Grassroots · Χωρίς μόνιμες θέσεις. Τα παιδιά που ξεκίνησαν στην εναλλαγή προηγούμενων αγώνων έχουν προτεραιότητα στην επόμενη αρχική ομάδα. Το ιστορικό αφορά επιβεβαιωμένες αποστολές, όχι καταγεγραμμένη φυσική παρουσία.</p>
+    {#if grassroots}<p class="hint">Grassroots · Χωρίς μόνιμες θέσεις. Τα παιδιά που ξεκίνησαν στην εναλλαγή προηγούμενων αγώνων έχουν προτεραιότητα στην επόμενη αρχική ομάδα. Όταν έχουν καταχωριστεί παρουσίες, υπολογίζονται τα παιδιά που ήταν παρόντα και η αρχική ομάδα εκείνου του αγώνα.</p>
     {:else}<p class="hint">Πρώτη Ομάδα · 11 βασικοί, αγωνιστικές θέσεις και αναπληρωματικοί.</p>{/if}
     {#if workspace.roster_stale}<p class="error" role="alert">Η προηγούμενη αποστολή περιέχει παίκτες εκτός του τρέχοντος καταλόγου. {canEdit?'Δημιούργησε νέα αποστολή από τους διαθέσιμους παίκτες.':'Απαιτείται ελεγχόμενη διόρθωση από τον σύλλογο.'}</p>{/if}
     {#if canEdit}
@@ -198,8 +211,15 @@
               <input type="number" min="1" max="11" step="1" value={startingCount||''} disabled={busy}
                 oninput={e=>startingCount=Number(e.currentTarget.value)}/></label>
           {/if}
-          <button type="button" disabled={busy||!squad.length} onclick={suggest}>Πρότεινε δίκαιη εναλλαγή</button>
-          <p class="hint">Επίλεξε πρώτα τα παιδιά της αποστολής. Η πρόταση δεν προσθέτει παιδιά αυτόματα ούτε αποφασίζει τη συμμετοχή τους.</p>
+            {#if configuredFormat!==null}
+            <label class="confirm"><input type="checkbox" checked={automaticLineup} disabled={busy}
+              onchange={e=>setAutomatic(e.currentTarget.checked)}/> Αυτόματη επιλογή αρχικής ομάδας</label>
+          {/if}
+          {#if configuredFormat!==null&&automaticLineup}
+            <p class="hint">Επίλεξε τα παιδιά της αποστολής. Η αρχική ομάδα και η σειρά εναλλαγής υπολογίζονται σε κάθε επιλογή.</p>
+          {:else}
+            <button type="button" disabled={busy||!squad.length} onclick={suggest}>Πρότεινε δίκαιη εναλλαγή</button>
+          {/if}
         </div>
       {/if}
       <label>Αναζήτηση παικτών <input type="search" bind:value={search} maxlength="120"/></label>
@@ -210,6 +230,11 @@
             <div class="player"><strong>{player.name}</strong>
               {#if grassroots}<small>Προηγούμενη επιλογή: {assignmentLabel(player.last_assignment)} · Αρχές {player.starts} · Εναλλαγές {player.reserves}</small>
               {:else}<small>{player.number>0?'#'+player.number+' · ':''}{player.position??'Χωρίς θέση'}</small>{/if}</div>
+            {#if grassroots&&configuredFormat!==null&&automaticLineup}
+              <label class="confirm"><input type="checkbox" checked={!!selected} disabled={busy}
+                onchange={e=>selectParticipant(player.player_id,e.currentTarget.checked)}/>
+                Στην αποστολή · {player.name}{selected?' · '+assignmentLabel(selected.assignment):''}</label>
+            {:else}
             <label class="sr">Επιλογή για {player.name}
               <select aria-label={'Επιλογή για '+player.name} value={selected?.assignment??'none'} disabled={busy}
                 onchange={e=>choose(player.player_id,e.currentTarget.value)}>
@@ -218,6 +243,7 @@
                 <option value="reserve">{grassroots?'Εναλλαγή':'Αναπληρωματικός'}</option>
               </select>
             </label>
+            {/if}
             {#if !grassroots&&selected}
               <label>Θέση αγώνα <input value={selected.position??''} maxlength="40" disabled={busy}
                 oninput={e=>position(player.player_id,e.currentTarget.value)}/></label>
@@ -257,6 +283,7 @@
       </section>
     {/if}
     {#if plan}
+      {#if role==='coach'}{#key item.id}<MobileRotationClock {controller} {item} canStart={gameDay&&!workspace.completed} onStarted={value=>clockStarted=value}/>{/key}{/if}
       <section class="rotation" aria-label="Πλάνο εναλλαγών" data-testid="grassroots-attendance-rotation-plan">
         <h5>Αυτόματο πλάνο εναλλαγών</h5>
         {#if plan.short_handed}<p role="alert" class="error">Οι παρόντες είναι λιγότεροι από τη μορφή αγώνα. Απαιτείται απόφαση προπονητή πριν την έναρξη.</p>{/if}

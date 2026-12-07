@@ -4426,6 +4426,15 @@
               "string"
             ]
           },
+          "rotation_rank": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "starts": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -4442,7 +4451,8 @@
           "position",
           "last_assignment",
           "starts",
-          "reserves"
+          "reserves",
+          "rotation_rank"
         ],
         "type": "object"
       },
@@ -4572,7 +4582,25 @@
               "string"
             ]
           },
+          "away_score": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "goals": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "home_score": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
