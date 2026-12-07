@@ -24,3 +24,13 @@ test('native partners with an internal CMS slug retain a human public address', 
   const row={id,slug:id,name:'Λευτεριά Community',organization_id:'lefteria_fc'};
   assert.equal(catalogHref('partners',row,row.name),'/partners/leyteria-community?scope=first_team');
 });
+
+test('a later bare ID cannot take over an older permanent catalog URL', () => {
+  const org='lefteria_fc';
+  const original={organization_id:org,id:'original',name:'Gold Sponsor',public_slug:'gold-sponsor',public_slug_aliases:['blue-sponsor']};
+  const newcomer={organization_id:org,id:'blue-sponsor',name:'District Sponsor',public_slug:'district-sponsor',public_slug_aliases:[]};
+  const records = [newcomer,original];
+  assert.equal(matchingCatalogRows('sponsors','blue-sponsor',records)[0],original);
+  assert.equal(matchingCatalogRows('sponsors','old-name--blue-sponsor',records)[0],newcomer);
+  assert.equal(matchingCatalogRows('sponsors','district-sponsor',records)[0],newcomer);
+});

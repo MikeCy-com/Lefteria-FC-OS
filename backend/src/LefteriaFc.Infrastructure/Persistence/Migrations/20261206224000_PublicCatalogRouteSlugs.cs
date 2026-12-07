@@ -85,15 +85,28 @@ public sealed class PublicCatalogRouteSlugs : Migration
       BEGIN
         IF TG_TABLE_SCHEMA='public_sections' THEN
           PERFORM public_content.sync_catalog_routes(NULL,NULL,NULL);
+        ELSIF TG_OP='DELETE' THEN
+          IF OLD.published_json IS NOT NULL THEN
+            PERFORM public_content.sync_catalog_routes(OLD.organization_id,NULL,NULL);
+          END IF;
+          RETURN OLD;
         ELSIF NEW.published_json IS NOT NULL OR (TG_OP='UPDATE' AND OLD.published_json IS NOT NULL) THEN
-          PERFORM public_content.sync_catalog_routes(NEW.organization_id,NEW.kind,NEW.item_id);
+          -- The approved feed is bounded across both partner and sponsor kinds.
+          -- A new or withdrawn approval can shift another record into its 400 rows.
+          IF (TG_OP='INSERT' OR (NEW.published_json IS NULL) <> (OLD.published_json IS NULL))
+             AND (SELECT count(*) FROM (SELECT 1 FROM public_content.sponsorship_editorial
+                  WHERE organization_id=NEW.organization_id AND published_json IS NOT NULL LIMIT 400) bounded)=400 THEN
+            PERFORM public_content.sync_catalog_routes(NEW.organization_id,NULL,NULL);
+          ELSE
+            PERFORM public_content.sync_catalog_routes(NEW.organization_id,NEW.kind,NEW.item_id);
+          END IF;
         END IF;
         RETURN NEW;
       END $publish$;
       REVOKE ALL ON FUNCTION public_content.catalog_route_publish_trigger() FROM PUBLIC;
       CREATE TRIGGER catalog_routes_activated AFTER INSERT OR UPDATE OF snapshot_version ON public_sections.current
         FOR EACH ROW EXECUTE FUNCTION public_content.catalog_route_publish_trigger();
-      CREATE TRIGGER catalog_routes_published AFTER INSERT OR UPDATE OF published_json ON public_content.sponsorship_editorial
+      CREATE TRIGGER catalog_routes_published AFTER INSERT OR UPDATE OF published_json OR DELETE ON public_content.sponsorship_editorial
         FOR EACH ROW EXECUTE FUNCTION public_content.catalog_route_publish_trigger();
       SELECT public_content.sync_catalog_routes(NULL,NULL,NULL);
 
@@ -105,7 +118,14 @@ public sealed class PublicCatalogRouteSlugs : Migration
                 UNION SELECT d.data_json->>'slug' FROM public_sections.documents d JOIN public_sections.current c
                   ON c.id='current' AND d.snapshot_version<=c.snapshot_version
                 WHERE s.kind='partner' AND d.kind='partner' AND d.organization_id=_org AND d.id=s.entity_id
-                  AND d.data_json->>'slug' IS NOT NULL AND d.data_json->>'slug'<>r.slug ORDER BY 1)
+                  AND d.data_json->>'slug' IS NOT NULL AND d.data_json->>'slug' NOT IN (r.slug,d.id)
+                  AND d.data_json->>'slug' !~ '^cms-[a-f0-9]{32}$'
+                  AND NOT EXISTS (SELECT 1 FROM public_content.route_slug_aliases booked
+                    WHERE booked.route_kind='partner' AND booked.locale='el' AND booked.slug=d.data_json->>'slug')
+                  AND NOT EXISTS (SELECT 1 FROM public_sections.documents other
+                    WHERE other.kind='partner' AND other.organization_id=_org AND other.id=d.data_json->>'slug'
+                      AND other.id<>s.entity_id AND other.snapshot_version<=c.snapshot_version)
+                ORDER BY 1)
           ) ORDER BY s.kind,s.entity_id),'[]'::jsonb)
         FROM public_content.catalog_route_sources(_org) s JOIN public_content.route_slug_aliases r
           ON r.route_kind=s.kind AND r.organization_id=_org AND r.entity_id=s.entity_id AND r.locale='el' AND r.is_current

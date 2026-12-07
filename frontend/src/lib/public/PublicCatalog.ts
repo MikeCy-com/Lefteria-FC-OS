@@ -64,9 +64,11 @@ export function catalogCanonicalDetailLink(kind: CatalogKind, row: RouteFields, 
 export function matchingCatalogRows<T extends RouteFields>(kind: CatalogKind, value: string, rows: readonly T[]): T[] {
   const registered = rows.filter(row => registeredCatalogRoute(kind,row) && row.public_slug === value);
   if (registered.length) return registered;
+  const aliases = rows.filter(row => registeredCatalogRoute(kind,row) && row.public_slug_aliases?.includes(value));
+  if (aliases.length) return aliases;
   const exact = rows.filter(row => row.id === value);
   if (exact.length) return exact;
-  const former = rows.filter(row => row.public_slug_aliases?.includes(value) || (kind === 'partners' && row.slug === value));
+  const former = rows.filter(row => kind === 'partners' && row.slug === value);
   if (former.length) return former;
   const separator = value.indexOf('--');
   if (separator > 0) return rows.filter(row => row.id === value.slice(separator + 2));
