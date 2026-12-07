@@ -31,7 +31,7 @@ const server=await createServer({
       window.fixture={calls,replaceSession:()=>{current++;listeners.forEach(fn=>fn());},respond:(index,response)=>calls[index].resolve(response)};
       const controller={
         trainingDelivery(request){
-          if(initial){initial=false;return Promise.resolve(window.fixtureLocale==='en'?${JSON.stringify(englishUnit)}:${JSON.stringify(unit)});}
+          if(initial){initial=false;const hold=sessionStorage.getItem('journey-fixture-hold');if(hold)return Promise.resolve({status:hold});return Promise.resolve(window.fixtureLocale==='en'?${JSON.stringify(englishUnit)}:${JSON.stringify(unit)});}
           return new Promise(resolve=>calls.push({request,resolve}));
         },
         passingGameSession(){const snapshot=current;return {isCurrent:()=>current===snapshot};},
@@ -353,6 +353,38 @@ try{
     assert.notEqual(await page.evaluate(()=>document.activeElement?.getAttribute('type')),'radio',kind+' cannot focus an assessment option');
     await page.close();
   }
+  for(const width of [390,1440]){
+    const page=await fixture(width,false,'en');
+    await page.evaluate(()=>sessionStorage.setItem('journey-fixture-hold','unit_review_required'));
+    await page.reload();
+    const greek=page.getByRole('button',{name:'Ελληνικά',exact:true});
+    const english=page.getByRole('button',{name:'English',exact:true});
+    const recovery=page.getByRole('group',{name:'Συνέχεια στη γλώσσα του προηγούμενου μαθήματος'});
+    await recovery.waitFor({timeout:4000});
+    assert.equal(await recovery.getByRole('combobox').count(),0,'Recovery must not preselect Greek');
+    assert.deepEqual(await page.evaluate(()=>window.fixture.calls.map(c=>c.request)),[],'Reload must not request release');
+    assert.equal(await page.getByRole('heading',{name:'Fixture lesson'}).count(),0,'Withdrawn units are not rendered');
+    await greek.click();
+    await waitCall(page,0,{operation:'release',locale:'el'});
+    await respond(page,0,{status:'unit_review_required'});
+    await recovery.waitFor();
+    assert.equal(await page.getByRole('heading',{name:'Fixture lesson'}).count(),0,'A hold must not display a fallback lesson');
+    assert.equal(await page.evaluate(()=>window.fixture.calls.length),1,'No automatic language retry');
+    await english.click();
+    await waitCall(page,1,{operation:'release',locale:'en'});
+    await respond(page,1,{...englishUnit,lesson:{...englishUnit.lesson,title:'Replacement lesson'}});
+    await page.getByRole('heading',{name:'Replacement lesson'}).waitFor();
+    assert.equal(await recovery.count(),0);
+    await page.evaluate(()=>sessionStorage.setItem('journey-fixture-hold','not_released'));
+    await page.reload();
+    const firstLanguage=page.getByRole('combobox',{name:'Γλώσσα μαθήματος'});
+    await firstLanguage.waitFor();
+    assert.equal(await firstLanguage.inputValue(),'el','A new journey still starts with Greek selected');
+    await page.getByRole('button',{name:'Έναρξη πρώτης ενότητας'}).click();
+    await waitCall(page,0,{operation:'release',locale:'el'});
+    await page.close();
+  }
+  console.log('Training journey language recovery: reload, wrong-language hold, explicit English replacement and Greek first use at 390 and 1440px passed');
   console.log('Training journey keyboard focus: 2 viewports, 8 deferred cases, 11 minute-refresh cases, and 9 reviewed feedback cases passed');
 }finally{
   await browser?.close();
