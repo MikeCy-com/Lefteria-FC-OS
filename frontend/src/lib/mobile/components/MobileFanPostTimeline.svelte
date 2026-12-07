@@ -4,9 +4,10 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {FanPost} from '../fan-community-post.ts';
   import MobileIcon from './MobileIcon.svelte';
+  import MobileFanPostEditor from './MobileFanPostEditor.svelte';
   import MobilePrivatePostImage from './MobilePrivatePostImage.svelte';
 
-  let {controller,tag,postId,composing}:{controller:MobileAuthController;tag:string|null;postId:string|null;composing:boolean}=$props();
+  let {controller,tag,postId,composing,onCloseComposer}:{controller:MobileAuthController;tag:string|null;postId:string|null;composing:boolean;onCloseComposer:()=>void}=$props();
   let posts=$state<FanPost[]>([]),detail=$state<FanPost|null>(null),next=$state<number|null>(null);
   let body=$state(''),error=$state(''),busy=$state(false),loading=$state(true);
   let editing=$state(false),confirming=$state(false),allowImages=$state(false);
@@ -59,7 +60,7 @@
     void act(async()=>{
       const saved=await controller.saveFanPost(detail?.id??draftId,body.trim(),detail?.revision??0);
       if(!alive)return;
-      if(composing)await goto(target(saved.id));
+      if(composing)await goto(target(saved.id),{replace:true});
       else {detail=saved;editing=false;body=saved.body;}
     });
   }
@@ -85,16 +86,20 @@
     <h1 id={heading}>{composing?'Νέα ανάρτηση':tag?'#'+tag:postId?'Η ανάρτησή μου':'Οι αναρτήσεις μου'}</h1>
     {#if !postId&&!composing}<a class="primary" href={target(undefined,undefined,true)}>Νέα ανάρτηση</a>{/if}
   </header>
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error && !composing && !editing}<p role="alert">{error}</p>{/if}
   {#if loading&&!posts.length&&!detail}<p role="status">Φόρτωση…</p>
   {:else if composing||editing}
-    <form onsubmit={save}>
-      <label for={heading+'-body'}>Κείμενο ανάρτησης</label>
-      <textarea id={heading+'-body'} bind:value={body} rows="6" required maxlength="2000" disabled={busy}></textarea>
-      <p class="meta">Ορατότητα · Μόνο εγώ</p>
-      <div class="actions"><button type="submit" class="primary" disabled={busy||!body.trim()}>{editing?'Αποθήκευση':'Δημοσίευση'}</button>
-      {#if editing}<button type="button" disabled={busy} onclick={()=>{editing=false;body=detail?.body??'';}}>Ακύρωση</button>{/if}</div>
-    </form>
+    <MobileFanPostEditor bind:body author={$controller.user?.name || 'Φίλαθλος'} avatar={$controller.user?.avatar_url}
+      {editing} {busy} {error} onSave={save} onDismiss={() => {
+        if (composing) onCloseComposer();
+        else { editing=false; body=detail?.body??''; error=''; }
+      }}>
+      {#snippet images()}
+        {#if detail && allowImages}
+          {#each detail.images as slot (slot)}<MobilePrivatePostImage {controller} postId={detail.id} {slot}/>{/each}
+        {/if}
+      {/snippet}
+    </MobileFanPostEditor>
   {:else if postId&&detail}
     <article>
       <p class="meta"><time datetime={detail.created_at}>{format.format(new Date(detail.created_at))}</time> · Μόνο εγώ</p>
@@ -135,12 +140,11 @@
   header { justify-content:space-between;margin:16px 0 20px; }
   h1 { font:800 clamp(30px,5vw,54px)/1 var(--lf-heading);margin:0;overflow-wrap:anywhere; }
   .back,nav a { display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--lf-accent); }
-  article,form { border-top:1px solid var(--lf-line);padding:16px 0; }
-  form,.picker { display:grid;gap:8px; }
+  article { border-top:1px solid var(--lf-line);padding:16px 0; }
+  .picker { display:grid;gap:8px; }
   article .actions,.picker,.confirm { margin-top:14px; }
-  textarea,button,.primary,input { box-sizing:border-box;max-width:100%;min-height:44px;font:inherit; }
-  textarea,button,input { background:var(--lf-surface);color:var(--lf-text);border:1px solid var(--lf-brand-edge);padding:8px 12px; }
-  textarea { resize:vertical; }
+  button,.primary,input { box-sizing:border-box;max-width:100%;min-height:44px;font:inherit; }
+  button,input { background:var(--lf-surface);color:var(--lf-text);border:1px solid var(--lf-brand-edge);padding:8px 12px; }
   button,.primary { border-radius:var(--lf-radius);cursor:pointer; }
   .primary { display:inline-flex;align-items:center;padding:8px 16px;background:var(--lf-accent);color:var(--lf-on-accent);font-weight:750; }
   .meta,small { color:var(--lf-muted);font-size:13px; }
