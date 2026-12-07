@@ -112,12 +112,13 @@ public final class WatchSmoke extends Instrumentation {
         while (SystemClock.elapsedRealtime() < deadline) {
             for (StatusBarNotification active : manager.getActiveNotifications()) {
                 Notification note = active.getNotification();
-                if (!"match-due".equals(note.getChannelId())) continue;
-                String title = note.extras.getString(Notification.EXTRA_TITLE);
-                String text = note.extras.getString(Notification.EXTRA_TEXT);
+                // Android may also post a channel/group summary. Inspect the app's actual due alert.
+                if (active.getId() != MatchService.DUE || !"match-due".equals(note.getChannelId())) continue;
+                String title = String.valueOf(note.extras.getCharSequence(Notification.EXTRA_TITLE));
+                String text = String.valueOf(note.extras.getCharSequence(Notification.EXTRA_TEXT));
                 if (note.visibility != Notification.VISIBILITY_PRIVATE || !"Λευτεριά · Αγώνας".equals(title)
                     || !"Ώρα για την επόμενη αλλαγή.".equals(text))
-                    throw new IllegalStateException("Unexpected notification privacy or text");
+                    throw new IllegalStateException("Unexpected due notification: visibility=" + note.visibility + ", title=" + title + ", text=" + text);
                 if (note.actions == null || note.actions.length != 1 || !"Έγινε".contentEquals(note.actions[0].title)
                     || !note.actions[0].isAuthenticationRequired() || note.actions[0].actionIntent == null)
                     throw new IllegalStateException("Missing single protected notification action");
