@@ -11,6 +11,7 @@ const publicApiStub = [
   'export function publicApi() {',
   '  globalThis.__seoApiCalls = (globalThis.__seoApiCalls ?? 0) + 1;',
   '  return { GET: async (route, options) => {',
+  '    globalThis.__seoProjectionCalls = (globalThis.__seoProjectionCalls ?? 0) + 1;',
   '    const organization = options?.params?.query?.organization_id;',
   '    if (route === "/api/public/news") return {response:{status:200},',
   '      data:globalThis.__seoNewsFixture.read(options?.params?.query)};',
@@ -103,6 +104,126 @@ test('published sitemap endpoint renders actual anonymous projections; preview n
   assert.match(xml, /\/pages\/club-history<\/loc>/);
   assert.match(xml, /\/pages\/academy-values\?organization_id=lefteria_fc_academy<\/loc>/);
   assert.doesNotMatch(xml, /\/admin\/|\/app\/|private-user|medical_notes/);
+});
+
+const sitemapRequest = (origin, query = '') => ({
+  url: new URL('/sitemap.xml' + query, origin)
+});
+
+const sitemapSourceCounts = () => ({
+  clients: globalThis.__seoApiCalls,
+  projections: globalThis.__seoProjectionCalls,
+  cms: globalThis.__seoPageCalls
+});
+
+function resetSitemapSourceCounts() {
+  globalThis.__seoApiCalls = 0;
+  globalThis.__seoProjectionCalls = 0;
+  globalThis.__seoPageCalls = 0;
+}
+
+async function assertScrubbedSitemapUnavailable(response) {
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(await response.text(), 'Public sitemap temporarily unavailable');
+}
+
+test('overlapping public sitemap requests share one seven-read batch, but never a response or settled result', {timeout: 2000}, async (t) => {
+  const { GET } = await import('../src/routes/sitemap.xml/+server.ts');
+  const held = Promise.withResolvers();
+  const cmsStarted = Promise.withResolvers();
+  mockCms(t, async owner => {
+    if (owner === 'lefteria_fc') cmsStarted.resolve();
+    await held.promise;
+    return Response.json([publishedPage(owner)]);
+  });
+  let revision = 'first-batch';
+  t.mock.method(newsFixture, 'read', () => ({total:1,items:[newsArticle(revision)]}));
+  resetSitemapSourceCounts();
+  const requests = [GET(sitemapRequest('https://lefteriafc.cy'))];
+  try {
+    await cmsStarted.promise;
+    requests.push(
+      GET(sitemapRequest('https://www.lefteriafc.cy', '?caller=private-query')),
+      GET(sitemapRequest('https://lefteriafc.cy', '?caller=private-query-two'))
+    );
+    for (const origin of ['https://preview.lefteriafc.cy', 'http://lefteriafc.cy']) {
+      const preview = await GET(sitemapRequest(origin));
+      assert.equal(preview.status, 404);
+      assert.equal(preview.headers.get('cache-control'), 'no-store');
+      assert.equal(preview.headers.get('x-robots-tag'), 'noindex, nofollow');
+    }
+    assert.deepEqual(sitemapSourceCounts(), {clients:1,projections:5,cms:2});
+  } finally { held.resolve(); }
+  const responses = await Promise.all(requests);
+  assert.equal(new Set(responses).size, 3);
+  assert.equal(new Set(responses.map(response => response.body)).size, 3);
+  assert.equal(new Set(responses.map(response => response.headers)).size, 3);
+  for (const response of responses) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=300');
+    assert.equal(response.headers.get('content-type'), 'application/xml; charset=utf-8');
+  }
+  const [first, second, third] = await Promise.all(responses.map(response => response.arrayBuffer()));
+  assert.deepEqual(first, second);
+  assert.deepEqual(first, third);
+  const decoder = new TextDecoder();
+  const firstXml = decoder.decode(first);
+  assert.match(firstXml, /nea-first-batch<\/loc>/);
+  assert.doesNotMatch(firstXml, /www\.lefteriafc|private-query|caller=/);
+  assert.deepEqual(sitemapSourceCounts(), {clients:1,projections:5,cms:2});
+
+  revision = 'fresh-source';
+  const next = await GET(sitemapRequest('https://www.lefteriafc.cy'));
+  assert.equal(next.status, 200);
+  const nextXml = await next.text();
+  assert.match(nextXml, /nea-fresh-source<\/loc>/);
+  assert.doesNotMatch(nextXml, /nea-first-batch/);
+  assert.deepEqual(sitemapSourceCounts(), {clients:2,projections:10,cms:4});
+});
+
+test('sitemap returns a scrubbed failure immediately and holds the shared slot until the last read finishes', {timeout: 2000}, async (t) => {
+  const { GET } = await import('../src/routes/sitemap.xml/+server.ts');
+  const held = Promise.withResolvers();
+  const siblingStarted = Promise.withResolvers();
+  let outage = true;
+  mockCms(t, async owner => {
+    if (outage) {
+      if (owner === 'lefteria_fc') {
+        siblingStarted.resolve();
+        await held.promise;
+      } else {
+        throw new Error('private upstream details that must not be sent');
+      }
+    }
+    return Response.json([publishedPage(owner)]);
+  });
+  resetSitemapSourceCounts();
+  const apex = sitemapRequest('https://lefteriafc.cy');
+  const www = sitemapRequest('https://www.lefteriafc.cy');
+  const first = GET(apex);
+  try {
+    await siblingStarted.promise;
+    await assertScrubbedSitemapUnavailable(await first);
+    assert.deepEqual(sitemapSourceCounts(), {clients:1,projections:5,cms:2});
+    const [second, third, preview] = await Promise.all([
+      GET(www), GET(apex), GET(sitemapRequest('https://preview.lefteriafc.cy'))
+    ]);
+    assert.notEqual(second, third);
+    await assertScrubbedSitemapUnavailable(second);
+    await assertScrubbedSitemapUnavailable(third);
+    assert.equal(preview.status, 404);
+    assert.deepEqual(sitemapSourceCounts(), {clients:1,projections:5,cms:2});
+  } finally { held.resolve(); }
+
+  // Drain the local fixture's response-body parsing and settlement callbacks.
+  await new Promise(resolve => setImmediate(resolve));
+  outage = false;
+  const recovered = await GET(www);
+  assert.equal(recovered.status, 200);
+  assert.match(await recovered.text(), /<loc>https:\/\/lefteriafc\.cy\/<\/loc>/);
+  assert.deepEqual(sitemapSourceCounts(), {clients:2,projections:10,cms:4});
 });
 
 test('sitemap returns non-cacheable 503 for invalid CMS data or unavailable owner, while valid empty data succeeds', async (t) => {
