@@ -21,29 +21,23 @@ test('footer remains usable without a configured social profile and never invent
   assert.match(footer,/data-testid="public-back-top"/);
 });
 
-test('footer actions describe their actual destinations and app capability in Greek',()=>{
+test('public footer links stay in Greek without promoting an app download',()=>{
   assert.match(footer,/\['tickets','Προϊόντα συλλόγου','\/shop','bag'\]/);
   assert.doesNotMatch(footer, /\['tickets','Εισιτήρια','\/shop','bag'\]/);
-  assert.match(footer,/Η εφαρμογή της Λευτεριάς FC/);
-  assert.match(footer,/Πρόγραμμα, ενημερώσεις και νέα της ομάδας σου/);
-  assert.match(footer,/src="\/os\/icon-192\.png"/);
   assert.match(footer,/class="public-footer-social-label"/);
   const install=read('AppInstallButton.svelte');
   assert.match(install,/data-testid="official-app-browser"/);
   assert.match(install,/href="\/app"/);
   assert.ok(compile(install,{filename:'AppInstallButton.svelte',generate:'server'}).js.code.length>100);
-  assert.match(footer,/<AppInstallButton footer=\{true\} \/>/);
+  assert.doesNotMatch(footer,/<AppInstallButton|footer-app-download/);
   assert.doesNotMatch(footer,/Download Our Official App/);
   assert.match(shell,/<PublicFooter/);
 });
 
-test('shared footer styling supports focus, phone layout and PWA install CTA',()=>{
+test('shared footer styling supports focus and phone layout',()=>{
   for(const selector of [
     '.public-footer-follow-empty',
     '.public-footer-social-group > div a',
-    '.public-footer-app',
-    '.public-app-download',
-    '.public-app-download-copy',
     '.public-footer-bottom'
   ])assert.ok(css.includes(selector),'Missing footer refinement '+selector);
   assert.match(css,/\.public-footer :is\(a,button\):focus-visible/);

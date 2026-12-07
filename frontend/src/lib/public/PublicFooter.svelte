@@ -3,7 +3,6 @@
   import { publicImages } from './images';
   import PublicImage from './PublicImage.svelte';
   import Icon from './PublicIcon.svelte';
-  import AppInstallButton from './AppInstallButton.svelte';
   import type { PublicIconName } from './icon-types';
   import { footerSocialGroups } from './footer-socials.mjs';
   let { club, site = null, organization = 'lefteria_fc' }: { club: PublicClub | null; site?: PublicSite | null; organization?: PublicOrganization } = $props();
@@ -58,18 +57,6 @@
       <button class="public-back-top" type="button" onclick={top} aria-label="Επιστροφή στην κορυφή" title="Επιστροφή στην κορυφή" data-testid="public-back-top"><Icon name="up" size={22} /></button>
     </section>
   </div>
-  <section class="public-footer-app" aria-labelledby="footer-app-heading">
-    <div class="public-app-download" data-testid="footer-app-download">
-      <div class="public-app-download-identity">
-        <img src="/os/icon-192.png" alt="" width="56" height="56" loading="lazy" />
-        <div class="public-app-download-copy">
-          <h4 id="footer-app-heading">Η εφαρμογή της Λευτεριάς FC</h4>
-          <p>Πρόγραμμα, ενημερώσεις και νέα της ομάδας σου.<br />Διαθέσιμη σε κινητό, tablet και υπολογιστή.</p>
-        </div>
-      </div>
-      <div class="public-app-download-actions"><AppInstallButton footer={true} /></div>
-    </div>
-  </section>
   <div class="public-footer-bottom"><a href="/privacy" data-testid="footer-privacy-link">Πολιτική απορρήτου</a><a href="/terms" data-testid="footer-terms-link">Όροι χρήσης</a><span>© {club?.founded || '2024'} ΛΕΥΤΕΡΙΑ FC. Με επιφύλαξη κάθε δικαιώματος.</span></div>
   </div>
 </footer>
