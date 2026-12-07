@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
@@ -13,11 +14,12 @@ import org.json.JSONObject;
 
 final class MatchApi {
     static final class HttpError extends IOException {
+        private static final long serialVersionUID = 1L;
         final int status;
         HttpError(int status) { super("Match request failed"); this.status=status; }
     }
     static JSONObject send(Context context, byte[] secret, String action, int version, int step) throws Exception {
-        URL url = new URL(context.getString(R.string.club_origin) + "/api/watch/rotation-clock");
+        URL url = URI.create(context.getString(R.string.club_origin) + "/api/watch/rotation-clock").toURL();
         HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
         try {
             c.setRequestMethod("POST");

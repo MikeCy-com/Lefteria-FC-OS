@@ -17,3 +17,11 @@ Implementation uses existing protected football territories API and mobile match
 Commits: migration 9ed6f83/82a05b7/d805d31; admin API d58a143/31856c2; DTO and store e8cb2cf/c6e372a; grants 555c968/5cb4d84; planner 73dda41/18baac2/784bdb3; mobile validation a7023b2; group UI 67fd7f6/8a06087; mobile UI 3df08df; contract 5e89d8f/9523087; tests aea65b9/1795787/8b6d6f8/64f195e/a1bdf4b.
 
 Focused execution: fetched committed TypeScript, removed annotations, ran deterministic JS invariants over formats 5/7/9/11, attendance 1–60, and durations 1/37/45/90/180 minutes. First pass failed 4 rounding spread checks; adjusted distribution and reran 1,200/1,200 passed, max spread one second. Actual Svelte compilation, SQL integration and generated OpenAPI comparison are pending CI. No staging/production modifications.
+
+## Academy matchday update, 7 December 2026
+
+On a new configured squad, the coach selects participants and the mobile app assigns the opening places. Confirmed attendance fixes the match plan. The ranking gives priority to consecutive starts on the bench, with starting appearances and approved minutes used to resolve ties. Kickoff freezes the lineup. Mid-match roster changes for injuries and late arrivals remain open work.
+
+The coach starts the authoritative timer from the match workspace, pauses it during breaks and confirms each substitution. Each confirmation records its actual elapsed time. The final whistle opens the existing 48-hour reporting window. Players and linked parents can propose a home and away score with individual statistics for staff review.
+
+The phone can receive match-specific Web Push alerts. A paired Wear OS watch can read the clock and confirm the next due substitution. The mobile integration tests cover authorization and retries, and the Chromium audit covers the notification link, lineup selection and clock controls. Physical-device notification delivery and release signing still require verification. [Watch setup and pairing](../../wear/README.md)

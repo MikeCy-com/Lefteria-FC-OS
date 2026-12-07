@@ -16,6 +16,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigation.ts';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
+import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
 import {verifyChatHistory} from './ui-mobile-chat-history-check.mjs';
 import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
 import {verifyGuardianLearningSummary} from './ui-mobile-guardian-learning-check.mjs';
@@ -68,6 +69,9 @@ try {
   browser=await chromium.launch({headless:true});
   if(process.argv.includes('--rotation-clock-only')){
     await verifyRotationClock(browser,origin,viewports,results,failures);
+    await verifyPostmatchReport(browser,origin,viewports,results,failures);
+  }else if(process.argv.includes('--postmatch-report-only')){
+    await verifyPostmatchReport(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--guardian-summary-only')){
     await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--fan-worker-only')){
@@ -1367,6 +1371,7 @@ try {
   await verifyMobileFanWorker(browser,origin,viewports,results,failures);
   await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);
   await verifyRotationClock(browser,origin,viewports,results,failures);
+  await verifyPostmatchReport(browser,origin,viewports,results,failures);
   }
   await writeFile(path.join(artifacts,'authenticated-role-results.json'),
     JSON.stringify({kind:'real-app-controller-with-synthetic-identity-not-real-backend-auth',

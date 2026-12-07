@@ -28,6 +28,10 @@ internal sealed partial class IdentityHttpChecks
         version = running.GetProperty("version").GetInt32();
         Check.Equal("running", running.GetProperty("status").GetString(), "Kickoff failed.");
         await VerifyRotationWatchAsync(input);
+        await CalendarRequestAsync(coach, HttpMethod.Post, path.Replace("/rotation-clock", "/workspace"),
+            new { action = "confirm_attendance", expected_version = ready.GetProperty("version").GetInt32(),
+                squad = (object?)null, statistics = (object?)null, rotation_note = (string?)null,
+                review_reason = (string?)null, attendance_ids = new[] {opening[0]} }, 409);
         await Post(new { action = "confirm", version, step = 1 }, 409);
         var paused = await Post(new { action = "pause", version });
         await Post(new { action = "resume", version }, 409);

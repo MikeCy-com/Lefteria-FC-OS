@@ -21,7 +21,7 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
     const draft = {...workspace, match_id: match+'-draft', state: 'draft', version: 0, squad: [],
       timing:{...workspace.timing, frozen:false, attendance_ids:null},
       roster:workspace.roster.map((p,i)=>({...p,last_assignment:i===5?'reserve':'starter',
-        starts:i===5?0:1,reserves:i===5?1:0,rotation_rank:i===0?6:i}))};
+        starts:i===5?0:1,reserves:i===5?1:0,rotation_rank:[6,2,3,4,5,1][i]}))};
     const selectionWrites = [];
     const periods = planGrassrootsRotation(1, 5, ids).periods;
     const actions = [], pageErrors = [], unexpectedWrites = [];
@@ -93,11 +93,16 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
       const selection = selectionWrites[0].squad;
       assert.deepEqual(selection.filter(p=>p.assignment==='starter').map(p=>p.player_id),['B','C','D','E','F']);
       assert.deepEqual(selection.filter(p=>p.assignment==='reserve').map(p=>p.player_id),['A']);
-      await page.goto(origin + '/app/match/' + match);
-      await openWorkspace();
+      // A notification opens a fresh detail route. The workspace and the clock both load asynchronously.
+      await page.goto(origin + '/app/match/' + match + '#rotation-clock-title');
       const clock = page.getByTestId('match-rotation-clock');
       const attendance = page.getByRole('button', {name: /Επιβεβαίωση παρουσιών/});
       await attendance.waitFor();
+      assert.equal(await page.getByRole('button', {name:/Αποστολή, εναλλαγές/}).getAttribute('aria-expanded'), 'true');
+      await page.waitForFunction(() => {
+        const heading = document.getElementById('rotation-clock-title')?.getBoundingClientRect();
+        return heading && heading.top >= 0 && heading.bottom <= window.innerHeight;
+      });
       await clock.getByText(/Αρχική ομάδα: Δοκιμή A, Δοκιμή B, Δοκιμή C, Δοκιμή D, Δοκιμή E/).waitFor();
       await clock.getByRole('button', {name: 'Έναρξη στη σέντρα'}).click();
       await clock.getByText('Επόμενη αλλαγή · 0:10').waitFor();
@@ -106,7 +111,6 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
       await clock.getByRole('button', {name: 'Συνέχεια χρονομέτρου'}).waitFor();
       assert.equal(await clock.getByRole('button', {name: 'Έγινε η αλλαγή'}).count(), 0);
       await page.reload();
-      await openWorkspace();
       await clock.getByRole('button', {name: 'Συνέχεια χρονομέτρου'}).click();
       const due = clock.getByRole('status').filter({hasText: 'Ώρα για αλλαγή'});
       await due.waitFor();
@@ -116,7 +120,6 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
       await clock.getByText('Επόμενη αλλαγή · 0:20').waitFor();
       assert.equal(await clock.getByRole('button', {name: 'Έγινε η αλλαγή'}).count(), 0);
       await page.reload();
-      await openWorkspace();
       await clock.getByText('Επόμενη αλλαγή · 0:20').waitFor();
       await clock.getByRole('button', {name: 'Λήξη αγώνα'}).click();
       await clock.getByRole('button', {name: 'Επιβεβαίωση λήξης'}).click();
@@ -128,7 +131,7 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
       assert.deepEqual(unexpectedWrites, []);
       assert.deepEqual(pageErrors, []);
       results.push({kind:'synthetic-coach-rotation-clock',viewport:viewport.name,route:'/app/match/'+match,
-        actions:actions.map(c=>c.action),autoSelectedStarters:selection.filter(p=>p.assignment==='starter').length,confirmedSubstitutions:step});
+        actions:actions.map(c=>c.action),notificationOpenedClock:true,autoSelectedStarters:selection.filter(p=>p.assignment==='starter').length,confirmedSubstitutions:step});
     } catch (error) { failures.push('Rotation clock '+viewport.name+': '+(error.stack || error.message)); }
     finally { await context.close(); }
   }

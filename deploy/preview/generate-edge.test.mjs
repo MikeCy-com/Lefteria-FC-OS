@@ -497,3 +497,16 @@ test('education celebrations, guardian sharing and guardian summaries use exact 
     assert.match(source,/ExcludeFromDescription\(\)/);
   }
 });
+
+test('clock commands, notification opt-in and watch acknowledgments use only the reviewed match routes', () => {
+  for (const path of [
+    '/api/mobile/calendar/match/game-1/rotation-clock',
+    '/api/mobile/calendar/match/game-1/rotation-alerts',
+    '/api/mobile/calendar/match/game-1/rotation-watch',
+    '/api/watch/rotation-clock'
+  ]) {
+    assert.equal(permits(contract, 'POST', path), true);
+    assert.equal(permits(contract, 'GET', path), false);
+    assert.equal(permits(contract, 'POST', path + '/confirm'), false);
+  }
+});

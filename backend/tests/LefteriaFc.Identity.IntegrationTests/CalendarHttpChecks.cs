@@ -210,7 +210,7 @@ internal sealed partial class IdentityHttpChecks
             var matchday="/api/mobile/calendar/match/"+input.Id("rotation-one")+"/matchday";
             await CalendarRequestAsync(parent,HttpMethod.Get,matchday,null,403);
             await RotationClockHttpChecksAsync(input,coach,parent,player,fan,management,opening);
-            await CalendarRequestAsync(coach,HttpMethod.Post,first,Attendance(3,guest),409);
+            await CalendarRequestAsync(coach,HttpMethod.Post,first,Attendance(3,guest),403);
             var fullTime=await CalendarRequestAsync(coach,HttpMethod.Get,matchday+"/staff",null,200);
             var finished=fullTime.GetProperty("finished_at").GetDateTimeOffset();
             var calendarMatch=await CalendarRequestAsync(coach,HttpMethod.Get,

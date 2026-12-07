@@ -22,7 +22,7 @@ public sealed partial class PostgresMobileCalendarRepository
                 """+"\n"+CalendarAccessSql.VisibleItem+"\n"+"""
                 ), item AS (
                   SELECT jsonb_build_object('id',c.id,'kind',c.kind,'event_type',c.event_type,'organization_id',c.organization_id,
-                    'projection',c.projection,'status',club.effective_match_status(c.status,c.rotation_finished_at),'is_cancelled',c.is_cancelled,'cancel_reason',c.cancel_reason,
+                    'projection',c.projection,'status',club.effective_match_status(c.status,CASE WHEN NOT c.is_cancelled THEN c.rotation_finished_at END),'is_cancelled',c.is_cancelled,'cancel_reason',c.cancel_reason,
                     'content_status',CASE WHEN @role IN ('parent','player') THEN NULL ELSE c.content_status END,
                     'responses',coalesce((SELECT jsonb_agg(jsonb_build_object('player_id',r.player_id,'status',r.status,'updated_at',r.updated_at))
                       FROM club.calendar_responses r JOIN chosen_player p ON p.id=r.player_id
@@ -72,7 +72,7 @@ public sealed partial class PostgresMobileCalendarRepository
                   (SELECT id FROM chosen_player),
                   CASE WHEN @role IN ('parent','player') THEN EXISTS(SELECT 1 FROM chosen_player) ELSE @player IS NULL END,
                   coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'kind',c.kind,'event_type',c.event_type,'organization_id',c.organization_id,
-                    'projection',c.projection,'status',club.effective_match_status(c.status,c.rotation_finished_at),'is_cancelled',c.is_cancelled,'cancel_reason',c.cancel_reason,
+                    'projection',c.projection,'status',club.effective_match_status(c.status,CASE WHEN NOT c.is_cancelled THEN c.rotation_finished_at END),'is_cancelled',c.is_cancelled,'cancel_reason',c.cancel_reason,
                     'content_status',CASE WHEN @role IN ('parent','player') THEN NULL ELSE c.content_status END,
                     'responses',coalesce((SELECT jsonb_agg(jsonb_build_object('player_id',r.player_id,'status',r.status,'updated_at',r.updated_at))
                       FROM club.calendar_responses r JOIN chosen_player p ON p.id=r.player_id
@@ -152,7 +152,7 @@ public sealed partial class PostgresMobileCalendarRepository
                   coalesce((SELECT jsonb_agg(jsonb_build_object(
                     'id',c.id,'kind',c.kind,'event_type',c.event_type,
                     'organization_id',c.organization_id,
-                    'projection',c.projection,'status',club.effective_match_status(c.status,c.rotation_finished_at),
+                    'projection',c.projection,'status',club.effective_match_status(c.status,CASE WHEN NOT c.is_cancelled THEN c.rotation_finished_at END),
                     'is_cancelled',c.is_cancelled,'cancel_reason',c.cancel_reason,
                     'content_status',NULL,
                     'responses',coalesce((SELECT jsonb_agg(jsonb_build_object(

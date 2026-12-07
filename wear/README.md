@@ -8,10 +8,10 @@ Install Android SDK Platform 35, JDK 17 and Gradle 8.11.1. Build with the HTTPS 
 
 ```sh
 gradle -p wear assembleDebug -PclubOrigin=https://your-club.example
-adb install -r wear/build/outputs/apk/debug/wear-debug.apk
+adb install -r wear/build/outputs/apk/debug/*.apk
 ```
 
-The APK filename can reflect the Gradle root project name. Use the generated APK under `wear/build/outputs/apk/debug/` when installing on a test watch. The default origin deliberately has no server. Release signing and store distribution are handled by the club.
+The default origin deliberately has no server. Release signing and store distribution are handled by the club.
 
 1. Enable existing mobile OTP session tracking in the target environment. The coach signs in with a fresh tracked session and starts the match timer.
 2. Open **Λευτεριά · Αγώνας** on the watch, select **Σύνδεση αγώνα** and allow notifications. Enter the six groups of four characters shown on the watch in **Ρολόι προπονητή** in the phone's active match. Only this fingerprint is displayed. The 256-bit credential stays encrypted with an Android Keystore key.
