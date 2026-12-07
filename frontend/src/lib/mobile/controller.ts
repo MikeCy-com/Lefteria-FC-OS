@@ -1,3 +1,4 @@
+import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
 import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
@@ -1574,6 +1575,43 @@ export function createMobileAuthController(options: {
       if(!validCoachGoalPage(result,owner,playerId))
         throw new Error('Unverified private coach goal summary.');
       return result;
+    },
+    async listFanPosts(tag:string|null,offset=0){
+      requireCommunityFan();
+      const query=new URLSearchParams({offset:String(offset)});
+      if(tag)query.set('tag',tag);
+      return readFanPostPage(await chatRequest('/api/mobile/fan-community/posts?'+query));
+    },
+    async getFanPost(id:string){
+      requireCommunityFan();
+      if(!fanPostId(id))throw new Error('Μη έγκυρη ανάρτηση.');
+      return readFanPost(await chatRequest('/api/mobile/fan-community/posts/'+id));
+    },
+    async saveFanPost(id:string,body:string,version:number){
+      requireCommunityFan();
+      if(!fanPostId(id))throw new Error('Μη έγκυρη ανάρτηση.');
+      return readFanPost(await chatRequest('/api/mobile/fan-community/posts/'+id,'PUT',{body,expected_version:version}));
+    },
+    async removeFanPost(id:string,version:number){
+      requireCommunityFan();
+      if(!fanPostId(id))throw new Error('Μη έγκυρη ανάρτηση.');
+      const result=await chatRequest('/api/mobile/fan-community/posts/'+id+'?version='+version,'DELETE');
+      if(!result||typeof result!=='object'||!('deleted' in result)||result.deleted!==true)throw new Error('Αδυναμία διαγραφής.');
+    },
+    async getFanPostImage(id:string,slot:number){
+      requireCommunityFan();
+      if(!fanPostId(id)||!Number.isInteger(slot)||slot<1||slot>4)throw new Error('Μη έγκυρη εικόνα.');
+      return await chatRequest('/api/mobile/fan-community/posts/'+id+'/images/'+slot,'GET',undefined,undefined,'jpeg') as Blob;
+    },
+    async changeFanPostImage(id:string,slot:number,version:number,file:File|null){
+      requireCommunityFan();
+      if(!fanPostId(id)||!Number.isInteger(slot)||slot<1||slot>4)throw new Error('Μη έγκυρη εικόνα.');
+      const path='/api/mobile/fan-community/posts/'+id+'/images/'+slot+'?version='+version;
+      if(!file)return readFanPost(await chatRequest(path,'DELETE'));
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||avatarFileError(file))throw new Error('Επίλεξε εικόνα JPG, PNG ή WebP έως 5 MiB.');
+      const data=new FormData();
+      data.append('file',file,file.name);
+      return readFanPost(await chatRequest(path,'POST',data));
     },
     async getFanCommunityProfile(){
       requireCommunityFan();

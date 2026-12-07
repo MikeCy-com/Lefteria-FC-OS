@@ -45,20 +45,27 @@ public static partial class MobileIdentityEndpoints
                     var current = await FanProfileAsync(db, actor, "read", null, null, null, ct);
                     if (!current.CanUseCover) throw CommunityDenied();
                     if (current.Revision != version) throw CommunityConflict();
-                    var (bytes, contentType) = await ReadAvatarAsync(http.Request, ct);
-                    try {
-                        if (contentType is not ("image/jpeg" or "image/png" or "image/webp") ||
-                            bytes.AsSpan().StartsWith("GIF8"u8)) throw InvalidAvatarForm();
-                        var image = sanitizer.Sanitize(bytes, contentType, ct);
-                        try { return await FanProfileAsync(db, actor, "cover_set", version, null, image.JpegBytes, ct); }
-                        finally { CryptographicOperations.ZeroMemory(image.JpegBytes); }
-                    } finally { CryptographicOperations.ZeroMemory(bytes); }
+                    return await WithFanImageAsync(http.Request, sanitizer, ct,
+                        jpeg => FanProfileAsync(db, actor, "cover_set", version, null, jpeg, ct));
                 }, http))
             .DisableAntiforgery().Accepts<MobileAvatarUploadBody>("multipart/form-data").WithName("SaveFanOwnerCover")
             .Produces<FanCommunityOwner>().Produces(413).WithMobileErrors();
         group.MapDelete("/cover", (int version, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
                 Execute(() => FanProfileAsync(db, MobilePrincipal.Read(http.User), "cover_remove", version, null, null, ct), http))
             .WithName("RemoveFanOwnerCover").Produces<FanCommunityOwner>().WithMobileErrors();
+    }
+
+    private static async Task<T> WithFanImageAsync<T>(HttpRequest request, IAvatarImageSanitizer sanitizer,
+        CancellationToken ct, Func<byte[],Task<T>> save)
+    {
+        var (bytes, type) = await ReadAvatarAsync(request, ct);
+        try {
+            if (type is not ("image/jpeg" or "image/png" or "image/webp") || bytes.AsSpan().StartsWith("GIF8"u8))
+                throw InvalidAvatarForm();
+            var image = sanitizer.Sanitize(bytes, type, ct);
+            try { return await save(image.JpegBytes); }
+            finally { CryptographicOperations.ZeroMemory(image.JpegBytes); }
+        } finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
     private static async Task<FanCommunityOwner> FanProfileAsync(LefteriaDbContext db, MobileSession actor,

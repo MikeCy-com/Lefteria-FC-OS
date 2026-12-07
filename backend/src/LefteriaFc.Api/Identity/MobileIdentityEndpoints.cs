@@ -44,6 +44,7 @@ public static partial class MobileIdentityEndpoints
                 context.Request.Path.StartsWithSegments("/api/mobile/chat") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/private") ||
                 context.Request.Path.StartsWithSegments("/api/mobile/app/announcements") ||
+                (HttpMethods.IsPut(context.Request.Method) && context.Request.Path.StartsWithSegments("/api/mobile/fan-community/posts")) ||
                 string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/mobile/fan-community/profile", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/mobile/profile", StringComparison.OrdinalIgnoreCase))
             {
@@ -111,6 +112,7 @@ public static partial class MobileIdentityEndpoints
             .WithName("SelectMobileOrganization").Produces<MobileOrganizationContextDto>().WithMobileErrors();
         MapMobileAvatar(endpoints);
         MapFanCommunityProfile(endpoints);
+        MapFanCommunityPosts(endpoints);
         return endpoints;
     }
 
