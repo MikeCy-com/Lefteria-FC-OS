@@ -455,6 +455,10 @@ GRANT EXECUTE ON FUNCTION club.read_mobile_app_notification_inbox(
   uuid,text,text,timestamptz,integer) TO :"app_role";
 
 -- Only published and currently member-scoped app notices reach mobile.
+REVOKE ALL ON FUNCTION club.read_mobile_announcement_by_id(uuid,bigint,uuid,text,text,timestamptz,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION club.read_mobile_announcement_by_id(uuid,bigint,uuid,text,text,timestamptz,text,text,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.read_mobile_announcement_archive(uuid,bigint,uuid,text,text,timestamptz,integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION club.read_mobile_announcement_archive(uuid,bigint,uuid,text,text,timestamptz,integer) TO :"app_role";
 REVOKE ALL ON TABLE club.app_announcements FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.app_announcement_admin_actor(text,text)
   FROM PUBLIC, :"app_role";

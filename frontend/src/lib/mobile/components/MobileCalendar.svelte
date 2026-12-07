@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { MobileRole } from '../navigation.ts';
+  import { followChildLink } from '../parent-child-progress.ts';
   import type { CalendarDeepLink } from '../navigation.ts';
   import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, WEEKDAY_LABELS, calendarItemKey, calendarItemOnDate,
     calendarMonthDays, calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
@@ -20,6 +21,7 @@
     initialFilter?: 'all' | CalendarKind;
     initialEvent?: CalendarDeepLink | null;
     detailHref?: string;
+    onBackToTeam?: (href:string)=>void|Promise<void>;
     calendar: MobileCalendar | null;
     status: CalendarLoadStatus;
     error: string | null;
@@ -40,7 +42,7 @@
     onCloseResponses: () => void;
   }
 
-  let { role, matchController, initialPlayerId = null, initialDate = null, initialFilter = 'all', initialEvent = null, detailHref = '/app?tab=calendar', calendar, status, error, loadingMore = false, busy = false, responses, responsesKey, responsesStatus, onDateChange, onPlayerChange,
+  let { role, matchController, initialPlayerId = null, initialDate = null, initialFilter = 'all', initialEvent = null, detailHref = '/app?tab=calendar', onBackToTeam, calendar, status, error, loadingMore = false, busy = false, responses, responsesKey, responsesStatus, onDateChange, onPlayerChange,
     responsesError, responsesLoadingMore = false, onLoad, onLoadDetail, onLoadMore, onRespond, onLoadResponses, onCloseResponses }: Props = $props();
   const id = $props.id();
   let month = $state(untrack(() => initialDate?.slice(0, 7) ?? calendar?.month ?? clubToday().slice(0, 7)));
@@ -193,7 +195,7 @@
 {/snippet}
 
 <section class="calendar-page" class:detail-only={!!initialEvent} class:match-list={matchList} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
+  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref} onclick={event=>followChildLink(event,onBackToTeam)}>‹ {onBackToTeam ? 'Επιστροφή στην ομάδα' : 'Επιστροφή στο πρόγραμμα'}</a>{/if}<h1 id={`${id}-title`}>{#if matchList}<span class="match-title-wide">Οι αγώνες μας</span><span class="match-title-compact">Αγώνες</span>{:else}{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : 'Ημερολόγιο'}{/if}</h1>{#if !initialEvent}<p>{matchList?'Οι αγώνες της ομάδας σου':'Προπονήσεις, αγώνες & εκδηλώσεις'}</p>{/if}</div></header>
 
   {#if !initialEvent}
   <div class="calendar-controls">

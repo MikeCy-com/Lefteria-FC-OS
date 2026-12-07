@@ -245,7 +245,7 @@ function announcementDirectoryHarness(controller, initial = {}) {
     let loading=true,busy=false,error=null,reactionFor=null,reacting=null,downloading=null;
     let previousOffsets=[],currentOffset=0,targetMessage=null;
     let requestNumber=0,alive=true;
-    const {initialOrganization=null,initialGroup=null,initialAnnouncementId=null}=initial;
+    const {initialOrganization=null,initialGroup=null,initialAnnouncementId=null,singleNotice=false}=initial;
     const fault=error=>error.message;
     const tick=async()=>{};
     const document={getElementById:()=>null};
@@ -403,4 +403,38 @@ test('non-advancing announcement cursor is rejected without exposing the page',a
   assert.deepEqual(harness.snapshot().announcements,[]);
   assert.equal(harness.snapshot().nextOffset,null);
   assert.ok(harness.snapshot().error);
+});
+
+test('archive pages and detail links preserve the published ID, organization, team and source page',async()=>{
+  const {validAnnouncementArchive,announcementArchiveHref,announcementDetailHref,announcementOffset}=
+    await import('../src/lib/mobile/app-announcements.ts');
+  const item={id:noticeId,organization_id:'lefteria_fc_academy',group_id:'lions',group_name:'Λέοντες',
+    title:'Αγώνας',body:'⚽'.repeat(240),published_at:'2026-12-07T12:00:00Z'};
+  assert.ok(validAnnouncementArchive({announcements:[item],next_offset:null},0));
+  assert.equal(validAnnouncementArchive({announcements:[{...item,body:'Α'.repeat(241)}],next_offset:null},0),false);
+  assert.equal(validAnnouncementArchive({announcements:[{...item,organization_id:'unknown'}],next_offset:null},0),false);
+  assert.equal(validAnnouncementArchive({announcements:[item,item],next_offset:null},0),false);
+  assert.equal(validAnnouncementArchive({announcements:[item],next_offset:20},0),false);
+  assert.equal(announcementOffset('-1',20),0);
+  assert.equal(announcementOffset('19',20),0);
+  assert.equal(announcementOffset('20',20),20);
+  const url=new URL(announcementDetailHref(item,20),'https://example.invalid');
+  assert.equal(url.pathname,'/app');
+  assert.deepEqual(Object.fromEntries(url.searchParams),{tab:'announcements',organization_id:item.organization_id,
+    group:'lions',notice:noticeId,view:'notice',archive_offset:'20'});
+  assert.equal(announcementArchiveHref(20),'/app?tab=announcements&archive_offset=20');
+});
+
+test('opening an archived notice requests just that authorized ID and never reads a neighboring page',async()=>{
+  const room={organization_id:'lefteria_fc_academy',group_id:'lions',name:'Λέοντες'};
+  let ids=[];
+  const harness=announcementDirectoryHarness({
+    getChatRooms:async()=>[room],
+    getAppAnnouncementById:async(target,id)=>{ids.push([target,id]);return {announcements:[{id}],next_offset:null};},
+    getAppAnnouncements:()=>{throw new Error('Unexpected room history fetch');}
+  },{initialGroup:room.group_id,initialOrganization:room.organization_id,initialAnnouncementId:noticeId,singleNotice:true});
+  await harness.loadDirectory();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(ids,[[room,noticeId]]);
+  assert.deepEqual(harness.snapshot().announcements,[{id:noticeId}]);
 });

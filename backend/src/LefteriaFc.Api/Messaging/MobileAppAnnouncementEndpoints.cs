@@ -10,6 +10,17 @@ public static class MobileAppAnnouncementEndpoints
 {
     public static IEndpointRouteBuilder MapMobileAppAnnouncements(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/mobile/app/announcements",(string? offset,HttpContext context,
+                PostgresMobileGroupChatStore store,CancellationToken token)=>
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                return MobileIdentityEndpoints.Execute(
+                    ()=>store.AnnouncementArchiveAsync(MobilePrincipal.Read(context.User),ParseOffset(context,offset),token),context);
+            })
+            .RequireAuthorization(IdentityServices.Policy)
+            .WithTags("Mobile app announcements").WithName("GetMobileAnnouncementArchive")
+            .Produces<MobileAnnouncementArchivePageDto>().WithMobileErrors();
+
         app.MapGet("/api/mobile/app/notifications/activity",(
                 string? kind,string? offset,HttpContext context,PostgresMobileGroupChatStore store,
                 CancellationToken token)=>
@@ -51,11 +62,19 @@ public static class MobileAppAnnouncementEndpoints
             .Produces<MobileAppNotificationInboxDto>().WithMobileErrors();
 
         app.MapGet("/api/mobile/app/announcements/{organization}/{group}",(
-                string organization,string group,string? offset,HttpContext context,
+                string organization,string group,string? offset,string? notice,HttpContext context,
                 PostgresMobileGroupChatStore store,CancellationToken token)=>
-            MobileIdentityEndpoints.Execute(
-                ()=>store.AppAnnouncementsAsync(MobilePrincipal.Read(context.User),
-                    organization,group,ParseOffset(context,offset),token),context))
+            {
+                context.Response.Headers.CacheControl="private, no-store";
+                return MobileIdentityEndpoints.Execute(()=>
+                {
+                    var actor=MobilePrincipal.Read(context.User);
+                    if(context.Request.Query["notice"].Count>1 || (notice is not null && offset is not null))
+                        throw new MobileAuthException(MobileAuthFaultKind.Validation,MobileAuthErrorCode.InvalidInput,"Invalid announcement lookup.");
+                    return notice is null ? store.AppAnnouncementsAsync(actor,organization,group,ParseOffset(context,offset),token)
+                        : store.AppAnnouncementByIdAsync(actor,organization,group,notice,token);
+                },context);
+            })
             .RequireAuthorization(IdentityServices.Policy)
             .WithTags("Mobile app announcements")
             .WithName("GetMobileAppAnnouncements")

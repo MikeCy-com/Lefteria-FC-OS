@@ -66,3 +66,36 @@ export function validAppAnnouncementReactionSnapshot(raw:unknown,id:string):
   raw is AppAnnouncementReactionSnapshot {
   return value(raw)&&raw.announcement_id===id&&validReactions(raw.reactions);
 }
+
+export type AnnouncementArchiveItem = {
+  id:string;organization_id:'lefteria_fc'|'lefteria_fc_academy';group_id:string;group_name:string;
+  title:string;body:string;published_at:string
+};
+export type AnnouncementArchivePage = { announcements:AnnouncementArchiveItem[];next_offset:number|null };
+
+export function announcementOffset(raw:string|null,step:number):number {
+  const offset=raw && /^\d{1,6}$/.test(raw)?Number(raw):0;
+  return offset<=100000 && offset%step===0?offset:0;
+}
+export function announcementArchiveHref(offset=0):string {
+  return '/app?tab=announcements'+(offset?'&archive_offset='+offset:'');
+}
+export function announcementDetailHref(item:AnnouncementArchiveItem,offset:number):string {
+  const query=new URLSearchParams({tab:'announcements',organization_id:item.organization_id,
+    group:item.group_id,notice:item.id,view:'notice'});
+  if(offset)query.set('archive_offset',String(offset));
+  return '/app?'+query;
+}
+export function validAnnouncementArchive(raw:unknown,offset:number):raw is AnnouncementArchivePage {
+  if(!value(raw)||!Array.isArray(raw.announcements)||raw.announcements.length>20 ||
+    !(raw.next_offset===null||(raw.announcements.length===20&&raw.next_offset===offset+20&&offset<=99980)))return false;
+  const rows=raw.announcements;
+  return rows.every(item=>value(item)&&typeof item.id==='string'&&/^ann_[a-f0-9]{32}$/.test(item.id)&&
+    (item.organization_id==='lefteria_fc'||item.organization_id==='lefteria_fc_academy')&&
+    typeof item.group_id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(item.group_id)&&
+    typeof item.group_name==='string'&&item.group_name.length>0&&item.group_name.length<=200&&
+    typeof item.title==='string'&&item.title.length>0&&item.title.length<=140&&
+    typeof item.body==='string'&&item.body.length>0&&Array.from(item.body).length<=240&&
+    typeof item.published_at==='string'&&item.published_at.length<=64&&Number.isFinite(Date.parse(item.published_at)))&&
+    new Set(rows.map(item=>item.id)).size===rows.length;
+}

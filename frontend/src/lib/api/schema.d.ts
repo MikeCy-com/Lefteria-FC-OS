@@ -2003,6 +2003,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mobile/app/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMobileAnnouncementArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mobile/app/announcements/{organization}/{group}": {
         parameters: {
             query?: never;
@@ -5038,6 +5054,21 @@ export interface components {
             players_on_field: null | number | string;
             /** Format: int32 */
             settings_version: null | number | string;
+        };
+        MobileAnnouncementArchiveItemDto: {
+            body: string;
+            group_id: string;
+            group_name: string;
+            id: string;
+            organization_id: string;
+            /** Format: date-time */
+            published_at: string;
+            title: string;
+        };
+        MobileAnnouncementArchivePageDto: {
+            announcements: components["schemas"]["MobileAnnouncementArchiveItemDto"][];
+            /** Format: int32 */
+            next_offset: null | number | string;
         };
         MobileAppAnnouncementDto: {
             body: string;
@@ -14195,9 +14226,95 @@ export interface operations {
             };
         };
     };
+    GetMobileAnnouncementArchive: {
+        parameters: {
+            query?: {
+                offset?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAnnouncementArchivePageDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
     GetMobileAppAnnouncements: {
         parameters: {
             query?: {
+                notice?: string;
                 offset?: string;
             };
             header?: never;

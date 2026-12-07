@@ -9,10 +9,10 @@
   import type {AppAnnouncementMedia} from '../app-announcements.ts';
 
   let {controller,initialOrganization=null,initialGroup=null,
-    initialAnnouncementId=null,onReadConfirmed}:{
+    initialAnnouncementId=null,singleNotice=false,onReadConfirmed}:{
       controller:MobileAuthController;
       initialOrganization?:string|null;initialGroup?:string|null;
-      initialAnnouncementId?:string|null;
+      initialAnnouncementId?:string|null;singleNotice?:boolean;
       onReadConfirmed?:()=>void;
     }=$props();
   let rooms=$state.raw<GroupChatRoom[]>([]);
@@ -53,7 +53,7 @@
       const requested=result.find(room=>
         room.organization_id===initialOrganization&&room.group_id===initialGroup);
       if(requested)void chooseRoom(requested);
-      else if(initialAnnouncementId||initialOrganization||initialGroup)
+      else if(singleNotice||initialAnnouncementId||initialOrganization||initialGroup)
         targetMessage='Η ζητούμενη ανακοίνωση ή το τμήμα δεν είναι διαθέσιμο. Επίλεξε ένα από τα διαθέσιμα τμήματα.';
       else if(result.length===1)void chooseRoom(result[0]);
     }catch(e){if(alive&&request===requestNumber)error=fault(e);}
@@ -76,6 +76,12 @@
       initialAnnouncementId&&/^ann_[a-f0-9]{32}$/.test(initialAnnouncementId)
       ?initialAnnouncementId:null;
     try{
+      if(singleNotice){
+        if(!target)throw new Error('Η ανακοίνωση δεν είναι διαθέσιμη.');
+        const result=await controller.getAppAnnouncementById(room,target);
+        if(alive&&request===requestNumber&&selected===room)announcements=result.announcements;
+        return;
+      }
       let cursor=offset,trail=[...history];
       // A notification may point to an older page. Limit automatic searching
       // to five authorized requests; never scan an unrelated group.
@@ -209,8 +215,8 @@
     <button type="button" class="outline" disabled={busy||loading||reacting!==null||downloading!==null}
       onclick={()=>void loadDirectory()}>Ανανέωση</button>
   </header>
-  <div class="app-split-pane">
-    <aside class="app-surface" aria-label="Διαθέσιμα τμήματα">
+  <div class:app-split-pane={!singleNotice}>
+    {#if !singleNotice}<aside class="app-surface" aria-label="Διαθέσιμα τμήματα">
       <h2>Τμήματα</h2>
   {#if loading}<p role="status">Φόρτωση τμημάτων…</p>
   {:else if rooms.length===0&&!error}<p class="hint" role="status">Δεν υπάρχουν διαθέσιμα τμήματα.</p>
@@ -221,20 +227,21 @@
         <button type="button" class:current={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           disabled={busy||reacting!==null||downloading!==null} onclick={()=>void chooseRoom(room)}>
-          {room.name}
+          {room.name} <small>{room.organization_id==='lefteria_fc'?'Σύλλογος':'Ακαδημία'}</small>
         </button>
       {/each}
     </nav>
   {/if}
-    </aside>
+    </aside>{/if}
     <div class="announcement-feed">
   {#if targetMessage}<p class="hint" role="status">{targetMessage}</p>{/if}
   {#if selected}
     <section class="feed app-surface" aria-label={'Επίσημες ανακοινώσεις '+selected.name}>
       <h2>{selected.name}</h2>
+      {#if singleNotice}<p class="hint">{selected.organization_id==='lefteria_fc'?'Σύλλογος':'Ακαδημία'}</p>{/if}
       {#if busy&&announcements.length===0}<p role="status">Φόρτωση ανακοινώσεων…</p>{/if}
       {#if !busy&&announcements.length===0&&!error}
-        <p class="hint" role="status">Δεν υπάρχουν ανακοινώσεις σε αυτή τη σελίδα.</p>
+        <p class="hint" role="status">{singleNotice?'Η ανακοίνωση δεν είναι διαθέσιμη.':'Δεν υπάρχουν ανακοινώσεις σε αυτή τη σελίδα.'}</p>
       {/if}
       <ol>
         {#each announcements as notice (notice.id)}
@@ -307,7 +314,7 @@
         </nav>
       {/if}
     </section>
-  {:else if rooms.length && !loading && !error}
+  {:else if rooms.length && !loading && !error && !singleNotice}
     <div class="app-surface">Επίλεξε τμήμα για να δεις τις ανακοινώσεις του.</div>
   {/if}
     </div>

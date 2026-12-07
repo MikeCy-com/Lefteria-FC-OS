@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { MobileAuthController } from '../controller.ts';
-  import { validParentTrainingFees, payablHostedLink,
+  import { validParentTrainingFees, validTrainingFeePreferences, trainingFeeSummary, payablHostedLink,
     type ParentTrainingFees } from '../finance.ts';
+  import { formatCalendarDate } from '../calendar.ts';
   import './mobile-theme.css';
 
   let { controller }: {controller:MobileAuthController}=$props();
@@ -16,6 +17,7 @@
   let saveCard=$state(false);
   let automatic=$state(false);
   let initialized=$state(false);
+  const summary=$derived(trainingFeeSummary(snapshot?.fees ?? []));
 
   const money=(cents:number)=>new Intl.NumberFormat('el-CY',
     {style:'currency',currency:'EUR'}).format(cents/100);
@@ -65,10 +67,8 @@
     saving=true;message='';
     try{
       const response=await controller.saveTrainingFeePreferences(day,saveCard,automatic);
-      if(!response||typeof response!=='object'||Array.isArray(response)||
-         !('preferred_day' in response)||response.preferred_day!==day||
-         !('automatic_collection_active' in response)||
-         response.automatic_collection_active!==false)
+      if(!validTrainingFeePreferences(response) || response.preferred_day!==day ||
+         response.save_card_requested!==saveCard || response.automatic_collection_requested!==automatic)
         throw new Error('Δεν επιβεβαιώθηκαν οι προτιμήσεις.');
       message='Οι προτιμήσεις καταχωρίστηκαν. Αυτόματες χρεώσεις δεν είναι ενεργές.';
       refresh+=1;
@@ -80,7 +80,7 @@
 
 <section class="parent-fees app-destination" aria-label="Οικονομικά Ακαδημίας" data-testid="parent-training-fees">
   <header class="app-workspace-heading">
-    <h1>Οικονομικά Ακαδημίας</h1>
+    <h1>Πληρωμές</h1>
     <p>Χρεώσεις προπονήσεων, παραστατικά και προτιμήσεις πληρωμής.</p>
   </header>
   {#if status==='loading'}
@@ -91,10 +91,12 @@
   {:else if snapshot}
     <dl class="fee-summary">
       <div><dt>Εκκρεμές ποσό</dt>
-        <dd>{money(snapshot.fees.filter(f=>f.status==='issued')
-          .reduce((sum,f)=>sum+f.amount_cents,0))}</dd></div>
-      <div><dt>Χρεωμένοι μήνες</dt><dd>{snapshot.fees.length}</dd></div>
+        <dd>{money(summary.outstandingCents)}</dd></div>
+      <div><dt>Χρεωμένοι μήνες</dt><dd>{summary.billedMonths}</dd></div>
     </dl>
+    {#if snapshot.fees.length===100}
+      <p class="fee-caption">Τα σύνολα αφορούν τις 100 πιο πρόσφατες χρεώσεις που εμφανίζονται.</p>
+    {/if}
     <div class="fee-workspace app-split-pane">
     <section class="fee-card app-surface" data-testid="issued-training-months">
       <div class="fee-card-title"><h2>Χρεώσεις ανά παιδί</h2>
@@ -113,8 +115,8 @@
           {#each snapshot.fees as fee (fee.id)}
             <li>
               <div class="fee-row-title">
-                <div><strong>{fee.child_name}</strong><small>Προπόνηση {fee.fee_month.slice(0,7)}
-                  · Προτεινόμενη ημερομηνία {fee.due_date}</small></div>
+                <div><strong>{fee.child_name}</strong><small><time datetime={fee.fee_month.slice(0,7)}>{formatCalendarDate(fee.fee_month,{month:'long',year:'numeric'})}</time>
+                  · Προτεινόμενη ημερομηνία πληρωμής <time datetime={fee.due_date}>{formatCalendarDate(fee.due_date,{day:'numeric',month:'long',year:'numeric'})}</time></small></div>
                 <strong>{money(fee.amount_cents)}</strong>
               </div>
               {#if fee.status==='paid'}
@@ -153,7 +155,8 @@
           bind:value={day} disabled={saving} required/>
         <p class="fee-caption">Για μήνες με λιγότερες ημέρες επιλέγεται η τελευταία ημέρα του μήνα.
           Η επιλογή δεν δημιουργεί νέες χρεώσεις.</p>
-        <label class="fee-check"><input type="checkbox" bind:checked={saveCard} disabled={saving}/>
+        <label class="fee-check"><input type="checkbox" bind:checked={saveCard}
+          onchange={(event)=>{ if(!event.currentTarget.checked) automatic=false; }} disabled={saving}/>
           Θέλω να αποθηκεύσω κάρτα με ασφάλεια στην payabl. όταν ενεργοποιηθεί η υπηρεσία.</label>
         <label class="fee-check"><input type="checkbox" bind:checked={automatic} disabled={saving||!saveCard}/>
           Αιτούμαι αυτόματη εξόφληση μόνο για μήνες που εκδίδει η Ακαδημία,

@@ -64,6 +64,28 @@ export function parentTeamHref(childId:string, kind:TeamKind, teamId:string, mem
   if (memberId) query.set('member_id',memberId);
   return '/app?'+query.toString();
 }
+const calendarKey = /^[A-Za-z0-9_-]{1,128}$/;
+function validTeamKey(id:string|null): id is string {
+  return !!id && id.length<=128 && id.trim()===id && !/[\u0000-\u001f\u007f-\u009f]/u.test(id);
+}
+
+export function parentTeamActivityHref(childId:string, team:ParentTeam, activity:TeamActivity):string|null {
+  if (!calendarKey.test(childId) || !calendarKey.test(activity.id) || !validTeamKey(team.id)) return null;
+  const query = new URLSearchParams({
+    player_id:childId, date:activity.date, team_kind:team.kind, team_id:team.id
+  });
+  return '/app/' + activity.kind + '/' + encodeURIComponent(activity.id) + '?' + query.toString();
+}
+
+// Team selectors are only a local return destination. The destination checks live membership.
+export function parentActivityReturnHref(query:Pick<URLSearchParams,'getAll'>):string|null {
+  const [child,...moreChildren]=query.getAll('player_id');
+  const [kind,...moreKinds]=query.getAll('team_kind');
+  const [id,...moreTeams]=query.getAll('team_id');
+  if (!child || !calendarKey.test(child) || !teamKind(kind) || !validTeamKey(id) ||
+      moreChildren.length || moreKinds.length || moreTeams.length) return null;
+  return parentTeamHref(child,kind,id);
+}
 const positions:Record<string,string>={goalkeeper:'Τερματοφύλακας',defender:'Αμυντικός',midfielder:'Μέσος',forward:'Επιθετικός'};
 export function positionLabel(position:string) { return positions[position.trim().toLowerCase()] ?? (position.trim() || 'Δεν έχει οριστεί'); }
 export const teamRsvpLabels={going:'Θα συμμετάσχει',not_going:'Δεν θα συμμετάσχει',maybe:'Ίσως',no_response:'Χωρίς απάντηση'} as const;

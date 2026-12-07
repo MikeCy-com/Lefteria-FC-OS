@@ -10,6 +10,10 @@ public sealed record MobileAppAnnouncementDto(string Id,string OrganizationId,
     string GroupId,string Title,string Body,DateTimeOffset PublishedAt,string Status,
     IReadOnlyList<MobileChatReactionDto>? Reactions=null,
     IReadOnlyList<AppAnnouncementMediaDto>? Media=null);
+public sealed record MobileAnnouncementArchiveItemDto(string Id,string OrganizationId,string GroupId,
+    string GroupName,string Title,string Body,DateTimeOffset PublishedAt);
+public sealed record MobileAnnouncementArchivePageDto(IReadOnlyList<MobileAnnouncementArchiveItemDto> Announcements,
+    int? NextOffset);
 public sealed record MobileAppAnnouncementPageDto(
     IReadOnlyList<MobileAppAnnouncementDto> Announcements,int? NextOffset);
 public sealed record MobileAppAnnouncementReactionSnapshotDto(

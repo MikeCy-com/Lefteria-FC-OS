@@ -9,11 +9,12 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 123 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 124 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 123);
+  assert.equal(operations.length, 124);
   for (const [method, path] of [
     ['GET','/api/mobile/management/workspace'],
+    ['GET','/api/mobile/app/announcements'],
     ['GET','/api/mobile/family/children/child-1/teams'],
     ['GET','/api/mobile/family/children/child-1/teams/academy_group/team-1'],
     ['GET','/api/mobile/family/children/child-1/teams/lefteria_fc_academy/team-1/players/player-1/parents'],
@@ -280,7 +281,7 @@ test('only the 123 explicitly reviewed Mobile operations receive Bearer routing'
   assert.equal(permits(contract,'GET',appNotice),true);
   for(const [method,path] of [
     ['POST',appNotice],['PUT',appNotice],['DELETE',appNotice],
-    ['GET',appNotice+'/extra'],['GET','/api/mobile/app/announcements'],
+    ['GET',appNotice+'/extra'],['DELETE','/api/mobile/app/announcements'],
     ['GET','/api/mobile/app/announcements/lefteria_fc_academy'],
     ['GET','/api/mobile/app/announcements/lefteria_fc_academy/u13/seen']
   ])assert.equal(permits(contract,method,path),false,method+' '+path);
@@ -298,7 +299,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 123);
+  assert.equal(protectedOperations(changed).length, 124);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });

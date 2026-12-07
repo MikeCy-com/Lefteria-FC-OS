@@ -49,7 +49,7 @@ import {validCelebrationKeys,validMatchdayAwards,type MatchdayAwardsPage,validMa
 import {validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivityPage} from './notification-activity.ts';
 import {validAppNotificationInbox,validNotificationUnreadSummary,type NotificationUnreadSummary,type AppNotificationInbox} from './notification-inbox.ts';
 import {validDevicePushConfig,type DevicePushConfig} from './web-push.ts';
-import {validAppAnnouncementPage,validAppAnnouncementReactionSnapshot,
+import {validAnnouncementArchive,type AnnouncementArchivePage,validAppAnnouncementPage,validAppAnnouncementReactionSnapshot,
   validAppAnnouncementMedia,validAppAnnouncementMediaDownload,
   type AppAnnouncementPage,type AppAnnouncementReactionSnapshot,
   type AppAnnouncementMedia} from './app-announcements.ts';
@@ -1442,12 +1442,13 @@ export function createMobileAuthController(options: {
     },
     loadCalendarResponses,
     clearCalendarResponses,
-    async submitAvailability(item: MobileCalendarItem, status: AvailabilityStatus) {
+    async submitAvailability(item: MobileCalendarItem, status: AvailabilityStatus, refresh: 'event'|'month' = 'month') {
       const identity = calendarIdentity();
       const calendar = state.calendar;
       const currentItem = calendar?.items.find((candidate) => calendarItemKey(candidate) === calendarItemKey(item));
+      const kind = currentItem?.kind;
       if (!identity || (identity.role !== 'parent' && identity.role !== 'player') || state.calendarStatus !== 'ready' ||
-          !calendar?.selected_player_id || !currentItem || currentItem.is_cancelled || !isAvailabilityStatus(status)) return false;
+          !calendar?.selected_player_id || !currentItem || currentItem.is_cancelled || !isCalendarKind(kind) || !isAvailabilityStatus(status)) return false;
       const playerId = calendar.selected_player_id;
       const sessionToken = token;
       const organizationId = state.organization?.organization_id;
@@ -1464,7 +1465,10 @@ export function createMobileAuthController(options: {
         // Read confirmed server state, including cancellation and assignment changes.
         // Release only this action's busy flag while its guarded refresh is pending.
         update({ busy: false });
-        if (!await loadCalendar(calendar.month, playerId) && revision === operationRevision) {
+        const confirmed = refresh === 'event'
+          ? await loadCalendarEvent(kind, currentItem.id, identity.role === 'parent' ? playerId : undefined)
+          : await loadCalendar(calendar.month, playerId);
+        if (!confirmed && revision === operationRevision) {
           throw new ApiFailure(503, 'Η απάντηση αποθηκεύτηκε. Δεν ήταν δυνατή η ανανέωση του προγράμματος. Δοκιμάστε ξανά.');
         }
       }, true);
@@ -2655,6 +2659,21 @@ export function createMobileAuthController(options: {
       const result=await chatRequest('/api/mobile/app/notifications?offset='+offset);
       if(!validAppNotificationInbox(result))
         throw new Error('Unverified notification inbox.');
+      return result;
+    },
+    async getAnnouncementArchive(offset=0):Promise<AnnouncementArchivePage> {
+      if(!Number.isSafeInteger(offset)||offset<0||offset>100000||offset%20!==0)
+        throw new Error('Μη έγκυρη σελίδα ανακοινώσεων.');
+      const result=await chatRequest('/api/mobile/app/announcements?offset='+offset);
+      if(!validAnnouncementArchive(result,offset))throw new Error('Μη έγκυρη λίστα ανακοινώσεων.');
+      return result;
+    },
+    async getAppAnnouncementById(room:GroupChatRoom,notice:string):Promise<AppAnnouncementPage> {
+      if(!validRoom(room)||!/^ann_[a-f0-9]{32}$/.test(notice))throw new Error('Μη έγκυρη ανακοίνωση.');
+      const result=await chatRequest('/api/mobile/app/announcements/'+encodeURIComponent(room.organization_id)+
+        '/'+encodeURIComponent(room.group_id)+'?notice='+encodeURIComponent(notice));
+      if(!validAppAnnouncementPage(result,room)||result.next_offset!==null||result.announcements.length!==1||
+          result.announcements[0].id!==notice)throw new Error('Η ανακοίνωση δεν είναι διαθέσιμη.');
       return result;
     },
     async getAppAnnouncements(room:GroupChatRoom,offset=0):Promise<AppAnnouncementPage> {
