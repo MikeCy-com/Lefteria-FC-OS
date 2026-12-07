@@ -77,7 +77,6 @@
 </script>
 <a href="#public-main" class="public-skip" data-testid="public-skip-content">Μετάβαση στο περιεχόμενο</a>
 <nav class="club-main-navigation" aria-label="Κύρια πλοήγηση" data-testid="public-sidebar">
-  <a href="/" class="club-rail-brand" data-testid="nav-logo"><PublicImage src={club?.logo_url} alt={name} eager /></a>
   <div class="club-rail-links">
     {#each websiteNavigation as item (item.id)}
       {#if item.items}
@@ -105,7 +104,8 @@
       aria-controls="public-menu-drawer" aria-expanded={menuOpen}
       onclick={() => void open()} data-testid="public-menu-open"><Icon name="menu" size={22} /></button>
     <a href="/" class="public-header-brand" data-testid="public-header-logo">
-      <PublicImage src={club?.logo_url} alt="" eager /><strong>{name}</strong><span class="club-wordmark-detail"><b>LEFTERIA FOOTBALL CLUB</b><small>LIMASSOL · CYPRUS</small></span>
+      <PublicImage src={club?.logo_url} alt="" eager />
+      <span class="club-wordmark-detail"><strong>{name}</strong><small>LIMASSOL · CYPRUS</small></span>
     </a>
     <div class="public-header-tools">
       <SiteSearch {groups} {organization} navigation={websiteNavigation} />
@@ -163,6 +163,7 @@
       <div class="public-menu-account">
         <p class="stadium-menu-account-label">Η ΚΟΙΝΟΤΗΤΑ ΜΑΣ</p>
         <a href="/app" onclick={followLink} data-testid="public-menu-account">Άνοιγμα εφαρμογής</a>
+        <a href="/app?tab=notifications" onclick={followLink} data-testid="public-menu-notifications">Ειδοποιήσεις</a>
         <a href="/academy/registration" onclick={followLink} data-testid="public-menu-register">Εγγραφή αθλητή <Icon name="arrow" size={16} /></a>
         <a href="/cart" onclick={followLink} data-testid="public-menu-cart">Καλάθι</a>
       </div>
