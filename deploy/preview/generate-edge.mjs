@@ -59,6 +59,8 @@ const entryOperations = [
 // method, path, mandatory parameters and WebAdmin security is rechecked
 // against the immutable contract; new routes must be explicitly reviewed.
 export const reviewedAdminEntries = [
+  ['get','/api/admin/social/fan-profiles'],['post','/api/admin/social/fan-profiles'],
+  ['get','/api/admin/social/fan-profiles/messaging'],['put','/api/admin/social/fan-profiles/messaging'],
   ['get','/api/admin/academy/drills'],
   ['post','/api/admin/academy/drills'],
   ['get','/api/admin/academy/drills/proposals'],
@@ -360,6 +362,7 @@ export function protectedOperations(document) {
           if (!declaredParameters.some(value => value?.in === 'path' && value.name === parameter[1] && value.required === true)) {
             throw new Error('A path parameter must be explicitly required.');
           }
+          if (path.startsWith('/api/mobile/fan-community/network/members/') && parameter[1] === 'memberId') return '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
           if (path.startsWith('/api/mobile/fan-community/posts/')) {
             if (parameter[1] === 'postId') return '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
             if (parameter[1] === 'slot') return '[1-4]';

@@ -1,3 +1,4 @@
+import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
 import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
 import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
@@ -1575,6 +1576,37 @@ export function createMobileAuthController(options: {
       if(!validCoachGoalPage(result,owner,playerId))
         throw new Error('Unverified private coach goal summary.');
       return result;
+    },
+    async getFanNetworkOwner(){
+      requireCommunityFan();
+      return networkOwner(await chatRequest('/api/mobile/fan-community/network/preferences'));
+    },
+    async updateFanNetwork(action:'submit'|'withdraw'|'preferences',expected_version:number,discoverable:boolean,allow_follows:boolean,allow_messages:boolean){
+      requireCommunityFan();
+      return networkOwner(await chatRequest('/api/mobile/fan-community/network/preferences','PUT',
+        {action,expected_version,discoverable,allow_follows,allow_messages}));
+    },
+    async findFanMembers(view:NetworkView,query='',member:string|null=null,offset=0){
+      requireCommunityFan();
+      const search=new URLSearchParams({view,query,offset:String(offset)});
+      if(member){if(!networkId(member))throw new Error('Μη έγκυρο μέλος.');search.set('member',member);}
+      return networkPage(await chatRequest('/api/mobile/fan-community/network/members?'+search));
+    },
+    async changeFanRelationship(member:string,action:NetworkAction){
+      requireCommunityFan();
+      if(!networkId(member))throw new Error('Μη έγκυρο μέλος.');
+      const result=await chatRequest('/api/mobile/fan-community/network/members/'+member+'/relationships','POST',{action});
+      if(!result||typeof result!=='object'||!('updated' in result)||result.updated!==true)throw new Error('Η αλλαγή δεν αποθηκεύτηκε.');
+    },
+    async fetchFanMail(member:string,before:number|null=null){
+      requireCommunityFan();
+      if(!networkId(member))throw new Error('Μη έγκυρο μέλος.');
+      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages'+(before?'?before='+before:'')));
+    },
+    async sendFanMail(member:string,client_id:string,body:string){
+      requireCommunityFan();
+      if(!networkId(member)||!networkId(client_id))throw new Error('Μη έγκυρο μήνυμα.');
+      return networkMail(await chatRequest('/api/mobile/fan-community/network/members/'+member+'/messages','POST',{client_id,body}));
     },
     async listFanPosts(tag:string|null,offset=0){
       requireCommunityFan();

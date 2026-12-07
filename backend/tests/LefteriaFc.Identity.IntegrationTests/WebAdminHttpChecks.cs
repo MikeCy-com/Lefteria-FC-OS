@@ -121,6 +121,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Admin announcement drafts are audited, owner scoped and never delivered", AdminAnnouncementDraftsAsync),
         ("Academy referral report is manager-scoped, read-only and limited to partner referral leads", AcademyReferralReportAsync),
         ("Marketing plans are versioned, organization-scoped and non-delivering", CampaignPlansAsync),
+        ("Fan moderation requires current first-team Super Admin authority and verified adult confirmation", FanProfileReviewAsync),
         ("Social authorization and connections remain exact-session and organization scoped", SocialRegistryAsync),
         ("Website contact intake and inbox are private, bounded, and owner scoped", WebsiteContactAsync)
     ];
