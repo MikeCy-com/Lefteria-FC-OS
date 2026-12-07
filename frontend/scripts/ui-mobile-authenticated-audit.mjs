@@ -202,6 +202,21 @@ try {
           } else {
             assert.equal(await homeRoster.isVisible(),false);
             assert.equal(await page.getByTestId('coach-roster-tab').isVisible(),false);
+            const homeUrl=page.url();
+            const feedback=coachHome.getByRole('link',{name:'Ιδιωτική ανατροφοδότηση παίκτη',exact:true});
+            const writesBeforeOpening=privateWrites;
+            await feedback.focus();
+            await page.keyboard.press('Enter');
+            await page.waitForURL(url=>url.search==='?tab=squad');
+            await page.reload();
+            const recipient=page.getByLabel('Παίκτης',{exact:true});
+            await recipient.waitFor();
+            assert.equal(await recipient.inputValue(),'');
+            assert.equal(await primaryRoster.getAttribute('aria-current'),'location');
+            await page.getByTestId('mobile-header-back').click();
+            await coachHome.waitFor();
+            assert.equal(page.url(),homeUrl);
+            assert.equal(privateWrites,writesBeforeOpening);
           }
           await (desktop ? homeRoster : primaryRoster).focus();
           await page.keyboard.press('Enter');

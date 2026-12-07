@@ -298,13 +298,27 @@
       {/if}
     </div>
   </section>
+  {#snippet featureContent(title: string, subtitle: string)}
+    <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
+    <span class="promo-copy"><strong>{title}</strong><small>{subtitle}</small></span>
+    <MobileIcon name="chevron" size={22}/>
+  {/snippet}
   {#if onEducation && !hasBottomNavigation}
     <button class="parent-promo" type="button" disabled={busy} onclick={()=>void onEducation()} data-testid="parent-home-promo">
       <img class="promo-photo" src={publicImages.supporter} alt="" loading="lazy"/>
-      <img class="promo-crest" src="/club/logo512.png" alt="" width="48" height="52"/>
-      <span><strong>Μαζί για το μέλλον τους</strong><small>ΛΕΥΤΕΡΙΑ FC · ΜΙΑ ΟΜΑΔΑ, ΜΙΑ ΟΙΚΟΓΕΝΕΙΑ</small></span>
-      <MobileIcon name="chevron" size={22}/>
+      {@render featureContent('Μαζί για το μέλλον τους', 'ΛΕΥΤΕΡΙΑ FC · ΜΙΑ ΟΜΑΔΑ, ΜΙΑ ΟΙΚΟΓΕΝΕΙΑ')}
     </button>
+  {/if}
+  {#if controller&&activeChild&&summaryScope(identityId,activeChild.id)}
+    {#key identityId+':'+activeChild.id}
+      {#snippet progressHeading(refresh: boolean)}
+        <span class="parent-promo">
+          {@render featureContent('Εκπαιδευτική πρόοδος', (refresh ? 'Ανανέωση · ' : '') + activeChild.name)}
+        </span>
+      {/snippet}
+      <MobileGuardianLearningSummary {controller} {identityId} playerId={activeChild.id} inScope={summaryScope}
+        featuredHeading={hasBottomNavigation ? progressHeading : undefined}/>
+    {/key}
   {/if}
   {#if activeChild && pendingResponses.length>0 && onRespond}
     {#key activeChild.id}
@@ -349,12 +363,6 @@
         <p class="parent-response-note">Εμφανίζονται μόνο οι επόμενες διαθέσιμες
           δραστηριότητες αυτού του παιδιού. Η απάντηση ενημερώνεται όταν επιβεβαιωθεί από το σύστημα.</p>
       </details>
-    {/key}
-  {/if}
-
-  {#if controller&&activeChild&&summaryScope(identityId,activeChild.id)}
-    {#key identityId+':'+activeChild.id}
-      <MobileGuardianLearningSummary {controller} {identityId} playerId={activeChild.id} inScope={summaryScope}/>
     {/key}
   {/if}
 
@@ -472,7 +480,7 @@
   .promo-photo { object-fit:cover; opacity:.48; }
   .parent-promo::after { content:''; background:linear-gradient(90deg,#000d,#0006 64%,#0003); }
   .promo-crest { flex:none; object-fit:contain; }
-  .parent-promo span { flex:1; display:grid; gap:7px; }
+  .promo-copy { flex:1; display:grid; min-width:0; gap:7px; overflow-wrap:anywhere; }
   .parent-promo strong { max-width:210px; font:800 26px/.98 var(--lf-heading); text-transform:uppercase; }
   .parent-promo small { color:var(--lf-accent); font:700 11px/1.15 var(--lf-heading); letter-spacing:.08em; }
   .parent-promo :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }

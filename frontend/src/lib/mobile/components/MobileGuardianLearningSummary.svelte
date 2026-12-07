@@ -1,13 +1,14 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount, type Snippet} from 'svelte';
   import {beforeNavigate} from '$app/navigation';
   import MobileIcon from './MobileIcon.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {GuardianLearningSummary} from '../guardian-learning-summary.ts';
 
-  let {controller,identityId,playerId,inScope}:{
+  let {controller,identityId,playerId,inScope,featuredHeading}:{
     controller:MobileAuthController;identityId:string;playerId:string;
     inScope:(identityId:string,playerId:string)=>boolean;
+    featuredHeading?:Snippet<[refresh: boolean]>;
   }=$props();
   let summary=$state<GuardianLearningSummary|null>(null),loading=$state(false),unavailable=$state(false);
   let epoch=0,alive=false;
@@ -41,13 +42,17 @@
   });
 </script>
 
-<section class="app-surface guardian-progress" class:idle={!loading && !unavailable && !summary} aria-label="Εκπαιδευτική πρόοδος"
+<section class="app-surface guardian-progress" class:featured={!!featuredHeading} class:idle={!loading && !unavailable && !summary} aria-label="Εκπαιδευτική πρόοδος"
   aria-busy={loading} data-testid="guardian-learning-summary">
   <h2>
     <button type="button" aria-disabled={loading} onclick={()=>void read()}
       data-testid="guardian-learning-summary-read">
-      <MobileIcon name="book" size={16}/> Εκπαιδευτική πρόοδος
-      {#if summary || unavailable}<span>Ανανέωση</span>{/if}
+      {#if featuredHeading}
+        {@render featuredHeading(!!summary || unavailable)}
+      {:else}
+        <MobileIcon name="book" size={16}/> Εκπαιδευτική πρόοδος
+        {#if summary || unavailable}<span>Ανανέωση</span>{/if}
+      {/if}
     </button>
   </h2>
   <div aria-live="polite">
@@ -71,6 +76,9 @@
 <style>
   .guardian-progress{padding:14px;min-width:0}
   .guardian-progress.idle{padding:0;border:0;background:transparent}
+  .guardian-progress.featured{grid-column:1/-1;padding:0;border:0;background:transparent}
+  .featured button{display:block;width:100%;padding:0;border-radius:6px}
+  .featured [aria-live]:not(:empty){padding:12px 14px;border:1px solid var(--lf-line);border-radius:6px;background:var(--lf-surface)}
   h2{margin:0}
   button{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:4px 8px;border:0;background:transparent;color:var(--lf-text);font:600 13px/1.45 var(--lf-body);text-align:left;cursor:pointer}
   button :global(svg),button span{color:var(--lf-accent)}
