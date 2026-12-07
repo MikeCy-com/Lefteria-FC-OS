@@ -81,13 +81,11 @@ async function verifyPublishedThemeControls(browser, base) {
       const heroFixture=document.querySelector('.club-fixture-strip');
       const homeInner=document.querySelector('.club-home-inner');
       const paragraph=document.querySelector('[data-testid="public-hero-description"]');
-      const navigation=document.querySelector('.club-main-navigation a');
+      const navigation=document.querySelector('.club-rail-links > a');
       const navButton=document.querySelector('.club-main-navigation button');
       const footerHeading=document.querySelector('.public-footer-grid h2');
       const footerLink=document.querySelector('.public-footer-account a');
-      const footerAppButton=document.querySelector('.public-footer-app .public-app-open');
-      const footerAppHeading=document.querySelector('.public-footer-app h4');
-      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!heroLayout||!heroFixture||!homeInner||!paragraph||!navigation||!navButton||!footerHeading||!footerLink||!footerAppButton||!footerAppHeading)
+      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!heroLayout||!heroFixture||!homeInner||!paragraph||!navigation||!navButton||!footerHeading||!footerLink)
         throw Error('missing real public UI nodes');
       site.setAttribute('data-global-design','true');
       for(const [key,value] of Object.entries({
@@ -128,7 +126,6 @@ async function verifyPublishedThemeControls(browser, base) {
         navigationSize:style(navigation).fontSize,navigationFamily:style(navigation).fontFamily,
         navButtonSize:style(navButton).fontSize,navButtonFamily:style(navButton).fontFamily,
         footerHeadingSize:style(footerHeading).fontSize,footerLinkSize:style(footerLink).fontSize,
-        footerAppHeadingSize:style(footerAppHeading).fontSize,footerAppButtonSize:style(footerAppButton).fontSize,
         buttonSize:style(button).fontSize,buttonFamily:style(button).fontFamily,
         tileRadius:style(tile).borderTopLeftRadius,
         tilesGap:style(tiles).columnGap,
@@ -161,8 +158,6 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.navButtonSize,'16px','Published navigation role must also control menu buttons');
     assert.match(computed.navButtonFamily,/Georgia/);
     assert.equal(computed.footerHeadingSize,'19px','Footer navigation uses the compact published heading role');
-    assert.equal(computed.footerAppHeadingSize,'19px','Footer app title uses the same compact heading role');
-    assert.equal(computed.footerAppButtonSize,'16px','Footer app action uses the published button role');
     assert.equal(computed.footerLinkSize,'16px','Account links use the same published navigation role');
     assert.equal(computed.buttonSize,'16px','Published button size must override original');
     assert.match(computed.buttonFamily,/Georgia/,'Published button font must override original');
@@ -257,19 +252,35 @@ async function verifyPublicNavigation(browser, base) {
       }
       assert.equal(await masthead.getByTestId('public-account-link').getAttribute('href'), '/app');
       assert.equal(await masthead.getByTestId('public-cart-link').getAttribute('href'), '/cart');
+      assert.equal(await page.getByTestId('footer-app-download').count(), 0, 'Public website has no installation promotion');
+      const favicon = new URL(await page.locator('link[rel=icon]').getAttribute('href'), page.url());
+      assert.equal(favicon.origin, new URL(base).origin);
+      assert.equal(favicon.pathname, '/club/logo512.png');
       const trigger = masthead.getByTestId('public-menu-open');
       assert.equal(await trigger.isVisible(), !desktop);
       if (desktop) {
         const team = navigation.getByTestId('public-rail-team');
         await team.click();
         assert.equal(await team.getAttribute('aria-expanded'), 'true');
-        await navigation.locator('a[href="/team?tab=schedule"]:visible').waitFor();
-        await team.click();
+        const schedule = navigation.locator('a[href="/team?tab=schedule"]:visible');
+        await schedule.waitFor();
+        const rail = await navigation.boundingBox();
+        const panel = await navigation.locator('#rail-links-team').boundingBox();
+        assert.ok(rail && panel && Math.abs(panel.x - rail.x - rail.width) <= 2, 'Submenu opens beside the rail');
+        await schedule.focus();
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'public-rail-team');
         assert.equal(await team.getAttribute('aria-expanded'), 'false');
         for (const landmark of [masthead, page.getByTestId('footer')]) {
           const box = await landmark.boundingBox();
-          assert.ok(box && box.x === 0 && Math.abs(box.width - viewport.width) <= 2);
+          assert.ok(box && Math.abs(box.x - rail.width) <= 2 && Math.abs(box.x + box.width - viewport.width) <= 2,
+            'Desktop header and footer start at the rail edge and fill the content width');
         }
+        const crest = await masthead.getByTestId('public-header-logo').locator('img').boundingBox();
+        const wordmark = await masthead.getByTestId('public-header-logo').locator('strong').boundingBox();
+        assert.ok(crest && wordmark && crest.x < wordmark.x && crest.x - rail.width <= 24, 'Crest leads the club name at the content edge');
+        await page.getByTestId('footer').scrollIntoViewIfNeeded();
+        assert.ok(await navigation.getByTestId('public-rail-team').isVisible(), 'Rail remains visible at footer');
       } else {
         await trigger.click();
         const menu = page.getByTestId('public-menu-drawer');
@@ -328,6 +339,9 @@ async function verifyAppInstall(browser, base, artifacts) {
     await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
     await page.getByTestId('consent-decline').click();
     await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
+    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
+    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
+    await page.getByTestId('mobile-login-os-install').waitFor();
     const install = page.getByTestId('official-app-install');
     await install.waitFor();
     await page.evaluate(() => {
@@ -424,6 +438,9 @@ async function verifyAppInstall(browser, base, artifacts) {
     await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
     await page.getByTestId('consent-decline').click();
     await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
+    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
+    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
+    await page.getByTestId('mobile-login-os-install').waitFor();
     await page.getByTestId('official-app-install').click();
     const dialog = page.getByRole('dialog', {name:'Η επίσημη εφαρμογή Λευτεριά FC'});
     await dialog.waitFor({state:'visible'});
@@ -447,6 +464,9 @@ async function verifyAppInstall(browser, base, artifacts) {
     await page.waitForFunction(async () => !!await navigator.serviceWorker.getRegistration('/'));
     await page.getByTestId('consent-decline').click();
     await page.getByTestId('cookie-consent').waitFor({state:'hidden'});
+    assert.equal(await page.getByTestId('official-app-install').count(),0,'The public site does not offer installation');
+    await page.goto(base + '/app/login', {waitUntil:'domcontentloaded'});
+    await page.getByTestId('mobile-login-os-install').waitFor();
     await page.evaluate(() => {
       window.installPromptCalls = 0;
       const event = new Event('beforeinstallprompt', {cancelable:true});

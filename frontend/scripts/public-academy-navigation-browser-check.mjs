@@ -69,6 +69,46 @@ try{
 
     }
     mode='current';
+    if(width===1440){
+      const sidebar=page.getByTestId('public-sidebar');
+      const drawerTrigger=page.getByTestId('public-menu-open');
+      await page.goto(origin+'/about',{waitUntil:'networkidle'});
+      const consent=page.getByTestId('consent-decline');
+      if(await consent.isVisible())await consent.click();
+      await page.setViewportSize({width:1023,height:900});
+      await sidebar.waitFor({state:'hidden'});
+      await drawerTrigger.click();
+      await page.getByTestId('public-menu-drawer').waitFor();
+      await page.setViewportSize({width:1024,height:900});
+      await page.getByTestId('public-menu-drawer').waitFor({state:'hidden'});
+      await sidebar.waitFor();
+      const category=sidebar.getByTestId('public-rail-academy');
+      const rail=await sidebar.boundingBox();
+      const masthead=page.getByTestId('main-navigation');
+      const footer=page.getByTestId('footer');
+      for(const landmark of [masthead,footer]){
+        const box=await landmark.boundingBox();
+        assert.ok(box&&rail&&Math.abs(box.x-rail.width)<2&&Math.abs(box.x+box.width-1024)<2);
+      }
+      const crest=await masthead.getByTestId('public-header-logo').locator('img').boundingBox();
+      const name=await masthead.getByTestId('public-header-logo').locator('strong').boundingBox();
+      assert.ok(crest&&name&&rail&&Math.abs(crest.x-rail.width-16)<2&&crest.x+crest.width<name.x);
+      assert.equal(await footer.getByTestId('footer-app-download').count(),0);
+      assert.equal(new URL(await page.locator('link[rel=icon]').getAttribute('href'),page.url()).href,origin+'/club/logo512.png');
+      await category.focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(()=>document.activeElement?.closest('.club-rail-children')?.id),'rail-links-academy');
+      const submenu=await sidebar.locator('#rail-links-academy').boundingBox();
+      assert.ok(submenu&&rail&&Math.abs(submenu.x-rail.width)<2);
+      await page.keyboard.press('Escape');
+      assert.equal(await category.getAttribute('aria-expanded'),'false');
+      assert.equal(await category.evaluate(node=>document.activeElement===node),true);
+      await category.click();
+      await sidebar.getByRole('link',{name:group.name,exact:true}).click();
+      await page.waitForURL('**/academy/'+group.public_slug);
+      assert.equal(await category.getAttribute('aria-expanded'),'false');
+    }
     const alias='/academy/'+group.public_slug_aliases[0];
     const canonical='/academy/'+group.public_slug;
     const aliasResponse=await fetch(origin+alias,{redirect:'manual'});

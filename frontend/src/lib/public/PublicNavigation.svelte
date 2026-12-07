@@ -14,9 +14,19 @@
   let title: HTMLHeadingElement;
   let menuBody: HTMLDivElement;
   let railCategory = $state<string | null>(null);
+  let rail: HTMLElement;
   let menuOpen = $state(false); let selectedCategory = $state<string | null>(null);
   let drawerReady = $state(false);
-  onMount(() => { drawerReady = true; });
+  onMount(() => {
+    drawerReady = true;
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    function resetNavigation() {
+      railCategory = null;
+      if (desktop.matches) close(false);
+    }
+    desktop.addEventListener('change', resetNavigation);
+    return () => desktop.removeEventListener('change', resetNavigation);
+  });
   let unlockScroll: (() => void) | null = null;
   const publishedPages = $derived(((page.data as {websitePages?: WebsiteNavigationData} | undefined)?.websitePages ??
     {lefteria_fc:[],lefteria_fc_academy:[]})[organization] ?? []);
@@ -32,7 +42,7 @@
   const items = $derived(category ? categoryLinks(category, groups) : []);
   const name = $derived(club?.name || 'ΛΕΥΤΕΡΙΑ FC');
   let route = '';
-  $effect(() => { const next = page.url.pathname + page.url.search; if (next !== route) { route = next; close(false); selectedCategory = null; } });
+  $effect(() => { const next = page.url.pathname + page.url.search; if (next !== route) { route = next; close(false); selectedCategory = null; railCategory = null; } });
   async function open(id: string | null = null) {
     if (!drawerReady || !menu?.isConnected) return;
     selectedCategory = id; menuOpen = true;
@@ -68,6 +78,16 @@
     if (restore) restoreFocus();
     else returnFocus = null;
   }
+  function closeRailOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !railCategory || !rail?.contains(document.activeElement)) return;
+    const trigger = rail.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+    railCategory = null;
+    trigger?.focus();
+    event.preventDefault();
+  }
+  function closeRailOutside(event: MouseEvent) {
+    if (railCategory && event.target instanceof Node && !rail?.contains(event.target)) railCategory = null;
+  }
   onDestroy(releaseScroll);
   function backdrop(event: MouseEvent) {
     if (event.target !== menu) return;
@@ -75,8 +95,9 @@
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
   }
 </script>
+<svelte:window onkeydown={closeRailOnEscape} onclick={closeRailOutside} />
 <a href="#public-main" class="public-skip" data-testid="public-skip-content">Μετάβαση στο περιεχόμενο</a>
-<nav class="club-main-navigation" aria-label="Κύρια πλοήγηση" data-testid="public-sidebar">
+<nav bind:this={rail} class="club-main-navigation" aria-label="Κύρια πλοήγηση" data-testid="public-sidebar">
   <a href="/" class="club-rail-brand" data-testid="nav-logo"><PublicImage src={club?.logo_url} alt={name} eager /></a>
   <div class="club-rail-links">
     {#each websiteNavigation as item (item.id)}
@@ -85,9 +106,10 @@
           aria-controls={`rail-links-${item.id}`} onclick={() => railCategory = railCategory === item.id ? null : item.id} data-testid={`public-rail-${item.id}`}>
           <Icon name={item.icon} size={19} /><span>{item.label}</span><Icon name="chevron" size={14} />
         </button>
-        <div id={`rail-links-${item.id}`} class="club-rail-children" hidden={railCategory !== item.id}>
+        <div id={`rail-links-${item.id}`} class="club-rail-children public-submenu" hidden={railCategory !== item.id}>
+          <h2>{item.label}</h2>
           {#each categoryLinks(item, groups) as [id, label, href] (id)}
-            <a {href} aria-current={navigationLinkCurrent(href, page.url, groups, teams)}>{label}</a>
+            <a {href} aria-current={navigationLinkCurrent(href, page.url, groups, teams)}>{label}<Icon name="arrow" size={14} /></a>
           {/each}
         </div>
       {:else}
