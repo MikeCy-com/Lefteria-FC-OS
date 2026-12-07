@@ -68,7 +68,7 @@
   const matchGroup=$derived(chosenMatchGroup ?? (matchGroups.upcoming.length ? 'upcoming'
     : matchGroups.completed.length ? 'completed' : matchGroups.other.length ? 'other' : 'upcoming'));
   const matchTabs: {value:MatchListGroup;label:string}[]=[
-    {value:'upcoming',label:'Επόμενοι'}, {value:'completed',label:'Ολοκληρωμένοι'}, {value:'other',label:'Λοιποί'}
+    {value:'upcoming',label:'Επόμενοι'}, {value:'completed',label:'Ολοκληρωμένοι'}, {value:'other',label:'Αλλαγές & εκκρεμότητες'}
   ];
   const agendaItems = $derived(initialEvent ? (detailItem ? [detailItem] : []) : matchList ? matchGroups[matchGroup] : dayItems);
   const weekDays = $derived(calendarWeekDays(selectedDate));

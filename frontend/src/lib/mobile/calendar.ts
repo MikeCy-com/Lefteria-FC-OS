@@ -105,7 +105,8 @@ export function calendarMatchStatus(item: MobileCalendarItem): string {
     scheduled: 'Προγραμματισμένος', live: 'Ζωντανά', 'half time': 'Ημίχρονο',
     postponed: 'Αναβλήθηκε', cancelled: 'Ακυρώθηκε', canceled: 'Ακυρώθηκε'
   };
-  return labels[(item.status ?? '').trim().toLowerCase()] ?? item.status ?? '';
+  const status = (item.status ?? '').trim().toLowerCase();
+  return Object.hasOwn(labels,status) ? labels[status] : item.status ?? '';
 }
 
 export function groupCalendarMatches(items: readonly MobileCalendarItem[], today: string) {

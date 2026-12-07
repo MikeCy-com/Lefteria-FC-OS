@@ -61,3 +61,15 @@ test('fan home routes search into the member directory and exposes the current p
   assert.match(fan,/channel=mine/);
   assert.doesNotMatch(fan,/player-statistics|Παίκτης Α/);
 });
+
+test('a compact management home shows the organization select whenever a choice or recovery is needed',async()=>{
+  const {default:Switcher}=await import('../src/lib/mobile/components/OrganizationSwitcher.svelte');
+  const orgs=[{id:'lefteria_fc',name:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',name:'Ακαδημία'}];
+  const picker=overrides=>render(Switcher,{props:{compact:true,organizations:orgs.slice(0,1),selectedId:orgs[0].id,onSelect:()=>{},...overrides}}).body;
+  assert.doesNotMatch(picker({}),/<select/);
+  assert.match(picker({organizations:orgs}),/<select/);
+  assert.match(picker({organizations:orgs}),/Ακαδημία/);
+  assert.match(picker({selectedId:null,requiresSelection:true}),/<select/);
+  assert.match(picker({error:'Αποτυχία επιλογής'}),/role="alert"/);
+  assert.match(picker({compact:false}),/Πρώτη ομάδα/);
+});
