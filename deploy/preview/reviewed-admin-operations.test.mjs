@@ -24,7 +24,7 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
       path.replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555')),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,136);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,140);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });
