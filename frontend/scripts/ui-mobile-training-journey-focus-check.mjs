@@ -61,8 +61,9 @@ try{
     assert.deepEqual(await page.evaluate(i=>window.fixture.calls[i].request,index),request);
   };
   const respond=(page,index,response)=>page.evaluate(([i,r])=>window.fixture.respond(i,r),[index,response]);
-  async function fixture(width){
+  async function fixture(width,clock=false){
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
+    if(clock)await page.clock.install();
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.goto(origin+path);
     await openButton(page).waitFor();
@@ -165,7 +166,82 @@ try{
     }
     await page.close();
   }
-  console.log('Training journey keyboard focus: 2 viewports and 8 deferred/negative cases passed');
+  async function beginMinuteRefresh(page){
+    await start(page);
+    await respond(page,0,ready);
+    await align(page,'Αξιολόγηση');
+    const chosen=page.getByRole('group',{name:'1. Fixture question 1'}).getByRole('radio',{name:'First'});
+    const group=page.getByRole('group',{name:'2. Fixture question 2'});
+    const focused=group.getByRole('radio',{name:'Second'});
+    await chosen.focus();
+    await page.keyboard.press('Space');
+    await focused.focus();
+    assert.equal(await chosen.isChecked(),true);
+    assert.equal(await focused.isChecked(),false,'Focus is not necessarily on a selected option');
+    await page.clock.fastForward(60000);
+    await waitCall(page,1,{operation:'read'});
+    assert.equal(await quiz(page).count(),0,'Private assessment must clear while refreshing the active quiz');
+    return {chosen,group,focused};
+  }
+  for(const width of [390,1440]){
+    const page=await fixture(width,true);
+    const {chosen,group,focused}=await beginMinuteRefresh(page);
+    await respond(page,1,unit);
+    await waitCall(page,2,{operation:'assessment',...target});
+    assert.equal(await quiz(page).count(),0,'The lesson read alone cannot reveal previous questions');
+    await respond(page,2,ready);
+    await focused.waitFor();
+    assert.equal(await chosen.isChecked(),true,'Exact reauthorization keeps the learner’s selection');
+    assert.equal(await focused.isChecked(),false,'Restoring focus does not select an answer');
+    assert.equal(await focused.evaluate(node=>document.activeElement===node),true,
+      'The minute refresh must return keyboard focus to the same assessment option at width '+width);
+    await page.keyboard.press('ArrowRight');
+    const next=group.getByRole('radio',{name:'Third'});
+    assert.equal(await next.isChecked(),true,'Keyboard navigation continues in the same question');
+    assert.equal(await page.evaluate(()=>window.fixture.calls.length),3,'The refresh must not submit an assessment');
+    await page.close();
+  }
+  for(const kind of ['moved','moved-then-blurred','session-switch','inactive-window','hidden','denied','revision','unmatched-assessment','questions']){
+    const page=await fixture(390,true);
+    const {chosen,focused}=await beginMinuteRefresh(page);
+    if(kind==='revision'){
+      await respond(page,1,{...unit,unit_version_id:'another-revision'});
+      await openButton(page).waitFor();
+      assert.equal(await quiz(page).count(),0);
+      assert.equal(await page.evaluate(()=>window.fixture.calls.length),2,'A new revision must not reopen an old quiz');
+    }else{
+      await respond(page,1,unit);
+      await waitCall(page,2,{operation:'assessment',...target});
+      if(kind==='moved'||kind==='moved-then-blurred'){
+        await outside(page).focus();
+        if(kind==='moved-then-blurred')await outside(page).blur();
+      }else if(kind==='session-switch')await page.evaluate(()=>window.fixture.replaceSession());
+      else if(kind==='inactive-window')await page.evaluate(()=>{document.hasFocus=()=>false;});
+      if(kind==='hidden'){
+        await page.evaluate(()=>{
+          Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await respond(page,2,ready);
+        await page.locator('[data-testid="training-weekly-learning"][aria-busy="false"]').waitFor();
+        assert.equal(await quiz(page).count(),0,'A pending refresh must not restore private questions after hiding');
+      }else if(['denied','session-switch','unmatched-assessment'].includes(kind)){
+        await respond(page,2,kind==='denied'?null:kind==='unmatched-assessment'?{...ready,assignment_id:'another-assignment'}:ready);
+        await page.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
+        assert.equal(await quiz(page).count(),0,kind+' cannot show old questions or answers');
+      }else{
+        await respond(page,2,kind==='questions'?{...ready,questions:ready.questions.map(q=>
+          q.sequence===2?{...q,choices:['First','Second','Third','New fourth option']}:q)}:ready);
+        await focused.waitFor();
+        assert.equal(await focused.evaluate(node=>document.activeElement===node),false,kind+' cannot restore focus');
+        if(kind==='questions')assert.equal(await chosen.isChecked(),false,'Changed questions must not reuse old choices');
+        if(kind==='moved')assert.equal(await active(page),'Outside journey');
+      }
+    }
+    assert.notEqual(await page.evaluate(()=>document.activeElement?.getAttribute('type')),'radio',kind+' cannot focus an assessment option');
+    await page.close();
+  }
+  console.log('Training journey keyboard focus: 2 viewports, 8 deferred cases, and 11 minute-refresh cases passed');
 }finally{
   await browser?.close();
   await server.close();
