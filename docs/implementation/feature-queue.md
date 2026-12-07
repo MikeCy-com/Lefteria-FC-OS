@@ -60,7 +60,7 @@ This order follows the dependencies of the accepted requirements:
 - Mobile authentication is now a real HTTP workflow backed by PostgreSQL, shared
   throttles, hashed OTP challenges, an SMS adapter, JWT validation and audit rows.
 - The generated client powers `/app/login` and the authenticated shell, explicit
-  roles and FC/Academy selector. Unported operational content uses the requested
+  roles and a Management workspace scoped to current grants. Unported operational content uses the requested
   **Under Developments** label; no records or statistics are mocked.
 - Runtime permissions and migration/recovery checks are documented in
   [mobile identity implementation](mobile-identity-implementation.md).

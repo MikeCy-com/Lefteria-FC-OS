@@ -22,7 +22,7 @@ internal static class PreviewSmoke
     {
         Initialization, Readiness, AnonymousIdentity, OtpIssue, RolePicker, FanLogin,
         OwnIdentity, OversizedProfile, ProfileUpdate, PreferenceUpdate, RoleSwitch,
-        OrganizationRead, OrganizationSelection, Calendar, WrongHost, WrongOrigin, Stop
+        ManagementWorkspace, Calendar, WrongHost, WrongOrigin, Stop
     }
 
     public static async Task RunAsync(PreviewOptions options, PhoneNumber phone, CalendarDatabaseFixture? calendar = null)
@@ -113,13 +113,16 @@ internal static class PreviewSmoke
         var managementToken = switched.RootElement.GetProperty("token").GetString()!;
         Check(Expiration(previousToken) == Expiration(managementToken), "Role switch extended session expiration.");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managementToken);
-        phase(Phase.OrganizationRead);
-        using var organization = await JsonAsync(client, HttpMethod.Get, "/api/mobile/management/organization");
-        Check(organization.RootElement.GetProperty("requires_organization_selection").GetBoolean() == (calendar is null), "Organization choice differs from the fixture.");
-        phase(Phase.OrganizationSelection);
-        using var selected = await JsonAsync(client, HttpMethod.Post, "/api/mobile/management/organization",
-            new { organization_id = OrganizationIds.Club });
-        Check(selected.RootElement.GetProperty("organization_id").GetString() == OrganizationIds.Club, "Organization selection failed.");
+        phase(Phase.ManagementWorkspace);
+        using var workspace = await JsonAsync(client, HttpMethod.Get, "/api/mobile/management/workspace");
+        var scope = workspace.RootElement;
+        var owners = scope.GetProperty("available_organizations").EnumerateArray()
+            .Select(row => row.GetProperty("id").GetString()).ToHashSet();
+        Check(scope.GetProperty("scope_mode").GetString() == "super_admin" &&
+              scope.GetProperty("organization_id").ValueKind == JsonValueKind.Null &&
+              !scope.GetProperty("requires_organization_selection").GetBoolean() &&
+              owners.SetEquals([OrganizationIds.Club, OrganizationIds.Academy]) &&
+              scope.GetProperty("locations").GetArrayLength() == 0, "Combined management workspace scope failed.");
         phase(Phase.Calendar);
         if (calendar is not null) await CalendarAsync(client, calendar);
         phase(Phase.WrongHost);
@@ -144,14 +147,11 @@ internal static class PreviewSmoke
     private static async Task CalendarAsync(HttpClient client, CalendarDatabaseFixture fixture)
     {
         const string monthPath = "/api/mobile/calendar?month=2026-10";
-        using var club = await JsonAsync(client, HttpMethod.Get, monthPath);
-        Check(club.RootElement.GetProperty("role").GetString() == "management" &&
-              club.RootElement.GetProperty("organization_id").GetString() == OrganizationIds.Club &&
-              Contains(club, fixture.Id("shared")) && !Contains(club, fixture.Id("host")), "Management club calendar scope failed.");
-        using var selected = await JsonAsync(client, HttpMethod.Post, "/api/mobile/management/organization", new { organization_id = OrganizationIds.Academy });
-        using var academy = await JsonAsync(client, HttpMethod.Get, monthPath);
-        Check(academy.RootElement.GetProperty("organization_id").GetString() == OrganizationIds.Academy &&
-              Contains(academy, fixture.Id("host")) && !Contains(academy, fixture.Id("shared")), "Management Academy calendar scope failed.");
+        using var overview = await JsonAsync(client, HttpMethod.Get, monthPath);
+        Check(overview.RootElement.GetProperty("role").GetString() == "management" &&
+              overview.RootElement.GetProperty("organization_id").ValueKind == JsonValueKind.Null &&
+              Contains(overview, fixture.Id("shared")) && Contains(overview, fixture.Id("host")) &&
+              Contains(overview, fixture.Id("group-two")), "Combined management calendar scope failed.");
 
         await LoginAsync(client, fixture.Accounts.ParentPhone, "parent");
         using var parent = await JsonAsync(client, HttpMethod.Get, monthPath);
@@ -232,8 +232,7 @@ internal static class PreviewSmoke
             ("PUT", "/api/mobile/auth/me") => "Preview preference update",
             ("PUT", "/api/mobile/profile") => "Preview profile update",
             ("POST", "/api/mobile/auth/switch-role") => "Preview role switch",
-            ("GET", "/api/mobile/management/organization") => "Preview organization read",
-            ("POST", "/api/mobile/management/organization") => "Preview organization selection",
+            ("GET", "/api/mobile/management/workspace") => "Preview management workspace read",
             ("GET", "/api/mobile/calendar") => "Preview calendar read",
             ("POST", "/api/mobile/availability") => "Preview RSVP update",
             _ => "Preview protected API operation"

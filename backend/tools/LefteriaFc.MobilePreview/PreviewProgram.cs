@@ -1,7 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
 using LefteriaFc.Domain.Identity;
-using LefteriaFc.Domain.Organizations;
 using LefteriaFc.Identity.IntegrationTests;
 using LefteriaFc.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -47,7 +46,7 @@ internal static class PreviewProgram
             {
                 phone = database.NewPhone();
                 previewPhones = [phone];
-                var adminId = await database.SeedAdminAsync(OrganizationIds.Club, OrganizationIds.Academy);
+                var adminId = await database.SeedPreviewSuperAdminAsync();
                 foreach (var role in Enum.GetValues<MobileRole>())
                     await database.SeedIdentityAsync(phone, role, "Δοκιμαστικός Χρήστης",
                         role == MobileRole.Management ? adminId : null);
