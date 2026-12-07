@@ -33,7 +33,8 @@ function setup(handler, role = 'parent') {
   const calls = [];
   const controller = createMobileAuthController({
     baseUrl: 'https://club.example', storage,
-    fetch: async request => {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
       const call = { path: new URL(request.url).pathname, method: request.method,
         authorization: request.headers.get('Authorization'), cache: request.cache };
       calls.push(call);
@@ -102,6 +103,40 @@ test('malformed, cross-organization or duplicate records never populate the pare
     assert.equal(controller.getState().family, null);
     assert.equal(controller.getState().familyStatus, 'error');
   }
+});
+
+test('refreshing linked children clears cached permissions and ignores old list responses', async () => {
+  const first = family.children[0];
+  let children = [first];
+  const active = {player_id:first.id, organization_id:first.organization_id};
+  const guardian = {...active, id:identityId, kind:'guardian', status:'granted', expires_at:null, recipient_hint:'••••1234'};
+  const oldActive = Promise.withResolvers();
+  let delayActive = false;
+  const {controller} = setup(({path}) => {
+    if (path === '/api/mobile/auth/me') return Response.json(user());
+    if (path === '/api/mobile/family') return Response.json({children});
+    if (path.endsWith('/active-children')) return delayActive ? oldActive.promise : Response.json({items:[active]});
+    if (path.endsWith('/guardian-permissions')) return Response.json({items:children.includes(first) ? [guardian] : []});
+    throw Error('Unexpected path ' + path);
+  });
+  await controller.bootstrap();
+  await controller.loadFamily();
+  assert.equal(await controller.loadActiveFamilyDelegations(), true);
+  assert.equal(await controller.loadGuardianPermissions(), true);
+  delayActive = true;
+  const pending = controller.loadActiveFamilyDelegations();
+  children = [family.children[1]];
+  assert.equal(await controller.loadFamily(), true);
+  const state = controller.getState();
+  assert.equal(state.activeFamilyDelegations, null);
+  assert.equal(state.guardianPermissions, null);
+  assert.equal(state.activeFamilyStatus, 'idle');
+  assert.equal(state.guardianStatus, 'idle');
+  oldActive.resolve(Response.json({items:[active]}));
+  assert.equal(await pending, false);
+  assert.equal(controller.getState().activeFamilyDelegations, null);
+  assert.equal(await controller.loadGuardianPermissions(), true);
+  assert.deepEqual(controller.getState().guardianPermissions, {items:[]});
 });
 
 test('late family response after logout cannot restore private children', async () => {

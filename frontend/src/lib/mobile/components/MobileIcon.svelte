@@ -4,6 +4,8 @@
   let { name, size = 24 }: { name: MobileIconName; size?: number } = $props();
   // Lucide icon geometry. License notices are in /third-party/lucide-LICENSE.txt.
   const paths: Record<MobileIconName, readonly string[]> = {
+    euro: ['M4 10h12','M4 14h9','M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2'],
+    members: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2','M16 3.128a4 4 0 0 1 0 7.744','M22 21v-2a4 4 0 0 0-3-3.87','M13 7a4 4 0 1 1-8 0a4 4 0 0 1 8 0Z'],
     search: ['M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z','m16 16 5 5'],
     refresh: ['M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5','M4 17a8 8 0 0 0 14 2l3-3m0 5v-5h-5'],
     target: ['M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z','M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z','M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z'],

@@ -3,8 +3,8 @@ import type { MobileIconName } from './component-types.ts';
 
 const tabIcons: Record<MobileTab, MobileIconName> = {
   home: 'home', calendar: 'calendar', matches: 'trophy', chat: 'messages',
-  profile: 'user', notifications: 'bell', more: 'menu', social: 'users',
-  financials: 'wallet', reels: 'film', gamehub: 'gamepad', news: 'news',
+  profile: 'user', notifications: 'bell', more: 'menu', social: 'members',
+  financials: 'euro', reels: 'film', gamehub: 'gamepad', news: 'news',
   announcements: 'news', shop: 'bag', team: 'crest', teams: 'crest',
   squad: 'users', children: 'users', education: 'book', hub: 'book',
   traininghub: 'book', fixtures: 'calendar', standings: 'chart',

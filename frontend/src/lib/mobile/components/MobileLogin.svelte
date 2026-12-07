@@ -290,13 +290,14 @@
     .login-install:empty { display:none; }
     .login-topbar, .login-install { flex:none; }
     .phone-brand span { margin-top:8px; line-height:16px; color:var(--lf-accent); font-size:12px; font-weight:600; letter-spacing:.4em; text-transform:uppercase; }
-    .phone-brand b { color:#6b6b70; }
+    .phone-brand b { color:#52525b; font-weight:inherit; }
     .login-form-panel.app-surface { padding:0; border:0; border-radius:0; background:none; }
     .login-form-panel h1, .phone-explanation { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     fieldset { gap:8px; }
     label { margin:0; color:#a1a1aa; font-weight:400; }
     input, select { background:#161616; border:1px solid #2a2a2a; border-radius:12px; }
     .phone-step .phone-field input { padding:14px 40px; line-height:28px; }
+    .phone-step .primary { gap:8px; }
     .phone-field input { min-height:58px; font-size:18px; }
     .phone-field :global(svg) { top:50%; transform:translateY(-50%); }
     .hint, .remember-choice p { margin:0; color:var(--lf-muted); font-size:12px; }

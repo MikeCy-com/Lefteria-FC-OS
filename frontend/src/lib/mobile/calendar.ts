@@ -73,8 +73,8 @@ export function calendarWeekDays(selected: string): string[] {
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(first);
     date.setUTCDate(first.getUTCDate() + index);
-    return date.toISOString().slice(0, 10);
-  });
+    return date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 ? null : date.toISOString().slice(0, 10);
+  }).filter((day): day is string => day !== null);
 }
 
 export function calendarItemKey(item: Pick<MobileCalendarItem, 'id' | 'kind'>): string {
