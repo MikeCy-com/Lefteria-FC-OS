@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import Icon from '../../../lib/public/PublicIcon.svelte';
   import type { PublicPageData } from '../../../lib/public/types';
@@ -11,6 +12,7 @@
     { label: 'Πληρωμή', icon: 'bag' }
   ] as const;
   let currentStep = $state(1);
+  let stepHeading = $state<HTMLHeadingElement>();
   let emergencyChoice=$state(''),emergencyOther=$state('');
   let signatureDateChosen=$state(false);
   const numberHint='Ο αριθμός αποτελεί προτίμηση, όχι κράτηση. Εάν χρησιμοποιείται ήδη, ο υπεύθυνος τοποθεσίας θα επικοινωνήσει μαζί σας για τυχόν αλλαγή.';
@@ -190,13 +192,18 @@
     errors=issues;
     return Object.keys(issues).length===0;
   }
-  function next() {
-    if(validate(currentStep)) {
-      currentStep=Math.min(5,currentStep+1);
-      if(currentStep===5&&!signatureDateChosen)form.signature_date=cyprusRegistrationDate();
-    }
+  async function goToStep(step:number) {
+    if(step===currentStep)return;
+    errors={};
+    currentStep=step;
+    if(step===5&&!signatureDateChosen)form.signature_date=cyprusRegistrationDate();
+    await tick();
+    if(currentStep===step)stepHeading?.focus();
   }
-  function previous(){ errors={}; currentStep=Math.max(1,currentStep-1); }
+  function next() {
+    if(validate(currentStep))void goToStep(Math.min(5,currentStep+1));
+  }
+  function previous(){void goToStep(Math.max(1,currentStep-1));}
 
   // A fixed backing bitmap keeps the same payload bound at every device
   // pixel ratio. CSS may resize it; pointer coordinates map to the bitmap.
@@ -319,7 +326,7 @@
           {#each steps as step,index (step.label)}
             <li aria-current={currentStep===index+1?'step':undefined} class:completed={currentStep>index+1}>
               <button type="button" class="registration-step-icon" disabled={pending||index+1>=currentStep}
-                onclick={()=>{currentStep=index+1;errors={};}} aria-label={step.label} data-testid={`step-btn-${index+1}`}>
+                onclick={()=>void goToStep(index+1)} aria-label={step.label} data-testid={`step-btn-${index+1}`}>
                   {#if currentStep > index+1}<Icon name={step.icon} size={16}/>{:else}{index+1}{/if}
               </button><span>{step.label}</span>
             </li>
@@ -328,7 +335,7 @@
         <section class="registration-card" data-testid="form-card">
           <form onsubmit={submit} novalidate={false} aria-busy={pending}>
             {#if currentStep===1}
-              <div data-testid="step-1"><h2>Στοιχεία Παίκτη</h2><p>Συμπληρώστε τα βασικά στοιχεία του αθλητή.</p>
+              <div data-testid="step-1"><h2 bind:this={stepHeading} tabindex="-1">Στοιχεία Παίκτη</h2><p>Συμπληρώστε τα βασικά στοιχεία του αθλητή.</p>
                 <h3 class="registration-player-heading">Παίκτης 1</h3>
                 <fieldset class="registration-fields" disabled={pending}>
                   <legend class="sr-only">Στοιχεία Παίκτη</legend>
@@ -336,15 +343,15 @@
                   <label>Επώνυμο <span>*</span><input bind:value={form.player_last_name} maxlength="100" required data-testid="player-last-name" placeholder="π.χ. Παπαδόπουλος"/></label>
                   <label>Ημερομηνία Γέννησης <span>*</span><input type="date" bind:value={form.player_dob} required data-testid="player-dob"/></label>
                   <label>Φύλο <span>*</span><select bind:value={form.player_gender} required data-testid="player-gender"><option value="">Επιλέξτε...</option><option value="male">Αγόρι</option><option value="female">Κορίτσι</option></select></label>
-                  <label class="registration-address">Διεύθυνση Κατοικίας <span>*</span><input bind:value={form.player_address} maxlength="200" required data-testid="player-address"/></label>
+                  <label class="registration-address registration-wide-field">Διεύθυνση Κατοικίας <span>*</span><input bind:value={form.player_address} maxlength="200" required data-testid="player-address"/></label>
                   <label>Πόλη <span>*</span><input bind:value={form.player_city} maxlength="100" required data-testid="player-city"/></label>
                   <label>Τ.Κ.<input bind:value={form.player_postal_code} maxlength="20" data-testid="player-postal"/></label>
                   <h3 class="registration-full registration-subheading">Στοιχεία φανέλας</h3>
-                  <label>Προτιμώμενος αριθμός φανέλας <span>*</span>
+                  <label class="registration-wide-field">Προτιμώμενος αριθμός φανέλας <span>*</span>
                     <input type="text" inputmode="numeric" pattern="[0-9][0-9]?" bind:value={form.preferred_number}
                       maxlength="2" required data-testid="player-preferred-number" placeholder="π.χ. 10"/>
                   </label>
-                  <label>Προτιμώμενο όνομα εκτύπωσης <span>*</span>
+                  <label class="registration-wide-field">Προτιμώμενο όνομα εκτύπωσης <span>*</span>
                     <input bind:value={form.preferred_print_name} maxlength="32" required
                       data-testid="player-preferred-print-name" placeholder="π.χ. ΓΙΩΡΓΟΣ"/>
                   </label>
@@ -395,12 +402,12 @@
                       <label>Επώνυμο <span>*</span><input bind:value={child.player_last_name} maxlength="100" required/></label>
                       <label>Ημερομηνία γέννησης <span>*</span><input type="date" bind:value={child.player_dob} required/></label>
                       <label>Φύλο <span>*</span><select bind:value={child.player_gender} required><option value="">Επιλέξτε...</option><option value="male">Αγόρι</option><option value="female">Κορίτσι</option></select></label>
-                      <label class="registration-full">Διεύθυνση κατοικίας <span>*</span><input bind:value={child.player_address} maxlength="200" required/></label>
+                      <label class="registration-full registration-wide-field">Διεύθυνση κατοικίας <span>*</span><input bind:value={child.player_address} maxlength="200" required/></label>
                       <label>Πόλη <span>*</span><input bind:value={child.player_city} maxlength="100" required/></label>
                       <label>Τ.Κ.<input bind:value={child.player_postal_code} maxlength="20"/></label>
                       <h3 class="registration-full registration-subheading">Στοιχεία φανέλας</h3>
-                      <label>Προτιμώμενος αριθμός <span>*</span><input inputmode="numeric" pattern="[0-9][0-9]?" bind:value={child.preferred_number} maxlength="2" required/></label>
-                      <label>Όνομα εκτύπωσης <span>*</span><input bind:value={child.preferred_print_name} maxlength="32" required/></label>
+                      <label class="registration-wide-field">Προτιμώμενος αριθμός <span>*</span><input inputmode="numeric" pattern="[0-9][0-9]?" bind:value={child.preferred_number} maxlength="2" required/></label>
+                      <label class="registration-wide-field">Όνομα εκτύπωσης <span>*</span><input bind:value={child.preferred_print_name} maxlength="32" required/></label>
                       <details class="registration-full registration-hint"><summary><span aria-hidden="true">ⓘ</span> Πληροφορίες επιλογής αριθμού</summary><p>{numberHint}</p></details>
                       <fieldset class="registration-full registration-koa">
                         <legend>Έχει εκδοθεί Δελτίο Υγείας ΚΟΑ για {child.player_first_name||'αυτόν τον παίκτη'}; <span>*</span></legend>
@@ -444,7 +451,7 @@
                 <p class="registration-family-note">Μία αίτηση, μία επικοινωνία γονέα και μία υπογραφή για {playerCount} {playerCount===1?'παίκτη':'παίκτες'}. Κάθε παίκτης διατηρεί τη δική του ιατρική δήλωση.</p>
               </div>
             {:else if currentStep===2}
-              <div data-testid="step-2"><h2>Στοιχεία Γονέα / Κηδεμόνα</h2><p>Κύρια στοιχεία επικοινωνίας και υπεύθυνος έκτακτης ανάγκης.</p>
+              <div data-testid="step-2"><h2 bind:this={stepHeading} tabindex="-1">Στοιχεία Γονέα / Κηδεμόνα</h2><p>Κύρια στοιχεία επικοινωνίας και υπεύθυνος έκτακτης ανάγκης.</p>
                 <fieldset class="registration-fields" disabled={pending}>
                   <legend class="sr-only">Γονέας και επαφή έκτακτης ανάγκης</legend>
                   <label>Ονοματεπώνυμο <span>*</span><input bind:value={form.parent_name} maxlength="200" required data-testid="parent-name"/></label>
@@ -454,7 +461,7 @@
                   <h3 class="registration-full">Στοιχεία Έκτακτης Ανάγκης</h3>
                   <label>Ονοματεπώνυμο <span>*</span><input bind:value={form.emergency_name} maxlength="200" required data-testid="emergency-name"/></label>
                   <label>Τηλέφωνο <span>*</span><input type="tel" bind:value={form.emergency_phone} maxlength="32" required data-testid="emergency-phone"/></label>
-                  <label class="registration-full">Σχέση με τον Παίκτη
+                  <label class="registration-full registration-compact-field">Σχέση με τον Παίκτη
                     <select bind:value={emergencyChoice} data-testid="emergency-relationship" onchange={event=>{if(event.currentTarget.value!=='other')emergencyOther='';}}>
                       <option value="">Επιλέξτε...</option>
                       {#each emergencyRelationships as relationship (relationship)}<option value={relationship}>{relationship}</option>{/each}
@@ -462,7 +469,7 @@
                     </select>
                   </label>
                   {#if emergencyChoice==='other'}
-                    <label class="registration-full">Προσδιορίστε τη σχέση <span>*</span>
+                    <label class="registration-full registration-compact-field">Προσδιορίστε τη σχέση <span>*</span>
                       <input bind:value={emergencyOther} maxlength="80" required data-testid="emergency-relationship-other" placeholder="π.χ. Οικογενειακός φίλος"/>
                       {#if errors.emergency_relationship}<small role="alert">{errors.emergency_relationship}</small>{/if}
                     </label>
@@ -470,7 +477,7 @@
                 </fieldset>
               </div>
             {:else if currentStep===3}
-              <div data-testid="step-3"><h2>Ιατρικές Πληροφορίες ανά Παίκτη</h2><p>Δηλώστε ξεχωριστά τις πληροφορίες υγείας κάθε παίκτη. Φυλάσσονται μόνο σε κρυπτογραφημένη μορφή.</p>
+              <div data-testid="step-3"><h2 bind:this={stepHeading} tabindex="-1">Ιατρικές Πληροφορίες ανά Παίκτη</h2><p>Δηλώστε ξεχωριστά τις πληροφορίες υγείας κάθε παίκτη. Φυλάσσονται μόνο σε κρυπτογραφημένη μορφή.</p>
                 <section class="registration-medical-player">
                 <h3 class="registration-medical-child">Παίκτης 1 · {form.player_first_name} {form.player_last_name}</h3>
                 {#each [{key:'allergies',title:'Αλλεργίες'},{key:'conditions',title:'Ιατρικές Παθήσεις'},{key:'medication',title:'Φαρμακευτική Αγωγή'}] as item (item.key)}
@@ -517,7 +524,7 @@
                 {/each}
               </div>
             {:else if currentStep===4}
-              <div data-testid="step-4"><h2>Όροι & Συγκαταθέσεις</h2><p>Διαβάστε τις <a href="/terms" target="_blank" rel="noreferrer">προϋποθέσεις</a> και την <a href="/privacy" target="_blank" rel="noreferrer">πολιτική απορρήτου</a>.</p>
+              <div data-testid="step-4"><h2 bind:this={stepHeading} tabindex="-1">Όροι & Συγκαταθέσεις</h2><p>Διαβάστε τις <a href="/terms" target="_blank" rel="noreferrer">προϋποθέσεις</a> και την <a href="/privacy" target="_blank" rel="noreferrer">πολιτική απορρήτου</a>.</p>
                 <fieldset class="registration-consents" disabled={pending}><legend class="sr-only">Συγκαταθέσεις</legend>
                   <section class="registration-consent-section">
                     <div class="registration-consent-heading"><h3>Υποχρεωτικές δηλώσεις</h3><span>Απαιτούνται</span></div>
@@ -548,7 +555,7 @@
                 </fieldset>
               </div>
             {:else}
-              <div data-testid="step-5"><h2>Πληρωμή & Υπογραφή</h2><p>Η επιλογή πληρωμής αποτελεί προτίμηση· δεν γίνεται αυτόματη χρέωση με την υποβολή.</p>
+              <div data-testid="step-5"><h2 bind:this={stepHeading} tabindex="-1">Πληρωμή & Υπογραφή</h2><p>Η επιλογή πληρωμής αποτελεί προτίμηση· δεν γίνεται αυτόματη χρέωση με την υποβολή.</p>
                 <section class="registration-costs" data-testid="registration-fee-summary" aria-label="Ανάλυση εκτιμώμενων χρεώσεων">
                   <h3>Ανάλυση χρεώσεων · {playerCount} {playerCount===1?'παίκτης':'παίκτες'}</h3>
                   <div><span>Μηνιαία συνδρομή οικογένειας</span><strong>€{monthlyFee}</strong></div>
@@ -588,6 +595,8 @@
   </div>
 </PublicShell>
 <style>
+  .academy-registration .registration-wrap{width:min(100%,1120px);container:registration / inline-size}
+  .registration-card h2[tabindex]{scroll-margin-block-start:96px}
   .registration-back {display:inline-flex;align-items:center;min-height:44px;color:var(--lf-color-link);font-weight:700}
   .registration-steps {max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
   .registration-steps li {min-width:0}
@@ -680,5 +689,16 @@
   .registration-success{text-align:center;margin-top:40px}
   .registration-success h1{font-size:36px}
   .registration-success p{margin:16px auto;max-width:45ch}
+  @container registration (min-width:880px){
+    .registration-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .registration-fields>.registration-wide-field{grid-column:span 2}
+    .registration-fields>.registration-compact-field{grid-column:auto}
+    .registration-medical-player{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+    .registration-medical-child{grid-column:1/-1}
+    .registration-medical-question{gap:8px;padding:12px}
+    .registration-medical-question>label:not(.registration-medical-detail){gap:6px;padding:8px}
+    .registration-consents{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+    .registration-consent-section:last-child{grid-column:1/-1}
+  }
   @media(max-width:600px){.registration-fields{grid-template-columns:1fr}.registration-actions .public-button{font-size:15px}}
 </style>
