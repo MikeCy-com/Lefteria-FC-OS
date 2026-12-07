@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
 \ir family-team-messaging-checks.sql
+\ir web-coach-family-report-checks.sql
 DO $family_teams$
 DECLARE
   coach uuid:=gen_random_uuid();guardian uuid:=gen_random_uuid();unrelated uuid:=gen_random_uuid();
@@ -152,6 +153,7 @@ BEGIN
     PERFORM club.read_mobile_family_team(guardian_sid,1,guardian,parent_phone,'parent',expires,'ci-team-first-player','academy_group',team_group);
     RAISE EXCEPTION 'First Team player matched Academy group via shared ID';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM pg_temp.verify_web_family_reports(guardian,guardian_sid,parent_phone,expires,sibling,child,team_group,staff);
   UPDATE identity.training_mobile_sessions SET revoked_at=clock_timestamp() WHERE device_session_id=guardian_sid;
   BEGIN
     PERFORM club.read_mobile_family_team(guardian_sid,1,guardian,parent_phone,'parent',expires,child,NULL,NULL);

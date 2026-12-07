@@ -225,11 +225,20 @@ public static class PollEndpoints
             await database.Database.OpenConnectionAsync(ct);
             try
             {
+                // The grant and the organization-wide poll operation use the same database snapshot.
+                if (actor?.Role == MobileRole.Management)
+                    sql += """
+
+                        WHERE EXISTS (SELECT 1 FROM club.mobile_management_territory(@identity,@phone,@expires) grant_scope
+                            WHERE grant_scope.scope_mode='super_admin' AND grant_scope.organization_id=@owner)
+                        """;
                 await using var cmd = new NpgsqlCommand(sql, (NpgsqlConnection)database.Database.GetDbConnection());
                 bind(cmd);
                 var raw = await cmd.ExecuteScalarAsync(ct) as string;
                 if (actor is not null && (actor.ExpiresAt <= DateTimeOffset.UtcNow))
                     throw Poll(MobileAuthFaultKind.Unauthorized, MobileAuthErrorCode.SessionExpired, "Η συνεδρία έληξε.");
+                if (raw is null && actor?.Role == MobileRole.Management)
+                    throw Poll(MobileAuthFaultKind.Forbidden, MobileAuthErrorCode.RoleUnavailable, "Δεν υπάρχει πρόσβαση στις δημοσκοπήσεις αυτού του οργανισμού.");
                 return raw is null ? default : JsonSerializer.Deserialize<T>(raw, Json);
             }
             finally { await database.Database.CloseConnectionAsync(); }

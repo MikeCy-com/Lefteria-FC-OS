@@ -15,18 +15,28 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
     Object.entries(operations).filter(([method,operation])=>path.startsWith('/api/admin/')&&
       JSON.stringify(operation.security)==='[{"WebAdmin":[]}]')
       .map(([method])=>[method,path]));
-  assert.equal(guarded.length,140);
+  assert.equal(guarded.length,142);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,123);
+  assert.equal(reviewed.size,125);
   for(const [method,path] of reviewedAdminEntries){
     assert.equal(JSON.stringify(contract.paths[path]?.[method]?.security),'[{"WebAdmin":[]}]');
     assert.equal(permitted(method.toUpperCase(),
       path.replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555')),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,140);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,142);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
+});
+test('family report publication uses only the reviewed coach backend routes',()=>{
+  for(const [method,path] of [
+    ['GET','/api/admin/club/family-report-players'],
+    ['POST','/api/admin/club/players/player-1/family-reports']
+  ]){
+    assert.equal(permitted(method,path),true);
+    assert.equal(permitted(method==='GET'?'POST':'GET',path),false);
+    assert.equal(permitted(method,path+'/private'),false);
+  }
 });
 test('club administration operations are reached but never wrong verbs, trailing paths or unknown APIs',()=>{
   for(const [method,path] of [

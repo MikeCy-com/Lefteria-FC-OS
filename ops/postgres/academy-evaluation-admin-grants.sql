@@ -48,6 +48,10 @@ GRANT EXECUTE ON FUNCTION academy_private.create_admin_player_evaluation(
 GRANT EXECUTE ON FUNCTION academy_private.quarantine_admin_player_document(
   text,text,text,uuid,text,text,date,date,text,bigint,text,text,
   uuid,bytea,bytea,bytea) TO :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION academy_private.read_web_family_report_players(text,text),
+  academy_private.publish_web_family_coach_report(text,text,text,uuid,text) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION academy_private.family_report_web_coach(text,text),academy_private.family_report_web_players(text,text)
+  FROM PUBLIC, :"admin_auth_role", :"app_role";
 DO $verify$
 DECLARE
  a text:=current_setting('lefteria.evaluation_admin_role');
@@ -58,7 +62,12 @@ DECLARE
  upload_fn oid:='academy_private.quarantine_admin_player_document(text,text,text,uuid,text,text,date,date,text,bigint,text,text,uuid,bytea,bytea,bytea)'::regprocedure::oid;
  t text;
 BEGIN
- IF NOT has_function_privilege(a,f,'EXECUTE')
+ IF NOT has_function_privilege(a,'academy_private.publish_web_family_coach_report(text,text,text,uuid,text)','EXECUTE')
+    OR NOT has_function_privilege(a,'academy_private.read_web_family_report_players(text,text)','EXECUTE')
+    OR has_function_privilege(m,'academy_private.publish_web_family_coach_report(text,text,text,uuid,text)','EXECUTE')
+    OR has_function_privilege(m,'academy_private.read_web_family_report_players(text,text)','EXECUTE')
+    OR has_table_privilege(a,'club.family_coach_reports','SELECT,INSERT,UPDATE,DELETE')
+    OR NOT has_function_privilege(a,f,'EXECUTE')
     OR has_function_privilege(m,f,'EXECUTE')
     OR NOT has_function_privilege(a,doc,'EXECUTE')
     OR has_function_privilege(m,doc,'EXECUTE')

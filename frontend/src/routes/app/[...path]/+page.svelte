@@ -58,7 +58,7 @@
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
   import {rosterFeedbackHref} from '../../../lib/mobile/coach-feedback-composer.ts';
-  import {BOTH_ORGANIZATIONS,combinedManagement,managementReady} from '../../../lib/mobile/management-scope.ts';
+  import {BOTH_ORGANIZATIONS,combinedManagement,managementReady,managementPollOwners} from '../../../lib/mobile/management-scope.ts';
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
@@ -754,7 +754,15 @@
           <p>Εγκατέστησε την εφαρμογή στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
           <AppInstallButton />
         </section>
-        <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
+        {#key user.id+':'+role}
+          {#if role==='management'}
+            {#each managementPollOwners($controller.organization) as owner (owner)}
+              <MobilePolls {controller} organization={owner} title={owner==='lefteria_fc'?'Δημοσκοπήσεις συλλόγου':'Δημοσκοπήσεις Ακαδημίας'}/>
+            {/each}
+          {:else}
+            <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
+          {/if}
+        {/key}
 
       {:else}
         <section class="app-surface content-card development" aria-labelledby="development-title" data-testid="under-developments">

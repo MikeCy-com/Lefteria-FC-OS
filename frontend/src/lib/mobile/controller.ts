@@ -1,4 +1,4 @@
-import {combinedManagement,managementReady,managementOwner} from './management-scope.ts';
+import {combinedManagement,managementReady,managementOwner,managementPollOwners} from './management-scope.ts';
 import { readGuardianOptions, readParentTeams, readParentTeamDetail, type TeamKind } from './parent-team.ts';
 import { clubToday } from './calendar.ts';
 import { verifiedGuardianChildProgress } from './parent-child-progress.ts';
@@ -379,6 +379,11 @@ export function createMobileAuthController(options: {
     const payload:unknown=await reply.json();
     verifyActor();
     return payload;
+  }
+  function requirePollOwner(organization:'lefteria_fc'|'lefteria_fc_academy') {
+    if (!state.user?.current_role_available || (state.user.role==='management' &&
+        !managementPollOwners(state.organization).includes(organization)))
+      throw new ApiFailure(403,'Η δημοσκόπηση δεν είναι διαθέσιμη για αυτόν τον λογαριασμό.');
   }
   function requireCommunityFan(){
     if(state.user?.role!=='fan'||!state.user.current_role_available)throw new Error('Απαιτείται ενεργός λογαριασμός φιλάθλου.');
@@ -1734,16 +1739,20 @@ export function createMobileAuthController(options: {
       return result;
     },
     async getPolls(organization:'lefteria_fc'|'lefteria_fc_academy'):Promise<unknown> {
-      if(!state.user?.current_role_available)
-        throw new ApiFailure(403,'Απαιτείται ενεργός λογαριασμός.');
-      return chatRequest('/api/mobile/polls?organization_id='+encodeURIComponent(organization));
+      requirePollOwner(organization);
+      const result=await chatRequest('/api/mobile/polls?organization_id='+encodeURIComponent(organization));
+      requirePollOwner(organization);
+      return result;
     },
     async votePoll(organization:'lefteria_fc'|'lefteria_fc_academy',pollId:string,optionIds:string[]):Promise<unknown> {
-      if(!state.user?.current_role_available||!/^[0-9a-fA-F-]{36}$/.test(pollId)||
+      requirePollOwner(organization);
+      if(!/^[0-9a-fA-F-]{36}$/.test(pollId)||
         optionIds.length<1||optionIds.length>8||new Set(optionIds).size!==optionIds.length||
         optionIds.some(id=>!/^[0-9a-fA-F-]{36}$/.test(id)))
         throw new ApiFailure(422,'Άκυρη ψήφος.');
-      return chatRequest('/api/mobile/polls/'+pollId+'/vote?organization_id='+encodeURIComponent(organization),'POST',{option_ids:optionIds});
+      const result=await chatRequest('/api/mobile/polls/'+pollId+'/vote?organization_id='+encodeURIComponent(organization),'POST',{option_ids:optionIds});
+      requirePollOwner(organization);
+      return result;
     },
     async getPotmBallot():Promise<PotmBallot> {
       if(state.user?.role!=='fan'||!state.user.current_role_available)

@@ -2950,6 +2950,58 @@
         ],
         "type": "object"
       },
+      "FamilyReportCommand": {
+        "properties": {
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "text"
+        ],
+        "type": "object"
+      },
+      "FamilyReportPlayer": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "FamilyReportPlayerList": {
+        "properties": {
+          "organization_id": {
+            "type": "string"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyReportPlayer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "organization_id",
+          "players"
+        ],
+        "type": "object"
+      },
       "FamilyTeamActivity": {
         "properties": {
           "date": {
@@ -14889,6 +14941,40 @@
         ]
       }
     },
+    "/api/admin/club/family-report-players": {
+      "get": {
+        "operationId": "GetWebCoachFamilyReportPlayers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyReportPlayerList"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy evaluations"
+        ]
+      }
+    },
     "/api/admin/club/players/{playerId}/documents": {
       "get": {
         "operationId": "ReadAdminAcademyPlayerDocuments",
@@ -15022,6 +15108,58 @@
         },
         "responses": {
           "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Academy evaluations"
+        ]
+      }
+    },
+    "/api/admin/club/players/{playerId}/family-reports": {
+      "post": {
+        "operationId": "PublishWebCoachFamilyReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyReportCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyCoachReportReceipt"
+                }
+              }
+            },
             "description": "OK"
           }
         },

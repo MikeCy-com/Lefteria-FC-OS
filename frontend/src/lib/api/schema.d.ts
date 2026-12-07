@@ -496,6 +496,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/club/family-report-players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWebCoachFamilyReportPlayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/club/players/{playerId}/documents": {
         parameters: {
             query?: never;
@@ -522,6 +538,22 @@ export interface paths {
         get: operations["ReadAdminAcademyPlayerEvaluations"];
         put?: never;
         post: operations["CreateAdminPlayerEvaluation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/club/players/{playerId}/family-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PublishWebCoachFamilyReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4591,6 +4623,19 @@ export interface components {
         FamilyParentInviteRequest: {
             parent_key: string;
         };
+        FamilyReportCommand: {
+            /** Format: uuid */
+            request_id: string;
+            text: null | string;
+        };
+        FamilyReportPlayer: {
+            id: string;
+            name: string;
+        };
+        FamilyReportPlayerList: {
+            organization_id: string;
+            players: components["schemas"]["FamilyReportPlayer"][];
+        };
         FamilyTeamActivity: {
             /** Format: date */
             date: string;
@@ -8170,6 +8215,28 @@ export interface operations {
             };
         };
     };
+    GetWebCoachFamilyReportPlayers: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyReportPlayerList"];
+                };
+            };
+        };
+    };
     ReadAdminAcademyPlayerDocuments: {
         parameters: {
             query?: {
@@ -8259,6 +8326,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    PublishWebCoachFamilyReport: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path: {
+                playerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyReportCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyCoachReportReceipt"];
+                };
             };
         };
     };

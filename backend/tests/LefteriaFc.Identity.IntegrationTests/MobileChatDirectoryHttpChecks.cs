@@ -48,6 +48,8 @@ internal sealed partial class IdentityHttpChecks
         await SetManagementTestGrantsAsync(input,"super_admin",OrganizationIds.Academy);
         try
         {
+            await GetAsync(management,"/api/mobile/polls?organization_id="+OrganizationIds.Club,403);
+            await GetAsync(management,"/api/mobile/polls?organization_id="+OrganizationIds.Academy,200);
             AssertGroups(await GetAsync(management,ChatDirectoryPath,200),
                 [(input.GroupId,OrganizationIds.Academy,"academy_group")]);
         }

@@ -3,6 +3,7 @@
   import { browser } from '$app/env';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
+  import CoachFamilyReports from '../../../lib/admin/CoachFamilyReports.svelte';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
@@ -114,10 +115,12 @@
 <AdminFrame user={$auth.session.user} active="evaluations" busy={$auth.busy} onLogout={() => void auth.logout()}>
   <section class="admin-record-workspace">
     <header class="admin-workspace-intro">
-      <h1>Αξιολογήσεις αθλητών</h1>
-      <p class="admin-muted">Προβολή καταχωρισμένων αξιολογήσεων. Μόνο ανάγνωση.</p>
+      <h1>{$auth.session.user.role==='coach'?'Αναφορές αθλητών':'Αξιολογήσεις αθλητών'}</h1>
+      {#if $auth.session.user.role!=='coach'}<p class="admin-muted">Προβολή καταχωρισμένων αξιολογήσεων. Μόνο ανάγνωση.</p>{/if}
     </header>
-    {#if allowed}
+    {#if $auth.session.user.role==='coach' && hasAdminPermission($auth.session.user.permissions,'messages:write_assigned')}
+      {#key $auth.session.user.id}<CoachFamilyReports user={$auth.session.user}/>{/key}
+    {:else if allowed}
       <p class="admin-organization-context-label" data-testid="admin-evaluations-organization">{organization==='lefteria_fc'?'Σύλλογος / Ομάδες':'Ακαδημία'}</p>
       <form class="admin-panel admin-record-filter" onsubmit={(event)=>{event.preventDefault();selectPlayer();}}>
         <label>

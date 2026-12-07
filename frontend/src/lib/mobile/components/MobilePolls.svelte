@@ -2,9 +2,10 @@
   import type { MobileAuthController } from '../controller.ts';
   import { isClubPoll, isPollList, type ClubPoll } from '../../engagement/polls.ts';
 
-  let { controller, organization }: {
+  let { controller, organization, title = 'Δημοσκοπήσεις' }: {
     controller: MobileAuthController;
     organization: 'lefteria_fc' | 'lefteria_fc_academy';
+    title?:string;
   } = $props();
   let polls = $state<ClubPoll[]>([]);
   let busy = $state(true);
@@ -49,8 +50,8 @@
   }
 </script>
 
-<section class="app-surface" data-testid="mobile-polls" aria-labelledby="mobile-polls-title">
-  <h2 id="mobile-polls-title">Δημοσκοπήσεις</h2>
+<section class="app-surface" data-testid="mobile-polls" aria-labelledby={'mobile-polls-'+organization}>
+  <h2 id={'mobile-polls-'+organization}>{title}</h2>
   {#if busy && polls.length === 0}
     <p role="status">Φόρτωση…</p>
   {:else if error}
