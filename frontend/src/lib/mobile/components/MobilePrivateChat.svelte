@@ -9,6 +9,7 @@
   import MobileHoldAction from './MobileHoldAction.svelte';
   import MobileMessageActionMenu from './MobileMessageActionMenu.svelte';
   import MobileIcon from './MobileIcon.svelte';
+  import './mobile-chat.css';
 
   let {controller,actorId,role,onReadConfirmed,initialConversation=null}:{controller:MobileAuthController;actorId:string;role:MobileRole;onReadConfirmed?:()=>void;initialConversation?:string|null}=$props();
   let rooms=$state<GroupChatRoom[]>([]);
@@ -18,6 +19,7 @@
   let conversations=$state<PrivateConversation[]>([]);
   let selected=$state<PrivateConversation|null>(null);
   let threadOpen=$state(false);
+  let composingInvitation=$state(false);
   let threadHeading=$state<HTMLHeadingElement>();
   let listHeading=$state<HTMLHeadingElement>();
   let messages=$state<PrivateMessage[]>([]);
@@ -52,7 +54,7 @@
         controller.getPrivateConversations(),controller.getChatRooms()
       ]);
       if(!alive||request!==sequence)return;
-      conversations=inbox;rooms=directory;
+      conversations=inbox;rooms=directory;loading=false;
       if(!directory.some(room=>room.organization_id+':'+room.group_id===roomKey))
         roomKey=directory.length?directory[0].organization_id+':'+directory[0].group_id:'';
       if(chosenRoom)void loadContacts(chosenRoom);
@@ -88,6 +90,7 @@
       conversations=await controller.getPrivateConversations();
       if(!alive)return;
       contactId='';
+      composingInvitation=false;
     }catch(e){if(alive)error=fault(e);}
     finally{if(alive)busy=false;}
   }
@@ -226,9 +229,12 @@
   }
 </script>
 
-<section class="private-layout app-destination" data-testid="mobile-private-chat" aria-label="Ιδιωτικά μηνύματα">
-  <header class="app-workspace-heading">
+<section class="private-layout member-chat app-destination" data-testid="mobile-private-chat" aria-label="Ιδιωτικά μηνύματα">
+  <header class="chat-heading" class:inside-thread={threadOpen && !!selected}>
     <h1>Ιδιωτικές συνομιλίες</h1>
+    {#if allowedRole}<button type="button" class="new-private" aria-expanded={composingInvitation} aria-label={composingInvitation ? 'Κλείσιμο νέας πρόσκλησης' : 'Νέα ιδιωτική συνομιλία'} disabled={busy || loading} onclick={() => { composingInvitation = !composingInvitation; }}>
+      <MobileIcon name="plus" size={18}/>
+    </button>{/if}
     <button type="button" class="outline" disabled={busy||loading} onclick={()=>void refresh()}>Ανανέωση</button>
     <p>Για γονείς, προπονητές και υπεύθυνους με κοινή ομάδα. Κάθε συνομιλία ξεκινά μετά την αποδοχή πρόσκλησης.</p>
   </header>
@@ -238,7 +244,7 @@
     <div class="private-directory chat-list-view">
     {#if loading}<p role="status">Φόρτωση ιδιωτικών συνομιλιών…</p>
     {:else}
-      <section class="invite app-surface" aria-label="Νέα πρόσκληση">
+      {#if composingInvitation}<section class="invite app-surface" aria-label="Νέα πρόσκληση">
         <h3>Νέα ιδιωτική συνομιλία</h3>
         <label for="private-group">Κοινή ομάδα</label>
         <select id="private-group" bind:value={roomKey} disabled={busy} onchange={changeRoom}>
@@ -256,8 +262,8 @@
         {#if contactLoading}<p class="hint" role="status">Έλεγχος διαθέσιμων επαφών…</p>{/if}
         <button type="button" class="gold" disabled={busy||!contactId||contactLoading}
           onclick={()=>void invite()}>Αποστολή πρόσκλησης</button>
-      </section>
-      <section class="inbox app-surface" aria-label="Προσκλήσεις και συζητήσεις">
+      </section>{/if}
+      <section class="inbox" aria-label="Προσκλήσεις και συζητήσεις">
         <h3 bind:this={listHeading} tabindex="-1">Συνομιλίες και προσκλήσεις</h3>
         {#if conversations.length===0}<p class="hint">Δεν υπάρχουν ακόμη ιδιωτικές συνομιλίες.</p>{/if}
         <div class="conversation-list">
@@ -270,12 +276,12 @@
                   <div role="button" tabindex="0" class="conversation-target"
                     onclick={()=>void showConversation(conv)}
                     onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();void showConversation(conv);}}}>
-                    <strong>{conv.partner_name}</strong><small>Αποδεκτή · Ιδιωτική</small>
+                    <span class="contact-avatar" aria-hidden="true">{conv.partner_name.trim().charAt(0)}</span><strong>{conv.partner_name}</strong><small>Αποδεκτή · Ιδιωτική</small>
                   </div>
                 </MobileHoldAction>
               {:else}
                 <div class="conversation-target">
-                  <strong>{conv.partner_name}</strong>
+                  <span class="contact-avatar" aria-hidden="true">{conv.partner_name.trim().charAt(0)}</span><strong>{conv.partner_name}</strong>
                   <small>{conv.is_initiator?'Αναμονή αποδοχής':'Νέα αίτηση συνομιλίας'}</small>
                 </div>
                 {#if !conv.is_initiator}
@@ -292,7 +298,7 @@
     {/if}
     </div>
     {#if selected}
-      <section class="thread app-surface chat-thread-view" aria-label={'Ιδιωτική συνομιλία με '+selected.partner_name}>
+      <section class="thread chat-thread-view" aria-label={'Ιδιωτική συνομιλία με '+selected.partner_name}>
         <header>
           <button type="button" class="outline thread-list-button" onclick={()=>void showConversations()}><MobileIcon name="back" size={17}/>Συνομιλίες</button>
           <h3 bind:this={threadHeading} tabindex="-1">{selected.partner_name}</h3>
@@ -328,11 +334,11 @@
             </li>
           {/each}
         </ol>
-        <form onsubmit={e=>{e.preventDefault();void send();}}>
+        <form class="chat-composer" onsubmit={e=>{e.preventDefault();void send();}}>
           <label for="private-message-input">Νέο ιδιωτικό μήνυμα</label>
           <input id="private-message-input" bind:value={draft} maxlength="10000"
             disabled={busy||messageLoading} placeholder="Γράψε ένα μήνυμα…" />
-          <button type="submit" class="gold" disabled={busy||messageLoading||!validPrivateText(draft.trim())}>Αποστολή</button>
+          <button type="submit" class="gold" disabled={busy||messageLoading||!validPrivateText(draft.trim())}><span class="chat-sr-only">Αποστολή</span><MobileIcon name="arrow" size={19}/></button>
         </form>
         {#if receiptError}<p role="alert" class="error">{receiptError}</p>{/if}
         {#if messageError}<p role="alert" class="error">{messageError}</p>{/if}
@@ -369,7 +375,11 @@
   .private-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
   .private-directory{display:grid;gap:12px;min-width:0}
   .thread header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--lf-line)}
-  h3{font-family:var(--lf-heading);font-size:24px;margin:0 0 10px}
+  h3{font:700 16px/1.2 var(--lf-heading);margin:0 0 10px}
+  .new-private{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--lf-accent);color:#080808;cursor:pointer}
+  .new-private[aria-expanded=true] :global(svg){transform:rotate(45deg)}
+  .inbox h3{font:700 13px/1.4 var(--lf-body);text-transform:uppercase;color:var(--lf-muted)}
+  .contact-avatar{display:grid;place-items:center;grid-row:1 / 3;width:44px;height:44px;border-radius:50%;background:#1a1a1a;color:#a6a6a6;font-size:14px;font-weight:700}
   .hint{color:var(--lf-muted);font-size:14px;line-height:1.55;margin:8px 0}
   label{display:block;font-weight:600;font-size:12px;margin:9px 0 5px}
   select,input{width:100%;background:var(--lf-bg);color:var(--lf-text);border:1px solid var(--lf-line);border-radius:9px;min-height:44px;padding:10px;font:inherit}
@@ -378,25 +388,16 @@
   .outline{background:transparent;border:1px solid var(--lf-brand-edge);color:var(--lf-gold-light)}
   button:disabled{opacity:.55;cursor:default}
   .conversation-list{display:grid;gap:8px}
-  .conversation{border:1px solid var(--lf-line);background:var(--lf-bg);padding:9px 11px;border-radius:10px}
+  .conversation{border:1px solid #151515;background:#0e0e0e;padding:12px;border-radius:12px}
   .conversation.current{border-color:var(--lf-gold)}
-  .conversation-target{padding:8px 0;min-height:40px;cursor:pointer}
+  .conversation-target{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:12px;align-items:center;align-content:center;min-height:44px}.conversation-target[role=button]{cursor:pointer}
   .conversation-target strong,.conversation-target small{display:block}
-  .conversation-target strong{color:var(--lf-gold-light)}
+  .conversation-target strong{color:white;font-size:14px;font-weight:500;overflow-wrap:anywhere}
   .conversation-target small{color:var(--lf-muted);font-size:11px;margin-top:4px}
   .conversation-target:focus-visible{outline:2px solid var(--lf-gold)}
   .decisions{display:flex;gap:8px}.decisions .gold{margin:0}
   .older{width:100%;margin:8px 0}
-  .messages{list-style:none;display:flex;flex-direction:column;gap:9px;padding:0;max-height:55vh;overflow:auto}
-  .messages li{align-self:flex-start;width:min(94%,360px);border:1px solid var(--lf-line);border-radius:12px;background:var(--lf-elevated);padding:10px 12px;overflow-wrap:anywhere}
-  .messages li.own{align-self:flex-end;border-color:var(--lf-brand-edge);background:var(--lf-accent-wash)}
   .messages li.deleted{opacity:.7}
-  .messages li p{margin:7px 0 0;color:var(--lf-text);white-space:pre-wrap}
   .read-action{margin-top:8px;font-size:12px;text-align:left}.read-confirmed{display:block;margin-top:7px;color:var(--lf-gold-light);font-size:12px}
-  .message-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .message-head strong{font-size:11px;color:var(--lf-gold-light)}
-  .message-head time{font-size:10px;color:var(--lf-muted)}
-  .messages small{font-size:10px;color:var(--lf-muted)}
-  form .gold{width:100%}
   .error{border:1px solid #853c35;background:#2b1c1a;color:#ffcebf;border-radius:8px;padding:10px;font-size:12px}
 </style>

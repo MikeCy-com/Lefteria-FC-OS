@@ -28,6 +28,14 @@ const viewports=[
   {name:'desktop',width:1440,height:900}
 ];
 const roleTab={parent:'children',player:'hub',coach:'squad',fan:'gamehub',management:'teams'};
+async function openMore(page, role) {
+  if (primaryTabs(role).includes('more')) {
+    await page.getByTestId('bottom-tab-more').click();
+  } else {
+    await page.getByTestId('mobile-profile').click();
+    await page.getByTestId(role === 'fan' ? 'fan-profile-more' : 'profile-more').click();
+  }
+}
 const results=[],failures=[];
 let server,browser,logs='';
 try {
@@ -210,15 +218,19 @@ try {
         assert.equal(await composer.count(),canComposePost(role)?1:0,
           'Only a verified fan/player can enter the post composer state');
         if(canComposePost(role)){
-          const unexpectedBeforeComposer=unexpected;
+          const beforeComposer=unexpected;
           await composer.click();
-          await page.getByTestId('under-developments').waitFor({state:'visible'});
-          assert.equal(await page.getByRole('heading',{name:'Δημιουργία ανάρτησης'}).count(),1,
-            'Composer action must open its truthful unavailable state');
-          assert.equal(await page.getByText('Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.').count(),1);
-          assert.equal(unexpected,unexpectedBeforeComposer,'Opening the unavailable state must not send a post request');
-          await page.getByRole('button',{name:'Πίσω',exact:true}).click();
-          await page.getByTestId(role==='parent'?'parent-dashboard-home':role+'-dashboard-home').waitFor({state:'visible'});
+          if(role==='fan'){
+            await page.getByRole('heading',{name:'Νέα ανάρτηση'}).waitFor();
+            assert.equal(new URL(page.url()).searchParams.get('channel'),'mine');
+            await page.getByTestId('bottom-tab-home').click();
+          }else{
+            await page.getByTestId('under-developments').waitFor({state:'visible'});
+            assert.equal(await page.getByRole('heading',{name:'Δημιουργία ανάρτησης'}).count(),1);
+            await page.getByRole('button',{name:'Πίσω',exact:true}).click();
+          }
+          assert.equal(unexpected,beforeComposer,'Opening a composer must not publish a post');
+          await page.getByTestId(role+'-dashboard-home').waitFor({state:'visible'});
         }
         const desktop=viewport.width>=1024;
         const extra=page.getByTestId('desktop-extra-nav');
@@ -252,7 +264,7 @@ try {
         assert.equal(await switcher.getAttribute('aria-expanded'),'false');
         const back=page.getByTestId('mobile-header-back');
         assert.equal(await back.count(),0,'Primary screens should not show a back action');
-        await page.getByTestId('bottom-tab-more').click();
+        await openMore(page,role);
         await page.waitForURL(url=>url.searchParams.get('tab')==='more');
         await page.getByTestId('mobile-profile').click();
         await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
@@ -270,8 +282,7 @@ try {
           // Exercise actual menu interactions rather than only asserting URL strings.
           // Public data may be unavailable in the isolated preview; the screen
           // and navigation must still render inside the authenticated app.
-          const more=page.getByTestId('bottom-tab-more');
-          await more.click();
+          await openMore(page,role);
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
           await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Νέα',exact:true}).click();
           await page.getByTestId('mobile-public-screen').waitFor({state:'visible',timeout:20000});
@@ -432,7 +443,7 @@ try {
     });
     const page=await ballotContext.newPage();
     await page.goto(origin+'/app?tab=home',{waitUntil:'domcontentloaded'});
-    await page.getByTestId('bottom-tab-more').click();
+    await openMore(page,'fan');
     await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Παίκτης του μήνα',exact:true}).click();
     const screen=page.getByTestId('mobile-potm-ballot');
     await screen.getByTestId('mobile-potm-closed').waitFor();

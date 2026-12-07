@@ -103,7 +103,7 @@ test('Svelte Parent Home renders only verified children and their current scoped
   for(const text of ['parent-dashboard-home','parent-children-overview',
     'parent-upcoming-schedule','parent-home-shortcuts','parent-home-child-calendar',
     'Παιδί Άλφα','Παιδί Βήτα','Προπόνηση Ακαδημίας','Γονέας Δοκιμής',
-    'Οικογενειακή πρόσβαση','Under Developments']) {
+    'Καλώς ήρθες,','Under Developments']) {
     assert.ok(html.includes(text),text);
   }
   assert.equal((html.match(/data-testid="parent-home-child"/g)??[]).length,2);

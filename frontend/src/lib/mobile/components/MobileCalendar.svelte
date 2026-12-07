@@ -5,6 +5,7 @@
   import { AVAILABILITY_LABELS, CALENDAR_KIND_LABELS, WEEKDAY_LABELS, calendarItemKey, calendarItemOnDate,
     calendarMonthDays, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses } from '../calendar.ts';
+  import MobileIcon from './MobileIcon.svelte';
   import MobileMatchWorkspace from './MobileMatchWorkspace.svelte';
   import MobileMatchday from './MobileMatchday.svelte';
   import type {MobileAuthController} from '../controller.ts';
@@ -40,7 +41,10 @@
     responsesError, responsesLoadingMore = false, onLoad, onLoadDetail, onLoadMore, onRespond, onLoadResponses, onCloseResponses }: Props = $props();
   const id = $props.id();
   let month = $state(untrack(() => calendar?.month ?? clubToday().slice(0, 7)));
-  let selectedDate = $state(untrack(() => calendar?.month ? `${calendar.month}-01` : clubToday()));
+  let selectedDate = $state(untrack(() => {
+    const today = clubToday(calendar?.time_zone);
+    return calendar?.month && calendar.month !== today.slice(0, 7) ? `${calendar.month}-01` : today;
+  }));
   let playerId = $state<string | undefined>(untrack(() => (role === 'parent' ? initialPlayerId ?? calendar?.selected_player_id : calendar?.selected_player_id) ?? undefined));
   let lastRoutePlayerId = $state<string | null>(null);
   let lastDetailKey = $state('');
@@ -50,6 +54,10 @@
   let matchWorkspaceKey=$state<string|null>(null);
   const timeZone = $derived(calendar?.time_zone ?? 'Asia/Nicosia');
   const visibleItems = $derived((calendar?.items ?? []).filter((item) => filter === 'all' || item.kind === filter));
+  const today = $derived(clubToday(timeZone));
+  const upcomingItems = $derived(visibleItems.filter(item => !item.is_cancelled && item.end_date >= today)
+    .toSorted((a, b) => a.date.localeCompare(b.date) || (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.title.localeCompare(b.title, 'el-GR'))
+    .slice(0, 10));
   const dayItems = $derived(visibleItems.filter((item) => calendarItemOnDate(item, selectedDate))
     .toSorted((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.title.localeCompare(b.title, 'el-GR')));
   const detailItem = $derived(initialEvent ? calendar?.items.find((item) =>
@@ -134,10 +142,10 @@
 </script>
 
 <section class="calendar-page" class:detail-only={!!initialEvent} aria-labelledby={`${id}-title`} data-testid="mobile-calendar" data-calendar-role={role}>
-  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : initialFilter === 'match' ? 'Οι αγώνες μας' : 'Το πρόγραμμά μας'}</h1></div></header>
+  <header class="app-workspace-heading"><div>{#if initialEvent}<a class="calendar-back" href={detailHref}>‹ Επιστροφή στο πρόγραμμα</a>{/if}<h1 id={`${id}-title`}>{initialEvent ? (initialEvent.kind === 'match' ? 'Αγώνας' : initialEvent.kind === 'training' ? 'Προπόνηση' : 'Εκδήλωση') : initialFilter === 'match' ? 'Οι αγώνες μας' : 'Ημερολόγιο'}</h1>{#if !initialEvent}<p>Προπονήσεις, αγώνες &amp; εκδηλώσεις</p>{/if}</div></header>
 
   {#if !initialEvent}
-  <div class="calendar-controls app-surface">
+  <div class="calendar-controls">
   {#if role === 'parent' && calendar && calendar.players.length > 0}
     <div class="player-picker"><label for={`${id}-player`}>Πρόγραμμα παιδιού</label>
       <select id={`${id}-player`} value={calendar.selected_player_id ?? ''} disabled={busy} onchange={(event) => void selectPlayer(event)} data-testid="calendar-player-select">
@@ -153,7 +161,7 @@
     <button class="month-arrow" type="button" disabled={busy || month === '0001-01'} aria-label="Προηγούμενος μήνας" onclick={() => void changeMonth(-1)}>‹</button>
     <h2>{formatCalendarDate(`${month}-01`, { month: 'long', year: 'numeric' })}</h2>
     <button class="month-arrow" type="button" disabled={busy || month === '9999-12'} aria-label="Επόμενος μήνας" onclick={() => void changeMonth(1)}>›</button>
-    <button class="month-toggle" type="button" aria-expanded={showMonth} aria-controls={`${id}-month`} onclick={() => { showMonth = !showMonth; }}>{showMonth ? 'Κλείσιμο' : 'Μήνας'}</button>
+    <button class="month-toggle" type="button" aria-expanded={showMonth} aria-controls={`${id}-month`} onclick={() => { showMonth = !showMonth; }}><MobileIcon name="calendar" size={14}/>{showMonth ? 'Κλείσιμο' : 'Μήνας'}</button>
   </div>
   <nav class="week-strip" aria-label="Ημέρες εβδομάδας" data-testid="calendar-week-strip">
     {#each weekDays as date (date)}
@@ -173,7 +181,6 @@
       {/each}
     </div>
   {/if}
-  <p class="time-zone">Ημερομηνίες και ώρες συλλόγου · {timeZone}</p>
   </div>
   {/if}
 
@@ -186,7 +193,7 @@
   {:else if calendar}
     {#if !initialEvent}<h2 class="date-heading" aria-live="polite" aria-atomic="true"><time datetime={selectedDate}>{formatCalendarDate(selectedDate)}</time></h2>{/if}
     {#if agendaItems.length === 0}
-      <p class="notice" data-testid="calendar-empty">{initialEvent ? 'Δεν βρέθηκε αυτό το γεγονός ή δεν είναι διαθέσιμο στον λογαριασμό σου.' : calendar.next_offset !== null ? 'Δεν εμφανίζεται πρόγραμμα για αυτή την ημέρα. Φόρτωσε και την υπόλοιπη λίστα.' : 'Δεν υπάρχουν προγραμματισμένα γεγονότα για αυτή την ημέρα.'}</p>
+      <p class="notice" data-testid="calendar-empty">{initialEvent ? 'Δεν βρέθηκε αυτό το γεγονός ή δεν είναι διαθέσιμο στον λογαριασμό σου.' : calendar.next_offset !== null ? 'Δεν εμφανίζεται πρόγραμμα για αυτή την ημέρα. Φόρτωσε και την υπόλοιπη λίστα.' : 'Δεν υπάρχουν γεγονότα για αυτή την ημέρα.'}</p>
     {:else}
       <div class="event-list">
         {#each agendaItems as item (calendarItemKey(item))}
@@ -194,6 +201,7 @@
           {@const ownResponse = item.responses.find((response) => response.player_id === calendar.selected_player_id)}
           {@const mapUrl = safeCalendarLink(item.location_url)}
           <article class="event-card" class:cancelled={item.is_cancelled} data-testid={`calendar-item-${key}`}>
+            <div class="event-heading">
             <div class="event-type"><span>{CALENDAR_KIND_LABELS[item.kind as CalendarKind]}</span>{#if role === 'coach'}<span>{calendarOrganizationLabel(item.organization_id)}</span>{/if}</div>
             <h3>{item.title}</h3>
             <div class="event-meta">
@@ -203,6 +211,7 @@
               {#if item.duration_minutes != null}<span>{item.duration_minutes} λεπτά</span>{/if}
               {#if item.location}<span>{item.location}</span>{/if}
               {#if mapUrl}<a href={mapUrl} target="_blank" rel="noopener noreferrer">Χάρτης ↗</a>{/if}
+            </div>
             </div>
             {#if item.is_cancelled}<p class="cancel-label">Ακυρώθηκε{item.cancel_reason ? ` · ${item.cancel_reason}` : ''}</p>{/if}
             {#if item.member_summary}<p class="event-text">{item.member_summary}</p>{/if}
@@ -262,6 +271,18 @@
         {/each}
       </div>
     {/if}
+    {#if !initialEvent}
+      <section class="upcoming" aria-labelledby={`${id}-upcoming`}>
+        <h2 id={`${id}-upcoming`}>Επερχόμενα του μήνα</h2>
+        {#each upcomingItems as item (calendarItemKey(item))}
+          <a href={`/app/${item.kind}/${encodeURIComponent(item.id)}${role === 'parent' && playerId ? '?player_id=' + encodeURIComponent(playerId) : ''}`}>
+            <span><strong>{item.title}</strong><small>{formatCalendarDate(item.date)}{item.start_time ? ' · ' + item.start_time : ''}</small></span>
+            <MobileIcon name="arrow" size={16}/>
+          </a>
+        {:else}<p>Δεν εμφανίζονται επερχόμενες καταχωρίσεις για αυτό το φίλτρο.</p>{/each}
+      </section>
+      <p class="time-zone">Ώρες συλλόγου · {timeZone}</p>
+    {/if}
     {#if error}<p class="notice failure" role="alert">{error}</p>{/if}
     {#if !initialEvent && calendar.next_offset !== null}<div class="more-events"><p>Εμφανίζεται μέρος του προγράμματος του μήνα.</p><button type="button" disabled={busy || loadingMore} onclick={() => void onLoadMore()} data-testid="calendar-load-more">{loadingMore ? 'Φόρτωση…' : 'Φόρτωση περισσότερων'}</button></div>{/if}
   {/if}
@@ -273,7 +294,7 @@
   .calendar-page.detail-only { max-width:860px; }
   .calendar-back { display:inline-block; margin-bottom:8px; color:var(--lf-gold-light); font-size:12px; text-decoration:none; }
   .calendar-back:hover { color:#fff; }
-  .calendar-controls { border-top:3px solid var(--lf-accent); }
+  .calendar-controls { min-width:0; }
   .time-zone,.player-name { color:var(--lf-muted); font-size:13px; }
   .calendar-agenda { min-width:0; }
   .player-picker { display:grid; gap:7px; margin-bottom:16px; }
@@ -281,17 +302,19 @@
   select { width:100%; min-height:44px; padding:10px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); color:var(--lf-gold-light); }
   button { min-height:44px; border:1px solid var(--lf-line); border-radius:6px; background:var(--lf-surface); color:#d6d8da; cursor:pointer; }
   button[aria-pressed='true'] { border-color:var(--lf-gold); background:var(--lf-accent-wash); color:var(--lf-gold-light); }
-  .category-tabs { display:flex; flex-wrap:wrap; gap:5px; padding-bottom:4px; }
-  .category-tabs button { flex:1; padding:8px 10px; font-size:13px; line-height:1.4; white-space:nowrap; }
-  .month-heading { display:flex; align-items:center; gap:6px; margin:16px 0 10px; }
-  .month-heading h2 { flex:1; min-width:0; margin:0; font-size:22px; text-align:center; text-transform:capitalize; overflow-wrap:anywhere; }
-  .month-arrow { width:44px; min-width:44px; border:0; background:transparent; font-size:29px; }
-  .month-toggle { margin-left:4px; padding:7px 10px; color:var(--lf-gold-light); font-size:13px; }
-  .week-strip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
-  .week-strip button { display:flex; align-items:center; flex-direction:column; gap:3px; padding:9px 1px 5px; }
-  .week-strip small { font-size:11px; line-height:1.25; }
-  .week-strip strong { font-family:var(--lf-heading); font-size:23px; font-weight:600; line-height:1.2; }
-  .week-strip button[aria-pressed='true'],.month-grid button[aria-pressed='true'] { background:var(--lf-accent); color:var(--lf-on-accent); }
+  .category-tabs { display:flex; gap:6px; margin:0 0 10px; padding:0 0 5px; overflow-x:auto; scrollbar-width:none; }
+  .category-tabs button { flex:none; min-height:34px; padding:0 10px; border-radius:4px; background:#111; color:#ddd; font:600 13px/1.1 var(--lf-heading); white-space:nowrap; }
+  .category-tabs button[aria-pressed='true'] { background:var(--lf-gold); color:#080808; }
+  .month-heading { display:flex; align-items:center; gap:5px; margin:0 0 8px; }
+  .month-heading h2 { flex:1; min-width:0; margin:0; color:#fff; font:700 16px/1.2 var(--lf-heading); text-align:center; text-transform:capitalize; }
+  .month-arrow { width:44px; min-width:44px; border:0; background:transparent; color:#aaa; font-size:24px; }
+  .month-toggle { display:inline-flex; align-items:center; justify-content:center; gap:4px; padding:0 8px; border-radius:4px; background:transparent; color:#ddd; font-size:12px; }
+  .week-strip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+  .week-strip button { position:relative; display:grid; align-content:center; justify-items:center; gap:2px; min-height:67px; padding:5px 1px; border-radius:5px; background:#111; color:#ccc; }
+  .week-strip small { font-size:11px; line-height:1.1; text-transform:uppercase; }
+  .week-strip strong { font:700 14px/1.3 var(--lf-heading); }
+  .week-strip i { position:absolute; bottom:3px; }
+  .week-strip button[aria-pressed='true'],.month-grid button[aria-pressed='true'] { background:var(--lf-gold); color:#080808; }
   i { display:block; width:4px; height:4px; margin:3px auto 0; border-radius:50%; background:transparent; }
   i.has-items { background:var(--lf-gold-light); }
   button[aria-pressed='true'] i.has-items { background:currentColor; }
@@ -299,16 +322,24 @@
   .month-grid .weekday { padding:5px 0; color:var(--lf-muted); font-size:10px; text-align:center; }
   .month-grid button { padding:5px 1px; font-size:12px; }
   .time-zone { margin:12px 0 0; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
-  .date-heading { margin:0 0 12px; font-size:19px; text-transform:capitalize; }
+  .date-heading { margin:0 0 8px; font-size:16px; text-transform:capitalize; }
   .notice { margin:0 0 15px; padding:24px 16px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-surface); color:var(--lf-muted); font-size:12px; text-align:center; }
   .notice p { margin:0 0 12px; }
   .notice button,.more-events button,.replies button { padding:9px 14px; color:var(--lf-gold-light); }
   .failure { color:#fca5a5; overflow-wrap:anywhere; }
-  .event-list { display:grid; gap:12px; }
-  .event-card { padding:15px; border:1px solid var(--lf-line); border-left:3px solid var(--lf-gold); border-radius:7px; background:var(--lf-surface); overflow-wrap:anywhere; }
-  .event-card.cancelled { border-left-color:#b65b5b; }
+  .event-list,.upcoming { display:grid; gap:8px; }
+  .upcoming { margin-top:24px; }
+  .upcoming p { margin:4px 0; color:var(--lf-muted); font-size:12px; }
+  .upcoming h2 { margin:0; font-size:16px; }
+  .upcoming a { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border:1px solid #1e1e1e; border-radius:12px; background:#121212; color:#fff; text-decoration:none; }
+  .upcoming a span { display:grid; gap:3px; padding-inline-start:12px; border-inline-start:4px solid var(--lf-gold); }
+  .upcoming strong { font-size:14px; font-weight:500; }
+  .upcoming small { color:var(--lf-muted); font-size:12px; }
+  .event-card { padding:12px; border:1px solid #ffffff10; border-radius:6px; background:#111; overflow-wrap:anywhere; }
+  .event-heading { padding-inline-start:12px; border-inline-start:4px solid var(--lf-gold); }
+  .event-card.cancelled .event-heading { border-inline-start-color:#b65b5b; }
   .event-type { display:flex; justify-content:space-between; gap:8px; margin-bottom:7px; color:var(--lf-gold-light); font-size:10px; }
-  .event-card h3 { margin:0 0 8px; font-size:23px; line-height:1.15; }
+  .event-card h3 { margin:0 0 4px; font:500 14px/1.4 var(--lf-body); }
   .event-meta { display:flex; flex-wrap:wrap; gap:7px 12px; color:#d5d7d8; font-size:13px; line-height:1.5; }
   .event-meta a { color:var(--lf-gold-light); }
   .event-text,.member-detail p { margin:12px 0 0; color:#d5d7d8; font-size:14px; line-height:1.6; white-space:pre-wrap; }
@@ -329,8 +360,6 @@
   @media(min-width:820px) and (max-width:1023px), (min-width:1200px) {
     .calendar-page { grid-template-columns:minmax(320px,.82fr) minmax(0,1.18fr); align-items:start; }
   }
-  @media(max-width:420px) {
-    .month-heading { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; }
-    .month-toggle { grid-column:1/-1; margin:0; }
-  }
+  .calendar-page > header p { margin:2px 0 0; color:var(--lf-muted); font-size:12px; }
+  .calendar-page.detail-only { grid-template-columns:minmax(0,1fr); }
 </style>

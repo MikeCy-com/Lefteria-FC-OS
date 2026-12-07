@@ -1,33 +1,63 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import {fileURLToPath} from 'node:url';
 import {compile} from 'svelte/compiler';
+import {render} from 'svelte/server';
 
-const read=p=>readFileSync(new URL('../src/lib/mobile/components/'+p,import.meta.url),'utf8');
-const parent=read('MobileParentHome.svelte');
-const roles=read('MobileRoleHome.svelte');
-
-test('parent role retains verified family calendar while gaining a branded photo hero',()=>{
-  assert.ok(compile(parent,{filename:'MobileParentHome.svelte',generate:'server'}).js.code.length>100);
-  assert.ok(parent.includes('data-testid="parent-photo-hero"'));
-  assert.ok(parent.includes('publicImages.hero'));
-  assert.ok(parent.includes('parent-hero-description'));
-  assert.ok(parent.includes("matchingParentHomeCalendar(family, calendar, identityId, today, activeChild?.id)"));
-  assert.ok(parent.includes('data-testid="parent-home-child-list"'));
-  assert.ok(parent.includes('data-testid="parent-home-rsvp-actions"'));
-  assert.ok(parent.includes('data-testid="parent-home-shortcuts"'));
-  assert.ok(parent.includes('organizationLabel(child.organization_id)'));
-  assert.ok(!parent.includes('localStorage'));
+registerHooks({
+  resolve(specifier,context,next) {
+    if(specifier.endsWith('.css'))return {url:'data:text/javascript,export default {}',shortCircuit:true};
+    if(specifier==='$app/state')return {url:'data:text/javascript,export const page={url:new URL("https://fixture.test/app")}',shortCircuit:true};
+    return next(specifier,context);
+  },
+  load(url,context,next) {
+    if(!url.endsWith('.svelte'))return next(url,context);
+    const filename=fileURLToPath(url);
+    return {format:'module',source:compile(readFileSync(filename,'utf8'),{filename,generate:'server'}).js.code,shortCircuit:true};
+  }
 });
-test('photographic hero is specific to verified player and coach views',()=>{
-  assert.ok(compile(roles,{filename:'MobileRoleHome.svelte',generate:'server'}).js.code.length>100);
-  assert.ok(roles.includes("class:hero-photographic={role==='player'||role==='coach'}"));
-  assert.ok(roles.includes('data-testid="mobile-role-photo-hero"'));
-  assert.ok(roles.includes('publicImages.hero'));
-  assert.ok(roles.includes('data-testid="role-home-matchday"'));
-  assert.ok(roles.includes('data-testid="role-home-schedule"'));
-  assert.ok(roles.includes('trustedNextRoleMatch(calendar,role,identityId,organizationId,today)'));
-  assert.ok(roles.includes("role==='fan'||!contextIsCurrent?null"));
-  assert.ok(roles.includes('isTrustedRoleHomeContext(calendar,role,identityId,organizationId,today)'));
-  assert.ok(!roles.includes('localStorage'));
+
+const {default:Home}=await import('../src/lib/mobile/components/MobileRoleHome.svelte');
+const organization='lefteria_fc_academy';
+const calendar={
+  identity_id:'account',role:'player',organization_id:organization,month:'2026-12',selected_player_id:'self',
+  items:[],players:[{id:'self',name:'Παίκτης Α',organization_id:organization}],next_offset:null
+};
+const statistics={goals:13,assists:7,appearances:15,minutes_played:437};
+const summary={organization_id:organization,player_id:'self',statistics};
+const props={role:'player',identityId:'account',userName:'Αλέξης',today:'2026-12-07',calendar,
+  calendarStatus:'ready',calendarError:null,playerStatistics:[summary],onLoadCalendar:()=>true,onNavigate:()=>{}};
+const home=overrides=>render(Home,{props:{...props,...overrides}}).body;
+
+test('player portrait and four verified totals belong to the currently scoped player',()=>{
+  const own=home({});
+  assert.match(own,/data-testid="player-hero-card"/);
+  assert.match(own,/Παίκτης Α/);
+  for(const value of Object.values(statistics))assert.ok(own.includes('>'+value+'</dd>'));
+  for(const change of [
+    {identityId:'another-account'}, {calendarStatus:'loading'}, {calendar:null}, {playerStatistics:null},
+    {playerStatistics:[{...summary,player_id:'sibling'}]}, {playerStatistics:[{...summary,organization_id:'lefteria_fc'}]},
+    {role:'coach'}, {role:'management'}
+  ])assert.doesNotMatch(home(change),/class="player-statistics/);
+});
+
+test('coach match photography is attached to a verified fixture and other schedule states remain visible',()=>{
+  const coachCalendar={...calendar,role:'coach',selected_player_id:null,players:[],organization_id:null};
+  const empty=home({role:'coach',calendar:coachCalendar});
+  assert.match(empty,/role-home-schedule/);
+  assert.doesNotMatch(empty,/role-home-matchday/);
+  const match={id:'fixture',kind:'match',title:'Λευτεριά – Αγώνας',date:'2026-12-08',end_date:'2026-12-08',organization_id:organization,is_cancelled:false,responses:[]};
+  assert.match(home({role:'coach',calendar:{...coachCalendar,items:[match]}}),/class="[^"]*coach-match/);
+  assert.doesNotMatch(home({role:'coach',identityId:'switched',calendar:{...coachCalendar,items:[match]}}),/Λευτεριά – Αγώνας/);
+});
+
+test('fan home routes search into the member directory and exposes the current publishing channels',()=>{
+  const fan=home({role:'fan'});
+  assert.match(fan,/role="search"/);
+  assert.match(fan,/name="channel" value="members"/);
+  assert.match(fan,/Για εσένα/);
+  assert.match(fan,/channel=mine/);
+  assert.doesNotMatch(fan,/player-statistics|Παίκτης Α/);
 });
