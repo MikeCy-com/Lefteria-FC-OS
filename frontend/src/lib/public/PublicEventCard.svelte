@@ -64,7 +64,7 @@
   .event-scope { bottom: 10px; left: 10px; max-width: calc(100% - 20px); }
   .event-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: clamp(14px, 1.5vw, 22px); overflow-wrap: anywhere; }
   .event-card h2 { margin: 0; font-size: clamp(1.2rem, 1.6vw, 1.55rem); line-height: 1.13; }
-  .event-summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .event-summary { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .event-summary, dl { margin: 0; color: var(--lf-color-muted); line-height: 1.45; }
   dl { display: grid; gap: 6px; font-size: .82rem; }
   dl div, .event-action, .event-action span { display: flex; align-items: baseline; gap: 7px; }
