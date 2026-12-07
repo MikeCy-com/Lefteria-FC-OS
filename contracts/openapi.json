@@ -2431,6 +2431,48 @@
         ],
         "type": "object"
       },
+      "CoachTrainingAttendanceSummary": {
+        "properties": {
+          "absent": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "month": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "present": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "sessions_with_marks": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "organization_id",
+          "sessions_with_marks",
+          "present",
+          "absent"
+        ],
+        "type": "object"
+      },
       "CompleteTrainingReviewCommand": {
         "additionalProperties": false,
         "properties": {
@@ -26735,6 +26777,111 @@
         ]
       }
     },
+    "/api/mobile/coach/attendance/stats": {
+      "get": {
+        "description": "Recorded Academy training attendance for the coach's current assignments in the requested month. Only sessions with an attendance mark contribute.",
+        "operationId": "GetMobileCoachTrainingAttendance",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoachTrainingAttendanceSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "Mobile": []
+          }
+        ],
+        "tags": [
+          "Mobile coach reports"
+        ]
+      }
+    },
     "/api/mobile/coach/feedback/drafts": {
       "post": {
         "description": "Coach-authored draft only. Requires a current canonical coach-to-player assignment; never sends, approves, publishes or attributes AI-generated words.",
@@ -35974,6 +36121,9 @@
     },
     {
       "name": "Mobile calendar"
+    },
+    {
+      "name": "Mobile coach reports"
     },
     {
       "name": "Mobile matchday"

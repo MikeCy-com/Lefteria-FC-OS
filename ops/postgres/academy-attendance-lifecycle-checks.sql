@@ -2,6 +2,7 @@
 -- Synthetic, isolated, rollback-only database lifecycle probe. No source data
 -- or live user is modified; never run against the production DB.
 BEGIN;
+\ir mobile-coach-training-attendance-checks.sql
 DO $attendance_lifecycle$
 DECLARE
   v_owner constant text:='lefteria_fc_academy';
@@ -232,5 +233,7 @@ BEGIN
       USING ERRCODE='ZX003';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  PERFORM pg_temp.check_mobile_coach_training_attendance(
+    v_staff,v_group,v_other_group,v_event,v_player,v_outsider,v_site);
 END $attendance_lifecycle$;
 ROLLBACK;

@@ -1,6 +1,7 @@
 import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
 import {fanPostId,readFanPost,readFanPostPage} from './fan-community-post.ts';
 import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from './fan-community-profile.ts';
+import { parseCoachTrainingAttendance } from './coach-training-attendance.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
@@ -1942,6 +1943,35 @@ export function createMobileAuthController(options: {
           throw error;
         }
       }};
+    },
+    coachTrainingAttendanceSession(identityId: string, month: string) {
+      const actor = state.user, bearer = token, sessionRevision = revision;
+      const isCurrent = () => !!actor && !!bearer && actor.id === identityId && actor.role === 'coach' &&
+        token === bearer && revision === sessionRevision && !state.busy && calendarScopeCurrent(actor, bearer, null);
+      if (!isCalendarMonth(month) || !isCurrent()) return null;
+      return {
+        isCurrent,
+        async read(signal: AbortSignal) {
+          if (!isCurrent() || signal.aborted) throw new Error('Η συνεδρία άλλαξε.');
+          try {
+            const result = await api.GET('/api/mobile/coach/attendance/stats', {
+              params: { query: { month } }, headers: authorization(), cache: 'no-store', signal
+            });
+            if (!isCurrent() || signal.aborted) throw new Error('Η συνεδρία άλλαξε.');
+            const summary = parseCoachTrainingAttendance(responseData(result), month);
+            if (!summary) throw new Error('Τα στοιχεία παρουσιών δεν επαληθεύτηκαν.');
+            return summary;
+          } catch (error) {
+            if (!isCurrent() || signal.aborted) throw error;
+            if (error instanceof ApiFailure) {
+              if (error.status === 401) endSession(error.message);
+              else if (error.status === 403 && error.code === 'account_unavailable') revokeCurrentRole(error.message);
+              else if (error.status === 403) return null;
+            }
+            throw error;
+          }
+        }
+      };
     },
     guardianLearningSummarySession(identityId:string,playerId:string){
       const actor=state.user,sessionToken=token,sessionRevision=revision,verifiedFamilyRevision=familyRevision;

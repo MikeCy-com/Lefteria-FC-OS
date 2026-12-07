@@ -4,6 +4,7 @@
   import { approvedCoachReport, recentCoachMatches } from '../coach-reports.ts';
   import type { MobileAuthController } from '../controller.ts';
   import { isTrustedRoleHomeContext } from '../role-home.ts';
+  import MobileCoachTrainingAttendance from './MobileCoachTrainingAttendance.svelte';
   import MobileIcon from './MobileIcon.svelte';
 
   let { controller, identityId }: { controller: MobileAuthController; identityId: string } = $props();
@@ -77,9 +78,12 @@
 <svelte:window onfocus={() => today = clubToday()}/>
 <section class="coach-reports" data-testid="coach-reports-page" aria-labelledby="coach-report-title">
   <header>
-    <h1 id="coach-report-title">Αναφορές αγώνων</h1>
+    <h1 id="coach-report-title">Αναφορές</h1>
     <p>{formatCalendarDate(today, { month: 'long', year: 'numeric' })}</p>
   </header>
+  {#if isCoach}
+    <MobileCoachTrainingAttendance {controller} {identityId} {month}/>
+  {/if}
   {#if !isCoach}
     <p role="status">Οι αναφορές είναι διαθέσιμες στον συνδεδεμένο προπονητή.</p>
   {:else if loading}
