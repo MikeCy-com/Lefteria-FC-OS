@@ -89,7 +89,7 @@ test('app does not expose the global education archive or ungated starter articl
  assert.match(route,/\{#if role === 'parent' \|\| role === 'player'\}/);
  assert.match(route,/<MobilePersonalLearningJourney \{controller\} viewerRole=\{role\}/);
  assert.doesNotMatch(route,/<MobilePublishedHubEducation/);
- assert.match(route,/\{#if role === 'fan'\}\s*<MobileAcademyEducation viewerRole=\{role\}/);
+ assert.match(route,/\{#if role === 'fan'\}\s*<MobileFanPayablHub \{controller\}/);
  assert.doesNotMatch(route,/\{#if role === 'parent' \|\| role === 'player'\}(?:(?!\{\/if\})[\s\S])*?<MobileAcademyEducation/);
 });
 
