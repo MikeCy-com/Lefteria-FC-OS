@@ -284,9 +284,9 @@
                     </summary>
                     <fieldset class="parent-home-rsvp-actions" disabled={busy} data-testid="parent-home-rsvp-actions">
                       <legend>Απάντηση συμμετοχής για {activeChild.name}</legend>
-                      {#each [['going','Θα έρθει'],['not_going','Δεν θα έρθει'],['maybe','Ίσως']] as choice}
-                        <button type="button" aria-pressed={ownRsvp===choice[0]}
-                          onclick={()=>void onRespond?.(event,choice[0] as AvailabilityStatus)}>{choice[1]}</button>
+                      {#each [['going','Θα έρθει'],['not_going','Δεν θα έρθει']] as choice}
+                        <button type="button" class="binary-rsvp" data-choice={choice[0]} aria-label={choice[1]} title={choice[1]} aria-pressed={ownRsvp===choice[0]}
+                          onclick={()=>void onRespond?.(event,choice[0] as AvailabilityStatus)}><MobileIcon name={choice[0]==='going'?'check':'close'} size={21}/></button>
                       {/each}
                     </fieldset>
                   </details>
@@ -347,12 +347,10 @@
               </div>
               <div class="parent-response-buttons" role="group" tabindex="-1" id={responseGroupId(activeChild.id,event)}
                 aria-label={'Συμμετοχή '+activeChild.name+' · '+event.title}>
-                <button type="button" disabled={busy}
-                  onclick={()=>void answerPending(event,'going')}>Θα έρθει</button>
-                <button type="button" disabled={busy}
-                  onclick={()=>void answerPending(event,'not_going')}>Δεν θα έρθει</button>
-                <button type="button" disabled={busy}
-                  onclick={()=>void answerPending(event,'maybe')}>Ίσως</button>
+                <button type="button" class="binary-rsvp" data-choice="going" aria-label="Θα έρθει" title="Θα έρθει" disabled={busy}
+                  onclick={()=>void answerPending(event,'going')}><MobileIcon name="check" size={21}/></button>
+                <button type="button" class="binary-rsvp" data-choice="not_going" aria-label="Δεν θα έρθει" title="Δεν θα έρθει" disabled={busy}
+                  onclick={()=>void answerPending(event,'not_going')}><MobileIcon name="close" size={21}/></button>
               </div>
             </li>
           {/each}
@@ -480,4 +478,10 @@
   @media(max-width:359px) {
     .parent-child-copy strong { font-size:12px; }
   }
+
+  button.binary-rsvp { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }
+  button.binary-rsvp[data-choice="going"] { color:#34d399; }
+  button.binary-rsvp[data-choice="not_going"] { color:#f87171; }
+  button.binary-rsvp[data-choice="going"][aria-pressed="true"] { color:#fff; background:#047857; border-color:#047857; }
+  button.binary-rsvp[data-choice="not_going"][aria-pressed="true"] { color:#fff; background:#b91c1c; border-color:#b91c1c; }
 </style>
