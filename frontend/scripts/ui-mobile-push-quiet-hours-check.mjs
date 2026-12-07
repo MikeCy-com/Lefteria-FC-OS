@@ -230,7 +230,12 @@ export async function verifyMobilePushQuietHours(browser,origin,viewports,result
       await optOut.waitFor({state:'visible'});
       assert.equal(await optOut.isEnabled(),true);
       assert.deepEqual(consentWrites,[]);
-      await optOut.click();
+      const consentSaved=page.waitForResponse(response=>
+        new URL(response.url()).pathname===consentPath &&
+        response.request().method()==='POST' &&
+        response.request().postDataJSON()?.enabled===false &&
+        response.ok());
+      await Promise.all([consentSaved,optOut.click()]);
       await quiet.waitFor({state:'hidden'});
       assert.deepEqual(consentWrites,[false]);
       await assertPushBoundary();

@@ -73,7 +73,7 @@
   oncancel={event => { event.preventDefault(); if (confirmingDiscard) void keepEditing(); else void dismiss(); }}>
   <header class="topbar">
     <button class="icon" bind:this={closeButton} type="button" aria-label="Κλείσιμο δημιουργίας ανάρτησης" disabled={busy} onclick={dismiss}><MobileIcon name="close" size={20} /></button>
-    <div><h1 id={id+'-heading'}>{editing ? 'Επεξεργασία ανάρτησης' : 'Δημιουργία ανάρτησης'}</h1><p>Γράψε το κείμενο και έλεγξε την προεπισκόπηση.</p></div>
+    <div><h1 id={id+'-heading'}>{editing ? 'Επεξεργασία ανάρτησης' : 'Δημιουργία ανάρτησης'}</h1><p>Πρόσθεσε περιεχόμενο και έλεγξε την προεπισκόπηση.</p></div>
   </header>
   {#if confirmingDiscard}
     <section class="discard" aria-labelledby={id+'-discard'}>
@@ -87,10 +87,10 @@
     <form onsubmit={onSave}>
       <span class="avatar" aria-hidden="true">{#if avatar}<img src={avatar} alt=""/>{:else}{initials}{/if}</span>
       <div class="editor-body">
-        <label for={id+'-body'}>Κείμενο ανάρτησης</label>
+        <label for={id+'-body'}>Κείμενο ανάρτησης για τον αγώνα ή την ομάδα</label>
         <textarea id={id+'-body'} bind:value={body} rows="3" required maxlength="2000" disabled={busy}
           placeholder="Γράψε μια ενημέρωση, πρόσθεσε #hashtag…" aria-describedby={id+'-hint '+id+'-counter'}></textarea>
-        <p class="hint" id={id+'-hint'}>Γράψε # πριν από μια λέξη για να προσθέσεις ετικέτα.</p>
+        <p class="hint" id={id+'-hint'}>Γράψε το # μέσα στη λεζάντα για να δημιουργηθεί hashtag.</p>
         <dl class="audience"><dt>Κοινό ανάρτησης</dt><dd>Μόνο εγώ</dd></dl>
         <p class="counter" id={id+'-counter'}>{body.length}/2000</p>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -102,39 +102,43 @@
     </form>
   {/if}
   <dialog class="preview" bind:this={preview} aria-labelledby={id+'-preview'} onclose={() => { previewOpen = false; previewButton?.focus(); }}>
-    <header class="preview-heading"><div><h2 id={id+'-preview'}>Προεπισκόπηση ανάρτησης</h2><p>Μόνο για εσένα · οι αλλαγές δεν έχουν αποθηκευτεί.</p></div>
+    <header class="preview-heading"><div><h2 id={id+'-preview'}>Προεπισκόπηση ανάρτησης</h2><p>Μόνο για εσένα · οι αλλαγές σου δεν έχουν αποθηκευτεί.</p></div>
       <button type="button" aria-label="Κλείσιμο προεπισκόπησης" onclick={() => preview.close()}>Κλείσιμο</button>
     </header>
     <article><div class="identity">
       <span class="avatar" aria-hidden="true">{#if avatar}<img src={avatar} alt=""/>{:else}{initials}{/if}</span>
-      <div><strong>{author}</strong><p>Μόνο εγώ</p></div>
+      <div><strong>{author}</strong><p>Προεπισκόπηση · Μόνο εγώ</p></div>
     </div><p class="post-body">{body.trim()}</p>
-    {#if previewOpen && images}{@render images()}{/if}</article>
+    {#if previewOpen && images}{@render images()}{/if}
+    <p class="preview-note">Η προεπισκόπηση δεν αλλάζει το κοινό ή την κατάσταση της ανάρτησης.</p></article>
     <footer><button type="button" class="primary" onclick={() => preview.close()}>Επιστροφή στην επεξεργασία</button></footer>
   </dialog>
 </dialog>
 
 <style>
   dialog { box-sizing:border-box; color:var(--lf-text); background:#080808; font:400 14px/1.5 'Manrope',-apple-system,BlinkMacSystemFont,sans-serif; overscroll-behavior:contain; }
-  dialog::backdrop { background:rgb(0 0 0 /.75); }
+  dialog::backdrop { background:rgb(0 0 0 /.8); }
   .composer { position:fixed; inset:0; width:100%; max-width:100%; height:100%; height:100dvh; max-height:100dvh; margin:0; padding:0 0 env(safe-area-inset-bottom,0px); border:0; overflow:auto; }
   .topbar,.preview-heading,.identity,.actions { display:flex; align-items:center; gap:12px; }
   .topbar { position:sticky; top:0; z-index:1; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px)); border-bottom:1px solid #ffffff1a; background:#080808; text-align:center; }
   h1,h2,p { margin:0; }
-  h1,h2 { font:700 32px/24px 'Bebas Neue',sans-serif; text-transform:uppercase; letter-spacing:.02em; }
+  h1,h2 { font:700 32px/24px 'Bebas Neue',sans-serif; text-transform:uppercase; letter-spacing:-.025em; }
   .discard h2 { font-size:20px; }
   .editor-body { min-width:0; }
   .composer form { display:grid; grid-template-columns:44px minmax(0,1fr); align-items:start; gap:12px; }
   .hint,.counter,.preview-heading p { margin-top:8px; color:var(--lf-muted); font-size:12px; }
   .audience { margin:12px 0 0; font-size:12px; }
-  .audience dd { margin:4px 0 0; padding:12px; border:1px solid #ffffff1a; border-radius:12px; background:#171717; font-size:14px; }
+  .audience dt { font-weight:600; line-height:16px; }
+  .audience dd { margin:4px 0 0; padding:12px; border:1px solid #ffffff1a; border-radius:12px; background:#111; font-size:14px; line-height:20px; }
   .topbar p,.identity p { font-size:12px; color:var(--lf-muted); }
+  .topbar p,.preview-heading p,.hint,.identity p { font-size:11px; line-height:1.6; }
+  .topbar p { margin-top:2px; }
   .composer form,.discard { box-sizing:border-box; width:min(100%,36rem); padding:16px; margin:auto; }
   .identity { margin-bottom:16px; }
   .avatar { display:grid; flex:none; width:44px; height:44px; place-items:center; overflow:hidden; border-radius:50%; background:var(--lf-accent); color:#080808; font-weight:800; }
   .avatar img { width:100%; height:100%; object-fit:cover; }
-  label { display:block; margin-bottom:8px; font-weight:600; }
-  textarea { box-sizing:border-box; display:block; width:100%; min-height:86px; padding:12px; border:1px solid #ffffff26; border-radius:12px; background:#0a0a0a; color:inherit; font:inherit; resize:vertical; }
+  label { display:block; margin-bottom:8px; font-weight:600; line-height:20px; }
+  textarea { box-sizing:border-box; display:block; width:100%; min-height:86px; padding:12px; border:1px solid #ffffff1a; border-radius:12px; background:#0a0a0a; color:inherit; font:inherit; line-height:20px; resize:vertical; }
   button { min-height:44px; padding:8px 12px; border:1px solid #ffffff26; border-radius:10px; background:transparent; color:inherit; font:600 13px 'Manrope',sans-serif; cursor:pointer; }
   button:disabled { opacity:.5; cursor:default; }
   .icon { display:grid; place-items:center; flex:none; width:44px; border:0; border-radius:50%; padding:0; }
@@ -144,10 +148,20 @@
   .preview { position:fixed; inset:auto 0 0; width:min(100%,36rem); max-width:100%; max-height:90dvh; margin:0 auto; padding:0 16px max(16px,env(safe-area-inset-bottom,0px)); border:1px solid #ffffff26; border-radius:16px 16px 0 0; background:#101010; }
   .preview-heading { justify-content:space-between; margin:0 -16px 16px; padding:12px 16px; border-bottom:1px solid #ffffff1a; }
   .preview-heading h2 { line-height:20px; }
-  .preview-heading p { margin-top:4px; }
+  .preview-heading > div { min-width:0; flex:1; }
+  .preview-heading p { margin-top:2px; }
+  .preview-heading button { flex:none; font-size:12px; font-weight:400; }
   .preview footer { display:flex; justify-content:flex-end; padding-top:12px; }
-  .preview article { min-width:0; padding:16px; border:1px solid #ffffff12; border-radius:12px; background:#171717; overflow-wrap:anywhere; }
-  .post-body { white-space:pre-wrap; }
+  .preview footer button { position:relative; min-height:40px; padding:10px 16px; border:0; border-radius:12px; font-size:14px; font-weight:700; line-height:20px; }
+  .preview footer button::after { content:""; position:absolute; inset:-2px 0; }
+  .preview article { min-width:0; padding:16px 0 0; overflow:hidden; border:1px solid #ffffff1a; border-radius:16px; background:#171717; overflow-wrap:anywhere; }
+  .preview .identity,.post-body { padding-inline:16px; }
+  .post-body { padding-bottom:16px; white-space:pre-wrap; line-height:1.625; }
+  .preview-note { padding:12px 16px; border-top:1px solid #ffffff0d; color:var(--lf-muted); font-size:10px; line-height:1.625; }
+  @media(max-width:359px) {
+    .topbar { grid-template-columns:44px minmax(0,1fr) 24px; }
+    .preview-heading h2 { font-size:26px; }
+  }
   @media(min-width:840px) {
     .composer,.preview { inset:0; width:min(100% - 48px,42rem); height:fit-content; max-height:90dvh; margin:auto; border:1px solid #ffffff26; border-radius:16px; }
     .preview { width:min(100% - 64px,36rem); }

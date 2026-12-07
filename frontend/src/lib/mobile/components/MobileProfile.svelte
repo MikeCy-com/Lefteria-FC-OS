@@ -267,8 +267,8 @@
       </div>
       <button bind:this={avatarTrigger} class="camera" type="button" disabled={isBusy || editor !== null}
         onclick={openAvatar} aria-label="Αλλαγή φωτογραφίας προφίλ" data-testid="profile-edit-avatar">
-        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-          <path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>
         </svg>
       </button>
     </div>
@@ -538,11 +538,11 @@
   .account-roles button { text-align:left; }
   .logout { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; border:1px solid #ef444433; border-radius:16px; background:#ef44441a; color:#f87171; font-size:14px; font-weight:500; }
   @media(max-width:1023px) {
-    .photo .camera { min-height:44px; }
+    .photo .camera { min-height:44px; border-radius:9999px; color:#000; box-shadow:0 10px 15px -3px rgb(0 0 0 / 10%),0 4px 6px -4px rgb(0 0 0 / 10%); }
     .profile-heading,.profile-actions,.logout { border-radius:12px; }
     .role-cover .profile-heading { border-radius:0; }
     .profile-name h1 { font-weight:700; }
-    .profile-name .role,.profile-name .email { line-height:16px; }
+    .profile-name .role,.profile-name .email,.club-info strong,.club-info p { line-height:1.45; }
     .profile-heading .edit { line-height:16px; border-radius:8px; }
     .logout { min-height:49.5px; font-size:13px; line-height:19.5px; }
   }

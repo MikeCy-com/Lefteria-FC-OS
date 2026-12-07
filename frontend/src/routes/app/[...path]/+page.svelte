@@ -325,7 +325,9 @@
           <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url}
             playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
             {clubHome} {clubHomeLoading}
-            onLoadCoachRooms={role==='coach' && user.current_role_available ? () => controller.getChatRooms() : undefined}
+            onLoadGroupRooms={user.current_role_available && (role==='coach' || role==='management' &&
+              $controller.organization?.organization_id && !$controller.organization.requires_organization_selection)
+              ? controller.getChatRooms : undefined}
             organizationId={role==='management' && !$controller.organization?.requires_organization_selection
               ? $controller.organization?.organization_id : null}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
