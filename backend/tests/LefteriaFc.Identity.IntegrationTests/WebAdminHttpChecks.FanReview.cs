@@ -63,7 +63,7 @@ internal sealed partial class WebAdminDatabaseFixture
         await using var db=identities.CreateContext();
         await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity.mobile_identities SET birthday=DATE '1984-05-01' WHERE id={id}");
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.fan_community_profiles(identity_id,handle,display_name,revision) VALUES({id},{handle},'Supporter',1)");
-        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.fan_network_members(identity_id,member_id,state,submitted_profile_revision,revision) VALUES({id},{member},'requested',1,1)");
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO club.fan_network_members(identity_id,member_id,state,submitted_profile_revision,submitted_handle,submitted_name,submitted_bio,revision) VALUES({id},{member},'requested',1,{handle},'Supporter','',1)");
         networkFixtureIds.Add(id);
         return (id,member);
     }
