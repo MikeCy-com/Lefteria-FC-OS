@@ -1373,6 +1373,10 @@ internal sealed partial class IdentityHttpChecks
             {
                 await Exec($"UPDATE identity.mobile_identities SET birthday=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years')::date WHERE id={fanIdentity}");
                 await Exec($"UPDATE hub.training_fan_age_reviews SET authorization_kind='reviewed_adult',age_band='U18' WHERE fan_identity_id={fanIdentity} AND policy_version={version} AND evidence_reference={reviewCase}");
+                await Exec($"""
+                    SELECT hub.admin_fan_subscription_age({adminDigest},'verify_player',{phone.Digits},{fanIdentity},
+                        ((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years')::date,{Guid.NewGuid()},true)
+                    """);
                 // The raw command deliberately preserves PostgreSQL SQLSTATE
                 // for expected denials; EF may wrap provider transient errors.
                 async Task<string> Share(string code,string format,long generation,DateTimeOffset expires)

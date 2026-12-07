@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectFanPublications, publicationKey } from '../src/lib/mobile/fan-club-publications.ts';
+import { projectFanPublications, publicationKey, fanPublicationBackHref } from '../src/lib/mobile/fan-club-publications.ts';
 
 const first='lefteria_fc', academy='lefteria_fc_academy';
 const source=(owner)=>({owner,articles:[],sections:{organization_id:owner,gallery:[],sponsors:[],products:[]}});
@@ -30,4 +30,14 @@ test('reports separate publication outages and strips unsafe sponsor links and i
   assert.equal(feed.items[0].website,null);
   assert.equal(feed.items[0].image,null);
   assert.deepEqual(projectFanPublications([source(first),source(academy)]),{items:[],partial:false});
+});
+
+test('publication return keeps only a supported public feed channel',()=>{
+  const back=query=>fanPublicationBackHref(new URLSearchParams(query));
+  assert.equal(back('publication=photo%3Ax%3Ay&channel=photo'),'/app?tab=home&channel=photo');
+  assert.equal(back('publication=sponsor%3Ax%3Ay&channel=sponsor&organization_id=private&post=x'),'/app?tab=home&channel=sponsor');
+  assert.equal(back('publication=x&channel=invalid'),'/app?tab=home');
+  assert.equal(back('publication=x&channel=members'),null);
+  assert.equal(back('publication=x&channel=mine'),null);
+  assert.equal(back('channel=sponsor'),null);
 });

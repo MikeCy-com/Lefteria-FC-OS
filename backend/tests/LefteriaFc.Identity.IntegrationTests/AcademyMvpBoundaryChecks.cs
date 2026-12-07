@@ -1,4 +1,6 @@
 using LefteriaFc.Api.Marketing;
+using LefteriaFc.Api.Hub;
+using Microsoft.Extensions.Configuration;
 using SkiaSharp;
 using System.Text;
 using LefteriaFc.Api.Release;
@@ -11,6 +13,7 @@ internal static class AcademyMvpBoundaryChecks
     public static void Run()
     {
         VerifyRegistrationPdf();
+        VerifyFanCheckoutAvailability();
         Check.Equal(true,AcademyMvpBoundary.ValidMode(null),
             "Unset optional Academy MVP flag should preserve normal development.");
         Check.Equal(true,AcademyMvpBoundary.ValidMode("true"),
@@ -58,6 +61,36 @@ internal static class AcademyMvpBoundaryChecks
         })
             Check.Equal(false,AcademyMvpBoundary.IsOptionalEndpoint(new PathString(path)),
                 "Core Academy workflow or nonmatching endpoint was blocked: "+path);
+    }
+
+    private static void VerifyFanCheckoutAvailability()
+    {
+        var plans = new MobileFanHubPlans("lefteria_fc_academy", [
+            new("parent",1200,"EUR",30), new("player",1200,"EUR",30), new("both",2000,"EUR",30)]);
+        const string url = "https://sandbox.payabl.com/test";
+        var playerPending = new MobileFanHubStatus(plans.OrganizationId,"pending",false,true,null,url);
+        var parentPending = playerPending with { AudiencePlayer=false, AudienceParent=true };
+        var parentActive = parentPending with { Status="active", CheckoutUrl=null, ExpiresAt=DateTimeOffset.UtcNow.AddDays(1) };
+        foreach (var enrollment in new[] { false, true })
+        foreach (var fan in new[] { false, true })
+        foreach (var delivery in new[] { false, true })
+        foreach (var pilot in new[] { false, true })
+        {
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> {
+                ["TrainingHub:EnrollmentEnabled"]=enrollment ? "true" : "false",
+                ["TrainingHub:FanEnrollmentEnabled"]=fan ? "true" : "false",
+                ["TrainingHub:DeliveryEnabled"]=delivery ? "true" : "false",
+                ["LEFTERIA_ACADEMY_MVP_ONLY"]=pilot ? "true" : "false"
+            }).Build();
+            var offerPlayer = enrollment && fan && delivery && !pilot;
+            var offered = plans.ForRelease(config).Plans.Select(plan=>plan.Track).ToArray();
+            Check.Equal(offerPlayer,offered.Contains("player"),"Incorrect Player plan availability.");
+            Check.Equal(!pilot,offered.Contains("parent"),"Incorrect Parent plan availability.");
+            Check.Equal(false,offered.Contains("both"),"Combined plan offered without two eligible audiences.");
+            Check.Equal(offerPlayer,playerPending.ForRelease(config).CheckoutUrl==url,"Incorrect pending Player checkout visibility.");
+            Check.Equal(!pilot,parentPending.ForRelease(config).CheckoutUrl==url,"Incorrect pending Parent checkout visibility.");
+            Check.Equal(parentActive,parentActive.ForRelease(config),"Training flags discarded active Parent lessons.");
+        }
     }
 
     // Render synthetic Greek text and a synthetic signature, never real child data.

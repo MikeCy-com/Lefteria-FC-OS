@@ -17,7 +17,13 @@ public sealed record MobileFanHubStartBody(
     long ExpectedAmountCents);
 public sealed record MobileFanHubStatus(
     string OrganizationId,string Status,bool AudienceParent,
-    bool AudiencePlayer,DateTimeOffset? ExpiresAt,string? CheckoutUrl);
+    bool AudiencePlayer,DateTimeOffset? ExpiresAt,string? CheckoutUrl)
+{
+    public MobileFanHubStatus ForRelease(IConfiguration configuration) =>
+        Status == "pending" && CheckoutUrl is not null &&
+        !TrainingHubAvailability.CanOfferFanTrack(configuration, AudiencePlayer ? "player" : "parent")
+            ? this with { CheckoutUrl = null } : this;
+}
 public sealed record MobileFanHubCheckout(
     Guid Id,string Status,bool Created,Guid? PaymentId,long? AmountCents,
     string? CheckoutUrl);
@@ -25,7 +31,13 @@ public sealed record MobileFanHubCheckout(
 public sealed record MobileFanHubPlan(
     string Track,long MonthlyPriceCents,string Currency,int DurationDays);
 public sealed record MobileFanHubPlans(
-    string OrganizationId,IReadOnlyList<MobileFanHubPlan> Plans);
+    string OrganizationId,IReadOnlyList<MobileFanHubPlan> Plans)
+{
+    public MobileFanHubPlans ForRelease(IConfiguration configuration) => this with
+    {
+        Plans = Plans.Where(plan => TrainingHubAvailability.CanOfferFanTrack(configuration, plan.Track)).ToArray()
+    };
+}
 
 /// <summary>
 /// Sandbox-only fan subscription checkout. Never infer settlement from browser
@@ -34,7 +46,7 @@ public sealed record MobileFanHubPlans(
 /// </summary>
 public sealed class MobileFanPayablStore(
     LefteriaFc.Infrastructure.Persistence.LefteriaDbContext database,
-    PayablGateway gateway,IOptions<PayablOptions> options)
+    PayablGateway gateway,IOptions<PayablOptions> options,IConfiguration configuration)
 {
     private static readonly JsonSerializerOptions Json=new(){
         PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower
@@ -56,7 +68,7 @@ public sealed class MobileFanPayablStore(
                  p.MonthlyPriceCents is <100 or >1000000 ||
                  p.Currency!="EUR" || p.DurationDays!=30))
                 throw Unavailable();
-            return plans;
+            return plans.ForRelease(configuration);
         }
         catch(PostgresException ex)when(ex.SqlState=="42501"){throw Forbidden();}
         catch(PostgresException){throw Unavailable();}
@@ -78,7 +90,7 @@ public sealed class MobileFanPayablStore(
                  (result.ExpiresAt is null || result.ExpiresAt<=DateTimeOffset.UtcNow)) ||
                (result.CheckoutUrl is not null && !ValidHostedUrl(result.CheckoutUrl)))
                 throw Unavailable();
-            return result;
+            return result.ForRelease(configuration);
         }
         catch(PostgresException ex) when(ex.SqlState=="42501")
         {
@@ -92,14 +104,15 @@ public sealed class MobileFanPayablStore(
     {
         if(body is null || !body.Consent || body.OrganizationId is not
              ("lefteria_fc" or "lefteria_fc_academy") ||
-           body.Track is not ("parent" or "player" or "both") ||
+           body.Track is not ("parent" or "player") ||
            body.ExpectedAmountCents is <100 or >1000000 ||
            !SafePayer(body.Email,3,50) || !body.Email!.Contains('@') ||
            !SafePayer(body.FirstName,1,50) || !SafePayer(body.LastName,1,50))
             throw new MobileAuthException(MobileAuthFaultKind.Validation,
                 MobileAuthErrorCode.InvalidInput,"Invalid fan subscription checkout.");
         Check(actor,body.OrganizationId);
-        if(!gateway.Available || !PayablOptions.Safe(options.Value))
+        if(!TrainingHubAvailability.CanOfferFanTrack(configuration,body.Track) ||
+           !gateway.Available || !PayablOptions.Safe(options.Value))
             throw Unavailable();
         var paymentId=Guid.NewGuid();
         var nonce=WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
@@ -169,7 +182,7 @@ public sealed class MobileFanPayablStore(
             var confirmed=await ExecuteAsync<bool>("ready",actor,
                 body.OrganizationId,null,null,paymentId,null,null,null,null,
                 new ReadyCheckout(hosted.CheckoutUrl,hosted.TransactionId),ct);
-            if(!confirmed)throw Unavailable();
+            if(!confirmed || !TrainingHubAvailability.CanOfferFanTrack(configuration,body.Track))throw Unavailable();
             return reserved with { CheckoutUrl=hosted.CheckoutUrl };
         }
         catch(PostgresException){throw Unavailable();}

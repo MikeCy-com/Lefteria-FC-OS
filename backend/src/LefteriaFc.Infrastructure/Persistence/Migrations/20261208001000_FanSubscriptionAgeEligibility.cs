@@ -57,6 +57,21 @@ public sealed class FanSubscriptionAgeEligibility : Migration
             FOR SHARE OF p,a,g,b;
           $band$;
 
+          -- Paid player plans promise the Academy training workspace and its approved delivery service.
+          -- Parent education and existing paid status can still be read during a training release hold.
+          CREATE FUNCTION hub.fan_checkout_track_available(_owner text,_track text)
+          RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $offer$
+          BEGIN
+            IF _track='parent' THEN RETURN _owner IN ('lefteria_fc','lefteria_fc_academy'); END IF;
+            IF _track IS DISTINCT FROM 'player' OR _owner IS DISTINCT FROM 'lefteria_fc_academy' THEN RETURN false; END IF;
+            PERFORM 1 FROM hub.training_delivery_release r
+              JOIN identity.admin_accounts a ON a.id=r.approved_by
+              JOIN identity.admin_organization_grants g ON g.admin_account_id=a.id AND g.organization_id=_owner
+              WHERE r.singleton AND r.enabled AND r.approved_at<=clock_timestamp()
+                AND a.is_active AND a.role='super_admin' AND NOT a.invite_pending FOR SHARE OF r,a,g;
+            RETURN FOUND;
+          END $offer$;
+
           CREATE FUNCTION hub.fan_subscription_age_eligible(_identity uuid,_owner text,_audience text)
           RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $eligible$
           DECLARE birth date; reviewed boolean; has_history boolean; policy record;
@@ -167,7 +182,7 @@ public sealed class FanSubscriptionAgeEligibility : Migration
           EXCEPTION WHEN no_data_found OR too_many_rows THEN RAISE EXCEPTION 'age_review_denied' USING ERRCODE='42501';
           END $review$;
           REVOKE ALL ON FUNCTION hub.admin_fan_subscription_age(text,text,text,uuid,date,uuid,boolean),
-            hub.fan_subscription_age_eligible(uuid,text,text),hub.fan_subscription_player_band(date) FROM PUBLIC;
+            hub.fan_subscription_age_eligible(uuid,text,text),hub.fan_subscription_player_band(date),hub.fan_checkout_track_available(text,text) FROM PUBLIC;
           """);
         UpdateFunctions(migrationBuilder, true);
     }
@@ -184,7 +199,7 @@ public sealed class FanSubscriptionAgeEligibility : Migration
         UpdateFunctions(migrationBuilder, false);
         migrationBuilder.Sql("""
           DROP FUNCTION hub.admin_fan_subscription_age(text,text,text,uuid,date,uuid,boolean),
-            hub.fan_subscription_age_eligible(uuid,text,text),hub.fan_subscription_player_band(date);
+            hub.fan_subscription_age_eligible(uuid,text,text),hub.fan_subscription_player_band(date),hub.fan_checkout_track_available(text,text);
           DROP TABLE hub.fan_subscription_age_reviews;
           ALTER TABLE hub.training_fan_age_reviews DROP CONSTRAINT training_fan_age_reviews_authorization_kind_check;
           ALTER TABLE hub.training_fan_age_reviews ADD CHECK(authorization_kind IN ('reviewed_guardian','reviewed_adult'));
@@ -209,13 +224,15 @@ public sealed class FanSubscriptionAgeEligibility : Migration
             "_authorization NOT IN ('reviewed_guardian','reviewed_adult','reviewed_learner')");
         Replace(plans, "p.organization_id=_owner AND p.is_enabled", """
             p.organization_id=_owner AND p.is_enabled
-              AND (p.track='parent' OR (p.track='player' AND _owner='lefteria_fc_academy'))
+              AND hub.fan_checkout_track_available(_owner,p.track)
               AND hub.fan_subscription_age_eligible(_identity,_owner,p.track)
             """);
         Replace(reserve, "SELECT monthly_price_cents INTO v_price", """
             IF _track IS NULL OR _track NOT IN ('parent','player') OR (_track='player' AND _owner<>'lefteria_fc_academy')
               OR NOT hub.fan_subscription_age_eligible(_identity,_owner,_track)
               THEN RAISE EXCEPTION 'fan_age_review_required' USING ERRCODE='42501'; END IF;
+            IF NOT hub.fan_checkout_track_available(_owner,_track)
+              THEN RAISE EXCEPTION 'training_delivery_disabled' USING ERRCODE='55000'; END IF;
             SELECT monthly_price_cents INTO v_price
             """);
         Replace(reserve, "RETURN jsonb_build_object('id',v_previous.id,", """
@@ -227,6 +244,13 @@ public sealed class FanSubscriptionAgeEligibility : Migration
         Replace(sync, "AND p.updated_at<=clock_timestamp()", "AND " + active + " AND p.updated_at<=clock_timestamp()");
         Replace(sync, "AND s.status='active'\n    AND EXISTS (", "AND s.status IN ('pending','active')\n    AND EXISTS (");
         Replace(sync, "UPDATE hub.fan_subscriptions s SET status='expired'", """
+            UPDATE hub.fan_subscriptions s SET status='cancelled',cancelled_at=clock_timestamp()
+              FROM hub.fan_checkout_links link JOIN finance.payment_requests p ON p.id=link.payment_request_id
+              WHERE s.id=link.subscription_id AND s.subscriber_identity_id=_identity AND s.organization_id=_owner
+                AND s.status='pending' AND p.organization_id=_owner AND p.actor_id=_identity
+                AND p.purpose='fan_hub_'||link.track AND p.status='failed' AND p.captured_transaction_id IS NULL
+                AND NOT EXISTS(SELECT 1 FROM finance.payment_notifications n
+                  WHERE n.request_id=p.id AND n.event_type='capture' AND n.error_code=0);
             UPDATE hub.fan_subscriptions s SET status='expired'
               FROM hub.fan_checkout_links link JOIN finance.payment_requests p ON p.id=link.payment_request_id
               WHERE s.id=link.subscription_id AND s.subscriber_identity_id=_identity AND s.organization_id=_owner
@@ -238,14 +262,14 @@ public sealed class FanSubscriptionAgeEligibility : Migration
         Replace(status, "'status',s.status,", "'status',CASE WHEN " + active + " THEN s.status ELSE 'age_review_required' END,");
         Replace(status, "'audience_parent',s.audience_parent,", "'audience_parent',(s.audience_parent AND hub.fan_subscription_age_eligible(_identity,_owner,'parent')),");
         Replace(status, "'audience_player',s.audience_player,", "'audience_player',(s.audience_player AND hub.fan_subscription_age_eligible(_identity,_owner,'player')),");
-        Replace(status, "CASE WHEN p.status='ready'", "CASE WHEN p.status='ready' AND link.track IN ('parent','player') AND hub.fan_subscription_age_eligible(_identity,_owner,link.track)");
+        Replace(status, "CASE WHEN p.status='ready'", "CASE WHEN p.status='ready' AND hub.fan_checkout_track_available(_owner,link.track) AND hub.fan_subscription_age_eligible(_identity,_owner,link.track)");
         Replace(lesson, "PERFORM hub.sync_mobile_fan_payabl(_identity,_owner);", """
             IF NOT hub.fan_subscription_age_eligible(_identity,_owner,_audience)
               THEN RAISE EXCEPTION 'fan_age_review_required' USING ERRCODE='42501'; END IF;
             PERFORM hub.sync_mobile_fan_payabl(_identity,_owner);
             """);
         Replace(ready, "AND p.status='initiating';", """
-            AND p.status='initiating' AND link.track IN ('player','parent')
+            AND p.status='initiating' AND hub.fan_checkout_track_available(_owner,link.track)
               AND hub.fan_subscription_age_eligible(_identity,_owner,link.track);
             """);
         Replace(candidate, "RETURN QUERY SELECT c.kind,c.academy_player_id,c.fan_identity_id", """
@@ -253,9 +277,10 @@ public sealed class FanSubscriptionAgeEligibility : Migration
               THEN RAISE EXCEPTION 'fan_age_review_required' USING ERRCODE='42501'; END IF;
             RETURN QUERY SELECT c.kind,c.academy_player_id,c.fan_identity_id
             """);
-        Replace(worker, "PERFORM 1 FROM identity.mobile_identities i", """
-            IF NOT hub.fan_subscription_age_eligible(_fan,'lefteria_fc_academy','player') THEN RETURN false; END IF;
-            PERFORM 1 FROM identity.mobile_identities i
+        // Retain the worker's NOWAIT lock acquisition before inspecting subscriber proof.
+        Replace(worker, "RETURN (SELECT count(*) FROM hub.training_age_policy_bands", """
+            RETURN hub.fan_subscription_age_eligible(_fan,'lefteria_fc_academy','player')
+              AND (SELECT count(*) FROM hub.training_age_policy_bands
             """);
         void Replace(string function, string previous, string next)
         {

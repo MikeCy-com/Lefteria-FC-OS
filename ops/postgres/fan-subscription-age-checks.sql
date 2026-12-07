@@ -20,6 +20,7 @@ BEGIN
   INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
     VALUES(gen_random_uuid(),session_digest,super_id,repeat('a',64),clock_timestamp(),expires);
   INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
+  INSERT INTO hub.training_delivery_release(singleton,approved_by,enabled) VALUES(true,super_id,true);
   INSERT INTO hub.training_age_policies(version,season_start,season_end,age_reference_date,reviewed_by,enabled,fan_enrollment_enabled)
     VALUES(1,today-1,today+300,today,super_id,true,true);
   INSERT INTO hub.training_age_policy_bands(policy_version,age_years,age_band)
@@ -73,6 +74,18 @@ BEGIN
     IF jsonb_array_length(filtered) IS DISTINCT FROM 1 OR filtered->0->>'track' IS DISTINCT FROM audience THEN
       RAISE EXCEPTION 'Wrong plan set at age %: %',age_years,filtered;
     END IF;
+    UPDATE hub.training_delivery_release SET enabled=false WHERE singleton;
+    filtered:=hub.read_mobile_fan_plans(fan,phone,'fan',expires,owner_id)->'plans';
+    IF jsonb_array_length(filtered) IS DISTINCT FROM (CASE WHEN audience='parent' THEN 1 ELSE 0 END) THEN
+      RAISE EXCEPTION 'Delivery release hold returned the wrong % plan',audience;
+    END IF;
+    IF audience='player' THEN
+      BEGIN
+        PERFORM hub.reserve_mobile_fan_payabl(fan,phone,'fan',expires,owner_id,'player',1200,pay,nonce,'ci@example.invalid','Test','Fan');
+        RAISE EXCEPTION 'Player checkout accepted before training delivery approval';
+      EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    END IF;
+    UPDATE hub.training_delivery_release SET enabled=true WHERE singleton;
     BEGIN
       PERFORM hub.reserve_mobile_fan_payabl(fan,phone,'fan',expires,owner_id,'both',1200,pay,nonce,'ci@example.invalid','Test','Fan');
       RAISE EXCEPTION 'Combined checkout bypassed age gates';
@@ -84,6 +97,24 @@ BEGIN
       PERFORM hub.read_mobile_fan_next_lesson(fan,phone,'fan',expires,owner_id,audience);
       RAISE EXCEPTION 'Pending payment exposed lessons';
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    IF age_years=6 THEN
+      -- Only a terminal, reconciled failure may free the single pending order.
+      UPDATE finance.payment_requests SET status='review_required' WHERE id=pay;
+      reply:=hub.reserve_mobile_fan_payabl(fan,phone,'fan',expires,owner_id,audience,1200,
+        gen_random_uuid(),repeat('b',64),'ci@example.invalid','Test','Fan');
+      IF (reply->>'created')::boolean IS DISTINCT FROM false OR (reply->>'id')::uuid IS DISTINCT FROM checkout_id THEN
+        RAISE EXCEPTION 'Uncertain provider result spawned another order';
+      END IF;
+      UPDATE finance.payment_requests SET status='failed' WHERE id=pay;
+      reply:=hub.read_mobile_fan_subscription(fan,phone,'fan',expires,owner_id);
+      IF reply->>'status' IS DISTINCT FROM 'none' THEN RAISE EXCEPTION 'Terminal failure blocked eligible renewal'; END IF;
+      pay:=gen_random_uuid();
+      nonce:=md5(pay::text)||md5(pay::text||'test');
+      reply:=hub.reserve_mobile_fan_payabl(fan,phone,'fan',expires,owner_id,audience,1200,pay,nonce,'ci@example.invalid','Test','Fan');
+      IF (reply->>'created')::boolean IS DISTINCT FROM true OR (reply->>'id')::uuid IS NOT DISTINCT FROM checkout_id THEN
+        RAISE EXCEPTION 'Renewal after terminal failure did not create one replacement';
+      END IF;
+    END IF;
     transaction_id:='9900'||age_years::text;
     PERFORM hub.ready_mobile_fan_payabl(fan,phone,'fan',expires,owner_id,pay,'https://sandbox.payabl.com/test',transaction_id);
     IF finance.apply_payabl_notification(pay,nonce,transaction_id,'capture',0,1794260000,

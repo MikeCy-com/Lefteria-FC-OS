@@ -436,6 +436,13 @@ BEGIN
        OR v_retry->>'authorization_kind' IS DISTINCT FROM 'reviewed_adult'
        OR v_retry ? 'evidence_reference'
     THEN RAISE EXCEPTION 'adult_review_projection_invalid'; END IF;
+    BEGIN
+      PERFORM hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
+        'fan',v_training_exp,'lefteria_fc_academy');
+      RAISE EXCEPTION 'adult_sharing_review_granted_player_subscription';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM hub.admin_fan_subscription_age(v_review_token,'verify_player','35799670112',v_player_fan,
+      ((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years')::date,gen_random_uuid(),true);
     v_retry:=hub.start_training_fan_enrollment(v_training_sid,1,v_player_fan,'35799670112',
       'fan',v_training_exp,'lefteria_fc_academy');
     IF v_retry->>'status' IS DISTINCT FROM 'enrolled' OR v_retry->>'age_band' IS DISTINCT FROM 'U18'
