@@ -343,17 +343,17 @@
         {/if}
       </header>
       {#if showCoachMonth}
-        <section class="coach-month" aria-labelledby={id+'-month'} data-testid="coach-home-month-summary">
-          <h2 id={id+'-month'}>Πρόγραμμα · <time datetime={today.slice(0,7)}>{formatCalendarDate(today,{month:'long',year:'numeric'})}</time></h2>
-          <div class="coach-month-tools">
+        <div class="coach-month">
+          <section aria-labelledby={id+'-month'} data-testid="coach-home-month-summary">
+            <h2 id={id+'-month'}>Πρόγραμμα · <time datetime={today.slice(0,7)}>{formatCalendarDate(today,{month:'long',year:'numeric'})}</time></h2>
             <dl>
               <div><dt>Προπονήσεις</dt><dd>{monthlyCount('training')}</dd></div>
               <div><dt>Αγώνες</dt><dd>{monthlyCount('match')}</dd></div>
               <div><dt>Εκδηλώσεις</dt><dd>{monthlyCount('event')}</dd></div>
             </dl>
-            {@render coachTrainingShortcut()}
-          </div>
-        </section>
+          </section>
+          {@render coachTrainingShortcut()}
+        </div>
       {:else if role==='coach' && !hasBottomNavigation}
         <nav class="coach-sections" aria-label="Ενότητες προπονητή">
           <span aria-current="page">Επισκόπηση</span>
@@ -565,9 +565,10 @@
   .calendar-action span { font:700 12px/1.3 var(--lf-heading); }
   .calendar-action small { color:var(--lf-muted); font:400 10px/1.25 var(--lf-body); }
   .feedback-action { flex:none; text-decoration:none; }
-  .coach-month { grid-column:1/-1; }
-  .coach-month h2 { margin:0; padding:12px 0; border-bottom:1px solid var(--lf-line); color:var(--lf-accent); font:600 14px/1.3 var(--lf-heading); }
-  .coach-month-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
+  .coach-month { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 8px; }
+  .coach-month section { display:grid; grid-area:1 / 1 / 3 / 3; grid-template-columns:subgrid; grid-template-rows:subgrid; }
+  .coach-month .shortcut { grid-area:2 / 2; z-index:1; }
+  .coach-month h2 { grid-column:1/-1; margin:0; padding:12px 0; border-bottom:1px solid var(--lf-line); color:var(--lf-accent); font:600 14px/1.3 var(--lf-heading); }
   .coach-month dl { display:grid; align-content:center; gap:4px; margin:0; min-height:80px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:5px; background:var(--lf-surface); }
   .coach-month dl div { display:flex; justify-content:space-between; align-items:baseline; gap:5px; }
   .coach-month dt { color:var(--lf-muted); font:400 12px/1.35 var(--lf-body); }
