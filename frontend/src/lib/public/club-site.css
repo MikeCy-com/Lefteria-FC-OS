@@ -68,7 +68,8 @@
   letter-spacing: .07em;
 }
 @media (max-width: 767px) {
-  .public-site[data-experience="club"] .public-header-brand .club-wordmark-detail { display: none; }
+  .public-site[data-experience="club"] .public-header-brand .club-wordmark-detail { padding: 0; border: 0; }
+  .public-site[data-experience="club"] .public-header-brand small { display: none; }
 }
 .public-site[data-experience="club"] .public-header-brand small { color:var(--lf-color-accent);font:800 11px/1 var(--club-display); }
 
@@ -102,20 +103,6 @@
   background: var(--lf-color-bg);
 }
 
-.club-rail-brand {
-  display: grid;
-  place-items: center;
-  min-height: 116px;
-  padding: 18px 15px;
-  flex: none;
-  border-bottom: 1px solid var(--lf-color-border);
-  background: var(--lf-color-surface);
-}
-.club-rail-brand img {
-  width: 72px;
-  height: 82px;
-  object-fit: contain;
-}
 .club-rail-links {
   display: grid;
   align-content: start;
@@ -454,7 +441,7 @@
   .public-site[data-experience="club"] .public-content { grid-area: 1 / 2; min-width: 0; margin-left: 0; }
   .public-site[data-experience="club"] .public-footer { grid-column: 1 / -1; min-width: 0; }
   .public-site[data-experience="club"] .club-menu-trigger { display: none; }
-  .club-masthead { grid-template-columns: minmax(0, 1fr) auto; }
+  .club-masthead { grid-template-columns: minmax(0, 1fr) auto; padding-inline-start: calc(var(--public-rail) - 64px); }
   .club-rail-links > button { grid-template-columns: 19px minmax(0,1fr) 14px; }
   .club-rail-links > button[aria-expanded="true"] { color: var(--lf-color-accent); }
   .club-rail-links > button[aria-expanded="true"] > :last-child { transform: rotate(90deg); }
@@ -462,7 +449,8 @@
   .club-rail-children a { display: flex; padding-inline: 19px 8px; min-height: 42px; }
   .club-rail-children a[aria-current="page"] { color: var(--lf-color-accent); }
   .club-main-navigation { display: flex; }
-  .public-site[data-experience="club"] .public-header-brand img { display: none; }
+  .public-site[data-experience="club"] .public-header-brand { width: fit-content; }
+  .public-site[data-experience="club"] .public-header-brand img { width: 52px; height: 52px; }
   .public-site[data-experience="club"] .public-menu-dialog {
     inset: 0 auto 0 var(--public-rail);
     border-inline-start: 0;
@@ -485,4 +473,12 @@
   .public-site[data-experience="club"] .public-footer-about { grid-column: 1 / -1; }
   .public-site[data-experience="club"] .public-footer-bottom { justify-content: start; gap: 12px; }
   .public-site[data-experience="club"] .public-footer-bottom span { width: 100%; margin: 0; }
+}
+@media (max-width: 440px) {
+  .club-masthead { padding-inline: 8px; gap: 5px; }
+  .public-site[data-experience="club"] .public-header-brand { gap: 6px; }
+  .public-site[data-experience="club"] .public-header-tools [data-testid="public-notifications-link"] { display: none; }
+}
+@media (max-width: 359px) {
+  .public-site[data-experience="club"] .public-header-tools [data-testid="public-account-link"] { display: none; }
 }
