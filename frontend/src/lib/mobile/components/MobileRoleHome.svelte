@@ -58,6 +58,11 @@
     squad:'users', teams:'users', financials:'wallet', matches:'trophy', news:'grid',
     team:'users', shop:'cart', potm:'trophy'
   } satisfies Record<(typeof ROLE_HOME_SHORTCUTS)[HomeRole][number], MobileIconName>;
+  const shortcutDetails: Partial<Record<HomeRole, Partial<Record<MobileTab, string>>>> = {
+    player: { calendar:'Προπονήσεις', matches:'Ομάδα', hub:'Εκπαίδευση', chat:'Ομάδα' },
+    coach: { squad:'Ανατροφοδότηση παικτών', calendar:'Προπονήσεις', chat:'Ομάδα', announcements:'Ενημερώσεις συλλόγου' },
+    management: { calendar:'Προπονήσεις και αγώνες', teams:'Τμήματα συλλόγου', financials:'Τιμολόγια', chat:'Συνομιλίες' }
+  };
   let requestedScope=$state('');
   $effect(()=>{
     const scope=identityId+':'+role+':'+(organizationId??'')+':'+today.slice(0,7);
@@ -68,11 +73,15 @@
 </script>
 {#snippet shortcutPanel()}
   <section class="panel app-surface shortcut-panel" aria-labelledby={id+'-tools'}>
-    <h2 class="sr-only" id={id+'-tools'}>Γρήγορη πρόσβαση</h2>
+    <h2 class="visually-hidden" id={id+'-tools'}>Γρήγορη πρόσβαση</h2>
     <div class="shortcuts">
       {#each shortcuts.slice(0,4) as tab (tab)}
         <button type="button" class="shortcut" disabled={busy||(needsOrganization&&role==='management')}
-          onclick={()=>void onNavigate(tab)}><MobileIcon name={shortcutIcons[tab]} size={19} /><strong>{tabNameFor(tab, role)}</strong></button>
+          onclick={()=>void onNavigate(tab)}>
+          <MobileIcon name={tab==='chat' && role!=='management' ? 'bell' : shortcutIcons[tab]} size={19}/>
+          <strong>{tabNameFor(tab, role)}</strong>
+          <small class="shortcut-detail">{shortcutDetails[role]?.[tab]}</small>
+        </button>
       {/each}
     </div>
   </section>
@@ -124,6 +133,7 @@
         </nav>
       {/if}
     {/if}
+    {#if role==='management'}{@render shortcutPanel()}{/if}
     {#if cancellations.length}
       <section class="panel app-surface cancellations" role="status"
         aria-labelledby={id+'-cancellations'} data-testid="role-home-cancellations">
@@ -210,10 +220,10 @@
     {/if}
     {#if role==='coach'}{@render shortcutPanel()}{/if}
     {#if showAgenda}
-    <section class="panel app-surface" aria-labelledby={id+'-schedule'} data-testid="role-home-schedule">
+    <section class="panel app-surface agenda" aria-labelledby={id+'-schedule'} data-testid="role-home-schedule">
       <div class="panel-heading">
-        <h2 id={id+'-schedule'}>Σήμερα & επόμενα</h2>
-        <button type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('calendar')}>Πλήρες πρόγραμμα ›</button>
+        <h2 id={id+'-schedule'}>Σήμερα &amp; Επόμενα</h2>
+        <button type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('calendar')}><span class="desktop-agenda">Πλήρες πρόγραμμα ›</span><span class="phone-agenda">Ημερολόγιο</span></button>
       </div>
       {#if needsOrganization}
         <p class="notice" role="status">Επίλεξε οργανισμό από την επίσημη επιλογή επάνω πριν εμφανιστεί το πρόγραμμα.</p>
@@ -227,16 +237,31 @@
       {:else}
         <ol class="events">
           {#each upcoming as event (event.kind+':'+event.id)}
+            {@const kindLabel = isCalendarKind(event.kind) ? CALENDAR_KIND_LABELS[event.kind] : 'Δραστηριότητα'}
             <li>
               <span class="day">{formatCalendarDate(event.date,{day:'numeric',month:'short'})}</span>
-              <span class="event-copy"><strong>{event.title}</strong><small>{(isCalendarKind(event.kind)?CALENDAR_KIND_LABELS[event.kind]:'Δραστηριότητα')}{event.start_time?' · '+event.start_time:''}</small></span>
+              {#if role==='management'}<strong class="event-time phone-agenda">{event.start_time || '—'}</strong>{/if}
+              <span class="event-kind phone-agenda" class:training={event.kind === 'training'}>
+                {#if event.kind === 'training'}
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 19 8.1-16.4a1 1 0 0 1 1.8 0L21 19M3 19c0 1.66 4.03 3 9 3s9-1.34 9-3-4.03-3-9-3-9 1.34-9 3Z"/></svg>
+                {:else}
+                  <MobileIcon name={event.kind === 'match' ? 'trophy' : 'calendar'} size={17}/>
+                {/if}
+              </span>
+              <span class="event-copy">
+                {#if role==='management'}<span class="event-category phone-agenda">{kindLabel} · {formatCalendarDate(event.date,{weekday:'short',day:'numeric',month:'short'})}</span>{/if}
+                <strong>{event.title}</strong>
+                <small class="desktop-agenda">{kindLabel}{event.start_time?' · '+event.start_time:''}</small>
+                {#if role!=='management' || event.location}
+                  <small class="phone-agenda">{role==='management' ? event.location : formatCalendarDate(event.date,{weekday:'short',day:'numeric',month:'short'}) + (event.start_time ? ' · ' + event.start_time : '')}</small>
+                {/if}
+              </span>
             </li>
           {/each}
         </ol>
       {/if}
     </section>
     {/if}
-    {#if role==='management'}{@render shortcutPanel()}{/if}
     {#if shortcuts.length>4}
       <nav class="more-shortcuts" aria-label="Πρόσθετες ενότητες">
         {#each shortcuts.slice(4) as tab (tab)}
@@ -249,6 +274,8 @@
   {/if}
 </section>
 <style>
+  .visually-hidden { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .phone-agenda, .shortcut-detail { display:none; }
   .role-home { display:grid; gap:14px; min-width:0; }
   .role-greeting, .player-card, .coach-sections, .player-statistics { grid-column:1/-1; }
   .role-greeting { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -341,6 +368,52 @@
     .role-home:not([data-home-role='fan']) .shortcut-panel { grid-column:1/-1; }
     .role-home:not([data-home-role='fan']) .shortcuts { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); }
     .cancellations, .player-training-queue, .solo-match { grid-column:1/-1; }
+  }
+  @media(min-width:730px) {
+    [data-home-role='management'] .shortcut-panel { order:1; }
+    [data-home-role='management'] .more-shortcuts { order:2; }
+  }
+  @media(max-width:729px) {
+    .shortcut-detail { display:block; min-width:0; max-width:100%; font:400 10px/1.25 var(--lf-body); color:var(--lf-muted); }
+    .player-card { min-height:128px; padding-bottom:40px; margin-bottom:10px; background:linear-gradient(135deg,#241d12,#101010 58%,#14110c); }
+    .player-card h1 { font:600 12px/1.45 var(--lf-body); }
+    .player-card p { margin-top:8px; }
+    .player-statistics { margin-bottom:6px; }
+    .player-statistics div { min-height:91px; justify-content:flex-start; }
+    .player-statistics :global(svg) { width:13px; height:13px; padding:7.5px; border-radius:4px; }
+    .player-statistics dd { font-size:14px; line-height:1.3; }
+    [data-home-role='player'] .shortcut { display:grid; grid-template-columns:26px minmax(0,1fr); align-content:center; justify-items:start; gap:3px 9px; min-height:59px; padding:9px 12px; border-left:0; border-radius:0; text-align:left; }
+    [data-home-role='player'] .shortcut :global(svg) { grid-row:1/3; justify-self:center; }
+    [data-home-role='player'] .shortcut strong { font-size:14px; }
+    [data-home-role='coach'] .role-greeting { min-height:62px; }
+    [data-home-role='coach'] .role-greeting > div { align-self:flex-start; }
+    .coach-sections { margin-inline:-14px; padding-inline:8px; }
+    [data-home-role='coach'] .shortcut-panel { margin-top:-2px; }
+    [data-home-role='coach'] .shortcut { min-height:80px; }
+    [data-home-role='management'] .shortcut-panel { margin-bottom:6px; }
+    [data-home-role='management'] .shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    [data-home-role='management'] .shortcut { display:grid; grid-template-columns:minmax(0,1fr) 30px; align-content:center; gap:4px 8px; min-height:64px; padding:8px 10px; border-radius:6px; background:linear-gradient(115deg,#121817,#101010 72%); text-align:left; }
+    [data-home-role='management'] .shortcut :global(svg) { grid-column:2; grid-row:1/3; justify-self:center; }
+    [data-home-role='management'] .shortcut strong { font-size:16px; }
+    [data-home-role='management'] .shortcut-detail { color:#bdbdbd; }
+    .agenda.panel { padding:0; border:0; background:none; }
+    .agenda .panel-heading { align-items:center; }
+    .agenda .panel-heading h2 { margin:0; font:600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+    .agenda .panel-heading button { border:0; background:none; padding:0; color:var(--lf-accent); font:600 13px/1.2 var(--lf-body); }
+    .agenda .day, .agenda .desktop-agenda { display:none; }
+    .phone-agenda { display:inline; }
+    .events { margin:10px 0 0; overflow:hidden; border:1px solid var(--lf-line); border-radius:6px; background:#111; }
+    .events li { align-items:center; gap:12px; min-height:64px; padding:7px 12px; }
+    .events li:first-child { border-top:0; }
+    .event-kind { display:grid; flex:none; width:40px; height:40px; place-items:center; border-radius:7px; color:var(--lf-accent); background:color-mix(in srgb,var(--lf-accent) 10%,transparent); }
+    .event-kind.training { color:#34d399; background:#10b9811a; }
+    [data-home-role='management'] .events { background:#0d0f10; }
+    [data-home-role='management'] .events li { min-height:70.4px; padding:7px 9px; }
+    [data-home-role='management'] .event-kind { width:32px; height:32px; border-radius:3px; color:var(--lf-accent); background:color-mix(in srgb,var(--lf-accent) 10%,transparent); }
+    .event-time { min-width:40px; text-align:center; font-size:13px; font-variant-numeric:tabular-nums; }
+    .event-category { font:400 13px/1.4 var(--lf-body); letter-spacing:.025em; text-transform:uppercase; color:var(--lf-accent); }
+    .event-copy strong { line-height:1; }
+    .event-copy small { line-height:1.3; }
   }
   @media(max-width:430px) {
     .match-rsvp button, .player-training-buttons button { flex:1 1 auto; }

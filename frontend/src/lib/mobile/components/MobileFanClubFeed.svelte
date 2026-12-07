@@ -79,24 +79,28 @@
     <form class="fan-search" action="/app" method="get" role="search">
       <input type="hidden" name="tab" value="home"/><input type="hidden" name="channel" value="members"/><input type="hidden" name="view" value="discover"/>
       <label><MobileIcon name="search" size={16}/><input name="q" type="search" bind:value={query}
-        aria-label="Αναζήτηση φιλάθλων" placeholder="Αναζήτησε φιλάθλους" maxlength="30" required/></label>
+        aria-label="Αναζήτηση φιλάθλων" placeholder="Αναζήτησε φιλάθλους, μέλη ή παίκτες" maxlength="30" required/></label>
       <button type="submit" disabled={query.trim().length<2}>Αναζήτηση</button>
       <a href="/app?tab=home&channel=members&view=following" aria-label="Επαφές για μηνύματα"><MobileIcon name="messages" size={18}/></a>
     </form>
+    <div class="feed-tools">
+      <details class="feed-sections">
+        <summary>Ενότητες κερκίδας</summary>
+        <nav class="channels" aria-label="Δημοσιεύσεις συλλόγου">
+          <a href="/app?tab=home&channel=members">Κερκίδα</a>
+          <a href="/app?tab=home&channel=mine">Οι αναρτήσεις μου</a>
+          <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => limit=8}>Όλα</a>
+          {#each filters as [kind,label] (kind)}
+            <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => limit=8}>{label}</a>
+          {/each}
+        </nav>
+      </details>
+      <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={18}/></button>
+    </div>
     <header class="feed-heading">
-      <div><p>MATCHDAY · EVERY DAY</p><h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1></div>
-      <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={17}/></button>
+      <p>MATCHDAY · EVERY DAY</p>
+      <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
     </header>
-    <details class="feed-sections">
-      <summary>Ενότητες κερκίδας</summary>
-    <nav class="channels" aria-label="Δημοσιεύσεις συλλόγου">
-      <a href="/app?tab=home&channel=members">Κερκίδα</a>
-      <a href="/app?tab=home&channel=mine">Οι αναρτήσεις μου</a>
-      <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => limit=8}>Όλα</a>
-      {#each filters as [kind,label] (kind)}
-        <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => limit=8}>{label}</a>
-      {/each}
-    </nav>    </details>
     {#if !filter && preview?.next}
       <a class="fixture" href={publicAppHref('fixtures')} data-testid="mobile-club-next-match">
         <span><small>{preview.next.status==='Live'?'Ζωντανά':preview.next.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(preview.next.date)}</small>
@@ -133,22 +137,25 @@
 
 <style>
   .fan-feed { grid-column:1/-1; width:min(100%,48rem); min-width:0; justify-self:center; color:var(--lf-text); }
-  .fan-search, .fan-search label, .fan-search a, .feed-heading, .feed-heading button { display:flex; align-items:center; gap:8px; }
+  .fan-search, .fan-search label, .fan-search a, .feed-tools button { display:flex; align-items:center; gap:8px; }
   .fan-search { padding:8px 0; }
   .fan-search label { flex:1; min-width:0; padding:0 8px; border:1px solid #ffffff1a; border-radius:6px; color:var(--lf-muted); }
   .fan-search input[type='search'] { min-width:0; width:100%; min-height:44px; padding:6px 0; border:0; color:var(--lf-text); background:none; font:400 13px var(--lf-body); }
-  .fan-search a, .fan-search button, .feed-heading button { min-width:44px; min-height:44px; margin:0; justify-content:center; border:1px solid #ffffff1a; border-radius:6px; background:#121212; color:var(--lf-accent); }
+  .fan-search a, .fan-search button, .feed-tools button { min-width:44px; min-height:44px; margin:0; justify-content:center; border:1px solid #ffffff1a; border-radius:6px; background:#121212; color:var(--lf-accent); }
   .fan-search a { text-decoration:none; }
   .fan-search button { padding:0 10px; color:var(--lf-text); font-size:12px; }
-  .feed-heading { justify-content:space-between; margin:16px 0 12px; }
+  .feed-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:8px; margin-top:16px; }
+  .feed-tools button { background:transparent; color:var(--lf-text); }
+  .feed-sections summary { display:list-item; align-content:center; min-height:44px; }
+  .feed-heading { margin:14px 0 12px; }
   .feed-heading p { margin:0 0 4px; font:700 12px var(--lf-heading); letter-spacing:.08em; color:var(--lf-accent); }
   .feed-heading h1 { font-size:16px; margin:0; }
-  .empty-feed { display:grid; justify-items:center; align-content:center; min-height:190px; padding:24px; text-align:center; border:1px solid #292929; border-radius:7px; }
+  .empty-feed { display:grid; justify-items:center; align-content:center; min-height:190px; padding:24px; text-align:center; border:1px dashed #ffffff26; border-radius:12px; background:rgb(255 255 255 / 2%); }
   .empty-feed span { width:48px; height:48px; display:grid; place-items:center; margin-bottom:12px; border-radius:8px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); color:var(--lf-accent); }
   .empty-feed p { margin:8px 0 0; color:var(--lf-muted); font-size:14px; }
   .publication-detail { padding-top:8px; }
   h1 { margin:0 0 12px; font:800 clamp(30px,5vw,46px)/1.04 var(--lf-heading); }
-  .feed-sections { margin-bottom:8px; }
+  .feed-sections { min-width:0; }
   .feed-sections summary { width:fit-content; color:var(--lf-muted); font-size:12px; padding:6px 0; cursor:pointer; }
   .channels { display:flex; gap:16px; overflow-x:auto; min-width:0; border-bottom:1px solid var(--lf-line); }
   a { color:inherit; text-decoration:none; }
@@ -183,6 +190,17 @@
   .body { white-space:pre-line; overflow-wrap:anywhere; line-height:1.55; }
   .more, button { margin:10px 0; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-text); cursor:pointer; }
   .more { width:100%; }
+  @media(max-width:839px) {
+    .fan-feed { padding-inline:2px; }
+    .fan-search { padding:18px 0 8px; }
+    .fan-search input[type='search'] { font-size:14px; line-height:20px; }
+    .feed-heading { margin-top:21px; }
+    .stream { margin-top:16px; }
+    .fan-search label { padding-inline:12px; border-radius:8px; background:rgb(0 0 0 / 35%); }
+    .fan-search button:disabled { background:#262626; }
+    .empty-feed { padding:32px; min-height:194px; }
+    .empty-feed span { border-radius:12px; }
+  }
   @media (prefers-reduced-motion:no-preference) {
     .caption :global(svg) { transition:transform 150ms ease; }
     .publication a:hover .caption :global(svg), .publication a:focus-visible .caption :global(svg) { transform:translateX(3px); }

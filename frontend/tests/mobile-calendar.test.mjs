@@ -9,7 +9,7 @@ import { createMobileAuthController } from '../src/lib/mobile/controller.ts';
 import { normalizeTab, tabFromLocation, fanPublicDestination } from '../src/lib/mobile/navigation.ts';
 import { createMobileSessionStorage } from '../src/lib/mobile/session.ts';
 import { calendarItemKey, calendarItemOnDate, calendarMonthDays, calendarWeekDays, clubToday,
-  calendarMatchStatus, groupCalendarMatches, formatCalendarDate, isCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../src/lib/mobile/calendar.ts';
+  calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, formatCalendarDate, isCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../src/lib/mobile/calendar.ts';
 
 const identityId = '11111111-1111-4111-8111-111111111111';
 const players = [{ id: 'first-child', name: 'First child', organization_id: 'fc' },
@@ -630,6 +630,13 @@ test('rendered member and staff calendars show real content, safe links, unavail
     assert.equal(detail.includes('calendar-week-strip'),false);
     assert.equal(detail.includes('calendar-player-select'),false);
   } finally { hooks.deregister(); }
+});
+
+test('only unambiguous generated fixture titles supply both team names', () => {
+  assert.deepEqual(calendarMatchTeams('Λευτεριά FC – Άρης'), ['Λευτεριά FC', 'Άρης']);
+  for (const title of ['Final', 'A - B', 'A–B', ' – B', 'A – ', 'A – B – C', 'A – – B']) {
+    assert.equal(calendarMatchTeams(title), null, title);
+  }
 });
 
 test('match groups retain live games, date order, server decisions, and unresolved historical fixtures',()=>{

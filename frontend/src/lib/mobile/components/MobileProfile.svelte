@@ -236,6 +236,10 @@
   }
 </script>
 
+{#snippet infoIcon()}
+  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>
+{/snippet}
+
 <section class="lf-mobile-theme profile" aria-labelledby={`${id}-title`} aria-busy={isBusy} data-testid="mobile-own-profile">
   <div class="identity-card" class:role-cover={activeRole === 'coach' || activeRole === 'management' || activeRole === 'player'}>
   {#if activeRole === 'coach' || activeRole === 'management' || activeRole === 'player'}
@@ -370,12 +374,12 @@
     </dialog>
   {:else}
     <div class="profile-actions">
-      {#if onOpenFamily}<button type="button" disabled={isBusy} onclick={onOpenFamily} data-testid="profile-family"><MobileIcon name="users" size={18}/><span>Οικογενειακές ρυθμίσεις</span></button>{/if}
-      <button bind:this={notificationsTrigger} type="button" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications"><MobileIcon name="bell" size={18}/><span>Προτιμήσεις ειδοποιήσεων</span></button>
+      {#if onOpenFamily}<button type="button" disabled={isBusy} onclick={onOpenFamily} data-testid="profile-family">{@render infoIcon()}<span>Οικογενειακές ρυθμίσεις</span></button>{/if}
+      <button bind:this={notificationsTrigger} type="button" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications"><MobileIcon name="bell" size={18}/><span>Ειδοποιήσεις</span></button>
       {#if onOpenMore}<button type="button" disabled={isBusy} onclick={onOpenMore} data-testid="profile-more"><MobileIcon name="plus" size={18}/><span>Περισσότερες ενότητες</span></button>{/if}
       {#if user.role === 'fan'}<button bind:this={playerTrigger} type="button" disabled={isBusy} onclick={openPlayer} data-testid="profile-edit-favorite-player"><MobileIcon name="user" size={18}/><span>Αγαπημένος παίκτης</span></button>{/if}
     <details class="account-info">
-      <summary>Στοιχεία λογαριασμού</summary>
+      <summary>{@render infoIcon()}<span>Στοιχεία λογαριασμού</span></summary>
       <dl class="identity-details">
         <div><dt>Τηλέφωνο</dt><dd>{user.phone}</dd></div>
         {#if user.birthday}<div><dt>Ημερομηνία γέννησης</dt><dd>{user.birthday}</dd></div>{/if}
@@ -438,13 +442,14 @@
   .camera::before { content:''; position:absolute; inset:-6px; border-radius:50%; }
   .profile-heading .edit { flex:none; width:auto; min-height:44px; padding:0 12px; border:1px solid color-mix(in srgb,var(--lf-accent) 35%,transparent); border-radius:12px; background:transparent; color:var(--lf-accent); font-size:12px; font-weight:600; }
   .profile-settings { min-width:0; display:grid; gap:16px; }
-  .account-info summary { padding:14px 16px; color:var(--lf-text); cursor:pointer; font-size:14px; }
+  .account-info summary { cursor:pointer; list-style:none; }
+  .account-info summary::-webkit-details-marker { display:none; }
   .account-info summary:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .profile-actions { overflow:hidden; }
-  .profile-actions button { display:flex; align-items:center; gap:12px; min-height:48px; padding:14px 16px; border:0; border-bottom:1px solid #1e1e1e; border-radius:0; background:transparent; color:#a6a6a6; font-size:14px; text-align:start; }
-    .profile-actions button:focus-visible { outline-offset:-2px; }
-  .profile-actions button span { flex:1; color:#fff; }
-  .profile-actions button::after { content:''; width:7px; height:7px; transform:rotate(-45deg); border-right:1.5px solid #777; border-bottom:1.5px solid #777; }
+  .profile-actions button,.account-info summary { display:flex; align-items:center; gap:12px; min-height:48px; padding:14px 16px; border:0; border-bottom:1px solid #1e1e1e; border-radius:0; background:transparent; color:#a1a1aa; font-size:14px; line-height:20px; text-align:start; }
+  .profile-actions button:focus-visible { outline-offset:-2px; }
+  .profile-actions button span,.account-info summary span { flex:1; color:#fff; }
+  .profile-actions button::after,.account-info summary::after { margin-inline-end:5px; content:''; width:7px; height:7px; transform:rotate(-45deg); border-right:1.5px solid #52525b; border-bottom:1.5px solid #52525b; }
   .profile-editor,.preference-form,.account-roles { padding:16px; }
   dialog { position:fixed; inset:0; width:min(calc(100% - 32px),448px); max-width:none; max-height:85dvh; margin:auto; padding:16px; color:#fff; background:#101010; border:1px solid #292929; border-radius:16px; overflow-y:auto; overscroll-behavior:contain; }
   dialog::backdrop { background:#000b; }
@@ -453,11 +458,12 @@
   dialog .profile-editor h2 { min-height:44px; display:flex; align-items:center; }
   dialog .close-editor { float:right; position:relative; width:44px; height:44px; min-height:0; padding:0; border:0; border-radius:50%; background:transparent; color:#d4d4d8; font-size:24px; }
   .account-info { border:0; border-radius:0; }
-  .account-info summary { padding-inline-start:16px; }
+  .account-info summary { border-bottom:0; }
+  .account-info[open] summary::after { transform:rotate(45deg); }
   .club-info { display:flex; align-items:center; gap:12px; padding:16px; border:1px solid #1e1e1e; border-radius:12px; background:#121212; }
   .club-info img { width:40px; height:40px; object-fit:contain; }
-  .club-info strong { font-size:14px; font-weight:500; }
-  .club-info p { margin:0; color:var(--lf-muted); font-size:12px; }
+  .club-info strong { display:block; font-size:14px; line-height:20px; font-weight:500; }
+  .club-info p { margin:0; color:var(--lf-muted); font-size:12px; line-height:16px; }
   .identity-card { min-width:0; }
   .identity-card.role-cover { padding-bottom:14px; border-bottom:1px solid #292929; background:linear-gradient(180deg,#16120a,#0b0b0b 72%); }
   .role-cover .profile-heading { position:relative; align-items:flex-end; gap:10px; margin-top:-34px; padding:0 16px; border:0; border-radius:0; background:transparent; }
@@ -504,6 +510,10 @@
   .account-roles p { color:var(--lf-muted); font-size:12px; line-height:1.5; margin:0 0 5px; }
   .account-roles button { text-align:left; }
   .logout { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; border:1px solid #ef444433; border-radius:16px; background:#ef44441a; color:#f87171; font-size:14px; font-weight:500; }
+  @media(max-width:1023px) {
+    .photo .camera { min-height:44px; }
+    .logout { min-height:50px; }
+  }
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
     .profile { grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr); align-items:start; }
   }

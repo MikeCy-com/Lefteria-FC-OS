@@ -36,21 +36,24 @@
   let lastName = $state('');
   let birthday = $state('');
   let submitting = $state(false);
-  let requestedPhoneFocus = false;
+  let focusedStep: MobileLoginStep | null = null;
   let phoneInput = $state<HTMLInputElement>();
   let otpInput = $state<HTMLInputElement>();
-  let firstNameInput = $state<HTMLInputElement>();
+  let registrationHeading = $state<HTMLHeadingElement>();
   let roleHeading = $state<HTMLHeadingElement>();
   const isBusy = $derived(busy || submitting);
 
   $effect(() => {
     const current = step;
+    if (isBusy || focusedStep === current) return;
     void tick().then(() => {
-      if (current !== step) return;
-      if (current === 'phone' && requestedPhoneFocus) phoneInput?.focus();
-      if (current === 'otp') otpInput?.focus();
-      if (current === 'fan_register') firstNameInput?.focus();
-      if (current === 'choose_role') roleHeading?.focus();
+      if (current !== step || isBusy || focusedStep === current) return;
+      const target = current === 'phone' ? phoneInput : current === 'otp' ? otpInput :
+        current === 'fan_register' ? registrationHeading : roleHeading;
+      if (target) {
+        target.focus({preventScroll:true});
+        focusedStep = current;
+      }
     });
   });
 
@@ -63,7 +66,6 @@
   function changeStep(next: MobileLoginStep) {
     if (isBusy) return;
     code = '';
-    requestedPhoneFocus = next === 'phone';
     onStepChange(next);
   }
 
@@ -129,29 +131,31 @@
               <input bind:this={phoneInput} id={`${id}-phone`} type="tel" autocomplete="tel" bind:value={phone}
                 placeholder="+357 99 123456" required maxlength="40" aria-describedby={`${id}-phone-help`} data-testid="phone-input" />
             </div>
-            <p class="hint" id={`${id}-phone-help`}>Χρησιμοποίησε τον αριθμό που έχεις δηλώσει στη Λευτεριά FC.</p>
+            <p class="hint" id={`${id}-phone-help`}>Εισήγαγε τον αριθμό που είναι καταχωρημένος στη Λευτεριά FC.</p>
             {@render rememberChoice()}
             <button class="primary" type="submit" data-testid="request-otp-btn">
               {isBusy ? 'Αποστολή…' : 'Αποστολή κωδικού'}<MobileIcon name="arrow" size={20} />
             </button>
           </fieldset>
           <div class="signup-prompt">
-            <p>Δεν έχεις λογαριασμό;</p>
-            <button type="button" class="text-button accent" disabled={isBusy} onclick={() => changeStep('fan_register')} data-testid="fan-register-link">Εγγραφή φιλάθλου</button>
+            <p>Δεν είσαι μέλος της Λευτεριά FC;</p>
+            <button type="button" class="text-button accent" disabled={isBusy} onclick={() => changeStep('fan_register')} data-testid="fan-register-link" aria-label="Εγγράψου τώρα ως φίλαθλος">Εγγράψου τώρα →</button>
           </div>
         </form>
       {:else if step === 'fan_register'}
         <form onsubmit={(event) => { event.preventDefault(); void run(() => onRegisterFan({ firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim(), birthday })); }} data-testid="fan-register-step">
-          <h2>Γίνε φίλος της Λευτεριάς</h2>
-          <p class="intro">Νέα, αγώνες, προβλέψεις και περισσότερα.</p>
+          <h2 bind:this={registrationHeading} tabindex="-1">Γίνε φίλος της Λευτεριάς</h2>
+          <p class="intro">Νέα, αγώνες, προβλέψεις &amp; περισσότερα</p>
           <fieldset disabled={isBusy}>
-            <label for={`${id}-first-name`}>Όνομα</label>
-            <input bind:this={firstNameInput} id={`${id}-first-name`} autocomplete="given-name" bind:value={firstName} required maxlength="100" data-testid="fan-first-name-input" />
-            <label for={`${id}-last-name`}>Επώνυμο</label>
-            <input id={`${id}-last-name`} autocomplete="family-name" bind:value={lastName} required maxlength="100" data-testid="fan-last-name-input" />
-            <label for={`${id}-fan-phone`}>Τηλέφωνο</label>
-            <input id={`${id}-fan-phone`} type="tel" autocomplete="tel" bind:value={phone} placeholder="+357 99 123456" required maxlength="40" data-testid="fan-phone-input" />
-            <label for={`${id}-birthday`}>Ημερομηνία γέννησης</label>
+            <label for={`${id}-first-name`}>Όνομα <span aria-hidden="true">*</span></label>
+            <input id={`${id}-first-name`} autocomplete="given-name" placeholder="π.χ. Γιώργος" bind:value={firstName} required maxlength="100" data-testid="fan-first-name-input" />
+            <label for={`${id}-last-name`}>Επώνυμο <span aria-hidden="true">*</span></label>
+            <input id={`${id}-last-name`} autocomplete="family-name" placeholder="π.χ. Παπαδόπουλος" bind:value={lastName} required maxlength="100" data-testid="fan-last-name-input" />
+            <label for={`${id}-fan-phone`}>Τηλέφωνο <span aria-hidden="true">*</span></label>
+            <div class="phone-field registration-phone"><MobileIcon name="phone" size={18} />
+              <input id={`${id}-fan-phone`} type="tel" autocomplete="tel" bind:value={phone} placeholder="+357 99 123456" required maxlength="40" data-testid="fan-phone-input" />
+            </div>
+            <label for={`${id}-birthday`}>Ημερομηνία γέννησης <span aria-hidden="true">*</span></label>
             <input id={`${id}-birthday`} type="date" autocomplete="bday" bind:value={birthday} required data-testid="fan-birthday-input" />
             <button class="primary" type="submit" data-testid="fan-register-submit">{isBusy ? 'Εγγραφή…' : 'Εγγραφή'}<MobileIcon name="arrow" size={20} /></button>
           </fieldset>
@@ -159,7 +163,7 @@
         </form>
       {:else if step === 'otp'}
         <form onsubmit={(event) => { event.preventDefault(); void run(() => onVerifyOtp(code, rememberDays)); }} data-testid="otp-step">
-          <div class="step-icon"><MobileIcon name="shield" size={25} /></div>
+          <div class="step-icon"><MobileIcon name="crest" size={25} /></div>
           <h2>Εισάγετε τον κωδικό</h2>
           <p class="intro">Στάλθηκε στο <strong>{phone}</strong></p>
           {#if detectedRole}<span class="role-pill">{ROLE_NAMES[detectedRole]}</span>{/if}
@@ -174,7 +178,7 @@
               {#each Array(6) as _, i}<span class:current={i === Math.min(code.length, 5)}>{code[i] ?? ''}</span>{/each}
             </div>
             </div>
-            <button class="primary" type="submit" data-testid="verify-otp-btn">{isBusy ? 'Επαλήθευση…' : 'Σύνδεση'}<MobileIcon name="arrow" size={20} /></button>
+            <button class="primary verify-code" class:ready={code.length === 6} type="submit" disabled={code.length !== 6} data-testid="verify-otp-btn">{isBusy ? 'Επαλήθευση…' : 'Σύνδεση'}<MobileIcon name="arrow" size={20} /></button>
           </fieldset>
           <div class="otp-actions">
             <button type="button" class="text-button" disabled={isBusy} onclick={() => changeStep('phone')} data-testid="back-to-phone">Αλλαγή αριθμού</button>
@@ -184,7 +188,7 @@
         </form>
       {:else}
         <div data-testid="choose-role-step">
-          <div class="step-icon"><MobileIcon name="shield" size={25} /></div>
+          <div class="step-icon"><MobileIcon name="crest" size={25} /></div>
           <h2 bind:this={roleHeading} tabindex="-1">Πώς θέλεις να συνδεθείς;</h2>
           <p class="intro">Επίλεξε έναν από τους διαθέσιμους ρόλους σου.</p>
           {#if returnTab && returnTab !== 'home'}
@@ -268,11 +272,14 @@
   .login-install :global(.public-app-open:hover) { border-color:var(--lf-brand-edge); }
   @media(min-width:840px) { .login-content { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); } }
   @media(max-width:839px) {
-    .login-page { display:grid; grid-template-columns:auto auto; grid-template-rows:1fr auto; justify-content:center; font-family:'Manrope',-apple-system,BlinkMacSystemFont,sans-serif; font-size:16px; line-height:1.6; min-height:100svh; background:radial-gradient(ellipse at 0 0, #20180c 0, transparent 38%), radial-gradient(ellipse at 100% 100%, #0a1711 0, transparent 38%), #0a0a0a; }
+    .login-page { display:grid; grid-template-columns:auto auto; grid-template-rows:1fr auto; justify-content:center; font-family:'Manrope',-apple-system,BlinkMacSystemFont,sans-serif; font-size:16px; line-height:1.6; min-height:100svh; position:relative; isolation:isolate; overflow:clip; background:#0a0a0a; }
+    .login-page::before, .login-page::after { content:""; position:absolute; z-index:-1; pointer-events:none; border-radius:50%; filter:blur(64px); }
+    .login-page::before { width:384px; height:384px; top:-128px; left:-128px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); }
+    .login-page::after { width:448px; height:448px; right:-128px; bottom:-160px; background:rgb(16 185 129 / 6%); }
     .login-topbar { grid-column:1; grid-row:2; justify-self:end; justify-content:center; min-height:44px; padding:0 16px; border:0; box-shadow:none; }
     .login-topbar .brand, .login-welcome { display:none; }
     .guest-login-link { font-size:13px; }
-    .login-content { grid-column:1/-1; grid-row:1; align-content:center; width:min(100vw,432px); padding:calc(24px + env(safe-area-inset-top,0px)) 24px 20px; }
+    .login-content { grid-column:1/-1; grid-row:1; align-content:center; width:min(100vw,432px); padding:env(safe-area-inset-top,0px) 24px 24px; }
     .phone-brand { display:grid; justify-items:center; gap:0; margin-bottom:40px; text-align:center; }
     .phone-brand img { object-fit:contain; filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--lf-accent) 25%,transparent)); }
     .phone-brand a { display:block; height:128px; }
@@ -281,7 +288,7 @@
     .login-install:has(:global(.public-app-open)) { padding-bottom:0; }
     .login-install:empty { display:none; }
     .login-topbar, .login-install { flex:none; }
-    .phone-brand span { margin-top:8px; color:var(--lf-accent); font-size:12px; font-weight:600; letter-spacing:.4em; text-transform:uppercase; }
+    .phone-brand span { margin-top:8px; line-height:16px; color:var(--lf-accent); font-size:12px; font-weight:600; letter-spacing:.4em; text-transform:uppercase; }
     .phone-brand b { color:#6b6b70; }
     .login-form-panel.app-surface { padding:0; border:0; border-radius:0; background:none; }
     .login-form-panel h1, .phone-explanation { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
@@ -300,11 +307,32 @@
     .signup-prompt { display:grid; justify-content:center; justify-items:center; gap:0; margin-top:20px; padding-top:16px; text-align:center; }
     .signup-prompt p { font-size:12px; }
     .signup-prompt button { font-size:14px; }
-    .login-form-panel h2, .intro { text-align:center; }
+    .login-form-panel h2 { margin:0; font:400 32px/28px 'Bebas Neue',sans-serif; letter-spacing:.02em; text-align:center; text-transform:uppercase; }
+    .login-form-panel .intro { margin:6px 0 20px; color:#a1a1aa; text-align:center; font-size:14px; line-height:20px; }
+    .phone-field input:focus-visible, .login-form-panel input:focus-visible, .otp-entry:focus-within .current { outline:2px solid var(--lf-accent); outline-offset:0; }
+    .phone-field input::placeholder { color:#71717a; }
+    label { line-height:20px; }
+    .hint, .remember-choice p { line-height:16px; }
+    .signup-prompt button { padding:2px 4px; min-height:32px; }
+    .primary.verify-code:not(.ready) { display:none; }
+    .login-form-panel form:has(.registration-phone) fieldset { gap:6px; }
+    form:has(.registration-phone) fieldset > label { margin-top:12px; font-size:12px; line-height:16px; }
+    form:has(.registration-phone) h2:focus { outline:none; }
+    form:has(.registration-phone) fieldset > label:first-child { margin-top:0; }
+    form:has(.registration-phone) fieldset input { min-height:52px; background:#1a1a1a; }
+    form:has(.registration-phone) .primary { margin-top:14px; }
+    form:has(.registration-phone) .back { display:flex; width:100%; justify-content:center; color:#a1a1aa; font-size:14px; }
+    .remember-choice p, .hint, .signup-prompt p { color:#a1a1aa; }
     .step-icon { width:56px; height:56px; margin:0 auto 16px; border-radius:50%; }
     .role-pill { margin:8px auto; }
     .code-label { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
     .otp-entry { position:relative; margin:8px 0; }
+    form:has(.otp-entry) .remember-choice { margin:0 0 4px; }
+    form:has(.otp-entry) .otp-entry { margin:4px 0; }
+    .otp-actions { margin-top:16px; }
+    .otp-actions .text-button { position:relative; min-height:24px; padding:0; color:#a1a1aa; font-size:14px; }
+    .otp-actions .text-button::after { content:""; position:absolute; inset:-10px 0; }
+    .otp-actions .text-button.accent { color:var(--lf-accent); }
     .otp-entry input { position:absolute; z-index:1; inset:0; height:100%; opacity:0; cursor:text; }
     .otp-cells { display:grid; grid-template-columns:repeat(6,minmax(0,48px)); justify-content:center; gap:8px; }
     .otp-cells span { display:grid; place-items:center; height:56px; border:1px solid #2a2a2a; border-radius:12px; background:#161616; font-size:20px; font-weight:700; }

@@ -725,7 +725,7 @@
     .directory-group h2 { margin:0 0 6px; color:var(--lf-muted); font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
     .directory-group button { min-height:50px; padding:7px 0; border-top:0; border-bottom:1px solid var(--lf-line); font:600 14px/1.3 var(--lf-heading); }
     .directory-group button { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 16px; }
-    .directory-group button :global(svg:first-child) { justify-self:center; }
+    .directory-group button :global(svg:first-child) { justify-self:center; color:var(--lf-text); }
     .directory-group button :global(svg:last-child) { color:var(--lf-muted); }
     .more-workspace { gap:0; }
     .more-workspace .app-workspace-heading { gap:4px; }
