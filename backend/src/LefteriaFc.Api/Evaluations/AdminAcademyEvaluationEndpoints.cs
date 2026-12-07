@@ -145,6 +145,7 @@ public static class AdminAcademyEvaluationEndpoints
             }
         }).WithName("CreateAdminPlayerEvaluation")
           .Accepts<CreateEvaluationCommand>("application/json");
+        endpoints.MapWebCoachFamilyReports();
         return endpoints;
     }
 }

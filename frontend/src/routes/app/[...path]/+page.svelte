@@ -37,6 +37,7 @@
   import MobileGuardianEducationalSharing from '../../../lib/mobile/components/MobileGuardianEducationalSharing.svelte';
   import MobileParentChildProfile from '../../../lib/mobile/components/MobileParentChildProfile.svelte';
   import { childProfileHref } from '../../../lib/mobile/parent-child-progress.ts';
+  import { parentTeamHref,teamKind } from '../../../lib/mobile/parent-team.ts';
   import MobileParentHome from '../../../lib/mobile/components/MobileParentHome.svelte';
   import MobileCoachReports from '../../../lib/mobile/components/MobileCoachReports.svelte';
   import MobileManagementTeams from '../../../lib/mobile/components/MobileManagementTeams.svelte';
@@ -57,7 +58,7 @@
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
   import MobileCoachFeedbackTargets from '../../../lib/mobile/components/MobileCoachFeedbackTargets.svelte';
   import {rosterFeedbackHref} from '../../../lib/mobile/coach-feedback-composer.ts';
-  import {BOTH_ORGANIZATIONS,combinedManagement,managementReady} from '../../../lib/mobile/management-scope.ts';
+  import {BOTH_ORGANIZATIONS,combinedManagement,managementReady,managementPollOwners} from '../../../lib/mobile/management-scope.ts';
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
@@ -125,12 +126,17 @@
   const familySettings = $derived(role==='parent' && activeTab==='children' && page.url.searchParams.get('tab')==='family');
   const parentChildId = $derived(role === 'parent' && activeTab === 'children' && !familySettings ? page.url.searchParams.get('player_id') : null);
   const childProgress = $derived(!!parentChildId && page.url.searchParams.get('view') === 'progress');
+  const parentTeamView=$derived(!!parentChildId && page.url.searchParams.get('view')==='team' ? {
+    kind:page.url.searchParams.get('kind'),teamId:page.url.searchParams.get('team_id'),memberId:page.url.searchParams.get('member_id')
+  } : null);
+  const parentTeamBack=$derived(parentTeamView && parentChildId && parentTeamView.memberId!==null &&
+    teamKind(parentTeamView.kind) && parentTeamView.teamId ? parentTeamHref(parentChildId,parentTeamView.kind,parentTeamView.teamId) : '/app');
   const coachSquad = $derived(role==='coach' && activeTab==='squad');
   const coachRoster = $derived(coachSquad && page.url.searchParams.get('view')==='roster');
   const coachFeedback = $derived(coachSquad && !coachRoster);
   const feedbackFromRoster = $derived(coachFeedback && page.url.searchParams.get('from')==='roster');
   const rosterRecipient = $derived(feedbackFromRoster ? page.url.searchParams.get('recipient') : null);
-  const locationTitle = $derived(familySettings ? 'Οικογένεια' : parentChildId ? (childProgress ? 'Προπονητική πρόοδος' : 'Προφίλ παίκτη') : coachRoster ? 'Ρόστερ' : coachFeedback ? 'Ιδιωτική ανατροφοδότηση' : undefined);
+  const locationTitle = $derived(familySettings ? 'Οικογένεια' : parentTeamView ? (parentTeamView.memberId!==null?'Προφίλ παίκτη':'Ομάδα') : parentChildId ? (childProgress ? 'Προπονητική πρόοδος' : 'Προφίλ παίκτη') : coachRoster ? 'Ρόστερ' : coachFeedback ? 'Ιδιωτική ανατροφοδότηση' : undefined);
   const scopedChildCalendar = $derived(role==='parent' && activeTab==='calendar' && !calendarDetail &&
     $controller.calendar?.identity_id===user?.id && $controller.calendar?.role==='parent' &&
     !!$controller.calendar.selected_player_id && $controller.calendar.selected_player_id===page.url.searchParams.get('player_id'));
@@ -327,7 +333,7 @@
     clubLogoUrl={publicClubBrand?.logoUrl??null}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
-    onBack={hasBack && !composing ? () => goBack(childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app') : undefined}
+    onBack={hasBack && !composing ? () => goBack(parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app') : undefined}
     onNotifications={async () => { await openTab('notifications'); }} onProfile={openProfile}
     onCreatePost={user.current_role_available ? () => {
       if (role === 'fan') return navigateFromApp('/app?tab=home&channel=mine&write=1&from=' + activeTab);
@@ -373,7 +379,7 @@
       {/if}
       {#if activeTab === 'home' && role === 'parent' && !composing}
         {#key `${user.id}:${role}`}
-          <MobileParentHome identityId={user.id} parentName={user.name} onNavigate={navigateFromApp} hasBottomNavigation={!desktopNavigation.current}
+          <MobileParentHome identityId={user.id} parentName={user.name} {controller} onNavigate={navigateFromApp} hasBottomNavigation={!desktopNavigation.current}
             family={$controller.family} familyStatus={$controller.familyStatus} familyError={$controller.familyError}
             calendar={$controller.calendar} calendarStatus={$controller.calendarStatus}
             calendarError={$controller.calendarError} busy={$controller.busy}
@@ -520,7 +526,7 @@
         {/key}
       {:else if parentChildId !== null && role === 'parent' && !composing}
         {#key user.id+':'+parentChildId}
-          <MobileParentChildProfile {controller} identityId={user.id} playerId={parentChildId} showProgress={childProgress} onNavigate={navigateFromApp}/>
+          <MobileParentChildProfile {controller} identityId={user.id} playerId={parentChildId} showProgress={childProgress} teamView={parentTeamView} onNavigate={navigateFromApp}/>
         {/key}
       {:else if activeTab === 'children' && role === 'parent' && !composing}
         {#key `${user.id}:${role}:${familySettings}`}
@@ -748,7 +754,15 @@
           <p>Εγκατέστησε την εφαρμογή στη συσκευή σου για πρόσβαση από την αρχική οθόνη.</p>
           <AppInstallButton />
         </section>
-        <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
+        {#key user.id+':'+role}
+          {#if role==='management'}
+            {#each managementPollOwners($controller.organization) as owner (owner)}
+              <MobilePolls {controller} organization={owner} title={owner==='lefteria_fc'?'Δημοσκοπήσεις συλλόγου':'Δημοσκοπήσεις Ακαδημίας'}/>
+            {/each}
+          {:else}
+            <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
+          {/if}
+        {/key}
 
       {:else}
         <section class="app-surface content-card development" aria-labelledby="development-title" data-testid="under-developments">

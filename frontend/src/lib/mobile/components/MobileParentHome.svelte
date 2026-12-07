@@ -8,9 +8,12 @@
   import type { Family, ParentCalendar } from '../parent-home.ts';
   import './mobile-theme.css';
   import MobileIcon from './MobileIcon.svelte';
+  import MobileParentTeamLinks from './MobileParentTeamLinks.svelte';
+  import type { MobileAuthController } from '../controller.ts';
   import { childProfileHref, followChildLink } from '../parent-child-progress.ts';
 
   interface Props {
+    controller?:MobileAuthController;
     hasBottomNavigation?: boolean;
     onNavigate?: (href:string) => void | Promise<void>;
     identityId: string;
@@ -31,7 +34,7 @@
     onRespond?: (event:MobileCalendarItem,status:AvailabilityStatus) => boolean | Promise<boolean>;
   }
 
-  let { onNavigate, hasBottomNavigation = false, identityId, parentName, family, familyStatus, familyError, calendar, calendarStatus, calendarError,
+  let { controller, onNavigate, hasBottomNavigation = false, identityId, parentName, family, familyStatus, familyError, calendar, calendarStatus, calendarError,
     busy = false, today = clubToday(), onLoadFamily, onLoadCalendar, onChildren, onFamilySettings, onCalendar, onRespond }: Props = $props();
 
   const id = $props.id();
@@ -164,12 +167,16 @@
         <div class="parent-child-list" data-testid="parent-home-child-list">
           {#each family.children as child (child.id)}
             <article class="parent-child-card" data-testid="parent-home-child">
-              <a class="child-profile" href={childProfileHref(child.id)} aria-disabled={busy}
-                onclick={event=>followChildLink(event,onNavigate,busy)} data-testid="parent-home-child-profile">
+              <div class="child-identity">
                 <span class="parent-child-avatar" aria-hidden="true"><MobileIcon name="user" size={18}/></span>
-                <span class="parent-child-copy"><strong>{child.name}</strong><small>Προφίλ παίκτη</small></span>
-                <MobileIcon name="chevron" size={16}/>
-              </a>
+                <div class="parent-child-copy">
+                  <a class="child-profile" href={childProfileHref(child.id)} aria-disabled={busy}
+                    onclick={event=>followChildLink(event,onNavigate,busy)} data-testid="parent-home-child-profile">
+                    <strong>{child.name}</strong><MobileIcon name="chevron" size={14}/>
+                  </a>
+                  {#if controller}<MobileParentTeamLinks {controller} {identityId} childId={child.id} {onNavigate}/>{/if}
+                </div>
+              </div>
               <div class="child-actions">
                 {#if family.children.length > 1}
                   <button class="parent-select-schedule" type="button" disabled={busy} aria-label={'Εμφάνιση προγράμματος για '+child.name}
@@ -394,15 +401,15 @@
   .parent-section-heading button { padding:3px 0; border:0; background:none; color:var(--lf-accent); font-size:12px; }
   .parent-child-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
   .parent-child-card { display:grid; min-width:0; align-content:start; border:1px solid var(--lf-line); border-left:2px solid var(--lf-accent); border-radius:5px; background:linear-gradient(115deg,color-mix(in srgb,var(--lf-accent) 8%,transparent),#111 55%); }
-  .child-profile { display:flex; align-items:center; gap:7px; min-width:0; min-height:68px; padding:7px; color:var(--lf-text); text-decoration:none; }
+  .child-identity { display:flex; align-items:center; gap:7px; min-width:0; padding:5px 7px; min-height:68px; }
+  .child-profile { display:flex; align-items:center; gap:7px; min-width:0; min-height:44px; color:var(--lf-text); text-decoration:none; }
   .child-profile > :global(svg:last-child) { flex:none; margin-inline-start:auto; color:var(--lf-accent); transform:rotate(-90deg); }
   .child-actions { display:flex; flex-wrap:wrap; padding:0 4px; border-top:1px solid var(--lf-line); }
   .child-actions button { flex:1; min-height:44px; min-width:0; padding:4px 2px; border:0; background:transparent; color:var(--lf-muted); font:600 12px/1.15 var(--lf-heading); cursor:pointer; }
   .child-actions [aria-pressed='true'] { color:var(--lf-accent); text-decoration:underline; text-underline-offset:3px; }
   .parent-child-avatar { display:grid; flex:none; place-items:center; width:38px; height:38px; border:2px solid color-mix(in srgb,var(--lf-accent) 65%,transparent); border-radius:50%; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
-  .parent-child-copy { display:grid; gap:4px; min-width:0; }
+  .parent-child-copy { flex:1; display:grid; min-width:0; }
   .parent-child-copy strong { font:700 14px/1.05 var(--lf-heading); overflow-wrap:anywhere; }
-  .parent-child-copy small { color:var(--lf-muted); font-size:10px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .parent-scope { margin:0 0 8px; color:var(--lf-muted); font-size:13px; }
   .parent-home-rsvp-actions button[aria-pressed='true'] { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-weight:700; }
   .children-heading-link :global(svg) { flex:none; transform:rotate(-90deg); color:var(--lf-accent); }

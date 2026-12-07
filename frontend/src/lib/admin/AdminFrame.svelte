@@ -160,6 +160,10 @@
       <a class="admin-nav-home" href="/admin" aria-current={active==='account'?'page':undefined}>
         <PublicIcon name="home" size={19}/> <span>Επισκόπηση</span>
       </a>
+      {#if user.role==='coach' && hasAdminPermission(user.permissions,'messages:write_assigned') && user.organizations.some(o=>o.id==='lefteria_fc'||o.id==='lefteria_fc_academy')}
+        <a class="admin-nav-home" href="/admin/family-reports" aria-current={active==='evaluations'?'page':undefined}
+          data-testid="admin-coach-family-reports-link"><PublicIcon name="users" size={19}/><span>Αναφορές προς οικογένειες</span></a>
+      {/if}
       {#if liveIds.has('products') || liveIds.has('registers')}
         <details class="admin-nav-disclosure" open={active==='pos'} data-testid="admin-pos-navigation">
           <summary class="admin-nav-category"><PublicIcon name="bag" size={19}/><span>POS & Κατάστημα</span><PublicIcon name="chevron" size={13}/></summary>

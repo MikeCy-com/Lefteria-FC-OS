@@ -22,3 +22,14 @@ export function managementOwner(context:Context|null|undefined,id:string|null|un
 export function homeOwner(scope:string|null,id:string):boolean {
   return scope===BOTH_ORGANIZATIONS ? id==='lefteria_fc'||id==='lefteria_fc_academy' : !!scope&&id===scope;
 }
+
+type PollOwner = 'lefteria_fc'|'lefteria_fc_academy';
+
+export function managementPollOwners(context:Context|null|undefined):PollOwner[] {
+  // Published polls belong to an entire organization. A location grant has no poll audience.
+  if (context?.scope_mode!=='super_admin' || context.requires_organization_selection) return [];
+  if (combinedManagement(context)) return ['lefteria_fc','lefteria_fc_academy'];
+  const owner=context.organization_id;
+  return (owner==='lefteria_fc' || owner==='lefteria_fc_academy') && context.available_organizations.length===1 &&
+    context.available_organizations[0].id===owner ? [owner] : [];
+}

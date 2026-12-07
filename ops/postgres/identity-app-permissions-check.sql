@@ -44,6 +44,14 @@ BEGIN
     OR NOT has_function_privilege(current_user,'club.read_mobile_family_child_progress(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'club.publish_mobile_family_coach_report(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,text)','EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted family coach report permissions'; END IF;
+  IF has_table_privilege(current_user,'club.family_team_conversation_links','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_function_privilege(current_user,'club.family_team_parent_choices(uuid,text,text,text,text,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.mobile_family_team_parent_message(uuid,bigint,uuid,text,text,timestamptz,text,text,text,text,text)','EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid family team messaging permissions'; END IF;
+  IF has_function_privilege(current_user,'club.direct_mobile_family_child(uuid,text,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.mobile_family_child_teams(uuid,text,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.read_mobile_family_team(uuid,bigint,uuid,text,text,timestamptz,text,text,text)','EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid restricted team directory permissions'; END IF;
   IF has_function_privilege(current_user,
        'hub.resolve_training_learner_candidate(uuid,text,text,timestamptz,text)','EXECUTE')
     THEN RAISE EXCEPTION 'training_hub_candidate_authority_exposed';

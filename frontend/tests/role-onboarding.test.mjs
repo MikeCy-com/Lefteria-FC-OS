@@ -75,3 +75,12 @@ test('mobile onboarding is integrated with real current-role profile, and web on
   assert.match(admin,/adminGuide\(\$auth\.session\.user\)/);
   assert.doesNotMatch(admin,/method:'POST'|fetch\(|\/api\/admin\/profile/);
 });
+
+test('Management onboarding opens current scoped views without asking for an organization switch',()=>{
+  const guide=mobileGuide({role:'management'});
+  for(const id of ['teams','calendar','announcements','chat']){
+    const step=guide.find(entry=>entry.id===id);
+    assert.equal(step.state,'ready');assert.equal(step.destination,'/app?tab='+id);
+    assert.doesNotMatch(step.description,/Επίλεξε τον οργανισμό|δεν έχουν ακόμη ενεργοποιηθεί/);
+  }
+});

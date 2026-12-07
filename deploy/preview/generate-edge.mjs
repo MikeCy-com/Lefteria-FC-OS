@@ -89,6 +89,8 @@ export const reviewedAdminEntries = [
   ['post','/api/admin/academy/training/{eventId}/attendance'],
   ['get','/api/admin/club/players/{playerId}/documents'],
   ['post','/api/admin/club/players/{playerId}/documents'],
+  ['get','/api/admin/club/family-report-players'],
+  ['post','/api/admin/club/players/{playerId}/family-reports'],
   ['get','/api/admin/club/players/{playerId}/evaluations'],
   ['post','/api/admin/club/players/{playerId}/evaluations'],
   ['get','/api/admin/crm/academy/leads'],

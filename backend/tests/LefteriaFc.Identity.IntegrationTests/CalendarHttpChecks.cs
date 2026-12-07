@@ -64,6 +64,8 @@ internal sealed partial class IdentityHttpChecks
             await CalendarReadinessChecksAsync(input,player);
             await CalendarOwnerChecksAsync(input);
             await SetManagementTestGrantsAsync(accounts,"super_admin",OrganizationIds.Club,OrganizationIds.Academy);
+            foreach (var owner in new[]{OrganizationIds.Club,OrganizationIds.Academy})
+                await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/polls?organization_id="+owner,null,200);
             await CalendarScopeChecksAsync(input,player,parent,coach,management,fan);
             await CalendarRoleSwitchBoundaryChecksAsync(input);
             await CalendarAvailabilityChecksAsync(input,player,parent,coach,management,fan);
@@ -270,6 +272,12 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal("location_manager",territory.GetProperty("scope_mode").GetString(),"Incorrect mobile management scope.");
             Check.Equal(1,territory.GetProperty("available_organizations").GetArrayLength(),"Location manager saw more than the Academy.");
             Check.Equal(site,territory.GetProperty("locations")[0].GetProperty("id").GetGuid(),"Wrong location.");
+            foreach (var owner in new[]{OrganizationIds.Club,OrganizationIds.Academy})
+            {
+                await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/polls?organization_id="+owner,null,403);
+                await CalendarRequestAsync(management,HttpMethod.Post,$"/api/mobile/polls/{Guid.NewGuid()}/vote?organization_id={owner}",
+                    new{option_ids=new[]{Guid.NewGuid()}},403);
+            }
             var localItems=await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/calendar?month=2026-10",null,200);
             Check.True(CalendarIds(localItems).Contains(input.Id("host"))&&!CalendarIds(localItems).Contains(input.Id("group-two"))&&
                 !CalendarIds(localItems).Contains(input.Id("shared")),"Location manager saw another location or club fixture.");

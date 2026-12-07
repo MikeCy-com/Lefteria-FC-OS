@@ -5,9 +5,11 @@
   import { childProfileHref, followChildLink, type GuardianChildProgress } from '../parent-child-progress.ts';
   import MobileGuardianLearningSummary from './MobileGuardianLearningSummary.svelte';
   import MobileIcon from './MobileIcon.svelte';
+  import MobileParentTeam from './MobileParentTeam.svelte';
 
-  let { controller, identityId, playerId, showProgress, onNavigate }: {
+  let { controller, identityId, playerId, showProgress, teamView, onNavigate }: {
     controller:MobileAuthController; identityId:string; playerId:string; showProgress:boolean;
+    teamView?:{kind:string|null;teamId:string|null;memberId:string|null}|null;
     onNavigate:(href:string)=>void|Promise<void>;
   } = $props();
 
@@ -85,7 +87,7 @@
   }
 </script>
 
-<section class="child-page" aria-labelledby="child-profile-title" data-testid="parent-child-profile">
+<section class="child-page" aria-label={teamView ? 'Ομάδα παίκτη' : undefined} aria-labelledby={teamView ? undefined : 'child-profile-title'} data-testid="parent-child-profile">
   {#if !started || $controller.familyStatus === 'loading' || $controller.familyStatus === 'idle'}
     <h1 id="child-profile-title">Προφίλ παίκτη</h1><p role="status">Έλεγχος οικογενειακής σύνδεσης…</p>
   {:else if $controller.familyStatus === 'error'}
@@ -93,6 +95,10 @@
     <button type="button" class="action" onclick={() => void controller.loadFamily()}>Δοκιμή ξανά</button>
   {:else if !child}
     <h1 id="child-profile-title">Προφίλ παίκτη</h1><p>Το προφίλ δεν είναι διαθέσιμο για αυτόν τον λογαριασμό.</p>
+  {:else if teamView}
+    {#key JSON.stringify([playerId,teamView.kind,teamView.teamId])}
+      <MobileParentTeam {controller} {identityId} childId={playerId} kind={teamView.kind} teamId={teamView.teamId} memberId={teamView.memberId} day={today} {onNavigate}/>
+    {/key}
   {:else}
     <header class="identity"><span class="avatar"><MobileIcon name="user" size={24}/></span>
       <div><h1 id="child-profile-title">{child.name}</h1><p>{child.team_type === 'Academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</p></div>
