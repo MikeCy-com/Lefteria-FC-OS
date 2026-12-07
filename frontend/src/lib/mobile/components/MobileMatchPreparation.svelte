@@ -1,5 +1,6 @@
 <script lang="ts">
   import type {MobileCalendarResponses} from '../calendar.ts';
+  import MobileIcon from './MobileIcon.svelte';
   import {matchAvailability,matchRosterSummary,filterMatchRoster,type MatchRosterFilter} from '../match-preparation.ts';
   let {responses,loadingMore=false,busy=false,onRefresh,onLoadMore}:{
     responses:MobileCalendarResponses;loadingMore?:boolean;busy?:boolean;
@@ -46,7 +47,7 @@
     <ul>{#each visible as player (player.id)}
       <li><div class="player-details"><strong>{player.name}</strong>
         <small>{Number(player.number)>0?'#'+player.number:''}{Number(player.number)>0&&player.position?' · ':''}{player.position}</small></div>
-        <span class="availability-label" data-status={matchAvailability(player.status)}>{label(matchAvailability(player.status))}</span>
+        <span class="availability-label" data-status={matchAvailability(player.status)} title={label(matchAvailability(player.status))}>{#if player.status==='going' || player.status==='not_going'}<span class="rsvp-sr-only">{label(matchAvailability(player.status))}</span><MobileIcon name={player.status==='going'?'check':'close'} size={20}/>{:else}{label(matchAvailability(player.status))}{/if}</span>
       </li>
     {/each}</ul>
   {:else}
@@ -72,6 +73,9 @@
   .list-heading span{color:var(--lf-muted)}ul{list-style:none;padding:0;margin:0;display:grid;gap:5px}
   li{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--lf-line);padding:9px 0}
   .player-details{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.availability-label{font-size:12px;color:var(--lf-muted);text-align:right}
-  .availability-label[data-status=going]{color:#e2e8d9}.availability-label[data-status=maybe]{color:#f6bb38}.availability-label[data-status=not_going]{color:#fca5a5}
+  .availability-label[data-status=going]{color:#34d399}.availability-label[data-status=maybe]{color:var(--lf-accent)}.availability-label[data-status=not_going]{color:#f87171}
   .more{width:100%}
+
+  .availability-label { display:inline-flex; align-items:center; justify-content:flex-end; flex-shrink:0; min-width:24px; }
+  .rsvp-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 </style>
