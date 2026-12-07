@@ -151,3 +151,136 @@ export async function verifyPlayer360Navigation(browser,base) {
   }
   return results;
 }
+
+/** Exercise the real group workspace under a scoped location-manager fixture. */
+export async function verifyLocationPlayer360Progress(browser,base) {
+  const owner='lefteria_fc_academy', club='lefteria_fc';
+  const group='11111111-1111-4111-8111-111111111119';
+  const actor='22222222-2222-4222-8222-222222222229';
+  const alpha={id:'qa-progress-alpha',name:'Synthetic Progress Alpha',team_id:null,academy_group_ids:[group]};
+  const beta={id:'qa-progress-beta',name:'Synthetic Progress Beta',team_id:null,academy_group_ids:[group]};
+  const directory='/admin/groups?organization_id='+owner+'&group_id='+group+'&tab=players';
+  const summaryPath='/api/admin/hub/groups/'+group+'/players/';
+  const session={user:{id:actor,username:'qa-manager',name:'Synthetic Location Manager',role:'manager',
+    permissions:['academy:read','academy:write','training:read'],organizations:[{id:owner,name:'Synthetic Academy'}]},
+    expires_at:'2090-01-01T00:00:00Z'};
+  const response=(id,counts)=>({organization_id:owner,player_id:id,group_id:group,status:'available',scope:'location',
+    released_units:counts[0],completed_lessons:counts[1],assessed_units:counts[2],practice_units:counts[3]});
+  const result=[];
+  for(const [width,height] of [[390,844],[1440,900]]){
+    const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+    let allowAlpha, alphaAttempted;
+    const alphaFinished=new Promise(resolve=>{alphaAttempted=resolve;});
+    const alphaGate=new Promise(resolve=>{allowAlpha=resolve;});
+    try{
+      const page=await context.newPage();
+      const forbidden=[],seen=[],errors=[];
+      let mode='valid';
+      page.setDefaultTimeout(12000);
+      page.on('pageerror',error=>errors.push(error.stack??error.message));
+      await context.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        return url.origin===new URL(base).origin?route.continue():route.abort();
+      });
+      await page.route('**/api/admin/**',async route=>{
+        const req=route.request(), url=new URL(req.url()), path=url.pathname;
+        const send=(status,json)=>route.fulfill({status,json});
+        if(req.method()!=='GET'||/\/players\/[^/]+\/(?:private-profile|training-progress)$/.test(path)&&!path.startsWith(summaryPath)){
+          forbidden.push([req.method(),path]);return send(403,{});
+        }
+        if(path==='/api/admin/auth/me')return send(mode==='expired'?401:200,mode==='expired'?{}:session);
+        if(path==='/api/admin/football/audiences')
+          return send(200,{organization_id:owner,ready:true,unassigned_players:0,
+            groups:[{id:group,name:'Synthetic Location Group',kind:'academy_group',active_players:2}]});
+        if(path==='/api/admin/football/group-players'){
+          assert.equal(url.searchParams.get('organization_id'),owner);
+          assert.equal(url.searchParams.get('group_id'),group);
+          return send(200,{organization_id:owner,group_id:group,ready:true,offset:0,
+            limit:Number(url.searchParams.get('limit')),total:2,players:[alpha,beta]});
+        }
+        if(path===summaryPath+alpha.id+'/training-progress'){
+          seen.push(alpha.id);
+          await alphaGate;
+          try { await send(200,response(alpha.id,[97,93,91,89])); }
+          catch { /* The browser may have aborted the removed workspace. */ }
+          finally {alphaAttempted();}
+          return;
+        }
+        if(path===summaryPath+beta.id+'/training-progress'){
+          seen.push(beta.id);
+          if(mode==='expired')return send(401,{});
+          if(mode==='denied')return send(403,{});
+          const valid=response(beta.id,[7,5,3,2]);
+          const payload=mode==='wrong-owner'?{...valid,organization_id:club,released_units:91}:
+            mode==='wrong-scope'?{...valid,scope:'group',released_units:83}:
+            mode==='wrong-group'?{...valid,group_id:'11111111-1111-4111-8111-111111111129',released_units:79}:
+            mode==='wrong-subject'?{...valid,player_id:alpha.id,released_units:73}:
+            mode==='private-shape'?{...valid,private_response:'blocked-synthetic-answer'}:valid;
+          return send(200,payload);
+        }
+        return send(503,{code:'isolated_backend_unavailable'});
+      });
+      await page.goto(base+directory,{waitUntil:'domcontentloaded'});
+      await page.getByTestId('admin-group-embedded-workspace').waitFor();
+      const roster=page.getByTestId('admin-players-list');
+      const workspace=page.getByTestId('admin-player-360-workspace');
+      const progress=workspace.getByTestId('admin-scoped-training-progress');
+      const metric=progress.locator('.metrics strong');
+      const open=async player=>{
+        await roster.getByRole('listitem').filter({hasText:player.name}).getByTestId('admin-open-player-360').click();
+        await workspace.getByTestId('admin-player360-training-tab').click();
+        await progress.getByRole('heading',{name:'Πρόοδος τοποθεσίας',exact:true}).waitFor();
+      };
+      const back=()=>workspace.getByRole('button',{name:'Πίσω στους παίκτες',exact:true}).click();
+      const refresh=()=>progress.getByRole('button',{name:'Ανανέωση',exact:true}).click();
+      const expectCounts=async()=>{
+        await metric.first().waitFor();
+        assert.deepEqual(await metric.allTextContents(),['7','5','3','2']);
+      };
+      const assertHidden=async()=>assert.equal(await metric.count(),0);
+      const visibility=hidden=>page.evaluate(value=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value});
+        document.dispatchEvent(new Event('visibilitychange'));
+      },hidden);
+      await page.evaluate(()=>{window.__lfLocationFixture='same-document';});
+      await Promise.all([page.waitForRequest(req=>new URL(req.url()).pathname===summaryPath+alpha.id+'/training-progress'),open(alpha)]);
+      await back();
+      await progress.waitFor({state:'hidden'});
+      await open(beta);
+      await expectCounts();
+      assert.equal(await page.evaluate(()=>window.__lfLocationFixture),'same-document');
+      assert.deepEqual(seen.slice(0,2),[alpha.id,beta.id]);
+      allowAlpha();
+      await alphaFinished;
+      await expectCounts();
+      assert.doesNotMatch(await progress.innerText(),/97|93|91|89/);
+      assert.ok(await progress.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'location panel overflow '+width);
+      for(const invalid of ['wrong-owner','wrong-scope','wrong-group','wrong-subject','private-shape']){
+        mode=invalid;
+        await refresh();
+        await progress.getByText('Μη επαληθευμένη εκπαιδευτική πρόοδος.',{exact:true}).waitFor();
+        await assertHidden();
+        assert.doesNotMatch(await progress.innerText(),/blocked-synthetic-answer/);
+        mode='valid';await refresh();await expectCounts();
+      }
+      await visibility(true);
+      await assertHidden();
+      await visibility(false);
+      await expectCounts();
+      mode='denied';await refresh();
+      await progress.getByText('Δεν επιτρέπεται η προβολή της προόδου.',{exact:true}).waitFor();
+      await assertHidden();
+      mode='valid';await refresh();await expectCounts();
+      await back();
+      await progress.waitFor({state:'hidden'});
+      await open(beta);await expectCounts();
+      mode='expired';await refresh();
+      await progress.waitFor({state:'hidden'});
+      await page.waitForURL(url=>url.pathname==='/admin/login');
+      assert.deepEqual(forbidden,[]);
+      assert.deepEqual(errors,[]);
+      result.push({viewport:width,route:'academy-location-manager-player360-progress',status:'passed'});
+    }finally{allowAlpha();await context.close();}
+  }
+  return result;
+}

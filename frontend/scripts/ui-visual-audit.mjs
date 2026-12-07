@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
-import { verifyPlayer360Navigation } from './player360-browser-check.mjs';
+import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = process.env.LEFTERIA_UI_ARTIFACTS || await mkdtemp(path.join(os.tmpdir(), 'lefteria-ui-'));
@@ -1291,7 +1291,7 @@ try {
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
   let player360Navigation=[];
-  try { player360Navigation=await verifyPlayer360Navigation(browser,base); }
+  try { player360Navigation=[...await verifyPlayer360Navigation(browser,base),...await verifyLocationPlayer360Progress(browser,base)]; }
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
   await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));
