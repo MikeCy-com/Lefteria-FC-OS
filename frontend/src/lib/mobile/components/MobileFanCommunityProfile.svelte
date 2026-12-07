@@ -67,6 +67,7 @@
   {#if cover}<img class="cover" src={cover} alt="Εξώφυλλο προφίλ"/>{/if}
   <div class="content">
     <h2 id={id+'-profile'}>Το προφίλ φιλάθλου μου</h2>
+    <a class="network-settings" href="/app?tab=home&channel=members&view=settings">Ορατότητα &amp; επικοινωνία</a>
     {#if busy&&!profile}<p role="status">Φόρτωση προφίλ…</p>{/if}
     {#if profile}
       {#if editing}
@@ -107,6 +108,7 @@
   .cover { display:block; width:100%; aspect-ratio:3/1; object-fit:cover; }
   .content { padding:clamp(14px,3vw,24px); }
   h2 { margin:0 0 12px; font:800 clamp(23px,3vw,32px)/1.1 var(--lf-heading); }
+  .network-settings { display:inline-flex;align-items:center;min-height:44px;color:var(--lf-accent); }
   .name { font-size:18px; }
   p { color:var(--lf-muted); margin:4px 0 10px; overflow-wrap:anywhere; }
   .bio { white-space:pre-line; }
