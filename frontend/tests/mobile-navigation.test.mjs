@@ -31,8 +31,8 @@ test('primary tabs preserve the role-specific source order', () => {
   assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop']);
   assert.deepEqual(primaryTabs('player'), ['home', 'matches', 'social', 'shop']);
   assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'hub', 'chat', 'children']);
-  assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'more']);
-  assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'more']);
+  assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'matches']);
+  assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'chat']);
   for (const role of roles) assert.equal(primaryTabs(role).length + Number(canComposePost(role)), 5);
 });
 
@@ -188,7 +188,7 @@ test('contextual destinations highlight only their own role-specific parent sect
   for (const role of ['parent', 'coach']) {
     assert.equal(contextualBottomTabFor('announcements', role), 'chat');
   }
-  assert.equal(contextualBottomTabFor('announcements', 'management'), 'more');
+  assert.equal(contextualBottomTabFor('announcements', 'management'), 'chat');
   for (const role of roles) {
     for (const tab of primaryTabs(role)) assert.equal(contextualBottomTabFor(tab, role), tab);
     for (const tab of ['profile', 'notifications']) assert.equal(contextualBottomTabFor(tab, role), null);

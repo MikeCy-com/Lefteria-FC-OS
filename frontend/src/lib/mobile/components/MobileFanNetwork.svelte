@@ -141,7 +141,7 @@
       </article>
     {/each}
     {#if !loading&&!rows.length&&!error}<p>{view==='member'?'Το προφίλ δεν είναι διαθέσιμο.':'Δεν βρέθηκαν μέλη.'}</p>{/if}
-    {#if next!==null}<button disabled={busy||loading} onclick={()=>next!==null&&void load(next)}>Περισσότερα</button>{/if}
+    {#if next!==null}<button disabled={busy||loading} onclick={()=>next!==null&&void load(next)}>Εμφάνιση επόμενων μελών</button>{/if}
   {/if}
 </section>
 <style>

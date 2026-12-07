@@ -2,6 +2,8 @@ import { allowedTabs, isMobileRole, TAB_NAMES, publicAppHref, type MobileTab } f
 
 // A guest is an anonymous visitor, never an identity or an API principal.
 // Only these destinations are safe to browse without a mobile session.
+export const GUEST_PRIMARY_TABS: readonly MobileTab[] = ['home', 'matches', 'news', 'shop', 'more'];
+
 export const GUEST_PUBLIC_LINKS = [
   { tab: 'news', href: publicAppHref('news'), label: 'Νέα & άρθρα' },
   { tab: 'matches', href: publicAppHref('matches'), label: 'Αποτελέσματα αγώνων' },

@@ -100,6 +100,11 @@ test('Svelte Parent Home renders only verified children and their current scoped
     onChildren:()=>{}, onFamilySettings:()=>{}, onCalendar:()=>{}
   };
   const html = render(Home,{props:common}).body;
+  const phone=render(Home,{props:{...common,hasBottomNavigation:true,onEducation:()=>{},onMessages:()=>{},onAnnouncements:()=>{},onFinancials:()=>{}}}).body;
+  for(const duplicate of ['parent-shortcut-messages','parent-shortcut-children','parent-shortcut-education','parent-home-promo','parent-home-open-calendar'])
+    assert.ok(!phone.includes('data-testid="'+duplicate+'"'),duplicate);
+  for(const unique of ['parent-home-child-calendar','parent-home-select-child','parent-home-family-link','parent-shortcut-announcements','parent-shortcut-financials'])
+    assert.ok(phone.includes('data-testid="'+unique+'"'),unique);
   for(const text of ['parent-dashboard-home','parent-children-overview',
     'parent-upcoming-schedule','parent-home-shortcuts','parent-home-child-calendar',
     'Παιδί Άλφα','Παιδί Βήτα','Προπόνηση Ακαδημίας','Γονέας Δοκιμής',

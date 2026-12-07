@@ -4,7 +4,7 @@
   import type { components } from '../../api/schema';
   import type { FavoriteTeam, MobilePlayerOption, MobilePlayerOptionsStatus, MobileProfileUpdate } from '../controller.ts';
   import { AVATAR_FILE_TYPES, avatarFileError } from '../controller.ts';
-  import { ROLE_NAMES, isMobileRole, type MobileRole } from '../navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, isMobileRole, type MobileRole } from '../navigation.ts';
   import MobileProfileCover from './MobileProfileCover.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import './mobile-theme.css';
@@ -395,7 +395,7 @@
     <div class="profile-actions">
       {#if onOpenFamily}<button type="button" disabled={isBusy} onclick={onOpenFamily} data-testid="profile-family">{@render infoIcon()}<span>Οικογενειακές ρυθμίσεις</span>{@render menuArrow()}</button>{/if}
       <button bind:this={notificationsTrigger} type="button" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications"><MobileIcon name="bell" size={18}/><span>Ειδοποιήσεις</span>{@render menuArrow()}</button>
-      {#if onOpenMore}<button type="button" disabled={isBusy} onclick={onOpenMore} data-testid="profile-more"><MobileIcon name="plus" size={18}/><span>Περισσότερες ενότητες</span>{@render menuArrow()}</button>{/if}
+      {#if onOpenMore}<button type="button" disabled={isBusy} onclick={onOpenMore} data-testid="profile-more"><MobileIcon name="grid" size={18}/><span>{TAB_NAMES.more}</span>{@render menuArrow()}</button>{/if}
       {#if user.role === 'fan'}<button bind:this={playerTrigger} type="button" disabled={isBusy} onclick={openPlayer} data-testid="profile-edit-favorite-player"><MobileIcon name="user" size={18}/><span>Αγαπημένος παίκτης</span>{@render menuArrow()}</button>{/if}
     <details class="account-info">
       <summary>{@render infoIcon()}<span>Στοιχεία λογαριασμού</span>{@render menuArrow()}</summary>

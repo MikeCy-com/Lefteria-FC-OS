@@ -7,7 +7,7 @@ export const ROLE_NAMES = {
 
 export const TAB_NAMES = {
   home: 'Αρχική', calendar: 'Πρόγραμμα', matches: 'Αγώνες', chat: 'Μηνύματα',
-  profile: 'Προφίλ', notifications: 'Ειδοποιήσεις', more: 'Περισσότερα',
+  profile: 'Προφίλ', notifications: 'Ειδοποιήσεις', more: 'Ενότητες συλλόγου',
   social: 'Lefteria', financials: 'Οικονομικά', reels: 'Στιγμές', gamehub: 'Παιχνίδια',
   news: 'Νέα', announcements: 'Ανακοινώσεις', shop: 'Κατάστημα', team: 'Ομάδα & Ακαδημία',
   teams: 'Ομάδες', squad: 'Ρόστερ', children: 'Παιδιά', education: 'Εκπαίδευση', hub: 'HUB', traininghub: 'Training Hub', fixtures: 'Πρόγραμμα αγώνων',
@@ -56,13 +56,13 @@ export const MOBILE_ROLE_DEFINITIONS = {
   coach: {
     label: ROLE_NAMES.coach,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'squad', 'chat', 'more'],
+    primaryTabs: ['home', 'calendar', 'squad', 'chat', 'matches'],
     allowedTabs: [...commonTabs, ...memberTabs, 'squad']
   },
   management: {
     label: ROLE_NAMES.management,
     defaultTab: 'home',
-    primaryTabs: ['home', 'calendar', 'teams', 'financials', 'more'],
+    primaryTabs: ['home', 'calendar', 'teams', 'financials', 'chat'],
     allowedTabs: [...commonTabs, ...memberTabs, 'teams', 'financials']
   }
 } as const satisfies Record<MobileRole, MobileRoleDefinition>;
@@ -160,8 +160,8 @@ export function fanPublicDestination(tab: string, role: MobileRole | null): stri
 const CONTEXTUAL_PRIMARY_TABS: Readonly<Partial<Record<MobileRole, Partial<Record<MobileTab, MobileTab>>>>> = {
   fan: {team:'matches', fixtures:'matches', standings:'matches', traininghub:'gamehub', potm:'gamehub', predict:'gamehub'},
   parent: {education:'hub', announcements:'chat'},
-  coach: {matches:'calendar', social:'more', announcements:'chat'},
-  management: {matches:'calendar', chat:'more', social:'more', announcements:'more'}
+  coach: {announcements:'chat'},
+  management: {matches:'calendar', announcements:'chat'}
 };
 
 export function contextualBottomTabFor(activeTab: MobileTab, role: MobileRole): MobileTab | null {

@@ -28,13 +28,9 @@ const viewports=[
   {name:'desktop',width:1440,height:900}
 ];
 const roleTab={parent:'children',player:'hub',coach:'squad',fan:'gamehub',management:'teams'};
-async function openMore(page, role) {
-  if (primaryTabs(role).includes('more')) {
-    await page.getByTestId('bottom-tab-more').click();
-  } else {
-    await page.getByTestId('mobile-profile').click();
-    await page.getByTestId(role === 'fan' ? 'fan-profile-more' : 'profile-more').click();
-  }
+async function openClubDirectory(page) {
+  await page.getByTestId('mobile-profile').click();
+  await page.getByRole('button',{name:'Ενότητες συλλόγου',exact:true}).click();
 }
 const results=[],failures=[];
 let server,browser,logs='';
@@ -155,6 +151,26 @@ try {
           state:'visible',timeout:25000
         });
         await page.evaluate(()=>document.fonts.ready);
+        const desktop=viewport.width>=1024;
+        if (!desktop) {
+          const primary=primaryTabs(role);
+          assert.equal(primary.includes('more'),false);
+          const duplicateLinks=await page.getByRole('main').getByRole('link').evaluateAll((links,{tabs,role})=>{
+            return links.filter(link=>{
+              const url=new URL(link.href,location.href);
+              if(url.origin!==location.origin||url.pathname!=='/app'||url.hash)return false;
+              const tab=url.searchParams.get('tab') ?? 'home';
+              if(!tabs.includes(tab))return false;
+              url.searchParams.delete('tab');
+              if(role==='coach'&&tab==='squad'){
+                if(url.searchParams.get('view')!=='roster')return false;
+                url.searchParams.delete('view');
+              }
+              return url.searchParams.size===0;
+            }).map(link=>({label:link.textContent.trim(),href:link.getAttribute('href')}));
+          },{tabs:primary,role});
+          assert.deepEqual(duplicateLinks,[],role+' Home repeats bottom navigation');
+        }
         if(role==='fan'){
           const feed=page.getByTestId('mobile-club-preview');
           await feed.getByRole('link',{name:/Είδηση δοκιμής/}).waitFor();
@@ -175,10 +191,17 @@ try {
           assert.equal(await page.getByTestId('mobile-more-workspace').count(),0,'Fan Home must present club content rather than navigation directory');
         }
         if(role==='coach'){
-          const rosterLink=page.getByTestId('coach-roster-shortcut');
-          await rosterLink.getByText('10 παίκτες',{exact:true}).waitFor();
-          assert.equal(await rosterLink.getAttribute('href'),'/app?tab=squad&view=roster');
-          await rosterLink.focus();
+          const coachHome=page.getByTestId('coach-dashboard-home');
+          const homeRoster=page.getByTestId('coach-roster-shortcut');
+          const primaryRoster=page.getByTestId('bottom-tab-squad');
+          if (desktop) {
+            await homeRoster.getByText('10 παίκτες',{exact:true}).waitFor();
+            assert.equal(await homeRoster.getAttribute('href'),'/app?tab=squad&view=roster');
+          } else {
+            assert.equal(await homeRoster.isVisible(),false);
+            assert.equal(await page.getByTestId('coach-roster-tab').isVisible(),false);
+          }
+          await (desktop ? homeRoster : primaryRoster).focus();
           await page.keyboard.press('Enter');
           await page.waitForURL(url=>url.searchParams.get('view')==='roster');
           const panel=page.getByTestId('coach-home-feedback-targets');
@@ -219,8 +242,7 @@ try {
           await page.goBack();
           await panel.getByRole('searchbox').waitFor();
           await page.getByTestId('mobile-header-back').click();
-          await rosterLink.waitFor();
-          const primaryRoster=page.getByTestId('bottom-tab-squad');
+          await coachHome.waitFor();
           assert.equal((await primaryRoster.textContent()).trim(),'Ρόστερ');
           await page.getByTestId('bottom-tab-calendar').click();
           await page.waitForURL(url=>url.searchParams.get('tab')==='calendar');
@@ -231,7 +253,7 @@ try {
           await page.getByTestId('mobile-header-back').click();
           await page.waitForURL(url=>url.searchParams.get('tab')==='calendar');
           await page.getByTestId('bottom-tab-home').click();
-          await rosterLink.waitFor();
+          await coachHome.waitFor();
         }
         const snapshot=await page.evaluate(()=>({
           pathname:location.pathname,
@@ -282,7 +304,6 @@ try {
           assert.equal(privateWrites,beforeComposer,'Opening a composer must not publish a post');
           await page.getByTestId(role+'-dashboard-home').waitFor({state:'visible'});
         }
-        const desktop=viewport.width>=1024;
         const extra=page.getByTestId('desktop-extra-nav');
         assert.equal(await extra.isVisible(),desktop,'Desktop-only role navigation must be responsive');
         const secondaryTabs=await extra.locator('[data-testid^="desktop-tab-"]').evaluateAll(
@@ -314,7 +335,7 @@ try {
         assert.equal(await switcher.getAttribute('aria-expanded'),'false');
         const back=page.getByTestId('mobile-header-back');
         assert.equal(await back.count(),0,'Primary screens should not show a back action');
-        await openMore(page,role);
+        await openClubDirectory(page);
         await page.waitForURL(url=>url.searchParams.get('tab')==='more');
         await page.getByTestId('mobile-profile').click();
         await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
@@ -332,7 +353,7 @@ try {
           // Exercise actual menu interactions rather than only asserting URL strings.
           // Public data may be unavailable in the isolated preview; the screen
           // and navigation must still render inside the authenticated app.
-          await openMore(page,role);
+          await openClubDirectory(page);
           await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
           await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Νέα',exact:true}).click();
           await page.getByTestId('mobile-public-screen').waitFor({state:'visible',timeout:20000});
@@ -493,7 +514,7 @@ try {
     });
     const page=await ballotContext.newPage();
     await page.goto(origin+'/app?tab=home',{waitUntil:'domcontentloaded'});
-    await openMore(page,'fan');
+    await openClubDirectory(page);
     await page.getByTestId('mobile-more-workspace').getByRole('button',{name:'Παίκτης του μήνα',exact:true}).click();
     const screen=page.getByTestId('mobile-potm-ballot');
     await screen.getByTestId('mobile-potm-closed').waitFor();

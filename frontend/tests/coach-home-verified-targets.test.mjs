@@ -22,6 +22,9 @@ test('coach home opens a dedicated roster and the existing guarded feedback edit
   const home=readFileSync(new URL('../src/lib/mobile/components/MobileRoleHome.svelte',import.meta.url),'utf8');
   assert.match(home,/data-testid="coach-roster-shortcut"/);
   assert.match(home,/data-testid="coach-roster-tab"/);
+  assert.match(home,/!bottomTabs\.includes\(tab\) \|\| role==='coach' && tab==='calendar'/);
+  assert.match(home,/data-testid="coach-home-training-filter" href=\{busy \? undefined : trainingCalendar\}/);
+  assert.match(home,/role==='coach' && !hasBottomNavigation\}\s*<nav class="coach-sections"/);
   assert.match(route,/onOpenRoster=\{openCoachRoster\}/);
   assert.match(route,/onTabChange=\{\(tab\) => role === 'coach' && tab === 'squad' \? openCoachRoster\(\) : openTab\(tab\)\}/);
   assert.match(route,/navigateFromApp\('\/app\?tab=squad&view=roster'\)/);
