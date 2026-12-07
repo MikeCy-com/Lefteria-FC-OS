@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using LefteriaFc.Domain.Organizations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace LefteriaFc.Identity.IntegrationTests;
 
@@ -27,8 +28,23 @@ internal sealed partial class IdentityHttpChecks
         var pdfContent=Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF");
         var academyPath=AppAnnouncementPath(OrganizationIds.Academy,fixture.GroupId);
         var teamPath=AppAnnouncementPath(OrganizationIds.Club,fixture.TeamId);
+        // Archive and exact detail require current tracked device sessions. Existing room-history
+        // checks below continue exercising compatibility with the default untracked fixture.
+        using var tracked=factory.WithWebHostBuilder(host=>host.ConfigureAppConfiguration((_,config)=>
+            config.AddInMemoryCollection(new Dictionary<string,string?>{["MobileAuth:TrainingSessionTrackingEnabled"]="true"})));
+        using var archiveParent=tracked.CreateClient(new(){AllowAutoRedirect=false});
+        using var archiveManager=tracked.CreateClient(new(){AllowAutoRedirect=false});
+        var trackedSessions=new List<Guid>();
         try
         {
+            foreach(var (client,phone,role) in new[]{(archiveParent,fixture.ParentPhone,"parent"),(archiveManager,fixture.StaffPhone,"management")})
+            {
+                var sequence=++clientSequence;
+                database.TrackClient(sequence);
+                client.DefaultRequestHeaders.Add("X-Identity-Test-Client",sequence.ToString());
+                var login=await LoginAsync(client,phone,role);
+                trackedSessions.Add(Guid.Parse(Claims(login.GetProperty("token").GetString()!).GetProperty("sid").GetString()!));
+            }
             await using(var db=database.CreateContext())
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -189,16 +205,17 @@ internal sealed partial class IdentityHttpChecks
                 new {notification_prefs=new Dictionary<string,bool> {["administrative"]=false}});
             Check.True(!opted.GetProperty("notification_prefs").GetProperty("administrative").GetBoolean(),
                 "Notification preference opt-out did not persist.");
-            var archive=(await GetAsync(parent,archivePath,200)).GetProperty("announcements");
+            await GetAsync(parent,archivePath,403);
+            var archive=(await GetAsync(archiveParent,archivePath,200)).GetProperty("announcements");
             Check.Equal(1,archive.GetArrayLength(),"Parent archive crossed group or draft visibility.");
             Check.Equal(academyId,archive[0].GetProperty("id").GetString(),"Opt-out removed the parent publication.");
-            var exact=(await GetAsync(parent,academyPath+"?notice="+academyId,200)).GetProperty("announcements");
+            var exact=(await GetAsync(archiveParent,academyPath+"?notice="+academyId,200)).GetProperty("announcements");
             Check.True(exact.GetArrayLength()==1 && exact[0].GetProperty("id").GetString()==academyId &&
                 exact[0].GetProperty("media").GetArrayLength()==1,"Exact notice lost its scoped attachment.");
-            await GetAsync(parent,academyPath+"?notice="+teamId,403);
-            await GetAsync(parent,academyPath+"?notice="+draftId,403);
-            await GetAsync(parent,academyPath+"?notice="+academyId+"&offset=0",422);
-            await GetAsync(parent,archivePath+"?offset=-1",422);
+            await GetAsync(archiveParent,academyPath+"?notice="+teamId,403);
+            await GetAsync(archiveParent,academyPath+"?notice="+draftId,403);
+            await GetAsync(archiveParent,academyPath+"?notice="+academyId+"&offset=0",422);
+            await GetAsync(archiveParent,archivePath+"?offset=-1",422);
             await GetAsync(fan,archivePath,403);
             await GetAsync(coach,archivePath,403);
             var off=await GetAsync(parent,inboxPath,200);
@@ -281,7 +298,7 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(1,(await GetAsync(coach,teamPath,200))
                 .GetProperty("announcements").GetArrayLength(),
                 "Current team coach cannot see their team announcement.");
-            var managedArchive=(await GetAsync(management,archivePath,200)).GetProperty("announcements");
+            var managedArchive=(await GetAsync(archiveManager,archivePath,200)).GetProperty("announcements");
             Check.True(managedArchive.GetArrayLength()==1 && managedArchive[0].GetProperty("id").GetString()==teamId,
                 "Management archive crossed organization grants.");
             await GetAsync(management,academyPath,403);
@@ -326,8 +343,8 @@ internal sealed partial class IdentityHttpChecks
                     UPDATE club.app_announcements SET removed_at=clock_timestamp()
                     WHERE id={academyId}
                     """);
-            await GetAsync(parent,academyPath+"?notice="+academyId,403);
-            Check.Equal(0,(await GetAsync(parent,archivePath,200)).GetProperty("announcements").GetArrayLength(),
+            await GetAsync(archiveParent,academyPath+"?notice="+academyId,403);
+            Check.Equal(0,(await GetAsync(archiveParent,archivePath,200)).GetProperty("announcements").GetArrayLength(),
                 "Removed notice persisted in the archive.");
             await PostAsync(parent,reactAcademy,new {emoji="👍",active=true},403);
             await PostAsync(parent,seenAcademy,new{},403);
@@ -342,6 +359,8 @@ internal sealed partial class IdentityHttpChecks
         finally
         {
             await using var db=database.CreateContext();
+            foreach(var sid in trackedSessions)
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM identity.training_mobile_sessions WHERE device_session_id={sid}");
             foreach(var id in new[]{academyId,teamId})
             {
                 await db.Database.ExecuteSqlInterpolatedAsync(
