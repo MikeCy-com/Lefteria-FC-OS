@@ -76,6 +76,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.admin_review_training_legacy(text,uuid,text,text,text,uuid,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.reconcile_training_legacy(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.admin_fan_subscription_age(text,text,text,uuid,date,uuid,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_select_training_learner(text,text,text,text)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean)','EXECUTE')
     OR has_function_privilege(current_user,'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)','EXECUTE')

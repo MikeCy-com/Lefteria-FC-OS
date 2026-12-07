@@ -243,6 +243,7 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/finance/payabl/training-fees/{feeId}/cancel'],
   ['post','/api/admin/finance/payabl/training-fees/cancel-player-future'],
   ['get','/api/admin/hub/fan-subscriptions/overview'],
+  ['post','/api/admin/hub/fan-subscription-age'],
   ['post','/api/admin/hub/training-reviews'],
   ['post','/api/admin/hub/training-educational-release'],
   ['post','/api/admin/hub/training-staff-release'],

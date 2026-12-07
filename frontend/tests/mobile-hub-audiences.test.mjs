@@ -18,7 +18,7 @@ test('Hub entry is available to parent, player and fan without becoming a role s
   assert.ok(!primaryTabs('fan').includes('hub'));
 });
 
-test('Hub is only a preview for fan and never claims subscription or authorization', () => {
+test('Fan Hub opens the subscription workspace and excludes preview articles', () => {
   const component = read('lib/mobile/components/MobileAcademyEducation.svelte');
   const route = read('routes/app/[...path]/+page.svelte');
   assert.match(component, /viewerRole === 'fan'/);
@@ -30,7 +30,7 @@ test('Hub is only a preview for fan and never claims subscription or authorizati
   assert.match(component, /if \(viewerRole === 'fan'\) return \[\]/);
   assert.match(component, /viewerRole === 'parent'/);
   assert.match(component, /viewerRole === 'player'/);
-  assert.match(route, /MobileAcademyEducation viewerRole=\{role\}/);
+  assert.match(route, /\{#if role === 'fan'\}\s*<MobileFanPayablHub \{controller\}/);
   assert.doesNotMatch(component, /fetch\(|localStorage|POST|payment|payment_method|player_id/);
 });
 

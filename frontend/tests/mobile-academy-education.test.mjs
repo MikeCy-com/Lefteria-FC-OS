@@ -83,7 +83,7 @@ test('Academy education SSR includes age filters, educational disclaimers and sa
   const route=readFileSync(new URL('../src/routes/app/[...path]/+page.svelte',import.meta.url),'utf8');
   assert.match(route,/activeTab === 'hub'/);
   assert.match(route,/role === 'parent' \|\| role === 'player' \|\| role === 'fan'/);
-  assert.match(route,/<MobileAcademyEducation viewerRole=\{role\} \/>/);
+  assert.match(route,/\{#if role === 'fan'\}\s*<MobileFanPayablHub \{controller\}/);
   assert.match(route,/<MobilePersonalLearningJourney/);
   const home=readFileSync(new URL('../src/lib/mobile/components/MobileParentHome.svelte',import.meta.url),'utf8');
   assert.match(home,/data-testid="parent-home-promo"/);

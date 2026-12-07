@@ -109,7 +109,7 @@ internal static class FanLearningRenewalHttpChecks
         await startPendingParent();
         await AssertDeniedAsync("with a pending Parent payment");
         await captureParent();
-        await AssertDeniedAsync("with captured Parent-only entitlement");
+        await AssertDeniedAsync("with a captured Parent payment for an underage account");
         await startPendingPlayer();
         await AssertDeniedAsync("with a pending Player payment");
 

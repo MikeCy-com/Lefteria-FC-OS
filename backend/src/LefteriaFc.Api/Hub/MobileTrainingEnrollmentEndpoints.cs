@@ -15,6 +15,25 @@ public sealed record TrainingEnrollmentResult(string Status,bool Created,
     Guid? LearnerId,DateTimeOffset? StartedAt,int? PolicyVersion,string? AgeBand,
     string? VerifiedPosition,bool? ClassificationChanged,IReadOnlyList<TrainingClassroomReadiness>? Classrooms=null);
 
+public static class TrainingHubAvailability
+{
+    public static bool CanEnroll(IConfiguration configuration, MobileRole role) =>
+        configuration["TrainingHub:EnrollmentEnabled"] == "true" &&
+        (role == MobileRole.Player || role == MobileRole.Fan &&
+            configuration["TrainingHub:FanEnrollmentEnabled"] == "true" &&
+            !AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"]));
+
+    public static bool CanReadDelivery(IConfiguration configuration, MobileRole role) =>
+        CanEnroll(configuration, role) && configuration["TrainingHub:DeliveryEnabled"] == "true";
+
+    public static bool CanOfferFanTrack(IConfiguration configuration, string track) => track switch
+    {
+        "player" => CanReadDelivery(configuration, MobileRole.Fan),
+        "parent" => !AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"]),
+        _ => false
+    };
+}
+
 public sealed class MobileTrainingEnrollmentStore(LefteriaDbContext database,IConfiguration configuration)
 {
     private static readonly JsonSerializerOptions Json=new(){PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower};
@@ -30,10 +49,7 @@ public sealed class MobileTrainingEnrollmentStore(LefteriaDbContext database,ICo
             throw Denied();
         // Exact true only. Fan access is independently gated, and never
         // overrides the existing Academy-only pilot restrictions.
-        if(configuration["TrainingHub:EnrollmentEnabled"]!="true" ||
-            (actor.Role==MobileRole.Fan &&
-            (configuration["TrainingHub:FanEnrollmentEnabled"]!="true" ||
-             AcademyMvpBoundary.Disabled(configuration["LEFTERIA_ACADEMY_MVP_ONLY"]))))
+        if(!TrainingHubAvailability.CanEnroll(configuration,actor.Role))
             throw Unavailable();
         try
         {
