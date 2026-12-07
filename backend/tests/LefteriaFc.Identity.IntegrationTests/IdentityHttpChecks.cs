@@ -23,6 +23,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("First-team trials GET serves closed source defaults without enabling applicant POST", FirstTeamTrialSettingsClosedAsync),
         ("Anonymous changelog read hides planned rows, caps the newest 100 and does not write", PublicChangelogReadAsync),
         ("Published current season retains the legacy top-level name and fails closed", PublicCurrentSeasonReadAsync),
+        ("Anonymous club profile returns the public projection and does not write", PublicClubReadAsync),
         ("Versioned public sections preserve youth privacy, immutable evidence and scoped reads", PublicSectionsEndToEndAsync),
         ("Scoped calendar import, role visibility and atomic own-player RSVP use current canonical authority", CalendarEndToEndAsync),
         ("Owner account import, canonical role revocation and legacy fan OTP preserve source authority", AccountImportEndToEndAsync),
