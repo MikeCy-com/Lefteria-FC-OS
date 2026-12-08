@@ -96,6 +96,7 @@ internal sealed partial class IdentityHttpChecks
             UPDATE club.academy_player_private_profiles SET birth_date_override={birth}
             WHERE player_id={player} AND organization_id='lefteria_fc_academy' AND updated_by={owner}
             """);
+        await VerifyAcademyMaterialPushYouthCutoffAsync(db,actor,player,owner,birthday,assignment,unit,revision);
         var before=await ReadReviewed(false);
         var unread=await Snapshot();
         await Gate(true);
