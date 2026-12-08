@@ -44,6 +44,7 @@ import {validCoachFeedbackTargets,validCoachDraft,validCoachApproval,validCoachS
   validCoachText,type CoachFeedbackTargets,type CoachFeedbackTarget,
   type CoachFeedbackDraft,type CoachFeedbackApproved,type CoachFeedbackSent
 } from './coach-feedback-composer.ts';
+import {isTrainingClock,type TrainingClock,type TrainingClockCommand} from './coach-training-clock.ts';
 import {validRotationClock,type ClockCommand,type RotationClock} from './rotation-clock.ts';
 import {validMatchWorkspace,type MatchWorkspace,type MatchCommand} from './match-workspace.ts';
 import {validCelebrationKeys,validMatchdayAwards,type MatchdayAwardsPage,validMatchday,validMatchdayWindow,validStaffMatchday,type Matchday,type MatchdayCommand,type MatchdayWindow,type StaffMatchday,type MatchdayReview} from './matchday.ts';
@@ -2635,12 +2636,24 @@ export function createMobileAuthController(options: {
       if(!calendarScopeCurrent(identity,bearer,owner)||!validRotationClock(result))throw new Error('Μη έγκυρο χρονόμετρο.');
       return result;
     },
-    async pairRotationWatch(matchId:string,action:'status'|'pair'|'revoke',code?:string):Promise<{paired:boolean;expires_at:string|null}> {
+    async coachTrainingClock(item:MobileCalendarItem,command:TrainingClockCommand):Promise<TrainingClock> {
+      const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
+      const current=state.calendarStatus==='ready' && state.calendar?.items.some(row=>
+        row.kind==='training' && row.id===item.id && row.organization_id==='lefteria_fc_academy' && !row.is_cancelled);
+      if(identity?.role!=='coach' || item.kind!=='training' || item.organization_id!=='lefteria_fc_academy' || !current)
+        throw new Error('Δεν υπάρχει ενεργή πρόσβαση στην προπόνηση.');
+      const raw=await chatRequest('/api/mobile/calendar/training/'+encodeURIComponent(item.id)+'/training-clock','POST',command);
+      if(!calendarScopeCurrent(identity,bearer,owner) || !isTrainingClock(raw)) throw new Error('Μη έγκυρο πλάνο προπόνησης.');
+      return raw;
+    },
+    async pairRotationWatch(matchId:string,action:'status'|'pair'|'revoke',code?:string,kind:'match'|'training'='match'):Promise<{paired:boolean;expires_at:string|null}> {
       const identity=calendarIdentity(),bearer=token,owner=state.organization?.organization_id;
       const current=state.calendarStatus==='ready'&&state.calendar?.items.find(candidate=>
-        candidate.kind==='match'&&candidate.id===matchId&&!candidate.is_cancelled);
-      if(identity?.role!=='coach'||!current)throw new Error('Δεν υπάρχει ενεργή πρόσβαση στον αγώνα.');
-      const raw=await chatRequest('/api/mobile/calendar/match/'+encodeURIComponent(matchId)+'/rotation-watch','POST',
+        candidate.kind===kind&&candidate.id===matchId&&!candidate.is_cancelled);
+      if(identity?.role!=='coach'||!current)throw new Error('Δεν υπάρχει ενεργή πρόσβαση.');
+      const path=kind==='training'?'/api/mobile/calendar/training/'+encodeURIComponent(matchId)+'/training-watch':
+        '/api/mobile/calendar/match/'+encodeURIComponent(matchId)+'/rotation-watch';
+      const raw=await chatRequest(path,'POST',
         action==='pair'?{action,code}:{action});
       if(!calendarScopeCurrent(identity,bearer,owner)||typeof raw!=='object'||raw===null||
         !('paired' in raw)||!('expires_at' in raw)||typeof raw.paired!=='boolean'||

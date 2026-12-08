@@ -32,6 +32,7 @@ export type HomeSponsorCard = {
   display_order: number;
 };
 export type PublicReview = components['schemas']['PublicSectionReview'];
+export type HomeBirthday = { name:string; month:number; day:number; today:boolean };
 export type PublicHomeData = PublicPageData & {
   news: PublicNews | null;
   newsAvailable: boolean;
@@ -40,5 +41,6 @@ export type PublicHomeData = PublicPageData & {
   homeStandings: PublicSectionStanding[];
   homeProductImage: string | null;
   homePotm: PublicHomePotm;
+  birthdays: HomeBirthday[];
   homeFootballAvailable: boolean;
 };

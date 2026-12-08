@@ -92,7 +92,14 @@ grep -Eq '^[[:space:]]*Wireless powered:[[:space:]]*false[[:space:]]*$' battery.
 grep -Eq '^[[:space:]]*status:[[:space:]]*3[[:space:]]*$' battery.txt
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-if ! timeout 2m adb shell am instrument -w -r cy.lefteria.rotation.test/cy.lefteria.rotation.WatchSmoke | tee result.txt ||
+# On a cold Wear 5.1 image, the first-run wizard asynchronously opens its
+# own ExitActivity and returns to the system watch face after user setup. A
+# foreground app launched earlier loses focus even when the screen is unlocked.
+if ! timeout 2m bash -c 'until adb shell dumpsys window | grep -E "mCurrentFocus=.*com.google.android.wearable.sysui/.*SysUiActivity" >/dev/null; do sleep 1; done'; then
+  adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
+  exit 1
+fi
+if ! timeout 3m adb shell am instrument -w -r cy.lefteria.rotation.test/cy.lefteria.rotation.WatchSmoke | tee result.txt ||
    ! grep -F 'INSTRUMENTATION_CODE: -1' result.txt; then
   # Record foreground components and lifecycle events only. Never dump the pairing code or HTTP headers.
   adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
@@ -101,6 +108,7 @@ if ! timeout 2m adb shell am instrument -w -r cy.lefteria.rotation.test/cy.lefte
 fi
 grep -F 'pairing and one substitution confirmed' result.txt
 test "$(cat confirmation-count)" = 1
+test "$(cat training-confirmation-count)" = 1
 adb exec-out run-as cy.lefteria.rotation cat files/wear-next-change.png > "$RUNNER_TEMP/wear-next-change.png"
 python3 - "$RUNNER_TEMP/wear-next-change.png" <<'PY'
 from pathlib import Path

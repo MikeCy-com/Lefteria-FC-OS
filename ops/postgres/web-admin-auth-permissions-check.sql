@@ -552,6 +552,7 @@ BEGIN
                   'club.search_admin_roster_players(text,text,integer,integer,text,text)'::regprocedure,
                   'club.search_admin_group_roster(text,text,text,integer,integer,text)'::regprocedure,
                   'club.read_admin_group_roster(text,text,text,integer,integer)'::regprocedure,
+                  'club.admin_home_birthday(text,text,text,integer,boolean,date)'::regprocedure,
                   'club.read_admin_player_birthday_preferences(text,text,text)'::regprocedure,
                   'club.write_admin_player_birthday_preferences(text,text,text,integer,boolean,text,text,text)'::regprocedure,
                   'club.read_admin_player_development_goals(text,text,text)'::regprocedure,

@@ -6,6 +6,7 @@
   import HomeNews from '../lib/public/HomeNews.svelte';
   import HomeMatchShowcase from '../lib/public/HomeMatchShowcase.svelte';
   import HomeStandingsPreview from '../lib/public/HomeStandingsPreview.svelte';
+  import HomeBirthdays from '../lib/public/HomeBirthdays.svelte';
   import HomePotmCallout from '../lib/public/HomePotmCallout.svelte';
   import SidelineBanner from '../lib/public/SidelineBanner.svelte';
   import HomeAcademySpotlight from '../lib/public/HomeAcademySpotlight.svelte';
@@ -26,7 +27,7 @@
   const academySpotlight = $derived(homepageAcademySpotlightPage(websitePages?.lefteria_fc_academy ?? [], 'lefteria_fc_academy'));
   const homePageRecord = $derived(websitePages?.lefteria_fc?.find(item=>item.slug==='canonical-home-sections'));
   const homeSections = $derived(resolveNativeSectionLayout('canonical-home-sections',homePageRecord?.page.native_sections)
-    ?.placements.filter(item=>item.enabled&&item.id!=='hero').map(item=>item.id) ?? ['destinations','editorial','sideline-promo','news','match-center','standings','player-of-the-month','academy-spotlight','reviews','sponsors']);
+    ?.placements.filter(item=>item.enabled&&item.id!=='hero').map(item=>item.id) ?? ['destinations','editorial','sideline-promo','news','match-center','standings','birthdays','player-of-the-month','academy-spotlight','reviews','sponsors']);
   const centreIndex = $derived(homeSections.indexOf('match-center'));
   const standingsBesideMatches = $derived(centreIndex >= 0 && homeSections[centreIndex + 1] === 'standings');
   const homeEditorialBlocks = $derived(nativeEditorialBlocks(websitePages?.lefteria_fc ?? [],'lefteria_fc','canonical-home-sections'));
@@ -71,6 +72,8 @@
             {/snippet}
             <HomeMatchShowcase site={data.site} available={data.available} standings={standingsBesideMatches ? standings : undefined} />
           </div>
+        {:else if section==='birthdays' && data.birthdays?.length}
+          <div data-native-section="birthdays"><HomeBirthdays birthdays={data.birthdays} /></div>
         {:else if section==='player-of-the-month'}
           <div data-native-section="player-of-the-month"><HomePotmCallout potm={data.homePotm} available={data.homeFootballAvailable} /></div>
         {:else if section==='standings' && !standingsBesideMatches}

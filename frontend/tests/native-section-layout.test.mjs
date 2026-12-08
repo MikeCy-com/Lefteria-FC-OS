@@ -15,7 +15,7 @@ const roster='canonical-team-roster-sections';
 test('native section layouts resolve legacy records to the current native module order',()=>{
   assert.deepEqual(defaultNativeSectionLayout(home)?.placements.map(item=>item.id),[
     'hero','destinations','editorial','sideline-promo','news','match-center',
-    'standings','player-of-the-month','academy-spotlight','reviews','sponsors'
+    'standings','birthdays','player-of-the-month','academy-spotlight','reviews','sponsors'
   ]);
   assert.deepEqual(defaultNativeSectionLayout(roster)?.placements.map(item=>item.id),[
     'editorial','team-content','sponsors'
@@ -35,6 +35,20 @@ test('native section layouts permit a strict route-specific reorder and optional
     item.id==='sideline-promo'?{...item,enabled:false}:item)};
   assert.equal(validNativeSectionLayout(home,hidden),true);
   assert.deepEqual(resolveNativeSectionLayout(home,hidden),hidden);
+});
+
+test('legacy homepage layouts retain the published order and hidden modules when birthdays are introduced',()=>{
+  const original=defaultNativeSectionLayout(home).placements.filter(item=>item.id!=='birthdays');
+  const legacy={version:1,placements:[original[0], ...original.slice(1).reverse()].map(item=>
+    item.id==='standings'?{...item,enabled:false}:item)};
+  assert.ok(validNativeSectionLayout(home,legacy));
+  const upgraded=resolveNativeSectionLayout(home,legacy);
+  assert.deepEqual(upgraded.placements.filter(item=>item.id!=='birthdays'),legacy.placements);
+  assert.deepEqual(upgraded.placements[upgraded.placements.findIndex(item=>item.id==='standings')+1],{id:'birthdays',enabled:true});
+  const hidden={version:1,placements:upgraded.placements.map(item=>item.id==='birthdays'?{...item,enabled:false}:item)};
+  assert.deepEqual(resolveNativeSectionLayout(home,hidden),hidden);
+  assert.ok(validNativeSectionLayout(home,hidden));
+  assert.ok(!validNativeSectionLayout(home,{...legacy,placements:legacy.placements.slice(0,-1)}));
 });
 
 test('unknown, duplicate, incomplete, cross-route and required-hidden modules are rejected',()=>{

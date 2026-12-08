@@ -21,3 +21,11 @@ The GitHub Actions **Rewrite build** workflow provides a debug-signed APK for is
 4. Use **Αποσύνδεση ρολογιού** on the phone to revoke immediately. Stopping on the watch erases its credential. The next pairing generates a new code. Full time, coach sign-out, team authorization changes and the earlier of four hours or coach session expiry also end access.
 
 Notifications show generic text. Player names and shirt numbers appear in the open app. Connectivity and Wear OS background scheduling affect how quickly changes arrive. An unavailable server clears the player display and disables confirmation. The service refreshes the match after reconnecting. There is no native push provider credential or background auto-start requirement.
+
+## Run an Academy training session
+
+Open the published training session for today in the assigned coach’s phone calendar. Open **Χρονόμετρο προπόνησης και ρολόι**, then **Ρολόι προπονητή**. On Wear OS choose **Προπόνηση**, then **Σύνδεση προπόνησης**. Enter the watch’s six groups of characters on the phone.
+
+The clock uses the saved session builder sequence, including each exercise title and its allocated minutes. It takes a snapshot at the start so other edits do not reorder a live training. A coach can start, pause, resume, skip a drill, or finish from either device. At the end of a timed exercise the watch alerts the coach and waits in a break until the coach starts the next exercise. A recovery exercise in the plan runs for its saved duration. The final exercise prompts the coach to complete the session.
+
+Training uses its own limited credential, notification channels and server clock. The watch polls every five seconds while monitoring is active. The private, expandable break notification names the next saved drill, and a recovery alert names the current recovery exercise. The lock-screen version uses generic text and carries no action. Offline devices cannot submit changes. Reopening the session retrieves the server's current step; disconnection, cancellation, a revoked session or a changed team assignment remove access.

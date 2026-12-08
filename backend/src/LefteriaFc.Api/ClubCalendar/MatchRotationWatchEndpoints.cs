@@ -81,10 +81,10 @@ public static class MatchRotationWatchEndpoints
         finally { CryptographicOperations.ZeroMemory(secret); }
     }
 
-    private static void Parameter(NpgsqlCommand command,string name,NpgsqlDbType type,object? value) =>
+    internal static void Parameter(NpgsqlCommand command,string name,NpgsqlDbType type,object? value) =>
         command.Parameters.Add(name,type).Value=value??DBNull.Value;
 
-    private static async Task<IResult> Execute(LefteriaDbContext db,string sql,Action<NpgsqlCommand> bind,CancellationToken ct)
+    internal static async Task<IResult> Execute(LefteriaDbContext db,string sql,Action<NpgsqlCommand> bind,CancellationToken ct)
     {
         try
         {

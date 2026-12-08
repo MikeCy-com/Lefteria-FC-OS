@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import java.security.KeyStore;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -18,17 +19,24 @@ final class WatchKey {
     private static final String ALIAS = "rotation-device";
     static SharedPreferences preferences(Context context) { return context.getSharedPreferences("rotation", Context.MODE_PRIVATE); }
 
-    static synchronized byte[] load(Context context, boolean create) throws Exception {
-        SharedPreferences prefs = preferences(context);
+    static byte[] load(Context context, boolean create) throws Exception {
+        return load(context, create, false);
+    }
+    static SharedPreferences trainingPreferences(Context context) {
+        return context.getSharedPreferences("training-clock", Context.MODE_PRIVATE);
+    }
+    static synchronized byte[] load(Context context, boolean create, boolean training) throws Exception {
+        SharedPreferences prefs = training ? trainingPreferences(context) : preferences(context);
+        String alias = training ? "training-clock-device" : ALIAS;
         String saved = prefs.getString("encrypted", null);
         if (saved == null && !create) return null;
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
-        SecretKey key = (SecretKey) store.getKey(ALIAS,null);
+        SecretKey key = (SecretKey) store.getKey(alias,null);
         if (key == null) {
             if (saved != null) throw new IllegalStateException("Watch key unavailable");
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+            generator.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
             key = generator.generateKey();
         }
@@ -51,6 +59,12 @@ final class WatchKey {
 
     static String fingerprint(byte[] bytes) throws Exception {
         return hex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0,24);
+    }
+
+    static String trainingFingerprint(byte[] bytes) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        digest.update("training:".getBytes(StandardCharsets.UTF_8));
+        return hex(digest.digest(bytes)).substring(0,24);
     }
 
     static String hex(byte[] bytes) {

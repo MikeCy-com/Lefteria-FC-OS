@@ -25,6 +25,7 @@ BEGIN
     RAISE EXCEPTION 'birthday_grant_preconditions_failed';
   END IF;
   FOREACH v_proc IN ARRAY ARRAY[
+    'club.admin_home_birthday(text,text,text,integer,boolean,date)'::regprocedure::oid,
     'club.read_admin_player_birthday_preferences(text,text,text)'::regprocedure::oid,
     'club.write_admin_player_birthday_preferences(text,text,text,integer,boolean,text,text,text)'::regprocedure::oid
   ] LOOP
@@ -41,12 +42,14 @@ GRANT EXECUTE ON FUNCTION club.read_admin_player_birthday_preferences(
   text,text,text) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.write_admin_player_birthday_preferences(
   text,text,text,integer,boolean,text,text,text) TO :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION club.admin_home_birthday(text,text,text,integer,boolean,date) TO :"admin_auth_role";
 DO $birthday_grant_postflight$
 DECLARE v_admin text:=current_setting('lefteria.birthday_admin_role');
   v_mobile text:=current_setting('lefteria.birthday_mobile_role');
   v_proc oid;v_table oid;
 BEGIN
   FOREACH v_proc IN ARRAY ARRAY[
+    'club.admin_home_birthday(text,text,text,integer,boolean,date)'::regprocedure::oid,
     'club.read_admin_player_birthday_preferences(text,text,text)'::regprocedure::oid,
     'club.write_admin_player_birthday_preferences(text,text,text,integer,boolean,text,text,text)'::regprocedure::oid
   ] LOOP
@@ -59,8 +62,11 @@ BEGIN
     'club.require_player_birthday_manager(text,text,text)','EXECUTE')
     OR has_function_privilege(v_mobile,
     'club.require_player_birthday_manager(text,text,text)','EXECUTE')
+    OR has_function_privilege(v_admin,'club.home_birthday_source_date(text,text)','EXECUTE')
+    OR has_function_privilege(v_mobile,'club.home_birthday_source_date(text,text)','EXECUTE')
   THEN RAISE EXCEPTION 'birthday_helper_exposure'; END IF;
   FOREACH v_table IN ARRAY ARRAY[
+    'club.home_birthday_permissions'::regclass::oid,
     'club.player_birthday_card_preferences'::regclass::oid,
     'club.player_birthday_card_preference_events'::regclass::oid
   ] LOOP
