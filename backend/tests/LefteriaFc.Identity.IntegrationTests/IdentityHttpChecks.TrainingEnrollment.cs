@@ -31,11 +31,13 @@ internal sealed partial class IdentityHttpChecks
         await TrainingEnglishAcademyJourneyAcceptanceAsync();
     }
 
+    private Task TrainingAcademyLessonStartCheckpointAsync()=>TrainingEnrollmentAcceptanceAsync(false,academyLessonStart:true);
+
     private Task TrainingFanFourWeekJourneyAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,paidFanFourWeeks:true);
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
         bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false,
-        bool safeSupportCalibration=false)
+        bool safeSupportCalibration=false,bool academyLessonStart=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -63,7 +65,7 @@ internal sealed partial class IdentityHttpChecks
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
         if(guardianShare||guardianSummary)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
-        if(academyFourWeeks||paidFanFourWeeks||academyEnglish)
+        if(academyFourWeeks||paidFanFourWeeks||academyEnglish||academyLessonStart)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
             Check.True(await db.Database.SqlQuery<bool>($"""
@@ -822,10 +824,17 @@ internal sealed partial class IdentityHttpChecks
             var login=await LoginAsync(client,phone,"player");
             var playerToken=login.GetProperty("token").GetString()!;
             Status(await Read(200),"not_started");
+            if(academyLessonStart)
+            {
+                // Both the pre- and post-birthday birthdays must map to U18
+                // for this probe; do not make a season-band move the reason it denies.
+                await Exec($"UPDATE hub.training_age_policies SET age_reference_date=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-7 WHERE version={version} AND reviewed_by={owner}");
+                await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years'+interval '1 day')::date WHERE player_id={player} AND updated_by={owner}");
+            }
             var academy=await Start(200);
             Status(academy,"enrolled");
             Check.True(academy.GetProperty("created").GetBoolean(),"Explicit Academy Start did not create an enrollment.");
-            Check.Equal("U10",academy.GetProperty("age_band").GetString(),"Canonical Academy age differs.");
+            Check.Equal(academyLessonStart?"U18":"U10",academy.GetProperty("age_band").GetString(),"Canonical Academy age differs.");
             Check.Equal(version,academy.GetProperty("policy_version").GetInt32(),"Policy version differs.");
             var academyWorkspace=await Read(200);
             Stable(academy,academyWorkspace);
@@ -842,6 +851,19 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            if(academyLessonStart)
+            {
+                await SeedUnit("U18",17,18,1,academy.GetProperty("verified_position").GetString()!);
+                var released=await Deliver(new{operation="release",locale="el"});
+                Status(released,"released");
+                var assignment=released.GetProperty("assignment_id").GetGuid();
+                var revision=released.GetProperty("unit_version_id").GetGuid();
+                Status(await Deliver(new{operation="read"}),"released");
+                Status(await Deliver(new{operation="read"}),"released");
+                await VerifyAcademyLessonStartCheckpointAsync(db,player,owner,playerIdentity,phone.Digits,
+                    assignment,revision,async ()=>{await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);});
+                return;
+            }
             if(academyEnglish)
             {
                 var learner=academy.GetProperty("learner_id").GetGuid();
