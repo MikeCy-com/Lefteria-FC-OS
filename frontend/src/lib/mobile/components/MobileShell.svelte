@@ -217,7 +217,7 @@
   .role-trigger { display:flex; align-items:center; max-width:100%; min-height:44px; padding:0; border:0; background:none; color:inherit; text-align:start; cursor:pointer; }
   .club-crest { flex:none; width:35px; height:44px; object-fit:contain; }
   .brand-lockup { display:block; min-width:0; }
-  .brand-role { display:block; color:var(--lf-accent); font-size:13px; font-weight:400; line-height:1.5; }
+  .brand-role { display:block; color:var(--lf-accent); font:600 13px/1.5 var(--lf-heading); }
   .brand-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:700 24px/1.1 var(--lf-heading); }
   .header-actions { display:flex; align-items:center; flex:none; gap:4px; }
   .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; border-radius:2px; background:transparent; color:var(--lf-accent); cursor:pointer; }
@@ -231,10 +231,10 @@
   .role-sheet::backdrop { background:rgb(0 0 0 / .8); backdrop-filter:blur(4px); }
   .role-menu { border:1px solid #262626; border-radius:12px; background:#161616; }
   .role-menu header { display:flex; justify-content:space-between; align-items:center; padding:8px 20px; border-bottom:1px solid #262626; }
-  .role-menu h2 { margin:0; font-size:16px; }
+  .role-menu h2 { margin:0; font:700 16px/1.2 var(--lf-heading); }
   .role-menu button { display:flex; align-items:center; justify-content:space-between; min-height:44px; padding:8px 12px; border:0; background:transparent; color:inherit; cursor:pointer; }
   .role-options { display:grid; gap:10px; padding:20px; }
-  .role-options button { border:1px solid #262626; border-radius:8px; background:#0a0a0a; }
+  .role-options button { border:1px solid #262626; border-radius:8px; background:#0a0a0a; font:600 16px/1.25 var(--lf-heading); text-align:start; }
   .role-options button[aria-pressed='true'] { border-color:var(--lf-accent); background:var(--lf-accent-wash); color:var(--lf-accent); }
   @media(min-width:640px) { .role-sheet { inset:0; margin:auto; height:fit-content; } }
   .mobile-content { display:block; width:100%; min-width:0; min-height:calc(100dvh - var(--app-bar)); padding:clamp(13px,3vw,32px) clamp(13px,3vw,38px) calc(94px + env(safe-area-inset-bottom,0px)); outline:none; }
@@ -255,7 +255,7 @@
   @media(max-width:1023px) {
     .brand-lockup { font-size:16px; line-height:1.5; }
     .brand-role { display:inline; }
-    .brand-name { font:700 16px/1.1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
+    .brand-name { font-size:16px; }
     .profile-action span { color:var(--lf-accent); font:600 13px/28px var(--lf-body); }
     .mobile-content { padding:18px max(16px,env(safe-area-inset-right,0px)) calc(92px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); }
     :is([data-mobile-tab='calendar'],[data-mobile-tab='matches'],[data-mobile-tab='chat']) .mobile-content { padding-top:4px; }

@@ -8,7 +8,7 @@
   --club-card-gap: var(--lf-layout-card-gap, clamp(12px, 2vw, 24px));
   --club-card-radius: var(--lf-layout-card-radius, 3px);
   --club-button-radius: var(--lf-layout-button-radius, 2px);
-  --club-display: var(--lf-h1-family, 'Fira Sans Extra Condensed', sans-serif);
+  --club-display: var(--lf-h1-family, var(--club-font-display));
   --public-gold: var(--lf-color-accent);
   --public-muted: var(--lf-color-muted);
   --public-line: var(--lf-color-border);

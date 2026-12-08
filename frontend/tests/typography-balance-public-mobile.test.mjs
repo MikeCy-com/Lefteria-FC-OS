@@ -33,8 +33,8 @@ test('native pages retain published type controls and the PWA keeps a safe area'
   assert.match(published, /var\(--lf-h1-family/);
   assert.match(published, /var\(--lf-h1-desktop/);
   assert.match(published, /var\(--lf-h1-mobile/);
-  assert.match(mobile, /--lf-body:\s*'Fira Sans'/);
-  assert.match(mobile, /--lf-heading:\s*'Fira Sans Extra Condensed'/);
+  assert.match(mobile, /--lf-body:\s*var\(--club-font-body\)/);
+  assert.match(mobile, /--lf-heading:\s*var\(--club-font-display\)/);
   assert.match(shell, /safe-area-inset-bottom/);
   assert.match(shell, /selectedPrimaryTab === tab/);
 });

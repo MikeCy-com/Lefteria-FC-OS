@@ -464,7 +464,7 @@
   .profile-name { flex:1; min-width:0; }
   .profile-name h1 { margin:0; font-size:16px; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
   .profile-name p { margin:4px 0 0; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
-  .role { color:var(--lf-accent); }
+  .role { color:var(--lf-accent); font-family:var(--lf-heading); font-weight:600; }
   .email { color:var(--lf-muted); }
   .photo { position:relative; flex:none; }
   .avatar { display:grid; place-items:center; width:64px; height:64px; overflow:hidden; border:2px solid color-mix(in srgb,var(--lf-accent) 30%,transparent); border-radius:50%; background:#1a1a1a; color:var(--lf-accent); font-size:16px; font-weight:700; }
@@ -539,7 +539,7 @@
   form .success { margin:13px 0 0; }
   .account-roles { display:grid; gap:9px; }
   .account-roles p { color:var(--lf-muted); font-size:12px; line-height:1.5; margin:0 0 5px; }
-  .account-roles button { text-align:left; }
+  .account-roles button { text-align:start; font-family:var(--lf-heading); font-weight:600; }
   .logout { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; border:1px solid #ef444433; border-radius:16px; background:#ef44441a; color:#f87171; font-size:14px; font-weight:500; }
   @media(max-width:1023px) {
     .photo .camera { min-height:44px; border-radius:9999px; color:#000; box-shadow:0 10px 15px -3px rgb(0 0 0 / 10%),0 4px 6px -4px rgb(0 0 0 / 10%); }

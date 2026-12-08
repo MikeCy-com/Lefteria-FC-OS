@@ -102,8 +102,8 @@ test('admin navigation exposes real operational destinations without five orphan
 test('admin typography and workspace rail adapt independently to the viewport', () => {
   const admin = read('admin.css');
   const shell = read('admin-shell.css');
-  assert.match(admin,/--admin-type: 'Fira Sans'/);
-  assert.match(admin,/--admin-display: 'Fira Sans Extra Condensed'/);
+  assert.match(admin,/--admin-type: var\(--club-font-body\)/);
+  assert.match(admin,/--admin-display: var\(--club-font-display\)/);
   assert.match(admin,/--admin-nav-width:\s*clamp\(/);
   assert.match(shell,/grid-template-columns:\s*var\(--admin-nav-width\) minmax\(0, 1fr\)/);
   assert.match(shell,/@media \(max-width: 1023px\)/);

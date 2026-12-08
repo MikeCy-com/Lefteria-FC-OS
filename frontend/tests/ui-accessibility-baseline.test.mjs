@@ -22,7 +22,7 @@ test('public and mobile accessibility rules load from shared app shell', () => {
 test('public and member surfaces retain self-hosted fonts for Greek typography', () => {
   const mobile = read('lib/mobile/components/mobile-theme.css');
   const fonts = read('lib/public/fonts.ts');
-  assert.match(mobile, /Fira Sans Extra Condensed/);
+  assert.match(mobile, /--lf-heading:\s*var\(--club-font-display\)/);
   assert.match(fonts, /@fontsource\/fira-sans\//);
   assert.match(fonts, /@fontsource\/fira-sans-extra-condensed\//);
   assert.doesNotMatch(fonts, /fonts\.googleapis/);

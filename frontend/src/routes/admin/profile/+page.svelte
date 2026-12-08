@@ -238,7 +238,7 @@
       <section class="admin-panel admin-profile-identity" aria-label="Προσωπικά στοιχεία">
         <AdminProfilePhoto actorId={user.id} {initials} size="large"/>
         <div><h2>{user.name || user.username}</h2>
-          <p class="admin-muted">{roleName} · {user.username}</p>
+          <p class="admin-muted"><span class="admin-role-label">{roleName}</span> · {user.username}</p>
           <p class="admin-muted">Η φωτογραφία είναι ιδιωτική και εμφανίζεται μόνο στον δικό σας λογαριασμό.</p>
         </div>
       </section>
@@ -248,7 +248,7 @@
           <dl class="admin-details">
             <div><dt>Όνομα</dt><dd>{user.name || '—'}</dd></div>
             <div><dt>Όνομα χρήστη</dt><dd>{user.username}</dd></div>
-            <div><dt>Ρόλος</dt><dd data-testid="admin-role">{roleName}</dd></div>
+            <div><dt>Ρόλος</dt><dd class="admin-role-label" data-testid="admin-role">{roleName}</dd></div>
             <div><dt>Email επικοινωνίας</dt><dd>{emailLoaded ? (emailValue || 'Δεν έχει οριστεί') : 'Δεν έχει ανακτηθεί'} · Μη επαληθευμένο</dd></div>
           </dl>
           <form class="admin-self-form" onsubmit={saveName} data-testid="admin-self-name-form">

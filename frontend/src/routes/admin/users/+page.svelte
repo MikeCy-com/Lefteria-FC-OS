@@ -393,7 +393,7 @@
                 {#each page.accounts as account (account.id)}
                   <li>
                     <div><strong>{account.name || 'Χωρίς εμφανιζόμενο όνομα'}</strong>
-                      <span>{ADMIN_ROLE_NAMES[account.role as keyof typeof ADMIN_ROLE_NAMES]}</span></div>
+                      <span class="admin-role-label">{ADMIN_ROLE_NAMES[account.role as keyof typeof ADMIN_ROLE_NAMES]}</span></div>
                     <div class="access-status">
                       <span>{account.active?'Ενεργός':'Ανενεργός'}</span>
                       {#if account.invitation_pending}<span>Εκκρεμεί πρόσκληση</span>{/if}

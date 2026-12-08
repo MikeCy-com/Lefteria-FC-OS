@@ -7,8 +7,8 @@ const read = path=>readFileSync(new URL('../src/lib/admin/'+path,import.meta.url
 const css=read('admin-shell.css');
 const frame=read('AdminFrame.svelte');
 test('admin navigation distinguishes work areas and tools and permits multiline labels',()=>{
-  assert.match(css,/\.admin-sidebar :is\(\.admin-nav-category, \.admin-nav-home, \.admin-nav-settings-home\)[\s\S]*?min-height: 44px[\s\S]*?font: 600 \.875rem\/1\.25 var\(--admin-type\)/);
-  assert.match(css,/\.admin-nav-links a \{[\s\S]*?min-height: 44px[\s\S]*?font-size: \.8125rem/);
+  assert.match(css,/\.admin-sidebar :is\(\.admin-nav-category, \.admin-nav-home, \.admin-nav-settings-home\)[\s\S]*?min-height: 44px[\s\S]*?font: 600 1rem\/1\.25 var\(--admin-display\)/);
+  assert.match(css,/\.admin-nav-links a \{[\s\S]*?min-height: 44px[\s\S]*?font: 500 \.9375rem\/1\.3 var\(--admin-display\)/);
   assert.match(css,/overflow-wrap:\s*anywhere/);
 });
 

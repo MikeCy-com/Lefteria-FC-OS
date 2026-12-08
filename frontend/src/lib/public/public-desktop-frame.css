@@ -19,7 +19,7 @@
     min-height: 52px;
     padding-inline: 10px;
     border-block-end: 0;
-    font: 600 clamp(15px, 1.25vw, 19px)/1.2 'Fira Sans Extra Condensed', sans-serif;
+    font: 600 clamp(15px, 1.25vw, 19px)/1.2 var(--club-font-display);
   }
   .club-rail-links > .public-menu-row > svg { flex: none; }
   .club-rail-links > button.public-menu-row[aria-expanded] > svg:last-child {

@@ -14,6 +14,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
+import {assertClubTypefaces} from './club-typeface-browser-check.mjs';
 import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigation.ts';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
 import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
@@ -184,7 +185,11 @@ try {
           ? 'parent-dashboard-home' : role+'-dashboard-home').waitFor({
           state:'visible',timeout:25000
         });
-        await page.evaluate(()=>document.fonts.ready);
+        await assertClubTypefaces(page, {
+          '.brand-role': 'FiraSansExtraCondensed',
+          '[data-testid="mobile-club-brand-name"]': 'FiraSansExtraCondensed',
+          '[data-testid="bottom-tab-home"] .nav-label': 'FiraSansExtraCondensed'
+        });
         const desktop=viewport.width>=1024;
         const monthSummary=page.getByTestId('coach-home-month-summary');
         if(role==='coach' && !desktop){
@@ -432,6 +437,10 @@ try {
         await page.keyboard.press('Enter');
         const choices=page.locator('[data-testid^="switch-role-"]');
         await page.getByTestId('switch-role-'+role).waitFor({state:'visible'});
+        await assertClubTypefaces(page, {
+          '.role-menu h2': 'FiraSansExtraCondensed',
+          '.role-options button span': 'FiraSansExtraCondensed'
+        });
         assert.equal(await choices.count(),1,'Forged role hints unlocked extra choices');
         await page.keyboard.press('Escape');
         assert.equal(await switcher.getAttribute('aria-expanded'),'false');
