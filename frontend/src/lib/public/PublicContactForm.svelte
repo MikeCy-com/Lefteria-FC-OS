@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import PublicIcon from './PublicIcon.svelte';
   import { safeContactEmail, contactEmailDraftHref } from './contact-email';
   import type { PublicOrganization } from './types';
 
-  let { organization, email, initialSubject = '', academyTrial = false }: {
+  let { organization, email, initialSubject = '', academyTrial = false, privacyLink }: {
     organization: PublicOrganization;
     email?: string | null;
     initialSubject?: string;
     academyTrial?: boolean;
+    privacyLink?: Snippet;
   } = $props();
   const validEmail = $derived(safeContactEmail(email));
   const owner = $derived(organization === 'lefteria_fc_academy' ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC');
@@ -88,7 +89,7 @@
   <label for="contact-message">ΜΗΝΥΜΑ</label>
   <textarea id="contact-message" data-testid="contact-message" required maxlength="2000"
     bind:value={message} placeholder="Γράψτε το μήνυμά σας" rows="5"></textarea>
-  <label class="contact-privacy"><input type="checkbox" required bind:checked={privacyAcknowledged}/> <span>Έχω διαβάσει την <a href="/privacy">πολιτική απορρήτου</a> και κατανοώ ότι τα στοιχεία θα χρησιμοποιηθούν για απάντηση στο αίτημά μου.</span></label>
+  <label class="contact-privacy"><input type="checkbox" required bind:checked={privacyAcknowledged}/> <span>Έχω διαβάσει την {#if privacyLink}{@render privacyLink()}{:else}<a href="/privacy">πολιτική απορρήτου</a>{/if} και κατανοώ ότι τα στοιχεία θα χρησιμοποιηθούν για απάντηση στο αίτημά μου.</span></label>
   <button class="public-button contact-send-button" type="submit" disabled={sending||!privacyAcknowledged} data-testid="contact-submit">
     {sending ? 'ΥΠΟΒΟΛΗ…' : academyTrial ? 'ΑΠΟΣΤΟΛΗ ΕΝΔΙΑΦΕΡΟΝΤΟΣ' : 'ΑΠΟΣΤΟΛΗ ΜΗΝΥΜΑΤΟΣ'} <PublicIcon name="arrow" size={18} />
   </button>

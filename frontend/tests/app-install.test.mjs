@@ -92,14 +92,15 @@ test('navigation worker never intercepts API requests and returns a noncached ge
   });
   handler({ request: { mode: 'cors', url: 'https://example.test/api/mobile/profile' },
     respondWith: () => assert.fail('API fetch was intercepted') });
+  handler({request:{mode:'navigate',method:'POST'},respondWith:()=>assert.fail('Must not replay a submitted form')});
   assert.equal(requests, 0);
-  handler({ request: { mode: 'navigate', url: 'https://example.test/academy' }, respondWith: value => { response = value; } });
+  handler({ request: { mode: 'navigate', method:'GET', url: 'https://example.test/academy' }, respondWith: value => { response = value; } });
   const offline = await response;
   assert.equal(offline.status, 503); assert.equal(offline.headers.get('Cache-Control'), 'no-store');
   assert.match(await offline.text(), /Δεν υπάρχει σύνδεση/);
   assert.doesNotMatch(offline.headers.get('Content-Security-Policy'), /style-src/);
   for (const appPath of ['/app', '/app/login', '/app?tab=family']) {
-    handler({ request: { mode: 'navigate', url: 'https://example.test' + appPath }, respondWith: value => { response = value; } });
+    handler({ request: { mode: 'navigate', method:'GET', url: 'https://example.test' + appPath }, respondWith: value => { response = value; } });
     const mobileOffline = await response;
     const html = await mobileOffline.text();
     assert.equal(mobileOffline.status, 503);
@@ -108,9 +109,21 @@ test('navigation worker never intercepts API requests and returns a noncached ge
     assert.match(html, /href="">Δοκίμασε ξανά/);
     const [, style] = html.match(/<style>(.*?)<\/style>/);
     const digest = createHash('sha256').update(style).digest('base64');
+    const [, script] = html.match(/<script>([\s\S]*?)<\/script>/);
+    const scriptDigest = createHash('sha256').update(script).digest('base64');
+    const connection = new EventTarget();
+    const link=new EventTarget();
+    let retries=0;
+    vm.runInNewContext(script,{window:connection,document:{querySelector:()=>link},location:{reload(){retries++;}}});
+    assert.equal(retries,0);
+    connection.dispatchEvent(new Event('online'));
+    connection.dispatchEvent(new Event('online'));
+    assert.equal(retries,1);
+    assert.equal(link.dispatchEvent(new Event('click',{cancelable:true})),false);
+    assert.equal(retries,2);
     assert.equal(mobileOffline.headers.get('Content-Security-Policy'),
-      `default-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'sha256-${digest}'`);
-    assert.doesNotMatch(html, /<script|token|tab=family/);
+      `default-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'sha256-${digest}'; script-src 'sha256-${scriptDigest}'`);
+    assert.doesNotMatch(html, /token|tab=family/);
   }
   assert.doesNotMatch(source, /caches\.|localStorage|sessionStorage|pushManager/);
 });

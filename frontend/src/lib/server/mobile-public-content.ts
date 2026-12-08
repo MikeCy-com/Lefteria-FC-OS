@@ -28,9 +28,12 @@ export type MobilePublicView=
 export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>{
  const tab=guestRequestedTab(url);
  if(!isPublicAppTab(tab))return {kind:'none'};
- const unavailable:MobilePublicView={kind:'unavailable',tab};
- const request=new URL('/',url.origin);
  const owner=url.searchParams.get('organization_id');
+ const unavailable:MobilePublicView={kind:'unavailable',tab,...(tab==='contact' && owner==='lefteria_fc_academy'
+   ? {organization:'lefteria_fc_academy' as const} : {})};
+ if(tab==='contact' && (url.searchParams.getAll('organization_id').length>1 ||
+    owner!==null && owner!=='lefteria_fc' && owner!=='lefteria_fc_academy')) return unavailable;
+ const request=new URL('/',url.origin);
  if(owner==='lefteria_fc'||owner==='lefteria_fc_academy')request.searchParams.set('organization_id',owner);
  try{
   if(tab==='news'){

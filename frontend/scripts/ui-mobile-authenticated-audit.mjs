@@ -701,6 +701,15 @@ try {
     const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
     assert.ok(dimensions[0]<=dimensions[1]+2,'Ballot screen overflows phone viewport');
     await page.screenshot({path:path.join(artifacts,'authenticated-fan-potm-phone.png'),fullPage:true,animations:'disabled'});
+    const savedWrites=writes;
+    await screen.getByTestId('mobile-potm-results').click();
+    await page.getByTestId('mobile-public-screen').waitFor();
+    assert.equal(new URL(page.url()).pathname,'/app');
+    assert.equal(new URL(page.url()).searchParams.get('view'),'results');
+    assert.equal(await screen.count(),0);
+    await page.getByTestId('mobile-potm-back').click();
+    await screen.getByTestId('mobile-potm-refresh').waitFor();
+    assert.equal(writes,savedWrites);
     results.push({kind:'synthetic-potm-ballot-lifecycle',writes,publicReads,pickerReads,revision:ballot.revision});
   }catch(error){failures.push('POTM ballot lifecycle: '+(error.stack||error.message));}
   finally{await ballotContext.close();}
