@@ -605,8 +605,13 @@
                 {/if}
                 {#if inspectedPlayer===player.id && allowPrivate && currentGroups(player).length>0}
                   <div data-testid="admin-player-individual-workspace">
-                    <AdminPlayerPrivateRecordsPanel {owner} playerId={player.id}
-                      playerName={player.name} {actorId} allowCreate={allowEvaluationWrite} {allowGoalManagement} section={player360Tab==='documents'?'documents':'development'} onExpired={sessionExpired} onRevoked={accessRevoked}/>
+                    {#key JSON.stringify([owner,actorId,player.id,allowEvaluationWrite])}
+                      <AdminPlayerPrivateRecordsPanel {owner} playerId={player.id}
+                        playerName={player.name} {actorId} allowCreate={allowEvaluationWrite} {allowGoalManagement}
+                        section={player360Tab==='documents'?'documents':'development'}
+                        onEditState={state=>{if(selectedPlayer360===player.id)pendingProfileEdits=state;}}
+                        onExpired={sessionExpired} onRevoked={accessRevoked}/>
+                    {/key}
                   </div>
                 {/if}
                 {#if player360Tab==='attendance' && allowPrivate && owner==='lefteria_fc_academy' && canReadAttendance && attendanceGroupChoices.length>0}
