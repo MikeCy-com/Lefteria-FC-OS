@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { GUEST_PUBLIC_LINKS, guestRequestedTab, guestPublicLink, guestLoginHref, isGuestPublicTab, mobileAfterLogin, roleCanResumeTab } from '../src/lib/mobile/guest-navigation.ts';
+import { GUEST_PUBLIC_LINKS, guestRequestedTab, guestPublicLink, guestLoginHref, readFanMemberChannel, isGuestPublicTab, mobileAfterLogin, roleCanResumeTab } from '../src/lib/mobile/guest-navigation.ts';
 import { allowedTabs, TAB_NAMES } from '../src/lib/mobile/navigation.ts';
 
 test('guest starts in public fan home and can browse only allowlisted public destinations', () => {
@@ -62,7 +62,7 @@ test('guest shell is distinct from verified member UI and cannot request mobile 
   assert.match(guest, /availableRoles=\{\[\]\}/);
   assert.ok(app.includes("$controller.status === 'authenticated' && user && role"));
   assert.ok(app.includes("$controller.status === 'anonymous' && isGuestPublicTab(guestTab)"));
-  assert.ok(app.includes('guestLoginHref(guestTab)'));
+  assert.ok(app.includes('guestLoginHref(guestTab, guestMemberChannel)'));
   assert.ok(shell.includes('!guest && canComposePost(role)'));
   assert.ok(shell.includes('guest ? "mobile-guest-app" : "mobile-app"'));
 });
@@ -77,4 +77,19 @@ test('role picker compatibility uses only valid requested tabs and existing mobi
   assert.equal(roleCanResumeTab('profile','super_admin'), false);
   assert.equal(roleCanResumeTab('https://evil.test','fan'), false);
   assert.equal(roleCanResumeTab(null,'fan'), false);
+});
+
+test('only a verified Fan can resume a member channel chosen on the public feed', () => {
+  for (const channel of ['reels', 'members', 'mine']) {
+    assert.equal(readFanMemberChannel(channel), channel);
+    assert.equal(guestLoginHref('home', channel), '/app/login?return_tab=home&return_channel='+channel);
+    assert.equal(mobileAfterLogin('home','fan',true,channel), '/app?tab=home&channel='+channel);
+    assert.equal(mobileAfterLogin('home','fan',false,channel), '/app');
+    assert.equal(mobileAfterLogin('home','parent',true,channel), '/app');
+    assert.equal(mobileAfterLogin('profile','fan',true,channel), '/app?tab=profile');
+  }
+  for (const input of ['https://example.com', 'constructor', '__proto__', 'members&view=private', 'story', null]) {
+    assert.equal(readFanMemberChannel(input), null);
+    assert.equal(mobileAfterLogin('home','fan',true,input), '/app');
+  }
 });

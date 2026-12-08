@@ -2,7 +2,7 @@
   import MobileShell from './MobileShell.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import MobilePublicContent from './MobilePublicContent.svelte';
-  import MobileClubPreview from './MobileClubPreview.svelte';
+  import MobileFanClubFeed from './MobileFanClubFeed.svelte';
   import type { ClubHomePreview } from '../club-home.ts';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS, guestLoginHref, guestPublicLink } from '../guest-navigation.ts';
@@ -11,10 +11,10 @@
   import AppInstallButton from '../../public/AppInstallButton.svelte';
   import { goto } from '$app/navigation';
 
-  let { activeTab, brand, publicView, matchId=null, clubHome=null, clubHomeLoading=false }: {
+  let { activeTab, brand, publicView, matchId=null, clubHome=null }: {
     activeTab: MobileTab; brand: ClubBrand | null; publicView:MobilePublicView;
     matchId?:string|null;
-    clubHome?:ClubHomePreview|null; clubHomeLoading?:boolean
+    clubHome?:ClubHomePreview|null
   } = $props();
   const destination = $derived(guestPublicLink(activeTab));
   const restrictedTabs = ['profile', 'notifications', 'hub', 'gamehub', 'potm'] as const;
@@ -42,13 +42,7 @@
   >
   <div class="guest-content" data-testid="guest-home">
     {#if activeTab === 'home'}
-      <section class="app-hero guest-welcome" aria-labelledby="guest-heading">
-        <h1 id="guest-heading">Λευτεριά FC</h1>
-        <div class="guest-actions">
-          <a class="sign-in" href={guestLoginHref('home')} data-testid="guest-login">Σύνδεση ή εγγραφή <MobileIcon name="arrow" size={19} /></a>
-        </div>
-      </section>
-      <MobileClubPreview preview={clubHome} loading={clubHomeLoading} />
+      <MobileFanClubFeed guest headingId="guest-feed-heading" preview={clubHome}/>
     {:else if activeTab === 'more'}
       <header class="app-workspace-heading"><h1>Σύλλογος</h1></header>
       <section class="app-surface guest-public" aria-labelledby="guest-public-heading">
@@ -83,22 +77,13 @@
 
 <style>
   .guest-content, .guest-side { display:grid; gap:16px; }
-  .guest-welcome { grid-column:1/-1; min-height:clamp(210px,26vw,340px); background:#080808; border-bottom:1px solid var(--lf-line); }
   .guest-content h2 { font-size:clamp(23px,3vw,30px); }
   .guest-links { list-style:none; display:grid; gap:0 16px; margin:0; padding:0; }
-  .guest-links a, .sign-in { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; font-size:15px; font-weight:600; text-decoration:none; }
+  .guest-links a { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; font-size:15px; font-weight:600; text-decoration:none; }
   .guest-links a { min-height:49px; padding:8px 0; border-top:1px solid var(--lf-line); color:var(--lf-text); }
   .guest-links a :global(svg) { flex-shrink:0; color:var(--lf-accent); }
   .guest-links a:hover { color:var(--lf-accent-bright); }
-  .guest-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-  .sign-in { width:fit-content; padding:8px 14px; border:1px solid var(--lf-accent); border-radius:3px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
-  .sign-in:hover { background:var(--lf-accent-bright); }
   @media(max-width:767px) {
-    .guest-welcome { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:0; padding:0 0 16px; background:none; }
-    .guest-welcome::after { display:none; }
-    .guest-welcome h1 { margin:0; font-size:26px; }
-    .guest-actions { margin:0; }
-    .sign-in { font-size:13px; border-radius:8px; }
     .guest-content h2 { font-size:16px; }
     .guest-public, .guest-member { padding:0; border:0; background:transparent; }
     .guest-links a { font:600 14px/1.3 var(--lf-heading); }

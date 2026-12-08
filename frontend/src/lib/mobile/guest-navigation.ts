@@ -41,15 +41,32 @@ export function isGuestPublicTab(tab: MobileTab): boolean {
   return tab === 'home' || tab === 'more' || guestPublicLink(tab) !== null;
 }
 
-export function guestLoginHref(tab: MobileTab = 'home'): string {
-  return '/app/login?' + new URLSearchParams({ return_tab: tab }).toString();
+export const FAN_MEMBER_CHANNELS = {
+  reels: 'Βίντεο συλλόγου',
+  members: 'Κερκίδα',
+  mine: 'Οι αναρτήσεις μου'
+} as const;
+export type FanMemberChannel = keyof typeof FAN_MEMBER_CHANNELS;
+
+export function readFanMemberChannel(value: unknown): FanMemberChannel | null {
+  return typeof value === 'string' && Object.hasOwn(FAN_MEMBER_CHANNELS, value)
+    ? value as FanMemberChannel : null;
+}
+
+export function guestLoginHref(tab: MobileTab = 'home', channel: FanMemberChannel | null = null): string {
+  const params = new URLSearchParams({ return_tab: tab });
+  if (tab === 'home' && channel) params.set('return_channel', channel);
+  return '/app/login?' + params;
 }
 
 // Never accept a raw return URL, external origin, resource identifier, or
-// mutation. Only a known navigation tab allowed for the verified active role
-// can be resumed. The destination itself still enforces backend permissions.
-export function mobileAfterLogin(returnTab: unknown, role: unknown, currentRoleAvailable: boolean): string {
+// mutation. Only a known tab or Fan home section can be resumed by its verified role.
+// The destination itself still enforces backend permissions.
+export function mobileAfterLogin(returnTab: unknown, role: unknown, currentRoleAvailable: boolean, returnChannel?: unknown): string {
   const tab = readMobileTab(returnTab);
+  const channel = readFanMemberChannel(returnChannel);
+  if (currentRoleAvailable && role === 'fan' && tab === 'home' && channel)
+    return '/app?' + new URLSearchParams({ tab, channel });
   if (!currentRoleAvailable || !tab || !isMobileRole(role) || !allowedTabs(role).includes(tab) || tab === 'home')
     return '/app';
   return '/app?' + new URLSearchParams({ tab }).toString();

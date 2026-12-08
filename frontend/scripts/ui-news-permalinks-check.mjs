@@ -98,6 +98,38 @@ try{
     assert.deepEqual(selectors(),selector.startsWith('unknown')?[selector,'unmatched']:[selector]);
   }
   browser=await chromium.launch();
+  for (const width of [390, 1440]) {
+    const guest = await browser.newContext({ viewport: { width, height: 900 }, locale: 'el-GR' });
+    try {
+      const privateReads = [];
+      await guest.route('**/api/mobile/**', route => {
+        privateReads.push(new URL(route.request().url()).pathname);
+        return route.fulfill({ status: 403, json: {} });
+      });
+      const page = await guest.newPage();
+      await page.goto(origin + '/app');
+      const feed = page.getByTestId('mobile-club-preview');
+      const cards = feed.getByTestId('fan-publication-link');
+      await cards.nth(2).waitFor();
+      assert.equal(await feed.getByRole('search').count(), 0);
+      if (width === 390) {
+        const snap = await feed.getByRole('region', { name: 'Δημοσιεύσεις συλλόγου' })
+          .evaluate(element => getComputedStyle(element).scrollSnapType);
+        assert.equal(snap, 'y mandatory');
+      }
+      await cards.nth(2).click();
+      await page.getByTestId('mobile-public-article').getByText(permanent.content, { exact: true }).waitFor();
+      await page.goBack();
+      await cards.first().waitFor();
+      await feed.getByRole('link', { name: 'Βίντεο συλλόγου' }).click();
+      await page.getByTestId('login-intended-tab').getByText('Βίντεο συλλόγου').waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('return_channel'), 'reels');
+      await page.goto(origin + '/app?tab=home&channel=members&view=private&member_id=discard');
+      await page.getByTestId('login-intended-tab').getByText('Κερκίδα').waitFor();
+      assert.equal(new URL(page.url()).search, '?return_tab=home&return_channel=members');
+      assert.deepEqual(privateReads, []);
+    } finally { await guest.close(); }
+  }
   for(const width of [390,1440]){
     const context=await browser.newContext({viewport:{width,height:900},locale:'el-GR'});
     try {

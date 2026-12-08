@@ -5,32 +5,28 @@
   import PublicImage from '../../public/PublicImage.svelte';
   import MobileIcon from './MobileIcon.svelte';
 
-  let { preview, loading }: { preview: ClubHomePreview | null; loading: boolean } = $props();
+  let { preview }: { preview: ClubHomePreview } = $props();
   const id = $props.id();
 </script>
 
-<div class="club-preview" data-testid="mobile-club-preview" aria-busy={loading}>
+<div class="club-preview" data-testid="guest-club-summary">
   <section class="next-match app-surface" aria-labelledby={id+'-match'}>
     <h2 id={id+'-match'}>Επόμενος αγώνας</h2>
-    {#if preview?.next}
+    {#if preview.next}
       <p class="match-meta"><time datetime={preview.next.date}>{greekDate(preview.next.date)}</time>
         {#if preview.next.status==='Live'}<span>Ζωντανά</span>{:else if preview.next.status==='Half Time'}<span>Ημίχρονο</span>{/if}
       </p>
       <p class="club-versus" data-testid="mobile-club-next-match">
         <strong>{preview.next.home}</strong><span>–</span><strong>{preview.next.away}</strong>
       </p>
-    {:else if loading}
-      <p role="status">Φόρτωση αγώνων…</p>
-    {:else if preview}
-      <p>Δεν έχει δημοσιευτεί επόμενος αγώνας.</p>
     {:else}
-      <p>Το πρόγραμμα δεν είναι διαθέσιμο αυτή τη στιγμή.</p>
+      <p>Δεν έχει δημοσιευτεί επόμενος αγώνας.</p>
     {/if}
     <a class="preview-link" href={publicAppHref('fixtures')}>Πρόγραμμα αγώνων <MobileIcon name="arrow" size={17} /></a>
   </section>
   <section class="recent-news app-surface" aria-labelledby={id+'-news'}>
     <h2 id={id+'-news'}>Τελευταία νέα</h2>
-    {#if preview?.recent.length}
+    {#if preview.recent.length}
       <ul>
         {#each preview.recent as story (story.id)}
           <li><a href={publicAppHref('news',{article:story.slug,organization_id:'lefteria_fc'})} data-testid="mobile-club-recent-story">
@@ -40,12 +36,8 @@
           </a></li>
         {/each}
       </ul>
-    {:else if loading}
-      <p role="status">Φόρτωση νέων…</p>
-    {:else if preview}
-      <p>Δεν έχουν δημοσιευτεί ακόμη νέα.</p>
     {:else}
-      <p>Τα νέα δεν είναι διαθέσιμα αυτή τη στιγμή.</p>
+      <p>Δεν έχουν δημοσιευτεί ακόμη νέα.</p>
     {/if}
     <a class="preview-link news-archive" href={publicAppHref('news')}>Όλα τα νέα <MobileIcon name="arrow" size={17} /></a>
   </section>
