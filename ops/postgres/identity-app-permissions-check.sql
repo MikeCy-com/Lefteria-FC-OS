@@ -45,6 +45,17 @@ BEGIN
     OR has_function_privilege(current_user,'hub.start_training_academy_lesson(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_academy_lesson_start(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted Academy lesson start permissions'; END IF;
+  IF has_column_privilege(current_user,'hub.training_delivery_release','academy_exact_reminders_enabled','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_table_privilege(current_user,'hub.training_quiz_reminder_preferences','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_quiz_reminder_preferences','SELECT,INSERT,UPDATE,REFERENCES')
+    OR EXISTS (SELECT 1 FROM (VALUES
+      ('hub.mobile_training_academy_lesson_reminders_exact(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,boolean)'),
+      ('hub.mobile_training_academy_reminder_preference(uuid,bigint,uuid,text,text,timestamptz,text)')) AS f(signature)
+      WHERE NOT has_function_privilege(current_user,f.signature,'EXECUTE')
+        OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+          pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+          WHERE p.oid=f.signature::regprocedure AND acl.grantee=0 AND acl.privilege_type='EXECUTE'))
+    THEN RAISE EXCEPTION 'Invalid restricted Academy exact reminder permissions'; END IF;
   IF NOT has_function_privilege(current_user,'hub.mobile_training_academy_lesson_state(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc p
       CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
@@ -253,6 +264,7 @@ BEGIN
     OR has_function_privilege(current_user,'hub.training_quiz_notice_gate()','EXECUTE')
     OR has_function_privilege(current_user,'hub.training_queue_quiz_notice()','EXECUTE')
     OR has_function_privilege(current_user,'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.prepare_training_academy_youth_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(current_user,'hub.process_due_training_academy_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(current_user,'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
     OR NOT has_function_privilege(current_user,'hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean)','EXECUTE')

@@ -67,6 +67,7 @@ BEGIN
     OR has_any_column_privilege(name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,REFERENCES')
     OR NOT has_function_privilege(name,'hub.process_due_training_fan_auto_release(integer)','EXECUTE')
     OR has_function_privilege(name,'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
+    OR has_function_privilege(name,'hub.prepare_training_academy_youth_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(name,'hub.mobile_training_fan_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean)','EXECUTE')
     OR has_function_privilege(name,'hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean)','EXECUTE')
     OR has_function_privilege(name,'hub.mobile_training_delivery_with_quiz_notice(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)','EXECUTE')

@@ -35,11 +35,13 @@ internal sealed partial class IdentityHttpChecks
 
     private Task TrainingAcademyLessonStartCheckpointAsync()=>TrainingEnrollmentAcceptanceAsync(false,academyLessonStart:true);
 
+    private Task TrainingAcademyExactReminderAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,academyExactReminders:true);
+
     private Task TrainingFanFourWeekJourneyAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,paidFanFourWeeks:true);
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
         bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false,
-        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false,bool footballIqAgeCutoff=false)
+        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false,bool footballIqAgeCutoff=false,bool academyExactReminders=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -67,7 +69,7 @@ internal sealed partial class IdentityHttpChecks
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
         if(guardianShare||guardianSummary)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
-        if(academyFourWeeks||paidFanFourWeeks||academyEnglish||academyLessonStart||academyLegacyQuizReconciliation||footballIqAgeCutoff)
+        if(academyFourWeeks||paidFanFourWeeks||academyEnglish||academyLessonStart||academyLegacyQuizReconciliation||footballIqAgeCutoff||academyExactReminders)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
             Check.True(await db.Database.SqlQuery<bool>($"""
@@ -854,18 +856,19 @@ internal sealed partial class IdentityHttpChecks
                 return;
             }
             Status(await Read(200),"not_started");
-            if(academyLessonStart)
+            if(academyLessonStart||academyExactReminders)
             {
                 // Both the pre- and post-birthday birthdays must map to U18
                 // for this probe; do not make a season-band move the reason it denies.
                 await Exec($"UPDATE hub.training_age_policies SET age_reference_date=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-7 WHERE version={version} AND reviewed_by={owner}");
                 await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years'+interval '1 day')::date WHERE player_id={player} AND updated_by={owner}");
-                await VerifyAcademyYouthEnrollmentCutoffAsync(db,client,player,owner,playerIdentity,phone.Digits,adminDigest);
+                if(academyLessonStart)
+                    await VerifyAcademyYouthEnrollmentCutoffAsync(db,client,player,owner,playerIdentity,phone.Digits,adminDigest);
             }
             var academy=await Start(200);
             Status(academy,"enrolled");
             Check.True(academy.GetProperty("created").GetBoolean(),"Explicit Academy Start did not create an enrollment.");
-            Check.Equal(academyLessonStart?"U18":"U10",academy.GetProperty("age_band").GetString(),"Canonical Academy age differs.");
+            Check.Equal(academyLessonStart||academyExactReminders?"U18":"U10",academy.GetProperty("age_band").GetString(),"Canonical Academy age differs.");
             Check.Equal(version,academy.GetProperty("policy_version").GetInt32(),"Policy version differs.");
             var academyWorkspace=await Read(200);
             Stable(academy,academyWorkspace);
@@ -882,7 +885,7 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
-            if(academyLessonStart)
+            if(academyLessonStart||academyExactReminders)
             {
                 var stateConfiguration=tracked.Services.GetRequiredService<IConfiguration>();
                 var oldStateFlag=stateConfiguration[AcademyLessonStateFlag];
@@ -902,6 +905,8 @@ internal sealed partial class IdentityHttpChecks
                     await ProbeAcademyContinuationStateAsync(fanClient,403);
                     await ProbeAcademyFinishBindingAsync(fanClient,403,Guid.NewGuid(),Guid.NewGuid());
                     await ProbeAcademyAgePathwayAsync(fanClient,403);
+                    if(academyExactReminders)
+                        await ProbeAcademyExactReminderAsync(fanClient,HttpMethod.Get,"reminder-preference",403);
                 }
                 finally
                 {
@@ -913,7 +918,22 @@ internal sealed partial class IdentityHttpChecks
                 Status(released,"released");
                 var assignment=released.GetProperty("assignment_id").GetGuid();
                 var revision=released.GetProperty("unit_version_id").GetGuid();
-                await AgeSyntheticAssignment(assignment,academy.GetProperty("learner_id").GetGuid(),48);
+                var exactAcademyLearner=academy.GetProperty("learner_id").GetGuid();
+                await AgeSyntheticAssignment(assignment,exactAcademyLearner,academyExactReminders?145:48);
+                if(academyExactReminders)
+                {
+                    var position=academy.GetProperty("verified_position").GetString()!;
+                    await VerifyAcademyExactRemindersAsync(db,client,stateConfiguration,player,owner,site,
+                        assignment,revision,exactAcademyLearner,
+                        async ()=>{await SeedUnit("U18",17,18,1,position,1);},
+                        ()=>Deliver(new{operation="release",locale="el"},noticeVersion:0),
+                        ()=>Deliver(new{operation="complete",assignmentId=assignment,unitVersionId=revision},noticeVersion:0),
+                        ()=>PrepareQuizNotices(false));
+                    return;
+                }
+                await VerifyAcademyQuizNoticeYouthCutoffAsync(db,player,owner,assignment,revision,
+                    ()=>Deliver(new{operation="complete",assignmentId=assignment,unitVersionId=revision}),
+                    ()=>Deliver(new{operation="read"}),hours=>AgeSyntheticAssignment(assignment,exactAcademyLearner,hours));
                 Status(await Deliver(new{operation="read"}),"released");
                 Status(await Deliver(new{operation="read"}),"released");
                 await VerifyAcademyYouthDeliveryCutoffAsync(db,client,player,owner,playerIdentity,
