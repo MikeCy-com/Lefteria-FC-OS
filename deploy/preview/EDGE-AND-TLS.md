@@ -163,3 +163,28 @@ anything. The API still enforces a fresh, Academy-scoped WebAdmin session, origi
 and permissions. Alternate encoding, extra slashes and query strings are not
 forwarded by this opt-in. The route preserves the session cookie and removes
 forwarded Authorization credentials; the edge no-store policy remains in effect.
+
+## Optional isolated Academy age-pathway mobile rehearsal
+
+The paired age-transition and adult learner rehearsal uses the separate option
+`--allow-academy-age-pathway-mobile` on both generation and `--check`. The
+option is off by default and independent from `--allow-adult-editorial`. Use it
+only when the isolated preview API revision implements all exact reviewed routes
+and their separate release checks have passed. It does not activate any feature,
+change flags, add lesson data, or deploy anything.
+
+| Method | Exact path |
+| --- | --- |
+| GET | `/api/mobile/hub/training-delivery/age-pathway` |
+| GET | `/api/mobile/hub/training-adult-pathway` |
+| GET | `/api/mobile/hub/training-delivery/lesson-state` |
+| GET | `/api/mobile/hub/training-delivery/lesson-continue/state` |
+| POST | `/api/mobile/hub/training-delivery/lesson-start` |
+| POST | `/api/mobile/hub/training-delivery/lesson-continue` |
+| POST | `/api/mobile/hub/training-delivery/lesson-continue/finish` |
+
+The edge preserves the Bearer credential and strips cookies only in these
+matches. The API still enforces a fresh Academy Player session and each exact
+operation's requirements. Query strings, alternative URI encoding and
+unlisted verbs do not match. The existing no-store response policy remains in
+effect and no CORS or public routes are added.
