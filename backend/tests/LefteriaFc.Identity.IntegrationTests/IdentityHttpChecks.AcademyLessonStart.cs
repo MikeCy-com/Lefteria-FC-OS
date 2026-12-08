@@ -32,7 +32,6 @@ internal sealed partial class IdentityHttpChecks
         var birthdayBirth=day.AddYears(-18);
         await VerifyAcademyLegacyScheduleCutoffAsync(db,client,player,owner,identity,phone,birthdayBirth);
         await VerifyPrivateAcademyAdultEligibilityAsync(db,player,owner,identity,phone,sid,generation,expiry,day);
-        await VerifyAcademyAdultPathwayHttpAsync(db,client,configuration,player,owner,birthdayBirth,birthdayBirth.AddDays(1),sid,identity,generation);
         await VerifyAcademyLegacyClassroomCutoffAsync(db,client,player,owner,identity,phone,birthdayBirth);
         await VerifyAcademyLegacyQuizCutoffAsync(db,client,player,owner,identity,phone,birthdayBirth);
         Check.Equal(0,await Count(),"HTTP release or background reads inferred a lesson start.");
@@ -108,7 +107,7 @@ internal sealed partial class IdentityHttpChecks
         try
         {
             await VerifyAcademyLessonStartHttpAsync(db,client,configuration,player,owner,assignment,revision,
-                birthdayBirth,youngerBirth,Count,revoke,
+                birthdayBirth,youngerBirth,sid,identity,generation,Count,revoke,
                 ()=>VerifyAcademyLessonFinishReceiptAsync(db,owner,sid,generation,identity,phone,expiry,assignment,revision));
             await Denied(()=>Begin(assignment,revision));
         }
