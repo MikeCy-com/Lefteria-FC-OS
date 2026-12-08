@@ -817,6 +817,17 @@ BEGIN
     'identity.revoke_family_delegated_player_grant(uuid,text,text,timestamptz,uuid,text)','EXECUTE') THEN
     RAISE EXCEPTION 'Scoped family functions not available to runtime';
   END IF;
+  IF NOT has_function_privilege(current_user,
+    'hub.mobile_training_academy_age_pathway(uuid,bigint,uuid,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,
+      'hub.training_academy_youth_cutoff_adult(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,
+      'hub.training_academy_youth_cutoff_enabled()','EXECUTE')
+    OR has_function_privilege(current_user,'hub.lock_training_academy_dob_read(text)','EXECUTE')
+    OR has_any_column_privilege(current_user,'club.academy_player_private_profiles','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_any_column_privilege(current_user,'hub.training_delivery_release','SELECT,INSERT,UPDATE,REFERENCES')
+  THEN RAISE EXCEPTION 'Academy age pathway exceeded its age-routing-only permissions'; END IF;
+
   IF has_function_privilege(current_user,
     'hub.read_mobile_published_education(uuid,text,text,timestamptz,text,integer)','EXECUTE')
     OR has_any_column_privilege(current_user,'hub.content','SELECT,INSERT,UPDATE,REFERENCES')

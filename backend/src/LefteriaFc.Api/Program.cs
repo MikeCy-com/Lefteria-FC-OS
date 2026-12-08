@@ -318,6 +318,7 @@ app.MapMobileHubPublished();
 app.MapMobileLessonSchedules();
 app.MapMobilePlayerWeeklyQuiz();
 app.MapMobileTrainingEnrollment();
+app.MapMobileTrainingAcademyAgePathway();
 app.MapMobileTrainingDelivery();
 app.MapMobileTrainingAcademyLessonStart();
 app.MapMobileTrainingAcademyLessonState();
