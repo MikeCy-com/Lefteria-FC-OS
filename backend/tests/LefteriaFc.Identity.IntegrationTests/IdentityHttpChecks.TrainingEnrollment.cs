@@ -19,6 +19,8 @@ internal sealed partial class IdentityHttpChecks
 
     private Task FootballIqSafeSupportAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,beforeFirst:true,safeSupportCalibration:true);
 
+    private Task FootballIqAcademyAgeCutoffAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,beforeFirst:true,footballIqAgeCutoff:true);
+
     private Task TrainingFanLearningRenewalAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,renewFan:true);
 
     private Task TrainingGuardianEducationShareAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,guardianShare:true);
@@ -37,7 +39,7 @@ internal sealed partial class IdentityHttpChecks
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
         bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false,
-        bool safeSupportCalibration=false,bool academyLessonStart=false)
+        bool safeSupportCalibration=false,bool academyLessonStart=false,bool footballIqAgeCutoff=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -1170,14 +1172,23 @@ internal sealed partial class IdentityHttpChecks
             if(beforeFirst)
             {
                 await SeedUnit("U10",9,10,1,academyPosition);
-                await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date WHERE player_id={player}");
+                if(footballIqAgeCutoff)
+                {
+                    // A fixed reviewed U18 classification on both sides of
+                    // the birthday makes the new civil-age fence decisive.
+                    await Exec($"UPDATE hub.training_age_policies SET age_reference_date=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-7 WHERE version={version} AND reviewed_by={owner}");
+                    await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years'+interval '1 day')::date WHERE player_id={player} AND updated_by={owner}");
+                }
+                else await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '11 years')::date WHERE player_id={player}");
+                var targetBand=footballIqAgeCutoff?"U18":"U12";
                 var updated=await Read(200);
                 Stable(academy,updated);
                 Check.True(!updated.GetProperty("classification_changed").GetBoolean(),"First unit cannot be held by a stale classification.");
-                Check.Equal("U12",updated.GetProperty("age_band").GetString(),"Before the first unit, canonical age should win.");
+                Check.Equal(targetBand,updated.GetProperty("age_band").GetString(),"Before the first unit, canonical age should win.");
                 Status(await Deliver(new{operation="read"}),"not_released");
                 Status(await Deliver(new{operation="release",locale="el"}),"no_approved_unit");
-                await SeedUnit("U12",11,12,1,academyPosition);
+                if(footballIqAgeCutoff) await SeedUnit("U18",17,18,1,academyPosition);
+                else await SeedUnit("U12",11,12,1,academyPosition);
                 var first=await Deliver(new{operation="release",locale="el"});
                 Status(first,"released");
                 Check.Equal(1,first.GetProperty("unit_number").GetInt32(),"Before-first reclassification skipped a unit.");
@@ -1188,7 +1199,7 @@ internal sealed partial class IdentityHttpChecks
                       JOIN hub.training_unit_versions v ON v.id=a.unit_version_id
                       JOIN hub.training_enrollments e ON e.learner_id=a.learner_id
                       WHERE a.learner_id={learner} AND a.unit_number=1 AND v.id={pinned}
-                        AND v.age_band='U12' AND e.age_band='U10') AS "Value"
+                        AND v.age_band={targetBand} AND e.age_band='U10') AS "Value"
                     """).SingleAsync(),"First assignment used stale material or rewrote enrollment evidence.");
                 Stable(academy,await Read(200));
                 // The existing disposable fixture has an actual reviewed U12 unit and
@@ -1197,8 +1208,8 @@ internal sealed partial class IdentityHttpChecks
                 await AgeSyntheticAssignment(first.GetProperty("assignment_id").GetGuid(),learner,49);
                 await FootballIqPostgresChecks.RunAsync(tracked,client,db,database.AppConnectionStringForTest(),owner,
                     adminDigest,passingScenario,version,academyPosition,phone.Digits,playerIdentity,
-                    first.GetProperty("assignment_id").GetGuid(),pinned,passingArticle,passingArticleRevision,passingArticleBrief,safeSupportCalibration);
-                if(safeSupportCalibration) return;
+                    first.GetProperty("assignment_id").GetGuid(),pinned,passingArticle,passingArticleRevision,passingArticleBrief,safeSupportCalibration,footballIqAgeCutoff);
+                if(safeSupportCalibration||footballIqAgeCutoff) return;
                 await CheckTrainingMaterialPushClaimContentionAsync(first.GetProperty("assignment_id").GetGuid(),
                     pinned,curriculum[^1].Revision);
                 return;

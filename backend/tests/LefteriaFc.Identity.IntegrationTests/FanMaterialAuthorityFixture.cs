@@ -83,12 +83,25 @@ internal static class FanMaterialAuthorityFixture
         Task<JsonElement> Material()=>Query($"""
             SELECT hub.read_training_passing_material({sid},{generation},{identity},{phone},{role},{expires})::text AS "Value"
             """);
+        // A paid, currently reviewed Fan must not see the Academy fence,
+        // even when an enabled Academy review is itself unusable.
+        Check.True(!await Value<bool>($"""
+            SELECT academy_youth_cutoff_enabled AS "Value" FROM hub.training_delivery_release
+              WHERE singleton AND approved_by={owner}
+            """),"Synthetic paid Fan fixture needs its original default-off Academy cutoff.");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=true,
+              academy_youth_cutoff_approved_by={owner},academy_youth_cutoff_approved_at=clock_timestamp()+interval '1 hour'
+            WHERE singleton AND approved_by={owner}
+            """);
         for(var i=0;i<2;i++)
         {
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL ROLE lefteria_identity_tests_app");
             var issued=await Query($"""
-                SELECT hub.training_passing_run({sid},{generation},{identity},{phone},{role},{expires},'start',
+                SELECT hub.mobile_training_passing_game({sid},{generation},{identity},{phone},{role},{expires},'start',
                     {assignment},{unit},{Guid.NewGuid()},NULL)::text AS "Value"
                 """);
+            await db.Database.ExecuteSqlRawAsync("RESET ROLE");
             Check.True(issued.GetProperty("status").GetString()=="issued"&&
                 issued.GetProperty("scenario_version_id").GetGuid()==scenarioVersion&&
                 issued.GetProperty("fingerprint").GetString()==fingerprint,
@@ -117,6 +130,11 @@ internal static class FanMaterialAuthorityFixture
                     recommendation.GetProperty("focus").GetString()=="passing_decisions",
                     "Fan practice recommendations crossed the exact reviewed scope.");
         }
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=false,
+              academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL
+            WHERE singleton AND approved_by={owner}
+            """);
         Check.Equal("no_material",(await Material()).GetProperty("status").GetString(),
             "Difficulty evidence alone must not authorize supplemental material.");
 
