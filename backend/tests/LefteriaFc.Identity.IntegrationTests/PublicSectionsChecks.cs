@@ -18,7 +18,7 @@ internal sealed partial class IdentityHttpChecks
         using var client = Client();
         Check.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/api/public/sections")).StatusCode, "Uninitialized sections must be unavailable.");
         Check.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/public/sections?organization_id=other")).StatusCode, "Unknown organization must fail.");
-        var basis = PublicContentImportValidator.Validate(PublicContentFixture());
+        var basis = PublicContentImportValidator.Validate(SectionsBasisWithFixtureFacts());
         var first = PublicSectionsImportValidator.Validate(SectionsFixture(basis, 1));
         var second = PublicSectionsImportValidator.Validate(SectionsFixture(basis, 2));
         await database.AssertEmptySectionsMigrationAsync();
@@ -51,6 +51,9 @@ internal sealed partial class IdentityHttpChecks
             }
             using (var club = await Read("lefteria_fc"))
             {
+                var clubFixture = club.RootElement.GetProperty("fixtures").EnumerateArray().Single(row => row.GetProperty("id").GetString() == "match");
+                Check.True(!clubFixture.TryGetProperty("club_is_home", out _) && !clubFixture.TryGetProperty("recorded_season", out _),
+                    "Academy record facts were found on a first-team match.");
                 var players = club.RootElement.GetProperty("players");
                 Check.True(players.GetArrayLength() == 1 && players[0].GetProperty("name").GetString() == "Public Player v1", "First-team scope lost its roster.");
                 Check.Equal("paiktis",players[0].GetProperty("public_slug").GetString(),"Historical age must not authorize an identifying URL.");
@@ -68,14 +71,28 @@ internal sealed partial class IdentityHttpChecks
             using (var academy = await Read("lefteria_fc_academy"))
             {
                 Check.True(academy.RootElement.GetProperty("players").GetArrayLength() == 1 && academy.RootElement.GetProperty("players")[0].GetProperty("name").GetString() == "Ανδρέας Πα.", "Academy scope or surname privacy failed.");
+                var fixtures = academy.RootElement.GetProperty("fixtures").EnumerateArray().ToDictionary(row => row.GetProperty("id").GetString()!);
+                var away = fixtures["academy-match"];
+                Check.Equal("2026/27", away.GetProperty("recorded_season").GetString(), "Explicit fixture season missing.");
+                Check.True(!away.GetProperty("club_is_home").GetBoolean(), "Explicit away side was lost.");
+                Check.Equal("competitive", away.GetProperty("recorded_match_category").GetString(), "Cup classification missing.");
+                var missing = fixtures["academy-no-season"];
+                Check.True(!missing.TryGetProperty("recorded_season", out _) && !missing.TryGetProperty("club_is_home", out _),
+                    "Missing season or non-boolean club side was guessed.");
+                Check.Equal("friendly", missing.GetProperty("recorded_match_category").GetString(), "The published friendly competition takes precedence.");
+                var conflicting = fixtures["academy-group-conflict"];
+                Check.True(!conflicting.TryGetProperty("recorded_season", out _) && !conflicting.TryGetProperty("club_is_home", out _),
+                    "Conflicting group references supplied public evidence.");
                 var youth = academy.RootElement.GetProperty("players")[0];
                 Check.Equal("akadimia-paiktis",youth.GetProperty("public_slug").GetString(),"Youth player had a personal identity in the route.");
                 Check.Equal(0,youth.GetProperty("public_slug_aliases").GetArrayLength(),"Historical youth route names were exposed.");
                 Check.True(!youth.GetProperty("public_legacy_id_available").GetBoolean(),"Name-shaped legacy identifier must not be used for a player.");
             }
             await database.AssertSectionsRuntimeBoundaryAsync();
+            await database.AssertFixtureRecordFactsUpgradeAsync(first.Version);
             await database.ApplyPublicSectionsAsync(second);
             Check.True((await database.ApplyPublicSectionsAsync(first)).Noop, "Historical replay must remain safe.");
+            await database.AssertActiveFixtureRecordFactsAsync(second.Version);
             using (var latest = await Read("lefteria_fc"))
             {
                 Check.True(latest.RootElement.GetProperty("players")[0].GetProperty("name").GetString() == "Public Player v2", "Historical replay rolled current publication backwards.");
@@ -106,6 +123,29 @@ internal sealed partial class IdentityHttpChecks
         try { await action(); }
         catch (RosterImportApplyException error) when (error.Code == code) { return; }
         throw new InvalidOperationException("Expected public sections refusal: " + code);
+    }
+
+    private static byte[] SectionsBasisWithFixtureFacts()
+    {
+        var manifest = JsonNode.Parse(PublicContentFixture())!.AsObject();
+        var fixtures = manifest["fixtures"]!.AsArray();
+        fixtures[0]!["is_home"] = true;
+        fixtures[0]!["season"] = "2026/27";
+        var academy = fixtures[1]!;
+        academy["season"] = "2026/27";
+        academy["is_home"] = false;
+        academy["match_type"] = "cup";
+        var missing = academy.DeepClone().AsObject();
+        missing["id"] = "academy-no-season";
+        missing.Remove("season");
+        missing["is_home"] = "false";
+        missing["competition"] = "Φιλικό";
+        fixtures.Add(missing);
+        var conflict = academy.DeepClone().AsObject();
+        conflict["id"] = "academy-group-conflict";
+        conflict["group_id"] = "different-group";
+        fixtures.Add(conflict);
+        return Encoding.UTF8.GetBytes(manifest.ToJsonString());
     }
 
     private static byte[] SectionsFixture(ValidatedPublicContentImport basis, int version, bool changeBase = false)
@@ -141,6 +181,30 @@ internal sealed partial class TestDatabase
     public Task<PublicSectionsImportResult> ApplyPublicSectionsAsync(ValidatedPublicSectionsImport plan) =>
         PostgresPublicSectionsImport.ApplyAsync(plan, fixture.AdminConnectionString, plan.Digest, FixtureConfiguration.ExpectedDatabase, "development");
 
+    public async Task AssertActiveFixtureRecordFactsAsync(int version)
+    {
+        await using var context = CreateContext();
+        var versions = await context.Database.SqlQueryRaw<int>(
+            """SELECT DISTINCT snapshot_version AS "Value" FROM public_sections.academy_fixture_record_facts""").ToArrayAsync();
+        Check.True(versions.SequenceEqual(new[] { version }), "Fixture facts were stale after a new pointer or historical replay.");
+    }
+
+    public async Task AssertFixtureRecordFactsUpgradeAsync(int version)
+    {
+        await using var context = CreateContext();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await ExecuteMigrationOperationsAsync(context, "PublicAcademyFixtureRecordFacts", true);
+        await ExecuteMigrationOperationsAsync(context, "PublicAcademyFixtureRecordFacts", false);
+        var recovered = await context.Database.SqlQueryRaw<int>(
+            """
+            SELECT count(*)::int AS "Value" FROM public_sections.academy_fixture_record_facts
+            WHERE snapshot_version={0} AND id='academy-match' AND group_id='group'
+              AND recorded_season='2026/27' AND club_is_home IS FALSE AND recorded_match_category='competitive'
+            """, version).SingleAsync();
+        Check.Equal(1, recovered, "Installing the migration over a published version did not recover the recorded evidence.");
+        await transaction.RollbackAsync();
+    }
+
     public async Task AssertEmptySectionsMigrationAsync()
     {
         await using var context = CreateContext();
@@ -149,6 +213,7 @@ internal sealed partial class TestDatabase
         // Native ballots reference publication snapshots. Rehearse the empty
         // down/up operations in dependency order, inside the existing rollback
         // transaction. Never drop populated ballot history or use CASCADE.
+        await ExecuteMigrationOperationsAsync(context, "PublicAcademyFixtureRecordFacts", true);
         await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", true);
@@ -158,6 +223,7 @@ internal sealed partial class TestDatabase
         await ExecuteMigrationOperationsAsync(context, "PrivatePotmBallotLedger", false);
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", false);
         await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", false);
+        await ExecuteMigrationOperationsAsync(context, "PublicAcademyFixtureRecordFacts", false);
         await AssertBaseForeignKeyAsync(context);
         await transaction.RollbackAsync(); // Preserve grants and unrelated migration history.
     }
@@ -286,6 +352,8 @@ internal sealed partial class TestDatabase
             "SELECT * FROM public_content.route_legacy_names LIMIT 1",
             "UPDATE public_sections.documents SET display_order=0 WHERE false",
             "DELETE FROM public_sections.current WHERE false",
+            "UPDATE public_sections.academy_fixture_record_facts SET recorded_season=NULL WHERE false",
+            "SELECT public_sections.rebuild_academy_fixture_record_facts()",
             "TRUNCATE public_sections.documents"
         })
         {

@@ -10416,6 +10416,12 @@
               "string"
             ]
           },
+          "club_is_home": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "competition": {
             "type": [
               "null",
@@ -10469,6 +10475,18 @@
             "type": [
               "null",
               "array"
+            ]
+          },
+          "recorded_match_category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recorded_season": {
+            "type": [
+              "null",
+              "string"
             ]
           },
           "season": {
@@ -10543,6 +10561,12 @@
               "string"
             ]
           },
+          "club_is_home": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "competition": {
             "type": [
               "null",
@@ -10603,6 +10627,18 @@
             "type": [
               "null",
               "array"
+            ]
+          },
+          "recorded_match_category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recorded_season": {
+            "type": [
+              "null",
+              "string"
             ]
           },
           "season": {

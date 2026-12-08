@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AcademySeasonSummary from '../../../lib/public/AcademySeasonSummary.svelte';
+  import type { AcademySeasonRecord } from '../../../lib/public/academy-season-record';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicImage from '../../../lib/public/PublicImage.svelte';
   import EditorialPhoto from '../../../lib/public/EditorialPhoto.svelte';
@@ -10,7 +12,7 @@
   import { GROUP_PAGES,groupPagePath,legacyGroupSection,type GroupPage } from '../../../lib/public/group-pages';
   import type { PublicPageData, PublicGroup, PublicFixture } from '../../../lib/public/types';
   import type { SectionPlayer, SectionStaff, PublicSections } from '../../../lib/public/sections-types';
-  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
+  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupSeasonRecord: AcademySeasonRecord | null; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
   const group = $derived(data.group);
   const canonical = $derived(publicCanonicalHref(data.canonicalPath));
   const pageTitle=$derived(GROUP_PAGES.find(([key])=>key===data.section)?.[1]??'ΡΟΣΤΕΡ');
@@ -92,9 +94,10 @@
     {#if results.length}<Fixtures fixtures={results} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί αποτελέσματα για αυτό το τμήμα.</p>{/if}
   </section>
   {:else if data.section==='statistics'}
+  <AcademySeasonSummary record={data.groupSeasonRecord} groupName={group.name} available={data.groupSectionsAvailable} />
   <section class="academy-group-statistics public-section" id="statistics" aria-labelledby="stats-heading" data-testid="group-stats-section">
     <p class="public-eyebrow" data-section-eyebrow>ΣΤΑΤΙΣΤΙΚΑ ΠΟΥ ΕΧΟΥΝ ΔΗΜΟΣΙΕΥΤΕΙ</p><h2 id="stats-heading" data-section-title>ΣΤΑΤΙΣΤΙΚΑ ΑΘΛΗΤΩΝ</h2>
-    <p class="group-stats-description">Ατομικά δημοσιευμένα στατιστικά αθλητών του τμήματος, όταν υπάρχουν. Δεν υπολογίζονται αυθαίρετα αποτελέσματα αγώνων.</p>
+    <p class="group-stats-description">Συμμετοχές, γκολ, ασίστ και λεπτά ανά αθλητή.</p>
     {#if !data.groupSectionsAvailable}<p class="empty-group" role="status">Τα δημοσιευμένα στατιστικά δεν είναι προσωρινά διαθέσιμα.</p>
     {:else if data.groupPlayers.some(player=>player.statistics)}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard scrolling for narrow tables) -->

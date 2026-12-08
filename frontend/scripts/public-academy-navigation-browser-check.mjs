@@ -35,7 +35,11 @@ const service=createServer((req,res)=>{
   if(url.pathname==='/api/public/site')return json(site(owner));
   if(url.pathname==='/api/public/sections'){
     if(mode==='sections-unavailable' && owner===academy)return json({code:'unavailable'},503);
-    return json(publicSections(owner,group));
+    return json(publicSections(owner,group,mode));
+  }
+  if(url.pathname==='/api/public/matches/lookup'){
+    const fixture=publicSections(academy,group,mode).fixtures.find(row=>row.public_slug===url.searchParams.get('selector'));
+    return fixture ? json({fixture,kickoff_at:null}) : json({code:'not_found'},404);
   }
   if(url.pathname==='/api/public/website/pages')return json(owner===club?[navigationDesign]:[]);
   if(url.pathname===navPath){
@@ -197,6 +201,7 @@ try{
     await page.goto(origin+alias,{waitUntil:'domcontentloaded'});
     await page.waitForURL('**'+canonical);
     await page.getByRole('heading',{name:group.name,exact:true}).first().waitFor();
+    await page.setViewportSize({width,height:900});
     await verifyAcademyJourney({page,origin,width,group,setMode:value=>{mode=value;}});
     await page.close();
   }
@@ -205,7 +210,7 @@ try{
   assert.equal(edge.status,404,'The internal SSR side-read is not a bare preview route.');
   assert.ok(!requests.slice(before).some(row=>row.target===navPath),'Bare preview must not proxy internal navigation.');
   assert.ok(requests.every(row=>!row.cookie&&!row.authorization),'SSR forwarded incoming identity.');
-  console.log('Academy navigation and canonical aliases, section headings, six group tabs and contact routing passed at 390px and 1440px, including unavailable public data.');
+  console.log('Academy navigation and canonical aliases, section headings, six group tabs, the published season record, recent match drill-down and contact routing passed at 390px and 1440px, including unavailable public data.');
 }finally{
   await app?.close();runtime?.kill();
   await new Promise(resolve=>service.close(resolve));

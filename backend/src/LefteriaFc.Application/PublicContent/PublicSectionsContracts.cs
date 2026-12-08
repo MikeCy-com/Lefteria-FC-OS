@@ -94,6 +94,12 @@ public record PublicSectionFixture(string Id, string OrganizationId, string Home
     string? Venue, string? Competition, string Status, string? TeamId, string? AcademyGroupId, string? Season, string TeamType)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RecordedSeason { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ClubIsHome { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RecordedMatchCategory { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PublicSlug { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? PublicSlugAliases { get; init; }

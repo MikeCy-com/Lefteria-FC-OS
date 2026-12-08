@@ -39,6 +39,8 @@ BEGIN
 END $columns$;
 GRANT SELECT(version,documents_count,base_public_digest,exported_at) ON public_sections.snapshots TO :"app_role";
 GRANT SELECT ON public_sections.current,public_sections.documents TO :"app_role";
+REVOKE ALL ON public_sections.academy_fixture_record_facts FROM PUBLIC, :"app_role";
+GRANT SELECT ON public_sections.academy_fixture_record_facts TO :"app_role";
 GRANT SELECT ON public_sections.published_roster_routes TO :"app_role";
 
 -- Only the approved projection, never raw draft/published tables.
