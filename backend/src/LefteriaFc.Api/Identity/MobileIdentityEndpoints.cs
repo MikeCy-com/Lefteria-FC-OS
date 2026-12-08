@@ -117,6 +117,7 @@ public static partial class MobileIdentityEndpoints
         MapMobileAvatar(endpoints);
         MapFanCommunityProfile(endpoints);
         MapFanCommunityPosts(endpoints);
+        MapOfficialFanReels(endpoints);
         MapFanCommunityNetwork(endpoints);
         return endpoints;
     }

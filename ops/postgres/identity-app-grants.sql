@@ -951,4 +951,8 @@ GRANT EXECUTE ON FUNCTION club.fan_network_owner(uuid,bigint,uuid,text,text,time
   club.fan_network_page(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,integer),
   club.fan_network_relation(uuid,bigint,uuid,text,text,timestamptz,text,uuid),
   club.fan_network_mail(uuid,bigint,uuid,text,text,timestamptz,uuid,bigint,uuid,text) TO :"app_role";
+REVOKE ALL ON club.official_fan_reels,club.official_reel_likes,club.official_reel_comments FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.visible_reel_comments(uuid,uuid),club.reel_comment_payload(club.official_reel_comments,uuid),
+  club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.fan_reel_action(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,text,boolean,integer) TO :"app_role";
 COMMIT;
