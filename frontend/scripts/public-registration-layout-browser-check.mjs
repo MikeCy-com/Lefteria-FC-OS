@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
 import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 
 const club='lefteria_fc',academy='lefteria_fc_academy';
+const screenshots = process.env.LEFTERIA_UI_ARTIFACTS;
+if (screenshots) await mkdir(screenshots,{recursive:true});
+async function screenshot(page,name,width) {
+  if (screenshots) await page.screenshot({path:join(screenshots,name+'-'+width+'.png'),animations:'disabled'});
+}
 const fixture=createServer((req,res)=>{
   const url=new URL(req.url,'http://fixture.invalid');
   const owner=url.searchParams.get('organization_id')??club;
@@ -18,6 +25,18 @@ const fixture=createServer((req,res)=>{
       address:owner===club?'Fixture club venue':'Fixture academy venue',city:'Limassol',country:'Cyprus',
       phone:'22000000',email:owner===club?'club@example.test':'academy@example.test'},
     academy_groups:[],teams:[],fixtures:[],news:[]});
+  if(url.pathname==='/api/public/sections'){
+    const isClub=owner===club;
+    return json({organization_id:owner,staff:[],gallery:[],seasons:[],modules:[],venues:[],
+      standings:[],products:[],fixtures:[],events:[],partners:[],sponsors:[],reviews:[],
+      academy_groups:[],archived_seasons:[],tickets:[],academy_stats:null,trial_settings:null,branding:null,
+      players:[{id:isClub?'fixture-player':'fixture-academy-player',organization_id:owner,
+        public_slug:isClub?'paiktis-12':'akadimia-paiktis-12',name:isClub?'Ανδρέας Δοκιμής':'Νίκος Δ.',
+        public_legacy_id_available:false,team_type:isClub?'First Team':'Academy',number:isClub?9:null,
+        position:isClub?'Forward':null,image_url:null,bio:isClub?'Βιογραφικό δοκιμής':null,age:null,
+        nationality:null,height:null,weight:null,preferred_foot:null,team_id:null,academy_group_name:null,
+        academy_group_ids:[],previous_clubs:[],statistics:isClub?{appearances:2,goals:0}:null}]});
+  }
   if(url.pathname==='/api/public/academy/navigation')return json({organization_id:academy,academy_groups:[]});
   return json({code:'not_found'},404);
 });
@@ -79,15 +98,80 @@ try{
       await documents.locator('input[type=file]').setInputFiles({
         name:'synthetic-fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 fixture')
       });
+      const dob=page.getByTestId('player-dob');
+      assert.equal(await dob.getAttribute('min'),'2000-01-01');
+      await dob.fill('1999-12-31');
+      await next.click();
+      assert.equal(await dob.getAttribute('aria-invalid'),'true');
+      assert.match(await dob.getAttribute('aria-describedby'),/^player-dob-error$/);
+      assert.match(await page.locator('#player-dob-error').innerText(),/01\/01\/2000/);
+      assert.equal(await dob.evaluate(el=>el===document.activeElement && el.validity.rangeUnderflow),true);
+      await screenshot(page,'registration-birth-date',width);
+      await dob.fill('2000-01-01');
+      assert.equal(await dob.getAttribute('aria-invalid'),null);
+
+      await page.getByTestId('add-player').click();
+      const siblingDob=page.locator('[data-field="child_0_player_dob"]');
+      await siblingDob.fill('1999-12-31');
+      await next.click();
+      assert.equal(await siblingDob.getAttribute('aria-invalid'),'true');
+      assert.equal(await siblingDob.getAttribute('aria-describedby'),'child-dob-error-0');
+      assert.match(await page.locator('#child-dob-error-0').innerText(),/01\/01\/2000/);
+      await siblingDob.fill(new Date().toISOString().slice(0,10));
+      assert.equal(await siblingDob.evaluate(el=>el.validity.rangeOverflow),true);
+      await siblingDob.fill('2004-02-29');
+      assert.equal(await siblingDob.getAttribute('aria-invalid'),null);
+      await page.getByRole('button',{name:'Αφαίρεση παίκτη 2'}).click();
       await next.click();
       await page.waitForFunction(()=>document.activeElement?.matches('[data-testid="step-2"] h2'));
       await page.getByTestId('step-btn-1').click();
       await page.waitForFunction(()=>document.activeElement?.matches('[data-testid="step-1"] h2'));
       assert.equal(await first.inputValue(),'Synthetic');
       assert.equal(posts,0,'Step navigation has no submission or upload');
+
+      // The real public route uses only invented, already-projected identities.
+      await page.addInitScript(()=>{
+        Object.defineProperty(navigator,'share',{configurable:true,value:async payload=>{window.sharedProfile=payload;}});
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copiedProfile=value;}}});
+      });
+      const privateQuery='?unrelated=synthetic-only';
+      const clubProfile=await page.goto(origin+'/player/paiktis-12'+privateQuery,{waitUntil:'networkidle'});
+      assert.equal(clubProfile.status(),200,output);
+      const name=page.getByTestId('player-name');
+      assert.match(await name.textContent(),/Ανδρέας/);
+      assert.match(await page.getByTestId('player-stat-bars').innerText(),/Γκολ\s+0/i);
+      const share=page.getByTestId('player-share');
+      await share.click();
+      const canonical='https://lefteriafc.cy/player/paiktis-12';
+      assert.equal(await page.evaluate(()=>window.sharedProfile.url),canonical);
+      const link=page.getByRole('navigation',{name:'Ενότητες προφίλ'}).getByRole('link',{name:'Στατιστικά'});
+      await link.click();
+      await page.waitForFunction(()=>document.querySelector('a[href="#player-statistics"][aria-current="location"]'));
+      assert.equal(await page.locator('#player-statistics').isVisible(),true);
+      await share.click();
+      assert.equal(await page.evaluate(()=>window.sharedProfile.url),canonical+'#player-statistics');
+      await page.evaluate(()=>{delete navigator.share;});
+      await share.click();
+      assert.equal(await page.evaluate(()=>window.copiedProfile),canonical+'#player-statistics');
+      await page.evaluate(()=>{
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new Error('unavailable');}}});
+      });
+      await share.click();
+      assert.equal(await page.locator('.person-share-fallback').getAttribute('href'),canonical+'#player-statistics');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      await page.getByTestId('player-hero').scrollIntoViewIfNeeded();
+      await screenshot(page,'public-player-share',width);
+      await page.goto(origin+'/player/akadimia-paiktis-12'+privateQuery+'#player-gallery',{waitUntil:'networkidle'});
+      assert.match(await name.textContent(),/Νίκος\s+Δ\./);
+      assert.equal(await page.getByRole('navigation',{name:'Ενότητες προφίλ'}).getByRole('link',{name:'Φωτογραφίες'}).count(),0);
+      await share.click();
+      assert.equal(await page.evaluate(()=>window.sharedProfile.url),'https://lefteriafc.cy/player/akadimia-paiktis-12');
+      assert.equal(await page.locator('.player-return').getAttribute('href'),'/academy/groups');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      assert.equal(posts,0);
     } finally { await page.close(); }
   }
-  console.log('Registration layout: four desktop fields per row, phone stacking, validation, focus and retained values passed.');
+  console.log('Phone and desktop registration validation and public player profile sharing passed.');
 } finally {
   await browser?.close();
   runtime?.kill();

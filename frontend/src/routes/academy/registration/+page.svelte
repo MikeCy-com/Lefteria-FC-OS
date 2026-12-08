@@ -3,7 +3,7 @@
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import Icon from '../../../lib/public/PublicIcon.svelte';
   import type { PublicPageData } from '../../../lib/public/types';
-  import { cyprusRegistrationDate, emergencyRelationships, emergencyRelationshipValue, validRegistrationDate, validSignatureData, signaturePoint, validRegistrationPhone } from '../../../lib/academy/registration-form.ts';
+  import { cyprusRegistrationDate, firstRegistrationBirthDate, lastRegistrationBirthDate, validRegistrationBirthDate, emergencyRelationships, emergencyRelationshipValue, validRegistrationDate, validSignatureData, signaturePoint, validRegistrationPhone } from '../../../lib/academy/registration-form.ts';
 
   let { data }: { data: PublicPageData & {editorialLead:string|null} } = $props();
   const steps = [
@@ -130,13 +130,20 @@
     consent_liability:false,consent_financial:false,
     payment_method:'cash',signature_data:'',signature_date:''
   });
+  let latestBirthDate = $state(lastRegistrationBirthDate());
+  const birthDateMessage = $derived('Επιλέξτε ημερομηνία γέννησης από 01/01/2000 έως ' + latestBirthDate.split('-').reverse().join('/') + '.');
+  function checkBirthDateEdit(key: string, value: string) {
+    latestBirthDate = lastRegistrationBirthDate();
+    if (errors[key] && validRegistrationBirthDate(value, latestBirthDate)) delete errors[key];
+  }
   const required = (value:string) => value.trim().length > 0;
   function validate(step:number) {
     const issues:Record<string,string> = {};
     const must = (key: keyof typeof form, valid:boolean) => { if(!valid) issues[key] = 'Υποχρεωτικό πεδίο'; };
     if(step===1) {
       for(const key of ['player_first_name','player_last_name','player_address','player_city'] as const) must(key,required(form[key]));
-      must('player_dob',validRegistrationDate(form.player_dob) && form.player_dob < cyprusRegistrationDate());
+      latestBirthDate = lastRegistrationBirthDate();
+      if (!validRegistrationBirthDate(form.player_dob, latestBirthDate)) issues.player_dob = birthDateMessage;
       must('player_gender', ['male','female'].includes(form.player_gender));
       must('preferred_number',numberValid(form.preferred_number));
       must('preferred_print_name',printNameValid(form.preferred_print_name));
@@ -147,9 +154,8 @@
       for(const [i,child] of additionalPlayers.entries()){
         for(const key of ['player_first_name','player_last_name','player_address','player_city','preferred_print_name'] as const)
           if(!required(child[key]))issues['child_'+i+'_'+key]='Υποχρεωτικό πεδίο';
-        if(!validRegistrationDate(child.player_dob) ||
-          child.player_dob>=cyprusRegistrationDate())
-          issues['child_'+i+'_player_dob']='Ελέγξτε την ημερομηνία γέννησης';
+        if (!validRegistrationBirthDate(child.player_dob, latestBirthDate))
+          issues['child_'+i+'_player_dob'] = birthDateMessage;
         if(!['male','female'].includes(child.player_gender))
           issues['child_'+i+'_player_gender']='Επιλέξτε φύλο';
         if(!['yes','no'].includes(child.koa_health_card_status))
@@ -353,7 +359,13 @@
                   <legend class="sr-only">Στοιχεία Παίκτη</legend>
                   <label>Όνομα <span>*</span><input data-field="player_first_name" bind:value={form.player_first_name} maxlength="100" required data-testid="player-first-name" placeholder="π.χ. Γιώργος"/>{#if errors.player_first_name}<small role="alert">{errors.player_first_name}</small>{/if}</label>
                   <label>Επώνυμο <span>*</span><input data-field="player_last_name" bind:value={form.player_last_name} maxlength="100" required data-testid="player-last-name" placeholder="π.χ. Παπαδόπουλος"/></label>
-                  <label>Ημερομηνία Γέννησης <span>*</span><input type="date" data-field="player_dob" bind:value={form.player_dob} required data-testid="player-dob"/></label>
+                  <label>Ημερομηνία Γέννησης <span>*</span>
+                    <input type="date" data-field="player_dob" bind:value={form.player_dob} required data-testid="player-dob"
+                      min={firstRegistrationBirthDate} max={latestBirthDate} aria-invalid={errors.player_dob ? 'true' : undefined}
+                      aria-describedby={errors.player_dob ? 'player-dob-error' : undefined}
+                      onfocus={() => latestBirthDate = lastRegistrationBirthDate()} oninput={event => checkBirthDateEdit('player_dob', event.currentTarget.value)}/>
+                    {#if errors.player_dob}<small id="player-dob-error">{errors.player_dob}</small>{/if}
+                  </label>
                   <label>Φύλο <span>*</span><select data-field="player_gender" bind:value={form.player_gender} required data-testid="player-gender"><option value="">Επιλέξτε...</option><option value="male">Αγόρι</option><option value="female">Κορίτσι</option></select></label>
                   <label class="registration-address registration-wide-field">Διεύθυνση Κατοικίας <span>*</span><input data-field="player_address" bind:value={form.player_address} maxlength="200" required data-testid="player-address"/></label>
                   <label>Πόλη <span>*</span><input data-field="player_city" bind:value={form.player_city} maxlength="100" required data-testid="player-city"/></label>
@@ -412,7 +424,13 @@
                       <legend class="sr-only">Στοιχεία παίκτη {i+2}</legend>
                       <label>Όνομα <span>*</span><input data-field={'child_'+i+'_player_first_name'} bind:value={child.player_first_name} maxlength="100" required data-testid="additional-first-name"/></label>
                       <label>Επώνυμο <span>*</span><input data-field={'child_'+i+'_player_last_name'} bind:value={child.player_last_name} maxlength="100" required/></label>
-                      <label>Ημερομηνία γέννησης <span>*</span><input type="date" data-field={'child_'+i+'_player_dob'} bind:value={child.player_dob} required/></label>
+                      <label>Ημερομηνία γέννησης <span>*</span>
+                        <input type="date" data-field={'child_'+i+'_player_dob'} bind:value={child.player_dob} required
+                          min={firstRegistrationBirthDate} max={latestBirthDate} aria-invalid={errors['child_'+i+'_player_dob'] ? 'true' : undefined}
+                          aria-describedby={errors['child_'+i+'_player_dob'] ? 'child-dob-error-'+i : undefined}
+                          onfocus={() => latestBirthDate = lastRegistrationBirthDate()} oninput={event => checkBirthDateEdit('child_'+i+'_player_dob', event.currentTarget.value)}/>
+                        {#if errors['child_'+i+'_player_dob']}<small id={'child-dob-error-'+i}>{errors['child_'+i+'_player_dob']}</small>{/if}
+                      </label>
                       <label>Φύλο <span>*</span><select data-field={'child_'+i+'_player_gender'} bind:value={child.player_gender} required><option value="">Επιλέξτε...</option><option value="male">Αγόρι</option><option value="female">Κορίτσι</option></select></label>
                       <label class="registration-full registration-wide-field">Διεύθυνση κατοικίας <span>*</span><input data-field={'child_'+i+'_player_address'} bind:value={child.player_address} maxlength="200" required/></label>
                       <label>Πόλη <span>*</span><input data-field={'child_'+i+'_player_city'} bind:value={child.player_city} maxlength="100" required/></label>

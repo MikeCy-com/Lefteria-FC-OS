@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
-import {cyprusRegistrationDate,validRegistrationDate,emergencyRelationshipValue,validSignatureData,signaturePoint,validRegistrationPhone} from '../src/lib/academy/registration-form.ts';
+import {cyprusRegistrationDate,firstRegistrationBirthDate,lastRegistrationBirthDate,validRegistrationBirthDate,validRegistrationDate,emergencyRelationshipValue,validSignatureData,signaturePoint,validRegistrationPhone} from '../src/lib/academy/registration-form.ts';
 
 const load = (path) => readFileSync(new URL(path,import.meta.url),'utf8');
 const page=load('../src/routes/academy/registration/+page.svelte');
@@ -129,7 +129,11 @@ test('emergency relationship and Cyprus signature date preserve the submission c
  assert.match(page,/if\(!signatureDateChosen\)form.signature_date=cyprusRegistrationDate\(\)/);
  assert.match(page,/onchange=\{\(\)=>signatureDateChosen=true\}/);
  assert.match(page,/validRegistrationDate\(docs.expiry\)/);
- assert.match(page,/validRegistrationDate\(child.player_dob\)/);
+ const latest=lastRegistrationBirthDate(new Date('2026-07-01T21:30:00Z'));
+ assert.equal(latest,'2026-06-30');
+ assert.equal(lastRegistrationBirthDate(new Date('2024-03-01T00:00:00Z')),'2024-02-29');
+ for (const date of [firstRegistrationBirthDate, latest, '2024-02-29']) assert.equal(validRegistrationBirthDate(date,latest),true);
+ for (const date of ['1999-12-31','2026-07-01','2024-02-30','']) assert.equal(validRegistrationBirthDate(date,latest),false);
  assert.match(page,/emergencyRelationshipValue\(emergencyChoice,emergencyOther\)/);
 });
 
