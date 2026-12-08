@@ -175,8 +175,36 @@ jobs:
           probe_db=lefteria_identity_forward_probe
           docker exec identity-postgres createdb -p 54329 -U "$POSTGRES_USER" "$probe_db"
           trap 'docker exec identity-postgres dropdb --if-exists -p 54329 -U "$POSTGRES_USER" lefteria_identity_forward_probe' EXIT
-          LEFTERIA_MIGRATION_CONNECTION="Host=127.0.0.1;Port=54329;Database=$probe_db;Username=$POSTGRES_USER;Password=$POSTGRES_PASSWORD" \
+          (
+            export LEFTERIA_MIGRATION_CONNECTION="Host=127.0.0.1;Port=54329;Database=$probe_db;Username=$POSTGRES_USER;Password=$POSTGRES_PASSWORD"
+            ef=(--context LefteriaDbContext --project backend/src/LefteriaFc.Infrastructure --startup-project backend/src/LefteriaFc.Api --configuration Release --no-build)
+            previous=20261209003000_TrainingHubAcademyAdultPublication
+            exact=20261209004500_ExactOfficialFanReel
+            sql=(docker exec -i identity-postgres psql -X -At -v ON_ERROR_STOP=1 -p 54329 -U "$POSTGRES_USER" -d "$probe_db")
+            dotnet ef database update "$previous" "${ef[@]}"
+            "${sql[@]}" <<'SQL'
+          INSERT INTO club.official_fan_reels(id,organization_id,title,caption,provider,media_url,published,published_at)
+          VALUES ('00000000-0000-4000-8000-000000000001','lefteria_fc','Probe','','direct','/probe.mp4',
+                  '{"title":"Probe","caption":"","provider":"direct","media_url":"/probe.mp4"}',now());
+          SQL
+            snapshot() {
+              "${sql[@]}" <<'SQL'
+          SELECT oid,proacl,md5(pg_get_functiondef(oid)) FROM pg_proc
+          WHERE oid='club.fan_reel_action(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,text,boolean,integer)'::regprocedure;
+          SELECT md5(to_jsonb(r)::text) FROM club.official_fan_reels r WHERE id='00000000-0000-4000-8000-000000000001';
+          SELECT to_regprocedure('club.published_fan_reel_card(club.official_fan_reels,uuid)') IS NOT NULL;
+          SQL
+            }
+            before="$(snapshot)"
+            dotnet ef database update "$exact" "${ef[@]}"
+            applied="$(snapshot)"
+            dotnet ef database update "$previous" "${ef[@]}"
+            [[ "$(snapshot)" == "$before" && "$applied" != "$before" ]]
+            dotnet ef database update "$exact" "${ef[@]}"
+            [[ "$(snapshot)" == "$applied" ]]
+            # Continue forward if later migrations follow the tested pair.
             dotnet backend/src/LefteriaFc.Api/bin/Release/net10.0/LefteriaFc.Api.dll --migrate
+          )
           primary_count="$(docker exec identity-postgres psql -X -At -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'SELECT count(*) FROM "__EFMigrationsHistory"')"
           probe_count="$(docker exec identity-postgres psql -X -At -p 54329 -U "$POSTGRES_USER" -d "$probe_db" -c 'SELECT count(*) FROM "__EFMigrationsHistory"')"
           [[ "$primary_count" =~ ^[0-9]+$ && "$primary_count" == "$probe_count" && "$primary_count" -gt 0 ]]

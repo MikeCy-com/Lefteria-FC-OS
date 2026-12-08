@@ -2,13 +2,14 @@
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {ReelComment} from '../fan-reels.ts';
-  let {id,controller,onClose,onWithdrawn,onChanged}:{id:string;controller:MobileAuthController;
-    onClose:()=>void;onWithdrawn:()=>void;onChanged:()=>void}=$props();
+  let {id,controller,onClose,onWithdrawn,onDenied,onChanged}:{id:string;controller:MobileAuthController;
+    onClose:()=>void;onWithdrawn:()=>void;onDenied:(cause:unknown)=>void;onChanged:()=>void}=$props();
   let sheet:HTMLDialogElement, rows=$state<ReelComment[]>([]), next=$state<number|null>(null);
   let text=$state(''), reply=$state<ReelComment|null>(null), remove=$state<string|null>(null);
   let busy=$state(false), error=$state(''), loaded=$state(false), requestId='';
   function report(cause:unknown) {
     const status=cause && typeof cause==='object' && 'status' in cause?cause.status:undefined;
+    if(status===401 || status===403){onDenied(cause);return;}
     if(status===404){onWithdrawn();return;}
     error=status===429?'Έχεις στείλει πολλά σχόλια. Δοκίμασε ξανά αργότερα.':'Η ενέργεια δεν επιβεβαιώθηκε. Δοκίμασε ξανά.';
   }
@@ -17,6 +18,15 @@
     const unique=new Map((offset?rows:[]).map(row=>[row.id,row]));
     for(const row of result.items)unique.set(row.id,row);
     rows=[...unique.values()];next=result.next_offset;loaded=true;
+  }
+  async function reportWrite(cause:unknown) {
+    const status=cause && typeof cause==='object' && 'status' in cause?cause.status:undefined;
+    if(status!==403 && status!==404){report(cause);return;}
+    // A moderator can remove a reply target or restrict posting while the Reel is still visible.
+    try {
+      await fetchPage(0);
+      error=status===403?'Δεν επιτρέπεται η αλλαγή σχολίων από αυτόν τον λογαριασμό.':'Το σχόλιο δεν είναι πλέον διαθέσιμο.';
+    } catch(readError){report(readError);}
   }
   async function load(offset=0) {
     if(busy)return;
@@ -31,13 +41,13 @@
     try {
       const row=await controller.saveReelComment(id,requestId,reply?.id??null,text);
       rows=[...rows.filter(other=>other.id!==row.id),row];text='';reply=null;requestId='';onChanged();
-    }catch(cause){report(cause);}finally{busy=false;}
+    }catch(cause){await reportWrite(cause);}finally{busy=false;}
   }
   async function erase(commentId:string) {
     if(busy)return;
     busy=true;error='';
     try {await controller.deleteReelComment(id,commentId);remove=null;await fetchPage(0);onChanged();}
-    catch(cause){report(cause);}finally{busy=false;}
+    catch(cause){await reportWrite(cause);}finally{busy=false;}
   }
   onMount(()=>{sheet.showModal();void load();});
 </script>

@@ -95,6 +95,10 @@ The pinned application additionally declares these five mobile patterns at [App.
 
 On an eligible first-team match, a signed-in Fan can adjust either score with the stepper or enter it directly until kickoff. After full time the match displays the Fan’s saved prediction alongside the player-of-the-match ballot. The closed ballot shows the winning player’s vote count and the total votes cast. Browser coverage uses the mobile match route and the Fan’s prediction list. [Original mobile match detail](https://github.com/MikeCy-com/Lefteria-FC/blob/91eafcc9efd01ad177b4f13a869cd5af7041e5b2/frontend/src/mobile/components/MatchDetailPage.jsx)
 
+A signed-in Fan opening a Reel from Home lands on the selected video even after another publication moves it past the first page. The viewer reads the published Reel by ID with the current mobile session. A withdrawn Reel offers a link to browse the feed. The channel without a selection opens newest first. [Original Reel selection](https://github.com/MikeCy-com/Lefteria-FC/blob/91eafcc9efd01ad177b4f13a869cd5af7041e5b2/frontend/src/mobile/pages/ReelsPage.jsx#L527-L542)
+
+Migration `20261209004500_ExactOfficialFanReel` adds a read operation to the existing Fan Reel function. Its Down restores the previous list projection and removes the helper. Roll back the app before reverting the migration so clients using the new endpoint can still read the selected video during the transition.
+
 ## Admin entry, realm and original deep links
 
 [Original admin routes](https://github.com/MikeCy-com/Lefteria-FC/blob/380b4022f0ab0db95fbc52a8613711160a5037a5/frontend/src/App.js#L2317) declare exactly:
