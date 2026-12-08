@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
+  import type {AcademyYouthLessonAccess} from '../academy-youth-lesson.ts';
   import type {TrainingAutoReleasePreference} from '../training-delivery.ts';
   import type {TrainingRole,TrainingEnrollment} from '../training-enrollment.ts';
   import {classroomLabels} from '../player-classrooms.ts';
@@ -12,8 +13,8 @@
   import MobileFanTrainingPushPreference from './MobileFanTrainingPushPreference.svelte';
   import type {EducationCode} from '../training-achievements.ts';
   import './mobile-theme.css';
-  let {controller,role,compact=false,learnerName='',onOpen,onLegacy}:{
-    controller:MobileAuthController;role:TrainingRole;compact?:boolean;learnerName?:string;
+  let {controller,role,compact=false,learnerName='',onOpen,onLegacy,youthLesson}:{
+    controller:MobileAuthController;role:TrainingRole;compact?:boolean;learnerName?:string;youthLesson?:AcademyYouthLessonAccess;
     onOpen:()=>void|Promise<void>;onLegacy:()=>void|Promise<void>;
   }=$props();
   let enrollment=$state<TrainingEnrollment|null>(null),busy=$state(true);
@@ -124,7 +125,7 @@
         </div>
         <div class="current-lesson">
           {#key enrollment.classification_changed}
-            <MobileTrainingJourney {controller} onClassificationApplied={()=>void refresh(false,true)}/>
+            <MobileTrainingJourney {controller} {youthLesson} onClassificationApplied={()=>void refresh(false,true)}/>
           {/key}
         </div>
         <aside class="app-surface training-classroom" aria-label="Ποδοσφαιρική τάξη">

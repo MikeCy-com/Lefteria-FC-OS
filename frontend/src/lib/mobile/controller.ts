@@ -13,8 +13,16 @@ import { parseCoachTrainingAttendance } from './coach-training-attendance.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {ACADEMY_ADULT_PATHWAY,type AcademyAdultPathwayAccess} from './academy-adult-pathway.ts';
+import {
+  ACADEMY_REMINDER_PREFERENCE,ACADEMY_REMINDER_DISABLE,readAcademyReminderPreference,type AcademyReminderPreferenceAccess
+} from './academy-reminder-preference.ts';
 import {ACADEMY_AGE_PATHWAY,readAcademyPathwayStatus,type AcademyAgeSession} from './academy-age-pathway.ts';
 import {ACADEMY_YOUTH_CONTINUATION_ROUTES,parseContinuationState,type AcademyYouthContinuationAccess} from './academy-youth-continuation.ts';
+import {ACADEMY_YOUTH_LESSON_STATE,ACADEMY_YOUTH_LESSON_START,ACADEMY_YOUTH_LESSON_READ,
+  ACADEMY_YOUTH_EXACT_REMINDERS,
+  academyReminderPreference,youthExactReminderUnit,
+  boundedYouthJSON,confirmYouthStart,validYouthLessonId,youthLessonState,
+  type AcademyYouthLessonAccess} from './academy-youth-lesson.ts';
 import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
   type TrainingPushQuietHours,type TrainingPushQuietHoursRequest} from './training-push-quiet-hours.ts';
 import {validPassingGame,type PassingGameRequest,type PassingGameResult,type PassingSubmission} from './football-iq.ts';
@@ -2004,7 +2012,74 @@ export function createMobileAuthController(options: {
           const reply=await request(ACADEMY_AGE_PATHWAY,signal);
           const status=await readAcademyPathwayStatus(reply,signal,valid);
           if(!valid()||status===null)return null;
-          if(status==='youth')return {status};
+          if(status==='youth'){
+            const current=()=>isCurrent()&&liveView()&&!signal.aborted;
+            const invoke=(path:typeof ACADEMY_YOUTH_LESSON_STATE|typeof ACADEMY_YOUTH_LESSON_START|typeof ACADEMY_YOUTH_LESSON_READ|
+              typeof ACADEMY_YOUTH_EXACT_REMINDERS|typeof ACADEMY_REMINDER_PREFERENCE|typeof ACADEMY_REMINDER_DISABLE,
+              nextSignal:AbortSignal,body?:object)=>{
+              if(nextSignal.aborted||!current())throw new ApiFailure(403,'Η διαδρομή δεν επιβεβαιώθηκε.');
+              return (options.fetch??globalThis.fetch)(options.baseUrl+path,{
+                method:body===undefined&&path!==ACADEMY_REMINDER_DISABLE?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:nextSignal,
+                headers:{Authorization:`Bearer ${sessionToken}`,Accept:'application/json',
+                  ...(body===undefined?{}:{'Content-Type':'application/json'})},
+                body:body===undefined?undefined:JSON.stringify(body)
+              });
+            };
+            const access:AcademyYouthLessonAccess={
+              isCurrent:current,
+              async state(nextSignal){
+                try{
+                  const wire=await boundedYouthJSON(await invoke(ACADEMY_YOUTH_LESSON_STATE,nextSignal),nextSignal,current,384);
+                  return wire!==null&&current()&&!nextSignal.aborted?youthLessonState(wire):null;
+                }catch{return null;}
+              },
+              async quietDelivery(action,nextSignal){
+                try{
+                  // Preserve explicit core operations without opting this route
+                  // into claim-capable v3 delivery of any just-replaced unit.
+                  const wire=await boundedYouthJSON(await invoke(ACADEMY_YOUTH_LESSON_READ,nextSignal,action),nextSignal,current,450_000);
+                  if(wire===null||!current()||nextSignal.aborted)return null;
+                  const decoded:unknown=JSON.parse(wire);
+                  if(!validTrainingDelivery(decoded,action)||
+                    Object.hasOwn(decoded,'quiz_reminders_enabled')||Object.hasOwn(decoded,'quiz_reminder')||
+                    Object.hasOwn(decoded,'lesson_ready_notice')||Object.hasOwn(decoded,'quiz_ready_notice'))return null;
+                  return decoded;
+                }catch{return null;}
+              },
+              async preference(nextSignal){
+                try{
+                  const wire=await boundedYouthJSON(await invoke(ACADEMY_REMINDER_PREFERENCE,nextSignal),nextSignal,current,64);
+                  return wire!==null&&current()&&!nextSignal.aborted?academyReminderPreference(wire):null;
+                }catch{return null;}
+              },
+              async disableReminder(nextSignal){
+                try{
+                  const wire=await boundedYouthJSON(await invoke(ACADEMY_REMINDER_DISABLE,nextSignal),nextSignal,current,64);
+                  return wire!==null&&current()&&!nextSignal.aborted&&academyReminderPreference(wire)===false;
+                }catch{return false;}
+              },
+              async reminders(pair,nextSignal,wanted){
+                if(!validYouthLessonId(pair.assignment_id)||!validYouthLessonId(pair.unit_version_id))return null;
+                try{
+                  const body={operation:wanted===undefined?'read':'set_reminders',
+                    assignment_id:pair.assignment_id,unit_version_id:pair.unit_version_id,
+                    ...(wanted===undefined?{}:{reminders_enabled:wanted})};
+                  const wire=await boundedYouthJSON(await invoke(ACADEMY_YOUTH_EXACT_REMINDERS,nextSignal,body),nextSignal,current,450_000);
+                  return wire!==null&&current()&&!nextSignal.aborted?youthExactReminderUnit(wire,pair,wanted):null;
+                }catch{return null;}
+              },
+              async start(pair,nextSignal){
+                if(!validYouthLessonId(pair.assignment_id)||!validYouthLessonId(pair.unit_version_id))return false;
+                try{
+                  const reply=await invoke(ACADEMY_YOUTH_LESSON_START,nextSignal,{
+                    assignment_id:pair.assignment_id,unit_version_id:pair.unit_version_id
+                  });
+                  return await confirmYouthStart(reply,nextSignal,current)&&current()&&!nextSignal.aborted;
+                }catch{return false;}
+              }
+            };
+            return {status,access};
+          }
           const access:AcademyAdultPathwayAccess={
             isCurrent:()=>isCurrent()&&liveView(),
             subscribe(invalidate){
@@ -2054,7 +2129,28 @@ export function createMobileAuthController(options: {
               });
             }
           };
-          return {status,access,continuation};
+          // Issued only by the confirmed adult Academy branch. Two fixed
+          // methods, no caller URI/options/body and no enabling capability.
+          const currentAdult=access.isCurrent;
+          async function readReminderPreference(disable:boolean,signal:AbortSignal):Promise<boolean|null>{
+            const live=()=>currentAdult()&&!signal.aborted;
+            if(!live())return null;
+            try{
+              const response=await (options.fetch??globalThis.fetch)(
+                options.baseUrl+(disable?ACADEMY_REMINDER_DISABLE:ACADEMY_REMINDER_PREFERENCE),{
+                  method:disable?'POST':'GET',credentials:'omit',cache:'no-store',redirect:'error',signal,
+                  headers:{Authorization:`Bearer ${sessionToken}`,Accept:'application/json'}
+                });
+              const result=await readAcademyReminderPreference(response,signal,live);
+              return live()&&(!disable||result===false)?result:null;
+            }catch{return null;}
+          }
+          const reminderPreference:AcademyReminderPreferenceAccess={
+            isCurrent:currentAdult,
+            preference:signal=>readReminderPreference(false,signal),
+            disableReminder:async signal=>await readReminderPreference(true,signal)===false
+          };
+          return {status,access,continuation,reminderPreference};
         }catch{return null;}
       }};
     },
