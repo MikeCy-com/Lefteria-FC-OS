@@ -51,7 +51,8 @@ test('entry waits for server enrollment and does not start legacy lesson or quiz
   assert.ok(controller.includes("chatRequest('/api/mobile/hub/training-enrollment'+(start?'/start':''),start?'POST':'GET')"));
   assert.ok(route.includes("activeTab==='traininghub'&&(role==='player'||role==='fan')"));
   assert.match(route,/desktopNavigation = new MediaQuery\('\(min-width: 1024px\)'\)/);
-  assert.match(route,/\{#if role==='player'\|\|\(role==='fan'&&desktopNavigation\.current\)\}\s*<MobileTrainingHub[^>]*compact=\{true\}/);
+  assert.match(route,/\{#if role==='player'&&academyAgePathway\}\s*<MobileAcademyAgePathwayGate \{controller\} compact=\{true\} scopeCurrent=\{\(\)=>academyPathwayScope\('home'\)\} onOpen=\{\(\)=>openTab\('traininghub'\)\}>\s*\{#snippet youth\(\)\}<MobileTrainingHub \{controller\} role="player" compact=\{true\}/);
+  assert.match(route,/\{:else if role==='player'\|\|\(role==='fan'&&desktopNavigation\.current\)\}\s*<MobileTrainingHub \{controller\} \{role\} compact=\{true\}/);
   assert.match(route,/title: 'Εκπαίδευση', tabs: \[[^\]]*'traininghub'/);
   assert.match(route,/const tabs=allowedTabs\(role\)/);
   assert.match(route,/group\.tabs\.filter\(tab=>tabs\.includes\(tab\)\)/);

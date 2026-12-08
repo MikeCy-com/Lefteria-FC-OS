@@ -95,6 +95,37 @@ jobs:
           done
           cat "$RUNNER_TEMP/adult-editorial-fixture.log"
           exit 1
+      - name: Verify the Academy age route before mounting Player learning
+        working-directory: frontend
+        run: |
+          node scripts/academy-adult-pathway-render-check.mjs
+          run_age_pathway() (
+            local mode="$1" port="$2"
+            if [[ "$mode" == on ]]; then
+              export ACADEMY_MOBILE_AGE_PATHWAY_ENABLED=true
+              args=()
+            else
+              unset ACADEMY_MOBILE_AGE_PATHWAY_ENABLED
+              args=(--off)
+            fi
+            local url="http://127.0.0.1:$port"
+            local log="$RUNNER_TEMP/academy-age-pathway-$mode.log"
+            node node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port "$port" --strictPort >"$log" 2>&1 &
+            local fixture_pid=$!
+            trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+            for _ in {1..30}; do
+              if curl --noproxy '*' -fsS -o /dev/null "$url/app"; then
+                LEFTERIA_ACADEMY_AGE_ROUTING_URL="$url" node scripts/academy-age-pathway-app-check.mjs "${args[@]}"
+                exit
+              fi
+              if ! kill -0 "$fixture_pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            cat "$log"
+            exit 1
+          )
+          run_age_pathway on 4175
+          run_age_pathway off 4176
       - name: Verify public navigation, desktop rail and mobile category links
         working-directory: frontend
         run: node scripts/public-academy-navigation-browser-check.mjs

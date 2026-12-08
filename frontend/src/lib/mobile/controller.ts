@@ -11,6 +11,8 @@ import {readFanCommunityProfile,readPrivateFanCover,type FanProfileChanges} from
 import { parseCoachTrainingAttendance } from './coach-training-attendance.ts';
 import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guardian-learning-summary.ts';
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
+import {ACADEMY_ADULT_PATHWAY,type AcademyAdultPathwayAccess} from './academy-adult-pathway.ts';
+import {ACADEMY_AGE_PATHWAY,readAcademyPathwayStatus,type AcademyAgeSession} from './academy-age-pathway.ts';
 import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
   type TrainingPushQuietHours,type TrainingPushQuietHoursRequest} from './training-push-quiet-hours.ts';
 import {validPassingGame,type PassingGameRequest,type PassingGameResult,type PassingSubmission} from './football-iq.ts';
@@ -1979,6 +1981,45 @@ export function createMobileAuthController(options: {
       if(!validFanHubCompleted(result,page))
         throw new Error('Unverified fan completion.');
       return result;
+    },
+    academyAgePathwaySession():AcademyAgeSession|null {
+      const current=state.user,sessionToken=token,sessionRevision=revision;
+      const isCurrent=()=>!!current&&!!sessionToken&&current.role==='player'&&state.status==='authenticated'&&
+        state.user?.id===current.id&&state.user.phone===current.phone&&state.user.role==='player'&&
+        state.user.current_role_available&&token===sessionToken&&revision===sessionRevision;
+      if(!isCurrent())return null;
+      const request=(path:typeof ACADEMY_AGE_PATHWAY|typeof ACADEMY_ADULT_PATHWAY,signal:AbortSignal)=>{
+        if(signal.aborted||!isCurrent())throw new ApiFailure(401,'Η συνεδρία δεν επιβεβαιώθηκε.');
+        return (options.fetch??globalThis.fetch)(options.baseUrl+path,{
+          method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal,
+          headers:{Authorization:`Bearer ${sessionToken}`,Accept:'application/json'}
+        });
+      };
+      return {isCurrent,async read(signal,liveView){
+        const valid=()=>!signal.aborted&&isCurrent()&&liveView();
+        if(!valid())return null;
+        try{
+          const reply=await request(ACADEMY_AGE_PATHWAY,signal);
+          const status=await readAcademyPathwayStatus(reply,signal,valid);
+          if(!valid()||status===null)return null;
+          if(status==='youth')return {status};
+          const access:AcademyAdultPathwayAccess={
+            isCurrent:()=>isCurrent()&&liveView(),
+            subscribe(invalidate){
+              let invalid=false;
+              return store.subscribe(()=>{
+                if(!invalid&&!access.isCurrent()){invalid=true;invalidate();}
+              });
+            },
+            request(path,init){
+              if(path!==ACADEMY_ADULT_PATHWAY||!init.signal||!access.isCurrent())
+                throw new ApiFailure(403,'Η διαδρομή δεν επιβεβαιώθηκε.');
+              return request(ACADEMY_ADULT_PATHWAY,init.signal);
+            }
+          };
+          return {status,access};
+        }catch{return null;}
+      }};
     },
     async trainingEnrollment(start=false):Promise<TrainingAccess> {
       const role=state.user?.role;

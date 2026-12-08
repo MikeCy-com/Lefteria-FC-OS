@@ -5,8 +5,9 @@
   import type {PlayerClassroomPage,PlayerClassroomOrganization} from '../player-classrooms.ts';
   import './mobile-theme.css';
 
-  let {controller}:{controller:MobileAuthController}=$props();
-  let organization=$state<PlayerClassroomOrganization>('lefteria_fc_academy');
+  let {controller,fixedOrganization}:{controller:MobileAuthController;fixedOrganization?:PlayerClassroomOrganization}=$props();
+  let selectedOrganization=$state<PlayerClassroomOrganization>('lefteria_fc_academy');
+  const organization=$derived(fixedOrganization??selectedOrganization);
   let page=$state<PlayerClassroomPage|null>(null);
   let busy=$state(true),error=$state<string|null>(null);
   let alive=false,generation=0;
@@ -44,12 +45,14 @@
       συμπαικτών. Κάθε νέος αθλητής ξεκινά από την αρχή.</p>
   </header>
   <div class="organizations" role="group" aria-label="Οργανισμός ποδοσφαιρικής τάξης">
-    <button type="button" aria-pressed={organization==='lefteria_fc_academy'}
-      class:chosen={organization==='lefteria_fc_academy'} disabled={busy}
-      onclick={()=>organization='lefteria_fc_academy'}>Ακαδημία</button>
-    <button type="button" aria-pressed={organization==='lefteria_fc'}
-      class:chosen={organization==='lefteria_fc'} disabled={busy}
-      onclick={()=>organization='lefteria_fc'}>Πρώτη Ομάδα</button>
+    {#if !fixedOrganization}
+      <button type="button" aria-pressed={organization==='lefteria_fc_academy'}
+        class:chosen={organization==='lefteria_fc_academy'} disabled={busy}
+        onclick={()=>selectedOrganization='lefteria_fc_academy'}>Ακαδημία</button>
+      <button type="button" aria-pressed={organization==='lefteria_fc'}
+        class:chosen={organization==='lefteria_fc'} disabled={busy}
+        onclick={()=>selectedOrganization='lefteria_fc'}>Πρώτη Ομάδα</button>
+    {/if}
     <button type="button" disabled={busy} onclick={()=>void refresh(organization)}>Ανανέωση</button>
   </div>
   {#if busy}

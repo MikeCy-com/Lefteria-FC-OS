@@ -8,7 +8,9 @@ const component=read('frontend/src/lib/mobile/components/MobilePublishedHubEduca
 const route=read('frontend/src/routes/app/[...path]/+page.svelte');
 test('real parent/player HUB mounts individual approved pathway, not shared archive',()=>{
  assert.doesNotMatch(route,/import MobilePublishedHubEducation from/);
- assert.match(route,/\{#if role === 'parent' \|\| role === 'player'\}\s*<MobilePersonalLearningJourney \{controller\} viewerRole=\{role\}\/>/);
+ assert.match(route,/\{#snippet legacy\(legacyRole:'parent'\|'player', fixedOrganization\?:'lefteria_fc_academy'\|'lefteria_fc'\)\}/);
+ assert.match(route,/<MobilePersonalLearningJourney \{controller\} viewerRole=\{legacyRole\} \{fixedOrganization\}\/>/);
+ assert.match(route,/\{#if role==='player'&&academyAgePathway\}[\s\S]*?\{:else\}\s*\{@render legacy\(role\)\}/);
  assert.doesNotMatch(route,/<MobilePublishedHubEducation/);
  assert.match(route,/\{#if role === 'fan'\}\s*<MobileFanPayablHub \{controller\}/);
  assert.match(component,/getPublishedHubEducation\(organization,0\)/);

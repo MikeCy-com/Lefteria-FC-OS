@@ -11,7 +11,12 @@ const validation=read('frontend/src/lib/mobile/coach-feedback.ts');
 
 test('player Hub mounts own private inbox; parent and fan cannot mount it',()=>{
  assert.match(route,/import MobilePlayerCoachFeedback from/);
- assert.match(route,/\{#if role\s*===\s*'player'\}\s*<div>\s*<MobilePlayerClassrooms \{controller\}\/>\s*<MobilePlayerCoachFeedback \{controller\}/);
+ const legacy=route.split('{#snippet legacy(')[1]?.split('{/snippet}')[0];
+ assert.ok(legacy);
+ assert.match(legacy,/\{#if legacyRole === 'player'\}\s*<div>\s*<MobilePlayerClassrooms \{controller\} \{fixedOrganization\}\/>\s*\{#if fixedOrganization===undefined\}<MobilePlayerCoachFeedback \{controller\} \/>/);
+ const routed=route.split('{/snippet}\n            {#if role===\'player\'&&academyAgePathway}')[1]?.split('parentChildId !== null')[0];
+ assert.ok(routed);
+ assert.match(routed,/<\/MobileAcademyAgePathwayGate>[\s\S]*?\{\/if\}\s*\{#if user\.current_role_available\}\s*<MobilePlayerCoachFeedback \{controller\}\/>\s*\{\/if\}\s*\{:else\}\s*\{@render legacy\(role\)\}/);
  assert.match(route,/\{#if role === 'fan'\}\s*<MobileFanPayablHub \{controller\}/);
  assert.doesNotMatch(route,/\{#if role === 'parent'\}\s*<MobilePlayerCoachFeedback/);
 });

@@ -5,10 +5,12 @@
   import type {PersonalLessonSchedule,PersonalLessonInbox} from '../learning-delivery.ts';
   import './mobile-theme.css';
 
-  let {controller,viewerRole}:{
-    controller:MobileAuthController,viewerRole:'parent'|'player'
+  let {controller,viewerRole,fixedOrganization}:{
+    controller:MobileAuthController,viewerRole:'parent'|'player';
+    fixedOrganization?:PublishedHubArticle['organization_id'];
   }=$props();
-  let organization=$state<PublishedHubArticle['organization_id']>('lefteria_fc_academy');
+  let selectedOrganization=$state<PublishedHubArticle['organization_id']>('lefteria_fc_academy');
+  const organization=$derived(fixedOrganization??selectedOrganization);
   let page=$state<PublishedHubNextPage|null>(null);
   let schedule=$state<PersonalLessonSchedule|null>(null);
   let deliveries=$state<PersonalLessonInbox|null>(null);
@@ -35,18 +37,20 @@
     if(alive&&(role==='parent'||role==='player'))untrack(()=>void refresh());
   });
   async function refresh(){
-    const current=++operation;
+    const current=++operation,owner=organization;
+    const valid=()=>alive&&current===operation&&organization===owner;
     busy=true;error=null;page=null;schedule=null;deliveries=null;
     try{
-      const result=await controller.getNextHubLesson(organization);
-      if(alive&&current===operation&&result.audience===viewerRole){
+      const result=await controller.getNextHubLesson(owner);
+      if(valid()&&result.audience===viewerRole){
         page=result;
         // Idempotent enrollment: each member retains their original
         // weekly schedule even if they log in again months later.
         try{
-          const enrolled=await controller.enrollPersonalLessonSchedule(organization);
-          const inbox=await controller.getPersonalLessonDeliveries(organization);
-          if(alive&&current===operation&&inbox.audience===viewerRole){
+          const enrolled=await controller.enrollPersonalLessonSchedule(owner);
+          if(!valid())return;
+          const inbox=await controller.getPersonalLessonDeliveries(owner);
+          if(valid()&&inbox.audience===viewerRole){
             schedule=enrolled;deliveries=inbox;
           }
         }catch{
@@ -88,10 +92,12 @@
       Προχωράς με τον δικό σου ρυθμό, ανεξάρτητα από το πότε γράφτηκαν άλλοι.</p>
   </header>
   <div class="organizations" role="group" aria-label="Οργανισμός μαθημάτων">
-    <button type="button" aria-pressed={organization==='lefteria_fc_academy'} class:chosen={organization==='lefteria_fc_academy'}
-      disabled={busy} onclick={()=>{organization='lefteria_fc_academy';void refresh();}}>Ακαδημία</button>
-    <button type="button" aria-pressed={organization==='lefteria_fc'} class:chosen={organization==='lefteria_fc'}
-      disabled={busy} onclick={()=>{organization='lefteria_fc';void refresh();}}>Lefteria FC</button>
+    {#if !fixedOrganization}
+      <button type="button" aria-pressed={organization==='lefteria_fc_academy'} class:chosen={organization==='lefteria_fc_academy'}
+        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc_academy';void refresh();}}>Ακαδημία</button>
+      <button type="button" aria-pressed={organization==='lefteria_fc'} class:chosen={organization==='lefteria_fc'}
+        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc';void refresh();}}>Lefteria FC</button>
+    {/if}
     <button type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
   </div>
   {#if busy}

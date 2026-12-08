@@ -26,6 +26,7 @@ test('quiz and personal lesson organization choices expose semantic selected sta
   for(const source of [quiz,lessons]){
     assert.match(source,/aria-pressed=\{organization==='lefteria_fc_academy'\}/);
     assert.match(source,/aria-pressed=\{organization==='lefteria_fc'\}/);
+    assert.match(source,/\{#if !fixedOrganization\}[\s\S]*?aria-pressed=\{organization==='lefteria_fc_academy'\}[\s\S]*?aria-pressed=\{organization==='lefteria_fc'\}[\s\S]*?\{\/if\}/);
     assert.match(source,/min-height:44px/);
   }
 });
@@ -36,7 +37,8 @@ test('personal lesson shows only next approved content and server-backed schedul
   assert.match(lessons,/controller\.completeNextHubLesson\(submitted\)/);
   assert.match(lessons,/aria-describedby="hub-completion-guidance"/);
   assert.match(lessons,/<time datetime=\{schedule\.next_due_at\}>/);
-  assert.match(lessons,/controller\.getPersonalLessonDeliveries\(organization\)/);
+  assert.match(lessons,/owner=organization;\s*const valid=\(\)=>alive&&current===operation&&organization===owner;/);
+  assert.match(lessons,/if\(!valid\(\)\)return;\s*const inbox=await controller\.getPersonalLessonDeliveries\(owner\);\s*if\(valid\(\)&&inbox\.audience===viewerRole\)/);
   assert.match(lessons,/result\.audience===viewerRole/);
   assert.doesNotMatch(lessons,/localStorage|sessionStorage|innerHTML|\{@html/);
 });

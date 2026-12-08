@@ -6,5 +6,11 @@ export const variables = defineEnvVars({
     static: false,
     schema: (value: string | undefined) => value || 'http://api:8080',
     description: 'Server-only internal ASP.NET API origin; browser credentials are never forwarded.'
+  },
+  ACADEMY_MOBILE_AGE_PATHWAY_ENABLED: {
+    public: false,
+    static: false,
+    schema: (value: string | undefined) => value === 'true',
+    description: 'Default-off app routing for the paired Academy youth/adult release.'
   }
 });
