@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 export function academyFixtures(group) {
   const fixture = {
@@ -13,7 +15,32 @@ export function academyFixtures(group) {
   ];
 }
 
-export function publicSections(owner, group) {
+const seasonName = '2026/27';
+
+// The site fixture window above and the full published sections feed deliberately contain different matches.
+function seasonFixtures(group) {
+  const played = {
+    organization_id: group.organization_id, academy_group_id: group.id, team_type: 'Academy',
+    home_team: 'Ομάδα Α', away_team: 'Ομάδα Β', match_time: '10:00', competition: 'Διοργάνωση',
+    status: 'Completed', home_score: 4, away_score: 1, season: '2025/26', recorded_season: seasonName,
+    recorded_match_category: 'competitive', club_is_home: true
+  };
+  return [
+    { ...played, id: 'known-friendly', match_date: '2026-11-21', public_slug: 'agwnas-tmimatos',
+      recorded_match_category: 'friendly' },
+    { ...played, id: 'known-away', match_date: '2026-11-20', home_score: 3, away_score: 2,
+      club_is_home: false },
+    { ...played, id: 'known-draw', match_date: '2026-11-19', home_score: 0, away_score: 0,
+      recorded_match_category: 'other' },
+    { ...played, id: 'missing-side', match_date: '2026-11-24', club_is_home: null,
+      home_team: 'ΛΕΥΤΕΡΙΑ FC', home_score: 10 },
+    { ...played, id: 'missing-season', match_date: '2026-11-26', recorded_season: null, season: seasonName },
+    { ...played, id: 'earlier-season', match_date: '2026-11-25', recorded_season: '2025/26' },
+    { ...played, id: 'other-squad', match_date: '2026-11-25', academy_group_id: 'other-squad' }
+  ];
+}
+
+export function publicSections(owner, group, mode) {
   const player = { organization_id: owner, name: 'Νέος Αθ.', team_type: 'Academy', number: 8,
     academy_group_ids: [group.id], position: 'Defender', statistics: { appearances: 2, goals: 0, assists: 1, minutes_played: 65 } };
   const photo = { organization_id: owner, title: 'Φωτογραφία τμήματος', academy_group_id: group.id,
@@ -26,7 +53,13 @@ export function publicSections(owner, group) {
     gallery: isAcademy ? [
       { ...photo, id: 'group-picture' }, { ...photo, id: 'other-picture', academy_group_id: 'another-group' }
     ] : [],
-    staff: [], fixtures: [], sponsors: [], modules: [], events: [], partners: [], seasons: [], reviews: [], venues: []
+    staff: [], sponsors: [], events: [], partners: [], reviews: [], venues: [],
+    fixtures: isAcademy ? seasonFixtures(group).filter(row =>
+      mode !== 'unknown-season' || row.id === 'missing-season') : [],
+    seasons: isAcademy ? [{ id: 'published-season', organization_id: owner, name: seasonName,
+      is_current: true, is_archived: false }] : [],
+    modules: ['fixture','season'].map(id => ({ id, organization_id: owner,
+      status: mode === 'partial-fixtures' && id === 'fixture' ? 'partial' : 'ready' }))
   };
 }
 
@@ -41,6 +74,60 @@ async function verifySectionHeadings(page) {
   assert.ok(sections.length, 'Expected at least one Academy editorial section on ' + page.url());
   for (const { title, label } of sections) assert.ok(label, 'Missing visible eyebrow above ' + title + ' on ' + page.url());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, page.url());
+}
+
+async function verifySeasonRecord(page, groupPath, origin, setMode) {
+  const record = page.getByTestId('group-season-record');
+  assert.ok(await record.isVisible(), 'Published group statistics include a team season record');
+  assert.match(await record.innerText(), /2026\/27/);
+  const categories = record.getByRole('group', { name: 'Κατηγορία αγώνων' });
+  const stat = name => record.locator('[data-stat="' + name + '"]');
+  const select = async (label, values) => {
+    const button = categories.getByRole('button', { name: label, exact: true });
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    assert.equal(await categories.getByRole('button', { pressed: true }).count(), 1);
+    for (const [key, value] of Object.entries(values))
+      assert.equal((await stat(key).innerText()).trim(), String(value), label + ' · ' + key);
+  };
+  await select('Σύνολο', { played: 4, wins: 1, draws: 1, losses: 1, goalsFor: 6, goalsAgainst: 4 });
+  assert.match(await record.getByTestId('season-unrecorded').innerText(), /3 από 4/);
+  assert.match(await record.getByTestId('season-unassigned').innerText(), /1/);
+  assert.equal(await record.getByTestId('season-source-partial').count(), 0);
+  const artifacts = process.env.LEFTERIA_UI_ARTIFACTS;
+  if (artifacts) {
+    await mkdir(artifacts, { recursive: true });
+    const consent = page.getByTestId('consent-decline');
+    if (await consent.isVisible()) await consent.click();
+    await page.evaluate(() => document.fonts.ready);
+    await record.evaluate(section => window.scrollBy({ top: section.getBoundingClientRect().top - 170, behavior: 'instant' }));
+    await page.screenshot({ path: join(artifacts, 'academy-season-record-' + page.viewportSize().width + '.png'), animations: 'disabled' });
+  }
+  await select('Επίσημα', { played: 2, wins: 0, losses: 1, goalsFor: 2, goalsAgainst: 3 });
+  await select('Άλλοι αγώνες', { played: 1, draws: 1, goalsFor: 0, goalsAgainst: 0 });
+  assert.equal(await record.getByRole('link').count(), 0, 'Unrouted published results stay readable without a fabricated link');
+  await select('Φιλικά', { played: 1, wins: 1, losses: 0, goalsFor: 4, goalsAgainst: 1 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  const matchLink = record.getByRole('link');
+  assert.equal(await matchLink.count(), 1);
+  assert.equal(await matchLink.getAttribute('href'), '/match/agwnas-tmimatos');
+  await matchLink.click();
+  await page.waitForURL(origin + '/match/agwnas-tmimatos');
+  await page.getByTestId('public-match-detail').getByRole('heading', { name: 'Ομάδα Α – Ομάδα Β' }).waitFor();
+  setMode('partial-fixtures');
+  try {
+    await page.goto(origin + groupPath + '/statistics', { waitUntil: 'networkidle' });
+    assert.ok(await record.isVisible());
+    assert.ok(await record.getByTestId('season-source-partial').isVisible(),
+      'The season view must communicate when the published collection is partial');
+    setMode('unknown-season');
+    await page.goto(origin + groupPath + '/statistics', { waitUntil: 'networkidle' });
+    assert.equal((await stat('played').innerText()).trim(), '—');
+    assert.equal((await stat('wins').innerText()).trim(), '—');
+    assert.ok(await record.getByTestId('season-unassigned').isVisible());
+  } finally {
+    setMode('current');
+  }
 }
 
 async function submitContact(page, expectedOwner) {
@@ -85,6 +172,7 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
   for (const section of ['roster', 'statistics', 'gallery', 'matches', 'results', 'training']) {
     if (section !== 'roster') await tab(section).click();
     await page.waitForURL(origin + tabPath(section));
+    if (section === 'statistics') await verifySeasonRecord(page, groupPath, origin, setMode);
     await verifySectionHeadings(page);
     assert.equal(await tab(section).getAttribute('aria-current'), 'page');
     for (const name of ['matches', 'results']) assert.match(await tab(name).innerText(), /\(1\)/, section + ' → ' + name);
@@ -125,6 +213,10 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
 
   setMode('sections-unavailable');
   try {
+    await visit(tabPath('statistics'));
+    const missing = page.getByTestId('group-season-record');
+    assert.ok(await missing.getByRole('status').isVisible());
+    assert.equal(await missing.locator('[data-stat]').count(), 0);
     await visit(groupPath);
     assert.equal(await nav.count(), 1);
     for (const name of ['roster','gallery']) assert.doesNotMatch(await tab(name).innerText(), /\(\d+\)/);

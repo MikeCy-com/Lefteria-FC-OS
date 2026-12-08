@@ -11,6 +11,8 @@ namespace LefteriaFc.Infrastructure.PublicContent;
 public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database, TimeProvider clock) : IPublicSectionsRepository
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    private sealed record FixtureRecordFacts(string Id, string GroupId, string? RecordedSeason, bool? ClubIsHome, string? RecordedMatchCategory);
+
     public async Task<PublicSectionsResult?> ReadAsync(string organizationId, CancellationToken token)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
@@ -30,6 +32,19 @@ public sealed class PostgresPublicSectionsRepository(LefteriaDbContext database,
         var nativeFixtures = JsonSerializer.Deserialize<PublicSectionFixture[]>(nativeFixtureJson, Json)
             ?? throw new InvalidOperationException("Invalid native fixture projection.");
         var importedFixtures = Read<PublicSectionFixture>("fixture");
+        if (organizationId == "lefteria_fc_academy" && importedFixtures.Length > 0)
+        {
+            var facts = await database.Database.SqlQueryRaw<FixtureRecordFacts>(
+                """
+                SELECT id AS "Id", group_id AS "GroupId", recorded_season AS "RecordedSeason",
+                       club_is_home AS "ClubIsHome", recorded_match_category AS "RecordedMatchCategory"
+                FROM public_sections.academy_fixture_record_facts WHERE snapshot_version={0}
+                """, version.Value).ToDictionaryAsync(row => row.Id, StringComparer.Ordinal, token);
+            importedFixtures = importedFixtures.Select(row =>
+                facts.TryGetValue(row.Id, out var fact) && fact.GroupId == row.AcademyGroupId
+                    ? row with { RecordedSeason = fact.RecordedSeason, ClubIsHome = fact.ClubIsHome, RecordedMatchCategory = fact.RecordedMatchCategory }
+                    : row).ToArray();
+        }
         var importedFixtureIds = importedFixtures.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
         var listedFixtures = importedFixtures.Concat(nativeFixtures.Where(row => row.OrganizationId == organizationId && !importedFixtureIds.Contains(row.Id))).OrderBy(row => row.MatchDate).ThenBy(row => row.MatchTime, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
         var fixtureRoutes = await PublishedRoute.ReadMatchesAsync(database, organizationId, listedFixtures.Select(row=>row.Id), token);

@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { loadPublicSite } from '../../../lib/server/public-content';
+import { academySeasonRecord } from '../../../lib/public/academy-season-record';
 import { requestSections } from '../../../lib/server/public-sections';
 import { resolveAcademyGroup, validGroupSlug } from '../../../lib/public/academy-group-urls';
 import { groupPagePath,isGroupPage } from '../../../lib/public/group-pages';
@@ -34,6 +35,7 @@ export async function load({ url, params }: { url: URL; params: { slug: string; 
   const completedCount = groupFixtures.filter(fixture => fixture.status === 'Completed').length;
   return {
     ...data, group, section, canonicalPath: canonical,
+    groupSeasonRecord: section === 'statistics' ? academySeasonRecord(sections?.value ?? null, group.id) : null,
     groupCounts: {
       roster: sections?.value ? groupPlayers.length : null,
       matches: groupFixtures.length - completedCount,

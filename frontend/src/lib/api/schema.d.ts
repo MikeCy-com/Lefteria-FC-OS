@@ -6618,6 +6618,7 @@ export interface components {
             away_score: null | number | string;
             away_team: string;
             away_team_logo: null | string;
+            club_is_home?: null | boolean;
             competition: null | string;
             /** Format: int32 */
             home_score: null | number | string;
@@ -6630,6 +6631,8 @@ export interface components {
             organization_id: string;
             public_slug?: null | string;
             public_slug_aliases?: null | string[];
+            recorded_match_category?: null | string;
+            recorded_season?: null | string;
             season: null | string;
             status: string;
             team_id: null | string;
@@ -6642,6 +6645,7 @@ export interface components {
             away_score?: null | number | string;
             away_team?: string;
             away_team_logo?: null | string;
+            club_is_home?: null | boolean;
             competition?: null | string;
             /** Format: int32 */
             home_score?: null | number | string;
@@ -6656,6 +6660,8 @@ export interface components {
             organization_id?: string;
             public_slug?: null | string;
             public_slug_aliases?: null | string[];
+            recorded_match_category?: null | string;
+            recorded_season?: null | string;
             season?: null | string;
             status?: string;
             team_id?: null | string;
