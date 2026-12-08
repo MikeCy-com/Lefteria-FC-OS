@@ -18,6 +18,7 @@ internal sealed partial class IdentityHttpChecks
         var body=JsonSerializer.Serialize(new{assignment_id=assignment,unit_version_id=revision});
         var oldFlag=configuration[flag];
         var oldStateFlag=configuration[AcademyLessonStateFlag];
+        var oldContinueFlag=configuration[AcademyLessonContinuationFlag];
         async Task Probe(string payload,int code,string query="",bool noSession=false)
         {
             using var request=new HttpRequestMessage(HttpMethod.Post,endpoint+query)
@@ -53,6 +54,11 @@ internal sealed partial class IdentityHttpChecks
         {
             Check.True(oldFlag is null or "false","Exact start host gate must be off by default.");
             await Probe(body,503);
+            Check.True(oldContinueFlag is null or "false","Continuation host gate must be off by default.");
+            await ProbeAcademyContinuationAsync(client,503,assignment,revision);
+            configuration[AcademyLessonContinuationFlag]="true";
+            await ProbeAcademyContinuationAsync(client,503,assignment,revision);
+            await ProbeAcademyContinuationAsync(client,401,assignment,revision,anonymous:true);
             Check.True(oldStateFlag is null or "false","Exact state host gate must be off by default.");
             await ProbeAcademyLessonStateAsync(client,503);
             configuration[AcademyLessonStateFlag]="true";
@@ -66,6 +72,12 @@ internal sealed partial class IdentityHttpChecks
                 """);
             configuration[flag]="false";
             await Probe(body,503);
+            configuration[AcademyLessonContinuationFlag]="false";
+            await ProbeAcademyContinuationAsync(client,503,assignment,revision);
+            configuration[AcademyLessonContinuationFlag]="true";
+            await ProbeAcademyContinuationAsync(client,400,assignment,revision,suffix:"?age=18");
+            await ProbeAcademyContinuationAsync(client,400,assignment,revision,overrideBody:body+new string(' ',1300));
+            await ProbeAcademyContinuationAsync(client,403,assignment,revision);
             configuration[AcademyLessonStateFlag]="false";
             await ProbeAcademyLessonStateAsync(client,503);
             configuration[AcademyLessonStateFlag]="true";
@@ -85,11 +97,13 @@ internal sealed partial class IdentityHttpChecks
             await Probe(JsonSerializer.Serialize(new{assignment_id=assignment,unit_version_id=Guid.NewGuid()}),403);
             await Birth(birthdayBirth);
             await Probe(body,403);
+            await ProbeAcademyContinuationAsync(client,403,assignment,revision);
             await ProbeAcademyLessonStateAsync(client,200,assignment,revision,false);
             Check.Equal(0,await count(),"Denied HTTP starts wrote evidence.");
             await Birth(youngerBirth);
             await Probe(body,204);
             var first=await StartedAt();
+            await ProbeAcademyContinuationAsync(client,403,assignment,revision);
             await ProbeAcademyLessonStateAsync(client,200,assignment,revision,true);
             var prior=await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="read"},200);
             Check.Equal(assignment,prior.GetProperty("assignment_id").GetGuid(),"State read replaced the legacy assignment.");
@@ -104,16 +118,46 @@ internal sealed partial class IdentityHttpChecks
             await Probe(body,403);
             await ProbeAcademyLessonStateAsync(client,200,assignment,revision,true);
             Check.Equal(first,await StartedAt(),"Refused birthday retry changed the checkpoint.");
+            // The same-day checkpoint was valid under the old DOB but now
+            // falls at/after the corrected birthday. It is not pre-18 proof.
+            await ProbeAcademyContinuationAsync(client,403,assignment,revision);
+            await using(var rehearsal=await db.Database.BeginTransactionAsync())
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_academy_lesson_starts DISABLE TRIGGER training_academy_lesson_start_immutable");
+                var aged=await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE hub.training_academy_lesson_starts s
+                    SET started_at=a.released_at+interval '1 hour'
+                    FROM hub.training_learner_units a,hub.training_learners l
+                    WHERE s.assignment_id={assignment} AND s.unit_version_id={revision}
+                      AND a.id=s.assignment_id AND a.unit_version_id=s.unit_version_id AND l.id=a.learner_id
+                      AND l.organization_id='lefteria_fc_academy' AND l.kind='academy_player' AND l.academy_player_id={player}
+                    """);
+                Check.Equal(1,aged,"Only the exact disposable learner checkpoint may be aged.");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_academy_lesson_starts ENABLE TRIGGER training_academy_lesson_start_immutable");
+                await rehearsal.CommitAsync();
+            }
+            first=await StartedAt();
+            var reviewed=prior.GetProperty("lesson");
+            await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
+            await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
+            await ProbeAcademyContinuationAsync(client,403,Guid.NewGuid(),revision);
+            await ProbeAcademyContinuationAsync(client,403,assignment,Guid.NewGuid());
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity.admin_accounts SET is_active=false WHERE id={owner}");
+            try { await ProbeAcademyContinuationAsync(client,503,assignment,revision); }
+            finally { await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity.admin_accounts SET is_active=true WHERE id={owner}"); }
+            Check.Equal(first,await StartedAt(),"Continuation changed the historical checkpoint.");
             await Birth(youngerBirth.AddYears(8));
             await ProbeAcademyLessonStateAsync(client,200);
             Check.Equal(first,await StartedAt(),"Reclassification erased retained start evidence.");
-            await Birth(youngerBirth);
+            await Birth(birthdayBirth);
+            await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
             await revoke();
             await Probe(body,403);
             await ProbeAcademyLessonStateAsync(client,403);
+            await ProbeAcademyContinuationAsync(client,403,assignment,revision);
             Check.Equal(first,await StartedAt(),"Revoked user changed the checkpoint.");
             Check.Equal(before,await Snapshot(),"Start affected assignment, notice, follow-up, or earned evidence.");
         }
-        finally { configuration[flag]=oldFlag; configuration[AcademyLessonStateFlag]=oldStateFlag; }
+        finally { configuration[flag]=oldFlag; configuration[AcademyLessonStateFlag]=oldStateFlag; configuration[AcademyLessonContinuationFlag]=oldContinueFlag; }
     }
 }

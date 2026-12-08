@@ -319,6 +319,7 @@ app.MapMobileTrainingEnrollment();
 app.MapMobileTrainingDelivery();
 app.MapMobileTrainingAcademyLessonStart();
 app.MapMobileTrainingAcademyLessonState();
+app.MapMobileTrainingAcademyLessonContinuationRead();
 app.MapMobilePassingGame();
 app.MapMobilePassingHistory();
 app.MapMobilePassingRecommendation();
