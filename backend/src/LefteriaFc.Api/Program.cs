@@ -317,6 +317,7 @@ app.MapMobileLessonSchedules();
 app.MapMobilePlayerWeeklyQuiz();
 app.MapMobileTrainingEnrollment();
 app.MapMobileTrainingDelivery();
+app.MapMobileTrainingAcademyLessonStart();
 app.MapMobilePassingGame();
 app.MapMobilePassingHistory();
 app.MapMobilePassingRecommendation();

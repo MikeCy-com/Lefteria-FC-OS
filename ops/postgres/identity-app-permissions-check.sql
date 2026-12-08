@@ -38,6 +38,13 @@ BEGIN
     THEN RAISE EXCEPTION 'training_hub_private_storage_exposed: %',private_table;
     END IF;
   END LOOP;
+  IF NOT row_security_active('hub.training_academy_lesson_starts')
+    OR has_table_privilege(current_user,'hub.training_academy_lesson_starts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_academy_lesson_starts','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_column_privilege(current_user,'hub.training_delivery_release','academy_lesson_start_enabled','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'hub.start_training_academy_lesson(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.mobile_training_academy_lesson_start(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid restricted Academy lesson start permissions'; END IF;
   IF NOT row_security_active('club.family_coach_reports')
     OR has_table_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,REFERENCES')
