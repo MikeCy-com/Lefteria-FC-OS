@@ -9,9 +9,9 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 124 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 129 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 124);
+  assert.equal(operations.length, 129);
   for (const [method, path] of [
     ['GET','/api/mobile/management/workspace'],
     ['GET','/api/mobile/app/announcements'],
@@ -88,6 +88,19 @@ test('only the 124 explicitly reviewed Mobile operations receive Bearer routing'
   }
   for(const method of ['POST','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permits(contract,method,ballot),false);
+  const fanMatches = [
+    ['GET','/api/mobile/predictions/upcoming'], ['GET','/api/mobile/predictions/leaderboard'],
+    ['POST','/api/mobile/predictions'], ['GET','/api/mobile/fixtures/fixture-one/mvp'],
+    ['POST','/api/mobile/fixtures/fixture-one/mvp']
+  ];
+  for (const [method,path] of fanMatches) {
+    assert.equal(permits(contract,method,path),true);
+    assert.equal(permits(contract,method,path+'/extra'),false);
+    assert.equal(permits(contract,'DELETE',path),false);
+  }
+  assert.equal(permits(contract,'GET','/api/mobile/predictions'),false);
+  assert.equal(permits(contract,'POST','/api/mobile/predictions/upcoming'),false);
+  assert.equal(permits(contract,'POST','/api/mobile/predictions/leaderboard'),false);
   // Newly reviewed communication routes: exact paths and methods only.
   for(const [method,path] of [
     ['GET','/api/mobile/app/notifications/activity'],
@@ -299,7 +312,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 124);
+  assert.equal(protectedOperations(changed).length, 129);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });
