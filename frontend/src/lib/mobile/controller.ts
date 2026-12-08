@@ -1,3 +1,4 @@
+import {memberAthleticGoals} from './athletic-goals.ts';
 import {readReel,readComment,readReelPage,readReelLike,reelUuid} from './fan-reels.ts';
 import {readMatchBallot} from './fan-match-ballot.ts';
 import { readPredictionBoard, readPredictionFixtures, validScore, type ScoreGuess } from './fan-predictions.ts';
@@ -2306,6 +2307,28 @@ export function createMobileAuthController(options: {
             raw.partner_role==='parent' && raw.partner_id!==identityId ? raw.id : null);
         }
       };
+    },
+    athleticGoalsSession(identityId: string, childId?: string) {
+      const actor = state.user, bearer = token, sessionRevision = revision, linksRevision = familyRevision;
+      const role = childId === undefined ? 'player' : 'parent';
+      const player = childId ?? actor?.linked_player_id;
+      if (!actor || !bearer || !player || actor.id !== identityId || actor.role !== role) return null;
+      const isCurrent = () => !state.busy && calendarScopeCurrent(actor, bearer, null) && revision === sessionRevision &&
+        (role === 'player' ? state.user?.linked_player_id === player :
+          familyRevision === linksRevision && state.familyStatus === 'ready' && state.familyRevokingPlayerId === null &&
+          !!state.family?.children.some(child => child.id === player && child.organization_id === 'lefteria_fc_academy' && child.team_type === 'Academy'));
+      if (!isCurrent()) return null;
+      return {isCurrent, async read(signal: AbortSignal) {
+        if (signal.aborted || !isCurrent()) throw new Error('Η πρόσβαση άλλαξε.');
+        const options = {headers:authorization(), cache:'no-store' as const, signal};
+        const response = role === 'player'
+          ? await api.GET('/api/mobile/player/athletic-goals', options)
+          : await api.GET('/api/mobile/family/children/{player_id}/athletic-goals', {...options,params:{path:{player_id:player}}});
+        if (signal.aborted || !isCurrent()) throw new Error('Η πρόσβαση άλλαξε.');
+        if (response.response.status === 401) endSession('Η συνεδρία έληξε.');
+        if (response.response.status === 403 && role === 'player') return null;
+        return memberAthleticGoals(responseData(response), identityId, player);
+      }};
     },
     guardianChildProgressSession(identityId: string, playerId: string) {
       const actor = state.user, bearer = token, actorRevision = revision, linksRevision = familyRevision;

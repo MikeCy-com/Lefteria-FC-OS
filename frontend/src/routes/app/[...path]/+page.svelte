@@ -38,6 +38,7 @@
   import {createNotificationBadgeRefresher} from '../../../lib/mobile/notification-badge.ts';
   import MobileFamily from '../../../lib/mobile/components/MobileFamily.svelte';
   import MobileGuardianEducationalSharing from '../../../lib/mobile/components/MobileGuardianEducationalSharing.svelte';
+  import MobileAthleticGoals from '../../../lib/mobile/components/MobileAthleticGoals.svelte';
   import MobileParentChildProfile from '../../../lib/mobile/components/MobileParentChildProfile.svelte';
   import { childProfileHref } from '../../../lib/mobile/parent-child-progress.ts';
   import { parentActivityReturnHref,parentTeamHref,teamKind } from '../../../lib/mobile/parent-team.ts';
@@ -489,6 +490,9 @@
           onOpenMore={role === 'fan' && user.current_role_available ? undefined : ()=>openTab('more')}
           onOpenFamily={role === 'parent' ? ()=>navigateFromApp('/app?tab=family') : undefined}
           onSwitchRole={(nextRole) => changeRole(nextRole, 'profile')} />
+        {#if role === 'player' && user.current_role_available}
+          <MobileAthleticGoals {controller} identityId={user.id}/>
+        {/if}
         {/key}
         {#if role === 'fan'}
         {#key `${user.id}:${user.phone}`}

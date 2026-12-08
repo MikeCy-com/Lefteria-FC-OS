@@ -107,6 +107,16 @@ BEGIN
   IF NOT row_security_active('club.family_coach_reports')
     OR has_table_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,REFERENCES')
+    OR NOT row_security_active('club.development_goal_family_shares')
+    OR has_table_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'club.read_admin_goal_family_shares(text,text,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.set_admin_goal_family_share(text,text,text,uuid,uuid,integer,integer,boolean)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.read_mobile_athletic_goals(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+      WHERE p.oid='club.read_mobile_athletic_goals(uuid,bigint,uuid,text,text,timestamptz,text)'::regprocedure
+        AND acl.grantee=0 AND acl.privilege_type='EXECUTE')
     OR NOT has_function_privilege(current_user,'club.read_mobile_family_child_progress(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,'club.publish_mobile_family_coach_report(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,text)','EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted family coach report permissions'; END IF;

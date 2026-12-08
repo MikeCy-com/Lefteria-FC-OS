@@ -121,7 +121,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,97);
+  assert.equal(reviewedHiddenAdminEntries.length,99);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -240,6 +240,12 @@ test('private development goals route exact reads, creation and updates without 
   assert.equal(permitted('GET',base),true);
   assert.equal(permitted('POST',base),true);
   assert.equal(permitted('PATCH',exact),true);
+  assert.equal(permitted('GET',base+'/family-sharing'),true);
+  const sharing=exact+'/family-sharing';
+  for(const method of ['GET','POST','PUT','PATCH','DELETE','OPTIONS']){
+    assert.equal(permitted(method,sharing),method==='PUT',method+' '+sharing);
+    assert.equal(permitted(method,sharing+'/extra'),false);
+  }
   for(const method of ['GET','POST','PUT','PATCH','DELETE','OPTIONS']){
     assert.equal(permitted(method,base+'/extra/path'),false);
     assert.equal(permitted(method,base+'/'),false);

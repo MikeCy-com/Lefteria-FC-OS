@@ -8,6 +8,8 @@ using Npgsql;
 
 namespace LefteriaFc.Infrastructure.Family;
 
+public sealed record MemberAthleticGoal(Guid Id, string Title, string Status, int Progress, DateOnly? TargetDate);
+public sealed record MemberAthleticGoals(Guid IdentityId, string OrganizationId, string PlayerId, IReadOnlyList<MemberAthleticGoal> Goals);
 public sealed record PublishedFamilyCoachReport(Guid Id, string Text, DateTimeOffset PublishedAt);
 public sealed record FamilyChildProgress(string PlayerId, string OrganizationId, bool TrainingHubEligible,
     IReadOnlyList<PublishedFamilyCoachReport> CoachReports);
@@ -19,6 +21,27 @@ public sealed class PostgresFamilyCoachReportStore(LefteriaDbContext database)
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, RespectRequiredConstructorParameters = true
     };
+
+    public async Task<MemberAthleticGoals> ReadAthleticGoalsAsync(MobileSession actor, string? childId, CancellationToken ct)
+    {
+        if (childId is not null)
+            Require(actor, MobileRole.Parent, childId);
+        else if (actor.Role != MobileRole.Player || actor.DeviceSessionId == Guid.Empty || actor.TrainingGeneration < 1)
+            throw Denied();
+
+        var result = await ExecuteAsync<MemberAthleticGoals>($"""
+            SELECT club.read_mobile_athletic_goals({actor.DeviceSessionId},{actor.TrainingGeneration},{actor.IdentityId},
+              {actor.NormalizedPhone},{actor.Role.ToWireValue()},{actor.ExpiresAt.ToUniversalTime()},CAST({childId} AS text))::text AS "Value"
+            """, ct);
+        if (result.IdentityId != actor.IdentityId || result.OrganizationId != "lefteria_fc_academy" ||
+            string.IsNullOrWhiteSpace(result.PlayerId) || result.PlayerId.Length > 128 ||
+            (childId is not null && result.PlayerId != childId) || result.Goals is null || result.Goals.Count > 100 ||
+            result.Goals.Any(g => g is null || g.Id == Guid.Empty || string.IsNullOrWhiteSpace(g.Title) || g.Title.Length > 200 ||
+                g.Status is not ("active" or "completed") || g.Progress is < 0 or > 100 || g.Progress % 10 != 0 ||
+                (g.Status == "completed") != (g.Progress == 100)) || result.Goals.DistinctBy(g => g.Id).Count() != result.Goals.Count)
+            throw Unavailable();
+        return result;
+    }
 
     public async Task<FamilyChildProgress> ReadAsync(MobileSession actor, string playerId, CancellationToken ct)
     {

@@ -507,6 +507,8 @@ REVOKE ALL ON FUNCTION club.direct_mobile_family_child(uuid,text,text),
   club.mobile_family_child_teams(uuid,text,text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_mobile_family_team(uuid,bigint,uuid,text,text,timestamptz,text,text,text) TO :"app_role";
 REVOKE ALL ON TABLE club.family_coach_reports FROM PUBLIC, :"app_role";
+REVOKE ALL ON TABLE club.development_goal_family_shares FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_mobile_athletic_goals(uuid,bigint,uuid,text,text,timestamptz,text) TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_mobile_family_child_progress(uuid,bigint,uuid,text,text,timestamptz,text),
   club.publish_mobile_family_coach_report(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,text) TO :"app_role";
 

@@ -56,6 +56,8 @@ internal sealed partial class IdentityHttpChecks
                    AND NOT (SELECT academy_youth_cutoff_enabled FROM hub.training_delivery_release
                        WHERE singleton AND approved_by={owner}) AS "Value"
                 """),"The synthetic wake queue/consent/cutoff was not isolated.");
+            // A prior bounded claim can leave its cursor after every row in this isolated fixture.
+            await db.Database.ExecuteSqlRawAsync("UPDATE hub.training_material_push_scan_state SET claim_after=NULL WHERE singleton");
             var endpoint="https://synthetic-material-wake.invalid/"+Guid.NewGuid().ToString("N");
             var hash=Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint)));
             var sid=actor.DeviceSessionId;

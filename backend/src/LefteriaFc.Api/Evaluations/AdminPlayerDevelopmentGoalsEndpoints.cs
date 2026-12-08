@@ -19,6 +19,8 @@ public static class AdminPlayerDevelopmentGoalsEndpoints
         Guid RequestId, string Title, string Description, string Category,
         DateOnly? TargetDate, Guid? SourceEvaluationId);
 
+    public sealed record SetFamilySharing(Guid RequestId, int ExpectedGoalVersion, int? ExpectedSharingVersion, bool? Shared);
+
     public sealed record UpdateGoal(
         Guid RequestId, int ExpectedVersion, int Progress,
         bool Archive, string Note);
@@ -48,6 +50,38 @@ public static class AdminPlayerDevelopmentGoalsEndpoints
             AddScope(command, cookie, organization_id!, playerId, secrets);
             return await ExecuteAsync(command, ct);
         }).WithName("ReadAdminPlayerDevelopmentGoals");
+
+        admin.MapGet("/family-sharing", async (string playerId, string? organization_id,
+            WebAdminService auth, WebAdminConnections connections, IWebAdminSecrets secrets,
+            HttpContext context, CancellationToken ct) =>
+        {
+            var cookie = await VerifyAsync(playerId, organization_id, true, auth, context, ct);
+            await using var connection = await connections.OpenAsync(ct);
+            await using var command = new NpgsqlCommand("SELECT club.read_admin_goal_family_shares(@digest,@owner,@player)::text", connection);
+            AddScope(command, cookie, organization_id!, playerId, secrets);
+            return await ExecuteAsync(command, ct);
+        }).WithName("ReadAdminGoalFamilySharing");
+
+        admin.MapPut("/{goalId:guid}/family-sharing", async (string playerId, Guid goalId, string? organization_id, SetFamilySharing body,
+            WebAdminService auth, WebAdminConnections connections, IWebAdminSecrets secrets,
+            HttpContext context, CancellationToken ct) =>
+        {
+            var cookie = await VerifyAsync(playerId, organization_id, true, auth, context, ct);
+            if (goalId == Guid.Empty || body.RequestId == Guid.Empty || body.ExpectedGoalVersion is < 1 or > 10000 ||
+                body.ExpectedSharingVersion is null or < 0 or int.MaxValue || body.Shared is null)
+                throw new WebAdminException(422, "goal_sharing_invalid", "Select a current goal and sharing decision.");
+            await using var connection = await connections.OpenAsync(ct);
+            await using var command = new NpgsqlCommand("""
+                SELECT club.set_admin_goal_family_share(@digest,@owner,@player,@goal,@request,@goal_version,@sharing_version,@shared)::text
+                """, connection);
+            AddScope(command, cookie, organization_id!, playerId, secrets);
+            command.Parameters.AddWithValue("goal", goalId);
+            command.Parameters.AddWithValue("request", body.RequestId);
+            command.Parameters.AddWithValue("goal_version", body.ExpectedGoalVersion);
+            command.Parameters.AddWithValue("sharing_version", body.ExpectedSharingVersion.Value);
+            command.Parameters.AddWithValue("shared", body.Shared.Value);
+            return await ExecuteAsync(command, ct);
+        }).WithName("SetAdminGoalFamilySharing").Accepts<SetFamilySharing>("application/json");
 
         admin.MapPost("/", async (
             string playerId, string? organization_id, CreateGoal body,
