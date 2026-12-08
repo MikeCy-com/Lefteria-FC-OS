@@ -49,9 +49,9 @@ internal sealed partial class WebAdminDatabaseFixture
         {
             "UPDATE hub.training_academy_adult_publication_events SET occurred_at=clock_timestamp() WHERE sequence=1 AND actor_id=@actor",
             "DELETE FROM hub.training_academy_adult_publication_events WHERE sequence=1 AND actor_id=@actor",
-            // Include the referencing release table so the foreign key
-            // cannot mask the immutable publication trigger.
-            "TRUNCATE hub.training_academy_adult_publication_events,hub.training_academy_adult_learner_release"
+            // Include both referencing release tables so their foreign
+            // keys cannot mask the immutable publication trigger.
+            "TRUNCATE hub.training_academy_adult_publication_events,hub.training_academy_adult_learner_release,hub.training_academy_adult_learner_release_events"
         })
         {
             await tx.SaveAsync("publication_immutability");
