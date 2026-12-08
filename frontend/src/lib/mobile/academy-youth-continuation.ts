@@ -5,10 +5,13 @@ export const ACADEMY_YOUTH_CONTINUATION_ROUTES = {
   finish: `${CONTINUE}/finish`,
 } as const;
 
+export const ACADEMY_YOUTH_CONTINUATION_LOCALE_HEADER = 'X-Lefteria-Lesson-Continuation' as const;
+export const ACADEMY_YOUTH_CONTINUATION_LOCALE_VERSION = '2' as const;
+
 type Route = typeof ACADEMY_YOUTH_CONTINUATION_ROUTES[keyof typeof ACADEMY_YOUTH_CONTINUATION_ROUTES];
 export type ContinuationPair = Readonly<{ assignment_id:string; unit_version_id:string }>;
 export type ContinuationState = { status:'no_continuation' } | ({ status:'can_continue' } & ContinuationPair);
-export type ContinuationLesson = { title:string; body:string; revision_id:string };
+export type ContinuationLesson = { title:string; body:string; revision_id:string; locale:'el'|'en' };
 export type ContinuationFinish = 'confirmed' | 'denied' | 'uncertain';
 
 // Must be confirmed by the owning view's fresh server-authorized adult
@@ -58,8 +61,9 @@ export function parseContinuationLesson(value:unknown,expected:ContinuationPair)
   if(!item||!has(item,['assignment_id','unit_version_id','lesson'])||
     item.assignment_id!==expected.assignment_id||item.unit_version_id!==expected.unit_version_id)return null;
   const lesson=record(item.lesson);
-  if(!lesson||!has(lesson,['title','body','revision_id'])||!text(lesson.title,180)||!text(lesson.body,20000)||!id(lesson.revision_id))return null;
-  return {title:lesson.title,body:lesson.body,revision_id:lesson.revision_id};
+  if(!lesson||!has(lesson,['title','body','revision_id','locale'])||!text(lesson.title,180)||!text(lesson.body,20000)||
+    !id(lesson.revision_id)||(lesson.locale!=='el'&&lesson.locale!=='en'))return null;
+  return {title:lesson.title,body:lesson.body,revision_id:lesson.revision_id,locale:lesson.locale};
 }
 
 function cancel(body:ReadableStream<Uint8Array>|ReadableStreamDefaultReader<Uint8Array>):void {
@@ -137,7 +141,9 @@ async function request(access:AcademyYouthContinuationAccess,path:Route,signal:A
   const result=await wait(async()=>{
     const response=received=await access.request(path,{
       method:checking?'GET':'POST',cache:'no-store',credentials:'omit',redirect:'error',signal,
-      headers:checking?{Accept:'application/json'}:{Accept:'application/json','Content-Type':'application/json'},
+      headers:{Accept:'application/json',...(checking?{}:{'Content-Type':'application/json'}),
+        ...(path===ACADEMY_YOUTH_CONTINUATION_ROUTES.read?
+          {[ACADEMY_YOUTH_CONTINUATION_LOCALE_HEADER]:ACADEMY_YOUTH_CONTINUATION_LOCALE_VERSION}:{})},
       ...(expected?{body:JSON.stringify({assignment_id:expected.assignment_id,unit_version_id:expected.unit_version_id})}:{})
     });
     if(!current()&&response.body)cancel(response.body);

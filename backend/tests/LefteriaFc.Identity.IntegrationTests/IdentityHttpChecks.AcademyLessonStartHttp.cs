@@ -11,7 +11,7 @@ internal sealed partial class IdentityHttpChecks
 {
     private static async Task VerifyAcademyLessonStartHttpAsync(
         LefteriaDbContext db,HttpClient client,IConfiguration configuration,string player,Guid owner,
-        Guid assignment,Guid revision,DateOnly birthdayBirth,DateOnly youngerBirth,Guid sid,Guid identity,long generation,Func<Task<int>> count,Func<Task> revoke,Func<Task> verifyFinish)
+        Guid assignment,Guid revision,DateOnly birthdayBirth,DateOnly youngerBirth,string expectedLocale,Guid sid,Guid identity,long generation,Func<Task<int>> count,Func<Task> revoke,Func<Task> verifyFinish)
     {
         const string endpoint="/api/mobile/hub/training-delivery/lesson-start";
         const string flag="TrainingHub:AcademyLessonStartEnabled";
@@ -66,6 +66,7 @@ internal sealed partial class IdentityHttpChecks
             await Probe(body,503);
             Check.True(oldContinueFlag is null or "false","Continuation host gate must be off by default.");
             await ProbeAcademyContinuationAsync(client,503,assignment,revision);
+            await ProbeAcademyContinuationAsync(client,503,assignment,revision,versionHeaders:["2"]);
             configuration[AcademyLessonContinuationFlag]="true";
             await ProbeAcademyContinuationAsync(client,503,assignment,revision);
             await ProbeAcademyContinuationAsync(client,401,assignment,revision,anonymous:true);
@@ -178,8 +179,13 @@ internal sealed partial class IdentityHttpChecks
                 FROM hub.training_academy_lesson_starts WHERE assignment_id={assignment} AND unit_version_id={revision}
                 """).SingleAsync(),"Fixture must model a checkpoint from before the exact Cyprus birthday.");
             await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,200,offer:true);
+            Check.Equal(expectedLocale,prior.GetProperty("locale").GetString(),"The actual reviewed test lesson has the wrong language.");
             var reviewed=prior.GetProperty("lesson");
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
+            await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed,versionHeaders:["2"],expectedLocale:expectedLocale);
+            foreach(var badVersion in new string[][]{["1"],["02"],["2","2"],["2, 2"]})
+                await ProbeAcademyContinuationAsync(client,400,assignment,revision,versionHeaders:badVersion);
+            await ProbeAcademyContinuationAsync(client,403,assignment,Guid.NewGuid(),versionHeaders:["2"]);
             await verifyFinish();
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
             await ProbeAcademyContinuationAsync(client,403,Guid.NewGuid(),revision);
@@ -195,6 +201,7 @@ internal sealed partial class IdentityHttpChecks
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
             await VerifyAcademyCombinedReleaseAsync(db,client,configuration,player,owner,assignment,revision,
                 birthdayBirth,youngerBirth,sid,identity,generation,reviewed,Birth,()=>Probe(body,204));
+            await ProbeAcademyContinuationAsync(client,403,assignment,revision,versionHeaders:["2"]);
             await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,200);
             configuration[AcademyLessonFinishFlag]="true";
             await SetAcademyFinishDbGateAsync(db,owner,true);
@@ -204,6 +211,7 @@ internal sealed partial class IdentityHttpChecks
             await Probe(body,403);
             await ProbeAcademyLessonStateAsync(client,403);
             await ProbeAcademyContinuationAsync(client,403,assignment,revision);
+            await ProbeAcademyContinuationAsync(client,403,assignment,revision,versionHeaders:["2"]);
             Check.Equal(first,await StartedAt(),"Revoked user changed the checkpoint.");
             Check.Equal(before,await Snapshot(),"Start affected assignment, notice, follow-up, or earned evidence.");
         }

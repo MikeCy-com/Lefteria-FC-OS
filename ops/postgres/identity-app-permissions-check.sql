@@ -68,6 +68,14 @@ BEGIN
       WHERE p.oid='hub.mobile_training_academy_lesson_continue_read(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)'::regprocedure
         AND a.grantee=0 AND a.privilege_type='EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted Academy lesson continuation permissions'; END IF;
+  IF NOT has_function_privilege(current_user,'hub.mobile_training_academy_lesson_continue_read_v2(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.training_unit_versions','SELECT')
+    OR has_any_column_privilege(current_user,'hub.training_unit_versions','SELECT')
+    OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc p
+      CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+      WHERE p.oid='hub.mobile_training_academy_lesson_continue_read_v2(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid restricted Academy continuation locale permissions'; END IF;
   IF NOT has_function_privilege(current_user,'hub.mobile_training_academy_lesson_continue_state(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
     OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc p
       CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a

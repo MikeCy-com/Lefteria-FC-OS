@@ -11,6 +11,7 @@ namespace LefteriaFc.Api.Hub;
 
 public static class MobileTrainingAcademyLessonContinuationReadEndpoints
 {
+    private const string VersionHeader = "X-Lefteria-Lesson-Continuation";
     private const string Route = "/api/mobile/hub/training-delivery/lesson-continue";
 
     public static IEndpointRouteBuilder MapMobileTrainingAcademyLessonContinuationRead(this IEndpointRouteBuilder endpoints)
@@ -39,6 +40,9 @@ public static class MobileTrainingAcademyLessonContinuationReadEndpoints
             !TrainingHubAvailability.CanReadDelivery(configuration, actor.Role))
             return Unavailable();
 
+        var withLocale = context.Request.Headers.TryGetValue(VersionHeader, out var versionValues);
+        if (withLocale && (versionValues.Count != 1 || !string.Equals(versionValues[0], "2", StringComparison.Ordinal)))
+            return TypedResults.BadRequest();
         var ids = await MobileTrainingAcademyLessonStartEndpoints.ReadAssignmentAsync(context.Request, ct);
         if (ids is not { } exact) return TypedResults.BadRequest();
         try
@@ -47,7 +51,9 @@ public static class MobileTrainingAcademyLessonContinuationReadEndpoints
             try
             {
                 await using var command = new NpgsqlCommand(
-                    "SELECT hub.mobile_training_academy_lesson_continue_read(@sid,@generation,@identity,@phone,@role,@expires,@assignment,@version)",
+                    withLocale
+                        ? "SELECT hub.mobile_training_academy_lesson_continue_read_v2(@sid,@generation,@identity,@phone,@role,@expires,@assignment,@version)"
+                        : "SELECT hub.mobile_training_academy_lesson_continue_read(@sid,@generation,@identity,@phone,@role,@expires,@assignment,@version)",
                     (NpgsqlConnection)database.Database.GetDbConnection()) { CommandTimeout = 10 };
                 command.Parameters.Add("sid", NpgsqlDbType.Uuid).Value = actor.DeviceSessionId;
                 command.Parameters.Add("generation", NpgsqlDbType.Bigint).Value = actor.TrainingGeneration;
@@ -58,7 +64,7 @@ public static class MobileTrainingAcademyLessonContinuationReadEndpoints
                 command.Parameters.Add("assignment", NpgsqlDbType.Uuid).Value = exact.Assignment;
                 command.Parameters.Add("version", NpgsqlDbType.Uuid).Value = exact.Version;
                 return await command.ExecuteScalarAsync(ct) is string json
-                    ? Project(json, exact.Assignment, exact.Version) : Unavailable();
+                    ? Project(json, exact.Assignment, exact.Version, withLocale) : Unavailable();
             }
             finally { await database.Database.CloseConnectionAsync(); }
         }
@@ -70,17 +76,29 @@ public static class MobileTrainingAcademyLessonContinuationReadEndpoints
         catch (JsonException) { return Unavailable(); }
     }
 
-    private static IResult Project(string json, Guid assignment, Guid version)
+    private static IResult Project(string json, Guid assignment, Guid version, bool withLocale)
     {
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 2 });
         var value = doc.RootElement;
-        if (!HasThreeProperties(value) ||
+        if (!HasProperties(value, 3) ||
             !ReadId(value, "assignment_id", out var returnedAssignment) || returnedAssignment != assignment ||
             !ReadId(value, "unit_version_id", out var returnedVersion) || returnedVersion != version ||
-            !value.TryGetProperty("lesson", out var lesson) || !HasThreeProperties(lesson) ||
+            !value.TryGetProperty("lesson", out var lesson) || !HasProperties(lesson, withLocale ? 4 : 3) ||
             !ReadId(lesson, "revision_id", out var lessonRevision) ||
             ReadText(lesson, "title") is not { } title || ReadText(lesson, "body") is not { } body)
             return Unavailable();
+
+        if (withLocale)
+        {
+            var locale = ReadText(lesson, "locale");
+            if (locale is not ("el" or "en")) return Unavailable();
+            return TypedResults.Ok(new
+            {
+                assignment_id = assignment,
+                unit_version_id = version,
+                lesson = new { title, body, revision_id = lessonRevision, locale },
+            });
+        }
 
         return TypedResults.Ok(new
         {
@@ -90,8 +108,8 @@ public static class MobileTrainingAcademyLessonContinuationReadEndpoints
         });
     }
 
-    private static bool HasThreeProperties(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Object && value.EnumerateObject().Count() == 3;
+    private static bool HasProperties(JsonElement value, int expected) =>
+        value.ValueKind == JsonValueKind.Object && value.EnumerateObject().Count() == expected;
 
     private static bool ReadId(JsonElement value, string name, out Guid id)
     {

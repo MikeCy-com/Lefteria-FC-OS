@@ -11,7 +11,7 @@ const paths={check:basePath+'/state',read:basePath,finish:basePath+'/finish'};
 const pair={assignment_id:'11111111-1111-4111-8111-111111111111',unit_version_id:'22222222-2222-4222-8222-222222222222'};
 const other={...pair,unit_version_id:'33333333-3333-4333-8333-333333333333'};
 const bodyText='Συνθετικό κείμενο μόνο για έλεγχο.\n<em>Απλό κείμενο, όχι HTML.</em>';
-const valid={...pair,lesson:{title:'Δοκιμαστικό προηγούμενο μάθημα',body:bodyText,revision_id:'44444444-4444-4444-8444-444444444444'}};
+const valid={...pair,lesson:{locale:'el',title:'Δοκιμαστικό προηγούμενο μάθημα',body:bodyText,revision_id:'44444444-4444-4444-8444-444444444444'}};
 const availability={status:'can_continue',...pair};
 const tmp=await mkdtemp(join(process.cwd(),'youth-continuation-fixture-'));
 let server,browser;
@@ -67,6 +67,7 @@ mount(Continuation,{target:document.getElementById('target'),props:{access}});
         assert.equal(req.method(),kind==='check'?'GET':'POST');
         const args=kind==='check'?req.postData():req.postDataJSON();
         assert.deepEqual(args,kind==='check'?null:pair);
+        assert.equal(headers['x-lefteria-lesson-continuation'],kind==='read'?'2':undefined);
         calls.push({kind,args});
         const respond=(status,payload,cache=policy)=>{
           return route.fulfill({status,headers:{'Cache-Control':cache},
@@ -131,6 +132,11 @@ mount(Continuation,{target:document.getElementById('target'),props:{access}});
       readBody={...valid,...other};
       await check.click();await open.click();await unavailable.waitFor();
       assert.equal(await article.count(),0);
+      for(const locale of [undefined,'en-GB','EN','']) {
+        readBody={...valid,lesson:{...valid.lesson,locale}};
+        await check.click();await open.click();await unavailable.waitFor();
+        assert.equal(await article.count(),0,'Ill-formed or absent pinned locale must not mount the lesson');
+      }
       readBody=valid;policy='public, no-store';
       await check.click();await unavailable.waitFor();
       assert.equal(await open.count(),0);
@@ -163,6 +169,8 @@ mount(Continuation,{target:document.getElementById('target'),props:{access}});
       await check.click();assert.equal(calls.length,deniedCount);
       await page.evaluate(()=>window.guard(true));
       await display();
+      assert.equal(await article.locator('h3').getAttribute('lang'),'el');
+      assert.equal(await article.locator('.lesson-text').getAttribute('lang'),'el');
       assert.equal(await article.locator('em').count(),0);
       assert.equal(await article.getByText(/Απλό κείμενο, όχι HTML/).count(),1);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));

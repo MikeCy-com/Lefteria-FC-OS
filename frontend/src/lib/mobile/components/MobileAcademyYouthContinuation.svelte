@@ -121,9 +121,8 @@
 
     {#if mode==='lesson'&&lesson}
       <article aria-label="Μάθημα Ακαδημίας">
-        <!-- The legacy DTO carries no language signal; do not relabel or translate the stored text. -->
-        <h3 lang="">{lesson.title}</h3>
-        <p class="lesson-text" lang="">{lesson.body}</p>
+        <h3 lang={lesson.locale}>{lesson.title}</h3>
+        <p class="lesson-text" lang={lesson.locale}>{lesson.body}</p>
       </article>
       <button type="button" disabled={!access} onclick={()=>act('finish')}>Ολοκλήρωση μαθήματος</button>
     {:else if mode==='retry'}

@@ -130,7 +130,11 @@ internal sealed partial class IdentityHttpChecks
                       AND c.approved_by={owner} AND c.status='published'
                     """);
                 Check.Equal(1,changed,"Withdrawal probe must touch only the fixture's reviewed publication.");
-                try { await ProbeAcademyContinuationStateAsync(client,200); }
+                try
+                {
+                    await ProbeAcademyContinuationStateAsync(client,200);
+                    await ProbeAcademyContinuationAsync(client,403,assignment,revision,versionHeaders:["2"]);
+                }
                 finally
                 {
                     await db.Database.ExecuteSqlInterpolatedAsync($"""

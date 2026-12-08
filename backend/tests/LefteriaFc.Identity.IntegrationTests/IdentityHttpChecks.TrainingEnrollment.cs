@@ -33,7 +33,11 @@ internal sealed partial class IdentityHttpChecks
         await TrainingEnglishAcademyJourneyAcceptanceAsync();
     }
 
-    private Task TrainingAcademyLessonStartCheckpointAsync()=>TrainingEnrollmentAcceptanceAsync(false,academyLessonStart:true);
+    private async Task TrainingAcademyLessonStartCheckpointAsync()
+    {
+        await TrainingEnrollmentAcceptanceAsync(false,academyLessonStart:true);
+        await TrainingEnrollmentAcceptanceAsync(false,academyLessonStart:true,continuationLocale:"en");
+    }
 
     private Task TrainingAcademyExactReminderAcceptanceAsync()=>TrainingEnrollmentAcceptanceAsync(false,academyExactReminders:true);
 
@@ -41,7 +45,7 @@ internal sealed partial class IdentityHttpChecks
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
         bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false,
-        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false,bool footballIqAgeCutoff=false,bool academyExactReminders=false,bool academyPassingSupplemental=false)
+        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false,bool footballIqAgeCutoff=false,bool academyExactReminders=false,bool academyPassingSupplemental=false,string continuationLocale="el")
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -941,8 +945,8 @@ internal sealed partial class IdentityHttpChecks
                     await Exec($"UPDATE hub.training_delivery_release SET academy_lesson_start_enabled=false WHERE approved_by={owner}");
                     stateConfiguration[AcademyLessonStateFlag]=oldStateFlag;
                 }
-                await SeedUnit("U18",17,18,1,academy.GetProperty("verified_position").GetString()!);
-                var released=await Deliver(new{operation="release",locale="el"});
+                await SeedUnit("U18",17,18,1,academy.GetProperty("verified_position").GetString()!,locale:continuationLocale);
+                var released=await Deliver(new{operation="release",locale=continuationLocale});
                 Status(released,"released");
                 var assignment=released.GetProperty("assignment_id").GetGuid();
                 var revision=released.GetProperty("unit_version_id").GetGuid();
@@ -973,7 +977,7 @@ internal sealed partial class IdentityHttpChecks
                 await VerifyAcademyAgePathwayAsync(db,client,tracked.Services.GetRequiredService<IConfiguration>(),
                     player,owner,site,assignment);
                 await VerifyAcademyLessonStartCheckpointAsync(db,player,owner,playerIdentity,phone.Digits,
-                    assignment,revision,client,tracked.Services.GetRequiredService<IConfiguration>(),
+                    assignment,revision,client,tracked.Services.GetRequiredService<IConfiguration>(),continuationLocale,
                     async ()=>{await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);});
                 return;
             }
