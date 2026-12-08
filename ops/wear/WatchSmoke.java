@@ -69,7 +69,7 @@ public final class WatchSmoke extends Instrumentation {
             waitText(Pattern.compile("(?s).*Fixture In.*Fixture Out.*"));
             TextView confirm = waitText(Pattern.compile("Έγινε η αλλαγή"));
             runOnMainSync(() -> confirm.requestRectangleOnScreen(new Rect(0, 0, confirm.getWidth(), confirm.getHeight()), true));
-            captureSyntheticClock();
+            captureSyntheticClock("wear-next-change.png");
             notificationConfirmation(false).actionIntent.send();
             waitText(Pattern.compile("Δεν απομένουν προγραμματισμένες αλλαγές\\."));
             click("Τερματισμός παρακολούθησης");
@@ -87,9 +87,41 @@ public final class WatchSmoke extends Instrumentation {
             waitText(Pattern.compile("Παύση"));
             fixtureCommand("training-boundary",new JSONObject());
             waitText(Pattern.compile("Διάλειμμα"));
-            notificationConfirmation(true).actionIntent.send();
+            Notification.Action initialNext = notificationConfirmation(true);
+            setTrainingOnline(false, 3);
+            waitTrainingUnavailable();
+            initialNext.actionIntent.send();
+            setTrainingOnline(true, 3);
+            waitText(Pattern.compile("Διάλειμμα"));
+            Notification.Action restoredNext = notificationConfirmation(true);
+            StatusBarNotification restored = waitTrainingReminder("Διάλειμμα. Επόμενη άσκηση: Αποκατάσταση δοκιμής", true);
+            captureSyntheticClock("wear-training-break.png");
+            waitTrainingRefreshes();
+            StatusBarNotification unchanged = trainingReminder();
+            if (unchanged == null || unchanged.getPostTime() != restored.getPostTime())
+                throw new IllegalStateException("A healthy poll removed or reposted the restored reminder");
+            restoredNext.actionIntent.send();
             waitText(Pattern.compile("2/2 · Αποκατάσταση δοκιμής"));
-            report.putString("summary", "pairing and one substitution confirmed; training break and next drill confirmed");
+            waitTrainingReminder("Ώρα για αποκατάσταση: Αποκατάσταση δοκιμής", false);
+            setTrainingOnline(false, 4);
+            waitTrainingUnavailable();
+            fixtureCommand("training-boundary", new JSONObject());
+            setTrainingOnline(true, 4);
+            waitText(Pattern.compile("Διάλειμμα"));
+            StatusBarNotification last = waitTrainingReminder("Η τελευταία άσκηση ολοκληρώθηκε.", false);
+            initialNext.actionIntent.send();
+            // Explicit dismissal of a healthy reminder (same removal as a user swipe).
+            getTargetContext().getSystemService(NotificationManager.class).cancel(last.getId());
+            setTrainingOnline(true, 4);
+            waitTrainingRefreshes();
+            requireNoTrainingReminder();
+            setTrainingOnline(false, 4);
+            waitTrainingUnavailable();
+            setTrainingOnline(true, 4);
+            waitTrainingRefreshes();
+            requireNoTrainingReminder();
+            setTrainingOnline(true, 4);
+            report.putString("summary", "pairing and one substitution confirmed; training reminder restored quietly, due action confirmed once, changed and dismissed reminders verified");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable error) {
             AtomicReference<String> state = new AtomicReference<>();
@@ -158,7 +190,7 @@ public final class WatchSmoke extends Instrumentation {
         return null;
     }
 
-    private void captureSyntheticClock() throws Exception {
+    private void captureSyntheticClock(String filename) throws Exception {
         // Capture only the synthetic activity content inside the test process.
         // Android's secure-window flag stays active throughout the exercise.
         AtomicReference<Bitmap> rendered = new AtomicReference<>();
@@ -169,7 +201,7 @@ public final class WatchSmoke extends Instrumentation {
             rendered.set(image);
         });
         Bitmap bitmap = rendered.get();
-        try (FileOutputStream file = new FileOutputStream(new File(getTargetContext().getFilesDir(), "wear-next-change.png"))) {
+        try (FileOutputStream file = new FileOutputStream(new File(getTargetContext().getFilesDir(), filename))) {
             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, file)) throw new IllegalStateException("PNG encoding failed");
         } finally { bitmap.recycle(); }
     }
@@ -202,7 +234,61 @@ public final class WatchSmoke extends Instrumentation {
         throw new IllegalStateException("Android did not post a due notification");
     }
 
+    private StatusBarNotification trainingReminder() {
+        NotificationManager manager = getTargetContext().getSystemService(NotificationManager.class);
+        for (StatusBarNotification entry : manager.getActiveNotifications()) {
+            if (entry.getId() == 502 && "training-boundary".equals(entry.getNotification().getChannelId())) return entry;
+        }
+        return null;
+    }
+
+    private StatusBarNotification waitTrainingReminder(String expected, boolean silent) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 5000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            StatusBarNotification entry = trainingReminder();
+            if (entry != null) {
+                Notification note = entry.getNotification();
+                if (expected.contentEquals(note.extras.getCharSequence(Notification.EXTRA_TEXT, ""))) {
+                    boolean silentChild = note.getGroup() != null && (note.flags & Notification.FLAG_GROUP_SUMMARY) == 0
+                        && note.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY;
+                    if (silentChild != silent) throw new IllegalStateException("Unexpected training reminder alert behavior");
+                    return entry;
+                }
+            }
+            Thread.sleep(150);
+        }
+        throw new IllegalStateException("Missing training reminder: " + expected);
+    }
+
+    private void requireNoTrainingReminder() {
+        if (trainingReminder() != null) throw new IllegalStateException("A stale or dismissed training reminder was visible");
+    }
+
+    private void waitTrainingUnavailable() throws Exception {
+        waitText(Pattern.compile("Η προπόνηση δεν είναι διαθέσιμη\\."));
+        requireNoTrainingReminder();
+    }
+
+    private static void setTrainingOnline(boolean online, int expectedWrites) throws Exception {
+        fixtureCommand("training-network", new JSONObject().put("online", online).put("expected_writes", expectedWrites));
+    }
+
+    private static void waitTrainingRefreshes() throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 20_000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            int status = fixtureStatus("training-refreshed", new JSONObject());
+            if (status == 200) return;
+            if (status != 409) throw new IllegalStateException("Fixture could not confirm a healthy watch poll");
+            Thread.sleep(200);
+        }
+        throw new IllegalStateException("Watch did not perform two healthy polls");
+    }
+
     private static void fixtureCommand(String action, JSONObject payload) throws Exception {
+        if (fixtureStatus(action, payload) != 200) throw new IllegalStateException("Fixture rejected synthetic phone " + action + " action");
+    }
+
+    private static int fixtureStatus(String action, JSONObject payload) throws Exception {
         HttpsURLConnection connection = (HttpsURLConnection) new URL("https://localhost:18443/fixture/" + action).openConnection();
         try {
             connection.setRequestMethod("POST");
@@ -214,7 +300,7 @@ public final class WatchSmoke extends Instrumentation {
             try (OutputStream body = connection.getOutputStream()) {
                 body.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             }
-            if (connection.getResponseCode() != 200) throw new IllegalStateException("Fixture rejected synthetic phone " + action + " action");
+            return connection.getResponseCode();
         } finally { connection.disconnect(); }
     }
 }

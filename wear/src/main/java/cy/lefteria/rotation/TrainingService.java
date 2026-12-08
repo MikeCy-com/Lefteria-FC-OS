@@ -29,7 +29,7 @@ public final class TrainingService extends Service {
         NotificationChannel boundaries=new NotificationChannel(ALERT_CHANNEL,"Αλλαγές άσκησης και διαλείμματα",NotificationManager.IMPORTANCE_HIGH);
         boundaries.enableVibration(true);
         manager.createNotificationChannel(boundaries);
-        startForeground(LIVE,note("Παρακολούθηση προπόνησης",false,null,null));
+        startForeground(LIVE,note("Παρακολούθηση προπόνησης",false,null,null).build());
         queue.scheduleWithFixedDelay(()->sync(null),0,5,TimeUnit.SECONDS);
     }
     @Override public int onStartCommand(Intent intent,int flags,int id){
@@ -64,20 +64,25 @@ public final class TrainingService extends Service {
             NotificationManager manager=getSystemService(NotificationManager.class);
             if("finished".equals(state.status)){
                 prefs.edit().clear().apply();latest=null;message="Η προπόνηση ολοκληρώθηκε.";
-                manager.notify(DUE,note(message,true,null,null));stopSelf();return;
+                manager.notify(DUE,note(message,true,null,null).build());stopSelf();return;
             }
             if("break".equals(state.status) || ("running".equals(state.status) && "recovery".equals(state.kind))){
-                if(prefs.getInt("announced",0)!=state.version){
+                boolean restored=prefs.getInt("withdrawn",0)==state.version;
+                if(prefs.getInt("announced",0)!=state.version || restored){
                     String text = "break".equals(state.status)
                         ? (state.nextTitle != null ? "Διάλειμμα. Επόμενη άσκηση: " + state.nextTitle : "Η τελευταία άσκηση ολοκληρώθηκε.")
                         : "Ώρα για αποκατάσταση: " + state.title;
-                    manager.notify(DUE,note(text,true,state,fingerprint));
-                    prefs.edit().putInt("announced",state.version).apply();
+                    Notification.Builder boundary=note(text,true,state,fingerprint);
+                    // Rebuild the action from this verified read. A silent group child
+                    // can restore a cancelled notification without vibrating again.
+                    if(restored)boundary.setGroup("training-restored").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+                    manager.notify(DUE,boundary.build());
+                    prefs.edit().putInt("announced",state.version).remove("withdrawn").apply();
                 }
             }else manager.cancel(DUE);
         } catch(MatchApi.HttpError error){
             if(closed)return;
-            latest=null;getSystemService(NotificationManager.class).cancel(DUE);
+            latest=null;withdrawReminder();
             var prefs=WatchKey.trainingPreferences(this);
             if(error.status==401||error.status==403){
                 if(prefs.getBoolean("paired",false)||SystemClock.elapsedRealtime()-started>300000){
@@ -85,13 +90,29 @@ public final class TrainingService extends Service {
                 }else message="Αναμονή σύνδεσης από τον προπονητή.";
             }else message=error.status==409?"Το χρονόμετρο άλλαξε. Γίνεται συγχρονισμός.":"Η προπόνηση δεν είναι διαθέσιμη.";
         }catch(Exception error){
-            if(!closed){latest=null;message="Χωρίς σύνδεση. Αναμονή για συγχρονισμό.";getSystemService(NotificationManager.class).cancel(DUE);}
+            if(!closed){latest=null;message="Χωρίς σύνδεση. Αναμονή για συγχρονισμό.";withdrawReminder();}
         }finally{
             if(secret!=null)Arrays.fill(secret,(byte)0);
             if(SystemClock.elapsedRealtime()-started>4*60*60_000L)stopSelf();
         }
     }
-    private Notification note(String text,boolean alert,TrainingState state,String fingerprint){
+    private void withdrawReminder(){
+        NotificationManager manager=getSystemService(NotificationManager.class);
+        var prefs=WatchKey.trainingPreferences(this);
+        int announced=prefs.getInt("announced",0);
+        // Remember only alerts we actually withdrew. A coach who already dismissed
+        // the alert should not see it return after an outage or service restart.
+        if(announced>0 && prefs.getInt("withdrawn",0)!=announced){
+            for(var posted:manager.getActiveNotifications()){
+                if(posted.getId()==DUE){
+                    prefs.edit().putInt("withdrawn",announced).apply();
+                    break;
+                }
+            }
+        }
+        manager.cancel(DUE);
+    }
+    private Notification.Builder note(String text,boolean alert,TrainingState state,String fingerprint){
         PendingIntent open=PendingIntent.getActivity(this,51,new Intent(this,TrainingActivity.class),PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n=new Notification.Builder(this,alert?ALERT_CHANNEL:MONITOR_CHANNEL).setSmallIcon(R.drawable.clock)
             .setContentTitle("Λευτεριά · Προπόνηση").setContentText(text).setContentIntent(open)
@@ -109,12 +130,12 @@ public final class TrainingService extends Service {
             if(Build.VERSION.SDK_INT>=31)choice.setAuthenticationRequired(true);
             n.addAction(choice.build());
         }
-        return n.build();
+        return n;
     }
     @Override public void onTimeout(int id,int type){stopSelf(id);}
     @Override public void onDestroy(){
         closed=true;active=false;latest=null;queue.shutdownNow();
-        if(!"Η προπόνηση ολοκληρώθηκε.".equals(message))getSystemService(NotificationManager.class).cancel(DUE);
+        if(!"Η προπόνηση ολοκληρώθηκε.".equals(message))withdrawReminder();
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }

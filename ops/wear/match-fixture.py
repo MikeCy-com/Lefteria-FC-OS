@@ -47,11 +47,20 @@ class MatchFixture(BaseHTTPRequestHandler):
             self.server.training_code = code
             return self.reply(200)
         if self.path == "/fixture/training-boundary":
-            if self.server.training_state != "running" or self.server.training_version != 4:
+            if self.server.training_state != "running" or self.server.training_version not in (4, 6):
                 return self.reply(409)
             self.server.training_state = "break"
             self.server.training_version += 1
             return self.reply(200)
+        if self.path == "/fixture/training-network":
+            online = command.get("online")
+            if not isinstance(online, bool) or command.get("expected_writes") != self.server.training_writes:
+                return self.reply(409)
+            self.server.training_online = online
+            self.server.training_reads = 0
+            return self.reply(200)
+        if self.path == "/fixture/training-refreshed":
+            return self.reply(200 if self.server.training_reads >= 2 else 409)
         if self.path == "/api/watch/training-clock":
             return self.training(command)
         if self.path != "/api/watch/rotation-clock":
@@ -87,6 +96,12 @@ class MatchFixture(BaseHTTPRequestHandler):
         version = self.server.training_version
         action = command.get("action")
         if action != "read":
+            self.server.training_writes += 1
+        if not self.server.training_online:
+            return self.reply(503)
+        if action == "read":
+            self.server.training_reads += 1
+        if action != "read":
             transitions = {("ready", "start"): "running", ("running", "pause"): "paused",
                            ("paused", "resume"): "running", ("break", "next"): "running"}
             if command.get("version") != version or (status, action) not in transitions:
@@ -111,6 +126,9 @@ if __name__ == "__main__":
     server.training_state = "ready"
     server.training_version = 1
     server.training_step = 0
+    server.training_online = True
+    server.training_reads = 0
+    server.training_writes = 0
     server.pair_code = None
     server.confirmed = False
     server.running = False

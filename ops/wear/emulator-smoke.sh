@@ -109,11 +109,14 @@ fi
 grep -F 'pairing and one substitution confirmed' result.txt
 test "$(cat confirmation-count)" = 1
 test "$(cat training-confirmation-count)" = 1
-adb exec-out run-as cy.lefteria.rotation cat files/wear-next-change.png > "$RUNNER_TEMP/wear-next-change.png"
-python3 - "$RUNNER_TEMP/wear-next-change.png" <<'PY'
+for screenshot in wear-next-change.png wear-training-break.png; do
+  adb exec-out run-as cy.lefteria.rotation cat "files/$screenshot" > "$RUNNER_TEMP/$screenshot"
+done
+python3 - "$RUNNER_TEMP/wear-next-change.png" "$RUNNER_TEMP/wear-training-break.png" <<'PY'
 from pathlib import Path
 import struct
 import sys
-image = Path(sys.argv[1]).read_bytes()
-assert image[:8] == b'\x89PNG\r\n\x1a\n' and min(struct.unpack('>II', image[16:24])) >= 200
+for path in sys.argv[1:]:
+    image = Path(path).read_bytes()
+    assert image[:8] == b'\x89PNG\r\n\x1a\n' and min(struct.unpack('>II', image[16:24])) >= 200, path
 PY
