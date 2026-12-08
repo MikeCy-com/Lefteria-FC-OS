@@ -15,6 +15,9 @@ export const editorialNews = ['Παρουσίαση ομάδας', 'Προετο
   category: 'Ομάδα', created_at: '2026-12-01T12:00:00Z', content: 'Κείμενο', excerpt: '', image_url: null
 }));
 export const editorialPublishedSections = {
+  archived_seasons: [{ id: 'season-archive', public_slug: 'season-2024-25', season_id: 'registered-2024',
+    season_name: '2024/25', archived_at: '2025-06-16T12:00:00Z', organization_id: owner, team_type: 'First Team',
+    fixtures: [], standings: [], player_stats: [], top_scorer_name: null, top_scorer_goals: null }],
   sponsors: [{ id: 'editorial-sponsor', organization_id: owner, name: 'Χορηγός δοκιμής', level: 'gold',
     sponsor_type: 'first_team', display_order: 0, logo_url: null, website: null }],
   tickets: [{ id: 'editorial-ticket', organization_id: owner, name: 'Εισιτήριο εντός έδρας', ticket_type: 'match', price: 10, available: true }],
@@ -66,6 +69,7 @@ export async function verifyEditorialHeadings(page, origin) {
     { path: '/player/paiktis-12', selector: '#profile-overview-title' },
     { path: '/player/paiktis-12#player-statistics', selector: '#profile-statistics-title' },
     { path: '/player/paiktis-12#player-biography', selector: '#profile-bio-title' },
+    { path: '/seasons/season-2024-25', selector: '.catalog-results-heading h2' },
     { path: '/partners?scope=first_team', selector: '.partners-directory h2', minimum: 2 },
     { path: '/sponsors/first-team', selector: '.sponsors-directory h2', minimum: 2, card: 'Χορηγός δοκιμής' }
   ];
@@ -87,6 +91,13 @@ export async function verifyEditorialHeadings(page, origin) {
     }
     if (path.includes('/paiktis-12#')) {
       assert.equal(await headings.first().evaluate(heading => heading.previousElementSibling.textContent.trim()), 'Ανδρέας Δοκιμής');
+    }
+    if (path.startsWith('/seasons/')) {
+      const archiveHeader = page.locator('.catalog-results-heading');
+      const date = archiveHeader.locator(':scope > p').filter({ hasText: 'Αρχειοθετήθηκε' });
+      assert.ok(await date.isVisible(), 'Archive date remains separate from the season title');
+      assert.match(await date.textContent(), /2025/);
+      assert.equal(await archiveHeader.locator('[data-section-eyebrow]').textContent(), '2024/25');
     }
     if (card) {
       const name = page.getByRole('heading', { name: card, exact: true });

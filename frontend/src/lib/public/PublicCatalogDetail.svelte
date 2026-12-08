@@ -1,5 +1,6 @@
 <script lang="ts">
   import PublicShell from './PublicShell.svelte';
+  import PublicSectionHeading from './PublicSectionHeading.svelte';
   import PublicImage from './PublicImage.svelte';
   import Icon from './PublicIcon.svelte';
   import MarkdownContent from './MarkdownContent.svelte';
@@ -72,7 +73,7 @@
     {#if data.sponsor}{@const sponsor = data.sponsor}<div class="catalog-detail-columns"><section class="catalog-prose"><p class="public-eyebrow">{sponsor.level} · {catalogScopeLabel(sponsor.organization_id)}</p>{#if sponsor.description}<MarkdownContent content={sponsor.description} />{/if}</section><aside class="catalog-facts">{#if sponsor.logo_url}<PublicImage src={sponsor.logo_url} alt={sponsor.name} />{/if}{@render link(sponsor.website, 'ΕΠΙΣΗΜΗ ΙΣΤΟΣΕΛΙΔΑ')}<div class="catalog-socials">{@render link(sponsor.facebook, 'Facebook')}{@render link(sponsor.instagram, 'Instagram')}{@render link(sponsor.twitter, 'X / Twitter')}{@render link(sponsor.youtube, 'YouTube')}{@render link(sponsor.linkedin, 'LinkedIn')}</div></aside></div>
       {#each sponsor.content_blocks as block}<section class="catalog-block">{#if block.title}<h2 data-section-title>{block.title}</h2>{/if}{#if block.content}<MarkdownContent content={block.content} />{/if}{#if block.image_url}<PublicImage src={block.image_url} alt={block.title || ''} />{/if}{#if block.images.length}<div class="catalog-image-grid">{#each block.images as imageUrl}<PublicImage src={imageUrl} alt="" />{/each}</div>{/if}{#if block.items.length}<dl class="catalog-highlights">{#each block.items as item}<div>{#if item.label}<dt>{item.label}</dt>{/if}{#if item.value}<dd>{item.value}</dd>{/if}</div>{/each}</dl>{/if}{@render link(block.link_url, block.link_text)}</section>{/each}
     {/if}
-    {#each data.archives as archive (`${archive.organization_id}:${archive.id}`)}<section class="catalog-archive"><div class="catalog-results-heading"><p data-section-eyebrow>{archive.season_name}</p><h2 data-section-title>{catalogScopeLabel(archive.organization_id)}</h2>{#if archive.archived_at}<p>Αρχειοθετήθηκε {greekDate(archive.archived_at)}</p>{/if}</div>
+    {#each data.archives as archive (`${archive.organization_id}:${archive.id}`)}<section class="catalog-archive"><div class="catalog-results-heading"><PublicSectionHeading eyebrow={archive.season_name} title={catalogScopeLabel(archive.organization_id)} />{#if archive.archived_at}<p>Αρχειοθετήθηκε {greekDate(archive.archived_at)}</p>{/if}</div>
       {#if archive.fixtures.length || archive.player_stats.length || archive.top_scorer_name}
         <ArchiveSeasonSummary {archive} clubName={data.branding?.organization_id===archive.organization_id ? data.branding.name : null}/>
       {/if}
