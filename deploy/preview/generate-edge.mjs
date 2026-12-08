@@ -503,7 +503,12 @@ export function reviewedRegistrationIngress(document) {
     throw new Error('Public registration ingress requires explicit contract review.');
 }
 
-export function generateEdge(document, hostname, contractDigest) {
+// Hidden WebAdmin cookie routes remain outside both the OpenAPI contract
+// and the normal preview entry inventory. No path or method is configurable.
+const adultEditorialExpression = '^/api/admin/hub/training-adult-(?:editorial|publication)$';
+
+export function generateEdge(document, hostname, contractDigest, { adultEditorial = false } = {}) {
+  if (typeof adultEditorial !== 'boolean') throw new Error('Adult editorial preview opt-in must be explicit.');
   if (hostname !== supportedHost) throw new Error('The preview hostname must be explicitly reviewed.');
   if (!/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error('A contract SHA-256 is required.');
   const groups = bearerRouteGroups(document);
@@ -527,6 +532,20 @@ export function generateEdge(document, hostname, contractDigest) {
       # A match only selects the API; its JWT and current-scope checks still apply.
       reverse_proxy api:8080
     }`).join('\n');
+  const adultMatcher = adultEditorial ? `  @adult_editorial_post {
+    method POST
+    path_regexp adult_editorial_post ${adultEditorialExpression}
+    # Path regexp alone normalizes encoded characters and duplicate slashes.
+    vars {http.request.orig_uri} /api/admin/hub/training-adult-editorial /api/admin/hub/training-adult-publication
+  }
+` : '';
+  const adultHandle = adultEditorial ? `    handle @adult_editorial_post {
+      # Same-origin WebAdmin cookies only; API enforces role, scope and CSRF.
+      reverse_proxy api:8080 {
+        header_up -Authorization
+      }
+    }
+` : '';
   const responseHeaders = (indent) => [
     'header {',
     '  X-Frame-Options DENY',
@@ -563,7 +582,7 @@ ${responseHeaders('    ')}
 
 ${matchers}
 ${entryMatchers}
-  @cached_basic header_regexp cached_basic Authorization (?i)^Basic[[:blank:]]+
+${adultMatcher}  @cached_basic header_regexp cached_basic Authorization (?i)^Basic[[:blank:]]+
   @public_web {
     method GET HEAD
     path_regexp public_web ${publicWebExpression}
@@ -611,7 +630,7 @@ ${entryMatchers}
       }
     }
 ${entryHandles}
-    handle @public_media {
+${adultHandle}    handle @public_media {
       # Public image folder allowlist; API validates filenames, extensions and disk paths.
       reverse_proxy api:8080 {
         header_up -Authorization
@@ -643,11 +662,13 @@ ${handles}
 async function main(args) {
   const options = new Map();
   let check = false;
+  let adultEditorial = false;
   for (let index = 0; index < args.length; index++) {
     const key = args[index];
     if (key === '--check' && !check) { check = true; continue; }
+    if (key === '--allow-adult-editorial' && !adultEditorial) { adultEditorial = true; continue; }
     if (!['--contract', '--host', '--output'].includes(key) || options.has(key) || !args[index + 1]) {
-      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check]');
+      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check] [--allow-adult-editorial]');
     }
     options.set(key, args[++index]);
   }
@@ -656,7 +677,7 @@ async function main(args) {
   if (source.length > 4 * 1024 * 1024) throw new Error('The API contract exceeds its size bound.');
   const document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(source));
   const digest = createHash('sha256').update(source).digest('hex');
-  const output = generateEdge(document, options.get('--host'), digest);
+  const output = generateEdge(document, options.get('--host'), digest, { adultEditorial });
   if (check) {
     if (await readFile(options.get('--output'), 'utf8') !== output) throw new Error('The generated edge is stale.');
   } else await writeFile(options.get('--output'), output, { flag: 'wx', mode: 0o600 });

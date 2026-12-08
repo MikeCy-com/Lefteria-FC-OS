@@ -148,3 +148,18 @@ this matrix. A separate real API smoke must verify valid scoped JWT traffic.
 The source tests do not claim a hosted certificate, renewal or edge deployment
 has happened. Record actual issued SAN/expiry, protected-route smoke outcomes and
 unchanged production health when those steps are performed.
+
+## Optional isolated adult editorial rehearsal
+
+The standard preview edge does not forward adult lesson editorial requests.
+Only for an approved, isolated operator rehearsal at the matching API revision,
+the edge generator accepts `--allow-adult-editorial` on both generation and
+`--check`. The two exact permitted operations are POST
+`/api/admin/hub/training-adult-editorial` and POST
+`/api/admin/hub/training-adult-publication`. Omit the option for the standard
+preview configuration. This option changes routing only: it does not change
+application flags, seed or publish lessons, grant learner access, or deploy
+anything. The API still enforces a fresh, Academy-scoped WebAdmin session, origin
+and permissions. Alternate encoding, extra slashes and query strings are not
+forwarded by this opt-in. The route preserves the session cookie and removes
+forwarded Authorization credentials; the edge no-store policy remains in effect.
