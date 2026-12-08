@@ -27,8 +27,8 @@ test('POS shortcuts have real destinations and owner choice remains granted',()=
   assert.match(pos,/disabled=\{busy\|\|writing\|\|productWriting\|\|showCategoryForm\|\|showProductForm\}/);
 });
 test('private document and evaluation actions stay isolated and upload retains quarantine',()=>{
-  assert.match(records,/if\(showCreate\)showUpload=false/);
-  assert.match(records,/if\(showUpload\)showCreate=false/);
+  assert.match(records,/showUpload=false;createNotice='';showCreate=true/);
+  assert.match(records,/if\(!showCreate\|\|closeEvaluation\(\)\)showUpload=!showUpload/);
   assert.match(records,/admin-document-quarantine-form/);
   assert.match(records,/protectedTypes\.find\(type=>type\.id===doc\.document_type\)/);
 });

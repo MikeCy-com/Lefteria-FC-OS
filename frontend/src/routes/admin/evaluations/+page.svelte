@@ -4,6 +4,7 @@
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import CoachFamilyReports from '../../../lib/admin/CoachFamilyReports.svelte';
+  import PlayerEvaluationReadout from '../../../lib/admin/PlayerEvaluationReadout.svelte';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
@@ -145,16 +146,7 @@
               </span>
             </div>
             {#if evaluation.notes}<p class="whitespace-pre-wrap text-sm">{evaluation.notes}</p>{/if}
-            {#each ['technical','tactical','physical','character'] as section}
-              <details class="rounded-lg border border-zinc-700 p-3">
-                <summary class="cursor-pointer text-sm font-medium">{section}</summary>
-                <dl class="mt-2 grid grid-cols-2 gap-2 text-sm">
-                  {#each Object.entries(evaluation[section as 'technical'|'tactical'|'physical'|'character']) as [key,value]}
-                    <div><dt class="text-zinc-400">{key}</dt><dd>{value}/100</dd></div>
-                  {/each}
-                </dl>
-              </details>
-            {/each}
+            <PlayerEvaluationReadout {evaluation}/>
           </article>
         {/each}
         {#if timeline.total===0}<p>Δεν υπάρχουν ακόμη αξιολογήσεις για αυτόν τον αθλητή.</p>{/if}
