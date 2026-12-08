@@ -11,8 +11,8 @@
   import { onMount } from 'svelte';
   import { GROUP_PAGES,groupPagePath,legacyGroupSection,type GroupPage } from '../../../lib/public/group-pages';
   import type { PublicPageData, PublicGroup, PublicFixture } from '../../../lib/public/types';
-  import type { SectionPlayer, SectionStaff, PublicSections } from '../../../lib/public/sections-types';
-  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupFixturesComplete: boolean; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupSeasonRecord: AcademySeasonRecord | null; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
+  import type { SectionPlayer, PublicSections } from '../../../lib/public/sections-types';
+  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupFixturesComplete: boolean; groupPlayers: SectionPlayer[]; groupCoaches: {name:string; href:string|null}[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupSeasonRecord: AcademySeasonRecord | null; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
   const group = $derived(data.group);
   const canonical = $derived(publicCanonicalHref(data.canonicalPath));
   const pageTitle=$derived(GROUP_PAGES.find(([key])=>key===data.section)?.[1]??'ΡΟΣΤΕΡ');
@@ -44,7 +44,14 @@
           {#if group.description}<p class="group-description">{group.description}</p>{/if}
         </div>
         <div class="group-metadata">
-          {#each data.groupCoaches as coach (coach.id)}<a href={personPublicLink('staff',coach)}>{coach.name}</a>{/each}
+          {#if data.groupCoaches.length}
+            <div class="group-coaches">
+              <strong>Προπονητικό επιτελείο</strong>
+              {#each data.groupCoaches as coach}
+                {#if coach.href}<a href={coach.href}>{coach.name}</a>{:else}<span>{coach.name}</span>{/if}
+              {/each}
+            </div>
+          {/if}
           {#if group.training_schedule}<p class="preserve-lines">{group.training_schedule}</p>{/if}
           {#if group.season}<p>Σεζόν {group.season}</p>{/if}
         </div>
@@ -135,6 +142,7 @@
   .group-breadcrumb a,.group-metadata a {color:var(--lf-color-text)}
   .group-identity {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end;gap:24px}
   .group-metadata {display:grid;gap:6px;overflow-wrap:anywhere}
+  .group-coaches {display:grid;gap:4px}
   .group-metadata p {margin:0}
   @media(max-width:650px){.group-identity{grid-template-columns:minmax(0,1fr)}}
 

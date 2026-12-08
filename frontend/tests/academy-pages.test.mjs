@@ -38,7 +38,14 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
       {id:'wrong-org-player',organization_id:'lefteria_fc',team_type:'First Team',name:'Club player sentinel',
         academy_group_ids:[group.id],number:10,position:'Forward',image_url:null}
     ],
-    staff:[{id:'academy-coach',organization_id:'lefteria_fc_academy',name:'Verified Academy Coach',academy_group_ids:[group.id]}],
+    staff:[
+      {id:'academy-coach',organization_id:group.organization_id,name:'Verified Academy Coach',academy_group_ids:[group.id],
+        public_slug:'verified-academy-coach',bio:'Details confined to the profile'},
+      {id:'no-public-route',organization_id:group.organization_id,name:'Verified Academy Coach',academy_group_ids:[group.id]},
+      {id:'legacy-coach',organization_id:group.organization_id,name:'Legacy Coach',academy_group_ids:[group.id],public_legacy_id_available:true},
+      {id:'other-group-coach',organization_id:group.organization_id,name:'Other group coach sentinel',academy_group_ids:['other']},
+      {id:'other-owner-coach',organization_id:'lefteria_fc',name:'Other owner coach sentinel',academy_group_ids:[group.id]}
+    ],
     gallery:[
       {id:'group-gallery',organization_id:'lefteria_fc_academy',academy_group_id:group.id,
         title:'Επιβεβαιωμένη φωτογραφία',image_url:'https://example.test/academy.jpg'},
@@ -168,7 +175,16 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.deepEqual(detail.groupPlayers.map(item=>item.id),['academy-public-player']);
     assert.deepEqual(detail.groupGallery,[]);
     assert.deepEqual(gallery.groupGallery.map(item=>item.id),['group-gallery']);
-    assert.deepEqual(detail.groupCoaches.map(item=>item.id),['academy-coach']);
+    for (const page of pages) {
+      assert.deepEqual(page.groupCoaches.map(coach => [coach.name, coach.href ?? null]), [
+        ['Verified Academy Coach', '/staff/verified-academy-coach'],
+        ['Verified Academy Coach', null],
+        ['Legacy Coach', '/staff/legacy-coach']
+      ], page.section);
+      for (const coach of page.groupCoaches) {
+        assert.ok(Object.keys(coach).every(key => ['name', 'href'].includes(key)), page.section);
+      }
+    }
     await assert.rejects(
       detailLoad({url:new URL('https://fixture.test/academy/'+group.id),params:{slug:group.id}}),
       error => error.status === 301 && error.location === path,
@@ -298,8 +314,10 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     sectionsUnavailable = true;
     const partial = await loadSection('roster');
     assert.equal(partial.groupSectionsAvailable, false);
+    assert.deepEqual(partial.groupCoaches, []);
     assert.deepEqual(partial.groupCounts, {roster:null, matches:null, results:null, gallery:null});
     const windowResult = await loadSection('results');
+    assert.deepEqual(windowResult.groupCoaches, []);
     assert.deepEqual(windowResult.groupFixtures.map(row=>row.id),['completed']);
     assert.match(fixtureHtml(windowResult,'results'),/role="status"/);
     academy.fixtures = [];
@@ -308,11 +326,14 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.doesNotMatch(noWindowResult,/Δεν έχουν καταχωριστεί αποτελέσματα/);
     sectionsUnavailable = false;
     sections.players = [];
+    sections.staff = sections.staff.filter(coach => !coach.academy_group_ids.includes(group.id));
     sections.gallery = [];
     sections.fixtures = [];
     academy.fixtures = [match];
     sections.modules = modules.map(row=>({...row,status:'empty'}));
     const empty = await loadSection('roster');
+    assert.deepEqual(empty.groupCoaches, []);
+    assert.doesNotMatch(render(DetailPage,{props:{data:empty}}).body, /Προπονητικό επιτελείο/);
     assert.equal(empty.groupSectionsAvailable, true);
     assert.deepEqual(empty.groupCounts, {roster:0, matches:0, results:0, gallery:0});
     assert.match(fixtureHtml(await loadSection('results'),'results'),/Δεν έχουν καταχωριστεί αποτελέσματα/);

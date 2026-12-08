@@ -5,6 +5,7 @@ import { academySeasonRecord } from '../../../lib/public/academy-season-record';
 import { requestSections } from '../../../lib/server/public-sections';
 import { resolveAcademyGroup, validGroupSlug } from '../../../lib/public/academy-group-urls';
 import { groupPagePath,isGroupPage } from '../../../lib/public/group-pages';
+import { personPublicLink } from '../../../lib/public/public-urls';
 
 export async function load({ url, params }: { url: URL; params: { slug: string; section?:string } }) {
   const data = await loadPublicSite(url, 'lefteria_fc_academy');
@@ -27,8 +28,9 @@ export async function load({ url, params }: { url: URL; params: { slug: string; 
     player.academy_group_ids.includes(group.id)) ?? [];
   const groupGallery = sections?.gallery?.filter(photo =>
     photo.organization_id === 'lefteria_fc_academy' && photo.academy_group_id === group.id) ?? [];
-  const groupCoaches = sections?.staff.filter(coach =>
-    coach.organization_id === 'lefteria_fc_academy' && coach.academy_group_ids.includes(group.id)) ?? [];
+  const groupCoaches = (sections?.staff ?? [])
+    .filter(coach => coach.organization_id === 'lefteria_fc_academy' && coach.academy_group_ids.includes(group.id))
+    .map(coach => ({ name: coach.name, href: personPublicLink('staff', coach) ?? null }));
   const fixtures = academyGroupFixtureLists(data.site.fixtures, sections, group.id);
   return {
     ...data,
@@ -45,7 +47,7 @@ export async function load({ url, params }: { url: URL; params: { slug: string; 
     groupFixturesComplete: fixtures.complete,
     groupPlayers: ['roster', 'statistics'].includes(section) ? groupPlayers : [],
     groupGallery: section === 'gallery' ? groupGallery : [],
-    groupCoaches: section === 'roster' ? groupCoaches : [],
+    groupCoaches,
     groupSectionsAvailable: sections !== null
   };
 }
