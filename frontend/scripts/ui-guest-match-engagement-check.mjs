@@ -65,10 +65,10 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
           return route.fulfill({ status: 503, json: { detail: 'Isolated calendar unavailable' } });
         }
         if (url.pathname === '/api/mobile/predictions/upcoming') {
-          engagement.push({ method: request.method(), id: url.searchParams.get('fixture_id') });
+          engagement.push({ method: request.method(), id: url.searchParams.get('fixture_id'), kind: 'guess' });
           return reply([{ fixture_id: fixture.id, organization_id: fixture.organization_id, home_team: fixture.home_team,
             away_team: fixture.away_team, match_date: fixture.match_date, match_time: fixture.match_time,
-            venue: fixture.venue, competition: fixture.competition, locked: false, my_prediction: { home_score: 2, away_score: 1 }
+            venue: fixture.venue, competition: fixture.competition, locked: fixture === completed, my_prediction: { home_score: 2, away_score: 1 }
           }]);
         }
         if (url.pathname === '/api/mobile/predictions') {
@@ -110,19 +110,23 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
         await page.getByTestId('public-match-unavailable').waitFor();
         assert.deepEqual(engagement, []);
       } else if (role === 'fan') {
-        const initialRead = [{ method: 'GET', id: fixture.id }];
+        const initialRead = [{ method: 'GET', id: fixture.id, kind: 'guess' }];
         if (fixture === completed) {
           const ballot = page.getByTestId('fan-match-mvp');
           const button = ballot.getByRole('button', { name: 'Fixture candidate' });
           await button.waitFor();
-          assert.deepEqual(engagement, initialRead);
+          const receipt = page.getByTestId('fan-match-saved-prediction');
+          await receipt.waitFor();
+          assert.match(await receipt.innerText(), /2\s*[–−-]\s*1/);
+          assert.deepEqual(engagement.filter(row => row.kind === 'guess'), initialRead);
+          assert.deepEqual(engagement.filter(row => !row.kind), [{ method: 'GET', id: fixture.id }]);
           await button.click();
           await ballot.getByRole('status').waitFor();
           assert.equal(await button.getAttribute('aria-pressed'), 'true');
-          assert.deepEqual(engagement, [...initialRead, { method: 'POST', id: fixture.id, body: { player_id: 'test-player' } }]);
+          assert.deepEqual(engagement.filter(row=>row.method==='POST'), [{ method: 'POST', id: fixture.id, body: { player_id: 'test-player' } }]);
         } else {
           const guess = page.getByTestId('fan-score-guess');
-          const home = guess.getByLabel('Γκολ · ' + fixture.home_team);
+          const home = guess.getByRole('spinbutton',{name:'Γκολ · '+fixture.home_team,exact:true});
           assert.equal(await home.inputValue(), '2');
           assert.deepEqual(engagement, initialRead);
           await home.fill('3');
@@ -143,6 +147,7 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
         assert.equal(await page.getByTestId('guest-match-sign-in').count(), 0);
         assert.equal(await page.getByTestId('fan-score-guess').count(), 0);
         assert.equal(await page.getByTestId('fan-match-mvp').count(), 0);
+        assert.equal(await page.getByTestId('fan-match-saved-prediction').count(), 0);
         assert.deepEqual(engagement, []);
         await page.getByTestId('member-public-match-back').click();
         await page.waitForURL(url => url.pathname === '/app' && url.search === '?tab=matches');
@@ -159,7 +164,7 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
         await page.locator('[data-mobile-role="fan"]').waitFor();
         await page.getByTestId('fan-score-guess').waitFor();
         assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, publicPath);
-        assert.deepEqual(engagement, [{ method: 'GET', id: fixture.id }]);
+        assert.deepEqual(engagement, [{ method: 'GET', id: fixture.id, kind: 'guess' }]);
         assert.equal(switches, 1);
       }
       assert.deepEqual(privateBeforeLogin, []);

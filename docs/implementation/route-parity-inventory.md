@@ -93,6 +93,8 @@ The pinned application additionally declares these five mobile patterns at [App.
 | `/app` | MobileApp | Shared mobile shell/catch-all and implemented identity/profile/calendar slices; not all source tabs. |
 | `/app/*` | MobileApp internal routes | Route-by-route feature coverage remains separate from shell availability. |
 
+On an eligible first-team match, a signed-in Fan can adjust either score with the stepper or enter it directly until kickoff. After full time the match displays the Fan’s saved prediction alongside the player-of-the-match ballot. The closed ballot shows the winning player’s vote count and the total votes cast. Browser coverage uses the mobile match route and the Fan’s prediction list. [Original mobile match detail](https://github.com/MikeCy-com/Lefteria-FC/blob/91eafcc9efd01ad177b4f13a869cd5af7041e5b2/frontend/src/mobile/components/MatchDetailPage.jsx)
+
 ## Admin entry, realm and original deep links
 
 [Original admin routes](https://github.com/MikeCy-com/Lefteria-FC/blob/380b4022f0ab0db95fbc52a8613711160a5037a5/frontend/src/App.js#L2317) declare exactly:
