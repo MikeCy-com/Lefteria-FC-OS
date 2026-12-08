@@ -9,6 +9,7 @@ import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 const frontend=fileURLToPath(new URL('../',import.meta.url));
 import {chromium} from 'playwright';
+import {verifyGuestMatchEngagement} from './ui-guest-match-engagement-check.mjs';
 const club='lefteria_fc',academy='lefteria_fc_academy';
 const team={id:'fixture-team',name:'Fixture First Team',organization_id:club,level:'First Team',public_slug:'fixture-team-route',public_legacy_id_available:true,description:null,banner_url:null};
 const group={id:'fixture-group',name:'Fixture Group',organization_id:academy,public_slug:'fixture-group-route'};
@@ -61,6 +62,10 @@ try{
  assert.ok(ready,output);
  app=await chromium.launch();
  for(const width of [390,1440]){
+   await verifyGuestMatchEngagement(app,origin,width,{
+     scheduled:clubNext,completed:visible,academy:groupVisible,
+     setScheduledPublished:published=>published?bySelector.set(clubNext.public_slug,clubNext):bySelector.delete(clubNext.public_slug)
+   });
    const page=await app.newPage({viewport:{width,height:900}});
    await page.route('**/*',r=>{
      const u=new URL(r.request().url());

@@ -9,6 +9,7 @@
   import MobileIcon from '../../../lib/mobile/components/MobileIcon.svelte';
   import MobileGuestHome from '../../../lib/mobile/components/MobileGuestHome.svelte';
   import MobilePublicContent from '../../../lib/mobile/components/MobilePublicContent.svelte';
+  import { fixtureSegment, validRosterSlug } from '../../../lib/public/public-urls.ts';
   import type {MobilePublicView} from '../../../lib/server/mobile-public-content';
   import { guestRequestedTab, isGuestPublicTab, guestLoginHref, readFanMemberChannel } from '../../../lib/mobile/guest-navigation.ts';
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
@@ -67,7 +68,7 @@
   import GuidedSetup from '../../../lib/onboarding/GuidedSetup.svelte';
   import {mobileGuide} from '../../../lib/onboarding/guides.ts';
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
-  import { ROLE_NAMES, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, publicAppHref, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
 
   let {data}: {data:{publicView:MobilePublicView}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
@@ -167,6 +168,15 @@
     }
   });
   const publicDestination = $derived(fanPublicDestination(activeTab, role));
+  const memberPublicMatch = $derived.by(() => {
+    const { pathname, searchParams } = page.url;
+    const view = data.publicView;
+    const slug = searchParams.get('match');
+    if (!role || role === 'fan' || pathname !== '/app' || searchParams.size !== 2 ||
+        searchParams.get('tab') !== 'matches' || !validRosterSlug(slug) ||
+        view.kind !== 'football' || view.matchSelector !== slug) return null;
+    return !view.selectedMatch || fixtureSegment(view.selectedMatch) === slug ? slug : null;
+  });
   const brandOwner=$derived($controller.status==='anonymous' ? 'lefteria_fc' : brandOwnerForRole(role,
     $controller.organization?.organization_id??null));
   const brandActor=$derived($controller.status==='anonymous' ? 'guest' : user?.id);
@@ -322,8 +332,12 @@
     await navigateFromApp('/app?'+new URLSearchParams({tab:'profile',achievement:code??'all'}).toString());
   }
   async function changeRole(nextRole: MobileRole, destination: 'home' | 'profile' = 'home') {
+    const match = nextRole === 'fan' && destination === 'home' && data.publicView.kind === 'football' &&
+      data.publicView.selectedMatch ? memberPublicMatch : null;
     if (await controller.switchRole(nextRole)) {
-      await goto('/app?tab=' + destination, { reset: true, replaceState: true });
+      const verifiedFan = $controller.user?.current_role_available && $controller.user.role === 'fan';
+      const target = match && verifiedFan ? publicAppHref('matches', { match }) : '/app?tab=' + destination;
+      await goto(target, { reset: true, replace: true, refreshAll: !!match && !!verifiedFan });
     }
   }
   async function openProfile() {
@@ -669,6 +683,14 @@
             {/if}
           {/key}
         {/if}
+      {:else if memberPublicMatch && !composing}
+        <MobilePublicContent tab="matches" view={data.publicView} memberMatch>
+          {#snippet matchActions()}
+            {#if data.publicView.kind === 'football' && data.publicView.matchEntry && $controller.availableRoles.includes('fan')}
+              <p>Για να συμμετάσχεις, επίλεξε «Φίλαθλος» από την Αλλαγή ρόλου.</p>
+            {/if}
+          {/snippet}
+        </MobilePublicContent>
       {:else if (activeTab === 'calendar' || activeTab === 'matches') && role !== 'fan' && !composing}
         {#if role === 'management' && !managementReady($controller.organization)}
           <section class="app-surface content-card" data-testid="calendar-organization-required"><h1>Πρόγραμμα</h1><p>Η πρόσβαση στο πρόγραμμα δεν έχει επιβεβαιωθεί.</p></section>
@@ -701,10 +723,10 @@
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
         <MobilePublicContent tab={activeTab} view={data.publicView}
           matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}>
-          {#snippet matchActions(fixture)}
-            {#if role==='fan' && user.current_role_available && fixture.organization_id==='lefteria_fc' && ['Scheduled','Live','Half Time'].includes(fixture.status)}
+          {#snippet matchActions(fixture,entry)}
+            {#if role==='fan' && user.current_role_available && entry==='prediction'}
               {#key user.id+':'+fixture.id}<MobileFanPredictions {controller} fixtureId={fixture.id}/>{/key}
-            {:else if role==='fan' && user.current_role_available && fixture.organization_id==='lefteria_fc' && fixture.status==='Completed'}
+            {:else if role==='fan' && user.current_role_available && entry==='mvp'}
               {#key user.id+':'+fixture.id}<MobileFanMatchBallot {controller} fixtureId={fixture.id}/>{/key}
             {/if}
           {/snippet}

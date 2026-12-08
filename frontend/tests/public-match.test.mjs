@@ -101,6 +101,30 @@ test('public match resolves both explicit organizations, preserves legacy IDs, d
     assert.match(pending,/Δεν έχει καταχωριστεί σκορ/);
     assert.doesNotMatch(pending,/0 : 0/);
     assert.match(pending,/\/academy#academy-fixtures/);
+    assert.doesNotMatch(pending,/data-testid="public-match-fan-entry"/);
+    const firstTeam = {id:'first-team', organization_id:'lefteria_fc', level:'First Team', name:'ΛΕΥΤΕΡΙΑ FC'};
+    const otherTeam = {...firstTeam, id:'other-team', level:'Reserves'};
+    const site = {...fc, teams:[firstTeam, otherTeam]};
+    function matchPage(changes) {
+      return render(Page,{props:{data:{...data, site, fixture:{...fixture, team_id:firstTeam.id, ...changes}}}}).body;
+    }
+    const entryTitles = [
+      ['Scheduled','Πρόβλεψη σκορ'], ['Live','Πρόβλεψη σκορ'],
+      ['Half Time','Πρόβλεψη σκορ'], ['Completed','Παίκτης του αγώνα']
+    ];
+    for (const [status,title] of entryTitles) {
+      const detail = matchPage({status});
+      assert.match(detail, new RegExp('<h2[^>]*id="match-fan-title"[^>]*>'+title+'</h2>'));
+      assert.match(detail, /href="\/app\?tab=matches&amp;match=verified-match"[^>]*data-testid="public-match-fan-entry"/);
+      if (status === 'Live' || status === 'Half Time') assert.match(detail,/Οι προβλέψεις έκλεισαν/);
+    }
+    const hiddenEntries = [
+      {status:'Postponed'}, {status:'Cancelled'}, {team_id:otherTeam.id}, {team_id:'unpublished'},
+      {academy_group_id:'group'}, {competition:'Academy Cup'}, {public_slug:'invalid/link'}
+    ];
+    for (const changes of hiddenEntries) {
+      assert.doesNotMatch(matchPage(changes),/data-testid="public-match-fan-entry"/,JSON.stringify(changes));
+    }
     const {default:Fixtures} = await import('../src/lib/public/Fixtures.svelte');
     const rows = render(Fixtures,{props:{fixtures:[{...fixture,id:'opaque/id'}]}}).body;
     assert.match(rows,/href="\/match\/verified-match"/);
@@ -116,7 +140,12 @@ test('public match resolves both explicit organizations, preserves legacy IDs, d
     assert.equal(requests.length,before,'malformed/duplicate app links may not start a match lookup');
     const mobile=await loadMobilePublicContent(new URL('https://preview.test/app/match/Recorded-ID'));
     assert.equal(mobile.selectedMatch.id,'Recorded-ID');
-    assert.equal(requests.at(-1).path,'/api/public/matches/lookup');
+    const appRequests = requests.slice(before);
+    assert.deepEqual(appRequests.map(({path,org,selector})=>[path,org,selector]), [
+      ['/api/public/matches/lookup',null,'Recorded-ID'],
+      ['/api/public/site','lefteria_fc',null]
+    ]);
+    assert.ok(appRequests.every(row=>!row.cookie&&!row.authorization));
     unavailable = true;
     await assert.rejects(loadPublicMatch(url,'not-in-snapshot'), error => error.status === 503);
     await assert.rejects(loadPublicMatch(url,'Recorded-ID'),error=>error.status===503);
