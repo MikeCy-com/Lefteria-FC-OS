@@ -5,7 +5,9 @@ const read=(relative)=>readFileSync(new URL('../src/lib/admin/'+relative,import.
 
 test('admin uses the shared club palette and readable workspace typography',()=>{
   const css=read('admin.css');
-  assert.match(css,/Fira Sans/);
+  const club=readFileSync(new URL('../src/routes/app.css',import.meta.url),'utf8');
+  assert.match(club,/--club-font-body: 'Fira Sans',/);
+  assert.match(club,/--club-font-display: 'Fira Sans Extra Condensed',/);
   assert.match(css,/--admin-ink:\s*var\(--club-ink,#080808\)/);
   assert.match(css,/--admin-text:\s*var\(--club-paper,#ffffff\)/);
   assert.match(css,/--admin-gold:\s*var\(--club-accent,#f6bb38\)/);

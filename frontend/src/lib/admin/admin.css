@@ -14,8 +14,8 @@
   --admin-line: #303030;
   --admin-border: #6b6b6b;
   --admin-radius: 4px;
-  --admin-type: 'Fira Sans', system-ui, sans-serif;
-  --admin-display: 'Fira Sans Extra Condensed', var(--admin-type);
+  --admin-type: var(--club-font-body);
+  --admin-display: var(--club-font-display);
   --admin-error-ink: #ffb7b2;
   --admin-error-fill: #331e1e;
   --admin-error-border: #aa6462;
@@ -49,11 +49,11 @@
 .admin-app :is(h1,h2,h3) { line-height:1.12; }
 .admin-app h1 {
   margin:0 0 .3em;
-  font:750 clamp(2.4rem,3.8vw,3.7rem)/.98 var(--admin-display);
+  font:800 clamp(2.4rem,3.8vw,3.7rem)/.98 var(--admin-display);
   letter-spacing:-.026em;
 }
-.admin-app h2 { margin:0 0 .5em;font:720 clamp(1.4rem,2.15vw,1.8rem)/1.05 var(--admin-display); }
-.admin-app h3 { margin:.75em 0 .35em;font:700 1.075rem/1.15 var(--admin-type); }
+.admin-app h2 { margin:0 0 .5em;font:700 clamp(1.4rem,2.15vw,1.8rem)/1.05 var(--admin-display); }
+.admin-app h3 { margin:.75em 0 .35em;font:700 1.075rem/1.15 var(--admin-display); }
 
 .admin-app :where(button,select,input,textarea) { font:inherit; }
 .admin-app :where(button) { cursor:pointer; padding:9px 14px; }
@@ -99,6 +99,7 @@
 .admin-app .admin-panel { min-width:0;padding:clamp(13px,1.65vw,20px);border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:var(--admin-surface); }
 .admin-app .admin-content .admin-panel + .admin-panel { margin-block-start:12px; }
 .admin-app .admin-eyebrow { margin:0 0 5px;color:var(--admin-accent);font-size:.75rem;letter-spacing:.065em;font-weight:700; }
+.admin-app .admin-role-label { font-family:var(--admin-display); font-weight:600; }
 .admin-app .admin-muted { color:var(--admin-muted); }
 .admin-app .admin-organization-context-label {
   display:inline-flex;align-items:center;min-height:36px;padding:5px 10px;

@@ -234,7 +234,7 @@
   .login-welcome p:last-child { margin-bottom:0; }
   .login-form-panel { padding:clamp(20px,4vw,45px); border-top:3px solid var(--lf-accent); background:linear-gradient(150deg,#201b13,var(--lf-surface) 40%); }
   .login-form-panel h1 { font-size:clamp(34px,4.8vw,52px); line-height:.97; overflow-wrap:anywhere; }
-  h2 { margin:20px 0 6px; font-size:25px; }
+  .login-form-panel h2 { margin:20px 0 6px; font-size:25px; font-weight:700; }
   .intro, .return-intent { margin:0 0 16px; }
   .intro strong, .return-intent strong { color:var(--lf-text); }
   fieldset { display:grid; gap:5px; min-width:0; margin:0; padding:0; border:0; }
@@ -256,7 +256,7 @@
   .signup-prompt p { margin:0; font-size:14px; }
   .error { margin:0 0 16px; padding:10px 12px; border:1px solid #c26660; border-radius:8px; background:#44252a; color:#ffe4e1; overflow-wrap:anywhere; }
   .step-icon { display:grid; place-items:center; width:45px; height:45px; margin-top:14px; border-radius:10px; background:var(--lf-accent-wash); color:var(--lf-accent); }
-  .role-pill { display:block; width:fit-content; padding:4px 11px; border-radius:18px; background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-size:13px; }
+  .role-pill { display:block; width:fit-content; padding:4px 11px; border-radius:18px; background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-family:var(--lf-heading); font-size:13px; font-weight:600; }
   .otp-code { padding-inline-start:.34em; font-size:27px; letter-spacing:.34em; text-align:center; }
   .otp-actions { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin-top:8px; }
   .otp-actions > span { color:var(--lf-muted); font-size:13px; }
@@ -265,6 +265,7 @@
   .identity-option { width:100%; background:var(--lf-bg); color:var(--lf-accent-bright); border-color:var(--lf-line); text-align:start; }
   .identity-option:hover:not(:disabled) { border-color:var(--lf-accent); }
   .identity-option span { display:grid; gap:5px; }
+  .identity-option strong { font-family:var(--lf-heading); font-weight:600; }
   .identity-option small { color:var(--lf-muted); font-weight:400; }
   .identity-option .intent-role-hint { color:var(--lf-accent-bright); }
   .login-install { display:flex; justify-content:center; padding:6px 14px 18px; }
@@ -272,7 +273,7 @@
   .login-install :global(.public-app-open:hover) { border-color:var(--lf-brand-edge); }
   @media(min-width:840px) { .login-content { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); } }
   @media(max-width:839px) {
-    .login-page { display:grid; grid-template-columns:auto auto; grid-template-rows:1fr auto; justify-content:center; font-family:'Manrope',-apple-system,BlinkMacSystemFont,sans-serif; font-size:16px; line-height:1.6; min-height:100svh; position:relative; isolation:isolate; overflow:clip; background:#0a0a0a; }
+    .login-page { display:grid; grid-template-columns:auto auto; grid-template-rows:1fr auto; justify-content:center; font-size:16px; line-height:1.6; min-height:100svh; position:relative; isolation:isolate; overflow:clip; background:#0a0a0a; }
     .login-page::before, .login-page::after { content:""; position:absolute; z-index:-1; pointer-events:none; border-radius:50%; filter:blur(64px); }
     .login-page::before { width:384px; height:384px; top:-128px; left:-128px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); }
     .login-page::after { width:448px; height:448px; right:-128px; bottom:-160px; background:rgb(16 185 129 / 6%); }
@@ -284,7 +285,7 @@
     .phone-brand { display:grid; justify-items:center; gap:0; margin-bottom:40px; text-align:center; }
     .phone-brand img { object-fit:contain; filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--lf-accent) 25%,transparent)); }
     .phone-brand a { display:block; height:128px; }
-    .phone-brand p { margin:20px 0 0; font:400 40px/40px 'Bebas Neue',serif; letter-spacing:.08em; }
+    .phone-brand p { margin:20px 0 0; font:700 40px/40px var(--lf-heading); letter-spacing:.08em; }
     .login-form-panel :is(label,p,select,button,input) { font-family:inherit; }
     .login-install:has(:global(.public-app-open)) { padding-bottom:0; }
     .login-install:empty { display:none; }
@@ -314,7 +315,7 @@
     .signup-prompt { display:grid; justify-items:center; gap:0; margin-top:20px; padding-top:16px; border-color:#1a1a1a; text-align:center; }
     .signup-prompt p { font-size:12px; line-height:16px; }
     .signup-prompt button { font-size:14px; }
-    .login-form-panel h2 { margin:0; font:500 32px/28px 'Bebas Neue',sans-serif; letter-spacing:.02em; text-align:center; text-transform:uppercase; }
+    .login-form-panel h2 { margin:0; font:700 32px/28px var(--lf-heading); letter-spacing:.02em; text-align:center; text-transform:uppercase; }
     .login-form-panel .intro { margin:6px 0 20px; color:#a1a1aa; text-align:center; font-size:14px; line-height:20px; }
     .phone-field input:focus-visible, .login-form-panel input:focus-visible { border-color:var(--lf-accent); outline:1px solid var(--lf-accent); outline-offset:0; }
     .phone-step .phone-field input:focus-visible { outline:2px solid transparent; box-shadow:0 0 0 2px color-mix(in srgb,var(--lf-accent) 20%,transparent); }

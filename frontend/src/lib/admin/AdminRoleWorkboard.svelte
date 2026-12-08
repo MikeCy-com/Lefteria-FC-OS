@@ -69,7 +69,7 @@
   }
   .admin-workboard-action:is(:hover, :focus-visible) { border-color: var(--admin-gold); background: var(--admin-tint); }
   .admin-workboard-area { color: var(--admin-gold); font-size: .625rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
-  .admin-workboard-action strong { color: var(--admin-text); font-size: 1.0625rem; line-height: 1.25; }
+  .admin-workboard-action strong { color: var(--admin-text); font: 700 1.0625rem/1.25 var(--admin-display); }
   .admin-workboard-open {
     display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block-start: auto;
     font-size: .75rem; font-weight: 650; color: var(--admin-gold);

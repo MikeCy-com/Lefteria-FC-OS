@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 
@@ -651,7 +652,10 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       await page.getByTestId('admin-news-link').waitFor({state:'visible'});
       assert.equal(await page.getByTestId('admin-hub-link').isVisible(),false,
         'Unselected sections should remain collapsed by default');
-      await page.evaluate(() => document.fonts.ready);
+      await assertClubTypefaces(page, {
+        '[data-testid="admin-website-category"] > span': 'FiraSansExtraCondensed',
+        '[data-testid="admin-news-link"]': 'FiraSansExtraCondensed'
+      });
       const values = await sidebar.evaluate(nav => {
         const tool = nav.querySelector('[data-testid="admin-news-link"]');
         const section = nav.querySelector('[data-testid="admin-website-navigation"] .admin-nav-section');
@@ -985,7 +989,12 @@ try {
         failures.push('/registration must resolve to the dedicated Academy intake page');
       if (route.name === 'admin-login' && viewport.width <= 760 && await page.locator('.admin-signin-story').isVisible())
         failures.push('admin login: artwork overlaps the compact sign-in layout');
-      if (route.name === 'app-login') await page.getByTestId('phone-step').waitFor();
+      if (route.name === 'app-login') {
+        await page.getByTestId('phone-step').waitFor();
+        if (await page.locator('.phone-brand p').isVisible()) {
+          await assertClubTypefaces(page, { '.phone-brand p': 'FiraSansExtraCondensed' });
+        }
+      }
       const declineConsent = page.getByTestId('consent-decline');
       if (await declineConsent.count() && await declineConsent.isVisible()) {
         await declineConsent.click();

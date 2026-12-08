@@ -322,7 +322,7 @@
       {@render shortcutPanel()}
     {:else}
       <header class="role-greeting" data-testid="mobile-role-home-hero">
-        <div><p>Welcome back,</p><h1 id={id+'-title'}>{userName || ROLE_NAMES[role]}</h1>
+        <div><p>Καλώς ήρθες,</p><h1 id={id+'-title'}>{userName || ROLE_NAMES[role]}</h1>
           {#if role==='coach' && (coachGroupLabel || rosterSize)}
             <small class="coach-group-label">
               {[coachGroupLabel,rosterSize].filter(Boolean).join(' · ')}{#if rosterSize}<span class="visually-hidden"> για καθοδήγηση συνολικά</span>{/if}
@@ -557,7 +557,7 @@
   .role-home { display:grid; gap:14px; min-width:0; }
   .role-greeting, .player-card, .coach-sections, .player-statistics { grid-column:1/-1; }
   .role-greeting { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .role-greeting p { color:#d6d6d6; font:400 16px/1.25 system-ui,sans-serif; margin:0 0 3px; }
+  .role-greeting p { color:#d6d6d6; font:400 16px/1.25 var(--lf-body); margin:0 0 3px; }
   .role-greeting h1, .player-card h1 { font:700 16px/1.2 var(--lf-heading); margin:0; overflow-wrap:anywhere; }
   .coach-group-label { display:block; margin-top:3px; color:var(--lf-muted); font-size:13px; line-height:1.3; overflow-wrap:anywhere; }
   .role-greeting time { max-width:82px; text-align:right; font-size:10px; line-height:1.25; color:#d0d0d0; }
@@ -610,7 +610,7 @@
   .summary-note { margin:0; color:var(--lf-muted); font-size:13px; }
   .agenda-chevron { display:none; }
   .home-list { min-width:0; }
-  .home-list h2 { margin:0 0 10px; font:600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  .home-list h2 { margin:0 0 10px; font:600 16px/1.4 var(--lf-heading); }
   .section-label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
   .section-label h2 { margin:0; }
   .section-label :is(a,button), .unavailable button { display:inline-flex; align-items:center; min-height:44px; padding:0 6px; border:0; background:transparent; color:var(--lf-accent); text-decoration:none; font-weight:600; cursor:pointer; }
@@ -714,7 +714,7 @@
   @media(max-width:729px) {
     .shortcut-detail { display:block; min-width:0; max-width:100%; font:400 10px/1.25 var(--lf-body); color:var(--lf-muted); }
     .player-card { min-height:128px; padding-bottom:40px; margin-bottom:10px; background:linear-gradient(135deg,#241d12,#101010 58%,#14110c); }
-    .player-card h1 { font:600 12px/1.45 var(--lf-body); }
+    .player-card h1 { font:600 12px/1.45 var(--lf-heading); }
     .player-card p { margin-top:8px; }
     .player-statistics { margin-bottom:6px; }
     .player-statistics div { min-height:91px; justify-content:flex-start; }
@@ -754,7 +754,7 @@
     [data-home-role='management'] :is(.section-label button,.agenda .panel-heading button) { padding:0; font:500 13px/1.4 var(--lf-body); }
     .agenda.panel { padding:0; border:0; background:none; }
     .agenda .panel-heading { align-items:center; }
-    .agenda .panel-heading h2 { margin:0; font:600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+    .agenda .panel-heading h2 { margin:0; font:600 16px/1.4 var(--lf-heading); }
     [data-home-role='player'] .agenda { margin-top:6px; }
     [data-home-role='player'] .agenda .panel-heading { margin-bottom:10px; }
     [data-home-role='player'] .agenda .panel-heading h2 { line-height:1.45; }

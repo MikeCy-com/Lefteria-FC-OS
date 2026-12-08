@@ -12,8 +12,8 @@
   --lf-brand-edge: #8d7442;
   --lf-paper: var(--lf-text);
   --lf-radius: 4px;
-  --lf-body: 'Fira Sans', sans-serif;
-  --lf-heading: 'Fira Sans Extra Condensed', sans-serif;
+  --lf-body: var(--club-font-body);
+  --lf-heading: var(--club-font-display);
   --lf-type-display: 26px;
   --lf-type-title: 16px;
   --lf-type-card: 14px;

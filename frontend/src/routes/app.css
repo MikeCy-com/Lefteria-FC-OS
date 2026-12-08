@@ -2,7 +2,9 @@
   --club-ink: #080808;
   --club-paper: #ffffff;
   --club-accent: #f6bb38;
-  font-family: "Fira Sans", system-ui, sans-serif;
+  --club-font-body: 'Fira Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --club-font-display: 'Fira Sans Extra Condensed', sans-serif;
+  font-family: var(--club-font-body);
   color: var(--club-paper);
   background: var(--club-ink);
   font-synthesis: none;

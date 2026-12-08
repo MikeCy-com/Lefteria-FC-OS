@@ -840,7 +840,7 @@
   .content-card { margin-bottom:16px; }
   .content-card h1 { font-size:clamp(28px,4vw,40px); }
   .content-card h2 { font-size:clamp(22px,3vw,30px); }
-  .content-card .context { margin:0 0 8px; color:var(--lf-accent); font-size:13px; font-weight:700; }
+  .content-card .context { margin:0 0 8px; color:var(--lf-accent); font:700 13px/1.5 var(--lf-heading); }
   .development { min-height:170px; }
   .error { margin:0 0 16px; padding:10px 12px; border:1px solid #c26660; border-radius:8px; background:#44252a; color:#ffe4e1; overflow-wrap:anywhere; }
   button { min-height:44px; padding:8px 13px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-bg); color:var(--lf-text); font-weight:600; cursor:pointer; }
@@ -851,7 +851,7 @@
   .club-mobile-contact h2, .club-mobile-contact p, .os-install-card h2, .os-install-card p { margin:0; }
   .club-mobile-contact-links { display:flex; flex-wrap:wrap; gap:8px; }
   .club-mobile-contact-links a { display:inline-flex; align-items:center; min-height:44px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:8px; color:var(--lf-accent-bright); overflow-wrap:anywhere; }
-  .more-role { color:var(--lf-accent); }
+  .more-role { color:var(--lf-accent); font-family:var(--lf-heading); font-weight:600; }
   .directory-group button span { flex:1; }
   .more-workspace { margin-bottom:16px; }
   .more-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); align-items:start; gap:14px; }

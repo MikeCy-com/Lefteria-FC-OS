@@ -76,11 +76,11 @@
 
 
 /* Public-only skin: never targets the CMS, standalone PWA, or their portals. */
-body:has(.public-site) { font-family:'Fira Sans',-apple-system,BlinkMacSystemFont,sans-serif; line-height:1.6; }
-.public-site, .public-dialog { --public-gold:var(--lf-color-accent,#f6bb38); --public-black:var(--lf-color-bg,#080808); --public-muted:var(--lf-color-muted,#a6a6a6); --public-line:var(--lf-color-surface,#292929); --public-rail:116px; --public-header:76px; font-family:'Fira Sans',-apple-system,BlinkMacSystemFont,sans-serif; color:var(--lf-color-text,#ffffff); letter-spacing:0; }
+body:has(.public-site) { font-family:var(--club-font-body); line-height:1.6; }
+.public-site, .public-dialog { --public-gold:var(--lf-color-accent,#f6bb38); --public-black:var(--lf-color-bg,#080808); --public-muted:var(--lf-color-muted,#a6a6a6); --public-line:var(--lf-color-surface,#292929); --public-rail:116px; --public-header:76px; font-family:var(--club-font-body); color:var(--lf-color-text,#ffffff); letter-spacing:0; }
 .public-site { min-height:100vh; background:var(--lf-color-bg,#080808); }
 .public-site, .public-dialog { letter-spacing:0; }
-.public-site :is(h1,h2,h3,h4,[class*="Bebas_Neue"]),.public-dialog :is(h1,h2,h3) { font-family:'Fira Sans Extra Condensed',sans-serif; font-weight:700; }
+.public-site :is(h1,h2,h3,h4,[class*="Bebas_Neue"]),.public-dialog :is(h1,h2,h3) { font-family:var(--club-font-display); font-weight:700; }
 .public-site h1 { font-size:var(--public-title-size); line-height:var(--public-title-line-height); overflow-wrap:break-word; }
 .public-site h2 { font-size:18px; line-height:1.2; }
 .public-site h3 { font-size:19px; line-height:1.2; }
@@ -90,7 +90,7 @@ body:has(.public-site) { font-family:'Fira Sans',-apple-system,BlinkMacSystemFon
 .public-site :is(.btn-primary,.btn-secondary,.admin-btn-primary,.admin-btn-secondary) { font-family:'Fira Sans Extra Condensed',sans-serif; font-weight:700; font-size:16px; min-height:44px; box-shadow:none; border-radius:var(--lf-layout-button-radius,0px); max-width:100%; text-align:center; }
 .public-site .btn-primary:hover { background:var(--lf-color-accent,#ffd36d); color:var(--lf-color-bg,#000000); transform:none; box-shadow:none; }
 .public-site .btn-secondary:hover { background:var(--lf-color-text,#ffffff); color:var(--lf-color-bg,#000000); border-color:var(--lf-color-text,#ffffff); }
-.public-site input:not([type="checkbox"]):not([type="radio"]), .public-site select,  .public-site textarea, .public-dialog input { border-radius:var(--lf-layout-button-radius,0px); font-family:'Fira Sans',-apple-system,BlinkMacSystemFont,sans-serif; min-height:44px; border-color:var(--lf-color-border,#414141); max-width:100%; }
+.public-site input:not([type="checkbox"]):not([type="radio"]), .public-site select,  .public-site textarea, .public-dialog input { border-radius:var(--lf-layout-button-radius,0px); font-family:var(--club-font-body); min-height:44px; border-color:var(--lf-color-border,#414141); max-width:100%; }
 .public-site :is(input,textarea)::placeholder { color:var(--lf-color-muted,#929292); }
 .public-site .card { background:var(--lf-color-bg,#111111); border-color:var(--lf-color-border,#242424); }
 .public-site .card:hover { border-color:var(--public-gold); }

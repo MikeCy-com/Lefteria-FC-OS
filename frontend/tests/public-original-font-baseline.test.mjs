@@ -10,7 +10,7 @@ test('Original club-site source font stack is self-hosted and scoped to public p
   const direction=read('docs/implementation/editorial-ui-direction.md');
   assert.match(fonts,/@fontsource\/manrope\/400\.css/);
   assert.match(fonts,/@fontsource\/manrope\/700\.css/);
-  assert.match(css,/\.public-site, \.public-dialog \{[^\n]*font-family:'Fira Sans'/);
+  assert.match(css,/\.public-site, \.public-dialog \{[^\n]*font-family:var\(--club-font-body\)/);
   assert.match(css,/\.public-site input:not\(\[type="checkbox"\]\)/);
   assert.match(css,/\.public-site \.catalog-heading h1,/);
   assert.match(css,/\[data-testid="academy-groups-hero"\] h1/);

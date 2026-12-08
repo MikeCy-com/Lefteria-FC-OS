@@ -369,15 +369,15 @@
   .parent-home { display:grid; min-width:0; gap:14px; }
   .parent-greeting { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .parent-greeting h1 { margin:0; font:700 16px/1.04 var(--lf-heading); overflow-wrap:anywhere; }
-  .parent-greeting p { margin:0 0 3px; color:#d6d6d6; font:400 16px/1.25 system-ui,sans-serif; }
+  .parent-greeting p { margin:0 0 3px; color:#d6d6d6; font:400 16px/1.25 var(--lf-body); }
   .parent-settings { flex:none; display:flex; align-items:center; gap:10px; text-align:left; max-width:142px; min-height:44px; padding:6px 9px; border:1px solid var(--lf-accent); border-radius:4px; background:transparent; color:var(--lf-accent); font:700 12px/1 var(--lf-heading); cursor:pointer; }
   .parent-settings :global(svg) { flex:none; }
   .parent-section.app-surface { padding:0; border:0; background:none; }
   .parent-section-heading { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; }
   .compact-schedule-heading { min-height:44px; }
   .schedule-month { color:var(--lf-muted); font-size:12px; text-align:end; }
-  .parent-section h2 { margin:0 0 8px; font:600 16px/1.45 system-ui,sans-serif; }
-  .parent-section-heading h2 { margin:0; font:600 16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  .parent-section h2 { margin:0 0 8px; font:600 16px/1.45 var(--lf-heading); }
+  .parent-section-heading h2 { margin:0; line-height:1.4; }
   .parent-section:has(.parent-child-list) .parent-section-heading, .parent-section[data-testid="parent-upcoming-schedule"] .parent-section-heading { margin-bottom:10px; }
   .parent-section:has(.parent-child-list) { margin-bottom:6px; }
   .parent-section-heading button, .parent-error button, .parent-select-schedule, .parent-home-rsvp-actions button, .parent-response-buttons button {

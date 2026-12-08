@@ -51,7 +51,7 @@ test('team workspace embeds the original actions, including coaches, behind exis
 });
 
 test('shared compact admin styles retain role-scoped nav without adding standalone player-data routes',()=>{
-  assert.match(shared,/--admin-type: 'Fira Sans'/);
+  assert.match(shared,/--admin-type: var\(--club-font-body\)/);
   assert.match(shared,/@media \(max-width: 760px\)/);
   assert.match(shell,/adminSectionsFor\(user\)/);
   assert.match(shell,/liveIds/);

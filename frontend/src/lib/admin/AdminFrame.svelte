@@ -131,11 +131,11 @@
       <details class="admin-profile-menu" data-testid="admin-profile-menu" bind:this={profileMenu}>
         <summary aria-label="Άνοιγμα προφίλ λογαριασμού" data-testid="admin-profile-menu-toggle">
           <AdminProfilePhoto actorId={user.id} {initials}/>
-          <span class="admin-profile-menu-text"><strong>{user.name || user.username}</strong><small>{roleName}</small></span>
+          <span class="admin-profile-menu-text"><strong>{user.name || user.username}</strong><small class="admin-role-label">{roleName}</small></span>
           <span class="admin-disclosure-arrow"><PublicIcon name="chevron" size={13}/></span>
         </summary>
         <div class="admin-profile-dropdown" role="group" aria-label="Λογαριασμός διαχειριστή">
-          <p class="admin-profile-dropdown-name">{user.name || user.username}<small>{roleName}</small></p>
+          <p class="admin-profile-dropdown-name">{user.name || user.username}<small class="admin-role-label">{roleName}</small></p>
           <a href="/admin/profile" data-testid="admin-profile-link">Το προφίλ μου</a>
           <a href="/admin/profile#security">Ασφάλεια & σύνδεση</a>
           <a href="/admin/profile#access" data-testid="admin-my-access-link">Οι αναθέσεις & τα δικαιώματά μου</a>
