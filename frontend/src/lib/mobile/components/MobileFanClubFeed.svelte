@@ -10,6 +10,9 @@
   import type { ClubHomePreview } from '../club-home.ts';
   import { FAN_PUBLICATION_LABELS, publicationKey, type FanPublication, type FanPublicationKind, type FanPublishingFeed } from '../fan-club-publications.ts';
 
+  import MobileReelVideo from './MobileReelVideo.svelte';
+  import type {FanReel} from '../fan-reels.ts';
+  let latestReel=$state<FanReel|null>(null);
   let { headingId, preview, controller }: { headingId: string; preview: ClubHomePreview | null; controller?: MobileAuthController } = $props();
   let feed = $state<FanPublishingFeed | null>(null);
   let failed = $state(false);
@@ -66,9 +69,11 @@
   }
   onMount(() => {
     void loadFeed();
+    let active=true;
+    void controller?.getFanReels().then(page=>{if(active)latestReel=page.items[0]??null;}).catch(()=>{});
     now=Date.now();
     const timer=setInterval(()=>now=Date.now(),30000);
-    return () => {clearInterval(timer);pending?.abort();};
+    return () => {active=false;clearInterval(timer);pending?.abort();};
   });
 </script>
 
@@ -121,9 +126,17 @@
       <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={18}/></button>
     </div>
     <header class="feed-heading">
+        <a class="all-reels" href="/app?tab=home&channel=reels">Βίντεο συλλόγου <MobileIcon name="arrow" size={16}/></a>
         <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
     </header>
     <section class="feed-viewport" aria-label="Δημοσιεύσεις συλλόγου" onscroll={revealNearBottom}>
+      {#if !filter && latestReel}
+        <article class="publication reel-teaser" data-testid="fan-reel-preview">
+          {#if latestReel.provider==='direct'}<div class="teaser-media"><MobileReelVideo src={latestReel.media_url} title={latestReel.title}/></div>{/if}
+          <a href="/app?tab=home&channel=reels"><span>Βίντεο συλλόγου</span><strong>{latestReel.title}</strong>
+            <span>Προβολή βίντεο <MobileIcon name="arrow" size={20}/></span></a>
+        </article>
+      {/if}
       {#if !filter}
         {#each upcoming as match}
           <a class="fixture" href={match.slug ? publicAppHref('matches',{match:match.slug}) : publicAppHref('fixtures')} data-testid="mobile-club-next-match">
@@ -174,6 +187,12 @@
 </div>
 
 <style>
+  .all-reels {float:right;display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--lf-accent);font:600 1rem var(--lf-heading);}
+  .publication.reel-teaser{display:grid;grid-template-rows:auto auto;align-content:end;}
+  .teaser-media{height:clamp(160px,32dvh,350px);}
+  .publication.reel-teaser a {display:grid;align-content:end;gap:12px;padding:24px;background:#141414;border-top:2px solid var(--lf-accent);color:var(--lf-text);}
+  .reel-teaser strong {font:700 2rem/1 var(--lf-heading);}
+
   .social-links div {display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:.9rem}
   .social-links a {color:var(--lf-accent);text-transform:capitalize;padding-block:12px}
   .fan-feed { grid-column:1/-1; width:min(100%,48rem); min-width:0; justify-self:center; color:var(--lf-text); }

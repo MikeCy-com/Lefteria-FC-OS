@@ -887,6 +887,13 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN denied := true;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'Fan bypassed player weekly quiz boundary'; END IF;
+  IF NOT has_function_privilege(current_user,'club.fan_reel_action(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,text,boolean,integer)','EXECUTE')
+    OR has_function_privilege(current_user,'club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer)','EXECUTE')
+    OR has_function_privilege(current_user,'club.visible_reel_comments(uuid,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.reel_comment_payload(club.official_reel_comments,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['club.official_fan_reels','club.official_reel_likes','club.official_reel_comments']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
+  THEN RAISE EXCEPTION 'Official Reel runtime privileges are invalid'; END IF;
   IF NOT has_function_privilege(current_user,'club.fan_match_engagement(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,text)','EXECUTE')
     OR has_function_privilege(current_user,'club.fan_match_candidates(jsonb)','EXECUTE')
     OR has_function_privilege(current_user,'club.fan_published_fixtures()','EXECUTE')

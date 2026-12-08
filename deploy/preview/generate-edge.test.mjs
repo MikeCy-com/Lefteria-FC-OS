@@ -9,9 +9,9 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 129 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 134 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 129);
+  assert.equal(operations.length, 134);
   for (const [method, path] of [
     ['GET','/api/mobile/management/workspace'],
     ['GET','/api/mobile/app/announcements'],
@@ -28,7 +28,7 @@ test('only the 129 explicitly reviewed Mobile operations receive Bearer routing'
   assert.equal(permits(contract, 'GET', '/api/mobile/coach/attendance/stats'), true);
   assert.equal(permits(contract, 'POST', '/api/mobile/coach/attendance/stats'), false);
   for (const operation of operations) {
-    const path = operation.path.replace(/\{(?:postId|memberId|invoiceId)\}/g,
+    const path = operation.path.replace(/\{(?:postId|memberId|invoiceId|reelId|commentId)\}/g,
       '11111111-2222-4333-8444-555555555555').replace(/\{slot\}/g,'1').replace(/\{[^}]+\}/g, 'record');
     assert.ok(permits(contract, operation.method, path), `${operation.method} ${path}`);
     assert.equal(permits(contract, 'OPTIONS', path), false);
@@ -312,7 +312,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 129);
+  assert.equal(protectedOperations(changed).length, 134);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });
@@ -522,4 +522,20 @@ test('clock commands, notification opt-in and watch acknowledgments use only the
     assert.equal(permits(contract, 'GET', path), false);
     assert.equal(permits(contract, 'POST', path + '/confirm'), false);
   }
+});
+
+
+test('official Reels keep exact Fan Bearer and Admin cookie routes',()=>{
+  const id='a7fe796a-9861-40a4-a528-1af85f521aa1',comment='555a62b3-2a93-4d3d-9aea-d5b1512412bd';
+  const mobile='/api/mobile/fan-reels',admin='/api/admin/fan-reels';
+  const entry=(method,path)=>entryRouteGroups(contract).some(group=>group.method===method&&new RegExp(group.expression).test(path));
+  for(const [method,path] of [['GET',mobile],['PUT',mobile+'/'+id+'/like'],['GET',mobile+'/'+id+'/comments'],
+    ['PUT',mobile+'/'+id+'/comments/'+comment],['DELETE',mobile+'/'+id+'/comments/'+comment]]){
+    assert.ok(permits(contract,method,path));assert.equal(permits(contract,method,path+'/extra'),false);assert.equal(entry(method,path),false);
+  }
+  for(const [method,path] of [['GET',admin],['PUT',admin+'/'+id],['POST',admin+'/'+id+'/publication'],
+    ['GET',admin+'/'+id+'/comments'],['POST',admin+'/'+id+'/comments/'+comment]]){
+    assert.ok(entry(method,path));assert.equal(entry(method,path+'/extra'),false);assert.equal(permits(contract,method,path),false);
+  }
+  assert.equal(permits(contract,'PUT',mobile+'/bad/like'),false);assert.equal(entry('PUT',admin+'/bad'),false);
 });

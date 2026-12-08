@@ -1,3 +1,4 @@
+import {readReel,readComment,readReelPage,readReelLike,reelUuid} from './fan-reels.ts';
 import {readMatchBallot} from './fan-match-ballot.ts';
 import { readPredictionBoard, readPredictionFixtures, validScore, type ScoreGuess } from './fan-predictions.ts';
 import {combinedManagement,managementReady,managementOwner,managementPollOwners} from './management-scope.ts';
@@ -346,7 +347,7 @@ export function createMobileAuthController(options: {
     return { Authorization: `Bearer ${token}` };
   }
 
-  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>,responseType:'json'|'jpeg'='json'):Promise<unknown> {
+  async function chatRequest(path:string,method:'GET'|'POST'|'PUT'|'DELETE'='GET',content?:unknown,requestHeaders?:Record<string,string>,responseType:'json'|'jpeg'|'empty'='json'):Promise<unknown> {
     const current=state.user;
     if(state.status!=='authenticated' || !current?.current_role_available || !token)
       throw new ApiFailure(401,'Απαιτείται ενεργή σύνδεση.');
@@ -379,6 +380,10 @@ export function createMobileAuthController(options: {
       const image=await readPrivateFanCover(reply);
       verifyActor();
       return image;
+    }
+    if(responseType==='empty'){
+      if(reply.status!==204)throw Error('Η διαγραφή δεν επιβεβαιώθηκε.');
+      return null;
     }
     const payload:unknown=await reply.json();
     verifyActor();
@@ -1772,6 +1777,35 @@ export function createMobileAuthController(options: {
         'POST',{player_id:playerId}),fixtureId);
       if (result.my_vote_player_id!==playerId) throw new Error('Η ψήφος δεν επιβεβαιώθηκε.');
       return result;
+    },
+    async getFanReels(offset=0) {
+      requireCommunityFan();
+      if (!Number.isSafeInteger(offset)||offset<0) throw Error('Μη έγκυρη σελίδα.');
+      return readReelPage(await chatRequest('/api/mobile/fan-reels?offset='+offset),offset,readReel);
+    },
+    async setReelLike(reelId:string,liked:boolean) {
+      requireCommunityFan();
+      if(!reelUuid(reelId)) throw Error('Μη έγκυρο βίντεο.');
+      return readReelLike(await chatRequest('/api/mobile/fan-reels/'+reelId+'/like','PUT',{liked}),liked);
+    },
+    async getReelComments(reelId:string,offset=0) {
+      requireCommunityFan();
+      if(!reelUuid(reelId)||!Number.isSafeInteger(offset)||offset<0) throw Error('Μη έγκυρη σελίδα.');
+      return readReelPage(await chatRequest('/api/mobile/fan-reels/'+reelId+'/comments?offset='+offset),offset,readComment);
+    },
+    async saveReelComment(reelId:string,id:string,parent_id:string|null,text:string) {
+      requireCommunityFan();
+      const body=text.trim();
+      if(!reelUuid(reelId)||!reelUuid(id)||(parent_id!==null&&!reelUuid(parent_id))||!body||body.length>1000)
+        throw Error('Μη έγκυρο σχόλιο.');
+      const row=readComment(await chatRequest('/api/mobile/fan-reels/'+reelId+'/comments/'+id,'PUT',{parent_id,body}));
+      if(row.id!==id||!row.own||row.parent_id!==parent_id)throw Error('Το σχόλιο δεν επιβεβαιώθηκε.');
+      return row;
+    },
+    async deleteReelComment(reelId:string,id:string) {
+      requireCommunityFan();
+      if(!reelUuid(reelId)||!reelUuid(id))throw Error('Μη έγκυρο σχόλιο.');
+      await chatRequest('/api/mobile/fan-reels/'+reelId+'/comments/'+id,'DELETE',undefined,undefined,'empty');
     },
     async getFanPredictionFixtures(fixtureId?:string) {
       if (state.user?.role !== 'fan') throw new ApiFailure(403,'Απαιτείται ρόλος φιλάθλου.');

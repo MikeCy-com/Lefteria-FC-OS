@@ -290,8 +290,9 @@
                 Σελίδες & Visual Builder</a>
             {/if}
             {#if liveIds.has('news')}
-              <a class="admin-nav-tool" href="/admin/news" aria-current={active==='news'?'page':undefined}
+              <a class="admin-nav-tool" href="/admin/news" aria-current={active==='news'&&page.url.pathname!=='/admin/fan-reels'?'page':undefined}
                 data-testid="admin-news-link">Άρθρα & νέα</a>
+              <a class="admin-nav-tool" href="/admin/fan-reels" aria-current={page.url.pathname==='/admin/fan-reels'?'page':undefined}>Επίσημα Reels</a>
             {/if}
             {#if liveIds.has('media')}
               <a class="admin-nav-tool" href="/admin/media" aria-current={active==='media'?'page':undefined}

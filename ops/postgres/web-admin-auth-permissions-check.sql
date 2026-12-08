@@ -476,6 +476,7 @@ BEGIN
                   'marketing.social_authorization_begin(text,text,text)'::regprocedure,
                   'marketing.social_authorization_consume(text,text)'::regprocedure,
                   'marketing.social_authorization_stage(text,text,text,jsonb)'::regprocedure,
+                  'club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer)'::regprocedure,
                   'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)'::regprocedure,
                   'club.fan_message_policy(text,integer,boolean)'::regprocedure,
                   'marketing.social_settings_read(text,text)'::regprocedure,
@@ -782,6 +783,12 @@ BEGIN
     has_function_privilege(current_user,'club.fan_network_age(uuid)','EXECUTE') OR
     has_function_privilege(current_user,'club.fan_network_hidden(uuid,uuid)','EXECUTE') OR
     has_function_privilege(current_user,'club.fan_network_owner_view(uuid)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer)','EXECUTE') OR
+    has_function_privilege(current_user,'club.fan_reel_action(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,text,boolean,integer)','EXECUTE') OR
+    has_function_privilege(current_user,'club.visible_reel_comments(uuid,uuid)','EXECUTE') OR
+    has_function_privilege(current_user,'club.reel_comment_payload(club.official_reel_comments,uuid)','EXECUTE') OR
+    EXISTS(SELECT 1 FROM unnest(ARRAY['club.official_fan_reels','club.official_reel_likes','club.official_reel_comments']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')) OR
     NOT has_function_privilege(current_user,'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)','EXECUTE') OR
     NOT has_function_privilege(current_user,'club.fan_message_policy(text,integer,boolean)','EXECUTE')
   THEN RAISE EXCEPTION 'Fan network privileges are unsafe'; END IF;

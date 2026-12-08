@@ -56,6 +56,7 @@
   import MobileCoachFeedbackComposer from '../../../lib/mobile/components/MobileCoachFeedbackComposer.svelte';
   import { fanPublicationBackHref } from '../../../lib/mobile/fan-club-publications.ts';
   import MobileFanMatchBallot from '../../../lib/mobile/components/MobileFanMatchBallot.svelte';
+  import MobileFanReels from '../../../lib/mobile/components/MobileFanReels.svelte';
   import MobileFanPredictions from '../../../lib/mobile/components/MobileFanPredictions.svelte';
   import MobileFanNetwork from '../../../lib/mobile/components/MobileFanNetwork.svelte';
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
@@ -402,6 +403,8 @@
             onRespond={(item,status)=>controller.submitAvailability(item,status)}
             onCalendar={(childId) => openTab('calendar', childId)} />
         {/key}
+      {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='reels' && !composing}
+        {#key user.id}<MobileFanReels {controller}/>{/key}
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='members' && !composing}
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanNetwork {controller} params={page.url.searchParams}/>

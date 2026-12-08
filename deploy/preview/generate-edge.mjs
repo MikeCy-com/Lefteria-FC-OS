@@ -59,6 +59,9 @@ const entryOperations = [
 // method, path, mandatory parameters and WebAdmin security is rechecked
 // against the immutable contract; new routes must be explicitly reviewed.
 export const reviewedAdminEntries = [
+  ['get','/api/admin/fan-reels'],['put','/api/admin/fan-reels/{id}'],
+  ['post','/api/admin/fan-reels/{id}/publication'],['get','/api/admin/fan-reels/{id}/comments'],
+  ['post','/api/admin/fan-reels/{id}/comments/{comment}'],
   ['get','/api/admin/social/fan-profiles'],['post','/api/admin/social/fan-profiles'],
   ['get','/api/admin/social/fan-profiles/messaging'],['put','/api/admin/social/fan-profiles/messaging'],
   ['get','/api/admin/academy/drills'],
@@ -300,6 +303,8 @@ export const reviewedHiddenAdminEntries = [
   ['post','/api/admin/auth/profile/contact-email']
 ];
 
+const reelUuid='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+
 function entryPattern(path,operation) {
   if(!path.startsWith('/api/') || path.includes('//') || path.endsWith('/'))
     throw new Error('Unsafe preview entry route');
@@ -311,6 +316,7 @@ function entryPattern(path,operation) {
       const parameter=(variable??pdf)[1];
       if(operation&&!params.some(p=>p?.in==='path'&&p.name===parameter&&p.required===true))
         throw new Error('Reviewed entry route requires a declared path parameter');
+      if(path.startsWith('/api/admin/fan-reels/'))return reelUuid;
       return pdf?'[0-9a-fA-F-]{36}[.]pdf':'[^/]+';
     }
     if(!/^[A-Za-z0-9_-]+(?:[.]pdf)?$/.test(segment))
@@ -367,6 +373,7 @@ export function protectedOperations(document) {
           if (!declaredParameters.some(value => value?.in === 'path' && value.name === parameter[1] && value.required === true)) {
             throw new Error('A path parameter must be explicitly required.');
           }
+          if (path.startsWith('/api/mobile/fan-reels/')) return reelUuid;
           if (path.startsWith('/api/mobile/fan-community/network/members/') && parameter[1] === 'memberId') return '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
           if (path.startsWith('/api/mobile/fan-community/posts/')) {
             if (parameter[1] === 'postId') return '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
