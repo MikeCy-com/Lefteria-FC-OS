@@ -165,15 +165,26 @@ export async function loadPublicPolls(url: URL): Promise<PublicPageData & { poll
   }
 }
 
+async function homepageBirthdays(): Promise<PublicHomeData['birthdays']> {
+  try {
+    const result = await publicApi().GET('/api/public/birthdays', { cache:'no-store' });
+    if (!result.response.ok || !Array.isArray(result.data)) return [];
+    return result.data.flatMap(row=>typeof row.name==='string' && row.name.trim() &&
+      typeof row.day==='number'&&Number.isInteger(row.day)&&row.day>=1&&row.day<=31&&typeof row.month==='number'&&Number.isInteger(row.month)&&row.month>=1&&row.month<=12&&
+      typeof row.today==='boolean' ? [{name:row.name,day:row.day,month:row.month,today:row.today}] : []);
+  } catch { return []; }
+}
+
 export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
   // Filter the actual published feed before selecting the three homepage cards.
   // Sponsor reads stay parallel with the existing site and news calls. A failed
   // sections response omits that organization's marks and does not fail the page.
-  const [site, news, firstTeamSections, academySections] = await Promise.all([
+  const [site, news, firstTeamSections, academySections, birthdays] = await Promise.all([
     loadPublicSite(url),
     requestNews(null, 0, '', 100),
     requestHomepageSections('lefteria_fc'),
-    requestHomepageSections('lefteria_fc_academy')
+    requestHomepageSections('lefteria_fc_academy'),
+    homepageBirthdays()
   ]);
   return {
     ...site,
@@ -184,6 +195,7 @@ export async function loadPublicHome(url: URL): Promise<PublicHomeData> {
     homeStandings: firstTeamSections.standings,
     homeProductImage: firstTeamSections.productImage,
     homePotm: firstTeamSections.potm,
+    birthdays,
     homeFootballAvailable: firstTeamSections.available
   };
 }
