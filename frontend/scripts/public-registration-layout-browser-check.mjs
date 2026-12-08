@@ -15,6 +15,65 @@ if (screenshots) await mkdir(screenshots,{recursive:true});
 async function screenshot(page,name,width) {
   if (screenshots) await page.screenshot({path:join(screenshots,name+'-'+width+'.png'),animations:'disabled'});
 }
+
+async function verifySiblingDocumentRemoval(page) {
+  const add = page.getByTestId('add-player');
+  const children = page.getByTestId('additional-player');
+  const primary = page.getByTestId('child-document-picker').first();
+  const firstName = row => row.locator('input[data-field$="player_first_name"]');
+  const files = row => row.locator('input[type=file]');
+  const selectedFiles = row => files(row).evaluateAll(inputs => Promise.all(
+    inputs.map(async input => {
+      const file = input.files[0];
+      return file ? [file.name, await file.text()] : null;
+    })
+  ));
+  const syntheticPdf = name => ({
+    name, mimeType: 'application/pdf', buffer: Buffer.from('synthetic ' + name)
+  });
+
+  for (const name of ['First', 'Middle', 'Last']) {
+    await add.click();
+    const row = children.last();
+    await firstName(row).fill(name);
+    if (name === 'First') {
+      await row.locator('input[value=identity]').check();
+      await files(row).nth(0).setInputFiles(syntheticPdf('first-front.pdf'));
+      await files(row).nth(1).setInputFiles(syntheticPdf('first-back.pdf'));
+      await row.getByLabel('Ημερομηνία λήξης ταυτότητας').fill('2030-01-01');
+    } else {
+      await row.locator('input[value=birth]').check();
+      await files(row).setInputFiles(syntheticPdf(name + '-birth.pdf'));
+    }
+  }
+  const primaryFiles = await selectedFiles(primary);
+  const identityFiles = await selectedFiles(children.first());
+  const birthFiles = await selectedFiles(children.last());
+  assert.equal(primaryFiles[0][0], 'synthetic-fixture.pdf');
+  assert.deepEqual(identityFiles.map(file => file[0]), ['first-front.pdf', 'first-back.pdf']);
+  assert.equal(birthFiles[0][0], 'Last-birth.pdf');
+
+  await children.nth(1).getByRole('button', {name:'Αφαίρεση παίκτη 3'}).click();
+  assert.equal(await children.count(), 2);
+  assert.equal(await firstName(children.last()).inputValue(), 'Last');
+  assert.deepEqual(await selectedFiles(children.last()), birthFiles);
+  assert.equal(await children.last().locator('input[value=birth]').isChecked(), true);
+  assert.deepEqual(await selectedFiles(children.first()), identityFiles);
+  assert.equal(await children.first().getByLabel('Ημερομηνία λήξης ταυτότητας').inputValue(), '2030-01-01');
+  assert.deepEqual(await selectedFiles(primary), primaryFiles);
+
+  await add.click();
+  const replacement = children.last();
+  assert.equal(await firstName(replacement).inputValue(), '');
+  assert.equal(await replacement.locator('input[value=birth]').isChecked(), false);
+  assert.equal(await replacement.locator('input[value=identity]').isChecked(), false);
+  await replacement.locator('input[value=birth]').check();
+  assert.deepEqual(await selectedFiles(replacement), [null]);
+  for (let number = 4; number >= 2; number--) {
+    await children.last().getByRole('button', {name:'Αφαίρεση παίκτη ' + number}).click();
+  }
+}
+
 const fixture=createServer((req,res)=>{
   const url=new URL(req.url,'http://fixture.invalid');
   const owner=url.searchParams.get('organization_id')??club;
@@ -125,6 +184,7 @@ try{
       await siblingDob.fill('2004-02-29');
       assert.equal(await siblingDob.getAttribute('aria-invalid'),null);
       await page.getByRole('button',{name:'Αφαίρεση παίκτη 2'}).click();
+      await verifySiblingDocumentRemoval(page);
       await next.click();
       await page.waitForFunction(()=>document.activeElement?.matches('[data-testid="step-2"] h2'));
       await page.getByTestId('step-btn-1').click();
@@ -175,7 +235,7 @@ try{
       assert.equal(posts,0);
     } finally { await page.close(); }
   }
-  console.log('Phone and desktop registration validation, public profile sharing and editorial heading hierarchy passed.');
+  console.log('Phone and desktop registration validation, sibling document selection, public profile sharing and editorial heading hierarchy passed.');
 } finally {
   await browser?.close();
   runtime?.kill();

@@ -413,7 +413,7 @@
                   </section>
 
                 </fieldset>
-                {#each additionalPlayers as child,i (i)}
+                {#each additionalPlayers as child,i (child)}
                   <section class="registration-child" data-testid="additional-player">
                     <header class="registration-child-head">
                       <h3>Παίκτης {i+2} · {child.player_first_name||'Νέος παίκτης'}</h3>
@@ -529,7 +529,7 @@
                   </fieldset>
                 {/each}
                 </section>
-                {#each additionalPlayers as child,i (i)}
+                {#each additionalPlayers as child,i (child)}
                   <section class="registration-child registration-medical-player" data-testid="additional-medical">
                     <h3 class="registration-medical-child">Παίκτης {i+2} · {child.player_first_name} {child.player_last_name}</h3>
                     <fieldset class="registration-choice-card registration-medical-question" disabled={pending}>
