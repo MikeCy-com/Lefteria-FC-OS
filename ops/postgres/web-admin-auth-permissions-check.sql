@@ -465,6 +465,16 @@ BEGIN
         OR has_table_privilege(current_user,t.name,'DELETE,TRUNCATE,TRIGGER')
         OR has_table_privilege(mobile_name,t.name,'DELETE,TRUNCATE,TRIGGER'))
   THEN RAISE EXCEPTION 'Invalid restricted Academy adult publication permissions'; END IF;
+  IF NOT row_security_active('club.development_goal_family_shares')
+    OR has_table_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'club.read_mobile_athletic_goals(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM (VALUES
+      ('club.read_admin_goal_family_shares(text,text,text)'),
+      ('club.set_admin_goal_family_share(text,text,text,uuid,uuid,integer,integer,boolean)')) AS f(signature)
+      WHERE NOT has_function_privilege(current_user,f.signature,'EXECUTE')
+        OR has_function_privilege(mobile_name,f.signature,'EXECUTE'))
+  THEN RAISE EXCEPTION 'Invalid restricted athletic goal sharing permissions'; END IF;
   -- The owner-only slug foundation must not grant even the admin-auth
   -- connection direct table access or the invoker claim capability.
   IF has_function_privilege(current_user,'public_content.claim_news_slug(text,text,text,bigint)','EXECUTE')
@@ -591,6 +601,8 @@ BEGIN
                   'club.admin_home_birthday(text,text,text,integer,boolean,date)'::regprocedure,
                   'club.read_admin_player_birthday_preferences(text,text,text)'::regprocedure,
                   'club.write_admin_player_birthday_preferences(text,text,text,integer,boolean,text,text,text)'::regprocedure,
+                  'club.read_admin_goal_family_shares(text,text,text)'::regprocedure,
+                  'club.set_admin_goal_family_share(text,text,text,uuid,uuid,integer,integer,boolean)'::regprocedure,
                   'club.read_admin_player_development_goals(text,text,text)'::regprocedure,
                   'club.read_admin_player_development_goals_manager(text,text,text)'::regprocedure,
                   'club.create_admin_player_development_goal(text,text,text,uuid,text,text,text,date,uuid)'::regprocedure,
