@@ -939,6 +939,16 @@ GRANT EXECUTE ON FUNCTION identity.register_training_otp_session(uuid,bytea,uuid
 REVOKE ALL ON FUNCTION hub.training_fan_auto_release_gate(),hub.training_auto_fan_authority(uuid,integer,text),hub.process_due_training_fan_auto_release(integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"app_role";
+-- The exact session-bound command is the only checkpoint capability.
+REVOKE ALL ON TABLE hub.training_academy_lesson_starts FROM PUBLIC, :"app_role";
+REVOKE ALL (assignment_id,unit_version_id,started_at)
+  ON TABLE hub.training_academy_lesson_starts FROM PUBLIC, :"app_role";
+REVOKE ALL (academy_lesson_start_enabled)
+  ON TABLE hub.training_delivery_release FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.start_training_academy_lesson(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid),
+  hub.mobile_training_academy_lesson_start(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_start(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
+  TO :"app_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"app_role";
 REVOKE ALL ON club.fan_community_profiles FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.fan_community_adult(uuid) FROM PUBLIC, :"app_role";

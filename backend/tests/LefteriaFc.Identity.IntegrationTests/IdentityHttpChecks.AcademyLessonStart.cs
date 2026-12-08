@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LefteriaFc.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace LefteriaFc.Identity.IntegrationTests;
@@ -9,7 +10,7 @@ internal sealed partial class IdentityHttpChecks
 {
     private static async Task VerifyAcademyLessonStartCheckpointAsync(
         LefteriaDbContext db,string player,Guid owner,Guid identity,string phone,
-        Guid assignment,Guid revision,Func<Task> revoke)
+        Guid assignment,Guid revision,HttpClient client,IConfiguration configuration,Func<Task> revoke)
     {
         using var session=JsonDocument.Parse(await db.Database.SqlQuery<string>($"""
             SELECT jsonb_build_object('id',device_session_id,'generation',generation,'expiry',expires_at)::text AS "Value"
@@ -99,8 +100,27 @@ internal sealed partial class IdentityHttpChecks
             await rehearsal.RollbackAsync();
         }
         Check.Equal(0,await Count(),"Synthetic rehearsal changed persistent checkpoint state.");
-        await revoke();
-        await Denied(()=>Begin(assignment,revision));
-        Check.Equal(0,await Count(),"Revoked session wrote a checkpoint.");
+        try
+        {
+            await VerifyAcademyLessonStartHttpAsync(db,client,configuration,player,owner,assignment,revision,
+                birthdayBirth,youngerBirth,Count,revoke);
+            await Denied(()=>Begin(assignment,revision));
+        }
+        finally
+        {
+            // HTTP uses a separate restricted connection and commits. Clean up
+            // only this fixture's exact assignment before the common cleanup.
+            await using var cleanup=await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_academy_lesson_starts DISABLE TRIGGER training_academy_lesson_start_immutable");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM hub.training_academy_lesson_starts s
+                USING hub.training_learner_units a,hub.training_learners l
+                WHERE s.assignment_id={assignment} AND s.unit_version_id={revision}
+                  AND a.id=s.assignment_id AND a.unit_version_id=s.unit_version_id AND l.id=a.learner_id
+                  AND l.organization_id='lefteria_fc_academy' AND l.kind='academy_player' AND l.academy_player_id={player}
+                """);
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_academy_lesson_starts ENABLE TRIGGER training_academy_lesson_start_immutable");
+            await cleanup.CommitAsync();
+        }
     }
 }

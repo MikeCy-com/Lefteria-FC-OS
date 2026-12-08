@@ -861,7 +861,8 @@ internal sealed partial class IdentityHttpChecks
                 Status(await Deliver(new{operation="read"}),"released");
                 Status(await Deliver(new{operation="read"}),"released");
                 await VerifyAcademyLessonStartCheckpointAsync(db,player,owner,playerIdentity,phone.Digits,
-                    assignment,revision,async ()=>{await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);});
+                    assignment,revision,client,tracked.Services.GetRequiredService<IConfiguration>(),
+                    async ()=>{await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);});
                 return;
             }
             if(academyEnglish)
