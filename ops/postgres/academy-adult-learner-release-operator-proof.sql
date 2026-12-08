@@ -159,9 +159,14 @@ BEGIN
   FOR v_probe IN SELECT x.statement FROM (VALUES(
     'UPDATE hub.training_academy_adult_learner_release_events SET occurred_at=clock_timestamp() WHERE sequence=1'),
     ('DELETE FROM hub.training_academy_adult_learner_release_events WHERE sequence=1'),
-    ('TRUNCATE hub.training_academy_adult_learner_release_events')) x(statement)
+    ('TRUNCATE hub.training_academy_adult_learner_release_events,hub.training_academy_paired_cutoff_events')) x(statement)
   LOOP
     BEGIN
+      -- Explicit FK closure prohibits the dependent table from masking the
+      -- parent trigger. This subtransaction rolls back even its temporary DDL.
+      IF v_probe.statement LIKE 'TRUNCATE %' THEN
+        ALTER TABLE hub.training_academy_paired_cutoff_events DISABLE TRIGGER training_academy_paired_cutoff_event_no_truncate;
+      END IF;
       EXECUTE v_probe.statement;
       RAISE EXCEPTION 'Owner mutated immutable learner-release history';
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;

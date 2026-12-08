@@ -303,6 +303,8 @@ app.MapAdminHub();
 app.MapAdminTrainingReviews();
 app.MapAdminTrainingAdultEditorial();
 app.MapAdminTrainingAdultPublication();
+app.MapAdminTrainingAdultLearnerRelease();
+app.MapAdminTrainingAcademyPairedCutoff();
 app.MapAdminFanSubscriptionAge();
 app.MapAdminTrainingEducationalRelease();
 app.MapAdminTrainingStaffRelease();
