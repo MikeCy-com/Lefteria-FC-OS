@@ -15,6 +15,10 @@
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminTrainingReview from '../../../lib/admin/AdminTrainingReview.svelte';
   import AdminTrainingAdultEditorial from '../../../lib/admin/AdminTrainingAdultEditorial.svelte';
+  import AcademyPairedCutoffOperator from '../../../lib/admin/AcademyPairedCutoffOperator.svelte';
+  import type {PageProps} from './$types';
+
+  let {data}:PageProps=$props();
 
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const permitted=$derived($auth.status==='authenticated'&&$auth.session&&
@@ -416,7 +420,14 @@
           <div id="hub-review" data-workspace-panel hidden={activeSection!=='hub-review'}>{#key $auth.session.user.id}<AdminTrainingReview/>{/key}</div>
         {/if}
         {#if canReviewAcademy&&activeSection==='hub-adult'&&documentVisible&&!adultSuspended}
-          <div id="hub-adult" data-workspace-panel>{#key $auth.session}{#key adultEntry}<AdminTrainingAdultEditorial initialInspect={adultInitialInspect}/>{/key}{/key}</div>
+          <div id="hub-adult" data-workspace-panel>
+            {#key $auth.session}{#key adultEntry}
+              <AdminTrainingAdultEditorial initialInspect={adultInitialInspect}/>
+              {#if data.academyWebAdminAgeOperatorEnabled===true}
+                {#key reload}<AcademyPairedCutoffOperator/>{/key}
+              {/if}
+            {/key}{/key}
+          </div>
         {/if}
         {#if canWrite}
           <section id="hub-create" data-workspace-panel hidden={activeSection!=='hub-create'} class="panel" aria-labelledby="human-draft-title">
