@@ -1,3 +1,5 @@
+import {readMatchBallot} from './fan-match-ballot.ts';
+import { readPredictionBoard, readPredictionFixtures, validScore, type ScoreGuess } from './fan-predictions.ts';
 import {combinedManagement,managementReady,managementOwner,managementPollOwners} from './management-scope.ts';
 import { readGuardianOptions, readParentTeams, readParentTeamDetail, type TeamKind } from './parent-team.ts';
 import { clubToday } from './calendar.ts';
@@ -1758,6 +1760,33 @@ export function createMobileAuthController(options: {
       const result=await chatRequest('/api/mobile/polls/'+pollId+'/vote?organization_id='+encodeURIComponent(organization),'POST',{option_ids:optionIds});
       requirePollOwner(organization);
       return result;
+    },
+    async getFanMatchBallot(fixtureId: string) {
+      if (state.user?.role !== 'fan') throw new ApiFailure(403,'Απαιτείται ρόλος φιλάθλου.');
+      return readMatchBallot(await chatRequest('/api/mobile/fixtures/'+encodeURIComponent(fixtureId)+'/mvp'),fixtureId);
+    },
+    async castFanMatchVote(fixtureId: string, playerId: string) {
+      if (state.user?.role !== 'fan') throw new ApiFailure(403,'Απαιτείται ρόλος φιλάθλου.');
+      const result=readMatchBallot(await chatRequest('/api/mobile/fixtures/'+encodeURIComponent(fixtureId)+'/mvp',
+        'POST',{player_id:playerId}),fixtureId);
+      if (result.my_vote_player_id!==playerId) throw new Error('Η ψήφος δεν επιβεβαιώθηκε.');
+      return result;
+    },
+    async getFanPredictionFixtures() {
+      if (state.user?.role !== 'fan') throw new ApiFailure(403,'Απαιτείται ρόλος φιλάθλου.');
+      return readPredictionFixtures(await chatRequest('/api/mobile/predictions/upcoming'));
+    },
+    async getFanPredictionBoard() {
+      if (state.user?.role !== 'fan') throw new ApiFailure(403,'Απαιτείται ρόλος φιλάθλου.');
+      return readPredictionBoard(await chatRequest('/api/mobile/predictions/leaderboard'));
+    },
+    async saveFanPrediction(fixtureId: string, guess: ScoreGuess) {
+      if (state.user?.role !== 'fan') throw new ApiFailure(403,'Απαιτείται ρόλος φιλάθλου.');
+      if (!fixtureId || !validScore(guess.home_score) || !validScore(guess.away_score))
+        throw new Error('Μη έγκυρη πρόβλεψη.');
+      const response = await chatRequest('/api/mobile/predictions','POST',{fixture_id:fixtureId,...guess});
+      if (!response || typeof response !== 'object' || !('ok' in response) || response.ok !== true)
+        throw new Error('Η αποθήκευση δεν επιβεβαιώθηκε.');
     },
     async getPotmBallot():Promise<PotmBallot> {
       if(state.user?.role!=='fan'||!state.user.current_role_available)

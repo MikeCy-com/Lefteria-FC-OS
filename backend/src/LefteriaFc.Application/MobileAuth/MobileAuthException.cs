@@ -60,7 +60,10 @@ public enum MobileAuthErrorCode
     PollInvalid,
     PollNotFound,
     PollClosed,
-    PollUnavailable
+    PollUnavailable,
+    FixtureNotFound,
+    FanMatchClosed,
+    FanMatchUnavailable
 }
 
 public sealed class MobileAuthException(

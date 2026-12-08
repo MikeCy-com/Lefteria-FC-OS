@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type {Snippet} from 'svelte';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import {TAB_NAMES,publicAppHref,type PublicAppTab} from '../navigation';
   import {guestLoginHref} from '../guest-navigation';
@@ -7,7 +8,7 @@
   import type { PublicFixture } from '../../public/types';
   import {fixtureSegment} from '../../public/public-urls';
   import PublicImage from '../../public/PublicImage.svelte';
-  let {tab,view,guest=false,matchId=null}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null}=$props();
+  let {tab,view,guest=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const featuredMatch=$derived(matches[0]);
   const selectedMatch=$derived(view.kind==='football'?view.selectedMatch??null:null);
@@ -127,6 +128,7 @@
             {#if selectedMatch.match_time}<p>Ώρα έναρξης · {selectedMatch.match_time}</p>{/if}
             {#if selectedMatch.venue}<p>Γήπεδο · {selectedMatch.venue}</p>{/if}
           </article>
+          {@render matchActions?.(selectedMatch)}
         {:else}<p class="panel" role="status" data-testid="public-match-unavailable">Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>{/if}
       {:else}
         <div class="cards match-cards">{#each matches as match (match.id)}

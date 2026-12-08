@@ -1,0 +1,60 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import type {MobileAuthController} from '../controller.ts';
+  import type {MatchBallot} from '../fan-match-ballot.ts';
+  let {controller,fixtureId}:{controller:MobileAuthController;fixtureId:string}=$props();
+  let ballot=$state<MatchBallot|null>(null),loading=$state(true),saving=$state(false);
+  let error=$state(''),notice=$state(''),alive=false;
+  const title=$props.id();
+  const format=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
+  async function load() {
+    loading=true;error='';
+    try {const result=await controller.getFanMatchBallot(fixtureId);if(alive)ballot=result;}
+    catch {if(alive){ballot=null;error='Δεν ήταν δυνατή η φόρτωση της ψηφοφορίας.';}}
+    finally {if(alive)loading=false;}
+  }
+  async function cast(playerId:string){
+    if (!ballot?.voting_open || saving || !ballot.players.some(p=>p.id===playerId)) return;
+    saving=true;error='';notice='';
+    try {
+      const result=await controller.castFanMatchVote(fixtureId,playerId);
+      if(alive){ballot=result;notice='Η ψήφος σου καταχωρίστηκε.';}
+    } catch(cause) {
+      if(!alive)return;
+      if (cause && typeof cause==='object' && 'status' in cause && cause.status===409) {
+        await load();if(alive)notice='Η ψηφοφορία έχει ενημερωθεί.';
+      } else {error='Η ψήφος σου δεν επιβεβαιώθηκε. Δοκίμασε ξανά.';}
+    } finally {if(alive)saving=false;}
+  }
+  onMount(()=>{alive=true;void load();return ()=>{alive=false;};});
+</script>
+
+<section class="ballot" aria-labelledby={title} data-testid="fan-match-mvp">
+  <h2 id={title}>Παίκτης του αγώνα</h2>
+  {#if loading}<p role="status">Φόρτωση ψηφοφορίας…</p>
+  {:else if ballot}
+    {#if ballot.voting_open}
+      {#if ballot.closes_at}<p>Η ψηφοφορία κλείνει στις <time datetime={ballot.closes_at}>{format.format(new Date(ballot.closes_at))}</time>.</p>{/if}
+      <div class="choices">
+        {#each ballot.players as player (player.id)}
+          <button type="button" disabled={saving} aria-pressed={ballot.my_vote_player_id===player.id} onclick={()=>void cast(player.id)}>
+            {player.name}{#if ballot.my_vote_player_id===player.id}<span aria-hidden="true">✓</span>{/if}
+          </button>
+        {:else}<p>Δεν υπάρχουν διαθέσιμοι υποψήφιοι για αυτόν τον αγώνα.</p>{/each}
+      </div>
+    {:else if ballot.winner}<p>Νικητής · <strong>{ballot.winner.name}</strong></p>
+    {:else if ballot.total_votes>0}<p>Η ψηφοφορία ολοκληρώθηκε με ισοψηφία.</p>
+    {:else}<p>Δεν υπάρχει ανοιχτή ψηφοφορία για αυτόν τον αγώνα.</p>{/if}
+    <small>Σύνολο ψήφων · {ballot.total_votes}</small>
+  {/if}
+  {#if error}<p role="alert">{error}</p>{#if !ballot}<button onclick={()=>void load()}>Δοκίμασε ξανά</button>{/if}{/if}
+  {#if notice}<p role="status">{notice}</p>{/if}
+</section>
+<style>
+  .ballot {display:grid;gap:10px;align-content:start;min-width:0;padding:16px;border:1px solid var(--lf-line);border-top:2px solid var(--lf-accent);border-radius:12px;background:var(--lf-surface)}
+  h2,p {margin:0}
+  .choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:8px}
+  button {display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;border:1px solid var(--lf-line);border-radius:6px;background:var(--lf-bg);color:var(--lf-text);text-align:start;padding:8px 12px}
+  button[aria-pressed=true] {border-color:var(--lf-accent);color:var(--lf-accent)}
+  small {color:var(--lf-muted)}
+</style>

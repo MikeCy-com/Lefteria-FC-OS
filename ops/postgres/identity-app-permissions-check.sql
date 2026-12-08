@@ -887,6 +887,12 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN denied := true;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'Fan bypassed player weekly quiz boundary'; END IF;
+  IF NOT has_function_privilege(current_user,'club.fan_match_engagement(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.fan_match_candidates(jsonb)','EXECUTE')
+    OR has_function_privilege(current_user,'club.fan_prediction_board(uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['club.fan_score_predictions','club.fan_fixture_ballots','club.fan_published_fixtures']) entry(name)
+      WHERE has_table_privilege(current_user,entry.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
+  THEN RAISE EXCEPTION 'Fan match runtime projection privileges are invalid'; END IF;
   IF NOT has_function_privilege(current_user,'public_sections.read_native_potm(text)','EXECUTE')
     OR NOT has_function_privilege(current_user,
        'club.read_mobile_potm_ballot(uuid,text,text,timestamptz)','EXECUTE')

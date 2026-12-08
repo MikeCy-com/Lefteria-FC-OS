@@ -97,13 +97,13 @@
       </details>
       <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={18}/></button>
     </div>
-    <section class="feed-viewport" aria-label="Δημοσιεύσεις συλλόγου">
-      <header class="feed-heading">
+    <header class="feed-heading">
         <p>MATCHDAY · EVERY DAY</p>
         <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
-      </header>
+    </header>
+    <section class="feed-viewport" aria-label="Δημοσιεύσεις συλλόγου">
       {#if !filter && preview?.next}
-        <a class="fixture" href={publicAppHref('fixtures')} data-testid="mobile-club-next-match">
+        <a class="fixture" href={preview.next.slug ? publicAppHref('matches',{match:preview.next.slug}) : publicAppHref('fixtures')} data-testid="mobile-club-next-match">
           <span><small>{preview.next.status==='Live'?'Ζωντανά':preview.next.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(preview.next.date)}</small>
           <strong>{preview.next.home} – {preview.next.away}</strong></span><MobileIcon name="arrow" size={19}/>
         </a>
@@ -114,7 +114,7 @@
         {#if feed?.partial}<p role="status">Ορισμένες δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()} disabled={loading}>Ανανέωση</button>{/if}
         <div class="stream">
           {#each filtered.slice(0,limit) as item,index (publicationKey(item))}
-            <article class="publication" data-kind={item.kind}>
+            <article class="publication" class:illustrated={!!item.image} data-kind={item.kind}>
               <a href={detailHref(item)} data-testid="fan-publication-link">
                 {#if item.image}<div class="frame"><PublicImage src={item.image} alt="" eager={index===0}/></div>{/if}
                 <div class="caption"><div>
@@ -198,11 +198,33 @@
     .fan-search input[type='search']::placeholder { color:#71717a; }
     .fan-search button { padding:0 12px; border:0; border-radius:8px; background:#ffffff1a; font-weight:600; line-height:16px; }
     .fan-search a { min-width:46px; border-radius:8px; background:transparent; }
-    .feed-viewport { height:calc(100dvh - 17rem); min-height:480px; margin-top:16px; padding-inline-end:4px; overflow-y:auto; scroll-snap-type:y mandatory; }
-    .feed-heading,.publication,.fixture,.more,.action { scroll-snap-align:start; }
+    .feed-heading { display:flex;align-items:baseline;justify-content:space-between;gap:8px; }
+    .feed-viewport {
+      --slide-height:max(15rem,calc(100dvh - 19rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));
+      block-size:var(--slide-height);margin-top:8px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:thin;
+      border-radius:12px;
+    }
+    .publication,.fixture,.more,.action { scroll-snap-align:start; }
+    .publication { position:relative;isolation:isolate;min-block-size:var(--slide-height);border:1px solid var(--lf-line);border-radius:12px; }
+    .publication a,.publication[data-kind='sponsor'] a { display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;
+      min-block-size:var(--slide-height);padding:0; }
+    .publication .frame,.publication[data-kind='photo'] .frame,.publication[data-kind='sponsor'] .frame {
+      position:absolute;inset:0;z-index:-1;width:100%;height:100%;padding:0;border-radius:0;background:var(--lf-bg);
+    }
+    .publication.illustrated a:hover {background:transparent}
+    .publication.illustrated:not([data-kind='sponsor']) .frame :global(img) { object-fit:cover; }
+    .publication[data-kind='sponsor'] .frame { padding:16px 12% 34%;background:var(--lf-paper); }
+    .publication .caption,.publication[data-kind='sponsor'] .caption {flex:none;position:relative;align-items:flex-end;padding:24px 18px; }
+    .publication.illustrated .caption { background:linear-gradient(transparent,rgba(0,0,0,.9) 34%);padding-top:64px; }
+    .publication:not(.illustrated) .caption { border-top:2px solid var(--lf-accent);background:var(--lf-bg);margin:16px; padding:16px 0; }
+    .publication .byline {color:#e5e5e5}
+    .publication h2 {font-size:clamp(22px,6vw,32px);line-height:1.07}
+    .publication .excerpt {color:#e5e5e5}
+    .publication .caption :global(svg) {flex:none}
+
     .feed-heading { margin:0; }
     .feed-heading p { font:700 13px/1.4 var(--lf-body); letter-spacing:normal; }
-    .stream { margin-top:16px; }
+    .stream { margin-top:0; }
     .fan-search label { padding-inline:12px; border-radius:8px; background:rgb(0 0 0 / 35%); }
     .fan-search label :global(svg) { flex:none; }
     .fan-search button:disabled { opacity:.5; }

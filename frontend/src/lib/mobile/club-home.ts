@@ -1,9 +1,10 @@
 import { clubToday } from './calendar.ts';
 import { publicLogoUrl } from './club-branding.ts';
+import { fixtureSegment } from '../public/public-urls.ts';
 import { articleSegment } from '../public/content.ts';
 
 const OWNER = 'lefteria_fc';
-type UpcomingMatch = { date: string; home: string; away: string; status: 'Scheduled' | 'Live' | 'Half Time' };
+type UpcomingMatch = { slug?: string; date: string; home: string; away: string; status: 'Scheduled' | 'Live' | 'Half Time' };
 type ClubStory = { id: string; slug: string; title: string; date: string; image: string | null };
 export type ClubHomePreview = { next: UpcomingMatch | undefined; recent: ClubStory[] };
 
@@ -26,7 +27,8 @@ export function readClubHome(raw: unknown, today = clubToday()): ClubHomePreview
       typeof item.match_date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.match_date) ||
       !Number.isFinite(Date.parse(item.match_date)) || item.match_date < today ||
       (item.status !== 'Scheduled' && item.status !== 'Live' && item.status !== 'Half Time')) continue;
-    matches.push({ date: item.match_date, home: item.home_team, away: item.away_team, status: item.status });
+    const slug = fixtureSegment({organization_id:OWNER,public_slug:typeof item.public_slug==='string'?item.public_slug:null});
+    matches.push({ ...(slug ? {slug} : {}), date: item.match_date, home: item.home_team, away: item.away_team, status: item.status });
   }
   const next = matches.sort((a, b) => a.date.localeCompare(b.date))[0];
 
