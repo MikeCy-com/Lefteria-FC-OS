@@ -1,7 +1,8 @@
 import type { AcademyAdultPathwayAccess } from './academy-adult-pathway.ts';
+import type { AcademyYouthContinuationAccess } from './academy-youth-continuation.ts';
 
 export const ACADEMY_AGE_PATHWAY = '/api/mobile/hub/training-delivery/age-pathway';
-export type AcademyAgeSelection = {status:'youth'} | {status:'adult';access:AcademyAdultPathwayAccess};
+export type AcademyAgeSelection = {status:'youth'} | {status:'adult';access:AcademyAdultPathwayAccess;continuation:AcademyYouthContinuationAccess};
 export type AcademyAgeSession = Readonly<{
   isCurrent: () => boolean;
   read: (signal:AbortSignal,liveView:()=>boolean) => Promise<AcademyAgeSelection|null>;

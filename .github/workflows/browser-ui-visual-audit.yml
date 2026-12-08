@@ -99,6 +99,7 @@ jobs:
         working-directory: frontend
         run: |
           node scripts/academy-adult-pathway-render-check.mjs
+          node scripts/academy-youth-continuation-render-check.mjs
           run_age_pathway() (
             local mode="$1" port="$2"
             if [[ "$mode" == on ]]; then
@@ -116,6 +117,7 @@ jobs:
             for _ in {1..30}; do
               if curl --noproxy '*' -fsS -o /dev/null "$url/app"; then
                 LEFTERIA_ACADEMY_AGE_ROUTING_URL="$url" node scripts/academy-age-pathway-app-check.mjs "${args[@]}"
+              LEFTERIA_ACADEMY_CONTINUATION_APP_URL="$url" node scripts/academy-youth-continuation-app-check.mjs "${args[@]}"
                 exit
               fi
               if ! kill -0 "$fixture_pid" 2>/dev/null; then break; fi

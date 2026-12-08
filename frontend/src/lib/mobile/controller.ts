@@ -13,6 +13,7 @@ import {parseGuardianLearningSummary,type GuardianLearningSummary} from './guard
 import {validTrainingEnrollment,type TrainingAccess} from './training-enrollment.ts';
 import {ACADEMY_ADULT_PATHWAY,type AcademyAdultPathwayAccess} from './academy-adult-pathway.ts';
 import {ACADEMY_AGE_PATHWAY,readAcademyPathwayStatus,type AcademyAgeSession} from './academy-age-pathway.ts';
+import {ACADEMY_YOUTH_CONTINUATION_ROUTES,parseContinuationState,type AcademyYouthContinuationAccess} from './academy-youth-continuation.ts';
 import {validTrainingPushQuietHours,validTrainingPushQuietHoursRequest,
   type TrainingPushQuietHours,type TrainingPushQuietHoursRequest} from './training-push-quiet-hours.ts';
 import {validPassingGame,type PassingGameRequest,type PassingGameResult,type PassingSubmission} from './football-iq.ts';
@@ -2017,7 +2018,42 @@ export function createMobileAuthController(options: {
               return request(ACADEMY_ADULT_PATHWAY,init.signal);
             }
           };
-          return {status,access};
+          // Separate exact bearer-only continuation capability, issued only
+          // after the current server decision confirmed the adult Academy path.
+          const continuation:AcademyYouthContinuationAccess={
+            isCurrent:access.isCurrent,
+            subscribe:access.subscribe,
+            request(path,init){
+              const {state:statePath,read,finish}=ACADEMY_YOUTH_CONTINUATION_ROUTES;
+              const active=init.signal;
+              const checking=path===statePath;
+              if(!active||active.aborted||!continuation.isCurrent()||
+                (!checking&&path!==read&&path!==finish)||init.method!==(checking?'GET':'POST'))
+                throw new ApiFailure(403,'Η συνέχιση του μαθήματος δεν επιβεβαιώθηκε.');
+              let body:string|undefined;
+              if(checking){
+                if(init.body!==undefined)throw new ApiFailure(400,'Δεν επιτρέπονται στοιχεία αναζήτησης.');
+              }else{
+                // Rebuild rather than forward caller request options, larger
+                // objects, extra fields or ambiguous JSON to the native API.
+                if(typeof init.body!=='string'||init.body.length>128)
+                  throw new ApiFailure(400,'Το μάθημα δεν επιβεβαιώθηκε.');
+                const input=JSON.parse(init.body) as unknown;
+                if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==2)
+                  throw new ApiFailure(400,'Το μάθημα δεν επιβεβαιώθηκε.');
+                const exact=parseContinuationState({...input,status:'can_continue'});
+                if(!exact||exact.status!=='can_continue')throw new ApiFailure(400,'Το μάθημα δεν επιβεβαιώθηκε.');
+                body=JSON.stringify({assignment_id:exact.assignment_id,unit_version_id:exact.unit_version_id});
+                if(body!==init.body)throw new ApiFailure(400,'Το μάθημα δεν επιβεβαιώθηκε.');
+              }
+              return (options.fetch??globalThis.fetch)(options.baseUrl+path,{
+                method:checking?'GET':'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:active,
+                headers:{Authorization:`Bearer ${sessionToken}`,Accept:'application/json',
+                  ...(checking?{}:{'Content-Type':'application/json'})},...(body!==undefined?{body}:{})
+              });
+            }
+          };
+          return {status,access,continuation};
         }catch{return null;}
       }};
     },
