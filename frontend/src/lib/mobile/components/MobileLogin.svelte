@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
   import { ROLE_NAMES, TAB_NAMES } from '../navigation.ts';
-  import { roleCanResumeTab } from '../guest-navigation.ts';
+  import { FAN_MEMBER_CHANNELS, roleCanResumeTab, type FanMemberChannel } from '../guest-navigation.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { FanRegistrationForm, MobileIdentityOption, MobileLoginStep, RememberDays, UiAction } from './component-types.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -17,6 +17,7 @@
     error?: string | null;
     resendSeconds?: number;
     returnTab?: MobileTab | null;
+    returnChannel?: FanMemberChannel | null;
     install?: Snippet;
     onRequestOtp: (phone: string) => UiAction;
     onVerifyOtp: (code: string, rememberDays: RememberDays) => UiAction;
@@ -27,7 +28,7 @@
 
   let {
     step = 'phone', phone = $bindable(''), rememberDays = $bindable<RememberDays>(null),
-    identities = [], detectedRole = null, busy = false, error = null, resendSeconds = 0, returnTab = null, install,
+    identities = [], detectedRole = null, busy = false, error = null, resendSeconds = 0, returnTab = null, returnChannel = null, install,
     onRequestOtp, onVerifyOtp, onChooseRole, onRegisterFan, onStepChange
   }: Props = $props();
   const id = $props.id();
@@ -42,6 +43,7 @@
   let registrationHeading = $state<HTMLHeadingElement>();
   let roleHeading = $state<HTMLHeadingElement>();
   const isBusy = $derived(busy || submitting);
+  const returnLabel = $derived(returnChannel ? FAN_MEMBER_CHANNELS[returnChannel] : returnTab && returnTab !== 'home' ? TAB_NAMES[returnTab] : null);
 
   $effect(() => {
     const current = step;
@@ -113,8 +115,8 @@
     </aside>
     <div class="login-form-panel app-surface">
       <h1>Σύνδεση στην εφαρμογή</h1>
-      {#if returnTab && returnTab !== 'home' && step !== 'choose_role'}
-        <p class="return-intent" data-testid="login-intended-tab">Συνδέσου για πρόσβαση στη σελίδα <strong>{TAB_NAMES[returnTab]}</strong>.</p>
+      {#if returnLabel && step !== 'choose_role'}
+        <p class="return-intent" data-testid="login-intended-tab">Συνδέσου για πρόσβαση στη σελίδα <strong>{returnLabel}</strong>.</p>
       {:else if step === 'phone'}
         <p class="intro phone-explanation">Θα λάβεις έναν κωδικό σύνδεσης με SMS.</p>
       {/if}
@@ -191,15 +193,15 @@
           <div class="step-icon"><MobileIcon name="crest" size={25} /></div>
           <h2 bind:this={roleHeading} tabindex="-1">Πώς θέλεις να συνδεθείς;</h2>
           <p class="intro">Επίλεξε έναν από τους διαθέσιμους ρόλους σου.</p>
-          {#if returnTab && returnTab !== 'home'}
-            <p class="return-intent" data-testid="role-return-intent">Για να ανοίξεις τη σελίδα <strong>{TAB_NAMES[returnTab]}</strong>, επίλεξε έναν ρόλο με πρόσβαση.</p>
+          {#if returnLabel}
+            <p class="return-intent" data-testid="role-return-intent">Για να ανοίξεις τη σελίδα <strong>{returnLabel}</strong>, επίλεξε έναν ρόλο με πρόσβαση.</p>
           {/if}
           {@render rememberChoice()}
           <div class="identity-options">
             {#each identities as identity (identity.role)}
               <button class="identity-option" type="button" disabled={isBusy} onclick={() => void run(() => onChooseRole(identity.role, rememberDays))} data-testid={`choose-role-${identity.role}`}>
                 <span><strong>{ROLE_NAMES[identity.role]}</strong><small>{identity.name}</small>
-                  {#if returnTab && returnTab !== 'home'}<small class="intent-role-hint" data-testid={`role-intent-${identity.role}`}>{roleCanResumeTab(returnTab, identity.role) ? 'Πρόσβαση στη ζητούμενη σελίδα' : 'Μετάβαση στην αρχική του ρόλου'}</small>{/if}
+                  {#if returnLabel}<small class="intent-role-hint" data-testid={`role-intent-${identity.role}`}>{(returnChannel ? identity.role === 'fan' : roleCanResumeTab(returnTab, identity.role)) ? 'Πρόσβαση στη ζητούμενη σελίδα' : 'Μετάβαση στην αρχική του ρόλου'}</small>{/if}
                 </span><MobileIcon name="arrow" size={19} />
               </button>
             {/each}

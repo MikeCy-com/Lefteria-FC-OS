@@ -6,6 +6,8 @@
   import type { MobileAuthController } from '../controller.ts';
   import MobilePolls from './MobilePolls.svelte';
   import MobileIcon from './MobileIcon.svelte';
+  import MobileClubPreview from './MobileClubPreview.svelte';
+  import { guestLoginHref, type FanMemberChannel } from '../guest-navigation.ts';
   import { publicAppHref } from '../navigation.ts';
   import type { ClubHomePreview } from '../club-home.ts';
   import { FAN_PUBLICATION_LABELS, publicationKey, type FanPublication, type FanPublicationKind, type FanPublishingFeed } from '../fan-club-publications.ts';
@@ -13,7 +15,9 @@
   import MobileReelVideo from './MobileReelVideo.svelte';
   import type {FanReel} from '../fan-reels.ts';
   let latestReel=$state<FanReel|null>(null);
-  let { headingId, preview, controller }: { headingId: string; preview: ClubHomePreview | null; controller?: MobileAuthController } = $props();
+  let { headingId, preview, controller, guest = false }: {
+    headingId: string; preview: ClubHomePreview | null; controller?: MobileAuthController; guest?: boolean
+  } = $props();
   let feed = $state<FanPublishingFeed | null>(null);
   let failed = $state(false);
   let loading = $state(true);
@@ -38,6 +42,9 @@
   const selected = $derived(feed?.items.find(item => publicationKey(item) === selectedKey));
   const filtered = $derived((feed?.items ?? []).filter(item => !filter || item.kind === filter));
 
+  function memberHref(channel: FanMemberChannel) {
+    return guest ? guestLoginHref('home', channel) : '/app?' + new URLSearchParams({ tab: 'home', channel });
+  }
   function feedHref(channel: FanPublicationKind | null, publication?: string) {
     const params = new URLSearchParams({ tab:'home' });
     if (channel) params.set('channel', channel);
@@ -84,7 +91,7 @@
   {/if}
 {/snippet}
 
-<div class="fan-feed" data-testid="mobile-club-preview">
+<div class="fan-feed" class:guest data-testid="mobile-club-preview">
   {#if selectedKey}
     <a class="back" href={feedHref(filter)}><MobileIcon name="back" size={18}/> Πίσω στη ροή</a>
     {#if selected}
@@ -104,29 +111,35 @@
       {:else}<p>Η δημοσίευση δεν βρέθηκε.</p>{/if}
     {/if}
   {:else}
-    <form class="fan-search" action="/app" method="get" role="search">
-      <input type="hidden" name="tab" value="home"/><input type="hidden" name="channel" value="members"/><input type="hidden" name="view" value="discover"/>
-      <label><MobileIcon name="search" size={16}/><input name="q" type="search" bind:value={query}
-        aria-label="Αναζήτηση φιλάθλων" placeholder="Αναζήτησε φιλάθλους στην κερκίδα" maxlength="30" required/></label>
-      <button type="submit" disabled={query.trim().length<2}>Αναζήτηση</button>
-      <a href="/app?tab=home&channel=members&view=following" aria-label="Επαφές για μηνύματα"><MobileIcon name="messages" size={18}/></a>
-    </form>
+    {#if !guest}
+      <form class="fan-search" action="/app" method="get" role="search">
+        <input type="hidden" name="tab" value="home"/><input type="hidden" name="channel" value="members"/><input type="hidden" name="view" value="discover"/>
+        <label><MobileIcon name="search" size={16}/><input name="q" type="search" bind:value={query}
+          aria-label="Αναζήτηση φιλάθλων" placeholder="Αναζήτησε φιλάθλους στην κερκίδα" maxlength="30" required/></label>
+        <button type="submit" disabled={query.trim().length<2}>Αναζήτηση</button>
+        <a href="/app?tab=home&channel=members&view=following" aria-label="Επαφές για μηνύματα"><MobileIcon name="messages" size={18}/></a>
+      </form>
+    {/if}
+    <div class="feed-window">
     <div class="feed-tools">
       <details class="feed-sections">
         <summary>Ενότητες κερκίδας</summary>
         <nav class="channels" aria-label="Δημοσιεύσεις συλλόγου">
-          <a href="/app?tab=home&channel=members">Κερκίδα</a>
-          <a href="/app?tab=home&channel=mine">Οι αναρτήσεις μου</a>
+          <a href={memberHref('members')}>Κερκίδα</a>
+          <a href={memberHref('mine')}>Οι αναρτήσεις μου</a>
           <a href={feedHref(null)} aria-current={!filter?'page':undefined} onclick={() => limit=8}>Όλα</a>
           {#each filters as [kind,label] (kind)}
             <a href={feedHref(kind)} aria-current={filter===kind?'page':undefined} onclick={() => limit=8}>{label}</a>
           {/each}
         </nav>
       </details>
+      {#if guest}
+        <a class="guest-login" href={guestLoginHref('home')} data-testid="guest-login">Σύνδεση ή εγγραφή</a>
+      {/if}
       <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={18}/></button>
     </div>
     <header class="feed-heading">
-        <a class="all-reels" href="/app?tab=home&channel=reels">Βίντεο συλλόγου <MobileIcon name="arrow" size={16}/></a>
+        <a class="all-reels" href={memberHref('reels')}>Βίντεο συλλόγου <MobileIcon name="arrow" size={16}/></a>
         <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
     </header>
     <section class="feed-viewport" aria-label="Δημοσιεύσεις συλλόγου" onscroll={revealNearBottom}>
@@ -137,7 +150,7 @@
             <span>Προβολή βίντεο <MobileIcon name="arrow" size={20}/></span></a>
         </article>
       {/if}
-      {#if !filter}
+      {#if !filter && !(guest && failed)}
         {#each upcoming as match}
           <a class="fixture" href={match.slug ? publicAppHref('matches',{match:match.slug}) : publicAppHref('fixtures')} data-testid="mobile-club-next-match">
             <span><small>{match.status==='Live'?'Ζωντανά':match.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(match.date)}</small>
@@ -148,7 +161,10 @@
         {/each}
       {/if}
       {#if loading && !feed}<p role="status">Φόρτωση δημοσιεύσεων…</p>
-      {:else if failed}<p role="status">Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
+      {:else if failed}
+        <p role="status">Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p>
+        <button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
+        {#if guest && preview && !filter}<MobileClubPreview {preview}/>{/if}
       {:else}
         {#if feed?.partial}<p role="status">Ορισμένες δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()} disabled={loading}>Ανανέωση</button>{/if}
         <div class="stream">
@@ -174,6 +190,7 @@
         {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
       {/if}
     </section>
+    </div>
     {#if !filter && preview?.socials?.length}
       <nav class="social-links" aria-label="Κοινωνικά δίκτυα του συλλόγου">
         {#each preview.socials as group}
@@ -187,6 +204,9 @@
 </div>
 
 <style>
+  .feed-window { display:contents; }
+  .guest .feed-tools { grid-template-columns:minmax(0,1fr) auto auto;align-items:center; }
+  .guest-login { display:inline-flex;align-items:center;min-height:44px;padding-inline:6px;color:var(--lf-accent);font-weight:600; }
   .all-reels {float:right;display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--lf-accent);font:600 1rem var(--lf-heading);}
   .publication.reel-teaser{display:grid;grid-template-rows:auto auto;align-content:end;}
   .teaser-media{height:clamp(160px,32dvh,350px);}
@@ -260,6 +280,21 @@
       --slide-height:max(15rem,calc(100dvh - 19rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));
       block-size:var(--slide-height);margin-top:8px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:thin;
       border-radius:12px;
+    }
+    @supports (height: 100cqh) {
+      .guest .feed-window {
+        display:flex;
+        flex-direction:column;
+        /* Reserve the fixed tabs, safe areas and vertical shell padding. */
+        block-size:calc(100dvh - var(--app-bar) - 92px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+        min-block-size:20rem;
+      }
+      .guest .feed-viewport {
+        container-type:size;
+        flex:1 0 10rem;
+        block-size:auto;
+        --slide-height:100cqh;
+      }
     }
     .publication,.fixture,.more,.action { scroll-snap-align:start; }
     .publication { position:relative;isolation:isolate;min-block-size:var(--slide-height);border:1px solid var(--lf-line);border-radius:12px; }

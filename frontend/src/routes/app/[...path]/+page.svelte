@@ -10,7 +10,7 @@
   import MobileGuestHome from '../../../lib/mobile/components/MobileGuestHome.svelte';
   import MobilePublicContent from '../../../lib/mobile/components/MobilePublicContent.svelte';
   import type {MobilePublicView} from '../../../lib/server/mobile-public-content';
-  import { guestRequestedTab, isGuestPublicTab, guestLoginHref } from '../../../lib/mobile/guest-navigation.ts';
+  import { guestRequestedTab, isGuestPublicTab, guestLoginHref, readFanMemberChannel } from '../../../lib/mobile/guest-navigation.ts';
   import {brandOwnerForRole,readPublicBrand,type ClubBrand} from '../../../lib/mobile/club-branding.ts';
   import {readClubHome,type ClubHomePreview} from '../../../lib/mobile/club-home.ts';
   import AppInstallButton from '../../../lib/public/AppInstallButton.svelte';
@@ -77,6 +77,7 @@
   const user = $derived($controller.user);
   const role = $derived(user && isMobileRole(user.role) ? user.role : null);
   const guestTab = $derived(guestRequestedTab(page.url));
+  const guestMemberChannel = $derived(guestTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('channel')) : null);
   const activeTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
   const calendarDetail = $derived(calendarDeepLinkFromLocation(page.url));
   const memberCalendarDetail = $derived(!!role && role!=='fan' && !!calendarDetail && (activeTab==='calendar' || activeTab==='matches'));
@@ -275,8 +276,8 @@
   }
   let signingOut = $state(false);
   $effect(() => {
-    if (browser && !signingOut && $controller.status === 'anonymous' && !isGuestPublicTab(guestTab))
-      void goto(guestLoginHref(guestTab), { replace: true });
+    if (browser && !signingOut && $controller.status === 'anonymous' && (!isGuestPublicTab(guestTab) || guestMemberChannel))
+      void goto(guestLoginHref(guestTab, guestMemberChannel), { replace: true });
   });
   $effect(() => { void role; composing = false; });
   async function openChatDestination(mode:ChatMode, record?:Record<string,string>){
@@ -849,9 +850,9 @@
       {/if}
     {/if}
   </MobileShell>
-{:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab)}
+{:else if $controller.status === 'anonymous' && isGuestPublicTab(guestTab) && !guestMemberChannel}
   <MobileGuestHome activeTab={guestTab} brand={publicClubBrand} publicView={data.publicView}
-    matchId={calendarDetail?.kind==='match'?calendarDetail.id:null} {clubHome} {clubHomeLoading}/>
+    matchId={calendarDetail?.kind==='match'?calendarDetail.id:null} {clubHome}/>
 {:else}
   <div class="lf-mobile-theme app-status">
     {#if $controller.status === 'unavailable'}
