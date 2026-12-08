@@ -9,9 +9,9 @@ const digest = 'a'.repeat(64);
 const permits = (document, method, path) => bearerRouteGroups(document).some(group =>
   group.method === method && new RegExp(group.expression).test(path));
 
-test('only the 134 explicitly reviewed Mobile operations receive Bearer routing', () => {
+test('only the 135 explicitly reviewed Mobile operations receive Bearer routing', () => {
   const operations = protectedOperations(contract);
-  assert.equal(operations.length, 134);
+  assert.equal(operations.length, 135);
   for (const [method, path] of [
     ['GET','/api/mobile/management/workspace'],
     ['GET','/api/mobile/app/announcements'],
@@ -312,7 +312,7 @@ test('anonymous and newly declared non-Mobile operations do not enter the protec
   changed.paths['/api/mobile/anonymous'] = { get: { security: [] } };
   changed.paths['/api/mobile/unmarked'] = { post: {} };
   changed.paths['/api/mobile/auth/exchange-legacy'].post.security = [{ LegacyMobile: [] }];
-  assert.equal(protectedOperations(changed).length, 134);
+  assert.equal(protectedOperations(changed).length, 135);
   assert.equal(permits(changed, 'GET', '/api/mobile/anonymous'), false);
   assert.equal(permits(changed, 'POST', '/api/mobile/unmarked'), false);
 });
@@ -529,7 +529,7 @@ test('official Reels keep exact Fan Bearer and Admin cookie routes',()=>{
   const id='a7fe796a-9861-40a4-a528-1af85f521aa1',comment='555a62b3-2a93-4d3d-9aea-d5b1512412bd';
   const mobile='/api/mobile/fan-reels',admin='/api/admin/fan-reels';
   const entry=(method,path)=>entryRouteGroups(contract).some(group=>group.method===method&&new RegExp(group.expression).test(path));
-  for(const [method,path] of [['GET',mobile],['PUT',mobile+'/'+id+'/like'],['GET',mobile+'/'+id+'/comments'],
+  for(const [method,path] of [['GET',mobile],['GET',mobile+'/'+id],['PUT',mobile+'/'+id+'/like'],['GET',mobile+'/'+id+'/comments'],
     ['PUT',mobile+'/'+id+'/comments/'+comment],['DELETE',mobile+'/'+id+'/comments/'+comment]]){
     assert.ok(permits(contract,method,path));assert.equal(permits(contract,method,path+'/extra'),false);assert.equal(entry(method,path),false);
   }
@@ -537,5 +537,8 @@ test('official Reels keep exact Fan Bearer and Admin cookie routes',()=>{
     ['GET',admin+'/'+id+'/comments'],['POST',admin+'/'+id+'/comments/'+comment]]){
     assert.ok(entry(method,path));assert.equal(entry(method,path+'/extra'),false);assert.equal(permits(contract,method,path),false);
   }
+  assert.equal(permits(contract,'GET',mobile+'/bad'),false);
+  for(const method of ['POST','PUT','PATCH','DELETE','HEAD','OPTIONS'])
+    assert.equal(permits(contract,method,mobile+'/'+id),false);
   assert.equal(permits(contract,'PUT',mobile+'/bad/like'),false);assert.equal(entry('PUT',admin+'/bad'),false);
 });
