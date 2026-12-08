@@ -881,6 +881,8 @@ internal sealed partial class IdentityHttpChecks
                 await AgeSyntheticAssignment(assignment,academy.GetProperty("learner_id").GetGuid(),48);
                 Status(await Deliver(new{operation="read"}),"released");
                 Status(await Deliver(new{operation="read"}),"released");
+                await VerifyAcademyDobCorrectionGateAsync(db,player,owner,playerIdentity,phone.Digits,
+                    city,site,scope,group,adminDigest,assignment,revision);
                 await VerifyAcademyLessonStartCheckpointAsync(db,player,owner,playerIdentity,phone.Digits,
                     assignment,revision,client,tracked.Services.GetRequiredService<IConfiguration>(),
                     async ()=>{await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);});
