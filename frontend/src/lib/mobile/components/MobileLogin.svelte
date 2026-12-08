@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
-  import { ROLE_NAMES, TAB_NAMES } from '../navigation.ts';
-  import { FAN_MEMBER_CHANNELS, roleCanResumeTab, type FanMemberChannel } from '../guest-navigation.ts';
+  import { ROLE_NAMES, TAB_NAMES, publicAppHref } from '../navigation.ts';
+  import { FAN_MEMBER_CHANNELS, roleCanResumeTab, type FanMemberChannel, type GuestMatchReturn } from '../guest-navigation.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { FanRegistrationForm, MobileIdentityOption, MobileLoginStep, RememberDays, UiAction } from './component-types.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -18,6 +18,8 @@
     resendSeconds?: number;
     returnTab?: MobileTab | null;
     returnChannel?: FanMemberChannel | null;
+    returnMatch?: GuestMatchReturn | null;
+    matchUnavailable?: boolean;
     install?: Snippet;
     onRequestOtp: (phone: string) => UiAction;
     onVerifyOtp: (code: string, rememberDays: RememberDays) => UiAction;
@@ -28,7 +30,7 @@
 
   let {
     step = 'phone', phone = $bindable(''), rememberDays = $bindable<RememberDays>(null),
-    identities = [], detectedRole = null, busy = false, error = null, resendSeconds = 0, returnTab = null, returnChannel = null, install,
+    identities = [], detectedRole = null, busy = false, error = null, resendSeconds = 0, returnTab = null, returnChannel = null, returnMatch = null, matchUnavailable = false, install,
     onRequestOtp, onVerifyOtp, onChooseRole, onRegisterFan, onStepChange
   }: Props = $props();
   const id = $props.id();
@@ -43,7 +45,7 @@
   let registrationHeading = $state<HTMLHeadingElement>();
   let roleHeading = $state<HTMLHeadingElement>();
   const isBusy = $derived(busy || submitting);
-  const returnLabel = $derived(returnChannel ? FAN_MEMBER_CHANNELS[returnChannel] : returnTab && returnTab !== 'home' ? TAB_NAMES[returnTab] : null);
+  const returnLabel = $derived(returnMatch?.label ?? (returnChannel ? FAN_MEMBER_CHANNELS[returnChannel] : returnTab && returnTab !== 'home' ? TAB_NAMES[returnTab] : null));
 
   $effect(() => {
     const current = step;
@@ -100,7 +102,7 @@
       <img src="/mobile/club-logo.png" alt="" width="34" height="40" />
       <span>ΛΕΥΤΕΡΙΑ FC</span>
     </a>
-    <a class="guest-login-link" href="/app" data-testid="continue-as-guest"><MobileIcon name="back" size={18} /> Συνέχεια ως επισκέπτης</a>
+    <a class="guest-login-link" href={returnMatch ? publicAppHref('matches', { match: returnMatch.slug }) : '/app'} data-testid="continue-as-guest"><MobileIcon name="back" size={18} /> Συνέχεια ως επισκέπτης</a>
   </header>
 
   <main class="login-content">
@@ -115,6 +117,7 @@
     </aside>
     <div class="login-form-panel app-surface">
       <h1>Σύνδεση στην εφαρμογή</h1>
+      {#if matchUnavailable}<p class="return-intent" role="status">Η συμμετοχή σε αυτόν τον αγώνα δεν είναι διαθέσιμη. Μετά τη σύνδεση θα ανοίξει η αρχική του ρόλου σου.</p>{/if}
       {#if returnLabel && step !== 'choose_role'}
         <p class="return-intent" data-testid="login-intended-tab">Συνδέσου για πρόσβαση στη σελίδα <strong>{returnLabel}</strong>.</p>
       {:else if step === 'phone'}
@@ -201,7 +204,7 @@
             {#each identities as identity (identity.role)}
               <button class="identity-option" type="button" disabled={isBusy} onclick={() => void run(() => onChooseRole(identity.role, rememberDays))} data-testid={`choose-role-${identity.role}`}>
                 <span><strong>{ROLE_NAMES[identity.role]}</strong><small>{identity.name}</small>
-                  {#if returnLabel}<small class="intent-role-hint" data-testid={`role-intent-${identity.role}`}>{(returnChannel ? identity.role === 'fan' : roleCanResumeTab(returnTab, identity.role)) ? 'Πρόσβαση στη ζητούμενη σελίδα' : 'Μετάβαση στην αρχική του ρόλου'}</small>{/if}
+                  {#if returnLabel}<small class="intent-role-hint" data-testid={`role-intent-${identity.role}`}>{(returnMatch || returnChannel ? identity.role === 'fan' : roleCanResumeTab(returnTab, identity.role)) ? 'Πρόσβαση στη ζητούμενη σελίδα' : 'Μετάβαση στην αρχική του ρόλου'}</small>{/if}
                 </span><MobileIcon name="arrow" size={19} />
               </button>
             {/each}

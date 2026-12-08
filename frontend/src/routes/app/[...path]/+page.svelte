@@ -701,10 +701,10 @@
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
         <MobilePublicContent tab={activeTab} view={data.publicView}
           matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}>
-          {#snippet matchActions(fixture)}
-            {#if role==='fan' && user.current_role_available && fixture.organization_id==='lefteria_fc' && ['Scheduled','Live','Half Time'].includes(fixture.status)}
+          {#snippet matchActions(fixture,entry)}
+            {#if role==='fan' && user.current_role_available && entry==='prediction'}
               {#key user.id+':'+fixture.id}<MobileFanPredictions {controller} fixtureId={fixture.id}/>{/key}
-            {:else if role==='fan' && user.current_role_available && fixture.organization_id==='lefteria_fc' && fixture.status==='Completed'}
+            {:else if role==='fan' && user.current_role_available && entry==='mvp'}
               {#key user.id+':'+fixture.id}<MobileFanMatchBallot {controller} fixtureId={fixture.id}/>{/key}
             {/if}
           {/snippet}

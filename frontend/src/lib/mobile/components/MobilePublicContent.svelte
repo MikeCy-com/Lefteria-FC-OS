@@ -2,16 +2,17 @@
   import type {Snippet} from 'svelte';
   import type {MobilePublicView} from '../../server/mobile-public-content';
   import {TAB_NAMES,publicAppHref,type PublicAppTab} from '../navigation';
-  import {guestLoginHref} from '../guest-navigation';
+  import {guestLoginHref,guestMatchLoginHref} from '../guest-navigation';
   import {articleSegment,greekDate,markdownBlocks,inlineTokens,fixtureStatus} from '../../public/content';
   import {formatShopPrice} from '../../public/shop';
   import type { PublicFixture } from '../../public/types';
+  import type {FanMatchEntry} from '../../public/fan-match-entry';
   import {fixtureSegment} from '../../public/public-urls';
   import PublicImage from '../../public/PublicImage.svelte';
   import PublicContactForm from '../../public/PublicContactForm.svelte';
   import { privacyIntroduction, privacySections } from '../../public/privacy-policy.svelte';
   let privacyDialog = $state<HTMLDialogElement>();
-  let {tab,view,guest=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture]>}=$props();
+  let {tab,view,guest=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const featuredMatch=$derived(matches[0]);
   const selectedMatch=$derived(view.kind==='football'?view.selectedMatch??null:null);
@@ -131,7 +132,23 @@
             {#if selectedMatch.match_time}<p>Ώρα έναρξης · {selectedMatch.match_time}</p>{/if}
             {#if selectedMatch.venue}<p>Γήπεδο · {selectedMatch.venue}</p>{/if}
           </article>
-          {@render matchActions?.(selectedMatch)}
+          {@const slug=fixtureSegment(selectedMatch)}
+          {#if guest && view.matchEntry && slug}
+            <section class="panel match-engagement">
+              <header>
+                <p data-section-eyebrow>{view.matchEntry==='mvp'?'ΨΗΦΟΦΟΡΙΑ':'ΠΡΟΒΛΕΨΕΙΣ'}</p>
+                <h2 data-section-title>{view.matchEntry==='mvp'?'Παίκτης του αγώνα':'Πρόβλεψη σκορ'}</h2>
+              </header>
+              <p>{view.matchEntry==='mvp'
+                ? 'Συνδέσου ως φίλαθλος για να δεις την ψηφοφορία και το αποτέλεσμά της.'
+                : selectedMatch.status==='Scheduled'
+                  ? 'Συνδέσου ως φίλαθλος για να δεις την πρόβλεψή σου ή να δώσεις σκορ όσο οι προβλέψεις είναι ανοιχτές.'
+                  : 'Οι προβλέψεις έκλεισαν. Συνδέσου ως φίλαθλος για να δεις αν είχες δώσει σκορ.'}</p>
+              <a href={guestMatchLoginHref(slug)} data-testid="guest-match-sign-in">Σύνδεση για τον αγώνα ›</a>
+            </section>
+          {:else if !guest && view.memberEntry}
+            {@render matchActions?.(selectedMatch,view.memberEntry)}
+          {/if}
         {:else}<p class="panel" role="status" data-testid="public-match-unavailable">Ο αγώνας δεν είναι δημοσιευμένος ή δεν είναι διαθέσιμος.</p>{/if}
       {:else}
         <div class="cards match-cards">{#each matches as match (match.id)}
@@ -212,6 +229,8 @@
   {/if}
 </section>
 <style>
+  .match-engagement [data-section-eyebrow] { margin:0 0 7px; color:var(--lf-accent); font:700 11px/1.2 var(--lf-body); letter-spacing:.08em; }
+  .match-engagement h2[data-section-title] { font:700 clamp(22px,2.4vw,32px)/1.04 var(--lf-heading); text-transform:uppercase; }
   .contact-enquiry { display:grid; gap:12px; }
   .contact-enquiry :global(.public-button) { min-height:44px; padding:9px 14px; border:1px solid var(--lf-line); border-radius:7px; background:var(--lf-surface); color:var(--lf-text); }
   .contact-enquiry :global(.contact-send-button) { background:var(--lf-accent); color:var(--lf-on-accent); }

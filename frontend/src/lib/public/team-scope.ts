@@ -25,7 +25,7 @@ export function withPublishedTeam(path:string,team?:PublicTeam):string | undefin
 
 export function isPublishedFirstTeam(team: PublicTeam | null | undefined): boolean {
   return team?.organization_id === 'lefteria_fc' &&
-    /^(first team|first_team|a.? team|α.? ομάδα|πρώτη ομάδα)$/i.test(team.level?.trim() ?? '');
+    /^(first team|first_team|a\.? team|α\.? ομάδα|πρώτη ομάδα)$/i.test(team.level?.trim() ?? '');
 }
 
 export function defaultPublicClubTeam(teams: readonly PublicTeam[]): PublicTeam | undefined {

@@ -1,3 +1,4 @@
+import { validRosterSlug } from '../public/public-urls.ts';
 import { allowedTabs, isMobileRole, TAB_NAMES, publicAppHref, type MobileTab } from './navigation.ts';
 
 // A guest is an anonymous visitor, never an identity or an API principal.
@@ -53,18 +54,36 @@ export function readFanMemberChannel(value: unknown): FanMemberChannel | null {
     ? value as FanMemberChannel : null;
 }
 
+export type GuestMatchReturn = { slug: string; label: string };
+
+export function guestMatchLoginHref(slug: string): string {
+  return '/app/login?' + new URLSearchParams({ return_tab: 'matches', return_match: slug });
+}
+
+// Accept one canonical public match selection with no competing destinations.
+// The login server still verifies the slug against the currently published fixture.
+export function requestedMatchSlug(params: URLSearchParams): string | null {
+  const slug = params.get('return_match');
+  if (params.size !== 2 || params.get('return_tab') !== 'matches' || !validRosterSlug(slug) ||
+      /^[0-9a-f]{24}$/.test(slug)) return null;
+  return slug;
+}
+
 export function guestLoginHref(tab: MobileTab = 'home', channel: FanMemberChannel | null = null): string {
   const params = new URLSearchParams({ return_tab: tab });
   if (tab === 'home' && channel) params.set('return_channel', channel);
   return '/app/login?' + params;
 }
 
-// Never accept a raw return URL, external origin, resource identifier, or
-// mutation. Only a known tab or Fan home section can be resumed by its verified role.
-// The destination itself still enforces backend permissions.
-export function mobileAfterLogin(returnTab: unknown, role: unknown, currentRoleAvailable: boolean, returnChannel?: unknown): string {
+// Only a verified Fan may resume a published match or a member feed channel.
+// No raw URL or write operation can be resumed.
+export function mobileAfterLogin(returnTab: unknown, role: unknown, currentRoleAvailable: boolean, returnChannel?: unknown, match?: GuestMatchReturn | null): string {
   const tab = readMobileTab(returnTab);
   const channel = readFanMemberChannel(returnChannel);
+  if (match) {
+    return currentRoleAvailable && role === 'fan' && tab === 'matches' && validRosterSlug(match.slug)
+      ? publicAppHref('matches', { match: match.slug }) : '/app';
+  }
   if (currentRoleAvailable && role === 'fan' && tab === 'home' && channel)
     return '/app?' + new URLSearchParams({ tab, channel });
   if (!currentRoleAvailable || !tab || !isMobileRole(role) || !allowedTabs(role).includes(tab) || tab === 'home')

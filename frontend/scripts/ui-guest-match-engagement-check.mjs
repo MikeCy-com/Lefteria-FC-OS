@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+
+async function useGuestOtp(page, role, beforeRoleChoice) {
+  await page.getByTestId('phone-input').fill('99 123456');
+  await page.getByTestId('request-otp-btn').click();
+  await page.getByTestId('otp-input').fill('612349');
+  await page.getByTestId('verify-otp-btn').click();
+  const choice = page.getByTestId('role-intent-' + role);
+  await choice.waitFor();
+  assert.match(await choice.innerText(), role === 'fan' ? /Πρόσβαση/ : /αρχική/);
+  beforeRoleChoice();
+  await choice.click();
+}
+
+export async function verifyGuestMatchEngagement(browser, origin, width, { scheduled, completed, academy, setScheduledPublished }) {
+  const viewport = { width, height: width === 390 ? 844 : 900 };
+  const cases = [
+    { fixture: scheduled, role: 'fan' },
+    { fixture: completed, role: 'fan' },
+    { fixture: scheduled, role: 'parent' },
+    { fixture: scheduled, role: 'fan', withdrawn: true }
+  ];
+  for (const { fixture, role, withdrawn } of cases) {
+    const context = await browser.newContext({ viewport, locale: 'el-GR' });
+    const publicPath = '/app?tab=matches&match=' + fixture.public_slug;
+    const loginPath = '/app/login?return_tab=matches&return_match=' + fixture.public_slug;
+    const privateBeforeLogin = [], engagement = [], pageErrors = [];
+    const token = 'synthetic-guest-to-match';
+    let signedIn = false;
+    const identity = {
+      id: '11111111-1111-4111-8111-111111111111', phone: '+35799123456', role, name: 'Fixture role',
+      platform: 'Web/PWA', created_at: '2026-01-01T00:00:00Z', available_roles: ['parent', 'fan'],
+      current_role_available: true, team_id: null, avatar_url: null, academy_group_ids: [], linked_player_ids: []
+    };
+    try {
+      await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      await context.route('**/api/mobile/**', route => {
+        const request = route.request(), url = new URL(request.url());
+        const reply = json => route.fulfill({ json });
+        if (url.pathname === '/api/mobile/auth/request-otp')
+          return reply({ phone: identity.phone, role_detected: null, expires_in: 300, message: 'fixture' });
+        if (url.pathname === '/api/mobile/auth/verify-otp') {
+          if (request.postDataJSON().role === role) {
+            signedIn = true;
+            return reply({ token, user: identity, role, available_roles: identity.available_roles });
+          }
+          return reply({ multi_role: true, phone: identity.phone, identities: [
+            { role: 'parent', name: 'Fixture parent' }, { role: 'fan', name: 'Fixture fan' }
+          ] });
+        }
+        if (!signedIn || request.headers().authorization !== 'Bearer ' + token) {
+          privateBeforeLogin.push(url.pathname);
+          return route.fulfill({ status: 401, json: { detail: 'No verified role' } });
+        }
+        if (url.pathname === '/api/mobile/auth/me') return reply(identity);
+        if (url.pathname === '/api/mobile/predictions/upcoming') {
+          engagement.push({ method: request.method(), id: url.searchParams.get('fixture_id') });
+          return reply([{ fixture_id: fixture.id, organization_id: fixture.organization_id, home_team: fixture.home_team,
+            away_team: fixture.away_team, match_date: fixture.match_date, match_time: fixture.match_time,
+            venue: fixture.venue, competition: fixture.competition, locked: false, my_prediction: { home_score: 2, away_score: 1 }
+          }]);
+        }
+        if (url.pathname === '/api/mobile/predictions') {
+          engagement.push({ method: request.method(), body: request.postDataJSON() });
+          return reply({ ok: true });
+        }
+        if (url.pathname.endsWith('/mvp')) {
+          const candidate = 'test-player';
+          engagement.push({ method: request.method(), id: url.pathname.split('/').at(-2),
+            ...(request.method() === 'POST' ? { body: request.postDataJSON() } : {}) });
+          return reply({ fixture_id: fixture.id, players: [{ id: candidate, name: 'Fixture candidate' }],
+            voting_open: true, closes_at: '2095-10-14T12:00:00Z', my_vote_player_id: request.method() === 'POST' ? candidate : null,
+            total_votes: request.method() === 'POST' ? 1 : 0, winner: null });
+        }
+        return reply({});
+      });
+      const page = await context.newPage();
+      page.on('pageerror', error => pageErrors.push(error.message));
+      await page.goto(origin + '/match/' + fixture.public_slug);
+      const web = page.getByTestId('public-match-fan-entry');
+      assert.equal(await web.getAttribute('href'), publicPath);
+      await web.click();
+      const guest = page.getByTestId('guest-match-sign-in');
+      assert.equal(await guest.getAttribute('href'), loginPath);
+      await guest.click();
+      const intent = page.getByTestId('login-intended-tab');
+      await intent.getByText(fixture.home_team, { exact: false }).first().waitFor();
+      assert.ok((await intent.innerText()).includes(fixture.away_team));
+      if (role === 'parent') {
+        // Switching between registration and sign-in preserves a published match intent.
+        await page.getByTestId('fan-register-link').click();
+        await page.getByTestId('fan-register-step').waitFor();
+        await page.getByTestId('fan-back-btn').click();
+      }
+      await useGuestOtp(page, role, () => { if (withdrawn) setScheduledPublished(false); });
+      await page.waitForURL(url => url.pathname + url.search === (role === 'fan' ? publicPath : '/app'));
+      await page.locator('[data-mobile-role="' + role + '"]').waitFor();
+      if (withdrawn) {
+        await page.getByTestId('public-match-unavailable').waitFor();
+        assert.deepEqual(engagement, []);
+      } else if (role === 'fan') {
+        const initialRead = [{ method: 'GET', id: fixture.id }];
+        if (fixture === completed) {
+          const ballot = page.getByTestId('fan-match-mvp');
+          const button = ballot.getByRole('button', { name: 'Fixture candidate' });
+          await button.waitFor();
+          assert.deepEqual(engagement, initialRead);
+          await button.click();
+          await ballot.getByRole('status').waitFor();
+          assert.equal(await button.getAttribute('aria-pressed'), 'true');
+          assert.deepEqual(engagement, [...initialRead, { method: 'POST', id: fixture.id, body: { player_id: 'test-player' } }]);
+        } else {
+          const guess = page.getByTestId('fan-score-guess');
+          const home = guess.getByLabel('Γκολ · ' + fixture.home_team);
+          assert.equal(await home.inputValue(), '2');
+          assert.deepEqual(engagement, initialRead);
+          await home.fill('3');
+          await guess.getByRole('button', { name: 'Ενημέρωση πρόβλεψης' }).click();
+          await guess.getByRole('status').waitFor();
+          assert.deepEqual(engagement, [...initialRead, { method: 'POST', body: { fixture_id: fixture.id, home_score: 3, away_score: 1 } }]);
+        }
+      } else {
+        assert.equal(await page.getByTestId('fan-score-guess').count(), 0);
+        assert.equal(await page.getByTestId('fan-match-mvp').count(), 0);
+        assert.deepEqual(engagement, []);
+      }
+      assert.deepEqual(privateBeforeLogin, []);
+      assert.deepEqual(pageErrors, []);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    } finally {
+      if (withdrawn) setScheduledPublished(true);
+      await context.close();
+    }
+  }
+  const page = await browser.newPage({ viewport, locale: 'el-GR' });
+  try {
+    await page.goto(origin + '/match/' + academy.public_slug);
+    await page.getByTestId('public-match-detail').waitFor();
+    assert.equal(await page.getByTestId('public-match-fan-entry').count(), 0);
+    await page.goto(origin + '/app?tab=matches&match=' + academy.public_slug);
+    await page.getByTestId('public-match-detail').waitFor();
+    assert.equal(await page.getByTestId('guest-match-sign-in').count(), 0);
+    for (const query of [
+      'return_match=' + academy.public_slug, 'return_match=' + scheduled.id, 'return_match=historic-match-alias',
+      'return_match=withdrawn-fixture', 'return_match=' + scheduled.public_slug + '&return_match=' + completed.public_slug
+    ]) {
+      await page.goto(origin + '/app/login?return_tab=matches&' + query);
+      await page.getByTestId('phone-input').waitFor();
+      assert.equal(await page.getByTestId('login-intended-tab').count(), 0, query);
+    }
+  } finally { await page.close(); }
+}

@@ -1,8 +1,10 @@
 import {guestRequestedTab} from '../mobile/guest-navigation';
 import {isPublicAppTab,type PublicAppTab} from '../mobile/navigation';
-import {loadPublicSite,loadPublicNews,loadPublicArticle} from './public-content';
+import {loadPublicSite,loadPublicNews,loadPublicArticle,publicApi} from './public-content';
 import {loadSectionPage} from './public-sections';
 import { lookupPublicMatch } from './public-match';
+import { fanMatchEntryKind, type FanMatchEntry } from '../public/fan-match-entry';
+import { verifiedPublicSite } from '../public/verified-site';
 import {loadPublicShop} from './public-shop';
 import {loadPublicCatalog} from './public-catalog';
 import {projectPotm} from '../public/potm';
@@ -16,12 +18,23 @@ export type MobilePublicView=
  | {kind:'none'}|{kind:'unavailable';tab:PublicAppTab;organization?:PublicPageData['organization']}
  | {kind:'news';scope:PublicNewsScope;page:number;news:PublicNews}
  | {kind:'article';article:PublicArticle;scope:PublicNewsScope}
- | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; organization?:PublicPageData['organization']; matchSelector?:string|null; selectedMatch?:PublicFixture|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
+ | {kind:'football';tab:'matches'|'fixtures'|'standings'|'team'; organization?:PublicPageData['organization']; matchSelector?:string|null; selectedMatch?:PublicFixture|null;matchEntry?:FanMatchEntry|null;memberEntry?:FanMatchEntry|null;fixtures:PublicFixture[];teams:PublicTeam[];players:SectionPlayer[];standings:PublicSections['standings'];sectionsAvailable:boolean}
  | {kind:'shop';catalog:Pick<PublicShopData,'tab'|'products'|'tickets'>}
  | {kind:'academy';groups:PublicGroup[];club:PublicClub|null}
  | {kind:'events';cards:CatalogCard[];when:'upcoming'|'past'|'all'}
  | {kind:'about'|'contact';club:PublicClub|null;organization:PublicPageData['organization']}
  | {kind:'potm';result:PotmView};
+
+export async function loadFanMatchEntries(fixture: PublicFixture) {
+ const fallback = {matchEntry:null,memberEntry:fanMatchEntryKind(fixture,[],true)};
+ if (!fallback.memberEntry) return fallback;
+ try {
+  const result=await publicApi().GET('/api/public/site', {params:{query:{organization_id:'lefteria_fc'}},redirect:'error'});
+  const site=verifiedPublicSite(result.data??null,'lefteria_fc');
+  if (!result.response.ok || !Array.isArray(site?.teams)) return fallback;
+  return {matchEntry:fanMatchEntryKind(fixture,site.teams),memberEntry:fanMatchEntryKind(fixture,site.teams,true)};
+ } catch {return fallback;}
+}
 
 /** Server uses only existing public API projections and never forwards
  * mobile bearer, cookies, or caller-controlled upstream URLs. */
@@ -64,7 +77,8 @@ export async function loadMobilePublicContent(url:URL):Promise<MobilePublicView>
       const lookup=await lookupPublicMatch(selected).catch(()=>null);
       if(lookup && (owner===null || owner===lookup.fixture.organization_id)) selectedMatch=lookup.fixture;
     }
-    return {kind:'football',tab,matchSelector:selected??'',selectedMatch,fixtures:[],teams:[],players:[],standings:[],sectionsAvailable:false};
+    const entries=selectedMatch ? await loadFanMatchEntries(selectedMatch) : {};
+    return {kind:'football',tab,matchSelector:selected??'',selectedMatch,...entries,fixtures:[],teams:[],players:[],standings:[],sectionsAvailable:false};
    }
    if(url.searchParams.getAll('organization_id').length>1 ||
       owner!==null&&owner!=='lefteria_fc'&&owner!=='lefteria_fc_academy')return unavailable;

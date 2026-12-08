@@ -4,10 +4,12 @@
   import MatchHistory from '../../../lib/public/MatchHistory.svelte';
   import PublicIcon from '../../../lib/public/PublicIcon.svelte';
   import { fixtureStatus, greekDate } from '../../../lib/public/content';
+  import { fanMatchEntryKind } from '../../../lib/public/fan-match-entry';
+  import { publicAppHref } from '../../../lib/mobile/navigation';
   import { CLUB_TIME_ZONE, kickoffInstant } from '../../../lib/public/fixture-clock';
   import type { PublicMatchData } from '../../../lib/server/public-match';
   import {publishedClubTeams,withPublishedTeam} from '../../../lib/public/team-scope';
-  import { fixturePublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
+  import { fixturePublicLink, fixtureSegment, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
   let { data }: { data: PublicMatchData } = $props();
   const fixture = $derived(data.fixture);
   const matchPath = $derived(fixturePublicLink(fixture));
@@ -21,6 +23,8 @@
   const kickoff = $derived(kickoffInstant({ ...fixture, kickoff_at: data.kickoffAt }));
   const clockTime = $derived(kickoff === null ? null : new Intl.DateTimeFormat('el-GR', { timeZone: CLUB_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(kickoff));
   const hasScore = $derived(fixture.home_score !== null && fixture.away_score !== null);
+  const fanEntry = $derived(fanMatchEntryKind(fixture, data.site?.teams ?? []));
+  const matchSlug = $derived(fixtureSegment(fixture));
 </script>
 
 <svelte:head>
@@ -59,6 +63,24 @@
         {#if fixture.venue}<p><PublicIcon name="pin" size={17} /><span>{fixture.venue}</span></p>{/if}
       </footer>
     </article>
+    {#if fanEntry && matchSlug}
+      <section class="match-fan-entry" aria-labelledby="match-fan-title">
+        <div>
+          <p data-section-eyebrow>{fanEntry === 'mvp' ? 'Ψηφοφορία' : 'Παιχνίδι φιλάθλων'}</p>
+          <h2 id="match-fan-title" data-section-title>{fanEntry === 'mvp' ? 'Παίκτης του αγώνα' : 'Πρόβλεψη σκορ'}</h2>
+          {#if fanEntry === 'mvp'}
+            <p class="match-fan-info">Στην εφαρμογή μπορείς να ψηφίσεις όσο η ψηφοφορία είναι ανοιχτή ή να δεις το αποτέλεσμα όταν ανακοινωθεί.</p>
+          {:else if fixture.status === 'Scheduled'}
+            <p class="match-fan-info">Οι φίλαθλοι δίνουν την πρόβλεψή τους για το τελικό σκορ πριν από τη σέντρα.</p>
+          {:else}
+            <p class="match-fan-info">Οι προβλέψεις έκλεισαν με τη σέντρα. Αν έδωσες πρόβλεψη, μπορείς να τη δεις στην εφαρμογή.</p>
+          {/if}
+        </div>
+        <a class="public-button" href={publicAppHref('matches', {match: matchSlug})} data-testid="public-match-fan-entry">
+          {fanEntry === 'mvp' ? 'Ψηφοφορία στην εφαρμογή' : 'Πρόβλεψη στην εφαρμογή'} <PublicIcon name="arrow" size={18} />
+        </a>
+      </section>
+    {/if}
     <MatchHistory {fixture} fixtures={data.site?.fixtures ?? []} />
   </section>
 </PublicShell>
@@ -78,5 +100,9 @@
   .match-facts p {display:flex;align-items:center;gap:7px;min-width:0;color:var(--lf-color-text);overflow-wrap:anywhere}
   .match-facts :global(svg) {flex:none;color:var(--lf-color-accent)}
   .match-facts small {color:var(--lf-color-muted);font-size:.8rem}
+  .match-fan-entry {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem 2rem;margin-top:1rem;padding:clamp(16px,2.4vw,28px);border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius);background:var(--lf-color-surface)}
+  .match-fan-entry > div {flex:1 1 22rem;min-width:0}
+  .match-fan-info {max-width:58ch;margin:.5rem 0 0;color:var(--lf-color-muted)}
+  .match-fan-entry a:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:4px}
 </style>
 
