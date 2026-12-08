@@ -137,12 +137,19 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
 
     assert.doesNotMatch(listHtml,/sentinel-private|<script>unsafe/);
     const path=academyGroupLink(group);
-    const detail=await detailLoad({url:new URL('https://fixture.test'+path),params:{slug:decodeURIComponent(path.slice('/academy/'.length))}});
+    const {groupPagePath}=await import('../src/lib/public/group-pages.ts');
+    const loadSection=section=>detailLoad({url:new URL('https://fixture.test'+groupPagePath(group,section)),
+      params:{slug:decodeURIComponent(path.slice('/academy/'.length)),section}});
+    const pages=[];
+    for (const section of ['roster','training','matches','results','statistics','gallery']) {
+      const start=requests.length;
+      pages.push(await loadSection(section));
+      const feeds=requests.slice(start).map(row=>row.url).filter(url=>url.pathname==='/api/public/sections');
+      assert.deepEqual(feeds.map(url=>url.searchParams.get('organization_id')), ['lefteria_fc_academy'], section);
+    }
+    const [detail,training,matches,results,statistics,gallery]=pages;
     assert.equal(detail.group.id,group.id);
     assert.deepEqual(detail.groupFixtures,[]);
-    const {groupPagePath}=await import('../src/lib/public/group-pages.ts');
-    const loadSection=section=>detailLoad({url:new URL('https://fixture.test'+groupPagePath(group,section)),params:{slug:decodeURIComponent(path.slice('/academy/'.length)),section}});
-    const [training,matches,results,statistics,gallery]=await Promise.all(['training','matches','results','statistics','gallery'].map(loadSection));
     assert.deepEqual(matches.groupFixtures.map(item=>item.id),['earlier','match','full-schedule']);
     assert.deepEqual(results.groupFixtures.map(item=>item.id),['completed','full-result']);
     assert.deepEqual(statistics.groupPlayers.map(item=>item.id),['academy-public-player']);

@@ -14,7 +14,7 @@ test('group pages have distinct canonical paths and legacy section bookmarks map
  assert.equal(legacyGroupSection('#//evil.test'),null);
  assert.equal(isGroupPage('private'),false);
 });
-test('group pages render one selected section with independent titles and keep existing scoped projection',()=>{
+test('group pages render one selected section with independent titles and a group-scoped fixture list',()=>{
  const ui=read('src/routes/academy/[slug]/+page.svelte'),loader=read('src/routes/academy/[slug]/+page.server.ts');
  assert.doesNotThrow(()=>compile(ui,{filename:'+page.svelte',generate:'server'}));
  for(const [section] of GROUP_PAGES)assert.ok(ui.includes("data.section==='"+section+"'"),section);
@@ -22,6 +22,6 @@ test('group pages render one selected section with independent titles and keep e
  assert.match(loader,/isGroupPage\(section\)/);
  assert.match(loader,/groupPagePath\(group,section\)/);
  assert.match(loader,/player\.academy_group_ids\.includes\(group.id\)/);
- assert.match(loader,/needsSections \? await requestSections\('lefteria_fc_academy'\)/);
+ assert.match(loader,/academyGroupFixtureLists\(data\.site\.fixtures, sections, group\.id\)/);
  assert.match(ui,/canonicalPath=\{data.canonicalPath\}/);
 });
