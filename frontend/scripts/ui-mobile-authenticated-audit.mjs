@@ -16,6 +16,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import {assertClubTypefaces} from './club-typeface-browser-check.mjs';
 import {primaryTabs,allowedTabs,canComposePost} from '../src/lib/mobile/navigation.ts';
+import {verifyCoachTrainingClock} from './ui-mobile-training-clock-check.mjs';
 import {verifyRotationClock} from './ui-mobile-rotation-clock-check.mjs';
 import {verifyPostmatchReport} from './ui-mobile-postmatch-report-check.mjs';
 import {verifyChatHistory} from './ui-mobile-chat-history-check.mjs';
@@ -71,7 +72,9 @@ try {
   }
   assert.ok(ready,'Isolated app routes did not start: '+logs);
   browser=await chromium.launch({headless:true});
-  if(process.argv.includes('--rotation-clock-only')){
+  if(process.argv.includes('--training-clock-only')){
+    await verifyCoachTrainingClock(browser,origin,viewports,results,failures);
+  }else if(process.argv.includes('--rotation-clock-only')){
     await verifyRotationClock(browser,origin,viewports,results,failures);
     await verifyPostmatchReport(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--postmatch-report-only')){
@@ -1397,6 +1400,7 @@ try {
   await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
   await verifyMobileFanWorker(browser,origin,viewports,results,failures);
   await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);
+  await verifyCoachTrainingClock(browser,origin,viewports,results,failures);
   await verifyRotationClock(browser,origin,viewports,results,failures);
   await verifyPostmatchReport(browser,origin,viewports,results,failures);
   await verifyOfficialReels(browser,origin,viewports,results,failures);

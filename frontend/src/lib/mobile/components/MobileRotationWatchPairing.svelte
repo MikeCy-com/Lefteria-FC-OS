@@ -1,6 +1,6 @@
 <script lang="ts">
   type Action='status'|'pair'|'revoke';
-  let {matchId,allowPair,request}:{matchId:string;allowPair:boolean;request:(action:Action,code?:string)=>Promise<{paired:boolean;expires_at:string|null}>}=$props();
+  let {matchId,allowPair,training=false,request}:{matchId:string;allowPair:boolean;training?:boolean;request:(action:Action,code?:string)=>Promise<{paired:boolean;expires_at:string|null}>}=$props();
   let expanded=$state(false),paired=$state(false),expires=$state(''),code=$state(''),message=$state(''),busy=$state(false);
   const compact=$derived(code.replace(/[\s-]/g,'').toLowerCase());
   async function submit(action:Action) {
@@ -12,7 +12,7 @@
       if(matchId!==current)return;
       paired=response.paired;expires=response.expires_at??'';
       if(action!=='status')code='';
-      message=paired?'Το ρολόι συνδέθηκε για αυτόν τον αγώνα.':action==='revoke'?'Το ρολόι αποσυνδέθηκε.':'';
+      message=paired?(training?'Το ρολόι συνδέθηκε με την προπόνηση.':'Το ρολόι συνδέθηκε για αυτόν τον αγώνα.'):action==='revoke'?'Το ρολόι αποσυνδέθηκε.':'';
     } catch {
       if(matchId===current)message='Η σύνδεση δεν ολοκληρώθηκε. Ελέγξτε τον κωδικό και την ενεργή σύνδεση του προπονητή.';
     } finally {if(matchId===current)busy=false;}
@@ -28,8 +28,8 @@
       <label>Κωδικός από το ρολόι
         <input bind:value={code} maxlength="36" autocomplete="off" autocapitalize="characters" spellcheck="false"/>
       </label>
-      <p>Πληκτρολογήστε τις έξι ομάδες του κωδικού που εμφανίζεται στο ρολόι σας. Η σύνδεση επιτρέπει την επιβεβαίωση αλλαγών μόνο σε αυτόν τον αγώνα.</p>
-      <button type="button" disabled={busy||!/^[0-9a-f]{24}$/.test(compact)} onclick={()=>submit('pair')}>Σύνδεση με τον αγώνα</button>
+      <p>Πληκτρολογήστε τις έξι ομάδες του κωδικού που εμφανίζεται στο ρολόι σας. {training?'Το ρολόι θα εμφανίζει τις ασκήσεις και τα διαλείμματα αυτής της προπόνησης.':'Η σύνδεση επιτρέπει την επιβεβαίωση αλλαγών μόνο σε αυτόν τον αγώνα.'}</p>
+      <button type="button" disabled={busy||!/^[0-9a-f]{24}$/.test(compact)} onclick={()=>submit('pair')}>{training?'Σύνδεση με την προπόνηση':'Σύνδεση με τον αγώνα'}</button>
     {:else}
       <p>Η σύνδεση νέου ρολογιού γίνεται την ημέρα του αγώνα.</p>
     {/if}

@@ -20,7 +20,7 @@ import org.json.JSONObject;
 
 public final class MatchActivity extends Activity {
     private TextView clock,change,info,code;
-    private Button connect,confirm,stop;
+    private Button connect,confirm,stop,training;
     private String fingerprint="",localMessage="";
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){render();handler.postDelayed(this,500);}};
@@ -34,6 +34,7 @@ public final class MatchActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(layout);setContentView(scroll);
         clock=text(layout,27);change=text(layout,17);info=text(layout,14);code=text(layout,16);
         connect=button(layout,"Σύνδεση αγώνα",this::startMonitoring);
+        training=button(layout,"Προπόνηση",()->startActivity(new Intent(this,TrainingActivity.class)));
         confirm=button(layout,"Έγινε η αλλαγή",()->{
             MatchService.Snapshot s=MatchService.latest;
             if(s.canConfirm()){confirm.setEnabled(false);startForegroundService(MatchService.confirmIntent(this,s));}
@@ -70,6 +71,7 @@ public final class MatchActivity extends Activity {
         boolean active=MatchService.active;MatchService.Snapshot snapshot=MatchService.latest;
         JSONObject state=active?snapshot.state:null;
         connect.setVisibility(active?View.GONE:View.VISIBLE);
+        training.setVisibility(active?View.GONE:View.VISIBLE);
         stop.setVisibility(active?View.VISIBLE:View.GONE);
         confirm.setVisibility(state!=null&&snapshot.canConfirm()?View.VISIBLE:View.GONE);confirm.setEnabled(snapshot.canConfirm());
         if(state==null) {

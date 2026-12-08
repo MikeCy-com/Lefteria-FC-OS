@@ -2072,6 +2072,34 @@
         ],
         "type": "object"
       },
+      "BirthdayPublicationCommand": {
+        "properties": {
+          "birth_date": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "consented": {
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "expected_revision",
+          "consented",
+          "birth_date"
+        ],
+        "type": "object"
+      },
       "CalendarOwnResponse": {
         "properties": {
           "player_id": {
@@ -4502,6 +4530,39 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "HomeBirthday": {
+        "properties": {
+          "day": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "month": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "today": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "month",
+          "day",
+          "today"
         ],
         "type": "object"
       },
@@ -18959,6 +19020,84 @@
         ],
         "tags": [
           "Private player birthday card preferences"
+        ]
+      }
+    },
+    "/api/admin/football/players/{playerId}/birthday-publication": {
+      "get": {
+        "operationId": "ReadPlayerHomepageBirthday",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Player birthday publication"
+        ]
+      },
+      "put": {
+        "operationId": "UpdatePlayerHomepageBirthday",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BirthdayPublicationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "WebAdmin": []
+          }
+        ],
+        "tags": [
+          "Player birthday publication"
         ]
       }
     },
@@ -39297,6 +39436,39 @@
         ]
       }
     },
+    "/api/public/birthdays": {
+      "get": {
+        "operationId": "GetHomepageBirthdays",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HomeBirthday"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
+        ]
+      }
+    },
     "/api/public/matches/lookup": {
       "get": {
         "operationId": "LookupPublicMatch",
@@ -39955,6 +40127,9 @@
     },
     {
       "name": "Private player birthday card preferences"
+    },
+    {
+      "name": "Player birthday publication"
     },
     {
       "name": "Academy evaluations"

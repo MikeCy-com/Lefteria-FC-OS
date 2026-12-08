@@ -50,3 +50,5 @@ GRANT EXECUTE ON FUNCTION public_content.read_published_catalog_routes(text) TO 
 -- Native published fixtures use a fixed, public-safe projection, not draft tables.
 REVOKE ALL ON FUNCTION public_content.read_native_match_fixtures(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public_content.read_native_match_fixtures(text) TO :"app_role";
+
+GRANT EXECUTE ON FUNCTION public_content.current_home_birthdays() TO :"app_role";

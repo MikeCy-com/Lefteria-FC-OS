@@ -19,16 +19,16 @@ test('fixed WebAdmin contract inventory is reviewed exactly by path, method and 
     .flatMap(([,verbs])=>Object.values(verbs).map(operation=>operation.operationId)).sort();
   assert.deepEqual(reelOperations,['ListAdminOfficialReels','ListOfficialReelModeration','ModerateOfficialReelComment',
     'PublishOrWithdrawOfficialReel','SaveOfficialReelDraft']);
-  assert.equal(guarded.length,147);
+  assert.equal(guarded.length,149);
   const reviewed=new Set(reviewedAdminEntries.map(([method,path])=>method+'|'+path));
-  assert.equal(reviewed.size,130);
+  assert.equal(reviewed.size,132);
   for(const [method,path] of reviewedAdminEntries){
     assert.equal(JSON.stringify(contract.paths[path]?.[method]?.security),'[{"WebAdmin":[]}]');
     assert.equal(permitted(method.toUpperCase(),
       path.replaceAll(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,'11111111-2222-4333-8444-555555555555')),
       true,method+' '+path);
   }
-  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,147);
+  assert.equal(new Set(guarded.map(([method,path])=>method+'|'+path)).size,149);
   assert.match(generateEdge(contract,'srv1649602.hstgr.cloud','a'.repeat(64)),
     /handle @entry_get/);
 });

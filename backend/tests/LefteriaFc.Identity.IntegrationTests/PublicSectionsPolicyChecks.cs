@@ -11,6 +11,7 @@ internal static class PublicSectionsPolicyChecks
 
     public static void Run()
     {
+        HomepageBirthdayChecks.Run();
         var bytes = Fixture();
         var plan = PublicSectionsImportValidator.Validate(bytes);
         Check(plan.ManifestBytes.AsSpan().SequenceEqual(bytes), "Original source bytes must remain recoverable.");

@@ -2,6 +2,7 @@
 -- Disposable synthetic manager-only training draft lifecycle. All facts are
 -- rolled back. Never execute against production data or provider systems.
 BEGIN;
+\ir coach-training-clock-checks.sql
 DO $plan_lifecycle$
 DECLARE
   v_owner constant text:='lefteria_fc_academy';
@@ -358,6 +359,11 @@ BEGIN
       v_owner,'unknown-event',v_player) THEN
     RAISE EXCEPTION 'Native Academy training publication was not group-scoped';
   END IF;
+  -- Isolate the coach clock's synthetic change of day from the publication checks below.
+  BEGIN
+    PERFORM pg_temp.check_training_clock(v_other,v_group,v_actor,v_published->>'event_id');
+    RAISE EXCEPTION 'training clock fixture complete' USING ERRCODE='ZX001';
+  EXCEPTION WHEN SQLSTATE 'ZX001' THEN NULL; END;
   v_result:=club.read_admin_academy_training_publications(
     v_digest,v_owner,v_group,(v_day1-1),(v_day3+1));
   IF jsonb_array_length(v_result->'publications')<>1

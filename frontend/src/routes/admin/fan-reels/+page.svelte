@@ -90,8 +90,8 @@
 <svelte:head><title>Επίσημα Reels | Λευτεριά FC</title></svelte:head>
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="news" busy={$auth.busy} onLogout={()=>void auth.logout()}>
-    <main class="reel-editor" data-testid="admin-official-reels">
-      <header><p class="admin-eyebrow">ΕΦΑΡΜΟΓΗ ΦΙΛΑΘΛΩΝ</p><h1>Επίσημα Reels</h1></header>
+    <section class="reel-editor" aria-labelledby="official-reel-heading" data-testid="admin-official-reels">
+      <header><p class="admin-eyebrow">ΕΦΑΡΜΟΓΗ ΦΙΛΑΘΛΩΝ</p><h1 id="official-reel-heading">Επίσημα Reels</h1></header>
       {#if !owner}<p role="alert">Απαιτείται πρόσβαση στο περιεχόμενο του συλλόγου.</p>
       {:else}
         <div class="actions"><label>Οργανισμός <select value={owner} disabled={busy} onchange={e=>switchOwner(e.currentTarget.value)}>
@@ -142,7 +142,7 @@
         <nav class="actions" aria-label="Σελίδες Reels">{#if offset>0}<button onclick={()=>offset=Math.max(0,offset-20)}>Προηγούμενη σελίδα</button>{/if}
         {#if next!==null}<button onclick={()=>offset=next??0}>Επόμενη σελίδα</button>{/if}</nav>
       {/if}
-    </main>
+    </section>
   </AdminFrame>
 {:else}<AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy} error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>{/if}
 <style>

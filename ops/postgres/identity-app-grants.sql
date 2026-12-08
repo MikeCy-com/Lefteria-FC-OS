@@ -748,6 +748,14 @@ GRANT EXECUTE ON FUNCTION public_sections.read_native_potm(text) TO :"app_role";
 REVOKE ALL ON TABLE club.match_workspaces,club.match_workspace_revisions FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.require_mobile_match_host(uuid,text,text,timestamptz,text),
   club.match_workspace_roster(text,text,text) FROM PUBLIC, :"app_role";
+REVOKE ALL ON club.training_session_clocks,club.training_session_watches FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.require_training_clock_plan(uuid,bigint,uuid,text,text,timestamptz,text),
+  club.mobile_training_clock(uuid,bigint,uuid,text,text,timestamptz,text,text,integer),
+  club.mobile_pair_training_watch(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
+  club.watch_training_clock(bytea,text,integer) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.mobile_training_clock(uuid,bigint,uuid,text,text,timestamptz,text,text,integer),
+  club.mobile_pair_training_watch(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
+  club.watch_training_clock(bytea,text,integer) TO :"app_role";
 REVOKE ALL ON club.match_rotation_watches FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.mobile_pair_rotation_watch(uuid,bigint,uuid,text,text,timestamptz,text,text,text),
   club.watch_rotation_clock(bytea,text,integer,integer) FROM PUBLIC, :"app_role";

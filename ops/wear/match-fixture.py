@@ -40,6 +40,20 @@ class MatchFixture(BaseHTTPRequestHandler):
                 return self.reply(409)
             self.server.running = True
             return self.reply(200)
+        if self.path == "/fixture/training-pair":
+            code = command.get("code")
+            if not isinstance(code, str) or not re.fullmatch(r"[a-f0-9]{24}", code) or self.server.training_code:
+                return self.reply(400)
+            self.server.training_code = code
+            return self.reply(200)
+        if self.path == "/fixture/training-boundary":
+            if self.server.training_state != "running" or self.server.training_version != 4:
+                return self.reply(409)
+            self.server.training_state = "break"
+            self.server.training_version += 1
+            return self.reply(200)
+        if self.path == "/api/watch/training-clock":
+            return self.training(command)
         if self.path != "/api/watch/rotation-clock":
             return self.reply(404)
         auth = re.fullmatch(r"MatchWatch ([0-9a-f]{64})", self.headers.get("Authorization", ""))
@@ -65,11 +79,38 @@ class MatchFixture(BaseHTTPRequestHandler):
                          "leave": [] if done else [{"name": "Fixture Out", "number": 4}]})
 
 
+    def training(self, command):
+        auth = re.fullmatch(r"TrainingWatch ([0-9a-f]{64})", self.headers.get("Authorization", ""))
+        if not auth or hashlib.sha256(b"training:" + bytes.fromhex(auth[1])).hexdigest()[:24] != self.server.training_code:
+            return self.reply(403)
+        status = self.server.training_state
+        version = self.server.training_version
+        action = command.get("action")
+        if action != "read":
+            transitions = {("ready", "start"): "running", ("running", "pause"): "paused",
+                           ("paused", "resume"): "running", ("break", "next"): "running"}
+            if command.get("version") != version or (status, action) not in transitions:
+                return self.reply(409)
+            self.server.training_state = transitions[status, action]
+            self.server.training_version += 1
+            if action == "next":
+                self.server.training_step = 1
+                Path("training-confirmation-count").write_text("1")
+        return self.reply(200, {"status": self.server.training_state, "version": self.server.training_version,
+                                "step": self.server.training_step, "elapsed_seconds": 60 if self.server.training_state == "break" else 0,
+                                "steps": [{"title": "Άσκηση δοκιμής", "kind": "drill", "duration_seconds": 60},
+                                          {"title": "Αποκατάσταση δοκιμής", "kind": "recovery", "duration_seconds": 60}]})
+
+
 if __name__ == "__main__":
     server = HTTPServer(("127.0.0.1", 18443), MatchFixture)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain("tls.pem", "tls.key")
     server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.training_code = None
+    server.training_state = "ready"
+    server.training_version = 1
+    server.training_step = 0
     server.pair_code = None
     server.confirmed = False
     server.running = False

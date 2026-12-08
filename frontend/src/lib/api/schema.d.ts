@@ -1088,6 +1088,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/football/players/{playerId}/birthday-publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReadPlayerHomepageBirthday"];
+        put: operations["UpdatePlayerHomepageBirthday"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/hub/ai/education-briefs": {
         parameters: {
             query?: never;
@@ -4012,6 +4028,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/birthdays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetHomepageBirthdays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/matches/lookup": {
         parameters: {
             query?: never;
@@ -4651,6 +4683,13 @@ export interface components {
             expected_version: number | string;
             wish_text: string;
         };
+        BirthdayPublicationCommand: {
+            /** Format: date */
+            birth_date: null | string;
+            consented: boolean;
+            /** Format: int32 */
+            expected_revision: number | string;
+        };
         CalendarOwnResponse: {
             player_id: string;
             status: string;
@@ -5234,6 +5273,14 @@ export interface components {
         };
         HealthResponse: {
             status: string;
+        };
+        HomeBirthday: {
+            /** Format: int32 */
+            day: number | string;
+            /** Format: int32 */
+            month: number | string;
+            name: string;
+            today: boolean;
         };
         HubAiEducationBriefCommand: {
             /** Format: int16 */
@@ -10848,6 +10895,54 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BirthdayPreferencesCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReadPlayerHomepageBirthday: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path: {
+                playerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdatePlayerHomepageBirthday: {
+        parameters: {
+            query?: {
+                organization_id?: string;
+            };
+            header?: never;
+            path: {
+                playerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BirthdayPublicationCommand"];
             };
         };
         responses: {
@@ -26737,6 +26832,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetHomepageBirthdays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeBirthday"][];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
+                };
             };
         };
     };

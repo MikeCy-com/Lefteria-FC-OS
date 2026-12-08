@@ -5,12 +5,14 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
-  <application android:label="Λευτεριά · Αγώνας" android:icon="@drawable/clock"
+  <application android:label="Λευτεριά · Προπονητής" android:icon="@drawable/clock"
     android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false">
     <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>
     <activity android:name=".MatchActivity" android:exported="true">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
+    <activity android:name=".TrainingActivity" android:exported="false"/>
+    <service android:name=".TrainingService" android:exported="false" android:foregroundServiceType="dataSync"/>
     <service android:name=".MatchService" android:exported="false" android:foregroundServiceType="dataSync"/>
   </application>
 </manifest>

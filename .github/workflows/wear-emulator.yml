@@ -8,6 +8,8 @@ on:
       - 'ops/wear/**'
       - '.github/workflows/wear-emulator.yml'
       - 'backend/src/LefteriaFc.Api/ClubCalendar/MatchRotationWatchEndpoints.cs'
+      - 'backend/src/LefteriaFc.Api/ClubCalendar/TrainingClockEndpoints.cs'
+      - 'backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/*CoachTrainingClock.cs'
       - 'backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/*MatchRotationWatch*.cs'
   workflow_dispatch:
 
@@ -20,7 +22,7 @@ concurrency:
 
 jobs:
   watch:
-    name: Pair watch and confirm a substitution
+    name: Exercise match and training clocks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -36,7 +38,7 @@ jobs:
         run: |
           test -c /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-      - name: Exercise watch match on a disposable Wear OS 5.1 device
+      - name: Exercise watch match and training controls on Wear OS 5.1
         run: bash ops/wear/emulator-smoke.sh
       - name: Save synthetic watch screenshot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
