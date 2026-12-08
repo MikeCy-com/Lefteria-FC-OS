@@ -3,17 +3,31 @@
   import { page } from '$app/state';
   import { greekDate } from '../../public/content.ts';
   import PublicImage from '../../public/PublicImage.svelte';
+  import type { MobileAuthController } from '../controller.ts';
+  import MobilePolls from './MobilePolls.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import { publicAppHref } from '../navigation.ts';
   import type { ClubHomePreview } from '../club-home.ts';
   import { FAN_PUBLICATION_LABELS, publicationKey, type FanPublication, type FanPublicationKind, type FanPublishingFeed } from '../fan-club-publications.ts';
 
-  let { headingId, preview }: { headingId: string; preview: ClubHomePreview | null } = $props();
+  let { headingId, preview, controller }: { headingId: string; preview: ClubHomePreview | null; controller?: MobileAuthController } = $props();
   let feed = $state<FanPublishingFeed | null>(null);
   let failed = $state(false);
   let loading = $state(true);
   let limit = $state(8);
   let query = $state('');
+  let now = $state(0);
+  const upcoming = $derived([preview?.next, preview?.scheduled].filter(item => item !== undefined));
+  function countdown(kickoff: number | undefined) {
+    if (!kickoff || !now || kickoff<=now) return null;
+    const minutes = Math.floor((kickoff-now)/60000);
+    return Math.floor(minutes/1440)+' ημ. · '+Math.floor(minutes/60)%24+' ώρ. · '+minutes%60+' λ.';
+  }
+  function revealNearBottom(event: Event) {
+    const view = event.currentTarget;
+    if (view instanceof HTMLElement && view.scrollTop+view.clientHeight>=view.scrollHeight-120 && limit<filtered.length)
+      limit+=8;
+  }
   let pending: AbortController | null = null;
   const filters = Object.entries(FAN_PUBLICATION_LABELS) as [FanPublicationKind,string][];
   const filter = $derived(filters.find(([kind]) => kind === page.url.searchParams.get('channel'))?.[0] ?? null);
@@ -52,9 +66,18 @@
   }
   onMount(() => {
     void loadFeed();
-    return () => pending?.abort();
+    now=Date.now();
+    const timer=setInterval(()=>now=Date.now(),30000);
+    return () => {clearInterval(timer);pending?.abort();};
   });
 </script>
+
+{#snippet feedPolls()}
+  {#if controller && !filter}
+    <MobilePolls {controller} inFeed organization="lefteria_fc" title="Ψηφοφορίες συλλόγου"/>
+    <MobilePolls {controller} inFeed organization="lefteria_fc_academy" title="Ψηφοφορίες Ακαδημίας"/>
+  {/if}
+{/snippet}
 
 <div class="fan-feed" data-testid="mobile-club-preview">
   {#if selectedKey}
@@ -98,15 +121,18 @@
       <button type="button" disabled={loading} aria-label="Ανανέωση ροής" onclick={()=>void loadFeed()}><MobileIcon name="refresh" size={18}/></button>
     </div>
     <header class="feed-heading">
-        <p>MATCHDAY · EVERY DAY</p>
         <h1 id={headingId}>{filter ? FAN_PUBLICATION_LABELS[filter] : 'Για εσένα'}</h1>
     </header>
-    <section class="feed-viewport" aria-label="Δημοσιεύσεις συλλόγου">
-      {#if !filter && preview?.next}
-        <a class="fixture" href={preview.next.slug ? publicAppHref('matches',{match:preview.next.slug}) : publicAppHref('fixtures')} data-testid="mobile-club-next-match">
-          <span><small>{preview.next.status==='Live'?'Ζωντανά':preview.next.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(preview.next.date)}</small>
-          <strong>{preview.next.home} – {preview.next.away}</strong></span><MobileIcon name="arrow" size={19}/>
-        </a>
+    <section class="feed-viewport" aria-label="Δημοσιεύσεις συλλόγου" onscroll={revealNearBottom}>
+      {#if !filter}
+        {#each upcoming as match}
+          <a class="fixture" href={match.slug ? publicAppHref('matches',{match:match.slug}) : publicAppHref('fixtures')} data-testid="mobile-club-next-match">
+            <span><small>{match.status==='Live'?'Ζωντανά':match.status==='Half Time'?'Ημίχρονο':'Επόμενος αγώνας'} · {greekDate(match.date)}</small>
+              <strong>{match.home} {match.score ?? '–'} {match.away}</strong>
+              {#if match.status==='Scheduled' && countdown(match.kickoff)}<small>Σέντρα σε {countdown(match.kickoff)}</small>{/if}
+            </span><MobileIcon name="arrow" size={19}/>
+          </a>
+        {/each}
       {/if}
       {#if loading && !feed}<p role="status">Φόρτωση δημοσιεύσεων…</p>
       {:else if failed}<p role="status">Οι δημοσιεύσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</p><button onclick={() => void loadFeed()}>Δοκίμασε ξανά</button>
@@ -125,18 +151,31 @@
                 </div><MobileIcon name="arrow" size={21}/></div>
               </a>
             </article>
+            {#if index===1}{@render feedPolls()}{/if}
           {:else}{#if !feed?.partial}<div class="empty-feed"><span><MobileIcon name="users" size={22}/></span>
             <h2>{filter ? 'Δεν υπάρχουν δημοσιεύσεις σε αυτή την ενότητα.' : 'Η ποδοσφαιρική ροή ξεκινά εδώ'}</h2>
             {#if !filter}<p>Οι δημόσιες αναρτήσεις θα εμφανιστούν εδώ μόλις τις μοιραστεί ο σύλλογος.</p>{/if}</div>{/if}{/each}
         </div>
+        {#if filtered.length<2}{@render feedPolls()}{/if}
         {#if filtered.length>limit}<button class="more" onclick={() => limit+=8}>Εμφάνιση επόμενων δημοσιεύσεων</button>{/if}
         {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
       {/if}
     </section>
+    {#if !filter && preview?.socials?.length}
+      <nav class="social-links" aria-label="Κοινωνικά δίκτυα του συλλόγου">
+        {#each preview.socials as group}
+          <div><strong>{group.label}</strong>
+            {#each group.links as link}<a href={link.url} rel="noopener noreferrer" target="_blank">{link.platform}</a>{/each}
+          </div>
+        {/each}
+      </nav>
+    {/if}
   {/if}
 </div>
 
 <style>
+  .social-links div {display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:.9rem}
+  .social-links a {color:var(--lf-accent);text-transform:capitalize;padding-block:12px}
   .fan-feed { grid-column:1/-1; width:min(100%,48rem); min-width:0; justify-self:center; color:var(--lf-text); }
   .fan-search, .fan-search label, .fan-search a, .feed-tools button { display:flex; align-items:center; gap:8px; }
   .fan-search { padding:8px 0; }
@@ -149,7 +188,6 @@
   .feed-tools button { background:transparent; color:var(--lf-text); }
   .feed-sections summary { display:list-item; align-content:center; min-height:44px; }
   .feed-heading { margin:14px 0 12px; }
-  .feed-heading p { margin:0 0 4px; font:700 12px var(--lf-heading); letter-spacing:.08em; color:var(--lf-accent); }
   .feed-heading h1 { font:700 16px/1.2 var(--lf-heading); margin:0; }
   .empty-feed { display:grid; justify-items:center; align-content:center; min-height:190px; padding:24px; text-align:center; border:1px dashed #ffffff26; border-radius:12px; background:rgb(255 255 255 / 2%); }
   .empty-feed span { width:48px; height:48px; display:grid; place-items:center; margin-bottom:12px; border-radius:8px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); color:var(--lf-accent); }
@@ -223,7 +261,6 @@
     .publication .caption :global(svg) {flex:none}
 
     .feed-heading { margin:0; }
-    .feed-heading p { font:700 13px/1.4 var(--lf-body); letter-spacing:normal; }
     .stream { margin-top:0; }
     .fan-search label { padding-inline:12px; border-radius:8px; background:rgb(0 0 0 / 35%); }
     .fan-search label :global(svg) { flex:none; }

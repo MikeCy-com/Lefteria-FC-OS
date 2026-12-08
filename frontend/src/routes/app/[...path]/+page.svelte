@@ -418,7 +418,7 @@
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
           <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url} hasBottomNavigation={!desktopNavigation.current}
             playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
-            {clubHome} {clubHomeLoading}
+            {clubHome} {clubHomeLoading} fanController={role==='fan'&&user.current_role_available?controller:undefined}
             onLoadCoachRoster={user.current_role_available && role==='coach' ? controller.getCoachFeedbackTargets : undefined}
             onOpenRoster={openCoachRoster}
             onLoadGroupRooms={user.current_role_available && (role==='coach' || role==='management' &&

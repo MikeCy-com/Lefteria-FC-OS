@@ -37,3 +37,14 @@ test('club home distinguishes unavailable projection from an empty verified publ
   assert.equal(readClubHome({ organization_id: 'lefteria_fc_academy', fixtures: [fixture], news: [story] }), null);
   assert.deepEqual(readClubHome({ organization_id: owner, fixtures: [], news: [] }), { next: undefined, recent: [] });
 });
+
+test('Fan stream keeps live score, a separate scheduled kickoff and only published social links', () => {
+  const preview=readClubHome({organization_id:owner,news:[],fixtures:[
+    {...fixture,id:'upcoming',kickoff_at:'2026-12-09T13:00:00Z',match_time:'15:00'},
+    {...fixture,id:'live',status:'Live',home_score:0,away_score:2,match_date:'2026-12-08'}
+  ],club:{social_links:{instagram:'https://www.instagram.com/lefteria/',facebook:'javascript:void(0)'}}},'2026-12-08');
+  assert.equal(preview.next.score,'0 – 2');
+  assert.equal(preview.scheduled.kickoff,Date.parse('2026-12-09T13:00:00Z'));
+  assert.equal(preview.socials[0].links.length,1);
+  assert.equal(preview.socials[0].links[0].platform,'instagram');
+});

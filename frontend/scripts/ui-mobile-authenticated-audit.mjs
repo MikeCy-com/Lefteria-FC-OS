@@ -78,8 +78,7 @@ try {
   }else if(process.argv.includes('--fan-predictions-only')){
     await verifyFanPredictions(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--fan-subscriptions-only')){
-    await verifyFanPredictions(browser,origin,viewports,results,failures);
-  await verifyFanSubscriptions(browser,origin,viewports,results,failures);
+    await verifyFanSubscriptions(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--guardian-summary-only')){
     await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--fan-worker-only')){

@@ -11,6 +11,11 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
     const game={fixture_id:'test-fixture',organization_id:'lefteria_fc',home_team:'Λευτεριά',away_team:'Αετός',
       match_date:'2027-01-10',match_time:'15:00',competition:'Πρωτάθλημα',venue:null,locked:false,my_prediction:null};
     const writes=[];
+    const poll={id:'12345678-aaaa-4aaa-baaa-123456789abc',organization_id:'lefteria_fc',question:'Ποια εμφάνιση προτιμάς;',
+      description:null,image_url:null,audience:'all',allowed_roles:['fan'],expires_at:null,is_active:true,multi_choice:false,
+      created_at:'2026-12-01',total_votes:0,user_vote:null,options:[
+        {id:'22222222-aaaa-4aaa-baaa-123456789abc',label:'Εντός έδρας',image_url:null,votes:0,percent:0},
+        {id:'33333333-aaaa-4aaa-baaa-123456789abc',label:'Εκτός έδρας',image_url:null,votes:0,percent:0}]};
     try {
       await context.addInitScript(()=>localStorage.setItem('mobile_token','synthetic-predictions-fan'));
       await context.route('**/api/mobile/**',async route=>{
@@ -19,6 +24,12 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
         if(url.pathname==='/api/mobile/auth/me') return route.fulfill({json:fan});
         if(url.pathname==='/api/mobile/fan-community/profile')return route.fulfill({json:{
           handle:'dokimi',display_name:'Φίλαθλος',bio:'Στην κερκίδα',city:'Λεμεσός',revision:1,has_cover:false,can_use_cover:false}});
+        if(url.pathname==='/api/mobile/polls')return route.fulfill({json:url.searchParams.get('organization_id')==='lefteria_fc'?[poll]:[]});
+        if(url.pathname==='/api/mobile/polls/'+poll.id+'/vote' && request.method()==='POST'){
+          assert.equal(url.searchParams.get('organization_id'),'lefteria_fc');
+          poll.user_vote=request.postDataJSON().option_ids;poll.total_votes=1;poll.options[0].votes=1;poll.options[0].percent=100;
+          return route.fulfill({json:poll});
+        }
         if(url.pathname==='/api/mobile/predictions/upcoming' && request.method()==='GET')return route.fulfill({json:[game]});
         if(url.pathname==='/api/mobile/predictions' && request.method()==='POST'){
           if(game.locked)return route.fulfill({status:409,json:{code:'locked'}});
@@ -44,6 +55,10 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
         await posts.nth(1).focus();
         assert.ok(await page.locator('.feed-viewport').evaluate(el=>el.scrollTop>0));
       }
+      const pollCard=page.getByTestId('mobile-poll');
+      await pollCard.getByRole('button',{name:/Εντός έδρας/}).click();
+      await page.getByText('Η ψήφος καταχωρίστηκε.',{exact:true}).waitFor();
+      assert.equal(await pollCard.getByRole('button',{name:/Εντός έδρας/}).getAttribute('aria-pressed'),'true');
       await posts.nth(1).click();
       await page.getByTestId('fan-publication-detail').getByRole('heading',{name:'Από το γήπεδο 2'}).waitFor();
       await page.getByTestId('mobile-profile').click();
