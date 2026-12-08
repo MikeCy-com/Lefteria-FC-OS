@@ -73,6 +73,20 @@ BEGIN
       WHERE p.oid='hub.mobile_training_academy_lesson_continue_finish(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)'::regprocedure
         AND a.grantee=0 AND a.privilege_type='EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted Academy lesson finish permissions'; END IF;
+  IF NOT has_function_privilege(current_user,'hub.mobile_training_academy_adult_pathway(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.assert_training_academy_adult(uuid,bigint,uuid,text,text,timestamptz)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc p
+      CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+      WHERE p.oid='hub.mobile_training_academy_adult_pathway(uuid,bigint,uuid,text,text,timestamptz)'::regprocedure
+        AND a.privilege_type='EXECUTE'
+        AND a.grantee NOT IN (p.proowner,(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user)))
+    OR EXISTS (SELECT 1 FROM unnest(ARRAY['hub.training_academy_adult_learner_release',
+      'hub.training_academy_adult_publication_events','hub.training_academy_adult_lesson_approvals',
+      'hub.training_academy_adult_lesson_revisions']) t(name)
+      WHERE NOT row_security_active(t.name::regclass)
+        OR has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'Invalid restricted Academy adult pathway permissions'; END IF;
   IF NOT row_security_active('club.family_coach_reports')
     OR has_table_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,REFERENCES')

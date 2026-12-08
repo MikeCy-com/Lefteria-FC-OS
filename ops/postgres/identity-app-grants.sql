@@ -969,6 +969,11 @@ REVOKE ALL ON FUNCTION hub.read_training_academy_lesson_continuation_private(uui
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_continue_finish(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
   TO :"app_role";
+REVOKE ALL ON TABLE hub.training_academy_adult_learner_release,hub.training_academy_adult_publication_events,
+  hub.training_academy_adult_lesson_approvals,hub.training_academy_adult_lesson_revisions FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.assert_training_academy_adult(uuid,bigint,uuid,text,text,timestamptz),
+  hub.mobile_training_academy_adult_pathway(uuid,bigint,uuid,text,text,timestamptz) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_adult_pathway(uuid,bigint,uuid,text,text,timestamptz) TO :"app_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"app_role";
 REVOKE ALL ON club.fan_community_profiles FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.fan_community_adult(uuid) FROM PUBLIC, :"app_role";
