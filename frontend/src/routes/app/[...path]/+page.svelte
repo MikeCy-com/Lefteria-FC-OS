@@ -52,6 +52,7 @@
   import MobilePersonalLearningJourney from '../../../lib/mobile/components/MobilePersonalLearningJourney.svelte';
   import MobilePlayerWeeklyQuiz from '../../../lib/mobile/components/MobilePlayerWeeklyQuiz.svelte';
   import MobileTrainingHub from '../../../lib/mobile/components/MobileTrainingHub.svelte';
+  import MobileAcademyAgePathwayGate from '../../../lib/mobile/components/MobileAcademyAgePathwayGate.svelte';
   import MobilePlayerClassrooms from '../../../lib/mobile/components/MobilePlayerClassrooms.svelte';
   import MobilePlayerCoachFeedback from '../../../lib/mobile/components/MobilePlayerCoachFeedback.svelte';
   import MobileCoachFeedbackComposer from '../../../lib/mobile/components/MobileCoachFeedbackComposer.svelte';
@@ -71,7 +72,7 @@
   import { MOBILE_AUTH_CONTEXT, type MobileAuthController } from '../../../lib/mobile/controller.ts';
   import { ROLE_NAMES, TAB_NAMES, tabNameFor, allowedTabs, primaryTabs, isMobileRole, tabFromLocation, calendarDeepLinkFromLocation, fanPublicDestination, publicAppHref, isPublicAppTab, type MobileRole, type MobileTab } from '../../../lib/mobile/navigation.ts';
 
-  let {data}: {data:{publicView:MobilePublicView}}=$props();
+  let {data}: {data:{publicView:MobilePublicView;academyAgePathwayEnabled?:boolean}}=$props();
   const controller = getContext<MobileAuthController>(MOBILE_AUTH_CONTEXT);
   const desktopNavigation = new MediaQuery('(min-width: 1024px)');
   let composing = $state(false);
@@ -81,6 +82,14 @@
   const guestTab = $derived(guestRequestedTab(page.url));
   const guestMemberChannel = $derived(guestTab === 'home' ? readFanMemberChannel(page.url.searchParams.get('channel')) : null);
   const activeTab = $derived(role ? tabFromLocation(page.url, role) : guestTab);
+  const academyAgePathway=$derived(data.academyAgePathwayEnabled===true);
+  const hubOwners=$derived(page.url.searchParams.getAll('organization_id'));
+  const clubLegacyPathway=$derived(hubOwners.length===1&&hubOwners[0]==='lefteria_fc');
+  const academyLegacyPathway=$derived(hubOwners.length===0||(hubOwners.length===1&&hubOwners[0]==='lefteria_fc_academy'));
+  function academyPathwayScope(surface:'home'|'traininghub'|'hub'){
+    return academyAgePathway&&role==='player'&&user?.current_role_available===true&&!composing&&activeTab===surface&&
+      (surface!=='hub'||academyLegacyPathway);
+  }
   const calendarDetail = $derived(calendarDeepLinkFromLocation(page.url));
   const memberCalendarDetail = $derived(!!role && role!=='fan' && !!calendarDetail && (activeTab==='calendar' || activeTab==='matches'));
   const trainingCalendar = $derived(activeTab === 'calendar' && page.url.searchParams.get('kind') === 'training');
@@ -452,7 +461,11 @@
             onLoadCalendar={month=>controller.loadCalendar(month)}
             onNavigate={openTab}
             onRespond={role==='player'?(item,status)=>controller.submitAvailability(item,status):undefined}/>
-          {#if role==='player'||(role==='fan'&&desktopNavigation.current)}
+          {#if role==='player'&&academyAgePathway}
+            <MobileAcademyAgePathwayGate {controller} compact={true} scopeCurrent={()=>academyPathwayScope('home')} onOpen={()=>openTab('traininghub')}>
+              {#snippet youth()}<MobileTrainingHub {controller} role="player" compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
+            </MobileAcademyAgePathwayGate>
+          {:else if role==='player'||(role==='fan'&&desktopNavigation.current)}
             <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
           {/if}
           {#if role==='player'}
@@ -520,39 +533,65 @@
         {/key}
       {:else if activeTab==='traininghub'&&(role==='player'||role==='fan')&&!composing}
         {#key user.id+':'+role}
-          <MobileTrainingHub {controller} {role} learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+          {#if role==='player'&&academyAgePathway}
+            <MobileAcademyAgePathwayGate {controller} scopeCurrent={()=>academyPathwayScope('traininghub')} onOpen={()=>openTab('traininghub')}>
+              {#snippet youth()}<MobileTrainingHub {controller} role="player" learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
+            </MobileAcademyAgePathwayGate>
+          {:else}
+            <MobileTrainingHub {controller} {role} learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+          {/if}
         {/key}
       {:else if (activeTab === 'hub' || (activeTab === 'education' && role === 'parent')) && (role === 'parent' || role === 'player' || role === 'fan') && !composing}
         {#key user.id+':'+role}
           {#if role === 'fan'}
             <MobileFanPayablHub {controller} onOpenTraining={()=>openTab('traininghub')}/>
           {:else}
-            <section class="app-destination" aria-labelledby="member-hub-title">
-              <header class="app-workspace-heading">
-                <h1 id="member-hub-title">{role === 'parent' ? 'Εκπαίδευση γονέων' : 'Εκπαίδευση παίκτη'}</h1>
-              </header>
-              {#if role === 'player'}
-                <MobileTrainingHub {controller} {role} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
-              {/if}
-              <div class="member-hub-columns" class:player-hub={role === 'player'}>
-                <div>
-                  {#if role === 'player'}<div id="hub-player-lesson" aria-hidden="true"></div>{/if}
-                  {#if role === 'parent' || role === 'player'}
-                    <MobilePersonalLearningJourney {controller} viewerRole={role}/>
-                  {/if}
-                  {#if role === 'player'}
-                    <div id="hub-player-quiz" aria-hidden="true"></div>
-                    <MobilePlayerWeeklyQuiz {controller} />
+            {#snippet legacy(legacyRole:'parent'|'player', fixedOrganization?:'lefteria_fc_academy'|'lefteria_fc')}
+              <section class="app-destination" aria-labelledby="member-hub-title">
+                <header class="app-workspace-heading">
+                  <h1 id="member-hub-title">{legacyRole === 'parent' ? 'Εκπαίδευση γονέων' :
+                    fixedOrganization==='lefteria_fc' ? 'Εκπαίδευση Πρώτης Ομάδας' : 'Εκπαίδευση παίκτη'}</h1>
+                </header>
+                {#if legacyRole === 'player' && fixedOrganization!=='lefteria_fc'}
+                  <MobileTrainingHub {controller} role={legacyRole} compact={true} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>
+                {/if}
+                <div class="member-hub-columns" class:player-hub={legacyRole === 'player'}>
+                  <div>
+                    {#if legacyRole === 'player'}<div id="hub-player-lesson" aria-hidden="true"></div>{/if}
+                    <MobilePersonalLearningJourney {controller} viewerRole={legacyRole} {fixedOrganization}/>
+                    {#if legacyRole === 'player'}
+                      <div id="hub-player-quiz" aria-hidden="true"></div>
+                      <MobilePlayerWeeklyQuiz {controller} {fixedOrganization}/>
+                    {/if}
+                  </div>
+                  {#if legacyRole === 'player'}
+                    <div>
+                      <MobilePlayerClassrooms {controller} {fixedOrganization}/>
+                      {#if fixedOrganization===undefined}<MobilePlayerCoachFeedback {controller} />{/if}
+                    </div>
                   {/if}
                 </div>
-                {#if role === 'player'}
-                  <div>
-                    <MobilePlayerClassrooms {controller}/>
-                    <MobilePlayerCoachFeedback {controller} />
-                  </div>
-                {/if}
-              </div>
-            </section>
+              </section>
+            {/snippet}
+            {#if role==='player'&&academyAgePathway}
+              {#if clubLegacyPathway}
+                <a class="workspace-link" href="/app?tab=hub">‹ Εκπαίδευση Ακαδημίας</a>
+                {#if user.current_role_available}{@render legacy('player','lefteria_fc')}{/if}
+              {:else if academyLegacyPathway}
+                <a class="workspace-link" href="/app?tab=hub&amp;organization_id=lefteria_fc">Εκπαίδευση Πρώτης Ομάδας</a>
+                <MobileAcademyAgePathwayGate {controller} scopeCurrent={()=>academyPathwayScope('hub')} onOpen={()=>openTab('traininghub')}>
+                  {#snippet youth()}{@render legacy('player','lefteria_fc_academy')}{/snippet}
+                </MobileAcademyAgePathwayGate>
+              {:else}
+                <p role="status">Δεν επιβεβαιώθηκε ο επιλογέας εκπαιδευτικής ενότητας.</p>
+                <a class="workspace-link" href="/app?tab=hub">‹ Εκπαίδευση Ακαδημίας</a>
+              {/if}
+              {#if user.current_role_available}
+                <MobilePlayerCoachFeedback {controller}/>
+              {/if}
+            {:else}
+              {@render legacy(role)}
+            {/if}
           {/if}
         {/key}
       {:else if parentChildId !== null && role === 'parent' && !composing}

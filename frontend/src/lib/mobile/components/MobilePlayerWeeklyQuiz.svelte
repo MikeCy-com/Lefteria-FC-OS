@@ -5,8 +5,9 @@
     PlayerQuizAnswer} from '../player-weekly-quiz.ts';
   import './mobile-theme.css';
 
-  let {controller}:{controller:MobileAuthController}=$props();
-  let organization=$state<PlayerQuizOrganization>('lefteria_fc_academy');
+  let {controller,fixedOrganization}:{controller:MobileAuthController;fixedOrganization?:PlayerQuizOrganization}=$props();
+  let selectedOrganization=$state<PlayerQuizOrganization>('lefteria_fc_academy');
+  const organization=$derived(fixedOrganization??selectedOrganization);
   let page=$state<PlayerQuizPage|null>(null);
   let score=$state<PlayerQuizScore|null>(null);
   let chosen=$state<Record<string,number>>({});
@@ -85,10 +86,12 @@
   <p class="description">Μαθαίνω για θέσεις, άμυνα, επίθεση, μεταβάσεις, κίνηση και σωστές αποφάσεις.
     Κάθε νέος αθλητής ξεκινά από την πρώτη εβδομάδα. Οι απαντήσεις μου παραμένουν ιδιωτικές.</p>
   <div class="organizations" role="group" aria-label="Οργανισμός κουίζ">
-    <button type="button" aria-pressed={organization==='lefteria_fc_academy'} class:chosen={organization==='lefteria_fc_academy'}
-      disabled={busy} onclick={()=>{organization='lefteria_fc_academy';}}>Ακαδημία</button>
-    <button type="button" aria-pressed={organization==='lefteria_fc'} class:chosen={organization==='lefteria_fc'}
-      disabled={busy} onclick={()=>{organization='lefteria_fc';}}>Lefteria FC</button>
+    {#if !fixedOrganization}
+      <button type="button" aria-pressed={organization==='lefteria_fc_academy'} class:chosen={organization==='lefteria_fc_academy'}
+        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc_academy';}}>Ακαδημία</button>
+      <button type="button" aria-pressed={organization==='lefteria_fc'} class:chosen={organization==='lefteria_fc'}
+        disabled={busy} onclick={()=>{selectedOrganization='lefteria_fc';}}>Lefteria FC</button>
+    {/if}
     <button type="button" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
   </div>
   {#if busy}
