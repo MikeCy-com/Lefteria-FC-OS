@@ -55,15 +55,21 @@ class MatchFixture(BaseHTTPRequestHandler):
         if self.path == "/fixture/training-phone-advance":
             # Simulate the paired phone. No watch request or watch-side command is issued.
             step = self.server.training_step
-            if (step >= 3 or command != {"from_step": step, "status": self.server.training_state}
+            if (step >= 4 or command != {"from_step": step, "status": self.server.training_state}
                     or self.server.training_state not in ("running", "break")):
                 return self.reply(409)
             self.server.training_step += 1
             self.server.training_version += 1
             self.server.training_state = "running"
             return self.reply(200)
+        if self.path == "/fixture/training-phone-pause-resume":
+            # Both phone commands complete between reads, leaving the current step running.
+            if self.server.training_state != "running" or command != {"from_step": self.server.training_step}:
+                return self.reply(409)
+            self.server.training_version += 2
+            return self.reply(200)
         if self.path == "/fixture/training-join-running":
-            if self.server.training_step != 3 or self.server.training_state != "break" or command:
+            if self.server.training_step != 4 or self.server.training_state != "break" or command:
                 return self.reply(409)
             self.server.training_code = None
             self.server.training_version = 12
@@ -136,6 +142,7 @@ class MatchFixture(BaseHTTPRequestHandler):
                                 "steps": [{"title": "Άσκηση δοκιμής", "kind": "drill", "duration_seconds": 60},
                                           {"title": "Πάσα και κίνηση", "kind": "drill", "duration_seconds": 60},
                                           {"title": "Τελειώματα", "kind": "drill", "duration_seconds": 60},
+                                          {"title": "Αποκατάσταση δοκιμής", "kind": "recovery", "duration_seconds": 60},
                                           {"title": "Αποκατάσταση δοκιμής", "kind": "recovery", "duration_seconds": 60}]})
 
 
