@@ -475,7 +475,7 @@ public static class WebsitePageEndpoints
     private static readonly IReadOnlyDictionary<string, (string Owner, string[] Ids, string Required)> NativeSectionCatalog =
         new Dictionary<string, (string, string[], string)>(StringComparer.Ordinal)
         {
-            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "destinations", "editorial", "sideline-promo", "news", "match-center", "standings", "player-of-the-month", "academy-spotlight", "reviews", "sponsors"], "hero"),
+            ["canonical-home-sections"] = ("lefteria_fc", ["hero", "destinations", "editorial", "sideline-promo", "news", "match-center", "standings", "birthdays", "player-of-the-month", "academy-spotlight", "reviews", "sponsors"], "hero"),
             ["canonical-team-overview-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
             ["canonical-team-roster-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
             ["canonical-team-staff-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content"),
@@ -492,7 +492,9 @@ public static class WebsitePageEndpoints
         if (content.NativeSections is null) return; // Old published drafts keep their existing native order.
         if (!NativeSectionCatalog.TryGetValue(slug, out var definition) || owner != definition.Owner ||
             content.NativeSections.Version != 1 || content.NativeSections.Placements is null ||
-            content.NativeSections.Placements.Count != definition.Ids.Length)
+            (content.NativeSections.Placements.Count != definition.Ids.Length &&
+             !(slug=="canonical-home-sections" && content.NativeSections.Placements.Count==definition.Ids.Length-1 &&
+               content.NativeSections.Placements.All(p=>p?.Id!="birthdays"))))
             throw Invalid();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var requiredIndex = Array.IndexOf(definition.Ids, definition.Required);

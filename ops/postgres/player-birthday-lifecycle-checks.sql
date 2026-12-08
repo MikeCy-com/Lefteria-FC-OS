@@ -10,6 +10,8 @@ DECLARE
   v_player text:='ci_birthday_'||left(replace(gen_random_uuid()::text,'-',''),20);
   v_digest text:=repeat('e',64);
   v_group text:='ci_birthday_grp_'||left(replace(gen_random_uuid()::text,'-',''),12);
+  v_today date:=(statement_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
+  v_day date:=make_date(2000,extract(month FROM v_today)::int,extract(day FROM v_today)::int);
   v_result jsonb;
 BEGIN
   INSERT INTO club.roster_import_state(
@@ -96,6 +98,47 @@ BEGIN
     PERFORM club.read_admin_player_birthday_preferences(
       v_digest,v_owner,'unassigned_player');
     RAISE EXCEPTION 'Unknown-player birthday data access allowed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  -- The homepage is a separate opt-in surface. Verify the public JSON itself,
+  -- including the Academy name, calendar boundary, source precedence and revocation.
+  IF club.admin_home_birthday(v_digest,v_owner,v_player)->>'consented'<>'false'
+    OR public_content.current_home_birthdays() <> '[]'::jsonb THEN
+    RAISE EXCEPTION 'An unapproved birthday appeared';
+  END IF;
+  BEGIN
+    PERFORM club.admin_home_birthday(v_digest,v_owner,v_player,0,true,NULL);
+    RAISE EXCEPTION 'A missing birthday was accepted for publication';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  UPDATE club.players SET name='Ανδρέας Ιδιωτικό' WHERE id=v_player;
+  v_result:=club.admin_home_birthday(v_digest,v_owner,v_player,0,true,v_day);
+  IF v_result->>'revision'<>'1' OR v_result->>'from_profile'<>'false'
+    OR public_content.current_home_birthdays() IS DISTINCT FROM
+       jsonb_build_array(jsonb_build_object('name','Ανδρέας','month',extract(month FROM v_day)::int,
+          'day',extract(day FROM v_day)::int,'today',true))
+  THEN RAISE EXCEPTION 'Public wish lost the date or included private player fields'; END IF;
+  BEGIN
+    PERFORM club.admin_home_birthday(v_digest,v_owner,v_player,0,false,NULL);
+    RAISE EXCEPTION 'A stale birthday update succeeded';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  INSERT INTO club.academy_player_private_profiles(player_id,organization_id,birth_date_override,updated_by)
+    VALUES(v_player,v_owner,(v_day + interval '1 month')::date,v_actor);
+  v_result:=club.admin_home_birthday(v_digest,v_owner,v_player);
+  IF v_result->>'from_profile'<>'true' OR (v_result->>'birth_date')::date<>(v_day+interval '1 month')::date
+    OR public_content.current_home_birthdays()<>'[]'::jsonb THEN
+    RAISE EXCEPTION 'A profile date change did not remove an out-of-month wish';
+  END IF;
+  UPDATE club.academy_player_private_profiles SET birth_date_override=v_day WHERE player_id=v_player;
+  UPDATE club.players SET is_active=false WHERE id=v_player;
+  IF public_content.current_home_birthdays()<>'[]'::jsonb THEN RAISE EXCEPTION 'Inactive player birthday appeared'; END IF;
+  UPDATE club.players SET is_active=true WHERE id=v_player;
+  PERFORM club.admin_home_birthday(v_digest,v_owner,v_player,1,false,NULL);
+  IF public_content.current_home_birthdays()<>'[]'::jsonb THEN RAISE EXCEPTION 'Withdrawn consent left a public wish'; END IF;
+  BEGIN
+    PERFORM club.admin_home_birthday(v_digest,'lefteria_fc',v_player);
+    RAISE EXCEPTION 'Cross-owner homepage birthday read accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   UPDATE identity.admin_sessions SET revoked_at=clock_timestamp()

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const methods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace']);
 const supportedHost = 'srv1649602.hstgr.cloud';
-const publicApiPaths = ['/api/current-season', '/api/public/site', '/api/public/news', '/api/public/news/{id}', '/api/public/sections', '/api/public/website/pages', '/api/public/polls'];
+const publicApiPaths = ['/api/current-season', '/api/public/site', '/api/public/birthdays', '/api/public/news', '/api/public/news/{id}', '/api/public/sections', '/api/public/website/pages', '/api/public/polls'];
 const publicMediaPath = '/api/uploads/{folder}/{fileName}';
 const publicMediaFolders = ['players', 'staff', 'news', 'partners', 'sponsors', 'gallery', 'opponent',
   'groups', 'academy', 'products', 'venues', 'club', 'teams', 'events', 'reels', 'standings'];
@@ -119,6 +119,8 @@ export const reviewedAdminEntries = [
   ['get','/api/admin/football/players'],
   ['get','/api/admin/football/players/{playerId}/birthday-preferences'],
   ['put','/api/admin/football/players/{playerId}/birthday-preferences'],
+  ['get','/api/admin/football/players/{playerId}/birthday-publication'],
+  ['put','/api/admin/football/players/{playerId}/birthday-publication'],
   ['post','/api/admin/hub/ai/education-briefs'],
   ['get','/api/admin/hub/editorial'],
   ['post','/api/admin/hub/editorial'],

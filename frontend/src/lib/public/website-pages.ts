@@ -200,6 +200,7 @@ const homeSectionDefinitions:NativeSectionDefinition[] = [
   {id:'news',label:'Νέα συλλόγου',required:false},
   {id:'match-center',label:'Κέντρο αγώνων',required:false},
   {id:'standings',label:'Βαθμολογία',required:false},
+  {id:'birthdays',label:'Γενέθλια παικτών',required:false},
   {id:'player-of-the-month',label:'Παίκτης του μήνα',required:false},
   {id:'academy-spotlight',label:'Ακαδημία',required:false},
   {id:'reviews',label:'Ιστορίες φιλάθλων',required:false},
@@ -226,10 +227,18 @@ export function defaultNativeSectionLayout(region:NativeEditorialRegion):NativeS
   const definitions=NATIVE_SECTION_CATALOG[region];
   return definitions ? {version:1,placements:definitions.map(section=>({id:section.id,enabled:true}))} : null;
 }
+function includeHomepageBirthdays(region:NativeEditorialRegion,value:NativeSectionLayout):NativeSectionLayout {
+  if(region!=='canonical-home-sections'||!Array.isArray(value.placements)||
+    value.placements.length!==homeSectionDefinitions.length-1||value.placements.some(item=>item?.id==='birthdays'))return value;
+  const placements=[...value.placements];
+  placements.splice(placements.findIndex(item=>item?.id==='standings')+1,0,{id:'birthdays',enabled:true});
+  return {...value,placements};
+}
 export function resolveNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):NativeSectionLayout|null {
   const definitions=NATIVE_SECTION_CATALOG[region];
   if(!definitions)return null;
   if(!value)return defaultNativeSectionLayout(region);
+  value=includeHomepageBirthdays(region,value);
   const ids=definitions.map(section=>section.id);
   if(value.version!==1||!Array.isArray(value.placements)||value.placements.length!==ids.length)return defaultNativeSectionLayout(region);
   const byId=new Map(definitions.map(section=>[section.id,section]));
@@ -243,6 +252,7 @@ export function resolveNativeSectionLayout(region:NativeEditorialRegion,value:Na
 }
 export function validNativeSectionLayout(region:NativeEditorialRegion,value:NativeSectionLayout|null|undefined):boolean {
   if(value==null)return true;
+  value=includeHomepageBirthdays(region,value);
   const definitions=NATIVE_SECTION_CATALOG[region];
   if(!definitions||value.version!==1||!Array.isArray(value.placements)||value.placements.length!==definitions.length)return false;
   const byId=new Map(definitions.map(section=>[section.id,section]));

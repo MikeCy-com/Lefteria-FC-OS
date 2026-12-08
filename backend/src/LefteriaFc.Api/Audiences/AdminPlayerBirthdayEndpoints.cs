@@ -13,6 +13,7 @@ namespace LefteriaFc.Api.Audiences;
 /// </summary>
 public static class AdminPlayerBirthdayEndpoints
 {
+    public sealed record BirthdayPublicationCommand(int ExpectedRevision,bool Consented,DateOnly? BirthDate);
     public sealed record BirthdayPreferencesCommand(
         int ExpectedVersion,bool Disabled,string WishText,
         string BackgroundColor,string Emoji);
@@ -69,7 +70,31 @@ public static class AdminPlayerBirthdayEndpoints
             return await Execute(command,ct);
         }).WithName("UpdateAdminPlayerBirthdayPreferences")
           .Accepts<BirthdayPreferencesCommand>("application/json");
+        var publication=endpoints.MapGroup("/api/admin/football/players/{playerId}/birthday-publication")
+            .RequireAuthorization(WebAdminServices.Policy).WithTags("Player birthday publication");
+        publication.MapGet("/",async (string playerId,string? organization_id,WebAdminService auth,
+            WebAdminConnections connections,IWebAdminSecrets secrets,HttpContext context,CancellationToken ct) =>
+            await Publication(playerId,organization_id,null,auth,connections,secrets,context,ct))
+            .WithName("ReadPlayerHomepageBirthday");
+        publication.MapPut("/",async (string playerId,string? organization_id,BirthdayPublicationCommand body,
+            WebAdminService auth,WebAdminConnections connections,IWebAdminSecrets secrets,HttpContext context,CancellationToken ct) =>
+            await Publication(playerId,organization_id,body,auth,connections,secrets,context,ct))
+            .WithName("UpdatePlayerHomepageBirthday");
         return endpoints;
+    }
+
+    private static async Task<IResult> Publication(string player,string? owner,BirthdayPublicationCommand? update,
+        WebAdminService auth,WebAdminConnections connections,IWebAdminSecrets secrets,HttpContext context,CancellationToken ct)
+    {
+        var cookie=await Authorized(auth,context,owner,player,ct);
+        await using var connection=await connections.OpenAsync(ct);
+        await using var sql=new NpgsqlCommand(
+            "SELECT club.admin_home_birthday(@digest,@owner,@player,@revision,@consented,@date)::text",connection);
+        Bind(sql,secrets.TokenDigest(cookie),owner!,player);
+        sql.Parameters.AddWithValue("revision",NpgsqlTypes.NpgsqlDbType.Integer,(object?)update?.ExpectedRevision??DBNull.Value);
+        sql.Parameters.AddWithValue("consented",NpgsqlTypes.NpgsqlDbType.Boolean,(object?)update?.Consented??DBNull.Value);
+        sql.Parameters.AddWithValue("date",NpgsqlTypes.NpgsqlDbType.Date,(object?)update?.BirthDate??DBNull.Value);
+        return await Execute(sql,ct);
     }
 
     private static async Task<string> Authorized(

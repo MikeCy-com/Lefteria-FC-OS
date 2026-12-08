@@ -1,5 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import AdminHomepageBirthday from './AdminHomepageBirthday.svelte';
   import AdminPlayerBirthdayPreferences from './AdminPlayerBirthdayPreferences.svelte';
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
 
@@ -334,7 +335,7 @@
       {onExpired} {onRevoked}/>
   {/if}
   {/if}
-  {#if section!=='documents'}<AdminPlayerBirthdayPreferences {owner} {playerId} {playerName} {actorId} {onExpired} {onRevoked}/>{/if}
+  {#if section!=='documents'}{#key JSON.stringify([owner,playerId,actorId])}<AdminHomepageBirthday {owner} {playerId} {onExpired} {onRevoked}/>{/key}<AdminPlayerBirthdayPreferences {owner} {playerId} {playerName} {actorId} {onExpired} {onRevoked}/>{/if}
   {#if section!=='development' && uploadNotice}<p role="status">{uploadNotice}</p>{/if}
   {#if loading}<p role="status">Ανάκτηση προστατευμένων στοιχείων…</p>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
