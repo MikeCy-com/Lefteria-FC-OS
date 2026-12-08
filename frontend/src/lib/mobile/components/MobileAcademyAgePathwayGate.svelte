@@ -2,11 +2,13 @@
   import {flushSync,onMount,type Snippet} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {AcademyAgeSelection,AcademyAgeSession} from '../academy-age-pathway.ts';
+  import MobileAcademyReminderOptOut from './MobileAcademyReminderOptOut.svelte';
+  import type {AcademyYouthLessonAccess} from '../academy-youth-lesson.ts';
   import MobileAcademyAdultPathway from './MobileAcademyAdultPathway.svelte';
   import MobileAcademyYouthContinuation from './MobileAcademyYouthContinuation.svelte';
 
   let {controller,scopeCurrent,youth,onOpen,compact=false}:{
-    controller:MobileAuthController;scopeCurrent:()=>boolean;youth:Snippet;
+    controller:MobileAuthController;scopeCurrent:()=>boolean;youth:Snippet<[AcademyYouthLessonAccess]>;
     onOpen:()=>void|Promise<void>;compact?:boolean;
   }=$props();
   let selected=$state<AcademyAgeSelection|null>(null);
@@ -69,10 +71,11 @@
 </script>
 
 {#if selected?.status==='youth'}
-  {@render youth()}
+  {@render youth(selected.access)}
 {:else if selected?.status==='adult'&&!compact}
   <MobileAcademyAdultPathway access={selected.access}/>
   <MobileAcademyYouthContinuation access={selected.continuation}/>
+  <MobileAcademyReminderOptOut access={selected.reminderPreference} checkOnMount={false}/>
 {:else}
   <section class="app-surface pathway-entry" aria-label="Training Hub" data-testid="academy-age-pathway">
     {#if selected?.status==='adult'}

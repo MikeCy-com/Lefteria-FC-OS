@@ -1,11 +1,18 @@
 <script lang="ts">
   import {flushSync,onMount,tick} from 'svelte';
+  import MobileAcademyReminderOptOut from './MobileAcademyReminderOptOut.svelte';
   import MobileFootballIqJourney from './MobileFootballIqJourney.svelte';
   import MobileFootballIqRecommendation from './MobileFootballIqRecommendation.svelte';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
   import type {MobileAuthController} from '../controller.ts';
   import type {TrainingDeliveryRequest,TrainingUnit,TrainingQuestion,TrainingHold,TrainingAssessmentFeedback,TrainingDelivery,TrainingGrade} from '../training-delivery.ts';
-  let {controller,onClassificationApplied}:{controller:MobileAuthController;onClassificationApplied:()=>void}=$props();
+  import {sameYouthLesson,type AcademyYouthLessonAccess,type AcademyYouthLessonPair} from '../academy-youth-lesson.ts';
+  let {controller,onClassificationApplied,youthLesson}:{
+    controller:MobileAuthController;onClassificationApplied:()=>void;youthLesson?:AcademyYouthLessonAccess;
+  }=$props();
+  let unstarted=$state<AcademyYouthLessonPair|null>(null);
+  let lessonHeading=$state<HTMLHeadingElement>();
+  let youthRequest:AbortController|null=null;
   let unit=$state<TrainingUnit|null>(null),status=$state<TrainingHold|null>(null);
   let busy=$state(true),unavailable=$state(false),error=$state(false),locale=$state<'el'|'en'>('el');
   let reminderPreference=$state<boolean|undefined>(undefined);
@@ -34,7 +41,64 @@
     no_approved_next_unit:'Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη. Η πρόοδός σου παραμένει.'
   };
   // A fresh visibility read is required after each await; the page may have changed.
-  function pageIsHidden():boolean{return suspended||!navigator.onLine||document.visibilityState==='hidden';}
+  function pageIsHidden():boolean{
+    return suspended||!navigator.onLine||document.visibilityState==='hidden'||!!youthLesson&&!youthLesson.isCurrent();
+  }
+  function youthPending(){
+    youthRequest?.abort();
+    return youthRequest=new AbortController();
+  }
+  async function youthRead(access:AcademyYouthLessonAccess,signal:AbortSignal,live:()=>boolean,
+    afterStart?:AcademyYouthLessonPair):Promise<{delivery:TrainingDelivery;locked:AcademyYouthLessonPair|null}|null>{
+    const state=await access.state(signal);
+    if(!state||!live()||!access.isCurrent()||signal.aborted)return null;
+    if(afterStart&&(state.status!=='released'||!state.started||!sameYouthLesson(state,afterStart)))return null;
+    if(state.status==='released'&&state.started){
+      // A separate metadata read never authorizes a generic notice claim.
+      // The exact route revalidates this pair and its start under one lock.
+      const exact=await access.reminders(state,signal);
+      return exact&&live()&&access.isCurrent()&&!signal.aborted&&sameYouthLesson(state,exact)
+        ?{delivery:exact,locked:null}:null;
+    }
+    const delivery=await access.quietDelivery({operation:'read'},signal);
+    if(!delivery||!live()||!access.isCurrent()||signal.aborted)return null;
+    if(delivery.status!=='released'){
+      // The exact route can legitimately represent a held/not-yet-released
+      // journey as no current unit. Never conflate a replacement race with it.
+      return state.status==='no_current_unit'?{delivery,locked:null}:null;
+    }
+    if(state.status!=='released'||!sameYouthLesson(state,delivery))return null;
+    if(delivery.lesson_completed_at)
+      return {delivery,locked:null}; // Prior verified completion is history, not a start checkpoint.
+    return {delivery,locked:{assignment_id:state.assignment_id,unit_version_id:state.unit_version_id}};
+  }
+  async function startYouthLesson(event:MouseEvent&{currentTarget:HTMLButtonElement}){
+    const access=youthLesson,pair=unstarted,button=event.currentTarget;
+    if(!access?.isCurrent()||!pair||busy||!alive||pageIsHidden())return;
+    const id=++epoch,focus=focusEpoch,focusOwned=document.activeElement===button;
+    const pending=youthPending();
+    const live=()=>alive&&id===epoch&&!pageIsHidden()&&!pending.signal.aborted;
+    busy=true;unstarted=null;error=false;unit=null;
+    try{
+      if(!(await access.start(pair,pending.signal))||!live()){
+        if(live())error=true;
+        return;
+      }
+      const result=await youthRead(access,pending.signal,live,pair);
+      if(!live())return;
+      if(!result||result.delivery.status!=='released'||result.locked){
+        error=true;
+        return;
+      }
+      unit=result.delivery;reminderPreference=result.delivery.quiz_reminders_enabled;
+    }finally{
+      if(youthRequest===pending)youthRequest=null;
+      if(live())busy=false;
+    }
+    await tick();
+    if(live()&&focusOwned&&focus===focusEpoch&&!button.isConnected&&document.activeElement===document.body&&
+      unit&&sameYouthLesson(unit,pair))lessonHeading?.focus();
+  }
   function clearDismissal(){dismissedPractice=null;dismissalSession=null;}
   function recommendationCurrent(assignment:string,version:string){
     return alive&&!pageIsHidden()&&!busy&&!gameOpen&&!questions.length&&!!unit?.lesson_completed_at&&
@@ -59,13 +123,24 @@
   function sameGrade(a:TrainingGrade,b:TrainingGrade|null){
     return !!b&&a.score===b.score&&a.total===b.total&&a.submitted_at===b.submitted_at;
   }
-  function clear(){epoch++;clearDismissal();clearFeedback();gameOpen=false;recommendedPractice=null;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
+  function clear(){epoch++;youthRequest?.abort();youthRequest=null;unstarted=null;clearDismissal();clearFeedback();gameOpen=false;recommendedPractice=null;unit=null;reminderPreference=undefined;questions=[];answers={};status=null;error=false;unavailable=false;busy=false;}
   function target(operation:'complete'|'assessment'|'advance'):TrainingDeliveryRequest|null{
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
   }
   async function perform(request:TrainingDeliveryRequest,trigger?:HTMLButtonElement,automaticRead=false){
     if(!alive||pageIsHidden()||gameOpen||busy&&request.operation!=='read')return;
+    if(youthLesson&&(youthRequest||request.operation==='set_reminders'&&
+      (!unit||reminderPreference===undefined||request.reminders_enabled===reminderPreference)))return;
     const id=++epoch;
+    const access=youthLesson,pending=access?youthPending():null;
+    const live=()=>alive&&id===epoch&&!pageIsHidden()&&!pending?.signal.aborted;
+    async function read(){
+      if(!access||!pending)return controller.trainingDelivery({operation:'read'});
+      const result=await youthRead(access,pending.signal,live);
+      if(!result||!live())return null;
+      unstarted=result.locked;
+      return result.locked?null:result.delivery;
+    }
     const active=document.activeElement;
     const radio=request.operation==='read'&&active instanceof HTMLInputElement&&
       active.type==='radio'&&active.hasAttribute('data-training-choice')&&journey?.contains(active)?active:undefined;
@@ -86,17 +161,35 @@
     const previousFeedback=automaticRead&&feedback.length&&feedbackSession?.isCurrent()
       ?{items:feedback,session:feedbackSession}:null;
     clearFeedback();
-    unit=null;questions=[];answers={};reminderPreference=undefined;
+    unit=null;unstarted=null;questions=[];answers={};reminderPreference=undefined;
     try{
-      let result=await controller.trainingDelivery(request);
+      // Explicit core operations that can release a different unit never
+      // use the generic claim-capable v3 projection. Only a fixed native
+      // exact-start request may surface notices or toggle this preference.
+      let result=request.operation==='read'?await read():
+        access&&pending&&request.operation!=='submit'
+          ?request.operation==='set_reminders'
+            ?prior?await access.reminders(prior,pending.signal,request.reminders_enabled):null
+            :await access.quietDelivery(request,pending.signal)
+          :await controller.trainingDelivery(request);
       if(!alive||id!==epoch||pageIsHidden())return;
-      if(result===null||radio&&!focusSession?.isCurrent()){unavailable=true;return;}
+      if(result===null||radio&&!focusSession?.isCurrent()){unavailable=!unstarted;return;}
       if(result.status==='assessed'){
         matchingGrade=request.operation==='submit'&&sameUnit(result);
         if(matchingGrade&&result.feedback&&submitSession?.isCurrent())receipt=result;
-        result=await controller.trainingDelivery({operation:'read'});
+        result=await read();
         if(!alive||id!==epoch||pageIsHidden())return;
-        if(result===null){unavailable=true;return;}
+        if(result===null){unavailable=!unstarted;return;}
+      }
+      if(access&&request.operation!=='read'&&request.operation!=='submit'&&request.operation!=='set_reminders'&&result.status==='released'){
+        const original=result;
+        result=await read();
+        if(!live())return;
+        if(!result||result.status!=='released'||!sameYouthLesson(original,result)){
+          if(unstarted&&!sameYouthLesson(unstarted,original))unstarted=null;
+          if(unstarted&&request.operation==='release'&&wasClassified)onClassificationApplied();
+          unit=null;unavailable=!unstarted;return;
+        }
       }
       if('quiz_reminders_enabled' in result)reminderPreference=result.quiz_reminders_enabled;
       if(result.status==='released'){
@@ -120,7 +213,8 @@
         if(request.operation==='release'&&wasClassified)onClassificationApplied();
         if(request.operation==='read'&&prior?.assignment_id===result.assignment_id&&prior.unit_version_id===result.unit_version_id&&
           oldQuestions.length&&result.clock.quiz_ready){
-          const q=await controller.trainingDelivery({operation:'assessment',assignment_id:result.assignment_id,unit_version_id:result.unit_version_id});
+          const assessment={operation:'assessment',assignment_id:result.assignment_id,unit_version_id:result.unit_version_id} as const;
+          const q=access&&pending?await access.quietDelivery(assessment,pending.signal):await controller.trainingDelivery(assessment);
           if(!alive||id!==epoch||pageIsHidden())return;
           if(q===null||radio&&!focusSession?.isCurrent()||
             q.status==='ready'&&(q.assignment_id!==result.assignment_id||q.unit_version_id!==result.unit_version_id)){
@@ -140,13 +234,16 @@
         // A locked action or unavailable successor never advances the clock.
         // Re-read before showing the current lesson again.
         if(result.status==='locked'||result.status==='no_approved_next_unit'){
-          const current=await controller.trainingDelivery({operation:'read'});
+          const current=await read();
           if(!alive||id!==epoch||pageIsHidden())return;
           if(current?.status==='released'){unit=current;reminderPreference=current.quiz_reminders_enabled;}
         }
       }
     }catch{if(alive&&id===epoch){unit=null;questions=[];answers={};error=true;}}
-    finally{if(alive&&id===epoch){syncRecommendationUnit(unit);busy=false;}}
+    finally{
+      if(youthRequest===pending)youthRequest=null;
+      if(alive&&id===epoch){syncRecommendationUnit(unit);busy=false;}
+    }
     if(!focusResult||!origin||!focusSession)return;
     await tick();
     // Only continue an interaction whose focused control was removed by
@@ -227,6 +324,10 @@
     {/key}
   {:else if offline}<p role="status">Είσαι εκτός σύνδεσης. Η διαδρομή θα ελεγχθεί ξανά μόλις συνδεθείς.</p>
   {:else if busy}<p role="status">Έλεγχος διαδρομής…</p>
+  {:else if unstarted}
+    <p>Το μάθημα είναι διαθέσιμο. Ξεκίνησέ το μόνο όταν είσαι έτοιμος.</p>
+    <button class="primary" data-testid="academy-youth-start-lesson" type="button" onclick={startYouthLesson}>Ξεκινώ το μάθημα</button>
+    {#if youthLesson}<MobileAcademyReminderOptOut access={youthLesson}/>{/if}
   {:else if unavailable}<p role="status">Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.</p>
   {:else if error}<p role="alert">Δεν επιβεβαιώθηκε η ενέργεια. Ανανέωσε τη διαδρομή πριν δοκιμάσεις ξανά.</p>
   {:else}
@@ -249,13 +350,16 @@
         Υπενθυμίσεις αξιολόγησης <span aria-hidden="true">· {reminderPreference ? 'Ενεργές' : 'Ανενεργές'}</span>
       </button>
       <p>Προαιρετική υπενθύμιση μέσα στην εφαρμογή, αν η αξιολόγηση εκκρεμεί μετά την Ημέρα 6.</p>
+    {:else if youthLesson&&(unit||status)&&!questions.length}
+      <MobileAcademyReminderOptOut access={youthLesson}/>
     {/if}
     {#if unit}
       {#if unit.quiz_reminder}<p role="status" class="notice" data-testid="training-quiz-reminder">Μπορείς να συνεχίσεις το μάθημα ή την αξιολόγηση όποτε σε βολεύει.</p>
       {:else if unit.quiz_ready_notice}<p role="status" class="notice" data-testid="training-quiz-ready">Η αξιολόγησή σου είναι διαθέσιμη.</p>{/if}
       {#if unit.lesson_ready_notice}<p role="status" class="notice" data-testid="training-lesson-ready">Το μάθημά σου είναι διαθέσιμο.</p>{/if}
       <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
-      <h3 lang={unit.locale}>{unit.lesson.title}</h3>
+      {#if youthLesson}<h3 bind:this={lessonHeading} tabindex="-1" lang={unit.locale}>{unit.lesson.title}</h3>
+      {:else}<h3 lang={unit.locale}>{unit.lesson.title}</h3>{/if}
       <p><strong>Στόχος:</strong> <span lang={unit.locale}>{unit.objective}</span></p>
       <div class="lesson-body" lang={unit.locale}>{unit.lesson.body}</div>
       {#if unit.lesson_completed_at}<p role="status">✓ Μάθημα ολοκληρωμένο</p>
