@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CatalogData } from '../server/public-catalog';
   import { catalogListHref, catalogScopeLabel, partnerIntroduction, partnerTypeLabel, type CatalogScope } from './PublicCatalog';
+  import PublicSectionHeading from "./PublicSectionHeading.svelte";
   import PublicIcon from './PublicIcon.svelte';
   import PublicImage from './PublicImage.svelte';
 
@@ -21,7 +22,9 @@
   </header>
   <div class="partners-index">
     <div class="index-heading">
-      <h2 data-section-title>ΟΙ <em>ΣΥΝΕΡΓΑΤΕΣ</em> ΜΑΣ</h2>
+      <PublicSectionHeading eyebrow={data.scope === 'academy' ? 'Ακαδημία' : data.scope === 'first_team' ? 'Πρώτη ομάδα' : 'Ομάδα και Ακαδημία'}>
+        ΟΙ <em>ΣΥΝΕΡΓΑΤΕΣ</em> ΜΑΣ
+      </PublicSectionHeading>
       <nav aria-label="Ενότητα συνεργατών">
         {#each scopes as option}
           <a href={catalogListHref('partners',option.scope)} aria-current={data.scope===option.scope ? 'page' : undefined}>{option.label}</a>
@@ -52,6 +55,7 @@
       <p class="catalog-empty">Δεν έχουν δημοσιευτεί συνεργάτες για αυτή την ενότητα.</p>
     {/if}
     <aside class="join-partners">
+      <p data-section-eyebrow>Νέες συνεργασίες</p>
       <h2 data-section-title>ΓΙΝΕ <em>ΣΥΝΕΡΓΑΤΗΣ</em></h2>
       <p>Θέλεις να γίνεις συνεργάτης της Λευτεριάς FC; Επικοινώνησε με την ομάδα μας.</p>
       <a class="public-button" href={contact}>Επικοινωνία <PublicIcon name="arrow" size={17}/></a>
@@ -72,8 +76,7 @@
     color:var(--lf-color-accent);background:var(--lf-color-surface);font-size:12px;font-weight:650;line-height:1.1; }
   .partners-index { padding-block:clamp(34px,4.5vw,65px); }
   .index-heading { display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:clamp(24px,2.4vw,40px); }
-  .index-heading h2,.join-partners h2 { font-size:clamp(23px,2.1vw,32px);line-height:1.1; }
-  .index-heading h2::after { display:block;content:'';margin-top:10px;width:48px;height:3px;background:var(--lf-color-accent); }
+  .join-partners h2 { font-size:clamp(23px,2.1vw,32px);line-height:1.1; }
   .index-heading nav { display:flex;align-items:center;gap:clamp(12px,1.8vw,24px); }
   .index-heading nav a { display:inline-flex;align-items:center;min-height:44px;font-size:.86rem;color:var(--lf-color-muted);text-decoration:none; }
   .index-heading nav a[aria-current="page"] { color:var(--lf-color-accent);text-decoration:underline;text-underline-offset:5px; }

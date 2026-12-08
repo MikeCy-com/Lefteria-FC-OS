@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublicSectionHeading from "../../lib/public/PublicSectionHeading.svelte";
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import PublicImage from '../../lib/public/PublicImage.svelte';
   import Icon from '../../lib/public/PublicIcon.svelte';
@@ -39,8 +40,7 @@
         {#if data.tab === 'tickets'}
           <section class="store-section" aria-labelledby="shop-tickets-heading" data-testid="tickets-section">
             <div class="store-section-heading">
-              <h2 id="shop-tickets-heading" data-section-title>Εισιτήρια</h2>
-              <span>{data.tickets.length} {data.tickets.length === 1 ? 'καταχώριση' : 'καταχωρίσεις'}</span>
+              <PublicSectionHeading id="shop-tickets-heading" eyebrow="{data.tickets.length} {data.tickets.length === 1 ? 'καταχώριση' : 'καταχωρίσεις'}" title="Εισιτήρια" />
             </div>
             {#if data.tickets.length === 0}
               <p class="store-empty">Δεν υπάρχουν δημοσιευμένα εισιτήρια αυτή τη στιγμή.</p>
@@ -66,8 +66,7 @@
         {:else}
           <section class="store-section" aria-labelledby="shop-products-heading" data-testid="merchandise-section">
             <div class="store-section-heading">
-              <h2 id="shop-products-heading" data-section-title>Επίσημα προϊόντα</h2>
-              <span>{catalog.items.length} {catalog.items.length === 1 ? 'προϊόν' : 'προϊόντα'}</span>
+              <PublicSectionHeading id="shop-products-heading" eyebrow="{catalog.items.length} {catalog.items.length === 1 ? 'προϊόν' : 'προϊόντα'}" title="Επίσημα προϊόντα" />
             </div>
             {#if !data.products.length}
               <p class="store-empty">Δεν υπάρχουν δημοσιευμένα προϊόντα αυτή τη στιγμή.</p>
@@ -175,8 +174,6 @@
   .store-section { margin-top:clamp(22px,4vw,44px); }
   .store-section-heading { display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:5px 15px;
     border-bottom:1px solid var(--store-line);padding-bottom:10px; }
-  .store-section-heading h2 { margin:0; }
-  .store-section-heading span { color:var(--store-muted);font-size:.85rem; }
   .store-empty { padding-block:16px; }
   .store-ticket-list,.store-products { display:grid; }
   .store-ticket,.store-product { overflow:hidden;min-width:0;border-bottom:1px solid var(--store-line); }

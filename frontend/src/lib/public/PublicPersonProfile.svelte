@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublicSectionHeading from './PublicSectionHeading.svelte';
   import { onMount } from 'svelte';
   import { positionLabel } from '../player-position';
   import PublicImage from './PublicImage.svelte';
@@ -148,18 +149,24 @@
     </nav>
     <div class="public-section person-content player-content">
       <section id="player-overview" class="profile-panel" tabindex="-1" aria-labelledby="profile-overview-title">
-        <div class="public-section-heading"><h2 id="profile-overview-title" data-section-title>Προφίλ παίκτη</h2></div>
+        <div class="public-section-heading">
+          <PublicSectionHeading id="profile-overview-title" eyebrow={group?.name ?? (isAcademyPlayer ? 'Ακαδημία Λευτεριά FC' : clubTeamLabel)} title="Προφίλ παίκτη" />
+        </div>
         {@render personFacts()}
         <a class="player-return" href={rosterHref}>← {group ? group.name : (isAcademyPlayer ? 'Τα τμήματα της Ακαδημίας' : 'Όλο το ρόστερ')}</a>
       </section>
       <section id="player-statistics" class="profile-panel" tabindex="-1" aria-labelledby="profile-statistics-title">
-        <div class="public-section-heading"><h2 id="profile-statistics-title" data-section-title>Στατιστικά παίκτη</h2></div>
+        <div class="public-section-heading">
+          <PublicSectionHeading id="profile-statistics-title" eyebrow={player.name} title="Στατιστικά παίκτη" />
+        </div>
         <PlayerStatistics statistics={player.statistics} />
         {#if !isAcademyPlayer}<a href={'/team?tab=statistics' + teamQuery}>Στατιστικά ομάδας →</a>{/if}
       </section>
       {#if player.bio || player.previous_clubs.length}
         <section id="player-biography" class="profile-panel" tabindex="-1" aria-labelledby="profile-bio-title">
-          <div class="public-section-heading"><h2 id="profile-bio-title" data-section-title>Βιογραφικό</h2></div>
+          <div class="public-section-heading">
+            <PublicSectionHeading id="profile-bio-title" eyebrow={player.name} title="Βιογραφικό" />
+          </div>
           {#if player.bio}<p class="profile-bio preserve-lines">{player.bio}</p>{/if}
           {#if player.previous_clubs.length}
             <h3>Προηγούμενες ομάδες</h3>
@@ -169,7 +176,9 @@
       {/if}
       {#if gallery.length}
         <section id="player-gallery" class="profile-panel" tabindex="-1" aria-labelledby="profile-gallery-title">
-          <div class="public-section-heading"><h2 id="profile-gallery-title" data-section-title>Φωτογραφίες</h2></div>
+          <div class="public-section-heading">
+            <PublicSectionHeading id="profile-gallery-title" eyebrow={player.name} title="Φωτογραφίες" />
+          </div>
           <div class="player-gallery">{#each gallery as photo (photo.id)}
             <figure><PublicImage src={photo.image_url} alt={photo.title} /><figcaption>{photo.title}</figcaption></figure>
           {/each}</div>
@@ -181,10 +190,10 @@
 <section class="public-section person-content">
   {@render personFacts()}
   {#if staff?.bio}<section class="person-story"><p class="public-eyebrow" data-section-eyebrow>ΤΟ ΠΡΟΦΙΛ</p><h2 data-section-title>ΓΝΩΡΙΣΕ ΤΟΝ ΑΝΘΡΩΠΟ</h2><p class="preserve-lines">{staff.bio}</p></section>{/if}
-  {#if staff?.qualifications.length}<section class="person-story"><h2 data-section-title>ΠΡΟΣΟΝΤΑ</h2><ul>{#each staff.qualifications as item}<li>{item}</li>{/each}</ul></section>{/if}
-  {#if staff?.badges.length}<section class="person-story"><h2 data-section-title>ΔΙΠΛΩΜΑΤΑ</h2><ul>{#each staff.badges as item}<li>{item}</li>{/each}</ul></section>{/if}
-  {#if staff?.coaching_philosophy}<section class="person-story"><h2 data-section-title>ΦΙΛΟΣΟΦΙΑ</h2><p class="preserve-lines">{staff.coaching_philosophy}</p></section>{/if}
-  {#if staff?.previous_experience.length}<section class="person-story"><h2 data-section-title>ΕΜΠΕΙΡΙΑ</h2>{#each staff.previous_experience as item}<p>{[item.club,item.role,item.years].filter(Boolean).join(' · ')}</p>{/each}</section>{/if}
+  {#if staff?.qualifications.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΠΡΟΣΟΝΤΑ" /><ul>{#each staff.qualifications as item}<li>{item}</li>{/each}</ul></section>{/if}
+  {#if staff?.badges.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΔΙΠΛΩΜΑΤΑ" /><ul>{#each staff.badges as item}<li>{item}</li>{/each}</ul></section>{/if}
+  {#if staff?.coaching_philosophy}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΦΙΛΟΣΟΦΙΑ" /><p class="preserve-lines">{staff.coaching_philosophy}</p></section>{/if}
+  {#if staff?.previous_experience.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΕΜΠΕΙΡΙΑ" />{#each staff.previous_experience as item}<p>{[item.club,item.role,item.years].filter(Boolean).join(' · ')}</p>{/each}</section>{/if}
 </section>
 {/if}
 

@@ -7,6 +7,7 @@ import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
+import { editorialClub, editorialFixture, editorialNews, editorialPublishedSections, verifyEditorialHeadings } from './public-editorial-heading-journey.mjs';
 
 const club='lefteria_fc',academy='lefteria_fc_academy';
 const screenshots = process.env.LEFTERIA_UI_ARTIFACTS;
@@ -24,12 +25,14 @@ const fixture=createServer((req,res)=>{
     club:{organization_id:owner,name:owner===club?'Fixture FC':'Fixture Academy',
       address:owner===club?'Fixture club venue':'Fixture academy venue',city:'Limassol',country:'Cyprus',
       phone:'22000000',email:owner===club?'club@example.test':'academy@example.test'},
-    academy_groups:[],teams:[],fixtures:[],news:[]});
+    academy_groups:[],teams:owner===club?[editorialClub]:[],fixtures:owner===club?[editorialFixture]:[],news:[]});
+  if(url.pathname==='/api/public/news')return json({items:editorialNews,total:editorialNews.length});
   if(url.pathname==='/api/public/sections'){
     const isClub=owner===club;
     return json({organization_id:owner,staff:[],gallery:[],seasons:[],modules:[],venues:[],
       standings:[],products:[],fixtures:[],events:[],partners:[],sponsors:[],reviews:[],
       academy_groups:[],archived_seasons:[],tickets:[],academy_stats:null,trial_settings:null,branding:null,
+      ...(isClub ? editorialPublishedSections : {}),
       players:[{id:isClub?'fixture-player':'fixture-academy-player',organization_id:owner,
         public_slug:isClub?'paiktis-12':'akadimia-paiktis-12',name:isClub?'Ανδρέας Δοκιμής':'Νίκος Δ.',
         public_legacy_id_available:false,team_type:isClub?'First Team':'Academy',number:isClub?9:null,
@@ -168,10 +171,11 @@ try{
       assert.equal(await page.evaluate(()=>window.sharedProfile.url),'https://lefteriafc.cy/player/akadimia-paiktis-12');
       assert.equal(await page.locator('.player-return').getAttribute('href'),'/academy/groups');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      await verifyEditorialHeadings(page,origin);
       assert.equal(posts,0);
     } finally { await page.close(); }
   }
-  console.log('Phone and desktop registration validation and public player profile sharing passed.');
+  console.log('Phone and desktop registration validation, public profile sharing and editorial heading hierarchy passed.');
 } finally {
   await browser?.close();
   runtime?.kill();

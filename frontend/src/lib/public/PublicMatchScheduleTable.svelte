@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublicSectionHeading from './PublicSectionHeading.svelte';
   import type { PublicFixture } from './types';
   import { fixtureStatus, greekDate } from './content';
   import { fixturePublicLink } from './public-urls';
@@ -24,7 +25,10 @@
 </script>
 <section class="reference-fixture-schedule" aria-labelledby="public-fixture-schedule-title" data-testid="reference-fixture-schedule">
   <header class="reference-fixture-header">
-    <h2 id="public-fixture-schedule-title" data-section-title><Icon name="calendar" size={24}/> <span>{view === 'results' ? 'ΑΠΟΤΕΛΕΣΜΑΤΑ ΑΓΩΝΩΝ' : 'ΠΡΟΓΡΑΜΜΑ ΑΓΩΝΩΝ'}<em>{clubName}</em></span></h2>
+    <PublicSectionHeading id="public-fixture-schedule-title" eyebrow={clubName}>
+      <Icon name="calendar" size={24} />
+      <span>{view === 'results' ? 'ΑΠΟΤΕΛΕΣΜΑΤΑ ΑΓΩΝΩΝ' : 'ΠΡΟΓΡΑΜΜΑ ΑΓΩΝΩΝ'}</span>
+    </PublicSectionHeading>
     <div class="reference-fixture-filters">
       <label>Διοργάνωση <select bind:value={competition} aria-label="Φίλτρο διοργάνωσης" data-testid="fixture-competition">
         <option value="">Όλες</option>
@@ -72,9 +76,6 @@
 <style>
   .reference-fixture-schedule{border-block:1px solid var(--lf-color-border,#595955);background:var(--lf-color-bg,#0b0d0e);color:var(--lf-color-text,#fafafa);margin:18px 0 0;min-width:0}
   .reference-fixture-header{min-height:56px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 0;border-bottom:2px solid var(--lf-color-accent,#f6bb38)}
-  .reference-fixture-header h2{font:900 clamp(20px,1.7vw,27px)/1 'Fira Sans Extra Condensed',sans-serif;margin:0;display:flex;align-items:center;gap:11px}
-  .reference-fixture-header h2 :global(svg){color:var(--lf-color-accent,#f6bb38);flex-shrink:0}
-  .reference-fixture-header em{display:block;color:var(--lf-color-muted,#bdbdbd);font:500 13px/1.35 'Fira Sans',sans-serif;font-style:normal;margin-top:3px}
   .reference-fixture-filters{display:flex;flex-wrap:wrap;gap:12px}
   .reference-fixture-filters label{display:inline-flex;align-items:center;gap:7px;font-size:12px}
   .reference-fixture-filters select{max-width:220px;min-height:36px;min-width:114px;border:1px solid var(--lf-color-muted,#8b8882);border-radius:0;background:var(--lf-color-bg,#0b0b0b);color:var(--lf-color-text,#ffffff);padding:6px 10px}
@@ -97,7 +98,6 @@
   .fixture-empty{text-align:center;padding:25px!important;color:var(--lf-color-text,#d3d3d3)}
   @media(max-width:940px){
     .reference-fixture-header{align-items:flex-start}
-    .reference-fixture-header h2{font-size:22px}
     table,tbody{display:block}
     thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     .fixture-schedule-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'date competition' 'clubs clubs' 'venue time' 'status status';gap:7px 12px;padding:14px 8px;overflow-wrap:anywhere}
