@@ -15,3 +15,5 @@ services:
       # Operator editing/publishing are independent of learner delivery; no coupling to withdrawal.
       TrainingHub__AcademyAdultEditorialAdminEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_ADULT_EDITORIAL_ADMIN_ENABLED:-false}"
       TrainingHub__AcademyAdultEditorialPublishEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_ADULT_EDITORIAL_PUBLISH_ENABLED:-false}"
+      # Independent from youth/adult and editorial switches.
+      TrainingHub__AcademyLessonRemindersExactEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_LESSON_REMINDERS_EXACT_ENABLED:-false}"

@@ -22,7 +22,12 @@ const adminFlags = [
   'PREVIEW_TRAINING_HUB_ACADEMY_ADULT_EDITORIAL_PUBLISH_ENABLED'
 ];
 
+const reminder = 'PREVIEW_TRAINING_HUB_ACADEMY_LESSON_REMINDERS_EXACT_ENABLED';
+const reminderApi = 'TrainingHub__AcademyLessonRemindersExactEnabled';
 const modes = [
+  { label: 'reminder edge only', exact: true, enabled: [], accepted: false },
+  { label: 'reminder API only', enabled: [reminder], accepted: false },
+  { label: 'reminder preference wiring only', exact: true, enabled: [reminder], accepted: true },
   { label: 'all dark', mobile: false, admin: false, enabled: [], accepted: true, coherent: false },
   { label: 'edge only', mobile: true, admin: false, enabled: [], accepted: false, coherent: false },
   { label: 'Web only', mobile: false, admin: false, enabled: [webKey], accepted: false, coherent: false },
@@ -50,7 +55,7 @@ async function main() {
       const edgeFile = join(temp, 'Caddyfile');
       await writeFile(envFile, Object.entries({ ...fixtures, ...flags }).map(([k, v]) => k + '=' + v).join('\n') + '\n', { mode: 0o600 });
       await writeFile(edgeFile, generateEdge(contract, preview, digest, {
-        academyAgePathwayMobile: mode.mobile, adultEditorial: mode.admin
+        academyAgePathwayMobile: mode.mobile ?? false, adultEditorial: mode.admin ?? false, academyExactReminder: mode.exact ?? false
       }), { mode: 0o600 });
 
       const rendered = spawnSync('docker', ['compose', '--env-file', envFile, '-f', fromHere('./compose.yaml'),
@@ -65,15 +70,16 @@ async function main() {
       const result = JSON.parse(checked.stdout);
       assert.equal(result.accepted, mode.accepted);
       assert.equal(result.edge.exactGeneratedFile, true);
-      assert.equal(result.edge.mobileRoutes, mode.mobile);
-      assert.equal(result.edge.adminRoutes, mode.admin);
+      assert.equal(result.edge.mobileRoutes, mode.mobile ?? false);
+      assert.equal(result.edge.adminRoutes, mode.admin ?? false);
       assert.equal(result.web.ACADEMY_MOBILE_AGE_PATHWAY_ENABLED.enabled, mode.enabled.includes(webKey));
-      assert.equal(result.checks.mobileCoherent, mode.coherent);
+      assert.equal(result.checks.mobileCoherent, mode.coherent ?? false);
       assert.equal(result.checks.literalFlags, true);
       assert.equal(result.web.ACADEMY_MOBILE_AGE_PATHWAY_ENABLED.present, true);
-      for (const flag of Object.values(result.api)) {
+      assert.equal(result.edge.exactReminderRoutes, mode.exact ?? false);
+      for (const [key, flag] of Object.entries(result.api)) {
         assert.equal(flag.present, true);
-        assert.equal(flag.enabled, mode.coherent);
+        assert.equal(flag.enabled, key === reminderApi ? mode.enabled.includes(reminder) : mode.coherent ?? false);
       }
       assert.equal(result.checks.databaseReleaseVerified, false);
       assert.equal(result.checks.editorialApprovalVerified, false);
