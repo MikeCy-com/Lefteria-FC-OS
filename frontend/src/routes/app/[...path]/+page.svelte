@@ -691,9 +691,12 @@
       {:else if activeTab === 'predict' && role === 'fan' && !composing}
         {#key user.id}<MobileFanPredictions {controller}/>{/key}
       {:else if activeTab === 'potm' && role === 'fan' && !composing}
-        {#key user.id+':'+role}
-          <MobilePotmBallot {controller}/>
-        {/key}
+        {#if page.url.searchParams.get('view') === 'results'}
+          <a class="workspace-link" href="/app?tab=potm" data-testid="mobile-potm-back">‹ Επιστροφή στην ψηφοφορία</a>
+          <MobilePublicContent tab="potm" view={data.publicView}/>
+        {:else}
+          {#key user.id+':'+role}<MobilePotmBallot {controller}/>{/key}
+        {/if}
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
         <MobilePublicContent tab={activeTab} view={data.publicView}
           matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}>

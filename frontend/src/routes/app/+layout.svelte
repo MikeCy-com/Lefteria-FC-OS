@@ -13,6 +13,7 @@
   setContext(MOBILE_AUTH_CONTEXT, controller);
   let launching = $state(true);
   let offline = $state(false);
+  const showLaunch = $derived(launching || $controller.status === 'initializing');
   onMount(() => {
     let mounted = true;
     let starting = false;
@@ -42,10 +43,10 @@
 </script>
 
 <svelte:head>
-  {#if launching}<title>Λευτεριά FC</title><meta name="robots" content="noindex" />{/if}
+  {#if showLaunch}<title>Λευτεριά FC</title><meta name="robots" content="noindex" />{/if}
 </svelte:head>
 
-{#if launching}
+{#if showLaunch}
   <main class="app-launch" data-testid="mobile-app-launch">
     {#if offline}
       <div role="status">

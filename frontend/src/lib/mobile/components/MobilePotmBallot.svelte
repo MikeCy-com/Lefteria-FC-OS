@@ -64,7 +64,7 @@
     <p>Μία ψήφος ανά επαληθευμένο λογαριασμό φιλάθλου και μήνα, με δυνατότητα αλλαγής ή απόσυρσης όσο η ψηφοφορία είναι ανοικτή.</p>
   </header>
   <div class="toolbar">
-    <a href="/vote" data-testid="mobile-potm-results">Δημοσιευμένα αποτελέσματα ↗</a>
+    <a href="/app?tab=potm&view=results" data-testid="mobile-potm-results">Δημοσιευμένα αποτελέσματα</a>
     <button type="button" class="secondary" data-testid="mobile-potm-refresh" disabled={busy} onclick={()=>void refresh()}>Ανανέωση</button>
   </div>
   {#if busy}<p role="status" data-testid="mobile-potm-loading">Γίνεται ασφαλής επαλήθευση…</p>{/if}

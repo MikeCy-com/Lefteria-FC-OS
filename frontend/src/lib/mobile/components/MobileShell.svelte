@@ -203,7 +203,7 @@
         {/each}
       </div>
     {/if}
-    <a class="desktop-website" href="/">Ιστοσελίδα συλλόγου <MobileIcon name="arrow" size={17} /></a>
+    <a class="desktop-website" href={guest || role === 'fan' ? '/app?tab=about' : '/app?tab=more#mobile-club-contact-heading'}>Πληροφορίες συλλόγου <MobileIcon name="arrow" size={17} /></a>
   </nav>
 
   <main bind:this={mainContent} class="mobile-content" id={`${id}-content`} tabindex="-1">{@render children()}</main>

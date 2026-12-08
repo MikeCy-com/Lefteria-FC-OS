@@ -26,7 +26,7 @@ const available=createServer();available.listen(0,'127.0.0.1');await once(availa
 const port=available.address().port;await new Promise(resolve=>available.close(resolve));
 const origin='http://127.0.0.1:'+port;
 let runtime,browser;
-try{
+async function startRuntime(){
   runtime=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{
     cwd:fileURLToPath(new URL('../',import.meta.url)),
     env:{...process.env,INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port},stdio:['ignore','pipe','pipe']
@@ -38,6 +38,9 @@ try{
     if(!ready){assert.equal(runtime.exitCode,null,output);await delay(400);}
   }
   assert.ok(ready,output);
+}
+try {
+  await startRuntime();
   browser=await chromium.launch();
   for(const width of [390,1440]){
     const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});
@@ -46,14 +49,15 @@ try{
       Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>!window.fixtureOffline});
       localStorage.setItem('mobile_token','isolated-launch-fixture');
     });
-    let unblock,authReads=0;
+    let unblock,unblockRetry,authReads=0;
+    const pendingRetry=new Promise(resolve=>unblockRetry=resolve);
     const pendingAuth=new Promise(resolve=>unblock=resolve);
     await context.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==origin)return route.abort();
       if(url.pathname==='/api/mobile/auth/me'){
         authReads++;
-        await pendingAuth;
+        await (authReads===1?pendingAuth:pendingRetry);
         return route.fulfill({status:503,json:{code:'fixture_unavailable'}});
       }
       return route.continue();
@@ -79,7 +83,20 @@ try{
       await page.getByText('Είσαι εκτός σύνδεσης.', {exact:false}).waitFor();
       await page.evaluate(()=>{window.fixtureOffline=false;window.dispatchEvent(new Event('online'));});
       await page.getByText('Είσαι εκτός σύνδεσης.', {exact:false}).waitFor({state:'hidden'});
-    } finally {unblock();await context.close();}
+      await page.getByRole('button',{name:'Δοκιμή ξανά'}).click();
+      await crest.waitFor();
+      assert.equal(await splash.innerText(),'');
+      unblockRetry();
+      await page.getByRole('button',{name:'Νέα σύνδεση'}).click();
+      await page.getByTestId('mobile-login').getByRole('link',{name:'Λευτεριά FC · Αρχική εφαρμογής'}).filter({visible:true}).first().click();
+      await page.getByTestId('mobile-guest-app').waitFor();
+      assert.equal(new URL(page.url()).pathname,'/app');
+      if(width===1440){
+        await page.getByRole('link',{name:'Πληροφορίες συλλόγου'}).click();
+        await page.getByTestId('mobile-public-screen').waitFor();
+        assert.equal(new URL(page.url()).searchParams.get('tab'),'about');
+      }
+    } finally {unblock();unblockRetry();await context.close();}
   }
 
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'});
@@ -87,7 +104,13 @@ try{
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const page=await context.newPage();
     await page.goto(origin+'/app/login',{waitUntil:'domcontentloaded'});
-    await page.getByTestId('mobile-login-os-install').waitFor();
+    const install=page.getByTestId('mobile-login-os-install');
+    await install.waitFor();
+    await install.getByRole('button',{name:'Εγκατάσταση'}).click();
+    const guidance=page.getByRole('dialog');
+    await guidance.getByRole('heading',{name:'Η επίσημη εφαρμογή Λευτεριά FC'}).waitFor();
+    assert.doesNotMatch(await guidance.innerText(),/\bFC OS\b/i);
+    await guidance.getByRole('button',{name:'Κλείσιμο οδηγιών εγκατάστασης'}).click();
     await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
@@ -97,14 +120,33 @@ try{
     runtime.kill();
     await stopped;
     runtime=null;
-    const offline=await page.goto(origin+'/app/login?fixture=offline',{waitUntil:'domcontentloaded'});
+    const target=origin+'/app/login?return_tab=potm#saved';
+    const offline=await page.goto(target,{waitUntil:'domcontentloaded'});
     assert.equal(offline?.status(),503);
     assert.equal(offline?.headers()['cache-control'],'no-store');
     await page.getByRole('heading',{name:'Είσαι εκτός σύνδεσης'}).waitFor();
-    assert.equal(await page.getByRole('link',{name:'Δοκίμασε ξανά'}).getAttribute('href'),'');
+    const retry=page.getByRole('link',{name:'Δοκίμασε ξανά'});
+    assert.equal(await retry.getAttribute('href'),'');
+    // A premature online signal should return to the fallback once, without polling.
+    let navigations=0;
+    page.on('framenavigated',frame=>{if(frame===page.mainFrame())navigations++;});
+    await Promise.all([page.waitForNavigation(),page.evaluate(()=>dispatchEvent(new Event('online')))]);
+    await retry.waitFor();
+    await delay(250);
+    assert.equal(navigations,1);
+    await Promise.all([page.waitForNavigation(),retry.click()]);
+    assert.equal(page.url(),target);
+    await startRuntime();
+    await context.setOffline(true);
+    await context.setOffline(false);
+    await page.getByTestId('mobile-login-os-install').waitFor();
+    assert.equal(page.url(),target);
+    const manifest=await page.evaluate(async()=>await (await fetch(document.querySelector('link[rel="manifest"]').href)).json());
+    assert.equal(manifest.short_name,'Lefteria FC');
+    assert.equal(manifest.start_url,'/app');
   } finally {await context.close();}
 
-  console.log('Mobile launch browser: offline before boot, logo-only authenticated check, normal login and real offline worker passed.');
+  console.log('Mobile launch, in-app navigation, installed worker offline fallback and automatic deep-link recovery passed.');
 } finally {
   await browser?.close();
   runtime?.kill();

@@ -94,7 +94,7 @@
 
 <section class="lf-mobile-theme login-page" aria-busy={isBusy} data-testid="mobile-login">
   <header class="login-topbar">
-    <a class="brand" href="/" aria-label="Λευτεριά FC · Ιστοσελίδα συλλόγου">
+    <a class="brand" href="/app" aria-label="Λευτεριά FC · Αρχική εφαρμογής">
       <img src="/mobile/club-logo.png" alt="" width="34" height="40" />
       <span>ΛΕΥΤΕΡΙΑ FC</span>
     </a>
@@ -103,7 +103,7 @@
 
   <main class="login-content">
     <div class="phone-brand">
-      <a href="/" aria-label="Λευτεριά FC · Ιστοσελίδα συλλόγου"><img src="/mobile/club-logo.png" width="128" height="128" alt="" /></a>
+      <a href="/app" aria-label="Λευτεριά FC · Αρχική εφαρμογής"><img src="/mobile/club-logo.png" width="128" height="128" alt="" /></a>
       <p>ΛΕΥΤΕΡΙΑ FC</p>
       <span>Μία Ομάδα <b>•</b> Ένα Όνειρο</span>
     </div>
