@@ -24,6 +24,9 @@ test('original Academy join has source referral badge but never fakes a lead wri
   const journey=source('lib/public/PublicJourney.svelte');
   assert.match(page,/partnerReferral=\{data\.partnerReferral \?\? null\}/);
   assert.match(page,/organization="lefteria_fc_academy"/);
+  const contact=new URL(page.match(/secondaryHref="([^"]+)"/)[1],'https://fixture.invalid');
+  assert.equal(contact.pathname,'/contact');
+  assert.deepEqual(Object.fromEntries(contact.searchParams),{organization_id:'lefteria_fc_academy',topic:'academy'});
   assert.match(loader,/partnerReferralSlug\(url\)/);
   assert.match(loader,/loadPublicSite\(url,'lefteria_fc_academy'\)/);
   assert.match(journey,/data-testid="partner-referral-badge"/);
