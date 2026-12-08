@@ -51,6 +51,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Training Hub positive Academy and paid Fan HTTP enrollment, separate subjects and revocation", TrainingEnrollmentAcceptanceAsync),
         ("Training Hub follows verified classification before the first assignment", TrainingFirstUnitClassificationAcceptanceAsync),
         ("Football IQ safe support uses two verified Academy HTTP submissions", FootballIqSafeSupportAcceptanceAsync),
+        ("Football IQ direct Academy game and trusted replay close at the exact 18th birthday", FootballIqAcademyAgeCutoffAcceptanceAsync),
         ("Training Hub paid Fan transfer and withdrawn work preserve attempts, grades and dates", TrainingLegacyFanAcceptanceAsync),
         ("Training Hub paid Fan renewal resumes assessed learning only after verified Player capture", TrainingFanLearningRenewalAcceptanceAsync),
         ("Training Hub verified original guardian consent, earned export and revocation through HTTP", TrainingGuardianEducationShareAcceptanceAsync),

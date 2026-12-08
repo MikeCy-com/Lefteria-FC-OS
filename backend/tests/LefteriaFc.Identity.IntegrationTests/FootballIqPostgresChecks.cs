@@ -12,7 +12,7 @@ using Npgsql;
 
 namespace LefteriaFc.Identity.IntegrationTests;
 
-internal static class FootballIqPostgresChecks
+internal static partial class FootballIqPostgresChecks
 {
     private const string Definition = """
       {"rule_version":1,"width":2400,"height":1600,"tick_limit":40,"move_speed":50,
@@ -39,7 +39,7 @@ internal static class FootballIqPostgresChecks
 
     public static async Task RunAsync(WebApplicationFactory<global::Program> tracked,HttpClient client,LefteriaDbContext db,string appConnection,Guid owner,string adminDigest,
         Guid scenario,int policy,string position,string phone,Guid identity,Guid assignment,Guid unit,
-        Guid articleId,Guid articleRevision,Guid briefId,bool safeSupportCalibration=false)
+        Guid articleId,Guid articleRevision,Guid briefId,bool safeSupportCalibration=false,bool verifyYouthCutoff=false)
     {
         var ownerConnection=db.Database.GetConnectionString()??throw new InvalidOperationException("Missing fixture connection.");
         FixtureConfiguration.ValidateConnection(ownerConnection,"lefteria_tests");
@@ -80,7 +80,8 @@ internal static class FootballIqPostgresChecks
                     !reader.GetBoolean(2)&&!reader.GetBoolean(3),"Verifier fixture is not isolated.");
             }
             var definition=safeSupportCalibration?SafeSupportDefinition:Definition;
-            var prepared=await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'prepare',{scenario},0,{policy},'U12','el',{position},'Passing space','Find the free player',{definition}::jsonb,NULL,NULL,NULL,NULL,NULL)::text AS \"Value\"");
+            var scenarioBand=verifyYouthCutoff?"U18":"U12";
+            var prepared=await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'prepare',{scenario},0,{policy},{scenarioBand},'el',{position},'Passing space','Find the free player',{definition}::jsonb,NULL,NULL,NULL,NULL,NULL)::text AS \"Value\"");
             var scenarioVersion=prepared.GetProperty("version_id").GetGuid();
             var fingerprint=prepared.GetProperty("fingerprint").GetString()!;
             await Query($"SELECT hub.admin_review_training_passing_scenario({adminDigest},'approve',{scenario},1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,{fingerprint},{Guid.NewGuid()},{Guid.NewGuid()},'Synthetic replay acceptance',true)::text AS \"Value\"");
@@ -143,6 +144,12 @@ internal static class FootballIqPostgresChecks
                 Check.True(response.Headers.CacheControl?.NoStore==true,"Submission response must not be cached.");
                 using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 return json.RootElement.Clone();
+            }
+            if(verifyYouthCutoff)
+            {
+                await VerifyAcademyPassingYouthCutoffAsync(db,submitClient,appConnection,owner,actor,target,
+                    requestId,source,Game,Submit);
+                return;
             }
             if(safeSupportCalibration)
             {
