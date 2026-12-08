@@ -6,6 +6,15 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 
+function readTitle(element) {
+  const style=getComputedStyle(element);
+  return {
+    size:style.fontSize,weight:style.fontWeight,family:style.fontFamily,color:style.color,
+    lineHeight:style.lineHeight,display:style.display,textWrap:style.textWrap,
+    before:getComputedStyle(element,'::before').content,after:getComputedStyle(element,'::after').content
+  };
+}
+
 const club='lefteria_fc',academy='lefteria_fc_academy';
 const fixture=createServer((req,res)=>{
   const url=new URL(req.url,'http://fixture.invalid');
@@ -55,26 +64,26 @@ try{
       const news=page.getByTestId('public-home-news');
       const native=page.getByTestId('home-match-showcase');
       await vote.getByRole('heading',{name:'ΠΑΙΚΤΗΣ ΤΟΥ ΜΗΝΑ'}).waitFor();
-      const measure=section=>section.locator('h2').first().evaluate(h=>{
-        const title=getComputedStyle(h);const eyebrow=getComputedStyle(h.parentElement.querySelector('.public-eyebrow'));
-        return {size:title.fontSize,weight:title.fontWeight,family:title.fontFamily,color:title.color,
-          eyebrowSize:eyebrow.fontSize,eyebrowColor:eyebrow.color};
-      });
-      const standard=await measure(vote);
-      const assertTitle=async (heading,{size,weight,family,color})=>{
-        const actual=await heading.evaluate(element=>{
+      const measure=async section=>{
+        const title=await section.locator('h2').first().evaluate(readTitle);
+        const eyebrow=await section.locator('[data-section-eyebrow]').first().evaluate(element=>{
           const style=getComputedStyle(element);
-          return {size:style.fontSize,weight:style.fontWeight,family:style.fontFamily,color:style.color};
+          return {size:style.fontSize,color:style.color};
         });
-        assert.deepEqual(actual,{size,weight,family,color});
+        return {title,eyebrow};
       };
+      const standard=await measure(vote);
+      const assertTitle=async (heading,reference)=>assert.deepEqual(await heading.evaluate(readTitle),reference.title);
       const editorial=page.getByTestId('native-home-editorial');
       await assertTitle(editorial.getByRole('heading',{level:3}),standard);
       assert.equal(await editorial.locator('h4, p').evaluateAll(elements=>elements.some(element=>element.hasAttribute('data-section-title'))),false);
       assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       assert.equal(await page.getByTestId('public-header-logo').locator('img').getAttribute('src'),'/club/logo512.png?first-team');
-      assert.equal(standard.size,width===390?'22px':'32px');
-      assert.equal(standard.eyebrowSize,'11px');
+      assert.equal(standard.title.size,width===390?'22px':'32px');
+      assert.equal(standard.eyebrow.size,'11px');
+      assert.equal(standard.title.display,'block');
+      assert.equal(standard.title.before,'none');
+      assert.equal(standard.title.after,'none');
       assert.deepEqual(await measure(news),standard);
       assert.deepEqual(await measure(native),standard);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
@@ -82,30 +91,57 @@ try{
         site.setAttribute('data-global-design','true');
         for(const [key,value] of [
           ['--lf-h2-desktop','35px'],['--lf-h2-mobile','29px'],['--lf-h2-family','Georgia,serif'],
-          ['--lf-color-text','#eaeaea'],['--lf-color-accent','#dbb432']
+          ['--lf-color-text','#eaeaea'],['--lf-color-accent','#31cde0']
         ])site.style.setProperty(key,value);
       });
       const themed=await measure(vote);
-      assert.equal(themed.size,standard.size);
-      assert.equal(themed.family,standard.family);
-      assert.equal(themed.color,'rgb(234, 234, 234)');
-      assert.equal(themed.eyebrowColor,'rgb(219, 180, 50)');
+      assert.equal(themed.title.size,standard.title.size);
+      assert.equal(themed.title.family,standard.title.family);
+      assert.equal(themed.title.color,'rgb(234, 234, 234)');
+      assert.equal(themed.eyebrow.color,'rgb(49, 205, 224)');
       assert.deepEqual(await measure(news),themed);
       assert.deepEqual(await measure(native),themed);
       await assertTitle(editorial.getByRole('heading',{level:3}),themed);
+      const accent=await news.locator('#club-news-heading').evaluate(heading=>{
+        heading.style.maxWidth='7em';
+        const emphasis=heading.querySelector('.title-accent');
+        const style=getComputedStyle(emphasis);
+        const result={color:style.color,display:style.display,lines:emphasis.getClientRects().length};
+        heading.style.removeProperty('max-width');
+        return result;
+      });
+      assert.equal(accent.color,themed.eyebrow.color);
+      assert.equal(accent.display,'inline');
+      assert.ok(accent.lines>1,'the Greek highlight should continue across line breaks');
 
       for (const [route, selectors] of [
         ['/pages/editorial-proof',['.website-blocks h2']],
         ['/contact', ['.contact-info-column > h2', '.contact-form-column > h2']],
+        ['/team?tab=schedule',['#public-fixture-schedule-title']],
         ['/academy/philosophy',['#philosophy-values-heading','#philosophy-approach-heading']],
         ['/academy/groups',['#groups-heading','#academy-groups-philosophy-title']],
-        ['/academy', ['#academy-groups-title', '#academy-program-title', '#academy-philosophy-title', '.academy-enquiry h2']]
+        ['/academy', ['#explore-title', '#academy-figures-heading', '#academy-groups-title', '#academy-program-title',
+          '#academy-philosophy-title', '#academy-fixtures-title', '.academy-enquiry h2']]
       ]) {
         await page.goto(origin + route, {waitUntil:'networkidle'});
         assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
-      assert.equal(await page.getByTestId('public-header-logo').locator('img').getAttribute('src'),'/club/logo512.png?first-team');
+        assert.equal(await page.getByTestId('public-header-logo').locator('img').getAttribute('src'),'/club/logo512.png?first-team');
         for (const selector of selectors) {
           await assertTitle(page.locator(selector),standard);
+        }
+        if (route === '/academy/philosophy') {
+          assert.equal(await page.locator('#philosophy-values-heading + .philosophy-values').count(), 1);
+          assert.equal(await page.locator('#philosophy-approach-heading + .philosophy-approaches').count(), 1);
+        }
+        if(route==='/team?tab=schedule'){
+          const iconSharesLine=await page.locator('#public-fixture-schedule-title').evaluate(heading=>{
+            const icon=heading.querySelector('svg').getBoundingClientRect();
+            const text=document.createRange();
+            text.selectNodeContents(heading.querySelector('span').firstChild);
+            const firstLine=text.getClientRects()[0];
+            return icon.right<firstLine.left && icon.bottom>firstLine.top && icon.top<firstLine.bottom;
+          });
+          assert.ok(iconSharesLine,'the calendar and first line of the fixture title should stay together');
         }
       }
       if(width===390){
@@ -121,7 +157,7 @@ try{
       }
     } finally {await page.close();}
   }
-  console.log('Native, standalone CMS and editorial section titles matched voting typography at 390 and 1440. The wordmark stayed fixed on Academy routes and mobile submenus.');
+  console.log('Public and CMS headings matched voting typography and text flow at 390 and 1440, including wrapped Greek emphasis and the schedule icon. The Academy wordmark stayed fixed.');
 } finally {
   await browser?.close();
   runtime?.kill();

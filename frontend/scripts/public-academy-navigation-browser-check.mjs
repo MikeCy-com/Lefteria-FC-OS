@@ -6,11 +6,15 @@ import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
+import { academyFixtures, publicSections, verifyAcademyJourney } from './public-academy-group-journey.mjs';
 
 const club='lefteria_fc', academy='lefteria_fc_academy';
 const group={id:'fixture-native-group',organization_id:academy,name:'Ομάδα πλοήγησης',display_order:2,
   public_slug:'fixture-current-group',public_slug_aliases:['fixture-former-group']};
-const site=owner=>({organization_id:owner,club:null,teams:[],academy_groups:owner===academy?[group]:[],fixtures:[],news:[]});
+const site=owner=>({
+  organization_id:owner,club:{organization_id:owner,name:'Λευτεριά FC',email:owner===academy?'academy@example.test':'club@example.test'},
+  teams:[],academy_groups:owner===academy?[group]:[],fixtures:owner===academy?academyFixtures(group):[],news:[]
+});
 const navPath='/api/public/academy/navigation';
 const navigationDesign = {
   organization_id:club,slug:'canonical-navigation-design',published_at:'2026-12-08T00:00:00Z',
@@ -29,6 +33,10 @@ const service=createServer((req,res)=>{
     res.statusCode=status;res.setHeader('content-type','application/json');return res.end(JSON.stringify(body));
   };
   if(url.pathname==='/api/public/site')return json(site(owner));
+  if(url.pathname==='/api/public/sections'){
+    if(mode==='sections-unavailable' && owner===academy)return json({code:'unavailable'},503);
+    return json(publicSections(owner,group));
+  }
   if(url.pathname==='/api/public/website/pages')return json(owner===club?[navigationDesign]:[]);
   if(url.pathname===navPath){
     if(mode==='legacy'){res.statusCode=404;return res.end();}
@@ -189,6 +197,7 @@ try{
     await page.goto(origin+alias,{waitUntil:'domcontentloaded'});
     await page.waitForURL('**'+canonical);
     await page.getByRole('heading',{name:group.name,exact:true}).first().waitFor();
+    await verifyAcademyJourney({page,origin,width,group,setMode:value=>{mode=value;}});
     await page.close();
   }
   const before=requests.length;
@@ -196,7 +205,7 @@ try{
   assert.equal(edge.status,404,'The internal SSR side-read is not a bare preview route.');
   assert.ok(!requests.slice(before).some(row=>row.target===navPath),'Bare preview must not proxy internal navigation.');
   assert.ok(requests.every(row=>!row.cookie&&!row.authorization),'SSR forwarded incoming identity.');
-  console.log('Rendered Academy navigation: current, old API compatibility, and unavailable fallback at 390px/1440px; canonical alias and bare-preview isolation passed.');
+  console.log('Academy navigation and canonical aliases, section headings, six group tabs and contact routing passed at 390px and 1440px, including unavailable public data.');
 }finally{
   await app?.close();runtime?.kill();
   await new Promise(resolve=>service.close(resolve));

@@ -35,7 +35,13 @@
     </div>
   </section>
   <section class="academy-directory" aria-labelledby="groups-heading">
-    <div class="directory-heading"><h2 id="groups-heading" data-section-title>Ηλικιακές κατηγορίες</h2><span>{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span></div>
+    <div class="directory-heading">
+      <div>
+        <p class="public-eyebrow" data-section-eyebrow>ΚΑΤΑΛΟΓΟΣ ΤΜΗΜΑΤΩΝ</p>
+        <h2 id="groups-heading" data-section-title>Ηλικιακές κατηγορίες</h2>
+      </div>
+      <span>{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span>
+    </div>
     {#if territory.cities.length}
       <nav class="academy-city-index" aria-label="Πόλεις της ακαδημίας" data-testid="academy-city-navigation">
         {#each territory.cities as city (city.id)}

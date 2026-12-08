@@ -1,3 +1,4 @@
+import { contactLink } from './content.ts';
 import type { PublicNavigationItem, PublicMenuLink } from './navigation';
 import type { PublicOrganization } from './types';
 
@@ -312,7 +313,7 @@ export function websitePageParentLink(
     case 'news': return {href:isAcademy ? '/news?organization_id=lefteria_fc_academy' : '/news?organization_id=lefteria_fc',label:isAcademy ? 'ΝΕΑ ΑΚΑΔΗΜΙΑΣ' : 'ΝΕΑ ΠΡΩΤΗΣ ΟΜΑΔΑΣ'};
     case 'events': return {href:isAcademy ? '/events?scope=academy' : '/events?scope=first_team',label:'ΕΚΔΗΛΩΣΕΙΣ'};
     case 'shop': return {href:'/shop',label:'ΚΑΤΑΣΤΗΜΑ'};
-    case 'contact': return {href:shared('/contact'),label:'ΕΠΙΚΟΙΝΩΝΙΑ'};
+    case 'contact': return {href:contactLink(organization),label:'ΕΠΙΚΟΙΝΩΝΙΑ'};
     case 'root':
     case 'hidden':
     default: return isAcademy
@@ -410,8 +411,11 @@ export function withWebsitePages(
   pages: readonly PublishedWebsitePage[], organization: PublicOrganization
 ): PublicNavigationItem[] {
   const result = navigation.filter(item=>item.id!=='matches'||websiteMenuParentAllowed(organization,'matches'))
-    .map(item => item.items ?
-    {...item, items: [...item.items]} as PublicNavigationItem : {...item} as PublicNavigationItem);
+    .map((item): PublicNavigationItem => {
+      if (item.items) return {...item, items: [...item.items]};
+      if (item.id === 'contact' && item.path === '/contact') return {...item, path: contactLink(organization)};
+      return {...item};
+    });
   for (const row of [...pages].filter(p => p.organization_id === organization &&
       isPublishedWebsitePage(p, organization) && !isHomepageEditorialSlug(p.slug) &&
       p.page.menu_parent !== 'hidden' && websiteMenuParentAllowed(organization, p.page.menu_parent))

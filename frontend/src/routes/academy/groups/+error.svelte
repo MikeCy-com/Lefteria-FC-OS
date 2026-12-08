@@ -18,7 +18,12 @@
     </div>
   </section>
   <section class="academy-directory" aria-labelledby="groups-heading">
-    <div class="directory-heading"><h2 id="groups-heading" data-section-title>ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ</h2></div>
+    <div class="directory-heading">
+      <div>
+        <p class="public-eyebrow" data-section-eyebrow>ΚΑΤΑΛΟΓΟΣ ΤΜΗΜΑΤΩΝ</p>
+        <h2 id="groups-heading" data-section-title>Ηλικιακές κατηγορίες</h2>
+      </div>
+    </div>
     <Unavailable />
   </section>
 </PublicShell>

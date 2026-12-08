@@ -609,8 +609,7 @@ dialog.public-dialog::backdrop { background:color-mix(in srgb,var(--lf-color-bg,
 :where(.public-site[data-route="/academy/philosophy"]) .philosophy-lead { max-width: 672px; margin: 24px 0 0; color: var(--lf-color-muted,#a1a1aa); font-size: 18px; line-height: 1.65; }
 :where(.public-site[data-route="/academy/philosophy"]) .philosophy-divider { height: 1px; background: var(--lf-color-surface,#262626); }
 :where(.public-site[data-route="/academy/philosophy"]) .philosophy-section { padding: 64px 0; }
-:where(.public-site[data-route="/academy/philosophy"]) .philosophy-section-title { margin: 0 0 12px; font-size: clamp(30px, 3.5vw, 40px); line-height: 1.1; }
-:where(.public-site[data-route="/academy/philosophy"]) .philosophy-accent-bar { width: 48px; height: 4px; margin: 0 0 40px; background: var(--public-gold); }
+:where(.public-site[data-route="/academy/philosophy"]) .philosophy-section-title { margin: 0 0 40px; font-size: clamp(30px, 3.5vw, 40px); line-height: 1.1; }
 :where(.public-site[data-route="/academy/philosophy"]) .philosophy-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 :where(.public-site[data-route="/academy/philosophy"]) .philosophy-approaches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 :where(.public-site[data-route="/academy/philosophy"]) .philosophy-card { min-width: 0; padding: 24px; background: var(--lf-color-bg,#111111); border: 1px solid var(--lf-color-border,#262626); }

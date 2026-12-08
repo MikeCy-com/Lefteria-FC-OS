@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PublicClub, PublicOrganization, PublicSite } from './types';
+  import { contactLink } from './content';
   import { publicImages } from './images';
   import PublicImage from './PublicImage.svelte';
   import Icon from './PublicIcon.svelte';
@@ -15,7 +16,7 @@
     ['registration','Εγγραφές','/academy/registration'],
     ['partners','Συνεργάτες Ακαδημίας','/partners?scope=academy'],
     ['sponsors','Χορηγοί Ακαδημίας','/sponsors/academy'],
-    ['contact','Επικοινωνία','/contact'],
+    ['contact','Επικοινωνία',contactLink('lefteria_fc_academy')],
     ['about','Ο σύλλογος','/about']
   ];
   const isAcademy = $derived(organization === 'lefteria_fc_academy');

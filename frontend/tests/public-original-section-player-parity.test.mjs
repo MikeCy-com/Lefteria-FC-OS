@@ -10,7 +10,7 @@ const person=read('src/lib/public/PublicPersonProfile.svelte');
 const shell=read('src/lib/public/PublicShell.svelte');
 const nav=read('src/lib/public/navigation.ts');
 
-test('public section headings have exactly one leading gold accent, not doubled or beneath',()=>{
+test('the legacy section skin defines a single leading gold accent',()=>{
   const section=skin.match(/\.public-site :is\(\.public-section-heading,\.section-heading\) h2::before\s*\{([^}]+)\}/)?.[1];
   assert.ok(section,'canonical heading accent rule missing');
   assert.match(section,/content:""/);

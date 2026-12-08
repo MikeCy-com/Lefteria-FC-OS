@@ -25,6 +25,9 @@ export function newsLink(newsScope: PublicNewsScope, category = '', page = 1): s
 export function organizationHref(path: string, organization: PublicOrganization): string {
   return `${path}${path.includes('?') ? '&' : '?'}organization_id=${organization}`;
 }
+export function contactLink(organization: PublicOrganization): string {
+  return organization === 'lefteria_fc_academy' ? organizationHref('/contact', organization) : '/contact';
+}
 export function greekDate(value: string | null): string {
   if (!value) return '';
   const date = new Date(value.length === 10 ? value + 'T12:00:00Z' : value);

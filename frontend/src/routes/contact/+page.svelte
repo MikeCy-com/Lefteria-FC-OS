@@ -43,6 +43,7 @@
   {:else}
     <section class="contact-original-layout public-section" data-testid="contact-details">
       <div class="contact-info-column">
+        <p data-section-eyebrow>Στοιχεία επικοινωνίας</p>
         <h2 data-section-title>{data.organization === 'lefteria_fc_academy' ? 'Πληροφορίες Ακαδημίας' : 'Πληροφορίες συλλόγου'}</h2>
         <div class="contact-info-cards">
           {#if club?.address}
@@ -80,6 +81,7 @@
       </div>
 
       <div class="contact-form-column">
+        <p data-section-eyebrow>{data.organization === 'lefteria_fc_academy' ? 'Προς την Ακαδημία' : 'Προς τον σύλλογο'}</p>
         <h2 data-section-title>Στείλτε μήνυμα</h2>
         <PublicContactForm organization={data.organization} email={validEmail} initialSubject={data.initialSubject} />
       </div>

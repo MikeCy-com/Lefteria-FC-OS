@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {
-  publicNavigation,navigationActive,navigationOwner,navigationLinkCurrent
+  publicNavigation,navigationActive,navigationOwner,navigationLinkCurrent,publicSearch
 } from '../src/lib/public/navigation.ts';
 import {
   withWebsitePages,websitePagePath,websitePageParentLink,websiteSectionPath,embeddedWebsiteSections,legacyWebsiteAnchorDestination
@@ -18,6 +18,21 @@ const published=(organization_id,slug,menu_parent='root')=>({
 });
 const nav=(owner,rows)=>withWebsitePages(publicNavigation,rows,owner);
 const active=(items,url,owner)=>items.filter(item=>navigationActive(item,url,owner)).map(item=>item.id);
+
+test('navigation, search and published Contact submenus keep the form recipient',()=>{
+  const query='Επικοινωνία';
+  for (const [owner,href] of [[team,'/contact'],[academy,'/contact?organization_id=lefteria_fc_academy']]) {
+    const plain=nav(owner,[]);
+    assert.equal(plain.find(item=>item.id==='contact').path,href);
+    const menu=nav(owner,[published(owner,'contact-help','contact')]);
+    assert.equal(menu.find(item=>item.id==='contact').items.find(([id])=>id==='contact-home')[2],href);
+    for(const navigation of [undefined,plain,menu])
+      assert.deepEqual(publicSearch(query,[],[],{organization:owner,navigation}).map(item=>item.path),[href]);
+    const otherOwner=owner===team?academy:team;
+    const foreign=[{id:'custom-contact',label:query,path:'/contact?organization_id='+otherOwner,icon:'phone'}];
+    assert.deepEqual(publicSearch(query,[],[],{organization:owner,navigation:foreign}),[]);
+  }
+});
 
 test('same CMS slug in Academy and First Team has different current markers and a single owning section',()=>{
   const slug='football-guide',rows=[

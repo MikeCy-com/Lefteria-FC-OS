@@ -89,11 +89,18 @@
     </div>
   </section>
   <nav class="public-subnav" aria-label="Ακαδημία"><a href="#explore">ΓΝΩΡΙΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ</a><a href="/academy/groups">ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</a><a href="#academy-fixtures">ΑΓΩΝΕΣ</a><a href="/news?organization_id=lefteria_fc_academy">ΝΕΑ ΑΚΑΔΗΜΙΑΣ ↗</a><a href="/partners?scope=academy">ΣΥΝΕΡΓΑΤΕΣ ΑΚΑΔΗΜΙΑΣ</a><a href="/contact?organization_id=lefteria_fc_academy">ΕΠΙΚΟΙΝΩΝΙΑ</a></nav>
-  <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title"><div class="public-section-heading"><h2 id="explore-title" data-section-title>ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ <em>ΑΚΑΔΗΜΙΑ</em></h2></div>
+  <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title">
+    <div class="academy-section-heading">
+      <p class="public-eyebrow" data-section-eyebrow>ΟΔΗΓΟΣ ΑΚΑΔΗΜΙΑΣ</p>
+      <h2 id="explore-title" data-section-title>ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ <em>ΑΚΑΔΗΜΙΑ</em></h2>
+    </div>
     <div class="academy-destinations">{#each destinations as item (item.href)}<a href={item.href} class="academy-destination"><PublicIcon name={item.icon} size={26} /><h3>{item.title}</h3><p>{item.description}</p><span>ΠΕΡΙΣΣΟΤΕΡΑ <PublicIcon name="arrow" size={18} /></span></a>{/each}</div>
   </section>
   <section class="academy-key-figures public-section" aria-labelledby="academy-figures-heading" data-testid="academy-stats">
-    <div class="section-heading"><h2 id="academy-figures-heading" data-section-title>Η ΑΚΑΔΗΜΙΑ ΣΕ ΑΡΙΘΜΟΥΣ</h2></div>
+    <div class="academy-section-heading">
+      <p class="public-eyebrow" data-section-eyebrow>ΣΤΑΤΙΣΤΙΚΑ</p>
+      <h2 id="academy-figures-heading" data-section-title>Η ΑΚΑΔΗΜΙΑ ΣΕ ΑΡΙΘΜΟΥΣ</h2>
+    </div>
     <div class="academy-stats-grid">
       <div><strong>{academyStats ? String(academyStats.age_groups) : '—'}</strong><span>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</span></div>
       <div><strong>{academyStats ? String(academyStats.athletes) : '—'}</strong><span>ΑΘΛΗΤΕΣ</span></div>
@@ -145,7 +152,10 @@
     </section>
   {/if}
   <section class="academy-program-overview" aria-labelledby="academy-program-title">
-    <h2 id="academy-program-title" data-section-title>ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</h2>
+    <div>
+      <p class="public-eyebrow" data-section-eyebrow>ΠΟΔΟΣΦΑΙΡΙΚΗ ΑΝΑΠΤΥΞΗ</p>
+      <h2 id="academy-program-title" data-section-title>ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</h2>
+    </div>
     <p>Ανάπτυξη με σεβασμό στο παιδί, την ηλικία και τις ανάγκες του κάθε αθλητή.</p>
     <div class="academy-program-facts">
       <div><PublicIcon name="pin" size={27} /><span>ΠΟΛΕΙΣ / ΤΟΠΟΘΕΣΙΕΣ <strong>{academyCities.length
@@ -176,7 +186,10 @@
       </article>
     {/snippet}
     <div class="academy-age-heading">
-      <h2 id="academy-groups-title" data-section-title>ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ</h2>
+      <div>
+        <p class="public-eyebrow" data-section-eyebrow>ΗΛΙΚΙΑΚΕΣ ΚΑΤΗΓΟΡΙΕΣ</p>
+        <h2 id="academy-groups-title" data-section-title>ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ</h2>
+      </div>
       <a href="/academy/groups">ΔΕΙΤΕ ΟΛΑ ΤΑ ΤΜΗΜΑΤΑ <PublicIcon name="arrow" size={17}/></a>
     </div>
     {#if academyCities.length || academyTerritory.unassigned.length}
@@ -239,7 +252,11 @@
   </section>
   <section class="academy-reference-fees" aria-labelledby="academy-fees-heading">
     <div class="academy-fees-art" aria-hidden="true"><PublicImage src={registrationPhoto} alt="" /></div>
-    <div class="academy-fees-copy"><h2 id="academy-fees-heading" data-section-title>ΓΙΝΕ ΜΕΛΟΣ<br/>ΤΗΣ ΑΚΑΔΗΜΙΑΣ ΜΑΣ</h2>
+    <div class="academy-fees-copy">
+      <div class="academy-fees-heading">
+        <p class="public-eyebrow" data-section-eyebrow>ΕΓΓΡΑΦΕΣ</p>
+        <h2 id="academy-fees-heading" data-section-title>ΓΙΝΕ ΜΕΛΟΣ<br/>ΤΗΣ ΑΚΑΔΗΜΙΑΣ ΜΑΣ</h2>
+      </div>
       <p>Τα ισχύοντα τέλη εγγραφής και προπονήσεων επιβεβαιώνονται από την Ακαδημία κατά την αίτηση. Δεν πραγματοποιείται χρέωση σε αυτή τη σελίδα.</p>
       <a class="academy-fees-action" href="/academy/registration">ΚΑΝΕ ΕΓΓΡΑΦΗ ΤΩΡΑ <PublicIcon name="arrow" size={19}/></a>
     </div>
@@ -247,7 +264,21 @@
 
   </div>
 
-  {#if !data.available}<Unavailable />{:else}<section class="public-section section-dark" id="academy-fixtures" aria-labelledby="academy-fixtures-title"><div class="section-heading"><h2 id="academy-fixtures-title" data-section-title>ΑΓΩΝΕΣ ΑΚΑΔΗΜΙΑΣ</h2></div>{#if academyFixtures.length}<Fixtures fixtures={academyFixtures} />{:else}<p class="public-empty">Δεν έχουν καταχωριστεί αγώνες ακαδημίας.</p>{/if}</section>{/if}
+  {#if !data.available}
+    <Unavailable />
+  {:else}
+    <section class="public-section section-dark" id="academy-fixtures" aria-labelledby="academy-fixtures-title">
+      <div class="academy-section-heading">
+        <p class="public-eyebrow" data-section-eyebrow>ΑΓΩΝΙΣΤΙΚΟ ΠΡΟΓΡΑΜΜΑ</p>
+        <h2 id="academy-fixtures-title" data-section-title>ΑΓΩΝΕΣ ΑΚΑΔΗΜΙΑΣ</h2>
+      </div>
+      {#if academyFixtures.length}
+        <Fixtures fixtures={academyFixtures} />
+      {:else}
+        <p class="public-empty">Δεν έχουν καταχωριστεί αγώνες ακαδημίας.</p>
+      {/if}
+    </section>
+  {/if}
 </PublicShell>
 
 
@@ -310,11 +341,7 @@
     align-items:center;gap:20px;padding:15px clamp(24px,3vw,45px);
     min-height:75px;background:var(--lf-color-bg,#0c0d0d);border-block:1px solid var(--lf-color-border,#564524);
   }
-  .academy-program-overview h2{
-    margin:0;white-space:nowrap;font:900 clamp(20px,1.8vw,28px)/1 'Fira Sans Extra Condensed',sans-serif;
-  }
-  .academy-program-overview h2{display:flex;align-items:center;gap:12px;white-space:normal}
-  .academy-program-overview h2::before{content:"";display:block;flex:0 0 5px;height:24px;background:var(--public-gold);transform:skew(-18deg)}
+  .academy-program-overview h2 {margin:0}
   .academy-program-overview>p{margin:0;max-width:53ch;font-size:12px;line-height:1.45;color:var(--lf-color-text,#dddddd)}
   .academy-program-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
   .academy-program-facts>div{
@@ -446,13 +473,9 @@
     gap: clamp(16px, 2.4cqi, 44px);
     padding: 24px clamp(16px, 1.6cqi, 32px) 24px 10px;
   }
-  .academy-fees-copy h2 {
-    margin: 0;
-    color: inherit;
-    font: italic 900 clamp(28px, 2.6cqi, 48px)/1 var(--club-display);
-    overflow-wrap: anywhere;
-  }
-  .academy-fees-copy p { margin: 0; max-width: 29ch; font-size: 13px; line-height: 1.35; color: inherit; }
+  .academy-fees-heading { background: var(--lf-color-bg); padding: 12px 16px; justify-self: start; }
+  .academy-fees-heading h2 { margin: 0; }
+  .academy-fees-copy > p { margin: 0; max-width: 29ch; font-size: 13px; line-height: 1.35; color: inherit; }
   .academy-fees-action {
     display: inline-flex;
     align-items: center;
@@ -474,7 +497,7 @@
   }
   @container (max-width: 920px) {
     .academy-fees-copy { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; }
-    .academy-fees-copy h2 { grid-column: 1 / -1; }
+    .academy-fees-heading { grid-column: 1 / -1; }
   }
   @media(max-width:1200px){
     .academy-program-overview{grid-template-columns:1fr;gap:12px}
@@ -552,12 +575,8 @@
     padding:clamp(34px,5vw,68px) var(--club-page-padding);
     scroll-margin-top:var(--public-header,64px);
   }
-  .academy-explore .public-section-heading {
-    display:block;margin:0 0 clamp(20px,3vw,34px);padding:0;border:0;box-shadow:none;
-  }
-  .academy-explore .public-section-heading::after {
-    content:"";display:block;width:48px;height:3px;margin-top:12px;background:var(--lf-color-accent);
-  }
+  .academy-section-heading { margin: 0 0 clamp(20px, 3vw, 34px); }
+  .academy-section-heading h2 { margin: 0; }
   .academy-destination {min-width:0;overflow-wrap:anywhere}
   .academy-age-grid {gap:var(--club-card-gap)}
   .academy-age-card {border-radius:var(--club-card-radius)}
