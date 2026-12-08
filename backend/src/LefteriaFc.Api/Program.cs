@@ -302,6 +302,7 @@ app.MapAdminAnnouncementDrafts();
 app.MapAdminHub();
 app.MapAdminTrainingReviews();
 app.MapAdminTrainingAdultEditorial();
+app.MapAdminTrainingAdultPublication();
 app.MapAdminFanSubscriptionAge();
 app.MapAdminTrainingEducationalRelease();
 app.MapAdminTrainingStaffRelease();
