@@ -10,6 +10,7 @@ DECLARE
   v_player text:='ci_birthday_'||left(replace(gen_random_uuid()::text,'-',''),20);
   v_digest text:=repeat('e',64);
   v_group text:='ci_birthday_grp_'||left(replace(gen_random_uuid()::text,'-',''),12);
+  v_separator text;
   v_today date:=(statement_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
   v_day date:=make_date(2000,extract(month FROM v_today)::int,extract(day FROM v_today)::int);
   v_result jsonb;
@@ -118,6 +119,12 @@ BEGIN
        jsonb_build_array(jsonb_build_object('name','Ανδρέας','month',extract(month FROM v_day)::int,
           'day',extract(day FROM v_day)::int,'today',true))
   THEN RAISE EXCEPTION 'Public wish lost the date or included private player fields'; END IF;
+  FOREACH v_separator IN ARRAY ARRAY[chr(9),chr(160),chr(8239)] LOOP
+    UPDATE club.players SET name=v_separator||'Ανδρέας'||v_separator||'Ιδιωτικό' WHERE id=v_player;
+    IF public_content.current_home_birthdays()->0->>'name' IS DISTINCT FROM 'Ανδρέας' THEN
+      RAISE EXCEPTION 'A whitespace-separated youth surname appeared in a public wish';
+    END IF;
+  END LOOP;
   BEGIN
     PERFORM club.admin_home_birthday(v_digest,v_owner,v_player,0,false,NULL);
     RAISE EXCEPTION 'A stale birthday update succeeded';

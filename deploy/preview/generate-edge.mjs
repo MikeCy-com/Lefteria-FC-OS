@@ -321,7 +321,7 @@ function entryPattern(path,operation) {
 
 
 export const publicWebExpression = '^/(?:$|__data[.]json$|(?:team(?:/standings)?|about|contact|privacy|terms|fixtures|calendar|venues)(?:/__data[.]json)?$|(?:academy/[^/]+/(?:training|matches|results|statistics|gallery|roster))(?:/__data[.]json)?$|(?:news|academy|match|player|staff|events|partners|sponsors|seasons|pages|polls)(?:/[^/]+)?(?:/__data[.]json)?$|(?:_app|club|mobile)/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*$|favicon[.]ico$|robots[.]txt$)';
-export const publicApiExpression = '^/api/(?:current-season|public/(?:site|sections|news(?:/[^/]+)?|website/pages|polls))$';
+export const publicApiExpression = '^/api/(?:current-season|public/(?:site|birthdays|sections|news(?:/[^/]+)?|website/pages|polls))$';
 
 export function reviewedPublicReads(document) {
   // This curated list never opens a newly added anonymous API automatically.

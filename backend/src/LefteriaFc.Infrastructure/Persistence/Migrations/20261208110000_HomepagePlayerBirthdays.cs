@@ -76,7 +76,9 @@ public sealed class HomepagePlayerBirthdays : Migration
           WITH calendar AS (SELECT (statement_timestamp() AT TIME ZONE 'Asia/Nicosia')::date AS today),
           approved AS MATERIALIZED (
             SELECT p.organization_id,p.id,
-              CASE WHEN p.organization_id='lefteria_fc_academy' THEN split_part(btrim(p.name),' ',1) ELSE p.name END AS display_name,
+              CASE WHEN p.organization_id='lefteria_fc_academy' THEN
+                (regexp_match(p.name,U&'[^[:space:]\0085\00A0\1680\2000-\200A\2028\2029\202F\205F\3000]+'))[1]
+                ELSE p.name END AS display_name,
               coalesce(club.home_birthday_source_date(p.organization_id,p.id),h.entered_birth_date) AS birthday
             FROM club.home_birthday_permissions h JOIN club.players p
               ON (p.organization_id,p.id)=(h.organization_id,h.player_id)
@@ -86,7 +88,7 @@ public sealed class HomepagePlayerBirthdays : Migration
               'month',extract(month FROM a.birthday)::integer,'day',extract(day FROM a.birthday)::integer,
               'today',extract(day FROM a.birthday)=extract(day FROM c.today))
               ORDER BY extract(day FROM a.birthday),a.display_name,a.organization_id,a.id),'[]'::jsonb)
-          FROM approved a CROSS JOIN calendar c WHERE a.birthday BETWEEN DATE '1900-01-01' AND c.today
+          FROM approved a CROSS JOIN calendar c WHERE a.display_name IS NOT NULL AND a.birthday BETWEEN DATE '1900-01-01' AND c.today
             AND extract(month FROM a.birthday)=extract(month FROM c.today)
         $fn$;
         REVOKE ALL ON FUNCTION public_content.current_home_birthdays() FROM PUBLIC;

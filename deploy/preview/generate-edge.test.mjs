@@ -337,14 +337,14 @@ test('generated edge removes the browser Basic gate and preserves application au
 });
 
 test('public reads remain credential-free and private restored media remains unavailable', () => {
-  assert.equal(reviewedPublicReads(contract).length, 7);
+  assert.equal(reviewedPublicReads(contract).length, 8);
   const web = new RegExp(publicWebExpression), api = new RegExp(publicApiExpression);
   for (const path of ['/', '/__data.json', '/team', '/team/standings', '/team/standings/__data.json', '/academy/__data.json', '/academy/philosophy', '/academy/philosophy/__data.json', '/academy/u12--id/training', '/academy/u12--id/statistics/__data.json', '/privacy', '/privacy/__data.json', '/terms', '/terms/__data.json', '/news', '/news/story--id', '/news/story--id/__data.json', '/_app/immutable/chunks/part.js', '/club/logo512.png', '/mobile/club-logo.png', '/favicon.ico']) assert.ok(web.test(path), path);
   for (const path of ['/admin', '/admin/login', '/admin/__data.json', '/app', '/app/login', '/api/admin/auth/me', '/_app/../admin', '/api/mobile/auth/me', '/news/id/extra', '/privacy/extra', '/terms/extra', '/academy/philosophy/extra', '/academy/u12--id/private', '/academy/u12--id/training/extra']) assert.equal(web.test(path), false, path);
-  for (const path of ['/api/current-season', '/api/public/site', '/api/public/news', '/api/public/news/id', '/api/public/sections', '/api/public/website/pages', '/api/public/polls']) assert.ok(api.test(path), path);
+  for (const path of ['/api/current-season', '/api/public/site', '/api/public/birthdays', '/api/public/news', '/api/public/news/id', '/api/public/sections', '/api/public/website/pages', '/api/public/polls']) assert.ok(api.test(path), path);
   assert.ok(web.test('/polls') && web.test('/polls/__data.json'), 'public polls page');
-  for (const path of ['/api/current-season/extra', '/api/current-season/', '/api/current-season-alt', '/api/public/current-season', '/api/public/new-route', '/api/public/news/id/extra', '/api/public/website/pages/extra', '/api/admin/auth/login', '/api/mobile/profile', '/api/health/ready']) assert.equal(api.test(path), false, path);
-  for (const route of ['/api/public/site', '/api/current-season']) {
+  for (const path of ['/api/public/birthdays/extra', '/api/public/birthdays/', '/api/current-season/extra', '/api/current-season/', '/api/current-season-alt', '/api/public/current-season', '/api/public/new-route', '/api/public/news/id/extra', '/api/public/website/pages/extra', '/api/admin/auth/login', '/api/mobile/profile', '/api/health/ready']) assert.equal(api.test(path), false, path);
+  for (const route of ['/api/public/site', '/api/public/birthdays', '/api/current-season']) {
     const changed = structuredClone(contract);
     changed.paths[route].get.security = [{ WebAdmin: [] }];
     assert.throws(() => generateEdge(changed, hostname, digest), /anonymous/);

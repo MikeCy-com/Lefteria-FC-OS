@@ -36,7 +36,7 @@
     <label>Ημερομηνία γέννησης<input type="date" bind:value={birthDate} disabled={fromProfile||busy} /></label>
     {#if fromProfile}<small>Από το προφίλ του παίκτη.</small>{/if}
     <label><input type="checkbox" bind:checked={consented} disabled={busy} />
-      Έχω καταγεγραμμένη συγκατάθεση του παίκτη ή του κηδεμόνα για τη δημόσια ευχή.</label>
+      Έχω καταγράψει τη συγκατάθεση του ενήλικου παίκτη ή, για ανήλικο παίκτη, του κηδεμόνα του για τη δημόσια ευχή.</label>
     <button type="button" disabled={busy||(consented&&!birthDate)} onclick={()=>sync(true)}>Αποθήκευση προβολής</button>
   {:else if !busy && notice}<button type="button" onclick={()=>sync(false)}>Επαναφόρτωση</button>{/if}
   {#if busy}<p role="status">Παρακαλώ περίμενε…</p>{/if}
