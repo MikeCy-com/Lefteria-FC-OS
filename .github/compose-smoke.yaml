@@ -1,0 +1,7 @@
+# Only for the disposable Rewrite Build Compose smoke; never deploy this file.
+services:
+  proxy:
+    ports: !override
+      - target: 80
+        host_ip: 127.0.0.1
+        protocol: tcp
