@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {getContext,onMount,untrack} from 'svelte';
+  import {flushSync,getContext,onMount,untrack} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
   import {page} from '$app/state';
@@ -14,6 +14,7 @@
   import AdminClassroomCurriculum from '../../../lib/admin/AdminClassroomCurriculum.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminTrainingReview from '../../../lib/admin/AdminTrainingReview.svelte';
+  import AdminTrainingAdultEditorial from '../../../lib/admin/AdminTrainingAdultEditorial.svelte';
 
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const permitted=$derived($auth.status==='authenticated'&&$auth.session&&
@@ -27,19 +28,50 @@
     hasAdminPermission($auth.session?.user.permissions??[],'news:write')&&
     (manager||$auth.session?.user.role==='editor'));
   let organization=$state<HubOrganization|null>(null);
-  type Section='hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-fans';
-  const sections=$derived<Section[]>(['hub-library',...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[]),...(organization==='lefteria_fc_academy'&&$auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')?['hub-review' as const]:[]),'hub-fans']);
+  type Section='hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-adult'|'hub-fans';
+  const canReviewAcademy=$derived(organization==='lefteria_fc_academy'&&$auth.status==='authenticated'&&
+    $auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')&&
+    $auth.session.user.organizations.some(o=>o.id==='lefteria_fc_academy'));
+  let documentVisible=$state(false), adultSuspended=$state(false);
+  let adultInitialInspect=$state(true), adultEntry=$state(0);
+  const sections=$derived<Section[]>(['hub-library',...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[]),...(canReviewAcademy?['hub-review' as const,'hub-adult' as const]:[]),'hub-fans']);
   let sectionHash=$state(browser?window.location.hash:'');
   onMount(()=>{
     const sync=()=>{sectionHash=window.location.hash;};sync();
     window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);
-    return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync);};
+    const conceal=()=>{flushSync(()=>{documentVisible=false;adultInitialInspect=false;});};
+    const visibility=()=>{
+      if(document.visibilityState==='hidden')conceal();
+      else documentVisible=true;
+    };
+    const pagehide=()=>{
+      // BFCache may snapshot this exact document before the event returns.
+      // Unmount only this private panel synchronously, including its inputs.
+      flushSync(()=>{adultSuspended=true;documentVisible=false;adultInitialInspect=false;});
+    };
+    const pageshow=(event:PageTransitionEvent)=>{
+      if(!event.persisted||!adultSuspended)return;
+      // Restore an empty shell; only a deliberate refresh or tab entry can
+      // request either private inspector after a visibility/page suspension.
+      adultSuspended=false;visibility();
+    };
+    visibility();
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pagehide',pagehide);window.addEventListener('pageshow',pageshow);
+    return()=>{
+      window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync);
+      document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',pageshow);
+    };
   });
   $effect(()=>{void page.url.href;if(browser)sectionHash=window.location.hash;});
   const activeSection=$derived(resolveWorkspaceSection(sectionHash,sections,'hub-library'));
   function selectSection(event:MouseEvent,section:Section){
     if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     event.preventDefault();if(!sections.includes(section))return;
+    if(section==='hub-adult'&&!adultInitialInspect&&documentVisible&&!adultSuspended){
+      adultInitialInspect=true;adultEntry++;
+    }
     window.location.hash=section;sectionHash=window.location.hash;
   }
   let items=$state<HubEditorialItem[]>([]);
@@ -377,11 +409,14 @@
 
         <nav class="admin-workspace-tabs" aria-label="Εργασίες εκπαιδευτικού HUB" data-testid="admin-hub-workspace-navigation">
           {#each sections as section}
-            <a href={'#'+section} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{({ 'hub-library':'Υλικό & εγκρίσεις','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI','hub-curriculum':'Μαθήματα','hub-review':'Ρυθμίσεις εκπαίδευσης','hub-fans':'Συνδρομές' })[section]}</a>
+            <a href={'#'+section} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{({ 'hub-library':'Υλικό & εγκρίσεις','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI','hub-curriculum':'Μαθήματα','hub-review':'Ρυθμίσεις εκπαίδευσης','hub-adult':'Εκπαίδευση 18+','hub-fans':'Συνδρομές' })[section]}</a>
           {/each}
         </nav>
         {#if organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')}
           <div id="hub-review" data-workspace-panel hidden={activeSection!=='hub-review'}>{#key $auth.session.user.id}<AdminTrainingReview/>{/key}</div>
+        {/if}
+        {#if canReviewAcademy&&activeSection==='hub-adult'&&documentVisible&&!adultSuspended}
+          <div id="hub-adult" data-workspace-panel>{#key $auth.session}{#key adultEntry}<AdminTrainingAdultEditorial initialInspect={adultInitialInspect}/>{/key}{/key}</div>
         {/if}
         {#if canWrite}
           <section id="hub-create" data-workspace-panel hidden={activeSection!=='hub-create'} class="panel" aria-labelledby="human-draft-title">
