@@ -6,7 +6,9 @@ import {compile} from 'svelte/compiler';
 const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 
 test('website contact submits a private request and only acknowledges a committed receipt',()=>{
- const source=read('routes/contact/+page.svelte');
+ const source=read('lib/public/PublicContactForm.svelte');
+ assert.match(read('routes/contact/+page.svelte'),/<PublicContactForm organization=\{data.organization\}/);
+ assert.match(read('routes/academy/+page.svelte'),/<PublicContactForm organization="lefteria_fc_academy"/);
  assert.ok(compile(source,{filename:'contact.svelte',generate:'server'}).js.code.length>100);
  assert.match(source,/fetch\('\/api\/public\/contact'/);
  assert.match(source,/credentials:'omit'/);

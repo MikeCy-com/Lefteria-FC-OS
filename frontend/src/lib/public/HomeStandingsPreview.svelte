@@ -13,7 +13,7 @@
 
 <section class="home-standings" class:compact aria-labelledby="home-standings-title" data-testid="home-standings-preview">
   <header>
-    <div><p class="public-eyebrow">{rows[0]?.competition || 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p><h2 id="home-standings-title">ΒΑΘΜΟΛΟΓΙΑ</h2></div>
+    <div><p class="public-eyebrow" data-section-eyebrow>{rows[0]?.competition || 'ΠΡΩΤΗ ΟΜΑΔΑ'}</p><h2 id="home-standings-title" data-section-title>ΒΑΘΜΟΛΟΓΙΑ</h2></div>
     <a href="/team/standings">ΠΛΗΡΗΣ ΒΑΘΜΟΛΟΓΙΑ <Icon name="arrow" size={17} /></a>
   </header>
   {#if rows.length}

@@ -45,7 +45,7 @@
     <section class="py-10 md:py-20 px-4 md:px-6 about-history">
       <div class="max-w-7xl mx-auto grid lg:grid-cols-2 gap-6 lg:gap-12 items-center">
         <div>
-          <h2 class="text-4xl about-copy-primary mb-6 section-heading">{data.aboutHistory?.heading ?? 'Η Ιστορια μας'}</h2>
+          <h2 class="text-4xl about-copy-primary mb-6 section-heading" data-section-title>{data.aboutHistory?.heading ?? 'Η Ιστορια μας'}</h2>
           <div class="space-y-4 about-copy-body">
             {#if data.aboutHistory}
               {#each data.aboutHistory.paragraphs as paragraph, index (index)}
@@ -82,7 +82,7 @@
 
     <section class="py-10 md:py-20 px-4 md:px-6 about-dark-surface about-values">
       <div class="max-w-7xl mx-auto">
-        <h2 class="text-4xl about-copy-primary mb-12 text-center">Οι Αξιες μας</h2>
+        <h2 class="text-4xl about-copy-primary mb-12 text-center" data-section-title>Οι Αξιες μας</h2>
         <div class="grid md:grid-cols-3 gap-8">
           {#each values as value, i}
 <div class="card p-8 text-center">
@@ -101,7 +101,7 @@
         <div class="grid lg:grid-cols-2 gap-6 lg:gap-12 items-center">
           <div>
             <span class="badge badge-secondary mb-4">Εδρα</span>
-            <h2 class="text-4xl about-copy-primary mb-6 section-heading">Γηπεδο Αετου</h2>
+            <h2 class="text-4xl about-copy-primary mb-6 section-heading" data-section-title>Γηπεδο Αετου</h2>
             <div class="space-y-4 about-copy-body">
               <p>
                 Η έδρα μας, το Γήπεδο Αετού, βρίσκεται στην καρδιά της Λεμεσού.

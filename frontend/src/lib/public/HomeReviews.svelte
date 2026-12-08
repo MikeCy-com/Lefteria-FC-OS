@@ -14,8 +14,8 @@
   <section class="home-reviews" data-testid="reviews-strip" aria-labelledby="home-reviews-heading">
     <div class="home-reviews-heading">
       <div>
-        <p class="public-eyebrow">ΚΡΙΤΙΚΕΣ</p>
-        <h2 id="home-reviews-heading">Τι λένε για εμάς</h2>
+        <p class="public-eyebrow" data-section-eyebrow>ΚΡΙΤΙΚΕΣ</p>
+        <h2 id="home-reviews-heading" data-section-title>Τι λένε για εμάς</h2>
       </div>
       <div class="home-reviews-summary" data-testid="home-reviews-summary">
         <p class="home-reviews-stars" aria-hidden="true">{'★'.repeat(summary.stars)}{'☆'.repeat(5 - summary.stars)}</p>

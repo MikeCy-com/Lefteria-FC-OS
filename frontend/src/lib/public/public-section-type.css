@@ -1,31 +1,22 @@
-/* Native section titles share the compact voting-callout scale. CMS blocks,
- * page-level h1s, card titles, and admin/member screens aren't targeted. The
- * published global-design type rules keep precedence for their own tokens. */
-.public-site[data-experience="club"] .public-main :is(
-  .public-section-heading, .section-heading, .potm-label, .match-centre > header,
-  .home-standings > header, .home-reviews-heading, .home-academy-content,
-  .organization-sponsor-heading, .contact-info-column, .contact-form-column,
-  .academy-reviews-heading, .academy-age-heading, .academy-program-overview,
-  .academy-philosophy-copy, .academy-enquiry, .academy-group-roster,
-  .group-information, .group-matches, .academy-group-statistics, .academy-group-gallery
-) h2,
-.public-site[data-experience="club"] .public-main :is(.catalog-block, .catalog-prose, .catalog-results-heading) > h2 {
-  color: var(--lf-color-text, #fff);
-  font: 700 clamp(22px, 2.4vw, 32px)/1.04 var(--club-display, 'Fira Sans Extra Condensed', sans-serif);
+/* Editorial section titles share the voting callout's type on every native
+   route. Metadata, page titles, content cards and CMS blocks own their type. */
+.public-site[data-experience="club"] .public-main [data-section-title] {
+  color: var(--lf-color-text, #fff) !important;
+  font: 700 clamp(22px, 2.4vw, 32px)/1.04 var(--club-font-display, 'Fira Sans Extra Condensed', sans-serif) !important;
+  letter-spacing: normal;
+  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
-.public-site[data-experience="club"] .public-main :is(
-  .public-section-heading, .section-heading, .potm-label, .match-centre > header,
-  .home-standings > header, .home-reviews-heading, .home-academy-content,
-  .organization-sponsor-heading, .academy-philosophy-copy, .academy-enquiry,
-  .academy-reviews-heading, .academy-group-roster, .group-matches,
-  .academy-group-statistics, .academy-group-gallery
-) :is(.public-eyebrow, .home-academy-eyebrow) {
+
+.public-site[data-experience="club"] .public-main [data-section-title] :is(em, .title-accent) {
   color: var(--lf-color-accent, #f6bb38);
-  font-size: 11px;
-  font-weight: 700;
+  font: inherit;
+}
+
+.public-site[data-experience="club"] .public-main [data-section-eyebrow] {
+  color: var(--lf-color-accent, #f6bb38) !important;
+  font: 700 11px/1.2 var(--club-font-body, 'Fira Sans', sans-serif) !important;
   letter-spacing: .08em;
-  line-height: 1.2;
   margin: 0 0 7px;
   text-transform: uppercase;
 }

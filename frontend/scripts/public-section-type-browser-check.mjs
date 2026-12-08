@@ -54,6 +54,7 @@ try{
           eyebrowSize:eyebrow.fontSize,eyebrowColor:eyebrow.color};
       });
       const standard=await measure(vote);
+      assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       assert.equal(standard.size,width===390?'22px':'32px');
       assert.equal(standard.eyebrowSize,'11px');
       assert.deepEqual(await measure(news),standard);
@@ -67,16 +68,21 @@ try{
         ])site.style.setProperty(key,value);
       });
       const themed=await measure(vote);
-      assert.equal(themed.size,width===390?'29px':'35px');
-      assert.match(themed.family,/Georgia/);
+      assert.equal(themed.size,standard.size);
+      assert.equal(themed.family,standard.family);
+      assert.equal(themed.color,'rgb(234, 234, 234)');
+      assert.equal(themed.eyebrowColor,'rgb(219, 180, 50)');
       assert.deepEqual(await measure(news),themed);
       assert.deepEqual(await measure(native),themed);
 
       for (const [route, selectors] of [
         ['/contact', ['.contact-info-column > h2', '.contact-form-column > h2']],
+        ['/academy/philosophy',['#philosophy-values-heading','#philosophy-approach-heading']],
+        ['/academy/groups',['#groups-heading','#academy-groups-philosophy-title']],
         ['/academy', ['#academy-groups-title', '#academy-program-title', '#academy-philosophy-title', '.academy-enquiry h2']]
       ]) {
         await page.goto(origin + route, {waitUntil:'networkidle'});
+        assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
         for (const selector of selectors) {
           const title = await page.locator(selector).evaluate(heading=>{
             const style=getComputedStyle(heading);
@@ -88,7 +94,7 @@ try{
       }
     } finally {await page.close();}
   }
-  console.log('Home, contact and Academy section headings matched voting typography at 390 and 1440; published homepage type overrides passed.');
+  console.log('Home, contact and Academy section headings matched voting typography at 390 and 1440; voting hierarchy stayed consistent with a published theme.');
 } finally {
   await browser?.close();
   runtime?.kill();

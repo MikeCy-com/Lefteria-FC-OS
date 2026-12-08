@@ -32,9 +32,10 @@ test('canonical Contact slot stays out of menus, routes and public contact data'
   assert.match(api,/ValidateCanonicalContactLead\(slug, body\.Page\)/);
   assert.match(loader,/canonicalContactLead\(pages,site\.organization\)/);
   assert.match(contact,/\{#if data\.contactLead\}<p class="contact-lead">\{data\.contactLead\}<\/p>\{\/if\}/);
-  assert.match(contact,/contactEmailDraftHref/);
+  const form=readFileSync(new URL('../src/lib/public/PublicContactForm.svelte',import.meta.url),'utf8');
+  assert.match(form,/contactEmailDraftHref/);
   assert.match(contact,/safeContactEmail\(club\?\.email\)/);
-  assert.match(contact,/data-testid="contact-form"/);
+  assert.match(form,/data-testid="contact-form"/);
   assert.ok(compile(contact,{filename:'contact/+page.svelte',generate:'server'}).js.code.length>100);
 });
 

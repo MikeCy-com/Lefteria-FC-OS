@@ -39,7 +39,7 @@
         {#if data.tab === 'tickets'}
           <section class="store-section" aria-labelledby="shop-tickets-heading" data-testid="tickets-section">
             <div class="store-section-heading">
-              <h2 id="shop-tickets-heading">Εισιτήρια</h2>
+              <h2 id="shop-tickets-heading" data-section-title>Εισιτήρια</h2>
               <span>{data.tickets.length} {data.tickets.length === 1 ? 'καταχώριση' : 'καταχωρίσεις'}</span>
             </div>
             {#if data.tickets.length === 0}
@@ -66,7 +66,7 @@
         {:else}
           <section class="store-section" aria-labelledby="shop-products-heading" data-testid="merchandise-section">
             <div class="store-section-heading">
-              <h2 id="shop-products-heading">Επίσημα προϊόντα</h2>
+              <h2 id="shop-products-heading" data-section-title>Επίσημα προϊόντα</h2>
               <span>{catalog.items.length} {catalog.items.length === 1 ? 'προϊόν' : 'προϊόντα'}</span>
             </div>
             {#if !data.products.length}

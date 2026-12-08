@@ -78,7 +78,7 @@
         </article>
       {/if}
       {#if remainingArticles.length}
-        {#if featuredArticle}<h2 class="news-list-title">Τελευταία νέα</h2>{/if}
+        {#if featuredArticle}<h2 class="news-list-title" data-section-title>Τελευταία νέα</h2>{/if}
         <NewsCards articles={remainingArticles} newsScope={data.newsScope} />
       {:else if !featuredArticle}
         <p class="public-empty" data-testid="public-news-empty">Δεν υπάρχουν δημοσιευμένα νέα.</p>

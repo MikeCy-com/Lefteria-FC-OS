@@ -8,19 +8,19 @@
 
   // Source-parity content: Lefteria-FC/frontend/src/pages/AcademyPhilosophyPage.jsx.
   const values: { icon: PublicIconName; title: string; description: string }[] = [
-    { icon: 'heart', title: 'ΠΑΘΟΣ', description: 'Καλλιεργουμε την αγαπη για το ποδοσφαιρο. Καθε προπονηση ειναι μια ευκαιρια να ζησεις τη χαρα του αθληματος.' },
-    { icon: 'shield', title: 'ΠΕΙΘΑΡΧΙΑ', description: 'Μαθαινουμε στους νεους αθλητες τη σημασια της δεσμευσης, της συνεπειας και του σεβασμου.' },
-    { icon: 'users', title: 'ΟΜΑΔΙΚΟΤΗΤΑ', description: 'Το ποδοσφαιρο ειναι ομαδικο αθλημα. Χτιζουμε δεσμους, εμπιστοσυνη και συνεργασια.' },
-    { icon: 'target', title: 'ΑΝΑΠΤΥΞΗ', description: 'Καθε παικτης εχει ατομικο πλανο αναπτυξης. Εστιαζουμε στη βελτιωση, οχι μονο στο αποτελεσμα.' },
-    { icon: 'star', title: 'ΑΡΙΣΤΕΙΑ', description: 'Στοχευουμε στο υψηλοτερο επιπεδο σε ο,τι κανουμε. Απο την προπονηση μεχρι τη συμπεριφορα.' },
-    { icon: 'zap', title: 'ΚΑΙΝΟΤΟΜΙΑ', description: 'Χρησιμοποιουμε συγχρονες μεθοδους προπονησης και τεχνολογια για την αναπτυξη των αθλητων.' }
+    { icon: 'heart', title: 'ΠΑΘΟΣ', description: 'Καλλιεργούμε την αγάπη για το ποδόσφαιρο. Κάθε προπόνηση είναι μια ευκαιρία να ζήσεις τη χαρά του αθλήματος.' },
+    { icon: 'shield', title: 'ΠΕΙΘΑΡΧΙΑ', description: 'Μαθαίνουμε στους νέους αθλητές τη σημασία της δέσμευσης, της συνέπειας και του σεβασμού.' },
+    { icon: 'users', title: 'ΟΜΑΔΙΚΟΤΗΤΑ', description: 'Το ποδόσφαιρο είναι ομαδικό άθλημα. Χτίζουμε δεσμούς, εμπιστοσύνη και συνεργασία.' },
+    { icon: 'target', title: 'ΑΝΑΠΤΥΞΗ', description: 'Κάθε παίκτης έχει ατομικό πλάνο ανάπτυξης. Εστιάζουμε στη βελτίωση, όχι μόνο στο αποτέλεσμα.' },
+    { icon: 'star', title: 'ΑΡΙΣΤΕΙΑ', description: 'Στοχεύουμε στο υψηλότερο επίπεδο σε ό,τι κάνουμε, από την προπόνηση μέχρι τη συμπεριφορά.' },
+    { icon: 'zap', title: 'ΚΑΙΝΟΤΟΜΙΑ', description: 'Χρησιμοποιούμε σύγχρονες μεθόδους προπόνησης και τεχνολογία για την ανάπτυξη των αθλητών.' }
   ];
 
   const approaches = [
-    { title: 'Εξατομικευμενη Αναπτυξη', description: 'Καθε παικτης αξιολογειται ξεχωριστα. Δημιουργουμε ατομικα πλανα αναπτυξης με βαση τις αναγκες και τα δυνατα σημεια του καθε αθλητη.' },
-    { title: 'Δομημενο Προγραμμα', description: 'Ακολουθουμε ενα επιστημονικα τεκμηριωμενο προγραμμα προπονησης που εξελισσεται αναλογα με την ηλικια και το επιπεδο καθε ομαδας.' },
-    { title: 'Ασφαλες Περιβαλλον', description: 'Η ασφαλεια και η ευημερια των αθλητων μας ειναι η πρωτη μας προτεραιοτητα. Καθε παιδι πρεπει να νιωθει ασφαλες.' },
-    { title: 'Συνεργασια με Γονεις', description: 'Οι γονεις ειναι αναποσπαστο μερος του ταξιδιου. Παρεχουμε τακτικη ενημερωση, αξιολογησεις και ανοιχτη επικοινωνια.' }
+    { title: 'Εξατομικευμένη ανάπτυξη', description: 'Κάθε παίκτης αξιολογείται ξεχωριστά. Δημιουργούμε ατομικά πλάνα ανάπτυξης με βάση τις ανάγκες και τα δυνατά σημεία του κάθε αθλητή.' },
+    { title: 'Δομημένο πρόγραμμα', description: 'Ακολουθούμε ένα επιστημονικά τεκμηριωμένο πρόγραμμα προπόνησης που εξελίσσεται ανάλογα με την ηλικία και το επίπεδο κάθε ομάδας.' },
+    { title: 'Ασφαλές περιβάλλον', description: 'Η ασφάλεια και η ευημερία των αθλητών μας είναι η πρώτη μας προτεραιότητα. Κάθε παιδί πρέπει να νιώθει ασφαλές.' },
+    { title: 'Συνεργασία με γονείς', description: 'Οι γονείς είναι αναπόσπαστο μέρος της διαδρομής. Παρέχουμε τακτική ενημέρωση, αξιολογήσεις και ανοιχτή επικοινωνία.' }
   ];
 </script>
 
@@ -33,12 +33,12 @@
   <div class="academy-philosophy" data-testid="philosophy-page">
     <section class="philosophy-hero" aria-labelledby="philosophy-heading">
       <div class="philosophy-container">
-        <p class="philosophy-eyebrow">Ακαδημια Λευτεριά FC</p>
+        <p class="philosophy-eyebrow">Ακαδημία Λευτεριά FC</p>
         <h1 id="philosophy-heading" class="philosophy-title">
           Η ΦΙΛΟΣΟΦΙΑ <span>ΜΑΣ</span>
         </h1>
         <p class="philosophy-lead">
-          {data.editorialLead ?? 'Πιστευουμε οτι καθε νεος αθλητης αξιζει ενα περιβαλλον που τον αναπτυσσει ολοπλευρα — τεχνικα, τακτικα, σωματικα και ψυχολογικα.'}
+          {data.editorialLead ?? 'Πιστεύουμε ότι κάθε νέος αθλητής αξίζει ένα περιβάλλον που τον βοηθά να αναπτυχθεί ολόπλευρα, τεχνικά, τακτικά, σωματικά και ψυχολογικά.'}
         </p>
       </div>
     </section>
@@ -46,7 +46,7 @@
 
     <section class="philosophy-section" aria-labelledby="philosophy-values-heading">
       <div class="philosophy-container">
-        <h2 id="philosophy-values-heading" class="philosophy-section-title">ΟΙ ΑΞΙΕΣ <span>ΜΑΣ</span></h2>
+        <h2 id="philosophy-values-heading" class="philosophy-section-title" data-section-title>ΟΙ ΑΞΙΕΣ <span>ΜΑΣ</span></h2>
         <div class="philosophy-accent-bar" aria-hidden="true"></div>
         <div class="philosophy-values">
           {#each values as value, i (value.title)}
@@ -63,7 +63,7 @@
 
     <section class="philosophy-section" aria-labelledby="philosophy-approach-heading" data-testid="approach-section">
       <div class="philosophy-container">
-        <h2 id="philosophy-approach-heading" class="philosophy-section-title">Η ΠΡΟΣΕΓΓΙΣΗ <span>ΜΑΣ</span></h2>
+        <h2 id="philosophy-approach-heading" class="philosophy-section-title" data-section-title>Η ΠΡΟΣΕΓΓΙΣΗ <span>ΜΑΣ</span></h2>
         <div class="philosophy-accent-bar" aria-hidden="true"></div>
         <div class="philosophy-approaches">
           {#each approaches as approach (approach.title)}

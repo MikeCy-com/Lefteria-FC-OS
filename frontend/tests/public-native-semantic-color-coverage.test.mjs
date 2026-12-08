@@ -45,7 +45,7 @@ test('image URLs, content and native workflows are not replaced by page palette 
   assert.match(registration,/getComputedStyle\(el\)\.getPropertyValue\('--public-gold'\)/);
   assert.match(registration,/getContext\('2d'\)/);
   assert.match(academy,/data-testid="academy-stats"/);
-  assert.match(contact,/data-testid="contact-form"/);
+  assert.match(contact,/<PublicContactForm organization=\{data.organization\}/);
   assert.match(team,/data-testid="public-team-selector"/);
   for(const source of [academy,contact,registration,team])
     assert.doesNotMatch(source,/<img[^>]+src="https:\/\/source\.unsplash\.com/,

@@ -40,7 +40,7 @@
     activeMatchItem.id===item.id : navigationActive(item,page.url,organization);
   const category = $derived(websiteNavigation.find(item => item.id === selectedCategory));
   const items = $derived(category ? categoryLinks(category, groups) : []);
-  const name = $derived(club?.name || 'ΛΕΥΤΕΡΙΑ FC');
+  const name = 'ΛΕΥΤΕΡΙΑ FC';
   let route = '';
   $effect(() => { const next = page.url.pathname + page.url.search; if (next !== route) { route = next; close(false); selectedCategory = null; railCategory = null; } });
   async function open(id: string | null = null) {

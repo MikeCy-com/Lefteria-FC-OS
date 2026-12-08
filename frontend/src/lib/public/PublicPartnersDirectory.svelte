@@ -21,7 +21,7 @@
   </header>
   <div class="partners-index">
     <div class="index-heading">
-      <h2>ΟΙ <em>ΣΥΝΕΡΓΑΤΕΣ</em> ΜΑΣ</h2>
+      <h2 data-section-title>ΟΙ <em>ΣΥΝΕΡΓΑΤΕΣ</em> ΜΑΣ</h2>
       <nav aria-label="Ενότητα συνεργατών">
         {#each scopes as option}
           <a href={catalogListHref('partners',option.scope)} aria-current={data.scope===option.scope ? 'page' : undefined}>{option.label}</a>
@@ -52,7 +52,7 @@
       <p class="catalog-empty">Δεν έχουν δημοσιευτεί συνεργάτες για αυτή την ενότητα.</p>
     {/if}
     <aside class="join-partners">
-      <h2>ΓΙΝΕ <em>ΣΥΝΕΡΓΑΤΗΣ</em></h2>
+      <h2 data-section-title>ΓΙΝΕ <em>ΣΥΝΕΡΓΑΤΗΣ</em></h2>
       <p>Θέλεις να γίνεις συνεργάτης της Λευτεριάς FC; Επικοινώνησε με την ομάδα μας.</p>
       <a class="public-button" href={contact}>Επικοινωνία <PublicIcon name="arrow" size={17}/></a>
     </aside>

@@ -100,7 +100,7 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.equal(list.organization,'lefteria_fc_academy');
     const {default:ListPage}=await import('../src/routes/academy/groups/+page.svelte');
     const listHtml=render(ListPage,{props:{data:list}}).body;
-    assert.match(listHtml,/ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ|ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ/);
+    assert.match(listHtml,/Ηλικιακές κατηγορίες/);
     assert.ok(listHtml.includes(academyGroupLink(group)));
     assert.match(listHtml,/Καταχωρισμένο γήπεδο/);
     assert.equal(list.sectionsAvailable,true);

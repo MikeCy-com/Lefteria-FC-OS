@@ -10,19 +10,21 @@ const read = name => readFileSync(new URL('../src/'+name,import.meta.url),'utf8'
 test('Contact keeps the selected organization directory and accessible form with verified receipt',()=>{
   const page=read('routes/contact/+page.svelte');
   assert.doesNotThrow(()=>compile(page,{filename:'contact/+page.svelte',generate:'server'}));
-  for(const id of ['contact-page','contact-details','contact-form','contact-name','contact-email','contact-subject','contact-message','contact-submit'])
-    assert.match(page,new RegExp('data-testid="'+id+'"'));
+  const form=read('lib/public/PublicContactForm.svelte');
+  for(const id of ['contact-page','contact-details']) assert.match(page,new RegExp('data-testid="'+id+'"'));
+  for(const id of ['contact-form','contact-name','contact-email','contact-subject','contact-message','contact-submit'])
+    assert.match(form,new RegExp('data-testid="'+id+'"'));
   for(const label of ['Πληροφορίες Ακαδημίας','Πληροφορίες συλλόγου','Στείλτε μήνυμα','ΔΙΕΥΘΥΝΣΗ','ΤΗΛΕΦΩΝΟ','EMAIL'])
     assert.ok(page.includes(label),label);
-  assert.match(page,/organization_id=lefteria_fc_academy/);
+  assert.match(page,/<PublicContactForm organization=\{data.organization\}/);
   assert.match(page,/safeContactEmail\(club\?\.email\)/);
-  assert.match(page,/contactEmailDraftHref\(validEmail/);
-  assert.match(page,/fetch\('\/api\/public\/contact'/);
-  assert.match(page,/response.status!==202/);
-  assert.match(page,/\.code!=='received'/);
-  assert.match(page,/Δεν έχει επιβεβαιωθεί παραλαβή/);
-  assert.doesNotMatch(page,/axios\.post\(|σας εστάλη επιτυχώς/);
-  assert.match(page,/aria-current=\{data\.organization === 'lefteria_fc_academy'/);
+  assert.match(form,/contactEmailDraftHref\(validEmail/);
+  assert.match(form,/fetch\('\/api\/public\/contact'/);
+  assert.match(form,/response.status!==202/);
+  assert.match(form,/\.code!=='received'/);
+  assert.match(form,/Δεν έχει επιβεβαιωθεί παραλαβή/);
+  assert.doesNotMatch(form,/axios\.post\(|σας εστάλη επιτυχώς/);
+  assert.doesNotMatch(page,/aria-label="Στοιχεία οργανισμού"|href="\/contact\?organization_id=/);
 });
 
 test('Contact draft uses published recipient only, encodes CRLF and rejects unsafe/incomplete addresses',()=>{

@@ -31,7 +31,7 @@
   <section class="organization-sponsor-strip" aria-label={`Χορηγοί ${owner}`}
     data-testid="organization-sponsor-strip" data-organization={organization}>
     <div class="organization-sponsor-heading">
-      <h2>ΧΟΡΗΓΟΙ {owner}</h2>
+      <h2 data-section-title>ΧΟΡΗΓΟΙ <span class="title-accent">{owner}</span></h2>
       <a href={directory} data-testid="organization-sponsor-directory">ΟΛΟΙ ΟΙ ΧΟΡΗΓΟΙ <span aria-hidden="true">→</span></a>
     </div>
     <div class="organization-sponsor-grid">

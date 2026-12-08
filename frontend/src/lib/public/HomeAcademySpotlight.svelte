@@ -16,14 +16,14 @@
   data-testid="home-academy-spotlight">
   <div class="home-academy-image"><EditorialPhoto src={image} fallback={publicImages.academy} /></div>
   <div class="home-academy-content">
-    <p class="home-academy-eyebrow">Ακαδημία Λευτεριάς FC</p>
+    <p class="home-academy-eyebrow" data-section-eyebrow>Ακαδημία Λευτεριάς FC</p>
     {#if spotlightWords}
-      <h2 id="home-academy-title" data-testid="home-academy-approved-title">
+      <h2 id="home-academy-title" data-testid="home-academy-approved-title" data-section-title>
         {#each spotlightWords as word, index (index)}{#if index>0} <span>·</span> {/if}{word}{/each}
       </h2>
       <p data-testid="home-academy-approved-copy">{editorial?.blocks[1]?.text}</p>
     {:else}
-      <h2 id="home-academy-title">ΑΝΑΠΤΥΞΗ <span>·</span> ΠΑΙΔΕΙΑ <span>·</span> ΟΝΕΙΡΑ</h2>
+      <h2 id="home-academy-title" data-section-title>ΑΝΑΠΤΥΞΗ <span>·</span> ΠΑΙΔΕΙΑ <span>·</span> ΟΝΕΙΡΑ</h2>
       <p>Κάθε παιδί έχει τη δική του διαδρομή. Γνώρισε τα τμήματα,
         τους ανθρώπους και την ποδοσφαιρική φιλοσοφία της Ακαδημίας μας.</p>
     {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import PublicShell from '../../../lib/public/PublicShell.svelte';
-  import PublicImage from '../../../lib/public/PublicImage.svelte';
+  import EditorialPhoto from '../../../lib/public/EditorialPhoto.svelte';
+  import { publicImages } from '../../../lib/public/images';
   import AcademyDirectoryGroupCard from '../../../lib/public/AcademyDirectoryGroupCard.svelte';
   import { buildAcademyTerritoryDirectory } from '../../../lib/public/academy-territory-directory';
   import { academyGroupLink } from '../../../lib/public/navigation';
@@ -26,15 +27,15 @@
 <svelte:head><title>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content="Τα ηλικιακά τμήματα της ακαδημίας Λευτεριά FC, οι χώροι και τα προγράμματα προπονήσεών τους." /></svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups}>
   <section class="academy-intro" data-testid="academy-groups-hero">
-    {#if academyImage}<div class="academy-groups-hero-image"><PublicImage src={academyImage} alt="" eager /></div>{/if}
+    <div class="academy-groups-hero-image"><EditorialPhoto src={academyImage} fallback={publicImages.academy} eager /></div>
     <div class="academy-groups-hero-copy">
-    <p class="public-eyebrow">Ακαδημία Λευτεριάς FC</p><h1>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</h1>
+    <p class="public-eyebrow">Ανάπτυξη νέων</p><h1>ΛΕΥΤΕΡΙΑ FC <span>ACADEMY</span></h1>
     <p class="intro-copy">{data.editorialLead ?? 'Γνώρισε τα τμήματά μας και βρες τις πληροφορίες προπονήσεων και αγώνων για κάθε ηλικιακή ομάδα.'}</p>
     <nav class="academy-section-links" aria-label="Ακαδημία"><a href="#groups-heading">Κατάλογος τμημάτων</a><a href="/academy/registration">Εγγραφή αθλητή</a><a href="/academy/philosophy">Η φιλοσοφία μας</a></nav>
     </div>
   </section>
   <section class="academy-directory" aria-labelledby="groups-heading">
-    <div class="directory-heading"><h2 id="groups-heading">ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ</h2><span>{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span></div>
+    <div class="directory-heading"><h2 id="groups-heading" data-section-title>Ηλικιακές κατηγορίες</h2><span>{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span></div>
     {#if territory.cities.length}
       <nav class="academy-city-index" aria-label="Πόλεις της ακαδημίας" data-testid="academy-city-navigation">
         {#each territory.cities as city (city.id)}
@@ -80,8 +81,8 @@
   </section>
   <section class="academy-groups-philosophy public-section" aria-labelledby="academy-groups-philosophy-title" data-testid="academy-groups-philosophy">
     <div class="academy-groups-philosophy-copy">
-      <p class="public-eyebrow">ΦΙΛΟΣΟΦΙΑ ΑΝΑΠΤΥΞΗΣ</p>
-      <h2 id="academy-groups-philosophy-title">Η ΑΝΑΠΤΥΞΙΑΚΗ ΜΑΣ <em>ΦΙΛΟΣΟΦΙΑ</em></h2>
+      <p class="public-eyebrow" data-section-eyebrow>ΦΙΛΟΣΟΦΙΑ ΑΝΑΠΤΥΞΗΣ</p>
+      <h2 id="academy-groups-philosophy-title" data-section-title>Η ΑΝΑΠΤΥΞΙΑΚΗ ΜΑΣ <em>ΦΙΛΟΣΟΦΙΑ</em></h2>
       <p>Στην Ακαδημία της Λευτεριά FC πιστεύουμε στην ολιστική ανάπτυξη των νέων αθλητών. Η τεχνική κατάρτιση, η τακτική κατανόηση, η φυσική κατάσταση και η ψυχική ανθεκτικότητα εξελίσσονται μαζί.</p>
       <ul>
         <li>Ατομική εξέλιξη πάνω από τα αποτελέσματα σε επίπεδο νέων.</li>
@@ -122,8 +123,8 @@
     </div>
   </section>
   <section class="academy-groups-registration public-section" data-testid="academy-groups-registration">
-    <p class="public-eyebrow">ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC</p>
-    <h2>ΕΝΤΥΠΟ <em>ΕΓΓΡΑΦΗΣ</em></h2>
+    <p class="public-eyebrow" data-section-eyebrow>ΑΚΑΔΗΜΙΑ ΛΕΥΤΕΡΙΑ FC</p>
+    <h2 data-section-title>ΕΝΤΥΠΟ <em>ΕΓΓΡΑΦΗΣ</em></h2>
     <p>Δες τη διαδικασία εγγραφής και γίνε μέρος της οικογένειας της Ακαδημίας.</p>
     <a href="/academy/registration" class="public-button" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ ↗</a>
   </section>
@@ -131,6 +132,7 @@
 
 
 <style>
+  .academy-groups-hero-copy h1 span {color:var(--lf-color-accent)}
   .academy-groups-hero-copy h1 {text-wrap:balance;overflow-wrap:anywhere}
   .academy-directory h2 {scroll-margin-top:calc(var(--public-header) + 10px)}
   .academy-cards {gap:var(--club-card-gap)}

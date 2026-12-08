@@ -27,7 +27,7 @@
     </header>
     <div class="policy-workspace">
       <nav class="policy-outline" aria-label="Περιεχόμενα εγγράφου">
-        <h2>Περιεχόμενα</h2>
+        <h2 data-section-title>Περιεχόμενα</h2>
         <ol>
           {#each contents as [anchor, label] (anchor)}
             <li><a href={'#'+anchor}>{label}</a></li>

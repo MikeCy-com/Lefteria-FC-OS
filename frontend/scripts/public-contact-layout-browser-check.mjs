@@ -58,7 +58,8 @@ try{
       const organization=page.getByRole('navigation',{name:'Στοιχεία οργανισμού'});
       const main=page.getByTestId('public-main');
       const details=main.getByTestId('contact-details');
-      assert.equal(await organization.getByRole('link',{name:'ΛΕΥΤΕΡΙΑ FC'}).getAttribute('aria-current'),'page');
+      assert.equal(await organization.count(),0);
+      assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       assert.equal(await details.getByRole('link',{name:'club@example.test'}).getAttribute('href'),'mailto:club@example.test');
       assert.equal(await main.getByText('Επικοινωνήστε μαζί μας',{exact:true}).isVisible(),true);
       const info=await details.locator('.contact-info-column').boundingBox();
@@ -67,11 +68,11 @@ try{
       if(width>=1024)assert.ok(info.x+info.width<form.x&&Math.abs(info.y-form.y)<2,'The directory sits to the left of the form');
       else assert.ok(info.y+info.height<form.y&&Math.abs(info.x-form.x)<2,'The form stacks below the directory on phones');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-      await organization.getByRole('link',{name:'ΑΚΑΔΗΜΙΑ'}).click();
-      await page.waitForURL('**/contact?organization_id=lefteria_fc_academy');
+      await page.goto(origin+'/contact?organization_id=lefteria_fc_academy',{waitUntil:'networkidle'});
       await details.getByRole('link',{name:'academy@example.test'}).waitFor();
       assert.equal(await details.getByRole('link',{name:'club@example.test'}).count(),0);
-      assert.equal(await organization.getByRole('link',{name:'ΑΚΑΔΗΜΙΑ'}).getAttribute('aria-current'),'page');
+      assert.equal(await organization.count(),0);
+      assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       const formElement=details.getByTestId('contact-form');
       await formElement.getByTestId('contact-name').fill('Synthetic Tester');
       await formElement.getByTestId('contact-email').fill('tester@example.test');
@@ -90,6 +91,17 @@ try{
       await submit.click();
       await formElement.getByTestId('contact-received').waitFor();
       assert.equal(posts.length,2);
+      await page.goto(origin+'/academy',{waitUntil:'networkidle'});
+      const trial=page.getByTestId('academy-enquiry-section').getByTestId('contact-form');
+      await trial.getByTestId('contact-name').fill('Synthetic Parent');
+      await trial.getByTestId('contact-email').fill('parent@example.test');
+      assert.equal(await trial.getByTestId('contact-subject').count(),0);
+      await trial.getByTestId('contact-message').fill('Synthetic Academy trial enquiry.');
+      await trial.getByRole('checkbox').check();
+      await trial.getByTestId('contact-submit').click();
+      await trial.getByTestId('contact-received').waitFor();
+      assert.equal(posts[2].organization_id,academy);
+      assert.equal(posts[2].subject,'academy');
     } finally {await page.close();}
   }
   console.log('Contact layout and scoped synthetic form: 390px/1440px passed.');

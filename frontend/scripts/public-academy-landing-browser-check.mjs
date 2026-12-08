@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 
 const club='lefteria_fc',academy='lefteria_fc_academy';
 const group={id:'fixture-academy-group',name:'Fixture Academy Group',display_order:2,
-  organization_id:academy,banner_url:'/club/fixture-academy-art.svg'};
+  organization_id:academy,banner_url:'/club/fixture-academy-art.svg',age_range:'U12',season:'2026/27',training_schedule:'Τρίτη 18:00'};
 const foreign={...group,id:'fixture-foreign-group',organization_id:club,
   banner_url:'/club/fixture-foreign-art.svg',name:'Wrong Owner Group'};
 const referenceHero='/club/academy-hero.webp';
@@ -91,6 +91,21 @@ try{
       assert.ok(before&&action&&action.y+action.height<=before.y+before.height);
       assert.equal(await page.getByTestId('academy-stats').count(),1);
       assert.equal(await page.getByTestId('academy-enquiry-section').count(),1);
+      if(state==='published'){
+        await page.getByTestId('academy-age-groups').getByRole('link',{name:/^Fixture Academy Group/}).click();
+        const tabs=page.getByTestId('group-page-navigation');
+        const paths=await tabs.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href')));
+        assert.equal(paths.length,6);
+        for(const path of paths){
+          await page.goto(origin+path,{waitUntil:'networkidle'});
+          const identity=page.locator('.group-workspace-hero');
+          await identity.getByRole('heading',{name:group.name,exact:true}).waitFor();
+          assert.equal(await identity.locator('img').getAttribute('src'),group.banner_url);
+          assert.equal(await identity.getByText(group.training_schedule,{exact:true}).count(),1);
+          assert.equal(await tabs.locator('[aria-current="page"]').getAttribute('href'),path);
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+        }
+      }
     } finally {loadImage();await page.close();}
   }
   console.log('Academy landing: approved and fallback imagery, stable layout, scoped destinations at 390px/1440px passed.');
