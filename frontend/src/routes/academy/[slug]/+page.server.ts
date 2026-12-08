@@ -31,5 +31,19 @@ export async function load({ url, params }: { url: URL; params: { slug: string; 
   const groupFixtures = data.site.fixtures
     .filter(fixture => fixture.organization_id === 'lefteria_fc_academy' && fixture.academy_group_id === group.id)
     .sort((left, right) => left.match_date.localeCompare(right.match_date) || (left.match_time ?? '').localeCompare(right.match_time ?? '') || left.id.localeCompare(right.id));
-  return { ...data, group, groupFixtures: ['matches','results'].includes(section)?groupFixtures:[], groupPlayers: ['roster','statistics'].includes(section)?groupPlayers:[], groupGallery:section==='gallery'?groupGallery:[], groupCoaches:section==='roster'?groupCoaches:[], groupSectionsAvailable: sections?.status === 200, section, canonicalPath:canonical };
+  const completedCount = groupFixtures.filter(fixture => fixture.status === 'Completed').length;
+  return {
+    ...data, group, section, canonicalPath: canonical,
+    groupCounts: {
+      roster: sections?.value ? groupPlayers.length : null,
+      matches: groupFixtures.length - completedCount,
+      results: completedCount,
+      gallery: sections?.value ? groupGallery.length : null
+    },
+    groupFixtures: ['matches', 'results'].includes(section) ? groupFixtures : [],
+    groupPlayers: ['roster', 'statistics'].includes(section) ? groupPlayers : [],
+    groupGallery: section === 'gallery' ? groupGallery : [],
+    groupCoaches: section === 'roster' ? groupCoaches : [],
+    groupSectionsAvailable: sections?.status === 200
+  };
 }

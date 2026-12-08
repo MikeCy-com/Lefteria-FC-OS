@@ -1,7 +1,7 @@
 import type { PublicTeam } from './types';
 import { requestedClubTeam } from './team-scope.ts';
 import type { PublicGroup, PublicArticle, PublicOrganization } from './types';
-import { articleLink, newsLink } from './content.ts';
+import { articleLink, contactLink, newsLink } from './content.ts';
 import { academyGroupSegment, resolveAcademyGroup } from './academy-group-urls.ts';
 import type { PublicIconName } from './icon-types';
 
@@ -187,6 +187,7 @@ function belongsToSearchOrganization(path: string, organization: PublicOrganizat
   const contentOwner = url.searchParams.get('organization_id');
   const isAcademy = organization === 'lefteria_fc_academy';
   if (scope && scope !== (isAcademy ? 'academy' : 'first_team') && scope !== 'all') return false;
+  if (pathname === '/contact' && contentOwner && contentOwner !== organization) return false;
   if (pathname.startsWith('/pages/'))
     return (contentOwner ?? 'lefteria_fc') === organization;
   if (isAcademy) {
@@ -222,6 +223,7 @@ export function publicSearch(
     belongsToSearchOrganization(item.path, organization)))
     .map(item => {
       if (!organization) return item;
+      if (item.path === '/contact') return {...item,path:contactLink(organization)};
       if (item.path === '/news') return {...item,path:newsLink(organization)};
       if (item.path === '/partners') return {
         ...item,path:'/partners?scope=' + (organization === 'lefteria_fc_academy' ? 'academy' : 'first_team')

@@ -57,13 +57,15 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     ],venues:[]
   };
   let unavailable = false;
+  let sectionsUnavailable = false;
   const requests=[];
   const server=createServer((request,response)=>{
     const url=new URL(request.url,'http://fixture.test');
     requests.push({url,cookie:request.headers.cookie,authorization:request.headers.authorization});
     response.setHeader('content-type','application/json');
     if(url.pathname==='/api/public/sections'){
-      response.end(JSON.stringify(sections));return;
+      response.statusCode = sectionsUnavailable ? 503 : 200;
+      response.end(JSON.stringify(sectionsUnavailable ? {} : sections));return;
     }
     if(url.pathname!=='/api/public/site'){response.statusCode=404;response.end('{}');return;}
     if(url.searchParams.get('organization_id')==='lefteria_fc_academy') {
@@ -131,7 +133,15 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.deepEqual(matches.groupFixtures.map(item=>item.id),['completed','earlier','match']);
     assert.deepEqual(results.groupFixtures.map(item=>item.id),['completed','earlier','match']);
     assert.deepEqual(statistics.groupPlayers.map(item=>item.id),['academy-public-player']);
-    assert.deepEqual(matches.groupPlayers,[]);
+    for (const page of [detail, statistics, gallery])
+      assert.deepEqual(page.groupCounts, {roster:1, matches:2, results:1, gallery:1});
+    for (const page of [training, matches, results]) {
+      assert.deepEqual(page.groupCounts, {roster:null, matches:2, results:1, gallery:null});
+      assert.deepEqual(page.groupPlayers, []);
+      assert.deepEqual(page.groupGallery, []);
+    }
+    assert.deepEqual(gallery.groupPlayers, []);
+    assert.deepEqual(statistics.groupGallery, []);
     assert.equal(detail.groupSectionsAvailable,true);
     assert.deepEqual(detail.groupPlayers.map(item=>item.id),['academy-public-player']);
     assert.deepEqual(detail.groupGallery,[]);
@@ -232,6 +242,17 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
 
     assert.ok(requests.every(row=>row.cookie===undefined&&row.authorization===undefined));
     assert.ok(requests.every(row=>['lefteria_fc_academy','lefteria_fc'].includes(row.url.searchParams.get('organization_id'))));
+    sectionsUnavailable = true;
+    const partial = await loadSection('roster');
+    assert.equal(partial.groupSectionsAvailable, false);
+    assert.deepEqual(partial.groupCounts, {roster:null, matches:2, results:1, gallery:null});
+    sectionsUnavailable = false;
+    sections.players = [];
+    sections.gallery = [];
+    academy.fixtures = [];
+    const empty = await loadSection('roster');
+    assert.equal(empty.groupSectionsAvailable, true);
+    assert.deepEqual(empty.groupCounts, {roster:0, matches:0, results:0, gallery:0});
     unavailable=true;
     await assert.rejects(loadDirectory(new URL('https://fixture.test/academy/groups')),error=>error.status===503);
     await assert.rejects(detailLoad({url:new URL('https://fixture.test/academy/missing'),params:{slug:'missing'}}),error=>error.status===503,'Missing source must not be misreported as an unknown group.');

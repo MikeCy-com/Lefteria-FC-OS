@@ -3,13 +3,14 @@
   import PublicImage from '../../../lib/public/PublicImage.svelte';
   import EditorialPhoto from '../../../lib/public/EditorialPhoto.svelte';
   import { publicImages } from '../../../lib/public/images';
+  import { organizationHref } from '../../../lib/public/content';
   import Fixtures from '../../../lib/public/Fixtures.svelte';
   import { personPublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
   import { onMount } from 'svelte';
   import { GROUP_PAGES,groupPagePath,legacyGroupSection,type GroupPage } from '../../../lib/public/group-pages';
   import type { PublicPageData, PublicGroup, PublicFixture } from '../../../lib/public/types';
   import type { SectionPlayer, SectionStaff, PublicSections } from '../../../lib/public/sections-types';
-  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; section:GroupPage; canonicalPath:string } } = $props();
+  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
   const group = $derived(data.group);
   const canonical = $derived(publicCanonicalHref(data.canonicalPath));
   const pageTitle=$derived(GROUP_PAGES.find(([key])=>key===data.section)?.[1]??'ΡΟΣΤΕΡ');
@@ -17,12 +18,6 @@
   const socialImage = $derived(publicSocialImage(group.banner_url));
   const upcoming = $derived(data.groupFixtures.filter(fixture => fixture.status !== 'Completed'));
   const results = $derived(data.groupFixtures.filter(fixture => fixture.status === 'Completed').reverse());
-  const counts: Partial<Record<GroupPage, number | null>> = $derived({
-    roster: data.groupSectionsAvailable ? data.groupPlayers.length : null,
-    matches: upcoming.length,
-    results: results.length,
-    gallery: data.groupSectionsAvailable ? data.groupGallery.length : null
-  });
 </script>
 
 <svelte:head>
@@ -59,7 +54,7 @@
   <nav class="group-tabs" aria-label="Σελίδες τμήματος" data-testid="group-page-navigation">
     {#each GROUP_PAGES as [section,label]}
       <a href={groupPagePath(group,section)} aria-current={data.section===section?'page':undefined}>
-        {label}{#if counts[section] != null} <span>({counts[section]})</span>{/if}
+        {label}{#if data.groupCounts[section] != null} <span>({data.groupCounts[section]})</span>{/if}
       </a>
     {/each}
   </nav>
@@ -79,10 +74,11 @@
   </section>
   {:else if data.section==='training'}
   <section class="group-information" id="training" aria-labelledby="training-heading">
-    <div><h2 id="training-heading" data-section-title>Προπονήσεις {group.name}</h2><p class="information-copy">Ώρες, ημέρες και χώρος προπόνησης για το τμήμα.</p></div>
+    <div><p class="public-eyebrow" data-section-eyebrow>ΤΟ ΕΒΔΟΜΑΔΙΑΙΟ ΠΡΟΓΡΑΜΜΑ</p>
+      <h2 id="training-heading" data-section-title>Προπονήσεις {group.name}</h2><p class="information-copy">Ώρες, ημέρες και χώρος προπόνησης για το τμήμα.</p></div>
     <div class="training-panel"><h3>ΠΡΟΓΡΑΜΜΑ ΠΡΟΠΟΝΗΣΕΩΝ</h3><p class="training-schedule">{group.training_schedule || 'Δεν έχει καταχωριστεί πρόγραμμα προπονήσεων.'}</p>
       {#if group.location_name || group.city}<div class="training-venue"><span>ΧΩΡΟΣ ΠΡΟΠΟΝΗΣΕΩΝ</span><strong>{[group.location_name, group.city].filter(Boolean).join(' · ')}</strong></div>{/if}
-      <a href="/contact">Επικοινωνία με τον σύλλογο <span aria-hidden="true">↗</span></a>
+      <a href={organizationHref('/contact', data.organization)}>Επικοινωνία με την Ακαδημία <span aria-hidden="true">↗</span></a>
     </div>
   </section>
   {:else if data.section==='matches'}
@@ -90,7 +86,9 @@
     {#if upcoming.length}<Fixtures fixtures={upcoming} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί προσεχείς αγώνες για αυτό το τμήμα.</p>{/if}
   </section>
   {:else if data.section==='results'}
-  <section class="group-matches group-results" id="results" aria-labelledby="results-heading"><h2 id="results-heading" data-section-title>ΑΠΟΤΕΛΕΣΜΑΤΑ</h2>
+  <section class="group-matches group-results" id="results" aria-labelledby="results-heading">
+    <p class="public-eyebrow" data-section-eyebrow>ΟΙ ΑΓΩΝΕΣ ΤΟΥ ΤΜΗΜΑΤΟΣ</p>
+    <h2 id="results-heading" data-section-title>ΑΠΟΤΕΛΕΣΜΑΤΑ</h2>
     {#if results.length}<Fixtures fixtures={results} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί αποτελέσματα για αυτό το τμήμα.</p>{/if}
   </section>
   {:else if data.section==='statistics'}

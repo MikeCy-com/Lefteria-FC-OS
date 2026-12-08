@@ -46,6 +46,7 @@
 
     <section class="philosophy-section" aria-labelledby="philosophy-values-heading">
       <div class="philosophy-container">
+        <p class="public-eyebrow" data-section-eyebrow>ΠΑΙΔΕΙΑ ΚΑΙ ΠΟΔΟΣΦΑΙΡΟ</p>
         <h2 id="philosophy-values-heading" class="philosophy-section-title" data-section-title>ΟΙ ΑΞΙΕΣ <span>ΜΑΣ</span></h2>
         <div class="philosophy-accent-bar" aria-hidden="true"></div>
         <div class="philosophy-values">
@@ -63,6 +64,7 @@
 
     <section class="philosophy-section" aria-labelledby="philosophy-approach-heading" data-testid="approach-section">
       <div class="philosophy-container">
+        <p class="public-eyebrow" data-section-eyebrow>ΠΡΟΠΟΝΗΤΙΚΗ ΜΕΘΟΔΟΣ</p>
         <h2 id="philosophy-approach-heading" class="philosophy-section-title" data-section-title>Η ΠΡΟΣΕΓΓΙΣΗ <span>ΜΑΣ</span></h2>
         <div class="philosophy-accent-bar" aria-hidden="true"></div>
         <div class="philosophy-approaches">
