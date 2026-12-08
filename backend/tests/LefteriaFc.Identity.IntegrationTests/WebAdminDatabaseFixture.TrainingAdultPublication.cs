@@ -49,14 +49,22 @@ internal sealed partial class WebAdminDatabaseFixture
         {
             "UPDATE hub.training_academy_adult_publication_events SET occurred_at=clock_timestamp() WHERE sequence=1 AND actor_id=@actor",
             "DELETE FROM hub.training_academy_adult_publication_events WHERE sequence=1 AND actor_id=@actor",
-            // Include both referencing release tables so their foreign
-            // keys cannot mask the immutable publication trigger.
-            "TRUNCATE hub.training_academy_adult_publication_events,hub.training_academy_adult_learner_release,hub.training_academy_adult_learner_release_events"
+            // Include the complete explicit FK closure without CASCADE;
+            // exercise publication's trigger, not a dependent table's trigger.
+            "TRUNCATE hub.training_academy_adult_publication_events,hub.training_academy_adult_learner_release,hub.training_academy_adult_learner_release_events,hub.training_academy_paired_cutoff_events"
         })
         {
             await tx.SaveAsync("publication_immutability");
             try
             {
+                if(sql.StartsWith("TRUNCATE ",StringComparison.Ordinal))
+                {
+                    await using var prepare=new NpgsqlCommand("""
+                        ALTER TABLE hub.training_academy_adult_learner_release_events DISABLE TRIGGER training_academy_adult_learner_release_event_no_truncate;
+                        ALTER TABLE hub.training_academy_paired_cutoff_events DISABLE TRIGGER training_academy_paired_cutoff_event_no_truncate;
+                        """,connection,tx);
+                    await prepare.ExecuteNonQueryAsync();
+                }
                 await using var q=new NpgsqlCommand(sql,connection,tx);
                 q.Parameters.AddWithValue("actor",steward.Id);
                 await q.ExecuteNonQueryAsync();

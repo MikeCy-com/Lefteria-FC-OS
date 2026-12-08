@@ -178,7 +178,10 @@ BEGIN
     RAISE EXCEPTION 'audit_delete_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
-    TRUNCATE hub.training_academy_youth_cutoff_decision;
+    -- Include the FK-dependent table, but exercise the cutoff trigger
+    -- itself. All DDL remains within this expected-failure subtransaction.
+    ALTER TABLE hub.training_academy_paired_cutoff_events DISABLE TRIGGER training_academy_paired_cutoff_event_no_truncate;
+    TRUNCATE hub.training_academy_youth_cutoff_decision,hub.training_academy_paired_cutoff_events;
     RAISE EXCEPTION 'audit_truncate_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 

@@ -466,6 +466,43 @@ BEGIN
         OR has_table_privilege(current_user,t.name,'DELETE,TRUNCATE,TRIGGER')
         OR has_table_privilege(mobile_name,t.name,'DELETE,TRUNCATE,TRIGGER'))
   THEN RAISE EXCEPTION 'Invalid restricted Academy adult publication permissions'; END IF;
+  IF NOT has_function_privilege(current_user,'hub.admin_manage_training_academy_adult_learner_release(text,text,integer,integer,integer,text,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_manage_training_academy_adult_learner_release(text,text,integer,integer,integer,text,uuid,boolean)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+      WHERE p.oid='hub.admin_manage_training_academy_adult_learner_release(text,text,integer,integer,integer,text,uuid,boolean)'::regprocedure
+        AND acl.privilege_type='EXECUTE'
+        AND (acl.grantee NOT IN (p.proowner, (SELECT oid FROM pg_roles WHERE rolname=current_user))
+          OR (acl.grantee<>(p.proowner) AND acl.is_grantable)))
+    OR EXISTS (SELECT 1 FROM unnest(ARRAY['hub.training_academy_adult_learner_release',
+                                         'hub.training_academy_adult_learner_release_events']) AS t(name)
+      WHERE NOT row_security_active(t.name::regclass)
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_any_column_privilege(mobile_name,t.name,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_table_privilege(current_user,t.name,'DELETE,TRUNCATE,TRIGGER')
+        OR has_table_privilege(mobile_name,t.name,'DELETE,TRUNCATE,TRIGGER'))
+  THEN RAISE EXCEPTION 'Invalid restricted Academy adult learner release permissions'; END IF;
+  IF EXISTS (SELECT 1 FROM unnest(ARRAY[
+      'hub.admin_manage_training_academy_continuation_preparation(text,text,uuid,boolean)',
+      'hub.admin_enable_training_academy_paired_cutoff(text,integer,integer,text,integer,uuid,uuid,boolean)'
+    ]) room(fn)
+      WHERE NOT has_function_privilege(current_user,room.fn,'EXECUTE')
+        OR has_function_privilege(mobile_name,room.fn,'EXECUTE')
+        OR EXISTS(SELECT 1 FROM pg_proc p
+          CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+          WHERE p.oid=room.fn::regprocedure AND acl.privilege_type='EXECUTE'
+            AND (acl.grantee NOT IN(p.proowner,(SELECT oid FROM pg_roles WHERE rolname=current_user))
+              OR (acl.grantee<>p.proowner AND acl.is_grantable))))
+    OR has_function_privilege(current_user,'hub.admin_manage_training_academy_youth_cutoff(text,text,boolean,uuid)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_manage_training_academy_youth_cutoff(text,text,boolean,uuid)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM unnest(ARRAY['hub.training_academy_continuation_preparation_events',
+        'hub.training_academy_youth_cutoff_decision','hub.training_academy_paired_cutoff_events']) AS t(name)
+      WHERE NOT row_security_active(t.name::regclass)
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_any_column_privilege(mobile_name,t.name,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_table_privilege(current_user,t.name,'DELETE,TRUNCATE,TRIGGER')
+        OR has_table_privilege(mobile_name,t.name,'DELETE,TRUNCATE,TRIGGER'))
+  THEN RAISE EXCEPTION 'Invalid restricted Academy paired cutoff permissions'; END IF;
   IF NOT row_security_active('club.development_goal_family_shares')
     OR has_table_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,REFERENCES')
@@ -506,6 +543,9 @@ BEGIN
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_academy_adult_publication(text,text,integer,integer,text)'::regprocedure,
+                  'hub.admin_manage_training_academy_adult_learner_release(text,text,integer,integer,integer,text,uuid,boolean)'::regprocedure,
+                  'hub.admin_manage_training_academy_continuation_preparation(text,text,uuid,boolean)'::regprocedure,
+                  'hub.admin_enable_training_academy_paired_cutoff(text,integer,integer,text,integer,uuid,uuid,boolean)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'hub.admin_fan_subscription_age(text,text,text,uuid,date,uuid,boolean)'::regprocedure,
                   'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,

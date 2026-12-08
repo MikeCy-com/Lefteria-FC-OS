@@ -212,7 +212,7 @@ jobs:
       - name: Verify Academy transition operator foundations (disposable PostgreSQL)
         run: |
           set -euo pipefail
-          for fixture in academy-adult-learner-release-operator-proof.sql academy-youth-cutoff-operator-checks.sql academy-continuation-preparation-operator-checks.sql; do
+          for fixture in academy-adult-learner-release-operator-proof.sql academy-youth-cutoff-operator-checks.sql academy-continuation-preparation-operator-checks.sql academy-paired-cutoff-operator-checks.sql; do
             docker exec identity-postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "/opt/lefteria-postgres/$1"' sh "$fixture"
           done
       - name: Verify disposable PostgreSQL backup and isolated restore

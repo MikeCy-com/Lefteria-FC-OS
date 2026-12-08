@@ -89,6 +89,54 @@ internal sealed partial class IdentityHttpChecks
             }
         }
 
+        async Task VerifyPairRequiresCurrentYouthCutoff()
+        {
+            // The caller has already created a valid published and separately
+            // approved synthetic adult release. Alter only this rehearsal's
+            // owned cutoff state; keep the API host flag enabled throughout.
+            var reviewedAt = await db.Database.SqlQuery<DateTimeOffset>($"""
+                SELECT academy_youth_cutoff_approved_at AS "Value" FROM hub.training_delivery_release
+                WHERE singleton AND approved_by={owner} AND academy_youth_cutoff_enabled
+                  AND academy_youth_cutoff_approved_by={owner}
+                """).SingleAsync();
+            var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=false,
+                  academy_youth_cutoff_approved_by=NULL, academy_youth_cutoff_approved_at=NULL
+                WHERE singleton AND approved_by={owner} AND academy_youth_cutoff_enabled
+                  AND academy_youth_cutoff_approved_by={owner} AND academy_youth_cutoff_approved_at={reviewedAt}
+                """);
+            Check.Equal(1, changed, "Only the exact synthetic cutoff may be suspended.");
+            try { await ProbeAcademyAdultPathwayAsync(client, 403); }
+            finally
+            {
+                var restored = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=true,
+                      academy_youth_cutoff_approved_by={owner}, academy_youth_cutoff_approved_at={reviewedAt}
+                    WHERE singleton AND approved_by={owner} AND NOT academy_youth_cutoff_enabled
+                      AND academy_youth_cutoff_approved_by IS NULL AND academy_youth_cutoff_approved_at IS NULL
+                    """);
+                Check.Equal(1, restored, "Restore only the exact synthetic cutoff.");
+            }
+
+            var future = reviewedAt.AddDays(1);
+            changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE hub.training_delivery_release SET academy_youth_cutoff_approved_at={future}
+                WHERE singleton AND approved_by={owner} AND academy_youth_cutoff_enabled
+                  AND academy_youth_cutoff_approved_by={owner} AND academy_youth_cutoff_approved_at={reviewedAt}
+                """);
+            Check.Equal(1, changed, "Only the exact synthetic review time may be changed.");
+            try { await ProbeAcademyAdultPathwayAsync(client, 403); }
+            finally
+            {
+                var restored = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE hub.training_delivery_release SET academy_youth_cutoff_approved_at={reviewedAt}
+                    WHERE singleton AND approved_by={owner} AND academy_youth_cutoff_enabled
+                      AND academy_youth_cutoff_approved_by={owner} AND academy_youth_cutoff_approved_at={future}
+                    """);
+                Check.Equal(1, restored, "Restore only the exact synthetic review time.");
+            }
+        }
+
         try
         {
             Check.True(oldFlag is null or "false", "Private adult pathway host gate must be off by default.");
@@ -142,6 +190,7 @@ internal sealed partial class IdentityHttpChecks
                 SELECT true,true,sequence,revision,digest,{releaseAdmin},{releaseApproval},clock_timestamp()
                 FROM hub.training_academy_adult_publication_events WHERE sequence=1 AND actor_id={publisher};
                 """);
+            await VerifyPairRequiresCurrentYouthCutoff();
             await Birth(younger);
             await ProbeAcademyAdultPathwayAsync(client, 403);
             await Birth(birthday);

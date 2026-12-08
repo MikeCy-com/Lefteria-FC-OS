@@ -195,6 +195,15 @@ GRANT EXECUTE ON FUNCTION hub.admin_manage_training_academy_adult_editorial(text
 REVOKE ALL ON hub.training_academy_adult_publication_events FROM PUBLIC, :"app_role", :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_manage_training_academy_adult_publication(text,text,integer,integer,text) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_manage_training_academy_adult_publication(text,text,integer,integer,text) TO :"admin_auth_role";
+REVOKE ALL ON hub.training_academy_adult_learner_release, hub.training_academy_adult_learner_release_events FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_manage_training_academy_adult_learner_release(text,text,integer,integer,integer,text,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_manage_training_academy_adult_learner_release(text,text,integer,integer,integer,text,uuid,boolean) TO :"admin_auth_role";
+REVOKE ALL ON TABLE hub.training_academy_continuation_preparation_events,hub.training_academy_youth_cutoff_decision,hub.training_academy_paired_cutoff_events FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_manage_training_academy_youth_cutoff(text,text,boolean,uuid) FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_manage_training_academy_continuation_preparation(text,text,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_manage_training_academy_continuation_preparation(text,text,uuid,boolean) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_enable_training_academy_paired_cutoff(text,integer,integer,text,integer,uuid,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_enable_training_academy_paired_cutoff(text,integer,integer,text,integer,uuid,uuid,boolean) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
@@ -673,6 +682,9 @@ BEGIN
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_academy_adult_publication(text,text,integer,integer,text)'::regprocedure,
+                  'hub.admin_manage_training_academy_adult_learner_release(text,text,integer,integer,integer,text,uuid,boolean)'::regprocedure,
+                  'hub.admin_manage_training_academy_continuation_preparation(text,text,uuid,boolean)'::regprocedure,
+                  'hub.admin_enable_training_academy_paired_cutoff(text,integer,integer,text,integer,uuid,uuid,boolean)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'hub.admin_fan_subscription_age(text,text,text,uuid,date,uuid,boolean)'::regprocedure,
                   'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,

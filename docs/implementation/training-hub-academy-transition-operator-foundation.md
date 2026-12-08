@@ -1,9 +1,12 @@
 # Academy age transition: operator foundation
 
-These database functions do not activate the age pathway or add an operator UI.
-No HTTP path, edge route, runtime function grant, app flag, database decision,
-learner entitlement or reviewed content is added by running the migrations.
-The existing learner and editorial paths are unchanged.
+These database migrations do not activate the age pathway, seed decisions, or
+make reviewed content visible. The private WebAdmin integration is not a public
+URL or a staging opt-in: it uses the exact application cookie, origin guard,
+Academy Super Admin, restricted EXECUTE-only role, and separate default-off
+settings per write. Adult content is unavailable directly until the reviewed
+youth cutoff is active. The existing editorial publication pointer remains a
+separate decision.
 
 The Academy has three distinct reviewed decisions:
 
@@ -31,8 +34,15 @@ not an operator runbook, and their data setup must not be copied to staging.
 
 ## Remaining integration and rollout boundaries
 
-A narrowly scoped, default-dark operator entry point and real restricted-role
-HTTP/database checks are still required. Use one controlled cutover barrier:
+The exact private operator paths are `POST /api/admin/hub/training-adult-learner-release`
+and `POST /api/admin/hub/training-academy-paired-cutoff`. Their adult-release
+and paired-cutoff admin flags are independently off when unset. Adult enable,
+continuation preparation and cutoff activation each additionally require a
+separate literal `true` writer flag. The path never exposes the raw cutoff
+mutation or a youth-off operation. A preview edge opt-in, an authorized isolated
+running environment, and human content review remain separate tasks.
+
+Use one controlled cutover barrier:
 keep learner ingress dark, verify the existing global delivery decision without
 changing it, prepare continuation, independently review the exact adult article,
 confirm the current exact adult read release, and drain affected legacy traffic
