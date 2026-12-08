@@ -88,6 +88,7 @@ public sealed class CoachTrainingClock : Migration
             CASE WHEN drill->>'category'='recovery' THEN 'recovery' ELSE 'drill' END,
             'duration_seconds',(drill->>'duration_minutes')::integer*60) ORDER BY n)
           INTO clock_.steps FROM jsonb_array_elements(delivery->'drills') WITH ORDINALITY d(drill,n);
+          -- Both builder revision columns are constrained to 1..10000; the largest preview version is 100020000.
           clock_.version:=p.version*10001+(delivery->>'sequence_version')::integer;
           clock_.step:=0; clock_.elapsed:=0; clock_.status:='ready';
           IF _action<>'read' THEN

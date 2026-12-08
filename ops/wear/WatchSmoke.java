@@ -186,8 +186,12 @@ public final class WatchSmoke extends Instrumentation {
                 String title = String.valueOf(note.extras.getCharSequence(Notification.EXTRA_TITLE));
                 String text = String.valueOf(note.extras.getCharSequence(Notification.EXTRA_TEXT));
                 if (note.visibility != Notification.VISIBILITY_PRIVATE || !(training ? "Λευτεριά · Προπόνηση" : "Λευτεριά · Αγώνας").equals(title)
-                    || !(training ? "Διάλειμμα. Η επόμενη άσκηση είναι έτοιμη." : "Ώρα για την επόμενη αλλαγή.").equals(text))
+                    || !(training ? "Διάλειμμα. Επόμενη άσκηση: Αποκατάσταση δοκιμής" : "Ώρα για την επόμενη αλλαγή.").equals(text))
                     throw new IllegalStateException("Unexpected due notification: visibility=" + note.visibility + ", title=" + title + ", text=" + text);
+                if (training && (!text.contentEquals(note.extras.getCharSequence(Notification.EXTRA_BIG_TEXT, ""))
+                        || note.publicVersion == null || note.publicVersion.actions != null && note.publicVersion.actions.length > 0
+                        || !"Άνοιξε την προπόνηση για την ενημέρωση.".contentEquals(note.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT, ""))))
+                    throw new IllegalStateException("Training reminder must name the drill privately and redact the lock screen");
                 if (note.actions == null || note.actions.length != 1 || !(training ? "Επόμενη άσκηση" : "Έγινε").contentEquals(note.actions[0].title)
                     || !note.actions[0].isAuthenticationRequired() || note.actions[0].actionIntent == null)
                     throw new IllegalStateException("Missing single protected notification action");

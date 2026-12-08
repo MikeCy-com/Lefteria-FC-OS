@@ -68,7 +68,9 @@ public final class TrainingService extends Service {
             }
             if("break".equals(state.status) || ("running".equals(state.status) && "recovery".equals(state.kind))){
                 if(prefs.getInt("announced",0)!=state.version){
-                    String text="break".equals(state.status)?(state.nextTitle!=null?"Διάλειμμα. Η επόμενη άσκηση είναι έτοιμη.":"Η τελευταία άσκηση ολοκληρώθηκε."):"Ώρα για αποκατάσταση.";
+                    String text = "break".equals(state.status)
+                        ? (state.nextTitle != null ? "Διάλειμμα. Επόμενη άσκηση: " + state.nextTitle : "Η τελευταία άσκηση ολοκληρώθηκε.")
+                        : "Ώρα για αποκατάσταση: " + state.title;
                     manager.notify(DUE,note(text,true,state,fingerprint));
                     prefs.edit().putInt("announced",state.version).apply();
                 }
@@ -94,6 +96,13 @@ public final class TrainingService extends Service {
         Notification.Builder n=new Notification.Builder(this,alert?ALERT_CHANNEL:MONITOR_CHANNEL).setSmallIcon(R.drawable.clock)
             .setContentTitle("Λευτεριά · Προπόνηση").setContentText(text).setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setLocalOnly(true).setOngoing(!alert).setAutoCancel(alert);
+        if (alert) {
+            String publicText = "Άνοιξε την προπόνηση για την ενημέρωση.";
+            Notification redacted = new Notification.Builder(this, ALERT_CHANNEL)
+                .setSmallIcon(R.drawable.clock).setContentTitle("Λευτεριά · Προπόνηση").setContentText(publicText)
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setLocalOnly(true).build();
+            n.setStyle(new Notification.BigTextStyle().bigText(text)).setPublicVersion(redacted);
+        }
         if(state!=null && "break".equals(state.status)){
             PendingIntent next=PendingIntent.getForegroundService(this,52,action(this,"next",state,fingerprint),PendingIntent.FLAG_IMMUTABLE);
             Notification.Action.Builder choice=new Notification.Action.Builder(null,state.nextTitle==null?"Ολοκλήρωση":"Επόμενη άσκηση",next);
