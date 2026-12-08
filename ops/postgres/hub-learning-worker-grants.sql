@@ -22,6 +22,9 @@ REVOKE ALL ON FUNCTION hub.training_academy_auto_birth_is_youth(date,date),
   hub.training_academy_dob_key(text) FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"learning_worker_role";
 GRANT EXECUTE ON FUNCTION hub.process_due_training_academy_auto_release(integer) TO :"learning_worker_role";
+REVOKE ALL ON FUNCTION hub.training_academy_legacy_schedule_is_youth(date,date),
+  hub.training_academy_legacy_schedule_birth_hint(uuid),
+  hub.try_training_academy_legacy_schedule_birth(uuid) FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON FUNCTION hub.process_due_mobile_lesson_schedules(integer),
   hub.process_due_training_academy_quiz_notices(integer)
   FROM PUBLIC, :"learning_worker_role";
@@ -42,6 +45,9 @@ BEGIN
       'hub.process_due_mobile_lesson_schedules(integer)','EXECUTE')
     OR has_function_privilege(role_name,
       'hub.current_mobile_education_lesson(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.training_academy_legacy_schedule_is_youth(date,date)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.training_academy_legacy_schedule_birth_hint(uuid)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.try_training_academy_legacy_schedule_birth(uuid)','EXECUTE')
     OR NOT has_function_privilege(role_name,'hub.process_due_training_academy_quiz_notices(integer)','EXECUTE')
     OR has_function_privilege(role_name,'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
     OR NOT has_function_privilege(role_name,'hub.process_due_training_academy_auto_release(integer)','EXECUTE')
