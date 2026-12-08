@@ -113,7 +113,7 @@ try{
       const drawer=page.getByTestId('public-menu-drawer');
       await drawer.getByTestId('public-menu-academy').click();
       const drawerType=await drawer.locator('.public-submenu a').first().evaluate(typography);
-      const drawerHeading=await drawer.getByRole('heading').evaluate(typography);
+      const drawerHeading=await drawer.getByRole('heading',{level:2}).evaluate(typography);
       await page.setViewportSize({width:1024,height:900});
       await page.getByTestId('public-menu-drawer').waitFor({state:'hidden'});
       await sidebar.waitFor();
