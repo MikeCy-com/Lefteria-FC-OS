@@ -31,6 +31,7 @@ internal sealed partial class IdentityHttpChecks
         // controls only the civil DOB, not the database clock.
         var birthdayBirth=day.AddYears(-18);
         await VerifyPrivateAcademyAdultEligibilityAsync(db,player,owner,identity,phone,sid,generation,expiry,day);
+        await VerifyAcademyAdultPathwayHttpAsync(db,client,configuration,player,owner,birthdayBirth,birthdayBirth.AddDays(1),sid,identity,generation);
         Check.Equal(0,await Count(),"HTTP release or background reads inferred a lesson start.");
         const string signature="hub.start_training_academy_lesson(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)";
         Check.True(!await db.Database.SqlQuery<bool>($"""
