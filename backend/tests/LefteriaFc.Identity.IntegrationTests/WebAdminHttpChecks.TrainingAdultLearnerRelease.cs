@@ -185,7 +185,8 @@ internal sealed partial class WebAdminHttpChecks
             Metadata(competitors.Single(x=>x.Code==200).Item,1,1,"published",1,digest,1,true);
 
             phase="paired cutoff uses the exact private release, preparation and restricted admin session";
-            await VerifyPairedAcademyCutoffWebAdminAsync(operatorAccount,coach,club,digest,releaseApproval,prepareApproval,cutoffApproval);
+            await VerifyPairedAcademyCutoffWebAdminAsync(operatorAccount,dutyLogin.Cookie,maintenanceLogin.Cookie,
+                darkLogin.Cookie,coachLogin.Cookie,clubLogin.Cookie,digest,releaseApproval,prepareApproval,cutoffApproval);
             pairedFixture=true;
 
             phase="release latch can be disabled with enable flag off and history revoked";

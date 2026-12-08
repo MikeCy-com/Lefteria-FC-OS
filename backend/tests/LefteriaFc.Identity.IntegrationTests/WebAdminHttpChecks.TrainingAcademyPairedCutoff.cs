@@ -10,7 +10,7 @@ internal sealed partial class WebAdminHttpChecks
     // Called after the private publication and independent learner release
     // are both recorded, before the existing withdrawal/disable checks.
     private async Task VerifyPairedAcademyCutoffWebAdminAsync(WebAdminDatabaseFixture.Account actor,
-        WebAdminDatabaseFixture.Account manager, WebAdminDatabaseFixture.Account otherOrganization,
+        string operatorCookie, string readOnlyCookie, string darkCookie, string managerCookie, string otherOrganizationCookie,
         string digest, Guid adultReleaseApproval, Guid prepareApproval, Guid cutoffApproval)
     {
         const string endpoint = "/api/admin/hub/training-academy-paired-cutoff";
@@ -40,11 +40,8 @@ internal sealed partial class WebAdminHttpChecks
         using var on = Make(onHost.CreateClient(new() { BaseAddress = new Uri(WebAdminApplicationFactory.Origin), AllowAutoRedirect = false, HandleCookies = false }));
         using var read = Make(readHost.CreateClient(new() { BaseAddress = new Uri(WebAdminApplicationFactory.Origin), AllowAutoRedirect = false, HandleCookies = false }));
         using var dark = Client();
-        var onLogin = await LoginAsync(on, actor);
-        var readLogin = await LoginAsync(read, actor);
-        var darkLogin = await LoginAsync(dark, actor);
-        var managerLogin = await LoginAsync(on, manager);
-        var otherLogin = await LoginAsync(on, otherOrganization);
+        // Reuse the already-authenticated fixture sessions. Additional
+        // logins for the same actor would intentionally hit the username cap.
 
         string Activate(int seq, Guid adultReference, Guid cutoffReference, string targetDigest) => JsonSerializer.Serialize(new
         {
@@ -81,35 +78,35 @@ internal sealed partial class WebAdminHttpChecks
                 value.GetProperty("continuation_finish_enabled").GetBoolean() == both &&
                 value.GetProperty("youth_cutoff_enabled").GetBoolean() == cutoff, "Unexpected preparation or cutoff state.");
         }
-        await Call(dark, darkLogin.Cookie, inspect, [503]);
+        await Call(dark, darkCookie, inspect, [503]);
         await Call(on, null, inspect, [401]);
-        await Call(on, managerLogin.Cookie, inspect, [403]);
-        await Call(on, otherLogin.Cookie, inspect, [403]);
-        await Call(on, onLogin.Cookie, inspect, [403], noOrigin: true);
-        await Call(on, onLogin.Cookie, inspect, [422], endpoint + "?scope=lefteria_fc");
-        await Call(on, onLogin.Cookie, """{"operation":"inspect","operation":"inspect"}""", [422]);
-        await Call(on, onLogin.Cookie, activate.Replace("\"attested\":true", "\"attested\":false", StringComparison.Ordinal), [422]);
-        await Call(on, onLogin.Cookie, Activate(1, adultReleaseApproval, adultReleaseApproval, digest), [422]);
+        await Call(on, managerCookie, inspect, [403]);
+        await Call(on, otherOrganizationCookie, inspect, [403]);
+        await Call(on, operatorCookie, inspect, [403], noOrigin: true);
+        await Call(on, operatorCookie, inspect, [422], endpoint + "?scope=lefteria_fc");
+        await Call(on, operatorCookie, """{"operation":"inspect","operation":"inspect"}""", [422]);
+        await Call(on, operatorCookie, activate.Replace("\"attested\":true", "\"attested\":false", StringComparison.Ordinal), [422]);
+        await Call(on, operatorCookie, Activate(1, adultReleaseApproval, adultReleaseApproval, digest), [422]);
 
         await database.SeedPairedAcademyDeliveryBaseAsync(actor);
         // Caller records the seed as owned before invoking any subsequent work.
         try
         {
-            Metadata((await Call(read, readLogin.Cookie, inspect, [200])).Value, "unprepared", false, false);
-            await Call(read, readLogin.Cookie, prepared, [503]);
-            await Call(read, readLogin.Cookie, activate, [503]);
-            await Call(on, onLogin.Cookie, activate, [409]);
-            Metadata((await Call(on, onLogin.Cookie, prepared, [200])).Value, "prepared", true, false);
-            await Call(on, onLogin.Cookie, prepared, [409]);
-            await Call(on, onLogin.Cookie, Activate(2, adultReleaseApproval, cutoffApproval, digest), [409]);
-            await Call(on, onLogin.Cookie, Activate(1, Guid.NewGuid(), cutoffApproval, digest), [409]);
-            await Call(on, onLogin.Cookie, Activate(1, adultReleaseApproval, cutoffApproval, new string('0', 64)), [409]);
-            var race = await Task.WhenAll(Call(on, onLogin.Cookie, activate, [200, 409]), Call(on, onLogin.Cookie, activate, [200, 409]));
+            Metadata((await Call(read, readOnlyCookie, inspect, [200])).Value, "unprepared", false, false);
+            await Call(read, readOnlyCookie, prepared, [503]);
+            await Call(read, readOnlyCookie, activate, [503]);
+            await Call(on, operatorCookie, activate, [409]);
+            Metadata((await Call(on, operatorCookie, prepared, [200])).Value, "prepared", true, false);
+            await Call(on, operatorCookie, prepared, [409]);
+            await Call(on, operatorCookie, Activate(2, adultReleaseApproval, cutoffApproval, digest), [409]);
+            await Call(on, operatorCookie, Activate(1, Guid.NewGuid(), cutoffApproval, digest), [409]);
+            await Call(on, operatorCookie, Activate(1, adultReleaseApproval, cutoffApproval, new string('0', 64)), [409]);
+            var race = await Task.WhenAll(Call(on, operatorCookie, activate, [200, 409]), Call(on, operatorCookie, activate, [200, 409]));
             Require(race.Select(x => x.Code).Order().SequenceEqual(new[] { 200, 409 }), "Paired cutoff allowed a stale or duplicate activation.");
             var accepted = race.Single(x => x.Code == 200).Value;
             Require(accepted.EnumerateObject().Count() == 2 && accepted.GetProperty("status").GetString() == "enabled"
                 && accepted.GetProperty("recorded").GetBoolean(), "Unexpected paired evidence summary.");
-            Metadata((await Call(read, readLogin.Cookie, inspect, [200])).Value, "prepared", true, true);
+            Metadata((await Call(read, readOnlyCookie, inspect, [200])).Value, "prepared", true, true);
             await database.VerifyPairedAcademyDecisionAsync(actor, prepareApproval, cutoffApproval);
         }
         catch
