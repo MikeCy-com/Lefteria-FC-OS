@@ -507,12 +507,40 @@ export function reviewedRegistrationIngress(document) {
 // and the normal preview entry inventory. No path or method is configurable.
 const adultEditorialExpression = '^/api/admin/hub/training-adult-(?:editorial|publication)$';
 
-export function generateEdge(document, hostname, contractDigest, { adultEditorial = false } = {}) {
+// This separate reviewed preview lane never imports or enables other Mobile
+// endpoints. Its routes stay hidden from OpenAPI and normal Bearer routing.
+const academyAgeMobile = [
+  ['GET', [
+    '/api/mobile/hub/training-delivery/age-pathway',
+    '/api/mobile/hub/training-adult-pathway',
+    '/api/mobile/hub/training-delivery/lesson-state',
+    '/api/mobile/hub/training-delivery/lesson-continue/state'
+  ]],
+  ['POST', [
+    '/api/mobile/hub/training-delivery/lesson-start',
+    '/api/mobile/hub/training-delivery/lesson-continue',
+    '/api/mobile/hub/training-delivery/lesson-continue/finish'
+  ]]
+];
+
+export function generateEdge(document, hostname, contractDigest,
+    { adultEditorial = false, academyAgePathwayMobile = false } = {}) {
   if (typeof adultEditorial !== 'boolean') throw new Error('Adult editorial preview opt-in must be explicit.');
+  if (typeof academyAgePathwayMobile !== 'boolean') throw new Error('Academy age pathway preview opt-in must be explicit.');
   if (hostname !== supportedHost) throw new Error('The preview hostname must be explicitly reviewed.');
   if (!/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error('A contract SHA-256 is required.');
   const groups = bearerRouteGroups(document);
   const entries = entryRouteGroups(document);
+  // A later broad contract template must not turn a dark preview route on
+  // by entering the normal Bearer/entry groups, even with a different verb.
+  for (const [, paths] of academyAgeMobile) {
+    for (const path of paths) {
+      if (Object.hasOwn(document.paths, path) ||
+          [...groups, ...entries].some(group => new RegExp(group.expression, 'i').test(path))) {
+        throw new Error('Academy age pathway preview overlap requires new route review.');
+      }
+    }
+  }
   reviewedPublicReads(document);
   reviewedPublicMedia(document);
   reviewedRegistrationIngress(document);
@@ -546,13 +574,32 @@ export function generateEdge(document, hostname, contractDigest, { adultEditoria
       }
     }
 ` : '';
-  const responseHeaders = (indent) => [
+  const ageMatchers = academyAgePathwayMobile ? academyAgeMobile.map(([method, paths]) => {
+    const key = `academy_age_mobile_${method.toLowerCase()}`;
+    return `  @${key} {
+    method ${method}
+    path_regexp ${key} ^(?:${paths.join('|')})$
+    vars {http.request.orig_uri} ${paths.join(' ')}
+  }
+`;
+  }).join('') : '';
+  const ageHandles = academyAgePathwayMobile ? academyAgeMobile.map(([method]) =>
+    `    handle @academy_age_mobile_${method.toLowerCase()} {
+      # Preserve Mobile Bearer authorization, never the WebAdmin cookie.
+      vars preview_cache_control "private, no-store"
+      reverse_proxy api:8080 {
+        header_up -Cookie
+      }
+    }
+`).join('') : '';
+  const defaultCache = academyAgePathwayMobile ? '  vars preview_cache_control no-store\n' : '';
+  const responseHeaders = (indent, cache = 'no-store') => [
     'header {',
     '  X-Frame-Options DENY',
     '  X-Content-Type-Options nosniff',
     '  Referrer-Policy no-referrer',
     '  X-Robots-Tag "noindex, nofollow, noarchive"',
-    '  Cache-Control "no-store"',
+    `  Cache-Control "${cache}"`,
     '  -Server',
     '}'
   ].map(line => indent + line).join('\n');
@@ -571,7 +618,7 @@ export function generateEdge(document, hostname, contractDigest, { adultEditoria
 https://${hostname}:8443 {
   tls /certificates/current/fullchain.pem /certificates/current/privkey.pem
   encode zstd gzip
-${responseHeaders('  ')}
+${defaultCache}${responseHeaders('  ', academyAgePathwayMobile ? '{http.vars.preview_cache_control}' : 'no-store')}
 
   # Authentication errors run outside the normal deferred-header chain.
   # Keep its challenge header and original status; expose no error details.
@@ -582,7 +629,7 @@ ${responseHeaders('    ')}
 
 ${matchers}
 ${entryMatchers}
-${adultMatcher}  @cached_basic header_regexp cached_basic Authorization (?i)^Basic[[:blank:]]+
+${adultMatcher}${ageMatchers}  @cached_basic header_regexp cached_basic Authorization (?i)^Basic[[:blank:]]+
   @public_web {
     method GET HEAD
     path_regexp public_web ${publicWebExpression}
@@ -630,7 +677,7 @@ ${adultMatcher}  @cached_basic header_regexp cached_basic Authorization (?i)^Bas
       }
     }
 ${entryHandles}
-${adultHandle}    handle @public_media {
+${adultHandle}${ageHandles}    handle @public_media {
       # Public image folder allowlist; API validates filenames, extensions and disk paths.
       reverse_proxy api:8080 {
         header_up -Authorization
@@ -663,12 +710,16 @@ async function main(args) {
   const options = new Map();
   let check = false;
   let adultEditorial = false;
+  let academyAgePathwayMobile = false;
   for (let index = 0; index < args.length; index++) {
     const key = args[index];
     if (key === '--check' && !check) { check = true; continue; }
     if (key === '--allow-adult-editorial' && !adultEditorial) { adultEditorial = true; continue; }
+    if (key === '--allow-academy-age-pathway-mobile' && !academyAgePathwayMobile) {
+      academyAgePathwayMobile = true; continue;
+    }
     if (!['--contract', '--host', '--output'].includes(key) || options.has(key) || !args[index + 1]) {
-      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check] [--allow-adult-editorial]');
+      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check] [--allow-adult-editorial] [--allow-academy-age-pathway-mobile]');
     }
     options.set(key, args[++index]);
   }
@@ -677,7 +728,7 @@ async function main(args) {
   if (source.length > 4 * 1024 * 1024) throw new Error('The API contract exceeds its size bound.');
   const document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(source));
   const digest = createHash('sha256').update(source).digest('hex');
-  const output = generateEdge(document, options.get('--host'), digest, { adultEditorial });
+  const output = generateEdge(document, options.get('--host'), digest, { adultEditorial, academyAgePathwayMobile });
   if (check) {
     if (await readFile(options.get('--output'), 'utf8') !== output) throw new Error('The generated edge is stale.');
   } else await writeFile(options.get('--output'), output, { flag: 'wx', mode: 0o600 });
