@@ -11,7 +11,7 @@ internal sealed partial class IdentityHttpChecks
 {
     private static async Task VerifyAcademyLessonStartHttpAsync(
         LefteriaDbContext db,HttpClient client,IConfiguration configuration,string player,Guid owner,
-        Guid assignment,Guid revision,DateOnly birthdayBirth,DateOnly youngerBirth,Func<Task<int>> count,Func<Task> revoke)
+        Guid assignment,Guid revision,DateOnly birthdayBirth,DateOnly youngerBirth,Func<Task<int>> count,Func<Task> revoke,Func<Task> verifyFinish)
     {
         const string endpoint="/api/mobile/hub/training-delivery/lesson-start";
         const string flag="TrainingHub:AcademyLessonStartEnabled";
@@ -139,6 +139,7 @@ internal sealed partial class IdentityHttpChecks
             first=await StartedAt();
             var reviewed=prior.GetProperty("lesson");
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
+            await verifyFinish();
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
             await ProbeAcademyContinuationAsync(client,403,Guid.NewGuid(),revision);
             await ProbeAcademyContinuationAsync(client,403,assignment,Guid.NewGuid());
