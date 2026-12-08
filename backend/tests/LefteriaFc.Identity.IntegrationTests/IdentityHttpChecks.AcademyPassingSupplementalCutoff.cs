@@ -97,6 +97,7 @@ internal sealed partial class IdentityHttpChecks
             WHERE player_id={player} AND organization_id='lefteria_fc_academy' AND updated_by={owner}
             """);
         await VerifyAcademyMaterialPushYouthCutoffAsync(db,actor,player,owner,birthday,assignment,unit,revision);
+        await VerifyAcademyCohortRecorderCutoffAsync(db,actor,player,learner,owner,digest,article,birthday);
         var before=await ReadReviewed(false);
         var unread=await Snapshot();
         await Gate(true);
