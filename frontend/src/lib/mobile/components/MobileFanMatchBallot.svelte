@@ -7,26 +7,123 @@
   let error=$state(''),notice=$state(''),alive=false;
   const title=$props.id();
   const format=new Intl.DateTimeFormat('el-CY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Nicosia'});
-  async function load() {
-    loading=true;error='';
-    try {const result=await controller.getFanMatchBallot(fixtureId);if(alive)ballot=result;}
-    catch {if(alive){ballot=null;error='Δεν ήταν δυνατή η φόρτωση της ψηφοφορίας.';}}
-    finally {if(alive)loading=false;}
+  let revision = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function clearTimer() {
+    clearTimeout(timer);
+    timer = undefined;
   }
-  async function cast(playerId:string){
-    if (!ballot?.voting_open || saving || !ballot.players.some(p=>p.id===playerId)) return;
-    saving=true;error='';notice='';
+
+  function checkDeadline() {
+    clearTimer();
+    if (!alive || !ballot?.voting_open || !ballot.closes_at) return;
+    const remaining = Date.parse(ballot.closes_at) - Date.now();
+    if (remaining <= 0) {
+      void load(true);
+    } else {
+      timer = setTimeout(checkDeadline, Math.min(remaining, 2_147_483_647));
+    }
+  }
+
+  function deadlineReached(result: MatchBallot) {
+    return !result.closes_at || Date.parse(result.closes_at) <= Date.now();
+  }
+
+  function applyBallot(result: MatchBallot) {
+    if (result.voting_open && deadlineReached(result)) {
+      // The server may still be open if the Fan's clock is ahead. Leave the
+      // result unconfirmed and allow a retry without repeatedly fetching it.
+      ballot = null;
+      error = 'Η ώρα λήξης της ψηφοφορίας δεν έχει επιβεβαιωθεί. Δοκίμασε ξανά.';
+      return;
+    }
+    ballot = result;
+    checkDeadline();
+  }
+
+  async function load(checkingResult = false) {
+    const current = ++revision;
+    clearTimer();
+    ballot = null;
+    loading = true;
+    error = '';
+    notice = '';
     try {
-      const result=await controller.castFanMatchVote(fixtureId,playerId);
-      if(alive){ballot=result;notice='Η ψήφος σου καταχωρίστηκε.';}
-    } catch(cause) {
-      if(!alive)return;
-      if (cause && typeof cause==='object' && 'status' in cause && cause.status===409) {
-        await load();if(alive)notice='Η ψηφοφορία έχει ενημερωθεί.';
-      } else {error='Η ψήφος σου δεν επιβεβαιώθηκε. Δοκίμασε ξανά.';}
-    } finally {if(alive)saving=false;}
+      const result = await controller.getFanMatchBallot(fixtureId);
+      if (current === revision) {
+        applyBallot(result);
+        return ballot !== null;
+      }
+    } catch {
+      if (current === revision) error = checkingResult
+        ? 'Δεν ήταν δυνατή η φόρτωση του αποτελέσματος της ψηφοφορίας.'
+        : 'Δεν ήταν δυνατή η φόρτωση της ψηφοφορίας.';
+    } finally {
+      if (current === revision) loading = false;
+    }
   }
-  onMount(()=>{alive=true;void load();return ()=>{alive=false;};});
+
+  async function cast(playerId: string) {
+    if (!ballot?.voting_open || saving || !ballot.players.some(player => player.id === playerId)) return;
+    // A resumed tab can handle a tap before its delayed timer callback.
+    if (deadlineReached(ballot)) {
+      void load(true);
+      return;
+    }
+    const current = revision;
+    saving = true;
+    error = '';
+    notice = '';
+    try {
+      const result = await controller.castFanMatchVote(fixtureId, playerId);
+      if (!alive) return;
+      if (current !== revision) {
+        // The deadline read may have counted votes before this write committed,
+        // even if it later saw this Fan's selection. Read the tally after the write.
+        await load(true);
+        return;
+      }
+      if (result.voting_open && deadlineReached(result)) {
+        if (await load(true)) notice = 'Η ψήφος σου καταχωρίστηκε.';
+      } else {
+        applyBallot(result);
+        notice = 'Η ψήφος σου καταχωρίστηκε.';
+      }
+    } catch (cause) {
+      if (!alive) return;
+      const status = cause && typeof cause === 'object' && 'status' in cause ? cause.status : undefined;
+      if (current !== revision) {
+        if (typeof status !== 'number' || status === 408 || status >= 500) {
+          // A lost response cannot tell us whether the vote was recorded.
+          await load(true);
+        }
+        return;
+      }
+      if (status === 409) {
+        if (await load(true)) notice = 'Η ψηφοφορία έχει ενημερωθεί.';
+      } else {
+        error = 'Η ψήφος σου δεν επιβεβαιώθηκε. Δοκίμασε ξανά.';
+      }
+    } finally {
+      if (alive) saving = false;
+    }
+  }
+
+  onMount(() => {
+    alive = true;
+    const onVisibility = () => { if (!document.hidden) checkDeadline(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', checkDeadline);
+    void load();
+    return () => {
+      alive = false;
+      revision++;
+      clearTimer();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', checkDeadline);
+    };
+  });
 </script>
 
 <section class="ballot" aria-labelledby={title} data-testid="fan-match-mvp">

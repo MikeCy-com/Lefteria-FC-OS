@@ -45,6 +45,132 @@ const service=createServer((req,res)=>{
  return respond(res,404,{});
 });
 const session={user:{id:'11111111-1111-4111-8111-111111111111',username:'fixture-admin',name:'Fixture Audit',role:'super_admin',permissions:['*:*'],organizations:[{id:club,name:'Fixture FC'},{id:academy,name:'Fixture Academy'}]},expires_at:'2099-01-01T00:00:00Z'};
+
+async function verifyBallotClosing(context, origin) {
+  const page=await context.newPage();
+  const url=origin+'/app?tab=matches&match='+visible.public_slug;
+  const endpoint='/api/mobile/fixtures/'+visible.id+'/mvp';
+  const players=[{id:'candidate-1',name:'Δοκιμή Α'},{id:'candidate-2',name:'Δοκιμή Β'}];
+  let holdVote,holdFirstResult,holdFinalResult;
+  let firstIncludesVote=false,resultReads=0,reads=0,votes=0;
+  let mode='open',closes='2095-10-14T12:00:00Z';
+  const isRequest=method=>req=>req.method()===method&&new URL(req.url()).pathname===endpoint;
+  const mvp=page.getByTestId('fan-match-mvp');
+  const choice=mvp.getByRole('button',{name:players[0].name});
+  const retry=mvp.getByRole('button',{name:/ξανά|ανανέωση/i});
+  try {
+    await page.clock.install({time:new Date('2095-10-14T11:59:00Z')});
+    await page.clock.pauseAt(new Date('2095-10-14T11:59:30Z'));
+    await page.route('**'+endpoint,async route=>{
+      const request=route.request();
+      assert.equal(request.headers().authorization,'Bearer isolated-match-fan');
+      const open={fixture_id:visible.id,players,voting_open:true,closes_at:closes,
+        my_vote_player_id:null,total_votes:0,winner:null};
+      if(request.method()==='POST'){
+        votes++; assert.equal(request.postDataJSON().player_id,players[0].id);
+        await holdVote.promise;
+        return route.fulfill({json:{...open,my_vote_player_id:players[0].id,total_votes:1}});
+      }
+      assert.equal(request.method(),'GET');
+      reads++;
+      if(mode==='error')return route.fulfill({status:503,json:{}});
+      if(mode==='closing'){
+        const first=++resultReads===1;
+        await (first?holdFirstResult:holdFinalResult).promise;
+        if(first)return route.fulfill({json:{...open,voting_open:false,total_votes:2,
+          my_vote_player_id:firstIncludesVote?players[0].id:null}});
+        return route.fulfill({json:{...open,voting_open:false,total_votes:5,
+          my_vote_player_id:players[0].id,winner:{...players[1],votes:3}}});
+      }
+      if(mode==='tie')return route.fulfill({json:{...open,voting_open:false,total_votes:2}});
+      return route.fulfill({json:open});
+    });
+    const winner=mvp.getByText(/Δοκιμή Β.*3 ψήφοι/);
+    const tie=mvp.getByText(/ισοψηφία/);
+    const cases=[
+      {firstResultPending:false,included:false},
+      {firstResultPending:true,included:false},
+      {firstResultPending:true,included:true}
+    ];
+    for(const [index,{firstResultPending,included}] of cases.entries()){
+      const before=reads;
+      const cutoff=Date.parse('2095-10-14T12:00:00Z')+index*60_000;
+      closes=new Date(cutoff).toISOString();
+      await page.clock.setSystemTime(new Date(cutoff-30_000));
+      mode='open';firstIncludesVote=included;resultReads=0;
+      holdVote=Promise.withResolvers();
+      holdFirstResult=Promise.withResolvers();
+      holdFinalResult=Promise.withResolvers();
+      await page.goto(url);await choice.waitFor();
+      const post=page.waitForRequest(isRequest('POST'));
+      await choice.press('Enter');await post;
+      mode='closing';
+      const refresh=page.waitForRequest(isRequest('GET'));
+      await page.clock.fastForward(31_000);
+      const firstResponse=(await refresh).response();
+      await choice.waitFor({state:'hidden'});
+      await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+      assert.equal(reads,before+2,'Timer and foreground recheck share the first result read');
+
+      if(!firstResultPending){
+        holdFirstResult.resolve();await (await firstResponse).finished();
+        await tie.waitFor();
+      }
+      const staleVote=page.waitForResponse(res=>isRequest('POST')(res.request()));
+      const finalRequest=page.waitForRequest(isRequest('GET'));
+      holdVote.resolve();await (await staleVote).finished();
+      await finalRequest;
+      assert.equal(await choice.count(),0,'The late POST must never reopen voting');
+      holdFinalResult.resolve();
+      await winner.waitFor();
+      if(firstResultPending){
+        // The earlier tally can still be stale even when it carries the accepted personal choice.
+        holdFirstResult.resolve();await (await firstResponse).finished();
+      }
+      await page.clock.runFor(200);
+      assert.equal(await choice.count(),0);
+      assert.equal(await winner.count(),1,'An older closed response cannot replace the final winner');
+      assert.equal(await tie.count(),0,'A provisional tie must give way to the confirmed winner');
+      assert.equal(reads,before+3,'Exactly one result read must start after the overlapping vote is acknowledged');
+      assert.equal(votes,index+1,'The browser must never replay the vote');
+    }
+
+    const beforeUncontested=reads;
+    closes='2095-10-14T12:04:00Z';mode='open';
+    await page.reload();await choice.waitFor();
+    mode='tie';
+    await page.clock.fastForward(120_000);
+    await tie.waitFor();
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await page.clock.runFor(200);
+    assert.equal(reads,beforeUncontested+2,'Without an overlapping vote only the normal closing read is needed');
+    assert.equal(votes,cases.length);
+
+    // Time may advance while the app is suspended and before its timer executes.
+    closes='2095-10-14T12:05:00Z';mode='open';
+    await page.reload();await choice.waitFor();
+    mode='error';
+    await page.clock.setSystemTime(new Date('2095-10-14T12:05:01Z'));
+    await choice.press('Enter');
+    await retry.waitFor();
+    assert.equal(votes,cases.length,'A resumed client cannot submit a late vote');
+    assert.equal(await choice.count(),0);
+    assert.equal(await winner.count(),0,'An outage cannot produce a result');
+    // An inconsistent still-open server snapshot at the elapsed deadline is retryable.
+    mode='open';
+    const delayed=page.waitForResponse(res=>isRequest('GET')(res.request()));
+    await retry.press('Enter');await delayed;await retry.waitFor();
+    const before=reads;
+    await page.clock.fastForward(5_000);
+    assert.equal(reads,before,'A past deadline must not cause a request loop');
+    assert.equal(await choice.count(),0);
+    mode='tie';
+    await retry.press('Enter');
+    await mvp.getByText(/ισοψηφία/).waitFor();
+    await mvp.getByText('Σύνολο ψήφων · 2').waitFor();
+  } finally {holdFirstResult?.resolve();holdFinalResult?.resolve();holdVote?.resolve();await page.close();}
+}
+
 service.listen(0,'127.0.0.1');await once(service,'listening');
 const available=createServer();available.listen(0,'127.0.0.1');await once(available,'listening');const port=available.address().port;await new Promise(r=>available.close(r));
 const origin='http://127.0.0.1:'+port;
@@ -220,6 +346,7 @@ try{
          assert.equal(await mobile.getByTestId('public-match-back').count(),0);
          assert.equal(await mobile.getByTestId('public-match-link').count(),0);
        }
+       if(role==='fan')await verifyBallotClosing(context,origin);
      }finally{await context.close();}
    }
  }
