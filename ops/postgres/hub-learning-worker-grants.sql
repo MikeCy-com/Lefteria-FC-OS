@@ -17,6 +17,9 @@ REVOKE ALL ON FUNCTION hub.claim_training_material_push(integer),
   hub.mobile_training_fan_material_push_quiet_preference(uuid,bigint,uuid,text,text,timestamptz,text,text,text,integer,integer) FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON FUNCTION hub.mobile_training_academy_auto_preference(uuid,bigint,uuid,text,text,timestamptz,boolean), hub.training_academy_auto_release_gate(), hub.training_auto_academy_authority(text,integer,text,text), hub.training_academy_auto_legacy_clear(uuid,uuid), hub.process_due_training_academy_auto_release(integer) FROM PUBLIC, :"learning_worker_role";
+REVOKE ALL ON FUNCTION hub.training_academy_auto_birth_is_youth(date,date),
+  hub.try_training_academy_auto_birth(text),hub.training_academy_youth_cutoff_enabled(),
+  hub.training_academy_dob_key(text) FROM PUBLIC, :"learning_worker_role";
 REVOKE ALL ON hub.training_academy_auto_release FROM PUBLIC, :"learning_worker_role";
 GRANT EXECUTE ON FUNCTION hub.process_due_training_academy_auto_release(integer) TO :"learning_worker_role";
 REVOKE ALL ON FUNCTION hub.process_due_mobile_lesson_schedules(integer),
@@ -46,6 +49,10 @@ BEGIN
     OR has_function_privilege(role_name,'hub.training_academy_auto_release_gate()','EXECUTE')
     OR has_function_privilege(role_name,'hub.training_auto_academy_authority(text,integer,text,text)','EXECUTE')
     OR has_function_privilege(role_name,'hub.training_academy_auto_legacy_clear(uuid,uuid)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.training_academy_auto_birth_is_youth(date,date)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.try_training_academy_auto_birth(text)','EXECUTE')
+    OR has_function_privilege(role_name,'hub.training_academy_youth_cutoff_enabled()','EXECUTE')
+    OR has_function_privilege(role_name,'hub.training_academy_dob_key(text)','EXECUTE')
     OR has_table_privilege(role_name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(role_name,'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_function_privilege(role_name,'hub.training_fan_auto_release_gate()','EXECUTE')

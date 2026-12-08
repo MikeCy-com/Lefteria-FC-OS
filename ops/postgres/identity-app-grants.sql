@@ -811,6 +811,12 @@ GRANT EXECUTE ON FUNCTION club.read_mobile_matchday_awards(uuid,text,text,timest
 REVOKE ALL ON TABLE club.player_achievement_seen FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.decorate_player_achievement_celebrations(uuid,text,integer,jsonb),club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.ack_mobile_achievement_celebrations(uuid,text,text,timestamptz,text[]) TO :"app_role";
+-- Minimal Academy age routing; no DOB, source tables or authority helper grants.
+REVOKE ALL ON FUNCTION hub.mobile_training_academy_age_pathway(uuid,bigint,uuid,text,timestamptz)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_age_pathway(uuid,bigint,uuid,text,timestamptz)
+  TO :"app_role";
+
 -- Training Hub session integration: only the consumed OTP wrapper and
 -- exact selected-session operations are callable by the trusted API role.
 -- The internal learner resolvers and session table remain inaccessible.

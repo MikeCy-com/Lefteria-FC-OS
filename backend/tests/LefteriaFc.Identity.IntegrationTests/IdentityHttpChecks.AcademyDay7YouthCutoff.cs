@@ -1,0 +1,179 @@
+using LefteriaFc.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace LefteriaFc.Identity.IntegrationTests;
+
+internal sealed partial class IdentityHttpChecks
+{
+    private async Task VerifyAcademyDay7YouthCutoffAsync(
+        LefteriaDbContext db,string player,Guid owner,Guid identity,Guid learner,Guid firstAssignment)
+    {
+        const string workerRole="lefteria_ci_academy_day7_worker";
+        // Same sole callable worker function as the real learning-worker
+        // grant script. No session identity, jobs, or application grants.
+        await using var test=await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE ROLE lefteria_ci_academy_day7_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+            GRANT USAGE ON SCHEMA hub TO lefteria_ci_academy_day7_worker;
+            GRANT EXECUTE ON FUNCTION hub.process_due_training_academy_auto_release(integer) TO lefteria_ci_academy_day7_worker;
+            """);
+        var safe=await db.Database.SqlQuery<bool>($"""
+            SELECT (has_function_privilege({workerRole},'hub.process_due_training_academy_auto_release(integer)','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.process_due_training_fan_auto_release(integer)','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.training_academy_auto_birth_is_youth(date,date)','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.try_training_academy_auto_birth(text)','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.training_academy_youth_cutoff_enabled()','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.training_academy_dob_key(text)','EXECUTE')
+              AND NOT has_table_privilege({workerRole},'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,DELETE')
+              AND NOT has_any_column_privilege({workerRole},'club.academy_player_private_profiles','SELECT,UPDATE')
+              AND NOT has_any_column_privilege({workerRole},'academy_intake.registrations','SELECT,UPDATE')) AS "Value"
+            """).SingleAsync();
+        Check.True(safe,"The restricted Day 7 role gained helper or raw table authority.");
+        Task<int> Exec(FormattableString sql)=>db.Database.ExecuteSqlInterpolatedAsync(sql);
+        Task<string> Queue(Guid subject)=>db.Database.SqlQuery<string>($"""
+            SELECT to_jsonb(p)::text AS "Value" FROM hub.training_academy_auto_release p WHERE learner_id={subject}
+            """).SingleAsync();
+        Task<int> Units(Guid subject)=>db.Database.SqlQuery<int>($"""
+            SELECT count(*)::integer AS "Value" FROM hub.training_learner_units WHERE learner_id={subject}
+            """).SingleAsync();
+        async Task<int> Run()
+        {
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL ROLE lefteria_ci_academy_day7_worker");
+            var count=await db.Database.SqlQueryRaw<int>(
+                "SELECT hub.process_due_training_academy_auto_release(1) AS \"Value\"").SingleAsync();
+            await db.Database.ExecuteSqlRawAsync("RESET ROLE");
+            return count;
+        }
+        var original=await db.Database.SqlQuery<DateOnly>($"""
+            SELECT birth_date_override AS "Value" FROM club.academy_player_private_profiles
+              WHERE player_id={player} AND organization_id='lefteria_fc_academy' AND updated_by={owner}
+            """).SingleAsync();
+        var birthday=(await db.Database.SqlQueryRaw<DateOnly>(
+            "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date AS \"Value\"").SingleAsync()).AddYears(-18);
+        Task<int> Birth(DateOnly date)=>Exec($"""
+            UPDATE club.academy_player_private_profiles SET birth_date_override={date}
+              WHERE player_id={player} AND organization_id='lefteria_fc_academy' AND updated_by={owner}
+            """);
+        Task<int> MarkDue()=>Exec($"""
+            UPDATE hub.training_academy_auto_release SET next_check_at=clock_timestamp()-interval '1 minute'
+              WHERE learner_id={learner} AND identity_id={identity} AND enabled
+            """);
+        Check.Equal(1,await Units(learner),"The Day 7 probe needs the completed synthetic first unit, without a successor.");
+        await Birth(birthday);
+        Check.Equal(1,await MarkDue(),"Fixture did not find its exact enabled queue.");
+        var pastDue=await Queue(learner);
+        // Old U10 policy would not authorize an 18-year-old successor, but
+        // gate-off still performs the old retry/reschedule on the due row.
+        Check.Equal(0,await Run(),"Ineligible old classification unexpectedly created a successor.");
+        Check.True(!string.Equals(pastDue,await Queue(learner),StringComparison.Ordinal),
+            "Default-off worker no longer performs its existing retry reschedule.");
+
+        await Exec($"""
+            UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=true,
+              academy_youth_cutoff_approved_by={owner},academy_youth_cutoff_approved_at=clock_timestamp()
+              WHERE singleton AND approved_by={owner} AND auto_academy_release_enabled
+            """);
+        await TestDatabase.VerifyAcademyDay7DownBlockedAsync(db);
+        await MarkDue();
+        pastDue=await Queue(learner);
+        Check.Equal(0,await Run(),"Cutoff allowed a successor on the exact eighteenth birthday.");
+        Check.Equal(pastDue,await Queue(learner),"Aged-out Day 7 worker touched the exact due row.");
+        Check.Equal(1,await Units(learner),"Aged-out Day 7 created a successor history row.");
+
+        await Birth(original);
+        // Open a second real connection holding the official #884 key.
+        // On conflict the worker must return before rescheduling anything.
+        await using(var correction=database.CreateContext())
+        await using(var key=await correction.Database.BeginTransactionAsync())
+        {
+            await correction.Database.ExecuteSqlInterpolatedAsync($"""
+                SELECT pg_advisory_xact_lock(hub.training_academy_dob_key({player}))
+                """);
+            Check.Equal(0,await Run(),"Day 7 ignored the official conflicting DOB key.");
+            Check.Equal(pastDue,await Queue(learner),"Day 7 rescheduled the queue while the DOB key was unavailable.");
+            await key.RollbackAsync();
+        }
+
+        // Put a second synthetic adult ahead of the eligible row in the same
+        // bounded query. It needs no history: safe prefiltering must leave it
+        // untouched and must not consume the one available batch slot.
+        var precedingAdult="ci-day7-adult-"+Guid.NewGuid().ToString("N");
+        var adultLearner=Guid.NewGuid();
+        await Exec($"""
+            INSERT INTO club.players(id,organization_id,name,number,position,team_type,primary_academy_group_id,
+              is_active,is_archived,is_transferred,has_explicit_picker_fields)
+              SELECT {precedingAdult},organization_id,'Synthetic due adult',11,position,team_type,
+                primary_academy_group_id,true,false,false,true
+              FROM club.players WHERE id={player} AND organization_id='lefteria_fc_academy';
+            INSERT INTO club.academy_player_private_profiles(player_id,organization_id,birth_date_override,updated_by)
+              VALUES({precedingAdult},'lefteria_fc_academy',{birthday},{owner});
+            INSERT INTO hub.training_learners(id,organization_id,kind,academy_player_id)
+              VALUES({adultLearner},'lefteria_fc_academy','academy_player',{precedingAdult});
+            INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
+              SELECT {adultLearner},policy_version,age_band,position FROM hub.training_enrollments WHERE learner_id={learner};
+            INSERT INTO hub.training_academy_auto_release(learner_id,identity_id,enabled,changed_at,next_check_at)
+              VALUES({adultLearner},{identity},true,clock_timestamp()-interval '1 day',clock_timestamp()-interval '1 hour');
+            """);
+        var earlierAdult=await Queue(adultLearner);
+        Check.Equal(1,await Run(),"An earlier adult due row starved the eligible youth in a one-row batch.");
+        Check.Equal(earlierAdult,await Queue(adultLearner),"Bounded worker mutated the earlier adult preference.");
+        Check.Equal(0,await Units(adultLearner),"Earlier adult obtained a successor.");
+        Check.Equal(2,await Units(learner),"Eligible youth did not receive exactly one successor.");
+        Check.True(await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS(SELECT 1 FROM hub.training_learner_units a
+              JOIN hub.training_unit_assessments g ON g.assignment_id=a.id AND g.unit_version_id=a.unit_version_id
+              JOIN hub.training_learner_units b ON b.learner_id=a.learner_id AND b.unit_number=a.unit_number+1
+              JOIN hub.training_academy_auto_release p ON p.learner_id=b.learner_id
+              WHERE a.id={firstAssignment} AND a.learner_id={learner}
+                AND p.next_check_at=b.released_at+interval '168 hours') AS "Value"
+            """).SingleAsync(),"The checked youth successor lost its actual release anchor or original assessment.");
+
+        await Exec($"""
+            UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=false,
+              academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL
+              WHERE singleton AND approved_by={owner}
+            """);
+        await TestDatabase.VerifyAcademyDay7DownUpAsync(db,workerRole);
+        await test.RollbackAsync();
+    }
+}
+
+internal sealed partial class TestDatabase
+{
+    private const string Day7Migration="TrainingHubAcademyDay7YouthCutoff";
+
+    internal static async Task VerifyAcademyDay7DownBlockedAsync(LefteriaDbContext db)
+    {
+        var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
+        await transaction.CreateSavepointAsync("day7_down");
+        try
+        {
+            await ExecuteMigrationOperationsAsync(db,Day7Migration,true);
+            throw new InvalidOperationException("The enabled youth cutoff was downgraded.");
+        }
+        catch(PostgresException e) when(e.SqlState=="P0001"&&e.MessageText=="training_academy_day7_cutoff_disable_before_rollback") { }
+        finally { await transaction.RollbackToSavepointAsync("day7_down"); }
+    }
+
+    internal static async Task VerifyAcademyDay7DownUpAsync(LefteriaDbContext db,string role)
+    {
+        const string signature="hub.process_due_training_academy_auto_release(integer)";
+        Task<string> Body()=>db.Database.SqlQuery<string>($"""
+            SELECT pg_get_functiondef({signature}::regprocedure) AS "Value"
+            """).SingleAsync();
+        var exact=await Body();
+        await ExecuteMigrationOperationsAsync(db,Day7Migration,true);
+        Check.True(await db.Database.SqlQueryRaw<bool>("""
+            SELECT (to_regprocedure('hub.try_training_academy_auto_birth(text)') IS NULL
+              AND to_regprocedure('hub.training_academy_auto_birth_is_youth(date,date)') IS NULL) AS "Value"
+            """).SingleAsync(),"Day 7 rollback retained private helper definitions.");
+        Check.True(!(await Body()).Contains("training_academy_youth_cutoff_enabled",StringComparison.Ordinal),
+            "Day 7 rollback did not restore old worker body.");
+        await ExecuteMigrationOperationsAsync(db,Day7Migration,false);
+        Check.Equal(exact,await Body(),"Reapplied exact migration changed the worker function body.");
+        Check.True(await db.Database.SqlQuery<bool>($"""
+            SELECT has_function_privilege({role},{signature},'EXECUTE') AS "Value"
+            """).SingleAsync(),"Day 7 Down/Up changed the existing worker grant.");
+    }
+}

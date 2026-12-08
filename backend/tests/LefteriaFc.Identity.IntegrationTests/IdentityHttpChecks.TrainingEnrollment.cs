@@ -732,8 +732,31 @@ internal sealed partial class IdentityHttpChecks
                 await TriggerNextAutoCheck(learner,fanScope);
                 Check.Equal(0,await AutoRelease(fanScope),"The worker ignored the learner opting out.");
                 await Deliver(new{operation="set_auto_release",autoReleaseEnabled=true},noticeVersion:autoVersion);
+                if(!fanScope&&!beforeFirst)
+                    await VerifyAcademyDay7YouthCutoffAsync(db,player,owner,playerIdentity,learner,assignmentId);
                 var actualRelease=DateTimeOffset.UtcNow;
-                var runs=await Task.WhenAll(AutoRelease(fanScope),AutoRelease(fanScope));
+                int[] runs;
+                if(fanScope)
+                {
+                    // The separately paid and verified Fan worker does not
+                    // read even an explicitly bad Academy-only review.
+                    await Exec($"""
+                        UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=true,
+                          academy_youth_cutoff_approved_by={owner},
+                          academy_youth_cutoff_approved_at=clock_timestamp()+interval '1 hour'
+                        WHERE singleton AND approved_by={owner}
+                        """);
+                    try { runs=await Task.WhenAll(AutoRelease(true),AutoRelease(true)); }
+                    finally
+                    {
+                        await Exec($"""
+                            UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=false,
+                              academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL
+                            WHERE singleton AND approved_by={owner}
+                            """);
+                    }
+                }
+                else runs=await Task.WhenAll(AutoRelease(false),AutoRelease(false));
                 Check.Equal(1,runs.Sum(),"Concurrent worker retries did not issue exactly one successor.");
                 var automatic=await Deliver(new{operation="read"});
                 Status(automatic,"released");
@@ -830,6 +853,7 @@ internal sealed partial class IdentityHttpChecks
                 // for this probe; do not make a season-band move the reason it denies.
                 await Exec($"UPDATE hub.training_age_policies SET age_reference_date=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-7 WHERE version={version} AND reviewed_by={owner}");
                 await Exec($"UPDATE club.academy_player_private_profiles SET birth_date_override=((clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date-interval '18 years'+interval '1 day')::date WHERE player_id={player} AND updated_by={owner}");
+                await VerifyAcademyYouthEnrollmentCutoffAsync(db,client,player,owner,playerIdentity,phone.Digits,adminDigest);
             }
             var academy=await Start(200);
             Status(academy,"enrolled");
@@ -869,6 +893,7 @@ internal sealed partial class IdentityHttpChecks
                     await ProbeAcademyAdultPathwayAsync(fanClient,403);
                     await ProbeAcademyContinuationAsync(fanClient,403,Guid.NewGuid(),Guid.NewGuid());
                     await ProbeAcademyFinishBindingAsync(fanClient,403,Guid.NewGuid(),Guid.NewGuid());
+                    await ProbeAcademyAgePathwayAsync(fanClient,403);
                 }
                 finally
                 {
@@ -888,6 +913,8 @@ internal sealed partial class IdentityHttpChecks
                 await VerifyAcademyLegacyEducationCutoffAsync(db,client,player,owner,playerIdentity,phone.Digits);
                 await VerifyAcademyDobCorrectionGateAsync(db,player,owner,playerIdentity,phone.Digits,
                     city,site,scope,group,adminDigest,assignment,revision);
+                await VerifyAcademyAgePathwayAsync(db,client,tracked.Services.GetRequiredService<IConfiguration>(),
+                    player,owner,site,assignment);
                 await VerifyAcademyLessonStartCheckpointAsync(db,player,owner,playerIdentity,phone.Digits,
                     assignment,revision,client,tracked.Services.GetRequiredService<IConfiguration>(),
                     async ()=>{await PostAsync(client,"/api/mobile/auth/training-session/logout",new{},200);});
@@ -1255,7 +1282,26 @@ internal sealed partial class IdentityHttpChecks
                 await ApproveLegacyFan();
             }
             else Status(await Read(200),"not_started");
-            var fan=await Start(200);
+            JsonElement fan;
+            if(transferFan)
+            {
+                // Invalid Academy review must not affect paid Fan Start or transfer.
+                await Exec($"""
+                    UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=true,
+                      academy_youth_cutoff_approved_by={owner},academy_youth_cutoff_approved_at=clock_timestamp()+interval '1 hour'
+                    WHERE singleton AND approved_by={owner}
+                    """);
+                try { fan=await Start(200); }
+                finally
+                {
+                    await Exec($"""
+                        UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=false,
+                          academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL
+                        WHERE singleton AND approved_by={owner}
+                        """);
+                }
+            }
+            else fan=await Start(200);
             Status(fan,"enrolled");
             Check.True(fan.GetProperty("created").GetBoolean(),"Explicit Fan Start did not create an enrollment.");
             Check.Equal("U12",fan.GetProperty("age_band").GetString(),"Reviewed Fan band differs.");
