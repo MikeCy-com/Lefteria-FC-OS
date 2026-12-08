@@ -258,6 +258,8 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     assert.match(withStatsHtml,/data-testid="academy-public-reviews"/);
     assert.match(withStatsHtml,/Published Guardian/);
     assert.match(withStatsHtml,/Published Athlete/);
+    assert.match(withStatsHtml,/Γονέας/);
+    assert.match(withStatsHtml,/Αθλητής/);
     assert.match(withStatsHtml,/4\/5/);
     assert.match(withStatsHtml,/Ευχαριστούμε/);
     assert.doesNotMatch(withStatsHtml,/Other organization review sentinel|Sentinel from First Team/);
@@ -265,6 +267,12 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
       ...withStats, sections:{...withStats.sections,reviews:[]}
     }}}).body;
     assert.doesNotMatch(withoutReviews,/academy-public-reviews|academy-published-rating-summary/);
+    const [guardian,,clubReview]=withStats.sections.reviews;
+    const oneReview={...guardian,author_role:'unlisted-role',author_email:'private-review@example.test'};
+    const singular=render(Landing,{props:{data:{...withStats,sections:{...withStats.sections,
+      reviews:[oneReview,oneReview,clubReview,{...oneReview,id:'invalid',rating:9,body:'Invalid rating sentinel'}]}}}}).body;
+    assert.match(singular,/1 δημοσιευμένη αξιολόγηση/);
+    assert.doesNotMatch(singular,/unlisted-role|private-review@example\.test|Invalid rating sentinel|Other organization review sentinel/);
 
     assert.ok(requests.every(row=>row.cookie===undefined&&row.authorization===undefined));
     assert.ok(requests.every(row=>['lefteria_fc_academy','lefteria_fc'].includes(row.url.searchParams.get('organization_id'))));

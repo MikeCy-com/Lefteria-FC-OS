@@ -5,15 +5,20 @@ import type { PublicReview } from './types';
 // The public sections projection already drops pending rows and email addresses.
 // A review stored for both organizations is one review, not two.
 
-const roleLabels: Record<string, string> = {
-  parent: 'Γονέας',
-  player: 'Παίκτης',
-  supporter: 'Οπαδός'
-};
+const roleLabels = new Map<string, string>([
+  ['parent', 'Γονέας'],
+  ['player', 'Παίκτης'],
+  ['supporter', 'Οπαδός'],
+  ['Γονέας', 'Γονέας'],
+  ['Παίκτης', 'Παίκτης'],
+  ['Αθλητής', 'Αθλητής'],
+  ['Οπαδός', 'Οπαδός'],
+  ['Φίλαθλος', 'Φίλαθλος']
+]);
 
 export function reviewRoleLabel(role: string | null | undefined): string | null {
   if (!role) return null;
-  return roleLabels[role] ?? null;
+  return roleLabels.get(role.trim()) ?? null;
 }
 
 function sameReview(left: PublicReview, right: PublicReview): boolean {
@@ -31,6 +36,8 @@ function publishedReview(row: PublicReview, organization: 'lefteria_fc' | 'lefte
   if (typeof row.id !== 'string' || row.id.length === 0 || row.id.length > 128) return null;
   if (typeof row.author_name !== 'string' || row.author_name.trim() === '') return null;
   if (typeof row.body !== 'string' || row.body.trim() === '') return null;
+  if (typeof row.rating !== 'number' &&
+      !(typeof row.rating === 'string' && row.rating.trim() !== '')) return null;
   const rating = Number(row.rating);
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return null;
   return {

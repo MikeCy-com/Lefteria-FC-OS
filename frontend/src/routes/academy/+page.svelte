@@ -12,6 +12,7 @@
   import OrganizationSponsorStrip from '../../lib/public/OrganizationSponsorStrip.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
   import PublicContactForm from '../../lib/public/PublicContactForm.svelte';
+  import { publishedHomeReviews, reviewRoleLabel, reviewSummary } from '../../lib/public/home-reviews';
   import type { PublicIconName } from '../../lib/public/icon-types';
   let { data }: { data: PublicSectionPageData & { editorialLead: string|null } } = $props();
   const academyImages = $derived([...new Set((data.site?.academy_groups ?? [])
@@ -29,15 +30,11 @@
   const academyStats = $derived(data.sections?.academy_stats?.organization_id === 'lefteria_fc_academy' ? data.sections.academy_stats : null);
   // The public sections endpoint is already publication-allowlisted. Do not
   // fetch private CRM reviews, invent aggregate ratings, or borrow club reviews.
-  const academyReviews = $derived((data.sections?.reviews ?? [])
-    .filter(row => row.organization_id === 'lefteria_fc_academy' &&
-      Number.isInteger(Number(row.rating)) && Number(row.rating) >= 1 && Number(row.rating) <= 5)
-    .map(row => ({...row,rating:Number(row.rating)}))
-    .toSorted((a,b) => (b.published_at ?? '').localeCompare(a.published_at ?? '') || a.id.localeCompare(b.id)));
-  const averageRating = $derived(academyReviews.length
-    ? new Intl.NumberFormat('el-GR',{maximumFractionDigits:1}).format(
-        academyReviews.reduce((sum,row)=>sum+row.rating,0)/academyReviews.length)
-    : null);
+  const academyReviews = $derived(publishedHomeReviews(undefined, data.sections?.reviews));
+  const summary = $derived(reviewSummary(academyReviews));
+  const averageRating = $derived(summary
+    ? new Intl.NumberFormat('el-GR', { maximumFractionDigits: 2 }).format(summary.average)
+    : '');
   const scopedGroups = $derived((data.site?.academy_groups ?? []).filter(group => group.organization_id === 'lefteria_fc_academy'));
   // One verified, shared hierarchy for both Academy landing and directory.
   // Imported legacy text is unassigned until an administrator verifies IDs.
@@ -124,7 +121,7 @@
     </div>
   </section>
   <OrganizationSponsorStrip organization="lefteria_fc_academy" sponsors={data.sections?.sponsors ?? []} />
-  {#if academyReviews.length}
+  {#if summary}
     <section class="public-section academy-public-reviews" data-testid="academy-public-reviews"
       aria-labelledby="academy-reviews-heading">
       <div class="academy-reviews-heading">
@@ -132,19 +129,23 @@
           <h2 id="academy-reviews-heading" data-section-title>ΤΙ ΛΕΝΕ ΟΙ ΓΟΝΕΙΣ & ΑΘΛΗΤΕΣ</h2>
           <p>Δημοσιευμένες αξιολογήσεις της Ακαδημίας</p></div>
         <div class="academy-reviews-summary" data-testid="academy-published-rating-summary">
-          <strong>{averageRating}/5</strong><span>{academyReviews.length} δημοσιευμένες {academyReviews.length === 1 ? 'αξιολόγηση' : 'αξιολογήσεις'}</span>
+          <div class="academy-review-stars" aria-hidden="true">{'★'.repeat(summary.stars)}{'☆'.repeat(5 - summary.stars)}</div>
+          <strong aria-hidden="true">{averageRating}/5</strong>
+          <span class="sr-only">Μέση βαθμολογία {averageRating} από 5</span>
+          <span>{summary.count} {summary.count === 1 ? 'δημοσιευμένη αξιολόγηση' : 'δημοσιευμένες αξιολογήσεις'}</span>
         </div>
       </div>
       <div class="academy-review-grid">
         {#each academyReviews.slice(0,3) as review (review.id)}
+          {@const roleLabel = reviewRoleLabel(review.author_role)}
           <blockquote class="academy-review-card">
             <div class="academy-review-stars">
-              <span aria-hidden="true">{'★'.repeat(review.rating)}{'☆'.repeat(5-review.rating)}</span>
+              <span aria-hidden="true">{'★'.repeat(Number(review.rating))}{'☆'.repeat(5 - Number(review.rating))}</span>
               <span class="sr-only">Βαθμολογία {review.rating} από 5</span>
             </div>
             {#if review.title}<h3>{review.title}</h3>{/if}
             <p class="academy-review-body">{review.body}</p>
-            <footer><strong>{review.author_name}</strong>{#if review.author_role}<span>{review.author_role}</span>{/if}</footer>
+            <footer><strong>{review.author_name}</strong>{#if roleLabel}<span>{roleLabel}</span>{/if}</footer>
             {#if review.response}<div class="academy-review-response"><strong>ΑΠΑΝΤΗΣΗ ΑΚΑΔΗΜΙΑΣ</strong><p>{review.response}</p></div>{/if}
           </blockquote>
         {/each}

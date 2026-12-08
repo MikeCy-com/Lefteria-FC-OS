@@ -35,6 +35,8 @@ test('homepage reviews keep approved public copies and drop conflicts', () => {
   assert.equal(reviewRoleLabel('parent'), 'Γονέας');
   assert.equal(reviewRoleLabel('player'), 'Παίκτης');
   assert.equal(reviewRoleLabel('supporter'), 'Οπαδός');
+  assert.equal(reviewRoleLabel('Γονέας'), 'Γονέας');
+  assert.equal(reviewRoleLabel('Αθλητής'), 'Αθλητής');
   assert.equal(reviewRoleLabel('coach'), null);
   assert.equal(reviewRoleLabel(null), null);
 
