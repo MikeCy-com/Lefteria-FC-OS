@@ -25,6 +25,8 @@ BEGIN
       AND rolcanlogin AND NOT rolinherit AND NOT rolsuper AND NOT rolbypassrls)
   THEN RAISE EXCEPTION 'goal_admin_role_invalid'; END IF;
   FOREACH fn IN ARRAY ARRAY[
+    'club.read_admin_goal_family_shares(text,text,text)'::regprocedure::oid,
+    'club.set_admin_goal_family_share(text,text,text,uuid,uuid,integer,integer,boolean)'::regprocedure::oid,
     'club.read_admin_player_development_goals(text,text,text)'::regprocedure::oid,
     'club.read_admin_player_development_goals_manager(text,text,text)'::regprocedure::oid,
     'club.create_admin_player_development_goal(text,text,text,uuid,text,text,text,date,uuid)'::regprocedure::oid,
@@ -39,6 +41,8 @@ BEGIN
   END LOOP;
 END $check$;
 GRANT USAGE ON SCHEMA club TO :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION club.read_admin_goal_family_shares(text,text,text),
+  club.set_admin_goal_family_share(text,text,text,uuid,uuid,integer,integer,boolean) TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_player_development_goals(text,text,text)
   TO :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_player_development_goals_manager(text,text,text)
@@ -55,6 +59,8 @@ DECLARE
   tbl text;
 BEGIN
   FOREACH fn IN ARRAY ARRAY[
+    'club.read_admin_goal_family_shares(text,text,text)'::regprocedure::oid,
+    'club.set_admin_goal_family_share(text,text,text,uuid,uuid,integer,integer,boolean)'::regprocedure::oid,
     'club.read_admin_player_development_goals(text,text,text)'::regprocedure::oid,
     'club.read_admin_player_development_goals_manager(text,text,text)'::regprocedure::oid,
     'club.create_admin_player_development_goal(text,text,text,uuid,text,text,text,date,uuid)'::regprocedure::oid,
@@ -65,7 +71,7 @@ BEGIN
     THEN RAISE EXCEPTION 'development_goal_grant_boundary_failed'; END IF;
   END LOOP;
   FOREACH tbl IN ARRAY ARRAY[
-    'club.player_development_goals','club.player_development_goal_events'
+    'club.player_development_goals','club.player_development_goal_events','club.development_goal_family_shares'
   ] LOOP
     IF has_table_privilege(a,tbl,'SELECT,INSERT,UPDATE,DELETE')
       OR has_table_privilege(m,tbl,'SELECT,INSERT,UPDATE,DELETE')

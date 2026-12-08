@@ -3,6 +3,7 @@
   import { clubToday, formatCalendarDate } from '../calendar.ts';
   import type { MobileAuthController } from '../controller.ts';
   import { childProfileHref, followChildLink, type GuardianChildProgress } from '../parent-child-progress.ts';
+  import MobileAthleticGoals from './MobileAthleticGoals.svelte';
   import MobileGuardianLearningSummary from './MobileGuardianLearningSummary.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import MobileParentTeam from './MobileParentTeam.svelte';
@@ -120,6 +121,9 @@
         {:else if !progress || !session?.isCurrent()}
           <p>Η πρόοδος αυτού του παίκτη δεν είναι διαθέσιμη για τον λογαριασμό σου.</p>
         {:else}
+          {#if child.organization_id === 'lefteria_fc_academy' && child.team_type === 'Academy'}
+            {#key child.id}<MobileAthleticGoals {controller} {identityId} childId={child.id}/>{/key}
+          {/if}
           {#if canReadEducation(identityId,child.id)}
             <section class="panel" data-testid="parent-child-education" aria-labelledby="child-learning-title">
               <h3 id="child-learning-title">Εκπαίδευση στο Training Hub</h3>

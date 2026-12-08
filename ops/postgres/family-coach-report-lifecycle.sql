@@ -95,4 +95,5 @@ BEGIN
     RAISE EXCEPTION 'Revoked session read family data';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $family_reports$;
+\ir athletic-goal-family-sharing-lifecycle.sql
 ROLLBACK;

@@ -31,6 +31,26 @@ internal sealed partial class IdentityHttpChecks
         Check.True(children.All(row => row.GetProperty("id").GetString() != accounts.PlayerId),
             "A player with an unrelated phone was exposed by the family endpoint.");
 
+        const string ownGoals = "/api/mobile/player/athletic-goals";
+        var childGoals = $"{path}/children/{accounts.ChildId}/athletic-goals";
+        await CalendarRequestAsync(anonymous, HttpMethod.Get, childGoals, null, 401);
+        await CalendarRequestAsync(anonymous, HttpMethod.Get, ownGoals, null, 401);
+        foreach (var client in new[] { player, coach, management, fan })
+            await CalendarRequestAsync(client, HttpMethod.Get, childGoals, null, 403);
+        await CalendarRequestAsync(parent, HttpMethod.Get, ownGoals, null, 403);
+        // The signed-in self player in this fixture is in the First Team.
+        await CalendarRequestAsync(player, HttpMethod.Get, ownGoals, null, 403);
+        await CalendarRequestAsync(parent, HttpMethod.Get, $"{path}/children/{accounts.Prefix}-child-fc/athletic-goals", null, 403);
+        foreach (var target in new[] { accounts.ChildId, accounts.Prefix + "-child-two" })
+        {
+            var goals = await CalendarRequestAsync(parent, HttpMethod.Get, $"{path}/children/{target}/athletic-goals", null, 200);
+            Check.Equal(target, goals.GetProperty("player_id").GetString(), "The goal response selected the wrong child.");
+            Check.Equal(OrganizationIds.Academy, goals.GetProperty("organization_id").GetString(), "Unexpected goal organization.");
+            Check.True(goals.GetProperty("identity_id").GetGuid() != Guid.Empty &&
+                goals.GetProperty("goals").GetArrayLength() == 0,
+                "A family member received an unreviewed goal or no identity binding.");
+        }
+
         var first = children[0];
         Check.Equal(OrganizationIds.Academy, first.GetProperty("organization_id").GetString(),
             "The Academy child organization scope was lost.");
