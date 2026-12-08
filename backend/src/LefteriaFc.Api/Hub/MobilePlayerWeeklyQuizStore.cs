@@ -98,20 +98,37 @@ public sealed class MobilePlayerWeeklyQuizStore(LefteriaDbContext database)
             await database.Database.OpenConnectionAsync(token);
             try
             {
-                var sql=function switch {
-                    "hub.start_mobile_player_quiz_track"=>
+                var academy=organization=="lefteria_fc_academy";
+                var sql=(function,academy) switch {
+                    ("hub.start_mobile_player_quiz_track",true)=>
+                      "SELECT hub.start_mobile_academy_player_quiz_track(@sid,@generation,@identity,@phone,@expires)::text",
+                    ("hub.read_mobile_player_weekly_quiz",true)=>
+                      "SELECT hub.read_mobile_academy_player_weekly_quiz(@sid,@generation,@identity,@phone,@expires)::text",
+                    ("hub.submit_mobile_player_weekly_quiz",true)=>
+                      "SELECT hub.submit_mobile_academy_player_weekly_quiz(@sid,@generation,@identity,@phone,@expires,@quiz,@answers)::text",
+                    ("hub.start_mobile_player_quiz_track",false)=>
                       "SELECT hub.start_mobile_player_quiz_track(@identity,@phone,@role,@expires,@owner)::text",
-                    "hub.read_mobile_player_weekly_quiz"=>
+                    ("hub.read_mobile_player_weekly_quiz",false)=>
                       "SELECT hub.read_mobile_player_weekly_quiz(@identity,@phone,@role,@expires,@owner)::text",
-                    _=>"SELECT hub.submit_mobile_player_weekly_quiz(@identity,@phone,@role,@expires,@owner,@quiz,@answers)::text"
+                    ("hub.submit_mobile_player_weekly_quiz",false)=>
+                      "SELECT hub.submit_mobile_player_weekly_quiz(@identity,@phone,@role,@expires,@owner,@quiz,@answers)::text",
+                    _=>throw Unavailable()
                 };
                 await using var command=new NpgsqlCommand(sql,
                     (NpgsqlConnection)database.Database.GetDbConnection());
                 command.Parameters.AddWithValue("identity",actor.IdentityId);
                 command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
-                command.Parameters.AddWithValue("role","player");
                 command.Parameters.AddWithValue("expires",actor.ExpiresAt);
-                command.Parameters.AddWithValue("owner",organization);
+                if(academy)
+                {
+                    command.Parameters.AddWithValue("sid",actor.DeviceSessionId);
+                    command.Parameters.AddWithValue("generation",actor.TrainingGeneration);
+                }
+                else
+                {
+                    command.Parameters.AddWithValue("role","player");
+                    command.Parameters.AddWithValue("owner",organization);
+                }
                 if(quizId is { } id)command.Parameters.AddWithValue("quiz",id);
                 if(answers is not null)
                     command.Parameters.Add("answers",NpgsqlDbType.Jsonb).Value=answers;

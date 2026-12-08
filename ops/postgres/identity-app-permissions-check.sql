@@ -949,6 +949,12 @@ BEGIN
        'hub.read_mobile_player_weekly_quiz(uuid,text,text,timestamptz,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,
        'hub.read_mobile_player_classrooms(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.start_mobile_player_quiz_track_private(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.read_mobile_player_weekly_quiz_private(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.submit_mobile_player_weekly_quiz_private(uuid,text,text,timestamptz,text,uuid,jsonb)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.start_mobile_academy_player_quiz_track(uuid,bigint,uuid,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.read_mobile_academy_player_weekly_quiz(uuid,bigint,uuid,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.submit_mobile_academy_player_weekly_quiz(uuid,bigint,uuid,text,timestamptz,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,
        'hub.read_mobile_player_classrooms_private(uuid,text,text,timestamptz,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,

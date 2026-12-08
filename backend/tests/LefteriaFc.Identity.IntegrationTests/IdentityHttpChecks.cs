@@ -55,6 +55,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Training Hub paid Fan renewal resumes assessed learning only after verified Player capture", TrainingFanLearningRenewalAcceptanceAsync),
         ("Training Hub verified original guardian consent, earned export and revocation through HTTP", TrainingGuardianEducationShareAcceptanceAsync),
         ("Training Hub private exact Academy youth lesson-start checkpoint", TrainingAcademyLessonStartCheckpointAsync),
+        ("Training Hub cutoff-on Academy exact legacy quiz reconciliation", TrainingAcademyLegacyQuizReconciliationAsync),
         ("Training Hub original guardian read-only learning summary through HTTP", TrainingGuardianLearningSummaryAcceptanceAsync),
         ("Training Hub four complete Academy weeks through authenticated HTTP", TrainingAcademyFourWeekJourneyAcceptanceAsync),
         ("Training Hub four complete paid Fan weeks through authenticated HTTP", TrainingFanFourWeekJourneyAcceptanceAsync),

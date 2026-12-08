@@ -34,6 +34,7 @@ internal sealed partial class IdentityHttpChecks
         await VerifyPrivateAcademyAdultEligibilityAsync(db,player,owner,identity,phone,sid,generation,expiry,day);
         await VerifyAcademyAdultPathwayHttpAsync(db,client,configuration,player,owner,birthdayBirth,birthdayBirth.AddDays(1),sid,identity,generation);
         await VerifyAcademyLegacyClassroomCutoffAsync(db,client,player,owner,identity,phone,birthdayBirth);
+        await VerifyAcademyLegacyQuizCutoffAsync(db,client,player,owner,identity,phone,birthdayBirth);
         Check.Equal(0,await Count(),"HTTP release or background reads inferred a lesson start.");
         const string signature="hub.start_training_academy_lesson(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)";
         Check.True(!await db.Database.SqlQuery<bool>($"""

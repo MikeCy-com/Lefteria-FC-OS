@@ -37,7 +37,7 @@ internal sealed partial class IdentityHttpChecks
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
         bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false,
-        bool safeSupportCalibration=false,bool academyLessonStart=false)
+        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -65,7 +65,7 @@ internal sealed partial class IdentityHttpChecks
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
         if(guardianShare||guardianSummary)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
-        if(academyFourWeeks||paidFanFourWeeks||academyEnglish||academyLessonStart)
+        if(academyFourWeeks||paidFanFourWeeks||academyEnglish||academyLessonStart||academyLegacyQuizReconciliation)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
             Check.True(await db.Database.SqlQuery<bool>($"""
@@ -846,6 +846,11 @@ internal sealed partial class IdentityHttpChecks
             }
             var login=await LoginAsync(client,phone,"player");
             var playerToken=login.GetProperty("token").GetString()!;
+            if(academyLegacyQuizReconciliation)
+            {
+                await VerifyAcademyLegacyQuizReconciliationAsync(db,client,player,owner,playerIdentity,adminDigest);
+                return;
+            }
             Status(await Read(200),"not_started");
             if(academyLessonStart)
             {
