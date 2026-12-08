@@ -3,6 +3,7 @@
   import { positionLabel } from '../player-position';
   import PublicImage from './PublicImage.svelte';
   import PublicIcon from './PublicIcon.svelte';
+  import { personPublicLink, publicCanonicalHref } from './public-urls';
   import { groupPagePath } from './group-pages';
   import type { PublicGroup } from './types';
   import PlayerStatistics from './PlayerStatistics.svelte';
@@ -64,14 +65,21 @@
     : '/team?tab=roster' + teamQuery);
   const rosterLabel = $derived(isAcademyPlayer ? (group?.name ?? 'Ακαδημία') : clubTeamLabel);
   let shareStatus=$state('');
+  let manualShareUrl = $state('');
   async function shareProfile(){
-    const url=window.location.href;
+    const path = player && personPublicLink('player', player);
+    if (!path) return;
+    const activeTab = tabs.find(tab => '#' + tab.id === window.location.hash);
+    const url = publicCanonicalHref(path) + (activeTab ? '#' + activeTab.id : '');
+    shareStatus = '';
+    manualShareUrl = '';
     try{
       if(navigator.share){await navigator.share({title:person.name,text:`ΛΕΥΤΕΡΙΑ FC · ${person.name}`,url});shareStatus='';return;}
       await navigator.clipboard.writeText(url);shareStatus='Ο σύνδεσμος αντιγράφηκε.';
     }catch(error){
       if(error instanceof DOMException&&error.name==='AbortError')return;
-      shareStatus='Δεν ήταν δυνατή η κοινοποίηση. Αντέγραψε τον σύνδεσμο από τη γραμμή διεύθυνσης.';
+      shareStatus='Μπορείτε να αντιγράψετε τον σύνδεσμο του προφίλ.';
+      manualShareUrl = url;
     }
   }
 </script>
@@ -108,6 +116,7 @@
     <aside class="player-record">
       <button class="person-share" type="button" onclick={() => void shareProfile()} aria-label={`Κοινοποίηση προφίλ ${person.name}`} data-testid="player-share"><PublicIcon name="external" size={16}/> Κοινοποίηση</button>
       {#if shareStatus}<p class="person-share-status" role="status">{shareStatus}</p>{/if}
+      {#if manualShareUrl}<a class="person-share-fallback" href={manualShareUrl}>{manualShareUrl}</a>{/if}
       {#if publishedStats.length}
         <dl class="person-stat-line" data-testid="player-stat-bars" aria-label="Δημοσιευμένα στατιστικά παίκτη">
           {#each publishedStats as item (item.label)}
@@ -292,6 +301,7 @@
     cursor: pointer;
   }
   .person-share:hover { border-color: var(--public-gold); color: var(--public-gold); }
+  .person-share-fallback { overflow-wrap: anywhere; }
   .person-share-status { margin-block: 8px 0; font-size: 13px; }
   .person-stat-line { display: grid; gap: 14px; margin: 18px 0 0; }
   .person-stat-label {

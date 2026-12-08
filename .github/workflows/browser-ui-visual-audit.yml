@@ -65,6 +65,11 @@ jobs:
       - name: Verify that capped admin and app match links open the exact published fixture
         working-directory: frontend
         run: node scripts/ui-match-permalinks-check.mjs
+      - name: Verify public registration date recovery and player sharing on phone and desktop
+        working-directory: frontend
+        env:
+          LEFTERIA_UI_ARTIFACTS: ${{ runner.temp }}/lefteria-ui-screenshots
+        run: node scripts/public-registration-layout-browser-check.mjs
       - name: Verify Training Hub assessment keyboard focus
         working-directory: frontend
         run: node scripts/ui-mobile-training-journey-focus-check.mjs

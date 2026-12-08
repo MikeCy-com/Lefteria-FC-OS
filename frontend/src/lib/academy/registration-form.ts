@@ -11,6 +11,17 @@ export function validRegistrationDate(value:unknown):value is string{
  const n=Date.parse(value+'T00:00:00Z');
  return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===value;
 }
+export const firstRegistrationBirthDate = '2000-01-01';
+
+// Registration intake compares the birth date with the current UTC date.
+export function lastRegistrationBirthDate(now = new Date()): string {
+ const previous = new Date(now);
+ previous.setUTCDate(previous.getUTCDate() - 1);
+ return previous.toISOString().slice(0, 10);
+}
+export function validRegistrationBirthDate(value: string, latest: string): boolean {
+ return validRegistrationDate(value) && value >= firstRegistrationBirthDate && value <= latest;
+}
 export const emergencyRelationships=['Πατέρας','Μητέρα','Κηδεμόνας','Παππούς','Γιαγιά','Αδελφός','Αδελφή','Θείος','Θεία','Οικογενειακός φίλος'] as const;
 // Empty remains optional, matching the existing API. Other needs an explicit
 // description. Never send the UI-only "other" sentinel or extra DTO fields.
