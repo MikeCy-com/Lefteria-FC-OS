@@ -116,6 +116,9 @@ try{
         const snap = await feed.getByRole('region', { name: 'Δημοσιεύσεις συλλόγου' })
           .evaluate(element => getComputedStyle(element).scrollSnapType);
         assert.equal(snap, 'y mandatory');
+        const frame = await feed.locator('.feed-viewport').boundingBox();
+        const tabs = await page.getByTestId('bottom-nav').boundingBox();
+        assert.ok(frame && tabs && frame.y + frame.height <= tabs.y + 1, 'Scrolling cards must end above the app tabs');
       }
       await cards.nth(2).click();
       await page.getByTestId('mobile-public-article').getByText(permanent.content, { exact: true }).waitFor();

@@ -120,6 +120,7 @@
         <a href="/app?tab=home&channel=members&view=following" aria-label="Επαφές για μηνύματα"><MobileIcon name="messages" size={18}/></a>
       </form>
     {/if}
+    <div class="feed-window">
     <div class="feed-tools">
       <details class="feed-sections">
         <summary>Ενότητες κερκίδας</summary>
@@ -189,6 +190,7 @@
         {#if filter==='story'}<a class="action" href={publicAppHref('news')}>Αρχείο ειδήσεων <MobileIcon name="arrow" size={17}/></a>{/if}
       {/if}
     </section>
+    </div>
     {#if !filter && preview?.socials?.length}
       <nav class="social-links" aria-label="Κοινωνικά δίκτυα του συλλόγου">
         {#each preview.socials as group}
@@ -202,6 +204,7 @@
 </div>
 
 <style>
+  .feed-window { display:contents; }
   .guest .feed-tools { grid-template-columns:minmax(0,1fr) auto auto;align-items:center; }
   .guest-login { display:inline-flex;align-items:center;min-height:44px;padding-inline:6px;color:var(--lf-accent);font-weight:600; }
   .all-reels {float:right;display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--lf-accent);font:600 1rem var(--lf-heading);}
@@ -278,7 +281,21 @@
       block-size:var(--slide-height);margin-top:8px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:thin;
       border-radius:12px;
     }
-    .guest .feed-viewport { --slide-height:max(15rem,calc(100dvh - 15rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))); }
+    @supports (height: 100cqh) {
+      .guest .feed-window {
+        display:flex;
+        flex-direction:column;
+        /* Reserve the fixed tabs, safe areas and vertical shell padding. */
+        block-size:calc(100dvh - var(--app-bar) - 92px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+        min-block-size:20rem;
+      }
+      .guest .feed-viewport {
+        container-type:size;
+        flex:1 0 10rem;
+        block-size:auto;
+        --slide-height:100cqh;
+      }
+    }
     .publication,.fixture,.more,.action { scroll-snap-align:start; }
     .publication { position:relative;isolation:isolate;min-block-size:var(--slide-height);border:1px solid var(--lf-line);border-radius:12px; }
     .publication a,.publication[data-kind='sponsor'] a { display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;
