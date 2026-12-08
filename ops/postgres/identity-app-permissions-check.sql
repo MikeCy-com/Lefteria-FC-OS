@@ -827,6 +827,16 @@ BEGIN
     OR has_any_column_privilege(current_user,'club.academy_player_private_profiles','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_any_column_privilege(current_user,'hub.training_delivery_release','SELECT,INSERT,UPDATE,REFERENCES')
   THEN RAISE EXCEPTION 'Academy age pathway exceeded its age-routing-only permissions'; END IF;
+  IF has_function_privilege(current_user,'hub.start_mobile_lesson_schedule_private(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.read_mobile_lesson_deliveries_private(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.start_mobile_lesson_schedule(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.read_mobile_lesson_deliveries(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.start_mobile_academy_lesson_schedule(uuid,bigint,uuid,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'hub.read_mobile_academy_lesson_deliveries(uuid,bigint,uuid,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.process_due_mobile_lesson_schedules(integer)','EXECUTE')
+    OR has_table_privilege(current_user,'hub.learning_schedules','SELECT,INSERT,UPDATE,DELETE')
+    OR has_table_privilege(current_user,'hub.learning_delivery_inbox','SELECT,INSERT,UPDATE,DELETE')
+  THEN RAISE EXCEPTION 'Academy legacy lesson schedule boundary exceeded private runtime scope'; END IF;
 
   IF has_function_privilege(current_user,
     'hub.read_mobile_published_education(uuid,text,text,timestamptz,text,integer)','EXECUTE')
@@ -933,6 +943,10 @@ BEGIN
        'hub.read_mobile_player_weekly_quiz(uuid,text,text,timestamptz,text)','EXECUTE')
     OR NOT has_function_privilege(current_user,
        'hub.read_mobile_player_classrooms(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,
+       'hub.read_mobile_player_classrooms_private(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,
+       'hub.read_mobile_academy_player_classrooms(uuid,bigint,uuid,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege(current_user,
        'hub.submit_mobile_player_weekly_quiz(uuid,text,text,timestamptz,text,uuid,jsonb)','EXECUTE')
     OR has_function_privilege(current_user,

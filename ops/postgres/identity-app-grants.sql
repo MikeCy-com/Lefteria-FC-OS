@@ -630,6 +630,14 @@ GRANT EXECUTE ON FUNCTION hub.start_mobile_lesson_schedule(
   uuid,text,text,timestamptz,text) TO :"app_role";
 GRANT EXECUTE ON FUNCTION hub.read_mobile_lesson_deliveries(
   uuid,text,text,timestamptz,text) TO :"app_role";
+REVOKE ALL ON FUNCTION
+  hub.start_mobile_lesson_schedule_private(uuid,text,text,timestamptz,text),
+  hub.read_mobile_lesson_deliveries_private(uuid,text,text,timestamptz,text),
+  hub.start_mobile_academy_lesson_schedule(uuid,bigint,uuid,text,timestamptz),
+  hub.read_mobile_academy_lesson_deliveries(uuid,bigint,uuid,text,timestamptz)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.start_mobile_academy_lesson_schedule(uuid,bigint,uuid,text,timestamptz),
+  hub.read_mobile_academy_lesson_deliveries(uuid,bigint,uuid,text,timestamptz) TO :"app_role";
 
 -- Individual learning progress: no raw completion table access, no internal
 -- helper call, and no fan delivery until independently verified Payabl access.
@@ -677,6 +685,10 @@ REVOKE ALL ON FUNCTION hub.read_mobile_player_classrooms(
   uuid,text,text,timestamptz,text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION hub.read_mobile_player_classrooms(
   uuid,text,text,timestamptz,text) TO :"app_role";
+REVOKE ALL ON FUNCTION hub.read_mobile_player_classrooms_private(uuid,text,text,timestamptz,text),
+  hub.read_mobile_academy_player_classrooms(uuid,bigint,uuid,text,timestamptz)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.read_mobile_academy_player_classrooms(uuid,bigint,uuid,text,timestamptz) TO :"app_role";
 GRANT EXECUTE ON FUNCTION hub.submit_mobile_player_weekly_quiz(
   uuid,text,text,timestamptz,text,uuid,jsonb) TO :"app_role";
 

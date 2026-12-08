@@ -46,15 +46,24 @@ public sealed class MobilePlayerClassroomStore(LefteriaDbContext database)
             await database.Database.OpenConnectionAsync(token);
             try
             {
-                await using var command=new NpgsqlCommand("""
-                    SELECT hub.read_mobile_player_classrooms(
-                      @identity,@phone,@role,@expires,@owner)::text
-                    """,(NpgsqlConnection)database.Database.GetDbConnection());
+                var academy=organization=="lefteria_fc_academy";
+                await using var command=new NpgsqlCommand(academy
+                    ? "SELECT hub.read_mobile_academy_player_classrooms(@sid,@generation,@identity,@phone,@expires)::text"
+                    : "SELECT hub.read_mobile_player_classrooms(@identity,@phone,@role,@expires,@owner)::text",
+                    (NpgsqlConnection)database.Database.GetDbConnection());
                 command.Parameters.AddWithValue("identity",actor.IdentityId);
                 command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
-                command.Parameters.AddWithValue("role","player");
                 command.Parameters.AddWithValue("expires",actor.ExpiresAt);
-                command.Parameters.AddWithValue("owner",organization);
+                if(academy)
+                {
+                    command.Parameters.AddWithValue("sid",actor.DeviceSessionId);
+                    command.Parameters.AddWithValue("generation",actor.TrainingGeneration);
+                }
+                else
+                {
+                    command.Parameters.AddWithValue("role","player");
+                    command.Parameters.AddWithValue("owner",organization);
+                }
                 var raw=await command.ExecuteScalarAsync(token) as string;
                 var result=raw is null?null:JsonSerializer.Deserialize<PlayerClassroomPage>(raw,Json);
                 if(result is null || result.OrganizationId!=organization ||

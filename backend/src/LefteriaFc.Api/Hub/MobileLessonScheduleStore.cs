@@ -65,15 +65,28 @@ public sealed class MobileLessonScheduleStore(LefteriaDbContext database)
             await database.Database.OpenConnectionAsync(token);
             try
             {
-                await using var command=new NpgsqlCommand(action=="start"
-                    ? "SELECT hub.start_mobile_lesson_schedule(@identity,@phone,@role,@expires,@owner)::text"
-                    : "SELECT hub.read_mobile_lesson_deliveries(@identity,@phone,@role,@expires,@owner)::text",
-                    (NpgsqlConnection)database.Database.GetDbConnection());
+                var academy=actor.Role==MobileRole.Player && owner=="lefteria_fc_academy";
+                var sql=academy
+                    ? action=="start"
+                        ? "SELECT hub.start_mobile_academy_lesson_schedule(@sid,@generation,@identity,@phone,@expires)::text"
+                        : "SELECT hub.read_mobile_academy_lesson_deliveries(@sid,@generation,@identity,@phone,@expires)::text"
+                    : action=="start"
+                        ? "SELECT hub.start_mobile_lesson_schedule(@identity,@phone,@role,@expires,@owner)::text"
+                        : "SELECT hub.read_mobile_lesson_deliveries(@identity,@phone,@role,@expires,@owner)::text";
+                await using var command=new NpgsqlCommand(sql,(NpgsqlConnection)database.Database.GetDbConnection());
                 command.Parameters.AddWithValue("identity",actor.IdentityId);
                 command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
-                command.Parameters.AddWithValue("role",Role(actor));
                 command.Parameters.AddWithValue("expires",actor.ExpiresAt);
-                command.Parameters.AddWithValue("owner",owner);
+                if(academy)
+                {
+                    command.Parameters.AddWithValue("sid",actor.DeviceSessionId);
+                    command.Parameters.AddWithValue("generation",actor.TrainingGeneration);
+                }
+                else
+                {
+                    command.Parameters.AddWithValue("role",Role(actor));
+                    command.Parameters.AddWithValue("owner",owner);
+                }
                 var raw=await command.ExecuteScalarAsync(token) as string;
                 return raw is null?default:JsonSerializer.Deserialize<T>(raw,Json);
             }
