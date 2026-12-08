@@ -59,7 +59,14 @@ export function publicSections(owner, group, mode) {
     gallery: isAcademy ? [
       { ...photo, id: 'group-picture' }, { ...photo, id: 'other-picture', academy_group_id: 'another-group' }
     ] : [],
-    staff: [], sponsors: [], events: [], partners: [], reviews: [], venues: [],
+    staff: isAcademy ? [
+      {id:'header-coach', organization_id:owner, academy_group_ids:[group.id],
+        name:'Προπονητής δοκιμής', public_slug:'proponitis-dokimis'},
+      {id:'header-coach-without-page', organization_id:owner, academy_group_ids:[group.id],
+        name:'Προπονητής δοκιμής'},
+      {id:'different-group-coach', organization_id:owner, academy_group_ids:['different-group'],
+        name:'Δοκιμή άλλου τμήματος'}
+    ] : [], sponsors: [], events: [], partners: [], reviews: [], venues: [],
     fixtures: isAcademy ? seasonFixtures(group).filter(row =>
       mode !== 'unknown-season' || row.id === 'missing-season') : [],
     seasons: isAcademy ? [{ id: 'published-season', organization_id: owner, name: seasonName,
@@ -179,6 +186,12 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
   for (const section of ['roster', 'statistics', 'gallery', 'matches', 'results', 'training']) {
     if (section !== 'roster') await tab(section).click();
     await page.waitForURL(origin + tabPath(section));
+    const header = page.locator('.group-metadata');
+    const linkedCoach = header.getByRole('link', {name:'Προπονητής δοκιμής', exact:true});
+    assert.equal(await linkedCoach.count(), 1, section);
+    assert.equal(await linkedCoach.getAttribute('href'), '/staff/proponitis-dokimis');
+    assert.equal(await header.getByText('Προπονητής δοκιμής', {exact:true}).count(), 2, section);
+    assert.equal(await header.getByText('Δοκιμή άλλου τμήματος').count(), 0);
     if (section === 'statistics') await verifySeasonRecord(page, groupPath, origin, setMode);
     await verifySectionHeadings(page);
     assert.equal(await tab(section).getAttribute('aria-current'), 'page');
@@ -238,6 +251,7 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
   try {
     await visit(tabPath('statistics'));
     const missing = page.getByTestId('group-season-record');
+    assert.equal(await page.locator('.group-metadata').getByText('Προπονητής δοκιμής').count(), 0);
     assert.ok(await missing.getByRole('status').isVisible());
     assert.equal(await missing.locator('[data-stat]').count(), 0);
     await visit(groupPath);
