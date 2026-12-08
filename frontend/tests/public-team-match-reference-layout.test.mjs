@@ -31,7 +31,7 @@ test('selected team scope stays on all match pages and individual fixtures',()=>
   assert.ok(matches.includes("withPublishedTeam('/team?tab=schedule',team)"));
   assert.ok(matches.includes("withPublishedTeam('/team/standings',team)"));
   assert.ok(server.includes("if (hasSelection && !requestedTeam)"));
-  assert.ok(fixtures.includes('href={fixturePublicLink(fixture)}'));
+  assert.ok(fixtures.includes('fixturePublicLink(fixture)'), 'Schedule rows use the registered public match URL');
   assert.ok(team.includes('<PublicMatchScheduleTable {fixtures}'),'full schedule uses the scoped schedule table');
   assert.ok(!matches.includes('lefteria_fc_academy'));
 });

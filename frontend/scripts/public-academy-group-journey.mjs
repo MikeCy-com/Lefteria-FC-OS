@@ -10,7 +10,7 @@ export function academyFixtures(group) {
   };
   return [
     { ...fixture, id: 'group-upcoming' },
-    { ...fixture, id: 'group-completed', status: 'Completed', home_score: 2, away_score: 1 },
+    { ...fixture, id: 'known-friendly', match_date:'2026-11-21', status: 'Completed', home_score: 4, away_score: 1 },
     { ...fixture, id: 'other-upcoming', academy_group_id: 'other-group' }
   ];
 }
@@ -26,6 +26,9 @@ function seasonFixtures(group) {
     recorded_match_category: 'competitive', club_is_home: true
   };
   return [
+    { ...played, id:'group-upcoming', match_date:'2026-12-20', status:'Scheduled', home_score:null, away_score:null },
+    { ...played, id:'later-upcoming', match_date:'2027-06-10', status:'Scheduled', home_score:null, away_score:null,
+      away_team:'Επόμενος αντίπαλος εκτός αρχικής' },
     { ...played, id: 'known-friendly', match_date: '2026-11-21', public_slug: 'agwnas-tmimatos',
       recorded_match_category: 'friendly' },
     { ...played, id: 'known-away', match_date: '2026-11-20', home_score: 3, away_score: 2,
@@ -35,8 +38,11 @@ function seasonFixtures(group) {
     { ...played, id: 'missing-side', match_date: '2026-11-24', club_is_home: null,
       home_team: 'ΛΕΥΤΕΡΙΑ FC', home_score: 10 },
     { ...played, id: 'missing-season', match_date: '2026-11-26', recorded_season: null, season: seasonName },
-    { ...played, id: 'earlier-season', match_date: '2026-11-25', recorded_season: '2025/26' },
-    { ...played, id: 'other-squad', match_date: '2026-11-25', academy_group_id: 'other-squad' }
+    { ...played, id: 'earlier-season', match_date: '2025-11-25', recorded_season: '2025/26',
+      away_team:'Αντίπαλος προηγούμενης σεζόν', public_slug:'paichnidi-proigoumenis-sezon' },
+    { ...played, id: 'other-squad', match_date: '2026-11-25', academy_group_id: 'other-squad' },
+    { ...played, id: 'another-team', match_date: '2026-11-25', team_type: 'First Team' },
+    { ...played, id: 'foreign-owner', match_date: '2026-11-25', organization_id:'lefteria_fc' }
   ];
 }
 
@@ -58,7 +64,7 @@ export function publicSections(owner, group, mode) {
       mode !== 'unknown-season' || row.id === 'missing-season') : [],
     seasons: isAcademy ? [{ id: 'published-season', organization_id: owner, name: seasonName,
       is_current: true, is_archived: false }] : [],
-    modules: ['fixture','season'].map(id => ({ id, organization_id: owner,
+    modules: ['fixture','season','player','gallery'].map(id => ({ id, organization_id: owner,
       status: mode === 'partial-fixtures' && id === 'fixture' ? 'partial' : 'ready' }))
   };
 }
@@ -127,6 +133,7 @@ async function verifySeasonRecord(page, groupPath, origin, setMode) {
     assert.ok(await record.getByTestId('season-unassigned').isVisible());
   } finally {
     setMode('current');
+    await page.goto(origin + groupPath + '/statistics', { waitUntil: 'networkidle' });
   }
 }
 
@@ -175,11 +182,27 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
     if (section === 'statistics') await verifySeasonRecord(page, groupPath, origin, setMode);
     await verifySectionHeadings(page);
     assert.equal(await tab(section).getAttribute('aria-current'), 'page');
-    for (const name of ['matches', 'results']) assert.match(await tab(name).innerText(), /\(1\)/, section + ' → ' + name);
-    for (const name of ['roster', 'gallery']) {
-      const projectsCounts = ['roster', 'statistics', 'gallery'].includes(section);
-      assert.equal(/\(\d+\)/.test(await tab(name).innerText()), projectsCounts, section + ' → ' + name);
-      if (projectsCounts) assert.match(await tab(name).innerText(), /\(1\)/);
+    for (const [name, count] of Object.entries({ roster: 1, matches: 2, results: 6, gallery: 1 })) {
+      assert.ok((await tab(name).innerText()).includes('(' + count + ')'), section + ' → ' + name);
+    }
+    if (section === 'matches') {
+      const matches = page.locator('#matches .fixture-row');
+      assert.equal(await matches.count(), 2);
+      assert.match(await matches.last().innerText(), /Επόμενος αντίπαλος εκτός αρχικής/);
+      assert.equal(await matches.last().locator('a').count(), 0);
+    }
+    if (section === 'results') {
+      const results = page.locator('#results .fixture-row');
+      assert.equal(await results.count(), 6);
+      const past = results.last();
+      assert.match(await past.innerText(), /Αντίπαλος προηγούμενης σεζόν/);
+      const link = past.locator('a:visible');
+      assert.equal(await link.count(), 1);
+      assert.equal(await link.getAttribute('href'), '/match/paichnidi-proigoumenis-sezon');
+      await link.click();
+      await page.waitForURL(origin + '/match/paichnidi-proigoumenis-sezon');
+      await page.getByTestId('public-match-detail').getByRole('heading', { name:'Ομάδα Α – Αντίπαλος προηγούμενης σεζόν' }).waitFor();
+      await visit(tabPath('results'));
     }
   }
 
@@ -219,8 +242,14 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
     assert.equal(await missing.locator('[data-stat]').count(), 0);
     await visit(groupPath);
     assert.equal(await nav.count(), 1);
-    for (const name of ['roster','gallery']) assert.doesNotMatch(await tab(name).innerText(), /\(\d+\)/);
-    for (const name of ['matches','results']) assert.match(await tab(name).innerText(), /\(1\)/);
+    for (const name of ['roster','gallery','matches','results']) assert.doesNotMatch(await tab(name).innerText(), /\(\d+\)/);
+    for (const name of ['matches','results']) {
+      await visit(tabPath(name));
+      const list = page.locator('#' + name);
+      assert.equal(await list.locator('.fixture-row').count(), 1, 'A published window row remains readable during a full-feed outage');
+      assert.ok(await list.getByRole('status').isVisible());
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    }
   } finally {
     setMode('current');
   }

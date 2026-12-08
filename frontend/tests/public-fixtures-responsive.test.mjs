@@ -9,10 +9,10 @@ const css = readFileSync(new URL('../src/lib/public/public.css', import.meta.url
 
 test('public fixtures compile and preserve match navigation for mobile and desktop', () => {
   assert.doesNotThrow(() => compile(source, { filename:'Fixtures.svelte', generate:'server' }));
-  assert.match(source, /fixture-detail-link/);
-  assert.match(source, /fixture-mobile-detail-link/);
-  assert.match(source, /fixturePublicLink\(fixture\)/);
-  assert.match(source, /fixture-mobile-detail-link.+fixturePublicLink\(fixture\)/);
+  assert.match(source, /\{@const href = fixturePublicLink\(fixture\)\}/);
+  for (const cssClass of ['fixture-detail-link', 'fixture-mobile-detail-link']) {
+    assert.ok(source.includes('{#if href}<a class="' + cssClass + '" {href}'), cssClass);
+  }
   assert.match(css, /min-height:44px/);
 });
 

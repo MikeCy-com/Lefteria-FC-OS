@@ -44,7 +44,14 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
         title:'Επιβεβαιωμένη φωτογραφία',image_url:'https://example.test/academy.jpg'},
       {id:'foreign-gallery',organization_id:'lefteria_fc_academy',academy_group_id:'other',
         title:'Unrelated photo sentinel',image_url:'https://example.test/other.jpg'}
-    ],fixtures:[],sponsors:[],modules:[],events:[],partners:[],seasons:[],reviews:[
+    ],fixtures:[
+      ...academy.fixtures.map(row => ({ ...row, team_type: 'Academy' })),
+      { ...match, team_type:'Academy', id:'full-schedule', match_date:'2027-06-20', away_team:'Προσεχής αντίπαλος εκτός αρχικής' },
+      { ...match, team_type:'Academy', id:'full-result', status:'Completed', match_date:'2025-04-20', away_team:'Παλαιότερο αποτέλεσμα',
+        recorded_season:'2024/25', home_score:4, away_score:3, public_slug:'palaioteros-agonas', public_slug_aliases:['old-match-alias'] },
+      { ...match, team_type:'First Team', id:'wrong-team', away_team:'First-team fixture sentinel' }
+    ],sponsors:[],modules:['fixture','player','gallery','season'].map(id=>({id,organization_id:group.organization_id,status:'ready'})),
+    events:[],partners:[],seasons:[],reviews:[
       {id:'approved-review-1',organization_id:'lefteria_fc_academy',author_name:'Published Guardian',
         author_role:'Γονέας',rating:5,title:'Πολύ καλή συνεργασία',
         body:'Αληθινό δημοσιευμένο σχόλιο',response:'Ευχαριστούμε',published_at:'2026-11-01T12:00:00Z'},
@@ -56,6 +63,12 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
         response:null,published_at:'2026-11-12T12:00:00Z'}
     ],venues:[]
   };
+  // A window entry may disappear from the full publication while the two public reads refresh.
+  academy.fixtures.push({ ...match, id:'window-only', away_team:'Εφεδρική εγγραφή' });
+  // The summary and full feed have the same fixture ID. The full published version wins when both exist.
+  academy.fixtures[0] = { ...match, away_team:'Παλαιό όνομα αντιπάλου' };
+  const moved = academy.fixtures.find(row => row.id === 'other-group');
+  Object.assign(moved, { academy_group_id: group.id, away_team:'Εγγραφή που μετακινήθηκε' });
   let unavailable = false;
   let sectionsUnavailable = false;
   const requests=[];
@@ -130,13 +143,15 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     const {groupPagePath}=await import('../src/lib/public/group-pages.ts');
     const loadSection=section=>detailLoad({url:new URL('https://fixture.test'+groupPagePath(group,section)),params:{slug:decodeURIComponent(path.slice('/academy/'.length)),section}});
     const [training,matches,results,statistics,gallery]=await Promise.all(['training','matches','results','statistics','gallery'].map(loadSection));
-    assert.deepEqual(matches.groupFixtures.map(item=>item.id),['completed','earlier','match']);
-    assert.deepEqual(results.groupFixtures.map(item=>item.id),['completed','earlier','match']);
+    assert.deepEqual(matches.groupFixtures.map(item=>item.id),['earlier','match','full-schedule']);
+    assert.deepEqual(results.groupFixtures.map(item=>item.id),['completed','full-result']);
     assert.deepEqual(statistics.groupPlayers.map(item=>item.id),['academy-public-player']);
-    for (const page of [detail, statistics, gallery])
-      assert.deepEqual(page.groupCounts, {roster:1, matches:2, results:1, gallery:1});
+    for (const page of [detail, training, matches, results, statistics, gallery]) {
+      assert.deepEqual(page.groupCounts, {roster:1, matches:3, results:2, gallery:1});
+      assert.doesNotMatch(JSON.stringify(page), /Other group sentinel|Unassigned fixture sentinel|First-team fixture sentinel|Εφεδρική εγγραφή/);
+    }
+    for (const page of [detail,training,statistics,gallery]) assert.deepEqual(page.groupFixtures,[]);
     for (const page of [training, matches, results]) {
-      assert.deepEqual(page.groupCounts, {roster:null, matches:2, results:1, gallery:null});
       assert.deepEqual(page.groupPlayers, []);
       assert.deepEqual(page.groupGallery, []);
     }
@@ -172,6 +187,10 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
     const detailHtml=render(DetailPage,{props:{data:detail}}).body;
     const sectionHtml=[training,matches,results,statistics,gallery].map(data=>render(DetailPage,{props:{data}}).body);
     const allHtml=[detailHtml,...sectionHtml].join('\n');
+    assert.match(sectionHtml[1], /Προσεχής αντίπαλος εκτός αρχικής/);
+    assert.match(sectionHtml[2], /Παλαιότερο αποτέλεσμα/);
+    assert.match(sectionHtml[2], /href="\/match\/palaioteros-agonas"/);
+    assert.doesNotMatch(allHtml, /Παλαιό όνομα αντιπάλου|Εφεδρική εγγραφή|href="\/match\/(?:full-result|old-match-alias|completed|full-schedule)"/);
     assert.doesNotMatch(detailHtml,/Πραγματικός αντίπαλος|Επιβεβαιωμένη φωτογραφία/);
     for(const actual of ['Δευτέρα 17:00–18:00','Πέμπτη 17:00–18:00','Καταχωρισμένο γήπεδο','Πραγματικός αντίπαλος','2 : 1','10–12 ετών']) assert.ok(allHtml.includes(actual),actual);
     assert.doesNotMatch(allHtml,/sentinel-private|Other group sentinel|Unassigned fixture sentinel|First-team fixture sentinel|<script>unsafe/);
@@ -242,17 +261,46 @@ test('Academy directory and detail use real scoped DTOs, preserve opaque IDs and
 
     assert.ok(requests.every(row=>row.cookie===undefined&&row.authorization===undefined));
     assert.ok(requests.every(row=>['lefteria_fc_academy','lefteria_fc'].includes(row.url.searchParams.get('organization_id'))));
+    const modules = sections.modules;
+    const fixtureHtml = (data, tab) => {
+      const html = render(DetailPage,{props:{data}}).body;
+      return html.slice(html.indexOf('id="'+tab+'"')).split('</section>')[0];
+    };
+    for (const withoutFixtureMetadata of [false, true]) {
+      sections.modules = withoutFixtureMetadata ? modules.filter(row=>row.id!=='fixture')
+        : modules.map(row=>row.id==='fixture'?{...row,status:'partial'}:row);
+      const partial = await loadSection('matches');
+      assert.equal(partial.groupCounts.matches,null);
+      assert.equal(partial.groupCounts.results,null);
+      assert.deepEqual(partial.groupFixtures.map(row=>row.id), ['earlier','match','window-only','full-schedule']);
+      const partialHtml = fixtureHtml(partial,'matches');
+      assert.match(partialHtml,/role="status"/);
+      assert.match(partialHtml,/Προσεχής αντίπαλος εκτός αρχικής/);
+      assert.match(partialHtml,/Εφεδρική εγγραφή/);
+      assert.doesNotMatch(partialHtml,/Παλαιό όνομα αντιπάλου|Εγγραφή που μετακινήθηκε/);
+    }
+    sections.modules = modules;
     sectionsUnavailable = true;
     const partial = await loadSection('roster');
     assert.equal(partial.groupSectionsAvailable, false);
-    assert.deepEqual(partial.groupCounts, {roster:null, matches:2, results:1, gallery:null});
+    assert.deepEqual(partial.groupCounts, {roster:null, matches:null, results:null, gallery:null});
+    const windowResult = await loadSection('results');
+    assert.deepEqual(windowResult.groupFixtures.map(row=>row.id),['completed']);
+    assert.match(fixtureHtml(windowResult,'results'),/role="status"/);
+    academy.fixtures = [];
+    const noWindowResult = fixtureHtml(await loadSection('results'),'results');
+    assert.match(noWindowResult,/role="status"/);
+    assert.doesNotMatch(noWindowResult,/Δεν έχουν καταχωριστεί αποτελέσματα/);
     sectionsUnavailable = false;
     sections.players = [];
     sections.gallery = [];
-    academy.fixtures = [];
+    sections.fixtures = [];
+    academy.fixtures = [match];
+    sections.modules = modules.map(row=>({...row,status:'empty'}));
     const empty = await loadSection('roster');
     assert.equal(empty.groupSectionsAvailable, true);
     assert.deepEqual(empty.groupCounts, {roster:0, matches:0, results:0, gallery:0});
+    assert.match(fixtureHtml(await loadSection('results'),'results'),/Δεν έχουν καταχωριστεί αποτελέσματα/);
     unavailable=true;
     await assert.rejects(loadDirectory(new URL('https://fixture.test/academy/groups')),error=>error.status===503);
     await assert.rejects(detailLoad({url:new URL('https://fixture.test/academy/missing'),params:{slug:'missing'}}),error=>error.status===503,'Missing source must not be misreported as an unknown group.');
