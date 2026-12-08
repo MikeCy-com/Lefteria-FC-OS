@@ -78,7 +78,7 @@ public final class WatchSmoke extends Instrumentation {
             pairTrainingWatch();
             waitText(Pattern.compile("Έτοιμο πλάνο"));
             click("Έναρξη προπόνησης");
-            waitText(Pattern.compile("1/4 · Άσκηση δοκιμής"));
+            waitText(Pattern.compile("1/5 · Άσκηση δοκιμής"));
             requireNoTrainingReminder();
             verifyRemoteDrill();
             // The next boundary leads into the existing recovery and reconnect scenario.
@@ -98,26 +98,26 @@ public final class WatchSmoke extends Instrumentation {
             if (unchanged == null || unchanged.getPostTime() != restored.getPostTime())
                 throw new IllegalStateException("A healthy poll removed or reposted the restored reminder");
             restoredNext.actionIntent.send();
-            waitText(Pattern.compile("4/4 · Αποκατάσταση δοκιμής"));
-            waitTrainingReminder("Ώρα για αποκατάσταση: Αποκατάσταση δοκιμής", false);
-            setTrainingOnline(false, 4);
+            waitText(Pattern.compile("4/5 · Αποκατάσταση δοκιμής"));
+            verifyRecoveryReminders();
+            setTrainingOnline(false, 6);
             waitTrainingUnavailable();
             fixtureCommand("training-boundary", new JSONObject());
-            setTrainingOnline(true, 4);
+            setTrainingOnline(true, 6);
             waitText(Pattern.compile("Διάλειμμα"));
             StatusBarNotification last = waitTrainingReminder("Η τελευταία άσκηση ολοκληρώθηκε.", false);
             initialNext.actionIntent.send();
             // Explicit dismissal of a healthy reminder (same removal as a user swipe).
             getTargetContext().getSystemService(NotificationManager.class).cancel(last.getId());
-            setTrainingOnline(true, 4);
+            setTrainingOnline(true, 6);
             waitTrainingRefreshes();
             requireNoTrainingReminder();
-            setTrainingOnline(false, 4);
+            setTrainingOnline(false, 6);
             waitTrainingUnavailable();
-            setTrainingOnline(true, 4);
+            setTrainingOnline(true, 6);
             waitTrainingRefreshes();
             requireNoTrainingReminder();
-            setTrainingOnline(true, 4);
+            setTrainingOnline(true, 6);
             verifyColdTrainingJoin();
             report.putString("summary", "pairing and one substitution confirmed; training reminder restored quietly, due action confirmed once, changed and dismissed reminders verified");
             finish(Activity.RESULT_OK, report);
@@ -155,7 +155,7 @@ public final class WatchSmoke extends Instrumentation {
         Intent show = new Intent(getTargetContext(), TrainingActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivitySync(show);
-        waitText(Pattern.compile("2/4 · Πάσα και κίνηση"));
+        waitText(Pattern.compile("2/5 · Πάσα και κίνηση"));
         captureSyntheticClock("wear-training-drill.png");
         setTrainingOnline(true, 1);
         waitTrainingRefreshes();
@@ -167,7 +167,7 @@ public final class WatchSmoke extends Instrumentation {
         setTrainingOnline(false, 1);
         waitTrainingUnavailable();
         setTrainingOnline(true, 1);
-        waitText(Pattern.compile("2/4 · Πάσα και κίνηση"));
+        waitText(Pattern.compile("2/5 · Πάσα και κίνηση"));
         StatusBarNotification restored = waitTrainingReminder(current, true);
         requirePrivateDrillCue(restored);
         getTargetContext().getSystemService(NotificationManager.class).cancel(restored.getId());
@@ -183,8 +183,32 @@ public final class WatchSmoke extends Instrumentation {
         waitText(Pattern.compile("Διάλειμμα"));
         waitTrainingReminder("Διάλειμμα. Επόμενη άσκηση: Τελειώματα", false);
         fixtureCommand("training-phone-advance", new JSONObject().put("from_step", 1).put("status", "break"));
-        waitText(Pattern.compile("3/4 · Τελειώματα"));
+        waitText(Pattern.compile("3/5 · Τελειώματα"));
         requireNoRepeatedDrillCue("Ξεκίνησε η άσκηση: Τελειώματα", 3);
+    }
+
+    private void verifyRecoveryReminders() throws Exception {
+        String cue = "Ώρα για αποκατάσταση: Αποκατάσταση δοκιμής";
+        requirePrivateDrillCue(waitTrainingReminder(cue, false));
+        click("Παύση");
+        waitText(Pattern.compile("Σε παύση"));
+        requireNoTrainingReminder();
+        click("Συνέχεια");
+        waitText(Pattern.compile("Παύση"));
+        StatusBarNotification resumed = waitTrainingReminder(cue, true);
+        requirePrivateDrillCue(resumed);
+
+        // A phone pause/resume may finish between watch polls. A dismissed cue stays dismissed.
+        getTargetContext().getSystemService(NotificationManager.class).cancel(resumed.getId());
+        fixtureCommand("training-phone-pause-resume", new JSONObject().put("from_step", 3));
+        setTrainingOnline(true, 6);
+        waitTrainingRefreshes();
+        requireNoTrainingReminder();
+
+        // The next builder step deliberately has the same title and must alert in its own right.
+        fixtureCommand("training-phone-advance", new JSONObject().put("from_step", 3).put("status", "running"));
+        waitText(Pattern.compile("5/5 · Αποκατάσταση δοκιμής"));
+        requirePrivateDrillCue(waitTrainingReminder(cue, false));
     }
 
     private void backgroundTrainingActivity() throws Exception {
@@ -202,15 +226,15 @@ public final class WatchSmoke extends Instrumentation {
         fixtureCommand("training-join-running", new JSONObject());
         click("Σύνδεση προπόνησης");
         pairTrainingWatch();
-        waitText(Pattern.compile("1/4 · Άσκηση δοκιμής"));
-        setTrainingOnline(true, 4);
+        waitText(Pattern.compile("1/5 · Άσκηση δοκιμής"));
+        setTrainingOnline(true, 6);
         waitTrainingRefreshes();
         requireNoTrainingReminder();
-        setTrainingOnline(false, 4);
+        setTrainingOnline(false, 6);
         waitTrainingUnavailable();
         fixtureCommand("training-phone-advance", new JSONObject().put("from_step", 0).put("status", "running"));
-        setTrainingOnline(true, 4);
-        waitText(Pattern.compile("2/4 · Πάσα και κίνηση"));
+        setTrainingOnline(true, 6);
+        waitText(Pattern.compile("2/5 · Πάσα και κίνηση"));
         waitTrainingRefreshes();
         requireNoTrainingReminder();
 
@@ -218,8 +242,8 @@ public final class WatchSmoke extends Instrumentation {
         waitText(Pattern.compile("Διάλειμμα"));
         waitTrainingReminder("Διάλειμμα. Επόμενη άσκηση: Τελειώματα", false);
         click("Έναρξη επόμενης");
-        waitText(Pattern.compile("3/4 · Τελειώματα"));
-        requireNoRepeatedDrillCue("Ξεκίνησε η άσκηση: Τελειώματα", 5);
+        waitText(Pattern.compile("3/5 · Τελειώματα"));
+        requireNoRepeatedDrillCue("Ξεκίνησε η άσκηση: Τελειώματα", 7);
     }
 
     private void requireNoRepeatedDrillCue(String current, int writes) throws Exception {

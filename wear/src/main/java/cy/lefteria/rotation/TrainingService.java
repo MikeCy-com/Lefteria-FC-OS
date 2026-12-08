@@ -69,16 +69,28 @@ public final class TrainingService extends Service {
                 prefs.edit().clear().apply();latest=null;message="Η προπόνηση ολοκληρώθηκε.";
                 manager.notify(DUE,note(message,true,null,null).build());stopSelf();return;
             }
-            if("break".equals(state.status) || ("running".equals(state.status) && "recovery".equals(state.kind))){
-                boolean restored=prefs.getInt("withdrawn",0)==state.version;
-                if(prefs.getInt("announced",0)!=state.version || restored){
-                    String text = "break".equals(state.status)
-                        ? (state.nextTitle != null ? "Διάλειμμα. Επόμενη άσκηση: " + state.nextTitle : "Η τελευταία άσκηση ολοκληρώθηκε.")
-                        : "Ώρα για αποκατάσταση: " + state.title;
-                    Notification.Builder boundary=note(text,true,state,fingerprint);
-                    postReminder(manager,prefs,boundary,state,fingerprint,restored);
+            int announced = prefs.getInt("announced", 0);
+            boolean announcedStep = announced > 0 && announced <= state.version
+                && prefs.getInt("announcedStep", -1) == state.step
+                && fingerprint.equals(prefs.getString("announcedPair", null));
+            boolean withdrawn = announcedStep && prefs.getInt("withdrawn", 0) == announced;
+            if ("break".equals(state.status)) {
+                boolean sameBreak = announcedStep && announced == state.version;
+                if (!sameBreak || withdrawn) {
+                    String text = state.nextTitle != null ? "Διάλειμμα. Επόμενη άσκηση: " + state.nextTitle
+                        : "Η τελευταία άσκηση ολοκληρώθηκε.";
+                    postReminder(manager, prefs, note(text, true, state, fingerprint), state, fingerprint, sameBreak);
                 }
-            }else{
+            } else if ("recovery".equals(state.kind) && "running".equals(state.status)) {
+                // A saved step cannot rewind after its break. A notice for this
+                // running recovery stays the same cue across pause/resume versions.
+                if (!announcedStep || withdrawn) {
+                    Notification.Builder recovery = note("Ώρα για αποκατάσταση: " + state.title, true, null, null);
+                    postReminder(manager, prefs, recovery, state, fingerprint, withdrawn);
+                }
+            } else if ("recovery".equals(state.kind) && "paused".equals(state.status) && announcedStep) {
+                withdrawReminder();
+            } else {
                 showDrillTransition(manager,prefs,prior,state,fingerprint,action!=null);
             }
         } catch(MatchApi.HttpError error){
