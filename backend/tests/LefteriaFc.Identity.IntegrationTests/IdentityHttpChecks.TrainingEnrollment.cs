@@ -853,6 +853,25 @@ internal sealed partial class IdentityHttpChecks
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
             if(academyLessonStart)
             {
+                var stateConfiguration=tracked.Services.GetRequiredService<IConfiguration>();
+                var oldStateFlag=stateConfiguration[AcademyLessonStateFlag];
+                try
+                {
+                    stateConfiguration[AcademyLessonStateFlag]="true";
+                    await Exec($"UPDATE hub.training_delivery_release SET academy_lesson_start_enabled=true WHERE approved_by={owner}");
+                    await ProbeAcademyLessonStateAsync(client,200);
+                    using var fanClient=tracked.CreateClient(new(){AllowAutoRedirect=false});
+                    var fanClientNumber=++clientSequence;
+                    database.TrackClient(fanClientNumber);
+                    fanClient.DefaultRequestHeaders.Add("X-Identity-Test-Client",fanClientNumber.ToString());
+                    await LoginAsync(fanClient,phone,"fan");
+                    await ProbeAcademyLessonStateAsync(fanClient,403);
+                }
+                finally
+                {
+                    await Exec($"UPDATE hub.training_delivery_release SET academy_lesson_start_enabled=false WHERE approved_by={owner}");
+                    stateConfiguration[AcademyLessonStateFlag]=oldStateFlag;
+                }
                 await SeedUnit("U18",17,18,1,academy.GetProperty("verified_position").GetString()!);
                 var released=await Deliver(new{operation="release",locale="el"});
                 Status(released,"released");

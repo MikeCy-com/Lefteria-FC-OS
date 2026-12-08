@@ -318,6 +318,7 @@ app.MapMobilePlayerWeeklyQuiz();
 app.MapMobileTrainingEnrollment();
 app.MapMobileTrainingDelivery();
 app.MapMobileTrainingAcademyLessonStart();
+app.MapMobileTrainingAcademyLessonState();
 app.MapMobilePassingGame();
 app.MapMobilePassingHistory();
 app.MapMobilePassingRecommendation();
