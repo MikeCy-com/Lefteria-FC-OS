@@ -867,6 +867,7 @@ internal sealed partial class IdentityHttpChecks
                     await LoginAsync(fanClient,phone,"fan");
                     await ProbeAcademyLessonStateAsync(fanClient,403);
                     await ProbeAcademyContinuationAsync(fanClient,403,Guid.NewGuid(),Guid.NewGuid());
+                    await ProbeAcademyFinishBindingAsync(fanClient,403,Guid.NewGuid(),Guid.NewGuid());
                 }
                 finally
                 {

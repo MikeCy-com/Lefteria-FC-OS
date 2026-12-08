@@ -320,6 +320,7 @@ app.MapMobileTrainingDelivery();
 app.MapMobileTrainingAcademyLessonStart();
 app.MapMobileTrainingAcademyLessonState();
 app.MapMobileTrainingAcademyLessonContinuationRead();
+app.MapMobileTrainingAcademyLessonContinuationFinish();
 app.MapMobilePassingGame();
 app.MapMobilePassingHistory();
 app.MapMobilePassingRecommendation();

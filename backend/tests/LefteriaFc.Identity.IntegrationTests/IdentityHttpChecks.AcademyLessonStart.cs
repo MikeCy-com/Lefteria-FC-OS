@@ -113,6 +113,15 @@ internal sealed partial class IdentityHttpChecks
             // HTTP uses a separate restricted connection and commits. Clean up
             // only this fixture's exact assignment before the common cleanup.
             await using var cleanup=await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                ALTER TABLE hub.training_academy_lesson_finish_receipts DISABLE TRIGGER training_academy_lesson_finish_receipt_immutable;
+                DELETE FROM hub.training_academy_lesson_finish_receipts s
+                  USING hub.training_learner_units a,hub.training_learners l
+                  WHERE s.assignment_id={assignment} AND s.unit_version_id={revision}
+                    AND a.id=s.assignment_id AND a.unit_version_id=s.unit_version_id AND l.id=a.learner_id
+                    AND l.organization_id='lefteria_fc_academy' AND l.kind='academy_player' AND l.academy_player_id={player};
+                ALTER TABLE hub.training_academy_lesson_finish_receipts ENABLE TRIGGER training_academy_lesson_finish_receipt_immutable;
+                """);
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_academy_lesson_starts DISABLE TRIGGER training_academy_lesson_start_immutable");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM hub.training_academy_lesson_starts s

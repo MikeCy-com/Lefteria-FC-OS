@@ -57,6 +57,22 @@ BEGIN
       WHERE p.oid='hub.mobile_training_academy_lesson_continue_read(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)'::regprocedure
         AND a.grantee=0 AND a.privilege_type='EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted Academy lesson continuation permissions'; END IF;
+  IF NOT row_security_active('hub.training_academy_lesson_finish_receipts')
+    OR has_table_privilege(current_user,'hub.training_academy_lesson_finish_receipts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'hub.training_academy_lesson_finish_receipts','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_column_privilege(current_user,'hub.training_delivery_release','academy_lesson_continuation_finish_enabled','SELECT,INSERT,UPDATE,REFERENCES')
+    OR NOT has_function_privilege(current_user,'hub.mobile_training_academy_lesson_continue_finish(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM (VALUES
+      ('hub.read_training_academy_lesson_continuation_private(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)'),
+      ('hub.finish_training_academy_lesson_continuation(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)'),
+      ('hub.training_academy_dob_key(text)'),('hub.lock_training_academy_dob_read(text)'),
+      ('hub.lock_training_academy_dob_insert()')) AS private_function(signature)
+      WHERE has_function_privilege(current_user,private_function.signature,'EXECUTE'))
+    OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc p
+      CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+      WHERE p.oid='hub.mobile_training_academy_lesson_continue_finish(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid restricted Academy lesson finish permissions'; END IF;
   IF NOT row_security_active('club.family_coach_reports')
     OR has_table_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,REFERENCES')
