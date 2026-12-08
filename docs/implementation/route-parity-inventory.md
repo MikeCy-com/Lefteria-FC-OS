@@ -79,6 +79,8 @@ There are **39 public route patterns**, including four legacy redirects, in the 
 
 The WIP team hub recognizes `overview`, `roster`, `staff`, `schedule`, `results`, `statistics`, `gallery` and `venues`. The released version recognized only overview/schedule/results; its roster/gallery/venues links silently showed overview. New tabs require review with actual imported sections data. The current WIP Academy detail supports both exact opaque IDs and generated slug--ID URLs, preserves case, filters fixtures by exact organization and group, and distinguishes unavailable source503 from unknown group404.
 
+The Academy landing page displays the three most recent published Academy reviews. Its star rating and average include all eligible reviews in the Academy projection, with shared review IDs counted once. A published Academy response stays with its review. The section is hidden when it has no reviews. [Original reviews strip](https://github.com/MikeCy-com/Lefteria-FC/blob/91eafcc9efd01ad177b4f13a869cd5af7041e5b2/frontend/src/components/ReviewsStrip.jsx)
+
 **Academy match season recovery.** Migration `20261208170000_NativeAcademyMatchSeason` can be rolled back while all draft season selections are empty. Once a draft has a recorded season, a downgrade stops with `native_match_season_requires_forward_recovery`. Retain the migration and the recorded selections, roll the application back to the previous compatible version if needed, and apply a corrective forward migration for any schema change.
 
 ## Mobile route patterns are separate
