@@ -23,7 +23,8 @@ const apiKeys = [
   'AcademyLessonContinuationReadEnabled', 'AcademyLessonContinuationFinishEnabled', 'AcademyLessonContinuationStateEnabled',
   'AdultEditorialAdminEnabled', 'AdultEditorialPublishEnabled'
 ].map((key, index) => 'TrainingHub__' + (index < 7 ? key : 'Academy' + key));
-const editorKeys = apiKeys.slice(7);
+apiKeys.push('TrainingHub__AcademyLessonRemindersExactEnabled');
+const editorKeys = apiKeys.slice(7, 9);
 const mobileKeys = apiKeys.slice(0, 7);
 const deliveryKey = 'TrainingHub__DeliveryEnabled';
 
