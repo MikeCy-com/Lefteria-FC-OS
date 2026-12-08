@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount,tick} from 'svelte';
+  import {flushSync,onMount,tick} from 'svelte';
   import MobileFootballIqJourney from './MobileFootballIqJourney.svelte';
   import MobileFootballIqRecommendation from './MobileFootballIqRecommendation.svelte';
   import {matchesPractice,samePractice,type OptionalPassingPractice} from '../football-iq-recommendation.ts';
@@ -12,7 +12,8 @@
   let questions=$state<TrainingQuestion[]>([]),answers=$state<Record<string,number>>({});
   let feedback=$state<(TrainingAssessmentFeedback&{prompt:string})[]>([]);
   let feedbackSession:ReturnType<MobileAuthController['passingGameSession']>=null;
-  let alive=false,epoch=0,focusEpoch=0;
+  let alive=false,suspended=false,epoch=0,focusEpoch=0;
+  let offline=$state(false);
   let journey=$state<HTMLElement>();
   let assessmentHeading=$state<HTMLHeadingElement>(),gradeHeading=$state<HTMLHeadingElement>();
   let gameOpen=$state(false);
@@ -33,7 +34,7 @@
     no_approved_next_unit:'Η επόμενη ενότητα δεν έχει εγκριθεί ακόμη. Η πρόοδός σου παραμένει.'
   };
   // A fresh visibility read is required after each await; the page may have changed.
-  function pageIsHidden():boolean{return document.visibilityState==='hidden';}
+  function pageIsHidden():boolean{return suspended||!navigator.onLine||document.visibilityState==='hidden';}
   function clearDismissal(){dismissedPractice=null;dismissalSession=null;}
   function recommendationCurrent(assignment:string,version:string){
     return alive&&!pageIsHidden()&&!busy&&!gameOpen&&!questions.length&&!!unit?.lesson_completed_at&&
@@ -63,7 +64,7 @@
     return unit?{operation,assignment_id:unit.assignment_id,unit_version_id:unit.unit_version_id}:null;
   }
   async function perform(request:TrainingDeliveryRequest,trigger?:HTMLButtonElement,automaticRead=false){
-    if(!alive||gameOpen||busy&&request.operation!=='read')return;
+    if(!alive||pageIsHidden()||gameOpen||busy&&request.operation!=='read')return;
     const id=++epoch;
     const active=document.activeElement;
     const radio=request.operation==='read'&&active instanceof HTMLInputElement&&
@@ -177,9 +178,23 @@
     recommendedPractice=r;gameOpen=true;
   }
   function closeGame(){gameOpen=false;recommendedPractice=null;if(alive&&!pageIsHidden())void perform({operation:'read'});}
-  function visible(){if(document.visibilityState==='hidden')clear();else void perform({operation:'read'});}
+  function visible(){if(pageIsHidden())clear();else void perform({operation:'read'});}
+  // Flush protected nodes before a browser can freeze and store this document.
+  // Restored documents must not retain an old assessment, action or lesson.
+  function pagehide(){suspended=true;flushSync(clear);}
+  function pageshow(event:PageTransitionEvent){
+    if(!event.persisted)return;
+    suspended=false;
+    flushSync(clear);
+    connectionChanged();
+  }
+  function connectionChanged(){
+    offline=!navigator.onLine;
+    if(offline)flushSync(clear);
+    else if(!pageIsHidden())void perform({operation:'read'});
+  }
   onMount(()=>{
-    alive=true;void perform({operation:'read'});
+    alive=true;connectionChanged();
     const unsubscribe=controller.subscribe(()=>{
       if(dismissalSession&&!dismissalSession.isCurrent())clearDismissal();
       if(feedbackSession&&!feedbackSession.isCurrent())clearFeedback();
@@ -187,8 +202,21 @@
     const focused=(event:FocusEvent)=>{if(event.target!==document.body)focusEpoch++;};
     document.addEventListener('focusin',focused);
     document.addEventListener('visibilitychange',visible);
+    window.addEventListener('pagehide',pagehide);
+    window.addEventListener('pageshow',pageshow);
+    window.addEventListener('offline',connectionChanged);
+    window.addEventListener('online',connectionChanged);
     const timer=window.setInterval(()=>{gameNow=Date.now();if(!busy&&!gameOpen&&document.visibilityState==='visible')void perform({operation:'read'},undefined,true);},60000);
-    return()=>{alive=false;clear();unsubscribe();document.removeEventListener('focusin',focused);document.removeEventListener('visibilitychange',visible);window.clearInterval(timer);};
+    return()=>{
+      alive=false;clear();unsubscribe();
+      document.removeEventListener('focusin',focused);
+      document.removeEventListener('visibilitychange',visible);
+      window.removeEventListener('pagehide',pagehide);
+      window.removeEventListener('pageshow',pageshow);
+      window.removeEventListener('offline',connectionChanged);
+      window.removeEventListener('online',connectionChanged);
+      window.clearInterval(timer);
+    };
   });
 </script>
 <section bind:this={journey} class="journey" data-testid="training-weekly-learning" aria-busy={busy}>
@@ -197,6 +225,7 @@
     {#key unit.assignment_id+':'+unit.unit_version_id}
       <MobileFootballIqJourney {controller} assignmentId={unit.assignment_id} unitVersionId={unit.unit_version_id} {recommendedPractice} onClose={closeGame}/>
     {/key}
+  {:else if offline}<p role="status">Είσαι εκτός σύνδεσης. Η διαδρομή θα ελεγχθεί ξανά μόλις συνδεθείς.</p>
   {:else if busy}<p role="status">Έλεγχος διαδρομής…</p>
   {:else if unavailable}<p role="status">Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.</p>
   {:else if error}<p role="alert">Δεν επιβεβαιώθηκε η ενέργεια. Ανανέωσε τη διαδρομή πριν δοκιμάσεις ξανά.</p>
@@ -283,7 +312,7 @@
       {#if unit.clock.next_ready}<button class="primary" type="button" onclick={()=>action('advance')}>Επόμενη ενότητα</button>{/if}
     {/if}
   {/if}
-  {#if !gameOpen}<button type="button" disabled={busy} onclick={()=>void perform({operation:'read'})}>Ανανέωση διαδρομής</button>{/if}
+  {#if !gameOpen&&!offline}<button type="button" disabled={busy} onclick={()=>void perform({operation:'read'})}>Ανανέωση διαδρομής</button>{/if}
 </section>
 <style>
   .journey{border-top:1px solid var(--lf-brand-edge);padding-top:16px;min-width:0;margin-top:18px}
