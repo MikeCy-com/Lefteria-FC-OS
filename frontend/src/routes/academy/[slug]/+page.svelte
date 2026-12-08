@@ -1,6 +1,8 @@
 <script lang="ts">
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import PublicImage from '../../../lib/public/PublicImage.svelte';
+  import EditorialPhoto from '../../../lib/public/EditorialPhoto.svelte';
+  import { publicImages } from '../../../lib/public/images';
   import Fixtures from '../../../lib/public/Fixtures.svelte';
   import { personPublicLink, publicCanonicalHref, publicSocialImage } from '../../../lib/public/public-urls';
   import { onMount } from 'svelte';
@@ -15,6 +17,12 @@
   const socialImage = $derived(publicSocialImage(group.banner_url));
   const upcoming = $derived(data.groupFixtures.filter(fixture => fixture.status !== 'Completed'));
   const results = $derived(data.groupFixtures.filter(fixture => fixture.status === 'Completed').reverse());
+  const counts: Partial<Record<GroupPage, number | null>> = $derived({
+    roster: data.groupSectionsAvailable ? data.groupPlayers.length : null,
+    matches: upcoming.length,
+    results: results.length,
+    gallery: data.groupSectionsAvailable ? data.groupGallery.length : null
+  });
 </script>
 
 <svelte:head>
@@ -28,22 +36,37 @@
   {#if socialImage}<meta property="og:image" content={socialImage} />{/if}
 </svelte:head>
 <PublicShell site={data.site} branding={data.branding} organization="lefteria_fc_academy" navigationGroups={data.navigationGroups} canonicalPath={data.canonicalPath}>
-  <section class="group-hero group-workspace-hero" class:group-subpage={data.section!=='roster'}>
-    {#if group.banner_url && data.section==='roster'}<div class="group-hero-image"><PublicImage src={group.banner_url} alt="" eager /></div>{/if}
+  <section class="group-hero group-workspace-hero">
+    <div class="group-hero-image"><EditorialPhoto src={group.banner_url} fallback={publicImages.academy} eager /></div>
     <div class="group-hero-copy">
-      <a class="back-groups" href="/academy/groups">← Όλα τα τμήματα</a>
-      <p class="public-eyebrow">{group.name}{group.season ? ` · ${group.season}` : ''}</p>
-      <h1>{data.section==='roster' ? group.name : pageTitle}</h1>
-      {#if group.age_range}<p class="group-age">{group.age_range}</p>{/if}
-      {#if group.description && data.section==='roster'}<p class="group-description">{group.description}</p>{/if}
+      <nav class="group-breadcrumb" aria-label="Διαδρομή">
+        <a href="/">Αρχική</a><span aria-hidden="true">/</span><a href="/academy">Ακαδημία</a><span aria-hidden="true">/</span><a href="/academy/groups">Τμήματα</a>
+      </nav>
+      <div class="group-identity">
+        <div>
+          {#if group.age_range}<p class="public-eyebrow">{group.age_range}</p>{/if}
+          <h1>{group.name}</h1>
+          {#if group.description}<p class="group-description">{group.description}</p>{/if}
+        </div>
+        <div class="group-metadata">
+          {#each data.groupCoaches as coach (coach.id)}<a href={personPublicLink('staff',coach)}>{coach.name}</a>{/each}
+          {#if group.training_schedule}<p class="preserve-lines">{group.training_schedule}</p>{/if}
+          {#if group.season}<p>Σεζόν {group.season}</p>{/if}
+        </div>
+      </div>
     </div>
   </section>
-  <nav class="group-tabs" aria-label="Σελίδες τμήματος" data-testid="group-page-navigation">{#each GROUP_PAGES as [section,label]}<a href={groupPagePath(group,section)} aria-current={data.section===section?'page':undefined}>{label}</a>{/each}</nav>
+  <nav class="group-tabs" aria-label="Σελίδες τμήματος" data-testid="group-page-navigation">
+    {#each GROUP_PAGES as [section,label]}
+      <a href={groupPagePath(group,section)} aria-current={data.section===section?'page':undefined}>
+        {label}{#if counts[section] != null} <span>({counts[section]})</span>{/if}
+      </a>
+    {/each}
+  </nav>
   {#if data.section==='roster'}
   <section class="academy-group-roster public-section" id="roster" aria-labelledby="roster-heading" data-testid="group-roster-section">
-    <p class="public-eyebrow">ΑΚΑΔΗΜΙΑ · {group.name}</p>
-    <h2 id="roster-heading">ΤΟ ΡΟΣΤΕΡ ΜΑΣ</h2>
-    {#if data.groupCoaches.length}<div class="academy-group-coaches"><span>ΠΡΟΠΟΝΗΤΕΣ</span>{#each data.groupCoaches as coach (coach.id)}<strong>{coach.name}</strong>{/each}</div>{/if}
+    <p class="public-eyebrow" data-section-eyebrow>ΑΚΑΔΗΜΙΑ · {group.name}</p>
+    <h2 id="roster-heading" data-section-title>ΤΟ ΡΟΣΤΕΡ ΜΑΣ</h2>
     {#if data.groupSectionsAvailable}
       {#if data.groupPlayers.length}
         <div class="academy-roster-grid">{#each data.groupPlayers as player (player.id)}
@@ -56,23 +79,23 @@
   </section>
   {:else if data.section==='training'}
   <section class="group-information" id="training" aria-labelledby="training-heading">
-    <div><h2 id="training-heading">Προπονήσεις {group.name}</h2><p class="information-copy">Ώρες, ημέρες και χώρος προπόνησης για το τμήμα.</p></div>
+    <div><h2 id="training-heading" data-section-title>Προπονήσεις {group.name}</h2><p class="information-copy">Ώρες, ημέρες και χώρος προπόνησης για το τμήμα.</p></div>
     <div class="training-panel"><h3>ΠΡΟΓΡΑΜΜΑ ΠΡΟΠΟΝΗΣΕΩΝ</h3><p class="training-schedule">{group.training_schedule || 'Δεν έχει καταχωριστεί πρόγραμμα προπονήσεων.'}</p>
       {#if group.location_name || group.city}<div class="training-venue"><span>ΧΩΡΟΣ ΠΡΟΠΟΝΗΣΕΩΝ</span><strong>{[group.location_name, group.city].filter(Boolean).join(' · ')}</strong></div>{/if}
       <a href="/contact">Επικοινωνία με τον σύλλογο <span aria-hidden="true">↗</span></a>
     </div>
   </section>
   {:else if data.section==='matches'}
-  <section class="group-matches" id="matches" aria-labelledby="matches-heading"><p class="public-eyebrow">ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</p><h2 id="matches-heading">ΑΓΩΝΕΣ ΤΜΗΜΑΤΟΣ</h2>
+  <section class="group-matches" id="matches" aria-labelledby="matches-heading"><p class="public-eyebrow" data-section-eyebrow>ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</p><h2 id="matches-heading" data-section-title>ΑΓΩΝΕΣ ΤΜΗΜΑΤΟΣ</h2>
     {#if upcoming.length}<Fixtures fixtures={upcoming} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί προσεχείς αγώνες για αυτό το τμήμα.</p>{/if}
   </section>
   {:else if data.section==='results'}
-  <section class="group-matches group-results" id="results" aria-labelledby="results-heading"><h2 id="results-heading">ΑΠΟΤΕΛΕΣΜΑΤΑ</h2>
+  <section class="group-matches group-results" id="results" aria-labelledby="results-heading"><h2 id="results-heading" data-section-title>ΑΠΟΤΕΛΕΣΜΑΤΑ</h2>
     {#if results.length}<Fixtures fixtures={results} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί αποτελέσματα για αυτό το τμήμα.</p>{/if}
   </section>
   {:else if data.section==='statistics'}
   <section class="academy-group-statistics public-section" id="statistics" aria-labelledby="stats-heading" data-testid="group-stats-section">
-    <p class="public-eyebrow">ΣΤΑΤΙΣΤΙΚΑ ΠΟΥ ΕΧΟΥΝ ΔΗΜΟΣΙΕΥΤΕΙ</p><h2 id="stats-heading">ΣΤΑΤΙΣΤΙΚΑ ΑΘΛΗΤΩΝ</h2>
+    <p class="public-eyebrow" data-section-eyebrow>ΣΤΑΤΙΣΤΙΚΑ ΠΟΥ ΕΧΟΥΝ ΔΗΜΟΣΙΕΥΤΕΙ</p><h2 id="stats-heading" data-section-title>ΣΤΑΤΙΣΤΙΚΑ ΑΘΛΗΤΩΝ</h2>
     <p class="group-stats-description">Ατομικά δημοσιευμένα στατιστικά αθλητών του τμήματος, όταν υπάρχουν. Δεν υπολογίζονται αυθαίρετα αποτελέσματα αγώνων.</p>
     {#if !data.groupSectionsAvailable}<p class="empty-group" role="status">Τα δημοσιευμένα στατιστικά δεν είναι προσωρινά διαθέσιμα.</p>
     {:else if data.groupPlayers.some(player=>player.statistics)}
@@ -86,7 +109,7 @@
   </section>
   {:else if data.section==='gallery'}
   <section class="academy-group-gallery public-section" id="gallery" aria-labelledby="gallery-heading" data-testid="group-gallery-section">
-    <p class="public-eyebrow">ΣΤΙΓΜΕΣ ΤΟΥ ΤΜΗΜΑΤΟΣ</p><h2 id="gallery-heading">ΦΩΤΟΓΡΑΦΙΕΣ</h2>
+    <p class="public-eyebrow" data-section-eyebrow>ΣΤΙΓΜΕΣ ΤΟΥ ΤΜΗΜΑΤΟΣ</p><h2 id="gallery-heading" data-section-title>ΦΩΤΟΓΡΑΦΙΕΣ</h2>
     {#if !data.groupSectionsAvailable}<p class="empty-group" role="status">Η δημοσιευμένη γκαλερί δεν είναι προσωρινά διαθέσιμη.</p>
     {:else if data.groupGallery.length}
       <div class="academy-gallery-grid">{#each data.groupGallery as photo (photo.id)}<figure>
@@ -101,23 +124,27 @@
 
 <style>
   :global(.public-site[data-experience="club"]) .group-workspace-hero {
-    min-height:clamp(260px,31vw,420px);
-    padding:clamp(24px,5vw,62px) var(--club-page-padding);
+    display:grid;align-items:center;min-height:clamp(260px,31vw,420px);padding:0;
   }
-  :global(.public-site[data-experience="club"]) .group-workspace-hero.group-subpage {
-    min-height:0;background:var(--lf-color-surface);
-  }
-  .group-hero-copy {max-width:70ch;min-width:0}
+  .group-workspace-hero .group-hero-copy {width:100%;max-width:var(--lf-layout-page-max-width,1280px);min-width:0;margin-inline:auto;padding:clamp(32px,5vw,72px) var(--club-page-padding)}
+  .group-breadcrumb {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;font-size:.85rem}
+  .group-breadcrumb a {display:inline-flex;align-items:center;min-height:44px}
+  .group-breadcrumb a,.group-metadata a {color:var(--lf-color-text)}
+  .group-identity {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end;gap:24px}
+  .group-metadata {display:grid;gap:6px;overflow-wrap:anywhere}
+  .group-metadata p {margin:0}
+  @media(max-width:650px){.group-identity{grid-template-columns:minmax(0,1fr)}}
+
   .group-hero-copy h1 {font:800 clamp(36px,6vw,72px)/1 var(--club-display);overflow-wrap:anywhere;margin-bottom:12px}
-  .back-groups {display:inline-flex;min-height:44px;align-items:center;margin-bottom:12px}
-  .group-tabs {overscroll-behavior-inline:contain}
+  .group-tabs {position:sticky;top:var(--public-header);z-index:3;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;padding:0 var(--club-page-padding);background:var(--lf-color-bg)}
+  .group-tabs a {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 4px;min-height:44px;border-bottom:2px solid transparent;text-align:center;font-size:clamp(13px,1.3vw,17px)}
+  .group-tabs a[aria-current="page"] {border-color:var(--lf-color-accent);color:var(--lf-color-accent)}
+  .group-tabs a span {color:var(--lf-color-muted);font-size:.8em}
+  @media(max-width:680px){.group-tabs{grid-template-columns:repeat(3,minmax(0,1fr));padding:0 8px}}
   .academy-roster-player,.training-panel {border-radius:var(--club-card-radius);overflow:hidden}
   .group-stats-scroll :is(th,td) {font-variant-numeric:tabular-nums}
   .academy-group-roster,.academy-group-statistics,.academy-group-gallery{scroll-margin-top:100px;background:var(--lf-color-bg,#0c0d0e)}
   .academy-group-roster h2,.academy-group-statistics h2,.academy-group-gallery h2{font:900 clamp(30px,3vw,48px)/1.06 'Fira Sans Extra Condensed',sans-serif;margin:8px 0 24px}
-  .academy-group-coaches{display:flex;align-items:center;flex-wrap:wrap;gap:15px;border-block:1px solid var(--lf-color-border,#353535);margin-bottom:24px;padding:14px}
-  .academy-group-coaches span{color:var(--public-gold);font-weight:800;font-size:12px}
-  .academy-group-coaches strong{font-size:14px}
   .academy-roster-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:15px}
   .academy-roster-player{display:block;background:var(--lf-color-surface,#18191a);border:1px solid var(--lf-color-border,#585044);min-width:0;color:var(--lf-color-text,#ffffff);text-decoration:none}
   .academy-roster-player:hover,.academy-roster-player:focus-visible{border-color:var(--public-gold)}

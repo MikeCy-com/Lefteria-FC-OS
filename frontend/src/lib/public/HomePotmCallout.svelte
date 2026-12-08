@@ -11,7 +11,7 @@
 </script>
 
 <section class="home-potm" aria-labelledby="home-potm-title" data-testid="home-potm-callout">
-  <div class="potm-label"><p class="public-eyebrow">ΨΗΦΟΦΟΡΙΑ</p><h2 id="home-potm-title">ΠΑΙΚΤΗΣ <span>ΤΟΥ ΜΗΝΑ</span></h2>{#if month}<p class="potm-month">{month}</p>{/if}</div>
+  <div class="potm-label"><p class="public-eyebrow" data-section-eyebrow>ΨΗΦΟΦΟΡΙΑ</p><h2 id="home-potm-title" data-section-title>ΠΑΙΚΤΗΣ <span class="title-accent">ΤΟΥ ΜΗΝΑ</span></h2>{#if month}<p class="potm-month">{month}</p>{/if}</div>
   {#if candidate}
     <a class="potm-player" href={personPublicLink('player', candidate)}>
       <PublicImage src={candidate.imageUrl} alt={candidate.name} />

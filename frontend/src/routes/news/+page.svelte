@@ -51,7 +51,7 @@
       </nav>
     </div>
   </section>
-  {#if data.editorialBlocks?.length}<section class="public-section news-cms-region" aria-label="Δημοσιευμένες ενότητες νέων" data-testid="news-cms-region"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []}/></section>{/if}
+  {#if data.editorialBlocks?.length}<section class="public-section news-cms-region" aria-label="Δημοσιευμένες ενότητες νέων" data-testid="news-cms-region"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []} editorial/></section>{/if}
   {#if !data.newsAvailable}
     <Unavailable />
   {:else}
@@ -78,7 +78,7 @@
         </article>
       {/if}
       {#if remainingArticles.length}
-        {#if featuredArticle}<h2 class="news-list-title">Τελευταία νέα</h2>{/if}
+        {#if featuredArticle}<h2 class="news-list-title" data-section-title>Τελευταία νέα</h2>{/if}
         <NewsCards articles={remainingArticles} newsScope={data.newsScope} />
       {:else if !featuredArticle}
         <p class="public-empty" data-testid="public-news-empty">Δεν υπάρχουν δημοσιευμένα νέα.</p>

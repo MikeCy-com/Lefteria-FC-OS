@@ -35,7 +35,7 @@
   {@render editorial?.()}
   {#each groups as group (group.key)}
     <section class="sponsor-tier" data-level={group.key}>
-      <h2><PublicIcon name={group.key==='mega' ? 'trophy' : group.key==='supporter' ? 'heart' : 'shield'} size={20}/>{group.title}</h2>
+      <h2 data-section-title><PublicIcon name={group.key==='mega' ? 'trophy' : group.key==='supporter' ? 'heart' : 'shield'} size={20}/>{group.title}</h2>
       <div class="sponsor-grid">
         {#each group.sponsors as card (`${card.organization}:${card.id}`)}
           <a class="catalog-card sponsor-card" href={card.href}>
@@ -56,7 +56,7 @@
     <p class="sponsors-empty">Δεν έχουν δημοσιευτεί χορηγοί για αυτή την ενότητα.</p>
   {/each}
   <aside class="join-sponsors"><div>
-    <h2>Θέλεις να γίνεις <em>χορηγός;</em></h2>
+    <h2 data-section-title>Θέλεις να γίνεις <em>χορηγός;</em></h2>
     <p>Επικοινώνησε μαζί μας για να στηρίξεις {data.scope === 'academy' ? 'την Ακαδημία' : 'τη Λευτεριά FC'}.</p>
   </div><a class="public-button" href={contact}>Επικοινωνία <PublicIcon name="arrow" size={16}/></a></aside>
 </section>

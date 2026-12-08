@@ -49,8 +49,8 @@ test('Academy philosophy reuses the public shell, scoped organization and origin
     assert.ok(html.indexOf(expected[i]) >= 0, expected[i]);
     if (i > 0) assert.ok(html.indexOf(expected[i - 1]) < html.indexOf(expected[i]), 'original value ordering');
   }
-  for (const title of ['Εξατομικευμενη Αναπτυξη', 'Δομημενο Προγραμμα',
-    'Ασφαλες Περιβαλλον', 'Συνεργασια με Γονεις']) {
+  for (const title of ['Εξατομικευμένη ανάπτυξη', 'Δομημένο πρόγραμμα',
+    'Ασφαλές περιβάλλον', 'Συνεργασία με γονείς']) {
     assert.ok(html.includes(title), title);
   }
   assert.equal((html.match(/data-testid="value-[0-5]"/g) ?? []).length, 6);

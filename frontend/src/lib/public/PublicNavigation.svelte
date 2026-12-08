@@ -40,7 +40,9 @@
     activeMatchItem.id===item.id : navigationActive(item,page.url,organization);
   const category = $derived(websiteNavigation.find(item => item.id === selectedCategory));
   const items = $derived(category ? categoryLinks(category, groups) : []);
-  const name = $derived(club?.name || 'ΛΕΥΤΕΡΙΑ FC');
+  const name = 'ΛΕΥΤΕΡΙΑ FC';
+  const mastheadCrest = $derived((page.data as {mastheadCrest?:string|null})?.mastheadCrest ??
+    (club?.organization_id === 'lefteria_fc' ? club.logo_url : null));
   let route = '';
   $effect(() => { const next = page.url.pathname + page.url.search; if (next !== route) { route = next; close(false); selectedCategory = null; railCategory = null; } });
   async function open(id: string | null = null) {
@@ -139,7 +141,7 @@
       aria-controls="public-menu-drawer" aria-expanded={menuOpen}
       onclick={() => void open()} data-testid="public-menu-open"><Icon name="menu" size={22} /></button>
     <a href="/" class="public-header-brand" data-testid="public-header-logo">
-      <PublicImage src={club?.logo_url} alt="" eager />
+      <PublicImage src={mastheadCrest} alt="" eager />
       <span class="club-wordmark-detail"><strong>{name}</strong><small>LIMASSOL · CYPRUS</small></span>
     </a>
     <div class="public-header-tools">
@@ -155,7 +157,7 @@
 <dialog bind:this={menu} id="public-menu-drawer" class="public-dialog public-menu-dialog" aria-labelledby="public-menu-heading" aria-describedby="public-menu-description" onclose={() => { menuOpen = false; releaseScroll(); restoreFocus(); }} onclick={backdrop} data-testid="public-menu-drawer">
   <div class="club-menu-heading">
     <h2 bind:this={title} tabindex="-1" class="public-menu-title" id="public-menu-heading" data-testid="public-menu-heading">
-      <PublicImage src={club?.logo_url} alt="" />{category?.label || name}
+      <PublicImage src={mastheadCrest} alt="" />{name}
     </h2>
     <button type="button" class="public-dialog-close" onclick={() => close()} aria-label="Κλείσιμο μενού" data-testid="public-menu-close">
       <Icon name="close" size={18} />
@@ -169,6 +171,7 @@
           <button class="public-menu-back" type="button" onclick={() => void backToCategories()}>
             <Icon name="back" size={16} />Όλες οι ενότητες
           </button>
+          <h3 class="club-menu-category">{category.label}</h3>
           <div class="public-submenu public-submenu-only" data-testid={`public-submenu-${category.id}`}>
             {#each items as [id, label, path] (id)}
               <a href={path} aria-current={navigationLinkCurrent(path, page.url, groups, teams)}
@@ -206,3 +209,7 @@
   </div>
 </dialog>
 
+
+<style>
+  .club-menu-category { margin: 0 0 8px; font: 700 19px/1.2 var(--club-font-display); }
+</style>

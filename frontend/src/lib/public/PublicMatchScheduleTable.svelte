@@ -24,7 +24,7 @@
 </script>
 <section class="reference-fixture-schedule" aria-labelledby="public-fixture-schedule-title" data-testid="reference-fixture-schedule">
   <header class="reference-fixture-header">
-    <h2 id="public-fixture-schedule-title"><Icon name="calendar" size={24}/> <span>{view === 'results' ? 'ΑΠΟΤΕΛΕΣΜΑΤΑ ΑΓΩΝΩΝ' : 'ΠΡΟΓΡΑΜΜΑ ΑΓΩΝΩΝ'}<em>{clubName}</em></span></h2>
+    <h2 id="public-fixture-schedule-title" data-section-title><Icon name="calendar" size={24}/> <span>{view === 'results' ? 'ΑΠΟΤΕΛΕΣΜΑΤΑ ΑΓΩΝΩΝ' : 'ΠΡΟΓΡΑΜΜΑ ΑΓΩΝΩΝ'}<em>{clubName}</em></span></h2>
     <div class="reference-fixture-filters">
       <label>Διοργάνωση <select bind:value={competition} aria-label="Φίλτρο διοργάνωσης" data-testid="fixture-competition">
         <option value="">Όλες</option>

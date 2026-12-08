@@ -11,6 +11,7 @@
   import type { PublicGroup } from '../../lib/public/types';
   import OrganizationSponsorStrip from '../../lib/public/OrganizationSponsorStrip.svelte';
   import PublicIcon from '../../lib/public/PublicIcon.svelte';
+  import PublicContactForm from '../../lib/public/PublicContactForm.svelte';
   import type { PublicIconName } from '../../lib/public/icon-types';
   let { data }: { data: PublicSectionPageData & { editorialLead: string|null } } = $props();
   const academyImages = $derived([...new Set((data.site?.academy_groups ?? [])
@@ -79,7 +80,7 @@
     <div class="academy-intro-copy">
       <p class="academy-hero-kicker">Ακαδημία Λευτεριάς FC</p>
       <h1>Λευτεριά FC <span class="academy-title-gold">Ακαδημία</span></h1>
-      <p class="academy-hero-motto">ΔΙΑΠΛΑΣΗ <span>·</span> ΑΝΑΠΤΥΞΗ <span>·</span> ΟΝΕΙΡΑ</p>
+
       <p class="academy-description">{data.editorialLead ?? (data.site?.club?.description || 'Η Ακαδημία της Λευτεριάς FC είναι αφιερωμένη στην ανάπτυξη νέων ποδοσφαιριστών. Χτίζουμε χαρακτήρα, πειθαρχία και αγάπη για το άθλημα μέσα από ένα δομημένο πρόγραμμα προπόνησης.')}</p>
       <nav class="academy-actions" aria-label="Υπηρεσίες Ακαδημίας">
         <a class="public-button" href="/academy/registration" data-testid="academy-hero-register">Εγγραφή αθλητή <PublicIcon name="external" size={18} /></a>
@@ -88,11 +89,63 @@
     </div>
   </section>
   <nav class="public-subnav" aria-label="Ακαδημία"><a href="#explore">ΓΝΩΡΙΣΕ ΤΗΝ ΑΚΑΔΗΜΙΑ</a><a href="/academy/groups">ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</a><a href="#academy-fixtures">ΑΓΩΝΕΣ</a><a href="/news?organization_id=lefteria_fc_academy">ΝΕΑ ΑΚΑΔΗΜΙΑΣ ↗</a><a href="/partners?scope=academy">ΣΥΝΕΡΓΑΤΕΣ ΑΚΑΔΗΜΙΑΣ</a><a href="/contact?organization_id=lefteria_fc_academy">ΕΠΙΚΟΙΝΩΝΙΑ</a></nav>
-  <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title"><div class="public-section-heading"><h2 id="explore-title">ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ <em>ΑΚΑΔΗΜΙΑ</em></h2></div>
+  <section class="public-section academy-explore" id="explore" aria-labelledby="explore-title"><div class="public-section-heading"><h2 id="explore-title" data-section-title>ΕΞΕΡΕΥΝΗΣΕ ΤΗΝ <em>ΑΚΑΔΗΜΙΑ</em></h2></div>
     <div class="academy-destinations">{#each destinations as item (item.href)}<a href={item.href} class="academy-destination"><PublicIcon name={item.icon} size={26} /><h3>{item.title}</h3><p>{item.description}</p><span>ΠΕΡΙΣΣΟΤΕΡΑ <PublicIcon name="arrow" size={18} /></span></a>{/each}</div>
   </section>
+  <section class="academy-key-figures public-section" aria-labelledby="academy-figures-heading" data-testid="academy-stats">
+    <div class="section-heading"><h2 id="academy-figures-heading" data-section-title>Η ΑΚΑΔΗΜΙΑ ΣΕ ΑΡΙΘΜΟΥΣ</h2></div>
+    <div class="academy-stats-grid">
+      <div><strong>{academyStats ? String(academyStats.age_groups) : '—'}</strong><span>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</span></div>
+      <div><strong>{academyStats ? String(academyStats.athletes) : '—'}</strong><span>ΑΘΛΗΤΕΣ</span></div>
+      <div><strong>{academyStats?.trainings_per_week ?? '—'}</strong><span>ΠΡΟΠΟΝΗΣΕΙΣ / ΕΒΔΟΜΑΔΑ</span></div>
+      <div><strong>{academyStats?.dedication_pct != null ? academyStats.dedication_pct + '%' : '—'}</strong><span>ΑΦΟΣΙΩΣΗ</span></div>
+    </div>
+    {#if !academyStats}<p class="public-empty">Τα επίσημα στατιστικά της Ακαδημίας δεν έχουν δημοσιευτεί ακόμη.</p>{/if}
+  </section>
+  <section class="academy-enquiry public-section" aria-labelledby="academy-enquiry-heading" data-testid="academy-enquiry-section">
+    <div class="academy-enquiry-intro">
+      <p class="public-eyebrow" data-section-eyebrow>ΕΝΔΙΑΦΕΡΕΣΑΙ;</p>
+      <h2 id="academy-enquiry-heading" data-section-title>Δοκιμαστικά</h2>
+      <p>Γνώρισε από κοντά τη Λευτεριά FC Academy. Επικοινώνησε μαζί μας για να μάθεις πότε μπορεί το παιδί σου να συμμετάσχει σε προπόνηση και να γνωρίσει την ομάδα.</p>
+      <div class="academy-enquiry-actions">
+        <a class="public-button" href="/academy/registration" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ <PublicIcon name="arrow" size={18} /></a>
+        <a href="/contact?organization_id=lefteria_fc_academy">ΡΩΤΗΣΕ ΜΑΣ</a>
+      </div>
+    </div>
+    <div class="academy-enquiry-form">
+      <PublicContactForm organization="lefteria_fc_academy" initialSubject="Εγγραφή Ακαδημίας" email={data.site?.club?.email} academyTrial />
+    </div>
+  </section>
+  <OrganizationSponsorStrip organization="lefteria_fc_academy" sponsors={data.sections?.sponsors ?? []} />
+  {#if academyReviews.length}
+    <section class="public-section academy-public-reviews" data-testid="academy-public-reviews"
+      aria-labelledby="academy-reviews-heading">
+      <div class="academy-reviews-heading">
+        <div><p class="public-eyebrow" data-section-eyebrow>ΟΙ ΑΝΘΡΩΠΟΙ ΤΗΣ ΛΕΥΤΕΡΙΑΣ</p>
+          <h2 id="academy-reviews-heading" data-section-title>ΤΙ ΛΕΝΕ ΟΙ ΓΟΝΕΙΣ & ΑΘΛΗΤΕΣ</h2>
+          <p>Δημοσιευμένες αξιολογήσεις της Ακαδημίας</p></div>
+        <div class="academy-reviews-summary" data-testid="academy-published-rating-summary">
+          <strong>{averageRating}/5</strong><span>{academyReviews.length} δημοσιευμένες {academyReviews.length === 1 ? 'αξιολόγηση' : 'αξιολογήσεις'}</span>
+        </div>
+      </div>
+      <div class="academy-review-grid">
+        {#each academyReviews.slice(0,3) as review (review.id)}
+          <blockquote class="academy-review-card">
+            <div class="academy-review-stars">
+              <span aria-hidden="true">{'★'.repeat(review.rating)}{'☆'.repeat(5-review.rating)}</span>
+              <span class="sr-only">Βαθμολογία {review.rating} από 5</span>
+            </div>
+            {#if review.title}<h3>{review.title}</h3>{/if}
+            <p class="academy-review-body">{review.body}</p>
+            <footer><strong>{review.author_name}</strong>{#if review.author_role}<span>{review.author_role}</span>{/if}</footer>
+            {#if review.response}<div class="academy-review-response"><strong>ΑΠΑΝΤΗΣΗ ΑΚΑΔΗΜΙΑΣ</strong><p>{review.response}</p></div>{/if}
+          </blockquote>
+        {/each}
+      </div>
+    </section>
+  {/if}
   <section class="academy-program-overview" aria-labelledby="academy-program-title">
-    <h2 id="academy-program-title">ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</h2>
+    <h2 id="academy-program-title" data-section-title>ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</h2>
     <p>Ανάπτυξη με σεβασμό στο παιδί, την ηλικία και τις ανάγκες του κάθε αθλητή.</p>
     <div class="academy-program-facts">
       <div><PublicIcon name="pin" size={27} /><span>ΠΟΛΕΙΣ / ΤΟΠΟΘΕΣΙΕΣ <strong>{academyCities.length
@@ -123,7 +176,7 @@
       </article>
     {/snippet}
     <div class="academy-age-heading">
-      <h2 id="academy-groups-title">ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ</h2>
+      <h2 id="academy-groups-title" data-section-title>ΤΑ ΤΜΗΜΑΤΑ ΜΑΣ</h2>
       <a href="/academy/groups">ΔΕΙΤΕ ΟΛΑ ΤΑ ΤΜΗΜΑΤΑ <PublicIcon name="arrow" size={17}/></a>
     </div>
     {#if academyCities.length || academyTerritory.unassigned.length}
@@ -173,8 +226,8 @@
 
   <div class="academy-editorial-bands">
   <section class="academy-philosophy public-section" aria-labelledby="academy-philosophy-title" data-testid="academy-development-philosophy">
-    <div class="academy-philosophy-copy"><p class="public-eyebrow">ΦΙΛΟΣΟΦΙΑ ΑΝΑΠΤΥΞΗΣ</p>
-      <h2 id="academy-philosophy-title">ΜΕΓΑΛΩΝΟΥΜΕ ΜΑΖΙ.<br/><em>ΜΕΣΑ ΚΑΙ ΕΞΩ ΑΠΟ ΤΟ ΓΗΠΕΔΟ.</em></h2>
+    <div class="academy-philosophy-copy"><p class="public-eyebrow" data-section-eyebrow>ΦΙΛΟΣΟΦΙΑ ΑΝΑΠΤΥΞΗΣ</p>
+      <h2 id="academy-philosophy-title" data-section-title>ΜΕΓΑΛΩΝΟΥΜΕ ΜΑΖΙ.<br/><em>ΜΕΣΑ ΚΑΙ ΕΞΩ ΑΠΟ ΤΟ ΓΗΠΕΔΟ.</em></h2>
       <p>Η ανάπτυξη κάθε παιδιού είναι πάνω από ένα αποτέλεσμα. Δίνουμε έμφαση στην τεχνική, την τακτική κατανόηση, τη συνεργασία και την ψυχολογία της ηλικίας του.</p>
       <ul><li>Ατομική ανάπτυξη πάνω από τα αποτελέσματα στα νεανικά τμήματα.</li>
         <li>Προπόνηση ανάλογα με την ηλικία και τις ανάγκες του κάθε παιδιού.</li>
@@ -186,7 +239,7 @@
   </section>
   <section class="academy-reference-fees" aria-labelledby="academy-fees-heading">
     <div class="academy-fees-art" aria-hidden="true"><PublicImage src={registrationPhoto} alt="" /></div>
-    <div class="academy-fees-copy"><h2 id="academy-fees-heading">ΓΙΝΕ ΜΕΛΟΣ<br/>ΤΗΣ ΑΚΑΔΗΜΙΑΣ ΜΑΣ</h2>
+    <div class="academy-fees-copy"><h2 id="academy-fees-heading" data-section-title>ΓΙΝΕ ΜΕΛΟΣ<br/>ΤΗΣ ΑΚΑΔΗΜΙΑΣ ΜΑΣ</h2>
       <p>Τα ισχύοντα τέλη εγγραφής και προπονήσεων επιβεβαιώνονται από την Ακαδημία κατά την αίτηση. Δεν πραγματοποιείται χρέωση σε αυτή τη σελίδα.</p>
       <a class="academy-fees-action" href="/academy/registration">ΚΑΝΕ ΕΓΓΡΑΦΗ ΤΩΡΑ <PublicIcon name="arrow" size={19}/></a>
     </div>
@@ -194,62 +247,12 @@
 
   </div>
 
-  <section class="academy-key-figures public-section" aria-labelledby="academy-figures-heading" data-testid="academy-stats">
-    <div class="section-heading"><h2 id="academy-figures-heading">Η ΑΚΑΔΗΜΙΑ ΣΕ ΑΡΙΘΜΟΥΣ</h2></div>
-    <div class="academy-stats-grid">
-      <div><strong>{academyStats ? String(academyStats.age_groups) : '—'}</strong><span>ΗΛΙΚΙΑΚΑ ΤΜΗΜΑΤΑ</span></div>
-      <div><strong>{academyStats ? String(academyStats.athletes) : '—'}</strong><span>ΑΘΛΗΤΕΣ</span></div>
-      <div><strong>{academyStats?.trainings_per_week ?? '—'}</strong><span>ΠΡΟΠΟΝΗΣΕΙΣ / ΕΒΔΟΜΑΔΑ</span></div>
-      <div><strong>{academyStats?.dedication_pct != null ? academyStats.dedication_pct + '%' : '—'}</strong><span>ΑΦΟΣΙΩΣΗ</span></div>
-    </div>
-    {#if !academyStats}<p class="public-empty">Τα επίσημα στατιστικά της Ακαδημίας δεν έχουν δημοσιευτεί ακόμη.</p>{/if}
-  </section>
-  {#if !data.available}<Unavailable />{:else}<section class="public-section section-dark" id="academy-fixtures" aria-labelledby="academy-fixtures-title"><div class="section-heading"><h2 id="academy-fixtures-title">ΑΓΩΝΕΣ ΑΚΑΔΗΜΙΑΣ</h2></div>{#if academyFixtures.length}<Fixtures fixtures={academyFixtures} />{:else}<p class="public-empty">Δεν έχουν καταχωριστεί αγώνες ακαδημίας.</p>{/if}</section>{/if}
-  <section class="academy-enquiry public-section" data-testid="academy-enquiry-section">
-    <div><p class="public-eyebrow">ΕΝΔΙΑΦΕΡΕΣΑΙ;</p><h2>ΔΟΚΙΜΑΣΤΙΚΑ & ΕΓΓΡΑΦΕΣ</h2>
-      <p>Γνώρισε από κοντά τη Λευτεριά FC Academy και το προπονητικό της περιβάλλον. Δες τις διαθέσιμες πληροφορίες εγγραφής ή επικοινώνησε με τον σύλλογο για το πρόγραμμα του παιδιού σου.</p>
-    </div>
-    <div class="academy-enquiry-actions"><a class="public-button" href="/academy/registration" data-testid="academy-registration-cta-btn">ΕΓΓΡΑΦΗ ΑΘΛΗΤΗ <PublicIcon name="arrow" size={18} /></a>
-      <a class="public-button public-button-outline" href="/contact?organization_id=lefteria_fc_academy">ΡΩΤΗΣΕ ΜΑΣ <PublicIcon name="arrow" size={18} /></a></div>
-  </section>
-  <OrganizationSponsorStrip organization="lefteria_fc_academy" sponsors={data.sections?.sponsors ?? []} />
-  {#if academyReviews.length}
-    <section class="public-section academy-public-reviews" data-testid="academy-public-reviews"
-      aria-labelledby="academy-reviews-heading">
-      <div class="academy-reviews-heading">
-        <div><p class="public-eyebrow">ΟΙ ΑΝΘΡΩΠΟΙ ΤΗΣ ΛΕΥΤΕΡΙΑΣ</p>
-          <h2 id="academy-reviews-heading">ΤΙ ΛΕΝΕ ΟΙ ΓΟΝΕΙΣ & ΑΘΛΗΤΕΣ</h2>
-          <p>Δημοσιευμένες αξιολογήσεις της Ακαδημίας</p></div>
-        <div class="academy-reviews-summary" data-testid="academy-published-rating-summary">
-          <strong>{averageRating}/5</strong><span>{academyReviews.length} δημοσιευμένες {academyReviews.length === 1 ? 'αξιολόγηση' : 'αξιολογήσεις'}</span>
-        </div>
-      </div>
-      <div class="academy-review-grid">
-        {#each academyReviews.slice(0,3) as review (review.id)}
-          <blockquote class="academy-review-card">
-            <div class="academy-review-stars">
-              <span aria-hidden="true">{'★'.repeat(review.rating)}{'☆'.repeat(5-review.rating)}</span>
-              <span class="sr-only">Βαθμολογία {review.rating} από 5</span>
-            </div>
-            {#if review.title}<h3>{review.title}</h3>{/if}
-            <p class="academy-review-body">{review.body}</p>
-            <footer><strong>{review.author_name}</strong>{#if review.author_role}<span>{review.author_role}</span>{/if}</footer>
-            {#if review.response}<div class="academy-review-response"><strong>ΑΠΑΝΤΗΣΗ ΑΚΑΔΗΜΙΑΣ</strong><p>{review.response}</p></div>{/if}
-          </blockquote>
-        {/each}
-      </div>
-    </section>
-  {/if}
+  {#if !data.available}<Unavailable />{:else}<section class="public-section section-dark" id="academy-fixtures" aria-labelledby="academy-fixtures-title"><div class="section-heading"><h2 id="academy-fixtures-title" data-section-title>ΑΓΩΝΕΣ ΑΚΑΔΗΜΙΑΣ</h2></div>{#if academyFixtures.length}<Fixtures fixtures={academyFixtures} />{:else}<p class="public-empty">Δεν έχουν καταχωριστεί αγώνες ακαδημίας.</p>{/if}</section>{/if}
 </PublicShell>
 
 
 <style>
   :global(.public-site[data-route="/academy"]) .academy-title-gold{color:var(--public-gold)}
-  .academy-hero-motto{
-    font:800 clamp(17px,1.9vw,30px)/1.22 'Fira Sans Extra Condensed',sans-serif;
-    color:var(--lf-color-text,#ffffff);margin:15px 0 20px;
-  }
-  .academy-hero-motto span{color:var(--public-gold)}
   :global(.public-site[data-route="/academy"]) .academy-description{
     max-width:53ch;color:var(--lf-color-text,#eeeeee);font-size:clamp(15px,1.15vw,19px);
     line-height:1.5;text-shadow:0 2px 10px var(--lf-color-bg,#000000);
@@ -288,15 +291,15 @@
   .academy-philosophy li{border-left:3px solid var(--public-gold);padding-left:15px;font-size:15px;line-height:1.5;color:var(--lf-color-text,#e7e7e7)}
   .academy-philosophy-art{overflow:hidden;min-height:300px;align-self:stretch}
   .academy-philosophy-art :global(img){width:100%;height:100%;object-fit:cover}
-  .academy-enquiry{background:linear-gradient(130deg,var(--lf-color-surface,#12110d),var(--lf-color-bg,#080808));border-block:1px solid var(--lf-color-border,#80662b);display:flex;justify-content:space-between;align-items:center;gap:30px}
+  .academy-enquiry{background:linear-gradient(130deg,var(--lf-color-surface,#12110d),var(--lf-color-bg,#080808));border-block:1px solid var(--lf-color-border,#80662b);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:clamp(24px,5vw,64px)}
+  .academy-enquiry-form{min-width:0;padding:0 clamp(16px,2vw,28px) 20px;background:var(--lf-color-surface);border:1px solid var(--lf-color-border);border-radius:var(--club-card-radius)}
   .academy-enquiry-actions{display:flex;flex-wrap:wrap;gap:15px;flex-shrink:0}
-  @media(max-width:900px){.academy-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.academy-philosophy{grid-template-columns:1fr}.academy-philosophy-art{max-height:330px}.academy-enquiry{flex-direction:column;align-items:start}}
+  @media(max-width:900px){.academy-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.academy-philosophy{grid-template-columns:1fr}.academy-philosophy-art{max-height:330px}.academy-enquiry{grid-template-columns:minmax(0,1fr)}}
   @media(max-width:500px){.academy-key-figures,.academy-philosophy,.academy-enquiry{padding:30px 18px}.academy-stats-grid{gap:9px}.academy-stats-grid>div{padding:17px 9px}.academy-stats-grid span{font-size:11px}.academy-enquiry-actions{width:100%;flex-direction:column}.academy-enquiry-actions>a{justify-content:center}}
 
   /* Academy source-image composition: short visual hero, factual programme
      strip, city→location age tiles, player development, membership banner.
      Operational stats, fixtures, editorial destinations remain below. */
-  .academy-hero-motto{font-size:clamp(17px,1.75vw,25px);margin:10px 0}
   :global(.public-site[data-route="/academy"]) .academy-description{
     max-width:48ch;font-size:clamp(13px,1vw,15px);line-height:1.44;margin:10px 0 14px;
   }

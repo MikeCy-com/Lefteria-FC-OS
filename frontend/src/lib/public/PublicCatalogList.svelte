@@ -29,7 +29,7 @@
     <PublicSponsorsDirectory {data}>
       {#snippet editorial()}
         {#if data.editorialBlocks?.length}
-          <div class="catalog-cms-region" data-testid="sponsors-cms-region" aria-label="Δημοσιευμένες ενότητες χορηγών"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks}/></div>
+          <div class="catalog-cms-region" data-testid="sponsors-cms-region" aria-label="Δημοσιευμένες ενότητες χορηγών"><WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks} editorial/></div>
         {/if}
       {/snippet}
     </PublicSponsorsDirectory>

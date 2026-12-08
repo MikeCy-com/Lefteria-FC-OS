@@ -11,7 +11,7 @@ export type PublicSectionFixture = components['schemas']['PublicSectionFixtureVi
 export type PublicSectionStanding = components['schemas']['PublicSectionStanding'];
 export type PublicSite = components['schemas']['PublicSiteResult'];
 export type PublicNews = components['schemas']['PublicNewsResult'];
-export type PublicPageData = { site: PublicSite | null; branding: PublicClub | null; available: boolean; organization: PublicOrganization; navigationGroups: PublicGroup[] };
+export type PublicPageData = { mastheadCrest?: string | null; site: PublicSite | null; branding: PublicClub | null; available: boolean; organization: PublicOrganization; navigationGroups: PublicGroup[] };
 export type PublicHomePotm = {
   status: 'published' | 'not-published' | 'unavailable';
   monthKey: string | null;

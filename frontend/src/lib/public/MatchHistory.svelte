@@ -11,7 +11,7 @@
 {#if history.results.length}
   <section class="encounters" aria-labelledby="encounters-title">
     <header>
-      <h2 id="encounters-title">Ιστορικό αναμετρήσεων</h2>
+      <h2 id="encounters-title" data-section-title>Ιστορικό αναμετρήσεων</h2>
       <span>{history.results.length} {history.results.length === 1 ? 'αγώνας' : 'αγώνες'}</span>
     </header>
     <dl>

@@ -1,7 +1,8 @@
 <script lang="ts">
   import {DEFAULT_BLOCK_LAYOUT,DEFAULT_PAGE_LAYOUT,validBlockLayout,validPageLayout, type WebsiteBlock, type WebsitePageLayout} from './website-pages';
   import PublicImage from './PublicImage.svelte';
-  let {blocks,pageLayout}: {blocks: readonly WebsiteBlock[];pageLayout?:WebsitePageLayout|null} = $props();
+  let {blocks, pageLayout, editorial = false}: {blocks: readonly WebsiteBlock[];pageLayout?:WebsitePageLayout|null;editorial?:boolean} = $props();
+  const sectionHeading = $derived(editorial ? blocks.findIndex(block => block.type === 'heading') : -1);
   // A page only writes the settings it overrides. All remaining values are
   // inherited from the published organization theme on its PublicShell.
   const dimension=(key:keyof typeof DEFAULT_PAGE_LAYOUT,token:string)=>
@@ -19,11 +20,11 @@
     <div class="website-block-wrap" data-width={blockLayout(block).width}
       style={`--cms-min-height:${blockLayout(block).min_height}px;--cms-mt:${blockLayout(block).margin_top}px;--cms-mb:${blockLayout(block).margin_bottom}px`}>
     {#if block.type === 'heading'}
-      {#if block.level===3}<h3>{block.text}</h3>
-      {:else if block.level===4}<h4>{block.text}</h4>
-      {:else if block.level===5}<h5>{block.text}</h5>
-      {:else if block.level===6}<h6>{block.text}</h6>
-      {:else}<h2>{block.text}</h2>{/if}
+      {#if block.level===3}<h3 data-section-title={index === sectionHeading || undefined}>{block.text}</h3>
+      {:else if block.level===4}<h4 data-section-title={index === sectionHeading || undefined}>{block.text}</h4>
+      {:else if block.level===5}<h5 data-section-title={index === sectionHeading || undefined}>{block.text}</h5>
+      {:else if block.level===6}<h6 data-section-title={index === sectionHeading || undefined}>{block.text}</h6>
+      {:else}<h2 data-section-title>{block.text}</h2>{/if}
     {:else if block.type === 'paragraph'}
       <p class="website-text">{block.text}</p>
     {:else if block.type === 'image' && safe(block.url)}

@@ -46,7 +46,7 @@
       {@render children()}
       {#if routeBlocks.length}
         <section aria-label="Δημοσιευμένες ενότητες σελίδας" data-testid="native-page-editorial">
-          <WebsitePageBlocks blocks={routeBlocks} pageLayout={routeLayout} />
+          <WebsitePageBlocks blocks={routeBlocks} pageLayout={routeLayout} editorial/>
         </section>
       {/if}
     </main>

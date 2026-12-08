@@ -5,7 +5,7 @@
   let { title, icon, testid, children }: { title: string; icon: PublicIconName; testid: string; children: Snippet } = $props();
 </script>
 <section class="policy-section" id={testid} aria-labelledby={`${testid}-title`} data-testid={testid}>
-  <header><PublicIcon name={icon} size={23} /><h2 id={`${testid}-title`}>{title}</h2></header>
+  <header><PublicIcon name={icon} size={23} /><h2 id={`${testid}-title`} data-section-title>{title}</h2></header>
   <div class="policy-section-copy">{@render children()}</div>
 </section>
 

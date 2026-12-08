@@ -9,15 +9,15 @@ test('Academy visual sections follow the supplied reference without deleting ope
   const ordered=[
     'class="public-page-heading academy-intro"',
     'class="public-section academy-explore"',
+    'class="academy-key-figures public-section"',
+    'class="academy-enquiry public-section"',
+    '<OrganizationSponsorStrip',
+    'class="public-section academy-public-reviews"',
     'class="academy-program-overview"',
     'class="academy-age-groups public-section"',
     'class="academy-philosophy public-section"',
     'class="academy-reference-fees"',
-    'class="academy-key-figures public-section"',
-    'id="academy-fixtures"',
-    'class="academy-enquiry public-section"',
-    '<OrganizationSponsorStrip',
-    'class="public-section academy-public-reviews"'
+    'id="academy-fixtures"'
   ];
   let cursor=-1;
   for(const selector of ordered){

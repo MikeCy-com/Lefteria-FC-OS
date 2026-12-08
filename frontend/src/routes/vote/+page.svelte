@@ -36,7 +36,7 @@
         <strong>ΕΝΗΜΕΡΩΣΗ ΨΗΦΟΦΟΡΙΑΣ</strong>
         <p>Η ψηφοφορία γίνεται μόνο στην εφαρμογή με επαληθευμένο λογαριασμό φιλάθλου, όταν η περίοδος είναι ανοικτή. Δεν υποβάλλονται ούτε αλλάζουν ψήφοι από αυτή τη δημόσια σελίδα.</p>
       </div>
-      <h2 id="potm-results-title">{result.status === 'published' ? 'ΔΗΜΟΣΙΕΥΜΕΝΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : 'ΠΟΔΟΣΦΑΙΡΙΣΤΕΣ ΠΡΩΤΗΣ ΟΜΑΔΑΣ'}</h2>
+      <h2 id="potm-results-title" data-section-title>{result.status === 'published' ? 'ΔΗΜΟΣΙΕΥΜΕΝΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : 'ΠΟΔΟΣΦΑΙΡΙΣΤΕΣ ΠΡΩΤΗΣ ΟΜΑΔΑΣ'}</h2>
       {#if result.status === 'published'}
         {#if result.source === 'native-closed'}
           <p class="tally" data-testid="potm-total-votes"><strong>{result.totalVotes}</strong> έγκυρες καταχωρημένες ψήφοι στο κλείσιμο της περιόδου</p>

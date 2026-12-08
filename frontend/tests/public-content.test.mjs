@@ -170,7 +170,7 @@ test('public SSR keeps global news and Academy navigation separate from FC site 
     const academyPath = '/api/public/site?organization_id=lefteria_fc_academy';
     const navPath = '/api/public/academy/navigation';
     await probe('lefteria_fc', [group], [fcPath, navPath]);
-    await probe('lefteria_fc_academy', [group], [academyPath]);
+    await probe('lefteria_fc_academy', [group], [academyPath, fcPath]);
     for (const [status, body] of [
       [200, JSON.stringify({organization_id: 'lefteria_fc_academy', academy_groups: []})],
       [200, JSON.stringify({organization_id: 'lefteria_fc', academy_groups: [group]})],

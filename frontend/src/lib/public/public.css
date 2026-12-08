@@ -631,33 +631,33 @@ dialog.public-dialog::backdrop { background:color-mix(in srgb,var(--lf-color-bg,
     :where(.public-site[data-route="/academy/philosophy"]) .philosophy-approach-card { gap: 15px; }
   }
 /* routes/academy/[slug]/+page.svelte */
-:where(.public-site[data-route="/academy/[slug]"]) .group-hero { position:relative; min-height:340px; overflow:hidden; background:linear-gradient(115deg,var(--lf-color-surface,#282015),var(--lf-color-bg,#090909) 80%); }
-:where(.public-site[data-route="/academy/[slug]"]) .group-hero-image { position:absolute; inset:0; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-hero-image img { width:100%; height:100%; object-fit:cover; opacity:.42; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-hero-image::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#080808) 92.9412%,transparent),color-mix(in srgb,var(--lf-color-bg,#080808) 25.098%,transparent)); }
-:where(.public-site[data-route="/academy/[slug]"]) .group-hero-copy { position:relative; padding:30px clamp(22px,5vw,76px) 42px; max-width:1000px; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-hero h1 { font-family:'Fira Sans Extra Condensed',sans-serif; font-size:var(--public-title-size); font-weight:800; line-height:1; margin:12px 0; overflow-wrap:anywhere; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-age { color:var(--public-gold); font-size:20px; margin:0 0 18px; font-weight:700; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-description { color:var(--lf-color-text,#dddddd); font-size:17px; line-height:1.7; white-space:pre-line; max-width:650px; }
-:where(.public-site[data-route="/academy/[slug]"]) .back-groups { display:inline-flex; color:var(--public-gold); font-size:13px; font-weight:700; text-decoration:none; padding:14px 0; margin-top:12px; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-tabs { display:flex; flex-wrap:wrap; gap:16px 30px; padding:16px clamp(22px,5vw,76px); border-bottom:1px solid color-mix(in srgb,var(--lf-color-text,#ffffff) 14.5098%,transparent); background:var(--lf-color-surface,#151515); }
-:where(.public-site[data-route="/academy/[slug]"]) .group-tabs a { color:var(--lf-color-text,#eeeeee); text-decoration:none; padding:8px 0; font-family:'Fira Sans Extra Condensed',sans-serif; font-size:18px; font-weight:700; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-tabs a:hover { color:var(--public-gold); }
-:where(.public-site[data-route="/academy/[slug]"]) .group-information { display:grid; grid-template-columns:1fr 1fr; gap:40px; padding:50px clamp(22px,5vw,76px); scroll-margin-top:100px; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-information h2,:where(.public-site[data-route="/academy/[slug]"]) .group-matches h2 { font-family:'Fira Sans Extra Condensed',sans-serif; font-size:clamp(27px,3vw,40px); line-height:1.1; margin:12px 0 24px; }
-:where(.public-site[data-route="/academy/[slug]"]) .information-copy { color:var(--lf-color-muted,#bbbbbb); line-height:1.7; font-size:16px; max-width:440px; }
-:where(.public-site[data-route="/academy/[slug]"]) .training-panel { background:var(--lf-color-surface,#151515); border-top:3px solid var(--public-gold); padding:26px; }
-:where(.public-site[data-route="/academy/[slug]"]) .training-panel h3 { font-family:'Fira Sans Extra Condensed',sans-serif; font-size:21px; margin:0 0 18px; }
-:where(.public-site[data-route="/academy/[slug]"]) .training-schedule { color:var(--lf-color-text,#eeeeee); line-height:1.8; white-space:pre-line; font-size:16px; }
-:where(.public-site[data-route="/academy/[slug]"]) .training-venue { display:grid; gap:8px; border-top:1px solid color-mix(in srgb,var(--lf-color-text,#ffffff) 12.549%,transparent); padding-top:20px; margin-top:22px; }
-:where(.public-site[data-route="/academy/[slug]"]) .training-venue span { color:var(--lf-color-muted,#aaaaaa); font-size:11px; letter-spacing:.06em; }
-:where(.public-site[data-route="/academy/[slug]"]) .training-venue strong { font-size:16px; line-height:1.5; font-weight:500; }
-:where(.public-site[data-route="/academy/[slug]"]) .training-panel>a { display:flex; justify-content:space-between; gap:20px; margin-top:24px; color:var(--public-gold); font-size:14px; text-decoration:none; padding:10px 0; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-matches { padding:20px clamp(22px,5vw,76px) 44px; scroll-margin-top:100px; }
-:where(.public-site[data-route="/academy/[slug]"]) .group-results { background:var(--lf-color-bg,#111111); padding-top:34px; }
-:where(.public-site[data-route="/academy/[slug]"]) .empty-group { color:var(--lf-color-muted,#bbbbbb); padding:22px 0; line-height:1.6; }
-:where(.public-site[data-route="/academy/[slug]"]) a:focus-visible { outline:2px solid var(--public-gold); outline-offset:5px; }
-@media(max-width:750px) { :where(.public-site[data-route="/academy/[slug]"]) .group-information { grid-template-columns:1fr; gap:22px; padding-top:36px; } :where(.public-site[data-route="/academy/[slug]"]) .group-hero-copy { padding-top:24px; } :where(.public-site[data-route="/academy/[slug]"]) .group-tabs { gap:12px 22px; } :where(.public-site[data-route="/academy/[slug]"]) .group-tabs a { font-size:16px; } }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-hero { position:relative; min-height:340px; overflow:hidden; background:linear-gradient(115deg,var(--lf-color-surface,#282015),var(--lf-color-bg,#090909) 80%); }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-hero-image { position:absolute; inset:0; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-hero-image img { width:100%; height:100%; object-fit:cover; opacity:.42; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-hero-image::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#080808) 92.9412%,transparent),color-mix(in srgb,var(--lf-color-bg,#080808) 25.098%,transparent)); }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-hero-copy { position:relative; padding:30px clamp(22px,5vw,76px) 42px; max-width:1000px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-hero h1 { font-family:'Fira Sans Extra Condensed',sans-serif; font-size:var(--public-title-size); font-weight:800; line-height:1; margin:12px 0; overflow-wrap:anywhere; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-age { color:var(--public-gold); font-size:20px; margin:0 0 18px; font-weight:700; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-description { color:var(--lf-color-text,#dddddd); font-size:17px; line-height:1.7; white-space:pre-line; max-width:650px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .back-groups { display:inline-flex; color:var(--public-gold); font-size:13px; font-weight:700; text-decoration:none; padding:14px 0; margin-top:12px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-tabs { display:flex; flex-wrap:wrap; gap:16px 30px; padding:16px clamp(22px,5vw,76px); border-bottom:1px solid color-mix(in srgb,var(--lf-color-text,#ffffff) 14.5098%,transparent); background:var(--lf-color-surface,#151515); }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-tabs a { color:var(--lf-color-text,#eeeeee); text-decoration:none; padding:8px 0; font-family:'Fira Sans Extra Condensed',sans-serif; font-size:18px; font-weight:700; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-tabs a:hover { color:var(--public-gold); }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-information { display:grid; grid-template-columns:1fr 1fr; gap:40px; padding:50px clamp(22px,5vw,76px); scroll-margin-top:100px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-information h2,:where(.public-site[data-route^="/academy/[slug]"]) .group-matches h2 { font-family:'Fira Sans Extra Condensed',sans-serif; font-size:clamp(27px,3vw,40px); line-height:1.1; margin:12px 0 24px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .information-copy { color:var(--lf-color-muted,#bbbbbb); line-height:1.7; font-size:16px; max-width:440px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .training-panel { background:var(--lf-color-surface,#151515); border-top:3px solid var(--public-gold); padding:26px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .training-panel h3 { font-family:'Fira Sans Extra Condensed',sans-serif; font-size:21px; margin:0 0 18px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .training-schedule { color:var(--lf-color-text,#eeeeee); line-height:1.8; white-space:pre-line; font-size:16px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .training-venue { display:grid; gap:8px; border-top:1px solid color-mix(in srgb,var(--lf-color-text,#ffffff) 12.549%,transparent); padding-top:20px; margin-top:22px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .training-venue span { color:var(--lf-color-muted,#aaaaaa); font-size:11px; letter-spacing:.06em; }
+:where(.public-site[data-route^="/academy/[slug]"]) .training-venue strong { font-size:16px; line-height:1.5; font-weight:500; }
+:where(.public-site[data-route^="/academy/[slug]"]) .training-panel>a { display:flex; justify-content:space-between; gap:20px; margin-top:24px; color:var(--public-gold); font-size:14px; text-decoration:none; padding:10px 0; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-matches { padding:20px clamp(22px,5vw,76px) 44px; scroll-margin-top:100px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .group-results { background:var(--lf-color-bg,#111111); padding-top:34px; }
+:where(.public-site[data-route^="/academy/[slug]"]) .empty-group { color:var(--lf-color-muted,#bbbbbb); padding:22px 0; line-height:1.6; }
+:where(.public-site[data-route^="/academy/[slug]"]) a:focus-visible { outline:2px solid var(--public-gold); outline-offset:5px; }
+@media(max-width:750px) { :where(.public-site[data-route^="/academy/[slug]"]) .group-information { grid-template-columns:1fr; gap:22px; padding-top:36px; } :where(.public-site[data-route^="/academy/[slug]"]) .group-hero-copy { padding-top:24px; } :where(.public-site[data-route^="/academy/[slug]"]) .group-tabs { gap:12px 22px; } :where(.public-site[data-route^="/academy/[slug]"]) .group-tabs a { font-size:16px; } }
 /* routes/login/+page.svelte */
 :where(.public-site[data-route="/login"]) .access-heading{padding:clamp(40px,7vw,92px) clamp(24px,5vw,72px) 30px;max-width:1100px}
 :where(.public-site[data-route="/login"]) .access-heading h1{font-size:var(--public-title-size);margin:20px 0}
