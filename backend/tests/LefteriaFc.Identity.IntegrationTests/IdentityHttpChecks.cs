@@ -56,6 +56,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Training Hub paid Fan renewal resumes assessed learning only after verified Player capture", TrainingFanLearningRenewalAcceptanceAsync),
         ("Training Hub verified original guardian consent, earned export and revocation through HTTP", TrainingGuardianEducationShareAcceptanceAsync),
         ("Training Hub private exact Academy youth lesson-start checkpoint", TrainingAcademyLessonStartCheckpointAsync),
+        ("Training Hub Academy supplemental Football IQ 18 cutoff",TrainingAcademyPassingSupplementalCutoffAsync),
         ("Training Hub cutoff-on Academy exact legacy quiz reconciliation", TrainingAcademyLegacyQuizReconciliationAsync),
         ("Academy exact reminders reject unstarted, held, and replaced pairs without claiming notices", TrainingAcademyExactReminderAcceptanceAsync),
         ("Training Hub original guardian read-only learning summary through HTTP", TrainingGuardianLearningSummaryAcceptanceAsync),

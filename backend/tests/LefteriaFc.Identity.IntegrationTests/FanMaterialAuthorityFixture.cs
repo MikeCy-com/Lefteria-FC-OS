@@ -27,10 +27,12 @@ internal static class FanMaterialAuthorityFixture
     }
 
     public static async Task<SeededMaterial> SeedAsync(LefteriaDbContext db,MobileSession actor,Guid learner,Guid assignment,
-        Guid unit,Guid owner,string adminDigest,int policy,Guid scenario,Guid article,Guid revision,Guid brief)
+        Guid unit,Guid owner,string adminDigest,int policy,Guid scenario,Guid article,Guid revision,Guid brief,
+        string? academyPosition=null)
     {
         FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
-        Check.True(actor.Role==MobileRole.Fan&&actor.TrainingGeneration>0&&learner!=Guid.Empty&&
+        var academy=academyPosition is not null;
+        Check.True(actor.Role==(academy?MobileRole.Player:MobileRole.Fan)&&actor.TrainingGeneration>0&&learner!=Guid.Empty&&
             assignment!=Guid.Empty&&unit!=Guid.Empty&&owner!=Guid.Empty&&scenario!=Guid.Empty&&
             article!=Guid.Empty&&revision!=Guid.Empty&&brief!=Guid.Empty,
             "Fan material proof needs a tracked synthetic Fan and preallocated fixture IDs.");
@@ -44,7 +46,11 @@ internal static class FanMaterialAuthorityFixture
 
         await using var tx=await db.Database.BeginTransactionAsync();
         await VerifyFixtureAsync(db);
-        const string role="fan";
+        var role=academy?"player":"fan";
+        var band=academy?"U18":"U12";
+        var position=academyPosition??"all";
+        var minimumAge=academy?17:11;
+        var maximumAge=academy?18:12;
         var sid=actor.DeviceSessionId;
         var generation=actor.TrainingGeneration;
         var identity=actor.IdentityId;
@@ -56,14 +62,14 @@ internal static class FanMaterialAuthorityFixture
         Check.True(enrollment.GetProperty("status").GetString()=="enrolled"&&
             enrollment.GetProperty("learner_id").GetGuid()==learner&&
             enrollment.GetProperty("policy_version").GetInt32()==policy&&
-            enrollment.GetProperty("age_band").GetString()=="U12"&&
-            enrollment.GetProperty("verified_position").GetString()=="all"&&
+            enrollment.GetProperty("age_band").GetString()==band&&
+            enrollment.GetProperty("verified_position").GetString()==position&&
             !enrollment.GetProperty("classification_changed").GetBoolean(),
             "Positive rehearsal must use the current reviewed paid Fan, not another track or prepared scope.");
 
         var prepared=await Query($"""
             SELECT hub.admin_review_training_passing_scenario({adminDigest},'prepare',{scenario},0,{policy},
-                'U12','el','all','Synthetic Fan passing space','Find the free player',{Definition}::jsonb,
+                {band},'el',{position},'Synthetic Fan passing space','Find the free player',{Definition}::jsonb,
                 NULL,NULL,NULL,NULL,NULL)::text AS "Value"
             """);
         var scenarioVersion=prepared.GetProperty("version_id").GetGuid();
@@ -83,17 +89,20 @@ internal static class FanMaterialAuthorityFixture
         Task<JsonElement> Material()=>Query($"""
             SELECT hub.read_training_passing_material({sid},{generation},{identity},{phone},{role},{expires})::text AS "Value"
             """);
-        // A paid, currently reviewed Fan must not see the Academy fence,
-        // even when an enabled Academy review is itself unusable.
-        Check.True(!await Value<bool>($"""
-            SELECT academy_youth_cutoff_enabled AS "Value" FROM hub.training_delivery_release
-              WHERE singleton AND approved_by={owner}
-            """),"Synthetic paid Fan fixture needs its original default-off Academy cutoff.");
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=true,
-              academy_youth_cutoff_approved_by={owner},academy_youth_cutoff_approved_at=clock_timestamp()+interval '1 hour'
-            WHERE singleton AND approved_by={owner}
-            """);
+        if(!academy)
+        {
+            // A paid, currently reviewed Fan must not see the Academy fence,
+            // even when an enabled Academy review is itself unusable.
+            Check.True(!await Value<bool>($"""
+                SELECT academy_youth_cutoff_enabled AS "Value" FROM hub.training_delivery_release
+                  WHERE singleton AND approved_by={owner}
+                """),"Synthetic paid Fan fixture needs its original default-off Academy cutoff.");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=true,
+                  academy_youth_cutoff_approved_by={owner},academy_youth_cutoff_approved_at=clock_timestamp()+interval '1 hour'
+                WHERE singleton AND approved_by={owner}
+                """);
+        }
         for(var i=0;i<2;i++)
         {
             await db.Database.ExecuteSqlRawAsync("SET LOCAL ROLE lefteria_identity_tests_app");
@@ -130,20 +139,23 @@ internal static class FanMaterialAuthorityFixture
                     recommendation.GetProperty("focus").GetString()=="passing_decisions",
                     "Fan practice recommendations crossed the exact reviewed scope.");
         }
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=false,
-              academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL
-            WHERE singleton AND approved_by={owner}
-            """);
+        if(!academy)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=false,
+                  academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL
+                WHERE singleton AND approved_by={owner}
+                """);
+        }
         Check.Equal("no_material",(await Material()).GetProperty("status").GetString(),
             "Difficulty evidence alone must not authorize supplemental material.");
 
-        const string title="Synthetic Fan passing guidance";
+        var title=academy?"Synthetic Academy passing guidance":"Synthetic Fan passing guidance";
         const string body="Look up and check the available passing lanes. Notice how the free player's movement opens a second option before you pass.";
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO hub.content(id,organization_id,kind,status,title,audience_parent,audience_player,age_min,age_max,
                 provenance,approved_by,approved_at,published_at)
-            VALUES({article},'lefteria_fc_academy','article','published',{title},false,true,11,12,
+            VALUES({article},'lefteria_fc_academy','article','published',{title},false,true,{minimumAge},{maximumAge},
                 'ai',{owner},clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day')
             """);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -153,12 +165,12 @@ internal static class FanMaterialAuthorityFixture
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO hub.ai_education_briefs(id,organization_id,requested_by,audience,age_min,age_max,topic,language,
                 status,attempts,completed_at,content_id)
-            VALUES({brief},'lefteria_fc_academy',{owner},'player',11,12,'passing_decisions','el','completed',1,clock_timestamp(),{article})
+            VALUES({brief},'lefteria_fc_academy',{owner},'player',{minimumAge},{maximumAge},'passing_decisions','el','completed',1,clock_timestamp(),{article})
             """);
         Check.Equal("no_material",(await Material()).GetProperty("status").GetString(),
             "Unreviewed Fan lesson-band content must not enter the rehearsal.");
         await Query($"""
-            SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{article},{policy},'U12','el',
+            SELECT hub.admin_manage_training_lesson_band({adminDigest},'approve',{article},{policy},{band},'el',
                 {revision},1,0,'passing','Synthetic Fan rehearsal material review',true)::text AS "Value"
             """);
         var material=await Material();

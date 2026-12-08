@@ -535,7 +535,7 @@
         {#key user.id+':'+role}
           {#if role==='player'&&academyAgePathway}
             <MobileAcademyAgePathwayGate {controller} scopeCurrent={()=>academyPathwayScope('traininghub')} onOpen={()=>openTab('traininghub')}>
-              {#snippet youth()}<MobileTrainingHub {controller} role="player" learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
+              {#snippet youth(youthLesson)}<MobileTrainingHub {controller} {youthLesson} role="player" learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>{/snippet}
             </MobileAcademyAgePathwayGate>
           {:else}
             <MobileTrainingHub {controller} {role} learnerName={user.name} onOpen={()=>openTab('traininghub')} onLegacy={()=>openTab('hub')}/>

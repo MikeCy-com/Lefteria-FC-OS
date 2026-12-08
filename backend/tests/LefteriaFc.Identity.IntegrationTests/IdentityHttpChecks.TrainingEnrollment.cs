@@ -41,7 +41,7 @@ internal sealed partial class IdentityHttpChecks
 
     private async Task TrainingEnrollmentAcceptanceAsync(bool transferFan,bool beforeFirst=false,bool renewFan=false,
         bool guardianShare=false,bool guardianSummary=false,bool academyFourWeeks=false,bool paidFanFourWeeks=false,bool academyEnglish=false,
-        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false,bool footballIqAgeCutoff=false,bool academyExactReminders=false)
+        bool safeSupportCalibration=false,bool academyLessonStart=false,bool academyLegacyQuizReconciliation=false,bool footballIqAgeCutoff=false,bool academyExactReminders=false,bool academyPassingSupplemental=false)
     {
         using var tracked=factory.WithWebHostBuilder(builder=>
             builder.ConfigureAppConfiguration((_,configuration)=>configuration.AddInMemoryCollection(
@@ -69,7 +69,7 @@ internal sealed partial class IdentityHttpChecks
         client.DefaultRequestHeaders.Add("X-Identity-Test-Client",number.ToString());
         await using var db=database.CreateContext();
         if(guardianShare||guardianSummary)await GuardianEducationAuthorityFixture.VerifyDatabaseAsync(db);
-        if(academyFourWeeks||paidFanFourWeeks||academyEnglish||academyLessonStart||academyLegacyQuizReconciliation||footballIqAgeCutoff||academyExactReminders)
+        if(academyFourWeeks||paidFanFourWeeks||academyEnglish||academyLessonStart||academyLegacyQuizReconciliation||footballIqAgeCutoff||academyExactReminders||academyPassingSupplemental)
         {
             FixtureConfiguration.ValidateConnection(db.Database.GetConnectionString(),"lefteria_tests");
             Check.True(await db.Database.SqlQuery<bool>($"""
@@ -459,9 +459,18 @@ internal sealed partial class IdentityHttpChecks
                 await FanMaterialAuthorityFixture.RehearseAsync(db,actor,assignmentId,unitVersionId,passingArticleRevision,
                     fanQuietHash,fanQuietForeignHash,
                     ()=>Exec($"SELECT finance.apply_payabl_notification({payment},{digest},{capture},'refund',0,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()},{order},'',1800,'EUR')"));
-                await FanMaterialHttpChecks.VerifyAsync(client,assignmentId,unitVersionId,passingArticle,passingArticleRevision,
-                    material.ScenarioVersion,material.Title,material.Body,
-                    ()=>Exec($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'withdraw',{passingArticle},{version},'U12','el',{passingArticleRevision},1,1,'passing','Synthetic Fan material HTTP withdrawal',true)"));
+                // Paid Fan is a separate reviewed entitlement even when the Academy cutoff is active.
+                await Exec($"UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=true,academy_youth_cutoff_approved_by={owner},academy_youth_cutoff_approved_at=clock_timestamp() WHERE singleton AND approved_by={owner}");
+                try
+                {
+                    await FanMaterialHttpChecks.VerifyAsync(client,assignmentId,unitVersionId,passingArticle,passingArticleRevision,
+                        material.ScenarioVersion,material.Title,material.Body,
+                        ()=>Exec($"SELECT hub.admin_manage_training_lesson_band({adminDigest},'withdraw',{passingArticle},{version},'U12','el',{passingArticleRevision},1,1,'passing','Synthetic Fan material HTTP withdrawal',true)"));
+                }
+                finally
+                {
+                    await Exec($"UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=false,academy_youth_cutoff_approved_by=NULL,academy_youth_cutoff_approved_at=NULL WHERE singleton AND approved_by={owner}");
+                }
                 Check.Equal(1,await db.Database.SqlQuery<int>($"""
                     SELECT count(*)::integer AS "Value" FROM hub.training_material_acknowledgments
                     WHERE assignment_id={assignmentId} AND unit_version_id={unitVersionId}
@@ -856,7 +865,7 @@ internal sealed partial class IdentityHttpChecks
                 return;
             }
             Status(await Read(200),"not_started");
-            if(academyLessonStart||academyExactReminders)
+            if(academyLessonStart||academyExactReminders||academyPassingSupplemental)
             {
                 // Both the pre- and post-birthday birthdays must map to U18
                 // for this probe; do not make a season-band move the reason it denies.
@@ -868,7 +877,7 @@ internal sealed partial class IdentityHttpChecks
             var academy=await Start(200);
             Status(academy,"enrolled");
             Check.True(academy.GetProperty("created").GetBoolean(),"Explicit Academy Start did not create an enrollment.");
-            Check.Equal(academyLessonStart||academyExactReminders?"U18":"U10",academy.GetProperty("age_band").GetString(),"Canonical Academy age differs.");
+            Check.Equal(academyLessonStart||academyExactReminders||academyPassingSupplemental?"U18":"U10",academy.GetProperty("age_band").GetString(),"Canonical Academy age differs.");
             Check.Equal(version,academy.GetProperty("policy_version").GetInt32(),"Policy version differs.");
             var academyWorkspace=await Read(200);
             Stable(academy,academyWorkspace);
@@ -885,6 +894,25 @@ internal sealed partial class IdentityHttpChecks
             Status(await PostAsync(client,"/api/mobile/hub/training-delivery",new{operation="release",locale="el"},200),"no_approved_unit");
             Stable(academy,await Start(200));
             await Exec($"INSERT INTO hub.training_review_release(singleton,approved_by,enabled) VALUES(true,{owner},true)");
+            if(academyPassingSupplemental)
+            {
+                var position=academy.GetProperty("verified_position").GetString()!;
+                await SeedUnit("U18",17,18,1,position);
+                var released=await Deliver(new{operation="release",locale="el"});
+                Status(released,"released");
+                var assignment=released.GetProperty("assignment_id").GetGuid();
+                var revision=released.GetProperty("unit_version_id").GetGuid();
+                var learner=academy.GetProperty("learner_id").GetGuid();
+                await AgeSyntheticAssignment(assignment,learner,49);
+                var completed=await Deliver(new{operation="complete",assignmentId=assignment,unitVersionId=revision});
+                Check.True(completed.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,
+                    "Supplemental fixture needs genuine lesson completion.");
+                await Exec($"UPDATE hub.training_delivery_release SET passing_game_enabled=true WHERE approved_by={owner}");
+                await VerifyAcademyPassingSupplementalAsync(db,client,player,owner,adminDigest,version,position,
+                    playerIdentity,phone.Digits,learner,assignment,revision,passingScenario,passingArticle,
+                    passingArticleRevision,passingArticleBrief);
+                return;
+            }
             if(academyLessonStart||academyExactReminders)
             {
                 var stateConfiguration=tracked.Services.GetRequiredService<IConfiguration>();
@@ -1633,7 +1661,7 @@ internal sealed partial class IdentityHttpChecks
             }
             if(beforeFirst||!transferFan)
             {
-                var passingIdentity=beforeFirst?playerIdentity:fanIdentity;
+                var passingIdentity=beforeFirst||academyPassingSupplemental?playerIdentity:fanIdentity;
                 await db.Database.ExecuteSqlRawAsync("""
                     ALTER TABLE hub.training_passing_results DISABLE TRIGGER training_passing_result_immutable;
                     ALTER TABLE hub.training_passing_runs DISABLE TRIGGER training_passing_run_immutable;
