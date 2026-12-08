@@ -79,18 +79,25 @@ test('individual next page and exact completion are validated in the controller'
  assert.match(controller,/async getNextHubLesson/);
  assert.match(controller,/async completeNextHubLesson/);
  assert.match(controller,/state\.user\?\.id!==actorId/);
- assert.match(journey,/controller\.getNextHubLesson\(organization\)/);
+ assert.match(journey,/const organization=\$derived\(fixedOrganization\?\?selectedOrganization\)/);
+ assert.match(journey,/const current=\+\+operation,owner=organization;\s*const valid=\(\)=>alive&&current===operation&&organization===owner;/);
+ assert.match(journey,/controller\.getNextHubLesson\(owner\);\s*if\(valid\(\)&&result\.audience===viewerRole\)/);
  assert.match(journey,/controller\.completeNextHubLesson\(submitted\)/);
- assert.match(route,/MobilePersonalLearningJourney \{controller\} viewerRole=\{role\}/);
+ assert.match(route,/MobilePersonalLearningJourney \{controller\} viewerRole=\{legacyRole\} \{fixedOrganization\}/);
  assert.doesNotMatch(journey,/localStorage|sessionStorage|Payabl|fanInterest/);
 });
 
 test('app does not expose the global education archive or ungated starter articles to members',()=>{
- assert.match(route,/\{#if role === 'parent' \|\| role === 'player'\}/);
- assert.match(route,/<MobilePersonalLearningJourney \{controller\} viewerRole=\{role\}/);
+ assert.match(route,/activeTab === 'hub' \|\| \(activeTab === 'education' && role === 'parent'\)\) && \(role === 'parent' \|\| role === 'player' \|\| role === 'fan'\)/);
+ assert.match(route,/\{:else\}\s*\{@render legacy\(role\)\}/);
+ assert.match(route,/\{#if clubLegacyPathway\}[\s\S]*?\{#if user\.current_role_available\}\{@render legacy\('player','lefteria_fc'\)\}/);
+ assert.match(route,/<MobileAcademyAgePathwayGate \{controller\} scopeCurrent=\{\(\)=>academyPathwayScope\('hub'\)\} onOpen=\{\(\)=>openTab\('traininghub'\)\}>\s*\{#snippet youth\(\)\}\{@render legacy\('player','lefteria_fc_academy'\)\}/);
+ assert.match(route,/<MobilePersonalLearningJourney \{controller\} viewerRole=\{legacyRole\} \{fixedOrganization\}/);
  assert.doesNotMatch(route,/<MobilePublishedHubEducation/);
  assert.match(route,/\{#if role === 'fan'\}\s*<MobileFanPayablHub \{controller\}/);
- assert.doesNotMatch(route,/\{#if role === 'parent' \|\| role === 'player'\}(?:(?!\{\/if\})[\s\S])*?<MobileAcademyEducation/);
+ const hub=route.split("activeTab === 'hub' || (activeTab === 'education' && role === 'parent')")[1]?.split('parentChildId !== null')[0];
+ assert.ok(hub);
+ assert.doesNotMatch(hub,/<MobileAcademyEducation/);
 });
 
 test('player receives only their own active canonical club roster pathway',()=>{
@@ -138,8 +145,8 @@ test('seven-day recipient-specific lesson delivery queue is durable and repeat-s
  assert.match(api,/RequireAuthorization\(IdentityServices\.Policy\)/);
  assert.match(store,/actor\.Role is not \(MobileRole\.Parent or MobileRole\.Player\)/);
  assert.match(program,/AddHostedService<HubLessonDeliveryWorker>/);
- assert.match(app,/controller\.enrollPersonalLessonSchedule\(organization\)/);
- assert.match(app,/controller\.getPersonalLessonDeliveries\(organization\)/);
+ assert.match(app,/owner=organization;\s*const valid=\(\)=>alive&&current===operation&&organization===owner;/);
+ assert.match(app,/controller\.enrollPersonalLessonSchedule\(owner\);\s*if\(!valid\(\)\)return;\s*const inbox=await controller\.getPersonalLessonDeliveries\(owner\);\s*if\(valid\(\)&&inbox\.audience===viewerRole\)/);
 });
 test('scheduled lesson client rejects other identities, future notices and wrong roles',()=>{
  const owner='lefteria_fc_academy';
