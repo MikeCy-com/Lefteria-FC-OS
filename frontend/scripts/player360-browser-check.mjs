@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {verifyPlayerEvaluationDraft} from './player360-evaluation-browser-check.mjs';
 
 export async function verifyPlayer360Navigation(browser,base) {
   const owner='lefteria_fc_academy', club='lefteria_fc', id='qa-player';
@@ -149,7 +150,7 @@ export async function verifyPlayer360Navigation(browser,base) {
       results.push({viewport:width,route:'academy-player360-return-and-edit-guard',authorizationLoss:status,status:'passed'});
     } finally {finish?.();await context.close();}
   }
-  return results;
+  return [...results,...await verifyPlayerEvaluationDraft(browser,base)];
 }
 
 /** Exercise the real group workspace under a scoped location-manager fixture. */

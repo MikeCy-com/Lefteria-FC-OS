@@ -1,5 +1,10 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import {onDestroy,untrack} from 'svelte';
+  import {profileEditState,mayLeaveProfile,type ProfileEditState} from './player360-edit-guard.ts';
+  import {buildEvaluationFields} from './player-evaluation-fields';
+  import PlayerEvaluationFields from './PlayerEvaluationFields.svelte';
+  import PlayerEvaluationReadout from './PlayerEvaluationReadout.svelte';
   import AdminHomepageBirthday from './AdminHomepageBirthday.svelte';
   import AdminPlayerBirthdayPreferences from './AdminPlayerBirthdayPreferences.svelte';
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
@@ -11,11 +16,11 @@
     physical:Record<string,number>;character:Record<string,number>;overall:Record<string,unknown>};
   type Document={id:string;document_type:string;title:string;
     expiry_date:string|null;status:string};
-  let {owner,playerId,playerName,actorId,allowCreate,allowGoalManagement=false,section='all',onExpired,onRevoked}:{
+  let {owner,playerId,playerName,actorId,allowCreate,allowGoalManagement=false,section='all',onEditState,onExpired,onRevoked}:{
     owner:Owner;playerId:string;playerName:string;actorId:string;allowCreate:boolean;
     allowGoalManagement?:boolean;
     section?:'all'|'documents'|'development';
-    onExpired:()=>void;onRevoked:()=>void;
+    onEditState:(state:ProfileEditState)=>void;onExpired:()=>void;onRevoked:()=>void;
   }=$props();
 
   let evaluations=$state<Evaluation[]>([]);
@@ -26,12 +31,12 @@
   let showCreate=$state(false);
   let summary=$state('');
   let notes=$state('');
-  let scoreInputs=$state<Record<ScoreSection,string>>({
-    technical:'',tactical:'',physical:'',character:''
-  });
+  let scoreInputs=$state<Record<string,string>>({});
+  let overallInputs=$state<Record<string,string>>({});
   let creating=$state(false);
   let showUpload=$state(false);
-  let documentFile=$state<File|null>(null);
+  let documentFiles=$state<FileList>();
+  const documentFile=$derived(documentFiles?.item(0)??null);
   let documentType=$state('registration_form');
   let documentTitle=$state('');
   let issuedAt=$state('');
@@ -87,6 +92,7 @@
     }
     if(!uploadRequestId)uploadRequestId=crypto.randomUUID();
     const expectedOwner=owner,expectedPlayer=playerId,expectedActor=actorId;
+    const isCurrentUpload=()=>!disposed&&allowCreate&&owner===expectedOwner&&playerId===expectedPlayer&&actorId===expectedActor;
     const data=new FormData();
     data.set('request_id',uploadRequestId);
     data.set('document_type',documentType);
@@ -101,51 +107,68 @@
         method:'POST',credentials:'same-origin',cache:'no-store',
         headers:{'X-Lefteria-Admin':'1'},body:data
       });
-      if(owner!==expectedOwner||playerId!==expectedPlayer||actorId!==expectedActor)return;
+      if(!isCurrentUpload())return;
       if(response.status===401){onExpired();return;}
       if(response.status===403){onRevoked();return;}
       if(!response.ok)throw new Error(response.status===503?
         'Η προστατευμένη αποθήκευση δεν έχει ενεργοποιηθεί.':
         'Το έγγραφο δεν καταχωρίστηκε.');
       const raw:unknown=await response.json();
+      if(!isCurrentUpload())return;
       if(!raw||typeof raw!=='object'||Array.isArray(raw)||
         (raw as Record<string,unknown>).organization_id!==expectedOwner||
         (raw as Record<string,unknown>).player_id!==expectedPlayer||
         (raw as Record<string,unknown>).scan_status!=='quarantined'||
         typeof (raw as Record<string,unknown>).id!=='string')
         throw new Error('Μη επαληθευμένη αποθήκευση εγγράφου.');
-      documentFile=null;documentTitle='';issuedAt='';expiresAt='';
+      documentFiles=undefined;documentTitle='';issuedAt='';expiresAt='';
       uploadRequestId='';showUpload=false;generation++;
       uploadNotice='Το κρυπτογραφημένο αρχείο μπήκε σε καραντίνα και δεν είναι διαθέσιμο για λήψη.';
-    }catch(e){uploadError=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';}
-    finally{uploading=false;}
+    }catch(e){if(isCurrentUpload())uploadError=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';}
+    finally{if(isCurrentUpload())uploading=false;}
   }
   let createError=$state('');
   let createNotice=$state('');
   let requestId=$state('');
-  const scoreKey:Record<ScoreSection,string>={
-    technical:'passing',tactical:'positioning',physical:'coordination',
-    character:'teamwork'
-  };
+  const hasDraft=$derived(summary!=='' || notes!=='' ||
+    Object.values(scoreInputs).some(value=>value!=='') ||
+    Object.values(overallInputs).some(value=>value!==''));
+  const editState=$derived(profileEditState(allowCreate,showCreate&&hasDraft,creating));
+  $effect(()=>{const state=editState;untrack(()=>onEditState(state));});
+
+  let disposed=false;
+  onDestroy(()=>{disposed=true;});
+
   function changeDraft(){requestId='';createError='';createNotice='';}
+  function clearEvaluation(){
+    showCreate=false;summary='';notes='';scoreInputs={};overallInputs={};
+    requestId='';createError='';
+  }
+  // The workspace confirms leaving a dirty evaluation before switching sections.
+  $effect(()=>{if(section==='documents')clearEvaluation();});
+  function closeEvaluation(){
+    if(!mayLeaveProfile(editState,()=>window.confirm('Να απορριφθεί η μη αποθηκευμένη αξιολόγηση;')))return false;
+    clearEvaluation();
+    return true;
+  }
+  function toggleEvaluation(){
+    if(showCreate){closeEvaluation();return;}
+    showUpload=false;createNotice='';showCreate=true;
+  }
+
   async function createEvaluation(){
-    if(!browser||!allowCreate||creating||loading||!idValid(playerId))return;
+    if(!browser||!allowCreate||!showCreate||creating||loading||!idValid(playerId))return;
     if(!summary.trim()||summary!==summary.trim()||summary.length>500||notes.length>4000){
-      createError='Απαιτείται τίτλος έως 500 χαρακτήρες.';return;
+      createError='Απαιτείται σύνοψη έως 500 χαρακτήρες χωρίς κενά στην αρχή ή στο τέλος.';return;
     }
-    for(const field of sections){
-      const v=scoreInputs[field];
-      if(v!==''&&(!/^\d{1,3}$/.test(v)||Number(v)>100)){
-        createError='Οι βαθμολογίες πρέπει να είναι ακέραιοι 0–100.';return;
-      }
-    }
+    let fields:ReturnType<typeof buildEvaluationFields>;
+    try{fields=buildEvaluationFields(scoreInputs,overallInputs);}
+    catch(e){createError=e instanceof Error?e.message:'Ελέγξτε τα πεδία αξιολόγησης.';return;}
     if(!requestId)requestId=crypto.randomUUID();
-    const expectedOwner=owner,expectedPlayer=playerId,expectedActor=actorId;
-    const payload:Record<string,unknown>={
-      request_id:requestId,summary,notes,overall:{}
-    };
-    for(const field of sections)payload[field]=scoreInputs[field]===''
-      ?{}:{[scoreKey[field]]:Number(scoreInputs[field])};
+    const expectedOwner=owner,expectedPlayer=playerId,expectedActor=actorId,expectedSection=section;
+    const isCurrent=()=>!disposed&&allowCreate&&owner===expectedOwner&&playerId===expectedPlayer&&
+      actorId===expectedActor&&section===expectedSection;
+    const payload={request_id:requestId,summary,notes,...fields};
     creating=true;createError='';createNotice='';
     try{
       const response=await fetch('/api/admin/club/players/'+encodeURIComponent(expectedPlayer)+
@@ -154,24 +177,26 @@
         headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify(payload)
       });
-      if(owner!==expectedOwner||playerId!==expectedPlayer||actorId!==expectedActor)return;
+      if(!isCurrent())return;
       if(response.status===401){onExpired();return;}
       if(response.status===403){onRevoked();return;}
-      if(!response.ok)throw new Error(response.status===409?
-        'Υπάρχει σύγκρουση καταχώρισης. Ελέγξτε τα στοιχεία.':
-        'Η αξιολόγηση δεν αποθηκεύτηκε.');
+      if(response.status===409)throw new Error('Υπάρχει σύγκρουση καταχώρισης. Ελέγξτε τα στοιχεία.');
+      if(response.status===413||response.status===422)
+        throw new Error('Ελέγξτε τις βαθμολογίες και το συνολικό μήκος των σχολίων πριν δοκιμάσετε ξανά.');
+      if(!response.ok)throw new Error('Η αξιολόγηση δεν αποθηκεύτηκε.');
       const saved:unknown=await response.json();
-      if(!saved||typeof saved!=='object'||Array.isArray(saved)||
-        (saved as Record<string,unknown>).organization_id!==expectedOwner||
-        (saved as Record<string,unknown>).player_id!==expectedPlayer||
-        typeof (saved as Record<string,unknown>).id!=='string')
+      if(!isCurrent())return;
+      if(!saved||typeof saved!=='object'||Array.isArray(saved))
         throw new Error('Μη επαληθευμένη αποθήκευση.');
-      showCreate=false;summary='';notes='';
-      scoreInputs={technical:'',tactical:'',physical:'',character:''};
-      requestId='';generation++;
+      const receipt=saved as Record<string,unknown>;
+      if(receipt.organization_id!==expectedOwner||receipt.player_id!==expectedPlayer||
+        typeof receipt.id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(receipt.id)||
+        !(receipt.replay===true||receipt.replay===false&&receipt.revision===1))
+        throw new Error('Μη επαληθευμένη αποθήκευση.');
+      clearEvaluation();generation++;
       createNotice='Η αξιολόγηση καταχωρίστηκε. Η λίστα ανανεώνεται.';
-    }catch(e){createError=e instanceof Error?e.message:'Σφάλμα καταχώρισης.';}
-    finally{creating=false;}
+    }catch(e){if(isCurrent())createError=e instanceof Error?e.message:'Σφάλμα καταχώρισης.';}
+    finally{if(isCurrent())creating=false;}
   }
   const sections:ScoreSection[]=['technical','tactical','physical','character'];
   const idValid=(id:string)=>id.length>0&&id.length<=128&&!/[\x00-\x1f\x7f]/.test(id);
@@ -259,30 +284,21 @@
   </div>
   {#if section!=='documents'}
   {#if allowCreate}
-    <button type="button" class="admin-secondary" onclick={()=>{showCreate=!showCreate;if(showCreate)showUpload=false;}} disabled={creating||uploading}>
+    <button type="button" class="admin-secondary" onclick={toggleEvaluation} disabled={creating||uploading}>
       {showCreate?'Κλείσιμο φόρμας':'Νέα αξιολόγηση'}
     </button>
     {#if showCreate}
       <form class="private-evaluation-form" data-testid="admin-evaluation-create"
         onsubmit={event=>{event.preventDefault();void createEvaluation();}}>
         <label>Σύνοψη
-          <input required maxlength="500" bind:value={summary} oninput={changeDraft}/>
+          <input required maxlength="500" disabled={creating} bind:value={summary} oninput={changeDraft}/>
         </label>
         <label>Σημειώσεις
-          <textarea maxlength="4000" rows="3" bind:value={notes} oninput={changeDraft}></textarea>
+          <textarea maxlength="4000" rows="3" disabled={creating} bind:value={notes} oninput={changeDraft}></textarea>
         </label>
-        <fieldset>
-          <legend>Επιλεγμένες μετρήσεις 0–100 (προαιρετικές)</legend>
-          {#each sections as section}
-            <label>{scoreKey[section]}
-              <input type="number" min="0" max="100" step="1"
-                value={scoreInputs[section]}
-                oninput={event=>{scoreInputs[section]=event.currentTarget.value;changeDraft();}}/>
-            </label>
-          {/each}
-        </fieldset>
+        <PlayerEvaluationFields bind:scoreInputs bind:overallInputs disabled={creating} onchange={changeDraft}/>
         {#if createError}<p role="alert">{createError}</p>{/if}
-        <button type="submit" class="admin-secondary" disabled={creating}>
+        <button type="submit" class="admin-secondary" disabled={creating||loading}>
           {creating?'Καταχώριση…':'Αποθήκευση αξιολόγησης'}
         </button>
       </form>
@@ -293,7 +309,7 @@
   {#if section!=='development'}
   {#if allowCreate}
     <button type="button" class="admin-secondary" disabled={uploading||creating}
-      onclick={()=>{showUpload=!showUpload;if(showUpload)showCreate=false;}}>
+      onclick={()=>{if(!showCreate||closeEvaluation())showUpload=!showUpload;}}>
       {showUpload?'Κλείσιμο μεταφόρτωσης':'Μεταφόρτωση προστατευμένου εγγράφου'}
     </button>
     {#if showUpload}
@@ -318,7 +334,7 @@
         </label>
         <label>Αρχείο (PDF, JPEG, PNG ή WebP, έως 10 MB)
           <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp"
-            required onchange={e=>{documentFile=e.currentTarget.files?.item(0)??null;resetUploadRequest();}}/>
+            required bind:files={documentFiles} onchange={resetUploadRequest}/>
         </label>
         {#if uploadError}<p role="alert">{uploadError}</p>{/if}
         <button type="submit" class="admin-secondary" disabled={uploading}>
@@ -347,9 +363,7 @@
           <details id={'academy-evaluation-'+evaluation.id}>
             <summary>{evaluation.summary??'Αξιολόγηση'} · {new Date(evaluation.created_at).toLocaleDateString('el-CY')}</summary>
             {#if evaluation.notes}<p>{evaluation.notes}</p>{/if}
-            {#each sections as section}
-              <p>{section}: {Object.entries(evaluation[section]).map(([key,value])=>key+': '+value).join(' · ')||'—'}</p>
-            {/each}
+            <PlayerEvaluationReadout {evaluation}/>
           </details>
         {/each}
         {#if evaluations.length===0}<p>Δεν υπάρχουν αξιολογήσεις.</p>{/if}
@@ -390,7 +404,6 @@
   .private-player-card details{padding:8px 0;border-bottom:1px solid var(--admin-line)}
   .private-evaluation-form{display:grid;gap:10px;padding:15px;border:1px solid var(--admin-line);border-radius:9px}
   .private-evaluation-form label{display:grid;gap:5px;font-size:13px}
-  .private-evaluation-form fieldset{display:flex;gap:12px;flex-wrap:wrap;border:0;padding:0}
   .private-evaluation-form input,.private-evaluation-form textarea,.private-evaluation-form select{padding:8px;color:white;background:var(--admin-surface);border:1px solid var(--admin-line);border-radius:7px}
   .player-document-filters{display:grid;gap:8px;margin:12px 0}
   .player-document-filters label{display:grid;gap:5px}

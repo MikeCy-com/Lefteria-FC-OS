@@ -41,7 +41,8 @@ internal sealed partial class IdentityHttpChecks
 
     private static async Task VerifyAcademyAdultPathwayHttpAsync(LefteriaDbContext db, HttpClient client,
         IConfiguration configuration, string player, Guid owner, DateOnly birthday, DateOnly younger,
-        Guid learnerSession, Guid learnerIdentity, long learnerGeneration)
+        Guid learnerSession, Guid learnerIdentity, long learnerGeneration,
+        Func<string, Task> observePhase)
     {
         const string title = "Συνθετική απόφαση στο γήπεδο";
         const string body = "Φανταστική φάση.\nΠίεση ή κάλυψη;";
@@ -117,16 +118,24 @@ internal sealed partial class IdentityHttpChecks
                 """);
             await Birth(birthday);
             await ProbeAcademyAdultPathwayAsync(client, 403);
+            await observePhase("unpublished");
             var digest = await db.Database.SqlQuery<string>($"""
                 SELECT hub.admin_manage_training_academy_adult_editorial(
                 {adminDigest},'save_draft',0,false,NULL,{title},{body},{accessible},NULL,NULL)->>'digest' AS "Value"
                 """).SingleAsync();
+            await ProbeAcademyAdultPathwayAsync(client, 403);
+            await observePhase("draft");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 SELECT hub.admin_manage_training_academy_adult_editorial(
                 {adminDigest},'approve',1,NULL,{digest},NULL,NULL,NULL,{editorialApproval},true);
+                """);
+            await ProbeAcademyAdultPathwayAsync(client, 403);
+            await observePhase("approved-private");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
                 SELECT hub.admin_manage_training_academy_adult_publication({publisherDigest},'publish',0,1,{digest});
                 """);
             await ProbeAcademyAdultPathwayAsync(client, 403);
+            await observePhase("published-no-learner-release");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO hub.training_academy_adult_learner_release(singleton,enabled,publication_sequence,
                   revision,digest,approved_by,approval_reference,approved_at)
@@ -150,6 +159,7 @@ internal sealed partial class IdentityHttpChecks
             Check.True(JsonElement.DeepEquals(lesson, await ProbeAcademyAdultPathwayAsync(client, 200)),
                 "Repeated read changed the current lesson.");
             VerifyAdultPathwayProjection(lesson, body, accessible, digest);
+            await observePhase("released");
 
             await DenyWithoutAcademyGrant(owner);
             await DenyWithoutAcademyGrant(publisher);
@@ -204,6 +214,7 @@ internal sealed partial class IdentityHttpChecks
                 SELECT hub.admin_manage_training_academy_adult_publication({publisherDigest},'withdraw',1,1,{digest})
                 """);
             await ProbeAcademyAdultPathwayAsync(client, 403);
+            await observePhase("withdrawn");
         }
         finally
         {

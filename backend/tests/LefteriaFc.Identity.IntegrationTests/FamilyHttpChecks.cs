@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using LefteriaFc.Domain.Organizations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace LefteriaFc.Identity.IntegrationTests;
 
@@ -30,6 +31,8 @@ internal sealed partial class IdentityHttpChecks
             "The parent chooser lost a canonically assigned child.");
         Check.True(children.All(row => row.GetProperty("id").GetString() != accounts.PlayerId),
             "A player with an unrelated phone was exposed by the family endpoint.");
+
+        await FamilyAthleticGoalReadsAsync(accounts, anonymous, parent, player, coach, management, fan);
 
         var first = children[0];
         Check.Equal(OrganizationIds.Academy, first.GetProperty("organization_id").GetString(),
@@ -105,4 +108,58 @@ internal sealed partial class IdentityHttpChecks
         Check.Equal(3, restored.GetProperty("children").GetArrayLength(),
             "Family listing did not recover after exact fixture relationships were restored.");
     }
+    private async Task FamilyAthleticGoalReadsAsync(AccountImportFixture accounts, HttpClient anonymous,
+        HttpClient parent, HttpClient player, HttpClient coach, HttpClient management, HttpClient fan)
+    {
+        const string ownGoals = "/api/mobile/player/athletic-goals";
+        static string ChildGoals(string id) => $"/api/mobile/family/children/{id}/athletic-goals";
+        await CalendarRequestAsync(anonymous, HttpMethod.Get, ChildGoals(accounts.ChildId), null, 401);
+        await CalendarRequestAsync(anonymous, HttpMethod.Get, ownGoals, null, 401);
+        foreach (var client in new[] { player, coach, management, fan })
+            await CalendarRequestAsync(client, HttpMethod.Get, ChildGoals(accounts.ChildId), null, 403);
+        await CalendarRequestAsync(parent, HttpMethod.Get, ownGoals, null, 403);
+        // The ordinary calendar fixture issues legacy-style OTP tokens without tracked sessions.
+        await CalendarRequestAsync(parent, HttpMethod.Get, ChildGoals(accounts.ChildId), null, 403);
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["MobileAuth:TrainingSessionTrackingEnabled"] = "true" })));
+        HttpClient TrackedClient()
+        {
+            var client = host.CreateClient(new() { AllowAutoRedirect = false });
+            var sequence = ++clientSequence;
+            database.TrackClient(sequence);
+            client.DefaultRequestHeaders.Add("X-Identity-Test-Client", sequence.ToString());
+            return client;
+        }
+
+        using var trackedParent = TrackedClient();
+        using var trackedPlayer = TrackedClient();
+        var sessions = new List<Guid>();
+        try
+        {
+            var parentLogin = await LoginAsync(trackedParent, accounts.ParentPhone, "parent");
+            sessions.Add(Claims(parentLogin.GetProperty("token").GetString()!).GetProperty("sid").GetGuid());
+            var playerLogin = await LoginAsync(trackedPlayer, accounts.PlayerPhone, "player");
+            sessions.Add(Claims(playerLogin.GetProperty("token").GetString()!).GetProperty("sid").GetGuid());
+            // Both the signed-in player and this guardian's third child are in the First Team.
+            await CalendarRequestAsync(trackedPlayer, HttpMethod.Get, ownGoals, null, 403);
+            await CalendarRequestAsync(trackedParent, HttpMethod.Get, ChildGoals(accounts.Prefix + "-child-fc"), null, 403);
+            await CalendarRequestAsync(trackedParent, HttpMethod.Get, ChildGoals(accounts.PlayerId), null, 403);
+            var parentId = accounts.Plan.Mobiles.Single(row => row.Role == "parent").Id;
+            foreach (var target in new[] { accounts.ChildId, accounts.Prefix + "-child-two" })
+            {
+                var goals = await CalendarRequestAsync(trackedParent, HttpMethod.Get, ChildGoals(target), null, 200);
+                Check.Equal(target, goals.GetProperty("player_id").GetString(), "The goal response selected the wrong child.");
+                Check.Equal(OrganizationIds.Academy, goals.GetProperty("organization_id").GetString(), "Unexpected goal organization.");
+                Check.Equal(parentId, goals.GetProperty("identity_id").GetGuid(), "The goal response selected the wrong guardian.");
+                Check.Equal(0, goals.GetProperty("goals").GetArrayLength(), "A guardian received an unreviewed goal.");
+            }
+        }
+        finally
+        {
+            await using var context = database.CreateContext();
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"DELETE FROM identity.training_mobile_sessions WHERE device_session_id=ANY({sessions.ToArray()})");
+        }
+    }
+
 }

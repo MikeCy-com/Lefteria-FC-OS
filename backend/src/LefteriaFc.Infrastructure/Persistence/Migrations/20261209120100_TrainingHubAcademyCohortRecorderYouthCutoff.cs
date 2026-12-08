@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace LefteriaFc.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(LefteriaDbContext))]
-[Migration("20261209034500_TrainingHubAcademyCohortRecorderYouthCutoff")]
+[Migration("20261209120100_TrainingHubAcademyCohortRecorderYouthCutoff")]
 public sealed class TrainingHubAcademyCohortRecorderYouthCutoff : Migration
 {
     // Rewrite the existing owner routine in place; preserve its ACL/OID and

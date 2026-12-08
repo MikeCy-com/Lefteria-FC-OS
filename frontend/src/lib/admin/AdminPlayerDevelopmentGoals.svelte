@@ -1,5 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
+  import GoalFamilySharing from './GoalFamilySharing.svelte';
   import {buildPlayerDevelopmentTimeline} from './player-development-timeline.ts';
 
   type Owner='lefteria_fc'|'lefteria_fc_academy';
@@ -31,6 +32,7 @@
     readOnly?:boolean;
     onExpired:()=>void;onRevoked:()=>void
   }=$props();
+  let sharingGoal=$state<string|null>(null);
   let goals=$state<Goal[]>([]),loading=$state(false),saving=$state(false);
   // Managers only ever receive goals; assessment titles and links are omitted.
   const timeline=$derived(buildPlayerDevelopmentTimeline(readOnly?[]:assessments,goals));
@@ -84,7 +86,7 @@
     const expectedOwner=owner,expectedPlayer=playerId,expectedActor=actorId;
     const expectedReadOnly=readOnly;
     void refresh;
-    goals=[];error='';notice='';editing=null;loading=false;
+    goals=[];error='';notice='';editing=null;sharingGoal=null;loading=false;
     if(!browser||!expectedActor||!validId(expectedPlayer))return;
     const controller=new AbortController();
     loading=true;
@@ -298,6 +300,15 @@
           onclick={()=>editing===goal.id?editing=null:edit(goal)}>
           {editing===goal.id?'Ακύρωση':'Ενημέρωση προόδου'}
         </button>
+      {/if}
+      {#if owner==='lefteria_fc_academy'&&!readOnly&&goal.status!=='archived'}
+        <button type="button" class="admin-secondary" aria-expanded={sharingGoal===goal.id} disabled={saving}
+          onclick={()=>sharingGoal=sharingGoal===goal.id?null:goal.id}>Κοινοποίηση στόχου</button>
+        {#if sharingGoal===goal.id}
+          {#key JSON.stringify([owner,actorId,playerId,goal.id,goal.version])}
+            <GoalFamilySharing {goal} {playerId} {onExpired} {onRevoked} onRefresh={()=>refresh++}/>
+          {/key}
+        {/if}
       {/if}
       {#if editing===goal.id&&!readOnly}
         <form class="goal-form" onsubmit={e=>{e.preventDefault();void updateGoal(goal);}}>

@@ -11,7 +11,7 @@ internal sealed partial class IdentityHttpChecks
 {
     private static async Task VerifyAcademyLessonStartHttpAsync(
         LefteriaDbContext db,HttpClient client,IConfiguration configuration,string player,Guid owner,
-        Guid assignment,Guid revision,DateOnly birthdayBirth,DateOnly youngerBirth,Func<Task<int>> count,Func<Task> revoke,Func<Task> verifyFinish)
+        Guid assignment,Guid revision,DateOnly birthdayBirth,DateOnly youngerBirth,Guid sid,Guid identity,long generation,Func<Task<int>> count,Func<Task> revoke,Func<Task> verifyFinish)
     {
         const string endpoint="/api/mobile/hub/training-delivery/lesson-start";
         const string flag="TrainingHub:AcademyLessonStartEnabled";
@@ -45,10 +45,19 @@ internal sealed partial class IdentityHttpChecks
             SELECT started_at AS "Value" FROM hub.training_academy_lesson_starts
             WHERE assignment_id={assignment} AND unit_version_id={revision}
             """).SingleAsync();
-        async Task Birth(DateOnly value)=>await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE club.academy_player_private_profiles SET birth_date_override={value}
-            WHERE player_id={player} AND organization_id='lefteria_fc_academy' AND updated_by={owner}
-            """);
+        async Task Birth(DateOnly value)
+        {
+            // Change only the test profile's canonical DOB under the same advisory
+            // key as production DOB correction. Do not change the production clock.
+            await using var tx=await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hub.training_academy_dob_key({player}))");
+            var changed=await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE club.academy_player_private_profiles SET birth_date_override={value}
+                WHERE player_id={player} AND organization_id='lefteria_fc_academy' AND updated_by={owner}
+                """);
+            Check.Equal(1,changed,"Only the exact synthetic Academy profile may undergo DOB correction.");
+            await tx.CommitAsync();
+        }
 
         var before=await Snapshot();
         try
@@ -112,7 +121,11 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(0,await count(),"Denied HTTP starts wrote evidence.");
             await Birth(youngerBirth);
             await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,403);
-            await Probe(body,204);
+            await WithAcademyCombinedYouthCutoffAsync(db,configuration,owner,async ()=>
+            {
+                await ProbeAcademyAgePathwayAsync(client,200,"youth");
+                await Probe(body,204);
+            });
             var first=await StartedAt();
             await ProbeAcademyContinuationAsync(client,403,assignment,revision);
             await ProbeAcademyLessonStateAsync(client,200,assignment,revision,true);
@@ -141,6 +154,9 @@ internal sealed partial class IdentityHttpChecks
                 await SetAcademyFinishDbGateAsync(db,owner,false);
                 configuration[AcademyLessonFinishFlag]=oldFinishFlag;
             }
+            // The deny above used the unmodified HTTP timestamp. Simulate a
+            // genuinely pre-birthday start for the same synthetic assignment by
+            // moving only this fixture record within its real release window.
             await using(var rehearsal=await db.Database.BeginTransactionAsync())
             {
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE hub.training_academy_lesson_starts DISABLE TRIGGER training_academy_lesson_start_immutable");
@@ -157,6 +173,10 @@ internal sealed partial class IdentityHttpChecks
                 await rehearsal.CommitAsync();
             }
             first=await StartedAt();
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT ((started_at AT TIME ZONE 'Asia/Nicosia')::date < ({birthdayBirth}::date+interval '18 years')::date) AS "Value"
+                FROM hub.training_academy_lesson_starts WHERE assignment_id={assignment} AND unit_version_id={revision}
+                """).SingleAsync(),"Fixture must model a checkpoint from before the exact Cyprus birthday.");
             await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,200,offer:true);
             var reviewed=prior.GetProperty("lesson");
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
@@ -173,7 +193,8 @@ internal sealed partial class IdentityHttpChecks
             Check.Equal(first,await StartedAt(),"Reclassification erased retained start evidence.");
             await Birth(birthdayBirth);
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
-            await VerifyAcademyFinishBindingHttpAsync(db,client,configuration,owner,assignment,revision,reviewed);
+            await VerifyAcademyCombinedReleaseAsync(db,client,configuration,player,owner,assignment,revision,
+                birthdayBirth,youngerBirth,sid,identity,generation,reviewed,Birth,()=>Probe(body,204));
             await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,200);
             configuration[AcademyLessonFinishFlag]="true";
             await SetAcademyFinishDbGateAsync(db,owner,true);
