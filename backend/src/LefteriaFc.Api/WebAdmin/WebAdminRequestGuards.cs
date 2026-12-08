@@ -1,4 +1,5 @@
 using LefteriaFc.Application.MobileAuth;
+using LefteriaFc.Api.Hub;
 using System.Data.Common;
 using System.Text.RegularExpressions;
 using LefteriaFc.Application.WebAdmin;
@@ -58,9 +59,13 @@ public static class WebAdminRequestGuards
                     Regex.IsMatch(context.Request.Path.Value ?? "",
                       @"\A/api/admin/hub/editorial/[0-9a-fA-F-]{36}/images/quarantine\z",
                       RegexOptions.CultureInvariant);
+                // The exact private adult editorial POST has its own strict UTF-8 JSON parser.
+                var adultEditorial = HttpMethods.IsPost(context.Request.Method) &&
+                    string.Equals(context.Request.Path.Value, AdminTrainingAdultEditorialEndpoints.Route, StringComparison.Ordinal);
                 var limit = drillVideoUpload ? LefteriaFc.Domain.DrillMedia.DrillMediaInputPolicy.MaxVideoBytes :
                     (ownPhotoUpload || drillImageUpload) ? MobileAvatarLimits.RequestBytes :
                     hubImagePath ? 2 * 1024 * 1024 + 8192 :
+                    adultEditorial ? AdminTrainingAdultEditorialEndpoints.RequestLimitBytes :
                     mediaPath ? 4 * 1024 * 1024 + 128 * 1024 :
                     HttpMethods.IsPut(context.Request.Method) && context.Request.Path == "/api/admin/club"
                     ? 1024 * 1024 :

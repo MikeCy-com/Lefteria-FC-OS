@@ -432,6 +432,23 @@ BEGIN
       OR has_table_privilege(mobile_name,'identity.admin_auth_rate_buckets','DELETE,TRUNCATE,TRIGGER') THEN
     RAISE EXCEPTION 'Mobile runtime can access web-admin credentials or authentication state';
   END IF;
+  -- The private editorial content and evidence are only reachable through
+  -- the fixed current-session WebAdmin wrapper, not by either role directly.
+  IF NOT has_function_privilege(current_user,'hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+      WHERE p.oid='hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean)'::regprocedure
+        AND acl.privilege_type='EXECUTE'
+        AND acl.grantee NOT IN (p.proowner, (SELECT oid FROM pg_roles WHERE rolname=current_user)))
+    OR EXISTS (SELECT 1 FROM unnest(ARRAY['hub.training_academy_adult_lesson_revisions',
+                                         'hub.training_academy_adult_lesson_approvals']) AS t(name)
+      WHERE NOT row_security_active(t.name::regclass)
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_any_column_privilege(mobile_name,t.name,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_table_privilege(current_user,t.name,'DELETE,TRUNCATE,TRIGGER')
+        OR has_table_privilege(mobile_name,t.name,'DELETE,TRUNCATE,TRIGGER'))
+  THEN RAISE EXCEPTION 'Invalid restricted Academy adult editorial permissions'; END IF;
   -- The owner-only slug foundation must not grant even the admin-auth
   -- connection direct table access or the invoker claim capability.
   IF has_function_privilege(current_user,'public_content.claim_news_slug(text,text,text,bigint)','EXECUTE')
@@ -460,6 +477,7 @@ BEGIN
                   'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,
+                  'hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'hub.admin_fan_subscription_age(text,text,text,uuid,date,uuid,boolean)'::regprocedure,
                   'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,
