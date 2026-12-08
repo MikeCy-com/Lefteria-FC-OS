@@ -10,6 +10,7 @@
   .public-site[data-experience="club"] .club-main-navigation {
     position: fixed;
     inset: 0 auto 0 0;
+    align-self: stretch;
     height: auto;
     margin-top: 0;
   }

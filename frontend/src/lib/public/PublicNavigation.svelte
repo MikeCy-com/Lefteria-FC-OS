@@ -183,13 +183,13 @@
             <div class="public-menu-group">
               {#if item.items}
                 <button type="button" onclick={() => void open(item.id)} class="public-menu-row"
-                  class:is-current={navigationActive(item, page.url, organization)}
+                  class:is-current={isCurrent(item)}
                   id={`public-menu-category-${item.id}`} data-testid={`public-menu-${item.id}`}>
                   <Icon name={item.icon} size={21} /><span>{item.label}</span><Icon name="chevron" size={18} />
                 </button>
               {:else}
                 <a href={item.path} aria-current={navigationLinkCurrent(item.path, page.url, groups, teams)}
-                  onclick={followLink} class="public-menu-row" class:is-current={navigationActive(item, page.url, organization)}
+                  onclick={followLink} class="public-menu-row" class:is-current={isCurrent(item)}
                   data-testid={`public-menu-${item.id}`}><Icon name={item.icon} size={21} /><span>{item.label}</span></a>
               {/if}
             </div>

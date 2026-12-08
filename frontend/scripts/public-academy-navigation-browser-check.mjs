@@ -12,6 +12,13 @@ const group={id:'fixture-native-group',organization_id:academy,name:'Ομάδα 
   public_slug:'fixture-current-group',public_slug_aliases:['fixture-former-group']};
 const site=owner=>({organization_id:owner,club:null,teams:[],academy_groups:owner===academy?[group]:[],fixtures:[],news:[]});
 const navPath='/api/public/academy/navigation';
+const navigationDesign = {
+  organization_id:club,slug:'canonical-navigation-design',published_at:'2026-12-08T00:00:00Z',
+  page:{title:'Πλοήγηση',summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
+    blocks:[{type:'paragraph',url:null,text:JSON.stringify({links:[
+      {id:'custom-club-vote',label:'Ψηφοφορία συλλόγου',path:'/vote',parent:'club',order:0}
+    ]})}]}
+};
 const requests=[];
 let mode='current';
 const service=createServer((req,res)=>{
@@ -22,6 +29,7 @@ const service=createServer((req,res)=>{
     res.statusCode=status;res.setHeader('content-type','application/json');return res.end(JSON.stringify(body));
   };
   if(url.pathname==='/api/public/site')return json(site(owner));
+  if(url.pathname==='/api/public/website/pages')return json(owner===club?[navigationDesign]:[]);
   if(url.pathname===navPath){
     if(mode==='legacy'){res.statusCode=404;return res.end();}
     if(mode==='unavailable')return json({code:'public_content_unavailable'},503);
@@ -47,6 +55,11 @@ try{
   }
   assert.ok(ready,output);
   app=await chromium.launch();
+  const fallbackIcon=await fetch(origin+'/favicon.ico');
+  assert.equal(fallbackIcon.status,200);
+  const icon=Buffer.from(await fallbackIcon.arrayBuffer());
+  assert.equal(icon.readUInt16LE(2),1);
+  assert.deepEqual(Array.from({length:icon.readUInt16LE(4)},(_,i)=>icon[6+16*i]),[16,32,48]);
   for(const width of [390,1440]){
     const page=await app.newPage({viewport:{width,height:900}});
     await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
@@ -69,10 +82,24 @@ try{
 
     }
     mode='current';
+    await page.goto(origin+'/vote',{waitUntil:'networkidle'});
+    const categoryPrefix=width===390?'public-menu-':'public-rail-';
+    if(width===390)await page.getByTestId('public-menu-open').click();
+    const currentCategory=page.getByTestId(categoryPrefix+'club');
+    assert.ok(await currentCategory.evaluate(node=>node.classList.contains('is-current')),
+      'Both menus must identify the category that actually contains the published voting link.');
+    assert.equal(await page.getByTestId(categoryPrefix+'team').evaluate(node=>node.classList.contains('is-current')),false);
+    await currentCategory.click();
+    const scopedMenu=width===390?page.getByTestId('public-menu-drawer'):page.locator('#rail-links-club');
+    assert.equal(await scopedMenu.getByRole('link',{name:'Ψηφοφορία συλλόγου'}).getAttribute('aria-current'),'page');
     if(width===1440){
       const sidebar=page.getByTestId('public-sidebar');
       const drawerTrigger=page.getByTestId('public-menu-open');
       await page.goto(origin+'/about',{waitUntil:'networkidle'});
+      const railAtDesktop=await sidebar.boundingBox();
+      assert.deepEqual([railAtDesktop.x,railAtDesktop.y,railAtDesktop.height],[0,0,900]);
+      await page.getByTestId('footer').scrollIntoViewIfNeeded();
+      assert.equal(await sidebar.evaluate(node=>node.contains(document.elementFromPoint(2,innerHeight-2))),true);
       const consent=page.getByTestId('consent-decline');
       if(await consent.isVisible())await consent.click();
       await page.setViewportSize({width:1023,height:900});
@@ -86,7 +113,7 @@ try{
       const drawer=page.getByTestId('public-menu-drawer');
       await drawer.getByTestId('public-menu-academy').click();
       const drawerType=await drawer.locator('.public-submenu a').first().evaluate(typography);
-      const drawerHeading=await drawer.getByRole('heading').evaluate(typography);
+      const drawerHeading=await drawer.getByRole('heading',{level:2}).evaluate(typography);
       await page.setViewportSize({width:1024,height:900});
       await page.getByTestId('public-menu-drawer').waitFor({state:'hidden'});
       await sidebar.waitFor();
@@ -104,7 +131,10 @@ try{
       const name=await masthead.getByTestId('public-header-logo').locator('strong').boundingBox();
       assert.ok(crest&&name&&rail&&Math.abs(crest.x-rail.width-16)<2&&crest.x+crest.width<name.x);
       assert.equal(await footer.getByTestId('footer-app-download').count(),0);
-      assert.equal(new URL(await page.locator('link[rel=icon]').getAttribute('href'),page.url()).href,origin+'/club/logo512.png');
+      const tabIcon=page.locator('link[rel=icon]');
+      assert.equal(new URL(await tabIcon.getAttribute('href'),page.url()).href,origin+'/club/logo512.png');
+      const image=Buffer.from(await (await fetch(origin+'/club/logo512.png')).arrayBuffer());
+      assert.equal(await tabIcon.getAttribute('sizes'),image.readUInt32BE(16)+'x'+image.readUInt32BE(20));
       await category.focus();
       await page.keyboard.press('Enter');
       await page.keyboard.press('Tab');
@@ -130,6 +160,21 @@ try{
       await sidebar.getByRole('link',{name:group.name,exact:true}).click();
       await page.waitForURL('**/academy/'+group.public_slug);
       assert.equal(await category.getAttribute('aria-expanded'),'false');
+      await page.setViewportSize({width:1024,height:350});
+      assert.equal((await sidebar.boundingBox()).height,350);
+      const bottomCategory=sidebar.getByTestId('public-rail-contact');
+      await bottomCategory.focus();
+      assert.ok(await sidebar.evaluate(node=>node.scrollHeight>node.clientHeight&&node.scrollTop>0));
+      await category.click();
+      const lastLink=panel.getByRole('link').last();
+      await lastLink.focus();
+      assert.ok(await lastLink.evaluate(node=>{
+        const r=node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }),'The last submenu item must remain reachable in short landscape viewports.');
+      await page.keyboard.press('Escape');
+      assert.equal(await category.evaluate(node=>node===document.activeElement),true);
+      await page.setViewportSize({width:1024,height:900});
       // Reactivate the same published destination; no path change is needed to dismiss.
       await category.click();
       await sidebar.getByRole('link',{name:group.name,exact:true}).click();
