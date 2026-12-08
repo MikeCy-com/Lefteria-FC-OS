@@ -108,8 +108,10 @@ internal sealed partial class IdentityHttpChecks
                 configuration[AcademyLessonFinishFlag]=oldFinishFlag;
             }
             await ProbeAcademyLessonStateAsync(client,200,assignment,revision,false);
+            await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,200,boundaries:true);
             Check.Equal(0,await count(),"Denied HTTP starts wrote evidence.");
             await Birth(youngerBirth);
+            await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,403);
             await Probe(body,204);
             var first=await StartedAt();
             await ProbeAcademyContinuationAsync(client,403,assignment,revision);
@@ -130,6 +132,7 @@ internal sealed partial class IdentityHttpChecks
             // The same-day checkpoint was valid under the old DOB but now
             // falls at/after the corrected birthday. It is not pre-18 proof.
             await ProbeAcademyContinuationAsync(client,403,assignment,revision);
+            await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,200);
             configuration[AcademyLessonFinishFlag]="true";
             await SetAcademyFinishDbGateAsync(db,owner,true);
             try { await ProbeAcademyFinishBindingAsync(client,403,assignment,revision); }
@@ -154,6 +157,7 @@ internal sealed partial class IdentityHttpChecks
                 await rehearsal.CommitAsync();
             }
             first=await StartedAt();
+            await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,200,offer:true);
             var reviewed=prior.GetProperty("lesson");
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
             await verifyFinish();
@@ -170,9 +174,11 @@ internal sealed partial class IdentityHttpChecks
             await Birth(birthdayBirth);
             await ProbeAcademyContinuationAsync(client,200,assignment,revision,reviewed);
             await VerifyAcademyFinishBindingHttpAsync(db,client,configuration,owner,assignment,revision,reviewed);
+            await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,200);
             configuration[AcademyLessonFinishFlag]="true";
             await SetAcademyFinishDbGateAsync(db,owner,true);
             await revoke();
+            await VerifyAcademyContinuationStateHttpAsync(db,client,configuration,owner,assignment,revision,403);
             await ProbeAcademyFinishBindingAsync(client,403,assignment,revision);
             await Probe(body,403);
             await ProbeAcademyLessonStateAsync(client,403);
