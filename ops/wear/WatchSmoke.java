@@ -29,7 +29,7 @@ import org.json.JSONObject;
 public final class WatchSmoke extends Instrumentation {
     // The Wear system can recreate the activity as its display configuration settles after boot.
     // Keep the current resumed instance. A view tree returned on first launch can be detached.
-    private Activity activity;
+    private volatile Activity activity;
     private int resumes, pauses, destroys;
 
     @Override public void callActivityOnResume(Activity resumed) {
@@ -75,17 +75,14 @@ public final class WatchSmoke extends Instrumentation {
             click("Τερματισμός παρακολούθησης");
             click("Προπόνηση");
             click("Σύνδεση προπόνησης");
-            TextView trainingCode=waitText(Pattern.compile("(?:[A-F0-9]{4} ){5}[A-F0-9]{4}"));
-            runOnMainSync(() -> displayed.set(trainingCode.getText().toString().replace(" ", "").toLowerCase(Locale.ROOT)));
-            fixtureCommand("training-pair",new JSONObject().put("code",displayed.get()));
+            pairTrainingWatch();
             waitText(Pattern.compile("Έτοιμο πλάνο"));
             click("Έναρξη προπόνησης");
-            waitText(Pattern.compile("1/2 · Άσκηση δοκιμής"));
-            click("Παύση");
-            waitText(Pattern.compile("Σε παύση"));
-            click("Συνέχεια");
-            waitText(Pattern.compile("Παύση"));
-            fixtureCommand("training-boundary",new JSONObject());
+            waitText(Pattern.compile("1/4 · Άσκηση δοκιμής"));
+            requireNoTrainingReminder();
+            verifyRemoteDrill();
+            // The next boundary leads into the existing recovery and reconnect scenario.
+            fixtureCommand("training-boundary", new JSONObject());
             waitText(Pattern.compile("Διάλειμμα"));
             Notification.Action initialNext = notificationConfirmation(true);
             setTrainingOnline(false, 3);
@@ -101,7 +98,7 @@ public final class WatchSmoke extends Instrumentation {
             if (unchanged == null || unchanged.getPostTime() != restored.getPostTime())
                 throw new IllegalStateException("A healthy poll removed or reposted the restored reminder");
             restoredNext.actionIntent.send();
-            waitText(Pattern.compile("2/2 · Αποκατάσταση δοκιμής"));
+            waitText(Pattern.compile("4/4 · Αποκατάσταση δοκιμής"));
             waitTrainingReminder("Ώρα για αποκατάσταση: Αποκατάσταση δοκιμής", false);
             setTrainingOnline(false, 4);
             waitTrainingUnavailable();
@@ -121,6 +118,7 @@ public final class WatchSmoke extends Instrumentation {
             waitTrainingRefreshes();
             requireNoTrainingReminder();
             setTrainingOnline(true, 4);
+            verifyColdTrainingJoin();
             report.putString("summary", "pairing and one substitution confirmed; training reminder restored quietly, due action confirmed once, changed and dismissed reminders verified");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable error) {
@@ -137,6 +135,112 @@ public final class WatchSmoke extends Instrumentation {
             report.putString("watch_lifecycle", state.get());
             finish(Activity.RESULT_CANCELED, report);
         }
+    }
+
+    private void pairTrainingWatch() throws Exception {
+        TextView code = waitText(Pattern.compile("(?:[A-F0-9]{4} ){5}[A-F0-9]{4}"));
+        AtomicReference<String> displayed = new AtomicReference<>();
+        runOnMainSync(() -> displayed.set(code.getText().toString().replace(" ", "").toLowerCase(Locale.ROOT)));
+        fixtureCommand("training-pair", new JSONObject().put("code", displayed.get()));
+    }
+
+    private void verifyRemoteDrill() throws Exception {
+        // A phone skip advances directly to a builder drill between watch reads.
+        backgroundTrainingActivity();
+        fixtureCommand("training-phone-advance", new JSONObject().put("from_step", 0).put("status", "running"));
+        String current = "Ξεκίνησε η άσκηση: Πάσα και κίνηση";
+        StatusBarNotification first = waitTrainingReminder(current, false);
+        requirePrivateDrillCue(first);
+        if (activity != null) throw new IllegalStateException("The drill cue should arrive while the app is in the background");
+        Intent show = new Intent(getTargetContext(), TrainingActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivitySync(show);
+        waitText(Pattern.compile("2/4 · Πάσα και κίνηση"));
+        captureSyntheticClock("wear-training-drill.png");
+        setTrainingOnline(true, 1);
+        waitTrainingRefreshes();
+        StatusBarNotification steady = trainingReminder();
+        if (steady == null || steady.getPostTime() != first.getPostTime())
+            throw new IllegalStateException("The ordinary drill cue changed during healthy polls");
+
+        // Withdrawing an active cue on outage may only restore it silently.
+        setTrainingOnline(false, 1);
+        waitTrainingUnavailable();
+        setTrainingOnline(true, 1);
+        waitText(Pattern.compile("2/4 · Πάσα και κίνηση"));
+        StatusBarNotification restored = waitTrainingReminder(current, true);
+        requirePrivateDrillCue(restored);
+        getTargetContext().getSystemService(NotificationManager.class).cancel(restored.getId());
+        click("Παύση");
+        waitText(Pattern.compile("Σε παύση"));
+        click("Συνέχεια");
+        waitText(Pattern.compile("Παύση"));
+        setTrainingOnline(true, 3);
+        waitTrainingRefreshes();
+        requireNoTrainingReminder();
+
+        fixtureCommand("training-boundary", new JSONObject());
+        waitText(Pattern.compile("Διάλειμμα"));
+        waitTrainingReminder("Διάλειμμα. Επόμενη άσκηση: Τελειώματα", false);
+        fixtureCommand("training-phone-advance", new JSONObject().put("from_step", 1).put("status", "break"));
+        waitText(Pattern.compile("3/4 · Τελειώματα"));
+        requireNoRepeatedDrillCue("Ξεκίνησε η άσκηση: Τελειώματα", 3);
+    }
+
+    private void backgroundTrainingActivity() throws Exception {
+        AtomicReference<Boolean> moved = new AtomicReference<>(false);
+        runOnMainSync(() -> moved.set(activity instanceof TrainingActivity && activity.moveTaskToBack(true)));
+        if (!moved.get()) throw new IllegalStateException("Could not put the training app in the background");
+        long deadline = SystemClock.elapsedRealtime() + 10_000;
+        while (activity != null && SystemClock.elapsedRealtime() < deadline) Thread.sleep(100);
+        if (activity != null) throw new IllegalStateException("The watch Activity did not pause");
+    }
+
+    private void verifyColdTrainingJoin() throws Exception {
+        click("Αποσύνδεση ρολογιού");
+        waitText(Pattern.compile("Σύνδεση προπόνησης"));
+        fixtureCommand("training-join-running", new JSONObject());
+        click("Σύνδεση προπόνησης");
+        pairTrainingWatch();
+        waitText(Pattern.compile("1/4 · Άσκηση δοκιμής"));
+        setTrainingOnline(true, 4);
+        waitTrainingRefreshes();
+        requireNoTrainingReminder();
+        setTrainingOnline(false, 4);
+        waitTrainingUnavailable();
+        fixtureCommand("training-phone-advance", new JSONObject().put("from_step", 0).put("status", "running"));
+        setTrainingOnline(true, 4);
+        waitText(Pattern.compile("2/4 · Πάσα και κίνηση"));
+        waitTrainingRefreshes();
+        requireNoTrainingReminder();
+
+        fixtureCommand("training-boundary", new JSONObject());
+        waitText(Pattern.compile("Διάλειμμα"));
+        waitTrainingReminder("Διάλειμμα. Επόμενη άσκηση: Τελειώματα", false);
+        click("Έναρξη επόμενης");
+        waitText(Pattern.compile("3/4 · Τελειώματα"));
+        requireNoRepeatedDrillCue("Ξεκίνησε η άσκηση: Τελειώματα", 5);
+    }
+
+    private void requireNoRepeatedDrillCue(String current, int writes) throws Exception {
+        setTrainingOnline(true, writes);
+        waitTrainingRefreshes();
+        if (trainingReminder() != null)
+            requirePrivateDrillCue(waitTrainingReminder(current, true));
+    }
+
+    private static void requirePrivateDrillCue(StatusBarNotification posted) {
+        Notification note = posted.getNotification();
+        Notification redacted = note.publicVersion;
+        if (note.visibility != Notification.VISIBILITY_PRIVATE
+                || note.actions != null && note.actions.length > 0
+                || !note.extras.getCharSequence(Notification.EXTRA_TEXT, "")
+                    .toString().contentEquals(note.extras.getCharSequence(Notification.EXTRA_BIG_TEXT, ""))
+                || redacted == null || redacted.visibility != Notification.VISIBILITY_PUBLIC
+                || redacted.actions != null && redacted.actions.length > 0
+                || !"Άνοιξε την προπόνηση για την ενημέρωση.".contentEquals(
+                    redacted.extras.getCharSequence(Notification.EXTRA_TEXT, "")))
+            throw new IllegalStateException("The current drill cue must be private, expandable and actionless");
     }
 
     private void verifyRecreatedScreen() throws Exception {
@@ -243,7 +347,7 @@ public final class WatchSmoke extends Instrumentation {
     }
 
     private StatusBarNotification waitTrainingReminder(String expected, boolean silent) throws Exception {
-        long deadline = SystemClock.elapsedRealtime() + 5000;
+        long deadline = SystemClock.elapsedRealtime() + 12_000;
         while (SystemClock.elapsedRealtime() < deadline) {
             StatusBarNotification entry = trainingReminder();
             if (entry != null) {
