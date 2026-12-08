@@ -24,18 +24,32 @@ public sealed class FanMatchEngagement : Migration
         ALTER TABLE club.fan_fixture_ballots ENABLE ROW LEVEL SECURITY;
         REVOKE ALL ON club.fan_score_predictions,club.fan_fixture_ballots FROM PUBLIC;
 
+        -- Match PublicFixtureClock: a missing, nonexistent or ambiguous Cyprus wall time has no kickoff.
+        CREATE FUNCTION club.fan_prediction_kickoff(_day text,_time text) RETURNS timestamptz
+        LANGUAGE plpgsql STABLE STRICT SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $clock$
+        DECLARE wall timestamp; instant timestamptz;
+        BEGIN
+          IF _day !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' OR NOT pg_input_is_valid(_day,'date')
+              OR _time !~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$' THEN RETURN NULL; END IF;
+          wall:=_day::date+_time::time;
+          instant:=wall AT TIME ZONE 'Asia/Nicosia';
+          IF instant AT TIME ZONE 'Asia/Nicosia'<>wall
+              OR (instant-interval '1 hour') AT TIME ZONE 'Asia/Nicosia'=wall
+              OR (instant+interval '1 hour') AT TIME ZONE 'Asia/Nicosia'=wall THEN RETURN NULL; END IF;
+          RETURN instant;
+        END $clock$;
+        REVOKE ALL ON FUNCTION club.fan_prediction_kickoff(text,text) FROM PUBLIC;
         CREATE VIEW club.fan_published_fixtures AS
           SELECT r.id,r.fixture,lower(trim(r.fixture->>'status')) AS status,
-            CASE WHEN pg_input_is_valid(r.fixture->>'match_date','date')
-              AND r.fixture->>'match_time' ~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$'
-              THEN ((r.fixture->>'match_date')::date + (r.fixture->>'match_time')::time) AT TIME ZONE 'Asia/Nicosia'
-              END AS kickoff,
+            club.fan_prediction_kickoff(r.fixture->>'match_date',r.fixture->>'match_time') AS kickoff,
             EXISTS(SELECT 1 FROM club.football_match_publications p JOIN club.first_team_live_match_revisions v
               ON v.draft_id=p.draft_id WHERE p.fixture->>'id'=r.id AND v.action='start') AS started
           FROM public_content.authoritative_match_routes r
           WHERE r.organization_id='lefteria_fc' AND nullif(r.fixture->>'academy_group_id','') IS NULL
             AND nullif(r.fixture->>'group_id','') IS NULL
             AND concat_ws(' ',r.fixture->>'team_type',r.fixture->>'competition') !~* '(academy|ακαδημ)'
+            AND (nullif(btrim(r.fixture->>'team_type'),'') IS NULL OR lower(btrim(r.fixture->>'team_type'))
+              IN ('first team','first_team','a team','a. team','α ομάδα','α. ομάδα','πρώτη ομάδα'))
             AND (nullif(r.fixture->>'team_id','') IS NULL OR
               NOT EXISTS(SELECT 1 FROM public_content.documents d WHERE d.kind='team' AND d.organization_id='lefteria_fc'
                 AND d.id=r.fixture->>'team_id' AND nullif(btrim(d.data_json->>'level'),'') IS NOT NULL
@@ -149,7 +163,10 @@ public sealed class FanMatchEngagement : Migration
             SELECT coalesce(CASE WHEN raw->>'completed_at' ~
                       '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$'
                     AND pg_input_is_valid(raw->>'completed_at','timestamp with time zone')
-                    THEN (raw->>'completed_at')::timestamptz END,target.kickoff)+interval '48 hours',
+                    THEN (raw->>'completed_at')::timestamptz
+                    WHEN raw->>'completed_at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?$'
+                      AND pg_input_is_valid(raw->>'completed_at','timestamp')
+                    THEN (raw->>'completed_at')::timestamp AT TIME ZONE 'UTC' END,target.kickoff)+interval '48 hours',
                   club.fan_match_candidates(raw->'squad_player_ids') INTO closing,names
               FROM club.calendar_items c JOIN migration.calendar_source_documents src
                 ON src.collection=c.source_collection AND src.ordinal=c.source_ordinal
@@ -197,6 +214,7 @@ public sealed class FanMatchEngagement : Migration
         DROP FUNCTION club.fan_prediction_board(uuid);
         DROP FUNCTION club.fan_match_candidates(jsonb);
         DROP VIEW club.fan_published_fixtures;
+        DROP FUNCTION club.fan_prediction_kickoff(text,text);
         DROP TABLE club.fan_fixture_ballots,club.fan_score_predictions;
         """);
 }

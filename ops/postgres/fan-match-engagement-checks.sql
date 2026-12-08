@@ -12,6 +12,10 @@ DECLARE
 BEGIN
   IF EXISTS(SELECT 1 FROM public_content.documents) OR EXISTS(SELECT 1 FROM club.calendar_import_state)
     OR EXISTS(SELECT 1 FROM public_sections.current) THEN RAISE EXCEPTION 'requires empty disposable fixture'; END IF;
+  IF club.fan_prediction_kickoff('2026-03-29','03:30') IS NOT NULL
+    OR club.fan_prediction_kickoff('2026-10-25','03:30') IS NOT NULL
+    OR club.fan_prediction_kickoff('2026-06-30','18:30') IS DISTINCT FROM '2026-06-30T15:30:00Z'::timestamptz
+    OR club.fan_prediction_kickoff('2026-02-31','15:00') IS NOT NULL THEN RAISE EXCEPTION 'Cyprus kickoff conversion'; END IF;
   INSERT INTO identity.mobile_identities(id,normalized_phone,role,display_name,is_active,platform,created_at) VALUES
     (a,ph,'fan','Private Name A',true,'mobile',now()),(b,ph2,'fan','Private Name B',true,'mobile',now()),
     (coach,'35799985303','coach','Test Coach',true,'mobile',now());
@@ -23,7 +27,7 @@ BEGIN
     SELECT 'fixture',owner,id,base||jsonb_build_object('id',id)||extra,0 FROM (VALUES
     (game,'{}'::jsonb),(other,'{}'::jsonb),('qa-live','{"status":"Live"}'::jsonb),
     ('qa-no-time','{"match_time":null}'::jsonb),('qa-group','{"academy_group_id":"kids"}'::jsonb),
-    ('qa-cancelled','{"status":"Cancelled"}'::jsonb),
+    ('qa-cancelled','{"status":"Cancelled"}'::jsonb),('qa-reserve','{"team_type":"Reserves"}'::jsonb),
     ('qa-past',jsonb_build_object('match_date',day-1))) f(id,extra);
   INSERT INTO public_content.documents VALUES('fixture',academy,'qa-academy',
     base||jsonb_build_object('id','qa-academy','organization_id',academy),0);
@@ -41,7 +45,7 @@ BEGIN
     BEGIN PERFORM club.fan_match_engagement(sid,1,a,ph,'fan',ends,'predict',item,0,0,NULL);
       RAISE EXCEPTION 'closed prediction allowed'; EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
   END LOOP;
-  FOREACH item IN ARRAY ARRAY['qa-group','qa-academy','unknown'] LOOP
+  FOREACH item IN ARRAY ARRAY['qa-group','qa-academy','qa-reserve','unknown'] LOOP
     BEGIN PERFORM club.fan_match_engagement(sid,1,a,ph,'fan',ends,'predict',item,0,0,NULL);
       RAISE EXCEPTION 'outside scope'; EXCEPTION WHEN no_data_found THEN NULL; END;
   END LOOP;
