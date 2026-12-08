@@ -892,6 +892,7 @@ internal sealed partial class IdentityHttpChecks
                     await ProbeAcademyLessonStateAsync(fanClient,403);
                     await ProbeAcademyAdultPathwayAsync(fanClient,403);
                     await ProbeAcademyContinuationAsync(fanClient,403,Guid.NewGuid(),Guid.NewGuid());
+                    await ProbeAcademyContinuationStateAsync(fanClient,403);
                     await ProbeAcademyFinishBindingAsync(fanClient,403,Guid.NewGuid(),Guid.NewGuid());
                     await ProbeAcademyAgePathwayAsync(fanClient,403);
                 }

@@ -324,6 +324,7 @@ app.MapMobileTrainingAcademyLessonStart();
 app.MapMobileTrainingAcademyLessonState();
 app.MapMobileTrainingAcademyLessonContinuationRead();
 app.MapMobileTrainingAcademyLessonContinuationFinish();
+app.MapMobileTrainingAcademyLessonContinuationState();
 app.MapMobileTrainingAcademyAdultPathway();
 app.MapMobilePassingGame();
 app.MapMobilePassingHistory();

@@ -982,6 +982,10 @@ REVOKE ALL ON FUNCTION hub.mobile_training_academy_lesson_continue_read(uuid,big
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_continue_read(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
   TO :"app_role";
+REVOKE ALL ON FUNCTION hub.mobile_training_academy_lesson_continue_state(uuid,bigint,uuid,text,text,timestamptz)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_continue_state(uuid,bigint,uuid,text,text,timestamptz)
+  TO :"app_role";
 REVOKE ALL ON TABLE hub.training_academy_lesson_finish_receipts FROM PUBLIC, :"app_role";
 REVOKE ALL (assignment_id,unit_version_id,completed_at)
   ON TABLE hub.training_academy_lesson_finish_receipts FROM PUBLIC, :"app_role";
