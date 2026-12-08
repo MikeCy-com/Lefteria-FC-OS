@@ -56,6 +56,7 @@
   import MobilePlayerCoachFeedback from '../../../lib/mobile/components/MobilePlayerCoachFeedback.svelte';
   import MobileCoachFeedbackComposer from '../../../lib/mobile/components/MobileCoachFeedbackComposer.svelte';
   import { fanPublicationBackHref } from '../../../lib/mobile/fan-club-publications.ts';
+  import MobileMatchSavedPrediction from '../../../lib/mobile/components/MobileMatchSavedPrediction.svelte';
   import MobileFanMatchBallot from '../../../lib/mobile/components/MobileFanMatchBallot.svelte';
   import MobileFanReels from '../../../lib/mobile/components/MobileFanReels.svelte';
   import MobileFanPredictions from '../../../lib/mobile/components/MobileFanPredictions.svelte';
@@ -727,7 +728,10 @@
             {#if role==='fan' && user.current_role_available && entry==='prediction'}
               {#key user.id+':'+fixture.id}<MobileFanPredictions {controller} fixtureId={fixture.id}/>{/key}
             {:else if role==='fan' && user.current_role_available && entry==='mvp'}
-              {#key user.id+':'+fixture.id}<MobileFanMatchBallot {controller} fixtureId={fixture.id}/>{/key}
+              {#key user.id+':'+fixture.id}
+                <MobileFanMatchBallot {controller} fixtureId={fixture.id}/>
+                <MobileMatchSavedPrediction {controller} fixtureId={fixture.id}/>
+              {/key}
             {/if}
           {/snippet}
         </MobilePublicContent>

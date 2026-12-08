@@ -14,8 +14,8 @@ const club='lefteria_fc',academy='lefteria_fc_academy';
 const team={id:'fixture-team',name:'Fixture First Team',organization_id:club,level:'First Team',public_slug:'fixture-team-route',public_legacy_id_available:true,description:null,banner_url:null};
 const group={id:'fixture-group',name:'Fixture Group',organization_id:academy,public_slug:'fixture-group-route'};
 const clock='2095-10-12';
-function match(owner,id,slug,venue,score,time){return {id,organization_id:owner,public_slug:slug,home_team:'Recorded FC',away_team:'Recorded Opponent',team_id:owner===club?team.id:null,academy_group_id:owner===academy?group.id:null,match_date:clock,match_time:time,status:'Completed',home_score:score,away_score:0,venue,competition:'Fixture Cup',home_team_logo:null,away_team_logo:null};}
-const visible=match(club,'match-z-visible','club-confirmed-2','Exact visible fixture ground',2,'06:00');
+function match(owner,id,slug,venue,score,time){return {id,organization_id:owner,public_slug:slug,home_team:'Λευτεριά',away_team:'Αετός',team_id:owner===club?team.id:null,academy_group_id:owner===academy?group.id:null,match_date:clock,match_time:time,status:'Completed',home_score:score,away_score:0,venue,competition:'Πρωτάθλημα',home_team_logo:null,away_team_logo:null};}
+const visible=match(club,'match-z-visible','club-confirmed-2','Δημοτικό γήπεδο',2,'06:00');
 const hidden=match(club,'match-a-beyond','club-confirmed','Different fixture ground',3,'23:00');
 const groupVisible=match(academy,'academy-z-visible','academy-confirmed-2','Exact group fixture ground',1,'08:00');
 const groupHidden=match(academy,'academy-a-beyond','academy-confirmed','Different group fixture ground',4,'22:00');
@@ -79,7 +79,7 @@ try{
    await page.getByRole('button',{name:'ΑΠΟΤΕΛΕΣΜΑΤΑ',exact:true}).click();
    await page.locator('a[href="/match/club-confirmed-2"]').click();
    await page.waitForURL('**/match/club-confirmed-2');
-   await page.getByText('Exact visible fixture ground',{exact:true}).first().waitFor();
+   await page.getByText(visible.venue,{exact:true}).first().waitFor();
    assert.doesNotMatch(await page.getByTestId('public-match-detail').innerText(),/Different fixture ground/);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'website overflow '+width);
    await page.goto(origin+'/'+path.basename(groupRoute),{waitUntil:'domcontentloaded'});
@@ -91,15 +91,16 @@ try{
    const matchHref='/app?tab=matches&match=club-confirmed-2';
    await page.locator('a[href="'+matchHref+'"]').first().click();
    await page.waitForURL(u=>u.pathname==='/app'&&u.searchParams.get('match')==='club-confirmed-2');
-   await page.getByTestId('public-match-detail').getByText(/Exact visible fixture ground/).waitFor();
+   await page.getByTestId('public-match-detail').getByText(visible.venue,{exact:false}).waitFor();
    await page.goto(origin+'/app/match/match-z-visible',{waitUntil:'domcontentloaded'});
    await page.waitForURL(u=>u.pathname==='/app'&&u.searchParams.get('match')==='club-confirmed-2');
-   await page.getByTestId('public-match-detail').getByText(/Exact visible fixture ground/).waitFor();
+   await page.getByTestId('public-match-detail').getByText(visible.venue,{exact:false}).waitFor();
    await page.close();
    for(const role of ['guest','fan']){
      const context=await app.newContext({viewport:{width,height:900},locale:'el-GR'});
      try{
        await context.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+       let receiptMode='saved',closedBallot=false;
        if(role==='fan'){
          await context.addInitScript(()=>localStorage.setItem('mobile_token','isolated-match-fan'));
          const ballot={fixture_id:visible.id,players:[{id:'candidate-1',name:'Δοκιμή Α'},{id:'candidate-2',name:'Δοκιμή Β'}],
@@ -112,15 +113,21 @@ try{
              assert.ok(ballot.players.some(p=>p.id===candidate));
              ballot.my_vote_player_id=candidate;ballot.total_votes=1;
            }
-           return r.fulfill({json:ballot});
+           return r.fulfill({json:closedBallot ? {...ballot,voting_open:false,total_votes:5,winner:{...ballot.players[1],votes:3}} : ballot});
          });
          await context.route('**/api/mobile/predictions/upcoming*',r=>{
-           assert.equal(new URL(r.request().url()).searchParams.get('fixture_id'),clubNext.id);
+           const id=new URL(r.request().url()).searchParams.get('fixture_id');
+           assert.ok([clubNext.id,visible.id].includes(id),'Only eligible exact fixtures can request a fan prediction');
+           const fixture=id===clubNext.id?clubNext:visible;
+           if(fixture===visible && receiptMode==='error')return r.fulfill({status:503,json:{}});
            return r.fulfill({json:[{
-           fixture_id:clubNext.id,organization_id:club,home_team:clubNext.home_team,away_team:clubNext.away_team,
-           match_date:clubNext.match_date,match_time:clubNext.match_time,venue:clubNext.venue,competition:clubNext.competition,
-           locked:false,my_prediction:null
-         }]});});
+             fixture_id:fixture===visible && receiptMode==='wrong'?'another-match':id,
+             organization_id:club,home_team:fixture.home_team,away_team:fixture.away_team,
+             match_date:fixture.match_date,match_time:fixture.match_time,venue:fixture.venue,competition:fixture.competition,
+             locked:fixture===visible && receiptMode!=='unlocked',
+             my_prediction:fixture===visible && receiptMode!=='empty'?{home_score:0,away_score:0}:null
+           }]});
+         });
          await context.route('**/api/mobile/auth/me',r=>r.fulfill({json:{
            id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',role:'fan',name:'Isolated match fan',
            platform:'Web/PWA',created_at:'2026-01-01T00:00:00Z',available_roles:['fan'],current_role_available:true,
@@ -143,6 +150,11 @@ try{
          if(role==='fan')await mobile.locator('[data-mobile-role="fan"]').waitFor();
          if(role==='fan' && fixture===visible){
            const mvp=mobile.getByTestId('fan-match-mvp');
+           const recap=mobile.getByTestId('fan-match-saved-prediction');
+           const retry=mobile.getByTestId('fan-match-prediction-error').getByRole('button');
+           await recap.waitFor();
+           assert.match(await recap.innerText(),/0\s*[–−-]\s*0/);
+           assert.equal(await recap.getByRole('spinbutton').count(),0);
            const first=mvp.getByRole('button',{name:'Δοκιμή Α'});
            const second=mvp.getByRole('button',{name:'Δοκιμή Β'});
            await first.click();await mvp.getByRole('status').waitFor();
@@ -150,7 +162,31 @@ try{
            await second.click();await second.filter({hasText:'✓'}).waitFor();
            assert.equal(await first.getAttribute('aria-pressed'),'false');
            assert.equal(await mvp.getByText('Σύνολο ψήφων · 1').count(),1);
-         }else{assert.equal(await mobile.getByTestId('fan-match-mvp').count(),0);}
+           if(process.env.LEFTERIA_UI_ARTIFACTS){
+             await recap.evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));
+             await mobile.screenshot({path:path.join(process.env.LEFTERIA_UI_ARTIFACTS,'fan-completed-match-'+width+'.png')});
+           }
+           receiptMode='error';
+           await mobile.reload();
+           await retry.waitFor();
+           await first.click();
+           await mvp.getByRole('status').waitFor();
+           assert.equal(await first.getAttribute('aria-pressed'),'true','A prediction outage cannot block voting');
+           receiptMode='saved';
+           await retry.click();
+           await recap.waitFor();
+           closedBallot=true;
+           for(const mode of ['empty','unlocked','wrong']){
+             receiptMode=mode;
+             const read=mobile.waitForResponse(res=>res.url().includes('/api/mobile/predictions/upcoming'));
+             await mobile.reload();
+             await read;
+             await mvp.getByText(/Δοκιμή Β.*3 ψήφοι/).waitFor();
+             await mvp.getByText('Σύνολο ψήφων · 5').waitFor();
+             if(mode==='wrong')await retry.waitFor();
+             assert.equal(await recap.count(),0,'No receipt for '+mode+' prediction response');
+           }
+         }else{assert.equal(await mobile.getByTestId('fan-match-mvp').count(),0);assert.equal(await mobile.getByTestId('fan-match-saved-prediction').count(),0);}
          if(role==='fan' && fixture===clubNext){
            await mobile.getByTestId('fan-score-guess').getByRole('button',{name:'Υποβολή πρόβλεψης'}).waitFor();
          }else{assert.equal(await mobile.getByTestId('fan-score-guess').count(),0);}

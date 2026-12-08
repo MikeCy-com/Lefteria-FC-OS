@@ -6,7 +6,7 @@ const fan={id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',role:'
   available_roles:['fan'],current_role_available:true,avatar_url:null,team_id:null,linked_player_ids:[],academy_group_ids:[]};
 
 export async function verifyFanPredictions(browser,origin,viewports,results,failures){
-  for(const viewport of viewports){
+  for(const viewport of [...viewports,{name:'compact',width:320,height:740}]){
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
     const game={fixture_id:'test-fixture',organization_id:'lefteria_fc',home_team:'Λευτεριά',away_team:'Αετός',
       match_date:'2027-01-10',match_time:'15:00',competition:'Πρωτάθλημα',venue:null,locked:false,my_prediction:null};
@@ -70,22 +70,46 @@ export async function verifyFanPredictions(browser,origin,viewports,results,fail
       await page.goto(origin+'/app?tab=gamehub');
       await page.getByRole('button',{name:'Αγώνες και προβλέψεις'}).click();
       const guess=page.getByTestId('fan-score-guess');
-      await guess.getByLabel('Γκολ · Λευτεριά').fill('2');
-      await guess.getByLabel('Γκολ · Αετός').fill('1');
+      const home=guess.getByLabel('Γκολ · Λευτεριά',{exact:true});
+      const away=guess.getByLabel('Γκολ · Αετός',{exact:true});
+      const adjust=(direction,team)=>guess.getByRole('button',{name:direction+' γκολ · '+team,exact:true});
+      for(const [team,field] of [['Λευτεριά',home],['Αετός',away]]){
+        await field.fill('0');
+        for (const direction of ['Μείωση','Αύξηση']) {
+          const control=await adjust(direction,team).boundingBox();
+          assert.ok(control && control.width>=44 && control.height>=44,'Score controls need a full touch target');
+        }
+        assert.equal(await adjust('Μείωση',team).isDisabled(),true);
+        await field.fill('19');
+        await adjust('Αύξηση',team).focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await field.inputValue(),'20');
+        assert.equal(await adjust('Αύξηση',team).isDisabled(),true);
+        await adjust('Μείωση',team).click();
+        assert.equal(await field.inputValue(),'19');
+      }
+      assert.equal(writes.length,0,'Adjusting a score must not submit it');
+      await home.fill('2');
+      await away.fill('1');
       await guess.getByRole('button',{name:'Υποβολή πρόβλεψης'}).click();
-      await guess.getByRole('status').waitFor();
+      await guess.getByText('Η πρόβλεψή σου αποθηκεύτηκε.',{exact:true}).waitFor();
       if (process.env.LEFTERIA_UI_ARTIFACTS) await page.screenshot({path:path.join(
         process.env.LEFTERIA_UI_ARTIFACTS,'fan-score-guess-'+viewport.name+'.png')});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       assert.deepEqual(writes,[{fixture_id:'test-fixture',home_score:2,away_score:1}]);
       await page.reload();
       await guess.getByRole('button',{name:'Ενημέρωση πρόβλεψης'}).waitFor();
-      assert.equal(await guess.getByLabel('Γκολ · Λευτεριά').inputValue(),'2');
+      assert.equal(await home.inputValue(),'2');
+      assert.match(await guess.getByTestId('fan-score-receipt').innerText(),/2\s*[–−-]\s*1/);
       game.locked=true;
-      await guess.getByLabel('Γκολ · Λευτεριά').fill('3');
+      await home.fill('3');
+      assert.match(await guess.getByTestId('fan-score-receipt').innerText(),/2\s*[–−-]\s*1/);
       await guess.getByRole('button',{name:'Ενημέρωση πρόβλεψης'}).click();
       await guess.getByRole('alert').waitFor();
-      assert.equal(await guess.getByLabel('Γκολ · Λευτεριά').isDisabled(),true);
-      assert.equal(await guess.getByLabel('Γκολ · Λευτεριά').inputValue(),'2');
+      assert.equal(await home.isDisabled(),true);
+      assert.equal(await adjust('Αύξηση','Αετός').isDisabled(),true);
+      assert.equal(await home.inputValue(),'2');
+      assert.equal(writes.length,1,'Kickoff must preserve the prior submission');
       await page.getByRole('button',{name:'Κατάταξη',exact:true}).click();
       await page.getByRole('cell',{name:'Κερκίδα'}).waitFor();
       assert.equal(await page.getByText('Η θέση σου · #1').count(),1);

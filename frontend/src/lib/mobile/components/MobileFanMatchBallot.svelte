@@ -42,7 +42,10 @@
           </button>
         {:else}<p>Δεν υπάρχουν διαθέσιμοι υποψήφιοι για αυτόν τον αγώνα.</p>{/each}
       </div>
-    {:else if ballot.winner}<p>Επιλογή των φιλάθλων · <strong>{ballot.winner.name}</strong></p>
+    {:else if ballot.winner}
+      <p>Επιλογή των φιλάθλων · <strong>{ballot.winner.name}</strong>
+        <span class="winner-votes">({ballot.winner.votes} {ballot.winner.votes === 1 ? 'ψήφος' : 'ψήφοι'})</span>
+      </p>
     {:else if ballot.total_votes>0}<p>Η ψηφοφορία ολοκληρώθηκε με ισοψηφία.</p>
     {:else}<p>Δεν υπάρχει ανοιχτή ψηφοφορία για αυτόν τον αγώνα.</p>{/if}
     <small>Σύνολο ψήφων · {ballot.total_votes}</small>
@@ -56,5 +59,6 @@
   .choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:8px}
   button {display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;border:1px solid var(--lf-line);border-radius:6px;background:var(--lf-bg);color:var(--lf-text);text-align:start;padding:8px 12px}
   button[aria-pressed=true] {border-color:var(--lf-accent);color:var(--lf-accent)}
+  .winner-votes {white-space:nowrap}
   small {color:var(--lf-muted)}
 </style>
