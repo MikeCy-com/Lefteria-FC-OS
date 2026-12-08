@@ -47,7 +47,7 @@
 <section class="match-overview" aria-labelledby="match-overview-title"
   data-testid="team-matches-overview">
   <header class="match-overview-heading">
-    <div><p class="eyebrow" data-section-eyebrow>ΛΕΥΤΕΡΙΑ FC · ΑΓΩΝΙΣΤΙΚΟ</p><h2 id="match-overview-title" data-section-title>ΑΓΩΝΕΣ & ΠΡΟΓΡΑΜΜΑ</h2></div>
+    <div><p class="eyebrow" data-section-eyebrow>{team?.name || clubName}</p><h2 id="match-overview-title" data-section-title>ΑΓΩΝΕΣ & ΠΡΟΓΡΑΜΜΑ</h2></div>
     <a class="view-all" href={moreHref}>ΟΛΟ ΤΟ ΠΡΟΓΡΑΜΜΑ <Icon name="arrow" size={17}/></a>
   </header>
   <div class="match-overview-grid">

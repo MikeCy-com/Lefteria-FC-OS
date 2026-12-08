@@ -35,6 +35,7 @@
   {@render editorial?.()}
   {#each groups as group (group.key)}
     <section class="sponsor-tier" data-level={group.key}>
+      <p data-section-eyebrow>{data.scope === 'academy' ? 'Ακαδημία' : data.scope === 'first_team' ? 'Πρώτη ομάδα' : 'Ομάδα και Ακαδημία'}</p>
       <h2 data-section-title><PublicIcon name={group.key==='mega' ? 'trophy' : group.key==='supporter' ? 'heart' : 'shield'} size={20}/>{group.title}</h2>
       <div class="sponsor-grid">
         {#each group.sponsors as card (`${card.organization}:${card.id}`)}
@@ -56,6 +57,7 @@
     <p class="sponsors-empty">Δεν έχουν δημοσιευτεί χορηγοί για αυτή την ενότητα.</p>
   {/each}
   <aside class="join-sponsors"><div>
+    <p data-section-eyebrow>Νέες χορηγίες</p>
     <h2 data-section-title>Θέλεις να γίνεις <em>χορηγός;</em></h2>
     <p>Επικοινώνησε μαζί μας για να στηρίξεις {data.scope === 'academy' ? 'την Ακαδημία' : 'τη Λευτεριά FC'}.</p>
   </div><a class="public-button" href={contact}>Επικοινωνία <PublicIcon name="arrow" size={16}/></a></aside>
@@ -75,7 +77,6 @@
   nav a{min-height:44px;display:inline-flex;align-items:center;color:inherit}nav a[aria-current]{color:var(--lf-color-accent)}
   .sponsor-tier{padding-top:clamp(32px,4.2vw,64px)}
   .sponsor-tier h2{display:flex;align-items:center;gap:10px;font-size:1.5rem;color:var(--lf-color-accent)}
-  .sponsor-grid::before{content:'';position:absolute;top:0;width:48px;height:3px;background:var(--lf-color-accent)}
   .sponsor-grid{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:9px;padding-top:30px}
   [data-level="gold"] .sponsor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   [data-level="mega"] .sponsor-grid{grid-template-columns:1fr}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublicSectionHeading from '../../lib/public/PublicSectionHeading.svelte';
   import PublicShell from '../../lib/public/PublicShell.svelte';
   import { publicImages } from '../../lib/public/images';
   import {onMount} from 'svelte';
@@ -24,6 +25,7 @@
   const isMatchView = $derived(data.tab === 'schedule' || data.tab === 'results');
   const clubTeams = $derived(publishedClubTeams(data.site?.teams));
   const selectedTeam = $derived(clubTeams.find(team => team.id === data.selectedTeamId));
+  const teamName = $derived(selectedTeam?.name || data.site?.club?.name || 'ΛΕΥΤΕΡΙΑ FC');
   // Only a verified club team or club profile may contribute published media.
   // Missing artwork stays neutral instead of borrowing generic stock art.
   const teamHeadingPhoto = $derived(
@@ -148,11 +150,13 @@
   {#snippet teamContent()}
   {#if !data.available || (!data.sectionsAvailable && !isMatchView)}<Unavailable />{:else}<section class="public-section team-section" data-native-section="team-content">
     {#if data.tab === 'overview'}
-      {#if selectedTeam}{@const team=selectedTeam}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><p class="public-eyebrow">{team.level || 'ΛΕΥΤΕΡΙΑ FC'}</p><h2>{team.name}</h2>{#if team.description}<p class="preserve-lines">{team.description}</p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/if}
+      {#if selectedTeam}{@const team=selectedTeam}<article class="public-team-overview">{#if team.banner_url}<PublicImage src={team.banner_url} alt="" />{/if}<div><PublicSectionHeading eyebrow={team.level || data.site?.club?.name || 'ΛΕΥΤΕΡΙΑ FC'} title={team.name} />{#if team.description}<p class="preserve-lines">{team.description}</p>{/if}<a class="public-button" href={withTeam('/team?tab=roster')}>ΓΝΩΡΙΣΕ ΤΟΥΣ ΠΑΙΚΤΕΣ ↗</a></div></article>{/if}
       {#if !selectedTeam?.description && data.site?.club?.description}<p class="team-overview-description">{data.site.club.description}</p>{/if}
       <div class="team-overview-grid" data-testid="team-overview-sections">
         {#if lastMatch}<article class="team-overview-card team-overview-last-match" data-testid="team-last-match">
-          <div class="team-overview-card-heading"><h2 data-section-title>ΤΕΛΕΥΤΑΙΟΣ ΑΓΩΝΑΣ</h2><a href={withTeam('/team?tab=results')}>ΟΛΑ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a></div>
+          <div class="team-overview-card-heading">
+            <PublicSectionHeading eyebrow={lastMatch.competition || teamName} title="ΤΕΛΕΥΤΑΙΟΣ ΑΓΩΝΑΣ" />
+            <a href={withTeam('/team?tab=results')}>ΟΛΑ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a></div>
           {#if lastMatch}
             <p><time datetime={lastMatch.match_date}>{greekDate(lastMatch.match_date)}</time>{#if lastMatch.venue} · {lastMatch.venue}{/if}</p>
             <p class="team-last-score"><span>{lastMatch.home_team}</span><strong>{lastMatch.home_score} - {lastMatch.away_score}</strong><span>{lastMatch.away_team}</span></p>
@@ -160,7 +164,9 @@
           {:else}<p class="team-overview-empty">Δεν υπάρχουν δημοσιευμένοι ολοκληρωμένοι αγώνες.</p>{/if}
         </article>{/if}
         <article class="team-overview-card team-overview-roster" data-testid="team-overview-roster">
-          <div class="team-overview-card-heading"><h2 data-section-title>ΡΟΣΤΕΡ</h2><a href={withTeam('/team?tab=roster')}>ΟΛΟΙ ΟΙ ΠΑΙΚΤΕΣ ↗</a></div>
+          <div class="team-overview-card-heading">
+            <PublicSectionHeading eyebrow={teamName} title="ΡΟΣΤΕΡ" />
+            <a href={withTeam('/team?tab=roster')}>ΟΛΟΙ ΟΙ ΠΑΙΚΤΕΣ ↗</a></div>
           {#if overviewPlayers.length}
             <ul class="team-overview-roster-list" aria-label="Προεπισκόπηση ρόστερ">
               {#each overviewPlayers as player (player.id)}
@@ -174,15 +180,18 @@
           {:else}<p class="team-overview-empty">Δεν έχουν δημοσιευτεί παίκτες.</p>{/if}
         </article>
         <article class="team-overview-card" data-testid="team-overview-next-match">
-          <div class="team-overview-card-heading"><h2 data-section-title>ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ</h2><a href={withTeam('/team?tab=schedule')}>ΠΡΟΓΡΑΜΜΑ ↗</a></div>
+          <div class="team-overview-card-heading">
+            <PublicSectionHeading eyebrow={nextFixture?.competition || teamName} title="ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ" />
+            <a href={withTeam('/team?tab=schedule')}>ΠΡΟΓΡΑΜΜΑ ↗</a></div>
           {#if nextFixture}
             <p><time datetime={nextFixture.match_date}>{greekDate(nextFixture.match_date)}</time>{#if nextFixture.venue} · {nextFixture.venue}{/if}</p>
             <p class="team-next-match-score"><span>{nextFixture.home_team}</span><strong>VS</strong><span>{nextFixture.away_team}</span></p>
-            {#if nextFixture.competition}<p class="team-match-status">{nextFixture.competition}</p>{/if}
           {:else}<p class="team-overview-empty">Δεν υπάρχει δημοσιευμένος επόμενος αγώνας.</p>{/if}
         </article>
         <article class="team-overview-card" data-testid="team-overview-results">
-          <div class="team-overview-card-heading"><h2 data-section-title>ΠΡΟΣΦΑΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ</h2><a href={withTeam('/team?tab=results')}>ΟΛΟΙ ΟΙ ΑΓΩΝΕΣ ↗</a></div>
+          <div class="team-overview-card-heading">
+            <PublicSectionHeading eyebrow={teamName} title="ΠΡΟΣΦΑΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ" />
+            <a href={withTeam('/team?tab=results')}>ΟΛΟΙ ΟΙ ΑΓΩΝΕΣ ↗</a></div>
           {#if recentResults.length}
             <ul class="team-overview-results-list">{#each recentResults as fixture (fixture.id)}
               <li><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time><span>{fixture.home_team}</span><strong>{fixture.home_score}–{fixture.away_score}</strong><span>{fixture.away_team}</span></li>
@@ -190,7 +199,9 @@
           {:else}<p class="team-overview-empty">Δεν έχουν δημοσιευτεί αποτελέσματα.</p>{/if}
         </article>
         <article class="team-overview-card" data-testid="team-overview-standings">
-          <div class="team-overview-card-heading"><h2 data-section-title>ΒΑΘΜΟΛΟΓΙΑ</h2><a href={withTeam('/team/standings')}>ΠΛΗΡΗΣ ΒΑΘΜΟΛΟΓΙΑ ↗</a></div>
+          <div class="team-overview-card-heading">
+            <PublicSectionHeading eyebrow={competitions.length === 1 ? competitions[0] : teamName} title="ΒΑΘΜΟΛΟΓΙΑ" />
+            <a href={withTeam('/team/standings')}>ΠΛΗΡΗΣ ΒΑΘΜΟΛΟΓΙΑ ↗</a></div>
           {#if firstTeamStandings.length}
             <div class="team-overview-table-wrap"><table><caption class="sr-only">Προεπισκόπηση βαθμολογίας {selectedTeam?.name??'Πρώτης ομάδας'}</caption>
               <thead><tr><th scope="col">#</th><th scope="col">ΟΜΑΔΑ</th><th scope="col">ΑΓ</th><th scope="col">Β</th></tr></thead>
@@ -199,14 +210,18 @@
           {:else}<p class="team-overview-empty">Δεν έχει δημοσιευτεί βαθμολογία.</p>{/if}
         </article>
         <article class="team-overview-card team-overview-statistics" data-testid="team-overview-statistics">
-          <div class="team-overview-card-heading"><h2 data-section-title>ΣΤΑΤΙΣΤΙΚΑ ΟΜΑΔΑΣ</h2><a href={withTeam('/team?tab=statistics')}>ΣΤΑΤΙΣΤΙΚΑ ↗</a></div>
+          <div class="team-overview-card-heading">
+            <PublicSectionHeading eyebrow={teamName} title="ΣΤΑΤΙΣΤΙΚΑ ΟΜΑΔΑΣ" />
+            <a href={withTeam('/team?tab=statistics')}>ΣΤΑΤΙΣΤΙΚΑ ↗</a></div>
           <dl>{#each [['ΣΥΜΜΕΤΟΧΕΣ',recordedTotals.appearances],['ΓΚΟΛ',recordedTotals.goals],['ΑΣΙΣΤ',recordedTotals.assists],['ΛΕΠΤΑ',recordedTotals.minutes]] as [label,value] (label)}
             <div><dt>{label}</dt><dd>{value===null?'—':value}</dd></div>
           {/each}</dl>
           {#if !recordedTotals.appearances&&!recordedTotals.goals&&!recordedTotals.assists&&!recordedTotals.minutes}<p class="team-overview-empty">Δεν έχουν δημοσιευτεί στατιστικά.</p>{/if}
         </article>
         <article class="team-overview-card" data-testid="team-overview-staff">
-          <div class="team-overview-card-heading"><h2 data-section-title>ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</h2><a href={withTeam('/team?tab=staff')}>ΟΛΟ ΤΟ ΕΠΙΤΕΛΕΙΟ ↗</a></div>
+          <div class="team-overview-card-heading">
+            <PublicSectionHeading eyebrow={teamName} title="ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ" />
+            <a href={withTeam('/team?tab=staff')}>ΟΛΟ ΤΟ ΕΠΙΤΕΛΕΙΟ ↗</a></div>
           {#if overviewStaff.length}<div class="team-overview-staff-list">{#each overviewStaff as person (person.id)}<a href={profileInTeam('staff',person)}><PublicImage src={person.image_url} alt="" eager={false}/><span><strong>{person.name}</strong><small>{person.role}</small></span><b aria-hidden="true">↗</b></a>{/each}</div>
           {:else}<p class="team-overview-empty">Δεν έχει δημοσιευτεί τεχνικό επιτελείο.</p>{/if}
         </article>
@@ -215,7 +230,9 @@
       <div id="standings" class="standings-anchor" data-testid="team-scoped-standings">
         {#if firstTeamStandings.length}
           {#each competitions as competition}
-            <div class="section-heading"><h2 data-section-title>ΒΑΘΜΟΛΟΓΙΑ</h2><p>{competition}</p></div>
+            <div class="section-heading">
+              <PublicSectionHeading eyebrow={competition || teamName} title="ΒΑΘΜΟΛΟΓΙΑ" />
+            </div>
             <div class="table-scroll"><table>
               <caption class="sr-only">Βαθμολογία {competition} · {selectedTeam?.name ?? 'ΛΕΥΤΕΡΙΑ FC'}</caption>
               <thead><tr><th scope="col">ΟΜΑΔΑ</th><th scope="col">ΑΓ</th><th scope="col">Ν</th><th scope="col">Ι</th><th scope="col">Η</th><th scope="col">ΓΚΟΛ</th><th scope="col">Β</th></tr></thead>
@@ -259,7 +276,7 @@
       {#if filtered.length}
         <div id="roster-results" class="table-scroll roster-table-frame" data-testid="team-roster-table">
           <table class="roster-table">
-            <caption data-testid="team-roster-season">ΠΡΩΤΗ ΟΜΑΔΑ — ΣΕΖΟΝ {currentSeason?.name ?? '—'}</caption>
+            <caption data-testid="team-roster-season">{teamName} — ΣΕΖΟΝ {currentSeason?.name ?? '—'}</caption>
             <thead><tr><th scope="col">#</th><th scope="col">ΠΑΙΚΤΗΣ</th><th scope="col">ΘΕΣΗ</th><th scope="col">ΓΚΟΛ</th><th scope="col">ΑΣΙΣΤ</th><th scope="col">ΛΕΠΤΑ</th></tr></thead>
             <tbody>{#each filtered as player (player.id)}
               <tr>
@@ -279,14 +296,26 @@
         <p class="public-empty">{players.length ? 'Δεν βρέθηκαν παίκτες με αυτά τα φίλτρα.' : 'Δεν έχουν δημοσιευτεί παίκτες.'}</p>
       {/if}
     {:else if data.tab === 'staff'}
-      <div class="section-heading"><h2 data-section-title>ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</h2></div><div class="people-grid">{#each staff as person (person.id)}<a class="person-card" href={profileInTeam('staff',person)}><div class="person-image"><PublicImage src={person.image_url} alt="" /></div><div class="person-card-copy"><p>{person.role}<span aria-hidden="true">↗</span></p><h3>{person.name}</h3><span class="profile-label">ΓΝΩΡΙΣΕ ΤΟ ΕΠΙΤΕΛΕΙΟ</span></div></a>{:else}<p class="public-empty">Δεν έχει δημοσιευτεί τεχνικό επιτελείο.</p>{/each}</div>
+      <div class="section-heading">
+        <PublicSectionHeading eyebrow={teamName} title="ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ" />
+      </div>
+      <div class="people-grid">{#each staff as person (person.id)}<a class="person-card" href={profileInTeam('staff',person)}><div class="person-image"><PublicImage src={person.image_url} alt="" /></div><div class="person-card-copy"><p>{person.role}<span aria-hidden="true">↗</span></p><h3>{person.name}</h3><span class="profile-label">ΓΝΩΡΙΣΕ ΤΟ ΕΠΙΤΕΛΕΙΟ</span></div></a>{:else}<p class="public-empty">Δεν έχει δημοσιευτεί τεχνικό επιτελείο.</p>{/each}</div>
     {:else if data.tab === 'statistics'}
-      <div class="section-heading"><h2 data-section-title>ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ</h2></div><p class="table-description">Τα καταγεγραμμένα στοιχεία της ομάδας. Η παύλα σημαίνει ότι δεν υπάρχει καταγεγραμμένο στοιχείο.</p>
+      <div class="section-heading">
+        <PublicSectionHeading eyebrow={teamName} title="ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ" />
+      </div>
+      <p class="table-description">Τα καταγεγραμμένα στοιχεία της ομάδας. Η παύλα σημαίνει ότι δεν υπάρχει καταγεγραμμένο στοιχείο.</p>
       {#if players.length}<div class="table-scroll"><table><caption class="sr-only">Στατιστικά παικτών {selectedTeam?.name ?? 'της ομάδας'}</caption><thead><tr><th scope="col">ΠΑΙΚΤΗΣ</th><th scope="col">ΣΥΜΜΕΤΟΧΕΣ</th><th scope="col">ΓΚΟΛ</th><th scope="col">ΑΣΙΣΤ</th><th scope="col">ΛΕΠΤΑ</th><th scope="col">ΚΙΤΡΙΝΕΣ</th><th scope="col">ΚΟΚΚΙΝΕΣ</th></tr></thead><tbody>{#each players as player (player.id)}<tr><th scope="row"><a href={profileInTeam('player',player)}>{player.number} · {player.name} ↗</a></th><td>{player.statistics?.appearances ?? '—'}</td><td class="points">{player.statistics?.goals ?? '—'}</td><td>{player.statistics?.assists ?? '—'}</td><td>{player.statistics?.minutes_played ?? '—'}</td><td>{player.statistics?.yellow_cards ?? '—'}</td><td>{player.statistics?.red_cards ?? '—'}</td></tr>{/each}</tbody></table></div>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί στοιχεία παικτών.</p>{/if}
     {:else if data.tab === 'gallery'}
-      <div class="section-heading"><h2 data-section-title>ΣΤΙΓΜΕΣ ΤΗΣ ΟΜΑΔΑΣ</h2></div><div class="gallery-grid">{#each gallery as image (image.id)}<figure><PublicImage src={image.image_url} alt={image.title} /><figcaption><p class="public-eyebrow">{image.category}</p><h3>{image.title}</h3>{#if image.description}<p>{image.description}</p>{/if}</figcaption></figure>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί φωτογραφίες.</p>{/each}</div>
+      <div class="section-heading">
+        <PublicSectionHeading eyebrow={teamName} title="ΣΤΙΓΜΕΣ ΤΗΣ ΟΜΑΔΑΣ" />
+      </div>
+      <div class="gallery-grid">{#each gallery as image (image.id)}<figure><PublicImage src={image.image_url} alt={image.title} /><figcaption><p class="public-eyebrow">{image.category}</p><h3>{image.title}</h3>{#if image.description}<p>{image.description}</p>{/if}</figcaption></figure>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί φωτογραφίες.</p>{/each}</div>
     {:else if data.tab === 'venues'}
-      <div class="section-heading"><h2 data-section-title>ΤΑ ΓΗΠΕΔΑ ΜΑΣ</h2></div><div class="venue-grid">{#each venues as venue (venue.id)}<article class="venue-card">{#if venue.image_url}<PublicImage src={venue.image_url} alt={venue.name} />{/if}<div><p class="public-eyebrow">{venue.is_home_ground ? 'Η ΕΔΡΑ ΜΑΣ' : 'ΓΗΠΕΔΟ'}</p><h3>{venue.name}</h3>{#if venue.address || venue.city}<p>{[venue.address,venue.city,venue.country].filter(Boolean).join(', ')}</p>{/if}<dl>{#if venue.surface}<div><dt>ΕΠΙΦΑΝΕΙΑ</dt><dd>{venue.surface}</dd></div>{/if}{#if venue.capacity !== null}<div><dt>ΧΩΡΗΤΙΚΟΤΗΤΑ</dt><dd>{venue.capacity}</dd></div>{/if}</dl>{#if mapHref(venue.map_url)}<a class="public-button public-button-outline" href={mapHref(venue.map_url)!} target="_blank" rel="noreferrer">ΧΑΡΤΗΣ ↗</a>{/if}</div></article>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί γήπεδα.</p>{/each}</div>
+      <div class="section-heading">
+        <PublicSectionHeading eyebrow={teamName} title="ΤΑ ΓΗΠΕΔΑ ΜΑΣ" />
+      </div>
+      <div class="venue-grid">{#each venues as venue (venue.id)}<article class="venue-card">{#if venue.image_url}<PublicImage src={venue.image_url} alt={venue.name} />{/if}<div><p class="public-eyebrow">{venue.is_home_ground ? 'Η ΕΔΡΑ ΜΑΣ' : 'ΓΗΠΕΔΟ'}</p><h3>{venue.name}</h3>{#if venue.address || venue.city}<p>{[venue.address,venue.city,venue.country].filter(Boolean).join(', ')}</p>{/if}<dl>{#if venue.surface}<div><dt>ΕΠΙΦΑΝΕΙΑ</dt><dd>{venue.surface}</dd></div>{/if}{#if venue.capacity !== null}<div><dt>ΧΩΡΗΤΙΚΟΤΗΤΑ</dt><dd>{venue.capacity}</dd></div>{/if}</dl>{#if mapHref(venue.map_url)}<a class="public-button public-button-outline" href={mapHref(venue.map_url)!} target="_blank" rel="noreferrer">ΧΑΡΤΗΣ ↗</a>{/if}</div></article>{:else}<p class="public-empty">Δεν έχουν δημοσιευτεί γήπεδα.</p>{/each}</div>
     {/if}
   </section>{/if}
   {/snippet}
@@ -310,8 +339,7 @@
   .team-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-block:26px 56px}
   .team-overview-card{min-width:0;padding:clamp(16px,2vw,24px);border:1px solid var(--lf-color-border);border-inline-start:3px solid var(--public-gold);background:linear-gradient(125deg,var(--lf-color-surface),color-mix(in srgb,var(--lf-color-bg) 85%,var(--lf-color-surface)));transition:border-color .22s ease,transform .22s ease,background-color .22s ease}
   .team-overview-card:hover{border-color:color-mix(in srgb,var(--public-gold) 60%,var(--lf-color-border));transform:translateY(-2px)}
-  .team-overview-card-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
-  .team-overview-card-heading h2{margin:0;font:800 clamp(18px,2vw,25px)/1.05 'Fira Sans Extra Condensed',sans-serif;letter-spacing:.025em}
+  .team-overview-card-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;margin-bottom:16px}
   .team-overview-card-heading>a{flex:none;color:var(--public-gold);font-size:11px;font-weight:800;letter-spacing:.035em;text-align:right}
   .team-overview-empty{margin:0;padding:12px 0;color:var(--lf-color-muted);font-size:14px;line-height:1.6}
   .team-overview-card>p:not(.team-overview-empty){color:var(--lf-color-muted);font-size:13px}
@@ -348,7 +376,7 @@
   .team-overview-staff-list strong{font-size:13px;transition:color .18s ease}
   .team-overview-staff-list small{color:var(--public-gold);font-size:10px;text-transform:uppercase}
   .team-overview-staff-list b{color:var(--public-gold)}
-  @media(max-width:720px){.team-overview-grid{grid-template-columns:minmax(0,1fr);gap:12px;margin-block:18px 38px}.team-overview-roster{grid-row:auto}.team-overview-card-heading h2{font-size:20px}.team-overview-results-list li{grid-template-columns:78px minmax(0,1fr) auto minmax(0,1fr);gap:6px;font-size:10px}.team-overview-results-list time{font-size:9px}.team-overview-statistics dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:720px){.team-overview-grid{grid-template-columns:minmax(0,1fr);gap:12px;margin-block:18px 38px}.team-overview-roster{grid-row:auto}.team-overview-results-list li{grid-template-columns:78px minmax(0,1fr) auto minmax(0,1fr);gap:6px;font-size:10px}.team-overview-results-list time{font-size:9px}.team-overview-statistics dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(prefers-reduced-motion:reduce){.team-overview-card,.team-overview-player strong,.team-overview-staff-list strong{transition:none}.team-overview-card:hover{transform:none}}
   .team-last-score{display:flex;gap:16px;align-items:center;justify-content:space-between;margin:14px 0;font-weight:700}
   .team-last-score strong{font:800 32px/1 'Fira Sans Extra Condensed',sans-serif}

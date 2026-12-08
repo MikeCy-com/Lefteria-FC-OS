@@ -36,6 +36,7 @@
         <strong>ΕΝΗΜΕΡΩΣΗ ΨΗΦΟΦΟΡΙΑΣ</strong>
         <p>Η ψηφοφορία γίνεται μόνο στην εφαρμογή με επαληθευμένο λογαριασμό φιλάθλου, όταν η περίοδος είναι ανοικτή. Δεν υποβάλλονται ούτε αλλάζουν ψήφοι από αυτή τη δημόσια σελίδα.</p>
       </div>
+      <p data-section-eyebrow>{month || 'Παίκτης του μήνα'}</p>
       <h2 id="potm-results-title" data-section-title>{result.status === 'published' ? 'ΔΗΜΟΣΙΕΥΜΕΝΑ ΑΠΟΤΕΛΕΣΜΑΤΑ' : 'ΠΟΔΟΣΦΑΙΡΙΣΤΕΣ ΠΡΩΤΗΣ ΟΜΑΔΑΣ'}</h2>
       {#if result.status === 'published'}
         {#if result.source === 'native-closed'}

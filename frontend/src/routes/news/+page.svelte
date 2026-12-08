@@ -78,7 +78,10 @@
         </article>
       {/if}
       {#if remainingArticles.length}
-        {#if featuredArticle}<h2 class="news-list-title" data-section-title>Τελευταία νέα</h2>{/if}
+        {#if featuredArticle}
+          <p data-section-eyebrow>{data.newsScope === 'lefteria_fc_academy' ? 'Ακαδημία' : data.newsScope === 'lefteria_fc' ? 'Πρώτη ομάδα' : 'Από τον σύλλογο'}</p>
+          <h2 class="news-list-title" data-section-title>Τελευταία νέα</h2>
+        {/if}
         <NewsCards articles={remainingArticles} newsScope={data.newsScope} />
       {:else if !featuredArticle}
         <p class="public-empty" data-testid="public-news-empty">Δεν υπάρχουν δημοσιευμένα νέα.</p>

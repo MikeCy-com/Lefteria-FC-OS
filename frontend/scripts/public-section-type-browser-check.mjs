@@ -134,7 +134,10 @@ try{
           assert.equal(await page.locator('#philosophy-approach-heading + .philosophy-approaches').count(), 1);
         }
         if(route==='/team?tab=schedule'){
-          const iconSharesLine=await page.locator('#public-fixture-schedule-title').evaluate(heading=>{
+          const schedule = page.getByTestId('reference-fixture-schedule');
+          assert.equal(await schedule.locator('[data-section-eyebrow] + #public-fixture-schedule-title').count(), 1);
+          assert.equal(await schedule.locator('[data-section-eyebrow]').textContent(), 'Fixture FC');
+          const iconSharesLine=await schedule.locator('#public-fixture-schedule-title').evaluate(heading=>{
             const icon=heading.querySelector('svg').getBoundingClientRect();
             const text=document.createRange();
             text.selectNodeContents(heading.querySelector('span').firstChild);

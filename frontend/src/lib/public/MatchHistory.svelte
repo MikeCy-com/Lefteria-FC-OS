@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublicSectionHeading from './PublicSectionHeading.svelte';
   import type { PublicFixture } from './types';
   import { greekDate } from './content';
   import { fixturePublicLink } from './public-urls';
@@ -11,7 +12,7 @@
 {#if history.results.length}
   <section class="encounters" aria-labelledby="encounters-title">
     <header>
-      <h2 id="encounters-title" data-section-title>Ιστορικό αναμετρήσεων</h2>
+      <PublicSectionHeading id="encounters-title" eyebrow={fixture.home_team + ' – ' + fixture.away_team} title="Ιστορικό αναμετρήσεων" />
       <span>{history.results.length} {history.results.length === 1 ? 'αγώνας' : 'αγώνες'}</span>
     </header>
     <dl>
@@ -34,7 +35,6 @@
 <style>
   .encounters{margin-top:1rem;background:var(--lf-color-surface);border:1px solid var(--lf-color-border);padding:clamp(14px,2.4vw,28px)}
   header{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
-  h2{margin:0;font:800 clamp(1.35rem,2.1vw,1.9rem)/1.1 var(--club-display)}
   header span{color:var(--lf-color-accent);font-weight:700}
   dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:1rem 0}
   dl div{display:flex;flex-direction:column-reverse;justify-content:flex-end;align-items:center;text-align:center;padding:.6rem .3rem;border:1px solid var(--lf-color-border);background:var(--lf-color-bg)}
