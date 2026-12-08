@@ -964,6 +964,13 @@ BEGIN
     PERFORM club.read_mobile_matchday_awards(gen_random_uuid(),'35799000000','player',clock_timestamp()+interval '1 hour',0);
   EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
   IF NOT denied THEN RAISE EXCEPTION 'Forged matchday award identity accepted'; END IF;
+  IF has_table_privilege(current_user,'club.training_session_clocks','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES') OR
+    has_table_privilege(current_user,'club.training_session_watches','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES') OR
+    has_function_privilege(current_user,'club.require_training_clock_plan(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.mobile_training_clock(uuid,bigint,uuid,text,text,timestamptz,text,text,integer)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.mobile_pair_training_watch(uuid,bigint,uuid,text,text,timestamptz,text,text,text)','EXECUTE') OR
+    NOT has_function_privilege(current_user,'club.watch_training_clock(bytea,text,integer)','EXECUTE')
+    THEN RAISE EXCEPTION 'Training clock permissions are unsafe'; END IF;
   IF has_table_privilege(current_user,'club.match_rotation_watches','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES') OR
     NOT has_function_privilege(current_user,'club.mobile_pair_rotation_watch(uuid,bigint,uuid,text,text,timestamptz,text,text,text)','EXECUTE') OR
     NOT has_function_privilege(current_user,'club.watch_rotation_clock(bytea,text,integer,integer)','EXECUTE')

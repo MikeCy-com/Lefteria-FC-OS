@@ -245,6 +245,7 @@ app.MapMobileCalendar();
 app.MapMobileMatchWorkspace();
 app.MapMobileRotationClock();
 app.MapMatchRotationWatch();
+app.MapTrainingClock();
 app.MapMobileCoachAttendance();
 app.MapMobileMatchday();
 app.MapMobileGroupChat();

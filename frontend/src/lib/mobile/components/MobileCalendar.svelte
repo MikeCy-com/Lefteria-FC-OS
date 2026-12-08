@@ -7,6 +7,7 @@
     calendarMonthDays, calendarMatchStatus, calendarMatchTeams, groupCalendarMatches, isCompletedMatch, calendarOrganizationLabel, calendarWeekDays, clubToday, formatCalendarDate, safeCalendarLink, shiftCalendarMonth } from '../calendar.ts';
   import type { AvailabilityStatus, CalendarKind, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses, MatchListGroup } from '../calendar.ts';
   import MobileIcon from './MobileIcon.svelte';
+  import MobileCoachTrainingClock from './MobileCoachTrainingClock.svelte';
   import MobileMatchWorkspace from './MobileMatchWorkspace.svelte';
   import MobileMatchday from './MobileMatchday.svelte';
   import type {MobileAuthController} from '../controller.ts';
@@ -377,6 +378,9 @@
               <p class="reply-state" class:unanswered={!ownResponse} data-status={ownResponse?.status}>{ownResponse ? `Αποθηκεύτηκε · ${responseLabel(ownResponse.status)}` : 'Δεν έχει δοθεί απάντηση.'}</p>
               </div>
             {:else if staff}
+              {#if role==='coach' && matchController && item.kind==='training' && item.id.startsWith('os-training-') && item.date===today && !item.is_cancelled && item.organization_id==='lefteria_fc_academy'}
+                {#key item.id}<MobileCoachTrainingClock controller={matchController} {item}/>{/key}
+              {/if}
               {#if matchController && item.kind==='match' && !item.is_cancelled && (role==='coach'||role==='management')}
                 <button type="button" class="replies-toggle" aria-expanded={matchWorkspaceKey===key} disabled={busy}
                   onclick={()=>matchWorkspaceKey=matchWorkspaceKey===key?null:key}>Αποστολή, εναλλαγές & στατιστικά {matchWorkspaceKey===key?'−':'+'}</button>

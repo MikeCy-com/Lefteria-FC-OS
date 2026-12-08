@@ -34,16 +34,16 @@ public final class WatchSmoke extends Instrumentation {
 
     @Override public void callActivityOnResume(Activity resumed) {
         super.callActivityOnResume(resumed);
-        if (resumed instanceof MatchActivity) { activity = resumed; resumes++; }
+        if (resumed instanceof MatchActivity || resumed instanceof TrainingActivity) { activity = resumed; resumes++; }
     }
 
     @Override public void callActivityOnPause(Activity paused) {
-        if (paused instanceof MatchActivity) { pauses++; if (activity == paused) activity = null; }
+        if (paused instanceof MatchActivity || paused instanceof TrainingActivity) { pauses++; if (activity == paused) activity = null; }
         super.callActivityOnPause(paused);
     }
 
     @Override public void callActivityOnDestroy(Activity destroyed) {
-        if (destroyed instanceof MatchActivity) { destroys++; if (activity == destroyed) activity = null; }
+        if (destroyed instanceof MatchActivity || destroyed instanceof TrainingActivity) { destroys++; if (activity == destroyed) activity = null; }
         super.callActivityOnDestroy(destroyed);
     }
 
@@ -70,9 +70,26 @@ public final class WatchSmoke extends Instrumentation {
             TextView confirm = waitText(Pattern.compile("Έγινε η αλλαγή"));
             runOnMainSync(() -> confirm.requestRectangleOnScreen(new Rect(0, 0, confirm.getWidth(), confirm.getHeight()), true));
             captureSyntheticClock();
-            notificationConfirmation().actionIntent.send();
+            notificationConfirmation(false).actionIntent.send();
             waitText(Pattern.compile("Δεν απομένουν προγραμματισμένες αλλαγές\\."));
-            report.putString("summary", "pairing and one substitution confirmed");
+            click("Τερματισμός παρακολούθησης");
+            click("Προπόνηση");
+            click("Σύνδεση προπόνησης");
+            TextView trainingCode=waitText(Pattern.compile("(?:[A-F0-9]{4} ){5}[A-F0-9]{4}"));
+            runOnMainSync(() -> displayed.set(trainingCode.getText().toString().replace(" ", "").toLowerCase(Locale.ROOT)));
+            fixtureCommand("training-pair",new JSONObject().put("code",displayed.get()));
+            waitText(Pattern.compile("Έτοιμο πλάνο"));
+            click("Έναρξη προπόνησης");
+            waitText(Pattern.compile("1/2 · Άσκηση δοκιμής"));
+            click("Παύση");
+            waitText(Pattern.compile("Σε παύση"));
+            click("Συνέχεια");
+            waitText(Pattern.compile("Παύση"));
+            fixtureCommand("training-boundary",new JSONObject());
+            waitText(Pattern.compile("Διάλειμμα"));
+            notificationConfirmation(true).actionIntent.send();
+            waitText(Pattern.compile("2/2 · Αποκατάσταση δοκιμής"));
+            report.putString("summary", "pairing and one substitution confirmed; training break and next drill confirmed");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable error) {
             AtomicReference<String> state = new AtomicReference<>();
@@ -157,20 +174,25 @@ public final class WatchSmoke extends Instrumentation {
         } finally { bitmap.recycle(); }
     }
 
-    private Notification.Action notificationConfirmation() throws Exception {
+    private Notification.Action notificationConfirmation(boolean training) throws Exception {
         NotificationManager manager = getTargetContext().getSystemService(NotificationManager.class);
         long deadline = SystemClock.elapsedRealtime() + 5000;
         while (SystemClock.elapsedRealtime() < deadline) {
             for (StatusBarNotification active : manager.getActiveNotifications()) {
                 Notification note = active.getNotification();
                 // Android may also post a channel/group summary. Inspect the app's actual due alert.
-                if (active.getId() != MatchService.DUE || !"match-due".equals(note.getChannelId())) continue;
+                if (active.getId() != (training ? 502 : MatchService.DUE) ||
+                    !(training ? "training-boundary" : "match-due").equals(note.getChannelId())) continue;
                 String title = String.valueOf(note.extras.getCharSequence(Notification.EXTRA_TITLE));
                 String text = String.valueOf(note.extras.getCharSequence(Notification.EXTRA_TEXT));
-                if (note.visibility != Notification.VISIBILITY_PRIVATE || !"Λευτεριά · Αγώνας".equals(title)
-                    || !"Ώρα για την επόμενη αλλαγή.".equals(text))
+                if (note.visibility != Notification.VISIBILITY_PRIVATE || !(training ? "Λευτεριά · Προπόνηση" : "Λευτεριά · Αγώνας").equals(title)
+                    || !(training ? "Διάλειμμα. Επόμενη άσκηση: Αποκατάσταση δοκιμής" : "Ώρα για την επόμενη αλλαγή.").equals(text))
                     throw new IllegalStateException("Unexpected due notification: visibility=" + note.visibility + ", title=" + title + ", text=" + text);
-                if (note.actions == null || note.actions.length != 1 || !"Έγινε".contentEquals(note.actions[0].title)
+                if (training && (!text.contentEquals(note.extras.getCharSequence(Notification.EXTRA_BIG_TEXT, ""))
+                        || note.publicVersion == null || note.publicVersion.actions != null && note.publicVersion.actions.length > 0
+                        || !"Άνοιξε την προπόνηση για την ενημέρωση.".contentEquals(note.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT, ""))))
+                    throw new IllegalStateException("Training reminder must name the drill privately and redact the lock screen");
+                if (note.actions == null || note.actions.length != 1 || !(training ? "Επόμενη άσκηση" : "Έγινε").contentEquals(note.actions[0].title)
                     || !note.actions[0].isAuthenticationRequired() || note.actions[0].actionIntent == null)
                     throw new IllegalStateException("Missing single protected notification action");
                 return note.actions[0];
