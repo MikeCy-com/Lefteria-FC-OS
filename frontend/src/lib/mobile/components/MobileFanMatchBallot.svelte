@@ -47,7 +47,6 @@
     clearTimer();
     ballot = null;
     loading = true;
-    saving = false;
     error = '';
     notice = '';
     try {
@@ -78,7 +77,13 @@
     notice = '';
     try {
       const result = await controller.castFanMatchVote(fixtureId, playerId);
-      if (current !== revision) return;
+      if (!alive) return;
+      if (current !== revision) {
+        // The deadline read may have counted votes before this write committed,
+        // even if it later saw this Fan's selection. Read the tally after the write.
+        await load(true);
+        return;
+      }
       if (result.voting_open && deadlineReached(result)) {
         if (await load(true)) notice = 'Η ψήφος σου καταχωρίστηκε.';
       } else {
@@ -86,14 +91,22 @@
         notice = 'Η ψήφος σου καταχωρίστηκε.';
       }
     } catch (cause) {
-      if (current !== revision) return;
-      if (cause && typeof cause === 'object' && 'status' in cause && cause.status === 409) {
+      if (!alive) return;
+      const status = cause && typeof cause === 'object' && 'status' in cause ? cause.status : undefined;
+      if (current !== revision) {
+        if (typeof status !== 'number' || status === 408 || status >= 500) {
+          // A lost response cannot tell us whether the vote was recorded.
+          await load(true);
+        }
+        return;
+      }
+      if (status === 409) {
         if (await load(true)) notice = 'Η ψηφοφορία έχει ενημερωθεί.';
       } else {
         error = 'Η ψήφος σου δεν επιβεβαιώθηκε. Δοκίμασε ξανά.';
       }
     } finally {
-      if (current === revision) saving = false;
+      if (alive) saving = false;
     }
   }
 
