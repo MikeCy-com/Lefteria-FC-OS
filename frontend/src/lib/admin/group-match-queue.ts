@@ -1,7 +1,8 @@
-export type MatchQueueRow={opponent_id:string;playing_field_id:string;match_date:string;kickoff_local:string;competition:string;home_game:boolean;arrival_local?:string;match_type?:string;google_maps_url?:string};
+export type MatchQueueRow={opponent_id:string;playing_field_id:string;match_date:string;kickoff_local:string;competition:string;home_game:boolean;arrival_local?:string;match_type?:string;google_maps_url?:string;season_id?:string};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validMatchQueueRow(row:MatchQueueRow):boolean{
-  return uuid.test(row.opponent_id)&&uuid.test(row.playing_field_id)&&
+  return (row.season_id === undefined || (typeof row.season_id === 'string' && row.season_id.trim().length > 0 && row.season_id.length <= 128)) &&
+    uuid.test(row.opponent_id)&&uuid.test(row.playing_field_id)&&
     /^\d{4}-\d{2}-\d{2}$/.test(row.match_date)&&Number.isFinite(Date.parse(row.match_date))&&
     new Date(row.match_date).toISOString().slice(0,10)===row.match_date&&
     /^([01]\d|2[0-3]):[0-5]\d$/.test(row.kickoff_local)&&

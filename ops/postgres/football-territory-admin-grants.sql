@@ -68,8 +68,10 @@ GRANT EXECUTE ON FUNCTION club.create_admin_football_resource(text,text,text,jso
 -- Helpers always execute within the owner-definer SQL; never grant their
 -- callable signatures or private table SELECT to a browser-facing role.
 REVOKE ALL ON FUNCTION club.authorize_admin_football(text,text),
-  club.admin_football_allowed(uuid,text,text,uuid,uuid,boolean)
-  FROM :"admin_auth_role", :"app_role";
+  club.admin_football_allowed(uuid,text,text,uuid,uuid,boolean),
+  club.selected_academy_match_season_name(text), club.academy_match_record_seasons(),
+  club.reject_match_season_change()
+  FROM PUBLIC, :"admin_auth_role", :"app_role";
 REVOKE ALL ON FUNCTION club.read_admin_football_directory(text,text),
   club.create_admin_football_resource(text,text,text,jsonb)
   FROM :"app_role";

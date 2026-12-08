@@ -27,6 +27,7 @@ DECLARE
   v_token_loc text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_token_team text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   v_result jsonb;
+  v_draft_data jsonb; v_invalid_season text; v_base text;
   v_match uuid;v_past_match uuid;v_sibling_match uuid;v_fixture text;v_staged_match uuid;
   v_native_source integer;v_member text:='ci_native_'||md5(gen_random_uuid()::text);
 BEGIN
@@ -280,10 +281,73 @@ BEGIN
     PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_match,2,'score',0,0,true);
     RAISE EXCEPTION 'cancelled_match_score_accepted';
   EXCEPTION WHEN unique_violation THEN NULL; END;
+  -- The season belongs to the match at creation. Exercise the existing
+  -- scoped writer with all twelve optional/required details plus the selector.
+  IF EXISTS(SELECT FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
+      WHERE f->>'id'='os-match-'||v_match::text AND f ?| ARRAY['recorded_season_id','recorded_season','club_is_home'])
+    THEN RAISE EXCEPTION 'unassigned_draft_backfilled'; END IF;
+  SELECT digest INTO v_base FROM public_content.import_state WHERE id='initial';
+  IF v_base IS NULL THEN
+    v_base:=repeat('7',64);
+    INSERT INTO public_content.import_state(id,digest,source_repository,source_commit,environment,documents_count,sources_count,applied_at)
+      VALUES('initial',v_base,'MikeCy-com/Lefteria-FC',repeat('a',40),'development',0,0,clock_timestamp());
+  END IF;
+  INSERT INTO public_sections.snapshots(version,digest,base_public_digest,source_repository,source_commit,
+      environment,exported_at,applied_at,documents_count,sources_count,issues_count)
+    VALUES(99551,repeat('8',64),v_base,'MikeCy-com/Lefteria-FC',repeat('a',40),'development',
+      clock_timestamp(),clock_timestamp(),3,0,0);
+  INSERT INTO public_sections.documents(snapshot_version,kind,organization_id,id,data_json,display_order)
+    SELECT 99551,'season',owner,sid,jsonb_build_object('id',sid,'organization_id',owner,'name',season_name,
+        'is_current',NOT archived,'is_archived',archived,'competitions','[]'::jsonb),0
+    FROM (VALUES('lefteria_fc_academy','chosen','2026/27',false),
+        ('lefteria_fc_academy','archived','Previously archived',true),('lefteria_fc','club-only','2026/27',false)
+    ) s(owner,sid,season_name,archived);
+  INSERT INTO public_sections.current(id,snapshot_version) VALUES('current',99551)
+    ON CONFLICT(id) DO UPDATE SET snapshot_version=excluded.snapshot_version;
+
+  v_result:=club.read_admin_football_directory(v_token_loc,'lefteria_fc_academy');
+  IF v_result->'match_seasons' IS DISTINCT FROM '[{"id":"chosen","name":"2026/27"}]'::jsonb
+    OR club.read_admin_football_directory(v_token_team,'lefteria_fc')->'match_seasons' IS DISTINCT FROM '[]'::jsonb
+    THEN RAISE EXCEPTION 'native_match_season_directory_scope'; END IF;
+  v_draft_data:=jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,'group_id',v_group_a1,
+      'opponent_id',v_opp,'playing_field_id',v_field,'match_date',current_date-1,'kickoff_local','12:00','home_game',false,
+      'competition','League','arrival_local','11:30','match_type','official','google_maps_url','https://maps.app.goo.gl/ci-match');
+  FOREACH v_invalid_season IN ARRAY ARRAY['archived','club-only','missing'] LOOP
+    BEGIN
+      PERFORM club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
+        v_draft_data||jsonb_build_object('season_id',v_invalid_season));
+      RAISE EXCEPTION 'invalid_native_match_season_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  END LOOP;
+  BEGIN
+    PERFORM club.create_admin_football_resource(v_token_super,'lefteria_fc','match_draft',v_draft_data||'{"season_id":"chosen"}');
+    RAISE EXCEPTION 'academy_season_on_club_draft';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
+      (v_draft_data - 'home_game')||'{"season_id":"chosen"}');
+    RAISE EXCEPTION 'missing_native_home_side_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
+      (v_draft_data - 'arrival_local')||'{"season_id":"chosen","season_name":"Unverified title"}');
+    RAISE EXCEPTION 'client_native_season_name_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   v_result:=club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
-    jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,'group_id',v_group_a1,
-      'opponent_id',v_opp,'playing_field_id',v_field,'match_date',current_date-1,'kickoff_local','12:00','home_game',false));
+    v_draft_data||'{"season_id":"chosen"}');
   v_past_match:=(v_result->>'id')::uuid;
+  BEGIN
+    UPDATE club.football_match_drafts SET record_season_name='Replacement' WHERE id=v_past_match;
+    RAISE EXCEPTION 'mutable_native_match_season';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'football_match_season_is_immutable' THEN RAISE; END IF;
+  END;
+  IF EXISTS(SELECT FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
+      WHERE f->>'id'='os-match-'||v_past_match::text) THEN RAISE EXCEPTION 'season_draft_became_public'; END IF;
+  UPDATE public_sections.documents SET data_json=data_json||'{"name":"Later label","is_archived":true}'
+    WHERE snapshot_version=99551 AND organization_id='lefteria_fc_academy' AND id='chosen';
+  UPDATE club.academy_group_profiles SET season='2027/28' WHERE group_id=v_group_a1;
+
   PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_past_match,0,'publish',NULL,NULL,true);
   v_result:=club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',v_past_match,1,'score',0,0,true);
   IF v_result->>'status' IS DISTINCT FROM 'Completed' OR v_result->>'home_score' IS DISTINCT FROM '0'
@@ -297,7 +361,8 @@ BEGIN
     OR (SELECT count(*) FROM club.football_match_publication_revisions WHERE draft_id=v_past_match)<>3
     OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public_content.read_native_match_fixtures('lefteria_fc_academy')) f
       WHERE f->>'id'='os-match-'||v_past_match::text AND f->>'home_score'='2' AND f->>'away_score'='3'
-        AND f->>'home_team'='City Alpha Shared Opponent' AND f->>'away_team' LIKE '%CI U10 North')
+        AND f->>'home_team'='City Alpha Shared Opponent' AND f->>'away_team' LIKE '%CI U10 North'
+        AND f @> '{"recorded_season_id":"chosen","recorded_season":"2026/27","season":"2026/27","club_is_home":false,"recorded_match_category":"competitive"}')
   THEN RAISE EXCEPTION 'native_match_score_correction_not_projected'; END IF;
   IF NOT EXISTS(SELECT 1 FROM club.calendar_items WHERE kind='match' AND id='os-match-'||v_past_match::text
     AND source_collection='os_match' AND status='completed' AND NOT is_cancelled)
@@ -305,7 +370,8 @@ BEGIN
     THEN RAISE EXCEPTION 'native_calendar_completion_not_synchronized'; END IF;
   v_result:=club.read_admin_football_directory(v_token_loc,'lefteria_fc_academy');
   IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_result->'match_drafts') d
-    WHERE d->>'id'=v_past_match::text AND d->'publication'->>'version'='3')
+    WHERE d->>'id'=v_past_match::text AND d->'publication'->>'version'='3'
+      AND d @> '{"season_id":"chosen","season_name":"2026/27"}')
   THEN RAISE EXCEPTION 'native_match_missing_from_scoped_directory'; END IF;
 
   -- One canonical revision stream for private preparation and public results.

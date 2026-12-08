@@ -120,7 +120,7 @@ public static class AdminFootballTerritoryEndpoints
                 "group_assignment" or "opponent" or "playing_field" or
                 "training_base" or "match_draft") ||
                 body.Data.ValueKind != JsonValueKind.Object ||
-                body.Data.EnumerateObject().Count() > 12)
+                !ValidCatalogFields(body.Data, body.Kind, organization_id))
                 throw new WebAdminException(422, "football_catalog_invalid",
                     "Select an available catalogue operation and provide its details.");
 
@@ -138,6 +138,19 @@ public static class AdminFootballTerritoryEndpoints
           .Accepts<FootballCreate>("application/json")
           .ExcludeFromDescription();
         return endpoints;
+    }
+
+    private static bool ValidCatalogFields(JsonElement data, string kind, string? owner)
+    {
+        var fieldCount = 0;
+        var seasonFields = 0;
+        foreach (var field in data.EnumerateObject())
+        {
+            fieldCount++;
+            if (field.NameEquals("season_id")) seasonFields++;
+        }
+        var academySeason = seasonFields == 1 && kind == "match_draft" && owner == "lefteria_fc_academy";
+        return seasonFields <= 1 && fieldCount <= (academySeason ? 13 : 12);
     }
 
     private static bool ValidHost(string? value)=>value is {Length:>0 and <=128}&&value==value.Trim()&&!value.Any(char.IsControl);

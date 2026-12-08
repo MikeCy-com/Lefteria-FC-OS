@@ -210,9 +210,10 @@ internal sealed partial class TestDatabase
         await using var context = CreateContext();
         Check.True(!await context.Set<PublicSectionsSnapshotRecord>().AnyAsync(), "Empty rollback test requires no section snapshots.");
         await using var transaction = await context.Database.BeginTransactionAsync();
-        // Native ballots reference publication snapshots. Rehearse the empty
+        // Native match seasons and ballots refer to public section snapshots. Rehearse the empty
         // down/up operations in dependency order, inside the existing rollback
-        // transaction. Never drop populated ballot history or use CASCADE.
+        // transaction. Never drop populated history or use CASCADE.
+        await ExecuteMigrationOperationsAsync(context, "NativeAcademyMatchSeason", true);
         await ExecuteMigrationOperationsAsync(context, "PublicAcademyFixtureRecordFacts", true);
         await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", true);
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", true);
@@ -224,6 +225,7 @@ internal sealed partial class TestDatabase
         await ExecuteMigrationOperationsAsync(context, "PublicRosterPermalinks", false);
         await ExecuteMigrationOperationsAsync(context, "PublicMatchPermalinks", false);
         await ExecuteMigrationOperationsAsync(context, "PublicAcademyFixtureRecordFacts", false);
+        await ExecuteMigrationOperationsAsync(context, "NativeAcademyMatchSeason", false);
         await AssertBaseForeignKeyAsync(context);
         await transaction.RollbackAsync(); // Preserve grants and unrelated migration history.
     }

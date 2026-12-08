@@ -102,6 +102,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Club editor safe overrides, fresh locked authority, concurrency and atomic audit preserve initial import", ClubEditorAsync),
         ("First-team trials private GET enforces current FC grants, role and read-only contract", FirstTeamTrialAdminHttpAsync),
         ("First Team live Admin keeps exact authority, expiry and official-score isolation", FirstTeamLiveMatchAdminAsync),
+        ("Full Academy draft with season reaches the scoped writer while extra fields are rejected", AcademyMatchSeasonFieldsAsync),
         ("Official fan Reels use scoped draft and publication permissions", OfficialReelAdministrationHttpAsync),
         ("Website news CMS private GET serves published owner-scoped content and honors fresh role revocation", WebsiteNewsAdminHttpAsync),
         ("Website news drafts stay private and honor fresh version, owner, role and public-content boundaries", WebsiteNewsDraftWorkspaceHttpAsync),
@@ -743,6 +744,35 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         if (provided) payload["remember_days"] = days;
         using var request = Mutation(LoginPath, JsonContent.Create(payload));
         return await client.SendAsync(request);
+    }
+
+    private async Task AcademyMatchSeasonFieldsAsync()
+    {
+        using var client = Client();
+        var account = await database.SeedAsync(role: "super_admin", organizations: ["lefteria_fc_academy"]);
+        var cookie = (await LoginAsync(client, account)).Cookie;
+        // A missing territory is deliberate. The 403 from PostgreSQL proves that a
+        // complete 13-field request passed HTTP validation and reached the scoped writer.
+        var absent = Guid.NewGuid().ToString("D");
+        var data = new Dictionary<string, object>
+        {
+            ["scope_id"] = absent, ["location_id"] = absent, ["group_id"] = "example",
+            ["opponent_id"] = absent, ["playing_field_id"] = absent, ["home_game"] = false,
+            ["match_date"] = "2026-12-01", ["kickoff_local"] = "12:00", ["arrival_local"] = "11:30",
+            ["match_type"] = "official", ["competition"] = "League",
+            ["google_maps_url"] = "https://maps.app.goo.gl/fixture", ["season_id"] = "fixture-season"
+        };
+        async Task CheckFieldsAsync(int status, string code)
+        {
+            using var request = Mutation("/api/admin/football/territories?organization_id=lefteria_fc_academy",
+                JsonContent.Create(new { kind = "match_draft", data }));
+            request.Headers.Add("Cookie", cookie);
+            using var response = await client.SendAsync(request);
+            await ExpectJsonAsync(response, status, code);
+        }
+        await CheckFieldsAsync(403, "football_catalog_denied");
+        data.Add("extra_field", true);
+        await CheckFieldsAsync(422, "football_catalog_invalid");
     }
 
     private static HttpRequestMessage Mutation(string path, HttpContent content)

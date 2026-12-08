@@ -6,6 +6,7 @@ import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
+import { verifyAdminMatchSeasons } from './admin-match-season-journey.mjs';
 import { academyFixtures, publicSections, verifyAcademyJourney } from './public-academy-group-journey.mjs';
 
 const club='lefteria_fc', academy='lefteria_fc_academy';
@@ -203,6 +204,7 @@ try{
     await page.getByRole('heading',{name:group.name,exact:true}).first().waitFor();
     await page.setViewportSize({width,height:900});
     await verifyAcademyJourney({page,origin,width,group,setMode:value=>{mode=value;}});
+    await verifyAdminMatchSeasons(page,origin);
     await page.close();
   }
   const before=requests.length;
@@ -210,7 +212,7 @@ try{
   assert.equal(edge.status,404,'The internal SSR side-read is not a bare preview route.');
   assert.ok(!requests.slice(before).some(row=>row.target===navPath),'Bare preview must not proxy internal navigation.');
   assert.ok(requests.every(row=>!row.cookie&&!row.authorization),'SSR forwarded incoming identity.');
-  console.log('Academy navigation and canonical aliases, section headings, six group tabs, the published season record, recent match drill-down and contact routing passed at 390px and 1440px, including unavailable public data.');
+  console.log('Academy navigation and canonical aliases, section headings, six group tabs, the published season record, recent match drill-down, management season selection and contact routing passed at 390px and 1440px, including unavailable public data.');
 }finally{
   await app?.close();runtime?.kill();
   await new Promise(resolve=>service.close(resolve));
