@@ -56,6 +56,13 @@ internal sealed partial class IdentityHttpChecks
                    AND NOT (SELECT academy_youth_cutoff_enabled FROM hub.training_delivery_release
                        WHERE singleton AND approved_by={owner}) AS "Value"
                 """),"The synthetic wake queue/consent/cutoff was not isolated.");
+            // The singleton scanner survives earlier full-suite fixtures, even when
+            // this fixture has no pending rows or devices. Reset its cursors only
+            // inside this rollback-only transaction and under the scan lock above.
+            await db.Database.ExecuteSqlRawAsync("""
+                UPDATE hub.training_material_push_scan_state
+                SET player_after=NULL,fan_after=NULL,queue_after=NULL,claim_after=NULL WHERE singleton;
+                """);
             var endpoint="https://synthetic-material-wake.invalid/"+Guid.NewGuid().ToString("N");
             var hash=Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint)));
             var sid=actor.DeviceSessionId;
