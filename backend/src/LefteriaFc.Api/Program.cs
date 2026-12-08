@@ -236,6 +236,7 @@ app.UseAuthorization();
 app.MapHealthEndpoints();
 app.MapMobileIdentity();
 app.MapMobilePotmBallot();
+app.MapMobileFanMatchEngagement();
 app.MapMobileRoster();
 app.MapParentFamily();
 app.MapMobileFamilyCoachReports();

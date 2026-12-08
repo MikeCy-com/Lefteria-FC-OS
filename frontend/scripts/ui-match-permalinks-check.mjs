@@ -97,6 +97,25 @@ try{
        await context.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
        if(role==='fan'){
          await context.addInitScript(()=>localStorage.setItem('mobile_token','isolated-match-fan'));
+         const ballot={fixture_id:visible.id,players:[{id:'candidate-1',name:'Δοκιμή Α'},{id:'candidate-2',name:'Δοκιμή Β'}],
+           voting_open:true,closes_at:'2095-10-14T12:00:00Z',my_vote_player_id:null,total_votes:0,winner:null};
+         await context.route('**/api/mobile/fixtures/*/mvp',r=>{
+           assert.equal(r.request().headers().authorization,'Bearer isolated-match-fan');
+           assert.ok(r.request().url().endsWith('/'+visible.id+'/mvp'),'Only the published First Team fixture is eligible');
+           if(r.request().method()==='POST'){
+             const candidate=r.request().postDataJSON().player_id;
+             assert.ok(ballot.players.some(p=>p.id===candidate));
+             ballot.my_vote_player_id=candidate;ballot.total_votes=1;
+           }
+           return r.fulfill({json:ballot});
+         });
+         await context.route('**/api/mobile/predictions/upcoming*',r=>{
+           assert.equal(new URL(r.request().url()).searchParams.get('fixture_id'),clubNext.id);
+           return r.fulfill({json:[{
+           fixture_id:clubNext.id,organization_id:club,home_team:clubNext.home_team,away_team:clubNext.away_team,
+           match_date:clubNext.match_date,match_time:clubNext.match_time,venue:clubNext.venue,competition:clubNext.competition,
+           locked:false,my_prediction:null
+         }]});});
          await context.route('**/api/mobile/auth/me',r=>r.fulfill({json:{
            id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',role:'fan',name:'Isolated match fan',
            platform:'Web/PWA',created_at:'2026-01-01T00:00:00Z',available_roles:['fan'],current_role_available:true,
@@ -117,6 +136,19 @@ try{
            await mobile.waitForURL(u=>u.searchParams.get('match')===fixture.public_slug);
          }
          if(role==='fan')await mobile.locator('[data-mobile-role="fan"]').waitFor();
+         if(role==='fan' && fixture===visible){
+           const mvp=mobile.getByTestId('fan-match-mvp');
+           const first=mvp.getByRole('button',{name:'Δοκιμή Α'});
+           const second=mvp.getByRole('button',{name:'Δοκιμή Β'});
+           await first.click();await mvp.getByRole('status').waitFor();
+           assert.equal(await first.getAttribute('aria-pressed'),'true');
+           await second.click();await second.filter({hasText:'✓'}).waitFor();
+           assert.equal(await first.getAttribute('aria-pressed'),'false');
+           assert.equal(await mvp.getByText('Σύνολο ψήφων · 1').count(),1);
+         }else{assert.equal(await mobile.getByTestId('fan-match-mvp').count(),0);}
+         if(role==='fan' && fixture===clubNext){
+           await mobile.getByTestId('fan-score-guess').getByRole('button',{name:'Υποβολή πρόβλεψης'}).waitFor();
+         }else{assert.equal(await mobile.getByTestId('fan-score-guess').count(),0);}
          const detail=mobile.getByTestId('public-match-detail');
          await detail.getByText(fixture.venue,{exact:false}).waitFor();
          await detail.getByTestId('public-match-back').click();

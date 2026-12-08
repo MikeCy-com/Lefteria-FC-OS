@@ -738,6 +738,9 @@ GRANT EXECUTE ON FUNCTION club.read_mobile_potm_ballot(uuid,text,text,timestampt
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION club.write_mobile_potm_ballot(uuid,text,text,timestamptz,text,integer,text)
   TO :"app_role";
+REVOKE ALL ON club.fan_score_predictions,club.fan_fixture_ballots FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.fan_prediction_board(uuid),club.fan_published_fixtures() FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.fan_match_engagement(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,text) TO :"app_role";
 -- Public native POTM aggregates contain no voter rows and are closed-period only.
 REVOKE ALL ON FUNCTION public_sections.read_native_potm(text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION public_sections.read_native_potm(text) TO :"app_role";

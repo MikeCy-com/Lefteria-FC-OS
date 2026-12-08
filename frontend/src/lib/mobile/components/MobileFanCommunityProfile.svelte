@@ -6,12 +6,13 @@
   import type {MobileAuthController} from '../controller.ts';
   import type {FanCommunityProfile} from '../fan-community-profile.ts';
 
-  let {controller,onOpenMore}:{controller:MobileAuthController;onOpenMore?:()=>void}=$props();
+  let {controller,avatarUrl,onOpenMore}:{controller:MobileAuthController;avatarUrl?:string|null;onOpenMore?:()=>void}=$props();
   let profile=$state<FanCommunityProfile|null>(null);
   let busy=$state(false), editing=$state(false);
   let handle=$state(''), displayName=$state(''), bio=$state(''), city=$state('');
   let file=$state<File|null>(null), picker=$state<HTMLInputElement>();
   let cover=$state(''), error=$state(''), status=$state('');
+  let failedAvatar=$state<string|null>(null);
   let alive=false;
   const id=$props.id();
 
@@ -73,12 +74,20 @@
   <MobileProfileCover image={cover}/>
   <div class="content">
     {#if profile && !editing}
-      <div class="identity"><span aria-hidden="true">{profile.display_name.trim().charAt(0)}</span>
+      <div class="identity"><span aria-hidden="true">
+        {#if avatarUrl && avatarUrl!==failedAvatar}<img src={avatarUrl} alt="" onerror={()=>failedAvatar=avatarUrl??null}/>
+        {:else}{profile.display_name.trim().charAt(0)}{/if}</span>
         <div><strong>{profile.display_name}</strong>{#if profile.handle}<p>@{profile.handle}</p>{/if}</div>
       </div>
       {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}{#if profile.city}<p>{profile.city}</p>{/if}
     {/if}
-    <a class="network-settings" href="/app?tab=home&channel=members&view=settings">Ορατότητα &amp; επικοινωνία</a>
+    <nav aria-label="Δραστηριότητα φιλάθλου" class="profile-actions">
+      <a href="/app?tab=home&channel=mine"><MobileIcon name="grid" size={18}/>Οι αναρτήσεις μου</a>
+      <a href="/app?tab=home&channel=members&view=followers"><MobileIcon name="users" size={18}/>Με ακολουθούν</a>
+      <a href="/app?tab=home&channel=members&view=following"><MobileIcon name="messages" size={18}/>Επαφές &amp; μηνύματα</a>
+      <a href="/app?tab=predict"><MobileIcon name="gamepad" size={18}/>Οι προβλέψεις μου</a>
+    </nav>
+    <a class="network-settings"  href="/app?tab=home&channel=members&view=settings">Ορατότητα &amp; επικοινωνία</a>
     {#if busy&&!profile}<p role="status">Φόρτωση προφίλ…</p>{/if}
     {#if profile}
       {#if editing}
@@ -118,6 +127,10 @@
   .content { padding:0 14px 14px; }
   .identity { position:relative; display:flex; align-items:flex-end; gap:10px; min-width:0; margin-top:-34px; padding:0 2px; }
   .identity > span { display:grid; place-items:center; width:78px; height:78px; flex-shrink:0; border:3px solid var(--lf-accent); border-radius:50%; background:#171717; color:var(--lf-accent); box-shadow:0 4px 22px #000c; font:700 26px var(--lf-heading); }
+  .identity img {width:100%;height:100%;border-radius:inherit;object-fit:cover}
+  .profile-actions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:8px;margin:14px 0 4px}
+  .profile-actions a {display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;border:1px solid var(--lf-line);border-radius:6px;color:var(--lf-text);text-decoration:none;font:600 15px var(--lf-heading)}
+  .profile-actions a :global(svg) {flex:none;color:var(--lf-accent)}
   .identity strong { font:700 16px/1.2 var(--lf-heading); }
   .identity p { margin-bottom:2px; font-size:13px; }
   .network-settings { display:inline-flex;align-items:center;min-height:44px;color:var(--lf-accent); }

@@ -2,10 +2,11 @@
   import type { MobileAuthController } from '../controller.ts';
   import { isClubPoll, isPollList, type ClubPoll } from '../../engagement/polls.ts';
 
-  let { controller, organization, title = 'Δημοσκοπήσεις' }: {
+  let { controller, organization, title = 'Δημοσκοπήσεις', inFeed = false }: {
     controller: MobileAuthController;
     organization: 'lefteria_fc' | 'lefteria_fc_academy';
     title?:string;
+    inFeed?:boolean;
   } = $props();
   let polls = $state<ClubPoll[]>([]);
   let busy = $state(true);
@@ -50,7 +51,8 @@
   }
 </script>
 
-<section class="app-surface" data-testid="mobile-polls" aria-labelledby={'mobile-polls-'+organization}>
+{#if !inFeed || polls.length>0}
+<section class="app-surface" class:feed-polls={inFeed} data-testid="mobile-polls" aria-labelledby={'mobile-polls-'+organization}>
   <h2 id={'mobile-polls-'+organization}>{title}</h2>
   {#if busy && polls.length === 0}
     <p role="status">Φόρτωση…</p>
@@ -77,8 +79,11 @@
     {/each}
   {/if}
 </section>
+{/if}
 
 <style>
+  .feed-polls {padding:16px;background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:12px;scroll-snap-align:start}
+  .feed-polls h2 {font:700 13px var(--lf-heading);color:var(--lf-accent)}
   .poll-options { display: grid; gap: 8px; margin: 8px 0 16px; }
   h2 { font-size: 25px; }
   article { padding-top: 12px; border-top: 1px solid var(--lf-line); }

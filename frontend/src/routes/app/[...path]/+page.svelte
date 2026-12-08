@@ -55,6 +55,8 @@
   import MobilePlayerCoachFeedback from '../../../lib/mobile/components/MobilePlayerCoachFeedback.svelte';
   import MobileCoachFeedbackComposer from '../../../lib/mobile/components/MobileCoachFeedbackComposer.svelte';
   import { fanPublicationBackHref } from '../../../lib/mobile/fan-club-publications.ts';
+  import MobileFanMatchBallot from '../../../lib/mobile/components/MobileFanMatchBallot.svelte';
+  import MobileFanPredictions from '../../../lib/mobile/components/MobileFanPredictions.svelte';
   import MobileFanNetwork from '../../../lib/mobile/components/MobileFanNetwork.svelte';
   import MobileFanPostTimeline from '../../../lib/mobile/components/MobileFanPostTimeline.svelte';
   import MobileFanCommunityProfile from '../../../lib/mobile/components/MobileFanCommunityProfile.svelte';
@@ -416,7 +418,7 @@
         {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id??'unselected':'')}
           <MobileRoleHome {role} identityId={user.id} userName={user.name} avatarUrl={user.avatar_url} hasBottomNavigation={!desktopNavigation.current}
             playerStatistics={role==='player'&&homeStatistics?.identityId===user.id?homeStatistics.rows:null}
-            {clubHome} {clubHomeLoading}
+            {clubHome} {clubHomeLoading} fanController={role==='fan'&&user.current_role_available?controller:undefined}
             onLoadCoachRoster={user.current_role_available && role==='coach' ? controller.getCoachFeedbackTargets : undefined}
             onOpenRoster={openCoachRoster}
             onLoadGroupRooms={user.current_role_available && (role==='coach' || role==='management' &&
@@ -439,7 +441,7 @@
       {:else if activeTab === 'profile' && !composing}
         {#key user.id+':'+role}
         {#if role==='fan'&&user.current_role_available}
-          <MobileFanCommunityProfile {controller} onOpenMore={()=>openTab('more')}/>
+          <MobileFanCommunityProfile {controller} avatarUrl={user.avatar_url} onOpenMore={()=>openTab('more')}/>
         {/if}
         {#snippet profileAwards()}<MobileMatchdayAwards {controller} focusCode={page.url.searchParams.get('achievement')}/>{/snippet}
         <MobileProfile {user} clubName={mobileClubName} showNotificationPreferences={page.url.searchParams.get('settings')==='notifications'}
@@ -683,23 +685,46 @@
               onCloseResponses={() => controller.clearCalendarResponses()} />
           {/key}
         {/if}
+      {:else if activeTab === 'predict' && role === 'fan' && !composing}
+        {#key user.id}<MobileFanPredictions {controller}/>{/key}
       {:else if activeTab === 'potm' && role === 'fan' && !composing}
         {#key user.id+':'+role}
           <MobilePotmBallot {controller}/>
         {/key}
       {:else if (publicDestination||role==='player'&&activeTab==='shop') && isPublicAppTab(activeTab) && !composing}
         <MobilePublicContent tab={activeTab} view={data.publicView}
-          matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}/>
+          matchId={calendarDetail?.kind==='match'?calendarDetail.id:null}>
+          {#snippet matchActions(fixture)}
+            {#if role==='fan' && user.current_role_available && fixture.organization_id==='lefteria_fc' && ['Scheduled','Live','Half Time'].includes(fixture.status)}
+              {#key user.id+':'+fixture.id}<MobileFanPredictions {controller} fixtureId={fixture.id}/>{/key}
+            {:else if role==='fan' && user.current_role_available && fixture.organization_id==='lefteria_fc' && fixture.status==='Completed'}
+              {#key user.id+':'+fixture.id}<MobileFanMatchBallot {controller} fixtureId={fixture.id}/>{/key}
+            {/if}
+          {/snippet}
+        </MobilePublicContent>
       {:else if activeTab==='gamehub'&&role==='fan'&&!composing}
         <section class="app-destination" data-testid="mobile-gamehub" aria-labelledby="game-hub-title">
           <header class="app-workspace-heading"><h1 id="game-hub-title">Παιχνίδια</h1></header>
           <div class="game-options">
+            <article class="app-surface">
+              <MobileIcon name="gamepad" size={27}/>
+              <h2>Πρόβλεψε το σκορ</h2>
+              <p>Δώσε το σκορ του αγώνα της πρώτης ομάδας και δες τη θέση σου στην κατάταξη.</p>
+              <button type="button" class="primary" onclick={()=>void openTab('predict')}>Αγώνες και προβλέψεις</button>
+            </article>
             <article class="app-surface">
               <MobileIcon name="grid" size={27}/>
               <h2>Training Hub</h2>
               <p>Ασκήσεις Football IQ, μαθήματα και πρόοδος για εγγεγραμμένους συνδρομητές.</p>
               <button type="button" class="primary" onclick={()=>void openTab('traininghub')}>Άνοιγμα Training Hub</button>
               <button type="button" class="secondary" onclick={()=>void openTab('hub')}>Συνδρομές και μαθήματα φιλάθλων</button>
+            </article>
+            <article class="app-surface">
+              <MobileIcon name="users" size={27}/>
+              <h2>Παίκτης του αγώνα</h2>
+              <p>Άνοιξε έναν ολοκληρωμένο αγώνα της πρώτης ομάδας για να ψηφίσεις ή να δεις το αποτέλεσμα.</p>
+              <button type="button" class="secondary" onclick={()=>void openTab('matches')}>Αποτελέσματα αγώνων</button>
+              <a class="workspace-link" href="/app?tab=more#fan-club-polls">Δημοσκοπήσεις συλλόγου</a>
             </article>
             <article class="app-surface">
               <MobileIcon name="trophy" size={27}/>
@@ -780,7 +805,9 @@
               <MobilePolls {controller} organization={owner} title={owner==='lefteria_fc'?'Δημοσκοπήσεις συλλόγου':'Δημοσκοπήσεις Ακαδημίας'}/>
             {/each}
           {:else}
-            <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
+            <div id={role==='fan'?'fan-club-polls':undefined}>
+              <MobilePolls {controller} organization={$controller.organization?.organization_id === 'lefteria_fc_academy' ? 'lefteria_fc_academy' : 'lefteria_fc'} />
+            </div>
           {/if}
         {/key}
 
@@ -796,9 +823,6 @@
             <p>Για τις νεότερες ενημερώσεις της ομάδας σου, άνοιξε τις επίσημες ανακοινώσεις ή τη συζήτηση της ομάδας.</p>
             <button class="secondary" type="button" onclick={()=>void openTab('announcements')}>Ανακοινώσεις</button>
             <button class="secondary" type="button" onclick={()=>void openTab('chat')}>Μηνύματα ομάδας</button>
-          {:else if activeTab==='predict'}
-            <p>Η υποβολή προβλέψεων δεν είναι ακόμη διαθέσιμη.</p>
-            <button class="secondary" type="button" onclick={()=>void openTab('fixtures')}>Πρόγραμμα αγώνων</button>
           {:else if role==='management' && (activeTab==='teams'||activeTab==='financials')}
             <p>Για αυτή την εργασία χρησιμοποίησε τον ξεχωριστό λογαριασμό διαχείρισης.</p>
             <a class="workspace-link" href={activeTab==='teams' ? '/admin/groups' : '/admin/finance'}>Άνοιγμα διαχείρισης <MobileIcon name="arrow" size={17}/></a>

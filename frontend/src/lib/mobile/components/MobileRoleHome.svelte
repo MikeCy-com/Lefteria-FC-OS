@@ -12,6 +12,7 @@
     trustedPlayerTrainingResponsesNeeded} from '../role-home.ts';
   import './mobile-theme.css';
   import MobileIcon from './MobileIcon.svelte';
+  import type { MobileAuthController } from '../controller.ts';
   import MobileFanClubFeed from './MobileFanClubFeed.svelte';
   import type {PlayerVerifiedMatchStatistics} from '../matchday.ts';
   import type {MobileIconName} from './component-types.ts';
@@ -21,6 +22,7 @@
   type HomeRole=Exclude<MobileRole,'parent'>;
   interface Props {
     hasBottomNavigation?: boolean;
+    fanController?: MobileAuthController;
     role:HomeRole;identityId:string;userName:string;
     avatarUrl?:string|null;playerStatistics?:PlayerVerifiedMatchStatistics[]|null;
     organizationId?:string|null;calendar:MobileCalendar|null;
@@ -34,7 +36,7 @@
     onNavigate:(tab:MobileTab)=>Promise<void>|void;
     onRespond?:(item:MobileCalendarItem,status:AvailabilityStatus)=>Promise<boolean>|boolean;
   }
-  let {role,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
+  let {role,fanController,hasBottomNavigation = false,identityId,userName,avatarUrl=null,playerStatistics=null,organizationId=null,calendar,calendarStatus,
     calendarError,busy=false,today=clubToday(),clubHome=null,onLoadCalendar,onLoadGroupRooms,onLoadCoachRoster,onOpenRoster,onNavigate,onRespond}:Props=$props();
   const id=$props.id();
   const needsOrganization=$derived(role==='management'&&!organizationId);
@@ -293,7 +295,7 @@
 
 <section class="role-home" data-testid={role+'-dashboard-home'} data-home-role={role} aria-labelledby={id+'-title'}>
   {#if role==='fan'}
-    <MobileFanClubFeed headingId={id+'-title'} preview={clubHome}/>
+    <MobileFanClubFeed headingId={id+'-title'} preview={clubHome} controller={fanController}/>
   {:else}
     {#if role==='player'}
       <header class="player-card" data-testid="player-hero-card">
