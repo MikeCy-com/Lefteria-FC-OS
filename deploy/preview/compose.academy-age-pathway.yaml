@@ -1,0 +1,17 @@
+# Optional isolated preview override. Never changes database release controls.
+services:
+  web:
+    environment:
+      ACADEMY_MOBILE_AGE_PATHWAY_ENABLED: "${PREVIEW_ACADEMY_MOBILE_AGE_PATHWAY_ENABLED:-false}"
+  api:
+    environment:
+      TrainingHub__AcademyAgePathwayEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_AGE_PATHWAY_ENABLED:-false}"
+      TrainingHub__AcademyAdultPathwayReadEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_ADULT_PATHWAY_READ_ENABLED:-false}"
+      TrainingHub__AcademyLessonStartEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_LESSON_START_ENABLED:-false}"
+      TrainingHub__AcademyLessonStateEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_LESSON_STATE_ENABLED:-false}"
+      TrainingHub__AcademyLessonContinuationReadEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_LESSON_CONTINUATION_READ_ENABLED:-false}"
+      TrainingHub__AcademyLessonContinuationFinishEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_LESSON_CONTINUATION_FINISH_ENABLED:-false}"
+      TrainingHub__AcademyLessonContinuationStateEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_LESSON_CONTINUATION_STATE_ENABLED:-false}"
+      # Operator editing/publishing are independent of learner delivery; no coupling to withdrawal.
+      TrainingHub__AcademyAdultEditorialAdminEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_ADULT_EDITORIAL_ADMIN_ENABLED:-false}"
+      TrainingHub__AcademyAdultEditorialPublishEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_ADULT_EDITORIAL_PUBLISH_ENABLED:-false}"

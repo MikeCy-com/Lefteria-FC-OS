@@ -583,6 +583,8 @@ jobs:
           path.chmod(0o600)
           PY
           docker compose --env-file "$RUNNER_TEMP/preview.env" -f deploy/preview/compose.yaml config --quiet
+      - name: Verify Academy age pathway wiring with synthetic Compose configs
+        run: node deploy/preview/check-academy-age-pathway-compose-ci.mjs
       - run: docker compose --env-file .env.example up --wait --wait-timeout 60 postgres
       - run: docker compose --env-file .env.example run --rm migrate
       - name: Provision restricted disposable runtime role
