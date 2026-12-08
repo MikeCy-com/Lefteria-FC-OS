@@ -114,14 +114,14 @@ export async function loadPublicSite(url: URL, fixed?: PublicOrganization): Prom
   // Shared public navigation needs Academy groups even on an FC page. They
   // remain a separate explicit public request, never injected into FC site data.
   const navigationTask = organization === academyOrganization ? null : requestAcademyNavigation();
-  // Organization branding is canonical to the page's selected organization.
-  // Never substitute the First Team logo, contact details or social accounts
-  // for Academy pages. Each organization's public profile is independently edited.
-  const [result, navigation] = await Promise.all([resultTask, navigationTask]);
+  // The masthead is shared. Academy contact details and every other page field stay scoped.
+  const crestTask = organization === academyOrganization ? requestSite('lefteria_fc', true) : null;
+  const [result, navigation, firstTeam] = await Promise.all([resultTask, navigationTask, crestTask]);
   const site = verifiedPublicSite(result.value, organization);
   const navigationGroups = navigation ?? site?.academy_groups ?? [];
   return { site, available: result.status === 200 && site !== null, organization,
-    branding: site?.club ?? null, navigationGroups };
+    branding: site?.club ?? null, navigationGroups,
+    mastheadCrest: (organization === 'lefteria_fc' ? site : verifiedPublicSite(firstTeam?.value ?? null, 'lefteria_fc'))?.club?.logo_url ?? null };
 }
 
 type HomepageSections = {

@@ -21,6 +21,7 @@ const fixture=createServer((req,res)=>{
         {type:'heading',text:'Λεπτομέρειες',url:null,level:4},{type:'paragraph',text:'Κείμενο',url:null}]}})) : []);
   if(url.pathname==='/api/public/site')return json({organization_id:owner,
     club:{organization_id:owner,name:owner===club?'Fixture FC':'Fixture Academy',
+      logo_url:owner===club?'/club/logo512.png?first-team':'/club/academy-training.webp',
       address:owner===club?'Fixture club venue':'Fixture academy venue',city:'Limassol',country:'Cyprus',
       phone:'22000000',email:owner===club?'club@example.test':'academy@example.test'},
     academy_groups:[],teams:[],fixtures:[],news:[]});
@@ -71,6 +72,7 @@ try{
       await assertTitle(editorial.getByRole('heading',{level:3}),standard);
       assert.equal(await editorial.locator('h4, p').evaluateAll(elements=>elements.some(element=>element.hasAttribute('data-section-title'))),false);
       assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
+      assert.equal(await page.getByTestId('public-header-logo').locator('img').getAttribute('src'),'/club/logo512.png?first-team');
       assert.equal(standard.size,width===390?'22px':'32px');
       assert.equal(standard.eyebrowSize,'11px');
       assert.deepEqual(await measure(news),standard);
@@ -101,6 +103,7 @@ try{
       ]) {
         await page.goto(origin + route, {waitUntil:'networkidle'});
         assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
+      assert.equal(await page.getByTestId('public-header-logo').locator('img').getAttribute('src'),'/club/logo512.png?first-team');
         for (const selector of selectors) {
           await assertTitle(page.locator(selector),standard);
         }
@@ -108,10 +111,12 @@ try{
       if(width===390){
         await page.getByTestId('public-menu-open').click();
         assert.equal(await page.getByTestId('public-menu-heading').innerText(),'ΛΕΥΤΕΡΙΑ FC');
+        assert.equal(await page.getByTestId('public-menu-heading').locator('img').getAttribute('src'),'/club/logo512.png?first-team');
         const category=page.getByTestId('public-menu-academy');
         const categoryLabel=(await category.innerText()).trim();
         await category.click();
         assert.equal(await page.getByTestId('public-menu-heading').innerText(),'ΛΕΥΤΕΡΙΑ FC');
+        assert.equal(await page.getByTestId('public-menu-heading').locator('img').getAttribute('src'),'/club/logo512.png?first-team');
         await page.getByTestId('public-menu-navigation').getByRole('heading',{name:categoryLabel}).waitFor();
       }
     } finally {await page.close();}
