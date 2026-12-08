@@ -523,17 +523,26 @@ const academyAgeMobile = [
   ]]
 ];
 
+const academyExactReminderMobile = [
+  ['GET', ['/api/mobile/hub/training-delivery/reminder-preference']],
+  ['POST', [
+    '/api/mobile/hub/training-delivery/lesson-reminders',
+    '/api/mobile/hub/training-delivery/reminder-preference/disable'
+  ]]
+];
+
 export function generateEdge(document, hostname, contractDigest,
-    { adultEditorial = false, academyAgePathwayMobile = false } = {}) {
+    { adultEditorial = false, academyAgePathwayMobile = false, academyExactReminder = false } = {}) {
   if (typeof adultEditorial !== 'boolean') throw new Error('Adult editorial preview opt-in must be explicit.');
   if (typeof academyAgePathwayMobile !== 'boolean') throw new Error('Academy age pathway preview opt-in must be explicit.');
+  if (typeof academyExactReminder !== 'boolean') throw new Error('Academy reminder preview opt-in must be explicit.');
   if (hostname !== supportedHost) throw new Error('The preview hostname must be explicitly reviewed.');
   if (!/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error('A contract SHA-256 is required.');
   const groups = bearerRouteGroups(document);
   const entries = entryRouteGroups(document);
   // A later broad contract template must not turn a dark preview route on
   // by entering the normal Bearer/entry groups, even with a different verb.
-  for (const [, paths] of academyAgeMobile) {
+  for (const [, paths] of [...academyAgeMobile, ...academyExactReminderMobile]) {
     for (const path of paths) {
       if (Object.hasOwn(document.paths, path) ||
           [...groups, ...entries].some(group => new RegExp(group.expression, 'i').test(path))) {
@@ -574,25 +583,30 @@ export function generateEdge(document, hostname, contractDigest,
       }
     }
 ` : '';
-  const ageMatchers = academyAgePathwayMobile ? academyAgeMobile.map(([method, paths]) => {
-    const key = `academy_age_mobile_${method.toLowerCase()}`;
+  const mobileLanes = [
+    ...(academyAgePathwayMobile ? academyAgeMobile.map(route => ['academy_age_mobile', ...route]) : []),
+    ...(academyExactReminder ? academyExactReminderMobile.map(route => ['academy_exact_reminder_mobile', ...route]) : [])
+  ];
+  const privateMobile = mobileLanes.length > 0;
+  const ageMatchers = mobileLanes.map(([prefix, method, paths]) => {
+    const key = `${prefix}_${method.toLowerCase()}`;
     return `  @${key} {
     method ${method}
     path_regexp ${key} ^(?:${paths.join('|')})$
     vars {http.request.orig_uri} ${paths.join(' ')}
   }
 `;
-  }).join('') : '';
-  const ageHandles = academyAgePathwayMobile ? academyAgeMobile.map(([method]) =>
-    `    handle @academy_age_mobile_${method.toLowerCase()} {
+  }).join('');
+  const ageHandles = mobileLanes.map(([prefix, method]) =>
+    `    handle @${prefix}_${method.toLowerCase()} {
       # Preserve Mobile Bearer authorization, never the WebAdmin cookie.
       vars preview_cache_control "private, no-store"
       reverse_proxy api:8080 {
         header_up -Cookie
       }
     }
-`).join('') : '';
-  const defaultCache = academyAgePathwayMobile ? '  vars preview_cache_control no-store\n' : '';
+`).join('');
+  const defaultCache = privateMobile ? '  vars preview_cache_control no-store\n' : '';
   const responseHeaders = (indent, cache = 'no-store') => [
     'header {',
     '  X-Frame-Options DENY',
@@ -618,7 +632,7 @@ export function generateEdge(document, hostname, contractDigest,
 https://${hostname}:8443 {
   tls /certificates/current/fullchain.pem /certificates/current/privkey.pem
   encode zstd gzip
-${defaultCache}${responseHeaders('  ', academyAgePathwayMobile ? '{http.vars.preview_cache_control}' : 'no-store')}
+${defaultCache}${responseHeaders('  ', privateMobile ? '{http.vars.preview_cache_control}' : 'no-store')}
 
   # Authentication errors run outside the normal deferred-header chain.
   # Keep its challenge header and original status; expose no error details.
@@ -711,6 +725,7 @@ async function main(args) {
   let check = false;
   let adultEditorial = false;
   let academyAgePathwayMobile = false;
+  let academyExactReminder = false;
   for (let index = 0; index < args.length; index++) {
     const key = args[index];
     if (key === '--check' && !check) { check = true; continue; }
@@ -718,8 +733,11 @@ async function main(args) {
     if (key === '--allow-academy-age-pathway-mobile' && !academyAgePathwayMobile) {
       academyAgePathwayMobile = true; continue;
     }
+    if (key === '--allow-academy-exact-reminders' && !academyExactReminder) {
+      academyExactReminder = true; continue;
+    }
     if (!['--contract', '--host', '--output'].includes(key) || options.has(key) || !args[index + 1]) {
-      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check] [--allow-adult-editorial] [--allow-academy-age-pathway-mobile]');
+      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check] [--allow-adult-editorial] [--allow-academy-age-pathway-mobile] [--allow-academy-exact-reminders]');
     }
     options.set(key, args[++index]);
   }
@@ -728,7 +746,7 @@ async function main(args) {
   if (source.length > 4 * 1024 * 1024) throw new Error('The API contract exceeds its size bound.');
   const document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(source));
   const digest = createHash('sha256').update(source).digest('hex');
-  const output = generateEdge(document, options.get('--host'), digest, { adultEditorial, academyAgePathwayMobile });
+  const output = generateEdge(document, options.get('--host'), digest, { adultEditorial, academyAgePathwayMobile, academyExactReminder });
   if (check) {
     if (await readFile(options.get('--output'), 'utf8') !== output) throw new Error('The generated edge is stale.');
   } else await writeFile(options.get('--output'), output, { flag: 'wx', mode: 0o600 });

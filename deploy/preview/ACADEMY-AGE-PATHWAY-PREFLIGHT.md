@@ -54,3 +54,18 @@ cutoff action and old-client backend acceptance prove that adults cannot request
 lesson. Check withdrawn adult content fails closed without reopening youth access, preserving
 prior progress/receipts. Preflight neither tests nor changes any DB row, lesson, publishing
 approval, cutoff or hosted state.
+
+## Independent Academy exact reminders
+
+`--allow-academy-exact-reminders` exposes only the independent Academy Bearer lane:
+GET `/api/mobile/hub/training-delivery/reminder-preference`, POST
+`/api/mobile/hub/training-delivery/reminder-preference/disable`, and POST
+`/api/mobile/hub/training-delivery/lesson-reminders`. It changes neither the seven-route age
+lane nor the separate editorial edge. Keep it dark by default. The paired API setting is
+`TrainingHub__AcademyLessonRemindersExactEnabled` (overlay input
+`PREVIEW_TRAINING_HUB_ACADEMY_LESSON_REMINDERS_EXACT_ENABLED`). Edge-only and API-only
+candidates are rejected. Web has no separate setting for these endpoints. Preference
+read/disable wiring can be coherent even when normal lesson delivery is off; the exact
+lesson reminders POST additionally requires `TrainingHub__DeliveryEnabled` server-side.
+Nothing here verifies DB authority, reviewed material, scheduling, provider activity or
+sends. Leave those controls independently verified and unchanged.

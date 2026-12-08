@@ -13,6 +13,7 @@ const apiKeys = [
   'AcademyLessonContinuationFinishEnabled',
   'AcademyLessonContinuationStateEnabled'
 ].map(key => 'TrainingHub__' + key);
+const reminderKey = 'TrainingHub__AcademyLessonRemindersExactEnabled';
 const deliveryKey = 'TrainingHub__DeliveryEnabled';
 const editorKeys = ['TrainingHub__AcademyAdultEditorialAdminEnabled', 'TrainingHub__AcademyAdultEditorialPublishEnabled'];
 const adminKey = 'WebAdmin__Enabled';
@@ -31,17 +32,19 @@ function flags(config, service, keys) {
 
 export function inspectPreviewWiring(config, contractBytes, suppliedEdge, host) {
   const web = flags(config, 'web', [webKey]);
-  const api = flags(config, 'api', [...apiKeys, deliveryKey, ...editorKeys, adminKey]);
+  const api = flags(config, 'api', [...apiKeys, deliveryKey, ...editorKeys, adminKey, reminderKey]);
   if (!Buffer.isBuffer(contractBytes) || contractBytes.length > edgeBound || suppliedEdge.length > edgeBound) throw new Error();
   const contract = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(contractBytes));
   const digest = createHash('sha256').update(contractBytes).digest('hex');
   let edgeMatch;
   for (const academyAgePathwayMobile of [false, true]) {
     for (const adultEditorial of [false, true]) {
-      const proposed = { academyAgePathwayMobile, adultEditorial };
-      if (suppliedEdge === generateEdge(contract, host, digest, proposed)) {
-        if (edgeMatch) throw new Error();
-        edgeMatch = proposed;
+      for (const academyExactReminder of [false, true]) {
+        const proposed = { academyAgePathwayMobile, adultEditorial, academyExactReminder };
+        if (suppliedEdge === generateEdge(contract, host, digest, proposed)) {
+          if (edgeMatch) throw new Error();
+          edgeMatch = proposed;
+        }
       }
     }
   }
@@ -55,14 +58,19 @@ export function inspectPreviewWiring(config, contractBytes, suppliedEdge, host) 
   // off is intentional: an authenticated operator can still inspect/withdraw.
   const editorialDependency = (!adminObserved || api[adminKey].enabled) &&
     (!editorKeys.some(key => api[key].enabled) || (adminObserved && api[adminKey].enabled));
+  const reminderObserved = edgeMatch?.academyExactReminder === true;
+  const reminderHost = api[reminderKey].enabled;
+  const reminderCoherent = reminderObserved === reminderHost;
   const literalFlags = [...Object.values(web), ...Object.values(api)].every(value => value.literal);
   return {
-    accepted: Boolean(edgeMatch && literalFlags && (!mobileRequested || mobileCoherent) && editorialDependency),
+    accepted: Boolean(edgeMatch && literalFlags && (!mobileRequested || mobileCoherent) && editorialDependency && reminderCoherent),
     web,
     api,
-    edge: { exactGeneratedFile: Boolean(edgeMatch), mobileRoutes: mobileObserved, adminRoutes: adminObserved },
+    edge: { exactGeneratedFile: Boolean(edgeMatch), mobileRoutes: mobileObserved, adminRoutes: adminObserved, exactReminderRoutes: reminderObserved },
     checks: {
-      literalFlags, mobileRequested, mobileCoherent, editorialDependency,
+      literalFlags, mobileRequested, mobileCoherent, editorialDependency, reminderCoherent,
+      reminderPreferenceWiring: reminderObserved && reminderHost,
+      reminderLessonWiring: reminderObserved && reminderHost && api[deliveryKey].enabled,
       runningImagesVerified: false, runningContainersVerified: false, databaseReleaseVerified: false,
       editorialApprovalVerified: false, activationVerified: false
     }
