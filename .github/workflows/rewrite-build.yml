@@ -209,6 +209,12 @@ jobs:
           probe_count="$(docker exec identity-postgres psql -X -At -p 54329 -U "$POSTGRES_USER" -d "$probe_db" -c 'SELECT count(*) FROM "__EFMigrationsHistory"')"
           [[ "$primary_count" =~ ^[0-9]+$ && "$primary_count" == "$probe_count" && "$primary_count" -gt 0 ]]
           dotnet ef migrations has-pending-model-changes --context LefteriaDbContext --project backend/src/LefteriaFc.Infrastructure --startup-project backend/src/LefteriaFc.Api --configuration Release --no-build
+      - name: Verify Academy transition operator foundations (disposable PostgreSQL)
+        run: |
+          set -euo pipefail
+          for fixture in academy-adult-learner-release-operator-proof.sql academy-youth-cutoff-operator-checks.sql academy-continuation-preparation-operator-checks.sql; do
+            docker exec identity-postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54329 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "/opt/lefteria-postgres/$1"' sh "$fixture"
+          done
       - name: Verify disposable PostgreSQL backup and isolated restore
         env:
           LEFTERIA_RESTORE_DRILL_DISPOSABLE_ONLY: "1"
