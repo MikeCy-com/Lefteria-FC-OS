@@ -10,7 +10,7 @@
   import PublicImage from '../../public/PublicImage.svelte';
   import PublicContactForm from '../../public/PublicContactForm.svelte';
   import { privacyIntroduction, privacySections } from '../../public/privacy-policy.svelte';
-  let privacyDialog: HTMLDialogElement;
+  let privacyDialog = $state<HTMLDialogElement>();
   let {tab,view,guest=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const featuredMatch=$derived(matches[0]);
@@ -194,11 +194,11 @@
         <section class="panel contact-enquiry">
           <h2>Στείλτε μήνυμα</h2>
           <PublicContactForm organization={view.organization} email={view.club?.email}>
-            {#snippet privacyLink()}<a class="privacy-link" href="#app-contact-privacy" aria-haspopup="dialog" onclick={(event)=>{event.preventDefault();privacyDialog.showModal();}}>πολιτική απορρήτου</a>{/snippet}
+            {#snippet privacyLink()}<a class="privacy-link" href="#app-contact-privacy" aria-haspopup="dialog" onclick={(event)=>{event.preventDefault();privacyDialog?.showModal();}}>πολιτική απορρήτου</a>{/snippet}
           </PublicContactForm>
         </section>
         <dialog class="privacy-dialog" bind:this={privacyDialog} aria-labelledby="app-contact-privacy">
-          <header><h2 id="app-contact-privacy">Πολιτική Απορρήτου</h2><button type="button" onclick={()=>privacyDialog.close()}>Κλείσιμο</button></header>
+          <header><h2 id="app-contact-privacy">Πολιτική Απορρήτου</h2><button type="button" onclick={()=>privacyDialog?.close()}>Κλείσιμο</button></header>
           {@render privacyIntroduction()}
           {@render privacySections()}
         </dialog>
