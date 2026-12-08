@@ -40,9 +40,9 @@ test('API validates only heading levels H2-H6 and disallows levels on non-headin
 
 test('public rendering keeps semantic real headings; default remains H2',()=>{
   for(const level of [3,4,5,6]){
-    assert.match(publicBlocks,new RegExp('block.level==='+level+'.*<h'+level+'>','s'));
+    assert.match(publicBlocks,new RegExp('block.level==='+level+'.*<h'+level+' data-section-title=','s'));
   }
-  assert.match(publicBlocks,/<h2>\{block.text\}<\/h2>/);
+  assert.match(publicBlocks,/<h2 data-section-title>\{block.text\}<\/h2>/);
   assert.match(publicBlocks,/<p class="website-text">\{block.text\}<\/p>/);
   assert.ok(compile(publicBlocks,{filename:'WebsitePageBlocks.svelte',generate:'server'}).js.code.length>100);
 });

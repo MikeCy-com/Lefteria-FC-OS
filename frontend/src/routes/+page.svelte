@@ -57,7 +57,7 @@
           <div data-native-section="destinations"><HomeDestinations site={data.site} groups={data.navigationGroups} shopImage={data.homeProductImage} /></div>
         {:else if section==='editorial' && homeEditorialBlocks.length}
           <section aria-label="Δημοσιευμένες ενότητες αρχικής σελίδας" data-testid="native-home-editorial" data-native-section="editorial">
-            <WebsitePageBlocks blocks={homeEditorialBlocks} pageLayout={homeEditorialLayout}/>
+            <WebsitePageBlocks editorial blocks={homeEditorialBlocks} pageLayout={homeEditorialLayout}/>
           </section>
         {:else if section==='sideline-promo'}
           <div data-native-section="sideline-promo"><SidelineBanner /></div>

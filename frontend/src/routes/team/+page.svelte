@@ -141,7 +141,7 @@
   {#snippet teamEditorial()}
   {#if data.editorialBlocks?.length}
     <section class="public-section team-cms-region" aria-label="Δημοσιευμένες ενότητες ομάδας" data-testid="team-cms-region">
-      <WebsitePageBlocks pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []}/>
+      <WebsitePageBlocks editorial pageLayout={data.editorialLayout} blocks={data.editorialBlocks ?? []}/>
     </section>
   {/if}
   {/snippet}

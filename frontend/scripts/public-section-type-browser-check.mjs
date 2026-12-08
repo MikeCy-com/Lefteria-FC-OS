@@ -13,6 +13,12 @@ const fixture=createServer((req,res)=>{
   const json=(body,status=200)=>{
     res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(body));
   };
+  if(url.pathname==='/api/public/website/pages')return json(owner===club ? [
+    ['editorial-proof',2],['canonical-home-sections',3]
+  ].map(([slug,level])=>({organization_id:owner,slug,published_at:'2026-12-01T12:00:00Z',
+    page:{title:'Δημοσιευμένη σελίδα',summary:'',seo_title:'',seo_description:'',menu_parent:'hidden',menu_order:0,
+      blocks:[{type:'heading',text:'Ενότητα εκδότη',url:null,level},
+        {type:'heading',text:'Λεπτομέρειες',url:null,level:4},{type:'paragraph',text:'Κείμενο',url:null}]}})) : []);
   if(url.pathname==='/api/public/site')return json({organization_id:owner,
     club:{organization_id:owner,name:owner===club?'Fixture FC':'Fixture Academy',
       address:owner===club?'Fixture club venue':'Fixture academy venue',city:'Limassol',country:'Cyprus',
@@ -54,6 +60,16 @@ try{
           eyebrowSize:eyebrow.fontSize,eyebrowColor:eyebrow.color};
       });
       const standard=await measure(vote);
+      const assertTitle=async (heading,{size,weight,family,color})=>{
+        const actual=await heading.evaluate(element=>{
+          const style=getComputedStyle(element);
+          return {size:style.fontSize,weight:style.fontWeight,family:style.fontFamily,color:style.color};
+        });
+        assert.deepEqual(actual,{size,weight,family,color});
+      };
+      const editorial=page.getByTestId('native-home-editorial');
+      await assertTitle(editorial.getByRole('heading',{level:3}),standard);
+      assert.equal(await editorial.locator('h4, p').evaluateAll(elements=>elements.some(element=>element.hasAttribute('data-section-title'))),false);
       assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       assert.equal(standard.size,width===390?'22px':'32px');
       assert.equal(standard.eyebrowSize,'11px');
@@ -74,8 +90,10 @@ try{
       assert.equal(themed.eyebrowColor,'rgb(219, 180, 50)');
       assert.deepEqual(await measure(news),themed);
       assert.deepEqual(await measure(native),themed);
+      await assertTitle(editorial.getByRole('heading',{level:3}),themed);
 
       for (const [route, selectors] of [
+        ['/pages/editorial-proof',['.website-blocks h2']],
         ['/contact', ['.contact-info-column > h2', '.contact-form-column > h2']],
         ['/academy/philosophy',['#philosophy-values-heading','#philosophy-approach-heading']],
         ['/academy/groups',['#groups-heading','#academy-groups-philosophy-title']],
@@ -84,17 +102,21 @@ try{
         await page.goto(origin + route, {waitUntil:'networkidle'});
         assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
         for (const selector of selectors) {
-          const title = await page.locator(selector).evaluate(heading=>{
-            const style=getComputedStyle(heading);
-            return {size:style.fontSize,weight:style.fontWeight,family:style.fontFamily,color:style.color};
-          });
-          const {size,weight,family,color}=standard;
-          assert.deepEqual(title,{size,weight,family,color},route+' '+selector+' at '+width);
+          await assertTitle(page.locator(selector),standard);
         }
+      }
+      if(width===390){
+        await page.getByTestId('public-menu-open').click();
+        assert.equal(await page.getByTestId('public-menu-heading').innerText(),'ΛΕΥΤΕΡΙΑ FC');
+        const category=page.getByTestId('public-menu-academy');
+        const categoryLabel=(await category.innerText()).trim();
+        await category.click();
+        assert.equal(await page.getByTestId('public-menu-heading').innerText(),'ΛΕΥΤΕΡΙΑ FC');
+        await page.getByTestId('public-menu-navigation').getByRole('heading',{name:categoryLabel}).waitFor();
       }
     } finally {await page.close();}
   }
-  console.log('Home, contact and Academy section headings matched voting typography at 390 and 1440; voting hierarchy stayed consistent with a published theme.');
+  console.log('Native, standalone CMS and editorial section titles matched voting typography at 390 and 1440. The wordmark stayed fixed on Academy routes and mobile submenus.');
 } finally {
   await browser?.close();
   runtime?.kill();

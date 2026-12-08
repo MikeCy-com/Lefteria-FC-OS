@@ -155,7 +155,7 @@
 <dialog bind:this={menu} id="public-menu-drawer" class="public-dialog public-menu-dialog" aria-labelledby="public-menu-heading" aria-describedby="public-menu-description" onclose={() => { menuOpen = false; releaseScroll(); restoreFocus(); }} onclick={backdrop} data-testid="public-menu-drawer">
   <div class="club-menu-heading">
     <h2 bind:this={title} tabindex="-1" class="public-menu-title" id="public-menu-heading" data-testid="public-menu-heading">
-      <PublicImage src={club?.logo_url} alt="" />{category?.label || name}
+      <PublicImage src={club?.logo_url} alt="" />{name}
     </h2>
     <button type="button" class="public-dialog-close" onclick={() => close()} aria-label="Κλείσιμο μενού" data-testid="public-menu-close">
       <Icon name="close" size={18} />
@@ -169,6 +169,7 @@
           <button class="public-menu-back" type="button" onclick={() => void backToCategories()}>
             <Icon name="back" size={16} />Όλες οι ενότητες
           </button>
+          <h3 class="club-menu-category">{category.label}</h3>
           <div class="public-submenu public-submenu-only" data-testid={`public-submenu-${category.id}`}>
             {#each items as [id, label, path] (id)}
               <a href={path} aria-current={navigationLinkCurrent(path, page.url, groups, teams)}
@@ -206,3 +207,7 @@
   </div>
 </dialog>
 
+
+<style>
+  .club-menu-category { margin: 0 0 8px; font: 700 19px/1.2 var(--club-font-display); }
+</style>
