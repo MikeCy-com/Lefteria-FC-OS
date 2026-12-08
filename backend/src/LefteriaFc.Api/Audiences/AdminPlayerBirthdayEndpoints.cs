@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LefteriaFc.Api.WebAdmin;
 using LefteriaFc.Application.PublicContent;
 using LefteriaFc.Application.WebAdmin;
@@ -8,12 +9,12 @@ using Npgsql;
 namespace LefteriaFc.Api.Audiences;
 
 /// <summary>
-/// Private birthday card editor. No public birthday route, automatic posting
-/// or implicit guardian consent. SQL revalidates current manager authority.
+/// Private card preferences and explicit homepage publication consent. SQL revalidates current manager authority.
 /// </summary>
 public static class AdminPlayerBirthdayEndpoints
 {
-    public sealed record BirthdayPublicationCommand(int ExpectedRevision,bool Consented,DateOnly? BirthDate);
+    public sealed record BirthdayPublicationCommand(
+        [property:JsonRequired] int ExpectedRevision,[property:JsonRequired] bool Consented,DateOnly? BirthDate);
     public sealed record BirthdayPreferencesCommand(
         int ExpectedVersion,bool Disabled,string WishText,
         string BackgroundColor,string Emoji);

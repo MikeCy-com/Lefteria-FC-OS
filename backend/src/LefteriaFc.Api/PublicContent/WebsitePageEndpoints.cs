@@ -487,7 +487,7 @@ public static class WebsitePageEndpoints
             ["canonical-team-standings-sections"] = ("lefteria_fc", ["editorial", "team-content", "sponsors"], "team-content")
         };
 
-    private static void ValidateNativeSectionLayout(string owner, string slug, WebsitePageContent content)
+    public static void ValidateNativeSectionLayout(string owner, string slug, WebsitePageContent content)
     {
         if (content.NativeSections is null) return; // Old published drafts keep their existing native order.
         if (!NativeSectionCatalog.TryGetValue(slug, out var definition) || owner != definition.Owner ||
@@ -506,7 +506,6 @@ public static class WebsitePageEndpoints
                 (!placement.Enabled || index != requiredIndex))
                 throw Invalid();
         }
-        if (seen.Count != definition.Ids.Length) throw Invalid();
     }
     // Published global design is data, not CSS. Require an exact JSON schema and
     // bounded numeric/color tokens. Privileged publication remains unchanged.
