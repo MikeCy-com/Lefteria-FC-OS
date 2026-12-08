@@ -77,7 +77,8 @@ async function verifyPublishedThemeControls(browser, base) {
       const motto=document.querySelector('[data-testid="home-brand-interval"]');
       const header=document.querySelector('.public-header');
       const heading=document.querySelector('.club-hero-copy h1');
-      const headingTwo=document.querySelector('[data-testid="public-home-news"] h2');
+      const headingTwo=document.querySelector('#home-next-fixture');
+      const sectionTitle=document.querySelector('[data-testid="public-home-news"] [data-section-title]');
       const heroLayout=document.querySelector('.club-hero-layout');
       const heroFixture=document.querySelector('.club-fixture-strip');
       const homeInner=document.querySelector('.club-home-inner');
@@ -86,7 +87,7 @@ async function verifyPublishedThemeControls(browser, base) {
       const navButton=document.querySelector('.club-main-navigation button');
       const footerHeading=document.querySelector('.public-footer-grid h2');
       const footerLink=document.querySelector('.public-footer-account a');
-      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!heroLayout||!heroFixture||!homeInner||!paragraph||!navigation||!navButton||!footerHeading||!footerLink)
+      if(!site||!tile||!tiles||!button||!motto||!header||!heading||!headingTwo||!sectionTitle||!heroLayout||!heroFixture||!homeInner||!paragraph||!navigation||!navButton||!footerHeading||!footerLink)
         throw Error('missing real public UI nodes');
       site.setAttribute('data-global-design','true');
       for(const [key,value] of Object.entries({
@@ -122,6 +123,7 @@ async function verifyPublishedThemeControls(browser, base) {
         legacyCardRadius:style(sampleCard).borderTopLeftRadius,
         legacyButtonRadius:style(sampleLegacyButton).borderTopLeftRadius,
         nativeInputRadius:style(sampleInput).borderTopLeftRadius,
+        sectionSize:style(sectionTitle).fontSize,sectionFamily:style(sectionTitle).fontFamily,
         h2Size:style(headingTwo).fontSize,h2Family:style(headingTwo).fontFamily,
         paragraphSize:style(paragraph).fontSize,paragraphFamily:style(paragraph).fontFamily,
         navigationSize:style(navigation).fontSize,navigationFamily:style(navigation).fontFamily,
@@ -150,8 +152,10 @@ async function verifyPublishedThemeControls(browser, base) {
     assert.equal(computed.legacyCardRadius,'24px','Original generic cards must inherit global card radius');
     assert.equal(computed.legacyButtonRadius,'16px','Original generic buttons must inherit global button radius');
     assert.equal(computed.nativeInputRadius,'16px','Native inputs must inherit global control radius');
-    assert.equal(computed.h2Size,'33px','Published H2 role must override the section heading');
+    assert.equal(computed.h2Size,'33px','Published H2 role applies to the fixture card');
     assert.match(computed.h2Family,/Georgia/,'Published H2 font family must override original');
+    assert.equal(computed.sectionSize,'32px','Section titles share the desktop voting hierarchy');
+    assert.match(computed.sectionFamily,/Fira Sans Extra Condensed/);
     assert.equal(computed.paragraphSize,'17px','Published paragraph size must override original');
     assert.match(computed.paragraphFamily,/Georgia/,'Published paragraph family must override original');
     assert.equal(computed.navigationSize,'16px','Published navigation size must override original');
