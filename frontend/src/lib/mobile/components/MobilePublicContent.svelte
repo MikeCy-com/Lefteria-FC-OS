@@ -8,6 +8,9 @@
   import type { PublicFixture } from '../../public/types';
   import {fixtureSegment} from '../../public/public-urls';
   import PublicImage from '../../public/PublicImage.svelte';
+  import PublicContactForm from '../../public/PublicContactForm.svelte';
+  import { privacyIntroduction, privacySections } from '../../public/privacy-policy.svelte';
+  let privacyDialog: HTMLDialogElement;
   let {tab,view,guest=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const featuredMatch=$derived(matches[0]);
@@ -177,13 +180,30 @@
       {#if event.image}<PublicImage src={event.image} alt=""/>{/if}<h2>{event.title}</h2><small>{greekDate(event.meta)} · {event.event?.location??''}</small><p>{event.summary??''}</p>
     </article>{:else}<p>Δεν υπάρχουν δημοσιευμένες εκδηλώσεις.</p>{/each}</div>
   {:else if view.kind==='about'||view.kind==='contact'}
-    <nav aria-label="Οργανισμός"><a href={publicAppHref(view.kind,{organization_id:'lefteria_fc'})} aria-current={view.organization==='lefteria_fc'?'page':undefined}>Πρώτη ομάδα</a><a href={publicAppHref(view.kind,{organization_id:'lefteria_fc_academy'})} aria-current={view.organization==='lefteria_fc_academy'?'page':undefined}>Ακαδημία</a></nav>
+    {#if view.kind==='about'}
+      <nav aria-label="Οργανισμός"><a href={publicAppHref('about',{organization_id:'lefteria_fc'})} aria-current={view.organization==='lefteria_fc'?'page':undefined}>Πρώτη ομάδα</a><a href={publicAppHref('about',{organization_id:'lefteria_fc_academy'})} aria-current={view.organization==='lefteria_fc_academy'?'page':undefined}>Ακαδημία</a></nav>
+    {/if}
     {#if view.club}<article class="panel">
       <h2>{view.club.name}</h2><p>{view.club.description??''}</p>
       {#if view.club.address}<p>{view.club.address}</p>{/if}
       {#if view.club.email}<p>{view.club.email}</p>{/if}
       {#if view.club.phone}<p>{view.club.phone}</p>{/if}
     </article>{:else}<p>Δεν υπάρχουν δημοσιευμένα στοιχεία.</p>{/if}
+    {#if view.kind==='contact'}
+      {#key view.organization}
+        <section class="panel contact-enquiry">
+          <h2>Στείλτε μήνυμα</h2>
+          <PublicContactForm organization={view.organization} email={view.club?.email}>
+            {#snippet privacyLink()}<a class="privacy-link" href="#app-contact-privacy" aria-haspopup="dialog" onclick={(event)=>{event.preventDefault();privacyDialog.showModal();}}>πολιτική απορρήτου</a>{/snippet}
+          </PublicContactForm>
+        </section>
+        <dialog class="privacy-dialog" bind:this={privacyDialog} aria-labelledby="app-contact-privacy">
+          <header><h2 id="app-contact-privacy">Πολιτική Απορρήτου</h2><button type="button" onclick={()=>privacyDialog.close()}>Κλείσιμο</button></header>
+          {@render privacyIntroduction()}
+          {@render privacySections()}
+        </dialog>
+      {/key}
+    {/if}
   {:else if view.kind==='potm'}
     {#if view.result.status==='published'}
       <div class="cards">{#each view.result.candidates as player (player.id)}<article class="panel"><h2>{player.name}</h2><p>{player.votes} ψήφοι</p></article>{/each}</div>
@@ -192,6 +212,14 @@
   {/if}
 </section>
 <style>
+  .contact-enquiry { display:grid; gap:12px; }
+  .contact-enquiry :global(.public-button) { min-height:44px; padding:9px 14px; border:1px solid var(--lf-line); border-radius:7px; background:var(--lf-surface); color:var(--lf-text); }
+  .contact-enquiry :global(.contact-send-button) { background:var(--lf-accent); color:var(--lf-on-accent); }
+  .privacy-link { display:inline; padding:0; border:0; background:none; color:var(--lf-accent); text-decoration:underline; cursor:pointer; }
+  .privacy-dialog { box-sizing:border-box; width:min(680px,calc(100% - 32px)); max-height:85dvh; padding:0 18px 18px; color:var(--lf-text); background:var(--lf-surface); border:1px solid var(--lf-line); overscroll-behavior:contain; }
+  .privacy-dialog::backdrop { background:rgb(0 0 0 / 75%); }
+  .privacy-dialog header { position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;background:var(--lf-surface); }
+  .privacy-dialog header button { min-height:44px;padding:6px 12px;color:var(--lf-text);background:var(--lf-bg);border:1px solid var(--lf-line);border-radius:6px;cursor:pointer; }
   .in-app-public { display:grid; gap:clamp(15px,2.4vw,27px); min-width:0; width:100%; color:var(--lf-text); }
   nav { display:flex; flex-wrap:wrap; gap:0 12px; border-bottom:1px solid var(--lf-line); }
   a { color:inherit; text-decoration:none; }

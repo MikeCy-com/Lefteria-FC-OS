@@ -96,6 +96,37 @@ try {
         await page.getByTestId('mobile-public-screen').waitFor();
         assert.equal(new URL(page.url()).searchParams.get('tab'),'about');
       }
+      const inquiries=[];
+      await context.route('**/api/public/contact',async route=>{
+        assert.equal(route.request().method(),'POST');
+        assert.equal(route.request().headers().authorization,undefined);
+        inquiries.push(route.request().postDataJSON());
+        return route.fulfill({status:202,json:{code:'received'}});
+      });
+      for(const [owner,email] of [[club,'club@example.test'],[academy,'academy@example.test']]){
+        const address=origin+'/app?tab=contact'+(owner===academy?'&organization_id='+academy:'');
+        await page.getByTestId('bottom-tab-more').click();
+        await page.getByTestId('guest-public-'+(owner===academy?'academy':'contact')).click();
+        if(owner===academy)await page.getByRole('link',{name:'Επικοινωνία με την Ακαδημία'}).click();
+        const panel=page.getByTestId('mobile-public-screen');
+        await panel.getByText(email,{exact:true}).waitFor();
+        assert.equal(await panel.getByRole('navigation',{name:'Οργανισμός'}).count(),0);
+        const form=panel.getByTestId('contact-form');
+        await form.getByTestId('contact-name').fill('Fixture Supporter');
+        await form.getByTestId('contact-email').fill('supporter@example.test');
+        await form.getByTestId('contact-subject').selectOption('Γενική Ερώτηση');
+        await form.getByTestId('contact-message').fill('Isolated club enquiry');
+        await form.getByRole('link',{name:'πολιτική απορρήτου'}).click();
+        const policy=panel.getByRole('dialog',{name:'Πολιτική Απορρήτου'});
+        await policy.getByTestId('privacy-section-contact').waitFor({state:'attached'});
+        await policy.getByRole('button',{name:'Κλείσιμο'}).click();
+        assert.equal(await form.getByTestId('contact-message').inputValue(),'Isolated club enquiry');
+        await form.getByRole('checkbox').check();
+        await form.getByTestId('contact-submit').click();
+        await form.getByTestId('contact-received').waitFor();
+        assert.equal(inquiries.at(-1).organization_id,owner);
+        assert.equal(page.url(),address);
+      }
     } finally {unblock();unblockRetry();await context.close();}
   }
 
@@ -106,6 +137,9 @@ try {
     await page.goto(origin+'/app/login',{waitUntil:'domcontentloaded'});
     const install=page.getByTestId('mobile-login-os-install');
     await install.waitFor();
+    // Exercise guidance regardless of whether this browser offers a native prompt.
+    await page.evaluate(()=>dispatchEvent(Object.assign(new Event('beforeinstallprompt',{cancelable:true}),
+      {prompt:async()=>{throw new Error('Native prompt unavailable');},userChoice:Promise.resolve({outcome:'dismissed'})})));
     await install.getByRole('button',{name:'Εγκατάσταση'}).click();
     const guidance=page.getByRole('dialog');
     await guidance.getByRole('heading',{name:'Η επίσημη εφαρμογή Λευτεριά FC'}).waitFor();
@@ -144,9 +178,17 @@ try {
     const manifest=await page.evaluate(async()=>await (await fetch(document.querySelector('link[rel="manifest"]').href)).json());
     assert.equal(manifest.short_name,'Lefteria FC');
     assert.equal(manifest.start_url,'/app');
+    for(const scope of ['organization_id=other','organization_id=lefteria_fc&organization_id=lefteria_fc_academy']){
+      await page.goto(origin+'/app?tab=contact&'+scope);
+      await page.getByTestId('mobile-public-screen').getByRole('status').waitFor();
+      assert.equal(await page.getByTestId('contact-form').count(),0);
+    }
+    await page.goto(origin+'/privacy');
+    await page.getByTestId('privacy-page').getByTestId('privacy-section-contact').waitFor();
+    assert.equal(await page.getByTestId('link-to-terms').getAttribute('href'),'/terms');
   } finally {await context.close();}
 
-  console.log('Mobile launch, in-app navigation, installed worker offline fallback and automatic deep-link recovery passed.');
+  console.log('Mobile crest-only launch, club and Academy inquiries, in-app privacy and PWA offline deep-link recovery passed.');
 } finally {
   await browser?.close();
   runtime?.kill();
