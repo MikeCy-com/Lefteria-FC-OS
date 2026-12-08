@@ -79,6 +79,22 @@ jobs:
       - name: Verify Training Hub browser restoration and reconnect
         working-directory: frontend
         run: node scripts/ui-mobile-training-journey-focus-check.mjs --lifecycle
+      - name: Verify private Academy adult editorial workflow
+        working-directory: frontend
+        run: |
+          node node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port 4173 --strictPort >"$RUNNER_TEMP/adult-editorial-fixture.log" 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          for _ in {1..30}; do
+            if curl --noproxy '*' -fsS -o /dev/null http://127.0.0.1:4173/admin/hub; then
+              node scripts/adult-training-editorial-browser-check.mjs
+              exit
+            fi
+            if ! kill -0 "$fixture_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/adult-editorial-fixture.log"
+          exit 1
       - name: Verify public navigation, desktop rail and mobile category links
         working-directory: frontend
         run: node scripts/public-academy-navigation-browser-check.mjs
