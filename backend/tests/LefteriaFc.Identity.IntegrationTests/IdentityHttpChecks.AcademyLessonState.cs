@@ -19,7 +19,17 @@ internal sealed partial class IdentityHttpChecks
         Check.True(response.Headers.CacheControl is {Private:true,NoStore:true},"Lesson state response is not private/no-store.");
         if(code!=200)
         {
-            Check.Equal("",await response.Content.ReadAsStringAsync(),"Lesson state denial disclosed data.");
+            var denied=await response.Content.ReadAsStringAsync();
+            if(code==401)
+            {
+                // The shared mobile authentication challenge, not the lesson
+                // handler, formats this generic denial.
+                using var challenge=JsonDocument.Parse(denied);
+                Check.Equal(2,challenge.RootElement.EnumerateObject().Count(),"Authentication challenge disclosed extra data.");
+                Check.Equal("not_authenticated",challenge.RootElement.GetProperty("code").GetString(),"Unexpected challenge code.");
+                Check.Equal("Not authenticated",challenge.RootElement.GetProperty("detail").GetString(),"Unexpected challenge detail.");
+            }
+            else Check.Equal("",denied,"Lesson state denial disclosed data.");
             return;
         }
 
