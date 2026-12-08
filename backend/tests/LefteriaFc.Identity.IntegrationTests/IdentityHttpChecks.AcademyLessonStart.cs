@@ -104,7 +104,8 @@ internal sealed partial class IdentityHttpChecks
         try
         {
             await VerifyAcademyLessonStartHttpAsync(db,client,configuration,player,owner,assignment,revision,
-                birthdayBirth,youngerBirth,Count,revoke);
+                birthdayBirth,youngerBirth,Count,revoke,
+                ()=>VerifyAcademyLessonFinishReceiptAsync(db,owner,sid,generation,identity,phone,expiry,assignment,revision));
             await Denied(()=>Begin(assignment,revision));
         }
         finally
