@@ -13,7 +13,7 @@
     mode=next;busy=true;error='';
     try {
       if (next==='fixtures') {
-        const data=await controller.getFanPredictionFixtures();
+        const data=await controller.getFanPredictionFixtures(fixtureId);
         if (current===revision) fixtures=data;
       } else {
         const data=await controller.getFanPredictionBoard();

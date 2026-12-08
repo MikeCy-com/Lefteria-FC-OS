@@ -39,8 +39,10 @@ public sealed class FanMatchEngagement : Migration
           RETURN instant;
         END $clock$;
         REVOKE ALL ON FUNCTION club.fan_prediction_kickoff(text,text) FROM PUBLIC;
-        CREATE VIEW club.fan_published_fixtures AS
-          SELECT r.id,r.fixture,lower(trim(r.fixture->>'status')) AS status,
+        -- Keep the versioned permalink projection independently replaceable by its published rollback/replay procedure.
+        CREATE FUNCTION club.fan_published_fixtures() RETURNS TABLE(id text,fixture jsonb,status text,kickoff timestamptz,started boolean)
+        LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $fixtures$
+          SELECT r.id::text,r.fixture,lower(trim(r.fixture->>'status')) AS status,
             club.fan_prediction_kickoff(r.fixture->>'match_date',r.fixture->>'match_time') AS kickoff,
             EXISTS(SELECT 1 FROM club.football_match_publications p JOIN club.first_team_live_match_revisions v
               ON v.draft_id=p.draft_id WHERE p.fixture->>'id'=r.id AND v.action='start') AS started
@@ -55,7 +57,8 @@ public sealed class FanMatchEngagement : Migration
                 AND d.id=r.fixture->>'team_id' AND nullif(btrim(d.data_json->>'level'),'') IS NOT NULL
                 AND lower(btrim(d.data_json->>'level')) NOT IN
                   ('first team','first_team','a team','a. team','α ομάδα','α. ομάδα','πρώτη ομάδα')));
-        REVOKE ALL ON club.fan_published_fixtures FROM PUBLIC;
+        $fixtures$;
+        REVOKE ALL ON FUNCTION club.fan_published_fixtures() FROM PUBLIC;
 
         CREATE FUNCTION club.fan_prediction_board(_actor uuid) RETURNS jsonb
         LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $board$
@@ -64,7 +67,7 @@ public sealed class FanMatchEngagement : Migration
               THEN (f.fixture->>'home_score')::integer END AS home,
               CASE WHEN f.fixture->>'away_score' ~ '^[0-9]{1,2}$'
               THEN (f.fixture->>'away_score')::integer END AS away
-              FROM club.fan_published_fixtures f WHERE f.status IN ('completed','finished','ft','final')
+              FROM club.fan_published_fixtures() f WHERE f.status IN ('completed','finished','ft','final')
           ), scored AS (
             SELECT p.identity_id,CASE WHEN (p.home_score,p.away_score)=(r.home,r.away) THEN 5
               WHEN sign(p.home_score-p.away_score)=sign(r.home-r.away) THEN 2 ELSE 0 END AS points
@@ -101,7 +104,7 @@ public sealed class FanMatchEngagement : Migration
         CREATE FUNCTION club.fan_match_engagement(_session uuid,_generation bigint,_actor uuid,_phone text,
           _role text,_expires timestamptz,_action text,_fixture text,_home integer,_away integer,_player text)
         RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $action$
-        DECLARE target club.fan_published_fixtures%ROWTYPE; names jsonb; closing timestamptz;
+        DECLARE target record; names jsonb; closing timestamptz;
           opened boolean; outcome jsonb; total integer; now_at timestamptz;
         BEGIN
           IF _role IS DISTINCT FROM 'fan' THEN RAISE EXCEPTION 'fan required' USING ERRCODE='42501'; END IF;
@@ -123,9 +126,10 @@ public sealed class FanMatchEngagement : Migration
                 'locked',f.status<>'scheduled' OR f.started OR f.kickoff IS NULL OR clock_timestamp()>=f.kickoff,
                 'my_prediction',CASE WHEN p.identity_id IS NOT NULL THEN
                   jsonb_build_object('home_score',p.home_score,'away_score',p.away_score) END) AS item
-                FROM club.fan_published_fixtures f LEFT JOIN club.fan_score_predictions p
-                  ON p.identity_id=_actor AND p.fixture_id=f.id WHERE f.status IN ('scheduled','live')
-                  AND f.fixture->>'match_date'>=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date::text
+                FROM club.fan_published_fixtures() f LEFT JOIN club.fan_score_predictions p
+                  ON p.identity_id=_actor AND p.fixture_id=f.id
+                WHERE (f.id=_fixture OR (_fixture IS NULL AND f.status IN ('scheduled','live')
+                  AND f.fixture->>'match_date'>=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date::text))
                 ORDER BY day,f.kickoff NULLS LAST,f.id LIMIT 10) upcoming);
           END IF;
           IF _action IS NULL OR _action NOT IN ('predict','ballot','vote') OR
@@ -135,7 +139,7 @@ public sealed class FanMatchEngagement : Migration
           IF _action IN ('predict','vote') THEN
             PERFORM pg_advisory_xact_lock(hashtextextended('fan-match/'||_actor::text||'/'||_fixture,0));
           END IF;
-          SELECT * INTO target FROM club.fan_published_fixtures WHERE id=_fixture;
+          SELECT * INTO target FROM club.fan_published_fixtures() WHERE id=_fixture;
           IF NOT FOUND THEN RAISE EXCEPTION 'unpublished fixture' USING ERRCODE='P0002'; END IF;
           IF _action='predict' THEN
             IF _home IS NULL OR _away IS NULL OR _home NOT BETWEEN 0 AND 20 OR _away NOT BETWEEN 0 AND 20
@@ -213,7 +217,7 @@ public sealed class FanMatchEngagement : Migration
         DROP FUNCTION club.fan_match_engagement(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,text);
         DROP FUNCTION club.fan_prediction_board(uuid);
         DROP FUNCTION club.fan_match_candidates(jsonb);
-        DROP VIEW club.fan_published_fixtures;
+        DROP FUNCTION club.fan_published_fixtures();
         DROP FUNCTION club.fan_prediction_kickoff(text,text);
         DROP TABLE club.fan_fixture_ballots,club.fan_score_predictions;
         """);

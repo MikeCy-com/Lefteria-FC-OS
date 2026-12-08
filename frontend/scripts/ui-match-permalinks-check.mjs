@@ -109,11 +109,13 @@ try{
            }
            return r.fulfill({json:ballot});
          });
-         await context.route('**/api/mobile/predictions/upcoming',r=>r.fulfill({json:[{
+         await context.route('**/api/mobile/predictions/upcoming*',r=>{
+           assert.equal(new URL(r.request().url()).searchParams.get('fixture_id'),clubNext.id);
+           return r.fulfill({json:[{
            fixture_id:clubNext.id,organization_id:club,home_team:clubNext.home_team,away_team:clubNext.away_team,
            match_date:clubNext.match_date,match_time:clubNext.match_time,venue:clubNext.venue,competition:clubNext.competition,
            locked:false,my_prediction:null
-         }]}));
+         }]});});
          await context.route('**/api/mobile/auth/me',r=>r.fulfill({json:{
            id:'11111111-1111-4111-8111-111111111111',phone:'+35799123456',role:'fan',name:'Isolated match fan',
            platform:'Web/PWA',created_at:'2026-01-01T00:00:00Z',available_roles:['fan'],current_role_available:true,

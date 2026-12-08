@@ -36132,6 +36132,15 @@
     "/api/mobile/predictions/upcoming": {
       "get": {
         "operationId": "GetUpcomingFanPredictions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fixture_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

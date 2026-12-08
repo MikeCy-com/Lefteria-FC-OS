@@ -7,7 +7,7 @@ DECLARE
   ends timestamptz:=date_trunc('second',clock_timestamp())+interval '1 hour';
   ph text:='35799985301'; ph2 text:='35799985302';
   day date:=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
-  base jsonb; out jsonb; item text; n integer; owner text:='lefteria_fc'; academy text:='lefteria_fc_academy';
+  base jsonb; out jsonb; item text; owner text:='lefteria_fc'; academy text:='lefteria_fc_academy';
   v integer:=99234; game text:='qa-match-one'; other text:='qa-match-two';
 BEGIN
   IF EXISTS(SELECT 1 FROM public_content.documents) OR EXISTS(SELECT 1 FROM club.calendar_import_state)
@@ -34,6 +34,12 @@ BEGIN
   out:=club.fan_match_engagement(sid,1,a,ph,'fan',ends,'upcoming',NULL,NULL,NULL,NULL);
   IF jsonb_array_length(out)<>4 OR NOT out @> '[{"fixture_id":"qa-live","locked":true},{"fixture_id":"qa-no-time","locked":true}]'
     THEN RAISE EXCEPTION 'incorrect fixture isolation or lock: %',out; END IF;
+  INSERT INTO public_content.documents SELECT 'fixture',owner,'qa-future-'||n,
+    base||jsonb_build_object('id','qa-future-'||n,'match_date',day+2+n),n FROM generate_series(1,12) n;
+  out:=club.fan_match_engagement(sid,1,a,ph,'fan',ends,'upcoming',NULL,NULL,NULL,NULL);
+  IF jsonb_array_length(out)<>10 OR out @> '[{"fixture_id":"qa-future-12"}]' THEN RAISE EXCEPTION 'unbounded feed'; END IF;
+  out:=club.fan_match_engagement(sid,1,a,ph,'fan',ends,'upcoming','qa-future-12',NULL,NULL,NULL);
+  IF jsonb_array_length(out)<>1 OR NOT out @> '[{"fixture_id":"qa-future-12","locked":false}]' THEN RAISE EXCEPTION 'fixture outside first page hidden'; END IF;
   PERFORM club.fan_match_engagement(sid,1,a,ph,'fan',ends,'predict',game,0,0,NULL);
   PERFORM club.fan_match_engagement(sid,1,a,ph,'fan',ends,'predict',game,2,0,NULL);
   PERFORM club.fan_match_engagement(sid2,1,b,ph2,'fan',ends,'predict',game,3,1,NULL);
@@ -55,6 +61,8 @@ BEGIN
     RAISE EXCEPTION 'wrong session'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   UPDATE public_content.documents SET data_json=data_json||jsonb_build_object('status','Completed','home_score',2,'away_score',0)
     WHERE kind='fixture' AND id IN(game,other);
+  out:=club.fan_match_engagement(sid,1,a,ph,'fan',ends,'upcoming',game,NULL,NULL,NULL);
+  IF NOT out @> '[{"fixture_id":"qa-match-one","locked":true,"my_prediction":{"home_score":2,"away_score":0}}]' THEN RAISE EXCEPTION 'closed selection lost guess'; END IF;
   out:=club.fan_match_engagement(sid,1,a,ph,'fan',ends,'leaderboard',NULL,NULL,NULL,NULL);
   IF out#>>'{leaderboard,0,points}'<>'5' OR out#>>'{leaderboard,1,points}'<>'2' OR out->>'my_rank'<>'1'
     OR out#>>'{leaderboard,0,predictions}'<>'2' OR out::text LIKE '%Private Name%' THEN RAISE EXCEPTION 'bad ranks %',out; END IF;

@@ -30,7 +30,7 @@
 </script>
 
 <section class="ballot" aria-labelledby={title} data-testid="fan-match-mvp">
-  <h2 id={title}>Παίκτης του αγώνα</h2>
+  <header><small>ΨΗΦΟΣ ΦΙΛΑΘΛΩΝ</small><h2 id={title}>Παίκτης του αγώνα</h2></header>
   {#if loading}<p role="status">Φόρτωση ψηφοφορίας…</p>
   {:else if ballot}
     {#if ballot.voting_open}
@@ -42,7 +42,7 @@
           </button>
         {:else}<p>Δεν υπάρχουν διαθέσιμοι υποψήφιοι για αυτόν τον αγώνα.</p>{/each}
       </div>
-    {:else if ballot.winner}<p>Νικητής · <strong>{ballot.winner.name}</strong></p>
+    {:else if ballot.winner}<p>Επιλογή των φιλάθλων · <strong>{ballot.winner.name}</strong></p>
     {:else if ballot.total_votes>0}<p>Η ψηφοφορία ολοκληρώθηκε με ισοψηφία.</p>
     {:else}<p>Δεν υπάρχει ανοιχτή ψηφοφορία για αυτόν τον αγώνα.</p>{/if}
     <small>Σύνολο ψήφων · {ballot.total_votes}</small>

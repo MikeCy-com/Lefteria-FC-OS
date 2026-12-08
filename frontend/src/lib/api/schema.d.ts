@@ -24360,7 +24360,9 @@ export interface operations {
     };
     GetUpcomingFanPredictions: {
         parameters: {
-            query?: never;
+            query?: {
+                fixture_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

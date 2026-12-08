@@ -28,8 +28,8 @@ public static class MobileFanMatchEndpoints
     public static IEndpointRouteBuilder MapMobileFanMatchEngagement(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/mobile").RequireAuthorization(IdentityServices.Policy).WithTags("Mobile fan engagement");
-        group.MapGet("/predictions/upcoming", (HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
-            Execute(http, db, ct, "upcoming")).WithName("GetUpcomingFanPredictions").Produces<FanPredictionFixture[]>().WithMobileErrors();
+        group.MapGet("/predictions/upcoming", (string? fixture_id, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
+            Execute(http, db, ct, "upcoming", fixture_id)).WithName("GetUpcomingFanPredictions").Produces<FanPredictionFixture[]>().WithMobileErrors();
         group.MapGet("/predictions/leaderboard", (HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
             Execute(http, db, ct, "leaderboard")).WithName("GetFanPredictionLeaderboard").Produces<FanPredictionLeaderboard>().WithMobileErrors();
         group.MapPost("/predictions", (FanPredictionCommand command, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
@@ -50,7 +50,9 @@ public static class MobileFanMatchEndpoints
             http.Response.Headers.CacheControl = "private, no-store";
             var actor = MobilePrincipal.Read(http.User);
             if (actor.Role != MobileRole.Fan) throw Forbidden();
-            if (http.Request.Query.Count > 0 ||
+            var exactFixture = action == "upcoming" && http.Request.Query.Count == 1 &&
+                http.Request.Query.TryGetValue("fixture_id", out var filter) && filter.Count == 1 && ValidId(fixture);
+            if ((http.Request.Query.Count > 0 && !exactFixture) ||
                 (action is "predict" or "vote" or "ballot" && !ValidId(fixture)) ||
                 (action == "vote" && !ValidId(player)) ||
                 (action == "predict" && (home is null or < 0 or > 20 || away is null or < 0 or > 20)))

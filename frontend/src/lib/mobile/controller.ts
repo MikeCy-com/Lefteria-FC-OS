@@ -1772,9 +1772,13 @@ export function createMobileAuthController(options: {
       if (result.my_vote_player_id!==playerId) throw new Error('Η ψήφος δεν επιβεβαιώθηκε.');
       return result;
     },
-    async getFanPredictionFixtures() {
+    async getFanPredictionFixtures(fixtureId?:string) {
       if (state.user?.role !== 'fan') throw new ApiFailure(403,'Απαιτείται ρόλος φιλάθλου.');
-      return readPredictionFixtures(await chatRequest('/api/mobile/predictions/upcoming'));
+      const query=fixtureId ? '?'+new URLSearchParams({fixture_id:fixtureId}) : '';
+      const rows=readPredictionFixtures(await chatRequest('/api/mobile/predictions/upcoming'+query));
+      if(fixtureId && (rows.length>1 || rows.some(row=>row.fixture_id!==fixtureId)))
+        throw new Error('Η πρόβλεψη δεν αντιστοιχεί στον αγώνα.');
+      return rows;
     },
     async getFanPredictionBoard() {
       if (state.user?.role !== 'fan') throw new ApiFailure(403,'Απαιτείται ρόλος φιλάθλου.');
