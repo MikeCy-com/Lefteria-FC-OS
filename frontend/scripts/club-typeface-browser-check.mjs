@@ -3,7 +3,19 @@ import assert from 'node:assert/strict';
 // getComputedStyle reports the requested stack even when the Greek subset failed
 // to load. Chromium can identify the actual font used to paint each text run.
 export async function assertClubTypefaces(page, selectors) {
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(async selectors => {
+    // A disclosure can open after fonts.ready has already resolved. Request each
+    // newly visible weight and script subset, then allow the font swap to paint.
+    await Promise.all(selectors.map(selector => {
+      const element = document.querySelector(selector);
+      if (!element) throw new Error('Missing text in the font check: ' + selector);
+      const style = getComputedStyle(element);
+      const font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+      return document.fonts.load(font, element.textContent);
+    }));
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, Object.keys(selectors));
   const session = await page.context().newCDPSession(page);
   try {
     await session.send('DOM.enable');
