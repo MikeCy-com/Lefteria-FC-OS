@@ -53,11 +53,15 @@ try{
       return route.continue();
     });
     try {
-      await page.goto(origin+'/contact',{waitUntil:'networkidle'});
+      await page.goto(origin+'/',{waitUntil:'networkidle'});
       const cookie=page.getByTestId('consent-decline');if(await cookie.isVisible())await cookie.click();
+      if(width<1024)await page.getByTestId('public-menu-open').click();
+      await page.getByTestId(width<1024?'public-menu-contact':'public-rail-contact').click();
+      await page.waitForURL(origin+'/contact');
       const organization=page.getByRole('navigation',{name:'Στοιχεία οργανισμού'});
       const main=page.getByTestId('public-main');
       const details=main.getByTestId('contact-details');
+      assert.equal(await details.getByTestId('contact-subject').inputValue(),'');
       assert.equal(await organization.count(),0);
       assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       assert.equal(await details.getByRole('link',{name:'club@example.test'}).getAttribute('href'),'mailto:club@example.test');
@@ -68,12 +72,15 @@ try{
       if(width>=1024)assert.ok(info.x+info.width<form.x&&Math.abs(info.y-form.y)<2,'The directory sits to the left of the form');
       else assert.ok(info.y+info.height<form.y&&Math.abs(info.x-form.x)<2,'The form stacks below the directory on phones');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-      await page.goto(origin+'/contact?organization_id=lefteria_fc_academy',{waitUntil:'networkidle'});
+      await page.goto(origin+'/academy',{waitUntil:'networkidle'});
+      await page.getByTestId('footer-nav-contact').click();
+      await page.waitForURL(url=>url.pathname==='/contact' && url.searchParams.get('organization_id')===academy);
       await details.getByRole('link',{name:'academy@example.test'}).waitFor();
       assert.equal(await details.getByRole('link',{name:'club@example.test'}).count(),0);
       assert.equal(await organization.count(),0);
       assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
       const formElement=details.getByTestId('contact-form');
+      assert.equal(await formElement.getByTestId('contact-subject').inputValue(),'');
       await formElement.getByTestId('contact-name').fill('Synthetic Tester');
       await formElement.getByTestId('contact-email').fill('tester@example.test');
       await formElement.getByTestId('contact-subject').selectOption('Γενική Ερώτηση');
@@ -102,9 +109,42 @@ try{
       await trial.getByTestId('contact-received').waitFor();
       assert.equal(posts[2].organization_id,academy);
       assert.equal(posts[2].subject,'academy');
+
+      const entries=[
+        {path:'/academy',label:'ΡΩΤΗΣΕ ΜΑΣ',subject:'academy'},
+        {path:'/join?partner=fixture-partner',label:'ΕΠΙΚΟΙΝΩΝΙΑ ΜΕ ΑΚΑΔΗΜΙΑ',subject:'general'}
+      ];
+      for(const entry of entries){
+        await page.goto(origin+entry.path,{waitUntil:'networkidle'});
+        if(entry.subject==='general'){
+          assert.match(await main.getByTestId('partner-referral-badge').innerText(),/fixture-partner/);
+          assert.equal(await main.getByTestId('journey-primary').getAttribute('href'),'/academy/groups');
+        }
+        await main.getByRole('link',{name:new RegExp(entry.label)}).click();
+        await page.waitForURL(url=>url.pathname==='/contact');
+        const params=new URL(page.url()).searchParams;
+        assert.deepEqual(Object.fromEntries(params),{organization_id:academy,topic:'academy'});
+        await details.getByRole('link',{name:'academy@example.test'}).waitFor();
+        assert.equal(await organization.count(),0);
+        assert.equal(await page.locator('.club-wordmark-detail strong').innerText(),'ΛΕΥΤΕΡΙΑ FC');
+        const subject=formElement.getByTestId('contact-subject');
+        assert.equal(await subject.inputValue(),'Εγγραφή Ακαδημίας');
+        if(entry.subject==='general')await subject.selectOption('Γενική Ερώτηση');
+        await formElement.getByTestId('contact-name').fill('Synthetic Parent');
+        await formElement.getByTestId('contact-email').fill('parent@example.test');
+        await formElement.getByTestId('contact-message').fill('Synthetic enquiry about a trial session.');
+        await formElement.getByRole('checkbox').check();
+        const count=posts.length;
+        await formElement.getByTestId('contact-submit').click();
+        await formElement.getByTestId('contact-received').waitFor();
+        assert.equal(posts.length,count+1);
+        assert.equal(posts.at(-1).organization_id,academy);
+        assert.equal(posts.at(-1).subject,entry.subject);
+        assert.equal(JSON.stringify(posts.at(-1)).includes('fixture-partner'),false);
+      }
     } finally {await page.close();}
   }
-  console.log('Contact layout and scoped synthetic form: 390px/1440px passed.');
+  console.log('Contact layout, generic contact links and both Academy trial enquiry submissions passed at 390px and 1440px.');
 }finally{
   await browser?.close();runtime?.kill();
   await new Promise(resolve=>fixture.close(resolve));

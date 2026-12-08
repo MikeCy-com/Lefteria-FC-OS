@@ -82,6 +82,9 @@ jobs:
       - name: Verify public navigation, desktop rail and mobile category links
         working-directory: frontend
         run: node scripts/public-academy-navigation-browser-check.mjs
+      - name: Verify public contact and Academy trial enquiries on phone and desktop
+        working-directory: frontend
+        run: node scripts/public-contact-layout-browser-check.mjs
       - name: Verify Football IQ keyboard focus and command gating
         working-directory: frontend
         run: node scripts/ui-football-iq-keyboard-audit.mjs

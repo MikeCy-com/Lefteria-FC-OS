@@ -67,5 +67,9 @@ test('Academy pairs the reference stadium and youth photography with its own des
   assert.match(page, /<PublicImage src=\{stadiumPhoto\} alt=""/);
   assert.match(page, /<PublicImage src=\{registrationPhoto\} alt=""/);
   assert.match(page, /class="academy-fees-action" href="\/academy\/registration"/);
-  assert.match(page, /href="\/contact\?organization_id=lefteria_fc_academy">ΡΩΤΗΣΕ ΜΑΣ/);
+  const href=page.match(/href="([^"]+)">ΡΩΤΗΣΕ ΜΑΣ/)[1];
+  const contact=new URL(href,'https://fixture.invalid');
+  assert.equal(contact.pathname,'/contact');
+  assert.equal(contact.searchParams.get('organization_id'),'lefteria_fc_academy');
+  assert.equal(contact.searchParams.get('topic'),'academy');
 });
