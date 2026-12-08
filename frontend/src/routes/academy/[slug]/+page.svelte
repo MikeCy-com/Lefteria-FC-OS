@@ -12,14 +12,12 @@
   import { GROUP_PAGES,groupPagePath,legacyGroupSection,type GroupPage } from '../../../lib/public/group-pages';
   import type { PublicPageData, PublicGroup, PublicFixture } from '../../../lib/public/types';
   import type { SectionPlayer, SectionStaff, PublicSections } from '../../../lib/public/sections-types';
-  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupSeasonRecord: AcademySeasonRecord | null; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
+  let { data }: { data: PublicPageData & { group: PublicGroup; groupFixtures: PublicFixture[]; groupFixturesComplete: boolean; groupPlayers: SectionPlayer[]; groupCoaches: SectionStaff[]; groupGallery: PublicSections['gallery']; groupSectionsAvailable: boolean; groupSeasonRecord: AcademySeasonRecord | null; groupCounts: Partial<Record<GroupPage, number | null>>; section:GroupPage; canonicalPath:string } } = $props();
   const group = $derived(data.group);
   const canonical = $derived(publicCanonicalHref(data.canonicalPath));
   const pageTitle=$derived(GROUP_PAGES.find(([key])=>key===data.section)?.[1]??'ΡΟΣΤΕΡ');
   onMount(()=>{const redirectLegacy=()=>{const old=legacyGroupSection(window.location.hash);if(old&&old!==data.section)window.location.replace(groupPagePath(group,old));};redirectLegacy();window.addEventListener('hashchange',redirectLegacy);return()=>window.removeEventListener('hashchange',redirectLegacy);});
   const socialImage = $derived(publicSocialImage(group.banner_url));
-  const upcoming = $derived(data.groupFixtures.filter(fixture => fixture.status !== 'Completed'));
-  const results = $derived(data.groupFixtures.filter(fixture => fixture.status === 'Completed').reverse());
 </script>
 
 <svelte:head>
@@ -85,13 +83,17 @@
   </section>
   {:else if data.section==='matches'}
   <section class="group-matches" id="matches" aria-labelledby="matches-heading"><p class="public-eyebrow" data-section-eyebrow>ΤΟ ΠΡΟΓΡΑΜΜΑ ΜΑΣ</p><h2 id="matches-heading" data-section-title>ΑΓΩΝΕΣ ΤΜΗΜΑΤΟΣ</h2>
-    {#if upcoming.length}<Fixtures fixtures={upcoming} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί προσεχείς αγώνες για αυτό το τμήμα.</p>{/if}
+    {#if !data.groupFixturesComplete}<p class="empty-group" role="status">Το πλήρες πρόγραμμα του τμήματος δεν είναι διαθέσιμο αυτή τη στιγμή.</p>{/if}
+    {#if data.groupFixtures.length}<Fixtures fixtures={data.groupFixtures} />
+    {:else if data.groupFixturesComplete}<p class="empty-group">Δεν έχουν καταχωριστεί προσεχείς αγώνες για αυτό το τμήμα.</p>{/if}
   </section>
   {:else if data.section==='results'}
   <section class="group-matches group-results" id="results" aria-labelledby="results-heading">
     <p class="public-eyebrow" data-section-eyebrow>ΟΙ ΑΓΩΝΕΣ ΤΟΥ ΤΜΗΜΑΤΟΣ</p>
     <h2 id="results-heading" data-section-title>ΑΠΟΤΕΛΕΣΜΑΤΑ</h2>
-    {#if results.length}<Fixtures fixtures={results} />{:else}<p class="empty-group">Δεν έχουν καταχωριστεί αποτελέσματα για αυτό το τμήμα.</p>{/if}
+    {#if !data.groupFixturesComplete}<p class="empty-group" role="status">Ο πλήρης κατάλογος αποτελεσμάτων του τμήματος δεν είναι διαθέσιμος αυτή τη στιγμή.</p>{/if}
+    {#if data.groupFixtures.length}<Fixtures fixtures={data.groupFixtures} />
+    {:else if data.groupFixturesComplete}<p class="empty-group">Δεν έχουν καταχωριστεί αποτελέσματα για αυτό το τμήμα.</p>{/if}
   </section>
   {:else if data.section==='statistics'}
   <AcademySeasonSummary record={data.groupSeasonRecord} groupName={group.name} available={data.groupSectionsAvailable} />
