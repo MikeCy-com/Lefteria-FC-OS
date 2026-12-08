@@ -48,7 +48,6 @@
       <div class="philosophy-container">
         <p class="public-eyebrow" data-section-eyebrow>ΠΑΙΔΕΙΑ ΚΑΙ ΠΟΔΟΣΦΑΙΡΟ</p>
         <h2 id="philosophy-values-heading" class="philosophy-section-title" data-section-title>ΟΙ ΑΞΙΕΣ <span>ΜΑΣ</span></h2>
-        <div class="philosophy-accent-bar" aria-hidden="true"></div>
         <div class="philosophy-values">
           {#each values as value, i (value.title)}
             <article class="philosophy-card" data-testid={'value-' + i}>
@@ -66,7 +65,6 @@
       <div class="philosophy-container">
         <p class="public-eyebrow" data-section-eyebrow>ΠΡΟΠΟΝΗΤΙΚΗ ΜΕΘΟΔΟΣ</p>
         <h2 id="philosophy-approach-heading" class="philosophy-section-title" data-section-title>Η ΠΡΟΣΕΓΓΙΣΗ <span>ΜΑΣ</span></h2>
-        <div class="philosophy-accent-bar" aria-hidden="true"></div>
         <div class="philosophy-approaches">
           {#each approaches as approach (approach.title)}
             <article class="philosophy-card philosophy-approach-card">

@@ -129,6 +129,10 @@ try{
         for (const selector of selectors) {
           await assertTitle(page.locator(selector),standard);
         }
+        if (route === '/academy/philosophy') {
+          assert.equal(await page.locator('#philosophy-values-heading + .philosophy-values').count(), 1);
+          assert.equal(await page.locator('#philosophy-approach-heading + .philosophy-approaches').count(), 1);
+        }
         if(route==='/team?tab=schedule'){
           const iconSharesLine=await page.locator('#public-fixture-schedule-title').evaluate(heading=>{
             const icon=heading.querySelector('svg').getBoundingClientRect();
