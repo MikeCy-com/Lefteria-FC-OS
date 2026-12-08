@@ -3,6 +3,7 @@ package cy.lefteria.rotation;
 import android.app.*;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.SystemClock;
@@ -20,6 +21,7 @@ public final class TrainingService extends Service {
     static volatile boolean active;
     static volatile String message="";
     private long started;
+    private String lastFingerprint;
     private volatile boolean closed;
 
     @Override public void onCreate(){
@@ -49,15 +51,16 @@ public final class TrainingService extends Service {
             secret=WatchKey.load(this,false,true);
             if(secret==null){stopSelf();return;}
             String fingerprint=WatchKey.trainingFingerprint(secret);
+            TrainingState prior=fingerprint.equals(lastFingerprint)?latest:null;
             JSONObject body=new JSONObject().put("action",action==null?"read":action.getAction());
             if(action!=null){
-                TrainingState prior=latest;
                 if(!fingerprint.equals(action.getStringExtra("fingerprint")) || getSystemService(KeyguardManager.class).isDeviceLocked() ||
                     prior==null || !prior.fresh() || prior.version!=action.getIntExtra("version",-1)) return;
                 body.put("version",prior.version);
             }
             TrainingState state=new TrainingState(MatchApi.request(this,secret,true,body));
             if(closed)return;
+            lastFingerprint=fingerprint;
             latest=state;message="";
             var prefs=WatchKey.trainingPreferences(this);
             prefs.edit().putBoolean("paired",true).apply();
@@ -73,13 +76,11 @@ public final class TrainingService extends Service {
                         ? (state.nextTitle != null ? "Διάλειμμα. Επόμενη άσκηση: " + state.nextTitle : "Η τελευταία άσκηση ολοκληρώθηκε.")
                         : "Ώρα για αποκατάσταση: " + state.title;
                     Notification.Builder boundary=note(text,true,state,fingerprint);
-                    // Rebuild the action from this verified read. A silent group child
-                    // can restore a cancelled notification without vibrating again.
-                    if(restored)boundary.setGroup("training-restored").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
-                    manager.notify(DUE,boundary.build());
-                    prefs.edit().putInt("announced",state.version).remove("withdrawn").apply();
+                    postReminder(manager,prefs,boundary,state,fingerprint,restored);
                 }
-            }else manager.cancel(DUE);
+            }else{
+                showDrillTransition(manager,prefs,prior,state,fingerprint,action!=null);
+            }
         } catch(MatchApi.HttpError error){
             if(closed)return;
             latest=null;withdrawReminder();
@@ -96,19 +97,52 @@ public final class TrainingService extends Service {
             if(SystemClock.elapsedRealtime()-started>4*60*60_000L)stopSelf();
         }
     }
+    private void postReminder(NotificationManager manager, SharedPreferences prefs, Notification.Builder notice,
+                              TrainingState state, String fingerprint, boolean silent) {
+        if (silent) notice.setGroup("training-restored").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
+        manager.notify(DUE, notice.build());
+        prefs.edit().putInt("announced", state.version).putInt("announcedStep", state.step)
+            .putString("announcedPair", fingerprint).remove("withdrawn").apply();
+    }
+    private void showDrillTransition(NotificationManager manager, SharedPreferences prefs, TrainingState previous,
+                                    TrainingState current, String fingerprint, boolean watchCommand) {
+        if (!"running".equals(current.status)) {
+            manager.cancel(DUE);
+            return;
+        }
+        boolean restored = prefs.getInt("withdrawn", 0) == current.version
+            && prefs.getInt("announcedStep", -1) == current.step && fingerprint.equals(prefs.getString("announcedPair", null));
+        // Keep the existing notice (or the coach's dismissal) during regular reads.
+        boolean silent = restored;
+        if (!restored) {
+            if (previous != null && "running".equals(previous.status) && previous.step == current.step
+                    && previous.version <= current.version) return;
+            if (previous == null || watchCommand || !previous.fresh() || current.step <= previous.step || current.version <= previous.version) {
+                manager.cancel(DUE);
+                return;
+            }
+            // Remove the old break action without vibrating again for a drill already named.
+            silent = "break".equals(previous.status) && current.step == previous.step + 1
+                && previous.version == prefs.getInt("announced", 0);
+            if (silent && !reminderVisible(manager)) return;
+        }
+        Notification.Builder drill = note("Ξεκίνησε η άσκηση: " + current.title, true, null, null);
+        postReminder(manager, prefs, drill, current, fingerprint, silent);
+    }
+    private static boolean reminderVisible(NotificationManager manager) {
+        for (var posted : manager.getActiveNotifications()) {
+            if (posted.getId() == DUE) return true;
+        }
+        return false;
+    }
     private void withdrawReminder(){
         NotificationManager manager=getSystemService(NotificationManager.class);
         var prefs=WatchKey.trainingPreferences(this);
         int announced=prefs.getInt("announced",0);
         // Remember only alerts we actually withdrew. A coach who already dismissed
         // the alert should not see it return after an outage or service restart.
-        if(announced>0 && prefs.getInt("withdrawn",0)!=announced){
-            for(var posted:manager.getActiveNotifications()){
-                if(posted.getId()==DUE){
-                    prefs.edit().putInt("withdrawn",announced).apply();
-                    break;
-                }
-            }
+        if(announced>0 && prefs.getInt("withdrawn",0)!=announced && reminderVisible(manager)){
+            prefs.edit().putInt("withdrawn",announced).apply();
         }
         manager.cancel(DUE);
     }

@@ -99,7 +99,7 @@ if ! timeout 2m bash -c 'until adb shell dumpsys window | grep -E "mCurrentFocus
   adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
   exit 1
 fi
-if ! timeout 3m adb shell am instrument -w -r cy.lefteria.rotation.test/cy.lefteria.rotation.WatchSmoke | tee result.txt ||
+if ! timeout 5m adb shell am instrument -w -r cy.lefteria.rotation.test/cy.lefteria.rotation.WatchSmoke | tee result.txt ||
    ! grep -F 'INSTRUMENTATION_CODE: -1' result.txt; then
   # Record foreground components and lifecycle events only. Never dump the pairing code or HTTP headers.
   adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
@@ -109,10 +109,10 @@ fi
 grep -F 'pairing and one substitution confirmed' result.txt
 test "$(cat confirmation-count)" = 1
 test "$(cat training-confirmation-count)" = 1
-for screenshot in wear-next-change.png wear-training-break.png; do
+for screenshot in wear-next-change.png wear-training-break.png wear-training-drill.png; do
   adb exec-out run-as cy.lefteria.rotation cat "files/$screenshot" > "$RUNNER_TEMP/$screenshot"
 done
-python3 - "$RUNNER_TEMP/wear-next-change.png" "$RUNNER_TEMP/wear-training-break.png" <<'PY'
+python3 - "$RUNNER_TEMP/wear-next-change.png" "$RUNNER_TEMP/wear-training-break.png" "$RUNNER_TEMP/wear-training-drill.png" <<'PY'
 from pathlib import Path
 import struct
 import sys

@@ -47,10 +47,29 @@ class MatchFixture(BaseHTTPRequestHandler):
             self.server.training_code = code
             return self.reply(200)
         if self.path == "/fixture/training-boundary":
-            if self.server.training_state != "running" or self.server.training_version not in (4, 6):
+            if self.server.training_state != "running" or command:
                 return self.reply(409)
             self.server.training_state = "break"
             self.server.training_version += 1
+            return self.reply(200)
+        if self.path == "/fixture/training-phone-advance":
+            # Simulate the paired phone. No watch request or watch-side command is issued.
+            step = self.server.training_step
+            if (step >= 3 or command != {"from_step": step, "status": self.server.training_state}
+                    or self.server.training_state not in ("running", "break")):
+                return self.reply(409)
+            self.server.training_step += 1
+            self.server.training_version += 1
+            self.server.training_state = "running"
+            return self.reply(200)
+        if self.path == "/fixture/training-join-running":
+            if self.server.training_step != 3 or self.server.training_state != "break" or command:
+                return self.reply(409)
+            self.server.training_code = None
+            self.server.training_version = 12
+            self.server.training_step = 0
+            self.server.training_state = "running"
+            self.server.training_reads = 0
             return self.reply(200)
         if self.path == "/fixture/training-network":
             online = command.get("online")
@@ -109,11 +128,14 @@ class MatchFixture(BaseHTTPRequestHandler):
             self.server.training_state = transitions[status, action]
             self.server.training_version += 1
             if action == "next":
-                self.server.training_step = 1
-                Path("training-confirmation-count").write_text("1")
+                self.server.training_step += 1
+                if self.server.training_step == 3:
+                    Path("training-confirmation-count").write_text("1")
         return self.reply(200, {"status": self.server.training_state, "version": self.server.training_version,
                                 "step": self.server.training_step, "elapsed_seconds": 60 if self.server.training_state == "break" else 0,
                                 "steps": [{"title": "Άσκηση δοκιμής", "kind": "drill", "duration_seconds": 60},
+                                          {"title": "Πάσα και κίνηση", "kind": "drill", "duration_seconds": 60},
+                                          {"title": "Τελειώματα", "kind": "drill", "duration_seconds": 60},
                                           {"title": "Αποκατάσταση δοκιμής", "kind": "recovery", "duration_seconds": 60}]})
 
 
