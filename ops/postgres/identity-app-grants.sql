@@ -957,6 +957,18 @@ REVOKE ALL ON FUNCTION hub.mobile_training_academy_lesson_continue_read(uuid,big
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_continue_read(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
   TO :"app_role";
+REVOKE ALL ON TABLE hub.training_academy_lesson_finish_receipts FROM PUBLIC, :"app_role";
+REVOKE ALL (assignment_id,unit_version_id,completed_at)
+  ON TABLE hub.training_academy_lesson_finish_receipts FROM PUBLIC, :"app_role";
+REVOKE ALL (academy_lesson_continuation_finish_enabled)
+  ON TABLE hub.training_delivery_release FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.read_training_academy_lesson_continuation_private(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid),
+  hub.finish_training_academy_lesson_continuation(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid),
+  hub.training_academy_dob_key(text),hub.lock_training_academy_dob_read(text),hub.lock_training_academy_dob_insert(),
+  hub.mobile_training_academy_lesson_continue_finish(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_continue_finish(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
+  TO :"app_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"app_role";
 REVOKE ALL ON club.fan_community_profiles FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.fan_community_adult(uuid) FROM PUBLIC, :"app_role";
