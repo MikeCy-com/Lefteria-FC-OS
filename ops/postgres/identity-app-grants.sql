@@ -984,6 +984,13 @@ REVOKE ALL (academy_lesson_start_enabled)
   ON TABLE hub.training_delivery_release FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.start_training_academy_lesson(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid),
   hub.mobile_training_academy_lesson_start(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid) FROM PUBLIC, :"app_role";
+REVOKE ALL (academy_exact_reminders_enabled) ON TABLE hub.training_delivery_release FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION
+  hub.mobile_training_academy_lesson_reminders_exact(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,boolean),
+  hub.mobile_training_academy_reminder_preference(uuid,bigint,uuid,text,text,timestamptz,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION
+  hub.mobile_training_academy_lesson_reminders_exact(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,boolean),
+  hub.mobile_training_academy_reminder_preference(uuid,bigint,uuid,text,text,timestamptz,text) TO :"app_role";
 GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_start(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
   TO :"app_role";
 REVOKE ALL ON FUNCTION hub.mobile_training_academy_lesson_state(uuid,bigint,uuid,text,text,timestamptz)

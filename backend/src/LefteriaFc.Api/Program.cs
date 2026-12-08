@@ -320,6 +320,7 @@ app.MapMobilePlayerWeeklyQuiz();
 app.MapMobileTrainingEnrollment();
 app.MapMobileTrainingAcademyAgePathway();
 app.MapMobileTrainingDelivery();
+app.MapMobileTrainingAcademyExactReminders();
 app.MapMobileTrainingAcademyLessonStart();
 app.MapMobileTrainingAcademyLessonState();
 app.MapMobileTrainingAcademyLessonContinuationRead();

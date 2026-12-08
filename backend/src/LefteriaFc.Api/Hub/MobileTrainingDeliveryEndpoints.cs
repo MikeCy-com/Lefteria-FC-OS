@@ -140,7 +140,7 @@ public sealed class MobileTrainingDeliveryStore(LefteriaDbContext database,IConf
         }
         return submitted.Count==0&&correct==e.GetProperty("score").GetInt32();
     }
-    private static bool ValidProjection(JsonElement e,TrainingDeliveryRequest b,int noticeVersion,bool assessmentFeedback)
+    internal static bool ValidProjection(JsonElement e,TrainingDeliveryRequest b,int noticeVersion,bool assessmentFeedback)
     {
         if(e.ValueKind!=JsonValueKind.Object||!e.TryGetProperty("status",out var status)||!Text(status,40))return false;
         var s=status.GetString()!;
