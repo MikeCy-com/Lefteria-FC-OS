@@ -189,6 +189,9 @@ REVOKE ALL ON FUNCTION hub.admin_fan_subscription_age(text,text,text,uuid,date,u
 GRANT EXECUTE ON FUNCTION hub.admin_fan_subscription_age(text,text,text,uuid,date,uuid,boolean) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean) TO :"admin_auth_role";
+REVOKE ALL ON hub.training_academy_adult_lesson_revisions,hub.training_academy_adult_lesson_approvals FROM PUBLIC, :"app_role", :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean) FROM PUBLIC, :"app_role", :"admin_auth_role";
@@ -665,6 +668,7 @@ BEGIN
                   'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_staff_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_educational_release(text,text,integer,boolean,boolean,uuid,boolean)'::regprocedure,
+                  'hub.admin_manage_training_academy_adult_editorial(text,text,integer,boolean,text,text,text,text,uuid,boolean)'::regprocedure,
                   'hub.admin_training_review(text,text,uuid,text,integer,text,text,uuid,text,text,boolean)'::regprocedure,
                   'hub.admin_fan_subscription_age(text,text,text,uuid,date,uuid,boolean)'::regprocedure,
                   'hub.admin_select_training_learner(text,text,text,text)'::regprocedure,
