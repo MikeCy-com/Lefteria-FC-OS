@@ -508,6 +508,8 @@ export function reviewedRegistrationIngress(document) {
 // Hidden WebAdmin cookie routes remain outside both the OpenAPI contract
 // and the normal preview entry inventory. No path or method is configurable.
 const adultEditorialExpression = '^/api/admin/hub/training-adult-(?:editorial|publication)$';
+const academyAdultLearnerReleasePath = '/api/admin/hub/training-adult-learner-release';
+const academyPairedCutoffPath = '/api/admin/hub/training-academy-paired-cutoff';
 
 // This separate reviewed preview lane never imports or enables other Mobile
 // endpoints. Its routes stay hidden from OpenAPI and normal Bearer routing.
@@ -534,10 +536,14 @@ const academyExactReminderMobile = [
 ];
 
 export function generateEdge(document, hostname, contractDigest,
-    { adultEditorial = false, academyAgePathwayMobile = false, academyExactReminder = false } = {}) {
+    { adultEditorial = false, academyAgePathwayMobile = false, academyExactReminder = false,
+      academyAdultLearnerRelease = false, academyPairedCutoff = false } = {}) {
   if (typeof adultEditorial !== 'boolean') throw new Error('Adult editorial preview opt-in must be explicit.');
   if (typeof academyAgePathwayMobile !== 'boolean') throw new Error('Academy age pathway preview opt-in must be explicit.');
   if (typeof academyExactReminder !== 'boolean') throw new Error('Academy reminder preview opt-in must be explicit.');
+  if (typeof academyAdultLearnerRelease !== 'boolean' || typeof academyPairedCutoff !== 'boolean') {
+    throw new Error('Academy release operator preview opt-ins must be explicit.');
+  }
   if (hostname !== supportedHost) throw new Error('The preview hostname must be explicitly reviewed.');
   if (!/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error('A contract SHA-256 is required.');
   const groups = bearerRouteGroups(document);
@@ -585,6 +591,30 @@ export function generateEdge(document, hostname, contractDigest,
       }
     }
 ` : '';
+  const operatorLanes = [
+    ...(academyAdultLearnerRelease ? [['academy_adult_learner_release_post', academyAdultLearnerReleasePath]] : []),
+    ...(academyPairedCutoff ? [['academy_paired_cutoff_post', academyPairedCutoffPath]] : [])
+  ];
+  for (const path of [academyAdultLearnerReleasePath, academyPairedCutoffPath]) {
+    if (Object.hasOwn(document.paths, path) ||
+        [...groups, ...entries].some(group => new RegExp(group.expression, 'i').test(path))) {
+      throw new Error('Academy release operator preview overlap requires new route review.');
+    }
+  }
+  const operatorMatchers = operatorLanes.map(([key, path]) => `  @${key} {
+    method POST
+    path_regexp ${key} ^${path}$
+    # Require exactly the original path, without encoded aliases or query.
+    vars {http.request.orig_uri} ${path}
+  }
+`).join('');
+  const operatorHandles = operatorLanes.map(([key]) => `    handle @${key} {
+      # Same-origin WebAdmin cookies only; API enforces role, scope and CSRF.
+      reverse_proxy api:8080 {
+        header_up -Authorization
+      }
+    }
+`).join('');
   const mobileLanes = [
     ...(academyAgePathwayMobile ? academyAgeMobile.map(route => ['academy_age_mobile', ...route]) : []),
     ...(academyExactReminder ? academyExactReminderMobile.map(route => ['academy_exact_reminder_mobile', ...route]) : [])
@@ -645,7 +675,7 @@ ${responseHeaders('    ')}
 
 ${matchers}
 ${entryMatchers}
-${adultMatcher}${ageMatchers}  @cached_basic header_regexp cached_basic Authorization (?i)^Basic[[:blank:]]+
+${adultMatcher}${operatorMatchers}${ageMatchers}  @cached_basic header_regexp cached_basic Authorization (?i)^Basic[[:blank:]]+
   @public_web {
     method GET HEAD
     path_regexp public_web ${publicWebExpression}
@@ -693,7 +723,7 @@ ${adultMatcher}${ageMatchers}  @cached_basic header_regexp cached_basic Authoriz
       }
     }
 ${entryHandles}
-${adultHandle}${ageHandles}    handle @public_media {
+${adultHandle}${operatorHandles}${ageHandles}    handle @public_media {
       # Public image folder allowlist; API validates filenames, extensions and disk paths.
       reverse_proxy api:8080 {
         header_up -Authorization
@@ -728,6 +758,8 @@ async function main(args) {
   let adultEditorial = false;
   let academyAgePathwayMobile = false;
   let academyExactReminder = false;
+  let academyAdultLearnerRelease = false;
+  let academyPairedCutoff = false;
   for (let index = 0; index < args.length; index++) {
     const key = args[index];
     if (key === '--check' && !check) { check = true; continue; }
@@ -738,8 +770,14 @@ async function main(args) {
     if (key === '--allow-academy-exact-reminders' && !academyExactReminder) {
       academyExactReminder = true; continue;
     }
+    if (key === '--allow-academy-adult-learner-release' && !academyAdultLearnerRelease) {
+      academyAdultLearnerRelease = true; continue;
+    }
+    if (key === '--allow-academy-paired-cutoff' && !academyPairedCutoff) {
+      academyPairedCutoff = true; continue;
+    }
     if (!['--contract', '--host', '--output'].includes(key) || options.has(key) || !args[index + 1]) {
-      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check] [--allow-adult-editorial] [--allow-academy-age-pathway-mobile] [--allow-academy-exact-reminders]');
+      throw new Error('Usage: generate-edge.mjs --contract <openapi.json> --host <reviewed-hostname> --output <Caddyfile> [--check] [--allow-adult-editorial] [--allow-academy-age-pathway-mobile] [--allow-academy-exact-reminders] [--allow-academy-adult-learner-release] [--allow-academy-paired-cutoff]');
     }
     options.set(key, args[++index]);
   }
@@ -748,7 +786,8 @@ async function main(args) {
   if (source.length > 4 * 1024 * 1024) throw new Error('The API contract exceeds its size bound.');
   const document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(source));
   const digest = createHash('sha256').update(source).digest('hex');
-  const output = generateEdge(document, options.get('--host'), digest, { adultEditorial, academyAgePathwayMobile, academyExactReminder });
+  const output = generateEdge(document, options.get('--host'), digest,
+    { adultEditorial, academyAgePathwayMobile, academyExactReminder, academyAdultLearnerRelease, academyPairedCutoff });
   if (check) {
     if (await readFile(options.get('--output'), 'utf8') !== output) throw new Error('The generated edge is stale.');
   } else await writeFile(options.get('--output'), output, { flag: 'wx', mode: 0o600 });

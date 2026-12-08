@@ -12,5 +12,11 @@ export const variables = defineEnvVars({
     static: false,
     schema: (value: string | undefined) => value === 'true',
     description: 'Default-off app routing for the paired Academy youth/adult release.'
+  },
+  ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED: {
+    public: false,
+    static: false,
+    schema: (value: string | undefined) => value === 'true',
+    description: 'Default-off private Academy WebAdmin age operator panel.'
   }
 });

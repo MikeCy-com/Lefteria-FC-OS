@@ -69,3 +69,41 @@ read/disable wiring can be coherent even when normal lesson delivery is off; the
 lesson reminders POST additionally requires `TrainingHub__DeliveryEnabled` server-side.
 Nothing here verifies DB authority, reviewed material, scheduling, provider activity or
 sends. Leave those controls independently verified and unchanged.
+
+## Independent Academy release operator lanes
+
+These are **private Academy Super Admin WebAdmin routes**, not learner routes.
+They are default dark and do not appear in OpenAPI. Each route accepts only
+an original, exact, query-free POST. The preview edge strips Authorization on
+these lanes, preserves the same-origin WebAdmin cookie and headers, and
+leaves role, organization and origin checks to the API.
+
+| Optional edge flag | Exact path | Corresponding master | Separately gated writes |
+| --- | --- | --- | --- |
+| `--allow-academy-adult-learner-release` | `/api/admin/hub/training-adult-learner-release` | `TrainingHub__AcademyAdultLearnerReleaseAdminEnabled` | `TrainingHub__AcademyAdultLearnerReleaseEnableEnabled` |
+| `--allow-academy-paired-cutoff` | `/api/admin/hub/training-academy-paired-cutoff` | `TrainingHub__AcademyPairedCutoffAdminEnabled` | `TrainingHub__AcademyContinuationPrepareEnabled`, `TrainingHub__AcademyPairedCutoffEnableEnabled` |
+
+For each selected lane, the rendered preview API must also have
+`WebAdmin__Enabled` set to the literal string `true`. The lane's own exact
+master and exact route must be present together. A writer flag without that
+same master, edge and WebAdmin auth is rejected. Adult maintenance may keep
+its authenticated route and master on with the separate enable flag **off**
+for inspect/emergency disable. The two lanes do not open one another,
+the earlier adult editorial desk, the Academy mobile routes, reminders,
+paid Fan, cohorts, providers, or any generic API ingress.
+
+The optional Compose overlay maps each setting from its matching
+`PREVIEW_TRAINING_HUB_ACADEMY_…_ENABLED` variable and defaults it to the
+literal string `false`. A successful synthetic render verifies only the
+private wiring. It does not attest the running mount, actual authorities,
+editorial approval, learner-release decision, prepared evidence, request
+drain, or paired cutoff. Do not copy fixture credentials or activate a
+host based on this check. Disabling the adult reader does not reopen youth.
+
+The operator panel itself has a separate default-off server-only Web switch,
+`PREVIEW_ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED`. The preflight rejects showing
+it unless both named operator edge lanes and their authenticated API masters are
+wired. Neither operator edge depends on the panel: emergency maintenance may
+remain reachable to a current authorized operator while learner release enable
+and the panel are off. Coherent presentation wiring does not prove a running
+mount, a current session, approved content, or activation.

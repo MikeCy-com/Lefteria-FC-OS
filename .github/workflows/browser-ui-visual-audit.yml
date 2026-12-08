@@ -131,6 +131,37 @@ jobs:
           )
           run_age_pathway on 4175
           run_age_pathway off 4176
+      - name: Verify the private Academy cutover desk on phone and desktop
+        working-directory: frontend
+        run: |
+          run_operator_panel() (
+            local mode="$1" port="$2"
+            local args=(--off)
+            case "$mode" in
+              on) export ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED=true; args=() ;;
+              off) unset ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED ;;
+              malformed) export ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED=TRUE ;;
+              *) exit 1 ;;
+            esac
+            local url="http://127.0.0.1:$port"
+            local log="$RUNNER_TEMP/academy-operator-panel-$mode.log"
+            HOST=127.0.0.1 PORT="$port" ORIGIN="$url" NODE_ENV=production INTERNAL_API_ORIGIN=http://127.0.0.1:4197 node build >"$log" 2>&1 &
+            local fixture_pid=$!
+            trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+            for _ in {1..30}; do
+              if ! kill -0 "$fixture_pid" 2>/dev/null; then break; fi
+              if curl --noproxy '*' -fsS -o /dev/null "$url/admin/hub"; then
+                LEFTERIA_ACADEMY_WEBADMIN_AGE_URL="$url" node scripts/academy-paired-cutoff-operator-browser-check.mjs "${args[@]}"
+                exit
+              fi
+              sleep 1
+            done
+            cat "$log"
+            exit 1
+          )
+          run_operator_panel on 4185
+          run_operator_panel off 4186
+          run_operator_panel malformed 4187
       - name: Verify public navigation, desktop rail and mobile category links
         working-directory: frontend
         run: node scripts/public-academy-navigation-browser-check.mjs

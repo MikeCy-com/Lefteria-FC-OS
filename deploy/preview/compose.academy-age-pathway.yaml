@@ -3,6 +3,7 @@ services:
   web:
     environment:
       ACADEMY_MOBILE_AGE_PATHWAY_ENABLED: "${PREVIEW_ACADEMY_MOBILE_AGE_PATHWAY_ENABLED:-false}"
+      ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED: "${PREVIEW_ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED:-false}"
   api:
     environment:
       TrainingHub__AcademyAgePathwayEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_AGE_PATHWAY_ENABLED:-false}"
@@ -17,3 +18,9 @@ services:
       TrainingHub__AcademyAdultEditorialPublishEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_ADULT_EDITORIAL_PUBLISH_ENABLED:-false}"
       # Independent from youth/adult and editorial switches.
       TrainingHub__AcademyLessonRemindersExactEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_LESSON_REMINDERS_EXACT_ENABLED:-false}"
+      # Each private operator lane has its own master; writes remain separately off.
+      TrainingHub__AcademyAdultLearnerReleaseAdminEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_ADULT_LEARNER_RELEASE_ADMIN_ENABLED:-false}"
+      TrainingHub__AcademyAdultLearnerReleaseEnableEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_ADULT_LEARNER_RELEASE_ENABLE_ENABLED:-false}"
+      TrainingHub__AcademyPairedCutoffAdminEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_PAIRED_CUTOFF_ADMIN_ENABLED:-false}"
+      TrainingHub__AcademyContinuationPrepareEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_CONTINUATION_PREPARE_ENABLED:-false}"
+      TrainingHub__AcademyPairedCutoffEnableEnabled: "${PREVIEW_TRAINING_HUB_ACADEMY_PAIRED_CUTOFF_ENABLE_ENABLED:-false}"

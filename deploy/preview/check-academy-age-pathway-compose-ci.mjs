@@ -12,6 +12,7 @@ const fromHere = name => fileURLToPath(new URL(name, import.meta.url));
 const contractPath = fromHere('../../contracts/openapi.json');
 const preview = 'srv1649602.hstgr.cloud';
 const webKey = 'PREVIEW_ACADEMY_MOBILE_AGE_PATHWAY_ENABLED';
+const operatorUi = 'PREVIEW_ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED';
 const allMobile = [
   'ACADEMY_AGE_PATHWAY', 'ACADEMY_ADULT_PATHWAY_READ', 'ACADEMY_LESSON_START', 'ACADEMY_LESSON_STATE',
   'ACADEMY_LESSON_CONTINUATION_READ', 'ACADEMY_LESSON_CONTINUATION_FINISH', 'ACADEMY_LESSON_CONTINUATION_STATE',
@@ -23,8 +24,27 @@ const adminFlags = [
 ];
 
 const reminder = 'PREVIEW_TRAINING_HUB_ACADEMY_LESSON_REMINDERS_EXACT_ENABLED';
-const reminderApi = 'TrainingHub__AcademyLessonRemindersExactEnabled';
+const adultMaster = 'PREVIEW_TRAINING_HUB_ACADEMY_ADULT_LEARNER_RELEASE_ADMIN_ENABLED';
+const adultEnable = 'PREVIEW_TRAINING_HUB_ACADEMY_ADULT_LEARNER_RELEASE_ENABLE_ENABLED';
+const pairedMaster = 'PREVIEW_TRAINING_HUB_ACADEMY_PAIRED_CUTOFF_ADMIN_ENABLED';
+const pairedPrepare = 'PREVIEW_TRAINING_HUB_ACADEMY_CONTINUATION_PREPARE_ENABLED';
+const pairedEnable = 'PREVIEW_TRAINING_HUB_ACADEMY_PAIRED_CUTOFF_ENABLE_ENABLED';
+const webAdmin = 'PREVIEW_WEB_ADMIN_ENABLED';
+const apiEnv = key => key === 'WebAdmin__Enabled' ? webAdmin
+  : 'PREVIEW_' + key.replace('TrainingHub__', 'TRAINING_HUB_').replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
 const modes = [
+  { label: 'adult learner-release edge only', learnerRelease: true, enabled: [webAdmin], accepted: false },
+  { label: 'Web operator panel only', enabled: [operatorUi], accepted: false },
+  { label: 'Web operator panel with one edge', learnerRelease: true, enabled: [operatorUi, webAdmin, adultMaster], accepted: false },
+  { label: 'Web operator panel with both maintenance edges', learnerRelease: true, paired: true,
+    enabled: [operatorUi, webAdmin, adultMaster, pairedMaster], accepted: true },
+  { label: 'adult learner-release maintenance', learnerRelease: true, enabled: [webAdmin, adultMaster], accepted: true },
+  { label: 'adult learner-release writer only', enabled: [webAdmin, adultEnable], accepted: false },
+  { label: 'paired cutoff auth missing', paired: true, enabled: [pairedMaster, pairedPrepare], accepted: false },
+  { label: 'paired cutoff missing master', paired: true, enabled: [webAdmin, pairedEnable], accepted: false },
+  { label: 'paired cutoff writer needs edge', enabled: [webAdmin, pairedMaster, pairedEnable], accepted: false },
+  { label: 'independent private operator edges', learnerRelease: true, paired: true,
+    enabled: [webAdmin, adultMaster, adultEnable, pairedMaster, pairedPrepare, pairedEnable], accepted: true },
   { label: 'reminder edge only', exact: true, enabled: [], accepted: false },
   { label: 'reminder API only', enabled: [reminder], accepted: false },
   { label: 'reminder preference wiring only', exact: true, enabled: [reminder], accepted: true },
@@ -55,7 +75,8 @@ async function main() {
       const edgeFile = join(temp, 'Caddyfile');
       await writeFile(envFile, Object.entries({ ...fixtures, ...flags }).map(([k, v]) => k + '=' + v).join('\n') + '\n', { mode: 0o600 });
       await writeFile(edgeFile, generateEdge(contract, preview, digest, {
-        academyAgePathwayMobile: mode.mobile ?? false, adultEditorial: mode.admin ?? false, academyExactReminder: mode.exact ?? false
+        academyAgePathwayMobile: mode.mobile ?? false, adultEditorial: mode.admin ?? false, academyExactReminder: mode.exact ?? false,
+        academyAdultLearnerRelease: mode.learnerRelease ?? false, academyPairedCutoff: mode.paired ?? false
       }), { mode: 0o600 });
 
       const rendered = spawnSync('docker', ['compose', '--env-file', envFile, '-f', fromHere('./compose.yaml'),
@@ -76,10 +97,14 @@ async function main() {
       assert.equal(result.checks.mobileCoherent, mode.coherent ?? false);
       assert.equal(result.checks.literalFlags, true);
       assert.equal(result.web.ACADEMY_MOBILE_AGE_PATHWAY_ENABLED.present, true);
+      assert.equal(result.web.ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED.present, true);
+      assert.equal(result.web.ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED.enabled, mode.enabled.includes(operatorUi));
       assert.equal(result.edge.exactReminderRoutes, mode.exact ?? false);
+      assert.equal(result.edge.adultLearnerReleaseRoute, mode.learnerRelease ?? false);
+      assert.equal(result.edge.pairedCutoffRoute, mode.paired ?? false);
       for (const [key, flag] of Object.entries(result.api)) {
         assert.equal(flag.present, true);
-        assert.equal(flag.enabled, key === reminderApi ? mode.enabled.includes(reminder) : mode.coherent ?? false);
+        assert.equal(flag.enabled, mode.enabled.includes(apiEnv(key)), key);
       }
       assert.equal(result.checks.databaseReleaseVerified, false);
       assert.equal(result.checks.editorialApprovalVerified, false);

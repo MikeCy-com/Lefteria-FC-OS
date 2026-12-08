@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { generateEdge } from './generate-edge.mjs';
 
 const webKey = 'ACADEMY_MOBILE_AGE_PATHWAY_ENABLED';
+const operatorUiKey = 'ACADEMY_WEBADMIN_AGE_OPERATOR_ENABLED';
 const apiKeys = [
   'AcademyAgePathwayEnabled',
   'AcademyAdultPathwayReadEnabled',
@@ -17,6 +18,13 @@ const reminderKey = 'TrainingHub__AcademyLessonRemindersExactEnabled';
 const deliveryKey = 'TrainingHub__DeliveryEnabled';
 const editorKeys = ['TrainingHub__AcademyAdultEditorialAdminEnabled', 'TrainingHub__AcademyAdultEditorialPublishEnabled'];
 const adminKey = 'WebAdmin__Enabled';
+const learnerReleaseKeys = [
+  'TrainingHub__AcademyAdultLearnerReleaseAdminEnabled', 'TrainingHub__AcademyAdultLearnerReleaseEnableEnabled'
+];
+const pairedCutoffKeys = [
+  'TrainingHub__AcademyPairedCutoffAdminEnabled', 'TrainingHub__AcademyContinuationPrepareEnabled',
+  'TrainingHub__AcademyPairedCutoffEnableEnabled'
+];
 const composeBound = 2 * 1024 * 1024;
 const edgeBound = 4 * 1024 * 1024;
 
@@ -31,23 +39,21 @@ function flags(config, service, keys) {
 }
 
 export function inspectPreviewWiring(config, contractBytes, suppliedEdge, host) {
-  const web = flags(config, 'web', [webKey]);
-  const api = flags(config, 'api', [...apiKeys, deliveryKey, ...editorKeys, adminKey, reminderKey]);
+  const web = flags(config, 'web', [webKey, operatorUiKey]);
+  const api = flags(config, 'api', [...apiKeys, deliveryKey, ...editorKeys, adminKey, reminderKey, ...learnerReleaseKeys, ...pairedCutoffKeys]);
   if (!Buffer.isBuffer(contractBytes) || contractBytes.length > edgeBound || suppliedEdge.length > edgeBound) throw new Error();
   const contract = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(contractBytes));
   const digest = createHash('sha256').update(contractBytes).digest('hex');
-  let edgeMatch;
-  for (const academyAgePathwayMobile of [false, true]) {
-    for (const adultEditorial of [false, true]) {
-      for (const academyExactReminder of [false, true]) {
-        const proposed = { academyAgePathwayMobile, adultEditorial, academyExactReminder };
-        if (suppliedEdge === generateEdge(contract, host, digest, proposed)) {
-          if (edgeMatch) throw new Error();
-          edgeMatch = proposed;
-        }
-      }
-    }
-  }
+  // Read only exact generated marker lines as hints; the complete byte
+  // comparison remains the trust decision and rejects any edited route.
+  const proposal = Object.fromEntries([
+    ['academyAgePathwayMobile', 'academy_age_mobile_get'],
+    ['adultEditorial', 'adult_editorial_post'],
+    ['academyExactReminder', 'academy_exact_reminder_mobile_get'],
+    ['academyAdultLearnerRelease', 'academy_adult_learner_release_post'],
+    ['academyPairedCutoff', 'academy_paired_cutoff_post']
+  ].map(([option, marker]) => [option, suppliedEdge.includes(`\n  @${marker} {\n`)]));
+  const edgeMatch = suppliedEdge === generateEdge(contract, host, digest, proposal) ? proposal : undefined;
 
   const mobileObserved = edgeMatch?.academyAgePathwayMobile === true;
   const adminObserved = edgeMatch?.adultEditorial === true;
@@ -61,14 +67,28 @@ export function inspectPreviewWiring(config, contractBytes, suppliedEdge, host) 
   const reminderObserved = edgeMatch?.academyExactReminder === true;
   const reminderHost = api[reminderKey].enabled;
   const reminderCoherent = reminderObserved === reminderHost;
+  const learnerReleaseObserved = edgeMatch?.academyAdultLearnerRelease === true;
+  const pairedCutoffObserved = edgeMatch?.academyPairedCutoff === true;
+  const operatorCoherent = (observed, [master, ...writes]) => {
+    const reachable = observed && api[master].enabled && api[adminKey].enabled;
+    const requested = observed || api[master].enabled || writes.some(key => api[key].enabled);
+    return !requested || reachable;
+  };
+  const learnerReleaseCoherent = operatorCoherent(learnerReleaseObserved, learnerReleaseKeys);
+  const pairedCutoffCoherent = operatorCoherent(pairedCutoffObserved, pairedCutoffKeys);
+  const operatorUiCoherent = !web[operatorUiKey].enabled ||
+    (learnerReleaseObserved && pairedCutoffObserved && learnerReleaseCoherent && pairedCutoffCoherent);
   const literalFlags = [...Object.values(web), ...Object.values(api)].every(value => value.literal);
   return {
-    accepted: Boolean(edgeMatch && literalFlags && (!mobileRequested || mobileCoherent) && editorialDependency && reminderCoherent),
+    accepted: Boolean(edgeMatch && literalFlags && (!mobileRequested || mobileCoherent) && editorialDependency &&
+      reminderCoherent && learnerReleaseCoherent && pairedCutoffCoherent && operatorUiCoherent),
     web,
     api,
-    edge: { exactGeneratedFile: Boolean(edgeMatch), mobileRoutes: mobileObserved, adminRoutes: adminObserved, exactReminderRoutes: reminderObserved },
+    edge: { exactGeneratedFile: Boolean(edgeMatch), mobileRoutes: mobileObserved, adminRoutes: adminObserved,
+      exactReminderRoutes: reminderObserved, adultLearnerReleaseRoute: learnerReleaseObserved, pairedCutoffRoute: pairedCutoffObserved },
     checks: {
       literalFlags, mobileRequested, mobileCoherent, editorialDependency, reminderCoherent,
+      learnerReleaseCoherent, pairedCutoffCoherent, operatorUiCoherent,
       reminderPreferenceWiring: reminderObserved && reminderHost,
       reminderLessonWiring: reminderObserved && reminderHost && api[deliveryKey].enabled,
       runningImagesVerified: false, runningContainersVerified: false, databaseReleaseVerified: false,
