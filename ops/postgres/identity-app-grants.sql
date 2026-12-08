@@ -691,6 +691,18 @@ REVOKE ALL ON FUNCTION hub.read_mobile_player_classrooms_private(uuid,text,text,
 GRANT EXECUTE ON FUNCTION hub.read_mobile_academy_player_classrooms(uuid,bigint,uuid,text,timestamptz) TO :"app_role";
 GRANT EXECUTE ON FUNCTION hub.submit_mobile_player_weekly_quiz(
   uuid,text,text,timestamptz,text,uuid,jsonb) TO :"app_role";
+REVOKE ALL ON FUNCTION
+  hub.start_mobile_player_quiz_track_private(uuid,text,text,timestamptz,text),
+  hub.read_mobile_player_weekly_quiz_private(uuid,text,text,timestamptz,text),
+  hub.submit_mobile_player_weekly_quiz_private(uuid,text,text,timestamptz,text,uuid,jsonb),
+  hub.start_mobile_academy_player_quiz_track(uuid,bigint,uuid,text,timestamptz),
+  hub.read_mobile_academy_player_weekly_quiz(uuid,bigint,uuid,text,timestamptz),
+  hub.submit_mobile_academy_player_weekly_quiz(uuid,bigint,uuid,text,timestamptz,uuid,jsonb)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION
+  hub.start_mobile_academy_player_quiz_track(uuid,bigint,uuid,text,timestamptz),
+  hub.read_mobile_academy_player_weekly_quiz(uuid,bigint,uuid,text,timestamptz),
+  hub.submit_mobile_academy_player_weekly_quiz(uuid,bigint,uuid,text,timestamptz,uuid,jsonb) TO :"app_role";
 
 -- The API can create verified fan records, never formal club-role grants.
 -- Owner migrations/imports retain the normal table-owner RLS bypass.
