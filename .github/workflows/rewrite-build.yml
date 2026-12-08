@@ -438,6 +438,9 @@ jobs:
         run: node --test ops/release/check-go-live.test.mjs ops/release/staging-mvp-preflight.test.mjs
       - run: npm run build
         working-directory: frontend
+      - name: Verify the compiled Academy registration, philosophy and groups pages
+        run: ACADEMY_SSR_BUILD=build node --test tests/academy-ssr-cms-http.test.mjs
+        working-directory: frontend
       - run: npm run smoke:web
         working-directory: frontend
 

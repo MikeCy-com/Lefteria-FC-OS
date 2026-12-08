@@ -13,7 +13,7 @@ const academy = 'lefteria_fc_academy';
 const club = 'lefteria_fc';
 const pages = [
   ['registration','./academy/registration/+page.server.ts','canonical-academy-registration-lead','Συμπληρώστε τη φόρμα για να αιτηθείτε'],
-  ['philosophy','./academy/philosophy/+page.server.ts','canonical-academy-philosophy-lead','Πιστευουμε οτι καθε νεος αθλητης'],
+  ['philosophy','./academy/philosophy/+page.server.ts','canonical-academy-philosophy-lead','Πιστεύουμε ότι κάθε νέος αθλητής'],
   ['groups','./academy/groups/+page.server.ts','canonical-academy-groups-lead','Γνώρισε τα τμήματά μας']
 ];
 const lead = (owner, text, slug = 'canonical-academy-intro') => ({
