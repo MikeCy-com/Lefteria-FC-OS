@@ -883,6 +883,8 @@ internal sealed partial class IdentityHttpChecks
                 await AgeSyntheticAssignment(assignment,academy.GetProperty("learner_id").GetGuid(),48);
                 Status(await Deliver(new{operation="read"}),"released");
                 Status(await Deliver(new{operation="read"}),"released");
+                await VerifyAcademyYouthDeliveryCutoffAsync(db,client,player,owner,playerIdentity,
+                    academy.GetProperty("learner_id").GetGuid(),assignment,revision);
                 await VerifyAcademyDobCorrectionGateAsync(db,player,owner,playerIdentity,phone.Digits,
                     city,site,scope,group,adminDigest,assignment,revision);
                 await VerifyAcademyLessonStartCheckpointAsync(db,player,owner,playerIdentity,phone.Digits,

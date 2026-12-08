@@ -4,6 +4,8 @@ import {createServer} from 'vite';
 import {svelte,vitePreprocess} from '@sveltejs/vite-plugin-svelte';
 import {fileURLToPath} from 'node:url';
 
+const browserRestore=process.argv.includes('--lifecycle');
+const lifecycle=browserRestore||process.argv.includes('--offline-lifecycle');
 const path='/__training-journey-focus';
 const id='virtual:training-journey-focus-fixture';
 const target={assignment_id:'fixture-assignment',unit_version_id:'fixture-revision'};
@@ -19,8 +21,8 @@ const assessed={status:'assessed',...target,...grade};
 const reviewed={...assessed,feedback:ready.questions.map(q=>({question_id:q.id,sequence:q.sequence,
   correct:q.sequence!==2,explanation:q.sequence===2?'Reviewed <b>plain text</b>':q.sequence===3?'':'Reviewed first answer'}))};
 const server=await createServer({
-  root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,oxc:{tsconfig:false},
-  server:{host:'127.0.0.1',port:0,hmr:false},
+  root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,cacheDir:process.env.LEFTERIA_FIXTURE_VITE_CACHE,oxc:{tsconfig:false},
+  server:{host:'127.0.0.1',port:0,hmr:false,ws:!lifecycle},
   plugins:[svelte({preprocess:vitePreprocess()}),{
     name:'synthetic-training-journey-focus-fixture',
     resolveId(source){if(source===id)return '\0'+id;},
@@ -40,6 +42,22 @@ const server=await createServer({
       mount(Journey,{target:document.querySelector('main'),props:{controller,onClassificationApplied:()=>{}}});
     `;},
     configureServer(vite){vite.middlewares.use((req,res,next)=>{
+      // Hot reload connections are not part of this fixture and prevent freezing.
+      if(lifecycle&&req.url==='/@vite/client'){
+        res.setHeader('content-type','text/javascript');
+        res.end(`
+          export const createHotContext=()=>({data:{},accept(){},acceptExports(){},dispose(){},prune(){},on(){},off(){},send(){},invalidate(){}});
+          const styles=new Map();
+          export function updateStyle(id,css){
+            const element=styles.get(id)??document.createElement('style');
+            element.textContent=css;
+            if(!styles.has(id)){styles.set(id,element);document.head.append(element);}
+          }
+          export function removeStyle(id){styles.get(id)?.remove();styles.delete(id);}
+        `);
+        return;
+      }
+      if(req.url==='/other'&&lifecycle){res.end('<!doctype html><title>Other page</title>');return;}
       if(req.url!==path)return next();
       res.setHeader('content-type','text/html');
       res.end(`<!doctype html><meta charset="utf-8"><html lang="el"><button id="outside">Outside journey</button>
@@ -51,8 +69,10 @@ const server=await createServer({
 let browser;
 try{
   await server.listen();
-  browser=await chromium.launch();
+  browser=await chromium.launch(browserRestore?{channel:'chromium',ignoreDefaultArgs:['--disable-back-forward-cache']}:{});
   const origin=new URL(server.resolvedUrls.local[0]).origin;
+  const away=new URL('/other',origin);
+  away.hostname='localhost';
   const openButton=page=>page.getByRole('button',{name:'Άνοιγμα αξιολόγησης'});
   const quiz=page=>page.getByRole('heading',{name:'Αξιολόγηση',exact:true});
   const result=page=>page.getByRole('heading',{name:'Αποτέλεσμα: 2/3'});
@@ -69,7 +89,14 @@ try{
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
     if(clock)await page.clock.install();
     await page.addInitScript(value=>{window.fixtureLocale=value;},locale);
-    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    if(lifecycle)await page.addInitScript(()=>{
+      window.restores=[];
+      window.addEventListener('pageshow',event=>{
+        if(event.persisted)window.restores.push({text:document.querySelector('main').textContent,
+          controls:[...document.querySelectorAll('main button, main input, main select')].filter(el=>el.textContent.trim()!=='Ανανέωση διαδρομής').length});
+      });
+    });
+    else await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.goto(origin+path);
     await openButton(page).waitFor();
     return page;
@@ -80,6 +107,61 @@ try{
     await waitCall(page,0,{operation:'assessment',...target});
     assert.equal(await openButton(page).count(),0,'The pending action must not leave the old action visible');
   }
+  if(lifecycle){
+    const secret='Fixture lesson|Fixture material|Fixture question';
+    async function blank(page){
+      const privateUi=page.getByTestId('training-weekly-learning');
+      assert.doesNotMatch(await privateUi.innerText(),new RegExp(secret));
+      // A retry/refresh control is public and allowed once denial is settled.
+      assert.equal(await privateUi.locator('input, select, button:not(:text-is("Ανανέωση διαδρομής"))').count(),0);
+    }
+    for(const width of [390,1440]){
+      if(browserRestore){
+        const page=await fixture(width);
+        await start(page);await respond(page,0,ready);await quiz(page).waitFor();
+        await page.goto(away.href);
+        await page.evaluate(()=>history.back());
+        await page.waitForURL(origin+path,{waitUntil:'commit'});
+        await page.waitForFunction(()=>window.restores?.length===1,undefined,{timeout:10000});
+        const [restored]=await page.evaluate(()=>window.restores);
+        assert.doesNotMatch(restored.text,new RegExp(secret),'BFCache must not restore private lesson or quiz text');
+        assert.equal(restored.controls,0,'BFCache must not restore old actions');
+        // Keep every authorization answer pending until after the blank-state assertion.
+        await page.waitForFunction(()=>window.fixture.calls.length>1);
+        await blank(page);
+        const requests=await page.evaluate(()=>window.fixture.calls.slice(1).map(call=>call.request));
+        assert.ok(requests.every(request=>request.operation==='read'),'Restore cannot replay a quiz or write');
+        await page.evaluate(()=>window.fixture.calls.slice(1).forEach(call=>call.resolve(null)));
+        await page.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
+        await blank(page);
+        // A forward navigation followed by a second restore must also reauthorize.
+        await page.evaluate(()=>history.forward());
+        await page.waitForURL(away.href,{waitUntil:'commit'});
+        await page.evaluate(()=>history.back());
+        await page.waitForURL(origin+path,{waitUntil:'commit'});
+        await page.waitForFunction(()=>window.restores?.length===2,undefined,{timeout:10000});
+        await page.waitForFunction(n=>window.fixture.calls.length>n,requests.length+1);
+        await blank(page);
+        await page.evaluate(()=>window.fixture.calls.slice(1).forEach(call=>call.resolve(null)));
+        await page.close();
+      }
+
+      const offline=await fixture(width);
+      await start(offline);await respond(offline,0,ready);await quiz(offline).waitFor();
+      await offline.context().setOffline(true);
+      await offline.getByText('Είσαι εκτός σύνδεσης.',{exact:false}).waitFor();
+      await blank(offline);
+      assert.equal(await offline.evaluate(()=>window.fixture.calls.length),1,'No reads or writes while offline');
+      await offline.context().setOffline(false);
+      await waitCall(offline,1,{operation:'read'});
+      await blank(offline);
+      await respond(offline,1,unit);
+      await openButton(offline).waitFor();
+      assert.equal(await quiz(offline).count(),0,'Reconnect must not reopen an old quiz');
+      await offline.close();
+    }
+    console.log('Training journey: '+(browserRestore?'actual Chromium BFCache Back/Forward, pending read and denial, and ':'')+'offline/reconnect passed at 390 and 1440px');
+  }else{
   for(const width of [390,1440]){
     const page=await fixture(width,true);
     assert.equal(await page.getByRole('heading',{name:'Fixture lesson'}).evaluate(element=>
@@ -386,6 +468,7 @@ try{
   }
   console.log('Training journey language recovery: reload, wrong-language hold, explicit English replacement and Greek first use at 390 and 1440px passed');
   console.log('Training journey keyboard focus: 2 viewports, 8 deferred cases, 11 minute-refresh cases, and 9 reviewed feedback cases passed');
+  }
 }finally{
   await browser?.close();
   await server.close();
