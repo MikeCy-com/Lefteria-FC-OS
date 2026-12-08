@@ -9,13 +9,16 @@ internal sealed partial class IdentityHttpChecks
     private const string AcademyLessonContinuationFlag="TrainingHub:AcademyLessonContinuationReadEnabled";
 
     private static async Task ProbeAcademyContinuationAsync(HttpClient client,int code,Guid assignment,Guid version,
-        JsonElement? expected=null,string suffix="",string? overrideBody=null,bool anonymous=false)
+        JsonElement? expected=null,string suffix="",string? overrideBody=null,bool anonymous=false,
+        string[]? versionHeaders=null,string? expectedLocale=null)
     {
         using var request=new HttpRequestMessage(HttpMethod.Post,"/api/mobile/hub/training-delivery/lesson-continue"+suffix)
         {
             Content=new StringContent(overrideBody??JsonSerializer.Serialize(new{assignment_id=assignment,unit_version_id=version}),
                 Encoding.UTF8,"application/json")
         };
+        if(versionHeaders is not null) request.Headers.Add("X-Lefteria-Lesson-Continuation",versionHeaders);
+        if(expectedLocale is not null) request.Headers.Add("Accept-Language",expectedLocale=="el"?"en":"el");
         if(anonymous) request.Headers.Authorization=new AuthenticationHeaderValue("Bearer","synthetic-invalid");
         using var response=await client.SendAsync(request);
         Check.Equal(code,(int)response.StatusCode,"Wrong HTTP Academy continuation status.");
@@ -41,7 +44,10 @@ internal sealed partial class IdentityHttpChecks
         Check.Equal(version,result.GetProperty("unit_version_id").GetGuid(),"Wrong continuation version.");
         var lesson=result.GetProperty("lesson");
         var approved=expected??throw new InvalidOperationException("The test must supply the already-reviewed lesson.");
-        Check.Equal(3,lesson.EnumerateObject().Count(),"Lesson continuation exposed extra lesson data.");
+        Check.Equal(expectedLocale is null?3:4,lesson.EnumerateObject().Count(),"Lesson continuation exposed extra lesson data.");
+        if(expectedLocale is not null)
+            Check.Equal(expectedLocale,lesson.GetProperty("locale").GetString(),"Exact reviewed continuation language differs.");
+        else Check.True(!lesson.TryGetProperty("locale",out _),"Legacy continuation response changed.");
         Check.Equal(approved.GetProperty("title").GetString(),lesson.GetProperty("title").GetString(),"Wrong approved continuation title.");
         Check.Equal(approved.GetProperty("body").GetString(),lesson.GetProperty("body").GetString(),"Wrong approved continuation body.");
         Check.Equal(approved.GetProperty("revision_id").GetGuid(),lesson.GetProperty("revision_id").GetGuid(),"Wrong continuation revision.");

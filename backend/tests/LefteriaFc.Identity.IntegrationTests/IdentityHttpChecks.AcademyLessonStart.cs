@@ -10,7 +10,7 @@ internal sealed partial class IdentityHttpChecks
 {
     private static async Task VerifyAcademyLessonStartCheckpointAsync(
         LefteriaDbContext db,string player,Guid owner,Guid identity,string phone,
-        Guid assignment,Guid revision,HttpClient client,IConfiguration configuration,Func<Task> revoke)
+        Guid assignment,Guid revision,HttpClient client,IConfiguration configuration,string expectedLocale,Func<Task> revoke)
     {
         using var session=JsonDocument.Parse(await db.Database.SqlQuery<string>($"""
             SELECT jsonb_build_object('id',device_session_id,'generation',generation,'expiry',expires_at)::text AS "Value"
@@ -107,7 +107,7 @@ internal sealed partial class IdentityHttpChecks
         try
         {
             await VerifyAcademyLessonStartHttpAsync(db,client,configuration,player,owner,assignment,revision,
-                birthdayBirth,youngerBirth,sid,identity,generation,Count,revoke,
+                birthdayBirth,youngerBirth,expectedLocale,sid,identity,generation,Count,revoke,
                 ()=>VerifyAcademyLessonFinishReceiptAsync(db,owner,sid,generation,identity,phone,expiry,assignment,revision));
             await Denied(()=>Begin(assignment,revision));
         }

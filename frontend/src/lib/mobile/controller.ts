@@ -17,7 +17,7 @@ import {
   ACADEMY_REMINDER_PREFERENCE,ACADEMY_REMINDER_DISABLE,readAcademyReminderPreference,type AcademyReminderPreferenceAccess
 } from './academy-reminder-preference.ts';
 import {ACADEMY_AGE_PATHWAY,readAcademyPathwayStatus,type AcademyAgeSession} from './academy-age-pathway.ts';
-import {ACADEMY_YOUTH_CONTINUATION_ROUTES,parseContinuationState,type AcademyYouthContinuationAccess} from './academy-youth-continuation.ts';
+import {ACADEMY_YOUTH_CONTINUATION_LOCALE_HEADER,ACADEMY_YOUTH_CONTINUATION_LOCALE_VERSION,ACADEMY_YOUTH_CONTINUATION_ROUTES,parseContinuationState,type AcademyYouthContinuationAccess} from './academy-youth-continuation.ts';
 import {ACADEMY_YOUTH_LESSON_STATE,ACADEMY_YOUTH_LESSON_START,ACADEMY_YOUTH_LESSON_READ,
   ACADEMY_YOUTH_EXACT_REMINDERS,
   academyReminderPreference,youthExactReminderUnit,
@@ -2125,7 +2125,9 @@ export function createMobileAuthController(options: {
               return (options.fetch??globalThis.fetch)(options.baseUrl+path,{
                 method:checking?'GET':'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:active,
                 headers:{Authorization:`Bearer ${sessionToken}`,Accept:'application/json',
-                  ...(checking?{}:{'Content-Type':'application/json'})},...(body!==undefined?{body}:{})
+                  ...(checking?{}:{'Content-Type':'application/json'}),
+                  ...(path===read?{[ACADEMY_YOUTH_CONTINUATION_LOCALE_HEADER]:ACADEMY_YOUTH_CONTINUATION_LOCALE_VERSION}:{})},
+                ...(body!==undefined?{body}:{})
               });
             }
           };

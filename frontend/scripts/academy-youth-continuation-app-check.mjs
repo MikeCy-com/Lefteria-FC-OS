@@ -22,7 +22,10 @@ const playerToken='synthetic-academy-continuation-player',fanToken='synthetic-ac
 const pair={assignment_id:'33333333-3333-4333-8333-333333333333',unit_version_id:'44444444-4444-4444-8444-444444444444'};
 const documentText='Ελεγχόμενο κείμενο μόνο για το ήδη ξεκινήμενο μάθημα.';
 const title='Συνθετικό ιδιωτικό μάθημα Ακαδημίας';
-const payload={...pair,lesson:{title,body:documentText,revision_id:'55555555-5555-4555-8555-555555555555'}};
+const payload={...pair,lesson:{locale:'el',title,body:documentText,revision_id:'55555555-5555-4555-8555-555555555555'}};
+const englishTitle='Previous Academy lesson';
+const englishBody='Find a safe passing angle before you receive the ball.';
+const english={...payload,lesson:{...payload.lesson,locale:'en',title:englishTitle,body:englishBody}};
 const browser=await chromium.launch();
 try{
   for(const width of [390,1440]){
@@ -32,7 +35,7 @@ try{
       const page=await context.newPage();
       page.setDefaultTimeout(14_000);
       const failures=[],calls=[];
-      let role='player',pathway='adult',ageCode=200,lessonAvailable=true,finished=false,hold=null;
+      let role='player',pathway='adult',ageCode=200,lessonAvailable=true,finished=false,hold=null,pickedLesson=payload;
       page.on('pageerror',error=>failures.push(String(error)));
       await page.addInitScript(value=>localStorage.setItem('mobile_token',value),playerToken);
       const identity=()=>({id:role==='player'?actor:fan,phone:'+35799990001',role,name:'Synthetic Player',
@@ -61,7 +64,11 @@ try{
         const reading=path!==open&&path!==finish;
         assert.equal(req.method(),reading?'GET':'POST');
         assert.deepEqual(reading?req.postData():req.postDataJSON(),reading?null:pair);
-        if(path===check||path===open||path===finish)assert.equal((await req.allHeaders()).cookie,undefined);
+        if(path===check||path===open||path===finish){
+          const sent=await req.allHeaders();
+          assert.equal(sent.cookie,undefined);
+          assert.equal(sent['x-lefteria-lesson-continuation'],path===open?'2':undefined);
+        }
         if(role!=='player')return send({},403);
         if(path===age)return send({status:pathway},ageCode);
         // An unavailable or withdrawn adult lesson must not revive the youth path.
@@ -70,7 +77,7 @@ try{
         if(path===open){
           if(!lessonAvailable||finished)return send({},403);
           if(hold){const current=hold;hold=null;current.start();await current.wait;}
-          return send(payload);
+          return send(pickedLesson);
         }
         finished=true;return send(undefined,204);
       });
@@ -110,6 +117,8 @@ try{
       await stateBtn.click();
       assert.equal(calls.includes(open),false,'Metadata check must not fetch body');
       await openBtn.click();await article.getByText(documentText,{exact:true}).waitFor();
+      assert.equal(await article.getByRole('heading',{name:title,exact:true}).getAttribute('lang'),'el');
+      assert.equal(await article.getByText(documentText,{exact:true}).getAttribute('lang'),'el');
       assert.equal(calls.includes(finish),false);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));
 
@@ -130,7 +139,16 @@ try{
       assert.equal(await article.count(),0);
       assert.equal(scoped().length,beforeRestore+1,'Route reauthorization checks only the age path');
 
-      await stateBtn.click();await openBtn.click();await article.waitFor();
+      pickedLesson={...payload,lesson:{...payload.lesson,locale:undefined}};
+      await stateBtn.click();await openBtn.click();
+      await panel.getByText('Δεν επιβεβαιώθηκε διαθέσιμο μάθημα αυτή τη στιγμή.',{exact:true}).waitFor();
+      assert.equal(await article.count(),0,'An old server may not silently supply unlabelled authored text');
+      pickedLesson=english;
+      await stateBtn.click();await openBtn.click();
+      await article.getByRole('heading',{name:englishTitle,exact:true}).waitFor();
+      assert.equal(await article.getByRole('heading',{name:englishTitle,exact:true}).getAttribute('lang'),'en');
+      assert.equal(await article.getByText(englishBody,{exact:true}).getAttribute('lang'),'en');
+      assert.equal(await panel.getAttribute('lang'),'el');
       await finishBtn.click();
       await panel.getByText('Η ολοκλήρωση του μαθήματος επιβεβαιώθηκε.',{exact:true}).waitFor();
       assert.equal(await article.count(),0);
