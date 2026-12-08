@@ -24,8 +24,8 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
     const context = await browser.newContext({ viewport, locale: 'el-GR' });
     const publicPath = '/app?tab=matches&match=' + fixture.public_slug;
     const loginPath = '/app/login?return_tab=matches&return_match=' + fixture.public_slug;
-    const privateBeforeLogin = [], engagement = [], pageErrors = [];
-    const token = 'synthetic-guest-to-match';
+    const privateBeforeLogin = [], engagement = [], calendarReads = [], pageErrors = [];
+    let token = 'synthetic-guest-to-match', switches = 0;
     let signedIn = false;
     const identity = {
       id: '11111111-1111-4111-8111-111111111111', phone: '+35799123456', role, name: 'Fixture role',
@@ -53,6 +53,17 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
           return route.fulfill({ status: 401, json: { detail: 'No verified role' } });
         }
         if (url.pathname === '/api/mobile/auth/me') return reply(identity);
+        if (url.pathname === '/api/mobile/auth/switch-role' && request.method() === 'POST' &&
+            role === 'parent' && request.postDataJSON().role === 'fan') {
+          switches++;
+          token = 'synthetic-verified-fan-switch';
+          identity.role = 'fan';
+          return reply({ token, user: identity, role: 'fan', available_roles: identity.available_roles });
+        }
+        if (url.pathname.startsWith('/api/mobile/calendar')) {
+          calendarReads.push(url.pathname);
+          return route.fulfill({ status: 503, json: { detail: 'Isolated calendar unavailable' } });
+        }
         if (url.pathname === '/api/mobile/predictions/upcoming') {
           engagement.push({ method: request.method(), id: url.searchParams.get('fixture_id') });
           return reply([{ fixture_id: fixture.id, organization_id: fixture.organization_id, home_team: fixture.home_team,
@@ -120,9 +131,36 @@ export async function verifyGuestMatchEngagement(browser, origin, width, { sched
           assert.deepEqual(engagement, [...initialRead, { method: 'POST', body: { fixture_id: fixture.id, home_score: 3, away_score: 1 } }]);
         }
       } else {
+        // On a later public website visit an existing member can still read the advertised fixture.
+        await page.goto(origin + '/match/' + fixture.public_slug);
+        const before = calendarReads.length;
+        await page.getByTestId('public-match-fan-entry').click();
+        await page.locator('[data-mobile-role="parent"]').waitFor();
+        const detail = page.getByTestId('public-match-detail');
+        await detail.getByText(fixture.venue, { exact: false }).waitFor();
+        assert.equal(await page.getByTestId('mobile-calendar').count(), 0);
+        assert.equal(calendarReads.length, before, 'Public links must not open the member calendar');
+        assert.equal(await page.getByTestId('guest-match-sign-in').count(), 0);
         assert.equal(await page.getByTestId('fan-score-guess').count(), 0);
         assert.equal(await page.getByTestId('fan-match-mvp').count(), 0);
         assert.deepEqual(engagement, []);
+        await page.getByTestId('member-public-match-back').click();
+        await page.waitForURL(url => url.pathname === '/app' && url.search === '?tab=matches');
+        await page.getByTestId('mobile-calendar').waitFor();
+        await page.goto(origin + '/app/match/' + fixture.id);
+        await page.getByTestId('mobile-calendar').waitFor();
+        assert.equal(await detail.count(), 0);
+        await page.goto(origin + publicPath);
+        await page.locator('[data-mobile-role="parent"]').waitFor();
+        await detail.waitFor();
+        assert.equal(switches, 0);
+        await page.getByTestId('role-switcher').click();
+        await page.getByTestId('switch-role-fan').click();
+        await page.locator('[data-mobile-role="fan"]').waitFor();
+        await page.getByTestId('fan-score-guess').waitFor();
+        assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, publicPath);
+        assert.deepEqual(engagement, [{ method: 'GET', id: fixture.id }]);
+        assert.equal(switches, 1);
       }
       assert.deepEqual(privateBeforeLogin, []);
       assert.deepEqual(pageErrors, []);

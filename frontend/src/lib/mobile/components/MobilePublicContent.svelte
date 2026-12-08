@@ -12,14 +12,14 @@
   import PublicContactForm from '../../public/PublicContactForm.svelte';
   import { privacyIntroduction, privacySections } from '../../public/privacy-policy.svelte';
   let privacyDialog = $state<HTMLDialogElement>();
-  let {tab,view,guest=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
+  let {tab,view,guest=false,memberMatch=false,matchId=null,matchActions}:{tab:PublicAppTab;view:MobilePublicView;guest?:boolean;memberMatch?:boolean;matchId?:string|null;matchActions?:Snippet<[PublicFixture,FanMatchEntry]>}=$props();
   const matches=$derived(view.kind==='football'?view.fixtures.filter(item=>tab==='matches'?item.status==='Completed':tab==='fixtures'?item.status!=='Completed':true):[]);
   const featuredMatch=$derived(matches[0]);
   const selectedMatch=$derived(view.kind==='football'?view.selectedMatch??null:null);
   const showingMatch=$derived(view.kind==='football'&&view.matchSelector!==undefined || matchId!==null);
   function matchHref(row:PublicFixture){const match=fixtureSegment(row);return match?publicAppHref('matches',{match}):null;}
   $effect(()=>{
-    // This component only runs in the public Guest/Fan experience.
+    // Canonicalize the published match within the public app detail.
     const canonical=selectedMatch&&matchHref(selectedMatch);
     const current=window.location.pathname+window.location.search;
     if(!canonical||current===canonical)return;
@@ -91,11 +91,15 @@
       {/each}
     </article>
   {:else if view.kind==='football'}
-    <nav aria-label="Ποδόσφαιρο">
-      {#each footballTabs as section}
-        <a href={footballHref(section)} aria-current={tab===section?'page':undefined}>{TAB_NAMES[section]}</a>
-      {/each}
-    </nav>
+    {#if memberMatch}
+      <nav aria-label="Πλοήγηση αγώνα"><a href={publicAppHref('matches')} data-testid="member-public-match-back">‹ Οι αγώνες μου</a></nav>
+    {:else}
+      <nav aria-label="Ποδόσφαιρο">
+        {#each footballTabs as section}
+          <a href={footballHref(section)} aria-current={tab===section?'page':undefined}>{TAB_NAMES[section]}</a>
+        {/each}
+      </nav>
+    {/if}
     {#if tab==='standings'}
       {#if !view.sectionsAvailable}<p role="status">Η βαθμολογία δεν είναι διαθέσιμη.</p>
       {:else if view.standings.length}
@@ -122,7 +126,7 @@
         {#if selectedMatch}
           {@const backTab=selectedMatch.status==='Completed'?'matches':'fixtures'}
           <article class="panel public-match-detail" data-testid="public-match-detail">
-            <a href={footballHref(backTab)} data-testid="public-match-back">‹ {backTab==='matches'?'Αποτελέσματα αγώνων':'Πρόγραμμα αγώνων'}</a>
+            {#if !memberMatch}<a href={footballHref(backTab)} data-testid="public-match-back">‹ {backTab==='matches'?'Αποτελέσματα αγώνων':'Πρόγραμμα αγώνων'}</a>{/if}
             <small>{selectedMatch.competition??'Lefteria FC'} · <time datetime={selectedMatch.match_date}>{greekDate(selectedMatch.match_date)}</time> · {fixtureStatus(selectedMatch)}</small>
             <div class="detail-scoreboard">
               <div class="detail-team">{#if selectedMatch.home_team_logo}<PublicImage src={selectedMatch.home_team_logo} alt=""/>{/if}<strong>{selectedMatch.home_team}</strong></div>
