@@ -81,7 +81,7 @@ test('Academy SSR reuses one same-request CMS projection without sharing content
     assert.equal(page.available, true);
     assert.equal(page.sectionsAvailable, true);
     assert.deepEqual(calls.map(parts=>parts.join(':')).sort(), [
-      '/api/public/sections:'+academy, '/api/public/site:'+academy,
+      '/api/public/sections:'+academy, '/api/public/site:'+academy, '/api/public/site:'+club,
       '/api/public/website/pages:'+club, '/api/public/website/pages:'+academy
     ].sort(), 'one call per owner and projection on every independent request');
   }
@@ -107,7 +107,7 @@ function siblingFixture(url, mode) {
 
 function expectedSiblingCalls(name, duplicates = 0) {
   return [
-    '/api/public/site:'+academy, '/api/public/website/pages:'+club,
+    '/api/public/site:'+academy, ...(!duplicates ? ['/api/public/site:'+club] : []), '/api/public/website/pages:'+club,
     '/api/public/website/pages:'+academy,
     ...(name === 'groups' ? ['/api/public/sections:'+academy] : []),
     ...Array(duplicates).fill('/api/public/website/pages:'+academy)
