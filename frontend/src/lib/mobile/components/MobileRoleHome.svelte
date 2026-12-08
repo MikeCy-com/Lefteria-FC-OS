@@ -322,7 +322,7 @@
       {@render shortcutPanel()}
     {:else}
       <header class="role-greeting" data-testid="mobile-role-home-hero">
-        <div><p>Welcome back,</p><h1 id={id+'-title'}>{userName || ROLE_NAMES[role]}</h1>
+        <div><p>Καλώς ήρθες,</p><h1 id={id+'-title'}>{userName || ROLE_NAMES[role]}</h1>
           {#if role==='coach' && (coachGroupLabel || rosterSize)}
             <small class="coach-group-label">
               {[coachGroupLabel,rosterSize].filter(Boolean).join(' · ')}{#if rosterSize}<span class="visually-hidden"> για καθοδήγηση συνολικά</span>{/if}

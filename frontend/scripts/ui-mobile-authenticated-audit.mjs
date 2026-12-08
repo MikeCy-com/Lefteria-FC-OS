@@ -185,11 +185,20 @@ try {
           ? 'parent-dashboard-home' : role+'-dashboard-home').waitFor({
           state:'visible',timeout:25000
         });
-        await assertClubTypefaces(page, {
+        const homeTypefaces = {
           '.brand-role': 'FiraSansExtraCondensed',
           '[data-testid="mobile-club-brand-name"]': 'FiraSansExtraCondensed',
           '[data-testid="bottom-tab-home"] .nav-label': 'FiraSansExtraCondensed'
-        });
+        };
+        if (['parent', 'coach', 'management'].includes(role)) {
+          const greeting = role === 'parent' ? '.parent-greeting p' : '.role-greeting p';
+          assert.equal(await page.locator(greeting).innerText(), 'Καλώς ήρθες,');
+          homeTypefaces[greeting] = 'FiraSans';
+        }
+        if (role === 'parent') {
+          homeTypefaces['[data-testid="parent-upcoming-schedule"] h2'] = 'FiraSansExtraCondensed';
+        }
+        await assertClubTypefaces(page, homeTypefaces);
         const desktop=viewport.width>=1024;
         const monthSummary=page.getByTestId('coach-home-month-summary');
         if(role==='coach' && !desktop){
