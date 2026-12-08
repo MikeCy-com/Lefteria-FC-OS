@@ -828,6 +828,12 @@ BEGIN
       'hub.complete_mobile_next_education(uuid,text,text,timestamptz,text,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,
       'hub.current_mobile_education_lesson(uuid,text,text,timestamptz,text)','EXECUTE')
+    OR has_function_privilege(current_user,
+      'hub.complete_mobile_next_education_private(uuid,text,text,timestamptz,text,uuid,uuid)','EXECUTE')
+    OR NOT has_function_privilege(current_user,
+      'hub.read_mobile_academy_next_education(uuid,bigint,uuid,text,timestamptz)','EXECUTE')
+    OR NOT has_function_privilege(current_user,
+      'hub.complete_mobile_academy_next_education(uuid,bigint,uuid,text,timestamptz,uuid,uuid)','EXECUTE')
     OR has_any_column_privilege(current_user,'hub.education_completions','SELECT,INSERT,UPDATE,REFERENCES')
     OR has_table_privilege(current_user,'hub.education_completions','DELETE')
     OR has_function_privilege(current_user,

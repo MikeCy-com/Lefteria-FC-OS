@@ -48,11 +48,12 @@ public sealed class MobileHubPublishedStore(LefteriaDbContext database)
             await database.Database.OpenConnectionAsync(token);
             try
             {
-                await using var command=new NpgsqlCommand("""
-                    SELECT hub.read_mobile_next_education(
-                      @identity,@phone,@role,@expires,@owner)::text
-                    """,(NpgsqlConnection)database.Database.GetDbConnection());
-                SetLearningArguments(command,actor,role,organization);
+                var academy=UsesAcademyEducationAuthority(actor,organization);
+                await using var command=new NpgsqlCommand(academy
+                    ? "SELECT hub.read_mobile_academy_next_education(@sid,@generation,@identity,@phone,@expires)::text"
+                    : "SELECT hub.read_mobile_next_education(@identity,@phone,@role,@expires,@owner)::text",
+                    (NpgsqlConnection)database.Database.GetDbConnection());
+                SetLearningArguments(command,actor,role,organization,academy);
                 var raw=await command.ExecuteScalarAsync(token) as string;
                 var result=raw is null?null:JsonSerializer.Deserialize<MobileHubNextPage>(
                     raw,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower});
@@ -92,11 +93,12 @@ public sealed class MobileHubPublishedStore(LefteriaDbContext database)
             await database.Database.OpenConnectionAsync(token);
             try
             {
-                await using var command=new NpgsqlCommand("""
-                    SELECT hub.complete_mobile_next_education(
-                      @identity,@phone,@role,@expires,@owner,@content,@revision)::text
-                    """,(NpgsqlConnection)database.Database.GetDbConnection());
-                SetLearningArguments(command,actor,role,organization);
+                var academy=UsesAcademyEducationAuthority(actor,organization);
+                await using var command=new NpgsqlCommand(academy
+                    ? "SELECT hub.complete_mobile_academy_next_education(@sid,@generation,@identity,@phone,@expires,@content,@revision)::text"
+                    : "SELECT hub.complete_mobile_next_education(@identity,@phone,@role,@expires,@owner,@content,@revision)::text",
+                    (NpgsqlConnection)database.Database.GetDbConnection());
+                SetLearningArguments(command,actor,role,organization,academy);
                 command.Parameters.AddWithValue("content",contentId);
                 command.Parameters.AddWithValue("revision",revisionId);
                 var raw=await command.ExecuteScalarAsync(token) as string;
@@ -134,14 +136,25 @@ public sealed class MobileHubPublishedStore(LefteriaDbContext database)
         return actor.Role==MobileRole.Parent?"parent":"player";
     }
 
+    private static bool UsesAcademyEducationAuthority(MobileSession actor,string organization)=>
+        actor.Role==MobileRole.Player && organization=="lefteria_fc_academy";
+
     private static void SetLearningArguments(NpgsqlCommand command,MobileSession actor,
-        string role,string organization)
+        string role,string organization,bool academy)
     {
         command.Parameters.AddWithValue("identity",actor.IdentityId);
         command.Parameters.AddWithValue("phone",actor.NormalizedPhone);
-        command.Parameters.AddWithValue("role",role);
         command.Parameters.AddWithValue("expires",actor.ExpiresAt);
-        command.Parameters.AddWithValue("owner",organization);
+        if(academy)
+        {
+            command.Parameters.AddWithValue("sid",actor.DeviceSessionId);
+            command.Parameters.AddWithValue("generation",actor.TrainingGeneration);
+        }
+        else
+        {
+            command.Parameters.AddWithValue("role",role);
+            command.Parameters.AddWithValue("owner",organization);
+        }
     }
 
     private static MobileAuthException Unavailable()=>new(
