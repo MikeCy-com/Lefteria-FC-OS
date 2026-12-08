@@ -51,6 +51,12 @@ BEGIN
       WHERE p.oid='hub.mobile_training_academy_lesson_state(uuid,bigint,uuid,text,text,timestamptz)'::regprocedure
         AND a.grantee=0 AND a.privilege_type='EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted Academy lesson state permissions'; END IF;
+  IF NOT has_function_privilege(current_user,'hub.mobile_training_academy_lesson_continue_read(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)','EXECUTE')
+    OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc p
+      CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+      WHERE p.oid='hub.mobile_training_academy_lesson_continue_read(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    THEN RAISE EXCEPTION 'Invalid restricted Academy lesson continuation permissions'; END IF;
   IF NOT row_security_active('club.family_coach_reports')
     OR has_table_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'club.family_coach_reports','SELECT,INSERT,UPDATE,REFERENCES')

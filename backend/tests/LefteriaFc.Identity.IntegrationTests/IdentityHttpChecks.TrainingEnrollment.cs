@@ -866,6 +866,7 @@ internal sealed partial class IdentityHttpChecks
                     fanClient.DefaultRequestHeaders.Add("X-Identity-Test-Client",fanClientNumber.ToString());
                     await LoginAsync(fanClient,phone,"fan");
                     await ProbeAcademyLessonStateAsync(fanClient,403);
+                    await ProbeAcademyContinuationAsync(fanClient,403,Guid.NewGuid(),Guid.NewGuid());
                 }
                 finally
                 {
@@ -877,6 +878,7 @@ internal sealed partial class IdentityHttpChecks
                 Status(released,"released");
                 var assignment=released.GetProperty("assignment_id").GetGuid();
                 var revision=released.GetProperty("unit_version_id").GetGuid();
+                await AgeSyntheticAssignment(assignment,academy.GetProperty("learner_id").GetGuid(),48);
                 Status(await Deliver(new{operation="read"}),"released");
                 Status(await Deliver(new{operation="read"}),"released");
                 await VerifyAcademyLessonStartCheckpointAsync(db,player,owner,playerIdentity,phone.Digits,

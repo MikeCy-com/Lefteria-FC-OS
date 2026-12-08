@@ -953,6 +953,10 @@ REVOKE ALL ON FUNCTION hub.mobile_training_academy_lesson_state(uuid,bigint,uuid
   FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_state(uuid,bigint,uuid,text,text,timestamptz)
   TO :"app_role";
+REVOKE ALL ON FUNCTION hub.mobile_training_academy_lesson_continue_read(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
+  FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION hub.mobile_training_academy_lesson_continue_read(uuid,bigint,uuid,text,text,timestamptz,uuid,uuid)
+  TO :"app_role";
 REVOKE ALL ON hub.training_material_push_quiet_hours FROM PUBLIC, :"app_role";
 REVOKE ALL ON club.fan_community_profiles FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.fan_community_adult(uuid) FROM PUBLIC, :"app_role";

@@ -64,7 +64,7 @@ public static class MobileTrainingAcademyLessonStartEndpoints
         catch (NpgsqlException) { return TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable); }
     }
 
-    private static async Task<(Guid Assignment, Guid Version)?> ReadAssignmentAsync(HttpRequest request, CancellationToken ct)
+    internal static async Task<(Guid Assignment, Guid Version)?> ReadAssignmentAsync(HttpRequest request, CancellationToken ct)
     {
         const int limit = 1024;
         if (request.QueryString.HasValue || !request.HasJsonContentType() || request.ContentLength is >limit)
