@@ -146,7 +146,7 @@
       {#if !filter && latestReel}
         <article class="publication reel-teaser" data-testid="fan-reel-preview">
           {#if latestReel.provider==='direct'}<div class="teaser-media"><MobileReelVideo src={latestReel.media_url} title={latestReel.title}/></div>{/if}
-          <a href="/app?tab=home&channel=reels"><span>Βίντεο συλλόγου</span><strong>{latestReel.title}</strong>
+          <a href={'/app?tab=home&channel=reels&reel='+encodeURIComponent(latestReel.id)}><span>Βίντεο συλλόγου</span><strong>{latestReel.title}</strong>
             <span>Προβολή βίντεο <MobileIcon name="arrow" size={20}/></span></a>
         </article>
       {/if}

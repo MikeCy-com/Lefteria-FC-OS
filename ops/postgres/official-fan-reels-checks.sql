@@ -1,5 +1,10 @@
 \set ON_ERROR_STOP on
 BEGIN;
+-- This rollback-only role has the same Reel read entry point as the mobile API.
+CREATE ROLE ci_official_reel_reader NOLOGIN NOINHERIT;
+GRANT USAGE ON SCHEMA club TO ci_official_reel_reader;
+GRANT EXECUTE ON FUNCTION club.fan_reel_action(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,text,boolean,integer)
+  TO ci_official_reel_reader;
 DO $test$
 DECLARE
   owner text:='lefteria_fc'; a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); editor uuid:=gen_random_uuid();
@@ -8,6 +13,7 @@ DECLARE
   edit_token text:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
   ph text:='35799074111'; phb text:='35799074112'; expires timestamptz:=date_trunc('second',now())+interval '1 hour';
   reel uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); reply uuid:=gen_random_uuid(); made jsonb; rows jsonb;
+  selected jsonb; listed jsonb;
   url text:='https://www.youtube.com/watch?v=aBcDeFgHiJ1';
 BEGIN
   INSERT INTO identity.mobile_identities(id,normalized_phone,role,display_name,is_active,platform,created_at) VALUES
@@ -26,6 +32,9 @@ BEGIN
   PERFORM club.manage_fan_reels(edit_token,owner,'draft',reel,NULL,0,'Fixture','Caption','youtube',url,0);
   rows:=club.fan_reel_action(sid,1,a,ph,'fan',expires,'list',NULL,NULL,NULL,NULL,NULL,0);
   IF rows::text LIKE '%'||reel::text||'%' THEN RAISE EXCEPTION 'private draft in feed'; END IF;
+  IF club.fan_reel_action(sid,1,a,ph,'fan',expires,'detail',reel,NULL,NULL,NULL,NULL,0) IS NOT NULL
+    OR club.fan_reel_action(sid,1,a,ph,'fan',expires,'detail',gen_random_uuid(),NULL,NULL,NULL,NULL,0) IS NOT NULL
+    THEN RAISE EXCEPTION 'private draft or unknown Reel resolved'; END IF;
   BEGIN PERFORM club.manage_fan_reels(edit_token,owner,'publish',reel,NULL,1,NULL,NULL,NULL,NULL,0);
     RAISE EXCEPTION 'editor approved Reel'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM club.manage_fan_reels(token,'lefteria_fc_academy','list',NULL,NULL,NULL,NULL,NULL,NULL,NULL,0);
@@ -46,6 +55,34 @@ BEGIN
   made:=club.fan_reel_action(sid,1,a,ph,'fan',expires,'comment',reel,c,NULL,'Test comment',NULL,0);
   IF made->>'state'<>'pending' OR NOT (made->>'own')::boolean OR made::text LIKE '%Private Fan%' THEN RAISE EXCEPTION 'invalid new comment'; END IF;
   IF made<>club.fan_reel_action(sid,1,a,ph,'fan',expires,'comment',reel,c,NULL,'Test comment',NULL,0) THEN RAISE EXCEPTION 'non-idempotent comment'; END IF;
+
+  PERFORM club.fan_reel_action(sid,1,a,ph,'fan',expires,'like',reel,NULL,NULL,NULL,true,0);
+  SET LOCAL ROLE ci_official_reel_reader;
+  IF has_table_privilege(current_user,'club.official_fan_reels','SELECT')
+    OR has_function_privilege(current_user,'club.published_fan_reel_card(club.official_fan_reels,uuid)','EXECUTE')
+    THEN RAISE EXCEPTION 'reader can bypass the authenticated Reel entry point'; END IF;
+  selected:=club.fan_reel_action(sid,1,a,ph,'fan',expires,'detail',reel,NULL,NULL,NULL,NULL,0);
+  rows:=club.fan_reel_action(sid,1,a,ph,'fan',expires,'list',NULL,NULL,NULL,NULL,NULL,0);
+  SELECT item INTO listed FROM jsonb_array_elements(rows->'items') item WHERE item->>'id'=reel::text;
+  IF selected IS NULL OR selected IS DISTINCT FROM listed OR selected->>'title' IS DISTINCT FROM 'Fixture'
+    OR selected->>'liked' IS DISTINCT FROM 'true' OR selected->>'comments_count' IS DISTINCT FROM '1'
+    THEN RAISE EXCEPTION 'exact Reel differs from the published current Fan card'; END IF;
+  rows:=club.fan_reel_action(sidb,1,b,phb,'fan',expires,'detail',reel,NULL,NULL,NULL,NULL,0);
+  IF rows->>'liked' IS DISTINCT FROM 'false' OR rows->>'likes_count' IS DISTINCT FROM '1'
+    OR rows->>'comments_count' IS DISTINCT FROM '0'
+    THEN RAISE EXCEPTION 'exact Reel leaked private engagement across Fans'; END IF;
+  RESET ROLE;
+  -- Move the selected item beyond page one without changing its publication.
+  INSERT INTO club.official_fan_reels(id,organization_id,title,caption,provider,media_url,published,published_at)
+    SELECT gen_random_uuid(),r.organization_id,r.title,r.caption,r.provider,r.media_url,r.published,
+           r.published_at+n*interval '1 second'
+    FROM club.official_fan_reels r CROSS JOIN generate_series(1,20) n WHERE r.id=reel;
+  SET LOCAL ROLE ci_official_reel_reader;
+  rows:=club.fan_reel_action(sid,1,a,ph,'fan',expires,'list',NULL,NULL,NULL,NULL,NULL,0);
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(rows->'items') item WHERE item->>'id'=reel::text)
+    OR club.fan_reel_action(sid,1,a,ph,'fan',expires,'detail',reel,NULL,NULL,NULL,NULL,0) IS DISTINCT FROM selected
+    THEN RAISE EXCEPTION 'selected published Reel changed when newer items arrived'; END IF;
+  RESET ROLE;
   BEGIN PERFORM club.fan_reel_action(sid,1,a,ph,'fan',expires,'comment',reel,c,NULL,'Changed',NULL,0);
     RAISE EXCEPTION 'overwrote existing comment'; EXCEPTION WHEN serialization_failure THEN NULL; END;
   rows:=club.fan_reel_action(sidb,1,b,phb,'fan',expires,'comments',reel,NULL,NULL,NULL,NULL,0);
@@ -71,13 +108,18 @@ BEGIN
   rows:=club.fan_reel_action(sidb,1,b,phb,'fan',expires,'comments',reel,NULL,NULL,NULL,NULL,0);
   IF jsonb_array_length(rows->'items')<>0 THEN RAISE EXCEPTION 'removed thread still visible'; END IF;
   PERFORM club.manage_fan_reels(token,owner,'withdraw',reel,NULL,3,NULL,NULL,NULL,NULL,0);
-  IF club.fan_reel_action(sid,1,a,ph,'fan',expires,'like',reel,NULL,NULL,NULL,true,0) IS NOT NULL
+  IF club.fan_reel_action(sid,1,a,ph,'fan',expires,'detail',reel,NULL,NULL,NULL,NULL,0) IS NOT NULL
+    OR club.fan_reel_action(sid,1,a,ph,'fan',expires,'like',reel,NULL,NULL,NULL,true,0) IS NOT NULL
     OR club.fan_reel_action(sid,1,a,ph,'fan',expires,'comments',reel,NULL,NULL,NULL,NULL,0) IS NOT NULL
     THEN RAISE EXCEPTION 'withdrawn Reel still accessible'; END IF;
   BEGIN PERFORM club.fan_reel_action(sid,1,a,ph,'coach',expires,'list',NULL,NULL,NULL,NULL,NULL,0);
     RAISE EXCEPTION 'non Fan role read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM club.fan_reel_action(sid,1,a,ph,'coach',expires,'detail',reel,NULL,NULL,NULL,NULL,0);
+    RAISE EXCEPTION 'non Fan exact read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   UPDATE identity.training_mobile_sessions SET revoked_at=clock_timestamp() WHERE device_session_id=sid;
   BEGIN PERFORM club.fan_reel_action(sid,1,a,ph,'fan',expires,'list',NULL,NULL,NULL,NULL,NULL,0);
     RAISE EXCEPTION 'revoked membership read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM club.fan_reel_action(sid,1,a,ph,'fan',expires,'detail',reel,NULL,NULL,NULL,NULL,0);
+    RAISE EXCEPTION 'revoked membership exact read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $test$;
 ROLLBACK;

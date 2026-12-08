@@ -420,7 +420,9 @@
             onCalendar={(childId) => openTab('calendar', childId)} />
         {/key}
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='reels' && !composing}
-        {#key user.id}<MobileFanReels {controller}/>{/key}
+        {#key user.id+':'+page.url.search}
+          <MobileFanReels {controller} selectedId={page.url.searchParams.get('reel')}/>
+        {/key}
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='members' && !composing}
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanNetwork {controller} params={page.url.searchParams}/>

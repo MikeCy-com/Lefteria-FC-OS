@@ -31,6 +31,9 @@ public static partial class MobileIdentityEndpoints
         group.MapGet("",(int? offset,HttpContext http,LefteriaDbContext db,CancellationToken ct)=>
             Execute(()=>ReelCommand<OfficialReelPage>(http,db,"list",ct,offset:offset??0),http))
             .WithName("ListOfficialFanReels").Produces<OfficialReelPage>().WithMobileErrors();
+        group.MapGet("/{reelId:guid}", (Guid reelId, HttpContext http, LefteriaDbContext db, CancellationToken ct) =>
+            Execute(() => ReelCommand<OfficialReel>(http, db, "detail", ct, reelId), http))
+            .WithName("GetOfficialFanReel").Produces<OfficialReel>().WithMobileErrors();
         group.MapPut("/{reelId:guid}/like",(Guid reelId,ReelLikeChange change,HttpContext http,LefteriaDbContext db,CancellationToken ct)=>
             Execute(()=>ReelCommand<ReelLikeResult>(http,db,"like",ct,reelId,liked:change.Liked),http))
             .WithName("SetOfficialReelLike").Produces<ReelLikeResult>().WithMobileErrors();

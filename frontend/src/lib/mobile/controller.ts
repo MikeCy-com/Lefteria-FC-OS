@@ -1783,6 +1783,13 @@ export function createMobileAuthController(options: {
       if (!Number.isSafeInteger(offset)||offset<0) throw Error('Μη έγκυρη σελίδα.');
       return readReelPage(await chatRequest('/api/mobile/fan-reels?offset='+offset),offset,readReel);
     },
+    async getFanReel(reelId:string) {
+      requireCommunityFan();
+      if (!reelUuid(reelId)) throw Error('Μη έγκυρο βίντεο.');
+      const row=readReel(await chatRequest('/api/mobile/fan-reels/'+reelId));
+      if (row.id.toLowerCase()!==reelId.toLowerCase()) throw Error('Το επιλεγμένο βίντεο δεν επαληθεύτηκε.');
+      return row;
+    },
     async setReelLike(reelId:string,liked:boolean) {
       requireCommunityFan();
       if(!reelUuid(reelId)) throw Error('Μη έγκυρο βίντεο.');
