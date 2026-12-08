@@ -1,6 +1,8 @@
 <script lang="ts">
   import {browser} from '$app/env';
   import {getContext,untrack,onDestroy} from 'svelte';
+  import MatchSeasonOptions from './MatchSeasonOptions.svelte';
+  import { matchSeasonChoices, matchTypeLabels, type MatchSeason } from './match-seasons';
   import {validMatchQueueRow,matchQueueConflict,type MatchQueueRow} from './group-match-queue.ts';
   import {validMatchPublication,validMatchScore,editsMatchScore,allowedMatchPublicationAction,matchesPublicationWrite,type MatchPublication,type MatchPublicationAction} from './match-publication.ts';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
@@ -13,8 +15,8 @@
   type MatchDraft={id:string;scope_id:string;organization_id:Owner;
     academy_group_id:string|null;club_team_id:string|null;
     opponent_id:string;playing_field_id:string;
-    match_date:string;kickoff_local:string;status:'draft';competition:string;arrival_local?:string|null;match_type?:string|null;google_maps_url?:string|null;home_game?:boolean;publication?:MatchPublication|null};
-  type Directory={organization_id:Owner;groups:Assigned[];scopes:Scope[];
+    match_date:string;kickoff_local:string;status:'draft';competition:string;arrival_local?:string|null;match_type?:string|null;google_maps_url?:string|null;home_game?:boolean;season_id?:string|null;season_name?:string|null;publication?:MatchPublication|null};
+  type Directory={organization_id:Owner;match_seasons?:MatchSeason[];groups:Assigned[];scopes:Scope[];
     locations:Location[];opponents:Catalog[];playing_fields:Catalog[];match_drafts:MatchDraft[]};
 
   let {groupId,organization,actorId,canWrite=false,groupName='',onPublished=()=>{}}:{
@@ -36,7 +38,8 @@
     matchTime=$state('17:00'),competition=$state(''),homeGame=$state(true);
   let arrivalTime=$state(''),matchType=$state('friendly'),mapUrl=$state('');
   let newCatalog=$state<'opponent'|'playing_field'|null>(null),catalogName=$state(''),catalogAddress=$state(''),catalogMap=$state(''),catalogCrest=$state(''),catalogBusy=$state(false);
-  const matchTypeLabels:Record<string,string>={friendly:'Φιλικός',official:'Επίσημος',tournament:'Τουρνουά',other:'Άλλος'};
+  let seasonId = $state('');
+  const seasons = $derived(matchSeasonChoices(directory?.match_seasons));
   const assignment=$derived(organization==='lefteria_fc_academy'
     ?directory?.groups.find(group=>group.id===groupId):null);
   const scope=$derived(organization==='lefteria_fc_academy'
@@ -75,7 +78,7 @@
   $effect(()=>{
     const owner=organization,actor=actorId,id=groupId;
     void revision;
-    directory=null;loading=false;error='';formOpen=false;publicationAction=null;publicationConfirmed=false;
+    directory=null;loading=false;formOpen=false;publicationAction=null;publicationConfirmed=false;
     if(!browser||!actor||!id)return;
     const controller=new AbortController();
     loading=true;
@@ -180,12 +183,19 @@
   }
 
   // Do not carry a confirmation into another group's protected workspace.
-  $effect(()=>{void groupId;void actorId;void organization;message='';queue=[];confirmed=false;bulkProgress='';});
+  $effect(()=>{void groupId;void actorId;void organization;error='';message='';queue=[];confirmed=false;bulkProgress='';seasonId='';});
   const queueConflicts=$derived(queue.filter(row=>matchQueueConflict(row,drafts)));
   const currentRow=$derived({opponent_id:opponentId,playing_field_id:fieldId,match_date:matchDate,
     kickoff_local:matchTime,competition:competition.trim(),home_game:homeGame,
-    arrival_local:arrivalTime,match_type:matchType,google_maps_url:mapUrl.trim()});
+    arrival_local:arrivalTime,match_type:matchType,google_maps_url:mapUrl.trim(),
+    ...(organization === 'lefteria_fc_academy' && seasonId ? {season_id:seasonId} : {})});
+  function seasonAvailable() {
+    if (!seasonId || organization !== 'lefteria_fc_academy' || seasons.some(season => season.id === seasonId)) return true;
+    error = 'Επιλέξτε διαθέσιμη σεζόν ή συνεχίστε χωρίς επιλογή.';
+    return false;
+  }
   function addToQueue(){
+    if (!seasonAvailable()) return;
     if(!mayWrite||saving||bulkBusy||catalogBusy||newCatalog||queue.length>=30||!validMatchQueueRow(currentRow)||
       !opponents.some(x=>x.id===opponentId)||!fields.some(x=>x.id===fieldId)||
       matchQueueConflict(currentRow,queue)||matchQueueConflict(currentRow,drafts)){
@@ -229,6 +239,8 @@
         const eligible=(items:Catalog[],key:string)=>items.some(x=>x.id===key&&x.scope_id===scopeId&&x.is_active);
         if(!eligible(raw.opponents,row.opponent_id)||!eligible(raw.playing_fields,row.playing_field_id))
           throw Error('Ο αντίπαλος ή το γήπεδο δεν είναι πλέον διαθέσιμο.');
+        if (row.season_id && (owner !== 'lefteria_fc_academy' || !matchSeasonChoices(raw.match_seasons).some(season => season.id === row.season_id)))
+          throw Error('Η σεζόν αγώνα δεν είναι πλέον διαθέσιμη. Ελέγξτε την καταχώριση στη λίστα.');
         const existing=raw.match_drafts.filter(d=>d.scope_id===scopeId&&
           (owner==='lefteria_fc_academy'?d.academy_group_id===id:d.club_team_id===id));
         if(matchQueueConflict(row,existing))throw Error('Υπάρχει ήδη πρόχειρος αγώνας την ίδια ώρα.');
@@ -263,6 +275,7 @@
 
   async function submitDraft(){
     if(!browser||saving||bulkBusy||catalogBusy||newCatalog||!mayWrite||!scope||!directory)return;
+    if (!seasonAvailable()) return;
     if(!opponents.some(x=>x.id===opponentId)||!fields.some(x=>x.id===fieldId)||
       !validMatchQueueRow(currentRow)||matchQueueConflict(currentRow,drafts)||matchQueueConflict(currentRow,queue)||
       !/^\d{4}-\d\d-\d\d$/.test(matchDate)||!/^\d\d:\d\d$/.test(matchTime)||
@@ -277,7 +290,8 @@
         ?{location_id:assignment?.location_id,group_id:id}:{}),
       opponent_id:opponentId,playing_field_id:fieldId,
       match_date:matchDate,kickoff_local:matchTime,
-      home_game:homeGame,competition:competition.trim(),arrival_local:arrivalTime,match_type:matchType,google_maps_url:mapUrl.trim()
+      home_game:homeGame,competition:competition.trim(),arrival_local:arrivalTime,match_type:matchType,google_maps_url:mapUrl.trim(),
+      ...(owner === 'lefteria_fc_academy' && seasonId ? {season_id:seasonId} : {})
     }};
     saving=true;error='';message='';
     try{
@@ -299,7 +313,7 @@
         !('id' in saved)||typeof saved.id!=='string')
         throw Error('Η αποθήκευση δεν επαληθεύτηκε.');
       message='Ο αγώνας αποθηκεύτηκε ως ιδιωτικό πρόχειρο του τμήματος. Η δημοσίευση και η επεξεργασία σκορ είναι ξεχωριστές ενέργειες.';
-      formOpen=false;opponentId='';fieldId='';matchDate='';competition='';arrivalTime='';matchType='friendly';mapUrl='';
+      formOpen=false;opponentId='';fieldId='';matchDate='';competition='';seasonId='';arrivalTime='';matchType='friendly';mapUrl='';
       // Refresh private, owner-scoped data after server confirmation.
       revision++;
     }catch(e){error=e instanceof Error?e.message:'Η αποθήκευση απέτυχε.';}
@@ -328,6 +342,7 @@
           {#each drafts as draft (draft.id)}
             <li><strong>{draft.match_date} · {draft.kickoff_local}</strong>
               <span>{opponents.find(item=>item.id===draft.opponent_id)?.name||'Επιβεβαιωμένος αντίπαλος'}</span>
+              {#if draft.season_name}<small>Σεζόν {draft.season_name}</small>{/if}
               <small>{draft.publication?.status==='PrivateResult'?'Ιδιωτικό αποτέλεσμα':draft.publication?.status==='Scheduled'?'Δημοσιευμένος':draft.publication?.status==='Completed'?'Τελικό αποτέλεσμα':draft.publication?.status==='Cancelled'?'Ακυρωμένος':'Πρόχειρο'} · {draft.match_type?matchTypeLabels[draft.match_type]??'Αγώνας':'Αγώνας'}{draft.competition?' · '+draft.competition:''}{draft.arrival_local?' · Άφιξη '+draft.arrival_local.slice(0,5):''}</small>
               {#if draft.publication?.status==='Completed'||draft.publication?.status==='PrivateResult'}<strong>{draft.publication.home_score} : {draft.publication.away_score}</strong>{/if}
               {#if publicationWritable&&draft.publication!==undefined}
@@ -415,6 +430,13 @@
           <label>Ώρα έναρξης<input type="time" bind:value={matchTime} required disabled={saving||bulkBusy}/></label>
           <label>Ώρα άφιξης<input type="time" bind:value={arrivalTime} max={matchTime} disabled={saving||bulkBusy}/></label>
           <label>Σύνδεσμος χάρτη<input type="url" bind:value={mapUrl} maxlength="2048" placeholder="https://maps.app.goo.gl/..." disabled={saving||bulkBusy}/></label>
+          {#if organization === 'lefteria_fc_academy'}
+            <label>Σεζόν αγώνα
+              <select bind:value={seasonId} disabled={saving || bulkBusy} data-testid="match-season-select">
+                <MatchSeasonOptions options={seasons} selected={seasonId} />
+              </select>
+            </label>
+          {/if}
           <label>Τύπος αγώνα<select bind:value={matchType} disabled={saving||bulkBusy}>{#each Object.entries(matchTypeLabels) as [id,label]}<option value={id}>{label}</option>{/each}</select></label>
           <label>Διοργάνωση<input type="text" bind:value={competition} maxlength="160" disabled={saving||bulkBusy}/></label>
 
@@ -432,7 +454,7 @@
       <ul class="admin-group-drafts">{#each queue as row,index (row.match_date+' '+row.kickoff_local)}
         <li><strong>{row.match_date} · {row.kickoff_local}</strong>
           <span>{opponents.find(x=>x.id===row.opponent_id)?.name||'Μη διαθέσιμος αντίπαλος'}</span>
-          <small>{fields.find(x=>x.id===row.playing_field_id)?.name||'Μη διαθέσιμο γήπεδο'} · {row.home_game?'Εντός':'Εκτός'} · {row.competition}</small>
+          <small>{fields.find(x=>x.id===row.playing_field_id)?.name||'Μη διαθέσιμο γήπεδο'} · {row.home_game?'Εντός':'Εκτός'} · {row.competition}{#if row.season_id} · {seasons.find(season => season.id === row.season_id)?.name ?? 'Μη διαθέσιμη σεζόν'}{/if}</small>
           <button class="admin-secondary" type="button" disabled={saving||bulkBusy} onclick={()=>removeQueued(index)}>Αφαίρεση</button>
         </li>
       {/each}</ul>

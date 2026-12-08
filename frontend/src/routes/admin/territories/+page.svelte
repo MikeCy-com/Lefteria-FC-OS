@@ -3,6 +3,8 @@
   import { browser } from '$app/env';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
+  import MatchSeasonOptions from '../../../lib/admin/MatchSeasonOptions.svelte';
+  import { matchSeasonChoices, matchTypeLabels, type MatchSeason } from '../../../lib/admin/match-seasons';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import FootballLocationMetrics from '../../../lib/admin/FootballLocationMetrics.svelte';
   import AcademyLocationFinancePanel from '../../../lib/admin/AcademyLocationFinancePanel.svelte';
@@ -33,9 +35,10 @@
     academy_group_id:string|null; academy_location_id:string|null;
     club_team_id:string|null; opponent_id:string; playing_field_id:string;
     match_date:string; kickoff_local:string; status:'draft';
-    home_game:boolean; competition:string;
+    home_game:boolean; competition:string; season_name?:string|null;
   };
   type Directory = {
+    match_seasons?:MatchSeason[];
     organization_id:Owner; cities:City[]; locations:Location[];
     scopes:Scope[]; groups:Group[]; unassigned_groups:Named[];
     unscoped_teams:Named[]; opponents:Catalog[];
@@ -103,6 +106,10 @@
   let matchTime = $state('17:00');
   let competition = $state('');
   let homeGame = $state(true);
+  let seasonId = $state('');
+  let matchType = $state('');
+  const seasons = $derived(matchSeasonChoices(directory?.match_seasons));
+  $effect(() => { void organization; void selectedGroup; seasonId=''; matchType=''; });
   type TerritoryTab='cities'|'locations'|'groups'|'opponents'|'fields'|'bases'|'matches'|'finance'|'access';
   const initialTab=():TerritoryTab=>{
     if(!browser)return 'cities';
@@ -299,6 +306,7 @@
       else if(action==='opponent'){showOpponentForm=false;opponentCrest='';name='';}
       else if(action==='playing_field'){showFieldForm=false;name='';address='';googleMapsUrl='';}
       else {name='';address='';googleMapsUrl='';competition='';}
+      if(action==='match_draft'){seasonId='';matchType='';}
       if(action==='group_assignment' && typeof data.group_id==='string')placedGroupId=data.group_id;
       message=action==='group_assignment'
         ? 'Το τμήμα συνδέθηκε επιτυχώς με την πόλη και τοποθεσία.'
@@ -346,13 +354,19 @@
     if(!selectedScope || !mayManageDraft || !opponentId || !fieldId ||
       !matchDate || !matchTime ||
       (organization==='lefteria_fc_academy'&&!selectedGroup)) return;
+    if (organization === 'lefteria_fc_academy' && seasonId && !seasons.some(season => season.id === seasonId)) {
+      error = 'Επιλέξτε διαθέσιμη σεζόν ή συνεχίστε χωρίς επιλογή.';
+      return;
+    }
     void createResource('match_draft',{
       scope_id:selectedScope.id,
       ...(organization==='lefteria_fc_academy'
         ?{location_id:locationId,group_id:selectedGroup}:{}),
       opponent_id:opponentId,playing_field_id:fieldId,
       match_date:matchDate,kickoff_local:matchTime,
-      home_game:homeGame,competition
+      home_game:homeGame,competition,
+      ...(organization === 'lefteria_fc_academy' && seasonId ? {season_id:seasonId} : {}),
+      ...(organization === 'lefteria_fc_academy' && matchType ? {match_type:matchType} : {})
     });
   }
 </script>
@@ -693,7 +707,7 @@
             {#if drafts.length===0}<p class="admin-muted">Δεν υπάρχουν πρόχειροι αγώνες.</p>{/if}
             <ul class="territory-list">{#each drafts as draft (draft.id)}
               <li><time datetime={draft.match_date}>{draft.match_date}</time> ·
-                {draft.kickoff_local} · {opponents.find(o=>o.id===draft.opponent_id)?.name??'—'}
+                {draft.kickoff_local} · {opponents.find(o=>o.id===draft.opponent_id)?.name??'—'}{#if draft.season_name} · {draft.season_name}{/if}
               </li>{/each}</ul>
             {#if mayManageDraft}
               <form class="territory-form" onsubmit={e=>{e.preventDefault();submitMatch();}}>
@@ -719,6 +733,19 @@
                 </label>
                 <label>Ημερομηνία <input type="date" bind:value={matchDate} required /></label>
                 <label>Ώρα έναρξης <input type="time" bind:value={matchTime} required /></label>
+                {#if organization === 'lefteria_fc_academy'}
+                  <label>Σεζόν αγώνα
+                    <select bind:value={seasonId} disabled={saving} data-testid="match-season-select">
+                      <MatchSeasonOptions options={seasons} selected={seasonId} />
+                    </select>
+                  </label>
+                  <label>Τύπος αγώνα
+                    <select bind:value={matchType} disabled={saving}>
+                      <option value="">Χωρίς επιλογή</option>
+                      {#each Object.entries(matchTypeLabels) as [id,label]}<option value={id}>{label}</option>{/each}
+                    </select>
+                  </label>
+                {/if}
                 <label>Διοργάνωση <input bind:value={competition} maxlength="160" /></label>
                 <label class="territory-checkbox"><input type="checkbox" bind:checked={homeGame} /> Εντός έδρας</label>
                 <button type="submit" disabled={saving || !opponentId || !fieldId ||

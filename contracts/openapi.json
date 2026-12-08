@@ -10489,6 +10489,12 @@
               "string"
             ]
           },
+          "recorded_season_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "season": {
             "type": [
               "null",
@@ -10636,6 +10642,12 @@
             ]
           },
           "recorded_season": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recorded_season_id": {
             "type": [
               "null",
               "string"

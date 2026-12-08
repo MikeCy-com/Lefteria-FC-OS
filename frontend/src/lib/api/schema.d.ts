@@ -6633,6 +6633,7 @@ export interface components {
             public_slug_aliases?: null | string[];
             recorded_match_category?: null | string;
             recorded_season?: null | string;
+            recorded_season_id?: null | string;
             season: null | string;
             status: string;
             team_id: null | string;
@@ -6662,6 +6663,7 @@ export interface components {
             public_slug_aliases?: null | string[];
             recorded_match_category?: null | string;
             recorded_season?: null | string;
+            recorded_season_id?: null | string;
             season?: null | string;
             status?: string;
             team_id?: null | string;

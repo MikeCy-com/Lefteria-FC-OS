@@ -47,22 +47,27 @@ export function academySeasonRecord(sections: PublicSections | null, groupId: st
   const season = publishedCurrentSeason(sections.seasons, academy);
   if (!season) return null;
   const key = seasonKey(season.name);
-  if (sections.seasons.some(row => row.organization_id === academy && row.id !== season.id && seasonKey(row.name) === key)) return null;
+  const ambiguousName = sections.seasons.some(row => row.organization_id === academy && row.id !== season.id && seasonKey(row.name) === key);
 
   const records = { total: emptyRecord(), friendly: emptyRecord(), competitive: emptyRecord(), other: emptyRecord() };
   let unassigned = 0;
   let uncategorized = 0;
   const completed = sections.fixtures.filter(fixture => fixture.organization_id === academy &&
     fixture.team_type === 'Academy' && fixture.academy_group_id === groupId && fixture.status === 'Completed');
+  if (ambiguousName && !completed.some(fixture => fixture.recorded_season_id === season.id)) return null;
   completed.sort((a, b) => (b.match_date ?? '').localeCompare(a.match_date ?? '') ||
     (b.match_time ?? '').localeCompare(a.match_time ?? '') || (a.id ?? '').localeCompare(b.id ?? ''));
 
   for (const fixture of completed) {
-    if (!fixture.recorded_season?.trim()) {
-      unassigned++;
-      continue;
+    if (fixture.recorded_season_id != null) {
+      // A renamed or recycled season label must never override an explicit selection.
+      if (!fixture.recorded_season_id.trim()) { unassigned++; continue; }
+      if (fixture.recorded_season_id !== season.id) continue;
+    } else {
+      const name = fixture.recorded_season?.trim();
+      if (!name || (ambiguousName && seasonKey(name) === key)) { unassigned++; continue; }
+      if (seasonKey(name) !== key) continue;
     }
-    if (seasonKey(fixture.recorded_season) !== key) continue;
     const category = matchCategory(fixture.recorded_match_category);
     const buckets = [records.total];
     if (category) buckets.push(records[category]);

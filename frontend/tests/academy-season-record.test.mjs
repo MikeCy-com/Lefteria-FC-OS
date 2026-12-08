@@ -92,3 +92,16 @@ test('partial or unverified collections never advertise a complete season', () =
   assert.equal(record([fixture('bad-side', { club_is_home: 'false' }),
     fixture('broken-score', { home_score: -1 }), fixture('fraction', { away_score: 1.5 })]).records.total.unrecorded, 3);
 });
+
+test('native season identity survives a rename and cannot be borrowed by a different season with the same name', () => {
+  const seasons = [season, { ...season, id: 'prior', name: season.name, is_current: false }];
+  const renamed = fixture('renamed', { recorded_season_id: season.id, recorded_season: 'Παλαιό όνομα' });
+  const duplicateName = fixture('earlier-season', { recorded_season_id: 'prior', recorded_season: season.name });
+  const unstampedImport = fixture('source-name-only', { recorded_season: season.name });
+  const result = record([renamed, duplicateName, unstampedImport], { seasons });
+  assert.equal(result.records.total.played, 1, 'Only the fixture with the exact current native ID is attributable');
+  assert.equal(result.unassigned, 1, 'The imported label shared by two seasons stays unresolved');
+  const separate = record([renamed, duplicateName, fixture('another-exact-id', { recorded_season_id: 'expired', recorded_season: season.name })]);
+  assert.equal(separate.records.total.played, 1, 'An exact but different ID must never fall back to the current season label');
+  assert.equal(record([unstampedImport]).records.total.played, 1, 'Unique explicit legacy labels remain supported');
+});
