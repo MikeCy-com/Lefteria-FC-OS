@@ -163,6 +163,10 @@ internal sealed partial class TestDatabase
             SELECT pg_get_functiondef({signature}::regprocedure) AS "Value"
             """).SingleAsync();
         const string school="TrainingSchoolReleaseCalendar";
+        const string cadence="TrainingSchoolUnitCadence";
+        const string learnerRead="hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)";
+        const string recovery="hub.recover_training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text)";
+        const string reclassified="hub.release_training_reclassified_unit(uuid,bigint,uuid,text,text,timestamptz,text)";
         const string manual="hub.mobile_training_delivery(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)";
         const string calendar="hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)";
         Task<string> Definition(string routine)=>db.Database.SqlQuery<string>($"""
@@ -173,6 +177,9 @@ internal sealed partial class TestDatabase
             """).SingleAsync();
         var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
         var finalWorker=await Body();
+        var finalLearner=await Definition(learnerRead);
+        var finalRecovery=await Definition(recovery);
+        var finalReclassified=await Definition(reclassified);
         var finalManual=await Definition(manual);
         var finalAcl=await CalendarAcl();
         Check.True(finalWorker.Contains("hub.training_school_release_permitted(v_next.age_band)",StringComparison.Ordinal)
@@ -186,6 +193,13 @@ internal sealed partial class TestDatabase
         await transaction.CreateSavepointAsync("school_day7_chain");
         try
         {
+            await ExecuteMigrationOperationsAsync(db,cadence,true);
+            var calendarWorker=await Body();
+            Check.True(!calendarWorker.Contains("school_next_hours",StringComparison.Ordinal)
+                &&!(await Definition(learnerRead)).Contains("training_school_assignment_clock",StringComparison.Ordinal)
+                &&!(await Definition(recovery)).Contains("training_school_assignment_clock",StringComparison.Ordinal)
+                &&!(await Definition(reclassified)).Contains("school_next_hours",StringComparison.Ordinal),
+                "Cadence rollback retained a configured assignment clock.");
             await ExecuteMigrationOperationsAsync(db,school,true);
             var exact=await Body();
             Check.True(!exact.Contains("training_school_release_permitted",StringComparison.Ordinal)
@@ -208,12 +222,20 @@ internal sealed partial class TestDatabase
                 SELECT has_function_privilege({role},{signature},'EXECUTE') AS "Value"
                 """).SingleAsync(),"Day 7 Down/Up changed the existing worker grant.");
             await ExecuteMigrationOperationsAsync(db,school,false);
-            Check.Equal(finalWorker,await Body(),"Reapplied school migration changed the final worker body.");
+            Check.Equal(calendarWorker,await Body(),"Reapplied school migration changed the pre-cadence worker body.");
             Check.Equal(finalManual,await Definition(manual),"Reapplied school migration changed the manual delivery body.");
             Check.True(await db.Database.SqlQueryRaw<bool>("""
                 SELECT count(*)=8 AND bool_and(revision=0 AND mode='normal') AS "Value"
                   FROM hub.training_school_calendar
                 """).SingleAsync(),"Reapplied school migration changed default calendar rules.");
+            await ExecuteMigrationOperationsAsync(db,cadence,false);
+            Check.Equal(finalWorker,await Body(),"Reapplied cadence changed the final worker body.");
+            Check.Equal(finalLearner,await Definition(learnerRead),"Reapplied cadence changed learner timing.");
+            Check.Equal(finalRecovery,await Definition(recovery),"Reapplied cadence changed recovery timing.");
+            Check.Equal(finalReclassified,await Definition(reclassified),"Reapplied cadence changed reclassification timing.");
+            Check.True(await db.Database.SqlQueryRaw<bool>("""
+                SELECT count(*)=8 AND bool_and(revision=0 AND next_days=7) AS "Value" FROM hub.training_school_cadence
+                """).SingleAsync(),"Reapplied cadence changed the default rules.");
         }
         finally { await transaction.RollbackToSavepointAsync("school_day7_chain"); }
         Check.Equal(finalWorker,await Body(),"Recovery rehearsal failed to preserve the installed worker.");
