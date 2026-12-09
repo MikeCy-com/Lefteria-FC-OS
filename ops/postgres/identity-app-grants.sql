@@ -1052,4 +1052,7 @@ REVOKE ALL ON club.official_fan_reels,club.official_reel_likes,club.official_ree
 REVOKE ALL ON FUNCTION club.visible_reel_comments(uuid,uuid),club.reel_comment_payload(club.official_reel_comments,uuid),
   club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.fan_reel_action(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,text,boolean,integer) TO :"app_role";
+-- School calendar decisions are not Mobile runtime operations.
+REVOKE ALL ON TABLE hub.training_school_calendar,hub.training_school_calendar_events FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid),hub.training_school_release_permitted(text),hub.enforce_training_school_calendar() FROM PUBLIC, :"app_role";
 COMMIT;
