@@ -845,4 +845,7 @@ REVOKE ALL ON club.official_fan_reels,club.official_reel_likes,club.official_ree
 REVOKE ALL ON FUNCTION club.visible_reel_comments(uuid,uuid),club.reel_comment_payload(club.official_reel_comments,uuid),
   club.fan_reel_action(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,text,boolean,integer) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer) TO :"admin_auth_role";
+-- Guardian decisions remain a Mobile-only capability.
+REVOKE ALL ON TABLE club.academy_sporting_control_release,club.academy_sporting_publication_consents,club.academy_sporting_publication_reviews FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid),club.academy_sporting_guardian_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid) FROM PUBLIC, :"admin_auth_role";
 COMMIT;
