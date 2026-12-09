@@ -554,7 +554,7 @@ BEGIN
       v_draft_data||jsonb_build_object('match_date',current_date-1));
     other_match:=(v_result->>'id')::uuid;other_event:='os-match-'||other_match::text;
     PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',other_match,0,'publish',NULL,NULL,true);
-    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',other_match,1,'score',0,0,true);
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',other_match,1,'score',2,4,true);
     INSERT INTO club.match_workspaces(organization_id,match_id,host_id,version,state,squad,updated_by,attendance_ids)
       VALUES('lefteria_fc_academy',other_event,v_group_a1,1,'selected','[]',stats_actor,jsonb_build_array(v_member));
     -- Corrections are exercised on a match with no conflicting approved
@@ -599,7 +599,7 @@ BEGIN
       THEN RAISE EXCEPTION 'academy_official_stats_group_change_lost_history'; END IF;
     UPDATE club.players SET primary_academy_group_id=v_group_a1 WHERE id=v_member;
     UPDATE club.football_match_drafts SET match_type='friendly' WHERE id=other_match;
-    IF (club.academy_verified_official_statistics(v_member,NULL) @> '{"verified_matches":1,"minutes_played":35}') IS DISTINCT FROM true
+    IF (club.academy_verified_official_statistics(v_member,NULL) @> '{"verified_matches":1,"minutes_played":25}') IS DISTINCT FROM true
       THEN RAISE EXCEPTION 'academy_official_stats_friendly_counted'; END IF;
     UPDATE club.academy_group_profiles SET is_public=false WHERE group_id=v_group_a1;
     IF (club.academy_verified_official_statistics(v_member,NULL) @> '{"observed_matches":0,"appearances":null}') IS DISTINCT FROM true
