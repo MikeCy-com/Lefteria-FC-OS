@@ -1168,6 +1168,12 @@ BEGIN
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     THEN RAISE EXCEPTION 'training_school_calendar_mobile_runtime_boundary'; END IF;
+  IF EXISTS(SELECT 1 FROM unnest(ARRAY['hub.admin_training_school_cadence(text,text,text,integer,integer,text,uuid)','hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz)','hub.pin_training_school_cadence()']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_cadence','hub.training_school_cadence_events']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'training_school_cadence_mobile_runtime_boundary'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;
