@@ -14,6 +14,7 @@
   import AdminClassroomCurriculum from '../../../lib/admin/AdminClassroomCurriculum.svelte';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
   import AdminTrainingReview from '../../../lib/admin/AdminTrainingReview.svelte';
+  import AdminTrainingSchoolSettings from '../../../lib/admin/AdminTrainingSchoolSettings.svelte';
   import AdminTrainingAdultEditorial from '../../../lib/admin/AdminTrainingAdultEditorial.svelte';
   import AcademyPairedCutoffOperator from '../../../lib/admin/AcademyPairedCutoffOperator.svelte';
   import type {PageProps} from './$types';
@@ -32,13 +33,16 @@
     hasAdminPermission($auth.session?.user.permissions??[],'news:write')&&
     (manager||$auth.session?.user.role==='editor'));
   let organization=$state<HubOrganization|null>(null);
-  type Section='hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-adult'|'hub-fans';
+  type Section='hub-settings'|'hub-library'|'hub-create'|'hub-ai'|'hub-curriculum'|'hub-review'|'hub-adult'|'hub-fans';
   const canReviewAcademy=$derived(organization==='lefteria_fc_academy'&&$auth.status==='authenticated'&&
     $auth.session?.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')&&
     $auth.session.user.organizations.some(o=>o.id==='lefteria_fc_academy'));
+  const canSchoolSettings=$derived(organization==='lefteria_fc_academy'&&manager&&
+    hasAdminPermission($auth.session?.user.permissions??[],'academy:read')&&
+    $auth.session?.user.organizations.some(o=>o.id==='lefteria_fc_academy')===true);
   let documentVisible=$state(false), adultSuspended=$state(false);
   let adultInitialInspect=$state(true), adultEntry=$state(0);
-  const sections=$derived<Section[]>(['hub-library',...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[]),...(canReviewAcademy?['hub-review' as const,'hub-adult' as const]:[]),'hub-fans']);
+  const sections=$derived<Section[]>([...(canSchoolSettings?['hub-settings' as const]:[]),'hub-library',...(canWrite?['hub-create' as const,'hub-ai' as const]:[]),...($auth.session?.user.role==='super_admin'&&organization?['hub-curriculum' as const]:[]),...(canReviewAcademy?['hub-review' as const,'hub-adult' as const]:[]),'hub-fans']);
   let sectionHash=$state(browser?window.location.hash:'');
   onMount(()=>{
     const sync=()=>{sectionHash=window.location.hash;};sync();
@@ -413,9 +417,18 @@
 
         <nav class="admin-workspace-tabs" aria-label="Εργασίες εκπαιδευτικού HUB" data-testid="admin-hub-workspace-navigation">
           {#each sections as section}
-            <a href={'#'+section} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{({ 'hub-library':'Υλικό & εγκρίσεις','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI','hub-curriculum':'Μαθήματα','hub-review':'Ρυθμίσεις εκπαίδευσης','hub-adult':'Εκπαίδευση 18+','hub-fans':'Συνδρομές' })[section]}</a>
+            <a href={'#'+section} aria-current={activeSection===section?'page':undefined} onclick={event=>selectSection(event,section)}>{({ 'hub-settings':'Ρυθμίσεις σχολής','hub-library':'Υλικό & εγκρίσεις','hub-create':'Νέο υλικό','hub-ai':'Εντολές AI','hub-curriculum':'Μαθήματα','hub-review':'Πολιτικές & εγκρίσεις','hub-adult':'Εκπαίδευση 18+','hub-fans':'Συνδρομές' })[section]}</a>
           {/each}
         </nav>
+        {#if canSchoolSettings&&activeSection==='hub-settings'&&documentVisible&&!adultSuspended}
+          <div id="hub-settings" data-workspace-panel>
+            {#key JSON.stringify([$auth.session.user.id,$auth.session.user.role,organization])}
+              <AdminTrainingSchoolSettings actorId={$auth.session.user.id} canEdit={canReviewAcademy}
+                canReview={canReviewAcademy} canWriteContent={canWrite}
+                onExpired={()=>auth.invalidateSession()} onRevoked={()=>void auth.bootstrap()}/>
+            {/key}
+          </div>
+        {/if}
         {#if organization==='lefteria_fc_academy'&&$auth.session.user.role==='super_admin'&&hasAdminPermission($auth.session.user.permissions,'academy:write')}
           <div id="hub-review" data-workspace-panel hidden={activeSection!=='hub-review'}>{#key $auth.session.user.id}<AdminTrainingReview/>{/key}</div>
         {/if}
