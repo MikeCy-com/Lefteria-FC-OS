@@ -257,7 +257,7 @@ try{
       await screenshot(page,'academy-public-sporting-profile',width);
       sportingPublished=false;
       try{
-        await page.goto(origin+'/player/akadimia-paiktis-12#player-statistics',{waitUntil:'networkidle'});
+        await page.reload({waitUntil:'networkidle'});
         assert.equal(await page.getByTestId('academy-sporting-profile').count(),0);
       }finally{sportingPublished=true;}
       await verifyEditorialHeadings(page,origin);
