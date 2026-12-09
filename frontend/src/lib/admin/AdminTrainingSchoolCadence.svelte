@@ -4,20 +4,21 @@
   import type {SchoolCalendarScope} from './training-school-calendar.ts';
   let {actorId,canEdit,onExpired,onRevoked}:{actorId:string;canEdit:boolean;onExpired:()=>void;onRevoked:()=>void}=$props();
   let cadence=$state.raw<SchoolCadence|null>(null);
-  let selected=$state<SchoolCalendarScope>('all'),days=$state<number|undefined>(7),reason=$state(''),confirmed=$state(false);
+  let selected=$state<SchoolCalendarScope>('all'),days=$state<number|undefined>(7),practiceHours=$state<number|undefined>(48),reason=$state(''),confirmed=$state(false);
   let busy=$state(false),notice=$state(''),error=$state('');
   let alive=false,epoch=0,active:AbortController|null=null;
   const endpoint='/api/admin/hub/school-cadence';
   const record=$derived(cadence?.rules.find(r=>r.scope===selected));
   const effective=$derived(cadence?effectiveSchoolCadence(cadence,selected):null);
   const ready=$derived(canEdit&&!!record&&record.revision<2147483646&&days!==undefined&&Number.isInteger(days)&&
-    days>=7&&days<=28&&days!==record.next_days&&confirmed&&reason.trim().length>=8&&reason.trim().length<=250);
+    days>=7&&days<=28&&practiceHours!==undefined&&Number.isInteger(practiceHours)&&practiceHours>=48&&practiceHours<=168&&
+    (days!==record.next_days||practiceHours!==record.practice_hours)&&confirmed&&reason.trim().length>=8&&reason.trim().length<=250);
 
   function clear(){
-    epoch++;active?.abort();active=null;cadence=null;busy=false;confirmed=false;notice='';error='';reason='';days=7;
+    epoch++;active?.abort();active=null;cadence=null;busy=false;confirmed=false;notice='';error='';reason='';days=7;practiceHours=48;
   }
   function select(rule:SchoolCadenceRule){
-    selected=rule.scope;days=rule.next_days;reason='';confirmed=false;notice='';error='';
+    selected=rule.scope;days=rule.next_days;practiceHours=rule.practice_hours;reason='';confirmed=false;notice='';error='';
   }
   function current(id:number,actor:string,edit:boolean,signal:AbortSignal){
     return alive&&id===epoch&&actorId===actor&&canEdit===edit&&!signal.aborted&&document.visibilityState==='visible';
@@ -25,7 +26,7 @@
   async function run(save=false){
     if(!alive||busy||document.visibilityState!=='visible')return;
     const actor=actorId,edit=canEdit,prior=record;
-    const payload=save&&ready&&prior?schoolCadenceDecision(prior,days,reason.trim(),confirmed,crypto.randomUUID()):null;
+    const payload=save&&ready&&prior?schoolCadenceDecision(prior,days,practiceHours,reason.trim(),confirmed,crypto.randomUUID()):null;
     if(save&&!payload)return;
     const selection=selected;
     clear();busy=true;
@@ -38,12 +39,12 @@
       if(response.status===401){onExpired();return;}
       if(response.status===403){onRevoked();return;}
       if(response.status===409){error='Οι ρυθμίσεις άλλαξαν. Επανελέγξτε πριν αποθηκεύσετε.';return;}
-      if(response.status===422){error='Επιλέξτε από 7 έως 28 ημέρες και αιτιολογία.';return;}
+      if(response.status===422){error='Επιλέξτε 7–28 ημέρες, 48–168 ώρες για εξάσκηση και αιτιολογία.';return;}
       if(!response.ok)throw Error();
       const raw:unknown=await response.json();
       if(!current(id,actor,edit,request.signal))return;
       const next=readSchoolCadence(raw,edit),rule=next?.rules.find(r=>r.scope===selection);
-      if(!next||!rule||(payload&&(rule.revision<=payload.expected_revision||rule.next_days!==payload.next_days||rule.reason!==payload.reason)))throw Error();
+      if(!next||!rule||(payload&&(rule.revision<=payload.expected_revision||rule.next_days!==payload.next_days||rule.practice_hours!==payload.practice_hours||rule.reason!==payload.reason)))throw Error();
       cadence=next;select(rule);
       if(save)notice='Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.';
     }catch{if(current(id,actor,edit,request.signal))error='Η κατάσταση δεν επιβεβαιώθηκε. Ελέγξτε ξανά τις ρυθμίσεις.';}
@@ -56,8 +57,8 @@
   });
 </script>
 <section class="cadence" data-testid="school-lesson-cadence" aria-labelledby="school-cadence-title">
-  <header><div><h3 id="school-cadence-title">Ρυθμός παράδοσης μαθημάτων</h3>
-    <p class="admin-muted">Ελάχιστο διάστημα από την ανάθεση μιας ενότητας μέχρι την επόμενη.</p></div>
+  <header><div><h3 id="school-cadence-title">Ρυθμός μαθημάτων & εξάσκησης</h3>
+    <p class="admin-muted">Ελάχιστο διάστημα από την ανάθεση έως την επόμενη ενότητα και την προαιρετική εξάσκηση Football IQ.</p></div>
     <button class="admin-secondary" type="button" disabled={busy} onclick={()=>void run()}>Επανέλεγχος ρυθμού</button></header>
   {#if busy}<p role="status">Επαλήθευση…</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
@@ -68,7 +69,8 @@
         <button type="button" data-testid={'school-cadence-scope-'+rule.scope} aria-pressed={selected===rule.scope}
           class:selected={selected===rule.scope} disabled={busy} onclick={()=>select(rule)}>
           <strong>{rule.scope==='all'?'Όλη η Ακαδημία':rule.scope}</strong>
-          <span>{rule.next_days} ημέρες</span>
+          <span>Επόμενο μάθημα: {rule.next_days} ημέρες</span>
+          <span>Εξάσκηση: {rule.practice_hours} ώρες</span>
         </button>
       {/each}
     </div>
@@ -77,6 +79,9 @@
         <h4>{selected==='all'?'Γενικός κανόνας σχολής':selected}</h4>
         <p><strong>{effective.days} ημέρες ({effective.days*24} ώρες)</strong> για νέες αναθέσεις</p>
         <p class="admin-muted">Ισχύει το μεγαλύτερο διάστημα από τους κανόνες σχολής και ηλικιακής κατηγορίας. {effective.controlling.map(s=>s==='all'?'Σχολή':s).join(' · ')}</p>
+        <p><strong>Football IQ: μετά από {effective.practiceHours} ώρες</strong></p>
+        <p class="admin-muted">Ισχύων κανόνας εξάσκησης: {effective.practiceControlling.map(s=>s==='all'?'Σχολή':s).join(' · ')}</p>
+        {#if effective.practiceHours>=effective.days*24}<p class="admin-muted" role="status">Η εξάσκηση μπορεί να μην προλάβει να ανοίξει πριν από την επόμενη αυτόματη ανάθεση.</p>{/if}
         {#if record.reason}<p class="admin-muted">Αιτιολογία τελευταίας αλλαγής: {record.reason}</p>{/if}
         <p class="admin-muted">Έκδοση #{record.revision}. Τα ήδη ανατεθειμένα μαθήματα κρατούν τον αρχικό τους ρυθμό. Η επόμενη ενότητα απαιτεί και ολοκλήρωση αξιολόγησης, επιλεξιμότητα, εγκεκριμένο υλικό και ανοικτό ημερολόγιο.</p>
       </div>
@@ -85,6 +90,9 @@
           <legend>Νέος ρυθμός παράδοσης</legend>
           <label>Διάστημα σε ημέρες<input type="number" min="7" max="28" step="1" aria-label="Διάστημα σε ημέρες"
             bind:value={days} oninput={()=>confirmed=false}/></label>
+          <label>Άνοιγμα εξάσκησης Football IQ (ώρες)<input type="number" min="48" max="168" step="1" aria-label="Άνοιγμα εξάσκησης Football IQ (ώρες)"
+            bind:value={practiceHours} oninput={()=>confirmed=false}/></label>
+          {#if practiceHours!==undefined&&days!==undefined&&practiceHours>=days*24}<p class="admin-muted">Προσοχή: η επόμενη ενότητα μπορεί να προηγηθεί της προαιρετικής εξάσκησης.</p>{/if}
           <label>Αιτιολογία αλλαγής<textarea rows="2" maxlength="250" aria-label="Αιτιολογία αλλαγής ρυθμού"
             bind:value={reason} oninput={()=>confirmed=false} placeholder="π.χ. Περισσότερος χρόνος εξάσκησης"></textarea></label>
           <label class="attest"><input type="checkbox" bind:checked={confirmed}/> Επιβεβαιώνω τη ρύθμιση μόνο για νέες αναθέσεις.</label>
@@ -93,7 +101,7 @@
       {:else}<p class="admin-muted">Οι γενικές ρυθμίσεις ρυθμού επεξεργάζονται από Super Admin.</p>{/if}
     {/if}
   {/if}
-  <p class="admin-muted scope">7–28 ημέρες (24 ώρες ανά ημέρα). Ο χρόνος εξάσκησης και η ημερομηνία ανοίγματος των ερωτήσεων δεν αλλάζουν από αυτή τη ρύθμιση.</p>
+  <p class="admin-muted scope">7–28 ημέρες για την επόμενη ενότητα και 48–168 ώρες για Football IQ, από την αρχική ανάθεση. Η εξάσκηση είναι προαιρετική. Οι ερωτήσεις εξακολουθούν να ανοίγουν με τον ισχύοντα κανόνα αξιολόγησης.</p>
 </section>
 <style>
   .cadence{display:grid;gap:14px;min-width:0;padding:clamp(12px,2vw,20px);border:1px solid var(--admin-border,var(--admin-line));border-radius:8px}
