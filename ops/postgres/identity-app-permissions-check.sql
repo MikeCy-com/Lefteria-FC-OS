@@ -1173,6 +1173,9 @@ BEGIN
       WHERE p.oid='club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)'::regprocedure
         AND a.grantee=0 AND a.privilege_type='EXECUTE')
     THEN RAISE EXCEPTION 'sporting_guardian_runtime_boundary'; END IF;
+  IF has_function_privilege(current_user,'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    THEN RAISE EXCEPTION 'sporting_staff_mobile_runtime_boundary'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;
