@@ -33,7 +33,8 @@ internal sealed partial class WebAdminHttpChecks
             await ExpectJsonAsync(response,status,code);
         }
         var initial=await Read(login.Cookie,path,200);
-        Require(initial.EnumerateObject().Count()==4&&initial.GetProperty("evaluated_at").TryGetDateTimeOffset(out var evaluatedAt)&&
+        var evaluatedAt=initial.GetProperty("evaluated_at").GetDateTimeOffset();
+        Require(initial.EnumerateObject().Count()==4&&
             evaluatedAt<=DateTimeOffset.UtcNow.AddSeconds(5)&&evaluatedAt>=DateTimeOffset.UtcNow.AddMinutes(-1)&&initial.GetProperty("organization_id").GetString()=="lefteria_fc_academy"
             &&initial.GetProperty("can_edit").GetBoolean(),"School calendar must be the exact Academy projection.");
         var rules=initial.GetProperty("rules").EnumerateArray().ToArray();
