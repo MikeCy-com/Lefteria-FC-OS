@@ -11,7 +11,7 @@ namespace LefteriaFc.Api.Hub;
 public static class AdminTrainingSchoolCadenceEndpoints
 {
     private static readonly string[] Scopes=["all","U6","U8","U10","U12","U14","U16","U18"];
-    private sealed record Decision(string Scope,int Revision,int NextDays,string Reason,Guid RequestId);
+    private sealed record Decision(string Scope,int Revision,int NextDays,int PracticeHours,string Reason,Guid RequestId);
 
     public static IEndpointRouteBuilder MapAdminTrainingSchoolCadence(this IEndpointRouteBuilder endpoints)
     {
@@ -49,7 +49,7 @@ public static class AdminTrainingSchoolCadenceEndpoints
         return (secrets.TokenDigest(cookie),role=="super_admin");
     }
 
-    private static WebAdminException Invalid()=>new(422,"training_school_cadence_invalid","Select a valid age band, interval, and reason.");
+    private static WebAdminException Invalid()=>new(422,"training_school_cadence_invalid","Select a valid age band, interval, practice delay, and reason.");
     private static WebAdminException Denied()=>new(403,"training_school_cadence_denied","School cadence is outside this account's authority.");
     private static WebAdminException Unavailable()=>new(503,"training_school_cadence_unavailable","School cadence is temporarily unavailable.");
     private static bool Exact(JsonElement e,params string[] keys)=>
@@ -75,16 +75,18 @@ public static class AdminTrainingSchoolCadenceEndpoints
         {
             using var doc=JsonDocument.Parse(buffer.AsMemory(0,total),new JsonDocumentOptions{MaxDepth=3});
             var e=doc.RootElement;
-            if(!Exact(e,"scope","expected_revision","next_days","reason","request_id","confirmed")||
+            if(!Exact(e,"scope","expected_revision","next_days","practice_hours","reason","request_id","confirmed")||
                 !Text(e.GetProperty("scope"),1,3)||!Scopes.Contains(e.GetProperty("scope").GetString())||
                 e.GetProperty("expected_revision").ValueKind!=JsonValueKind.Number||
                 !e.GetProperty("expected_revision").TryGetInt32(out var revision)||revision is <0 or >2147483645||
                 e.GetProperty("next_days").ValueKind!=JsonValueKind.Number||
                 !e.GetProperty("next_days").TryGetInt32(out var days)||days is <7 or >28||
+                e.GetProperty("practice_hours").ValueKind!=JsonValueKind.Number||
+                !e.GetProperty("practice_hours").TryGetInt32(out var practice)||practice is <48 or >168||
                 !Text(e.GetProperty("reason"),8,250)||e.GetProperty("request_id").ValueKind!=JsonValueKind.String||
                 !e.GetProperty("request_id").TryGetGuid(out var requestId)||requestId==Guid.Empty||
                 e.GetProperty("confirmed").ValueKind!=JsonValueKind.True)throw Invalid();
-            return new(e.GetProperty("scope").GetString()!,revision,days,e.GetProperty("reason").GetString()!,requestId);
+            return new(e.GetProperty("scope").GetString()!,revision,days,practice,e.GetProperty("reason").GetString()!,requestId);
         }
         catch(JsonException){throw Invalid();}
     }
@@ -95,7 +97,7 @@ public static class AdminTrainingSchoolCadenceEndpoints
         {
             await using var connection=await connections.OpenAsync(ct);
             await using var command=new NpgsqlCommand(
-                "SELECT hub.admin_training_school_cadence(@digest,@operation,@scope,@revision,@days,@reason,@request)::text",connection)
+                "SELECT hub.admin_training_school_cadence(@digest,@operation,@scope,@revision,@days,@practice,@reason,@request)::text",connection)
                 {CommandTimeout=10};
             void Param(string name,NpgsqlDbType type,object? value)=>command.Parameters.Add(name,type).Value=value??DBNull.Value;
             Param("digest",NpgsqlDbType.Text,digest);
@@ -103,6 +105,7 @@ public static class AdminTrainingSchoolCadenceEndpoints
             Param("scope",NpgsqlDbType.Text,decision?.Scope);
             Param("revision",NpgsqlDbType.Integer,decision?.Revision);
             Param("days",NpgsqlDbType.Integer,decision?.NextDays);
+            Param("practice",NpgsqlDbType.Integer,decision?.PracticeHours);
             Param("reason",NpgsqlDbType.Text,decision?.Reason);
             Param("request",NpgsqlDbType.Uuid,decision?.RequestId);
             var raw=await command.ExecuteScalarAsync(ct) as string;
@@ -119,13 +122,15 @@ public static class AdminTrainingSchoolCadenceEndpoints
             var rules=new List<object>();var index=0;
             foreach(var r in e.GetProperty("rules").EnumerateArray())
             {
-                if(!Exact(r,"scope","revision","next_days","reason","changed_at")||
+                if(!Exact(r,"scope","revision","next_days","practice_hours","reason","changed_at")||
                     r.GetProperty("scope").ValueKind!=JsonValueKind.String||
                     r.GetProperty("scope").GetString()!=Scopes[index++]||
                     r.GetProperty("revision").ValueKind!=JsonValueKind.Number||
                     !r.GetProperty("revision").TryGetInt32(out var revision)||revision is <0 or >2147483646||
                     r.GetProperty("next_days").ValueKind!=JsonValueKind.Number||
-                    !r.GetProperty("next_days").TryGetInt32(out var days)||days is <7 or >28)throw Unavailable();
+                    !r.GetProperty("next_days").TryGetInt32(out var days)||days is <7 or >28||
+                    r.GetProperty("practice_hours").ValueKind!=JsonValueKind.Number||
+                    !r.GetProperty("practice_hours").TryGetInt32(out var practice)||practice is <48 or >168)throw Unavailable();
                 var reason=r.GetProperty("reason");
                 if((revision==0||!canEdit)?reason.ValueKind!=JsonValueKind.Null:!Text(reason,8,250))throw Unavailable();
                 DateTimeOffset? changed=null;var time=r.GetProperty("changed_at");
@@ -134,10 +139,10 @@ public static class AdminTrainingSchoolCadenceEndpoints
                     if(time.ValueKind!=JsonValueKind.String||!time.TryGetDateTimeOffset(out var value))throw Unavailable();
                     changed=value.ToUniversalTime();
                 }
-                else if(time.ValueKind!=JsonValueKind.Null||days!=7)throw Unavailable();
+                else if(time.ValueKind!=JsonValueKind.Null||days!=7||practice!=48)throw Unavailable();
                 if(decision is not null&&r.GetProperty("scope").GetString()==decision.Scope&&revision<=decision.Revision)
                     throw Unavailable();
-                rules.Add(new {scope=r.GetProperty("scope").GetString(),revision,next_days=days,
+                rules.Add(new {scope=r.GetProperty("scope").GetString(),revision,next_days=days,practice_hours=practice,
                     reason=reason.ValueKind==JsonValueKind.String?reason.GetString():null,changed_at=changed});
             }
             return Results.Json(new {organization_id="lefteria_fc_academy",can_edit=canEdit,rules});
