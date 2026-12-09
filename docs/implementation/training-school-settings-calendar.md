@@ -8,6 +8,8 @@ The existing Academy Hub has a new Settings tab (Ρυθμίσεις σχολής
 
 A Super Admin may select all Academy age bands or U6/U8/U10/U12/U14/U16/U18, choose normal flow, pause prospective new units, or delay new units until a specific Cyprus civil date/time. Each saved decision requires confirmation, a bounded reason without personal information, the current revision and a unique request identifier. The effective restriction is the intersection of the all-school and exact age-band rules. Neither can override the other. A delayed rule automatically stops restricting new assignments after its instant passes. The API rejects invalid or ambiguous local civil times rather than assuming a DST offset.
 
+The settings panel now explains the combined saved restrictions as of the database-provided evaluation timestamp, not the browser's clock. For a selected band, both the general and category blockers are shown; a pause means no guaranteed date, two delays use the later permissible instant, and no calendar restriction does not guarantee delivery. Super Admin reasons remain visible; managers receive only structured, non-personal rule state. The view is a timestamped snapshot refreshed on demand and never a promise that an individual learner is eligible.
+
 The existing manager role is territory-scoped. It may inspect non-personal school calendar rules, but this first slice does not grant organization-wide writes to every location manager. A separately reviewed, explicitly delegated school-manager capability and exact-location/group scheduling overrides are required next. The existing manager editorial permissions remain unchanged.
 
 ## Enforcement and compatibility
