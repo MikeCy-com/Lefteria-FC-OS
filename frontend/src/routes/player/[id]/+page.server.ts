@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { personPublicLink, registeredRosterSlug } from '../../../lib/public/public-urls';
-import { loadPlayerPage } from '../../../lib/server/public-sections';
+import { enrichPlayerSportingProfile, loadPlayerPage } from '../../../lib/server/public-sections';
 
 export const load = async ({ url, params, setHeaders }: {
   url: URL; params: { id: string }; setHeaders: (headers: Record<string,string>) => void;
@@ -14,5 +14,5 @@ export const load = async ({ url, params, setHeaders }: {
     const team = data.returnTeamSlug ? '?team=' + data.returnTeamSlug : '';
     redirect(registeredRosterSlug('player',data.player) ? 301 : 307, canonical + team);
   }
-  return data;
+  return enrichPlayerSportingProfile(data);
 };
