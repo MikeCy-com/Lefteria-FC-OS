@@ -587,7 +587,8 @@ BEGIN
     -- Do not count the native result until the overlap is reconciled.
     INSERT INTO public_sections.documents(snapshot_version,kind,organization_id,id,data_json,display_order)
       SELECT 99551,'fixture','lefteria_fc_academy','ci-official-overlap',
-        jsonb_build_object('match_date',d.match_date,'match_time',to_char(d.kickoff_local,'HH24:MI'),
+        jsonb_build_object('id','ci-official-overlap','organization_id','lefteria_fc_academy',
+          'match_date',d.match_date,'match_time',to_char(d.kickoff_local,'HH24:MI'),
           'academy_group_id',d.academy_group_id),0 FROM club.football_match_drafts d WHERE id=v_past_match;
     IF (club.academy_verified_official_statistics(v_member,'chosen') @> '{"observed_matches":0,"appearances":null}') IS DISTINCT FROM true
       THEN RAISE EXCEPTION 'academy_official_stats_import_overlap_counted'; END IF;
