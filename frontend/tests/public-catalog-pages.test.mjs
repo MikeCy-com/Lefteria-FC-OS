@@ -152,6 +152,15 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     assert.doesNotMatch(render(List,{props:{data:unknownPrice}}).body,/Δωρεάν/);
     const eventHtml=render(Detail,{props:{data:await detail(url('/events/detail'),'events',event.id)}}).body;
     const recordedEventData=await detail(url('/events/detail'),'events',event.id);
+    // A real published poster uses the event-specific detail image, while no
+    // cover must not create an empty masthead image slot.
+    assert.doesNotMatch(eventHtml,/class="catalog-detail-image\b/);
+    const posterHtml=render(Detail,{props:{data:{...recordedEventData,event:{
+      ...recordedEventData.event,cover_image_url:'/events-published-cover.jpg'
+    }}}}).body;
+    assert.match(posterHtml,/data-kind="events"/);
+    assert.match(posterHtml,/class="catalog-detail-image\b/);
+    assert.match(posterHtml,/<img[^>]*src="\/events-published-cover\.jpg"/);
     const noRsvp={...recordedEventData,event:{...recordedEventData.event,registration_url:null}};
     const noRsvpHtml=render(Detail,{props:{data:noRsvp}}).body;
     assert.match(noRsvpHtml,/data-testid="event-no-rsvp-backend"/);
@@ -204,4 +213,26 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     await assert.rejects(detail(url('/partners/missing'),'partners','missing'),error=>error.status===503);
     assert.equal((await list(url('/partners?scope=first_team'),'partners')).cards.length,1);
   }finally{installed.deregister();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('event detail artwork is contained at all widths without changing partner or sponsor image rules',()=>{
+  const source=readFileSync(new URL('../src/lib/public/PublicCatalogDetail.svelte',import.meta.url),'utf8');
+  const rule=selector=>{
+    const anchor=selector+' {';
+    const offset=source.indexOf(anchor);
+    assert.notEqual(offset,-1,'Missing '+selector);
+    return source.slice(offset+anchor.length,source.indexOf('}',offset+anchor.length));
+  };
+  const event='.club-directory-profile[data-kind="events"] .catalog-detail-image';
+  const frame=rule(event);
+  const image=rule(event+' :global(img)');
+  assert.match(frame,/min-block-size:\s*0\s*;/);
+  assert.match(image,/position:\s*static\s*;/);
+  assert.match(image,/height:\s*auto\s*;/);
+  assert.match(image,/max-height:\s*min\(680px,\s*85svh\)\s*;/);
+  assert.match(image,/object-fit:\s*contain\s*;/);
+  assert.match(rule(event+' :global(img[data-fallback="true"])'),/width:\s*min\(144px,\s*100%\)\s*;/);
+  assert.match(rule('.club-directory-profile .catalog-detail-image :global(img)'),/object-fit:\s*cover\s*;/);
+  assert.match(rule('.club-directory-profile:is([data-kind="sponsors"],[data-kind="partners"]) .catalog-detail-image :global(img)'),/object-fit:\s*contain\s*;/);
+  assert.match(rule('.club-directory-profile[data-kind="partners"] .partner-cover :global(img)'),/object-fit:\s*cover\s*;/);
 });
