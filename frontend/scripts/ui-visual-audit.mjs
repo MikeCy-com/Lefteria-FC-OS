@@ -542,7 +542,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         scope,revision:0,mode:'normal',not_before:null,not_before_local:null,reason:null,changed_at:null
       }));
       let schoolWrites=0,cadenceWrites=0;
-      const cadenceRules=schoolRules.map(r=>({scope:r.scope,revision:0,next_days:7,reason:null,changed_at:null}));
+      const cadenceRules=schoolRules.map(r=>({scope:r.scope,revision:0,next_days:7,practice_hours:48,reason:null,changed_at:null}));
       page.on('pageerror',error=>editorialErrors.push(error.message));
       await page.route('**/api/admin/**',route => {
         const pathname = new URL(route.request().url()).pathname;
@@ -569,8 +569,9 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             const body=route.request().postDataJSON(),row=cadenceRules.find(r=>r.scope===body.scope);
             assert.ok(row);assert.equal(body.expected_revision,row.revision);assert.equal(body.confirmed,true);
             assert.ok(Number.isInteger(body.next_days)&&body.next_days>=7&&body.next_days<=28);
+            assert.ok(Number.isInteger(body.practice_hours)&&body.practice_hours>=48&&body.practice_hours<=168);
             assert.match(body.reason,/^Synthetic /);assert.match(body.request_id,/^[a-f0-9-]{36}$/);
-            Object.assign(row,{revision:row.revision+1,next_days:body.next_days,reason:body.reason,changed_at:'2026-12-09T12:00:00Z'});
+            Object.assign(row,{revision:row.revision+1,next_days:body.next_days,practice_hours:body.practice_hours,reason:body.reason,changed_at:'2026-12-09T12:00:00Z'});
             cadenceWrites++;
           }else assert.equal(route.request().method(),'GET');
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
@@ -930,6 +931,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await cadence.getByTestId('school-cadence-scope-all').click();
         const interval=cadence.getByLabel('Διάστημα σε ημέρες',{exact:true});
         await interval.fill('10');
+        const practice=cadence.getByLabel('Άνοιγμα εξάσκησης Football IQ (ώρες)',{exact:true});
+        await practice.fill('72');
         await cadence.getByLabel('Αιτιολογία αλλαγής ρυθμού',{exact:true}).fill('Synthetic school pace');
         const saveCadence=cadence.getByRole('button',{name:'Αποθήκευση ρυθμού',exact:true});
         assert.equal(await saveCadence.isEnabled(),false);
@@ -937,12 +940,19 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await cadence.getByText('Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
         await cadence.getByTestId('school-cadence-scope-U10').click();
         assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/10 ημέρες \(240 ώρες\)/);
+        assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/Football IQ: μετά από 72 ώρες/);
         await interval.fill('14');
+        await practice.fill('108');
         await cadence.getByLabel('Αιτιολογία αλλαγής ρυθμού',{exact:true}).fill('Synthetic category pace');
         await cadence.getByRole('checkbox').check();await saveCadence.click();
         await cadence.getByText('Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
         assert.equal(cadenceWrites,2);
         assert.equal(cadenceRules.find(r=>r.scope==='U10').next_days,14);
+        assert.equal(cadenceRules.find(r=>r.scope==='U10').practice_hours,108);
+        assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/Football IQ: μετά από 108 ώρες/);
+        await cadence.getByRole('button',{name:'Επανέλεγχος ρυθμού',exact:true}).click();
+        await cadence.getByTestId('school-cadence-effective').waitFor({state:'visible'});
+        assert.equal(await practice.inputValue(),'108');
         assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/14 ημέρες \(336 ώρες\)/);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'School cadence horizontal overflow');
         await page.screenshot({path:path.join(artifacts,'admin-training-school-cadence-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
