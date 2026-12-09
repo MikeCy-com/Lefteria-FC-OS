@@ -552,6 +552,7 @@ BEGIN
                   'hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)'::regprocedure,
                   'hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)'::regprocedure,
+                  'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
@@ -880,6 +881,18 @@ BEGIN
     NOT has_function_privilege(current_user,'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)','EXECUTE') OR
     NOT has_function_privilege(current_user,'club.fan_message_policy(text,integer,boolean)','EXECUTE')
   THEN RAISE EXCEPTION 'Fan network privileges are unsafe'; END IF;
+  IF NOT has_function_privilege(current_user,'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_release_permitted(text)','hub.enforce_training_school_calendar()']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE') OR has_function_privilege(mobile_name,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_calendar','hub.training_school_calendar_events']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'training_school_calendar_admin_runtime_boundary'; END IF;
   RAISE NOTICE 'Web-admin auth permission checks passed; all fictional probe writes will roll back';
 END
 $checks$;
