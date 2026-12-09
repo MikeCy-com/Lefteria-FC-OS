@@ -33,6 +33,7 @@ import {validEducationalAchievements,type EducationalAchievements,type Education
 import {validEducationalCelebrations,type EducationalCelebrations} from './training-educational-celebrations.ts';
 import {authorizedEducationalShareCard,type ShareCardFormat} from './training-achievement-share-card.ts';
 import {validGuardianShareConsent,validGuardianEarnedBadges,type GuardianEarnedBadges,type GuardianShareConsent,type GuardianShareDecision} from './training-guardian-share.ts';
+import {validSportingConsent,validSportingDecision,type SportingConsent,type SportingConsentDecision} from './sporting-publication.ts';
 import {validTrainingDelivery,validTrainingAutoRelease,type TrainingAutoReleasePreference,type TrainingDeliveryRequest,type TrainingDelivery} from './training-delivery.ts';
 import {validPersonalLessonSchedule,validPersonalLessonInbox,
   type PersonalLessonSchedule,type PersonalLessonInbox} from './learning-delivery.ts';
@@ -2375,6 +2376,31 @@ export function createMobileAuthController(options: {
           const data=await chatRequest('/api/mobile/hub/training-guardian-learning/summary','POST',{player_id:playerId});
           return isCurrent()?parseGuardianLearningSummary(data):null;
         }catch{return null;}
+      }});
+    },
+    guardianSportingConsentSession(identityId:string,playerId:string) {
+      const actor=state.user,sessionToken=token,sessionRevision=revision,verifiedFamilyRevision=familyRevision;
+      const isCurrent=()=>!!actor&&!!sessionToken&&actor.id===identityId&&actor.role==='parent'&&
+        state.status==='authenticated'&&!state.busy&&state.user?.id===actor.id&&state.user.role==='parent'&&
+        state.user.current_role_available&&token===sessionToken&&revision===sessionRevision&&
+        familyRevision===verifiedFamilyRevision&&state.familyStatus==='ready'&&state.familyRevokingPlayerId===null&&
+        !!state.family?.children.some(ch=>ch.id===playerId&&ch.organization_id==='lefteria_fc_academy'&&ch.team_type==='Academy');
+      if(!isCurrent())return null;
+      return Object.freeze({isCurrent,async consent(decision?:SportingConsentDecision):Promise<SportingConsent|null>{
+        if(!isCurrent()||(typeof document!=='undefined'&&document.visibilityState!=='visible'))return null;
+        if(decision!==undefined&&!validSportingDecision(decision))return null;
+        try{
+          const body=decision?{player_id:playerId,operation:decision.operation,policy_version:decision.policy_version,
+            revision:decision.revision,request_id:decision.request_id}:{player_id:playerId,operation:'read'};
+          const data=await chatRequest('/api/mobile/family/sporting-publication/consent','POST',body);
+          if(!isCurrent()||(typeof document!=='undefined'&&document.visibilityState!=='visible')||
+            !validSportingConsent(data,playerId))return null;
+          if(decision&&data.revision<=decision.revision)return null;
+          return data;
+        }catch(error){
+          if(!isCurrent()||error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===404||error.status===503))return null;
+          throw error;
+        }
       }});
     },
     guardianEducationalShareSession(playerId:string) {
