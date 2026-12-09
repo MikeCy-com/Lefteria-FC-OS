@@ -1121,6 +1121,7 @@ BEGIN
     THEN RAISE EXCEPTION 'Private attendance achievements helper executable by runtime'; END IF;
   IF has_function_privilege(current_user,'club.verified_player_match_statistics(text,text)','EXECUTE')
     OR has_function_privilege(current_user,'club.read_own_verified_match_statistics(uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'club.academy_verified_official_statistics(text,text)','EXECUTE')
     THEN RAISE EXCEPTION 'Verified statistics helpers must stay internal'; END IF;
   IF has_function_privilege(current_user,'club.read_player_achievement_collection(uuid,text,text,timestamptz)','EXECUTE')
     THEN RAISE EXCEPTION 'Private achievement collection helper executable by runtime'; END IF;
