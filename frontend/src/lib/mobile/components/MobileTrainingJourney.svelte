@@ -380,7 +380,7 @@
       {/if}
       <div class="steps">
         <div><strong>Αξιολόγηση · Ημέρα 4</strong><span>{dates(unit.clock.quiz_at)}</span></div>
-        <div><strong>Επόμενη ενότητα · Ημέρα 7</strong><span>{dates(unit.clock.next_at)}</span></div>
+        <div><strong>Επόμενη ενότητα</strong><span>{dates(unit.clock.next_at)}</span></div>
       </div>
       {#if unit.assessment}
         <h3 bind:this={gradeHeading} tabindex="-1">Αποτέλεσμα: {unit.assessment.score}/{unit.assessment.total}</h3>
