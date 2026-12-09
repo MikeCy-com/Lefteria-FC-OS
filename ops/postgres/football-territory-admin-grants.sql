@@ -114,4 +114,37 @@ BEGIN
         AND a.grantee=0 AND a.privilege_type='EXECUTE')
   THEN RAISE EXCEPTION 'academy_official_stats_runtime_permission'; END IF;
 END $official_guard$;
+-- Sporting publication authority is private until a separately reviewed
+-- release adds a bounded endpoint and exact runtime grants.
+REVOKE ALL ON TABLE club.academy_sporting_publication_consents,club.academy_sporting_publication_reviews
+  FROM PUBLIC, :"admin_auth_role", :"app_role";
+REVOKE ALL ON FUNCTION club.current_academy_sporting_consent(text),
+  club.academy_sporting_guardian_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid),
+  club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid),
+  club.academy_sporting_publication_allowed(text),
+  club.read_approved_academy_official_statistics(text,text)
+  FROM PUBLIC, :"admin_auth_role", :"app_role";
+DO $sporting_guard$
+DECLARE role_name text; signature text; relation_name text;
+BEGIN
+  FOREACH role_name IN ARRAY ARRAY[current_setting('lefteria.football_admin_role'),current_setting('lefteria.football_mobile_role')] LOOP
+    FOREACH signature IN ARRAY ARRAY[
+      'club.current_academy_sporting_consent(text)',
+      'club.academy_sporting_guardian_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)',
+      'club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid)',
+      'club.academy_sporting_publication_allowed(text)',
+      'club.read_approved_academy_official_statistics(text,text)'] LOOP
+      IF has_function_privilege(role_name,signature,'EXECUTE')
+        OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+          aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+          WHERE p.oid=signature::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')
+        THEN RAISE EXCEPTION 'academy_sporting_publication_runtime_function_permission'; END IF;
+    END LOOP;
+    FOREACH relation_name IN ARRAY ARRAY['club.academy_sporting_publication_consents','club.academy_sporting_publication_reviews'] LOOP
+      IF has_table_privilege(role_name,relation_name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(role_name,relation_name,'SELECT,INSERT,UPDATE,REFERENCES')
+        THEN RAISE EXCEPTION 'academy_sporting_publication_runtime_table_permission'; END IF;
+    END LOOP;
+  END LOOP;
+END $sporting_guard$;
 COMMIT;
