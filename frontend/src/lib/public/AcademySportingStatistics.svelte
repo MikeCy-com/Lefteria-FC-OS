@@ -37,7 +37,7 @@
           {#each metrics(panel.totals) as metric (metric.label)}
             <div>
               <dt>{metric.label}</dt>
-              <dd>{#if metric.value === null}<span aria-label="Μη διαθέσιμο">—</span>{:else}{format.format(metric.value)}{/if}</dd>
+              <dd>{#if metric.value === null}<span class="metric-unavailable">Μη διαθέσιμο</span>{:else}{format.format(metric.value)}{/if}</dd>
             </div>
           {/each}
         </dl>
@@ -47,14 +47,12 @@
         <dl class="record-awards">
           {#if panel.totals.player_of_the_game !== null}
             <div data-testid="academy-mvp-count">
-              <span class="award-icon"><PublicIcon name="trophy" size={26}/></span>
-              <dt>Παίκτης του Αγώνα</dt><dd>{format.format(panel.totals.player_of_the_game)}</dd>
+              <dt><span class="award-icon"><PublicIcon name="trophy" size={26}/></span>Παίκτης του Αγώνα</dt><dd>{format.format(panel.totals.player_of_the_game)}</dd>
             </div>
           {/if}
           {#if panel.totals.hat_tricks !== null}
             <div data-testid="academy-hat-tricks-count">
-              <span class="award-icon"><PublicIcon name="target" size={26}/></span>
-              <dt>Hat-trick</dt><dd>{format.format(panel.totals.hat_tricks)}</dd>
+              <dt><span class="award-icon"><PublicIcon name="target" size={26}/></span>Hat-trick</dt><dd>{format.format(panel.totals.hat_tricks)}</dd>
             </div>
           {/if}
         </dl>
@@ -82,7 +80,10 @@
   dt { color: var(--lf-color-muted); font-weight: 600; font-size: .86rem; line-height: 1.35; overflow-wrap: anywhere; }
   dd { color: var(--lf-color-text); font: 800 clamp(1.5rem,3vw,2.5rem)/1.1 var(--club-display); margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .record-awards { grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); }
-  .record-awards > div { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--lf-color-border); }
+  .record-awards > div { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--lf-color-border); }
+  .record-awards dt { display: flex; align-items: center; gap: 10px; }
+  .award-icon { flex: 0 0 auto; }
+  .metric-unavailable { font-size: .85rem; font-weight: 600; }
   .award-icon,.record-awards dd { color: var(--public-gold); }
   @media(max-width:600px) {
     .record-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
