@@ -145,12 +145,14 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     await assert.rejects(actualAcademyRoute(new URL(canonicalAcademyUrl.href+'?team_id=forged')),
       e=>e.status===301 && e.location==='/player/akadimia-paiktis');
     assert.equal(sportingCount(),beforeRedirect);
-    academyPlayers[0].public_legacy_id_available=true;
+    const originalAcademy=academyPlayers[0];
+    const legacyAcademyId='250d36bf-d0ae-4b6a-98f0-b29cbba629c6';
+    academyPlayers[0]={...originalAcademy,id:legacyAcademyId,public_legacy_id_available:true};
     try{
-      await assert.rejects(actualAcademyRoute(new URL('https://preview.test/player/academy-child'),'academy-child'),
+      await assert.rejects(actualAcademyRoute(new URL('https://preview.test/player/'+legacyAcademyId),legacyAcademyId),
         e=>e.status===301 && e.location==='/player/akadimia-paiktis');
       assert.equal(sportingCount(),beforeRedirect);
-    }finally{academyPlayers[0].public_legacy_id_available=false;}
+    }finally{academyPlayers[0]=originalAcademy;}
     const verified=await actualAcademyRoute();
     assert.deepEqual(verified.sportingProfile,officialRecord);
     const verifiedHtml=render(Profile,{props:verified}).body;
