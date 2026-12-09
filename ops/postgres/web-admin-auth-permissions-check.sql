@@ -506,6 +506,7 @@ BEGIN
   IF NOT row_security_active('club.development_goal_family_shares')
     OR has_table_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'club.academy_verified_official_statistics(text,text)','EXECUTE')
     OR has_function_privilege(current_user,'club.read_mobile_athletic_goals(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR EXISTS (SELECT 1 FROM (VALUES
       ('club.read_admin_goal_family_shares(text,text,text)'),
