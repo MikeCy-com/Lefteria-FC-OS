@@ -851,6 +851,6 @@ REVOKE ALL ON FUNCTION hub.admin_training_school_calendar(text,text,text,integer
 GRANT EXECUTE ON FUNCTION hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid) TO :"admin_auth_role";
 -- Only the exact school cadence management facade is callable.
 REVOKE ALL ON TABLE hub.training_school_cadence,hub.training_school_cadence_events FROM PUBLIC, :"admin_auth_role";
-REVOKE ALL ON FUNCTION hub.admin_training_school_cadence(text,text,text,integer,integer,text,uuid),hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz),hub.pin_training_school_cadence() FROM PUBLIC, :"admin_auth_role";
-GRANT EXECUTE ON FUNCTION hub.admin_training_school_cadence(text,text,text,integer,integer,text,uuid) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid),hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz),hub.pin_training_school_cadence() FROM PUBLIC, :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid) TO :"admin_auth_role";
 COMMIT;
