@@ -25,6 +25,11 @@ internal sealed partial class IdentityHttpChecks
               AND NOT has_function_privilege({workerRole},'hub.try_training_academy_auto_birth(text)','EXECUTE')
               AND NOT has_function_privilege({workerRole},'hub.training_academy_youth_cutoff_enabled()','EXECUTE')
               AND NOT has_function_privilege({workerRole},'hub.training_academy_dob_key(text)','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.admin_training_school_cadence(text,text,text,integer,integer,text,uuid)','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz)','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.pin_training_school_cadence()','EXECUTE')
+              AND NOT has_table_privilege({workerRole},'hub.training_school_cadence','SELECT,INSERT,UPDATE,DELETE')
+              AND NOT has_table_privilege({workerRole},'hub.training_school_cadence_events','SELECT,INSERT,UPDATE,DELETE')
               AND NOT has_table_privilege({workerRole},'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,DELETE')
               AND NOT has_any_column_privilege({workerRole},'club.academy_player_private_profiles','SELECT,UPDATE')
               AND NOT has_any_column_privilege({workerRole},'academy_intake.registrations','SELECT,UPDATE')) AS "Value"
