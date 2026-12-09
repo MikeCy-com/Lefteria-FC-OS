@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import AdminTrainingSchoolCadence from './AdminTrainingSchoolCadence.svelte';
   import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,effectiveSchoolCalendar,
     type SchoolCalendar,type SchoolCalendarMode,type SchoolCalendarScope,type SchoolCalendarRule} from './training-school-calendar.ts';
 
@@ -154,6 +155,7 @@
     {/if}
     <p class="admin-muted scope-note">Οι κανόνες αφορούν νέες εγγενείς αναθέσεις μαθημάτων στους παίκτες της Ακαδημίας, χειροκίνητες ή αυτόματες. Δεν αλλάζουν το ήδη παραδομένο μάθημα, την αξιολόγηση, τα αποτελέσματα, την παλαιά εκπαιδευτική ροή ή τη συνδρομή φιλάθλων.</p>
   </section>
+  <AdminTrainingSchoolCadence {actorId} {canEdit} {onExpired} {onRevoked}/>
   <section class="settings-links" aria-labelledby="school-related-settings">
     <h3 id="school-related-settings">Υπόλοιπες ρυθμίσεις της σχολής</h3>
     <div class="link-grid">
