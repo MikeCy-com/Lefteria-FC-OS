@@ -3,6 +3,7 @@ import { loadPublicSite, publicApi } from './public-content';
 import { defaultPublicClubTeam, publishedClubTeams, requestedClubTeam } from '../public/team-scope';
 import {clubRouteSegment,rosterIdentity} from '../public/public-urls';
 import type { PublicOrganization } from '../public/types';
+import { readAcademySportingProfile, type AcademySportingProfile } from '../public/academy-sporting-profile';
 import type { PublicSections, PublicSectionPageData, TeamPageData, TeamTab, PlayerPageData, StaffPageData } from '../public/sections-types';
 
 export async function requestSections(organization: PublicOrganization): Promise<{ value: PublicSections | null; status: number }> {
@@ -53,10 +54,24 @@ async function findPlayer(url: URL, id: string) {
   return { data, player };
 }
 
+async function requestAcademySportingProfile(playerId: string): Promise<AcademySportingProfile | null> {
+  try {
+    const reply = await publicApi().GET('/api/public/academy/player-statistics', {
+      params: { query: { player_id: playerId } }, redirect: 'error'
+    });
+    if (reply.response.status !== 200 || reply.response.redirected) return null;
+    return readAcademySportingProfile(reply.data, playerId);
+  } catch { return null; }
+}
+
 export async function loadPlayerPage(url: URL, id: string): Promise<PlayerPageData> {
   if (!id || id.length > 400) error(404, 'Η σελίδα δεν βρέθηκε.');
   const { data, player } = await findPlayer(url, id);
   const sections = data.sections!;
+  // Only the canonical, already resolved Academy player may request the
+  // separate release-gated public statistics. Never use URL scope or raw IDs.
+  const sportingProfile = player.organization_id === 'lefteria_fc_academy' && player.team_type === 'Academy'
+    ? await requestAcademySportingProfile(player.id) : null;
   const gallery = sections.gallery.filter(image => image.organization_id === player.organization_id && image.player_id === player.id);
   const season = sections.seasons.find(item => item.organization_id === player.organization_id && item.is_current && !item.is_archived)?.name ?? null;
   // Accept a team return context only for a player assigned to exactly that
@@ -69,7 +84,7 @@ export async function loadPlayerPage(url: URL, id: string): Promise<PlayerPageDa
   const returnTeamId=team?.id??null;
   const returnTeamSlug=team?(clubRouteSegment('team',team)??null):null;
   return { site: data.site, available: data.available, organization: data.organization,
-    branding: data.branding, navigationGroups: data.navigationGroups, player, gallery, season, returnTeamId, returnTeamSlug };
+    branding: data.branding, navigationGroups: data.navigationGroups, player, sportingProfile, gallery, season, returnTeamId, returnTeamSlug };
 }
 
 export async function loadStaffPage(url: URL, id: string): Promise<StaffPageData> {
