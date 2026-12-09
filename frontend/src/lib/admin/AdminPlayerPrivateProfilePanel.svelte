@@ -4,6 +4,7 @@
   import {beforeNavigate} from '$app/navigation';
   import {profileEditState,mayLeaveProfile,profileRequestCurrent,confirmedProfileWrite,type ProfileEditState,type ProfileRequestScope} from './player360-edit-guard.ts';
   import AcademyGuardianProofReview from './AcademyGuardianProofReview.svelte';
+  import AdminSportingPublicationReview from './AdminSportingPublicationReview.svelte';
   import AdminFieldHint from './AdminFieldHint.svelte';
   import {validVerifiedMatchStatistics,type VerifiedMatchStatistics} from '../mobile/matchday.ts';
 
@@ -488,6 +489,11 @@
         <p class="admin-muted">Δεν έχουν καταχωριστεί τρέχοντα στοιχεία επικοινωνίας.</p>
       {/if}
     </section>
+    {/if}
+    {#if (section==='all'||section==='guardians')&&allowGuardianReview}
+      {#key JSON.stringify([actorId,playerId])}
+        <AdminSportingPublicationReview {actorId} {playerId} {onExpired}/>
+      {/key}
     {/if}
     {#if section==='all'||section==='registration'}
     <section class="registration-source-card" data-testid="admin-player-registration-source">
