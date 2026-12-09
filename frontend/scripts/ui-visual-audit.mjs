@@ -578,7 +578,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             schoolWrites++;
           }else assert.equal(route.request().method(),'GET');
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
-            organization_id:'lefteria_fc_academy',can_edit:true,rules:schoolRules})});
+            organization_id:'lefteria_fc_academy',can_edit:true,evaluated_at:'2026-12-09T14:00:00Z',rules:schoolRules})});
         }
         if(pathname==='/api/admin/website/news'||pathname==='/api/admin/website/news-drafts'||pathname==='/api/admin/hub/editorial'){
           const q=new URL(route.request().url()).searchParams,owner=q.get('organization_id');
@@ -891,6 +891,10 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await school.getByText('Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.',{exact:true}).waitFor();
         assert.equal(schoolWrites,1);
         assert.equal(schoolRules.find(r=>r.scope==='U10').mode,'paused');
+        const effective=school.getByTestId('school-calendar-effective');
+        assert.match(await effective.innerText(),/Σε παύση — χωρίς εγγυημένη ημερομηνία/);
+        assert.match(await effective.innerText(),/U10: Σε παύση/);
+        assert.match(await effective.innerText(),/Synthetic holiday pause/);
         await school.getByRole('button',{name:'Επανέλεγχος',exact:true}).click();
         await school.getByTestId('school-calendar-scope-U10').waitFor({state:'visible'});
         assert.match(await school.getByTestId('school-calendar-scope-U10').innerText(),/Σε παύση/);
@@ -904,6 +908,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.equal(schoolWrites,2);
         assert.equal(schoolRules.find(r=>r.scope==='U10').revision,2);
         assert.equal(schoolRules.find(r=>r.scope==='U10').mode,'normal');
+        assert.match(await effective.innerText(),/Το ημερολόγιο επιτρέπει νέα ανάθεση/);
         measurements.push({viewport:viewport.name,route:'admin-training-school-settings',status:'passed'});
         const groupPath='/admin/groups?organization_id=lefteria_fc_academy&group_id=11111111-1111-4111-8111-111111111119';
         await page.goto(base+groupPath+'&tab=players',{waitUntil:'domcontentloaded'});
