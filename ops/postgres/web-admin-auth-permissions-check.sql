@@ -888,6 +888,18 @@ BEGIN
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     THEN RAISE EXCEPTION 'sporting_guardian_admin_runtime_boundary'; END IF;
+  IF NOT has_function_privilege(current_user,'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(mobile_name,'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['club.academy_sporting_control_release','club.academy_sporting_publication_consents',
+      'club.academy_sporting_publication_reviews','public_content.academy_sporting_profile_release']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'sporting_staff_admin_runtime_boundary'; END IF;
   RAISE NOTICE 'Web-admin auth permission checks passed; all fictional probe writes will roll back';
 END
 $checks$;
