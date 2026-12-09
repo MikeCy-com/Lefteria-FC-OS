@@ -3,7 +3,7 @@ export type SchoolCalendarScope=typeof schoolCalendarScopes[number];
 export type SchoolCalendarMode='normal'|'paused'|'not_before';
 export type SchoolCalendarRule={scope:SchoolCalendarScope;revision:number;mode:SchoolCalendarMode;
   not_before:string|null;not_before_local:string|null;reason:string|null;changed_at:string|null};
-export type SchoolCalendar={organization_id:'lefteria_fc_academy';can_edit:boolean;rules:SchoolCalendarRule[]};
+export type SchoolCalendar={organization_id:'lefteria_fc_academy';can_edit:boolean;evaluated_at:string;rules:SchoolCalendarRule[]};
 
 function object(value:unknown,keys:string[]):value is Record<string,unknown>{
   return !!value&&typeof value==='object'&&!Array.isArray(value)&&
@@ -19,8 +19,8 @@ function local(value:unknown):value is string{
   return typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)&&value.length===16;
 }
 export function readSchoolCalendar(value:unknown,canEdit:boolean):SchoolCalendar|null{
-  if(!object(value,['organization_id','can_edit','rules'])||value.organization_id!=='lefteria_fc_academy'||
-    value.can_edit!==canEdit||!Array.isArray(value.rules)||value.rules.length!==schoolCalendarScopes.length)return null;
+  if(!object(value,['organization_id','can_edit','evaluated_at','rules'])||value.organization_id!=='lefteria_fc_academy'||
+    value.can_edit!==canEdit||!instant(value.evaluated_at)||!Array.isArray(value.rules)||value.rules.length!==schoolCalendarScopes.length)return null;
   const rules:SchoolCalendarRule[]=[];
   for(const [index,r] of value.rules.entries()){
     if(!object(r,['scope','revision','mode','not_before','not_before_local','reason','changed_at'])||
@@ -29,12 +29,12 @@ export function readSchoolCalendar(value:unknown,canEdit:boolean):SchoolCalendar
       (r.mode!=='normal'&&r.mode!=='paused'&&r.mode!=='not_before'))return null;
     if(r.mode==='not_before'?!instant(r.not_before)||!local(r.not_before_local):r.not_before!==null||r.not_before_local!==null)return null;
     if(r.revision===0?(r.mode!=='normal'||r.changed_at!==null||r.reason!==null):
-      (!instant(r.changed_at)||(canEdit?!text(r.reason,8,250):r.reason!==null)))return null;
+      (!instant(r.changed_at)||Date.parse(r.changed_at)>Date.parse(value.evaluated_at)||(canEdit?!text(r.reason,8,250):r.reason!==null)))return null;
     rules.push({scope:schoolCalendarScopes[index],revision:r.revision,mode:r.mode,
       not_before:r.not_before as string|null,not_before_local:r.not_before_local as string|null,
       reason:r.reason as string|null,changed_at:r.changed_at as string|null});
   }
-  return {organization_id:'lefteria_fc_academy',can_edit:canEdit,rules};
+  return {organization_id:'lefteria_fc_academy',can_edit:canEdit,evaluated_at:value.evaluated_at,rules};
 }
 
 export function schoolCalendarDecision(record:SchoolCalendarRule,mode:SchoolCalendarMode,notBeforeLocal:string,reason:string,
@@ -49,4 +49,17 @@ export function schoolCalendarDecision(record:SchoolCalendarRule,mode:SchoolCale
 }
 export function schoolCalendarRestriction(rule:SchoolCalendarRule,now:number){
   return rule.mode==='paused'||(rule.mode==='not_before'&&rule.not_before!==null&&Date.parse(rule.not_before)>now);
+}
+
+/** Explain the saved calendar as of its database evaluation instant. Never
+ * use the viewer's device clock or imply that eligibility/approval is granted. */
+export function effectiveSchoolCalendar(calendar:SchoolCalendar,scope:SchoolCalendarScope){
+  const at=Date.parse(calendar.evaluated_at);
+  const blockers=calendar.rules.filter(rule=>(rule.scope==='all'||rule.scope===scope)
+    &&schoolCalendarRestriction(rule,at));
+  const paused=blockers.some(rule=>rule.mode==='paused');
+  const earliest=paused||!blockers.length?null:
+    Math.max(...blockers.map(rule=>Date.parse(rule.not_before!)));
+  return {state:paused?'paused' as const:blockers.length?'delayed' as const:'permitted' as const,
+    blockers,earliest:earliest===null?null:new Date(earliest).toISOString()};
 }
