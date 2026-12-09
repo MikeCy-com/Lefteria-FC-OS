@@ -86,6 +86,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Adult Academy publication and withdrawal preserve the exact private reviewed pointer", TrainingAdultPublicationLifecycleAsync),
         ("Adult Academy exact learner release is independently approved and fail closed", TrainingAdultLearnerReleaseLifecycleAsync),
         ("AI schedule approval is restricted to Academy Super Admin", CohortScheduleBoundaryAsync),
+        ("School calendar preserves current Academy roles, exact dates and versioned settings", SchoolCalendarBoundaryAsync),
         ("Cohort editorial queue is Academy Super Admin only and default off", CohortQueueBoundaryAsync),
         ("Player 360 digital progress requires Academy Super Admin and an enabled release", PlayerTrainingProgressBoundaryAsync),
         ("Scoped staff progress requires exact Academy role and enabled release", ScopedTrainingProgressBoundaryAsync),
