@@ -169,6 +169,8 @@ internal sealed partial class TestDatabase
             """).SingleAsync();
         const string school="TrainingSchoolReleaseCalendar";
         const string cadence="TrainingSchoolUnitCadence";
+        const string passing="hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)";
+        const string recommendation="hub.read_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz)";
         const string learnerRead="hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)";
         const string recovery="hub.recover_training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text)";
         const string reclassified="hub.release_training_reclassified_unit(uuid,bigint,uuid,text,text,timestamptz,text)";
@@ -185,6 +187,8 @@ internal sealed partial class TestDatabase
         var finalLearner=await Definition(learnerRead);
         var finalRecovery=await Definition(recovery);
         var finalReclassified=await Definition(reclassified);
+        var finalPassing=await Definition(passing);
+        var finalRecommendation=await Definition(recommendation);
         var finalManual=await Definition(manual);
         var finalAcl=await CalendarAcl();
         Check.True(finalWorker.Contains("hub.training_school_release_permitted(v_next.age_band)",StringComparison.Ordinal)
@@ -203,7 +207,9 @@ internal sealed partial class TestDatabase
             Check.True(!calendarWorker.Contains("school_next_hours",StringComparison.Ordinal)
                 &&!(await Definition(learnerRead)).Contains("training_school_assignment_clock",StringComparison.Ordinal)
                 &&!(await Definition(recovery)).Contains("training_school_assignment_clock",StringComparison.Ordinal)
-                &&!(await Definition(reclassified)).Contains("school_next_hours",StringComparison.Ordinal),
+                &&!(await Definition(reclassified)).Contains("school_next_hours",StringComparison.Ordinal)
+                &&!(await Definition(passing)).Contains("school_practice_hours",StringComparison.Ordinal)
+                &&!(await Definition(recommendation)).Contains("school_practice_hours",StringComparison.Ordinal),
                 "Cadence rollback retained a configured assignment clock.");
             await ExecuteMigrationOperationsAsync(db,school,true);
             var exact=await Body();
@@ -238,13 +244,17 @@ internal sealed partial class TestDatabase
             Check.Equal(finalLearner,await Definition(learnerRead),"Reapplied cadence changed learner timing.");
             Check.Equal(finalRecovery,await Definition(recovery),"Reapplied cadence changed recovery timing.");
             Check.Equal(finalReclassified,await Definition(reclassified),"Reapplied cadence changed reclassification timing.");
+            Check.Equal(finalPassing,await Definition(passing),"Reapplied cadence changed practice run timing.");
+            Check.Equal(finalRecommendation,await Definition(recommendation),"Reapplied cadence changed recommendation timing.");
             Check.True(await db.Database.SqlQueryRaw<bool>("""
-                SELECT count(*)=8 AND bool_and(revision=0 AND next_days=7) AS "Value" FROM hub.training_school_cadence
+                SELECT count(*)=8 AND bool_and(revision=0 AND next_days=7 AND practice_hours=48) AS "Value" FROM hub.training_school_cadence
                 """).SingleAsync(),"Reapplied cadence changed the default rules.");
         }
         finally { await transaction.RollbackToSavepointAsync("school_day7_chain"); }
         Check.Equal(finalWorker,await Body(),"Recovery rehearsal failed to preserve the installed worker.");
         Check.Equal(finalManual,await Definition(manual),"Recovery rehearsal failed to preserve manual delivery.");
+        Check.Equal(finalPassing,await Definition(passing),"Recovery rehearsal failed to preserve practice run timing.");
+        Check.Equal(finalRecommendation,await Definition(recommendation),"Recovery rehearsal failed to preserve recommendation timing.");
         Check.Equal(finalAcl,await CalendarAcl(),"Recovery rehearsal changed the installed calendar privileges.");
     }
 }
