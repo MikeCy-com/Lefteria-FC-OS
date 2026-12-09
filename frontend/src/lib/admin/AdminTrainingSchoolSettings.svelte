@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,
+  import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,effectiveSchoolCalendar,
     type SchoolCalendar,type SchoolCalendarMode,type SchoolCalendarScope,type SchoolCalendarRule} from './training-school-calendar.ts';
 
   let {actorId,canEdit,canReview,canWriteContent,onExpired,onRevoked}:{
@@ -10,11 +10,13 @@
   let calendar=$state.raw<SchoolCalendar|null>(null);
   let selected=$state<SchoolCalendarScope>('all'),mode=$state<SchoolCalendarMode>('normal');
   let date=$state(''),reason=$state(''),confirmed=$state(false);
-  let busy=$state(false),notice=$state(''),error=$state(''),now=$state(Date.now());
+  let busy=$state(false),notice=$state(''),error=$state('');
   let alive=false,epoch=0,active:AbortController|null=null;
   const endpoint='/api/admin/hub/school-calendar';
   const record=$derived(calendar?.rules.find(rule=>rule.scope===selected));
   const all=$derived(calendar?.rules[0]);
+  const now=$derived(calendar?Date.parse(calendar.evaluated_at):0);
+  const effective=$derived(calendar?effectiveSchoolCalendar(calendar,selected):null);
   const dirty=$derived(!!record&&(mode!==record.mode||(mode==='not_before'&&date!==record.not_before_local)));
   const ready=$derived(canEdit&&!!record&&record.revision<2147483646&&dirty&&confirmed&&
     reason.trim().length>=8&&reason.trim().length<=250&&(mode!=='not_before'||date.length===16));
@@ -54,7 +56,7 @@
       const rule=next.rules.find(r=>r.scope===selection);
       if(!rule||(payload&&(rule.revision<=payload.expected_revision||rule.mode!==payload.mode||
         rule.not_before_local!==payload.not_before_local||rule.reason!==payload.reason)))throw Error();
-      calendar=next;now=Date.now();select(rule);
+      calendar=next;select(rule);
       if(save)notice='Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.';
     }catch{if(current(id,actor,edit,request.signal))error='Η κατάσταση δεν επιβεβαιώθηκε. Ελέγξτε ξανά τις ρυθμίσεις πριν από νέα αλλαγή.';}
     finally{if(current(id,actor,edit,request.signal)){active=null;busy=false;}}
@@ -62,9 +64,8 @@
   function visibility(){if(document.visibilityState!=='visible')clear();else void run();}
   onMount(()=>{
     alive=true;void run();
-    const timer=setInterval(()=>{now=Date.now();},30000);
     document.addEventListener('visibilitychange',visibility);
-    return()=>{alive=false;clearInterval(timer);clear();document.removeEventListener('visibilitychange',visibility);};
+    return()=>{alive=false;clear();document.removeEventListener('visibilitychange',visibility);};
   });
   function status(rule:SchoolCalendarRule){
     if(rule.mode==='paused')return 'Σε παύση';
@@ -105,13 +106,31 @@
         <div class="rule-detail">
           <h4>{selected==='all'?'Όλη η Ακαδημία':selected}</h4>
           <p>Έκδοση #{record.revision} · {status(record)}</p>
+          {#if effective&&calendar}
+            <section class="effective-calendar" aria-labelledby="school-effective-title" data-testid="school-calendar-effective">
+              <h4 id="school-effective-title">{selected==='all'?'Ισχύς γενικού κανόνα':'Πότε επιτρέπεται η παράδοση · '+selected}</h4>
+              <p><strong>{effective.state==='paused'?'Σε παύση — χωρίς εγγυημένη ημερομηνία':
+                effective.state==='delayed'&&effective.earliest?'Όχι πριν από '+format.format(new Date(effective.earliest)):
+                'Το ημερολόγιο επιτρέπει νέα ανάθεση'}</strong></p>
+              {#if effective.blockers.length}
+                <ul>
+                  {#each effective.blockers as blocker (blocker.scope)}
+                    <li>{blocker.scope==='all'?'Γενικός κανόνας σχολής':blocker.scope}: {status(blocker)}
+                      {#if blocker.reason}<span> · {blocker.reason}</span>{/if}
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+              <p class="admin-muted">Έλεγχος: {format.format(new Date(calendar.evaluated_at))} · ώρα Κύπρου. Αφορά αποθηκευμένες ρυθμίσεις. Η έγκριση υλικού, η επιλεξιμότητα και η πρόοδος του παίκτη εξακολουθούν να καθορίζουν την πραγματική παράδοση.</p>
+            </section>
+          {/if}
           {#if record.changed_at}<p class="admin-muted">Τελευταία αλλαγή: {format.format(new Date(record.changed_at))}</p>{/if}
           {#if record.reason}<p class="reason"><strong>Αιτιολογία:</strong> {record.reason}</p>{/if}
           {#if canEdit}
             <fieldset disabled={busy}>
               <legend>Νέα ρύθμιση παράδοσης</legend>
               <label>Τρόπος παράδοσης
-                <select bind:value={mode} onchange={()=>confirmed=false}>
+                <select aria-label="Τρόπος παράδοσης" bind:value={mode} onchange={()=>confirmed=false}>
                   <option value="normal">Κανονική ροή — χωρίς πρόσθετο περιορισμό</option>
                   <option value="paused">Παύση νέων μαθημάτων</option>
                   <option value="not_before">Νέα μαθήματα από συγκεκριμένη ημερομηνία</option>
@@ -123,7 +142,7 @@
                 </label>
               {/if}
               <label>Αιτιολογία αλλαγής (χωρίς προσωπικά στοιχεία)
-                <textarea rows="3" maxlength="250" bind:value={reason} oninput={()=>confirmed=false} placeholder="π.χ. Διάλειμμα Χριστουγέννων ή αλλαγή προγράμματος"></textarea>
+                <textarea aria-label="Αιτιολογία αλλαγής (χωρίς προσωπικά στοιχεία)" rows="3" maxlength="250" bind:value={reason} oninput={()=>confirmed=false} placeholder="π.χ. Διάλειμμα Χριστουγέννων ή αλλαγή προγράμματος"></textarea>
               </label>
               <label class="attest"><input type="checkbox" bind:checked={confirmed}/>
                 Επιβεβαιώνω την αλλαγή για {selected==='all'?'όλη την Ακαδημία':'την κατηγορία '+selected}.</label>
@@ -163,6 +182,8 @@
   .rule-detail{border-top:1px solid var(--admin-border,var(--admin-line));padding-top:16px}
   p{line-height:1.55;overflow-wrap:anywhere}
   .reason{padding:10px;border-inline-start:2px solid var(--admin-gold)}
+  .effective-calendar{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-border,var(--admin-line));border-radius:6px;min-width:0}
+  .effective-calendar ul{margin:0;padding-inline-start:20px;overflow-wrap:anywhere;line-height:1.55}.effective-calendar .admin-muted{font-size:12px}
   fieldset{display:grid;gap:12px;border:0;margin:0;padding:0;min-width:0}
   legend{font-weight:700;margin-bottom:8px}label{display:grid;gap:5px;min-width:0;font-size:14px}
   input,select,textarea{font:inherit;color:inherit;box-sizing:border-box;min-width:0;width:100%;min-height:44px;background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:6px;padding:8px}
