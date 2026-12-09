@@ -151,5 +151,16 @@
     .club-directory-profile .catalog-detail-image { min-block-size:clamp(158px,55vw,250px); }
     .club-directory-profile[data-kind="events"] .catalog-facts { grid-row:1; }
   }
+  /* Event posters can contain dates, prices and other artwork at the edges.
+     Keep the whole published image visible without changing other catalogs. */
+  .club-directory-profile[data-kind="events"] .catalog-detail-image {
+    display:grid;place-items:center;align-self:center;min-block-size:0;
+  }
+  .club-directory-profile[data-kind="events"] .catalog-detail-image :global(img) {
+    position:static;width:100%;height:auto;max-height:min(680px,85svh);object-fit:contain;
+  }
+  .club-directory-profile[data-kind="events"] .catalog-detail-image :global(img[data-fallback="true"]) {
+    width:min(144px,100%);margin-block:clamp(16px,4vw,32px);
+  }
   .event-registration-status{font-size:14px;color:var(--lf-color-text,#dddddd);line-height:1.65;border-left:3px solid var(--public-gold);padding:10px 0 10px 14px;margin:20px 0}
 </style>
