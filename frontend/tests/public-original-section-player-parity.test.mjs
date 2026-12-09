@@ -29,10 +29,15 @@ test('player profile preserves the published identity, portrait and verified sta
   assert.ok(person.indexOf('{@render portrait()}') < person.indexOf('<div class="player-nameplate">'));
   assert.ok(person.indexOf('<div class="player-nameplate">') < person.indexOf('<aside class="player-record">'));
   assert.match(person, /width: min\(224px, 100%\); height: 288px/);
-  assert.match(person,/player\?\.statistics\?\.appearances/);
-  assert.match(person,/player\?\.statistics\?\.goals/);
-  assert.match(person,/player\?\.statistics\?\.assists/);
-  assert.match(person,/player\?\.statistics\?\.minutes_played/);
+  // Hero metrics must remain sourced from published records: the exact
+  // validated Academy response when available, otherwise the existing import.
+  assert.match(person,/player && isAcademyPlayer && player\.team_type === 'Academy'\s*\? readAcademySportingProfile\(sportingProfile, player\.id\) : null/);
+  assert.match(person,/const heroRecord = \$derived\(officialProfile\s*\? officialProfile\.current_season\?\.statistics \?\? officialProfile\.all_verified : player\?\.statistics\)/);
+  assert.match(person,/heroRecord\?\.appearances/);
+  assert.match(person,/heroRecord\?\.goals/);
+  assert.match(person,/heroRecord\?\.assists/);
+  assert.match(person,/heroRecord\?\.minutes_played/);
+  assert.match(person,/\{#if officialProfile\}\s*<AcademySportingStatistics profile=\{officialProfile\} \/>/);
   assert.match(person,/item\.value !== null && item\.value !== undefined/);
   assert.match(person,/isAcademyPlayer/);
   assert.match(person,/PlayerStatistics statistics=\{player.statistics\}/);
