@@ -845,4 +845,8 @@ REVOKE ALL ON club.official_fan_reels,club.official_reel_likes,club.official_ree
 REVOKE ALL ON FUNCTION club.visible_reel_comments(uuid,uuid),club.reel_comment_payload(club.official_reel_comments,uuid),
   club.fan_reel_action(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,text,boolean,integer) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer) TO :"admin_auth_role";
+-- One exact school-calendar facade; no raw calendar or evidence access.
+REVOKE ALL ON TABLE hub.training_school_calendar,hub.training_school_calendar_events FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid),hub.training_school_release_permitted(text),hub.enforce_training_school_calendar() FROM PUBLIC, :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid) TO :"admin_auth_role";
 COMMIT;
