@@ -33,7 +33,8 @@ internal sealed partial class WebAdminHttpChecks
             await ExpectJsonAsync(response,status,code);
         }
         var initial=await Read(login.Cookie,path,200);
-        Require(initial.EnumerateObject().Count()==3&&initial.GetProperty("organization_id").GetString()=="lefteria_fc_academy"
+        Require(initial.EnumerateObject().Count()==4&&initial.GetProperty("evaluated_at").TryGetDateTimeOffset(out var evaluatedAt)&&
+            evaluatedAt<=DateTimeOffset.UtcNow.AddSeconds(5)&&evaluatedAt>=DateTimeOffset.UtcNow.AddMinutes(-1)&&initial.GetProperty("organization_id").GetString()=="lefteria_fc_academy"
             &&initial.GetProperty("can_edit").GetBoolean(),"School calendar must be the exact Academy projection.");
         var rules=initial.GetProperty("rules").EnumerateArray().ToArray();
         Require(rules.Select(r=>r.GetProperty("scope").GetString()).SequenceEqual(new[]{"all","U6","U8","U10","U12","U14","U16","U18"})
@@ -67,7 +68,10 @@ internal sealed partial class WebAdminHttpChecks
             using var response=await client.SendAsync(request);
             await ExpectJsonAsync(response,422,"training_school_calendar_invalid");
         }
-        Require(JsonElement.DeepEquals(initial,await Read(login.Cookie,path,200)),"Rejected calendar changes altered the stored settings.");
+        var unchanged=await Read(login.Cookie,path,200);
+        Require(JsonElement.DeepEquals(initial.GetProperty("rules"),unchanged.GetProperty("rules"))&&
+            unchanged.GetProperty("can_edit").GetBoolean()&&unchanged.GetProperty("evaluated_at").GetDateTimeOffset()>=evaluatedAt,
+            "Rejected calendar changes altered the stored settings.");
         await database.RevokeOrganizationAsync(admin,"lefteria_fc_academy");
         await Read(login.Cookie,path,403,"training_school_calendar_denied");
     }
