@@ -122,7 +122,7 @@ let runtime,browser;
 try{
   runtime=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{
     cwd:fileURLToPath(new URL('../',import.meta.url)),
-    env:{...process.env,INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port},stdio:['ignore','pipe','pipe']
+    env:{...process.env,ACADEMY_PUBLIC_SPORTING_PROFILE_ENABLED:'true',INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port},stdio:['ignore','pipe','pipe']
   });
   let output='';for(const stream of [runtime.stdout,runtime.stderr])stream.on('data',x=>output=(output+x).slice(-6000));
   const deadline=Date.now()+90000;let ready=false;
