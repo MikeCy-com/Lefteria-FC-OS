@@ -538,6 +538,10 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const page = await context.newPage();
       let savedDrill=null;
       const editorialErrors=[];const editorialReads={news:0,drafts:0,hub:0};
+      const schoolRules=['all','U6','U8','U10','U12','U14','U16','U18'].map(scope=>({
+        scope,revision:0,mode:'normal',not_before:null,not_before_local:null,reason:null,changed_at:null
+      }));
+      let schoolWrites=0;
       page.on('pageerror',error=>editorialErrors.push(error.message));
       await page.route('**/api/admin/**',route => {
         const pathname = new URL(route.request().url()).pathname;
@@ -556,6 +560,25 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           const query=new URL(route.request().url()).searchParams;
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
             organization_id:'lefteria_fc_academy',drills:savedDrill&&query.get('status')==='draft'?[savedDrill]:[],next_offset:null})});
+        }
+        if(pathname==='/api/admin/hub/school-calendar'){
+          assert.equal(new URL(route.request().url()).search,'');
+          if(route.request().method()==='POST'){
+            assert.equal(route.request().headers()['x-lefteria-admin'],'1');
+            const body=route.request().postDataJSON();
+            const row=schoolRules.find(r=>r.scope===body.scope);
+            assert.ok(row);
+            assert.equal(body.expected_revision,row.revision);
+            assert.equal(body.confirmed,true);
+            assert.ok(['paused','normal'].includes(body.mode));
+            assert.equal(body.not_before_local,null);
+            assert.match(body.reason,/^Synthetic /);
+            assert.match(body.request_id,/^[a-f0-9-]{36}$/);
+            Object.assign(row,{revision:row.revision+1,mode:body.mode,reason:body.reason,changed_at:'2026-12-09T12:00:00Z'});
+            schoolWrites++;
+          }else assert.equal(route.request().method(),'GET');
+          return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+            organization_id:'lefteria_fc_academy',can_edit:true,rules:schoolRules})});
         }
         if(pathname==='/api/admin/website/news'||pathname==='/api/admin/website/news-drafts'||pathname==='/api/admin/hub/editorial'){
           const q=new URL(route.request().url()).searchParams,owner=q.get('organization_id');
@@ -842,6 +865,34 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'HUB horizontal overflow');
         await page.screenshot({path:path.join(artifacts,'admin-hub-create-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         measurements.push({viewport:viewport.name,route:'news-and-hub-editorial-navigation',status:'passed'});
+        await page.getByTestId('admin-hub-organization-select').selectOption('lefteria_fc_academy');
+        await hubNav.locator('a[href="#hub-settings"]').click();
+        const school=page.getByTestId('training-school-settings');
+        await school.getByTestId('school-calendar-scope-U10').waitFor({state:'visible',timeout:20000});
+        await school.getByTestId('school-calendar-scope-U10').click();
+        await school.getByLabel('Τρόπος παράδοσης',{exact:true}).selectOption('paused');
+        await school.getByLabel('Αιτιολογία αλλαγής (χωρίς προσωπικά στοιχεία)',{exact:true}).fill('Synthetic holiday pause');
+        const saveSchool=school.getByRole('button',{name:'Αποθήκευση ρύθμισης',exact:true});
+        assert.equal(await saveSchool.isEnabled(),false);
+        await school.getByRole('checkbox').check();
+        await saveSchool.click();
+        await school.getByText('Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.',{exact:true}).waitFor();
+        assert.equal(schoolWrites,1);
+        assert.equal(schoolRules.find(r=>r.scope==='U10').mode,'paused');
+        await school.getByRole('button',{name:'Επανέλεγχος',exact:true}).click();
+        await school.getByTestId('school-calendar-scope-U10').waitFor({state:'visible'});
+        assert.match(await school.getByTestId('school-calendar-scope-U10').innerText(),/Σε παύση/);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'School settings horizontal overflow');
+        await page.screenshot({path:path.join(artifacts,'admin-training-school-settings-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
+        await school.getByLabel('Τρόπος παράδοσης',{exact:true}).selectOption('normal');
+        await school.getByLabel('Αιτιολογία αλλαγής (χωρίς προσωπικά στοιχεία)',{exact:true}).fill('Synthetic holiday ended');
+        await school.getByRole('checkbox').check();
+        await saveSchool.click();
+        await school.getByText('Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.',{exact:true}).waitFor();
+        assert.equal(schoolWrites,2);
+        assert.equal(schoolRules.find(r=>r.scope==='U10').revision,2);
+        assert.equal(schoolRules.find(r=>r.scope==='U10').mode,'normal');
+        measurements.push({viewport:viewport.name,route:'admin-training-school-settings',status:'passed'});
         const groupPath='/admin/groups?organization_id=lefteria_fc_academy&group_id=11111111-1111-4111-8111-111111111119';
         await page.goto(base+groupPath+'&tab=players',{waitUntil:'domcontentloaded'});
         const groupNav=page.getByTestId('admin-group-tabs');
