@@ -1019,6 +1019,8 @@ BEGIN
     BEGIN
       v_rule:=hub.admin_training_school_calendar(super_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
       IF v_rule->>'can_edit' IS DISTINCT FROM 'true' OR jsonb_array_length(v_rule->'rules')<>8
+        OR (v_rule->>'evaluated_at')::timestamptz IS NULL
+        OR (v_rule->>'evaluated_at')::timestamptz>clock_timestamp()
         OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_rule->'rules') r WHERE r->>'revision'<>'0' OR r->>'mode'<>'normal')
         THEN RAISE EXCEPTION 'training_school_calendar_default_changed'; END IF;
       v_rule:=hub.admin_training_school_calendar(manager_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
@@ -1037,7 +1039,7 @@ BEGIN
         OR v_rule->'rules'->0->>'mode' IS DISTINCT FROM 'paused'
         OR hub.training_school_release_permitted('U10') OR hub.training_school_release_permitted('U8')
         THEN RAISE EXCEPTION 'training_school_calendar_global_pause'; END IF;
-      IF hub.admin_training_school_calendar(super_digest,'save','all',0,'paused',NULL,'Synthetic Academy holiday pause',v_request) IS DISTINCT FROM v_rule
+      IF (hub.admin_training_school_calendar(super_digest,'save','all',0,'paused',NULL,'Synthetic Academy holiday pause',v_request)-'evaluated_at') IS DISTINCT FROM (v_rule-'evaluated_at')
         OR (SELECT count(*) FROM hub.training_school_calendar_events WHERE scope='all')<>1
         THEN RAISE EXCEPTION 'training_school_calendar_replay'; END IF;
       BEGIN
