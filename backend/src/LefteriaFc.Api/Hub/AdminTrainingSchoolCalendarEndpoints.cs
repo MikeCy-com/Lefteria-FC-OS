@@ -131,11 +131,13 @@ public static class AdminTrainingSchoolCalendarEndpoints
             if(string.IsNullOrEmpty(raw)||raw.Length>16384)throw Unavailable();
             using var doc=JsonDocument.Parse(raw,new JsonDocumentOptions{MaxDepth=4});
             var e=doc.RootElement;
-            if(!Exact(e,"organization_id","can_edit","rules")||
+            if(!Exact(e,"organization_id","can_edit","evaluated_at","rules")||
                 e.GetProperty("organization_id").ValueKind!=JsonValueKind.String||
                 e.GetProperty("organization_id").GetString()!="lefteria_fc_academy"||
                 e.GetProperty("can_edit").ValueKind is not (JsonValueKind.True or JsonValueKind.False)||
                 e.GetProperty("can_edit").GetBoolean()!=canEdit||
+                e.GetProperty("evaluated_at").ValueKind!=JsonValueKind.String||
+                !e.GetProperty("evaluated_at").TryGetDateTimeOffset(out var evaluatedAt)||
                 e.GetProperty("rules").ValueKind!=JsonValueKind.Array||e.GetProperty("rules").GetArrayLength()!=Scopes.Length)
                 throw Unavailable();
             var rules=new List<object>();var index=0;
@@ -172,7 +174,7 @@ public static class AdminTrainingSchoolCalendarEndpoints
                     not_before_local=release is {} instant?TimeZoneInfo.ConvertTime(instant,Cyprus).ToString("yyyy-MM-dd'T'HH:mm",CultureInfo.InvariantCulture):null,
                     reason=reason.ValueKind==JsonValueKind.String?reason.GetString():null,changed_at=changed});
             }
-            return Results.Json(new {organization_id="lefteria_fc_academy",can_edit=canEdit,rules});
+            return Results.Json(new {organization_id="lefteria_fc_academy",can_edit=canEdit,evaluated_at=evaluatedAt.ToUniversalTime(),rules});
         }
         catch(PostgresException e)when(e.SqlState=="42501"){throw Denied();}
         catch(PostgresException e)when(e.SqlState is "23505" or "40001"){
