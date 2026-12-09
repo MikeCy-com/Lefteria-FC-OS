@@ -865,7 +865,19 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'HUB horizontal overflow');
         await page.screenshot({path:path.join(artifacts,'admin-hub-create-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         measurements.push({viewport:viewport.name,route:'news-and-hub-editorial-navigation',status:'passed'});
-        await page.getByTestId('admin-hub-organization-select').selectOption('lefteria_fc_academy');
+        const hubOrganization=page.getByTestId('admin-hub-organization-select');
+        if(await hubOrganization.inputValue()!=='lefteria_fc_academy'){
+          // This real workspace intentionally confirms leaving unsaved
+          // editorial work before switching the organization.
+          let accepted=false;
+          page.once('dialog',async dialog=>{
+            accepted=dialog.type()==='confirm'&&dialog.message().includes('Αλλαγή οργανισμού');
+            if(accepted)await dialog.accept();else await dialog.dismiss();
+          });
+          await hubOrganization.selectOption('lefteria_fc_academy');
+          await page.waitForFunction(()=>document.querySelector('[data-testid="admin-hub-organization-select"]')?.value==='lefteria_fc_academy');
+          assert.ok(accepted,'Organization switch must confirm discarding the unsaved draft.');
+        }
         await hubNav.locator('a[href="#hub-settings"]').click();
         const school=page.getByTestId('training-school-settings');
         await school.getByTestId('school-calendar-scope-U10').waitFor({state:'visible',timeout:20000});
