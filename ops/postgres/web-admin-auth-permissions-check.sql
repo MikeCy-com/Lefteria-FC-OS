@@ -563,6 +563,7 @@ BEGIN
                   'marketing.social_authorization_begin(text,text,text)'::regprocedure,
                   'marketing.social_authorization_consume(text,text)'::regprocedure,
                   'marketing.social_authorization_stage(text,text,text,jsonb)'::regprocedure,
+                  'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)'::regprocedure,
                   'club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer)'::regprocedure,
                   'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)'::regprocedure,
                   'club.fan_message_policy(text,integer,boolean)'::regprocedure,
