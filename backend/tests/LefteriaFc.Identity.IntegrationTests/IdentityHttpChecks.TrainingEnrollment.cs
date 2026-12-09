@@ -727,6 +727,25 @@ internal sealed partial class IdentityHttpChecks
             {
                 // Both negative cases use the disposable owner transaction;
                 // neither changes the paid learner or successor after rollback.
+                // A school calendar pause applies to automatic issuance too;
+                // preserve the existing due queue retry and issued assignment.
+                // This entire settings decision is rolled back with its audit.
+                if(!fanScope)
+                {
+                    await using var schoolPause=await db.Database.BeginTransactionAsync();
+                    await Exec($"SELECT hub.admin_training_school_calendar({adminDigest},'save','all',0,'paused',NULL,'Synthetic school break',{Guid.NewGuid()})");
+                    await TriggerNextAutoCheck(learner,false);
+                    Check.Equal(0,await AutoReleaseInFixtureTransaction(false),"The automatic worker ignored the school pause.");
+                    Check.Equal(0,await db.Database.SqlQuery<int>($"""
+                        SELECT count(*)::integer AS "Value" FROM hub.training_learner_units
+                        WHERE learner_id={learner} AND unit_number=2
+                        """).SingleAsync(),"A paused school received a new assignment.");
+                    Check.True(await db.Database.SqlQuery<bool>($"""
+                        SELECT EXISTS(SELECT 1 FROM hub.training_academy_auto_release
+                          WHERE learner_id={learner} AND next_check_at>clock_timestamp()) AS "Value"
+                        """).SingleAsync(),"Paused automatic delivery did not retain the bounded retry.");
+                    await schoolPause.RollbackAsync();
+                }
                 await using(var noAuthority=await db.Database.BeginTransactionAsync())
                 {
                     await TriggerNextAutoCheck(learner,fanScope);
