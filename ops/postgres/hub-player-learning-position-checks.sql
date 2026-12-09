@@ -1087,38 +1087,46 @@ BEGIN
       v_request uuid:=gen_random_uuid();v_release timestamptz:=clock_timestamp()-interval '170 hours';
       v_done timestamptz;v_grade_time timestamptz;
     BEGIN
-      v_cadence:=hub.admin_training_school_cadence(super_digest,'read',NULL,NULL,NULL,NULL,NULL);
+      v_cadence:=hub.admin_training_school_cadence(super_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
       IF v_cadence->>'can_edit' IS DISTINCT FROM 'true' OR jsonb_array_length(v_cadence->'rules')<>8
-        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_cadence->'rules') r WHERE r->>'revision'<>'0' OR r->>'next_days'<>'7')
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_cadence->'rules') r WHERE r->>'revision'<>'0' OR r->>'next_days'<>'7' OR r->>'practice_hours'<>'48')
         THEN RAISE EXCEPTION 'school_cadence_default_changed'; END IF;
       BEGIN
-        PERFORM hub.admin_training_school_cadence(manager_digest,'save','all',0,10,'Synthetic manager school scope',gen_random_uuid());
+        PERFORM hub.admin_training_school_cadence(manager_digest,'save','all',0,10,48,'Synthetic manager school scope',gen_random_uuid());
         RAISE EXCEPTION 'school_cadence_manager_write';
       EXCEPTION WHEN insufficient_privilege THEN NULL; END;
       BEGIN
-        PERFORM hub.admin_training_school_cadence(other_digest,'read',NULL,NULL,NULL,NULL,NULL);
+        PERFORM hub.admin_training_school_cadence(other_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
         RAISE EXCEPTION 'school_cadence_other_owner';
       EXCEPTION WHEN insufficient_privilege THEN NULL; END;
       BEGIN
-        PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,6,'Synthetic below policy floor',gen_random_uuid());
+        PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,6,48,'Synthetic below policy floor',gen_random_uuid());
         RAISE EXCEPTION 'school_cadence_shortened_floor';
       EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-      v_cadence:=hub.admin_training_school_cadence(super_digest,'save','all',0,10,'Synthetic school learning pace',v_request);
-      IF hub.admin_training_school_cadence(super_digest,'save','all',0,10,'Synthetic school learning pace',v_request) IS DISTINCT FROM v_cadence
+      BEGIN
+        PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,7,47,'Synthetic early practice invalid',gen_random_uuid());
+        RAISE EXCEPTION 'school_practice_shortened_floor';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,7,169,'Synthetic excessive practice delay',gen_random_uuid());
+        RAISE EXCEPTION 'school_practice_exceeds_limit';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      v_cadence:=hub.admin_training_school_cadence(super_digest,'save','all',0,10,72,'Synthetic school learning pace',v_request);
+      IF hub.admin_training_school_cadence(super_digest,'save','all',0,10,72,'Synthetic school learning pace',v_request) IS DISTINCT FROM v_cadence
         OR (SELECT count(*) FROM hub.training_school_cadence_events WHERE scope='all')<>1
         THEN RAISE EXCEPTION 'school_cadence_duplicate_request'; END IF;
       BEGIN
-        PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,11,'Synthetic stale school setting',gen_random_uuid());
+        PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,11,48,'Synthetic stale school setting',gen_random_uuid());
         RAISE EXCEPTION 'school_cadence_stale_revision';
       EXCEPTION WHEN serialization_failure THEN NULL; END;
-      PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',0,14,'Synthetic category extra practice',gen_random_uuid());
-      v_cadence:=hub.admin_training_school_cadence(manager_digest,'read',NULL,NULL,NULL,NULL,NULL);
+      PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',0,14,108,'Synthetic category extra practice',gen_random_uuid());
+      v_cadence:=hub.admin_training_school_cadence(manager_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
       IF v_cadence->>'can_edit' IS DISTINCT FROM 'false'
         OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_cadence->'rules') r WHERE r->'reason' IS DISTINCT FROM 'null'::jsonb)
         THEN RAISE EXCEPTION 'school_cadence_manager_private_reason'; END IF;
       INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
         VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_pinned;
-      IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE id=v_pinned AND school_next_hours=336
+      IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE id=v_pinned AND school_next_hours=336 AND school_practice_hours=108
         AND school_cadence_band='U10' AND school_cadence_all_revision=1 AND school_cadence_band_revision=1)
         THEN RAISE EXCEPTION 'school_cadence_assignment_pin'; END IF;
       v_page:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
@@ -1126,15 +1134,15 @@ BEGIN
       IF v_page->>'assignment_id' IS DISTINCT FROM v_pinned::text
         OR (v_page->'clock'->>'next_at')::timestamptz IS DISTINCT FROM v_release+interval '336 hours'
         OR (v_page->'clock'->>'quiz_at')::timestamptz IS DISTINCT FROM v_release+interval '96 hours'
-        OR (v_page->'clock'->>'practice_at')::timestamptz IS DISTINCT FROM v_release+interval '48 hours'
+        OR (v_page->'clock'->>'practice_at')::timestamptz IS DISTINCT FROM v_release+interval '108 hours'
         THEN RAISE EXCEPTION 'school_cadence_learner_clock'; END IF;
-      PERFORM hub.admin_training_school_cadence(super_digest,'save','all',1,7,'Synthetic future school reset',gen_random_uuid());
-      PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',1,7,'Synthetic future category reset',gen_random_uuid());
+      PERFORM hub.admin_training_school_cadence(super_digest,'save','all',1,7,48,'Synthetic future school reset',gen_random_uuid());
+      PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',1,7,48,'Synthetic future category reset',gen_random_uuid());
       -- Canonical insertion fixture for a same-week recovery chain. This
       -- tests the pin boundary only, not editorial recovery approval.
       INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,attempt,replaces_assignment_id,replacement_recorded_at)
         VALUES(v_learner,v_unit,1,v_release,1,v_pinned,clock_timestamp()) RETURNING id INTO v_replacement;
-      IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE id=v_replacement AND school_next_hours=336
+      IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE id=v_replacement AND school_next_hours=336 AND school_practice_hours=108
         AND school_cadence_band='U10' AND school_cadence_all_revision=1 AND school_cadence_band_revision=1)
         THEN RAISE EXCEPTION 'school_cadence_recovery_pin'; END IF;
       PERFORM hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
@@ -1165,6 +1173,57 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P7777' THEN
       IF SQLERRM<>'rollback school cadence fixture' THEN RAISE; END IF;
     END;
+    -- Separate optional practice availability from assessment/progression.
+    -- Each synthetic case rolls back, so no artificial assignment or run
+    -- survives to the original learning journey below. Test the real server
+    -- clock and authorized run API on both sides of the pinned boundary.
+    FOR v_practice_case IN 1..2 LOOP
+      DECLARE
+        v_practice_assignment uuid;v_practice_run uuid;v_practice_page jsonb;v_practice_reply jsonb;
+        v_practice_request uuid:=gen_random_uuid();
+        v_practice_release timestamptz:=clock_timestamp()-
+          CASE WHEN v_practice_case=1 THEN interval '107 hours 50 minutes' ELSE interval '108 hours 10 minutes' END;
+      BEGIN
+        PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',0,7,108,
+          'Synthetic optional practice delay',gen_random_uuid());
+        INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+          VALUES(v_learner,v_unit,1,v_practice_release) RETURNING id INTO v_practice_assignment;
+        UPDATE hub.training_delivery_release SET passing_game_enabled=true WHERE singleton;
+        PERFORM hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+          'complete',NULL,v_practice_assignment,v_unit);
+        v_practice_page:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'read',NULL,NULL,NULL,NULL);
+        IF (v_practice_page->'clock'->>'practice_at')::timestamptz IS DISTINCT FROM v_practice_release+interval '108 hours'
+          OR (v_practice_page->'clock'->>'quiz_at')::timestamptz IS DISTINCT FROM v_practice_release+interval '96 hours'
+          OR hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+            'read',v_practice_assignment,v_unit,NULL)->>'status' IS DISTINCT FROM 'ready'
+          THEN RAISE EXCEPTION 'school_practice_changed_quiz_or_clock'; END IF;
+        IF v_practice_case=1 THEN
+          PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',1,7,48,
+            'Synthetic future earlier practice',gen_random_uuid());
+          IF hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+              'start',v_practice_assignment,v_unit,v_practice_request,NULL)->>'status' IS DISTINCT FROM 'locked'
+            OR hub.read_training_passing_recommendation(training_sid,3,learner,'35799500451','player',training_exp)
+              ->>'status' IS DISTINCT FROM 'current_unit_first'
+            OR EXISTS(SELECT 1 FROM hub.training_passing_runs WHERE assignment_id=v_practice_assignment)
+            THEN RAISE EXCEPTION 'school_practice_opened_before_pinned_time'; END IF;
+        ELSE
+          v_practice_reply:=hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+            'start',v_practice_assignment,v_unit,v_practice_request,NULL);
+          v_practice_run:=(v_practice_reply->>'run_id')::uuid;
+          IF v_practice_reply->>'status' IS DISTINCT FROM 'issued' OR v_practice_run IS NULL
+            THEN RAISE EXCEPTION 'school_practice_not_open_after_pinned_time'; END IF;
+          PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',1,7,168,
+            'Synthetic future later practice',gen_random_uuid());
+          IF hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
+              'read',v_practice_assignment,v_unit,NULL,v_practice_run) IS DISTINCT FROM v_practice_reply
+            THEN RAISE EXCEPTION 'school_practice_relocked_issued_run'; END IF;
+        END IF;
+        RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school practice fixture';
+      EXCEPTION WHEN SQLSTATE 'P7777' THEN
+        IF SQLERRM<>'rollback school practice fixture' THEN RAISE; END IF;
+      END;
+    END LOOP;
     -- Isolated past-release fixture tests elapsed time without changing the
     -- real clock, weakening immutable triggers or accepting a client date.
     DECLARE
