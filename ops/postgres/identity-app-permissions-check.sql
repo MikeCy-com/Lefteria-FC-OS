@@ -1162,6 +1162,12 @@ BEGIN
     NOT has_function_privilege(current_user,'club.fan_network_relation(uuid,bigint,uuid,text,text,timestamptz,text,uuid)','EXECUTE') OR
     NOT has_function_privilege(current_user,'club.fan_network_mail(uuid,bigint,uuid,text,text,timestamptz,uuid,bigint,uuid,text)','EXECUTE')
   THEN RAISE EXCEPTION 'Fan network privileges are unsafe'; END IF;
+  IF EXISTS(SELECT 1 FROM unnest(ARRAY['hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','hub.training_school_release_permitted(text)','hub.enforce_training_school_calendar()']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_calendar','hub.training_school_calendar_events']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'training_school_calendar_mobile_runtime_boundary'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;
