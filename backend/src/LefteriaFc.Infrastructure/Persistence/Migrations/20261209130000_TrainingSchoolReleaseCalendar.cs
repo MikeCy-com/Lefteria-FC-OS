@@ -172,7 +172,7 @@ public sealed class TrainingSchoolReleaseCalendar : Migration
           RAISE EXCEPTION 'training_school_calendar_invalid' USING ERRCODE='22023';
         END IF;
         RETURN jsonb_build_object('organization_id','lefteria_fc_academy','can_edit',v_role='super_admin',
-          'rules',(SELECT jsonb_agg(jsonb_build_object('scope',r.scope,'revision',r.revision,'mode',r.mode,
+          'evaluated_at',clock_timestamp(),'rules',(SELECT jsonb_agg(jsonb_build_object('scope',r.scope,'revision',r.revision,'mode',r.mode,
             'not_before',r.not_before,'reason',CASE WHEN v_role='super_admin' THEN r.reason END,
             'changed_at',r.changed_at) ORDER BY array_position(ARRAY['all','U6','U8','U10','U12','U14','U16','U18'],r.scope))
             FROM hub.training_school_calendar r));
