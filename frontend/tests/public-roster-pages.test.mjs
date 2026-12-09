@@ -25,11 +25,22 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
   let unavailable = false; let firstTeamUnavailable = false; let wrongScope = false;
   let publishedTeams = [];
   let publishedFixtures = [];
+  const officialRecord={organization_id:'lefteria_fc_academy',player_id:'academy-child',coverage:'verified_native_official_only',
+    all_verified:{observed_matches:5,verified_matches:4,statistics_incomplete:true,appearances:3,minutes_played:100,
+      goals:5,assists:2,average_minutes:33.3,hat_tricks:1,closed_award_matches:3,player_of_the_game:2},
+    current_season:{id:'fixture-season',name:'2026/27',statistics:{observed_matches:2,verified_matches:2,
+      statistics_incomplete:false,appearances:2,minutes_played:70,goals:3,assists:1,average_minutes:35,
+      hat_tricks:1,closed_award_matches:2,player_of_the_game:1}}};
+  let sportingStatus=503, sportingResponse=officialRecord;
   const requests = [];
   const server = createServer((request,response) => {
     const url = new URL(request.url,'http://fixture.test'); requests.push({url,cookie:request.headers.cookie,authorization:request.headers.authorization});
     response.setHeader('content-type','application/json');
-    if(url.pathname==='/api/public/sections') {
+    if(url.pathname==='/api/public/academy/player-statistics') {
+      response.setHeader('cache-control','private, no-store');
+      response.statusCode=url.searchParams.get('player_id')==='academy-child'?sportingStatus:404;
+      response.end(JSON.stringify(response.statusCode===200?sportingResponse:{code:'unavailable'}));
+    } else if(url.pathname==='/api/public/sections') {
       if(unavailable || (firstTeamUnavailable && url.searchParams.get('organization_id')==='lefteria_fc')) {response.statusCode=503;response.end('{"code":"public_sections_unavailable"}');}
       else if(url.searchParams.get('organization_id')==='lefteria_fc_academy') response.end(JSON.stringify({...sections,organization_id:'lefteria_fc_academy',
         players:academyPlayers}));
@@ -68,7 +79,10 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     academyPlayers.push({...academyPlayers[0],id:stableId,public_slug:'akadimia-paiktis-2',public_legacy_id_available:true});
     await assert.rejects(loadPlayerPage(url,stableId),error=>error.status===404,'An ambiguous raw ID must not resolve.');
     academyPlayers.pop();
+    assert.ok(!requests.some(request=>request.url.pathname==='/api/public/academy/player-statistics'),
+      'Do not read Academy records for First Team or unresolved players.');
     const academy=await loadPlayerPage(url,'akadimia-paiktis');
+    assert.equal(academy.sportingProfile,null);
     assert.equal(academy.player.name,'Ανδρέας Πα.','Academy players keep the original profile page with the API-abbreviated name.');
     assert.equal(academy.player.organization_id,'lefteria_fc_academy');
     const {load:loadPlayerRoute}=await import('../src/routes/player/[id]/+page.server.ts');
@@ -104,6 +118,29 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     assert.ok(!academyProfile.includes('href="/team?tab=statistics"'));
     assert.doesNotMatch(academyProfile,/Στατιστικά πρώτης ομάδας/);
     assert.equal(academy.organization,'lefteria_fc_academy');
+    assert.doesNotMatch(academyProfile,/data-testid="academy-sporting-profile"/);
+    sportingStatus=200;
+    const verified=await loadPlayerPage(url,'akadimia-paiktis');
+    assert.deepEqual(verified.sportingProfile,officialRecord);
+    const verifiedHtml=render(Profile,{props:verified}).body;
+    assert.match(verifiedHtml,/data-testid="academy-sporting-profile"/);
+    assert.match(verifiedHtml,/Σεζόν 2026\/27/);
+    assert.match(verifiedHtml,/Σύνολο επαληθευμένων αγώνων/);
+    assert.match(verifiedHtml,/Παίκτης του Αγώνα/);
+    assert.match(verifiedHtml,/Hat-trick/);
+    assert.match(verifiedHtml,/Τα στοιχεία είναι μερικά/);
+    for(const bad of [{...officialRecord,player_id:'sibling'},{...officialRecord,private_notes:'sentinel-private'}]){
+      sportingResponse=bad;
+      const denied=await loadPlayerPage(url,'akadimia-paiktis');
+      assert.equal(denied.sportingProfile,null);
+      assert.doesNotMatch(render(Profile,{props:denied}).body,/data-testid="academy-sporting-profile"|sentinel-private/);
+    }
+    sportingResponse=officialRecord; sportingStatus=404;
+    assert.equal((await loadPlayerPage(url,'akadimia-paiktis')).sportingProfile,null);
+    sportingStatus=503;
+    const sportingRequests=requests.filter(request=>request.url.pathname==='/api/public/academy/player-statistics');
+    assert.ok(sportingRequests.length>=4);
+    assert.ok(sportingRequests.every(request=>request.url.searchParams.get('player_id')==='academy-child'&&!request.cookie&&!request.authorization));
 
     const {default:Team}=await import('../src/routes/team/+page.svelte');
     for(const [tab,text] of [['roster','Recorded Player'],['staff','Recorded Coach'],['gallery','Δεν έχουν δημοσιευτεί φωτογραφίες.'],['venues','Δεν έχουν δημοσιευτεί γήπεδα.'],['statistics','ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ']]) {
