@@ -881,6 +881,13 @@ BEGIN
     NOT has_function_privilege(current_user,'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)','EXECUTE') OR
     NOT has_function_privilege(current_user,'club.fan_message_policy(text,integer,boolean)','EXECUTE')
   THEN RAISE EXCEPTION 'Fan network privileges are unsafe'; END IF;
+  IF has_function_privilege(current_user,'club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.academy_sporting_guardian_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)','EXECUTE')
+    OR NOT has_function_privilege(mobile_name,'club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['club.academy_sporting_control_release','club.academy_sporting_publication_consents','club.academy_sporting_publication_reviews']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'sporting_guardian_admin_runtime_boundary'; END IF;
   RAISE NOTICE 'Web-admin auth permission checks passed; all fictional probe writes will roll back';
 END
 $checks$;

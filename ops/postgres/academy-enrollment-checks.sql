@@ -1158,6 +1158,39 @@ BEGIN
       OR club.current_academy_sporting_consent(fixture_player_id) IS NOT NULL
       OR club.read_approved_academy_official_statistics(fixture_player_id,NULL) IS NOT NULL
       THEN RAISE EXCEPTION 'sporting_publication_default_off'; END IF;
+    -- Exercise the same narrow facade used by the authenticated Parent API.
+    sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+      'status','not_granted','revision',0,'policy_version',1,'can_grant',false)
+      THEN RAISE EXCEPTION 'sporting_controls_disabled_read'; END IF;
+    BEGIN
+      PERFORM club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'grant',1,0,gen_random_uuid());
+      RAISE EXCEPTION 'sporting_controls_disabled_grant';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    BEGIN
+      PERFORM club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,unrelated_player_id,'read',NULL,NULL,NULL);
+      RAISE EXCEPTION 'sporting_controls_other_child';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM club.mobile_academy_sporting_consent(share_parent_sid,2,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+      RAISE EXCEPTION 'sporting_controls_stale_session';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    -- The configured reviewer must have the current Super Admin authority.
+    UPDATE club.academy_sporting_control_release SET enabled=true,reviewed_by=manager_id,reviewed_at=statement_timestamp()
+      WHERE id='guardian_staff';
+    sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply->>'can_grant' IS DISTINCT FROM 'false'
+      THEN RAISE EXCEPTION 'sporting_controls_unqualified_reviewer'; END IF;
+    UPDATE club.academy_sporting_control_release SET reviewed_by=admin_id WHERE id='guardian_staff';
+    sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply->>'can_grant' IS DISTINCT FROM 'true'
+      THEN RAISE EXCEPTION 'sporting_controls_reviewed_gate'; END IF;
     BEGIN
       PERFORM club.admin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',0,gen_random_uuid(),gen_random_uuid());
       RAISE EXCEPTION 'sporting_publication_staff_invented_guardian_permission';
@@ -1177,9 +1210,10 @@ BEGIN
         '35799123456','parent',share_exp,fixture_player_id,'grant',2,0,gen_random_uuid());
       RAISE EXCEPTION 'sporting_publication_unknown_policy';
     EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-    sporting_reply:=club.academy_sporting_guardian_consent(share_parent_sid,1,original_parent_id,
+    sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
       '35799123456','parent',share_exp,fixture_player_id,'grant',1,0,sporting_grant);
-    IF sporting_reply IS DISTINCT FROM '{"status":"granted","revision":1,"policy_version":1}'::jsonb
+    IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+      'status','granted','revision',1,'policy_version',1,'can_grant',true)
       OR club.current_academy_sporting_consent(fixture_player_id) IS DISTINCT FROM sporting_grant
       OR club.academy_sporting_publication_allowed(fixture_player_id)
       THEN RAISE EXCEPTION 'sporting_publication_guardian_grant_without_staff_review'; END IF;
@@ -1274,21 +1308,35 @@ BEGIN
       UPDATE public_content.academy_sporting_profile_release SET enabled=true,reviewed_by=admin_id,reviewed_at=statement_timestamp()
         WHERE id='public';
 
-      sporting_reply:=club.academy_sporting_guardian_consent(share_parent_sid,1,original_parent_id,
+      UPDATE club.academy_sporting_control_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL
+        WHERE id='guardian_staff';
+      sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'status','granted','revision',1,'policy_version',1,'can_grant',false)
+        THEN RAISE EXCEPTION 'sporting_controls_closed_gate_existing_permission'; END IF;
+      -- Intake is closed but publication is still enabled. Withdrawal must
+      -- immediately invalidate the existing publication, not just hide UI.
+      sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
         '35799123456','parent',share_exp,fixture_player_id,'withdraw',1,1,sporting_withdraw);
-      IF sporting_reply IS DISTINCT FROM '{"status":"not_granted","revision":2,"policy_version":1}'::jsonb
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'status','not_granted','revision',2,'policy_version',1,'can_grant',false)
         OR club.academy_sporting_publication_allowed(fixture_player_id)
         OR club.read_approved_academy_official_statistics(fixture_player_id,NULL) IS NOT NULL
         OR public_content.read_academy_sporting_profile(fixture_player_id) IS NOT NULL
         THEN RAISE EXCEPTION 'sporting_publication_withdrawal_failed'; END IF;
-      sporting_reply:=club.academy_sporting_guardian_consent(share_parent_sid,1,original_parent_id,
+      UPDATE club.academy_sporting_control_release SET enabled=true,reviewed_by=admin_id,reviewed_at=statement_timestamp()
+        WHERE id='guardian_staff';
+      sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
         '35799123456','parent',share_exp,fixture_player_id,'grant',1,0,sporting_grant);
-      IF sporting_reply IS DISTINCT FROM '{"status":"not_granted","revision":2,"policy_version":1}'::jsonb
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'status','not_granted','revision',2,'policy_version',1,'can_grant',true)
         OR club.academy_sporting_publication_allowed(fixture_player_id)
         THEN RAISE EXCEPTION 'sporting_publication_old_consent_replay'; END IF;
-      sporting_reply:=club.academy_sporting_guardian_consent(share_parent_sid,1,original_parent_id,
+      sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
         '35799123456','parent',share_exp,fixture_player_id,'grant',1,2,sporting_regrant);
-      IF sporting_reply IS DISTINCT FROM '{"status":"granted","revision":3,"policy_version":1}'::jsonb
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'status','granted','revision',3,'policy_version',1,'can_grant',true)
         OR club.academy_sporting_publication_allowed(fixture_player_id)
         THEN RAISE EXCEPTION 'sporting_publication_regrant_reused_old_review'; END IF;
       sporting_reply:=club.admin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',0,sporting_grant,sporting_review);
@@ -1312,6 +1360,8 @@ BEGIN
     END;
     IF club.current_academy_sporting_consent(fixture_player_id) IS DISTINCT FROM sporting_grant
       THEN RAISE EXCEPTION 'sporting_publication_fixture_rollback'; END IF;
+    UPDATE club.academy_sporting_control_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL
+      WHERE id='guardian_staff';
   END;
 
   -- A parent's invoice is visible only if BOTH the payer identity and the
@@ -1467,6 +1517,12 @@ BEGIN
     PERFORM club.academy_sporting_guardian_consent(share_delegate_sid,1,second_guardian_id,
       '35799123459','parent',share_exp,fixture_player_id,'grant',1,0,gen_random_uuid());
     RAISE EXCEPTION 'sporting_publication_delegated_guardian';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  BEGIN
+    PERFORM club.mobile_academy_sporting_consent(share_delegate_sid,1,second_guardian_id,
+      '35799123459','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    RAISE EXCEPTION 'sporting_controls_delegated_guardian_read';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
   -- A phone-delegated parent must reference their own permission ID. No

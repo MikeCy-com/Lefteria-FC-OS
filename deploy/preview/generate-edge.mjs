@@ -426,6 +426,7 @@ export const reviewedHiddenMobileEntries = [
   ['post','/api/mobile/hub/training-achievements/guardian/share'],
   ['post','/api/mobile/hub/training-achievements/guardian/earned'],
   ['post','/api/mobile/hub/training-guardian-learning/summary'],
+  ['post','/api/mobile/family/sporting-publication/consent'],
   ['get','/api/mobile/hub/training-achievements/celebrations'],
   ['post','/api/mobile/hub/training-achievements/celebrations/acknowledge']
 ];
