@@ -1012,6 +1012,74 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     PERFORM hub.admin_map_training_passing_unit(super_digest,v_unit,v_scenario_version,v_mapping_case,true);
     PERFORM hub.admin_map_training_passing_unit(super_digest,v_unit,v_scenario_version,v_mapping_case,true);
+    -- School calendar uses the real enrolled player's approved unit.
+    -- The complete fixture rolls back, including every setting and audit row.
+    DECLARE
+      v_rule jsonb;v_request uuid:=gen_random_uuid();v_future timestamptz:=clock_timestamp()+interval '3 days';
+    BEGIN
+      v_rule:=hub.admin_training_school_calendar(super_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
+      IF v_rule->>'can_edit' IS DISTINCT FROM 'true' OR jsonb_array_length(v_rule->'rules')<>8
+        OR (v_rule->>'evaluated_at')::timestamptz IS NULL
+        OR (v_rule->>'evaluated_at')::timestamptz>clock_timestamp()
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_rule->'rules') r WHERE r->>'revision'<>'0' OR r->>'mode'<>'normal')
+        THEN RAISE EXCEPTION 'training_school_calendar_default_changed'; END IF;
+      v_rule:=hub.admin_training_school_calendar(manager_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
+      IF v_rule->>'can_edit' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'training_school_calendar_manager_scope'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_school_calendar(manager_digest,'save','all',0,'paused',NULL,'Synthetic manager school-wide attempt',gen_random_uuid());
+        RAISE EXCEPTION 'training_school_calendar_manager_global_write';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_calendar(other_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'training_school_calendar_cross_owner';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+      v_rule:=hub.admin_training_school_calendar(super_digest,'save','all',0,'paused',NULL,'Synthetic Academy holiday pause',v_request);
+      IF v_rule->'rules'->0->>'revision' IS DISTINCT FROM '1'
+        OR v_rule->'rules'->0->>'mode' IS DISTINCT FROM 'paused'
+        OR hub.training_school_release_permitted('U10') OR hub.training_school_release_permitted('U8')
+        THEN RAISE EXCEPTION 'training_school_calendar_global_pause'; END IF;
+      IF (hub.admin_training_school_calendar(super_digest,'save','all',0,'paused',NULL,'Synthetic Academy holiday pause',v_request)-'evaluated_at') IS DISTINCT FROM (v_rule-'evaluated_at')
+        OR (SELECT count(*) FROM hub.training_school_calendar_events WHERE scope='all')<>1
+        THEN RAISE EXCEPTION 'training_school_calendar_replay'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_school_calendar(super_digest,'save','all',0,'normal',NULL,'Synthetic conflicting revision',gen_random_uuid());
+        RAISE EXCEPTION 'training_school_calendar_stale_write';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'release','el',NULL,NULL,NULL) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+        OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE learner_id=v_learner)
+        THEN RAISE EXCEPTION 'training_school_calendar_manual_release_bypass'; END IF;
+      -- Test the canonical insertion boundary, not just the UI or API gate.
+      BEGIN
+        INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+          VALUES(v_learner,v_unit,1,clock_timestamp());
+        RAISE EXCEPTION 'training_school_calendar_assignment_bypass';
+      EXCEPTION WHEN SQLSTATE 'P1802' THEN NULL; END;
+
+      PERFORM hub.admin_training_school_calendar(super_digest,'save','all',1,'normal',NULL,'Synthetic holiday pause lifted',gen_random_uuid());
+      PERFORM hub.admin_training_school_calendar(super_digest,'save','U10',0,'not_before',v_future,'Synthetic category release date',gen_random_uuid());
+      IF hub.training_school_release_permitted('U10') OR NOT hub.training_school_release_permitted('U8')
+        OR hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'release','el',NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'locked'
+        OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE learner_id=v_learner)
+        THEN RAISE EXCEPTION 'training_school_calendar_category_time_gate'; END IF;
+      v_rule:=hub.admin_training_school_calendar(manager_digest,'read',NULL,NULL,NULL,NULL,NULL,NULL);
+      IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_rule->'rules') r WHERE r->'reason' IS DISTINCT FROM 'null'::jsonb)
+        THEN RAISE EXCEPTION 'training_school_calendar_manager_private_reason'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_school_calendar(super_digest,'save','U10',1,'not_before',
+          clock_timestamp()-interval '1 day','Synthetic invalid release date',gen_random_uuid());
+        RAISE EXCEPTION 'training_school_calendar_past_date_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      PERFORM hub.admin_training_school_calendar(super_digest,'save','U10',1,'normal',NULL,'Synthetic category restriction lifted',gen_random_uuid());
+      IF NOT hub.training_school_release_permitted('U10')
+        THEN RAISE EXCEPTION 'training_school_calendar_resume'; END IF;
+      -- Preserve a pristine calendar for the unrelated fixtures below.
+      RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school calendar fixture';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN
+      IF SQLERRM<>'rollback school calendar fixture' THEN RAISE; END IF;
+    END;
     -- Isolated past-release fixture tests elapsed time without changing the
     -- real clock, weakening immutable triggers or accepting a client date.
     DECLARE
@@ -1023,6 +1091,15 @@ BEGIN
     BEGIN
       INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
         VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_old_assignment;
+      BEGIN
+        PERFORM hub.admin_training_school_calendar(super_digest,'save','all',0,'paused',NULL,'Synthetic pause after assignment',gen_random_uuid());
+        IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'read',NULL,NULL,NULL,NULL)->>'assignment_id' IS DISTINCT FROM v_old_assignment::text
+          THEN RAISE EXCEPTION 'training_school_calendar_existing_assignment_hidden'; END IF;
+        RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school calendar existing assignment check';
+      EXCEPTION WHEN SQLSTATE 'P7777' THEN
+        IF SQLERRM<>'rollback school calendar existing assignment check' THEN RAISE; END IF;
+      END;
       BEGIN
         PERFORM hub.training_passing_run(training_sid,3,learner,'35799500451','player',training_exp,
           'start',v_old_assignment,v_unit,v_game_request,NULL);

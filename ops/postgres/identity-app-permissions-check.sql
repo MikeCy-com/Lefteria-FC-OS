@@ -1176,6 +1176,12 @@ BEGIN
   IF has_function_privilege(current_user,'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
     OR has_function_privilege(current_user,'club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
     THEN RAISE EXCEPTION 'sporting_staff_mobile_runtime_boundary'; END IF;
+  IF EXISTS(SELECT 1 FROM unnest(ARRAY['hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','hub.training_school_release_permitted(text)','hub.enforce_training_school_calendar()']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_calendar','hub.training_school_calendar_events']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'training_school_calendar_mobile_runtime_boundary'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;

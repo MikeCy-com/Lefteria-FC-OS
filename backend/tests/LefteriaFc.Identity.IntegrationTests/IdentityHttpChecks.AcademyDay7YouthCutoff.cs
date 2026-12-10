@@ -162,18 +162,62 @@ internal sealed partial class TestDatabase
         Task<string> Body()=>db.Database.SqlQuery<string>($"""
             SELECT pg_get_functiondef({signature}::regprocedure) AS "Value"
             """).SingleAsync();
-        var exact=await Body();
-        await ExecuteMigrationOperationsAsync(db,Day7Migration,true);
-        Check.True(await db.Database.SqlQueryRaw<bool>("""
-            SELECT (to_regprocedure('hub.try_training_academy_auto_birth(text)') IS NULL
-              AND to_regprocedure('hub.training_academy_auto_birth_is_youth(date,date)') IS NULL) AS "Value"
-            """).SingleAsync(),"Day 7 rollback retained private helper definitions.");
-        Check.True(!(await Body()).Contains("training_academy_youth_cutoff_enabled",StringComparison.Ordinal),
-            "Day 7 rollback did not restore old worker body.");
-        await ExecuteMigrationOperationsAsync(db,Day7Migration,false);
-        Check.Equal(exact,await Body(),"Reapplied exact migration changed the worker function body.");
-        Check.True(await db.Database.SqlQuery<bool>($"""
-            SELECT has_function_privilege({role},{signature},'EXECUTE') AS "Value"
-            """).SingleAsync(),"Day 7 Down/Up changed the existing worker grant.");
+        const string school="TrainingSchoolReleaseCalendar";
+        const string manual="hub.mobile_training_delivery(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)";
+        const string calendar="hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)";
+        Task<string> Definition(string routine)=>db.Database.SqlQuery<string>($"""
+            SELECT pg_get_functiondef({routine}::regprocedure) AS "Value"
+            """).SingleAsync();
+        Task<string> CalendarAcl()=>db.Database.SqlQuery<string>($"""
+            SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={calendar}::regprocedure
+            """).SingleAsync();
+        var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
+        var finalWorker=await Body();
+        var finalManual=await Definition(manual);
+        var finalAcl=await CalendarAcl();
+        Check.True(finalWorker.Contains("hub.training_school_release_permitted(v_next.age_band)",StringComparison.Ordinal)
+            &&finalManual.Contains("P1802",StringComparison.Ordinal),
+            "The migrated school calendar must guard both release paths.");
+        // The school migration deliberately amends the Day 7 worker. Exercise
+        // the overlapping migrations in reverse/forward dependency order,
+        // not an old Down/Up over a newer function definition. The real Down
+        // also refuses to delete saved calendar history. A savepoint restores
+        // exact fixture ACLs, schema and rows after this recovery rehearsal.
+        await transaction.CreateSavepointAsync("school_day7_chain");
+        try
+        {
+            await ExecuteMigrationOperationsAsync(db,school,true);
+            var exact=await Body();
+            Check.True(!exact.Contains("training_school_release_permitted",StringComparison.Ordinal)
+                &&!(await Definition(manual)).Contains("P1802",StringComparison.Ordinal),
+                "School calendar rollback retained a release guard.");
+            Check.True(await db.Database.SqlQueryRaw<bool>("""
+                SELECT (to_regclass('hub.training_school_calendar') IS NULL
+                  AND to_regprocedure('hub.training_school_release_permitted(text)') IS NULL) AS "Value"
+                """).SingleAsync(),"School calendar rollback retained new schema.");
+            await ExecuteMigrationOperationsAsync(db,Day7Migration,true);
+            Check.True(await db.Database.SqlQueryRaw<bool>("""
+                SELECT (to_regprocedure('hub.try_training_academy_auto_birth(text)') IS NULL
+                  AND to_regprocedure('hub.training_academy_auto_birth_is_youth(date,date)') IS NULL) AS "Value"
+                """).SingleAsync(),"Day 7 rollback retained private helper definitions.");
+            Check.True(!(await Body()).Contains("training_academy_youth_cutoff_enabled",StringComparison.Ordinal),
+                "Day 7 rollback did not restore old worker body.");
+            await ExecuteMigrationOperationsAsync(db,Day7Migration,false);
+            Check.Equal(exact,await Body(),"Reapplied exact Day 7 migration changed the worker function body.");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT has_function_privilege({role},{signature},'EXECUTE') AS "Value"
+                """).SingleAsync(),"Day 7 Down/Up changed the existing worker grant.");
+            await ExecuteMigrationOperationsAsync(db,school,false);
+            Check.Equal(finalWorker,await Body(),"Reapplied school migration changed the final worker body.");
+            Check.Equal(finalManual,await Definition(manual),"Reapplied school migration changed the manual delivery body.");
+            Check.True(await db.Database.SqlQueryRaw<bool>("""
+                SELECT count(*)=8 AND bool_and(revision=0 AND mode='normal') AS "Value"
+                  FROM hub.training_school_calendar
+                """).SingleAsync(),"Reapplied school migration changed default calendar rules.");
+        }
+        finally { await transaction.RollbackToSavepointAsync("school_day7_chain"); }
+        Check.Equal(finalWorker,await Body(),"Recovery rehearsal failed to preserve the installed worker.");
+        Check.Equal(finalManual,await Definition(manual),"Recovery rehearsal failed to preserve manual delivery.");
+        Check.Equal(finalAcl,await CalendarAcl(),"Recovery rehearsal changed the installed calendar privileges.");
     }
 }

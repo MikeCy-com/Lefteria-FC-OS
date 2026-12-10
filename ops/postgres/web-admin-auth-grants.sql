@@ -851,4 +851,8 @@ REVOKE ALL ON FUNCTION club.mobile_academy_sporting_consent(uuid,bigint,uuid,tex
 -- One exact staff facade; the underlying review and all evidence stay private.
 REVOKE ALL ON FUNCTION club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid),club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid) TO :"admin_auth_role";
+-- One exact school-calendar facade; no raw calendar or evidence access.
+REVOKE ALL ON TABLE hub.training_school_calendar,hub.training_school_calendar_events FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid),hub.training_school_release_permitted(text),hub.enforce_training_school_calendar() FROM PUBLIC, :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid) TO :"admin_auth_role";
 COMMIT;
