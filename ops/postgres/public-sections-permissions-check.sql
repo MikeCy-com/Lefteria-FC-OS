@@ -25,4 +25,13 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN denied := true; END;
     IF NOT denied THEN RAISE EXCEPTION 'public_sections_private_source_exposed'; END IF;
   END LOOP;
+  IF NOT has_function_privilege(current_user,'public_content.read_academy_sporting_profile(text)','EXECUTE')
+    OR has_table_privilege(current_user,'public_content.academy_sporting_profile_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege(current_user,'public_content.academy_sporting_profile_release','SELECT,INSERT,UPDATE,REFERENCES')
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='public_content.read_academy_sporting_profile(text)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    OR public_content.read_academy_sporting_profile('unlisted-fixture-player') IS NOT NULL
+  THEN RAISE EXCEPTION 'academy_sporting_profile_runtime_boundary'; END IF;
 END $sections$;

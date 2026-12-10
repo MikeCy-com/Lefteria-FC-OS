@@ -4060,6 +4060,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/academy/player-statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Reads one currently authorized Academy player's verified native official-match aggregates only. Disabled by default. */
+        get: operations["GetPublicAcademyPlayerStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/academy/registration": {
         parameters: {
             query?: never;
@@ -6456,6 +6473,41 @@ export interface components {
         PublicAcademyNavigation: {
             academy_groups: components["schemas"]["PublicAcademyGroup"][];
             organization_id: string;
+        };
+        PublicAcademyOfficialSeason: {
+            id: string;
+            name: string;
+            statistics: components["schemas"]["PublicAcademyOfficialTotals"];
+        };
+        PublicAcademyOfficialTotals: {
+            /** Format: int64 */
+            appearances: null | number | string;
+            /** Format: int64 */
+            assists: null | number | string;
+            /** Format: double */
+            average_minutes: null | number | string;
+            /** Format: int64 */
+            closed_award_matches: number | string;
+            /** Format: int64 */
+            goals: null | number | string;
+            /** Format: int64 */
+            hat_tricks: null | number | string;
+            /** Format: int64 */
+            minutes_played: null | number | string;
+            /** Format: int64 */
+            observed_matches: number | string;
+            /** Format: int64 */
+            player_of_the_game: null | number | string;
+            statistics_incomplete: boolean;
+            /** Format: int64 */
+            verified_matches: number | string;
+        };
+        PublicAcademySportingProfile: {
+            all_verified: components["schemas"]["PublicAcademyOfficialTotals"];
+            coverage: string;
+            current_season: null | components["schemas"]["PublicAcademyOfficialSeason"];
+            organization_id: string;
+            player_id: string;
         };
         PublicArticle: {
             audience: string;
@@ -27085,6 +27137,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
+                };
+            };
+        };
+    };
+    GetPublicAcademyPlayerStatistics: {
+        parameters: {
+            query?: {
+                player_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAcademySportingProfile"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicContentError"];
+                };
             };
             /** @description Service Unavailable */
             503: {

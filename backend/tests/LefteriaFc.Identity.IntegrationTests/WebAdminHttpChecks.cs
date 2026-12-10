@@ -116,6 +116,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("Admin audiences derive live FC/Academy membership counts without exposing child data", AdminAudienceDirectoryAsync),
         ("Admin team/group POST creates one audited canonical group and honors current owner and role", AdminGroupCreateAsync),
         ("Admin roster players are manager-only and reflect private scoped memberships", AdminRosterPlayerDirectoryAsync),
+        ("Academy sporting publication review is exact-player Super Admin only and fails closed", SportingPublicationBoundaryAsync),
         ("Admin roster membership writes are scoped, audited and conflict-checked", AdminRosterAssignmentsAsync),
         ("Territory managers cannot enumerate mixed-site players or transfer children outside assigned sites", AdminRosterTerritoryManagerAsync),
         ("Profile and visibility editing enforce exact team and active Academy site grants", AdminGroupProfileTerritoryBoundaryAsync),

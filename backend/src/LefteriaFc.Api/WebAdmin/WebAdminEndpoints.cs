@@ -33,6 +33,7 @@ public static class WebAdminEndpoints
         endpoints.MapAdminContactEmail();
         endpoints.MapAdminProfilePhoto();
         endpoints.MapAdminPlayerProfiles();
+        endpoints.MapAdminAcademySportingPublication();
         endpoints.MapOfficialReelAdministration();
         return endpoints;
     }

@@ -7,6 +7,7 @@
   import MobileGuardianLearningSummary from './MobileGuardianLearningSummary.svelte';
   import MobileIcon from './MobileIcon.svelte';
   import MobileParentTeam from './MobileParentTeam.svelte';
+  import MobileSportingPublicationConsent from './MobileSportingPublicationConsent.svelte';
 
   let { controller, identityId, playerId, showProgress, teamView, onNavigate }: {
     controller:MobileAuthController; identityId:string; playerId:string; showProgress:boolean;
@@ -111,6 +112,11 @@
         <a href={'/app?'+new URLSearchParams({tab:'calendar',player_id:child.id})} onclick={event=>followChildLink(event,onNavigate)}>
           <MobileIcon name="calendar" size={19}/>Πρόγραμμα <MobileIcon name="chevron" size={16}/></a>
       </nav>
+      {#if child.organization_id === 'lefteria_fc_academy' && child.team_type === 'Academy'}
+        {#key JSON.stringify([identityId,child.id])}
+          <MobileSportingPublicationConsent {controller} {identityId} playerId={child.id}/>
+        {/key}
+      {/if}
     {:else}
       <section class="progress" aria-labelledby="training-progress-title" data-testid="parent-child-training-progress">
         <h2 id="training-progress-title">Προπονητική πρόοδος</h2>

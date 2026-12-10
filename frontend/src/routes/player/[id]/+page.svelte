@@ -8,4 +8,4 @@
   <title>Δημοσιευμένο προφίλ | ΛΕΥΤΕΡΙΑ FC</title>
   <meta name="robots" content="noindex,nofollow,noarchive" />
 </svelte:head>
-<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}><PublicPersonProfile player={data.player} gallery={data.gallery} season={data.season} returnTeamId={data.returnTeamId} returnTeamSlug={data.returnTeamSlug} groups={data.site?.academy_groups ?? []} /></PublicShell>
+<PublicShell site={data.site} branding={data.branding} organization={data.organization} navigationGroups={data.navigationGroups}><PublicPersonProfile player={data.player} sportingProfile={data.sportingProfile} gallery={data.gallery} season={data.season} returnTeamId={data.returnTeamId} returnTeamSlug={data.returnTeamSlug} groups={data.site?.academy_groups ?? []} /></PublicShell>

@@ -109,6 +109,26 @@ internal sealed class GuardianEducationAuthorityFixture(string player,string pho
             """).SingleAsync();
     }
 
+    public async Task SetSportingIntakeAsync(LefteriaDbContext db,bool enabled)
+    {
+        await VerifyDatabaseAsync(db);
+        // Only the isolated fixture can alter the default-off intake row.
+        // Never enable the separate public statistics release.
+        var changed=enabled
+            ? await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE club.academy_sporting_control_release SET enabled=true,reviewed_by={owner},reviewed_at=clock_timestamp()
+                WHERE id='guardian_staff' AND NOT enabled AND reviewed_by IS NULL AND reviewed_at IS NULL
+                  AND EXISTS(SELECT 1 FROM identity.admin_accounts a JOIN identity.admin_organization_grants g
+                    ON g.admin_account_id=a.id AND g.organization_id='lefteria_fc_academy'
+                    WHERE a.id={owner} AND a.role='super_admin' AND a.is_active)
+                """)
+            : await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE club.academy_sporting_control_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL
+                WHERE id='guardian_staff' AND enabled AND reviewed_by={owner}
+                """);
+        Check.Equal(1,changed,"Sporting fixture must use its own exact intake decision.");
+    }
+
     public async Task RevokeProofAsync(LefteriaDbContext db)
     {
         await VerifyDatabaseAsync(db);
@@ -125,6 +145,13 @@ internal sealed class GuardianEducationAuthorityFixture(string player,string pho
     {
         await VerifyDatabaseAsync(db);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE club.academy_sporting_control_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL
+              WHERE id='guardian_staff' AND reviewed_by={owner};
+            ALTER TABLE club.academy_sporting_publication_consents DISABLE TRIGGER sporting_consent_immutable;
+            DELETE FROM club.academy_sporting_publication_consents d USING identity.mobile_identities i
+              WHERE d.registration_id={registration} AND d.guardian_identity_id=i.id
+                AND i.normalized_phone={phone} AND i.role='parent';
+            ALTER TABLE club.academy_sporting_publication_consents ENABLE TRIGGER sporting_consent_immutable;
             ALTER TABLE hub.training_guardian_share_decisions DISABLE TRIGGER training_guardian_share_decision_immutable;
             DELETE FROM hub.training_guardian_share_decisions d USING identity.mobile_identities i
               WHERE d.registration_id={registration} AND d.guardian_identity_id=i.id

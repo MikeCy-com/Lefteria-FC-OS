@@ -506,6 +506,7 @@ BEGIN
   IF NOT row_security_active('club.development_goal_family_shares')
     OR has_table_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
     OR has_any_column_privilege(current_user,'club.development_goal_family_shares','SELECT,INSERT,UPDATE,REFERENCES')
+    OR has_function_privilege(current_user,'club.academy_verified_official_statistics(text,text)','EXECUTE')
     OR has_function_privilege(current_user,'club.read_mobile_athletic_goals(uuid,bigint,uuid,text,text,timestamptz,text)','EXECUTE')
     OR EXISTS (SELECT 1 FROM (VALUES
       ('club.read_admin_goal_family_shares(text,text,text)'),
@@ -563,6 +564,7 @@ BEGIN
                   'marketing.social_authorization_begin(text,text,text)'::regprocedure,
                   'marketing.social_authorization_consume(text,text)'::regprocedure,
                   'marketing.social_authorization_stage(text,text,text,jsonb)'::regprocedure,
+                  'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)'::regprocedure,
                   'club.manage_fan_reels(text,text,text,uuid,uuid,integer,text,text,text,text,integer)'::regprocedure,
                   'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)'::regprocedure,
                   'club.fan_message_policy(text,integer,boolean)'::regprocedure,
@@ -881,6 +883,25 @@ BEGIN
     NOT has_function_privilege(current_user,'club.fan_network_review(text,text,text,uuid,integer,boolean,integer)','EXECUTE') OR
     NOT has_function_privilege(current_user,'club.fan_message_policy(text,integer,boolean)','EXECUTE')
   THEN RAISE EXCEPTION 'Fan network privileges are unsafe'; END IF;
+  IF has_function_privilege(current_user,'club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.academy_sporting_guardian_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)','EXECUTE')
+    OR NOT has_function_privilege(mobile_name,'club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['club.academy_sporting_control_release','club.academy_sporting_publication_consents','club.academy_sporting_publication_reviews']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'sporting_guardian_admin_runtime_boundary'; END IF;
+  IF NOT has_function_privilege(current_user,'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(mobile_name,'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['club.academy_sporting_control_release','club.academy_sporting_publication_consents',
+      'club.academy_sporting_publication_reviews','public_content.academy_sporting_profile_release']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'sporting_staff_admin_runtime_boundary'; END IF;
   IF NOT has_function_privilege(current_user,'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
     OR has_function_privilege(mobile_name,'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
     OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_release_permitted(text)','hub.enforce_training_school_calendar()']) f(name)
