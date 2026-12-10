@@ -98,4 +98,20 @@ GRANT EXECUTE ON FUNCTION club.read_admin_first_team_live_match(text,uuid),
 REVOKE ALL ON FUNCTION club.write_first_team_live_match(text,uuid,integer,bigint,text,integer,integer,timestamptz,boolean),
   club.read_first_team_live_match(),club.is_unique_published_live_first_team(text)
   FROM PUBLIC, :"admin_auth_role", :"app_role";
+-- The new official statistics reader is an internal owner-only building
+-- block. Do not expose it directly to the shared app or WebAdmin runtime.
+REVOKE ALL ON FUNCTION club.academy_verified_official_statistics(text,text)
+  FROM PUBLIC, :"admin_auth_role", :"app_role";
+DO $official_guard$
+BEGIN
+  IF has_function_privilege(current_setting('lefteria.football_admin_role'),
+       'club.academy_verified_official_statistics(text,text)','EXECUTE')
+    OR has_function_privilege(current_setting('lefteria.football_mobile_role'),
+       'club.academy_verified_official_statistics(text,text)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='club.academy_verified_official_statistics(text,text)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+  THEN RAISE EXCEPTION 'academy_official_stats_runtime_permission'; END IF;
+END $official_guard$;
 COMMIT;
