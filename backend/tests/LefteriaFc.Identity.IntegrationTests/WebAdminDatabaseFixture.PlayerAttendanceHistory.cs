@@ -19,7 +19,7 @@ internal sealed partial class WebAdminDatabaseFixture
             INSERT INTO club.calendar_import_state(id,digest,roster_digest,source_commit,environment,
               time_zone,is_complete,exported_at,applied_at,counts_json,manifest_bytes)
             SELECT 'initial',@digest,r.digest,repeat('b',40),'development',
-              'Asia/Nicosia',true,clock_timestamp(),clock_timestamp(),'{}'::jsonb,decode('7b7d','hex')
+              'Asia/Nicosia',true,clock_timestamp(),clock_timestamp(),'{"quarantined_rows":0}'::jsonb,decode('7b7d','hex')
             FROM club.roster_import_state r WHERE r.id='initial'
             """,con);
         command.Parameters.AddWithValue("digest",digest);
