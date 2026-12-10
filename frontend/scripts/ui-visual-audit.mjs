@@ -541,7 +541,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const schoolRules=['all','U6','U8','U10','U12','U14','U16','U18'].map(scope=>({
         scope,revision:0,mode:'normal',not_before:null,not_before_local:null,reason:null,changed_at:null
       }));
-      let schoolWrites=0;
+      let schoolWrites=0,cadenceWrites=0;
+      const cadenceRules=schoolRules.map(r=>({scope:r.scope,revision:0,next_days:7,practice_hours:48,reason:null,changed_at:null}));
       page.on('pageerror',error=>editorialErrors.push(error.message));
       await page.route('**/api/admin/**',route => {
         const pathname = new URL(route.request().url()).pathname;
@@ -560,6 +561,21 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           const query=new URL(route.request().url()).searchParams;
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
             organization_id:'lefteria_fc_academy',drills:savedDrill&&query.get('status')==='draft'?[savedDrill]:[],next_offset:null})});
+        }
+        if(pathname==='/api/admin/hub/school-cadence'){
+          assert.equal(new URL(route.request().url()).search,'');
+          if(route.request().method()==='POST'){
+            assert.equal(route.request().headers()['x-lefteria-admin'],'1');
+            const body=route.request().postDataJSON(),row=cadenceRules.find(r=>r.scope===body.scope);
+            assert.ok(row);assert.equal(body.expected_revision,row.revision);assert.equal(body.confirmed,true);
+            assert.ok(Number.isInteger(body.next_days)&&body.next_days>=7&&body.next_days<=28);
+            assert.ok(Number.isInteger(body.practice_hours)&&body.practice_hours>=48&&body.practice_hours<=168);
+            assert.match(body.reason,/^Synthetic /);assert.match(body.request_id,/^[a-f0-9-]{36}$/);
+            Object.assign(row,{revision:row.revision+1,next_days:body.next_days,practice_hours:body.practice_hours,reason:body.reason,changed_at:'2026-12-09T12:00:00Z'});
+            cadenceWrites++;
+          }else assert.equal(route.request().method(),'GET');
+          return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+            organization_id:'lefteria_fc_academy',can_edit:true,rules:cadenceRules})});
         }
         if(pathname==='/api/admin/hub/school-calendar'){
           assert.equal(new URL(route.request().url()).search,'');
@@ -880,13 +896,14 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         }
         await hubNav.locator('a[href="#hub-settings"]').click();
         const school=page.getByTestId('training-school-settings');
+        const calendarPanel=school.locator('section[aria-labelledby="school-calendar-title"]');
         await school.getByTestId('school-calendar-scope-U10').waitFor({state:'visible',timeout:20000});
         await school.getByTestId('school-calendar-scope-U10').click();
         await school.getByLabel('Τρόπος παράδοσης',{exact:true}).selectOption('paused');
         await school.getByLabel('Αιτιολογία αλλαγής (χωρίς προσωπικά στοιχεία)',{exact:true}).fill('Synthetic holiday pause');
         const saveSchool=school.getByRole('button',{name:'Αποθήκευση ρύθμισης',exact:true});
         assert.equal(await saveSchool.isEnabled(),false);
-        await school.getByRole('checkbox').check();
+        await calendarPanel.getByRole('checkbox').check();
         await saveSchool.click();
         await school.getByText('Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.',{exact:true}).waitFor();
         assert.equal(schoolWrites,1);
@@ -902,13 +919,44 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await page.screenshot({path:path.join(artifacts,'admin-training-school-settings-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         await school.getByLabel('Τρόπος παράδοσης',{exact:true}).selectOption('normal');
         await school.getByLabel('Αιτιολογία αλλαγής (χωρίς προσωπικά στοιχεία)',{exact:true}).fill('Synthetic holiday ended');
-        await school.getByRole('checkbox').check();
+        await calendarPanel.getByRole('checkbox').check();
         await saveSchool.click();
         await school.getByText('Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.',{exact:true}).waitFor();
         assert.equal(schoolWrites,2);
         assert.equal(schoolRules.find(r=>r.scope==='U10').revision,2);
         assert.equal(schoolRules.find(r=>r.scope==='U10').mode,'normal');
         assert.match(await effective.innerText(),/Το ημερολόγιο επιτρέπει νέα ανάθεση/);
+        const cadence=school.getByTestId('school-lesson-cadence');
+        await cadence.getByTestId('school-cadence-scope-all').waitFor();
+        await cadence.getByTestId('school-cadence-scope-all').click();
+        const interval=cadence.getByLabel('Διάστημα σε ημέρες',{exact:true});
+        await interval.fill('10');
+        const practice=cadence.getByLabel('Άνοιγμα εξάσκησης Football IQ (ώρες)',{exact:true});
+        await practice.fill('72');
+        await cadence.getByLabel('Αιτιολογία αλλαγής ρυθμού',{exact:true}).fill('Synthetic school pace');
+        const saveCadence=cadence.getByRole('button',{name:'Αποθήκευση ρυθμού',exact:true});
+        assert.equal(await saveCadence.isEnabled(),false);
+        await cadence.getByRole('checkbox').check();await saveCadence.click();
+        await cadence.getByText('Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
+        await cadence.getByTestId('school-cadence-scope-U10').click();
+        assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/10 ημέρες \(240 ώρες\)/);
+        assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/Football IQ: μετά από 72 ώρες/);
+        await interval.fill('14');
+        await practice.fill('108');
+        await cadence.getByLabel('Αιτιολογία αλλαγής ρυθμού',{exact:true}).fill('Synthetic category pace');
+        await cadence.getByRole('checkbox').check();await saveCadence.click();
+        await cadence.getByText('Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
+        assert.equal(cadenceWrites,2);
+        assert.equal(cadenceRules.find(r=>r.scope==='U10').next_days,14);
+        assert.equal(cadenceRules.find(r=>r.scope==='U10').practice_hours,108);
+        assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/Football IQ: μετά από 108 ώρες/);
+        await cadence.getByRole('button',{name:'Επανέλεγχος ρυθμού',exact:true}).click();
+        await cadence.getByTestId('school-cadence-effective').waitFor({state:'visible'});
+        assert.equal(await practice.inputValue(),'108');
+        assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/14 ημέρες \(336 ώρες\)/);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'School cadence horizontal overflow');
+        await page.screenshot({path:path.join(artifacts,'admin-training-school-cadence-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
+        measurements.push({viewport:viewport.name,route:'admin-training-school-cadence',status:'passed'});
         measurements.push({viewport:viewport.name,route:'admin-training-school-settings',status:'passed'});
         const groupPath='/admin/groups?organization_id=lefteria_fc_academy&group_id=11111111-1111-4111-8111-111111111119';
         await page.goto(base+groupPath+'&tab=players',{waitUntil:'domcontentloaded'});

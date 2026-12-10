@@ -554,6 +554,7 @@ BEGIN
                   'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)'::regprocedure,
                   'hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)'::regprocedure,
                   'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
+                  'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
@@ -914,6 +915,18 @@ BEGIN
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     THEN RAISE EXCEPTION 'training_school_calendar_admin_runtime_boundary'; END IF;
+  IF NOT has_function_privilege(current_user,'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz)','hub.pin_training_school_cadence()']) f(name)
+      WHERE has_function_privilege(current_user,f.name,'EXECUTE') OR has_function_privilege(mobile_name,f.name,'EXECUTE'))
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_cadence','hub.training_school_cadence_events']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'training_school_cadence_admin_runtime_boundary'; END IF;
   RAISE NOTICE 'Web-admin auth permission checks passed; all fictional probe writes will roll back';
 END
 $checks$;

@@ -313,6 +313,7 @@ app.MapAdminTrainingStaffRelease();
 app.MapAdminTrainingCohortRelease();
 app.MapAdminTrainingCohortSchedule();
 app.MapAdminTrainingSchoolCalendar();
+app.MapAdminTrainingSchoolCadence();
 app.MapAdminTrainingCohortQueue();
 app.MapAdminPlayerTrainingProgress();
 app.MapAdminScopedTrainingProgress();

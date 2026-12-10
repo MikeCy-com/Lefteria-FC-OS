@@ -1061,4 +1061,7 @@ REVOKE ALL ON FUNCTION club.webadmin_academy_sporting_publication(text,text,text
 -- School calendar decisions are not Mobile runtime operations.
 REVOKE ALL ON TABLE hub.training_school_calendar,hub.training_school_calendar_events FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid),hub.training_school_release_permitted(text),hub.enforce_training_school_calendar() FROM PUBLIC, :"app_role";
+-- School cadence configuration and assignment clocks are private.
+REVOKE ALL ON TABLE hub.training_school_cadence,hub.training_school_cadence_events FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid),hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz),hub.pin_training_school_cadence() FROM PUBLIC, :"app_role";
 COMMIT;
