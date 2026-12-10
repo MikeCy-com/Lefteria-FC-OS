@@ -1056,4 +1056,6 @@ GRANT EXECUTE ON FUNCTION club.fan_reel_action(uuid,bigint,uuid,text,text,timest
 REVOKE ALL ON TABLE club.academy_sporting_control_release,club.academy_sporting_publication_consents,club.academy_sporting_publication_reviews FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid),club.academy_sporting_guardian_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid) TO :"app_role";
+-- Staff review is not a Mobile runtime operation.
+REVOKE ALL ON FUNCTION club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid),club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid) FROM PUBLIC, :"app_role";
 COMMIT;

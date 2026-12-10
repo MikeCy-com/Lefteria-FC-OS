@@ -207,6 +207,8 @@ export const reviewedHiddenAdminEntries = [
   // Previously merged private APIs, individually reviewed against their WebAdmin endpoints.
   ['get','/api/admin/football/players/archived'],
   ['get','/api/admin/football/players/{playerId}/private-profile'],
+  ['get','/api/admin/football/players/{playerId}/sporting-publication'],
+  ['post','/api/admin/football/players/{playerId}/sporting-publication'],
   ['put','/api/admin/football/players/{playerId}/private-profile'],
   ['get','/api/admin/football/players/{playerId}/private-profile/lifecycle'],
   ['post','/api/admin/football/players/{playerId}/private-profile/lifecycle'],
