@@ -1121,6 +1121,7 @@ BEGIN
     THEN RAISE EXCEPTION 'Private attendance achievements helper executable by runtime'; END IF;
   IF has_function_privilege(current_user,'club.verified_player_match_statistics(text,text)','EXECUTE')
     OR has_function_privilege(current_user,'club.read_own_verified_match_statistics(uuid,text,text,timestamptz)','EXECUTE')
+    OR has_function_privilege(current_user,'club.academy_verified_official_statistics(text,text)','EXECUTE')
     THEN RAISE EXCEPTION 'Verified statistics helpers must stay internal'; END IF;
   IF has_function_privilege(current_user,'club.read_player_achievement_collection(uuid,text,text,timestamptz)','EXECUTE')
     THEN RAISE EXCEPTION 'Private achievement collection helper executable by runtime'; END IF;
@@ -1162,6 +1163,19 @@ BEGIN
     NOT has_function_privilege(current_user,'club.fan_network_relation(uuid,bigint,uuid,text,text,timestamptz,text,uuid)','EXECUTE') OR
     NOT has_function_privilege(current_user,'club.fan_network_mail(uuid,bigint,uuid,text,text,timestamptz,uuid,bigint,uuid,text)','EXECUTE')
   THEN RAISE EXCEPTION 'Fan network privileges are unsafe'; END IF;
+  IF NOT has_function_privilege(current_user,'club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.academy_sporting_guardian_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['club.academy_sporting_control_release','club.academy_sporting_publication_consents','club.academy_sporting_publication_reviews']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='club.mobile_academy_sporting_consent(uuid,bigint,uuid,text,text,timestamptz,text,text,integer,integer,uuid)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    THEN RAISE EXCEPTION 'sporting_guardian_runtime_boundary'; END IF;
+  IF has_function_privilege(current_user,'club.webadmin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'club.admin_academy_sporting_publication(text,text,text,integer,uuid,uuid)','EXECUTE')
+    THEN RAISE EXCEPTION 'sporting_staff_mobile_runtime_boundary'; END IF;
   IF EXISTS(SELECT 1 FROM unnest(ARRAY['hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)','hub.training_school_release_permitted(text)','hub.enforce_training_school_calendar()']) f(name)
       WHERE has_function_privilege(current_user,f.name,'EXECUTE'))
     OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_calendar','hub.training_school_calendar_events']) t(name)

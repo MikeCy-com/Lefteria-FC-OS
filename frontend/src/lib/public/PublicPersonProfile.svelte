@@ -8,20 +8,27 @@
   import { groupPagePath } from './group-pages';
   import type { PublicGroup } from './types';
   import PlayerStatistics from './PlayerStatistics.svelte';
+  import AcademySportingStatistics from './AcademySportingStatistics.svelte';
+  import { readAcademySportingProfile, type AcademySportingProfile } from './academy-sporting-profile';
   import type { PublicSections, SectionPlayer, SectionStaff } from './sections-types';
-  let { player, staff, gallery = [], season = null, returnTeamId = null, returnTeamSlug = null, groups = [] }: {
-    player?: SectionPlayer; staff?: SectionStaff; gallery?: PublicSections['gallery'];
+  let { player, staff, sportingProfile = null, gallery = [], season = null, returnTeamId = null, returnTeamSlug = null, groups = [] }: {
+    player?: SectionPlayer; staff?: SectionStaff; sportingProfile?: AcademySportingProfile | null; gallery?: PublicSections['gallery'];
     season?: string | null; returnTeamId?: string | null; returnTeamSlug?: string | null; groups?: PublicGroup[]
   } = $props();
   const person = $derived(player ?? staff!);
   const nameParts=$derived(person.name.trim().split(/\s+/));
   const isAcademyPlayer = $derived(player?.organization_id === 'lefteria_fc_academy');
   const isAcademyStaff = $derived(staff?.organization_id === 'lefteria_fc_academy');
+  const officialProfile = $derived(player && isAcademyPlayer && player.team_type === 'Academy'
+    ? readAcademySportingProfile(sportingProfile, player.id) : null);
+  const profileSeason = $derived(officialProfile ? officialProfile.current_season?.name ?? null : season);
+  const heroRecord = $derived(officialProfile
+    ? officialProfile.current_season?.statistics ?? officialProfile.all_verified : player?.statistics);
   const publishedStats = $derived([
-    {label:'Συμμετοχές',value:player?.statistics?.appearances},
-    {label:'Γκολ',value:player?.statistics?.goals},
-    {label:'Ασίστ',value:player?.statistics?.assists},
-    {label:'Λεπτά',value:player?.statistics?.minutes_played}
+    {label:'Συμμετοχές',value:heroRecord?.appearances},
+    {label:'Γκολ',value:heroRecord?.goals},
+    {label:'Ασίστ',value:heroRecord?.assists},
+    {label:'Λεπτά',value:heroRecord?.minutes_played}
   ].filter(item => item.value !== null && item.value !== undefined && item.value !== ''));
   const clubTeamLabel = $derived(
     player?.team_type === 'First Team' ? 'ΠΡΩΤΗ ΟΜΑΔΑ'
@@ -111,7 +118,7 @@
       <dl class="player-hero-facts">
         <div><dt>Ομάδα</dt><dd><a href={rosterHref}>{rosterLabel}</a></dd></div>
         {#if position}<div><dt>Θέση</dt><dd>{position}</dd></div>{/if}
-        {#if season}<div><dt>Σεζόν</dt><dd>{season}</dd></div>{/if}
+        {#if profileSeason}<div><dt>Σεζόν</dt><dd>{profileSeason}</dd></div>{/if}
       </dl>
     </div>
     <aside class="player-record">
@@ -119,6 +126,8 @@
       {#if shareStatus}<p class="person-share-status" role="status">{shareStatus}</p>{/if}
       {#if manualShareUrl}<a class="person-share-fallback" href={manualShareUrl}>{manualShareUrl}</a>{/if}
       {#if publishedStats.length}
+        {#if officialProfile}<p class="record-scope">{officialProfile.current_season ? 'Επίσημοι αγώνες · ' + officialProfile.current_season.name : 'Επαληθευμένοι επίσημοι αγώνες'}</p>
+        {:else if isAcademyPlayer}<p class="record-scope">Δημοσιευμένα ιστορικά στοιχεία</p>{/if}
         <dl class="person-stat-line" data-testid="player-stat-bars" aria-label="Δημοσιευμένα στατιστικά παίκτη">
           {#each publishedStats as item (item.label)}
             <div class="person-stat-label"><dt>{item.label}</dt><dd>{item.value}</dd></div>
@@ -159,7 +168,12 @@
         <div class="public-section-heading">
           <PublicSectionHeading id="profile-statistics-title" eyebrow={player.name} title="Στατιστικά παίκτη" />
         </div>
-        <PlayerStatistics statistics={player.statistics} />
+        {#if officialProfile}
+          <AcademySportingStatistics profile={officialProfile} />
+        {:else}
+          {#if isAcademyPlayer && player.statistics}<p class="record-scope">Δημοσιευμένα ιστορικά στοιχεία</p>{/if}
+          <PlayerStatistics statistics={player.statistics} />
+        {/if}
         {#if !isAcademyPlayer}<a href={'/team?tab=statistics' + teamQuery}>Στατιστικά ομάδας →</a>{/if}
       </section>
       {#if player.bio || player.previous_clubs.length}
@@ -198,6 +212,7 @@
 {/if}
 
 <style>
+  .record-scope { margin: 12px 0 8px; color: var(--lf-color-muted); font-size: .82rem; line-height: 1.4; overflow-wrap: anywhere; }
   .person-breadcrumbs,
   .player-hero-inner,
   :global(.public-site) .player-sections,

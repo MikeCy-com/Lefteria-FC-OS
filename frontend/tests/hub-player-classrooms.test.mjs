@@ -86,12 +86,18 @@ test('private endpoint is exact-path Mobile JWT and owner guarded; preview allow
   ['post','/api/mobile/hub/training-achievements/guardian/share'],
   ['post','/api/mobile/hub/training-achievements/guardian/earned'],
   ['post','/api/mobile/hub/training-guardian-learning/summary'],
+  ['post','/api/mobile/family/sporting-publication/consent'],
   ['get','/api/mobile/hub/training-achievements/celebrations'],
   ['post','/api/mobile/hub/training-achievements/celebrations/acknowledge']]);
   const contract=JSON.parse(read('contracts/openapi.json'));
   const routes=bearerRouteGroups(contract);
   const permitted=(method,path)=>routes.some(x=>
     x.method===method&&new RegExp(x.expression).test(path));
+  assert.equal(permitted('POST','/api/mobile/family/sporting-publication/consent'),true);
+  assert.equal(permitted('GET','/api/mobile/family/sporting-publication/consent'),false);
+  assert.equal(permitted('POST','/api/mobile/family/sporting-publication/consent/other'),false);
+  assert.equal(permitted('POST','/api/mobile/family/sporting-publication'),false);
+  assert.equal(contract.paths['/api/mobile/family/sporting-publication/consent'],undefined);
   assert.equal(permitted('GET','/api/mobile/hub/player-classrooms'),true);
   assert.equal(permitted('POST','/api/mobile/hub/player-classrooms'),false);
   assert.equal(permitted('GET','/api/mobile/hub/player-classrooms/other'),false);

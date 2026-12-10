@@ -74,6 +74,13 @@ async function verifySiblingDocumentRemoval(page) {
   }
 }
 
+let sportingPublished=true;
+const sportingFixture={organization_id:academy,player_id:'fixture-academy-player',coverage:'verified_native_official_only',
+  all_verified:{observed_matches:5,verified_matches:4,statistics_incomplete:true,appearances:3,minutes_played:100,
+    goals:5,assists:2,average_minutes:33.3,hat_tricks:1,closed_award_matches:3,player_of_the_game:2},
+  current_season:{id:'fixture-season',name:'2026/27',statistics:{observed_matches:2,verified_matches:2,
+    statistics_incomplete:false,appearances:2,minutes_played:70,goals:3,assists:1,average_minutes:35,
+    hat_tricks:1,closed_award_matches:2,player_of_the_game:1}}};
 const fixture=createServer((req,res)=>{
   const url=new URL(req.url,'http://fixture.invalid');
   const owner=url.searchParams.get('organization_id')??club;
@@ -99,6 +106,11 @@ const fixture=createServer((req,res)=>{
         nationality:null,height:null,weight:null,preferred_foot:null,team_id:null,academy_group_name:null,
         academy_group_ids:[],previous_clubs:[],statistics:isClub?{appearances:2,goals:0}:null}]});
   }
+  if(url.pathname==='/api/public/academy/player-statistics'){
+    res.setHeader('cache-control','private, no-store');
+    return sportingPublished&&url.searchParams.get('player_id')==='fixture-academy-player'
+      ? json(sportingFixture) : json({code:'not_found'},404);
+  }
   if(url.pathname==='/api/public/academy/navigation')return json({organization_id:academy,academy_groups:[]});
   return json({code:'not_found'},404);
 });
@@ -110,7 +122,7 @@ let runtime,browser;
 try{
   runtime=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{
     cwd:fileURLToPath(new URL('../',import.meta.url)),
-    env:{...process.env,INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port},stdio:['ignore','pipe','pipe']
+    env:{...process.env,ACADEMY_PUBLIC_SPORTING_PROFILE_ENABLED:'true',INTERNAL_API_ORIGIN:'http://127.0.0.1:'+fixture.address().port},stdio:['ignore','pipe','pipe']
   });
   let output='';for(const stream of [runtime.stdout,runtime.stderr])stream.on('data',x=>output=(output+x).slice(-6000));
   const deadline=Date.now()+90000;let ready=false;
@@ -231,6 +243,23 @@ try{
       assert.equal(await page.evaluate(()=>window.sharedProfile.url),'https://lefteriafc.cy/player/akadimia-paiktis-12');
       assert.equal(await page.locator('.player-return').getAttribute('href'),'/academy/groups');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      await page.goto(origin+'/player/akadimia-paiktis-12#player-statistics',{waitUntil:'networkidle'});
+      const seasonRecord=page.getByTestId('academy-record-season');
+      const careerRecord=page.getByTestId('academy-record-verified');
+      await seasonRecord.waitFor({state:'visible'});
+      assert.match(await seasonRecord.innerText(),/Σεζόν 2026\/27/);
+      assert.match(await careerRecord.innerText(),/Τα στοιχεία είναι μερικά/);
+      assert.equal(await seasonRecord.getByTestId('academy-mvp-count').locator('dd').innerText(),'1');
+      assert.equal(await careerRecord.getByTestId('academy-mvp-count').locator('dd').innerText(),'2');
+      assert.equal(await careerRecord.getByTestId('academy-hat-tricks-count').locator('dd').innerText(),'1');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      await seasonRecord.scrollIntoViewIfNeeded();
+      await screenshot(page,'academy-public-sporting-profile',width);
+      sportingPublished=false;
+      try{
+        await page.reload({waitUntil:'networkidle'});
+        assert.equal(await page.getByTestId('academy-sporting-profile').count(),0);
+      }finally{sportingPublished=true;}
       await verifyEditorialHeadings(page,origin);
       assert.equal(posts,0);
     } finally { await page.close(); }

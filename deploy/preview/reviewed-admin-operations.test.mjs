@@ -121,7 +121,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,103);
+  assert.equal(reviewedHiddenAdminEntries.length,105);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -337,6 +337,21 @@ test('AI cohort schedule requires exact private POST',async()=>{
   const source=await repoFile('backend/src/LefteriaFc.Api/Hub/AdminTrainingCohortScheduleEndpoints.cs');
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/ExcludeFromDescription\(\)/);
+});
+
+test('sporting publication review has only exact private WebAdmin read and decision routes',async()=>{
+  const template='/api/admin/football/players/{playerId}/sporting-publication';
+  const path='/api/admin/football/players/ci-player/sporting-publication';
+  assert.equal(contract.paths[template],undefined);
+  assert.deepEqual(reviewedHiddenAdminEntries.filter(([,p])=>p===template),[['get',template],['post',template]]);
+  for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']){
+    assert.equal(permitted(method,path),['GET','POST'].includes(method));
+    assert.equal(permitted(method,path+'/extra'),false);
+  }
+  const source=await repoFile('backend/src/LefteriaFc.Api/WebAdmin/AdminAcademySportingPublicationEndpoints.cs');
+  assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
+  assert.match(source,/ExcludeFromDescription\(\)/);
+  assert.match(source,/session\.User\.Role!="super_admin"/);
 });
 
 test('School calendar is an exact private read and decision endpoint',async()=>{

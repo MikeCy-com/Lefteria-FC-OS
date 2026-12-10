@@ -65,6 +65,7 @@ internal sealed partial class IdentityHttpChecks
                     ["TrainingHub:EducationalCelebrationsEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:EducationalSharingEnabled"]=beforeFirst?"false":"true",
                     ["TrainingHub:GuardianEducationalSharingEnabled"]=guardianShare?"true":"false",
+                    ["AcademySporting:GuardianConsentEnabled"]="false",
                     ["TrainingHub:GuardianLearningSummaryEnabled"]=guardianSummary?"true":"false"
                 })));
         using var client=tracked.CreateClient(new(){AllowAutoRedirect=false});
@@ -1210,8 +1211,14 @@ internal sealed partial class IdentityHttpChecks
                 Check.True(complete.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,
                     "The real Academy learner did not complete the exact reviewed first lesson.");
                 if(guardianShare)
+                {
+                    await GuardianSportingConsentHttpChecks.CheckAsync(parentClient,parentToken,player,
+                        guardian.UnrelatedPlayer,playerToken,tracked.Services.GetRequiredService<IConfiguration>(),
+                        enabled=>guardian.SetSportingIntakeAsync(db,enabled));
                     await GuardianEducationalShareHttpChecks.CheckAsync(parentClient,parentToken,player,
                         guardian.UnrelatedPlayer,playerToken,()=>guardian.RevokeProofAsync(db));
+                    await GuardianSportingConsentHttpChecks.AssertRevokedAsync(parentClient,parentToken,player);
+                }
                 else
                 {
                     await summary.ProjectionAsync("available",1,true,false);

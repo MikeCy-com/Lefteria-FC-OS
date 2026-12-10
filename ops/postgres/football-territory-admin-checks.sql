@@ -310,7 +310,7 @@ BEGIN
     OR club.read_admin_football_directory(v_token_team,'lefteria_fc')->'match_seasons' IS DISTINCT FROM '[]'::jsonb
     THEN RAISE EXCEPTION 'native_match_season_directory_scope'; END IF;
   v_draft_data:=jsonb_build_object('scope_id',v_scope_a,'location_id',v_loc_a1,'group_id',v_group_a1,
-      'opponent_id',v_opp,'playing_field_id',v_field,'match_date',current_date-1,'kickoff_local','12:00','home_game',false,
+      'opponent_id',v_opp,'playing_field_id',v_field,'match_date',current_date-4,'kickoff_local','12:00','home_game',false,
       'competition','League','arrival_local','11:30','match_type','official','google_maps_url','https://maps.app.goo.gl/ci-match');
   FOREACH v_invalid_season IN ARRAY ARRAY['archived','club-only','missing'] LOOP
     BEGIN
@@ -462,6 +462,155 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   v_result:=club.write_admin_group_match_timing(v_token_team,'lefteria_fc',v_team,0,90,11);
   IF (v_result->>'players_on_field')::integer<>11 THEN RAISE EXCEPTION 'first_team_settings_not_saved'; END IF;
+
+  -- Verify the internal Academy official-record aggregate on the actual
+  -- native published fixture, using disposable owner-only synthetic evidence.
+  DECLARE
+    stats_actor uuid:=gen_random_uuid();stats_voter uuid:=gen_random_uuid();stats_peer_voter uuid:=gen_random_uuid();
+    stats_peer text:='ci_peer_'||md5(gen_random_uuid()::text);
+    stats_match text:='os-match-'||v_past_match::text;
+    other_match uuid;other_event text;report uuid:=gen_random_uuid();
+    finish_at timestamptz;other_finish timestamptz;summary jsonb;
+  BEGIN
+    INSERT INTO identity.mobile_identities(id,normalized_phone,role,display_name,is_active,platform,created_at)
+      VALUES(stats_actor,'35799588231','coach','Synthetic statistics coach',true,'mobile',clock_timestamp()),
+        (stats_voter,'35799588232','parent','Synthetic voter one',true,'mobile',clock_timestamp()),
+        (stats_peer_voter,'35799588233','player','Synthetic voter two',true,'mobile',clock_timestamp());
+    INSERT INTO club.players(id,organization_id,name,number,position,team_type,primary_academy_group_id,
+      is_active,is_archived,is_transferred,has_explicit_picker_fields)
+      VALUES(stats_peer,'lefteria_fc_academy','CI native roster peer',13,'Forward','Academy',v_group_a1,true,false,false,true);
+
+    summary:=club.academy_verified_official_statistics(v_member,NULL);
+    IF summary IS NULL OR (summary @> '{"observed_matches":0,"verified_matches":0,"appearances":null,"goals":null,"player_of_the_game":null,"statistics_incomplete":true}') IS DISTINCT FROM true
+      OR club.academy_verified_official_statistics('missing-player',NULL) IS NOT NULL
+      THEN RAISE EXCEPTION 'academy_official_stats_missing_is_not_zero'; END IF;
+    INSERT INTO club.match_workspaces(organization_id,match_id,host_id,version,state,squad,updated_by,attendance_ids)
+      VALUES('lefteria_fc_academy',stats_match,v_group_a1,1,'selected','[]',stats_actor,jsonb_build_array(v_member,stats_peer));
+    IF NOT EXISTS(SELECT 1 FROM club.match_workspaces WHERE match_id=stats_match AND timing_frozen AND duration_minutes=45)
+      THEN RAISE EXCEPTION 'academy_official_stats_fixture_timing'; END IF;
+    IF (club.academy_verified_official_statistics(v_member,'chosen') @>
+      '{"observed_matches":1,"verified_matches":0,"appearances":null,"minutes_played":null,"statistics_incomplete":true}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_attendance_is_not_appearance'; END IF;
+
+    SELECT (match_date+TIME '14:00') AT TIME ZONE 'Asia/Nicosia' INTO STRICT finish_at
+      FROM club.football_match_drafts WHERE id=v_past_match;
+    INSERT INTO club.matchday_windows(match_id,finished_at,recorded_at,opened_by)
+      VALUES(stats_match,finish_at,finish_at+interval '1 hour',stats_actor);
+    INSERT INTO club.matchday_reports(id,match_id,player_id,submitter_id,request_id,minutes_played,goals,assists,submitted_at)
+      VALUES(report,stats_match,v_member,stats_voter,gen_random_uuid(),25,2,1,finish_at+interval '1 hour');
+    IF (club.academy_verified_official_statistics(v_member,NULL) @> '{"verified_matches":0,"goals":null}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_pending_report_visible'; END IF;
+    UPDATE club.matchday_reports SET status='approved',reviewed_by=stats_actor,reviewed_at=clock_timestamp() WHERE id=report;
+    IF (club.academy_verified_official_statistics(v_member,'chosen') @>
+      '{"verified_matches":1,"appearances":1,"minutes_played":25,"goals":2,"assists":1,"average_minutes":25,"hat_tricks":0,"statistics_incomplete":false}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_approved_report'; END IF;
+
+    -- Existing approved reports cannot be contradicted by a later workspace.
+    -- Assert the real guard, then promote only matching approved evidence.
+    BEGIN
+      UPDATE club.match_workspaces SET state='approved',version=2,
+        statistics=jsonb_build_array(jsonb_build_object('player_id',v_member,'minutes_played',30,'goals',3,'assists',0))
+        WHERE match_id=stats_match;
+      RAISE EXCEPTION 'academy_official_stats_conflicting_report_accepted';
+    EXCEPTION WHEN serialization_failure THEN
+      IF SQLERRM<>'matchday_approved_statistics_conflict' THEN RAISE; END IF;
+    END;
+    UPDATE club.match_workspaces SET state='approved',version=2,
+      statistics=jsonb_build_array(jsonb_build_object('player_id',v_member,'minutes_played',25,'goals',2,'assists',1))
+      WHERE match_id=stats_match;
+    INSERT INTO club.matchday_ballots(match_id,voter_id,player_id,updated_at)
+      VALUES(stats_match,stats_voter,v_member,finish_at+interval '2 hours'),
+        (stats_match,stats_peer_voter,stats_peer,finish_at+interval '2 hours');
+    summary:=club.academy_verified_official_statistics(v_member,'chosen');
+    IF (summary @> '{"coverage":"verified_native_official_only","season_id":"chosen","observed_matches":1,"verified_matches":1,"appearances":1,"minutes_played":25,"goals":2,"assists":1,"hat_tricks":0,"closed_award_matches":1,"player_of_the_game":1}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_workspace_precedence_or_shared_mvp'; END IF;
+    IF summary ?| ARRAY['voter_id','votes','player_name','player_id','match_id','reports','ballots']
+      THEN RAISE EXCEPTION 'academy_official_stats_raw_private_output'; END IF;
+
+    BEGIN
+      UPDATE club.match_workspaces SET statistics='[]'::jsonb,version=3 WHERE match_id=stats_match;
+      RAISE EXCEPTION 'academy_official_stats_approved_report_removed';
+    EXCEPTION WHEN serialization_failure THEN
+      IF SQLERRM<>'matchday_approved_statistics_conflict' THEN RAISE; END IF;
+    END;
+    IF (club.academy_verified_official_statistics(v_member,'chosen') @>
+      '{"verified_matches":1,"appearances":1,"minutes_played":25,"goals":2,"assists":1,"hat_tricks":0,"player_of_the_game":1}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_conflict_changed_approved_record'; END IF;
+
+    -- Native unclassified fixtures already exist in this rollback fixture.
+    -- Their approved data must not contribute, even with exact attendance.
+    INSERT INTO club.match_workspaces(organization_id,match_id,host_id,version,state,squad,updated_by,attendance_ids)
+      VALUES('lefteria_fc_academy','os-match-'||v_staged_match::text,v_group_a1,1,'selected','[]',stats_actor,jsonb_build_array(v_member));
+    UPDATE club.match_workspaces SET state='approved',version=2,
+      statistics=jsonb_build_array(jsonb_build_object('player_id',v_member,'minutes_played',40,'goals',5,'assists',0))
+      WHERE match_id='os-match-'||v_staged_match::text;
+    IF (club.academy_verified_official_statistics(v_member,NULL) @> '{"verified_matches":1,"minutes_played":25,"goals":2}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_unclassified_fixture_counted'; END IF;
+
+    -- Another official match without a recorded season stays in the native
+    -- career aggregate, never a guessed season. Its zero minutes are verified
+    -- but do not add an appearance; an open ballot cannot add a trophy.
+    v_result:=club.create_admin_football_resource(v_token_loc,'lefteria_fc_academy','match_draft',
+      v_draft_data||jsonb_build_object('match_date',current_date-1));
+    other_match:=(v_result->>'id')::uuid;other_event:='os-match-'||other_match::text;
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',other_match,0,'publish',NULL,NULL,true);
+    PERFORM club.write_admin_match_publication(v_token_loc,'lefteria_fc_academy',other_match,1,'score',2,4,true);
+    INSERT INTO club.match_workspaces(organization_id,match_id,host_id,version,state,squad,updated_by,attendance_ids)
+      VALUES('lefteria_fc_academy',other_event,v_group_a1,1,'selected','[]',stats_actor,jsonb_build_array(v_member));
+    -- Corrections are exercised on a match with no conflicting approved
+    -- member report. Use the existing workspace guard, never disable it.
+    UPDATE club.match_workspaces SET state='approved',version=2,
+      statistics=jsonb_build_array(jsonb_build_object('player_id',v_member,'minutes_played',35,'goals',3,'assists',1))
+      WHERE match_id=other_event;
+    IF (club.academy_verified_official_statistics(v_member,NULL) @>
+      '{"verified_matches":2,"appearances":2,"minutes_played":60,"goals":5,"assists":2,"hat_tricks":1,"average_minutes":30}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_hat_trick_or_aggregate'; END IF;
+    UPDATE club.match_workspaces SET statistics='[]'::jsonb,version=3 WHERE match_id=other_event;
+    IF (club.academy_verified_official_statistics(v_member,NULL) @>
+      '{"observed_matches":2,"verified_matches":1,"minutes_played":25,"statistics_incomplete":true}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_missing_correction_not_unknown'; END IF;
+    UPDATE club.match_workspaces SET version=4,
+      statistics=jsonb_build_array(jsonb_build_object('player_id',v_member,'minutes_played',0,'goals',0,'assists',0))
+      WHERE match_id=other_event;
+    other_finish:=((current_date-1)+TIME '23:00') AT TIME ZONE 'Asia/Nicosia';
+    INSERT INTO club.matchday_windows(match_id,finished_at,recorded_at,opened_by)
+      VALUES(other_event,other_finish,other_finish+interval '15 minutes',stats_actor);
+    INSERT INTO club.matchday_ballots(match_id,voter_id,player_id,updated_at)
+      VALUES(other_event,stats_voter,v_member,other_finish+interval '15 minutes');
+    IF (club.academy_verified_official_statistics(v_member,NULL) @>
+      '{"observed_matches":2,"verified_matches":2,"appearances":1,"minutes_played":25,"closed_award_matches":1,"player_of_the_game":1}') IS DISTINCT FROM true
+      OR (club.academy_verified_official_statistics(v_member,'chosen') @> '{"observed_matches":1,"verified_matches":1}') IS DISTINCT FROM true
+      OR (club.academy_verified_official_statistics(v_member,'missing-season') @> '{"observed_matches":0,"appearances":null}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_season_zero_or_open_ballot'; END IF;
+
+    -- A later imported fixture in the same canonical host/slot is ambiguous.
+    -- Do not count the native result until the overlap is reconciled.
+    INSERT INTO public_sections.documents(snapshot_version,kind,organization_id,id,data_json,display_order)
+      SELECT 99551,'fixture','lefteria_fc_academy','ci-official-overlap',
+        jsonb_build_object('id','ci-official-overlap','organization_id','lefteria_fc_academy',
+          'match_date',d.match_date,'match_time',to_char(d.kickoff_local,'HH24:MI'),
+          'academy_group_id',d.academy_group_id),0 FROM club.football_match_drafts d WHERE id=v_past_match;
+    IF (club.academy_verified_official_statistics(v_member,'chosen') @> '{"observed_matches":0,"appearances":null}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_import_overlap_counted'; END IF;
+    DELETE FROM public_sections.documents WHERE snapshot_version=99551 AND kind='fixture'
+      AND organization_id='lefteria_fc_academy' AND id='ci-official-overlap';
+
+    UPDATE club.players SET primary_academy_group_id=v_group_a2 WHERE id=v_member;
+    IF (club.academy_verified_official_statistics(v_member,NULL) @> '{"verified_matches":2,"minutes_played":25}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_group_change_lost_history'; END IF;
+    UPDATE club.players SET primary_academy_group_id=v_group_a1 WHERE id=v_member;
+    UPDATE club.football_match_drafts SET match_type='friendly' WHERE id=other_match;
+    IF (club.academy_verified_official_statistics(v_member,NULL) @> '{"verified_matches":1,"minutes_played":25}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_friendly_counted'; END IF;
+    UPDATE club.academy_group_profiles SET is_public=false WHERE group_id=v_group_a1;
+    IF (club.academy_verified_official_statistics(v_member,NULL) @> '{"observed_matches":0,"appearances":null}') IS DISTINCT FROM true
+      THEN RAISE EXCEPTION 'academy_official_stats_hidden_match_counted'; END IF;
+    UPDATE club.academy_group_profiles SET is_public=true WHERE group_id=v_group_a1;
+    UPDATE club.players SET is_active=false WHERE id=v_member;
+    IF club.academy_verified_official_statistics(v_member,NULL) IS NOT NULL
+      THEN RAISE EXCEPTION 'academy_official_stats_inactive_subject'; END IF;
+    UPDATE club.players SET is_active=true WHERE id=v_member;
+  END;
 
   UPDATE identity.admin_sessions SET revoked_at=clock_timestamp()
   WHERE token_digest=v_token_loc;

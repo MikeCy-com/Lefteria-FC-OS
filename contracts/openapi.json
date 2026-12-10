@@ -9388,6 +9388,167 @@
         ],
         "type": "object"
       },
+      "PublicAcademyOfficialSeason": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/PublicAcademyOfficialTotals"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "statistics"
+        ],
+        "type": "object"
+      },
+      "PublicAcademyOfficialTotals": {
+        "properties": {
+          "appearances": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "assists": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "average_minutes": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "closed_award_matches": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "goals": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "hat_tricks": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "minutes_played": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "observed_matches": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "player_of_the_game": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "statistics_incomplete": {
+            "type": "boolean"
+          },
+          "verified_matches": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "observed_matches",
+          "verified_matches",
+          "statistics_incomplete",
+          "appearances",
+          "minutes_played",
+          "goals",
+          "assists",
+          "average_minutes",
+          "hat_tricks",
+          "closed_award_matches",
+          "player_of_the_game"
+        ],
+        "type": "object"
+      },
+      "PublicAcademySportingProfile": {
+        "properties": {
+          "all_verified": {
+            "$ref": "#/components/schemas/PublicAcademyOfficialTotals"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "current_season": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicAcademyOfficialSeason"
+              }
+            ]
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "player_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "player_id",
+          "coverage",
+          "all_verified",
+          "current_season"
+        ],
+        "type": "object"
+      },
       "PublicArticle": {
         "properties": {
           "audience": {
@@ -39795,6 +39956,66 @@
             "description": "Bad Request"
           },
           "404": {
+            "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
+        ]
+      }
+    },
+    "/api/public/academy/player-statistics": {
+      "get": {
+        "description": "Reads one currently authorized Academy player's verified native official-match aggregates only. Disabled by default.",
+        "operationId": "GetPublicAcademyPlayerStatistics",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "player_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAcademySportingProfile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
             "description": "Not Found"
           },
           "503": {

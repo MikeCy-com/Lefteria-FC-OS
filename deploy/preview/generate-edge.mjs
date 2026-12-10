@@ -207,6 +207,8 @@ export const reviewedHiddenAdminEntries = [
   // Previously merged private APIs, individually reviewed against their WebAdmin endpoints.
   ['get','/api/admin/football/players/archived'],
   ['get','/api/admin/football/players/{playerId}/private-profile'],
+  ['get','/api/admin/football/players/{playerId}/sporting-publication'],
+  ['post','/api/admin/football/players/{playerId}/sporting-publication'],
   ['put','/api/admin/football/players/{playerId}/private-profile'],
   ['get','/api/admin/football/players/{playerId}/private-profile/lifecycle'],
   ['post','/api/admin/football/players/{playerId}/private-profile/lifecycle'],
@@ -430,6 +432,7 @@ export const reviewedHiddenMobileEntries = [
   ['post','/api/mobile/hub/training-achievements/guardian/share'],
   ['post','/api/mobile/hub/training-achievements/guardian/earned'],
   ['post','/api/mobile/hub/training-guardian-learning/summary'],
+  ['post','/api/mobile/family/sporting-publication/consent'],
   ['get','/api/mobile/hub/training-achievements/celebrations'],
   ['post','/api/mobile/hub/training-achievements/celebrations/acknowledge']
 ];

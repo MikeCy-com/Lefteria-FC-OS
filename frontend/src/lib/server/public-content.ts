@@ -21,12 +21,12 @@ export function publicNewsScope(url: URL): PublicNewsScope {
   return publicOrganization(url);
 }
 
-export function publicApi() {
+export function publicApi(timeoutMs = 3000) {
   const origin = new URL(INTERNAL_API_ORIGIN);
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid internal API origin.');
   return createApiClient({ baseUrl: origin.origin, fetch: (input, init) =>
     // No browser RequestEvent/cookies/Authorization enters this server client.
-    fetch(input, { ...init, headers: { accept: 'application/json' }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(3000) }) });
+    fetch(input, { ...init, headers: { accept: 'application/json' }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }) });
 }
 async function requestSite(organization: PublicOrganization, rejectRedirect = false): Promise<{ value: PublicSite | null; status: number }> {
   try {

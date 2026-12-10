@@ -33,6 +33,7 @@ const child = spawn(host, [dll, '--urls', origin, '--environment', 'Development'
     LegacyMobileBridge__FingerprintKey: '', LegacyMobileBridge__StartsAt: '', LegacyMobileBridge__EndsAt: '',
     Twilio__AccountSid: '', Twilio__AuthToken: '', Twilio__FromNumber: '',
     WebAdmin__Enabled: 'false', WebAdmin__Password: '', WebAdmin__ThrottleKey: '',
+    AcademySporting__PublicReadEnabled: 'false',
     ConnectionStrings__Postgres: 'Host=127.0.0.1;Port=1;Database=contract;Username=contract;Password=contract-only;Timeout=1'
   },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -87,6 +88,20 @@ try {
   assert.deepEqual(Object.keys(document.components.schemas.PublicLiveStatusFixture.properties).sort(),
     ['away_score', 'away_team', 'home_score', 'home_team', 'id', 'team_type']);
   assert.equal(document.paths['/api/live-match'], undefined);
+
+  const sportingProfile = document.paths['/api/public/academy/player-statistics'];
+  assert.deepEqual(Object.keys(sportingProfile), ['get']);
+  assert.equal(sportingProfile.get.operationId, 'GetPublicAcademyPlayerStatistics');
+  assert.equal(sportingProfile.get.security, undefined);
+  assert.deepEqual(sportingProfile.get.parameters.map(parameter => parameter.name), ['player_id']);
+  assert.deepEqual(Object.keys(sportingProfile.get.responses).sort(), ['200','400','404','503']);
+  assert.equal(sportingProfile.get.responses['200'].content['application/json'].schema.$ref,
+    '#/components/schemas/PublicAcademySportingProfile');
+  assert.deepEqual(Object.keys(document.components.schemas.PublicAcademySportingProfile.properties).sort(),
+    ['all_verified','coverage','current_season','organization_id','player_id']);
+  assert.deepEqual(Object.keys(document.components.schemas.PublicAcademyOfficialTotals.properties).sort(),
+    ['appearances','assists','average_minutes','closed_award_matches','goals','hat_tricks','minutes_played',
+      'observed_matches','player_of_the_game','statistics_incomplete','verified_matches']);
 
 
   const trialsAdmin = document.paths['/api/admin/trials/settings'];
@@ -272,6 +287,19 @@ try {
   assert.ok(responseParameters.some(parameter => parameter.name === 'event_type' && parameter.in === 'path' && parameter.required));
   assert.equal(document.paths['/api/mobile/events/{event_id}/attendance'], undefined,
     'The legacy attendance/MVP contract must not be replaced by a different RSVP shape.');
+
+  // The disabled sporting profile route must return before accessing the
+  // deliberately closed database and must not cache or index youth records.
+  const sportingUrl = origin + '/api/public/academy/player-statistics?player_id=synthetic-fixture';
+  const sportingDisabled = await fetch(sportingUrl);
+  assert.equal(sportingDisabled.status, 503);
+  assert.match(sportingDisabled.headers.get('cache-control') ?? '', /no-store/);
+  assert.equal(sportingDisabled.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+  assert.equal((await sportingDisabled.json()).code, 'public_academy_statistics_unavailable');
+  const sportingDuplicate = await fetch(sportingUrl + '&player_id=other');
+  assert.equal(sportingDuplicate.status, 400);
+  const sportingExtra = await fetch(sportingUrl + '&season=guessed');
+  assert.equal(sportingExtra.status, 400);
 
   const live = await fetch(`${origin}/api/health/live`);
   assert.equal(live.status, 200);

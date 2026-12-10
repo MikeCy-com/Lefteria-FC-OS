@@ -16,7 +16,8 @@ export async function verifyGuardianLearningSummary(browser,origin,viewports,res
         makeChild('fixture-first-team','Synthetic Club',false),
         makeChild('fixture-academy-ineligible','Synthetic Older Academy',true)];
       const token='iso-guardian-learning-parent';
-      const reads=[],progressReads=[];
+      const reads=[],progressReads=[],sportingRequests=[];
+      let sportingGranted=false,sportingRevision=0,sportingCanGrant=true;
       let deniedChild=null;
       let mode='ready',holdNext=null;
       const isSummaryRequest=request=>new URL(request.url()).pathname==='/api/mobile/hub/training-guardian-learning/summary';
@@ -42,6 +43,31 @@ export async function verifyGuardianLearningSummary(browser,origin,viewports,res
         if(teams){
           const child=children.find(child=>child.id===decodeURIComponent(teams[1]));
           assert.ok(child);return send(200,{player_id:child.id,organization_id:child.organization_id,teams:[]});
+        }
+        if(url.pathname==='/api/mobile/family/sporting-publication/consent'){
+          assert.equal(request.method(),'POST');assert.equal(url.search,'');
+          const body=request.postDataJSON();
+          const child=children.find(item=>item.id===body.player_id);
+          assert.ok(child&&child.team_type==='Academy','Sporting permission must select a linked Academy player.');
+          sportingRequests.push(body);
+          if(child!==children[0])return send(403,{code:'role_unavailable'});
+          if(body.operation==='read'){
+            assert.deepEqual(Object.keys(body),['player_id','operation']);
+          }else{
+            assert.deepEqual(Object.keys(body).sort(),['operation','player_id','policy_version','request_id','revision']);
+            assert.equal(body.policy_version,1);
+            assert.equal(body.revision,sportingRevision);
+            assert.match(body.request_id,/^[a-f0-9-]{36}$/);
+            if(body.operation==='grant'){
+              assert.equal(sportingCanGrant,true);assert.equal(sportingGranted,false);
+              sportingGranted=true;sportingRevision++;
+            }else if(body.operation==='withdraw'){
+              assert.equal(sportingGranted,true);
+              sportingGranted=false;sportingRevision++;
+            }else throw new Error('Unexpected sporting decision.');
+          }
+          return send(200,{player_id:child.id,status:sportingGranted?'granted':'not_granted',
+            revision:sportingRevision,policy_version:1,can_grant:sportingCanGrant});
         }
         if(isSummaryRequest(request)){
           assert.equal(request.method(),'POST');
@@ -84,6 +110,48 @@ export async function verifyGuardianLearningSummary(browser,origin,viewports,res
       await page.getByTestId('parent-home-child-profile').first().waitFor();
       assert.deepEqual(progressReads,[],'Home must not fetch child progress');
       assert.equal(await panel.count(),0,'Child classroom summary belongs to the selected profile');
+      // Sporting publication controls belong to the exact child profile.
+      const sporting=page.getByTestId('guardian-sporting-publication');
+      const openProfile=child=>page.getByTestId('parent-home-child-profile').filter({hasText:child.name}).click();
+      const closeProfile=async()=>{
+        await page.getByTestId('mobile-header-back').click();
+        await page.getByTestId('parent-home-child-profile').first().waitFor();
+      };
+      assert.equal(await sporting.count(),0);
+      await openProfile(children[0]);await sporting.waitFor();
+      assert.equal(sportingRequests.length,0,'No sporting consent request until the parent opens the control.');
+      await sporting.getByRole('button',{name:'Δημοσίευση αγωνιστικών στατιστικών'}).click();
+      const grantButton=sporting.getByRole('button',{name:'Δίνω άδεια',exact:true});
+      await grantButton.waitFor();
+      assert.equal(await grantButton.isEnabled(),false);
+      await sporting.getByRole('checkbox').check();
+      await grantButton.click();
+      const withdrawButton=sporting.getByRole('button',{name:'Ανάκληση άδειας'});
+      await withdrawButton.waitFor();
+      await sporting.getByText('Η άδεια καταχωρίστηκε. Δεν σημαίνει ότι τα στατιστικά έχουν δημοσιευτεί.',{exact:true}).waitFor();
+      sportingCanGrant=false;
+      await sporting.getByRole('button',{name:'Επανέλεγχος άδειας'}).click();
+      await withdrawButton.waitFor();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="guardian-sporting-publication"] .withdraw')?.disabled===false);
+      await withdrawButton.click();
+      await sporting.getByText('Η άδεια ανακλήθηκε.',{exact:true}).waitFor();
+      assert.equal(await grantButton.count(),0,'Closed intake must not offer a new grant.');
+      assert.equal(sportingRevision,2);
+      assert.deepEqual(sportingRequests.map(x=>x.operation),['read','grant','read','withdraw']);
+      await closeProfile();
+      await openProfile(children[1]);await sporting.waitFor();
+      assert.equal(await sporting.getByText('Έχει δοθεί άδεια',{exact:true}).count(),0);
+      await sporting.getByRole('button',{name:'Δημοσίευση αγωνιστικών στατιστικών'}).click();
+      await sporting.getByText('Η άδεια είναι διαθέσιμη μόνο στον επαληθευμένο κηδεμόνα που έχει δικαίωμα να αποφασίζει για τον παίκτη.',{exact:true}).waitFor();
+      assert.equal(await grantButton.count(),0);assert.equal(await withdrawButton.count(),0);
+      assert.equal(sportingRequests.at(-1).player_id,children[1].id);
+      await closeProfile();
+      await openProfile(children[2]);await page.getByTestId('parent-child-open-progress').waitFor();
+      assert.equal(await sporting.count(),0,'First Team must not mount Academy permission controls.');
+      await closeProfile();
+      assert.equal(sportingRequests.length,5);
+      assert.deepEqual(progressReads,[]);
+      results.push({kind:'synthetic-guardian-sporting-publication',viewport:viewport.name,route:'/app?tab=children'});
       await openChildProgress(children[0]);
       await panel.waitFor();
       assert.deepEqual(progressReads,[children[0].id]);

@@ -1145,6 +1145,280 @@ BEGIN
     RAISE EXCEPTION 'Manager read restricted guardian activation status';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
+  -- Sporting statistics require their own original-guardian permission,
+  -- even when the guardian has already opted into educational sharing.
+  DECLARE
+    sporting_grant uuid:=gen_random_uuid();sporting_withdraw uuid:=gen_random_uuid();
+    sporting_regrant uuid:=gen_random_uuid();sporting_review uuid:=gen_random_uuid();
+    sporting_reply jsonb;snapshot_digest text;fixture_snapshot integer:=99552;
+  BEGIN
+    sporting_reply:=club.academy_sporting_guardian_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply IS DISTINCT FROM '{"status":"not_granted","revision":0,"policy_version":1}'::jsonb
+      OR club.current_academy_sporting_consent(fixture_player_id) IS NOT NULL
+      OR club.read_approved_academy_official_statistics(fixture_player_id,NULL) IS NOT NULL
+      THEN RAISE EXCEPTION 'sporting_publication_default_off'; END IF;
+    -- Exercise the same narrow facade used by the authenticated Parent API.
+    sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+      'status','not_granted','revision',0,'policy_version',1,'can_grant',false)
+      THEN RAISE EXCEPTION 'sporting_controls_disabled_read'; END IF;
+    sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+      'organization_id','lefteria_fc_academy','policy_version',1,'revision',0,'consent_revision',NULL,
+      'approved',false,'has_recorded_approval',false,'can_approve',false,'publication_eligible',false)
+      THEN RAISE EXCEPTION 'sporting_staff_default_off'; END IF;
+    BEGIN
+      PERFORM club.webadmin_academy_sporting_publication(manager_digest,fixture_player_id,'read',NULL,NULL,NULL);
+      RAISE EXCEPTION 'sporting_staff_closed_gate_manager_read';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM club.webadmin_academy_sporting_publication(admin_digest,unrelated_player_id,'read',NULL,NULL,NULL);
+      RAISE EXCEPTION 'sporting_staff_unlisted_player_read';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'grant',1,0,gen_random_uuid());
+      RAISE EXCEPTION 'sporting_controls_disabled_grant';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    BEGIN
+      PERFORM club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,unrelated_player_id,'read',NULL,NULL,NULL);
+      RAISE EXCEPTION 'sporting_controls_other_child';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM club.mobile_academy_sporting_consent(share_parent_sid,2,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+      RAISE EXCEPTION 'sporting_controls_stale_session';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    -- The configured reviewer must have the current Super Admin authority.
+    UPDATE club.academy_sporting_control_release SET enabled=true,reviewed_by=manager_id,reviewed_at=statement_timestamp()
+      WHERE id='guardian_staff';
+    sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply->>'can_grant' IS DISTINCT FROM 'false'
+      THEN RAISE EXCEPTION 'sporting_controls_unqualified_reviewer'; END IF;
+    UPDATE club.academy_sporting_control_release SET reviewed_by=admin_id WHERE id='guardian_staff';
+    sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply->>'can_grant' IS DISTINCT FROM 'true'
+      THEN RAISE EXCEPTION 'sporting_controls_reviewed_gate'; END IF;
+    BEGIN
+      PERFORM club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',0,gen_random_uuid(),gen_random_uuid());
+      RAISE EXCEPTION 'sporting_publication_staff_invented_guardian_permission';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM club.academy_sporting_guardian_consent(share_parent_sid,2,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'grant',1,0,gen_random_uuid());
+      RAISE EXCEPTION 'sporting_publication_stale_session';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM club.academy_sporting_guardian_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,unrelated_player_id,'grant',1,0,gen_random_uuid());
+      RAISE EXCEPTION 'sporting_publication_unrelated_child';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM club.academy_sporting_guardian_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'grant',2,0,gen_random_uuid());
+      RAISE EXCEPTION 'sporting_publication_unknown_policy';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'grant',1,0,sporting_grant);
+    IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+      'status','granted','revision',1,'policy_version',1,'can_grant',true)
+      OR club.current_academy_sporting_consent(fixture_player_id) IS DISTINCT FROM sporting_grant
+      OR club.academy_sporting_publication_allowed(fixture_player_id)
+      THEN RAISE EXCEPTION 'sporting_publication_guardian_grant_without_staff_review'; END IF;
+    BEGIN
+      PERFORM club.webadmin_academy_sporting_publication(manager_digest,fixture_player_id,'approve',0,sporting_grant,gen_random_uuid());
+      RAISE EXCEPTION 'sporting_publication_manager_exceeded_authority';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    UPDATE club.academy_sporting_control_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL
+      WHERE id='guardian_staff';
+    sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply->>'can_approve' IS DISTINCT FROM 'false' OR sporting_reply->>'consent_revision' IS DISTINCT FROM sporting_grant::text
+      THEN RAISE EXCEPTION 'sporting_staff_closed_gate_permission'; END IF;
+    BEGIN
+      PERFORM club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',0,sporting_grant,sporting_review);
+      RAISE EXCEPTION 'sporting_staff_closed_gate_approval';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+    UPDATE club.academy_sporting_control_release SET enabled=true,reviewed_by=admin_id,reviewed_at=statement_timestamp()
+      WHERE id='guardian_staff';
+    sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'read',NULL,NULL,NULL);
+    IF sporting_reply->>'can_approve' IS DISTINCT FROM 'true' OR sporting_reply->>'approved' IS DISTINCT FROM 'false'
+      THEN RAISE EXCEPTION 'sporting_staff_current_permission_not_reviewable'; END IF;
+    sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',0,sporting_grant,sporting_review);
+    IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+      'organization_id','lefteria_fc_academy','policy_version',1,'revision',1,'approved',true,
+      'consent_revision',sporting_grant,'has_recorded_approval',true,'can_approve',false,'publication_eligible',false)
+      OR club.academy_sporting_publication_allowed(fixture_player_id)
+      OR club.read_approved_academy_official_statistics(fixture_player_id,NULL) IS NOT NULL
+      THEN RAISE EXCEPTION 'sporting_publication_unlisted_player_exposed'; END IF;
+    sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',0,sporting_grant,sporting_review);
+    IF sporting_reply->>'revision' IS DISTINCT FROM '1'
+      OR sporting_reply->>'approved' IS DISTINCT FROM 'true'
+      THEN RAISE EXCEPTION 'sporting_staff_review_replay'; END IF;
+    BEGIN
+      PERFORM club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',0,sporting_grant,gen_random_uuid());
+      RAISE EXCEPTION 'sporting_staff_stale_revision';
+    EXCEPTION WHEN unique_violation THEN NULL; END;
+
+    -- Prove the publication predicate using the real roster projection and
+    -- readiness tables. Isolate this temporary snapshot from the other tests.
+    BEGIN
+      SELECT digest INTO snapshot_digest FROM public_content.import_state WHERE id='initial';
+      IF snapshot_digest IS NULL THEN
+        snapshot_digest:=md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text);
+        INSERT INTO public_content.import_state(id,digest,source_repository,source_commit,environment,documents_count,sources_count,applied_at)
+          VALUES('initial',snapshot_digest,'MikeCy-com/Lefteria-FC',repeat('a',40),'development',0,0,clock_timestamp());
+      END IF;
+      INSERT INTO public_sections.snapshots(version,digest,base_public_digest,source_repository,source_commit,
+        environment,exported_at,applied_at,documents_count,sources_count,issues_count)
+        VALUES(fixture_snapshot,md5(gen_random_uuid()::text)||md5(gen_random_uuid()::text),snapshot_digest,
+          'MikeCy-com/Lefteria-FC',repeat('a',40),'development',clock_timestamp(),clock_timestamp(),1,0,0);
+      INSERT INTO public_sections.documents(snapshot_version,kind,organization_id,id,data_json,display_order)
+        VALUES(fixture_snapshot,'player','lefteria_fc_academy',fixture_player_id,
+          jsonb_build_object('id',fixture_player_id,'organization_id','lefteria_fc_academy','team_type','Academy',
+            'name','Synthetic S.','academy_group_ids',jsonb_build_array(fixture_group_id)),0);
+      INSERT INTO public_sections.current(id,snapshot_version) VALUES('current',fixture_snapshot)
+        ON CONFLICT(id) DO UPDATE SET snapshot_version=excluded.snapshot_version;
+      INSERT INTO club.academy_group_profiles(organization_id,group_id,is_public,updated_by,season)
+        VALUES('lefteria_fc_academy',fixture_group_id,true,admin_id,'2026/27')
+        ON CONFLICT(organization_id,group_id) DO UPDATE SET is_public=true;
+
+      IF club.academy_sporting_publication_allowed(fixture_player_id) IS DISTINCT FROM true
+        OR club.academy_sporting_publication_allowed(unrelated_player_id)
+        THEN RAISE EXCEPTION 'sporting_publication_verified_roster_scope'; END IF;
+      UPDATE club.academy_group_profiles SET is_public=false WHERE group_id=fixture_group_id;
+      IF club.academy_sporting_publication_allowed(fixture_player_id)
+        THEN RAISE EXCEPTION 'sporting_publication_hidden_group'; END IF;
+      UPDATE club.academy_group_profiles SET is_public=true WHERE group_id=fixture_group_id;
+      UPDATE identity.mobile_identities SET is_active=false WHERE id=original_parent_id;
+      IF club.academy_sporting_publication_allowed(fixture_player_id)
+        THEN RAISE EXCEPTION 'sporting_publication_disabled_guardian'; END IF;
+      UPDATE identity.mobile_identities SET is_active=true WHERE id=original_parent_id;
+      IF club.academy_sporting_publication_allowed(fixture_player_id) IS DISTINCT FROM true
+        THEN RAISE EXCEPTION 'sporting_publication_eligible_record_missing'; END IF;
+      sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'read',NULL,NULL,NULL);
+      IF sporting_reply->>'publication_eligible' IS DISTINCT FROM 'true'
+        OR sporting_reply->>'approved' IS DISTINCT FROM 'true'
+        THEN RAISE EXCEPTION 'sporting_staff_roster_eligibility'; END IF;
+      -- Even with both individual decisions, the global read release is
+      -- disabled until the operator explicitly reviews it.
+      IF public_content.read_academy_sporting_profile(fixture_player_id) IS NOT NULL
+        THEN RAISE EXCEPTION 'sporting_profile_release_default_off'; END IF;
+      INSERT INTO club.calendar_import_state(id,digest,roster_digest,source_commit,environment,time_zone,is_complete,
+        exported_at,applied_at,counts_json,manifest_bytes)
+        VALUES('initial',repeat('c',64),repeat('a',64),repeat('a',40),'development','Asia/Nicosia',true,
+          statement_timestamp(),clock_timestamp(),'{"quarantined_rows":0}'::jsonb,decode('7b7d','hex'))
+        ON CONFLICT(id) DO NOTHING;
+      INSERT INTO public_sections.documents(snapshot_version,kind,organization_id,id,data_json,display_order)
+        VALUES(fixture_snapshot,'season','lefteria_fc_academy','sporting-current-season',
+          '{"id":"sporting-current-season","organization_id":"lefteria_fc_academy","name":"2026/27","is_current":true,"is_archived":false,"competitions":[]}'::jsonb,1);
+      UPDATE public_sections.snapshots SET documents_count=2 WHERE version=fixture_snapshot;
+      UPDATE public_content.academy_sporting_profile_release SET enabled=true,reviewed_by=admin_id,reviewed_at=statement_timestamp()
+        WHERE id='public';
+      sporting_reply:=public_content.read_academy_sporting_profile(fixture_player_id);
+      IF sporting_reply IS NULL OR sporting_reply->>'player_id' IS DISTINCT FROM fixture_player_id
+        OR (sporting_reply @> '{"organization_id":"lefteria_fc_academy","coverage":"verified_native_official_only",
+          "all_verified":{"observed_matches":0,"verified_matches":0,"statistics_incomplete":true,"appearances":null,"goals":null,"player_of_the_game":null},
+          "current_season":{"id":"sporting-current-season","name":"2026/27","statistics":{"appearances":null,"minutes_played":null}}}') IS DISTINCT FROM true
+        OR (SELECT count(*) FROM jsonb_object_keys(sporting_reply))<>5
+        OR (SELECT count(*) FROM jsonb_object_keys(sporting_reply->'all_verified'))<>11
+        OR public_content.read_academy_sporting_profile(unrelated_player_id) IS NOT NULL
+        THEN RAISE EXCEPTION 'sporting_profile_verified_envelope'; END IF;
+
+      INSERT INTO public_sections.documents(snapshot_version,kind,organization_id,id,data_json,display_order)
+        VALUES(fixture_snapshot,'season','lefteria_fc_academy','sporting-conflicting-season',
+          '{"id":"sporting-conflicting-season","organization_id":"lefteria_fc_academy","name":"2027/28","is_current":true,"is_archived":false,"competitions":[]}'::jsonb,2);
+      UPDATE public_sections.snapshots SET documents_count=3 WHERE version=fixture_snapshot;
+      sporting_reply:=public_content.read_academy_sporting_profile(fixture_player_id);
+      IF sporting_reply IS NULL OR sporting_reply->'current_season' IS DISTINCT FROM 'null'::jsonb
+        THEN RAISE EXCEPTION 'sporting_profile_ambiguous_current_season'; END IF;
+      DELETE FROM public_sections.documents WHERE snapshot_version=fixture_snapshot AND id='sporting-conflicting-season'
+        AND kind='season' AND organization_id='lefteria_fc_academy';
+      UPDATE public_sections.snapshots SET documents_count=2 WHERE version=fixture_snapshot;
+      UPDATE club.academy_group_profiles SET is_public=false WHERE group_id=fixture_group_id;
+      IF public_content.read_academy_sporting_profile(fixture_player_id) IS NOT NULL
+        THEN RAISE EXCEPTION 'sporting_profile_hidden_group_exposed'; END IF;
+      UPDATE club.academy_group_profiles SET is_public=true WHERE group_id=fixture_group_id;
+      UPDATE public_content.academy_sporting_profile_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL WHERE id='public';
+      IF public_content.read_academy_sporting_profile(fixture_player_id) IS NOT NULL
+        THEN RAISE EXCEPTION 'sporting_profile_release_withdrawal_failed'; END IF;
+      UPDATE public_content.academy_sporting_profile_release SET enabled=true,reviewed_by=admin_id,reviewed_at=statement_timestamp()
+        WHERE id='public';
+
+      UPDATE club.academy_sporting_control_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL
+        WHERE id='guardian_staff';
+      sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'status','granted','revision',1,'policy_version',1,'can_grant',false)
+        THEN RAISE EXCEPTION 'sporting_controls_closed_gate_existing_permission'; END IF;
+      -- Intake is closed but publication is still enabled. Withdrawal must
+      -- immediately invalidate the existing publication, not just hide UI.
+      sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'withdraw',1,1,sporting_withdraw);
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'status','not_granted','revision',2,'policy_version',1,'can_grant',false)
+        OR club.academy_sporting_publication_allowed(fixture_player_id)
+        OR club.read_approved_academy_official_statistics(fixture_player_id,NULL) IS NOT NULL
+        OR public_content.read_academy_sporting_profile(fixture_player_id) IS NOT NULL
+        THEN RAISE EXCEPTION 'sporting_publication_withdrawal_failed'; END IF;
+      sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'read',NULL,NULL,NULL);
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'organization_id','lefteria_fc_academy','policy_version',1,'revision',1,'consent_revision',NULL,
+        'approved',false,'has_recorded_approval',true,'can_approve',false,'publication_eligible',false)
+        THEN RAISE EXCEPTION 'sporting_staff_revoked_guardian_review'; END IF;
+      UPDATE club.academy_sporting_control_release SET enabled=true,reviewed_by=admin_id,reviewed_at=statement_timestamp()
+        WHERE id='guardian_staff';
+      sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'grant',1,0,sporting_grant);
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'status','not_granted','revision',2,'policy_version',1,'can_grant',true)
+        OR club.academy_sporting_publication_allowed(fixture_player_id)
+        THEN RAISE EXCEPTION 'sporting_publication_old_consent_replay'; END IF;
+      sporting_reply:=club.mobile_academy_sporting_consent(share_parent_sid,1,original_parent_id,
+        '35799123456','parent',share_exp,fixture_player_id,'grant',1,2,sporting_regrant);
+      IF sporting_reply IS DISTINCT FROM jsonb_build_object('player_id',fixture_player_id,
+        'status','granted','revision',3,'policy_version',1,'can_grant',true)
+        OR club.academy_sporting_publication_allowed(fixture_player_id)
+        THEN RAISE EXCEPTION 'sporting_publication_regrant_reused_old_review'; END IF;
+      sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',0,sporting_grant,sporting_review);
+      IF sporting_reply->>'approved' IS DISTINCT FROM 'false'
+        OR club.academy_sporting_publication_allowed(fixture_player_id)
+        THEN RAISE EXCEPTION 'sporting_publication_old_review_replay'; END IF;
+      BEGIN
+        PERFORM club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',1,sporting_grant,gen_random_uuid());
+        RAISE EXCEPTION 'sporting_staff_old_guardian_revision';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'approve',1,sporting_regrant,gen_random_uuid());
+      IF sporting_reply->>'approved' IS DISTINCT FROM 'true'
+        OR club.academy_sporting_publication_allowed(fixture_player_id) IS DISTINCT FROM true
+        THEN RAISE EXCEPTION 'sporting_publication_new_review_required'; END IF;
+      UPDATE club.academy_sporting_control_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL
+        WHERE id='guardian_staff';
+      sporting_reply:=club.webadmin_academy_sporting_publication(admin_digest,fixture_player_id,'withdraw',2,NULL,gen_random_uuid());
+      IF sporting_reply->>'approved' IS DISTINCT FROM 'false'
+        OR sporting_reply->>'has_recorded_approval' IS DISTINCT FROM 'false'
+        OR sporting_reply->>'can_approve' IS DISTINCT FROM 'false'
+        OR sporting_reply->>'revision' IS DISTINCT FROM '3'
+        OR club.academy_sporting_publication_allowed(fixture_player_id)
+        OR public_content.read_academy_sporting_profile(fixture_player_id) IS NOT NULL
+        THEN RAISE EXCEPTION 'sporting_publication_staff_withdrawal'; END IF;
+      -- Revoke the temporary setup, including all test-only revisions in it,
+      -- without altering the durable fixture used by the remaining assertions.
+      RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback sporting public snapshot fixture';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN
+      IF SQLERRM<>'rollback sporting public snapshot fixture' THEN RAISE; END IF;
+    END;
+    IF club.current_academy_sporting_consent(fixture_player_id) IS DISTINCT FROM sporting_grant
+      THEN RAISE EXCEPTION 'sporting_publication_fixture_rollback'; END IF;
+    UPDATE club.academy_sporting_control_release SET enabled=false,reviewed_by=NULL,reviewed_at=NULL
+      WHERE id='guardian_staff';
+  END;
+
   -- A parent's invoice is visible only if BOTH the payer identity and the
   -- currently verified exact child match. A payer reference alone must not
   -- expose a second active Academy player's private charge.
@@ -1294,6 +1568,18 @@ BEGIN
     RAISE EXCEPTION 'Delegated family access became social sharing consent';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
+  BEGIN
+    PERFORM club.academy_sporting_guardian_consent(share_delegate_sid,1,second_guardian_id,
+      '35799123459','parent',share_exp,fixture_player_id,'grant',1,0,gen_random_uuid());
+    RAISE EXCEPTION 'sporting_publication_delegated_guardian';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  BEGIN
+    PERFORM club.mobile_academy_sporting_consent(share_delegate_sid,1,second_guardian_id,
+      '35799123459','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    RAISE EXCEPTION 'sporting_controls_delegated_guardian_read';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   -- A phone-delegated parent must reference their own permission ID. No
   -- caller, even the DB owner, may silently manufacture another root.
   BEGIN
@@ -1371,6 +1657,15 @@ BEGIN
     PERFORM hub.training_guardian_share_consent(share_parent_sid,1,original_parent_id,
       '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL);
     RAISE EXCEPTION 'Revoked original proof retained sharing consent access';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF club.current_academy_sporting_consent(fixture_player_id) IS NOT NULL
+    OR club.academy_sporting_publication_allowed(fixture_player_id)
+    OR club.read_approved_academy_official_statistics(fixture_player_id,NULL) IS NOT NULL
+    THEN RAISE EXCEPTION 'sporting_publication_revoked_original_proof'; END IF;
+  BEGIN
+    PERFORM club.academy_sporting_guardian_consent(share_parent_sid,1,original_parent_id,
+      '35799123456','parent',share_exp,fixture_player_id,'read',NULL,NULL,NULL);
+    RAISE EXCEPTION 'sporting_publication_revoked_guardian_read';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   -- Original proof revocation also kills a freshly reissued grant:
   -- no stale mobile token or surviving delegated Parent identity can revive it.
