@@ -21,7 +21,7 @@ export async function verifyPlayer360Navigation(browser,base) {
         official_number:12,official_position:'Forward',biography:'Fixture biography',preferred_position:'',
         preferred_number:null,has_portrait:false,revision:0,updated_at:null};
       const errors=[], prompts=[];
-      let accept=false, started, status=200, privateReads=0;
+      let accept=false, started, status=200, privateReads=0,historyReads=0,historyCorrected=false;
       page.setDefaultTimeout(12000);
       page.on('pageerror',error=>errors.push(error.stack??error.message));
       page.on('dialog',dialog=>{
@@ -43,6 +43,18 @@ export async function verifyPlayer360Navigation(browser,base) {
           case '/api/admin/football/group-players':
             return send(200,{organization_id:scope,ready:true,offset:0,limit:20,total:scope===owner?1:0,players:scope===owner?[player]:[],
               ...(url.searchParams.has('group_id')?{group_id:url.searchParams.get('group_id')}: {})});
+          case '/api/admin/academy/training/players/'+id+'/history': {
+            assert.equal(request.method(),'GET');
+            assert.equal(scope,owner);historyReads++;
+            const from=url.searchParams.get('start'),to=url.searchParams.get('end');
+            return send(200,{organization_id:owner,player_id:id,from,to,rows:[
+              {event_id:'ci-old',day:from,title:'Synthetic historical training',attendance:historyCorrected?'absent':'present',attendance_source:'os_manager',rsvp:'going'},
+              {event_id:'ci-rsvp',day:to,title:'Synthetic RSVP only',attendance:null,attendance_source:'not_recorded',rsvp:'going'}
+            ]});
+          }
+          case '/api/admin/academy/training':
+          case '/api/admin/academy/training/':
+            return send(200,{organization_id:owner,group_id:url.searchParams.get('group_id'),from:url.searchParams.get('start'),to:url.searchParams.get('end'),total:0,sessions:[]});
           case '/api/admin/football/players/'+id+'/private-profile':
             if(request.method()==='PUT'){
               const data=request.postDataJSON();
@@ -78,10 +90,28 @@ export async function verifyPlayer360Navigation(browser,base) {
         await workspace.waitFor({state:'hidden'});
       }
 
+      await open(directory+direct);
+      await workspace.waitFor({state:'visible'});
+      await workspace.getByRole('button',{name:'Παρουσίες',exact:true}).click();
+      const attendance=page.getByTestId('player360-recorded-attendance');
+      await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
+      assert.equal(await attendance.getByTestId('player360-history-present').innerText(),'1');
+      assert.equal(await attendance.getByTestId('player360-history-absent').innerText(),'0');
+      assert.equal(await attendance.getByTestId('player360-history-unrecorded').innerText(),'1');
+      assert.equal(await attendance.getByTestId('player360-recorded-attendance-rows').locator('li').count(),2);
+      historyCorrected=true;
+      await attendance.getByTestId('player360-attendance-history-refresh').click();
+      await attendance.getByText('Απών',{exact:true}).waitFor();
+      assert.equal(await attendance.getByTestId('player360-history-present').innerText(),'0');
+      assert.equal(await attendance.getByTestId('player360-history-absent').innerText(),'1');
+      await back.click();
+      await attendance.waitFor({state:'hidden'});
+      const priorHistoryReads=historyReads;
       const priorPrivateReads=privateReads;
       await open('/admin/groups?organization_id='+club+'&view=players'+direct+'&group_id='+group);
       await page.getByTestId('admin-players-empty').waitFor({state:'visible'});
       assert.equal(privateReads,priorPrivateReads,'First Team direct route must not request the Academy private profile');
+      assert.equal(historyReads,priorHistoryReads,'First Team must not request Academy attendance history');
       assert.equal(await back.isVisible(),false);
       const teams=page.getByTestId('admin-directory-teams');
       const choosePlayer=async()=>{

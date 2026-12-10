@@ -21,6 +21,11 @@ DECLARE
   v_city uuid:=gen_random_uuid();v_site uuid:=gen_random_uuid();v_other_site uuid:=gen_random_uuid();v_scope uuid:=gen_random_uuid();
   v_foreign uuid:=gen_random_uuid();v_foreign_digest text:=repeat('e',64);
   v_other_group text:='ci_other_'||left(replace(gen_random_uuid()::text,'-',''),16);
+  v_super uuid:=gen_random_uuid();v_super_digest text:=repeat('7',64);
+  v_rsvp_event text:='ci_history_rsvp_'||left(replace(gen_random_uuid()::text,'-',''),16);
+  v_cancel_event text:='ci_history_cancel_'||left(replace(gen_random_uuid()::text,'-',''),16);
+  v_unknown_event text:='ci_history_unknown_'||left(replace(gen_random_uuid()::text,'-',''),16);
+  v_history jsonb;v_old jsonb;v_rsvp jsonb;
 BEGIN
   INSERT INTO club.roster_import_state(
     id,digest,source_repository,source_commit,environment,
@@ -233,6 +238,68 @@ BEGIN
       USING ERRCODE='ZX003';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  -- Exact-child history preserves corrected evidence across a group move.
+  INSERT INTO identity.admin_accounts(id,username,display_name,role,is_active,password_hash)
+    VALUES(v_super,'ci_history_'||left(v_super::text,8),'CI History Admin','super_admin',true,'ci_not_real');
+  INSERT INTO identity.admin_organization_grants(admin_account_id,organization_id) VALUES(v_super,v_owner);
+  INSERT INTO identity.admin_sessions(id,token_digest,admin_account_id,credential_digest,created_at,expires_at)
+    VALUES(gen_random_uuid(),v_super_digest,v_super,repeat('b',64),clock_timestamp(),clock_timestamp()+interval '1 hour');
+  INSERT INTO migration.calendar_source_documents(collection,ordinal,import_digest,disposition,target_kind,target_id,source_json)
+    VALUES ('training_sessions',1,v_calendar_digest,'item','training',v_rsvp_event,'{}'),
+           ('training_sessions',2,v_calendar_digest,'item','training',v_cancel_event,'{}'),
+           ('training_sessions',3,v_calendar_digest,'item','training',v_unknown_event,'{}');
+  INSERT INTO club.calendar_items(kind,id,organization_id,source_collection,source_ordinal,
+    event_type,status,is_cancelled,is_archived,cancel_reason,content_status,staff_day,staff_end_day,
+    member_day,member_end_day,staff_projection_json,member_projection_json)
+    VALUES ('training',v_rsvp_event,v_owner,'training_sessions',1,'training',NULL,false,false,NULL,NULL,
+      DATE '2026-11-09',DATE '2026-11-09',NULL,NULL,'{"title":"CI RSVP only"}',NULL),
+      ('training',v_cancel_event,v_owner,'training_sessions',2,'training',NULL,true,false,NULL,NULL,
+      DATE '2026-11-09',DATE '2026-11-09',NULL,NULL,'{"title":"CI cancelled"}',NULL),
+      ('training',v_unknown_event,v_owner,'training_sessions',3,'training',NULL,false,false,NULL,NULL,
+      DATE '2026-11-09',DATE '2026-11-09',NULL,NULL,'{"title":"CI no evidence"}',NULL);
+  INSERT INTO club.calendar_item_scopes(kind,event_id,scope_kind,record_id,organization_id,team_id,academy_group_id)
+    VALUES ('training',v_rsvp_event,'group',v_other_group,v_owner,NULL,v_other_group),
+      ('training',v_cancel_event,'group',v_other_group,v_owner,NULL,v_other_group),
+      ('training',v_unknown_event,'group',v_other_group,v_owner,NULL,v_other_group),
+      ('training',v_event,'group',v_other_group,v_owner,NULL,v_other_group);
+  INSERT INTO club.calendar_responses(collection,kind,event_id,player_id,organization_id,status,updated_at)
+    VALUES ('availability','training',v_rsvp_event,v_player,v_owner,'going',clock_timestamp()),
+           ('attendance','training',v_cancel_event,v_player,v_owner,'present',clock_timestamp());
+  UPDATE club.players SET primary_academy_group_id=v_other_group WHERE organization_id=v_owner AND id=v_player;
+  v_history:=club.read_admin_academy_player_attendance_history(v_super_digest,v_owner,v_player,DATE '2026-11-01',DATE '2026-11-30');
+  SELECT row INTO v_old FROM jsonb_array_elements(v_history->'rows') row WHERE row->>'event_id'=v_event;
+  SELECT row INTO v_rsvp FROM jsonb_array_elements(v_history->'rows') row WHERE row->>'event_id'=v_rsvp_event;
+  IF v_history->>'player_id' IS DISTINCT FROM v_player OR jsonb_array_length(v_history->'rows')<>2
+    OR v_old->>'attendance' IS DISTINCT FROM 'absent' OR v_old->>'attendance_source' IS DISTINCT FROM 'os_manager'
+    OR v_old->>'rsvp' IS DISTINCT FROM 'going'
+    OR v_rsvp->'attendance' IS DISTINCT FROM 'null'::jsonb
+    OR v_rsvp->>'attendance_source' IS DISTINCT FROM 'not_recorded' OR v_rsvp->>'rsvp' IS DISTINCT FROM 'going'
+    OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_history->'rows') row
+      WHERE row ? 'player_id' OR row ? 'recorded_by' OR row ? 'actor_id')
+  THEN RAISE EXCEPTION 'Recorded history lost corrected evidence, conflated RSVP, or duplicated an event'; END IF;
+  IF jsonb_array_length(club.read_admin_academy_player_attendance_history(
+      v_super_digest,v_owner,v_outsider,DATE '2026-11-01',DATE '2026-11-30')->'rows')<>0
+  THEN RAISE EXCEPTION 'History leaked another player'; END IF;
+  BEGIN
+    PERFORM club.read_admin_academy_player_attendance_history(v_foreign_digest,v_owner,v_player,DATE '2026-11-01',DATE '2026-11-30');
+    RAISE EXCEPTION 'Location manager received cross-group historical records';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM club.read_admin_academy_player_attendance_history(v_super_digest,'lefteria_fc',v_player,DATE '2026-11-01',DATE '2026-11-30');
+    RAISE EXCEPTION 'Wrong organization was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN
+    PERFORM club.read_admin_academy_player_attendance_history(v_super_digest,v_owner,v_player,DATE '2024-01-01',DATE '2026-11-30');
+    RAISE EXCEPTION 'Oversized historical range accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=v_super_digest;
+  BEGIN
+    PERFORM club.read_admin_academy_player_attendance_history(v_super_digest,v_owner,v_player,DATE '2026-11-01',DATE '2026-11-30');
+    RAISE EXCEPTION 'Revoked session read history';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  -- Restore the original fixture for the existing mobile acceptance.
+  UPDATE club.players SET primary_academy_group_id=v_group WHERE organization_id=v_owner AND id=v_player;
+  DELETE FROM club.calendar_item_scopes WHERE kind='training' AND event_id=v_event AND record_id=v_other_group;
   PERFORM pg_temp.check_mobile_coach_training_attendance(
     v_staff,v_group,v_other_group,v_event,v_player,v_outsider,v_site);
 END $attendance_lifecycle$;

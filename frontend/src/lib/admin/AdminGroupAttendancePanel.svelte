@@ -11,9 +11,9 @@
     historical_attendance:Status;attendance:Status;attendance_source:'legacy_import'|'os_manager'|'not_recorded';version:number};
   type Register={organization_id:'lefteria_fc_academy';event_id:string;day:string;title:string;
     is_cancelled:boolean;is_archived:boolean;writable:boolean;total:number;players:Player[]};
-  let {groupId,actorId,canRead=false,canWrite=false,playerId=null,playerName=''}:{
+  let {groupId,actorId,canRead=false,canWrite=false,playerId=null,playerName='',onAttendanceChanged}:{
     groupId:string;actorId:string;canRead:boolean;canWrite:boolean;
-    playerId?:string|null;playerName?:string;
+    playerId?:string|null;playerName?:string;onAttendanceChanged?:()=>void;
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const base='/api/admin/academy/training';
@@ -134,8 +134,10 @@
       if(x.event_id!==event||x.player_id!==row.player_id||x.status!==status||
         !Number.isSafeInteger(x.version)||typeof x.changed!=='boolean')
         throw Error('Μη επαληθευμένη καταχώριση.');
+      if(ownerActor!==actorId||group!==groupId||event!==eventId||!canRead||!canWrite)return;
       message='Η παρουσία καταχωρίστηκε με επιβεβαίωση του συστήματος.';
       refreshRegister++;
+      onAttendanceChanged?.();
     }catch(e){error=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';}
     finally{saving='';}
   }

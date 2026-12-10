@@ -31,6 +31,7 @@ BEGIN
   FOREACH v_oid IN ARRAY ARRAY[
     'club.read_admin_academy_training_sessions(text,text,text,date,date)'::regprocedure::oid,
     'club.read_admin_academy_training_attendance(text,text,text)'::regprocedure::oid,
+    'club.read_admin_academy_player_attendance_history(text,text,text,date,date)'::regprocedure::oid,
     'club.record_admin_academy_training_attendance(text,text,text,text,text,integer)'::regprocedure::oid
   ] LOOP
     IF NOT (SELECT prosecdef AND prolang=(
@@ -43,6 +44,8 @@ BEGIN
   END LOOP;
 END $boundary$;
 
+REVOKE ALL ON FUNCTION club.read_admin_academy_player_attendance_history(text,text,text,date,date) FROM PUBLIC, :"admin_auth_role", :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_admin_academy_player_attendance_history(text,text,text,date,date) TO :"admin_auth_role";
 GRANT USAGE ON SCHEMA club TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION club.admin_training_event_scope_allowed(uuid,text,text) FROM PUBLIC, :"admin_auth_role", :"app_role";
 GRANT EXECUTE ON FUNCTION club.read_admin_academy_training_sessions(
@@ -61,6 +64,7 @@ BEGIN
   FOREACH v_oid IN ARRAY ARRAY[
     'club.read_admin_academy_training_sessions(text,text,text,date,date)'::regprocedure::oid,
     'club.read_admin_academy_training_attendance(text,text,text)'::regprocedure::oid,
+    'club.read_admin_academy_player_attendance_history(text,text,text,date,date)'::regprocedure::oid,
     'club.record_admin_academy_training_attendance(text,text,text,text,text,integer)'::regprocedure::oid
   ] LOOP
     IF NOT has_function_privilege(v_admin,v_oid,'EXECUTE')

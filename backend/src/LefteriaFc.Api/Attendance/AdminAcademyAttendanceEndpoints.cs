@@ -54,6 +54,33 @@ public static class AdminAcademyAttendanceEndpoints
             return await Run(command,ct);
         }).WithName("ReadAdminAcademyTrainingSessions");
 
+        // Private Player 360 evidence, not a current group roster or season coverage claim.
+        admin.MapGet("/players/{playerId}/history",async (
+            string playerId,string? organization_id,DateOnly? start,DateOnly? end,
+            WebAdminService auth,WebAdminConnections connections,IWebAdminSecrets secrets,
+            HttpContext context,CancellationToken ct) =>
+        {
+            var cookie=await Authorized(auth,context,organization_id,false,ct);
+            ValidateId(playerId);
+            if(context.Request.Query.Count!=3 ||
+               context.Request.Query["start"].Count!=1 || context.Request.Query["end"].Count!=1 ||
+               start is null || end is null || start.Value.Year<1900 ||
+               end<start || end.Value.DayNumber-start.Value.DayNumber>365)
+                throw new WebAdminException(400,"invalid_attendance_history_filters",
+                    "Choose a date range of at most 366 calendar days.");
+            await using var connection=await connections.OpenAsync(ct);
+            await using var command=new NpgsqlCommand("""
+                SELECT club.read_admin_academy_player_attendance_history(
+                  @digest,@owner,@player,@from,@to)::text
+                """,connection);
+            command.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
+            command.Parameters.AddWithValue("owner",organization_id!);
+            command.Parameters.AddWithValue("player",playerId);
+            command.Parameters.AddWithValue("from",NpgsqlDbType.Date,start.Value);
+            command.Parameters.AddWithValue("to",NpgsqlDbType.Date,end.Value);
+            return await Run(command,ct);
+        }).WithName("ReadAdminAcademyPlayerAttendanceHistory").ExcludeFromDescription();
+
         admin.MapGet("/{eventId}/attendance",async (
             string eventId,string? organization_id,WebAdminService auth,
             WebAdminConnections connections,IWebAdminSecrets secrets,
