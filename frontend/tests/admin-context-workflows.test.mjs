@@ -67,7 +67,11 @@ test('creation shortcuts live in their module forms and not on the dashboard',()
 test('athlete attendance stays within authorized Academy player and exact group context',()=>{
   assert.match(workspace,/canReadAttendance=\{access\.attendance\}/);
   assert.match(workspace,/canWriteAttendance=\{canAttendanceWrite\}/);
-  assert.match(roster,/owner==='lefteria_fc_academy' && canReadAttendance/);
+  assert.match(roster,/allowPrivate && owner==='lefteria_fc_academy' && \(allowAttendanceHistory\|\|\(canReadAttendance&&attendanceGroupChoices\.length>0\)\)/);
+  assert.match(roster,/\{#if canReadAttendance && attendanceGroupChoices\.length>0\}/);
+  assert.match(roster,/\{#if allowAttendanceHistory\}\s*<AdminPlayerAttendanceHistory playerId=\{player\.id\}/);
+  assert.match(workspace,/allowAttendanceHistory=\{organization==='lefteria_fc_academy'&&user\.role==='super_admin'&&hasAdminPermission\(user\.permissions,'attendance:read'\)\}/);
+  assert.match(groups,/allowAttendanceHistory=\{organization==='lefteria_fc_academy'&&signedInUser\.role==='super_admin'&&hasAdminPermission\(signedInUser\.permissions,'attendance:read'\)\}/);
   assert.match(roster,/player360GroupChoices\(currentGroups\(focusedPlayer360\),groups\.map\(g=>g\.id\),currentGroup\)/);
   assert.match(roster,/attendanceGroupChoices\.length>0/);
   assert.match(roster,/groupId=\{attendanceGroup\}/);
