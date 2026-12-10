@@ -147,4 +147,18 @@ BEGIN
     END LOOP;
   END LOOP;
 END $sporting_guard$;
+REVOKE ALL ON TABLE public_content.academy_sporting_profile_release FROM PUBLIC, :"admin_auth_role", :"app_role";
+REVOKE ALL ON FUNCTION public_content.read_academy_sporting_profile(text) FROM PUBLIC, :"admin_auth_role";
+DO $sporting_release_guard$
+DECLARE role_name text;
+BEGIN
+  FOREACH role_name IN ARRAY ARRAY[current_setting('lefteria.football_admin_role'),current_setting('lefteria.football_mobile_role')] LOOP
+    IF has_table_privilege(role_name,'public_content.academy_sporting_profile_release','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege(role_name,'public_content.academy_sporting_profile_release','SELECT,INSERT,UPDATE,REFERENCES')
+      THEN RAISE EXCEPTION 'academy_sporting_profile_release_role_permission'; END IF;
+  END LOOP;
+  IF has_function_privilege(current_setting('lefteria.football_admin_role'),
+      'public_content.read_academy_sporting_profile(text)','EXECUTE')
+    THEN RAISE EXCEPTION 'academy_sporting_profile_admin_runtime_permission'; END IF;
+END $sporting_release_guard$;
 COMMIT;

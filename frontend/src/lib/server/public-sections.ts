@@ -1,8 +1,10 @@
 import { error } from '@sveltejs/kit';
+import * as privateEnv from '$app/env/private';
 import { loadPublicSite, publicApi } from './public-content';
 import { defaultPublicClubTeam, publishedClubTeams, requestedClubTeam } from '../public/team-scope';
 import {clubRouteSegment,rosterIdentity} from '../public/public-urls';
 import type { PublicOrganization } from '../public/types';
+import { readAcademySportingProfile, type AcademySportingProfile } from '../public/academy-sporting-profile';
 import type { PublicSections, PublicSectionPageData, TeamPageData, TeamTab, PlayerPageData, StaffPageData } from '../public/sections-types';
 
 export async function requestSections(organization: PublicOrganization): Promise<{ value: PublicSections | null; status: number }> {
@@ -53,6 +55,18 @@ async function findPlayer(url: URL, id: string) {
   return { data, player };
 }
 
+const SPORTING_PROFILE_TIMEOUT_MS = 250;
+
+async function requestAcademySportingProfile(playerId: string): Promise<AcademySportingProfile | null> {
+  try {
+    const reply = await publicApi(SPORTING_PROFILE_TIMEOUT_MS).GET('/api/public/academy/player-statistics', {
+      params: { query: { player_id: playerId } }, redirect: 'error'
+    });
+    if (reply.response.status !== 200 || reply.response.redirected) return null;
+    return readAcademySportingProfile(reply.data, playerId);
+  } catch { return null; }
+}
+
 export async function loadPlayerPage(url: URL, id: string): Promise<PlayerPageData> {
   if (!id || id.length > 400) error(404, 'Η σελίδα δεν βρέθηκε.');
   const { data, player } = await findPlayer(url, id);
@@ -69,7 +83,18 @@ export async function loadPlayerPage(url: URL, id: string): Promise<PlayerPageDa
   const returnTeamId=team?.id??null;
   const returnTeamSlug=team?(clubRouteSegment('team',team)??null):null;
   return { site: data.site, available: data.available, organization: data.organization,
-    branding: data.branding, navigationGroups: data.navigationGroups, player, gallery, season, returnTeamId, returnTeamSlug };
+    branding: data.branding, navigationGroups: data.navigationGroups, player, sportingProfile: null, gallery, season, returnTeamId, returnTeamSlug };
+}
+
+// Invoke only after the actual route has accepted the canonical player path.
+// This optional enrichment is default-off, independently release-gated, and
+// cannot hold up an otherwise valid published profile for the normal API budget.
+export async function enrichPlayerSportingProfile(data: PlayerPageData): Promise<PlayerPageData> {
+  const player = data.player;
+  if (privateEnv.ACADEMY_PUBLIC_SPORTING_PROFILE_ENABLED !== true
+      || player.organization_id !== 'lefteria_fc_academy' || player.team_type !== 'Academy')
+    return { ...data, sportingProfile: null };
+  return { ...data, sportingProfile: await requestAcademySportingProfile(player.id) };
 }
 
 export async function loadStaffPage(url: URL, id: string): Promise<StaffPageData> {

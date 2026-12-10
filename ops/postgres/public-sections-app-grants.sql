@@ -54,3 +54,9 @@ REVOKE ALL ON FUNCTION public_content.read_native_match_fixtures(text) FROM PUBL
 GRANT EXECUTE ON FUNCTION public_content.read_native_match_fixtures(text) TO :"app_role";
 
 GRANT EXECUTE ON FUNCTION public_content.current_home_birthdays() TO :"app_role";
+
+-- Narrow default-off sporting profile projection. No direct release-table or
+-- private guardian, match report or statistics-helper privileges.
+REVOKE ALL ON TABLE public_content.academy_sporting_profile_release FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION public_content.read_academy_sporting_profile(text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION public_content.read_academy_sporting_profile(text) TO :"app_role";

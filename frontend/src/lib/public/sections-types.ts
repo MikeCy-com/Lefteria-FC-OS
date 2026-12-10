@@ -1,5 +1,6 @@
 import type { components } from '../api/schema';
 import type { PublicPageData } from './types';
+import type { AcademySportingProfile } from './academy-sporting-profile';
 
 export type PublicSections = components['schemas']['PublicSectionsResult'];
 export type SectionPlayer = components['schemas']['PublicSectionPlayer'];
@@ -8,5 +9,5 @@ export type SectionStatistics = components['schemas']['PublicSectionStatistics']
 export type TeamTab = 'overview' | 'roster' | 'staff' | 'schedule' | 'results' | 'gallery' | 'venues' | 'statistics' | 'standings';
 export type PublicSectionPageData = PublicPageData & { sections: PublicSections | null; sectionsAvailable: boolean };
 export type TeamPageData = PublicSectionPageData & { tab: TeamTab; selectedTeamId: string | null };
-export type PlayerPageData = PublicPageData & { player: SectionPlayer; gallery: PublicSections['gallery']; season: string | null; returnTeamId: string | null; returnTeamSlug: string | null };
+export type PlayerPageData = PublicPageData & { player: SectionPlayer; sportingProfile: AcademySportingProfile | null; gallery: PublicSections['gallery']; season: string | null; returnTeamId: string | null; returnTeamSlug: string | null };
 export type StaffPageData = PublicPageData & { staff: SectionStaff; returnTeamId: string | null; returnTeamSlug: string | null };

@@ -267,6 +267,7 @@ app.MapPolls();
 app.MapFirstTeamTrialPublic();
 app.MapFirstTeamTrialsAdmin();
 app.MapPublicSections();
+app.MapPublicAcademySportingProfile();
 app.MapPublicChangelog();
 app.MapPublicCurrentSeason();
 app.MapPublicClub();
