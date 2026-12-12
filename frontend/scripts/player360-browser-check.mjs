@@ -252,24 +252,24 @@ export async function verifyPlayer360Navigation(browser,base) {
       // A hidden Player 360 view must not accept late private history or register responses.
       await pageLifecycle('pageshow');await visibility(false);
       await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
-      await page.waitForFunction(()=>{
-        const button=document.querySelector('[data-testid="player360-attendance-history-refresh"]');
-        return Boolean(button&&!button.disabled);
-      });
       await register.getByRole('button',{name:'Ανανέωση προπονήσεων',exact:true}).click();
       await register.getByRole('button',{name:/Synthetic training register/}).waitFor();
       await register.getByRole('button',{name:/Synthetic second training/}).click();
       await register.getByText('Παρουσία: Απών',{exact:true}).waitFor();
+      await page.waitForFunction(()=>{
+        const button=document.querySelector('[data-testid="player360-attendance-history-refresh"]');
+        return Boolean(button&&!button.disabled&&!document.hidden);
+      });
       let releaseHistory,releaseRegister;
       const historyLateFinished=new Promise(resolve=>{historyLateDone=resolve;});
       const registerLateFinished=new Promise(resolve=>{registerLateDone=resolve;});
-      historyReadGate=new Promise(resolve=>{releaseHistory=resolve;});
-      registerReadGate=new Promise(resolve=>{releaseRegister=resolve;});
       const hiddenBefore={historyReads,registerReads};
       const pendingHistory=page.waitForRequest(req=>req.method()==='GET'&&
         new URL(req.url()).pathname==='/api/admin/academy/training/players/'+id+'/history');
       const pendingRegister=page.waitForRequest(req=>req.method()==='GET'&&
         new URL(req.url()).pathname==='/api/admin/academy/training/ci-history/attendance');
+      historyReadGate=new Promise(resolve=>{releaseHistory=resolve;});
+      registerReadGate=new Promise(resolve=>{releaseRegister=resolve;});
       await Promise.all([
         attendance.getByTestId('player360-attendance-history-refresh').click(),
         register.getByRole('button',{name:/Synthetic training register/}).click(),
