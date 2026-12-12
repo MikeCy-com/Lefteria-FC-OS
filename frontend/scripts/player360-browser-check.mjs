@@ -250,8 +250,16 @@ export async function verifyPlayer360Navigation(browser,base) {
         assert.equal(attendancePosts,switching.attendancePosts+1,'Selection change must not repeat the POST');
       }finally{releaseAttendance();attendanceWriteGate=null;}
       // A hidden Player 360 view must not accept late private history or register responses.
+      await pageLifecycle('pageshow');await visibility(false);
+      await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
+      await page.waitForFunction(()=>{
+        const button=document.querySelector('[data-testid="player360-attendance-history-refresh"]');
+        return Boolean(button&&!button.disabled);
+      });
       await register.getByRole('button',{name:'Ανανέωση προπονήσεων',exact:true}).click();
       await register.getByRole('button',{name:/Synthetic training register/}).waitFor();
+      await register.getByRole('button',{name:/Synthetic second training/}).click();
+      await register.getByText('Παρουσία: Απών',{exact:true}).waitFor();
       let releaseHistory,releaseRegister;
       const historyLateFinished=new Promise(resolve=>{historyLateDone=resolve;});
       const registerLateFinished=new Promise(resolve=>{registerLateDone=resolve;});
