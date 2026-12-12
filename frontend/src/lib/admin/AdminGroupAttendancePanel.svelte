@@ -1,6 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
-  import {onMount,untrack,getContext} from 'svelte';
+  import {flushSync,onMount,untrack,getContext} from 'svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {summarizeAcademyAttendance} from './attendance-summary.ts';
 
@@ -11,9 +11,9 @@
     historical_attendance:Status;attendance:Status;attendance_source:'legacy_import'|'os_manager'|'not_recorded';version:number};
   type Register={organization_id:'lefteria_fc_academy';event_id:string;day:string;title:string;
     is_cancelled:boolean;is_archived:boolean;writable:boolean;total:number;players:Player[]};
-  let {groupId,actorId,canRead=false,canWrite=false,playerId=null,playerName=''}:{
+  let {groupId,actorId,canRead=false,canWrite=false,playerId=null,playerName='',onAttendanceChanged}:{
     groupId:string;actorId:string;canRead:boolean;canWrite:boolean;
-    playerId?:string|null;playerName?:string;
+    playerId?:string|null;playerName?:string;onAttendanceChanged?:()=>void;
   }=$props();
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const base='/api/admin/academy/training';
@@ -33,6 +33,19 @@
   let loading=$state(false),loadingRegister=$state(false),saving=$state('');
   let message=$state(''),error=$state('');
   let refreshSessions=$state(0),refreshRegister=$state(0);
+  let visible=$state(false),visibilityEpoch=$state(0);
+  let alive=false,pageAway=false,listRequest:AbortController|null=null,registerRequest:AbortController|null=null;
+  function syncVisibility(){
+    const next=alive&&!pageAway&&!document.hidden;
+    if(next===visible)return;
+    flushSync(()=>{
+      visibilityEpoch++;visible=next;
+      if(!next){
+        listRequest?.abort();registerRequest?.abort();listRequest=null;registerRequest=null;
+        sessions=null;register=null;eventId='';message='';error='';loading=false;loadingRegister=false;
+      }
+    });
+  }
   const visiblePlayers=$derived(register ? register.players.filter(row=>
     !playerId || row.player_id===playerId) : []);
   const totals=$derived(register?summarizeAcademyAttendance(visiblePlayers):null);
@@ -69,54 +82,80 @@
           Number.isSafeInteger(p.version)&&(p.version as number)>=0;
       });
   }
-  onMount(()=>{start=date(-90);end=date(0);});
+  onMount(()=>{
+    start=date(-90);end=date(0);alive=true;visible=!document.hidden;
+    const hide=()=>{pageAway=true;syncVisibility();};
+    const show=()=>{pageAway=false;syncVisibility();};
+    document.addEventListener('visibilitychange',syncVisibility);
+    window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show);
+    return()=>{
+      alive=false;listRequest?.abort();registerRequest?.abort();
+      document.removeEventListener('visibilitychange',syncVisibility);
+      window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
+    };
+  });
   $effect(()=>{
-    const group=groupId,actor=actorId,from=start,to=end,allowed=canRead;
-    void refreshSessions;void actor;
+    const group=groupId,actor=actorId,from=start,to=end,allowed=canRead,subject=playerId;
+    const attempt=refreshSessions,shown=visible,epoch=visibilityEpoch;
     sessions=null;eventId='';register=null;message='';error='';loading=false;
-    if(!browser||!allowed||!idSafe(group)||!daySafe(from)||!daySafe(to)||from>to)return;
-    const controller=new AbortController();loading=true;
+    if(!browser||!shown||!allowed||!actor||!idSafe(group)||!daySafe(from)||!daySafe(to)||from>to)return;
+    const controller=new AbortController();listRequest=controller;loading=true;
+    const current=()=>alive&&visible&&!pageAway&&!document.hidden&&visibilityEpoch===epoch&&
+      !controller.signal.aborted&&groupId===group&&actorId===actor&&playerId===subject&&canRead&&
+      start===from&&end===to&&refreshSessions===attempt;
     untrack(()=>void(async()=>{
       try{
         const query=new URLSearchParams({organization_id:'lefteria_fc_academy',group_id:group,start:from,end:to});
         const response=await fetch(base+'/?'+query,{credentials:'same-origin',
           cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
-        if(controller.signal.aborted)return;
+        if(!current())return;
         if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
         if(!response.ok)throw Error('Οι προπονήσεις δεν είναι διαθέσιμες.');
         const raw:unknown=await response.json();
+        if(!current())return;
         if(!validSessions(raw,group,from,to))throw Error('Μη επαληθευμένη λίστα προπονήσεων.');
-        if(!controller.signal.aborted)sessions=raw;
-      }catch(e){if(!controller.signal.aborted)error=e instanceof Error?e.message:'Σφάλμα φόρτωσης.';}
-      finally{if(!controller.signal.aborted)loading=false;}
+        sessions=raw;
+      }catch(e){if(current())error=e instanceof Error?e.message:'Σφάλμα φόρτωσης.';}
+      finally{if(current()){loading=false;listRequest=null;}}
     })());
     return()=>controller.abort();
   });
   $effect(()=>{
-    const selected=eventId,actor=actorId,allowed=canRead,group=groupId;
-    void refreshRegister;void actor;void group;
+    const selected=eventId,actor=actorId,allowed=canRead,group=groupId,subject=playerId;
+    const attempt=refreshRegister,shown=visible,epoch=visibilityEpoch;
     register=null;loadingRegister=false;
-    if(!browser||!allowed||!idSafe(selected))return;
-    const controller=new AbortController();loadingRegister=true;
+    if(!browser||!shown||!allowed||!actor||!idSafe(selected))return;
+    const controller=new AbortController();registerRequest=controller;loadingRegister=true;
+    const current=()=>alive&&visible&&!pageAway&&!document.hidden&&visibilityEpoch===epoch&&
+      !controller.signal.aborted&&groupId===group&&actorId===actor&&playerId===subject&&canRead&&
+      eventId===selected&&refreshRegister===attempt;
     untrack(()=>void(async()=>{
       try{
         const response=await fetch(base+'/'+encodeURIComponent(selected)+'/attendance?'+owner,{
           credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
-        if(controller.signal.aborted)return;
+        if(!current())return;
         if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
         if(!response.ok)throw Error('Το παρουσιολόγιο δεν είναι διαθέσιμο.');
         const raw:unknown=await response.json();
+        if(!current())return;
         if(!validRegister(raw,selected))throw Error('Μη επαληθευμένα στοιχεία παρουσίας.');
-        if(!controller.signal.aborted)register=raw;
-      }catch(e){if(!controller.signal.aborted)error=e instanceof Error?e.message:'Σφάλμα παρουσιών.';}
-      finally{if(!controller.signal.aborted)loadingRegister=false;}
+        register=raw;
+      }catch(e){if(current())error=e instanceof Error?e.message:'Σφάλμα παρουσιών.';}
+      finally{if(current()){loadingRegister=false;registerRequest=null;}}
     })());
     return()=>controller.abort();
   });
   async function mark(row:Player,status:'present'|'absent'){
-    if(!browser||!canRead||!canWrite||!register?.writable||!eventId||saving||
+    if(!browser||!alive||!visible||pageAway||document.hidden||!canRead||!canWrite||!register?.writable||!eventId||saving||
       !register.players.some(p=>p.player_id===row.player_id))return;
-    const ownerActor=actorId,group=groupId,event=eventId,version=row.version;
+    const ownerActor=actorId,group=groupId,event=eventId,version=row.version,subject=playerId;
+    const epoch=visibilityEpoch;
+    const sameSubject=()=>alive&&visible&&!pageAway&&!document.hidden&&ownerActor===actorId&&
+      group===groupId&&subject===playerId&&canRead;
+    const currentScope=()=>sameSubject()&&visibilityEpoch===epoch&&event===eventId&&canWrite;
+    let reconciled=false;
+    const refreshEvidence=()=>{reconciled=true;refreshRegister++;onAttendanceChanged?.();};
+    let uncertain=true;
     saving=row.player_id;error='';message='';
     try{
       const res=await fetch(base+'/'+encodeURIComponent(event)+'/attendance?'+owner,{
@@ -124,9 +163,19 @@
         headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify({player_id:row.player_id,status,expected_version:version})
       });
-      if(ownerActor!==actorId||group!==groupId||event!==eventId)return;
-      if(res.status===401||res.status===403){void auth.bootstrap();throw Error('Η εξουσιοδότηση άλλαξε.');}
-      if(res.status===409){refreshRegister++;throw Error('Η παρουσία άλλαξε. Ανανεώστε τα στοιχεία.');}
+      if(!currentScope())return;
+      uncertain=res.ok||res.status>=500;
+      if(res.status===401||res.status===403){
+        // A session recheck alone cannot establish event/group read authority.
+        listRequest?.abort();registerRequest?.abort();listRequest=null;registerRequest=null;
+        sessions=null;register=null;eventId='';loading=false;loadingRegister=false;
+        reconciled=true;
+        if(res.status===401){auth.invalidateSession();return;}
+        refreshSessions++;onAttendanceChanged?.();
+        void auth.bootstrap();
+        return;
+      }
+      if(res.status===409){refreshEvidence();throw Error('Η παρουσία άλλαξε. Γίνεται επανέλεγχος των στοιχείων.');}
       if(!res.ok)throw Error('Η παρουσία δεν αποθηκεύτηκε.');
       const value:unknown=await res.json();
       if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Μη επαληθευμένη απάντηση.');
@@ -134,10 +183,25 @@
       if(x.event_id!==event||x.player_id!==row.player_id||x.status!==status||
         !Number.isSafeInteger(x.version)||typeof x.changed!=='boolean')
         throw Error('Μη επαληθευμένη καταχώριση.');
+      if(!currentScope())return;
+      uncertain=false;
       message='Η παρουσία καταχωρίστηκε με επιβεβαίωση του συστήματος.';
-      refreshRegister++;
-    }catch(e){error=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';}
-    finally{saving='';}
+      refreshEvidence();
+    }catch(e){
+      if(currentScope()){
+        if(uncertain){
+          refreshEvidence();
+          error='Δεν επιβεβαιώθηκε η αποθήκευση. Γίνεται επανέλεγχος.';
+        }else error=e instanceof Error?e.message:'Αποτυχία αποθήκευσης.';
+      }
+    }finally{
+      if(alive){
+        saving='';
+        // A write may finish after a hide/show cycle or session selection change.
+        // Never reuse its response or success notice; reconcile by fresh GET.
+        if(!reconciled&&(visibilityEpoch!==epoch||event!==eventId)&&sameSubject())refreshEvidence();
+      }
+    }
   }
 </script>
 

@@ -739,6 +739,7 @@
               groups={directory.groups} {requestedPlayerId} {requestedSection} {returnGroupId} allowAssignments={requestedPlayerId===null} allowPrivate={true} allowEvaluationWrite={Boolean(canCreate)}
               allowTrainingProgress={organization==='lefteria_fc_academy'&&signedInUser.role==='super_admin'}
               canReadAttendance={canSeeAcademyAttendance}
+              allowAttendanceHistory={organization==='lefteria_fc_academy'&&signedInUser.role==='super_admin'&&hasAdminPermission(signedInUser.permissions,'attendance:read')}
               canWriteAttendance={canSeeAcademyAttendance&&hasAdminPermission(signedInUser.permissions,'attendance:write')}
               allowGoalManagement={organization==='lefteria_fc_academy'&&signedInUser.role==='super_admin'}
               allowGuardianReview={organization==='lefteria_fc_academy'&&signedInUser.role==='super_admin'&&Boolean(canCreate)}

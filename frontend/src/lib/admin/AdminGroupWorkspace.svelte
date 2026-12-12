@@ -89,6 +89,7 @@
           <AdminRosterPlayersPanel owner={organization} actorId={user.id} {groups} focusGroupId={group.id}
             allowPrivate={canPrivate} allowEvaluationWrite={canEvaluate} allowFinance={canFinance} allowFinanceWrite={canFinance&&hasAdminPermission(user.permissions,'finance:write')} allowAssignments={access.profileWrite}
             canReadAttendance={access.attendance} canWriteAttendance={canAttendanceWrite}
+            allowAttendanceHistory={organization==='lefteria_fc_academy'&&user.role==='super_admin'&&hasAdminPermission(user.permissions,'attendance:read')}
             allowTrainingProgress={organization==='lefteria_fc_academy'&&user.role==='super_admin'}
             allowScopedTrainingProgress={organization==='lefteria_fc_academy'&&user.role==='manager'&&access.training}
             allowGuardianReview={organization==='lefteria_fc_academy'&&user.role==='super_admin'&&canEvaluate}

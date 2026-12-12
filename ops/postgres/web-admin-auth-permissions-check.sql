@@ -693,6 +693,7 @@ BEGIN
                   'club.remove_admin_app_announcement(text,text,text,bigint)'::regprocedure,
                   'club.read_admin_academy_training_sessions(text,text,text,date,date)'::regprocedure,
                   'club.read_admin_academy_training_attendance(text,text,text)'::regprocedure,
+                  'club.read_admin_academy_player_attendance_history(text,text,text,date,date)'::regprocedure,
                   'club.record_admin_academy_training_attendance(text,text,text,text,text,integer)'::regprocedure,
                   'club.read_central_academy_drills(text,text,text,text,text,integer)'::regprocedure,
                   'club.read_admin_training_drills(text,text,uuid,integer)'::regprocedure,

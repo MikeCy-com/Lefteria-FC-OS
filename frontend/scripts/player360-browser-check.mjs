@@ -21,7 +21,18 @@ export async function verifyPlayer360Navigation(browser,base) {
         official_number:12,official_position:'Forward',biography:'Fixture biography',preferred_position:'',
         preferred_number:null,has_portrait:false,revision:0,updated_at:null};
       const errors=[], prompts=[];
-      let accept=false, started, status=200, privateReads=0;
+      let accept=false, started, status=200, privateReads=0,historyReads=0;
+      let recordedMark='present',attendanceVersion=4,attendanceWriteStatus=200,attendancePosts=0,registerReads=0;
+      let attendanceScopeDenied=false,attendanceListReads=0,attendanceWriteGate=null;
+      let historyReadGate=null,registerReadGate=null,historyLateDone=null,registerLateDone=null;
+      let historyParked=null,registerParked=null;
+      const visibility=hidden=>page.evaluate(value=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value});
+        document.dispatchEvent(new Event('visibilitychange'));
+      },hidden);
+      const pageLifecycle=type=>page.evaluate(value=>window.dispatchEvent(new Event(value)),type);
+      const trainingDay=end=>new Date(Date.parse(end+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+      let registerDay;
       page.setDefaultTimeout(12000);
       page.on('pageerror',error=>errors.push(error.stack??error.message));
       page.on('dialog',dialog=>{
@@ -43,6 +54,78 @@ export async function verifyPlayer360Navigation(browser,base) {
           case '/api/admin/football/group-players':
             return send(200,{organization_id:scope,ready:true,offset:0,limit:20,total:scope===owner?1:0,players:scope===owner?[player]:[],
               ...(url.searchParams.has('group_id')?{group_id:url.searchParams.get('group_id')}: {})});
+          case '/api/admin/academy/training/players/'+id+'/history': {
+            assert.equal(request.method(),'GET');
+            assert.equal(scope,owner);historyReads++;
+            const from=url.searchParams.get('start'),to=url.searchParams.get('end');
+            const payload={organization_id:owner,player_id:id,from,to,rows:[
+              ...(attendanceScopeDenied?[]:[{event_id:'ci-history',day:trainingDay(to),title:'Synthetic training register',attendance:recordedMark,attendance_source:'os_manager',rsvp:'going'}]),
+              {event_id:'ci-rsvp',day:trainingDay(to),title:'Synthetic RSVP only',attendance:null,attendance_source:'not_recorded',rsvp:'going'}
+            ]};
+            if(historyReadGate){
+              const gate=historyReadGate;historyReadGate=null;
+              historyParked?.();historyParked=null;
+              try {await gate;return await send(200,payload);}
+              catch {return;}
+              finally {historyLateDone?.();historyLateDone=null;}
+            }
+            return send(200,payload);
+          }
+          case '/api/admin/academy/training':
+          case '/api/admin/academy/training/': {
+            assert.equal(request.method(),'GET');
+            assert.equal(scope,owner);
+            assert.equal(url.searchParams.get('group_id'),group);
+            attendanceListReads++;
+            if(attendanceScopeDenied)return send(403,{});
+            registerDay=trainingDay(url.searchParams.get('end'));
+            return send(200,{organization_id:owner,group_id:group,from:url.searchParams.get('start'),
+              to:url.searchParams.get('end'),total:2,sessions:[{id:'ci-history',day:registerDay,
+                title:'Synthetic training register',is_cancelled:false,is_archived:false},
+                {id:'ci-history-secondary',day:registerDay,title:'Synthetic second training',
+                  is_cancelled:false,is_archived:false}]});
+          }
+          case '/api/admin/academy/training/ci-history/attendance': {
+            assert.equal(scope,owner);
+            if(request.method()==='POST'){
+              attendancePosts++;
+              const mark=request.postDataJSON();
+              assert.equal(mark.player_id,id);
+              assert.equal(mark.expected_version,attendanceVersion);
+              assert.ok(['present','absent'].includes(mark.status));
+              if(attendanceWriteStatus===422)return send(422,{});
+              if(attendanceWriteStatus===403){attendanceScopeDenied=true;return send(403,{});}
+              if(attendanceWriteGate)await attendanceWriteGate;
+              // A 409 represents another writer's committed mark. A 503 may
+              // represent a committed write whose response could not be verified.
+              recordedMark=mark.status;attendanceVersion++;
+              if(attendanceWriteStatus!==200)return send(attendanceWriteStatus,{});
+              return send(200,{event_id:'ci-history',player_id:id,status:recordedMark,
+                version:attendanceVersion,changed:true});
+            }
+            assert.equal(request.method(),'GET');registerReads++;
+            if(attendanceScopeDenied)return send(403,{});
+            const payload={organization_id:owner,event_id:'ci-history',day:registerDay,
+              title:'Synthetic training register',is_cancelled:false,is_archived:false,writable:true,total:1,
+              players:[{player_id:id,name:player.name,rsvp:'going',historical_attendance:'present',
+                attendance:recordedMark,attendance_source:'os_manager',version:attendanceVersion}]};
+            if(registerReadGate){
+              const gate=registerReadGate;registerReadGate=null;
+              registerParked?.();registerParked=null;
+              try {await gate;return await send(200,payload);}
+              catch {return;}
+              finally {registerLateDone?.();registerLateDone=null;}
+            }
+            return send(200,payload);
+          }
+          case '/api/admin/academy/training/ci-history-secondary/attendance': {
+            assert.equal(request.method(),'GET');assert.equal(scope,owner);registerReads++;
+            if(attendanceScopeDenied)return send(403,{});
+            return send(200,{organization_id:owner,event_id:'ci-history-secondary',day:registerDay,
+              title:'Synthetic second training',is_cancelled:false,is_archived:false,writable:true,total:1,
+              players:[{player_id:id,name:player.name,rsvp:'going',historical_attendance:'absent',
+                attendance:'absent',attendance_source:'os_manager',version:1}]});
+          }
           case '/api/admin/football/players/'+id+'/private-profile':
             if(request.method()==='PUT'){
               const data=request.postDataJSON();
@@ -78,10 +161,185 @@ export async function verifyPlayer360Navigation(browser,base) {
         await workspace.waitFor({state:'hidden'});
       }
 
+      await open(directory+direct);
+      await workspace.waitFor({state:'visible'});
+      await workspace.getByRole('button',{name:'Παρουσίες',exact:true}).click();
+      const attendance=page.getByTestId('player360-recorded-attendance');
+      await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
+      assert.equal(await attendance.getByTestId('player360-history-present').innerText(),'1');
+      assert.equal(await attendance.getByTestId('player360-history-absent').innerText(),'0');
+      assert.equal(await attendance.getByTestId('player360-history-unrecorded').innerText(),'1');
+      assert.equal(await attendance.getByTestId('player360-recorded-attendance-rows').locator('li').count(),2);
+      const register=workspace.getByTestId('group-embedded-attendance');
+      await register.getByRole('button',{name:/Synthetic training register/}).click();
+      await register.getByText('Παρουσία: Παρόν',{exact:true}).waitFor();
+      async function correct(code,label,present,absent){
+        attendanceWriteStatus=code;
+        const prior={historyReads,registerReads,attendancePosts};
+        await register.getByRole('button',{name:label,exact:true}).click();
+        const notice=code===200?'Η παρουσία καταχωρίστηκε με επιβεβαίωση του συστήματος.':
+          code===409?'Η παρουσία άλλαξε. Γίνεται επανέλεγχος των στοιχείων.':
+          'Δεν επιβεβαιώθηκε η αποθήκευση. Γίνεται επανέλεγχος.';
+        await register.getByText(notice,{exact:true}).waitFor();
+        await attendance.getByText(label,{exact:true}).waitFor();
+        await register.getByText('Παρουσία: '+label,{exact:true}).waitFor();
+        assert.equal(await attendance.getByTestId('player360-history-present').innerText(),present);
+        assert.equal(await attendance.getByTestId('player360-history-absent').innerText(),absent);
+        assert.equal(await attendance.getByTestId('player360-history-unrecorded').innerText(),'1');
+        assert.ok(historyReads>prior.historyReads,'History must refresh automatically');
+        assert.ok(registerReads>prior.registerReads,'Register must refresh automatically');
+        assert.equal(attendancePosts,prior.attendancePosts+1,'Never automatically repeat the POST');
+        if(code!==200)assert.equal(await register.getByText(
+          'Η παρουσία καταχωρίστηκε με επιβεβαίωση του συστήματος.',{exact:true}).count(),0);
+      }
+      await correct(200,'Απών','0','1');
+      await correct(409,'Παρόν','1','0');
+      await correct(503,'Απών','0','1');
+      attendanceWriteStatus=422;
+      const rejected={historyReads,registerReads,attendancePosts};
+      await register.getByRole('button',{name:'Παρόν',exact:true}).click();
+      await register.getByText('Η παρουσία δεν αποθηκεύτηκε.',{exact:true}).waitFor();
+      assert.equal(await attendance.getByTestId('player360-history-absent').innerText(),'1');
+      assert.equal(await register.getByText('Παρουσία: Απών',{exact:true}).count(),1);
+      assert.equal(attendancePosts,rejected.attendancePosts+1);
+      assert.equal(historyReads,rejected.historyReads);
+      assert.equal(registerReads,rejected.registerReads);
+      // The session remains a super-admin; only exact group/event authority changes.
+      // A generic auth/me recheck cannot establish that the old register is readable.
+      attendanceWriteStatus=403;
+      const denied={historyReads,attendanceListReads,attendancePosts};
+      await register.getByRole('button',{name:'Παρόν',exact:true}).click();
+      await register.getByText('Η πρόσβαση άλλαξε.',{exact:true}).waitFor();
+      assert.equal(await register.locator('.attendance-register-list').count(),0);
+      assert.equal(await register.getByRole('button',{name:/Synthetic training register/}).count(),0);
+      await attendance.getByTestId('player360-history-absent').filter({hasText:/^0$/}).waitFor();
+      assert.equal(await attendance.getByText('Synthetic training register',{exact:true}).count(),0);
+      assert.ok(historyReads>denied.historyReads);
+      assert.ok(attendanceListReads>denied.attendanceListReads);
+      assert.equal(attendancePosts,denied.attendancePosts+1);
+      assert.equal(await workspace.isVisible(),true);
+      attendanceScopeDenied=false;attendanceWriteStatus=200;
+      await register.getByRole('button',{name:'Ανανέωση προπονήσεων',exact:true}).click();
+      await register.getByRole('button',{name:/Synthetic training register/}).click();
+      await register.getByText('Παρουσία: Απών',{exact:true}).waitFor();
+      await attendance.getByTestId('player360-attendance-history-refresh').click();
+      await attendance.getByTestId('player360-history-absent').filter({hasText:/^1$/}).waitFor();
+      assert.equal(attendancePosts,denied.attendancePosts+1,'Reauthorization must not replay a denied POST');
+      // The old event write finishes after selecting a different event. The
+      // history must reconcile without showing a stale success or replacing
+      // the currently selected register. Hold the response until selection.
+      let releaseAttendance;
+      attendanceWriteGate=new Promise(resolve=>{releaseAttendance=resolve;});
+      const switching={historyReads,attendancePosts};
+      try {
+        const started=page.waitForRequest(req=>req.method()==='POST'&&
+          new URL(req.url()).pathname==='/api/admin/academy/training/ci-history/attendance');
+        await Promise.all([register.getByRole('button',{name:'Παρόν',exact:true}).click(),started]);
+        await register.getByRole('button',{name:/Synthetic second training/}).click();
+        const currentHeading=register.getByRole('heading',{name:'Synthetic second training · '+registerDay,exact:true});
+        await currentHeading.waitFor();
+        const selectedReads=registerReads;
+        const reconciledRegister=page.waitForResponse(res=>res.request().method()==='GET'&&
+          new URL(res.url()).pathname==='/api/admin/academy/training/ci-history-secondary/attendance');
+        releaseAttendance();attendanceWriteGate=null;
+        await reconciledRegister;
+        await attendance.getByTestId('player360-history-present').filter({hasText:/^1$/}).waitFor();
+        await currentHeading.waitFor();
+        await register.getByText('Παρουσία: Απών',{exact:true}).waitFor();
+        assert.equal(await register.getByRole('button',{name:/Synthetic second training/}).getAttribute('aria-pressed'),'true');
+        assert.equal(await register.getByText('Η παρουσία καταχωρίστηκε με επιβεβαίωση του συστήματος.',{exact:true}).count(),0);
+        assert.ok(historyReads>switching.historyReads);
+        assert.ok(registerReads>selectedReads);
+        assert.equal(attendancePosts,switching.attendancePosts+1,'Selection change must not repeat the POST');
+      }finally{releaseAttendance();attendanceWriteGate=null;}
+      // A hidden Player 360 view must not accept late private history or register responses.
+      await pageLifecycle('pageshow');await visibility(false);
+      await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
+      await register.getByRole('button',{name:'Ανανέωση προπονήσεων',exact:true}).click();
+      await register.getByRole('button',{name:/Synthetic training register/}).waitFor();
+      await register.getByRole('button',{name:/Synthetic second training/}).click();
+      await register.getByText('Παρουσία: Απών',{exact:true}).waitFor();
+      await page.waitForFunction(()=>{
+        const button=document.querySelector('[data-testid="player360-attendance-history-refresh"]');
+        return Boolean(button&&!button.disabled&&!document.hidden);
+      });
+      let releaseHistory,releaseRegister;
+      const historyLateFinished=new Promise(resolve=>{historyLateDone=resolve;});
+      const registerLateFinished=new Promise(resolve=>{registerLateDone=resolve;});
+      const hiddenBefore={historyReads,registerReads};
+      const pendingHistory=new Promise(resolve=>{historyParked=resolve;});
+      const pendingRegister=new Promise(resolve=>{registerParked=resolve;});
+      const historyRefresh=attendance.getByTestId('player360-attendance-history-refresh');
+      const targetRegister=register.getByRole('button',{name:/Synthetic training register/});
+      const awaitParked=async (name,signal,button)=>{
+        let timer;
+        try {
+          await Promise.race([signal,new Promise((_,reject)=>{
+            timer=setTimeout(()=>reject(new Error(name+' mock did not park a response')),10000);
+          })]);
+        }catch(error){
+          const hidden=await page.evaluate(()=>document.hidden);
+          throw new Error(name+' at width '+width+': '+error.message+'; hidden='+hidden+
+            ', visible='+await button.isVisible()+', enabled='+await button.isEnabled()+
+            ', history reads='+historyReads+', register reads='+registerReads);
+        }finally{clearTimeout(timer);}
+      };
+      historyReadGate=new Promise(resolve=>{releaseHistory=resolve;});
+      registerReadGate=new Promise(resolve=>{releaseRegister=resolve;});
+      try{
+        await historyRefresh.click();
+        await awaitParked('Attendance history',pendingHistory,historyRefresh);
+        await targetRegister.click();
+        await awaitParked('Attendance register',pendingRegister,targetRegister);
+        await visibility(true);
+        assert.equal(await attendance.getByTestId('player360-recorded-attendance-summary').count(),0);
+        assert.equal(await register.getByText('Παρουσία: Παρόν',{exact:true}).count(),0);
+        assert.equal(await register.getByRole('button',{name:/Synthetic training register/}).count(),0);
+      }finally{
+        releaseHistory();releaseRegister();
+        historyReadGate=null;registerReadGate=null;
+        historyParked=null;registerParked=null;
+      }
+      await Promise.all([historyLateFinished,registerLateFinished]);
+      assert.equal(await attendance.getByTestId('player360-recorded-attendance-summary').count(),0);
+      assert.equal(await register.getByText('Παρουσία: Παρόν',{exact:true}).count(),0);
+      const reopenedHistory=page.waitForResponse(res=>res.request().method()==='GET'&&
+        new URL(res.url()).pathname==='/api/admin/academy/training/players/'+id+'/history');
+      const reopenedList=page.waitForResponse(res=>res.request().method()==='GET'&&
+        new URL(res.url()).pathname==='/api/admin/academy/training/');
+      await visibility(false);
+      await Promise.all([reopenedHistory,reopenedList]);
+      await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
+      await register.getByRole('button',{name:/Synthetic training register/}).waitFor();
+      assert.equal(await register.getByText('Παρουσία: Παρόν',{exact:true}).count(),0);
+      assert.ok(historyReads>=hiddenBefore.historyReads+2);
+      assert.equal(await attendance.getByTestId('player360-history-present').innerText(),'1');
+      await register.getByRole('button',{name:/Synthetic training register/}).click();
+      await register.getByText('Παρουσία: Παρόν',{exact:true}).waitFor();
+      assert.ok(registerReads>=hiddenBefore.registerReads+2);
+      // Also exercise the pagehide/pageshow path used by a browser back-forward cache restore.
+      await pageLifecycle('pagehide');
+      assert.equal(await attendance.getByTestId('player360-recorded-attendance-summary').count(),0);
+      assert.equal(await register.getByRole('button',{name:/Synthetic training register/}).count(),0);
+      const restoredHistory=page.waitForResponse(res=>res.request().method()==='GET'&&
+        new URL(res.url()).pathname==='/api/admin/academy/training/players/'+id+'/history');
+      const restoredList=page.waitForResponse(res=>res.request().method()==='GET'&&
+        new URL(res.url()).pathname==='/api/admin/academy/training/');
+      await pageLifecycle('pageshow');
+      await Promise.all([restoredHistory,restoredList]);
+      await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
+      await register.getByRole('button',{name:/Synthetic training register/}).waitFor();
+      assert.equal(await register.getByText('Παρουσία: Παρόν',{exact:true}).count(),0);
+      await register.getByRole('button',{name:/Synthetic training register/}).click();
+      await register.getByText('Παρουσία: Παρόν',{exact:true}).waitFor();
+      await back.click();
+      await attendance.waitFor({state:'hidden'});
+      const priorHistoryReads=historyReads;
       const priorPrivateReads=privateReads;
       await open('/admin/groups?organization_id='+club+'&view=players'+direct+'&group_id='+group);
       await page.getByTestId('admin-players-empty').waitFor({state:'visible'});
       assert.equal(privateReads,priorPrivateReads,'First Team direct route must not request the Academy private profile');
+      assert.equal(historyReads,priorHistoryReads,'First Team must not request Academy attendance history');
       assert.equal(await back.isVisible(),false);
       const teams=page.getByTestId('admin-directory-teams');
       const choosePlayer=async()=>{
