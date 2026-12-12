@@ -138,7 +138,7 @@
   .timeline { max-width:790px; margin:auto; color:var(--lf-text); }
   header,.actions,nav { display:flex;align-items:center;flex-wrap:wrap;gap:12px; }
   header { justify-content:space-between;margin:16px 0 20px; }
-  h1 { font:800 clamp(30px,5vw,54px)/1 var(--lf-heading);margin:0;overflow-wrap:anywhere; }
+  h1 { font:800 var(--lf-workspace-title)/1.2 var(--lf-heading);margin:0;overflow-wrap:anywhere; }
   .back,nav a { display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--lf-accent); }
   article { border-top:1px solid var(--lf-line);padding:16px 0; }
   .picker { display:grid;gap:8px; }

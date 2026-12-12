@@ -68,7 +68,7 @@
       try{
         const params=new URLSearchParams({organization_id:'lefteria_fc_academy',
           group_id:group,start:dates.start,end:dates.end});
-        const res=await fetch('/api/admin/academy/training/?'+params,{
+        const res=await fetch('/api/admin/academy/training?'+params,{
           credentials:'same-origin',cache:'no-store',signal:ctrl.signal});
         if(ctrl.signal.aborted)return;
         if(res.status===401||res.status===403){void auth.bootstrap();throw Error('Τα δικαιώματα άλλαξαν.');}

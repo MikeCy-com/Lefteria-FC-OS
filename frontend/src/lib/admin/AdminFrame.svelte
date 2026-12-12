@@ -9,6 +9,7 @@
   import { canViewFirstTeamTrials } from './trials-access.ts';
   import { adminSectionsFor } from './module-catalog.ts';
   import { workspaceDirectoryFor } from './workspace-directory.ts';
+  import { workspaceLinkMatches } from './workspace-sections.ts';
   import { ADMIN_ROLE_NAMES,isAdminRole,hasAdminPermission } from './permissions.ts';
   import { ADMIN_AREAS, type AdminWorkspaceId } from './workspace-areas.ts';
 
@@ -23,8 +24,75 @@
   let compactNavigation = $state(false);
   let releaseScroll: (() => void) | undefined;
   let profileMenu: HTMLDetailsElement;
+  let filter = $state('');
+  let matchCount = $state(0);
+  let navigationSearch: HTMLInputElement;
+  let sectionHash = $state('');
+
+  function syncSection() {
+    sectionHash = window.location.hash;
+    if (drawer?.open) drawer.close();
+  }
+
+  function dismissProfile(event: Event) {
+    if (profileMenu.open && event.target instanceof Node && !profileMenu.contains(event.target))
+      profileMenu.open = false;
+  }
+
+  function menuSearchKey(event: KeyboardEvent) {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'Escape' && filter) {
+      event.preventDefault();
+      filter = '';
+    } else if (event.key === 'ArrowDown' || (event.key === 'Enter' && filter.trim())) {
+      const links = navigationSearch.closest('nav')?.querySelectorAll('a:not([hidden])');
+      const first = Array.from(links ?? []).find((link): link is HTMLAnchorElement =>
+        link instanceof HTMLAnchorElement && link.getClientRects().length > 0);
+      if (!first) return;
+      event.preventDefault();
+      if (event.key === 'Enter' && matchCount === 1) first.click();
+      else first.focus();
+    }
+  }
+
+  // Search only the links already rendered for this user. Keep their original
+  // hrefs, reload rules and native disclosure state when the filter clears.
+  function filterNavigation(nav: HTMLElement) {
+    const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu,'')
+      .toLocaleLowerCase('el-GR').replaceAll('ς','σ');
+    $effect(() => {
+      void user;
+      const query = normalize(filter.trim());
+      if (!query) return;
+      const words = query.split(/\s+/);
+      const matches = (text: string) => words.every(word => normalize(text).includes(word));
+      const groups = [...nav.querySelectorAll('details')];
+      const original = groups.map(group => group.open);
+      const links = [...nav.querySelectorAll('a')];
+      let count = 0;
+      for (const link of links) {
+        const category = link.closest('details')?.querySelector('summary')?.textContent ?? '';
+        link.hidden = !matches(category + ' ' + link.textContent);
+        if (!link.hidden) count++;
+      }
+      for (const group of groups) {
+        group.hidden = !group.querySelector('a:not([hidden])');
+        group.open = !group.hidden;
+      }
+      matchCount = count;
+      nav.scrollTop = 0;
+      return () => {
+        for (const link of links) link.hidden = false;
+        groups.forEach((group,index) => {
+          group.hidden = false;
+          group.open = original[index];
+        });
+      };
+    });
+  }
 
   function releaseDrawer() {
+    filter = '';
     navigationOpen = false;
     releaseScroll?.();
     releaseScroll = undefined;
@@ -49,7 +117,9 @@
 
   $effect(() => {
     void page.url.href;
-    if (drawer?.open) drawer.close();
+    filter = '';
+    syncSection();
+    if (profileMenu?.open) profileMenu.open = false;
   });
 
   function openDrawer() {
@@ -67,8 +137,18 @@
         event.clientY < rect.top || event.clientY >= rect.bottom) drawer.close();
   }
 
-  function closeMenuOnEscape(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Node)) return;
+  function navigationKey(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || !(event.target instanceof Node)) return;
+    if (event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (!drawer?.open && document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      if (compactNavigation) openDrawer();
+      navigationSearch.focus();
+      navigationSearch.select();
+      return;
+    }
+    if (event.key !== 'Escape') return;
     if (profileMenu.open && profileMenu.contains(event.target)) {
       profileMenu.open = false;
       profileMenu.querySelector('summary')?.focus();
@@ -81,11 +161,10 @@
     return workspaceAreas.find(item=>item.id===area)?.links.filter(link=>ids.includes(link.id))??[];
   }
   function isCurrentLink(href:string) {
-    const target=new URL(href,page.url.toString());
-    if(target.pathname!==page.url.pathname)return false;
-    if(target.searchParams.toString()==='')return page.url.searchParams.toString()==='';
-    return [...target.searchParams].every(([key,value])=>page.url.searchParams.get(key)===value);
+    return workspaceLinkMatches(href,page.url,sectionHash);
   }
+  const currentTool = $derived(workspaceAreas.flatMap(area=>area.links)
+    .find(link=>link.href.includes('#') && isCurrentLink(link.href))?.id);
   const liveIds=$derived(new Set(sections.flatMap(section=>section.modules)
     .filter(module=>module.status==='live').map(module=>module.id)));
   const initials=$derived((user.name || user.username).trim().split(/\s+/u)
@@ -108,7 +187,8 @@
   const hasWebsite=$derived(liveIds.has('pages')||liveIds.has('news')||liveIds.has('media')||liveIds.has('sponsors'));
 </script>
 
-<svelte:window onkeydown={closeMenuOnEscape}/>
+<svelte:window onkeydown={navigationKey} onpointerdown={dismissProfile} onfocusin={dismissProfile}
+  onhashchange={syncSection} onpopstate={syncSection}/>
 
 <div class="admin-workspace" data-admin-workspace={active}>
   <a class="admin-skip" href="#admin-main">Μετάβαση στο περιεχόμενο</a>
@@ -126,8 +206,6 @@
       {#if workspaceName}<span class="admin-header-scope">{workspaceName}</span>{/if}
     </div>
     <div class="admin-actions">
-      <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Ιστοσελίδα <PublicIcon name="external" size={15}/></a>
-      <a class="admin-public-link" href="/app" aria-label="Εφαρμογή μελών">Εφαρμογή <PublicIcon name="external" size={15}/></a>
       <details class="admin-profile-menu" data-testid="admin-profile-menu" bind:this={profileMenu}>
         <summary aria-label="Άνοιγμα προφίλ λογαριασμού" data-testid="admin-profile-menu-toggle">
           <AdminProfilePhoto actorId={user.id} {initials}/>
@@ -151,9 +229,17 @@
   </header>
   <div class="admin-workspace-body">
     {#snippet workspaceNavigation()}
-    <nav class="admin-sidebar"
+    <nav class="admin-sidebar" use:filterNavigation
       aria-label="Διαχείριση συλλόγου" data-testid="admin-structured-navigation">
-      <div class="admin-navigation-heading">Χώροι εργασίας</div>
+      <label class="admin-nav-search">
+        <PublicIcon name="search" size={16}/>
+        <input type="search" aria-label="Αναζήτηση στο μενού" placeholder="Αναζήτηση μενού"
+          aria-keyshortcuts="Control+k Meta+k" title="Αναζήτηση στο μενού · Ctrl+K / ⌘K"
+          autocomplete="off" bind:this={navigationSearch} bind:value={filter} onkeydown={menuSearchKey} />
+      </label>
+      <div class="admin-navigation-heading" role="status">
+        {filter.trim() ? (matchCount ? 'Αποτελέσματα · ' + matchCount : 'Δεν βρέθηκαν επιλογές') : 'Χώροι εργασίας'}
+      </div>
       <!-- Only the work areas are visible by default. A native disclosure
            reveals one flat level of real, permission-scoped destinations.
            Group operations remain embedded inside the selected group. -->
@@ -168,7 +254,7 @@
         <details class="admin-nav-disclosure" open={active==='pos'} data-testid="admin-pos-navigation">
           <summary class="admin-nav-category"><PublicIcon name="bag" size={19}/><span>POS & Κατάστημα</span><PublicIcon name="chevron" size={13}/></summary>
           <div class="admin-nav-links">
-            <a class="admin-nav-section" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
+            <a class="admin-nav-section" href="/admin/pos" aria-current={active==='pos'&&!currentTool?'page':undefined}
               data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
             {#each linksFor('pos',['pos-install','pos-catalog','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
@@ -182,7 +268,7 @@
         <details class="admin-nav-disclosure" open={['academy-office','leads','referrals','campaigns'].includes(active)||(active==='groups'&&playerView)}
           data-testid="admin-crm-navigation">
           <summary class="admin-nav-category" data-testid="admin-crm-category">
-            <PublicIcon name="users" size={19}/><span>CRM · Παίκτες & εγγραφές</span><PublicIcon name="chevron" size={13}/>
+            <PublicIcon name="users" size={19}/><span>Παίκτες & εγγραφές</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
               {#if canManagePlayerCrm}
@@ -207,7 +293,7 @@
               <a class="admin-nav-tool" href="/admin/referrals" aria-current={active==='referrals'?'page':undefined} data-testid="admin-crm-referrals-link">Συστάσεις συνεργατών</a>
             {/if}
             {#if liveIds.has('campaigns')}
-              <a class="admin-nav-tool" href="/admin/campaigns" aria-current={active==='campaigns'?'page':undefined} data-testid="admin-crm-campaigns-link">Καμπάνιες · Σχεδιασμός</a>
+              <a class="admin-nav-tool" href="/admin/campaigns" aria-current={active==='campaigns'?'page':undefined} data-testid="admin-crm-campaigns-link">Σχεδιασμός καμπάνιας</a>
             {/if}
             {#each linksFor('crm',['archive']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} data-sveltekit-reload aria-current={active==='groups'&&archiveView?'page':undefined} data-testid={'workspace-link-'+link.id}>{link.name}</a>
@@ -350,7 +436,7 @@
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('payabl')}
-              <a class="admin-nav-section" href="/admin/finance" aria-current={active==='finance'?'page':undefined}
+              <a class="admin-nav-section" href="/admin/finance" aria-current={active==='finance'&&(!currentTool||currentTool==='finance-overview')?'page':undefined}
                 data-testid="admin-payabl-link">Οικονομική επισκόπηση</a>
               {#each linksFor('finance',['academy-fees','supplier-bills','supplier-payments','vat','provider']) as link (link.id)}
                 <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
@@ -380,6 +466,10 @@
       <a class="admin-nav-settings-home" href="/admin/settings"
         aria-current={active==='settings'?'page':undefined}
         data-testid="admin-settings-link"><PublicIcon name="file" size={19}/> <span>Ρυθμίσεις & πρόσβαση</span></a>
+      <div class="admin-site-links">
+        <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Δημόσια ιστοσελίδα <PublicIcon name="external" size={15}/></a>
+        <a class="admin-public-link" href="/app" aria-label="Εφαρμογή μελών">Εφαρμογή μελών <PublicIcon name="external" size={15}/></a>
+      </div>
     </nav>
     {/snippet}
     {#if compactNavigation}
@@ -389,6 +479,7 @@
           if (compactNavigation && document.activeElement === document.body) navigationToggle.focus();
         }}>
         <div class="admin-drawer-heading">
+          <img src="/mobile/club-logo.png" alt="" width="44" height="44" />
           <h2 id="admin-drawer-title">Μενού</h2>
           <button type="button" aria-label="Κλείσιμο μενού" onclick={() => drawer?.close()}>
             <PublicIcon name="close" size={20}/>

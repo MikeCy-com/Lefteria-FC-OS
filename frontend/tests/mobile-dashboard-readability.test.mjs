@@ -26,8 +26,13 @@ test('parent event and participation labels are readable with safe touch targets
 });
 
 test('player and staff cards expose large labels, keyboard focus and a compact phone layout',()=>{
+  const theme=readFileSync(new URL('../src/lib/mobile/components/mobile-theme.css',import.meta.url),'utf8');
+  assert.match(roles,/class="role-greeting app-home-heading"/);
+  assert.match(roles,/class="player-card app-home-heading"/);
+  assert.match(parent,/class="parent-greeting app-home-heading"/);
+  assert.match(theme,/\.app-home-heading h1\s*\{[^}]*font: 700 var\(--lf-workspace-title\)/);
+  assert.match(theme,/--lf-workspace-title: clamp\(1\.375rem,/);
   for(const rule of [
-    /\.role-greeting h1, \.player-card h1\s*\{[^}]*font:700 16px/,
     /\.shortcut\s*\{[^}]*min-height:76px/,
     /\.event-copy strong\s*\{[^}]*font-size:16px/,
     /\.event-copy small\s*\{[^}]*font-size:14px/,

@@ -644,7 +644,7 @@
       <div class="admin-audiences" data-testid="admin-live-audiences">
         {#if !focusedGroup||directoryView==='players'||archiveRequested}
         <header class="admin-directory-header admin-page-heading">
-          <h1>{archiveRequested?'CRM · Αρχείο αθλητών':directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
+          <h1>{archiveRequested?'Αρχείο αθλητών':directoryView==='players'?'Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
           {#if canCreate&&directoryView==='groups'&&!archiveRequested&&!showCreate}
             <button type="button" class="admin-primary" data-testid="admin-new-team-action" onclick={()=>{showCreate=true;createError=null;}} disabled={saving||loading}>+ Νέα ομάδα / τμήμα</button>
           {/if}

@@ -94,8 +94,8 @@
   .heading{display:flex;justify-content:space-between;align-items:start;gap:12px}
   .eyebrow{font-size:10px;font-weight:700;letter-spacing:.13em;color:var(--lf-gold);
     margin:0 0 5px}
-  h2{font-family:var(--lf-heading);font-size:clamp(21px,5vw,28px);
-    line-height:1.12;margin:0}
+  h2{font-family:var(--lf-heading);font-size:var(--lf-workspace-section);
+    line-height:1.2;margin:0}
   .privacy,.state{color:var(--lf-muted);font-size:12px;line-height:1.65}
   .privacy{margin:13px 0 18px}
   .messages{list-style:none;margin:0;padding:0;display:grid;gap:11px}

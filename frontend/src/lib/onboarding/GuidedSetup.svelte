@@ -99,7 +99,7 @@
       <h3>{current.title}</h3>
       <p>{current.description}</p>
       {#if current.state==='planned'}
-        <p class="setup-planned">Under Developments — δεν υπάρχει ακόμη διαθέσιμη ενέργεια.</p>
+        <p class="setup-planned">Αυτό το βήμα δεν είναι ακόμη διαθέσιμο.</p>
       {:else if current.state==='verified'}
         <p class="setup-verified" role="status">Το βήμα επιβεβαιώθηκε από τα πραγματικά στοιχεία του λογαριασμού.</p>
       {/if}

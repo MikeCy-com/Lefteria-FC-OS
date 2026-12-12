@@ -503,7 +503,7 @@
     {:else}
       <div class="family-invitations" data-testid="family-invitations-unavailable">
         <h2>Οικογενειακές ρυθμίσεις</h2>
-        <p>Under Developments</p>
+        <p>Οι οικογενειακές ρυθμίσεις δεν είναι ακόμη διαθέσιμες.</p>
         <span>Οι προσκλήσεις, η σύνδεση νέου παιδιού και η ανάκληση πρόσβασης θα ενεργοποιηθούν μετά τον έλεγχο ταυτότητας και ασφάλειας.</span>
       </div>
     {/if}
@@ -521,7 +521,7 @@
   .family-page { width:100%; max-width:1180px; color:var(--lf-text); }
   .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .family-heading { display:flex; justify-content:space-between; align-items:start; gap:12px; }
-  .family-heading h1 { margin:0; font:700 clamp(25px,4vw,46px)/1.1 var(--lf-heading); }
+  .family-heading h1 { margin:0; font:700 var(--lf-workspace-title)/1.2 var(--lf-heading); }
   .family-heading p { margin:4px 0 0; color:var(--lf-muted); font-size:13px; line-height:1.625; }
   .family-heading .eyebrow { margin:0 0 6px; color:var(--lf-accent); font-weight:600; }
   .family-refresh,.family-access,.family-destination,.family-calendar-link { display:inline-flex; gap:8px; align-items:center; justify-content:center; }

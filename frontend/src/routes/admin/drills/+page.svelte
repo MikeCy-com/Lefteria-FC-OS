@@ -39,7 +39,7 @@
   const normalizedContent=$derived(normalizeDrillContent(coachingContent));
   const contentValid=$derived(validDrillCoachingContent(normalizedContent));
   let source=$state<Drill|null>(null),proposalKind=$state<'revision'|'variant'>('variant'),difficulty=$state<DrillDifficulty>('intermediate');
-  const base='/api/admin/academy/drills/';
+  const base='/api/admin/academy/drills';
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     void scope;
@@ -57,7 +57,7 @@
     untrack(()=>{void(async()=>{
       try{
         const query=new URLSearchParams({search:s,category:c,age:a,status:st,offset:String(o)});
-        const response=await fetch(proposals?base+'proposals?offset='+o:base+'?'+query,{credentials:'same-origin',cache:'no-store',
+        const response=await fetch(proposals?base+'/proposals?offset='+o:base+'?'+query,{credentials:'same-origin',cache:'no-store',
           headers:{Accept:'application/json'},signal:controller.signal});
         if(controller.signal.aborted||scope!==owner)return;
         if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
@@ -94,7 +94,7 @@
     const owner=scope,baseDrill=source,kind=proposalKind,level=difficulty,body={...form},structured=JSON.stringify(normalizedContent);
     saving=true;notice='';writeError='';
     try{
-      const response=await fetch(base+(baseDrill?'proposals/linked':'proposals'),{method:'POST',credentials:'same-origin',cache:'no-store',
+      const response=await fetch(base+(baseDrill?'/proposals/linked':'/proposals'),{method:'POST',credentials:'same-origin',cache:'no-store',
         headers:{'Content-Type':'application/json',Accept:'application/json','X-Lefteria-Admin':'1'},body:JSON.stringify(baseDrill?{...body,base_drill_id:baseDrill.id,base_version:baseDrill.version,proposal_kind:kind,difficulty:level,coaching_content_json:structured}:{...body,coaching_content_json:structured})});
       if(scope!==owner||!canPropose)return;
       if(response.status===401||response.status===403){void auth.bootstrap();throw Error('Η πρόσβαση άλλαξε.');}
@@ -116,7 +116,7 @@
     if(!window.confirm('Εφαρμογή της πρότασης στην αρχική άσκηση; Η προηγούμενη εγκεκριμένη έκδοση θα διατηρηθεί στο ιστορικό.'))return;
     const owner=scope;saving=true;writeError='';notice='';
     try{
-      const response=await fetch(base+'proposals/'+encodeURIComponent(row.id)+'/apply-revision',{method:'POST',
+      const response=await fetch(base+'/proposals/'+encodeURIComponent(row.id)+'/apply-revision',{method:'POST',
         credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify({expected_version:row.version,base_version:row.base_version,confirm_review:true})});
       if(scope!==owner||!canWrite)return;
@@ -146,7 +146,7 @@
     const desired=action==='approve'?'approved':action==='archive'?'archived':'draft';
     saving=true;notice='';writeError='';
     try{
-      const response=await fetch(row?base+encodeURIComponent(row.id):base,{
+      const response=await fetch(row?base+'/'+encodeURIComponent(row.id):base,{
         method:row?'PUT':'POST',credentials:'same-origin',cache:'no-store',
         headers:{'Content-Type':'application/json',Accept:'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify(body)});

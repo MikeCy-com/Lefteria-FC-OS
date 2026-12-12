@@ -369,7 +369,7 @@
 {#if $controller.status === 'authenticated' && user && role}
   <MobileShell {role} {activeTab} primaryDetail={announcementSection || memberCalendarDetail || inChatRecord || scopedChildCalendar || coachFeedback || !!fanPublicationBack} availableRoles={user.current_role_available ? $controller.availableRoles : $controller.availableRoles.filter((option) => option === 'fan')} userName={user.name}
     avatarUrl={user.avatar_url} clubName={mobileClubName} {locationTitle}
-    clubLogoUrl={publicClubBrand?.logoUrl??null}
+    clubLogoUrl={publicClubBrand?.logoUrl??null} hasClubContact={!!publicClubBrand}
     notificationCount={notificationCount} busy={$controller.busy}
     onTabChange={(tab) => role === 'coach' && tab === 'squad' ? openCoachRoster() : openTab(tab)} onRoleChange={changeRole}
     onBack={hasBack && !composing ? () => inChatRecord ? closeChatRecord() : goBack(announcementBack ?? fanPublicationBack ?? (memberCalendarDetail ? calendarReturnHref : null) ?? (parentTeamView ? parentTeamBack : childProgress && parentChildId ? childProfileHref(parentChildId) : scopedChildCalendar ? '/app?tab=children' : familySettings ? '/app?tab=profile' : coachFeedback ? '/app?tab=squad&view=roster' : '/app')) : undefined}
@@ -893,7 +893,7 @@
         <section class="app-surface content-card development" aria-labelledby="development-title" data-testid="under-developments">
           <p class="context">{ROLE_NAMES[role] + ($controller.organization?.organization_name ? ` · ${$controller.organization.organization_name}` : '')}</p>
           <h1 id="development-title">{composing ? 'Δημιουργία ανάρτησης' : tabNameFor(activeTab, role)}</h1>
-          <p class="development-label">Under Developments</p>
+          <p class="development-label">Υπό ανάπτυξη</p>
           {#if composing}
             <p>Η δημιουργία αναρτήσεων δεν είναι ακόμη διαθέσιμη στην εφαρμογή.</p>
             <button class="secondary" type="button" onclick={() => { composing = false; }}>Πίσω</button>

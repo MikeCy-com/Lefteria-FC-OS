@@ -179,7 +179,7 @@
           organization_id:'lefteria_fc_academy',
           group_id:group,start:from,end:to
         });
-        const response=await fetch(base+'/?'+params,{
+        const response=await fetch(base+'?'+params,{
           credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}
         });
         if(!active)return;

@@ -1,1 +1,3 @@
 backend/third-party/BCrypt/LICENSE.txt -text
+# Raw SQL literals in the migration chain use exact multiline comparisons.
+backend/src/LefteriaFc.Infrastructure/Persistence/Migrations/*.cs text eol=lf

@@ -12,6 +12,7 @@
     trustedPlayerTrainingResponsesNeeded} from '../role-home.ts';
   import './mobile-theme.css';
   import MobileIcon from './MobileIcon.svelte';
+  import MobilePitchGraphic from './MobilePitchGraphic.svelte';
   import type { MobileAuthController } from '../controller.ts';
   import MobileFanClubFeed from './MobileFanClubFeed.svelte';
   import type {PlayerVerifiedMatchStatistics} from '../matchday.ts';
@@ -154,7 +155,7 @@
     team:'users', shop:'cart', potm:'trophy'
   } satisfies Record<(typeof ROLE_HOME_SHORTCUTS)[HomeRole][number], MobileIconName>;
   const shortcutDetails: Partial<Record<HomeRole, Partial<Record<MobileTab, string>>>> = {
-    player: { calendar:'Προπονήσεις', matches:'Ομάδα', hub:'Εκπαίδευση', chat:'Ομάδα' },
+    player: { calendar:'Προπονήσεις', matches:'Ομάδα', hub:'Εκπαίδευση', chat:'Ομάδα', announcements:'Ενημερώσεις' },
     coach: { chat:'Ομάδα', announcements:'Ενημερώσεις συλλόγου' },
     management: { announcements:'Ενημερώσεις', financials:'Τιμολόγια', calendar:'Προπονήσεις', teams:'Τμήματα' }
   };
@@ -208,8 +209,25 @@
   </a>
 {/snippet}
 {#snippet shortcutPanel()}
-  <section class="panel app-surface shortcut-panel" aria-labelledby={id+'-tools'}>
-    <h2 class="visually-hidden" id={id+'-tools'}>Γρήγορη πρόσβαση</h2>
+  <section class="panel app-surface shortcut-panel" data-testid="member-home-shortcuts" aria-labelledby={id+'-tools'}>
+    <div class="tools-heading">
+      <h2 id={id+'-tools'}>Γρήγορη πρόσβαση</h2>
+      {#if role==='management'}
+      <div class="management-actions">
+        {#if !needsOrganization}
+          <a class="management-action" href={busy ? undefined : '/app?tab=matches'} aria-disabled={busy}
+            data-testid="management-home-matches" onclick={event=>followHomeLink(event,()=>onNavigate('matches'))}>
+            <MobileIcon name="trophy" size={18}/>Πρόγραμμα αγώνων
+          </a>
+        {/if}
+        {#if !hasBottomNavigation || !bottomTabs.includes('chat')}
+          <button class="management-action" type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('chat')}>
+            <MobileIcon name="messages" size={18}/>Μηνύματα
+          </button>
+        {/if}
+      </div>
+      {/if}
+    </div>
     <div class="shortcuts">
       {#each primaryShortcuts as tab (tab)}
         {#if role==='coach' && tab==='squad'}
@@ -222,7 +240,7 @@
         {:else}
           <button type="button" class="shortcut" disabled={busy||(needsOrganization&&role==='management')}
             onclick={()=>void onNavigate(tab)}>
-            <MobileIcon name={tab==='chat' && role!=='management' ? 'bell' : shortcutIcons[tab]} size={19}/>
+            <MobileIcon name={shortcutIcons[tab]} size={19}/>
             <strong>{tabNameFor(tab, role)}</strong>
             <small class="shortcut-detail">{shortcutDetails[role]?.[tab]}</small>
           </button>
@@ -298,7 +316,8 @@
     <MobileFanClubFeed headingId={id+'-title'} preview={clubHome} controller={fanController}/>
   {:else}
     {#if role==='player'}
-      <header class="player-card" data-testid="player-hero-card">
+      <header class="player-card app-home-heading" data-testid="player-hero-card">
+        <MobilePitchGraphic/>
         {#snippet playerAvatar()}{#if avatarUrl}<img src={avatarUrl} alt="" />{:else}<MobileIcon name="user" size={24} />{/if}{/snippet}
         {#if hasBottomNavigation}
           <span class="identity-avatar" aria-hidden="true">{@render playerAvatar()}</span>
@@ -323,8 +342,9 @@
       {/if}
       {@render shortcutPanel()}
     {:else}
-      <header class="role-greeting" data-testid="mobile-role-home-hero">
-        <div><p>Καλώς ήρθες,</p><h1 id={id+'-title'}>{userName || ROLE_NAMES[role]}</h1>
+      <header class="role-greeting app-home-heading" data-testid="mobile-role-home-hero">
+        <MobilePitchGraphic/>
+        <div><p class="welcome">Καλώς ήρθες,</p><h1 id={id+'-title'}>{userName || ROLE_NAMES[role]}</h1>
           {#if role==='coach' && (coachGroupLabel || rosterSize)}
             <small class="coach-group-label">
               {[coachGroupLabel,rosterSize].filter(Boolean).join(' · ')}{#if rosterSize}<span class="visually-hidden"> για καθοδήγηση συνολικά</span>{/if}
@@ -401,6 +421,7 @@
         <p class="cancel-note">Οι προηγούμενες απαντήσεις συμμετοχής διατηρούνται. Δεν γίνονται νέες δηλώσεις για ακυρωμένες δραστηριότητες.</p>
       </section>
     {/if}
+    {#if role==='management'}{@render shortcutPanel()}{/if}
     {#if nextMatch}
       <section class="panel app-surface matchday" class:solo-match={!showAgenda}
       class:coach-match={role==='coach'}
@@ -494,7 +515,7 @@
             <a class="empty-agenda" href={busy ? undefined : '/app?tab=calendar'} aria-disabled={busy} aria-label="Πρόγραμμα · άνοιγμα ημερολογίου">{@render emptyAgenda()}</a>
           {/if}
         {:else}
-          <p class="notice">{moreCalendarPages ? 'Υπάρχουν επιπλέον καταχωρίσεις στο πλήρες πρόγραμμα.' : 'Δεν υπάρχουν επόμενες δημοσιευμένες δραστηριότητες στα φορτωμένα δεδομένα του μήνα.'}</p>
+          <p class="agenda-empty" data-testid="member-empty-agenda"><MobileIcon name="calendar" size={22}/><span>{moreCalendarPages ? 'Υπάρχουν επιπλέον καταχωρίσεις στο πλήρες πρόγραμμα.' : 'Δεν υπάρχουν άλλες δημοσιευμένες δραστηριότητες αυτόν τον μήνα.'}</span></p>
         {/if}
       {:else}
         <ol class="events">
@@ -527,20 +548,6 @@
     </section>
     {/if}
     {#if role==='management'}
-      <div class="management-actions">
-        {#if !needsOrganization}
-          <a class="management-action" href={busy ? undefined : '/app?tab=matches'} aria-disabled={busy}
-            data-testid="management-home-matches" onclick={event=>followHomeLink(event,()=>onNavigate('matches'))}>
-            <MobileIcon name="trophy" size={18}/>Πρόγραμμα αγώνων
-          </a>
-        {/if}
-        {#if !hasBottomNavigation || !bottomTabs.includes('chat')}
-          <button class="management-action" type="button" disabled={busy||needsOrganization} onclick={()=>void onNavigate('chat')}>
-            <MobileIcon name="messages" size={18}/>Μηνύματα
-          </button>
-        {/if}
-      </div>
-      {@render shortcutPanel()}
       {@render groupPanel()}
     {:else if !hasBottomNavigation && shortcuts.length>4}
       <nav class="more-shortcuts" aria-label="Πρόσθετες ενότητες">
@@ -556,71 +563,87 @@
 <style>
   .visually-hidden { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .phone-agenda, .shortcut-detail { display:none; }
-  .role-home { display:grid; gap:14px; min-width:0; }
+  .role-home { display:grid; gap:clamp(14px,1.3vw,24px); min-width:0; }
+  .role-home .app-home-heading { position:relative; isolation:isolate; background:linear-gradient(108deg,var(--lf-elevated),var(--lf-surface) 60%,var(--lf-bg)); }
+  .role-home .welcome { font-weight:600; }
+  .role-home :is(.tools-heading h2,.home-list h2,.agenda .panel-heading h2) {
+    display:flex; gap:9px; align-items:center; font:700 var(--lf-workspace-section)/1.2 var(--lf-heading);
+  }
+  .role-home :is(.tools-heading h2,.home-list h2,.agenda .panel-heading h2)::before {
+    content:''; display:block; flex:none; width:4px; height:.86em; transform:skewX(-18deg); margin:0 6px 0 3px;
+    background:var(--lf-accent); box-shadow:6px 0 var(--lf-brand-edge);
+  }
   .role-greeting, .player-card, .coach-sections, .player-statistics { grid-column:1/-1; }
   .role-greeting { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .role-greeting p { color:#d6d6d6; font:400 16px/1.25 var(--lf-body); margin:0 0 3px; }
-  .role-greeting h1, .player-card h1 { font:700 16px/1.2 var(--lf-heading); margin:0; overflow-wrap:anywhere; }
   .coach-group-label { display:block; margin-top:3px; color:var(--lf-muted); font-size:13px; line-height:1.3; overflow-wrap:anywhere; }
-  .role-greeting time { max-width:82px; text-align:right; font-size:10px; line-height:1.25; color:#d0d0d0; }
-  .calendar-action { display:grid; grid-template-columns:19px minmax(0,1fr); align-content:center; align-items:center; gap:2px 6px; max-width:138px; min-height:44px; padding:6px 8px; border:1px solid var(--lf-accent); border-radius:4px; background:transparent; color:var(--lf-accent); text-align:left; cursor:pointer; }
+  .role-greeting time { max-width:112px; text-align:end; font:600 16px/1.26 var(--lf-heading); color:var(--lf-accent); }
+  .calendar-action { display:grid; grid-template-columns:19px minmax(0,1fr); align-content:center; align-items:center; gap:2px 6px; max-width:180px; min-height:48px; padding:8px 12px; border:1px solid var(--lf-accent); border-radius:var(--lf-radius); background:var(--lf-accent); color:var(--lf-on-accent); text-align:left; cursor:pointer; }
   .calendar-action :global(svg) { grid-row:span 2; }
-  .calendar-action span { font:700 12px/1.3 var(--lf-heading); }
-  .calendar-action small { color:var(--lf-muted); font:400 10px/1.25 var(--lf-body); }
+  .calendar-action span { font:700 16px/1.2 var(--lf-heading); }
+  .calendar-action small { color:inherit; font:500 13px/1.25 var(--lf-body); }
+  .calendar-action:hover:not(:disabled) { background:var(--lf-accent-bright); }
   .feedback-action { flex:none; text-decoration:none; }
   .coach-month { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 8px; }
   .coach-month section { display:grid; grid-area:1 / 1 / 3 / 3; grid-template-columns:subgrid; grid-template-rows:subgrid; }
   .coach-month .shortcut { grid-area:2 / 2; z-index:1; }
-  .coach-month h2 { grid-column:1/-1; margin:0; padding:12px 0; border-bottom:1px solid var(--lf-line); color:var(--lf-accent); font:600 14px/1.3 var(--lf-heading); }
-  .coach-month dl { display:grid; align-content:center; gap:4px; margin:0; min-height:80px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:5px; background:var(--lf-surface); }
+  .coach-month h2 { grid-column:1/-1; margin:0; padding:0; color:var(--lf-text); font:700 18px/1.3 var(--lf-heading); }
+  .coach-month time { color:var(--lf-accent); }
+  .coach-month dl { display:grid; align-content:center; gap:4px; margin:0; min-height:80px; padding:8px 12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); }
   .coach-month dl div { display:flex; justify-content:space-between; align-items:baseline; gap:5px; }
-  .coach-month dt { color:var(--lf-muted); font:400 12px/1.35 var(--lf-body); }
+  .coach-month dt { color:var(--lf-muted); font:400 13px/1.35 var(--lf-body); }
   .coach-month dd { margin:0; font:600 14px/1.2 var(--lf-body); font-variant-numeric:tabular-nums; }
   .feedback-action:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .coach-sections { display:flex; gap:14px; overflow-x:auto; border-bottom:1px solid var(--lf-line); scrollbar-width:none; }
-  .coach-sections > * { position:relative; flex:none; display:grid; place-items:center; min-height:42px; padding:0 8px; border:0; font:400 13px/1.5 var(--lf-heading); color:#d0d0d0; background:transparent; text-decoration:none; }
+  .coach-sections > * { position:relative; flex:none; display:grid; place-items:center; min-height:44px; padding:0 8px; border:0; font:600 16px/1.3 var(--lf-heading); color:#d0d0d0; background:transparent; text-decoration:none; }
   .coach-sections button,.coach-sections a { cursor:pointer; }
   .coach-sections [aria-current] { color:var(--lf-accent); }
   .coach-sections [aria-current]::after { position:absolute; right:8px; bottom:0; left:8px; height:2px; background:var(--lf-accent); content:""; }
 
-  .player-card { display:flex; gap:16px; align-items:center; padding:20px 16px; border:1px solid var(--lf-line); border-top:3px solid var(--lf-accent); border-radius:7px; background:linear-gradient(135deg,#17120a,#101010 52%,#0b0b0b); }
-  .identity-avatar { width:64px; height:64px; flex:none; display:grid; place-items:center; border:2px solid color-mix(in srgb,var(--lf-accent) 40%,transparent); border-radius:7px; padding:0; overflow:hidden; color:var(--lf-accent); background:#1a1a1a; cursor:pointer; }
+  .player-card { display:flex; gap:16px; align-items:center; }
+  .identity-avatar { width:64px; height:64px; flex:none; display:grid; place-items:center; border:2px solid color-mix(in srgb,var(--lf-accent) 40%,transparent); border-radius:var(--lf-radius); padding:0; overflow:hidden; color:var(--lf-accent); background:#1a1a1a; cursor:pointer; }
   .identity-avatar img { width:100%; height:100%; object-fit:cover; }
   .player-card p { color:var(--lf-accent); margin:4px 0 0; font-size:13px; }
   .player-statistics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0; }
-  .player-statistics div { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; padding:10px; border:1px solid var(--lf-line); border-radius:7px; background:#111; }
-  .player-statistics :global(svg) { box-sizing:content-box; padding:6px; margin-bottom:6px; color:var(--lf-accent); background:color-mix(in srgb,var(--lf-accent) 12%,transparent); border-radius:6px; }
+  .player-statistics div { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; padding:10px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:#111; }
+  .player-statistics :global(svg) { box-sizing:content-box; padding:6px; margin-bottom:6px; color:var(--lf-accent); background:color-mix(in srgb,var(--lf-accent) 12%,transparent); border-radius:var(--lf-radius); }
   .player-statistics dd { order:1; font-weight:700; margin:0; line-height:1; }
   .player-statistics dt { order:2; color:var(--lf-muted); font-size:10px; margin-top:3px; }
 
-  .panel.app-surface { border-radius:7px; padding:12px; }
-  .management-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0 0 6px; grid-column:1/-1; }
-  .management-metrics > div { display:grid; grid-template-columns:minmax(0,1fr) 30px; grid-template-rows:auto auto; align-items:center; gap:2px 8px; min-height:64px; padding:8px 10px; border:1px solid var(--lf-line); border-radius:6px; background:linear-gradient(115deg,#121817,#101010 72%); }
-  .management-metrics dt { color:#bdbdbd; font:400 12px/1.25 var(--lf-body); }
-  .management-metrics dd { grid-column:1; grid-row:2; margin:0; font:700 16px/1 var(--lf-heading); }
-  .management-metrics :global(svg) { grid-column:2; grid-row:1/3; justify-self:center; color:var(--lf-accent); }
+  .panel.app-surface { border-radius:var(--lf-radius); padding:12px; }
+  .management-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; border:1px solid var(--lf-line); background:var(--lf-line); margin:0; grid-column:1/-1; }
+  .management-metrics > div { display:grid; grid-template-columns:minmax(0,1fr) 26px; align-items:center; gap:4px 8px; min-height:78px; padding:12px 16px; background:var(--lf-surface); }
+  .management-metrics dt { color:var(--lf-text); font:600 16px/1.2 var(--lf-heading); }
+  .management-metrics dd { grid-column:1; grid-row:2; margin:0; color:var(--lf-accent); font:700 28px/1 var(--lf-heading); font-variant-numeric:tabular-nums; }
+  .management-metrics :global(svg) { grid-column:2; grid-row:1/3; justify-self:center; color:var(--lf-muted); height:22px; width:22px; }
+  .tools-heading { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .tools-heading h2, .agenda .panel-heading h2 { margin:0; }
+  .agenda .panel-heading { align-items:center; margin-bottom:10px; }
   .management-actions { display:flex; justify-content:flex-end; align-items:flex-start; flex-wrap:wrap; gap:8px; }
   .management-actions:empty { display:none; }
-  .management-action { text-decoration:none; display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-top:6px; padding:0 12px; border:1px solid var(--lf-line); background:transparent; color:var(--lf-accent); font-size:12px; cursor:pointer; }
-  .month-report { margin-top:10px; padding:12px; background:#111; border:1px solid var(--lf-line); border-radius:6px; }
+  .management-action { text-decoration:none; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 12px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-accent); font:600 15px/1.2 var(--lf-heading); cursor:pointer; }
+  .month-report { overflow-x:auto; margin-top:10px; padding:12px; background:#111; border:1px solid var(--lf-line); border-radius:var(--lf-radius); }
   .month-report table { width:100%; border-collapse:collapse; text-align:right; font:400 13px/1.4 var(--lf-body); font-variant-numeric:tabular-nums; }
   .month-report caption { padding-bottom:8px; text-align:left; font-weight:700; }
   .month-report th, .month-report td { padding:7px 4px; border-top:1px solid var(--lf-line); }
   .month-report thead th { color:var(--lf-muted); font-size:12px; font-weight:500; }
   .month-report th:first-child { padding-left:0; text-align:left; }
+  .management-action:first-child { background:var(--lf-accent); border-color:var(--lf-accent); color:var(--lf-on-accent); }
+  .management-action:hover, .club-row[href]:hover, .shortcut[aria-expanded='true'] { border-color:var(--lf-accent); }
   .management-action:focus-visible, .shortcut:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
-  .summary-note { margin:0; color:var(--lf-muted); font-size:13px; }
+  .summary-note { grid-column:1/-1; margin:0; color:var(--lf-muted); font-size:13px; }
   .agenda-chevron { display:none; }
   .home-list { min-width:0; }
-  .home-list h2 { margin:0 0 10px; font:600 16px/1.4 var(--lf-heading); }
+  .home-list h2 { margin:0 0 10px; font:700 var(--lf-workspace-section)/1.3 var(--lf-heading); }
   .section-label { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
   .section-label h2 { margin:0; }
   .section-label :is(a,button), .unavailable button { display:inline-flex; align-items:center; min-height:44px; padding:0 6px; border:0; background:transparent; color:var(--lf-accent); text-decoration:none; font-weight:600; cursor:pointer; }
   .training-list .section-label a { min-width:44px; justify-content:flex-end; padding:0; font:500 13px/1.4 var(--lf-body); }
   .club-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
-  .club-row { position:relative; display:flex; align-items:center; gap:12px; min-height:64px; padding:12px; border:1px solid var(--lf-line); border-radius:7px; background:#111; color:var(--lf-text); text-decoration:none; }
-  .club-row.unavailable { justify-content:space-between; margin:0; color:var(--lf-muted); }
-  .club-icon { flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:7px; background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
+  .club-row { position:relative; display:flex; align-items:center; gap:12px; min-height:64px; padding:12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:#111; color:var(--lf-text); text-decoration:none; }
+  .club-row.unavailable { flex-wrap:wrap; justify-content:space-between; margin:0; color:var(--lf-muted); }
+  .club-row.unavailable p { flex:1 1 11rem; margin:0; }
+  .club-row.unavailable button { flex:none; }
+  .club-icon { flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:var(--lf-radius); background:color-mix(in srgb,var(--lf-accent) 10%,transparent); color:var(--lf-accent); }
   .club-icon.training-symbol { width:40px; height:40px; color:#34d399; background:#10b9811a; }
   .club-copy { display:grid; gap:2px; flex:1; min-width:0; }
   .club-copy strong, .club-copy small { overflow-wrap:anywhere; }
@@ -630,7 +653,7 @@
   .club-copy a::after { position:absolute; inset:0; content:''; }
   .club-copy a:focus-visible::after { outline:2px solid var(--lf-accent); outline-offset:-3px; }
   .row-chevron { display:grid; flex:none; color:var(--lf-muted); transform:rotate(-90deg); }
-  .training-row { position:relative; border:1px solid var(--lf-line); border-radius:7px; background:#111; }
+  .training-row { position:relative; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:#111; }
   .training-row .club-row { border:0; }
   .training-row:has(.training-rsvp) .club-row { padding-right:72px; }
   .training-row:has(.training-rsvp) .row-chevron { display:none; }
@@ -640,7 +663,7 @@
   .training-rsvp summary :global(svg) { transform:rotate(-90deg); }
   .training-rsvp[open] summary :global(svg) { transform:none; }
   .training-rsvp .player-training-buttons { padding:0 12px 12px; }
-  [data-home-role='player'] .empty-agenda { display:grid; place-items:center; gap:8px; padding:24px; border:1px solid var(--lf-line); border-radius:7px; background:#111; color:var(--lf-muted); text-align:center; text-decoration:none; font:400 12px/1.45 var(--lf-body); }
+  [data-home-role='player'] .empty-agenda { display:grid; place-items:center; gap:8px; padding:24px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:#111; color:var(--lf-muted); text-align:center; text-decoration:none; font:400 12px/1.45 var(--lf-body); }
   [data-home-role='player'] .empty-agenda :global(svg) { color:#666; }
   .panel h2 { font:700 16px/1.2 var(--lf-heading); }
   .panel.shortcut-panel { padding:0; border:0; background:none; }
@@ -661,13 +684,17 @@
     color:var(--lf-accent-bright);
   }
   .notice { margin:0 0 10px; font-size:15px; }
+  .agenda-empty { display:flex; gap:12px; align-items:center; margin:0; padding:14px; border:1px solid var(--lf-line); color:var(--lf-muted); background:var(--lf-bg); font-size:15px; }
+  .agenda-empty :global(svg) { flex:none; color:var(--lf-accent); }
   .notice.error { color:#ffc2bf; }
   .shortcuts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
-  .shortcut { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; min-width:0; min-height:76px; padding:8px 4px; border:1px solid var(--lf-line); border-radius:5px; background:#101212; color:var(--lf-text); text-align:center; cursor:pointer; }
+  .shortcut { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; min-width:0; min-height:76px; padding:8px 4px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-text); text-align:center; cursor:pointer; }
   .more-shortcuts { display:flex; flex-wrap:wrap; gap:6px; grid-column:1/-1; }
   .more-shortcuts button { display:flex; align-items:center; gap:6px; min-height:44px; border:0; background:none; padding:4px 8px; color:var(--lf-accent); cursor:pointer; }
-  .shortcut strong { font:700 12px/1.1 var(--lf-heading); overflow-wrap:anywhere; }
+  .shortcut strong { font:700 16px/1.15 var(--lf-heading); overflow-wrap:anywhere; }
   .shortcut :global(svg) { flex-shrink:0; color:var(--lf-accent); }
+  .shortcut[aria-expanded]::after { content:""; position:absolute; right:12px; top:12px; width:6px; height:6px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); }
+  .shortcut[aria-expanded="true"]::after { transform:rotate(225deg); }
   .shortcut:hover:not(:disabled) { border-color:var(--lf-brand-edge); background:var(--lf-elevated); }
   a.shortcut { text-decoration:none; }
   [data-home-role='coach'] .shortcuts, [data-home-role='player'] .shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
@@ -697,7 +724,7 @@
 
   .events { list-style:none; margin:7px 0 0; padding:0; }
   .events li { display:flex; align-items:start; gap:10px; padding:10px 0; border-top:1px solid var(--lf-line); }
-  .day { flex:0 0 66px; padding:4px; border-radius:6px; background:var(--lf-bg); color:var(--lf-accent-bright); font-size:14px; font-weight:700; text-align:center; }
+  .day { flex:0 0 66px; padding:4px; border-radius:var(--lf-radius); background:var(--lf-bg); color:var(--lf-accent-bright); font-size:14px; font-weight:700; text-align:center; }
   .event-copy { display:grid; gap:2px; min-width:0; }
   .event-copy strong { font-size:16px; overflow-wrap:anywhere; }
   .event-copy small { color:var(--lf-muted); font-size:14px; }
@@ -705,18 +732,25 @@
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
     .role-home { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
     .role-home:not([data-home-role='fan']) .shortcut-panel { grid-column:1/-1; }
-    .role-home:not([data-home-role='fan']) .shortcuts { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); }
+    .role-home:not([data-home-role='fan']) .shortcuts { grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr)); gap:10px; }
+    [data-home-role='player']:not(:has(.training-list,.matchday)) .agenda { grid-column:1/-1; }
     .cancellations, .solo-match { grid-column:1/-1; }
   }
   @media(min-width:730px) {
     [data-home-role='coach'] .shortcut-detail { display:block; font:400 12px/1.4 var(--lf-body); color:var(--lf-muted); }
     .management-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
-    .management-actions { align-self:start; }
+    .role-home .shortcuts .shortcut { display:grid; align-content:center; grid-template-columns:auto minmax(0,1fr); justify-items:start; gap:4px 10px; text-align:start; min-height:86px; padding:14px; }
+    .shortcuts .shortcut :global(svg) { grid-row:1 / 3; box-sizing:content-box; padding:8px; background:var(--lf-accent-wash); }
+    .shortcuts .shortcut strong { font-size:18px; }
+    .shortcuts .shortcut-detail { display:block; font-size:13px; font-weight:400; color:var(--lf-muted); overflow-wrap:anywhere; }
+    .tools-heading { margin-top:4px; }
+    .home-list, .agenda.panel { min-width:0; padding:16px; border:1px solid var(--lf-line); background:var(--lf-surface); }
+    .home-list .club-row { background:var(--lf-bg); }
+    [data-home-role='management']:not(:has(.home-list)) .agenda { grid-column:1/-1; }
+    [data-home-role='management'] .shortcut-detail { display:block; font-size:13px; font-weight:400; color:var(--lf-muted); }
   }
   @media(max-width:729px) {
-    .shortcut-detail { display:block; min-width:0; max-width:100%; font:400 10px/1.25 var(--lf-body); color:var(--lf-muted); }
-    .player-card { min-height:128px; padding-bottom:40px; margin-bottom:10px; background:linear-gradient(135deg,#241d12,#101010 58%,#14110c); }
-    .player-card h1 { font:600 12px/1.45 var(--lf-heading); }
+    .shortcut-detail { display:block; min-width:0; max-width:100%; font:400 12px/1.3 var(--lf-body); color:var(--lf-muted); }
     .player-card p { margin-top:8px; }
     .player-statistics { margin-bottom:6px; }
     .player-statistics div { min-height:91px; justify-content:flex-start; }
@@ -726,10 +760,15 @@
     [data-home-role='player'] .shortcut { display:grid; grid-template-columns:26px minmax(0,1fr); align-content:center; justify-items:start; gap:3px 9px; min-height:58px; padding:11px 12px; border-left:0; border-radius:0; text-align:left; }
     [data-home-role='player'] .shortcut :global(svg) { grid-row:1/3; justify-self:center; }
     [data-home-role='player'] .shortcut strong { font-size:14px; line-height:1.3; }
-    .coach-month { margin-bottom:-5px; }
+    .coach-month { margin-bottom:2px; }
+    [data-home-role='coach'] .tools-heading { display:none; }
+    .feedback-action { min-height:48px; }
+    .calendar-action span { font-size:14px; }
+    .calendar-action small { font-size:12px; }
     [data-home-role='coach'] .role-greeting { min-height:62px; }
     [data-home-role='coach'] .role-greeting > div { align-self:flex-start; }
-    .coach-sections { margin-inline:-14px; }
+    .coach-sections { gap:8px; flex-wrap:wrap; }
+    .coach-sections > * { font-size:14px; padding:0 4px; }
     [data-home-role='coach'] .shortcut-panel { margin-top:-2px; }
     [data-home-role='coach'] .home-list, [data-home-role='player'] .training-list { margin-top:6px; }
     [data-home-role='coach'] .shortcut { min-height:80px; }
@@ -739,12 +778,18 @@
     :is([data-home-role='player'],[data-home-role='coach']) .club-copy strong { font-size:12px; line-height:1.45; }
     :is([data-home-role='player'],[data-home-role='coach']) .club-copy small { font-size:13px; line-height:1.4; }
     [data-home-role='management'] .shortcut-panel { margin-top:-2px; margin-bottom:6px; }
-    [data-home-role='management'] .shortcut { min-height:82.7px; }
+    [data-home-role='management'] .shortcut { min-height:80px; }
     [data-home-role='management'] .shortcut strong { font-size:14px; line-height:1.3; }
     [data-home-role='management'] .shortcut small { margin-top:3px; }
-    .management-metrics dt { line-height:1.4; }
-    .management-metrics dd { font:700 16px/1.15 var(--lf-body); }
-    [data-home-role='management'] .home-list .club-row:not(.unavailable) { display:grid; grid-template-columns:58px minmax(0,1fr) 17px 16px; min-height:66px; gap:9px; padding:7px; border-radius:0; background:#0d0f10; }
+    .management-metrics > div { min-height:64px; padding:9px 11px; }
+    .management-metrics dt { font-size:15px; }
+    .management-metrics :global(svg) { width:18px; height:18px; }
+    .role-greeting time { max-width:76px; font-size:14px; }
+    .calendar-action { max-width:140px; padding:6px 8px; }
+    .agenda-empty { background:var(--lf-surface); font-size:14px; }
+    .shortcuts > .shortcut:last-child:nth-child(odd) { grid-column:1/-1; }
+    .management-metrics dd { font-size:23px; }
+    [data-home-role='management'] .home-list .club-row:not(.unavailable) { display:grid; grid-template-columns:58px minmax(0,1fr) 17px 16px; min-height:66px; gap:9px; padding:7px; border-radius:0; background:var(--lf-surface); }
     [data-home-role='management'] .home-list .club-icon { width:56px; height:48px; border-radius:3px; background:#1b1a17; }
     [data-home-role='management'] .club-icon :global(svg) { width:19px; height:19px; }
     [data-home-role='management'] .club-copy { gap:3px; }
@@ -763,10 +808,10 @@
     .agenda .panel-heading button { border:0; background:none; padding:0; color:var(--lf-accent); font:600 13px/1.2 var(--lf-body); }
     .agenda .day, .agenda .desktop-agenda { display:none; }
     .phone-agenda { display:inline; }
-    .events { margin:10px 0 0; overflow:hidden; border:1px solid var(--lf-line); border-radius:6px; background:#111; }
+    .events { margin:10px 0 0; overflow:hidden; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:#111; }
     .events li { align-items:center; gap:12px; min-height:64px; padding:7px 12px; }
     .events li:first-child { border-top:0; }
-    .event-kind { display:grid; flex:none; width:40px; height:40px; place-items:center; border-radius:7px; color:var(--lf-accent); background:color-mix(in srgb,var(--lf-accent) 10%,transparent); }
+    .event-kind { display:grid; flex:none; width:40px; height:40px; place-items:center; border-radius:var(--lf-radius); color:var(--lf-accent); background:color-mix(in srgb,var(--lf-accent) 10%,transparent); }
     .event-kind.training { color:#34d399; background:#10b9811a; }
     [data-home-role='management'] .events { background:#0d0f10; }
     [data-home-role='management'] .events li { position:relative; min-height:70.4px; padding:7px 9px; }
@@ -784,7 +829,9 @@
   }
   @media(max-width:359px) {
     .management-metrics > div { grid-template-columns:minmax(0,1fr) 16px; column-gap:4px; }
-    .management-metrics dt { font-size:11px; }
+    .management-metrics dt { font-size:14px; }
+    [data-home-role='coach'] .role-greeting { flex-wrap:wrap; }
+    [data-home-role='coach'] .feedback-action { width:100%; }
     [data-home-role='management'] .shortcut strong, [data-home-role='management'] .shortcut-detail { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     [data-home-role='management'] .event-category { font-size:12px; letter-spacing:0; }
   }
@@ -794,9 +841,9 @@
   @media(max-width:1023px) {
     span.identity-avatar { cursor:default; }
     p.empty-agenda { margin:0; }
-    .match-detail { display:inline-flex; align-items:center; min-height:44px; padding:0 10px; border:1px solid var(--lf-line); border-radius:7px; color:var(--lf-accent); text-decoration:none; }
+    .match-detail { display:inline-flex; align-items:center; min-height:44px; padding:0 10px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); color:var(--lf-accent); text-decoration:none; }
     [data-home-role='management'] .shortcuts { display:flex; flex-wrap:wrap; }
-    [data-home-role='management'] .shortcut { min-width:min(7rem,100%); max-width:100%; padding-inline:8px; }
+    [data-home-role='management'] .shortcut { flex:1 1 7rem; min-width:min(7rem,100%); max-width:100%; padding-inline:8px; }
     [data-home-role='management'] :is(.home-list .section-label,.agenda .panel-heading),
     [data-home-role='coach'] .training-list .section-label { min-height:44px; }
   }

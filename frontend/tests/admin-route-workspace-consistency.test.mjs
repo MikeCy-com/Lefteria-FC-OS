@@ -17,3 +17,11 @@ test('users, staff, drills and territories share the same content boundary and p
  assert.match(read('scripts/ui-visual-audit.mjs'),/mismatched inner workspace gutters/);
  assert.doesNotMatch(read('src/routes/admin/territories/+page.svelte'),/#bd9763|#8c806b|letter-spacing:-\.045em/);
 });
+
+test('standalone cashier terminal shares the admin workspace title scale',()=>{
+ const css=read('src/lib/admin/admin-workspaces.css');
+ assert.match(css,/\.admin-workspace \.admin-content h1,\s*\.admin-app \.terminal-header h1\s*\{[^}]*font-size:\s*clamp\(1\.5rem,[^,]+,\s*1\.75rem\)/);
+ const terminal=read('src/routes/admin/pos/terminal/+page.svelte');
+ assert.match(terminal,/<header class="terminal-header">/);
+ assert.doesNotMatch(terminal,/\.terminal-header h1\s*\{[^}]*font-size/);
+});

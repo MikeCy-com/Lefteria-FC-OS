@@ -68,7 +68,7 @@
       location:row.location,notes:row.notes,intensity:row.intensity??'',arrival_time:row.arrival_time??'',themes:[...(row.themes??[])]};
     themeText=form.themes?.join(', ')??'';
   }
-  const base='/api/admin/academy/training/plans/';
+  const base='/api/admin/academy/training/plans';
   const ownerQuery='organization_id='+org;
   const validCancellationReason=$derived(
     cancellationReason.length>=8&&cancellationReason.length<=500&&
@@ -104,7 +104,7 @@
         const raw:unknown=await response.json();
         if(!validTrainingPlanPage(raw,groupId,from,to))
           throw Error('Μη επαληθευμένη λίστα προγραμματισμένων προπονήσεων.');
-        const approvalResponse=await fetch(base+'approvals?'+params,{
+        const approvalResponse=await fetch(base+'/approvals?'+params,{
           credentials:'same-origin',cache:'no-store',
           headers:{Accept:'application/json'},signal:controller.signal
         });
@@ -116,7 +116,7 @@
         const approvals:unknown=await approvalResponse.json();
         if(!validTrainingPlanApprovals(approvals,groupId,from,to,raw.plans))
           throw Error('Μη επαληθευμένες εγκρίσεις προπονήσεων.');
-        const publicationResponse=await fetch(base+'publications?'+params,{
+        const publicationResponse=await fetch(base+'/publications?'+params,{
           credentials:'same-origin',cache:'no-store',
           headers:{Accept:'application/json'},signal:controller.signal
         });
@@ -152,7 +152,7 @@
     saving=true;error='';notice='';
     try{
       const response=await fetch(
-        base+encodeURIComponent(plan.id)+'/cancel?'+ownerQuery,{
+        base+'/'+encodeURIComponent(plan.id)+'/cancel?'+ownerQuery,{
           method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json','Accept':'application/json',
             'X-Lefteria-Admin':'1'},
@@ -187,7 +187,7 @@
     saving=true;error='';notice='';
     try{
       const response=await fetch(
-        base+encodeURIComponent(plan.id)+'/publish?'+ownerQuery,{
+        base+'/'+encodeURIComponent(plan.id)+'/publish?'+ownerQuery,{
           method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json','Accept':'application/json',
             'X-Lefteria-Admin':'1'},
@@ -223,7 +223,7 @@
       const params=new URLSearchParams({organization_id:org,
         version:String(plan.version)});
       const response=await fetch(
-        base+encodeURIComponent(plan.id)+'/publication-preview?'+params,{
+        base+'/'+encodeURIComponent(plan.id)+'/publication-preview?'+params,{
           credentials:'same-origin',cache:'no-store',
           headers:{Accept:'application/json'}
         });
@@ -253,7 +253,7 @@
     saving=true;error='';notice='';
     try{
       const response=await fetch(
-        base+encodeURIComponent(plan.id)+'/approve?'+ownerQuery,{
+        base+'/'+encodeURIComponent(plan.id)+'/approve?'+ownerQuery,{
           method:'POST',credentials:'same-origin',cache:'no-store',
           headers:{'Content-Type':'application/json','Accept':'application/json',
             'X-Lefteria-Admin':'1'},
@@ -288,7 +288,7 @@
     submitTarget=null;saving=true;error='';
     try{
       const params=new URLSearchParams({organization_id:org,group_id:group});
-      const response=await fetch(base+encodeURIComponent(plan.id)+'/submit?'+params,{
+      const response=await fetch(base+'/'+encodeURIComponent(plan.id)+'/submit?'+params,{
         method:'POST',credentials:'same-origin',cache:'no-store',
         headers:{'Content-Type':'application/json',Accept:'application/json','X-Lefteria-Admin':'1'},
         body:JSON.stringify({expected_version:plan.version,confirm_submission:true})});
@@ -309,7 +309,7 @@
       archive&&(!editing||!archiveConfirmed))return;
     const current=editing,expected=current?.version??0;
     const owner=actor,group=groupId,period=from+':'+to;
-    const url=current?base+encodeURIComponent(current.id)+'?'+ownerQuery
+    const url=current?base+'/'+encodeURIComponent(current.id)+'?'+ownerQuery
       :base+'?'+ownerQuery;
     const body={
       group_id:group,day:form.day,start_time:form.start_time,

@@ -38,7 +38,7 @@ test('admin schedule uses real cookie-scoped APIs and assigned-coach or manageme
   assert.match(component,/\/api\/admin\/academy\/training\/plans\/assigned-groups/);
   assert.match(component,/\/api\/admin\/football\/audiences/);
   assert.match(component,/organizations\.some\(org=>org\.id==='lefteria_fc_academy'\)/);
-  assert.match(component,/\/api\/admin\/academy\/training\/\?/);
+  assert.match(component,/\/api\/admin\/academy\/training\?/);
   assert.match(component,/credentials:'same-origin',cache:'no-store'/);
   assert.match(component,/onExpired|auth\.bootstrap\(\)/);
   assert.doesNotMatch(catalog,/id: 'academy_schedule'/);

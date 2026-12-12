@@ -131,7 +131,6 @@
         <div class="store-notice" role="status" data-testid="shop-checkout-status">
           <div>
             <p>Οι ηλεκτρονικές αγορές δεν είναι ακόμη διαθέσιμες.</p>
-            <small lang="en">Under Developments</small>
           </div>
           <a href={data.tab === 'tickets' ? '/contact?topic=tickets' : '/contact'}>Πληροφορίες αγοράς <Icon name="arrow" size={17} /></a>
         </div>
@@ -167,7 +166,6 @@
   .store-content { min-width:0;margin-block-start:22px; }
   .store-notice { display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;column-gap:24px;
     margin-top:32px;padding:11px 15px;border-inline-start:2px solid var(--store-accent);background:var(--store-surface); }
-  .store-notice small { color:var(--store-muted); }
   .store-notice a { color:var(--store-accent); }
   .store-notice a { display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700;text-underline-offset:4px; }
   .store-notice p,.store-empty { margin:0;color:var(--store-muted); }

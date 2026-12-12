@@ -59,9 +59,10 @@ export async function verifyPublicPartnerDirectory(browser,{compiled=false}={}) 
     let logs='';
     for (const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-6000);});
     let started=false;
-    for (let i=0;i<100;i++) {
+    const deadline=Date.now()+90000;
+    while (Date.now()<deadline) {
       if (server.exitCode!==null) break;
-      try { started=(await fetch(origin+'/partners',{signal:AbortSignal.timeout(1000)})).status===200; } catch {}
+      try { started=(await fetch(origin+'/partners',{signal:AbortSignal.timeout(15000)})).status===200; } catch {}
       if (started) break;
       await delay(200);
     }

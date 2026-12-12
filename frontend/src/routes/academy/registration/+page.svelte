@@ -625,14 +625,58 @@
   </div>
 </PublicShell>
 <style>
-  .academy-registration .registration-wrap{width:min(100%,1120px);container:registration / inline-size}
+  .academy-registration .registration-wrap{width:min(100%,1120px)}
   .registration-card h2[tabindex]{scroll-margin-block-start:96px}
   .registration-back {display:inline-flex;align-items:center;min-height:44px;color:var(--lf-color-link);font-weight:700}
   .registration-steps {max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
   .registration-steps li {min-width:0}
+  .academy-registration .registration-heading {
+    text-align:start;
+    margin-bottom:22px;
+    padding-block:16px;
+    border-bottom:1px solid var(--lf-color-border);
+  }
+  .academy-registration .registration-heading h1 {
+    font:italic 800 clamp(38px,4vw,60px)/1.1 var(--club-display);
+  }
+  .academy-registration .registration-steps {margin-bottom:20px;padding:0}
+  .academy-registration .registration-steps li {font:600 clamp(12px,1vw,16px)/1.3 var(--club-display)}
+  .academy-registration .registration-step-icon {font-size:15px}
+  @media(min-width:1200px) {
+    .academy-registration .registration-wrap:has(.registration-steps) {
+      display:grid;
+      grid-template-columns: minmax(168px,19%) minmax(0,1fr);
+      column-gap:clamp(16px,2vw,32px);
+      align-items:start;
+    }
+    .registration-heading {grid-column:1/-1}
+    .academy-registration .registration-steps {
+      grid-template-columns:minmax(0,1fr);
+      position:sticky;
+      top:20px;
+      max-height:calc(100dvh - 40px);
+      gap:6px;
+    }
+    .academy-registration .registration-steps li {
+      grid-template-columns:44px minmax(0,1fr);
+      justify-items:start;
+      align-items:center;
+      gap:12px;
+      padding:8px;
+      border-inline-start:3px solid transparent;
+      font-size:17px;
+    }
+    .academy-registration .registration-steps li::after {display:none}
+    .academy-registration .registration-steps li[aria-current="step"] {
+      background:var(--lf-color-surface);
+      border-color:var(--lf-color-accent);
+    }
+    .academy-registration .registration-step-icon {border-radius:var(--club-card-radius)}
+    .registration-wrap .registration-card {min-width:0}
+  }
   .registration-steps li[aria-current="step"] {color:var(--lf-color-accent)}
   .registration-step-icon {font-variant-numeric:tabular-nums}
-  .registration-card {border-radius:var(--club-card-radius)}
+  .registration-card {border-radius:var(--club-card-radius);container:registration / inline-size}
   .registration-card h2{font-size:clamp(23px,2vw,30px);margin:0 0 5px}
   .registration-card h3{font-size:22px;margin:8px 0}
   .registration-card>form>div>p{font-size:14px;color:var(--lf-color-muted,#a1a1aa);margin:4px 0 22px}
@@ -719,7 +763,7 @@
   .registration-success{text-align:center;margin-top:40px}
   .registration-success h1{font-size:36px}
   .registration-success p{margin:16px auto;max-width:45ch}
-  @container registration (min-width:880px){
+  @container registration (min-width:780px){
     .registration-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
     .registration-fields>.registration-wide-field{grid-column:span 2}
     .registration-fields>.registration-compact-field{grid-column:auto}

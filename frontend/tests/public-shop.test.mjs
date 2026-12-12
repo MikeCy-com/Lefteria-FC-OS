@@ -107,7 +107,7 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
     assert.match(ticketsHTML, /data-testid="tickets-section"/);
     assert.match(ticketsHTML, /Εισιτήριο αγώνα/);
     assert.match(ticketsHTML, /topic=tickets(?:&amp;|&)organization_id=lefteria_fc_academy/);
-    assert.match(ticketsHTML, /Under Developments/);
+    assert.match(ticketsHTML, /Οι ηλεκτρονικές αγορές δεν είναι ακόμη διαθέσιμες/);
     assert.doesNotMatch(ticketsHTML, /data-testid="merchandise-section"|hidden-CRM-contact|<script>unsafe/);
 
     const merchandise = await load({url:new URL('https://fixture.test/shop?tab=merchandise')});

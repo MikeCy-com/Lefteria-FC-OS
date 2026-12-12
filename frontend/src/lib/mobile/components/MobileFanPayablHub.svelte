@@ -227,7 +227,7 @@
 <style>
  .fan-hub{margin:18px 0;padding:24px;background:#1b1d1c;border:1px solid var(--lf-brand-edge);border-radius:15px;color:#f1f0ee}
  .kicker{color:var(--lf-accent);font-weight:700;letter-spacing:.13em;font-size:11px}
- h1{font-size:clamp(25px,5vw,34px);margin:8px 0}h2{font-size:24px}details{margin-block:18px}summary{cursor:pointer}h3{font-size:23px;margin:9px 0}
+ h1{font-size:var(--lf-workspace-title);line-height:1.2;margin:8px 0}h2{font-size:var(--lf-workspace-section)}details{margin-block:18px}summary{cursor:pointer}h3{font-size:1.0625rem;margin:9px 0}
  p{line-height:1.7;font-size:14px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
  button{min-height:44px;border:1px solid var(--lf-brand-edge);background:var(--lf-accent-wash);color:var(--lf-accent-bright);border-radius:9px;padding:10px 16px;cursor:pointer}
  button:disabled{opacity:.5;cursor:default}.chosen,.primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}

@@ -88,7 +88,7 @@
           organization_id:'lefteria_fc_academy',offset:String(pageOffset),limit:String(limit)
         });
         if(filter!=='all')query.set('status',filter);
-        const response=await fetch('/api/admin/crm/academy/leads/?'+query,{
+        const response=await fetch('/api/admin/crm/academy/leads?'+query,{
           credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}
         });
         if(!active)return;
@@ -153,7 +153,7 @@
     {#if manager}
       <div class="academy-crm" data-testid="admin-academy-crm">
         
-        <h1>CRM · Ενδιαφερόμενοι Ακαδημίας</h1>
+        <h1>Ενδιαφερόμενοι Ακαδημίας</h1>
         <AdminCrmWorkspaceNav user={$auth.session.user} active="leads"/>
         <p class="admin-muted">Ιδιωτικά αιτήματα από τη φόρμα της Ακαδημίας.
           Η αλλαγή κατάστασης δεν δημιουργεί αυτόματα παίκτη, κράτηση

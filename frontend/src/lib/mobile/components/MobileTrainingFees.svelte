@@ -182,7 +182,7 @@
   .fee-summary dd{margin:6px 0 0;color:var(--lf-accent-bright);font:800 clamp(30px,5vw,56px)/1 var(--lf-heading);font-variant-numeric:tabular-nums}
   .fee-summary>div:first-child{background:var(--lf-accent)}
   .fee-summary>div:first-child :is(dt,dd){color:var(--lf-on-accent)}
-  .fee-card h2{margin:0 0 14px;font-family:var(--lf-heading);font-size:23px}
+  .fee-card h2{margin:0 0 14px;font-family:var(--lf-heading);font-size:var(--lf-workspace-section)}
   .fee-card-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:start}
   .fee-list{list-style:none;display:grid;gap:12px;padding:0;margin:10px 0}
   .fee-list li{padding:14px;background:var(--lf-bg);border:1px solid var(--lf-line);border-radius:10px}

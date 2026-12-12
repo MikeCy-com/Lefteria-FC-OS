@@ -1,6 +1,6 @@
 <script lang="ts">
   import type {WebAdminSession} from './controller.ts';
-  import {hasAdminPermission} from './permissions.ts';
+  import {overviewAccess} from './admin-overview-data.ts';
   import AdminFrame from './AdminFrame.svelte';
   import AdminClubMetrics from './AdminClubMetrics.svelte';
   import AdminRoleWorkboard from './AdminRoleWorkboard.svelte';
@@ -12,27 +12,24 @@
   }=$props();
   const user=$derived(session.user);
   const availableTasks=$derived(adminRoleActions(user));
-  const canSeeOverviewMetrics=$derived(
-    ['teams:read','academy:read','news:read'].some(permission=>
-      hasAdminPermission(user.permissions,permission)) ||
-    (['manager','super_admin'].includes(user.role) &&
-      hasAdminPermission(user.permissions,'marketing:read') &&
-      user.organizations.some(org=>org.id==='lefteria_fc_academy'))
-  );
+  const owners=$derived(adminOrganizationsFor(user).filter(owner=>overviewAccess(user,owner).visible));
+  let refreshAll=$state(0);
 </script>
 
 <AdminFrame {user} {busy} {onLogout}>
   <div class="admin-dashboard-top" data-testid="admin-dashboard-heading">
     <h1>Επισκόπηση</h1>
     <button type="button" class="admin-secondary" disabled={busy}
-      onclick={onRefresh} data-testid="admin-dashboard-refresh"><span aria-hidden="true">↻</span> Ανανέωση</button>
+      onclick={() => { onRefresh(); refreshAll++; }} data-testid="admin-dashboard-refresh">
+      <span aria-hidden="true">↻</span> Ανανέωση όλων
+    </button>
   </div>
   <div class="admin-dashboard-body">
     <AdminRoleWorkboard {user}/>
-    {#if canSeeOverviewMetrics}
+    {#if owners.length}
       <section class="admin-dashboard-metrics" aria-label="Επιβεβαιωμένα στοιχεία οργανισμών">
-        {#each adminOrganizationsFor(user) as organization (organization)}
-          <AdminClubMetrics {user} {organization}/>
+        {#each owners as organization (organization)}
+          <AdminClubMetrics {user} {organization} {refreshAll}/>
         {/each}
       </section>
     {:else if availableTasks.length===0}
@@ -46,12 +43,16 @@
 <style>
   .admin-dashboard-top {
     display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;
-    padding-block:0 15px;margin-block-end:18px;border-block-end:1px solid var(--admin-line);
+    padding-block:0 12px;margin-block-end:14px;border-block-end:1px solid var(--admin-line);
   }
   .admin-dashboard-top h1 { margin:0;overflow-wrap:anywhere; }
   .admin-dashboard-top button { display:inline-flex;align-items:center;gap:7px; }
   .admin-dashboard-top button span { font-size:1.15rem;line-height:1; }
-  .admin-dashboard-body { display: grid; align-items: start; gap: clamp(24px, 3vw, 42px); }
-  .admin-dashboard-metrics { display: grid; min-width: 0; gap: 18px; }
+  .admin-dashboard-body { display: grid; align-items: start; gap: clamp(20px, 2vw, 32px); }
+  .admin-dashboard-metrics { display: grid; min-width: 0; gap: 22px; }
+  @media (max-width:480px) {
+    .admin-dashboard-top { gap:8px; margin-block-end:8px; }
+    .admin-dashboard-top button { font:600 .9375rem/1.2 var(--admin-display);padding:6px 10px; }
+  }
   .admin-dashboard-metrics :global(.admin-panel + .admin-panel) { margin-block-start: 0; }
 </style>

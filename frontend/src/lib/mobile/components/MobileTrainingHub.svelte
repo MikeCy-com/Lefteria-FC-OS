@@ -169,7 +169,7 @@
 <style>
   .training-card{margin-block:14px;color:var(--lf-text);border-inline-start:3px solid var(--lf-accent)}
   .training-main .training-card{margin:0}
-  h2{font-size:25px;margin:0 0 10px}
+  h2{font-size:var(--lf-workspace-section);line-height:1.2;margin:0 0 10px}
   p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
   button{font:inherit;min-height:44px;max-width:100%;padding:8px 13px;border:1px solid var(--lf-line);border-radius:8px;background:var(--lf-elevated);color:var(--lf-text);cursor:pointer}
   .primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;border-color:var(--lf-accent)}

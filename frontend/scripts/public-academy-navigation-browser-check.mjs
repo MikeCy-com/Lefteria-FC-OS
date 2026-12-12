@@ -12,9 +12,21 @@ import { academyFixtures, publicSections, verifyAcademyJourney } from './public-
 const club='lefteria_fc', academy='lefteria_fc_academy';
 const group={id:'fixture-native-group',organization_id:academy,name:'Ομάδα πλοήγησης',display_order:2,
   public_slug:'fixture-current-group',public_slug_aliases:['fixture-former-group']};
+const kickoff=new Date(Date.now()+4*86400000);
+kickoff.setUTCHours(13,0,0,0);
+const sample={id:'match-test',organization_id:club,team_id:null,status:'Scheduled',home_team:'ΛΕΥΤΕΡΙΑ FC',
+  away_team:'Ομάδα δοκιμής',competition:'Δοκιμαστικός αγώνας',match_date:kickoff.toISOString().slice(0,10),match_time:'15:00'};
+const later={...sample,id:'match-later',match_date:new Date(+kickoff+86400000).toISOString().slice(0,10),
+  match_time:null,away_team:'Δεύτερη ομάδα',public_slug:'later-fixture'};
+const other={...later,id:'match-academy',organization_id:academy,public_slug:'academy-fixture'};
+function homeMatches() {
+  return {generated_at:new Date().toISOString(),time_zone:'Asia/Nicosia',fixtures:[other,later,sample],
+    fixture_clock:[{id:sample.id,kickoff_at:kickoff.toISOString()}]};
+}
 const site=owner=>({
   organization_id:owner,club:{organization_id:owner,name:'Λευτεριά FC',email:owner===academy?'academy@example.test':'club@example.test'},
-  teams:[],academy_groups:owner===academy?[group]:[],fixtures:owner===academy?academyFixtures(group):[],news:[]
+  teams:[],academy_groups:owner===academy?[group]:[],fixtures:owner===academy?academyFixtures(group):[],news:[],
+  ...(mode==='home' && owner===club ? homeMatches() : {})
 });
 const navPath='/api/public/academy/navigation';
 const navigationDesign = {
@@ -76,6 +88,36 @@ try{
   for(const width of [390,1440]){
     const page=await app.newPage({viewport:{width,height:900}});
     await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+    mode='home';
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.goto(origin+'/',{waitUntil:'networkidle'});
+    assert.equal(await page.getByTestId('hero-carousel').getAttribute('data-rotating'),'false');
+    if(width===390){
+      const panel=page.locator('.club-hero-panel');
+      const gesture=async (x,y)=>{
+        await panel.dispatchEvent('touchstart',{touches:[{identifier:1,clientX:240,clientY:100}]});
+        await panel.dispatchEvent('touchend',{changedTouches:[{identifier:1,clientX:x,clientY:y}]});
+      };
+      await gesture(120,310);
+      assert.equal(await page.getByTestId('hero-carousel').getAttribute('data-slide'),'academy');
+      await gesture(120,95);
+      await page.getByTestId('hero-first-team-schedule').waitFor();
+      await gesture(350,98);
+      await page.getByTestId('hero-join-academy').waitFor();
+    }
+    const details=page.getByTestId('hero-fixture-details');
+    const countdown=page.getByTestId('public-hero-countdown');
+    assert.equal(await countdown.count(),1);
+    await page.getByTestId('hero-fixture-next').click();
+    assert.equal(await details.getAttribute('href'),'/match/later-fixture');
+    assert.equal(await countdown.count(),0,'A match with no kickoff must not show a countdown.');
+    await page.getByTestId('hero-fixture-next').click();
+    assert.equal(await details.getAttribute('href'),'/team?tab=schedule');
+    await page.getByTestId('hero-fixture-prev').click();
+    assert.equal(await details.getAttribute('href'),'/match/later-fixture');
+    await page.getByTestId('hero-fixture-prev').click();
+    assert.equal(await countdown.count(),1);
+    await page.emulateMedia({reducedMotion:'no-preference'});
     for(const state of ['current','legacy','unavailable']){
       mode=state;
       await page.goto(origin+'/about',{waitUntil:'networkidle'});
@@ -109,12 +151,30 @@ try{
       const sidebar=page.getByTestId('public-sidebar');
       const drawerTrigger=page.getByTestId('public-menu-open');
       await page.goto(origin+'/about',{waitUntil:'networkidle'});
-      const railAtDesktop=await sidebar.boundingBox();
+      const frame=page.locator('.club-navigation-frame');
+      const railAtDesktop=await frame.boundingBox();
       assert.deepEqual([railAtDesktop.x,railAtDesktop.y,railAtDesktop.height],[0,0,900]);
       await page.getByTestId('footer').scrollIntoViewIfNeeded();
-      assert.equal(await sidebar.evaluate(node=>node.contains(document.elementFromPoint(2,innerHeight-2))),true);
+      assert.equal(await frame.evaluate(node=>node.contains(document.elementFromPoint(2,innerHeight-2))),true);
       const consent=page.getByTestId('consent-decline');
       if(await consent.isVisible())await consent.click();
+      const footer=page.getByTestId('footer');
+      assert.equal(await footer.getByTestId('footer-nav-matches').getAttribute('href'),'/team?tab=schedule');
+      assert.equal(await footer.getByTestId('footer-app-link').getAttribute('href'),'/app');
+      assert.ok(await footer.getByTestId('footer-social-fallback').isVisible());
+      await page.emulateMedia({reducedMotion:'reduce'});
+      for(const size of [1440,1200,1199,768,767,561,560,390,320]){
+        await page.setViewportSize({width:size,height:900});
+        assert.equal(await footer.evaluate(node=>node.scrollWidth<=node.clientWidth&&
+          node.getBoundingClientRect().right<=innerWidth+1),true,'Footer reflows at '+size);
+        assert.equal(await footer.locator('.public-footer-grid').evaluate(node=>
+          getComputedStyle(node).gridTemplateColumns.split(' ').length),size>=1200?4:size>560?2:1);
+        assert.equal(await page.getByTestId('public-header-logo').locator('img').isVisible(),size<1024);
+        assert.equal(await page.getByTestId('public-rail-logo').isVisible(),size>=1024);
+      }
+      await footer.getByTestId('public-back-top').focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>window.scrollY===0&&document.activeElement?.id==='public-main');
       await page.setViewportSize({width:1023,height:900});
       await sidebar.waitFor({state:'hidden'});
       await drawerTrigger.click();
@@ -135,14 +195,17 @@ try{
       assert.equal(rail.y,0,'The permanent rail starts at the top-left corner.');
       assert.ok(await category.evaluate(node=>parseFloat(getComputedStyle(node).fontSize)>=15));
       const masthead=page.getByTestId('main-navigation');
-      const footer=page.getByTestId('footer');
-      for(const landmark of [masthead,footer]){
+      for(const landmark of [page.getByTestId('public-main'),footer]){
         const box=await landmark.boundingBox();
         assert.ok(box&&rail&&Math.abs(box.x-rail.width)<2&&Math.abs(box.x+box.width-1024)<2);
       }
-      const crest=await masthead.getByTestId('public-header-logo').locator('img').boundingBox();
-      const name=await masthead.getByTestId('public-header-logo').locator('strong').boundingBox();
-      assert.ok(crest&&name&&rail&&Math.abs(crest.x-rail.width-16)<2&&crest.x+crest.width<name.x);
+      const logo=sidebar.getByTestId('public-rail-logo');
+      assert.equal(await logo.getAttribute('href'),'/');
+      const crest=await logo.locator('img').boundingBox();
+      const first=await sidebar.locator('.public-menu-row').first().boundingBox();
+      const name=await logo.locator('strong').boundingBox();
+      assert.ok(crest&&first&&name&&rail&&name.x<rail.width&&crest.y+crest.height<=name.y&&name.y<first.y);
+      assert.ok(Math.abs(crest.x+crest.width/2-rail.width/2)<2);
       assert.equal(await footer.getByTestId('footer-app-download').count(),0);
       const tabIcon=page.locator('link[rel=icon]');
       assert.equal(new URL(await tabIcon.getAttribute('href'),page.url()).href,origin+'/club/logo512.png');
@@ -167,17 +230,17 @@ try{
       assert.equal(await category.evaluate(node=>document.activeElement===node),true);
       await category.click();
       assert.equal(await category.locator('svg').last().evaluate(node=>getComputedStyle(node).transform),'none');
-      await masthead.getByTestId('public-header-logo').focus();
+      await masthead.getByTestId('public-search-open').focus();
       assert.equal(await category.getAttribute('aria-expanded'),'false');
       await category.click();
       await sidebar.getByRole('link',{name:group.name,exact:true}).click();
       await page.waitForURL('**/academy/'+group.public_slug);
       assert.equal(await category.getAttribute('aria-expanded'),'false');
       await page.setViewportSize({width:1024,height:350});
-      assert.equal((await sidebar.boundingBox()).height,350);
+      assert.equal((await frame.boundingBox()).height,350);
       const bottomCategory=sidebar.getByTestId('public-rail-contact');
       await bottomCategory.focus();
-      assert.ok(await sidebar.evaluate(node=>node.scrollHeight>node.clientHeight&&node.scrollTop>0));
+      assert.ok(await frame.evaluate(node=>node.scrollHeight>node.clientHeight&&node.scrollTop>0));
       await category.click();
       const lastLink=panel.getByRole('link').last();
       await lastLink.focus();

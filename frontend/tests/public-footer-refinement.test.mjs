@@ -21,9 +21,14 @@ test('footer remains usable without a configured social profile and never invent
   assert.match(footer,/data-testid="public-back-top"/);
 });
 
-test('public footer links stay in Greek without promoting an app download',()=>{
-  assert.match(footer,/\['tickets','Προϊόντα συλλόγου','\/shop','bag'\]/);
-  assert.doesNotMatch(footer, /\['tickets','Εισιτήρια','\/shop','bag'\]/);
+test('Greek footer links to fixtures and the official app without prompting installation',()=>{
+  assert.match(footer,/\['matches','Αγώνες','\/team\?tab=schedule'\]/);
+  assert.match(footer,/href="\/app" data-testid="footer-app-link"/);
+  assert.match(footer,/Άνοιγμα εφαρμογής/);
+  assert.match(footer,/\['tickets','Κατάλογος εισιτηρίων','\/shop','calendar'\]/);
+  assert.match(footer,/\['cart','Ρουχισμός και προϊόντα','\/shop\?tab=merchandise','bag'\]/);
+  assert.match(footer,/href="\/academy\/registration" data-testid="footer-customer-register">Εγγραφή αθλητή/);
+  assert.doesNotMatch(footer,/Οι παραγγελίες μου|Το καλάθι μου|Δημιουργία λογαριασμού/);
   assert.match(footer,/class="public-footer-social-label"/);
   const install=read('AppInstallButton.svelte');
   assert.match(install,/data-testid="official-app-browser"/);
@@ -41,7 +46,7 @@ test('shared footer styling supports focus and phone layout',()=>{
     '.public-footer-bottom'
   ])assert.ok(css.includes(selector),'Missing footer refinement '+selector);
   assert.match(css,/\.public-footer :is\(a,button\):focus-visible/);
-  assert.match(css,/@media\(max-width:480px\)/);
+  assert.match(css,/@media\(max-width:560px\)/);
   assert.match(css,/\.public-footer-follow > \.public-back-top/);
   assert.match(css,/min-height:48px/);
 });

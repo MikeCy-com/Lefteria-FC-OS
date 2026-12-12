@@ -12,8 +12,31 @@
   let request: AbortController | null = null;
   let unlockScroll: (() => void) | null = null;
   const results = $derived(publicSearch(query, groups, news, { organization, navigation }));
+  function navigateResults(event: KeyboardEvent) {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const links = Array.from(dialog.querySelectorAll<HTMLAnchorElement>('#public-search-results a'));
+    const position = links.findIndex(link => link === event.target);
+    if (!links.length || (event.target !== input && position === -1)) return;
+    if (event.key === 'Enter' && event.target === input && query.trim()) {
+      event.preventDefault();
+      links[0].click();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = position + (event.key === 'ArrowDown' ? 1 : -1);
+      if (next === -2) links[links.length - 1].focus();
+      else (links[next] ?? input).focus();
+    }
+  }
+  function shortcut(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.repeat || event.shiftKey || event.altKey || !(event.ctrlKey || event.metaKey)
+      || event.code !== 'KeyK' || document.querySelector('dialog[open]')) return;
+    if (event.target instanceof HTMLElement &&
+      (event.target.isContentEditable || event.target.closest('input,textarea,select'))) return;
+    event.preventDefault();
+    void open();
+  }
   async function open() {
-    if (!dialog.open) { dialog.showModal(); unlockScroll = lockPageScroll(document); }
+    if (!dialog.open) { query = ''; news = []; dialog.showModal(); unlockScroll = lockPageScroll(document); }
     await tick(); input.focus();
     request?.abort();
     const controller = new AbortController(); request = controller;
@@ -38,17 +61,41 @@
   }
   onDestroy(() => { ++revision; request?.abort(); releaseScroll(); });
 </script>
-<button class="public-search-trigger" type="button" onclick={() => void open()} aria-label="Αναζήτηση" aria-haspopup="dialog" data-testid="public-search-open"><Icon name="search" size={19} /><span>Αναζήτηση…</span></button>
+<svelte:window onkeydown={(event) => dialog?.open ? navigateResults(event) : shortcut(event)} />
+<button class="public-search-trigger" type="button" onclick={() => void open()} aria-label="Αναζήτηση" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" data-testid="public-search-open"><Icon name="search" size={19} /><span>Αναζήτηση</span><kbd>Ctrl K</kbd></button>
 <dialog bind:this={dialog} class="public-dialog public-search-dialog" aria-labelledby="public-search-title" aria-describedby="public-search-description" data-testid="public-search-dialog" onclose={() => { ++revision; request?.abort(); request = null; loading = false; releaseScroll(); }} onclick={backdrop}>
   <h2 id="public-search-title">ΑΝΑΖΗΤΗΣΗ</h2>
   <p id="public-search-description" data-testid="public-search-context">{organization === 'lefteria_fc_academy' ? 'Ακαδημία · Τμήματα, νέα και σελίδες της Ακαδημίας' : 'Πρώτη ομάδα · Ρόστερ, αγώνες, νέα και σελίδες του συλλόγου'}</p>
-  <label class="sr-only" for="public-search">Αναζήτηση</label><input bind:this={input} id="public-search" bind:value={query} placeholder="Τι αναζητάς;"
+  <div class="search-field">
+  <Icon name="search" size={20} />
+  <label class="sr-only" for="public-search">Αναζήτηση</label><input bind:this={input} id="public-search" bind:value={query} placeholder="Τι αναζητάς;" enterkeyhint="go"
     aria-controls="public-search-results" aria-describedby="public-search-description" autocomplete="off"
     data-testid="public-search-input" />
+  {#if query}<button type="button" aria-label="Καθαρισμός" onclick={() => { query = ''; input.focus(); }}><Icon name="close" size={16} /></button>{/if}
+  </div>
   {#if loading}<p role="status" data-testid="public-search-loading">Φόρτωση νέων…</p>{/if}
   {#if failed}<p role="alert" data-testid="public-search-error">Τα νέα δεν είναι προσωρινά διαθέσιμα στην αναζήτηση.</p>{/if}
   <p class="public-search-count" role="status" aria-live="polite" data-testid="public-search-count">{results.length} {results.length === 1 ? 'αποτέλεσμα' : 'αποτελέσματα'}{loading ? ' · Ενημερώνονται τα δημοσιευμένα νέα…' : ''}</p>
-  <nav id="public-search-results" class="public-search-results" aria-label="Αποτελέσματα αναζήτησης" data-testid="public-search-results">{#each results as item (item.path)}<a href={item.path} onclick={close} data-testid={`public-search-result-${item.id}`}>{item.label}<Icon name="external" size={17} /></a>{/each}</nav>
+  <nav id="public-search-results" class="public-search-results" aria-label="Αποτελέσματα αναζήτησης" data-testid="public-search-results">
+    {#each results as item, index (item.path)}
+      <a href={item.path} onclick={close} data-testid={`public-search-result-${item.id}`}>
+        <span>{item.label}</span>
+        {#if index === 0 && query.trim()}<kbd aria-hidden="true">Enter ↵</kbd>{/if}
+        <Icon name="arrow" size={17} />
+      </a>
+    {/each}
+  </nav>
   {#if !loading && !results.length}<p data-testid="public-search-empty">Δεν βρέθηκαν αποτελέσματα.</p>{/if}
   <button type="button" class="public-dialog-close" aria-label="Κλείσιμο αναζήτησης" onclick={close} data-testid="public-search-close"><Icon name="close" size={16} /></button>
 </dialog>
+
+<style>
+  .search-field { position:relative; display:flex; align-items:center; color:var(--lf-color-accent); }
+  .search-field > :global(svg) { position:absolute; left:16px; pointer-events:none; }
+  .search-field #public-search { padding-inline:48px; }
+  .search-field button { position:absolute; right:4px; display:grid; place-items:center; width:44px; height:44px; color:inherit; }
+  .public-search-results span { margin-right:auto; }
+  .public-search-results kbd { border:1px solid currentColor; padding:3px 6px; font-size:12px; white-space:nowrap; }
+  .public-search-dialog:has(input:focus) .public-search-results a:has(kbd) { color:var(--lf-color-accent); border-inline-start-color:currentColor; }
+  @media (pointer:coarse) { .public-search-results kbd { display:none; } }
+</style>

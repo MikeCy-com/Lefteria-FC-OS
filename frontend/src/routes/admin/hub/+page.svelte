@@ -401,7 +401,7 @@
     onLogout={()=>void auth.logout()}>
     <div class="hub-editor" data-testid="hub-editorial-workspace">
       <header class="admin-workspace-intro">
-        <h1>Εκπαίδευση · Έλεγχος & δημοσίευση</h1>
+        <h1>Έλεγχος & δημοσίευση μαθημάτων</h1>
         <p>Το AI δημιουργεί μόνο πρόχειρα. Τα επίσημα άρθρα απαιτούν ανθρώπινο έλεγχο κειμένου και εικαστικών, τελική έγκριση και ξεχωριστή δημοσίευση.</p>
         <p><a href="/admin/hub/player-quizzes">Εβδομαδιαία κουίζ ποδοσφαίρου · Δημιουργία, έλεγχος και έγκριση</a></p>
       </header>

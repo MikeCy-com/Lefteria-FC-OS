@@ -112,6 +112,7 @@
       <span>Μία Ομάδα <b>•</b> Ένα Όνειρο</span>
     </div>
     <aside class="login-welcome app-hero">
+      <img src="/mobile/club-logo.png" alt="" width="120" height="120" />
       <h2>ΛΕΥΤΕΡΙΑ FC</h2>
       <p>Πρόγραμμα, ενημερώσεις και νέα της Λευτεριάς FC.</p>
     </aside>
@@ -234,24 +235,24 @@
   .guest-login-link :global(svg) { flex-shrink:0; }
   .guest-login-link:hover { text-decoration:underline; }
   .login-content { display:grid; align-items:start; gap:0; width:min(100%,1120px); margin:auto; padding:clamp(13px,4vw,42px); }
-  .login-welcome { min-height:100%; align-content:end; background:#080808; border-bottom:1px solid var(--lf-line); }
-  .login-welcome h2 { max-width:9ch; margin:0 0 12px; font-size:clamp(46px,7vw,100px); line-height:.87; }
+  .login-welcome { min-height:100%; align-content:center; justify-items:center; text-align:center; background:var(--lf-bg); border:1px solid var(--lf-line); }
+  .login-welcome h2 { margin:18px 0 12px; font-size:clamp(2rem,4vw,3rem); line-height:1.05; }
   .login-welcome p:last-child { margin-bottom:0; }
-  .login-form-panel { padding:clamp(20px,4vw,45px); border-top:3px solid var(--lf-accent); background:linear-gradient(150deg,#201b13,var(--lf-surface) 40%); }
-  .login-form-panel h1 { font-size:clamp(34px,4.8vw,52px); line-height:.97; overflow-wrap:anywhere; }
+  .login-form-panel { padding:clamp(20px,4vw,45px); border-top:3px solid var(--lf-accent); background:var(--lf-surface); }
+  .login-form-panel h1 { font-size:clamp(1.75rem,2.4vw,2.25rem); line-height:1.12; overflow-wrap:anywhere; }
   .login-form-panel h2 { margin:20px 0 6px; font-size:25px; font-weight:700; }
   .intro, .return-intent { margin:0 0 16px; }
   .intro strong, .return-intent strong { color:var(--lf-text); }
   fieldset { display:grid; gap:5px; min-width:0; margin:0; padding:0; border:0; }
   label { display:block; margin-top:9px; color:var(--lf-text); font-size:14px; font-weight:600; }
-  input, select { width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--lf-brand-edge); border-radius:8px; background:var(--lf-bg); color:var(--lf-text); font-size:16px; }
+  input, select { width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--lf-brand-edge); border-radius:var(--lf-radius); background:var(--lf-bg); color:var(--lf-text); font-size:16px; }
   input::placeholder { color:var(--lf-muted); }
   .phone-field { position:relative; }
   .phone-field :global(svg) { position:absolute; top:15px; left:12px; color:var(--lf-muted); pointer-events:none; }
   .phone-field input { padding-left:41px; }
   .hint, .remember-choice p { margin:3px 0 0; font-size:13px; }
   .remember-choice { display:grid; gap:5px; margin:7px 0 3px; }
-  .primary, .identity-option { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; padding:9px 13px; border:1px solid transparent; border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; cursor:pointer; }
+  .primary, .identity-option { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; padding:9px 13px; border:1px solid transparent; border-radius:var(--lf-radius); background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; cursor:pointer; }
   .primary { width:100%; margin-top:12px; }
   .primary:hover:not(:disabled) { background:var(--lf-accent-bright); }
   .text-button { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:7px 0; border:0; background:transparent; color:var(--lf-text); text-align:start; cursor:pointer; }
@@ -259,8 +260,8 @@
   .text-button:hover:not(:disabled) { text-decoration:underline; }
   .signup-prompt { display:flex; flex-wrap:wrap; align-items:center; gap:0 10px; margin-top:18px; padding-top:9px; border-top:1px solid var(--lf-line); }
   .signup-prompt p { margin:0; font-size:14px; }
-  .error { margin:0 0 16px; padding:10px 12px; border:1px solid #c26660; border-radius:8px; background:#44252a; color:#ffe4e1; overflow-wrap:anywhere; }
-  .step-icon { display:grid; place-items:center; width:45px; height:45px; margin-top:14px; border-radius:10px; background:var(--lf-accent-wash); color:var(--lf-accent); }
+  .error { margin:0 0 16px; padding:10px 12px; border:1px solid #c26660; border-radius:var(--lf-radius); background:#44252a; color:#ffe4e1; overflow-wrap:anywhere; }
+  .step-icon { display:grid; place-items:center; width:45px; height:45px; margin-top:14px; border-radius:var(--lf-radius); background:var(--lf-accent-wash); color:var(--lf-accent); }
   .role-pill { display:block; width:fit-content; padding:4px 11px; border-radius:18px; background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-family:var(--lf-heading); font-size:13px; font-weight:600; }
   .otp-code { padding-inline-start:.34em; font-size:27px; letter-spacing:.34em; text-align:center; }
   .otp-actions { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin-top:8px; }
@@ -274,34 +275,32 @@
   .identity-option small { color:var(--lf-muted); font-weight:400; }
   .identity-option .intent-role-hint { color:var(--lf-accent-bright); }
   .login-install { display:flex; justify-content:center; padding:6px 14px 18px; }
-  .login-install :global(.public-app-open) { display:inline-flex; align-items:center; gap:9px; min-height:44px; padding:9px 12px; border:1px solid var(--lf-line); border-radius:8px; background:var(--lf-surface); color:var(--lf-text); text-align:start; text-decoration:none; }
+  .login-install :global(.public-app-open) { display:inline-flex; align-items:center; gap:9px; min-height:44px; padding:9px 12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-text); text-align:start; text-decoration:none; }
   .login-install :global(.public-app-open:hover) { border-color:var(--lf-brand-edge); }
   @media(min-width:840px) { .login-content { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); } }
   @media(max-width:839px) {
     .login-page { display:grid; grid-template-columns:auto auto; grid-template-rows:1fr auto; justify-content:center; font-size:16px; line-height:1.6; min-height:100svh; position:relative; isolation:isolate; overflow:clip; background:#0a0a0a; }
-    .login-page::before, .login-page::after { content:""; position:absolute; z-index:-1; pointer-events:none; border-radius:50%; filter:blur(64px); }
-    .login-page::before { width:384px; height:384px; top:-128px; left:-128px; background:color-mix(in srgb,var(--lf-accent) 8%,transparent); }
-    .login-page::after { width:448px; height:448px; right:-128px; bottom:-160px; background:rgb(16 185 129 / 6%); }
+    .login-page::before { content:""; position:absolute; inset:0 0 auto; height:4px; background:linear-gradient(115deg,var(--lf-accent) 0 70%,transparent 70% 71%,var(--lf-accent) 71% 75%,transparent 75% 76%,var(--lf-accent) 76%); }
     .login-topbar { grid-column:1; grid-row:2; justify-self:end; justify-content:center; min-height:44px; padding:0 16px; border:0; box-shadow:none; }
     .login-topbar .brand, .login-welcome { display:none; }
     .guest-login-link { font-size:13px; }
     .login-content { grid-column:1/-1; grid-row:1; align-content:center; width:min(100vw,432px); padding:env(safe-area-inset-top,0px) 24px 28px; }
     .login-content:has(.phone-step) { padding-bottom:29px; }
-    .phone-brand { display:grid; justify-items:center; gap:0; margin-bottom:40px; text-align:center; }
-    .phone-brand img { object-fit:contain; filter:drop-shadow(0 8px 24px color-mix(in srgb,var(--lf-accent) 25%,transparent)); }
-    .phone-brand a { display:block; height:128px; }
-    .phone-brand p { margin:20px 0 0; font:700 40px/40px var(--lf-heading); letter-spacing:.08em; }
+    .phone-brand { display:grid; justify-items:center; gap:0; margin:16px 0 20px; text-align:center; }
+    .phone-brand img { width:100%; height:100%; object-fit:contain; }
+    .phone-brand a { display:block; width:clamp(76px,12dvh,108px); aspect-ratio:1; }
+    .phone-brand p { margin:8px 0 0; font:700 32px/36px var(--lf-heading); letter-spacing:.08em; }
     .login-form-panel :is(label,p,select,button,input) { font-family:inherit; }
     .login-install:has(:global(.public-app-open)) { padding-bottom:0; }
     .login-install:empty { display:none; }
     .login-topbar, .login-install { flex:none; }
-    .phone-brand span { margin-top:8px; line-height:16px; color:var(--lf-accent); font-size:12px; font-weight:600; letter-spacing:.4em; text-transform:uppercase; }
+    .phone-brand span { margin-top:8px; line-height:16px; color:var(--lf-accent); font-size:12px; font-weight:600; letter-spacing:.21em; text-transform:uppercase; }
     .phone-brand b { color:#52525b; font-weight:inherit; }
     .login-form-panel.app-surface { padding:0; border:0; border-radius:0; background:none; }
-    .login-form-panel h1, .phone-explanation { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .login-form-panel h1 { margin:0; font-size:1.375rem; text-align:center; }
     fieldset { gap:8px; }
     label { margin:0; color:#a1a1aa; font-weight:400; }
-    input, select { background:#161616; border:1px solid #2a2a2a; border-radius:12px; }
+    input, select { background:#161616; border:1px solid #2a2a2a; border-radius:var(--lf-radius); }
     .phone-step .phone-field input { padding:14px 40px; line-height:28px; }
     .phone-step .primary { gap:8px; }
     .phone-field input { min-height:58px; font-size:18px; }
@@ -316,15 +315,15 @@
     .remember-duration label { font-size:12px; }
     .remember-duration select { height:40px; padding-block:0; border-radius:0; font-size:14px; }
     select:disabled { opacity:.5; }
-    .primary { justify-content:center; min-height:44px; padding:14px; border:0; margin:0; border-radius:12px; font-weight:600; line-height:1.6; color:#000; }
+    .primary { justify-content:center; min-height:44px; padding:14px; border:0; margin:0; border-radius:var(--lf-radius); font-weight:600; line-height:1.6; color:#000; }
     .signup-prompt { display:grid; justify-items:center; gap:0; margin-top:20px; padding-top:16px; border-color:#1a1a1a; text-align:center; }
     .signup-prompt p { font-size:12px; line-height:16px; }
     .signup-prompt button { font-size:14px; }
-    .login-form-panel h2 { margin:0; font:700 32px/28px var(--lf-heading); letter-spacing:.02em; text-align:center; text-transform:uppercase; }
+    .login-form-panel h2 { margin:0; font:700 24px/1.2 var(--lf-heading); letter-spacing:.02em; text-align:center; text-transform:uppercase; }
     .login-form-panel .intro { margin:6px 0 20px; color:#a1a1aa; text-align:center; font-size:14px; line-height:20px; }
     .phone-field input:focus-visible, .login-form-panel input:focus-visible { border-color:var(--lf-accent); outline:1px solid var(--lf-accent); outline-offset:0; }
     .phone-step .phone-field input:focus-visible { outline:2px solid transparent; box-shadow:0 0 0 2px color-mix(in srgb,var(--lf-accent) 20%,transparent); }
-    .phone-field input::placeholder { color:#71717a; }
+    .phone-field input::placeholder { color:var(--lf-muted); }
     label { line-height:20px; }
     .hint, .remember-choice p { line-height:16px; }
     .phone-step .signup-prompt .text-button { position:relative; padding:0; min-height:20px; margin:4px 0 2px; font-weight:600; line-height:20px; }
@@ -357,7 +356,7 @@
     .otp-actions .text-button.accent { color:var(--lf-accent); }
     .otp-entry input { position:absolute; z-index:1; inset:0; height:100%; opacity:0; cursor:text; }
     .otp-cells { display:grid; grid-template-columns:repeat(6,minmax(0,48px)); justify-content:center; gap:8px; }
-    .otp-cells span { display:grid; place-items:center; height:56px; border:1px solid #2a2a2a; border-radius:12px; background:#161616; font-size:20px; font-weight:700; }
+    .otp-cells span { display:grid; place-items:center; height:56px; border:1px solid #2a2a2a; border-radius:var(--lf-radius); background:#161616; font-size:20px; font-weight:700; }
     .otp-entry:focus-within .current { border-color:var(--lf-accent); outline:2px solid color-mix(in srgb,var(--lf-accent) 35%,transparent); outline-offset:2px; }
     .login-install { grid-column:2; grid-row:2; justify-self:start; align-items:center; min-height:52px; padding:0 12px; }
     .login-install :global(.public-app-open) { padding:4px 0; border:0; background:transparent; color:var(--lf-muted); font-size:12px; }

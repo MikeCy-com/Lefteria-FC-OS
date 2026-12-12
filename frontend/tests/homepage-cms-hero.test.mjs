@@ -34,7 +34,9 @@ test('backend allows only two fixed, hidden, owner-scoped hero text blocks',()=>
 test('original hero dynamic carousel and match components are preserved',()=>{
   const hero=file('frontend/src/lib/public/HomeHero.svelte');
   const admin=file('frontend/src/routes/admin/website-pages/+page.svelte');
-  assert.match(hero,/nextPublicFixture/);
+  assert.match(hero,/upcomingPublicFixtures\(fixtureRows, now\)/);
+  assert.match(hero,/hero-fixture-next/);
+  assert.match(hero,/hero-fixture-prev/);
   assert.match(hero,/fixtureCountdown/);
   assert.match(hero,/hero-slide-toggle/);
   assert.match(hero,/firstTeamHeroBanner/);

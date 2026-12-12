@@ -10,7 +10,8 @@
   import OrganizationSponsorStrip from '../../lib/public/OrganizationSponsorStrip.svelte';
   import Unavailable from '../../lib/public/Unavailable.svelte';
   import { greekDate, safePublicHref } from '../../lib/public/content';
-  import { personPublicLink } from '../../lib/public/public-urls';
+  import { personPublicLink, fixturePublicLink } from '../../lib/public/public-urls';
+  import TeamCrest from '../../lib/public/TeamCrest.svelte';
   import { defaultPublicClubTeam, isPublishedFirstTeam, matchesPublicClubTeam, publishedClubTeams, selectTeamGallery, selectTeamVenues, withPublishedTeam } from '../../lib/public/team-scope';
   import { publishedCurrentSeason } from '../../lib/public/current-season';
   import type { TeamPageData, TeamTab } from '../../lib/public/sections-types';
@@ -159,7 +160,7 @@
             <a href={withTeam('/team?tab=results')}>ΟΛΑ ΤΑ ΑΠΟΤΕΛΕΣΜΑΤΑ ↗</a></div>
           {#if lastMatch}
             <p><time datetime={lastMatch.match_date}>{greekDate(lastMatch.match_date)}</time>{#if lastMatch.venue} · {lastMatch.venue}{/if}</p>
-            <p class="team-last-score"><span>{lastMatch.home_team}</span><strong>{lastMatch.home_score} - {lastMatch.away_score}</strong><span>{lastMatch.away_team}</span></p>
+            <a class="team-last-score" href={fixturePublicLink(lastMatch)}><span>{lastMatch.home_team}</span><strong>{lastMatch.home_score} - {lastMatch.away_score}</strong><span>{lastMatch.away_team}</span></a>
             <p class="team-match-status">ΤΕΛΙΚΟ ΣΚΟΡ</p>
           {:else}<p class="team-overview-empty">Δεν υπάρχουν δημοσιευμένοι ολοκληρωμένοι αγώνες.</p>{/if}
         </article>{/if}
@@ -184,8 +185,16 @@
             <PublicSectionHeading eyebrow={nextFixture?.competition || teamName} title="ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ" />
             <a href={withTeam('/team?tab=schedule')}>ΠΡΟΓΡΑΜΜΑ ↗</a></div>
           {#if nextFixture}
-            <p><time datetime={nextFixture.match_date}>{greekDate(nextFixture.match_date)}</time>{#if nextFixture.venue} · {nextFixture.venue}{/if}</p>
-            <p class="team-next-match-score"><span>{nextFixture.home_team}</span><strong>VS</strong><span>{nextFixture.away_team}</span></p>
+            <p><time datetime={nextFixture.match_date}>{greekDate(nextFixture.match_date)}{nextFixture.match_time ? ' · ' + nextFixture.match_time : ''}</time>{#if nextFixture.venue} · {nextFixture.venue}{/if}</p>
+            {@const matchHref = fixturePublicLink(nextFixture)}
+            <a href={matchHref ?? withTeam('/team?tab=schedule')} class="team-match-link" data-testid="team-next-match-details">
+              <div class="team-next-match-score">
+                <div><TeamCrest name={nextFixture.home_team} logo={nextFixture.home_team_logo} clubName={teamName} clubLogo={data.site?.club?.logo_url} />{nextFixture.home_team}</div>
+                <strong>VS</strong>
+                <div><TeamCrest name={nextFixture.away_team} logo={nextFixture.away_team_logo} clubName={teamName} clubLogo={data.site?.club?.logo_url} />{nextFixture.away_team}</div>
+              </div>
+              <span>{matchHref ? 'Λεπτομέρειες αγώνα' : 'Πρόγραμμα αγώνων'} <PublicIcon name="arrow" size={16} /></span>
+            </a>
           {:else}<p class="team-overview-empty">Δεν υπάρχει δημοσιευμένος επόμενος αγώνας.</p>{/if}
         </article>
         <article class="team-overview-card" data-testid="team-overview-results">
@@ -194,7 +203,7 @@
             <a href={withTeam('/team?tab=results')}>ΟΛΟΙ ΟΙ ΑΓΩΝΕΣ ↗</a></div>
           {#if recentResults.length}
             <ul class="team-overview-results-list">{#each recentResults as fixture (fixture.id)}
-              <li><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time><span>{fixture.home_team}</span><strong>{fixture.home_score}–{fixture.away_score}</strong><span>{fixture.away_team}</span></li>
+              <li><a href={fixturePublicLink(fixture)}><time datetime={fixture.match_date}>{greekDate(fixture.match_date)}</time><span>{fixture.home_team}</span><strong>{fixture.home_score}–{fixture.away_score}</strong><span>{fixture.away_team}</span></a></li>
             {/each}</ul>
           {:else}<p class="team-overview-empty">Δεν έχουν δημοσιευτεί αποτελέσματα.</p>{/if}
         </article>
@@ -347,6 +356,11 @@
   .team-overview-last-match .team-last-score strong,.team-next-match-score strong{color:var(--public-gold);font:800 clamp(26px,3vw,38px)/1 'Fira Sans Extra Condensed',sans-serif}
   .team-match-status{margin:0;color:var(--public-gold);font-size:11px;font-weight:800;letter-spacing:.12em}
   .team-overview-roster{grid-row:span 2}
+  .team-overview-roster:has(.team-overview-empty){
+    grid-row:auto;
+    background:linear-gradient(90deg,var(--lf-color-surface) 29%,color-mix(in srgb,var(--lf-color-bg) 85%,transparent)),
+      url('/club/logo512.png') right 70% / 52% auto no-repeat;
+  }
   .team-overview-roster-list{display:grid;margin:0;padding:0;list-style:none}
   .team-overview-player{display:grid;grid-template-columns:28px 42px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:60px;padding:7px 0;border-top:1px solid color-mix(in srgb,var(--lf-color-border) 52%,transparent);color:var(--lf-color-text);text-decoration:none}
   .team-overview-player:hover strong,.team-overview-staff-list a:hover strong{color:var(--public-gold)}
@@ -354,10 +368,17 @@
   .team-overview-player :global(img),.team-overview-staff-list :global(img){width:42px;height:42px;object-fit:cover;border-radius:50%;background:var(--lf-color-bg)}
   .team-overview-player strong{font-size:13px;line-height:1.3;transition:color .18s ease}
   .team-overview-player>span:last-child{color:var(--lf-color-muted);font-size:12px}
-  .team-next-match-score{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 20px;color:var(--lf-color-text);font-weight:700}
+  .team-next-match-score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;margin:16px 0;color:var(--lf-color-text);font-weight:700}
+  .team-next-match-score>div{display:grid;justify-items:center;gap:7px;overflow-wrap:anywhere;text-align:center}
+  .team-next-match-score :global(.public-team-crest){display:grid;place-items:center;width:56px;height:56px;background:var(--lf-color-bg);border-radius:50%;border:1px solid var(--lf-color-border)}
+  .team-next-match-score :global(img){width:100%;height:100%;object-fit:contain}
+  .team-match-link{display:block;color:var(--public-gold);text-decoration:none}
+  .team-match-link>span{display:flex;align-items:center;justify-content:center;gap:10px;border-top:1px solid var(--lf-color-border);min-height:44px;font-weight:700}
+  .team-overview-card :is(.team-match-link,.team-last-score,.team-overview-results-list a):is(:hover,:focus-visible){background:color-mix(in srgb,var(--public-gold) 8%,transparent)}
   .team-next-match-score strong{font-size:18px}
   .team-overview-results-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
-  .team-overview-results-list li{display:grid;grid-template-columns:94px minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;min-height:48px;border-top:1px solid color-mix(in srgb,var(--lf-color-border) 52%,transparent);font-size:12px}
+  .team-overview-results-list li{display:grid;grid-template-columns:94px minmax(0,1fr) auto minmax(0,1fr);gap:10px;border-top:1px solid color-mix(in srgb,var(--lf-color-border) 52%,transparent);font-size:12px}
+  .team-overview-results-list a{grid-column:1/-1;display:grid;grid-template-columns:inherit;gap:inherit;min-height:48px;align-items:center;overflow-wrap:anywhere;color:inherit;text-decoration:none}
   .team-overview-results-list time{color:var(--lf-color-muted);font-size:11px}
   .team-overview-results-list span:last-child{text-align:right}
   .team-overview-results-list strong{color:var(--public-gold);font-size:14px;font-variant-numeric:tabular-nums}
@@ -393,7 +414,7 @@
     justify-content:flex-end;
     isolation:isolate;
     position:relative;
-    min-height:clamp(300px,32vw,460px);
+    min-height:clamp(248px,24vw,390px);
     padding:var(--club-gutter) var(--public-page-inset, max(var(--club-page-padding), calc((100% - var(--club-page-width)) / 2))) 0;
     border-bottom:1px solid var(--lf-color-border);
     background:var(--lf-color-bg);
@@ -413,7 +434,7 @@
   }
   :global(.public-site[data-experience="club"]) .team-heading .team-identity h1 {
     margin:0;
-    font:800 clamp(43px,6.6vw,84px)/.94 var(--club-display);
+    font:italic 800 clamp(43px,5.6vw,76px)/1.04 var(--club-display);
     text-wrap:balance;
   }
   :global(.public-site[data-experience="club"]) .team-secondary-page .team-identity h1 {
@@ -427,6 +448,7 @@
     z-index:-1;
     overflow:hidden;
     pointer-events:none;
+    background:repeating-linear-gradient(112deg,transparent 0 60px,var(--lf-color-surface) 60px 62px);
   }
   .team-heading-photo::after {
     content:"";
@@ -458,13 +480,16 @@
     align-items:center;
     padding:12px clamp(10px,1.3vw,20px);
     min-height:46px;
-    border-block-end:2px solid transparent;
+    border:0;
+    border-radius:0;
+    border-block-end:3px solid transparent;
     background:transparent;
     color:var(--lf-color-text);
   }
   :global(.public-site[data-experience="club"]) .team-heading .team-tabs a[aria-current] {
     border-color:var(--lf-color-accent);
-    color:var(--lf-color-link);
+    background:var(--lf-color-accent);
+    color:var(--lf-color-on-accent);
   }
   :global(.public-site[data-experience="club"]) .team-heading .team-tabs a:focus-visible {outline-offset:-3px}
   .team-match-tools {display:flex;justify-content:flex-end;margin-bottom:16px}

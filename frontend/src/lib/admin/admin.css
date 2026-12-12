@@ -1,19 +1,20 @@
 .admin-app {
   --admin-ink: var(--club-ink,#080808);
-  --admin-rail: #101010;
+  --admin-rail: #050505;
   --admin-accent: var(--admin-gold);
   --admin-accent-border: #ae8240;
-  --admin-tint: #292112;
+  --admin-tint: #2b2312;
   --admin-gold: var(--club-accent,#f6bb38);
+  --admin-stripes: repeating-linear-gradient(90deg, var(--admin-gold) 0 5px, transparent 5px 8px);
   --admin-canvas: var(--admin-ink);
-  --admin-surface: #131313;
-  --admin-soft: #1b1b1b;
-  --admin-elevated: #242424;
+  --admin-surface: #141414;
+  --admin-soft: #202020;
+  --admin-elevated: #292929;
   --admin-text: var(--club-paper,#ffffff);
-  --admin-muted: #bcbcbc;
+  --admin-muted: #c6c6c6;
   --admin-line: #303030;
   --admin-border: #6b6b6b;
-  --admin-radius: 4px;
+  --admin-radius: 2px;
   --admin-type: var(--club-font-body);
   --admin-display: var(--club-font-display);
   --admin-error-ink: #ffb7b2;
@@ -33,7 +34,7 @@
   --admin-ui-muted: var(--admin-muted);
   --admin-ui-radius: var(--admin-radius);
   --admin-ui-glow: var(--admin-tint);
-  --admin-header-height: 62px;
+  --admin-header-height: 72px;
   --admin-nav-width: clamp(205px,17vw,248px);
   --admin-gutter: clamp(17px,2.4vw,36px);
   min-height: 100dvh;
@@ -89,12 +90,37 @@
   background:var(--admin-canvas);color:var(--admin-text);
 }
 .admin-app :where(textarea) { min-height:85px;resize:vertical; }
+.admin-app :where(input,textarea,select):focus-visible {
+  border-color:var(--admin-gold);
+  outline-offset:2px;
+}
+.admin-app :where(input,textarea)::placeholder { color:var(--admin-muted); opacity:1; }
 .admin-app :where(input[type=checkbox],input[type=radio]) { accent-color:var(--admin-accent); }
-.admin-app :where(fieldset) { min-inline-size:0; }
+.admin-app :where(fieldset) { min-inline-size:0; border:1px solid var(--admin-line); }
+.admin-app :where(legend) { padding-inline:6px; font:700 1rem/1.3 var(--admin-display); }
 .admin-app :where(th,td) { border-color:var(--admin-line); }
 .admin-app :where(th) { text-align:start; }
+.admin-app :where(.admin-content table) { font-variant-numeric:tabular-nums; }
+.admin-app :where(.admin-content thead th) {
+  padding:10px 12px;
+  background:var(--admin-soft);
+  color:var(--admin-text);
+  font:700 .9375rem/1.25 var(--admin-display);
+  border-block-end:1px solid var(--admin-border);
+}
+.admin-app :where(.admin-content tbody td) { padding:10px 12px; border-block-end:1px solid var(--admin-line); }
+.admin-app :where(.admin-content tbody tr:is(:hover,:focus-within)) { background:var(--admin-soft); }
 
 .admin-app .admin-workspace-intro { padding-block-end:14px;margin-block-end:16px;border-block-end:1px solid var(--admin-line); }
+.admin-app :is(.admin-workspace-intro,.admin-page-heading,.admin-dashboard-top) h1::before {
+  content:'';
+  display:inline-block;
+  width:21px;
+  height:.72em;
+  margin-inline:5px 13px;
+  transform:skewX(-22deg);
+  background:var(--admin-stripes);
+}
 .admin-app .admin-workspace-intro .admin-muted { max-width:76ch; }
 .admin-app .admin-panel { min-width:0;padding:clamp(13px,1.65vw,20px);border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:var(--admin-surface); }
 .admin-app .admin-content .admin-panel + .admin-panel { margin-block-start:12px; }
@@ -122,42 +148,73 @@
 
 .admin-app .admin-club-metrics {
   display: grid;
-  gap: 20px;
-  padding: clamp(14px, 1.6vw, 22px);
-  border-radius: 10px;
+  gap: 10px;
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 .admin-app .admin-club-metrics-heading {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap;
 }
-.admin-app .admin-club-metrics-scope {
-  margin: 0 0 6px; color: var(--admin-gold); font-size: .7rem; font-weight: 750;
-  letter-spacing: .08em; text-transform: uppercase;
+.admin-app .admin-metric-actions,
+.admin-app .admin-metric-actions a,
+.admin-app .admin-club-metrics-heading h2 {
+  display: flex; align-items: center; gap: 9px;
+}
+.admin-app .admin-metric-actions { margin-inline-start: auto; gap: 16px; }
+.admin-app .admin-metric-actions a {
+  min-height: 44px; font: 600 1rem/1.2 var(--admin-display); text-decoration: none;
+}
+.admin-app .admin-metric-actions a:hover { text-decoration: underline; }
+.admin-app .admin-metric-actions button {
+  min-width: 44px; padding: 0; line-height: 1; font-size: 1.25rem;
+  background: transparent; border-color: var(--admin-line);
 }
 .admin-app .admin-club-metrics-heading h2 {
-  margin: 0; font: italic 800 1.625rem/1.1 var(--admin-display); text-transform: uppercase;
+  margin: 0; font: 800 1.375rem/1.12 var(--admin-display);
 }
+.admin-app .admin-club-metrics-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--admin-line);
+}
+.admin-app .admin-metric-actions { order: 1; }
+.admin-app .admin-club-metrics-heading h2 svg { color: var(--admin-gold); }
 .admin-app .admin-club-metrics-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: clamp(10px, 1.5vw, 22px);
+  gap: 1px;
+  background: var(--admin-line);
+  border: 1px solid var(--admin-line);
 }
 .admin-app .admin-club-metrics-grid > * {
   display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
-  min-width: 0; min-height: 116px; padding: 14px;
-  border: 1px solid var(--admin-line); border-block-start: 3px solid var(--admin-gold);
-  color: var(--admin-text); background: var(--admin-rail); text-decoration: none;
+  min-width: 0; min-height: 126px; padding: clamp(14px,1.3vw,22px);
+  color: var(--admin-text); background: var(--admin-surface); text-decoration: none;
 }
-.admin-app .admin-club-metrics-grid span { font: 750 .9375rem/1.25 var(--admin-display); }
+.admin-app .admin-club-metrics-grid span { font: 650 1rem/1.25 var(--admin-display); }
 .admin-app .admin-club-metrics-grid strong {
-  color: var(--admin-gold); font: 800 2.3125rem/1.1 var(--admin-display); font-variant-numeric: tabular-nums;
+  order:-1;
+  color: var(--admin-gold); font: 800 2.5rem/1 var(--admin-display); font-variant-numeric: tabular-nums;
 }
 .admin-app .admin-club-metrics-grid small { margin-block-start: auto; color: var(--admin-muted); font-size: .75rem; line-height: 1.35; }
-.admin-app .admin-metric-link:is(:hover, :focus-visible) { border-color: var(--admin-gold); background: var(--admin-tint); }
+.admin-app .admin-club-metrics-grid .admin-metric-link small {
+  display: flex; align-items: center; gap: 6px; color: var(--admin-gold); font-weight: 650;
+}
+.admin-app .admin-metric-link:is(:hover, :focus-visible) { background: var(--admin-tint); }
 @media (max-width: 600px) {
   .admin-app .admin-club-metrics-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-    gap: 8px;
+    background: transparent;
+    border: 0;
+    gap: 6px;
   }
+  .admin-app .admin-club-metrics-grid > * { padding: 12px; }
+  .admin-app .admin-club-metrics-heading::after { display:none; }
+  .admin-app .admin-club-metrics-grid .admin-metric-link:last-child:nth-child(odd) { grid-column:1 / -1; }
+  .admin-app .admin-metric-actions { gap:8px; }
+  .admin-app .admin-metric-actions a { font-size:.9375rem; gap:4px; }
 }
 .admin-app .admin-metric-notice {
   display:flex;align-items:center;gap:9px;flex-wrap:wrap;
@@ -174,32 +231,36 @@
   min-height:var(--admin-header-height);padding:8px var(--admin-gutter);border-block-end:1px solid var(--admin-line);
 }
 .admin-app .admin-signin-grid {
-  display:grid;grid-template-columns:minmax(305px, .75fr) minmax(0, 1.15fr);
-  width:min(76rem, 100%);align-self:center;justify-self:center;
-  padding:clamp(20px,4vw,48px) var(--admin-gutter);gap:clamp(16px,2.4vw,34px);
+  display:grid;grid-template-columns:minmax(330px, .9fr) minmax(0, 1.1fr);
+  width:min(68rem, 100%);align-self:center;justify-self:center;
+  padding:clamp(14px,3vh,36px) var(--admin-gutter);
 }
 .admin-app .admin-signin-story {
-  position:relative;display:grid;align-content:end;min-height:470px;
+  position:relative;display:grid;align-content:center;justify-items:center;gap:12px;min-height:440px;
   isolation:isolate;overflow:hidden;padding:clamp(22px,3.8vw,48px);
   border:1px solid var(--admin-line);border-radius:var(--admin-radius);
   background:var(--admin-rail);color:var(--admin-text);
 }
 .admin-app .admin-signin-story::after {
   position:absolute;z-index:-1;inset:0;content:'';
-  background:linear-gradient(180deg,#08080818 0%,#080808d6 100%);
+  background:linear-gradient(115deg, transparent 0 63%, #ffffff08 63% 74%, transparent 74% 77%, #ffffff08 77% 86%, transparent 86%);
 }
-.admin-app .admin-signin-story img { position:relative;z-index:0;inset:auto;width:min(34%,220px);height:auto;max-height:220px;object-fit:contain;align-self:center;justify-self:center;filter:drop-shadow(0 0 24px #f6bb382b); }
+.admin-app .admin-signin-story::before {
+  content:'';position:absolute;inset:auto 0 0;height:7px;
+  background:var(--admin-stripes);transform:skewX(-25deg);
+}
+.admin-app .admin-signin-story img { width:min(55%,200px);height:auto;object-fit:contain; }
 .admin-app .admin-signin-story span {
-  width:fit-content;border-inline-start:4px solid var(--admin-gold);padding-inline-start:clamp(12px,2vw,24px);
-  font:800 clamp(3.1rem,6.1vw,6rem)/.88 var(--admin-display);letter-spacing:-.02em;
+  text-align:center;
+  font:italic 800 clamp(2.4rem,5vw,4.125rem)/1 var(--admin-display);letter-spacing:-.02em;
 }
 .admin-app .admin-signin-grid > .admin-panel {
   display:flex;flex-direction:column;justify-content:center;min-width:0;
   padding:clamp(17px,3.25vw,43px);border-block-start:3px solid var(--admin-gold);
 }
-.admin-app .admin-signin-heading { display:grid;gap:9px; }
+.admin-app .admin-signin-heading { display:flex;align-items:center;gap:12px; }
 .admin-app .admin-signin-icon { display:flex;color:var(--admin-gold); }
-.admin-app .admin-signin-heading h1 { margin:0;font-size:clamp(2rem,3.6vw,3.1rem); }
+.admin-app .admin-signin-heading h1 { margin:0;font-size:clamp(1.625rem,3vw,2.25rem);line-height:1.15; }
 .admin-app .admin-signin form { gap:8px; }
 .admin-app .admin-signin form label:not(:first-child) { margin-block-start:6px; }
 .admin-app .admin-password-field { display:flex;gap:6px; }
@@ -219,6 +280,9 @@
 .admin-app .admin-session-panel h1 { margin:0;font-size:2rem; }
 .admin-app .admin-session-panel :is(p,.admin-session-check) { margin:0; }
 
+@media (max-width: 1023px) {
+  .admin-app { --admin-header-height:64px; }
+}
 @media (max-width: 760px) {
   .admin-app { --admin-gutter:16px; --admin-header-height:64px; }
   .admin-app .admin-signin-grid { grid-template-columns:minmax(0,1fr);max-width:30rem; }

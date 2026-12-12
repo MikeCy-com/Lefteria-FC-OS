@@ -62,6 +62,19 @@ test('fan home routes search into the member directory and exposes the current p
   assert.doesNotMatch(fan,/player-statistics|Παίκτης Α/);
 });
 
+test('management alerts precede quick actions and the schedule while preserving the selected organization',()=>{
+  const cancelled={id:'cancelled',kind:'match',title:'Ακυρωμένος αγώνας',date:'2026-12-10',end_date:'2026-12-10',
+    organization_id:organization,is_cancelled:true};
+  const member={role:'management',organizationId:organization,
+    calendar:{...calendar,role:'management',players:[],selected_player_id:null,items:[cancelled]}};
+  for(const hasBottomNavigation of [true,false]){
+    const body=home({...member,hasBottomNavigation});
+    assert.match(body,/role-home-cancellations[\s\S]*member-home-shortcuts[\s\S]*management-home-matches[\s\S]*role-home-schedule/);
+    assert.equal(body.match(/data-testid="member-home-shortcuts"/g)?.length,1);
+    assert.doesNotMatch(home({...member,hasBottomNavigation,organizationId:null}),/Ακυρωμένος αγώνας|management-home-matches|management-home-report-toggle/);
+  }
+});
+
 test('a compact management home shows the organization select whenever a choice or recovery is needed',async()=>{
   const {default:Switcher}=await import('../src/lib/mobile/components/OrganizationSwitcher.svelte');
   const orgs=[{id:'lefteria_fc',name:'Πρώτη ομάδα'},{id:'lefteria_fc_academy',name:'Ακαδημία'}];
