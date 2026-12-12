@@ -25,7 +25,7 @@ DECLARE
   v_rsvp_event text:='ci_history_rsvp_'||left(replace(gen_random_uuid()::text,'-',''),16);
   v_cancel_event text:='ci_history_cancel_'||left(replace(gen_random_uuid()::text,'-',''),16);
   v_unknown_event text:='ci_history_unknown_'||left(replace(gen_random_uuid()::text,'-',''),16);
-  v_history jsonb;v_old jsonb;v_rsvp jsonb;
+  v_history jsonb;v_old jsonb;v_rsvp jsonb;v_today date;
 BEGIN
   INSERT INTO club.roster_import_state(
     id,digest,source_repository,source_commit,environment,
@@ -292,6 +292,43 @@ BEGIN
     PERFORM club.read_admin_academy_player_attendance_history(v_super_digest,v_owner,v_player,DATE '2024-01-01',DATE '2026-11-30');
     RAISE EXCEPTION 'Oversized historical range accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  -- Exact Cyprus civil-day boundary. Reuse only the two disposable events
+  -- already populated above. This does not infer a completion timestamp.
+  v_today:=(clock_timestamp() AT TIME ZONE 'Asia/Nicosia')::date;
+  UPDATE club.calendar_items SET staff_day=v_today,staff_end_day=v_today
+    WHERE organization_id=v_owner AND kind='training' AND id IN(v_event,v_rsvp_event);
+  v_history:=club.read_admin_academy_player_attendance_history(
+    v_super_digest,v_owner,v_player,v_today-1,v_today+1);
+  SELECT row INTO v_old FROM jsonb_array_elements(v_history->'rows') row WHERE row->>'event_id'=v_event;
+  IF jsonb_array_length(v_history->'rows')<>1
+    OR v_old->>'attendance' IS DISTINCT FROM 'absent'
+    OR v_old->>'attendance_source' IS DISTINCT FROM 'os_manager'
+    OR v_old->>'day' IS DISTINCT FROM v_today::text
+    OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_history->'rows') row WHERE row->>'event_id'=v_rsvp_event)
+  THEN RAISE EXCEPTION 'Same-day RSVP-only was included or actual mark was lost'; END IF;
+  UPDATE club.calendar_items SET staff_day=v_today-1,staff_end_day=v_today-1
+    WHERE organization_id=v_owner AND kind='training' AND id=v_rsvp_event;
+  v_history:=club.read_admin_academy_player_attendance_history(
+    v_super_digest,v_owner,v_player,v_today-1,v_today+1);
+  SELECT row INTO v_rsvp FROM jsonb_array_elements(v_history->'rows') row WHERE row->>'event_id'=v_rsvp_event;
+  IF jsonb_array_length(v_history->'rows')<>2
+    OR v_rsvp->'attendance' IS DISTINCT FROM 'null'::jsonb
+    OR v_rsvp->>'attendance_source' IS DISTINCT FROM 'not_recorded'
+    OR v_rsvp->>'rsvp' IS DISTINCT FROM 'going'
+  THEN RAISE EXCEPTION 'Past RSVP was lost or counted as actual attendance'; END IF;
+  UPDATE club.calendar_items SET staff_end_day=v_today
+    WHERE organization_id=v_owner AND kind='training' AND id=v_rsvp_event;
+  UPDATE club.calendar_items SET staff_day=v_today+1,staff_end_day=v_today+1
+    WHERE organization_id=v_owner AND kind='training' AND id=v_event;
+  v_history:=club.read_admin_academy_player_attendance_history(
+    v_super_digest,v_owner,v_player,v_today-1,v_today+1);
+  IF jsonb_array_length(v_history->'rows')<>0
+  THEN RAISE EXCEPTION 'Current-day-ending RSVP or future attendance reached history'; END IF;
+  -- Restore the exact dates required by the existing mobile fixture.
+  UPDATE club.calendar_items SET staff_day=DATE '2026-11-08',staff_end_day=DATE '2026-11-08'
+    WHERE organization_id=v_owner AND kind='training' AND id=v_event;
+  UPDATE club.calendar_items SET staff_day=DATE '2026-11-09',staff_end_day=DATE '2026-11-09'
+    WHERE organization_id=v_owner AND kind='training' AND id=v_rsvp_event;
   UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=v_super_digest;
   BEGIN
     PERFORM club.read_admin_academy_player_attendance_history(v_super_digest,v_owner,v_player,DATE '2026-11-01',DATE '2026-11-30');

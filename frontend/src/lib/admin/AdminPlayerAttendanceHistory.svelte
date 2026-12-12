@@ -1,6 +1,6 @@
 <script lang="ts">
   import {browser} from '$app/env';
-  import {onMount} from 'svelte';
+  import {flushSync,onMount} from 'svelte';
   import {parsePlayerAttendanceHistory,summarizeRecordedAttendance,validAttendanceRange,type PlayerAttendanceHistory} from './player-attendance-history.ts';
   let {playerId,actorId,refreshToken=0,onExpired,onRevoked}:{
     playerId:string;actorId:string;refreshToken?:number;onExpired:()=>void;onRevoked:()=>void;
@@ -8,6 +8,19 @@
   let start=$state(''),end=$state(''),appliedStart=$state(''),appliedEnd=$state('');
   let reload=$state(0),loading=$state(false),error=$state('');
   let report=$state<PlayerAttendanceHistory|null>(null);
+  let visible=$state(false),visibilityEpoch=$state(0);
+  let alive=false,pageAway=false,request:AbortController|null=null;
+  function clear(){
+    request?.abort();request=null;report=null;error='';loading=false;
+  }
+  function syncVisibility(){
+    const next=alive&&!pageAway&&!document.hidden;
+    if(next===visible)return;
+    flushSync(()=>{
+      visibilityEpoch++;visible=next;
+      if(!next)clear();
+    });
+  }
   const totals=$derived(report?summarizeRecordedAttendance(report.rows):null);
   const validDraft=$derived(validAttendanceRange(start,end));
   const rsvpLabels={going:'Θα έρθει',not_going:'Δεν θα έρθει',maybe:'Ίσως',no_response:'Χωρίς απάντηση'};
@@ -19,17 +32,29 @@
     const today=field('year')+'-'+field('month')+'-'+field('day');
     end=today;start=new Date(Date.parse(today+'T00:00:00Z')-365*86400000).toISOString().slice(0,10);
     appliedStart=start;appliedEnd=end;
+    alive=true;visible=!document.hidden;
+    const hide=()=>{pageAway=true;syncVisibility();};
+    const show=()=>{pageAway=false;syncVisibility();};
+    document.addEventListener('visibilitychange',syncVisibility);
+    window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show);
+    return()=>{
+      alive=false;request?.abort();request=null;
+      document.removeEventListener('visibilitychange',syncVisibility);
+      window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
+    };
   });
   function apply(){
-    if(!validDraft)return;
+    if(!visible||!validDraft)return;
     appliedStart=start;appliedEnd=end;reload++;
   }
   $effect(()=>{
     const id=playerId,actor=actorId,from=appliedStart,to=appliedEnd,token=refreshToken,attempt=reload;
-    report=null;error='';loading=false;
-    if(!browser||!id||!validAttendanceRange(from,to))return;
-    const controller=new AbortController();
-    const current=()=>!controller.signal.aborted&&playerId===id&&actorId===actor&&
+    const shown=visible,epoch=visibilityEpoch;
+    clear();
+    if(!browser||!shown||!id||!actor||!validAttendanceRange(from,to))return;
+    const controller=new AbortController();request=controller;
+    const current=()=>alive&&visible&&!pageAway&&!document.hidden&&visibilityEpoch===epoch&&
+      !controller.signal.aborted&&playerId===id&&actorId===actor&&
       appliedStart===from&&appliedEnd===to&&refreshToken===token&&reload===attempt;
     loading=true;
     void(async()=>{
@@ -48,7 +73,7 @@
         if(!verified)throw Error('Μη επαληθευμένα στοιχεία ιστορικού.');
         report=verified;
       }catch(e){if(current())error=e instanceof Error?e.message:'Σφάλμα ιστορικού.';}
-      finally{if(current())loading=false;}
+      finally{if(current()){loading=false;request=null;}}
     })();
     return()=>controller.abort();
   });
@@ -60,7 +85,7 @@
   <div class="history-filters">
     <label>Ιστορικό από <input type="date" bind:value={start}/></label>
     <label>Ιστορικό έως <input type="date" bind:value={end}/></label>
-    <button type="button" class="admin-secondary" data-testid="player360-attendance-history-refresh" disabled={!validDraft||loading} onclick={apply}>Προβολή / ανανέωση</button>
+    <button type="button" class="admin-secondary" data-testid="player360-attendance-history-refresh" disabled={!visible||!validDraft||loading} onclick={apply}>Προβολή / ανανέωση</button>
   </div>
   {#if start&&end&&!validDraft}<p role="status">Επιλέξτε διάστημα έως 366 ημερολογιακών ημερών.</p>{/if}
   {#if loading}<p role="status">Φόρτωση ιστορικού…</p>{/if}

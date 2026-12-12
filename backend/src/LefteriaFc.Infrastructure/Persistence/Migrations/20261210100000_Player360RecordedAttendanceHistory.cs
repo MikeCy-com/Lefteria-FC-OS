@@ -47,7 +47,7 @@ public sealed class Player360RecordedAttendanceHistory : Migration
         -- outranks its imported source. RSVP is a separate field, not presence.
         -- Current membership cannot establish historical expected attendance.
         WITH records AS MATERIALIZED (
-          SELECT c.id AS event_id,c.staff_day AS day,
+          SELECT c.id AS event_id,c.staff_day AS day,c.staff_end_day AS end_day,
             left(coalesce(nullif(c.staff_projection_json->>'title',''),'Προπόνηση'),250) AS title,
             CASE WHEN m.status IN ('present','absent') THEN m.status
               WHEN h.status IN ('present','absent') THEN h.status END AS attendance,
@@ -74,7 +74,11 @@ public sealed class Player360RecordedAttendanceHistory : Migration
             AND NOT c.is_cancelled AND NOT c.is_archived
             AND lower(coalesce(c.status,'')) NOT IN ('cancelled','canceled','postponed')
         ), evidence AS MATERIALIZED (
-          SELECT * FROM records WHERE attendance IS NOT NULL OR rsvp IS NOT NULL
+          -- With date-only calendar evidence, today's RSVP alone cannot
+          -- establish that a session has already occurred. Actual marks remain
+          -- visible on the same day; past RSVP remains explicitly unconfirmed.
+          SELECT * FROM records WHERE attendance IS NOT NULL
+            OR (rsvp IS NOT NULL AND end_day<v_today)
         ), bounded AS (
           SELECT * FROM evidence
             WHERE club.admin_training_event_scope_allowed(v_actor,_owner,event_id)
