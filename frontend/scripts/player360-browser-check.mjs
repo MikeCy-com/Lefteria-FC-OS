@@ -25,6 +25,7 @@ export async function verifyPlayer360Navigation(browser,base) {
       let recordedMark='present',attendanceVersion=4,attendanceWriteStatus=200,attendancePosts=0,registerReads=0;
       let attendanceScopeDenied=false,attendanceListReads=0,attendanceWriteGate=null;
       let historyReadGate=null,registerReadGate=null,historyLateDone=null,registerLateDone=null;
+      let historyParked=null,registerParked=null;
       const visibility=hidden=>page.evaluate(value=>{
         Object.defineProperty(document,'hidden',{configurable:true,value});
         document.dispatchEvent(new Event('visibilitychange'));
@@ -63,6 +64,7 @@ export async function verifyPlayer360Navigation(browser,base) {
             ]};
             if(historyReadGate){
               const gate=historyReadGate;historyReadGate=null;
+              historyParked?.();historyParked=null;
               try {await gate;return await send(200,payload);}
               catch {return;}
               finally {historyLateDone?.();historyLateDone=null;}
@@ -109,6 +111,7 @@ export async function verifyPlayer360Navigation(browser,base) {
                 attendance:recordedMark,attendance_source:'os_manager',version:attendanceVersion}]};
             if(registerReadGate){
               const gate=registerReadGate;registerReadGate=null;
+              registerParked?.();registerParked=null;
               try {await gate;return await send(200,payload);}
               catch {return;}
               finally {registerLateDone?.();registerLateDone=null;}
@@ -264,22 +267,39 @@ export async function verifyPlayer360Navigation(browser,base) {
       const historyLateFinished=new Promise(resolve=>{historyLateDone=resolve;});
       const registerLateFinished=new Promise(resolve=>{registerLateDone=resolve;});
       const hiddenBefore={historyReads,registerReads};
-      const pendingHistory=page.waitForRequest(req=>req.method()==='GET'&&
-        new URL(req.url()).pathname==='/api/admin/academy/training/players/'+id+'/history');
-      const pendingRegister=page.waitForRequest(req=>req.method()==='GET'&&
-        new URL(req.url()).pathname==='/api/admin/academy/training/ci-history/attendance');
+      const pendingHistory=new Promise(resolve=>{historyParked=resolve;});
+      const pendingRegister=new Promise(resolve=>{registerParked=resolve;});
+      const historyRefresh=attendance.getByTestId('player360-attendance-history-refresh');
+      const targetRegister=register.getByRole('button',{name:/Synthetic training register/});
+      const awaitParked=async (name,signal,button)=>{
+        let timer;
+        try {
+          await Promise.race([signal,new Promise((_,reject)=>{
+            timer=setTimeout(()=>reject(new Error(name+' mock did not park a response')),10000);
+          })]);
+        }catch(error){
+          const hidden=await page.evaluate(()=>document.hidden);
+          throw new Error(name+' at width '+width+': '+error.message+'; hidden='+hidden+
+            ', visible='+await button.isVisible()+', enabled='+await button.isEnabled()+
+            ', history reads='+historyReads+', register reads='+registerReads);
+        }finally{clearTimeout(timer);}
+      };
       historyReadGate=new Promise(resolve=>{releaseHistory=resolve;});
       registerReadGate=new Promise(resolve=>{releaseRegister=resolve;});
-      await Promise.all([
-        attendance.getByTestId('player360-attendance-history-refresh').click(),
-        register.getByRole('button',{name:/Synthetic training register/}).click(),
-        pendingHistory,pendingRegister
-      ]);
-      await visibility(true);
-      assert.equal(await attendance.getByTestId('player360-recorded-attendance-summary').count(),0);
-      assert.equal(await register.getByText('Παρουσία: Παρόν',{exact:true}).count(),0);
-      assert.equal(await register.getByRole('button',{name:/Synthetic training register/}).count(),0);
-      releaseHistory();releaseRegister();
+      try{
+        await historyRefresh.click();
+        await awaitParked('Attendance history',pendingHistory,historyRefresh);
+        await targetRegister.click();
+        await awaitParked('Attendance register',pendingRegister,targetRegister);
+        await visibility(true);
+        assert.equal(await attendance.getByTestId('player360-recorded-attendance-summary').count(),0);
+        assert.equal(await register.getByText('Παρουσία: Παρόν',{exact:true}).count(),0);
+        assert.equal(await register.getByRole('button',{name:/Synthetic training register/}).count(),0);
+      }finally{
+        releaseHistory();releaseRegister();
+        historyReadGate=null;registerReadGate=null;
+        historyParked=null;registerParked=null;
+      }
       await Promise.all([historyLateFinished,registerLateFinished]);
       assert.equal(await attendance.getByTestId('player360-recorded-attendance-summary').count(),0);
       assert.equal(await register.getByText('Παρουσία: Παρόν',{exact:true}).count(),0);
