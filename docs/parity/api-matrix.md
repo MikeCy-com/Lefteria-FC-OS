@@ -10,8 +10,8 @@ Original operations (one per route decorator and method): **785**
 | Status | Count |
 |---|---|
 | ported | 29 |
-| partial | 32 |
-| missing | 684 |
+| partial | 33 |
+| missing | 683 |
 | provider-gated | 38 |
 | deprecated-by-design | 2 |
 
@@ -19,7 +19,7 @@ Original operations (one per route decorator and method): **785**
 
 | Phase | Ported | Partial | Missing | Provider-gated | Deprecated |
 |---|---|---|---|---|---|
-| 3 | 2 | 30 | 108 | 8 | 0 |
+| 3 | 2 | 31 | 107 | 8 | 0 |
 | 4 | 8 | 2 | 423 | 22 | 2 |
 | 5 | 19 | 0 | 153 | 8 | 0 |
 
@@ -73,7 +73,7 @@ Original operations (one per route decorator and method): **785**
 | social_calendar | 4 | 6 | 0 | 0 | 6 | 0 | 0 |
 | sponsor_interactions | 3,5 | 6 | 0 | 2 | 4 | 0 | 0 |
 | suggestions | 4,5 | 6 | 0 | 0 | 6 | 0 | 0 |
-| academy-groups | 3 | 5 | 0 | 0 | 5 | 0 | 0 |
+| academy-groups | 3 | 5 | 0 | 1 | 4 | 0 | 0 |
 | votes | 3 | 5 | 0 | 0 | 5 | 0 | 0 |
 | chat_moderation | 4,5 | 5 | 0 | 0 | 5 | 0 | 0 |
 | expenses | 4 | 5 | 0 | 0 | 5 | 0 | 0 |

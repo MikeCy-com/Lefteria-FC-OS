@@ -14059,6 +14059,50 @@
   },
   "openapi": "3.1.1",
   "paths": {
+    "/api/academy-groups": {
+      "get": {
+        "description": "Returns the published academy directory as a bare array. It does not accept a query, insert groups, or read cookies or tokens.",
+        "operationId": "GetPublicAcademyGroups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicAcademyGroup"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicContentError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "Public website"
+        ]
+      }
+    },
     "/api/admin/academy/drills": {
       "get": {
         "operationId": "ReadCentralAcademyDrills",
