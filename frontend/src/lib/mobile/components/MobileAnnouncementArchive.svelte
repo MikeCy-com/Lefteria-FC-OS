@@ -9,26 +9,34 @@
   let failed=$state(false);
   let search=$state('');
   let field=$state<HTMLInputElement>();
+  const teams=$derived([...new Map<string,string>(page?.announcements.map(item=>[
+    item.organization_id+'/'+item.group_id,item.group_name+' · '+(item.organization_id==='lefteria_fc'?'Σύλλογος':'Ακαδημία')
+  ] as const)).entries()]);
+  let team=$state('');
   const normalize=(text:string)=>text.trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('el-GR').replace(/ς/g,'σ');
   const query=$derived(normalize(search));
-  const matches=$derived((page?.announcements??[]).filter(notice=>!query||
-    [notice.group_name,notice.title,notice.body].some(text=>normalize(text).includes(query))));
+  const matches=$derived((page?.announcements??[]).filter(notice=>
+    (!team||team===notice.organization_id+'/'+notice.group_id)&&(!query||
+    [notice.group_name,notice.title,notice.body].some(text=>normalize(text).includes(query)))));
   let revision=0;
   const date=new Intl.DateTimeFormat('el-CY',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Nicosia'});
 
   async function refresh(){
     const request=++revision;
     page=null;failed=false;
+    team='';
+    if(document.visibilityState!=='visible'){search='';return;}
     try{
       const result=await controller.getAnnouncementArchive(offset);
       if(request===revision)page=result;
     }catch{
-      if(request===revision)failed=true;
+      if(request===revision){failed=true;search='';}
     }
   }
   onMount(()=>{
     void refresh();
-    return ()=>{revision++;};
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{revision++;document.removeEventListener('visibilitychange',refresh);};
   });
 </script>
 
@@ -38,16 +46,22 @@
     <button class="refresh" type="button" aria-label="Ανανέωση ανακοινώσεων" disabled={!page&&!failed} onclick={()=>void refresh()}><MobileIcon name="refresh" size={18}/></button>
   </header>
   <div class="toolbar">
-    <button class="directory" type="button" onclick={()=>void onNavigate('/app?tab=announcements&view=groups'+(offset?'&archive_offset='+offset:''))}>Ανά ομάδα <MobileIcon name="arrow" size={16}/></button>
+    <button class="directory" type="button" onclick={()=>void onNavigate('/app?tab=announcements&view=groups'+(offset?'&archive_offset='+offset:''))}>Τμήματα <MobileIcon name="arrow" size={16}/></button>
     {#if page?.announcements.length}
       <div class="search">
         <MobileIcon name="search" size={18}/>
-        <input bind:this={field} bind:value={search} type="search" autocomplete="off" placeholder="Ομάδα, τίτλος ή κείμενο"
+        <input bind:this={field} bind:value={search} type="search" autocomplete="off" placeholder="Αναζήτηση στη σελίδα"
           aria-label="Αναζήτηση στην τρέχουσα σελίδα ανακοινώσεων"/>
         {#if search}
           <button type="button" class="clear" aria-label="Εκκαθάριση αναζήτησης" onclick={()=>{search='';field?.focus();}}><MobileIcon name="close" size={18}/></button>
         {/if}
       </div>
+      {#if teams.length>1}
+        <select bind:value={team} aria-label="Ομάδες σε αυτή τη σελίδα">
+          <option value="">Όλες οι ομάδες της σελίδας</option>
+          {#each teams as [key,label] (key)}<option value={key}>{label}</option>{/each}
+        </select>
+      {/if}
       <span class="results" role="status">Σελίδα {offset/20+1} · {matches.length} από {page.announcements.length}</span>
     {/if}
   </div>
@@ -59,7 +73,8 @@
     {#if !page.announcements.length}
       <p role="status">{offset?'Δεν υπάρχουν άλλες ανακοινώσεις.':'Δεν υπάρχουν δημοσιευμένες ανακοινώσεις για τις ομάδες σου.'}</p>
     {:else if !matches.length}
-      <p>Δεν βρέθηκε ανακοίνωση σε αυτή τη σελίδα. Δοκίμασε άλλη λέξη ή ομάδα.</p>
+      <p>Δεν βρέθηκε ανακοίνωση σε αυτή τη σελίδα.</p>
+      <button class="directory" type="button" onclick={()=>{team='';search='';field?.focus();}}>Επαναφορά φίλτρων</button>
     {:else}
       <ol>
         {#each matches as notice (notice.id)}
@@ -98,7 +113,10 @@
   button{font:inherit;cursor:pointer}
   .directory,.refresh,nav button{background:var(--lf-elevated);color:var(--lf-text);border:1px solid var(--lf-line);border-radius:2px;min-height:46px;padding:8px 12px}
   @media(max-width:639px){.search{order:1;flex-basis:100%}.toolbar{justify-content:space-between}}
-  .directory{justify-self:start;color:var(--lf-gold-light)}
+  .directory{display:flex;align-items:center;gap:8px;justify-self:start;background:var(--lf-accent);color:var(--lf-on-accent);font:700 16px/1.2 var(--lf-heading)}
+  select{min-width:0;max-width:min(100%,290px);min-height:46px;padding:8px;background:var(--lf-surface);border:1px solid var(--lf-line);color:var(--lf-text);font-size:16px;text-overflow:ellipsis}
+  select:focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}
+  @media(max-width:639px){select{order:2;max-width:100%;width:100%}}
   .refresh{display:grid;place-items:center;width:44px}
   .refresh:disabled{opacity:.5;cursor:default}
   ol{list-style:none;padding:0;margin:0;display:grid;gap:12px}
@@ -108,7 +126,7 @@
   .origin,.foot span{font-size:14px;font-weight:700;color:var(--lf-gold-light)}
   .origin::before{content:'';display:inline-block;width:5px;height:12px;transform:skewX(-20deg);margin-right:8px;background:var(--lf-accent)}
   strong{font:700 clamp(20px,2vw,25px)/1.2 var(--lf-heading)}
-  .excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;white-space:pre-wrap;line-height:1.45;font-size:14px;color:var(--lf-muted)}
+  .excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;white-space:pre-wrap;line-height:1.45;font-size:15px;color:var(--lf-muted)}
   .foot{margin-top:3px;padding-top:10px;border-top:1px solid var(--lf-line);font-size:13px;color:var(--lf-muted);flex-wrap:wrap}
   button:focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}
 </style>

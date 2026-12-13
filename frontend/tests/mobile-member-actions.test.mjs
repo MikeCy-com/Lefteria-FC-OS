@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {stripTypeScriptTypes} from 'node:module';
-import {calendarActions,feeActions} from '../src/lib/mobile/member-actions.ts';
+import {calendarActionHref,calendarActions,feeActions} from '../src/lib/mobile/member-actions.ts';
 
 const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 const component=read('lib/mobile/components/MobileMemberActions.svelte');
@@ -116,4 +116,42 @@ test('finance calls are parent-only and disposed actions cannot expose private r
   const pending=parent.loadFees();parent.dispose();
   response.resolve({fees:[{id:'a',status:'issued',payment_status:'ready'}]});await pending;
   assert.equal(calls,1);assert.equal(parent.snapshot().fees,null);
+});
+
+test('combined management sees cancellations for both authorized clubs while a single scope stays isolated',()=>{
+  const items=[owner,'lefteria_fc','elsewhere'].map(organization_id=>
+    item(organization_id,{organization_id,is_cancelled:true}));
+  const cancellations=organization_id=>calendarActions(calendar(items,
+    {role:'management',organization_id,selected_player_id:null}),today).cancelled.map(x=>x.id);
+  assert.deepEqual(cancellations(null),['lefteria_fc',owner]);
+  assert.deepEqual(cancellations(owner),[owner]);
+  assert.deepEqual(cancellations('lefteria_fc'),['lefteria_fc']);
+});
+
+test('retry and refresh retain the requested child after a failed switch without retaining results',async()=>{
+  const ids=[];
+  const h=actionHarness('parent',{
+    getMemberActionCalendar:async (month,id)=>{
+      ids.push(id);
+      if(ids.length===2)throw new Error('Unavailable');
+      return calendar([],{selected_player_id:id??'child-a'});
+    },
+    getTrainingFees:async()=>({fees:[]})
+  });
+  await h.loadCalendar();await h.loadCalendar('child-b');
+  assert.equal(h.snapshot().calendar,null);
+  h.refresh();
+  assert.deepEqual(ids,[undefined,'child-b','child-b']);
+});
+
+test('event links preserve the date and parent selection and reject invalid identities',()=>{
+  const href=(event,extra={})=>calendarActionHref(event,calendar([event],extra),today);
+  assert.equal(href(item('session_1')),'/app/training/session_1?player_id=child-a&date='+today);
+  assert.equal(href(item('game',{kind:'match',date:'2026-11-24'}),{role:'player'}),'/app/match/game?date='+today);
+  assert.equal(href(item('meet',{kind:'event'}),{role:'management'}),'/app/event/meet?date='+today);
+  assert.equal(href(item('test'),{selected_player_id:null}),null);
+  assert.equal(href(item('test'),{selected_player_id:'wrong&date=1'}),null);
+  assert.equal(href(item('../profile')),null);
+  assert.equal(href(item('test',{kind:'profile'})),null);
+  assert.equal(href(item('test',{date:'2026-11-24',end_date:'2026-11-24'})),null);
 });
