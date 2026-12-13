@@ -1,7 +1,7 @@
 <script lang="ts">
   import {DEFAULT_BLOCK_LAYOUT,DEFAULT_PAGE_LAYOUT,validBlockLayout,validPageLayout, type WebsiteBlock, type WebsitePageLayout} from './website-pages';
   import PublicImage from './PublicImage.svelte';
-  let {blocks, pageLayout, editorial = false}: {blocks: readonly WebsiteBlock[];pageLayout?:WebsitePageLayout|null;editorial?:boolean} = $props();
+  let {blocks, pageLayout, anchors, editorial = false}: {anchors?: ReadonlyMap<number,string>;blocks: readonly WebsiteBlock[];pageLayout?:WebsitePageLayout|null;editorial?:boolean} = $props();
   const sectionHeading = $derived(editorial ? blocks.findIndex(block => block.type === 'heading') : -1);
   // A page only writes the settings it overrides. All remaining values are
   // inherited from the published organization theme on its PublicShell.
@@ -24,6 +24,7 @@
       {:else if block.level===4}<h4 data-section-title={index === sectionHeading || undefined}>{block.text}</h4>
       {:else if block.level===5}<h5 data-section-title={index === sectionHeading || undefined}>{block.text}</h5>
       {:else if block.level===6}<h6 data-section-title={index === sectionHeading || undefined}>{block.text}</h6>
+      {:else if anchors?.has(index)}<h2 id={anchors.get(index)} tabindex="-1" data-section-title>{block.text}</h2>
       {:else}<h2 data-section-title>{block.text}</h2>{/if}
     {:else if block.type === 'paragraph'}
       <p class="website-text">{block.text}</p>
@@ -36,6 +37,8 @@
   {/each}
 </div>
 <style>
+.website-block-wrap h2[id] {scroll-margin-top:calc(var(--public-header,64px) + 24px)}
+.website-block-wrap h2[id]:focus-visible {outline:2px solid var(--public-gold);outline-offset:4px}
 .website-blocks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--cms-gap);max-width:var(--cms-max-width);margin-inline:auto;margin-block:var(--cms-page-top) var(--cms-page-bottom);padding-inline:var(--cms-side);line-height:1.7;min-width:0}
 .website-block-wrap{grid-column:span 6;min-width:0;min-height:var(--cms-min-height);margin-top:var(--cms-mt);margin-bottom:var(--cms-mb)}
 @media(min-width:768px){.website-block-wrap[data-width="half"]{grid-column:span 3}.website-block-wrap[data-width="third"]{grid-column:span 2}}

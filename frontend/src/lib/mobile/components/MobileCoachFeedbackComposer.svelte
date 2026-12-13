@@ -25,6 +25,12 @@
   let error=$state<string|null>(null);
   let alive=false;
   const selected=$derived(targets.find(target=>key(target)===selectedKey));
+  const steps=[['edit','Σύνταξη'],['draft','Έγκριση'],['approved','Αποστολή']] as const;
+  const currentStep=$derived(stage==='sent'?steps.length:steps.findIndex(([value])=>value===stage));
+  function focusReview(heading:HTMLHeadingElement){
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:'start'});
+  }
 
   onMount(()=>{
     alive=true;
@@ -96,10 +102,17 @@
   </header>
   {#if loading}
     <p role="status">Επαλήθευση των παικτών της ομάδας σου…</p>
-  {:else if targets.length===0}
+  {:else if targets.length===0&&!error}
     <p role="status">Δεν βρέθηκαν διαθέσιμοι παίκτες με ενεργή ανάθεση για τον λογαριασμό σου.</p>
   {/if}
   {#if targets.length>0}
+    <ol class="progress" aria-label="Βήματα προσωπικού μηνύματος">
+      {#each steps as [value,label],index}
+        <li aria-current={stage===value?'step':undefined} class:done={currentStep>index}>
+          <span>{index+1}</span> {label}
+        </li>
+      {/each}
+    </ol>
     <div class="coach-feedback-workspace" class:reviewing={stage!=='edit'}>
     <div class="fields app-surface">
       <h2>Προσωπική ενθάρρυνση παίκτη</h2>
@@ -117,13 +130,15 @@
         <option value="en">English</option>
       </select>
       <label for="coach-feedback-observation">Τι παρατήρησες στην προπόνηση;</label>
-      <textarea id="coach-feedback-observation" bind:value={observation} rows="3"
+      <textarea id="coach-feedback-observation" bind:value={observation} rows="3" aria-describedby="observation-limit"
         minlength="5" maxlength="500" disabled={stage!=='edit'||busy}
         placeholder="Π.χ. Έχεις βελτιώσει τον έλεγχο της μπάλας."></textarea>
+      {@render textLimit('observation-limit',observation,5,500)}
       <label for="coach-feedback-focus">Σε τι να επικεντρωθεί ο παίκτης;</label>
-      <textarea id="coach-feedback-focus" bind:value={focusPoint} rows="3"
+      <textarea id="coach-feedback-focus" bind:value={focusPoint} rows="3" aria-describedby="focus-limit"
         minlength="5" maxlength="500" disabled={stage!=='edit'||busy}
         placeholder="Π.χ. Να κοιτάζει γύρω πριν δεχτεί μια πάσα."></textarea>
+      {@render textLimit('focus-limit',focusPoint,5,500)}
     {#if stage==='edit'}
       <button type="button" class="primary" disabled={busy||!selected||
         !validCoachText(observation,5,500)||!validCoachText(focusPoint,5,500)}
@@ -132,11 +147,14 @@
     </div>
     {#if stage!=='edit'}
       <section class="review app-surface" aria-labelledby="coach-feedback-review">
-        <h2 id="coach-feedback-review">{stage==='sent'?'Αποσταλμένο μήνυμα':'Έλεγχος μηνύματος'}</h2>
+        {#key stage}
+          <h2 id="coach-feedback-review" use:focusReview tabindex="-1">{stage==='sent'?'Αποσταλμένο μήνυμα':stage==='approved'?'Επιβεβαίωση αποστολής':'Έλεγχος μηνύματος'}</h2>
+        {/key}
         {#if selected}<p class="recipient">Παραλήπτης: <strong>{selected.name}</strong> · {selected.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</p>{/if}
         {#if stage==='draft'}
           <label for="coach-feedback-final">Επεξεργάσου το τελικό κείμενο πριν το εγκρίνεις</label>
-          <textarea id="coach-feedback-final" bind:value={finalText} rows="6" maxlength="1600" disabled={busy}></textarea>
+          <textarea id="coach-feedback-final" bind:value={finalText} rows="6" maxlength="1600" aria-describedby="final-limit" disabled={busy}></textarea>
+          {@render textLimit('final-limit',finalText,30,1600)}
           <label class="confirmation">
             <input type="checkbox" bind:checked={acknowledgeApproval} disabled={busy}/>
             Βεβαιώνω ότι αυτή είναι δική μου παρατήρηση και εγκρίνω προσωπικά τις τελικές λέξεις.
@@ -170,11 +188,34 @@
   {#if selected && stage==='edit'}
     {#key key(selected)}<MobileFamilyReportComposer {controller} target={selected}/>{/key}
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}
+    <p class="error" role="alert">{error}</p>
+    {#if !targets.length && !loading}
+      <button type="button" class="primary" onclick={()=>void loadTargets(rosterRecipient)}>Δοκιμή ξανά</button>
+    {/if}
+  {/if}
   <p class="explain">Μην καταγράφεις ιατρικές πληροφορίες, συγκρίσεις με συμπαίκτες ή παρατηρήσεις που δεν έχεις κάνει προσωπικά. Ο AI agent δεν μπορεί να εγκρίνει ή να στείλει μήνυμα αντί για εσένα.</p>
 </section>
 
+{#snippet textLimit(id:string,text:string,min:number,max:number)}
+  <small {id} class="limit" class:issue={text.length>0&&!validCoachText(text,min,max)}>
+    {#if text.trim()!==text}Αφαίρεσε τα κενά στην αρχή ή στο τέλος.
+    {:else if text.length>=min&&!validCoachText(text,min,max)}Γράψε σε μία γραμμή χωρίς ειδικούς χαρακτήρες ελέγχου.
+    {:else}Τουλάχιστον {min} χαρακτήρες{/if}
+    <span>{text.length} / {max}</span>
+  </small>
+{/snippet}
+
 <style>
+  .progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0;margin:0;list-style:none}
+  .progress li{padding:10px 4px;border-top:2px solid var(--lf-line);background:var(--lf-surface);color:var(--lf-muted);font:600 15px var(--lf-heading);text-align:center;overflow-wrap:anywhere}
+  .progress li.done{border-color:var(--lf-accent);color:var(--lf-accent)}
+  .progress li[aria-current]{background:var(--lf-accent);border-color:var(--lf-accent);color:var(--lf-on-accent)}
+  .progress li span{margin-inline-end:4px}
+  .review h2{scroll-margin-block-start:calc(var(--app-bar,72px) + 20px)}
+  .limit{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:13px;color:var(--lf-muted)}
+  .limit span{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .limit.issue{color:var(--lf-accent)}
   .coach-composer{max-width:1180px;color:var(--lf-text);font-family:var(--lf-body)}
   .coach-feedback-workspace{display:grid;align-items:start;gap:14px;min-width:0}
   h2{font-family:var(--lf-heading);font-size:25px;line-height:1.16}
@@ -182,8 +223,8 @@
   .fields{display:grid;gap:8px}
   .fields h2,.fields p{margin:0}
   .fields .primary{justify-self:start;margin-top:8px}
-  label{font-weight:700;font-size:13px}
-  select,textarea{width:100%;border:1px solid var(--lf-line);border-radius:9px;padding:12px;background:var(--lf-bg);color:var(--lf-text);font:inherit;font-size:14px;min-height:44px}
+  label{font-weight:600;font-size:15px}
+  select,textarea{width:100%;min-width:0;border:1px solid var(--lf-line);border-radius:var(--lf-radius);padding:12px;background:var(--lf-bg);color:var(--lf-text);font:inherit;font-size:16px;min-height:44px}
   textarea{resize:vertical;line-height:1.6}
   button{font:inherit;border-radius:9px;min-height:44px;padding:11px 16px;cursor:pointer}
   button:disabled{cursor:default;opacity:.55}

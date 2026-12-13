@@ -145,8 +145,19 @@ test('public catalogs preserve real filters, legacy selectors, shared records, s
     const undisclosedCapacity={...events,cards:events.cards.map(card=>({...card,event:{...card.event,capacity:null}}))};
     assert.doesNotMatch(render(List,{props:{data:undisclosedCapacity}}).body,/Θέσεις συνολικά/);
     const pastHtml=render(List,{props:{data:pastList}}).body;
+    assert.match(html,/Κοινότητα/);
+    assert.match(html,/date-strip/);
+    assert.doesNotMatch(html,/data-testid="directory-reset"/);
+    assert.match(pastHtml,/data-testid="directory-reset"/);
+    const archiveListHtml=render(List,{props:{data:seasonList}}).body;
+    assert.match(archiveListHtml,/href="\/seasons\?scope=first_team"/);
+    assert.match(archiveListHtml,/href="\/seasons\?scope=academy"/);
+    assert.doesNotMatch(archiveListHtml,/name="when"/);
     assert.match(pastHtml,/Κοινωνική/);
     const returnedHtml=render(Detail,{props:{data:pastDetail}}).body;
+    assert.match(returnedHtml,/Αντιγραφή συνδέσμου/);
+    assert.equal(returnedHtml.split('href="/events?scope=first_team&amp;when=past&amp;type=social"').length-1,2,
+      'Both return links keep the same event scope, date range and category');
     assert.match(returnedHtml,/href="\/events\?scope=first_team&amp;when=past&amp;type=social"/);
     const unknownPrice={...events,cards:events.cards.map(item=>({...item,event:{...item.event,price_eur:null}}))};
     assert.doesNotMatch(render(List,{props:{data:unknownPrice}}).body,/Δωρεάν/);

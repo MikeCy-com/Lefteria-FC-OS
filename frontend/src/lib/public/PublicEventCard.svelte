@@ -5,17 +5,18 @@
 
   let { item, event }: { item: CatalogCard; event: NonNullable<CatalogCard['event']> } = $props();
   let failedCover = $state<string | null>(null);
+  const hasCover = $derived(Boolean(item.image && failedCover !== item.image));
   const start = $derived(item.meta ? new Date(item.meta) : null);
   const hasDate = $derived(start !== null && Number.isFinite(start.getTime()));
   const zone = { timeZone: 'Asia/Nicosia' };
 </script>
 
 <a class="event-card" href={item.href}>
-  <div class="event-cover">
+  <div class="event-cover" class:date-strip={!hasCover}>
     {#if item.image && failedCover !== item.image}
       <img src={item.image} alt="" loading="lazy" decoding="async" onerror={() => failedCover = item.image} />
-    {:else}
-      <Icon name="calendar" size={46} />
+    {:else if !hasDate}
+      <Icon name="calendar" size={32} />
     {/if}
     {#if hasDate && start}
       <div class="event-date" aria-hidden="true">
@@ -62,6 +63,21 @@
   .event-labels span, .event-scope { color: var(--lf-color-text); background: var(--lf-color-bg); padding: 4px 7px; font-size: .73rem; line-height: 1.2; overflow-wrap: anywhere; }
   .event-labels .featured { color: var(--lf-color-on-accent); background: var(--lf-color-accent); }
   .event-scope { bottom: 10px; left: 10px; max-width: calc(100% - 20px); }
+  .event-cover.date-strip {
+    aspect-ratio:auto;display:grid;grid-template-columns:auto minmax(0,1fr);
+    gap:4px 14px;padding:14px;place-items:center start;
+    background:repeating-linear-gradient(110deg,transparent 0 22px,color-mix(in srgb,var(--lf-color-text) 3%,transparent) 22px 26px),var(--lf-color-bg);
+    border-bottom:1px solid var(--lf-color-border)
+  }
+  .date-strip::after {display:none}
+  .date-strip :is(.event-date,.event-labels,.event-scope) {position:static;max-width:100%;margin:0}
+  .date-strip .event-date,.date-strip > :global(svg) {grid-row:1 / 3}
+  .date-strip .event-date {padding:8px 14px;background:var(--lf-color-accent);color:var(--lf-color-on-accent)}
+  .date-strip .event-date span {color:inherit;font-weight:700}
+  .date-strip .event-date strong {font-size:30px}
+  .date-strip .event-labels {justify-items:start;align-self:end}
+  .date-strip .event-scope {align-self:start;color:var(--lf-color-muted)}
+  .date-strip .event-labels span,.date-strip .event-scope {font-size:14px}
   .event-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: clamp(14px, 1.5vw, 22px); overflow-wrap: anywhere; }
   .event-card h2 { margin: 0; font-size: clamp(1.2rem, 1.6vw, 1.55rem); line-height: 1.13; }
   .event-summary { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

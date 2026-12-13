@@ -22,7 +22,7 @@ test('Academy hero keeps its organization image, fallback and registration actio
   assert.match(source,/\.academy-intro-copy\s*\{[^}]*grid-area:1\/1/);
   assert.match(source,/<div class="academy-intro-copy">[\s\S]*?<nav class="academy-actions" aria-label="Υπηρεσίες Ακαδημίας">[\s\S]*?<\/nav>\s*<\/div>/);
   assert.match(source,/href: '\/team'/);
-  assert.match(source,/href="\/partners\?scope=academy"/);
+  assert.match(source,/href:'\/partners\?scope=academy'/);
 });
 test('Academy still provides verified group cards, linked training, local matches and sponsors',()=>{
   assert.match(source,/data-testid="academy-landing-page"/);
@@ -32,6 +32,6 @@ test('Academy still provides verified group cards, linked training, local matche
   assert.match(source,/organization="lefteria_fc_academy"/);
   assert.match(source,/<OrganizationSponsorStrip organization="lefteria_fc_academy"/);
   assert.match(source,/href="\/academy\/groups"/);
-  assert.match(source,/href="\/news\?organization_id=lefteria_fc_academy"/);
+  assert.match(source,/href:'\/news\?organization_id=lefteria_fc_academy'/);
   assert.doesNotMatch(source,/organization="lefteria_fc"(?:\s|>)/);
 });

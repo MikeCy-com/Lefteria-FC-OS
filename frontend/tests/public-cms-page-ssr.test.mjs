@@ -75,3 +75,22 @@ test('real Svelte SSR First Team CMS page preserves published content and correc
   assert.doesNotMatch(html,/ACADEMY_PRIVATE_ORG_PUBLIC_TEXT/);
   assert.match(html,/data-testid="website-published-content"/);
 });
+
+test('only standalone pages with multiple main headings get a section index with unique safe targets',async()=>{
+  const {default:Page}=await import('../src/routes/pages/[slug]/+page.svelte');
+  const published=content('lefteria_fc','club','Πρόγραμμα');
+  const data={site:null,branding:null,organization:'lefteria_fc',navigationGroups:[],available:true,published};
+  const page=()=>render(Page,{props:{data}}).body;
+  const heading={type:'heading',text:'Δοκιμή <script>bad()</script>',url:null};
+  published.page.blocks.push({...heading,level:3});
+  assert.doesNotMatch(page(),/data-testid="page-contents"|id="page-section-/);
+  published.page.blocks.push({...heading,level:2},heading);
+  const html=page();
+  assert.match(html,/data-testid="page-contents"/);
+  assert.doesNotMatch(html,/<script>bad\(\)|page-section-2|href="#Δοκιμή/);
+  assert.deepEqual([...html.matchAll(/href="#page-section-(\d+)"/g)].map(m=>m[1]),['0','3','4']);
+  for(const key of [0,3,4]){
+    assert.equal(html.split('id="page-section-'+key+'"').length,2);
+    assert.ok(html.includes('id="page-section-'+key+'" tabindex="-1"'));
+  }
+});

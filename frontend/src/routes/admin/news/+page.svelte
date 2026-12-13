@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext, onMount } from 'svelte';
+  import { getContext, onMount, tick } from 'svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
   import {page} from '$app/state';
@@ -48,6 +48,32 @@
   let loading = $state(false);
   let unavailable = $state(false);
   let editingId = $state<string | null>(null);
+  let search = $state('');
+  let searchBox=$state<HTMLInputElement>();
+  let editorPanel=$state<HTMLDivElement>();
+  let returnTo:HTMLButtonElement;
+  const normalize=(text:string)=>text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('el').replaceAll('ς','σ');
+  const queryText=$derived(normalize(search.trim()));
+  const visibleArticles=$derived(articles.filter(item=>!queryText||
+    normalize(item.title+' '+item.category+' '+item.excerpt).includes(queryText)));
+  $effect(()=>{
+    void organization;void offset;
+    search='';
+  });
+  async function showArticle(id:string,button:HTMLButtonElement){
+    if(!editingId){
+      editingId=id;
+      returnTo=button;
+      await tick();
+    }
+    editorPanel?.focus({preventScroll:true});
+    editorPanel?.scrollIntoView({block:'start'});
+  }
+  async function closeArticle(){
+    editingId=null;
+    await tick();
+    (returnTo?.isConnected?returnTo:searchBox)?.focus();
+  }
   const canWrite = $derived(!!organization && $auth.status === 'authenticated' && !!$auth.session &&
     hasAdminPermission($auth.session.user.permissions, 'news:write') &&
     $auth.session.user.organizations.some(org => org.id === organization));
@@ -156,13 +182,13 @@
           <div>
             <p class="admin-eyebrow">ΙΣΤΟΣΕΛΙΔΑ · ΔΗΜΟΣΙΕΥΜΕΝΟ ΠΕΡΙΕΧΟΜΕΝΟ</p>
             <h1>Άρθρα & νέα</h1>
-            <p class="admin-muted">Δημοσιευμένα άρθρα και ιδιωτικά πρόχειρα. Η νέα δημοσίευση και ο προγραμματισμός δεν είναι ακόμη διαθέσιμα.</p>
+            <p class="admin-muted">Επεξεργασία άρθρων και ιδιωτικά πρόχειρα. Η νέα δημοσίευση και ο προγραμματισμός δεν είναι διαθέσιμα.</p>
           </div>
-          <a class="admin-news-public" href="/news">Δημόσια νέα <span aria-hidden="true">↗</span></a>
+          <a class="admin-news-public admin-secondary" href="/news">Δημόσια νέα <span aria-hidden="true">↗</span></a>
         </header>
         <section class="admin-panel admin-news-target" aria-label="Προορισμός περιεχομένου">
           {#if allowedOrganizations.length > 1}
-            <label for="news-content-target">ΠΡΟΟΡΙΣΜΟΣ ΑΡΘΡΩΝ ΚΑΙ ΠΡΟΧΕΙΡΩΝ
+            <label for="news-content-target">Οργανισμός άρθρων & προχείρων
               <select id="news-content-target" data-testid="admin-news-content-target"
                 aria-label="Επιλέξτε πού θα προορίζεται το περιεχόμενο"
                 value={organization ?? ''} onchange={changeContentTarget}>
@@ -171,7 +197,6 @@
                 {/each}
               </select>
             </label>
-            <p class="admin-muted">Ο προορισμός επιλέγεται μόνο εδώ, για το περιεχόμενο. Η δημοσίευση σε περισσότερους οργανισμούς θα χρειαστεί ξεχωριστή έγκριση.</p>
           {:else}
             <span class="admin-organization-context-label" data-testid="admin-news-organization">{allowedOrganizations[0]?.name ?? 'Δεν υπάρχει πρόσβαση σε περιεχόμενο'}</span>
           {/if}
@@ -187,8 +212,10 @@
         </div>
         <div id="news-published" data-workspace-panel hidden={activeSection!=='news-published'}>
         {#if editingId && organization}
-          <AdminNewsEditor owner={organization} articleId={editingId} {canWrite}
-            onClose={() => editingId = null} onSaved={() => retry++} />
+          <div class="news-editor-panel" tabindex="-1" bind:this={editorPanel}>
+            <AdminNewsEditor owner={organization} articleId={editingId} {canWrite}
+              onClose={closeArticle} onSaved={() => retry++} />
+          </div>
         {/if}
         {#if loading}
           <div class="admin-panel admin-news-state" role="status" data-testid="admin-news-loading">Φόρτωση επαληθευμένων άρθρων…</div>
@@ -206,10 +233,27 @@
           <section class="admin-panel" aria-label="Λίστα δημοσιευμένων άρθρων" data-testid="admin-news-list">
             <div class="admin-news-list-heading">
               <h2>Δημοσιεύσεις</h2>
-              <span>{total} άρθρα</span>
+              <span>Σύνολο · {total}</span>
             </div>
+            <div class="news-filter" data-testid="admin-news-filter">
+              <label>Αναζήτηση στην τρέχουσα σελίδα
+                <input type="search" bind:value={search} bind:this={searchBox} placeholder="Τίτλος, κατηγορία ή περίληψη" maxlength="160"/>
+              </label>
+              {#if search}
+                <button class="admin-secondary" type="button" onclick={()=>{search='';searchBox?.focus();}}>Καθαρισμός</button>
+              {/if}
+            </div>
+            {#if queryText}
+              <p class="admin-muted" role="status">{visibleArticles.length
+                ? visibleArticles.length+' από '+articles.length+' στη σελίδα'
+                : 'Δεν βρέθηκαν άρθρα σε αυτή τη σελίδα.'}</p>
+            {/if}
+            {#if editingId}
+              <p class="admin-muted" role="status">Κλείστε το ανοιχτό άρθρο πριν επιλέξετε άλλο.</p>
+            {/if}
             <ul class="admin-news-list">
-              {#each articles as item (item.id)}
+              {#each visibleArticles as item (item.id)}
+                {@const action=editingId===item.id?'Επιστροφή στο άρθρο':canWrite?'Προβολή & επεξεργασία':'Προβολή άρθρου'}
                 <li class="admin-news-article">
                   <div>
                     <span class="admin-news-category">{item.category}</span>
@@ -220,10 +264,10 @@
                     {/if}
                   </div>
                   <div class="admin-news-article-actions">
-                    <span class="admin-news-status">Δημοσιευμένο</span>
                     <button type="button" class="admin-secondary"
-                      aria-label={'Προβολή και επεξεργασία άρθρου ' + item.title}
-                      onclick={() => editingId = item.id}>Προβολή {canWrite ? '& επεξεργασία' : 'άρθρου'}</button>
+                      disabled={!!editingId&&editingId!==item.id}
+                      aria-label={action+' · '+item.title}
+                      onclick={event=>void showArticle(item.id,event.currentTarget)}>{action} <span aria-hidden="true">→</span></button>
                   </div>
                 </li>
               {/each}
@@ -257,15 +301,19 @@
   .admin-news{width:100%;max-width:none;min-width:0}
   .admin-news-heading{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;margin-bottom:20px}
   .admin-news-heading h1{margin:0 0 12px}
-  .admin-news-heading .admin-muted{max-width:67ch;margin:0}
+  .admin-news-heading .admin-muted{max-width:67ch;margin:0;font-size:.875rem}
   .admin-news-public{min-height:44px;display:inline-flex;align-items:center;gap:9px}
   .admin-news .admin-panel{margin:0 0 14px}
   .admin-news label{display:block;margin:0 0 7px;font-size:12px}
   .admin-news select{max-width:340px}
-  .admin-news-target{padding:14px 17px}
-  .admin-news-target label{display:flex;flex-direction:column;gap:8px;font-weight:700}
+  .admin-news-target{display:flex;align-items:end;flex-wrap:wrap;gap:8px 20px;padding:12px 14px}
+  .admin-news-target label{display:grid;flex:0 1 21rem;gap:6px;min-width:0;margin:0;font-size:.875rem}
   .admin-news-target select{min-height:44px;padding:9px 12px;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-line);font:800 15px/1.2 'Fira Sans Extra Condensed',sans-serif}
-  .admin-news-target .admin-muted{margin:8px 0 0;font-size:12px}
+  .news-filter{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:12px}
+  .news-filter label{display:grid;gap:6px;flex:1 1 15rem;min-width:0;max-width:38rem;margin:0;font-size:.875rem}
+  .news-editor-panel{scroll-margin-block-start:calc(var(--admin-header-height) + 16px)}
+  .admin-news .admin-workspace-tabs a{flex:1 1 0;min-width:0;text-align:center}
+  .admin-news .admin-workspace-tabs{align-items:stretch}
   .admin-news-list-heading{display:flex;align-items:center;justify-content:space-between;gap:15px}
   .admin-news-list-heading h2{margin:0}
   .admin-news-list-heading span{color:var(--admin-muted);font-size:12px}
@@ -276,9 +324,16 @@
   .admin-news-article h3{font-size:19px;margin:6px 0 8px;overflow-wrap:anywhere}
   .admin-news-article p{margin:0 0 8px;font-size:13px;color:var(--admin-muted);overflow-wrap:anywhere}
   .admin-news-article time{font-size:11px;color:var(--admin-muted)}
-  .admin-news-status{flex:0 0 auto;color:var(--admin-accent);border:1px solid var(--admin-line);background:var(--admin-tint);border-radius:7px;padding:5px 8px;font-size:11px}
   .admin-news-article-actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:10px}
-  .admin-news-article-actions button{min-height:40px;white-space:nowrap;font:800 13px/1.2 'Fira Sans Extra Condensed',sans-serif}
+  .admin-news-article-actions button{min-height:44px;white-space:normal;font:700 .95rem/1.2 var(--admin-display)}
+  .admin-news-article-actions button span{margin-inline-start:6px;color:var(--admin-gold)}
+  @media(min-width:721px){.admin-news-article-actions{flex:0 0 14rem}}
+  @media(max-width:720px){
+    .admin-news-article-actions,.admin-news-article-actions button{width:100%}
+    .admin-news-heading{gap:10px;margin-bottom:12px}
+    .admin-news-heading h1{margin-bottom:5px}
+    .admin-news .admin-workspace-tabs a{padding:7px 5px}
+  }
   .admin-news-state{padding:23px;color:var(--admin-muted)}
   .admin-news-pagination{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
   .admin-news-pagination span{color:var(--admin-muted);font-size:12px}

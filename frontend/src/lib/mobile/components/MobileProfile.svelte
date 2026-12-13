@@ -393,6 +393,7 @@
     </dialog>
   {:else}
     <div class="profile-actions">
+      <h2>Ρυθμίσεις και πρόσβαση</h2>
       {#if onOpenFamily}<button type="button" disabled={isBusy} onclick={onOpenFamily} data-testid="profile-family">{@render infoIcon()}<span>Οικογενειακές ρυθμίσεις</span>{@render menuArrow()}</button>{/if}
       <button bind:this={notificationsTrigger} type="button" disabled={isBusy} onclick={openNotifications} data-testid="profile-edit-notifications"><MobileIcon name="bell" size={18}/><span>Ειδοποιήσεις</span>{@render menuArrow()}</button>
       {#if onOpenMore}<button type="button" disabled={isBusy} onclick={onOpenMore} data-testid="profile-more"><MobileIcon name="grid" size={18}/><span>{TAB_NAMES.more}</span>{@render menuArrow()}</button>{/if}
@@ -460,10 +461,10 @@
   .profile-heading,.profile-actions,.account-info,.profile-editor,.preference-form,.account-roles {
     min-width:0; border:1px solid #1e1e1e; border-radius:16px; background:#121212;
   }
-  .profile-heading { display:flex; align-items:center; gap:16px; padding:16px; border-color:#292929; }
+  .profile-heading { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:16px; padding:16px; border-color:var(--lf-line); }
   .profile-name { flex:1; min-width:0; }
-  .profile-name h1 { margin:0; font-size:16px; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
-  .profile-name p { margin:4px 0 0; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+  .profile-name h1 { margin:0; font:700 var(--lf-workspace-title)/1.2 var(--lf-heading); overflow-wrap:anywhere; }
+  .profile-name p { margin:4px 0 0; font-size:15px; line-height:1.4; overflow-wrap:anywhere; }
   .role { color:var(--lf-accent); font-family:var(--lf-heading); font-weight:600; }
   .email { color:var(--lf-muted); }
   .photo { position:relative; flex:none; }
@@ -471,12 +472,15 @@
   .avatar img { width:100%; height:100%; object-fit:cover; }
   .photo .camera { position:absolute; bottom:-4px; right:-4px; display:grid; place-items:center; width:32px; min-height:32px; padding:0; border:0; border-radius:50%; background:var(--lf-accent); color:#080808; }
   .camera::before { content:''; position:absolute; inset:-6px; border-radius:50%; }
-  .profile-heading .edit { flex:none; width:auto; min-height:44px; padding:0 12px; border:1px solid color-mix(in srgb,var(--lf-accent) 35%,transparent); border-radius:12px; background:transparent; color:var(--lf-accent); font-size:12px; font-weight:600; }
+  .profile-heading .edit { grid-column:1/-1; min-height:44px; padding:0 12px; border:1px solid var(--lf-brand-edge); border-radius:var(--lf-radius); background:var(--lf-accent-wash); color:var(--lf-accent); font-size:16px; font-weight:600; }
   .profile-settings { min-width:0; display:grid; gap:16px; }
   .account-info summary { cursor:pointer; list-style:none; }
   .account-info summary::-webkit-details-marker { display:none; }
   .account-info summary:focus-visible { outline:2px solid var(--lf-accent); outline-offset:2px; }
   .profile-actions { overflow:hidden; }
+  .profile-actions h2 {margin:0;padding:16px;border-inline-start:3px solid var(--lf-accent);border-bottom:1px solid var(--lf-line);font:700 var(--lf-workspace-section)/1.2 var(--lf-heading)}
+  .profile-actions :is(button,summary):hover {background:var(--lf-elevated)}
+  .profile-actions :is(button,summary) :global(svg:first-child) {color:var(--lf-accent)}
   .profile-actions button,.account-info summary { display:flex; align-items:center; gap:12px; min-height:48px; padding:14px 16px; border:0; border-bottom:1px solid #1e1e1e; border-radius:0; background:transparent; color:#a1a1aa; font-size:14px; line-height:20px; text-align:start; }
   .profile-actions button:focus-visible { outline-offset:-2px; }
   .profile-actions button span,.account-info summary span { flex:1; color:#fff; }
@@ -497,9 +501,11 @@
   .club-info p { margin:0; color:var(--lf-muted); font-size:12px; line-height:16px; }
   .identity-card { min-width:0; }
   .identity-card.role-cover { padding-bottom:14px; border-bottom:1px solid #292929; background:linear-gradient(180deg,#16120a,#0b0b0b 72%); }
-  .role-cover .profile-heading { position:relative; align-items:flex-end; gap:10px; margin-top:-34px; padding:0 16px; border:0; border-radius:0; background:transparent; }
+  .role-cover :global(.club-lockup){inset:14px 14px auto;overflow-wrap:anywhere}
+  .role-cover .profile-heading { position:relative; gap:14px; padding:0 16px; border:0; border-radius:0; background:transparent; }
+  .role-cover .photo {margin-top:-32px}
   .role-cover .avatar { width:78px; height:78px; border:3px solid var(--lf-accent); background:#171717; box-shadow:0 4px 22px #000c; }
-  .role-cover .profile-name { padding-bottom:4px; }
+  .role-cover .profile-name { padding-top:10px; }
   .avatar-preview { margin:18px 0 0; }
   .avatar-preview img { display:block; width:160px; height:160px; max-width:100%; margin:0 auto; border:1px solid var(--lf-brand-edge); border-radius:8px; object-fit:contain; background:var(--lf-bg); }
   .avatar-preview figcaption { margin-top:8px; color:var(--lf-muted); font-size:12px; text-align:center; overflow-wrap:anywhere; }
@@ -547,10 +553,22 @@
     .role-cover .profile-heading { border-radius:0; }
     .profile-name h1 { font-weight:700; }
     .profile-name .role,.profile-name .email,.club-info strong,.club-info p { line-height:1.45; }
-    .profile-heading .edit { line-height:16px; border-radius:8px; }
+    .profile-heading .edit { line-height:1.2; }
     .logout { min-height:49.5px; font-size:13px; line-height:19.5px; }
   }
   @media(min-width:730px) and (max-width:1023px), (min-width:1190px) {
     .profile { grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr); align-items:start; }
   }
+  .profile :is(.profile-heading,.profile-actions,.profile-awards summary,.logout,.club-info,.account-roles,.preference-form) {border-radius:var(--lf-radius);border-color:var(--lf-line)}
+  .profile :is(.profile-actions button,.account-info summary,.profile-awards summary span,.logout) {font-size:16px;line-height:1.35}
+  .profile :is(.account-roles p,form>p,.hint,.optional,label,dt) {font-size:14px;line-height:1.5}
+  .profile .account-info summary:focus-visible {outline-offset:-3px}
+  .profile :is(.profile-editor,.preference-form,.account-roles) h2 {font:700 var(--lf-workspace-section)/1.3 var(--lf-heading)}
+  .profile :is(input,select) {font-size:16px}
+  .profile .photo .camera {width:44px;min-height:44px;border:2px solid var(--lf-surface)}
+  .profile .camera::before {content:none}
+  .profile .form-actions {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+  .profile .club-info {overflow-wrap:anywhere}
+  .notification-group .checkbox-row:has(:checked) {color:var(--lf-text)}
+  .notification-group .checkbox-row:focus-within {background:var(--lf-elevated)}
 </style>

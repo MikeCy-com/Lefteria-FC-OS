@@ -1,4 +1,7 @@
 <script lang="ts">
+  import SquadNumber from '../../../lib/public/SquadNumber.svelte';
+  import Icon from '../../../lib/public/PublicIcon.svelte';
+  import { positionLabel } from '../../../lib/player-position';
   import AcademySeasonSummary from '../../../lib/public/AcademySeasonSummary.svelte';
   import type { AcademySeasonRecord } from '../../../lib/public/academy-season-record';
   import PublicShell from '../../../lib/public/PublicShell.svelte';
@@ -52,8 +55,11 @@
               {/each}
             </div>
           {/if}
-          {#if group.training_schedule}<p class="preserve-lines">{group.training_schedule}</p>{/if}
-          {#if group.season}<p>Σεζόν {group.season}</p>{/if}
+          {#if group.training_schedule}<p class="group-info-line"><Icon name="clock" size={17}/><span class="preserve-lines">{group.training_schedule}</span></p>{/if}
+          {#if group.season}<p class="group-info-line"><Icon name="calendar" size={17}/>Σεζόν {group.season}</p>{/if}
+          {#if data.section !== 'training'}
+            <a class="group-training-link" href={groupPagePath(group,'training')}>Ώρες και τοποθεσία <Icon name="arrow" size={16}/></a>
+          {/if}
         </div>
       </div>
     </div>
@@ -73,8 +79,16 @@
       {#if data.groupPlayers.length}
         <div class="academy-roster-grid">{#each data.groupPlayers as player (player.id)}
           <a class="academy-roster-player" href={personPublicLink('player',player)} data-testid="group-public-player">
-            <div class="academy-player-photo"><PublicImage src={player.image_url} alt={player.name} />{#if player.number != null}<span>#{player.number}</span>{/if}</div>
-            <div class="academy-player-text"><h3>{player.name}</h3>{#if player.position}<p>{player.position}</p>{/if}</div>
+            <div class="academy-player-photo">
+              {#if !player.image_url && player.number != null && player.number !== ''}
+                <SquadNumber number={player.number}/>
+                <span class="sr-only">Αριθμός {player.number}</span>
+              {:else}
+                <PublicImage src={player.image_url} alt="" />
+                {#if player.number != null && player.number !== ''}<span class="photo-number">#{player.number}</span>{/if}
+              {/if}
+            </div>
+            <div class="academy-player-text"><h3>{player.name}</h3>{#if player.position}<p>{positionLabel(player.position)}</p>{/if}</div>
           </a>{/each}</div>
       {:else}<p class="empty-group">Δεν έχουν δημοσιευτεί αθλητές για αυτό το τμήμα.</p>{/if}
     {:else}<p class="empty-group" role="status">Το δημοσιευμένο ρόστερ δεν είναι προσωρινά διαθέσιμο.</p>{/if}
@@ -141,7 +155,12 @@
   .group-breadcrumb a {display:inline-flex;align-items:center;min-height:44px}
   .group-breadcrumb a,.group-metadata a {color:var(--lf-color-text)}
   .group-identity {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end;gap:24px}
-  .group-metadata {display:grid;gap:6px;overflow-wrap:anywhere}
+  .group-metadata {display:grid;gap:10px;overflow-wrap:anywhere;border-inline-start:3px solid var(--lf-color-accent);padding:16px 20px;background:color-mix(in srgb,var(--lf-color-bg) 88%,transparent)}
+  .group-info-line {display:grid;grid-template-columns:18px 1fr;gap:8px;line-height:1.5}
+  .group-info-line :global(svg) {margin-top:3px;color:var(--lf-color-accent)}
+  .group-metadata .group-training-link {display:flex;align-items:center;justify-content:space-between;color:var(--lf-color-accent);border-top:1px solid var(--lf-color-border);min-height:44px;font-weight:700;text-decoration:none}
+  .group-metadata .group-training-link:hover {text-decoration:underline}
+  .group-metadata a:focus-visible,.group-tabs a:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:-3px}
   .group-coaches {display:grid;gap:4px}
   .group-metadata p {margin:0}
   @media(max-width:650px){.group-identity{grid-template-columns:minmax(0,1fr)}}
@@ -149,9 +168,20 @@
   .group-hero-copy h1 {font:800 clamp(36px,6vw,72px)/1 var(--club-display);overflow-wrap:anywhere;margin-bottom:12px}
   .group-tabs {position:sticky;top:var(--public-header);z-index:3;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;padding:0 var(--club-page-padding);background:var(--lf-color-bg)}
   .group-tabs a {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 4px;min-height:44px;border-bottom:2px solid transparent;text-align:center;font-size:clamp(13px,1.3vw,17px)}
-  .group-tabs a[aria-current="page"] {border-color:var(--lf-color-accent);color:var(--lf-color-accent)}
+  .group-tabs a[aria-current="page"] {border-color:var(--lf-color-accent);color:var(--lf-color-on-accent);background:var(--lf-color-accent)}
+  .group-tabs a[aria-current="page"] span {color:inherit}
+  .group-tabs a[aria-current="page"]:focus-visible {outline-color:var(--lf-color-on-accent)}
+  .group-tabs a {padding:8px 3px;overflow-wrap:anywhere;line-height:1.2}
+  .group-tabs a:hover:not([aria-current]) {border-color:var(--lf-color-accent)}
   .group-tabs a span {color:var(--lf-color-muted);font-size:.8em}
-  @media(max-width:680px){.group-tabs{grid-template-columns:repeat(3,minmax(0,1fr));padding:0 8px}}
+  @media(max-width:820px) {
+    .group-tabs {grid-template-columns:repeat(3,minmax(0,1fr));padding:0 6px}
+    .group-tabs a {font-size:clamp(12px,3.55vw,15px)}
+    .group-workspace-hero .group-hero-copy {padding-block:12px 20px}
+    .group-breadcrumb {margin-bottom:8px}
+    .group-identity {gap:12px}
+    .group-metadata {padding:12px;gap:7px}
+  }
   .academy-roster-player,.training-panel {border-radius:var(--club-card-radius);overflow:hidden}
   .group-stats-scroll :is(th,td) {font-variant-numeric:tabular-nums}
   .academy-group-roster,.academy-group-statistics,.academy-group-gallery{scroll-margin-top:100px;background:var(--lf-color-bg,#0c0d0e)}
@@ -159,12 +189,14 @@
   .academy-roster-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:15px}
   .academy-roster-player{display:block;background:var(--lf-color-surface,#18191a);border:1px solid var(--lf-color-border,#585044);min-width:0;color:var(--lf-color-text,#ffffff);text-decoration:none}
   .academy-roster-player:hover,.academy-roster-player:focus-visible{border-color:var(--public-gold)}
-  .academy-player-photo{position:relative;aspect-ratio:3/4;overflow:hidden;background:var(--lf-color-surface,#111111)}
+  .academy-player-photo{display:grid;place-items:center;position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--lf-color-surface,#111111)}
   .academy-player-photo :global(img){width:100%;height:100%;object-fit:cover}
-  .academy-player-photo>span{position:absolute;left:12px;bottom:10px;color:var(--public-gold);font:900 28px 'Fira Sans Extra Condensed',sans-serif}
+  .academy-player-photo>.photo-number{position:absolute;left:12px;bottom:10px;color:var(--public-gold);font:900 28px 'Fira Sans Extra Condensed',sans-serif}
   .academy-player-text{padding:14px}
   .academy-player-text h3{font:800 21px/1.15 'Fira Sans Extra Condensed',sans-serif;overflow-wrap:anywhere}
-  .academy-player-text p{font-size:12px;color:var(--lf-color-muted,#c0c0c0);margin-top:9px}
+  .academy-player-photo :global(img[data-fallback="true"]) {width:55%;height:auto;object-fit:contain}
+  .academy-player-text {border-top:2px solid var(--lf-color-accent)}
+  .academy-player-text p{font-size:14px;color:var(--lf-color-muted,#c0c0c0);margin-top:9px}
   .group-stats-description{color:var(--lf-color-muted,#c2c2c2);margin-bottom:20px;max-width:78ch;font-size:14px}
   .group-stats-scroll{overflow-x:auto;border:1px solid var(--lf-color-border,#585044)}
   .group-stats-scroll:focus-visible{outline:2px solid var(--public-gold);outline-offset:4px}

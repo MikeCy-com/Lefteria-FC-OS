@@ -963,7 +963,19 @@
   .more-account-actions { display:flex; flex-wrap:wrap; gap:8px; padding-top:12px; border-top:1px solid var(--lf-line); }
   .notification-columns,.notification-columns > div,.member-hub-columns,.member-hub-columns > div,.game-options { display:grid; gap:16px; min-width:0; align-items:start; }
   .notification-board :global(.actions-panel), .notification-board :global(.invitation-actions), .notification-board :global(.unread-actions) { margin:0; }
-  .game-options :global(svg) { margin-bottom:12px; color:var(--lf-accent); }
+  .game-options {align-items:stretch}
+  .game-options article {
+    display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto 1fr;
+    gap:10px 12px;align-items:center;border-block-start:3px solid var(--lf-brand-edge);
+  }
+  .game-options article:first-child {border-color:var(--lf-accent)}
+  .game-options article :global(svg) {color:var(--lf-accent)}
+  .game-options article h2 {margin:0;font:700 var(--lf-workspace-section)/1.2 var(--lf-heading)}
+  .game-options article :is(p,button,a){grid-column:1/-1;margin:0}
+  .game-options article p {align-self:start;line-height:1.5;font-size:15px;color:var(--lf-muted)}
+  .game-options article :is(button,a){justify-content:center;min-height:46px;padding:10px 12px;border-radius:var(--lf-radius);font:600 16px/1.3 var(--lf-heading);text-align:center;white-space:normal}
+  .game-options article a {border:1px solid var(--lf-line);text-decoration:none}
+  .game-options article:focus-within {border-color:var(--lf-accent)}
   .workspace-link { display:inline-flex; align-items:center; gap:10px; min-height:44px; color:var(--lf-accent-bright); font-weight:700; }
   @media(min-width:730px) and (max-width:1023px), (min-width:1180px) {
     .notification-columns { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }

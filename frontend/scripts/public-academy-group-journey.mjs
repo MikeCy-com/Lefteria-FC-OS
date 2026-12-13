@@ -179,10 +179,24 @@ export async function verifyAcademyJourney({ page, origin, width, group, setMode
   await page.getByTestId('academy-hero-groups').click();
   await page.waitForURL(origin + '/academy/groups');
   await verifySectionHeadings(page);
-  await page.getByTestId('academy-group-card').filter({ hasText: group.name }).click();
+  const search = page.getByTestId('group-search');
+  const cards = page.getByTestId('academy-group-card');
+  const originalCount = await cards.count();
+  await search.fill('no-such-academy-group');
+  await page.getByRole('button', { name:'Όλα τα τμήματα' }).click();
+  assert.equal(await search.evaluate(field => field === document.activeElement), true);
+  assert.equal(await cards.count(), originalCount);
+  await search.fill(group.name);
+  await search.press('Escape');
+  assert.equal(await search.inputValue(), '');
+  await search.fill(group.name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
+  await cards.filter({ hasText: group.name }).click();
   const nav = page.getByTestId('group-page-navigation');
   const tabPath = section => section === 'roster' ? groupPath : groupPath + '/' + section;
   const tab = section => nav.locator('a[href="' + tabPath(section) + '"]');
+  await page.getByRole('link', { name:'Ώρες και τοποθεσία' }).click();
+  await page.waitForURL(origin + tabPath('training'));
+  await tab('roster').click();
   for (const section of ['roster', 'statistics', 'gallery', 'matches', 'results', 'training']) {
     if (section !== 'roster') await tab(section).click();
     await page.waitForURL(origin + tabPath(section));

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MobileIcon from './MobileIcon.svelte';
   import {onMount,tick} from 'svelte';
   import {SvelteSet} from 'svelte/reactivity';
   import type {MobileAuthController} from '../controller.ts';
@@ -54,7 +55,10 @@
         room.organization_id===initialOrganization&&room.group_id===initialGroup);
       if(requested)void chooseRoom(requested);
       else if(singleNotice||initialAnnouncementId||initialOrganization||initialGroup)
-        targetMessage='Η ζητούμενη ανακοίνωση ή το τμήμα δεν είναι διαθέσιμο. Επίλεξε ένα από τα διαθέσιμα τμήματα.';
+        targetMessage=singleNotice
+          ?'Η ανακοίνωση δεν είναι διαθέσιμη. Επίλεξε «Όλες οι ανακοινώσεις» για να επιστρέψεις στο αρχείο.'
+          :rooms.length?'Η ανακοίνωση δεν είναι διαθέσιμη. Επίλεξε ένα από τα διαθέσιμα τμήματα.'
+          :'Η ανακοίνωση ή το τμήμα δεν είναι πλέον διαθέσιμο.';
       else if(result.length===1)void chooseRoom(result[0]);
     }catch(e){if(alive&&request===requestNumber)error=fault(e);}
     finally{if(alive&&request===requestNumber)loading=false;}
@@ -212,12 +216,12 @@
 <section class="announcements-layout app-destination" data-testid="mobile-app-announcements" aria-labelledby="app-announcements-title">
   <header class="app-workspace-heading">
     <h1 id="app-announcements-title">Ανακοινώσεις</h1>
-    <button type="button" class="outline" disabled={busy||loading||reacting!==null||downloading!==null}
-      onclick={()=>void loadDirectory()}>Ανανέωση</button>
+    <button type="button" class="outline refresh" aria-label="Ανανέωση ανακοινώσεων" disabled={busy||loading||reacting!==null||downloading!==null}
+      onclick={()=>void loadDirectory()}><MobileIcon name="refresh" size={18}/></button>
   </header>
   <div class:app-split-pane={!singleNotice}>
     {#if !singleNotice}<aside class="app-surface" aria-label="Διαθέσιμα τμήματα">
-      <h2>Τμήματα</h2>
+      <h2>Τμήματα {#if rooms.length}<small>({rooms.length})</small>{/if}</h2>
   {#if loading}<p role="status">Φόρτωση τμημάτων…</p>
   {:else if rooms.length===0&&!error}<p class="hint" role="status">Δεν υπάρχουν διαθέσιμα τμήματα.</p>
   {/if}
@@ -227,7 +231,7 @@
         <button type="button" class:current={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           disabled={busy||reacting!==null||downloading!==null} onclick={()=>void chooseRoom(room)}>
-          {room.name} <small>{room.organization_id==='lefteria_fc'?'Σύλλογος':'Ακαδημία'}</small>
+          <strong>{room.name}</strong> <small>{room.organization_id==='lefteria_fc'?'Σύλλογος':'Ακαδημία'}</small>
         </button>
       {/each}
     </nav>
@@ -237,8 +241,7 @@
   {#if targetMessage}<p class="hint" role="status">{targetMessage}</p>{/if}
   {#if selected}
     <section class="feed app-surface" aria-label={'Επίσημες ανακοινώσεις '+selected.name}>
-      <h2>{selected.name}</h2>
-      {#if singleNotice}<p class="hint">{selected.organization_id==='lefteria_fc'?'Σύλλογος':'Ακαδημία'}</p>{/if}
+      <h2>{selected.name} <small>{selected.organization_id==='lefteria_fc'?'Σύλλογος':'Ακαδημία'}</small></h2>
       {#if busy&&announcements.length===0}<p role="status">Φόρτωση ανακοινώσεων…</p>{/if}
       {#if !busy&&announcements.length===0&&!error}
         <p class="hint" role="status">{singleNotice?'Η ανακοίνωση δεν είναι διαθέσιμη.':'Δεν υπάρχουν ανακοινώσεις σε αυτή τη σελίδα.'}</p>
@@ -266,6 +269,7 @@
                 </button>
               {/if}
             {/each}
+            <div class="notice-actions">
             <div class="read-actions">
               {#if acknowledged.has(readKey(selected,notice.id))}
                 <span class="read-confirmed" role="status">✓ Διαβάστηκε</span>
@@ -290,6 +294,7 @@
                 onclick={()=>reactionFor=reactionFor===notice.id?null:notice.id}>
                 <span aria-hidden="true">☺</span> Αντίδραση
               </button>
+            </div>
             </div>
             {#if reactionFor===notice.id}
               <div class="reaction-palette" role="group" aria-label="Επιλογή αντίδρασης">
@@ -323,41 +328,53 @@
 </section>
 
 <style>
-  .announcements-layout{font-family:var(--lf-body);font-size:15px;color:var(--lf-text)}
+  .announcements-layout{font-family:var(--lf-body);font-size:15px;color:var(--lf-text);margin-top:12px;overflow-wrap:anywhere}
   .announcement-feed{min-width:0}
+  .announcements-layout .app-workspace-heading{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .refresh{display:grid;place-items:center;width:44px}
+  .notice-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--lf-line);padding-top:12px}
+  h2 small,.groups small{color:var(--lf-muted);font:500 14px/1.35 var(--lf-body)}
+  h2{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .groups{max-height:clamp(170px,34dvh,520px);overflow-y:auto;scroll-padding:5px;padding:4px;margin:-4px}
+  @media(min-width:780px){.groups{max-height:65dvh}}
+  .groups button{justify-content:space-between;flex-wrap:wrap}
+  .groups .current small{color:inherit}
+  .feed li p{max-width:72ch;font-size:16px}
+  .feed li h3{font-size:clamp(22px,2.1vw,28px);margin:14px 0 10px}
   h1,h2,h3{font-family:var(--lf-heading);line-height:1.15}
   h2{font-size:24px;margin:0 0 12px}h3{font-size:21px;margin:10px 0}
   .hint{color:var(--lf-muted);font-size:14px;line-height:1.55;margin:8px 0 12px}
-  .outline{min-height:44px;color:var(--lf-gold-light);border:1px solid var(--lf-brand-edge);border-radius:9px;background:transparent;padding:8px 12px;cursor:pointer}
+  .outline{min-height:44px;color:var(--lf-gold-light);border:1px solid var(--lf-brand-edge);border-radius:2px;background:transparent;padding:8px 12px;cursor:pointer}
   button:disabled{opacity:.5;cursor:default}
   .groups{display:grid;gap:8px}
-  .groups button{display:flex;align-items:center;gap:9px;text-align:left;padding:11px 14px;min-height:52px;border-radius:11px;background:var(--lf-elevated);color:var(--lf-text);border:1px solid var(--lf-line);cursor:pointer}
-  .groups button.current{border-color:var(--lf-gold);box-shadow:inset 0 0 0 1px var(--lf-gold)}
+  .groups button{display:flex;align-items:center;gap:9px;text-align:left;padding:11px 14px;min-height:52px;border-radius:2px;background:var(--lf-elevated);color:var(--lf-text);border:1px solid var(--lf-line);cursor:pointer}
+  .groups button.current{border-color:var(--lf-gold);background:var(--lf-accent);color:var(--lf-on-accent)}
   .feed ol{list-style:none;margin:0;padding:0;display:grid;gap:13px}
-  .feed li{padding:15px 13px;background:var(--lf-bg);border:1px solid var(--lf-line);border-radius:12px}
-  .notice-top{display:flex;gap:12px;justify-content:space-between;align-items:center}
-  .official{font-size:10px;color:var(--lf-gold-light);font-weight:700;letter-spacing:.03em}
-  time{font-size:10px;color:var(--lf-muted)}
+  .feed li{padding:clamp(12px,1.8vw,22px);background:var(--lf-bg);border:1px solid var(--lf-line);border-radius:2px}
+  .notice-top{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center}
+  .official{font-size:13px;color:var(--lf-gold-light);font-weight:700;letter-spacing:.03em}
+  time{font-size:13px;color:var(--lf-muted)}
   .feed li p{line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
-  .read-actions{margin-top:12px;display:flex;align-items:center;min-height:44px}
-  .read-button{font-size:12px;text-align:left}
-  .read-confirmed{font-size:12px;color:var(--lf-gold-light)}
-  .reaction-summary,.reaction-palette{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-  .reaction-summary button,.reaction-palette button{cursor:pointer;border-radius:20px;
-    min-height:40px;min-width:45px;padding:7px 10px;color:var(--lf-text);
+  .read-actions{display:flex;align-items:center;min-height:44px}
+  .read-button{font-size:13px;text-align:left}
+  .read-confirmed{font-size:13px;color:var(--lf-gold-light)}
+  .reaction-summary,.reaction-palette{display:flex;flex-wrap:wrap;gap:6px}
+  .reaction-palette{margin-top:10px}
+  .reaction-summary button,.reaction-palette button{cursor:pointer;border-radius:2px;
+    min-height:44px;min-width:45px;padding:7px 10px;color:var(--lf-text);
     background:var(--lf-elevated);border:1px solid var(--lf-line)}
   .reaction-summary button.mine{background:#3e321d;border-color:var(--lf-gold)}
-  .reaction-summary .reaction-add{font-size:12px;min-width:90px}
+  .reaction-summary .reaction-add{font-size:13px;min-width:90px}
   .reaction-summary button:disabled,.reaction-palette button:disabled{opacity:.5;cursor:default}
-  .reaction-summary span{font-size:11px;color:var(--lf-gold-light)}
-  .reaction-palette{padding:8px;border:1px solid var(--lf-brand-edge);border-radius:12px}
+  .reaction-summary span{font-size:13px;color:var(--lf-gold-light)}
+  .reaction-palette{padding:8px;border:1px solid var(--lf-brand-edge);border-radius:2px}
   .attachment{display:flex;gap:9px;align-items:center;flex-wrap:wrap;
     margin-top:10px;padding:10px 12px;min-height:44px;border:1px solid var(--lf-brand-edge);
-    border-radius:9px;background:var(--lf-elevated);color:var(--lf-gold-light);
+    border-radius:2px;background:var(--lf-elevated);color:var(--lf-gold-light);
     cursor:pointer;max-width:100%;overflow-wrap:anywhere}
-  .attachment small{color:var(--lf-muted);font-size:10px}
+  .attachment small{color:var(--lf-muted);font-size:13px}
   .pagination{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:15px}
-  .pagination span{font-size:12px;color:var(--lf-muted)}
-  .error{background:#2a1b1a;border:1px solid #7b3e35;color:#ffcdbe;border-radius:8px;padding:11px;font-size:12px}
+  .pagination span{font-size:13px;color:var(--lf-muted)}
+  .error{background:#2a1b1a;border:1px solid #7b3e35;color:#ffcdbe;border-radius:2px;padding:11px;font-size:13px}
   button:focus-visible{outline:2px solid var(--lf-gold);outline-offset:2px}
 </style>

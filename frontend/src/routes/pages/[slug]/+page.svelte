@@ -1,5 +1,6 @@
 <script lang="ts">
   import PublicShell from '../../../lib/public/PublicShell.svelte';
+  import Icon from '../../../lib/public/PublicIcon.svelte';
   import WebsitePageBlocks from '../../../lib/public/WebsitePageBlocks.svelte';
   import type { PublicPageData } from '../../../lib/public/types';
   import type { PublishedWebsitePage } from '../../../lib/public/website-pages';
@@ -7,6 +8,14 @@
   import { publicCanonicalHref } from '../../../lib/public/public-urls';
   let {data}: {data: PublicPageData & {published: PublishedWebsitePage}} = $props();
   const content = $derived(data.published.page);
+  // Public pages share the block renderer with the CMS preview and native sections.
+  // Assign IDs only to the standalone page, never from untrusted heading text.
+  const sections = $derived(content.blocks.flatMap((block, index) =>
+    block.type === 'heading' && (block.level ?? 2) === 2 && block.text.trim()
+      ? [{ index, id: 'page-section-' + index, label: block.text.trim() }] : []
+  ));
+  const anchors = $derived(sections.length > 1
+    ? new Map(sections.map(section => [section.index, section.id])) : undefined);
   const canonicalPath = $derived(websitePagePath(data.published.slug, data.organization));
   const parentLink = $derived(websitePageParentLink(data.organization, content.menu_parent));
   const localLayout=$derived(validPageLayout(content.layout)?content.layout:null);
@@ -25,7 +34,7 @@
   navigationGroups={data.navigationGroups} {canonicalPath}>
   <article class="website-page" data-organization={data.organization} data-testid="website-published-page"
     style={`--lf-page-content-max-width:${localPageWidth};--lf-page-content-side:${localPageSide}`}>
-    <header class="website-page-header">
+    <header class="website-page-header" id="page-title">
       <div class="website-page-header-inner">
         <nav class="website-page-breadcrumbs" aria-label="Διαδρομή πλοήγησης" data-testid="website-page-breadcrumbs">
           <a href={parentLink.href} data-testid="website-page-parent-link">{parentLink.label}</a>
@@ -35,12 +44,23 @@
         <p class="public-eyebrow">{data.organization === 'lefteria_fc' ? 'ΛΕΥΤΕΡΙΑ FC · ΠΡΩΤΗ ΟΜΑΔΑ' : 'ΛΕΥΤΕΡΙΑ FC · ΑΚΑΔΗΜΙΑ'}</p>
         <h1>{content.title}</h1>
         {#if content.summary}<p class="website-page-summary">{content.summary}</p>{/if}
+        {#if anchors}
+          <details class="contents" open={sections.length <= 4}>
+            <summary><Icon name="menu" size={18}/>Σε αυτή τη σελίδα <span>{sections.length}</span><Icon name="chevron" size={16}/></summary>
+            <nav aria-label="Περιεχόμενα σελίδας" data-testid="page-contents">
+              {#each sections as section, number (section.index)}
+                <a href={'#' + section.id}><span aria-hidden="true">{String(number + 1).padStart(2, '0')}</span>{section.label}</a>
+              {/each}
+            </nav>
+          </details>
+        {/if}
       </div>
     </header>
     <div class="website-page-content" data-testid="website-published-content">
-      <WebsitePageBlocks blocks={content.blocks} pageLayout={content.layout}/>
+      <WebsitePageBlocks blocks={content.blocks} pageLayout={content.layout} {anchors}/>
       <nav class="website-page-return" aria-label="Επιστροφή στην ενότητα">
         <a href={parentLink.href} data-testid="website-page-return">← ΕΠΙΣΤΡΟΦΗ · {parentLink.label}</a>
+        {#if anchors}<a href="#page-title">Αρχή σελίδας <Icon name="up" size={17}/></a>{/if}
       </nav>
     </div>
   </article>
@@ -51,7 +71,24 @@
     background:linear-gradient(180deg,var(--lf-color-bg,#090b0c) 0%,var(--lf-color-surface,#101313) 100%);
     color:var(--lf-color-text,#f8f7f4);
   }
+  .contents {margin-top:24px;max-width:62rem;border-block:1px solid var(--lf-color-border)}
+  .contents summary,.contents a {
+    display:flex;align-items:center;gap:12px;min-height:48px;
+    color:var(--lf-color-text);font-weight:700;cursor:pointer;list-style:none;
+  }
+  .contents summary::-webkit-details-marker {display:none}
+  .contents summary :global(svg:first-child),.contents span {color:var(--public-gold)}
+  .contents summary :global(svg:last-child) {margin-left:auto}
+  .contents[open] summary :global(svg:last-child) {transform:rotate(180deg)}
+  .contents nav {
+    display:grid;gap:1px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+    background:var(--lf-color-border);border-top:1px solid var(--lf-color-border)
+  }
+  .contents a {padding:10px 15px;overflow-wrap:anywhere;background:var(--lf-color-surface);text-decoration:none}
+  .contents a:hover {color:var(--public-gold)}
+  .contents :is(a,summary):focus-visible {outline:2px solid var(--public-gold);outline-offset:-3px}
   .website-page-header{
+    scroll-margin-top:var(--public-header,64px);
     position:relative;
     isolation:isolate;
     overflow:hidden;
@@ -123,7 +160,7 @@
        apply it again, or every published page gets doubled margins. */
     padding:clamp(28px,4.5vw,68px) 0 clamp(60px,7vw,108px);
   }
-  .website-page-return{
+  .website-page-return{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
     margin-inline:var(--lf-page-content-side,clamp(20px,4.5vw,64px));
     margin-top:clamp(38px,5vw,70px);
     padding-top:22px;border-top:1px solid color-mix(in srgb,var(--lf-color-accent,#f6bb38) 25%,transparent);

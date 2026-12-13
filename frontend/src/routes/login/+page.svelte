@@ -22,7 +22,13 @@
       </a>
       <a class="club-access-guest" href="/app">Συνέχεια ως επισκέπτης <span aria-hidden="true">→</span></a>
     </section>
-    {#if welcomeImage}<div class="club-access-photo" aria-hidden="true"><img src={welcomeImage} alt="" /></div>{/if}
+    <div class="club-access-photo" class:club-access-identity={!welcomeImage} aria-hidden="true">
+      {#if welcomeImage}
+        <img src={welcomeImage} alt="" />
+      {:else}
+        <img src={data.branding?.logo_url || '/club/logo512.png'} alt="" />
+      {/if}
+    </div>
   </div>
 </PublicShell>
 
@@ -51,6 +57,14 @@
   .club-access-photo::after {
     content:"";position:absolute;inset:0;
     background:linear-gradient(90deg,color-mix(in srgb,var(--lf-color-bg,#080808) 38%,transparent),transparent 36%);
+  }
+  .club-access-identity {
+    display:grid;place-items:center;isolation:isolate;
+    background:linear-gradient(112deg,transparent 58%,var(--public-gold) 58% 59%,transparent 59% 61%,var(--public-gold) 61% 64%,transparent 64%),
+      repeating-linear-gradient(112deg,var(--lf-color-surface) 0 36px,var(--lf-color-bg) 36px 72px)
+  }
+  .club-access .club-access-identity img {
+    width:min(64%,360px);height:auto;position:relative;inset:auto;object-fit:contain;z-index:1
   }
   .club-access-panel {
     min-width: 0;
@@ -91,6 +105,7 @@
   .club-access-guest { display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--lf-color-link);font-weight:700; }
   @media (max-width: 720px) {
     .club-access { grid-template-columns: minmax(0, 1fr); }
+    .club-access-identity {display:none}
     .club-access-photo { min-height:clamp(10rem,49vw,15rem); }
   }
 </style>

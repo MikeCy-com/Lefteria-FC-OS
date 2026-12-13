@@ -249,16 +249,16 @@
       <h1>Οικονομικά & λογιστήριο</h1>
       {#if $auth.session.user.role==='super_admin'||$auth.session.user.role==='accountant'}
         <a class="admin-secondary" href="/admin/settings/pos-vat"
-          data-testid="finance-vat-settings-link">ΦΠΑ προϊόντων · ταξινόμηση και προτάσεις</a>
+          data-testid="finance-vat-settings-link">Ρυθμίσεις ΦΠΑ προϊόντων <span aria-hidden="true">→</span></a>
       {/if}
       <p class="admin-muted">Ξεχωριστά οικονομικά Πρώτης Ομάδας και Ακαδημίας. Τα ιστορικά
         στοιχεία προέρχονται από επαληθευμένα μητρώα, ενώ το Payabl παραμένει sandbox.</p>
     </div>
     {#if organizations.length}
-      <section class="admin-panel">
+      <section class="finance-context">
         <span class="admin-organization-context-label" data-testid="payabl-owner">{organizations.find(org => org.id === owner)?.name ?? 'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
         {#if organizations.length > 1}
-          <nav class="finance-organization-tabs" aria-label="Οικονομικά ανά οργανισμό">
+          <nav class="finance-organization-tabs admin-workspace-tabs" aria-label="Οικονομικά ανά οργανισμό">
             {#each organizations as org (org.id)}
               <a href={'/admin/finance?organization_id='+encodeURIComponent(org.id)}
                 aria-current={owner === org.id ? 'page' : undefined}>
@@ -269,12 +269,11 @@
         {/if}
       </section>
       {#if orgWideAccess&&owner}
-        <nav class="finance-organization-tabs admin-workspace-tabs" aria-label="Εργασίες οικονομικών" data-testid="finance-workspace-navigation">
+        <nav class="finance-tasks admin-workspace-tabs" aria-label="Εργασίες οικονομικών" data-testid="finance-workspace-navigation">
           {#if providerAccess&&owner==='lefteria_fc_academy'}<a href="#academy-fees" aria-current={activeSection==='academy-fees'?'page':undefined} onclick={event=>selectSection(event,'academy-fees')}>Χρεώσεις αθλητών & παραστατικά</a>{/if}
           <a href="#finance-overview" aria-current={activeSection==='finance-overview'?'page':undefined} onclick={event=>selectSection(event,'finance-overview')}>Οικονομική επισκόπηση</a>
           <a href="#finance-supplier-bills" aria-current={activeSection==='finance-supplier-bills'?'page':undefined} onclick={event=>selectSection(event,'finance-supplier-bills')}>Τιμολόγια προμηθευτών</a>
           <a href="#finance-supplier-payments" aria-current={activeSection==='finance-supplier-payments'?'page':undefined} onclick={event=>selectSection(event,'finance-supplier-payments')}>Εξοφλήσεις & έλεγχος</a>
-          <a href="/admin/settings/pos-vat">ΦΠΑ</a>
           {#if providerAccess}<a href="#finance-provider" aria-current={activeSection==='finance-provider'?'page':undefined} onclick={event=>selectSection(event,'finance-provider')}>Payabl · sandbox</a>{/if}
         </nav>
         {#if providerAccess&&owner==='lefteria_fc_academy'}
@@ -396,12 +395,21 @@
 
 <style>
   #academy-fees,#finance-overview,#finance-supplier-bills,#finance-supplier-payments,#finance-provider{scroll-margin-top:96px}
-  .finance-organization-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
-  .finance-organization-tabs a{padding:.6rem .9rem;border:1px solid var(--border-color,var(--admin-border));border-radius:.55rem;text-decoration:none;color:inherit}
-  .finance-organization-tabs a[aria-current="page"]{font-weight:700;outline:2px solid currentColor;outline-offset:2px}
+  .admin-workspace-intro{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px}
+  .admin-workspace-intro :is(h1,p){margin:0}
+  .admin-workspace-intro a{grid-column:2;grid-row:1/3}
+  .admin-workspace-intro .admin-muted{grid-column:1/-1;font-size:.875rem}
+  .finance-context{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+  .finance-context .finance-organization-tabs{margin:0;padding:0;border:0;background:none}
+  .finance-tasks a{flex:auto;text-align:center}
+  @media(max-width:780px){
+    .admin-workspace-intro{grid-template-columns:minmax(0,1fr)}
+    .admin-workspace-intro a{grid-area:auto;order:1;justify-self:start;margin-top:6px}
+    .finance-tasks.admin-workspace-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+    .finance-tasks a:last-child:nth-child(odd){grid-column:1/-1}
+  }
   .payabl-form{display:grid;grid-template-columns:1fr;gap:.65rem;max-width:32rem}
-  .payabl-form input{width:100%;padding:.75rem;border:1px solid var(--border-color,var(--admin-border));border-radius:.5rem;background:var(--surface,#fff);color:inherit}
-  .payabl-form button{padding:.8rem;border-radius:.5rem}
+  .payabl-form button{padding:.8rem}
   .payabl-list{list-style:none;margin:1rem 0;padding:0;display:grid;gap:.7rem}
   .payabl-list li{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;padding:.9rem;border:1px solid currentColor;border-radius:.5rem}
   .payabl-list span{margin-left:auto}

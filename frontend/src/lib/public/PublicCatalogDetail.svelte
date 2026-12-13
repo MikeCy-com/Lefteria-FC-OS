@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublicDetailActions from './PublicDetailActions.svelte';
   import PublicShell from './PublicShell.svelte';
   import PublicSectionHeading from './PublicSectionHeading.svelte';
   import PublicImage from './PublicImage.svelte';
@@ -81,6 +82,7 @@
       {#if archive.player_stats.length}<section class="catalog-block"><p data-section-eyebrow>{archive.season_name} · {catalogScopeLabel(archive.organization_id)}</p><h2 data-section-title>ΣΤΑΤΙΣΤΙΚΑ ΠΑΙΚΤΩΝ</h2><!-- svelte-ignore a11y_no_noninteractive_tabindex (A labelled horizontal scroll region must be focusable so keyboard users can scroll the wide table.) --><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="Στατιστικά παικτών σεζόν"><table><thead><tr><th scope="col">Παίκτης</th><th scope="col">Συμμετοχές</th><th scope="col">Γκολ</th><th scope="col">Ασίστ</th><th scope="col">Λεπτά</th></tr></thead><tbody>{#each archive.player_stats as player}<tr><th scope="row">{player.name}</th><td>{player.statistics.appearances ?? '—'}</td><td>{player.statistics.goals ?? '—'}</td><td>{player.statistics.assists ?? '—'}</td><td>{player.statistics.minutes_played ?? '—'}</td></tr>{/each}</tbody></table></div></section>{/if}
       {#if !archive.fixtures.length && !archive.standings.length && !archive.player_stats.length}<p class="catalog-empty">Δεν έχουν δημοσιευτεί αναλυτικά στοιχεία για αυτή τη σεζόν.</p>{/if}
     </section>{/each}
+    <PublicDetailActions {back} label={catalogTitles[data.kind]} canonical={canonicalPath} />
   </article>
 </PublicShell>
 

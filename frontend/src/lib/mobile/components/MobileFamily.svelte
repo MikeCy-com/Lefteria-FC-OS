@@ -256,12 +256,7 @@
             <a class="child-identity" id={id+'-calendar-'+child.id} href={busy ? undefined : '/app?'+new URLSearchParams({tab:'calendar',player_id:child.id})}
               aria-label={`Πρόγραμμα για ${child.name}`} aria-disabled={busy}
               onclick={(event)=>{ if (!busy) followLink(event,()=>onCalendar(child.id)); }} data-testid="family-child-calendar">
-              <span class="family-child-avatar" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="m2 2 20 20m-11.59-11.59a2 2 0 1 1-2.83-2.83M13.5 13.5 6 21m12-9 3 3"/>
-                  <path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59M21 15V5a2 2 0 0 0-2-2H9"/>
-                </svg>
-              </span>
+              <span class="family-child-avatar" aria-hidden="true"><MobileIcon name="user" size={22}/></span>
               <div><h3>{child.name}</h3><p>{#if child.team_type==='Academy' && child.organization_id==='lefteria_fc_academy'}{organizationLabel(child.organization_id)}{:else}{teamTypeLabel(child.team_type)} · {organizationLabel(child.organization_id)}{/if}</p></div>
               <span class="child-schedule"><MobileIcon name="calendar" size={15}/><span>Πρόγραμμα</span></span>
             </a>
@@ -613,7 +608,17 @@
     .family-invitations p { color:var(--lf-muted); font-weight:400; }
     .family-permission-fields input,.family-permission-fields select { width:100%; min-width:0; border-radius:10px; }
   }
-  @media(max-width:359px) {
-    .child-schedule span { display:none; }
-  }
+  .family-heading {padding:12px 16px;border-inline-start:3px solid var(--lf-accent);background:var(--lf-surface)}
+  .family-heading h1 {font-size:var(--lf-workspace-title)}
+  .family-panel:has(.family-children) {padding:0;background:transparent;border:0}
+  .family-child {border-top:3px solid var(--lf-accent);border-radius:var(--lf-radius);background:var(--lf-surface);padding:16px}
+  .child-identity {display:grid;grid-template-columns:44px minmax(0,1fr);align-content:start}
+  .child-identity h3 {font-size:20px}
+  .child-identity .family-child-avatar {background:var(--lf-accent-wash);color:var(--lf-accent)}
+  .child-schedule {grid-column:1/-1;width:100%;min-height:44px;justify-content:center;background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;font-size:16px}
+  .family-child-body {display:grid;gap:12px}
+  .family-child-body>p {font-size:14px;line-height:1.55;margin:0}
+  .family-child-body :is(.family-access,.family-calendar-link){border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-elevated);color:var(--lf-text);font-size:15px;line-height:1.35}
+  .family-child-body :is(.family-access,.family-calendar-link):hover{border-color:var(--lf-accent)}
+  .family-page .family-destination strong{font-size:15px}
 </style>

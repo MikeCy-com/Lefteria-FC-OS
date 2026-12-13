@@ -2,8 +2,9 @@
   import PublicShell from '../../../lib/public/PublicShell.svelte';
   import EditorialPhoto from '../../../lib/public/EditorialPhoto.svelte';
   import { publicImages } from '../../../lib/public/images';
+  import Icon from '../../../lib/public/PublicIcon.svelte';
   import AcademyDirectoryGroupCard from '../../../lib/public/AcademyDirectoryGroupCard.svelte';
-  import { buildAcademyTerritoryDirectory } from '../../../lib/public/academy-territory-directory';
+  import { buildAcademyTerritoryDirectory, filterAcademyDirectory } from '../../../lib/public/academy-territory-directory';
   import { academyGroupLink } from '../../../lib/public/navigation';
   import { personPublicLink } from '../../../lib/public/public-urls';
   import type { PublicSectionPageData } from '../../../lib/public/sections-types';
@@ -12,7 +13,17 @@
   const academyImage = $derived(groups.find(group => group.banner_url)?.banner_url ?? null);
   // Only backend-published public DTOs for a group which also appears in
   // the canonical administrator-approved public group directory.
-  const territory = $derived(buildAcademyTerritoryDirectory(groups));
+  let search = $state('');
+  let field = $state<HTMLInputElement>();
+  const directory = $derived(buildAcademyTerritoryDirectory(groups));
+  const territory = $derived(filterAcademyDirectory(directory, search));
+  const resultCount = $derived(territory.unassigned.length + territory.cities.reduce(
+    (count, city) => count + city.locations.reduce((n, location) => n + location.groups.length, 0), 0
+  ));
+  function resetSearch() {
+    search = '';
+    field?.focus();
+  }
   const publishedGroupIds = $derived(new Set(groups.map(group => group.id)));
   const publicPlayers = $derived((data.sections?.players ?? []).filter(player =>
     player.organization_id === 'lefteria_fc_academy' &&
@@ -40,12 +51,32 @@
         <p class="public-eyebrow" data-section-eyebrow>ΚΑΤΑΛΟΓΟΣ ΤΜΗΜΑΤΩΝ</p>
         <h2 id="groups-heading" data-section-title>Ηλικιακές κατηγορίες</h2>
       </div>
-      <span>{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span>
+      <span role="status" data-testid="group-count">{search.trim() ? resultCount + ' από ' : ''}{groups.length} {groups.length === 1 ? 'τμήμα' : 'τμήματα'}</span>
     </div>
+    {#if groups.length}
+      <div class="group-finder" role="search" aria-label="Αναζήτηση τμήματος">
+        <label for="group-search"><Icon name="search" size={20}/>Βρες τμήμα</label>
+        <div>
+          <input type="search" id="group-search" data-testid="group-search" autocomplete="off"
+            placeholder="Τμήμα, ηλικία, πόλη ή γήπεδο" maxlength="80"
+            bind:this={field} bind:value={search}
+            onkeydown={e => { if (e.key === 'Escape' && search) { e.preventDefault(); resetSearch(); } }} />
+          {#if search}
+            <button type="button" aria-label="Καθαρισμός αναζήτησης" onclick={resetSearch}><Icon name="close" size={20}/></button>
+          {/if}
+        </div>
+      </div>
+      {#if !resultCount}
+        <div class="no-groups">
+          <p>Δεν βρέθηκε τμήμα για αυτή την αναζήτηση.</p>
+          <button type="button" onclick={resetSearch}>Όλα τα τμήματα <Icon name="arrow" size={17}/></button>
+        </div>
+      {/if}
+    {/if}
     {#if territory.cities.length}
       <nav class="academy-city-index" aria-label="Πόλεις της ακαδημίας" data-testid="academy-city-navigation">
         {#each territory.cities as city (city.id)}
-          <a href={`#academy-city-${city.slug}`}>{city.name}</a>
+          <a href={`#academy-city-${city.slug}`}><Icon name="pin" size={16}/>{city.name}</a>
         {/each}
       </nav>
     {/if}
@@ -141,9 +172,32 @@
   .academy-groups-hero-copy h1 span {color:var(--lf-color-accent)}
   .academy-groups-hero-copy h1 {text-wrap:balance;overflow-wrap:anywhere}
   .academy-directory h2 {scroll-margin-top:calc(var(--public-header) + 10px)}
+  .group-finder {
+    display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
+    gap:clamp(12px,2vw,24px);margin-top:20px;padding:14px 18px;
+    background:var(--lf-color-surface);border-inline-start:3px solid var(--lf-color-accent);
+  }
+  .group-finder label,.no-groups button {display:flex;align-items:center;gap:9px;color:var(--lf-color-accent);font:700 18px var(--club-display)}
+  .group-finder > div {position:relative;min-width:0}
+  .group-finder input {
+    width:100%;border:1px solid var(--lf-color-border);color:var(--lf-color-text);
+    min-height:48px;padding:10px 46px 10px 12px;font-size:16px;background:var(--lf-color-bg)
+  }
+  .group-finder input::-webkit-search-cancel-button {appearance:none}
+  .group-finder button,.no-groups button {cursor:pointer;background:transparent;border:0;min-height:44px}
+  .group-finder button {position:absolute;inset:2px 2px 2px auto;width:44px;display:grid;place-items:center;color:var(--lf-color-text)}
+  .no-groups {margin-block:20px;line-height:1.55}
+  .no-groups p {margin:0}
+  .no-groups button {padding:0}
+  .academy-directory :is(button,input,a):focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
+  .academy-territory-heading h3 {scroll-margin-block-start:calc(var(--public-header,64px) + 32px)}
+  @media(max-width:600px){
+    .group-finder {grid-template-columns:minmax(0,1fr);padding:12px}
+    .academy-directory .directory-heading {flex-wrap:wrap;gap:8px}
+  }
   .academy-cards {gap:var(--club-card-gap)}
   .academy-city-index{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 32px}
-  .academy-city-index a{display:inline-flex;align-items:center;min-height:44px;padding:10px 17px;border:1px solid var(--public-gold);color:var(--lf-color-accent,#f2d18e);text-decoration:none;font-weight:700;background:var(--lf-color-surface,#151310)}
+  .academy-city-index a{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:10px 17px;border:1px solid var(--public-gold);color:var(--lf-color-accent,#f2d18e);text-decoration:none;font-weight:700;background:var(--lf-color-surface,#151310)}
   .academy-city-index a:hover,.academy-city-index a:focus-visible{border-color:var(--public-gold);color:var(--lf-color-text,#ffffff);outline-offset:3px}
   .academy-city-section{margin:28px 0 44px;scroll-margin-top:95px}
   .academy-location-section{margin:19px 0 32px;scroll-margin-top:95px}

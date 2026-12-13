@@ -19,6 +19,7 @@
   };
   const kindIcon = {events:'calendar',partners:'users',sponsors:'shield',seasons:'trophy'} as const;
   const partnerHeading = $derived(data.kind === 'partners' ? partnerIntroduction(data.scope) : null);
+  const filtered = $derived(Boolean(data.scope) || (data.kind === 'events' && (data.eventType !== 'all' || data.when !== 'upcoming')));
   const title = $derived(partnerHeading ? partnerHeading.lead+' '+partnerHeading.accent : catalogTitles[data.kind]);
 </script>
 <svelte:head><title>{title} | ΛΕΥΤΕΡΙΑ FC</title><meta name="description" content={partnerHeading?.description ?? descriptions[data.kind]} /></svelte:head>
@@ -38,6 +39,7 @@
     <header class="catalog-heading directory-heading">
       <div>
         {#if data.fixedScope}<p class="public-eyebrow">{data.fixedScope === 'academy' ? 'Ακαδημία' : 'Πρώτη ομάδα'}</p>{/if}
+        <span class="directory-label"><Icon name={kindIcon[data.kind]} size={20}/>{data.kind === 'events' ? 'ΗΜΕΡΟΛΟΓΙΟ' : 'ΑΡΧΕΙΟ'}</span>
         <h1>{title}</h1><p>{descriptions[data.kind]}</p>
       </div>
     </header>
@@ -52,7 +54,7 @@
         <div class="event-chip-row" data-testid="filter-when">
           <span class="event-chip-heading">ΧΡΟΝΟΣ</span>
           <a href={catalogListHref('events',data.scope,'upcoming',data.eventType)} aria-current={data.when === 'upcoming' ? 'page' : undefined} data-testid="filter-when-upcoming">ΠΡΟΣΕΧΕΙΣ</a>
-          <a href={catalogListHref('events',data.scope,'past',data.eventType)} aria-current={data.when === 'past' ? 'page' : undefined} data-testid="filter-when-past">ΠΑΡΕΛΘΟΝΤΕΣ</a>
+          <a href={catalogListHref('events',data.scope,'past',data.eventType)} aria-current={data.when === 'past' ? 'page' : undefined} data-testid="filter-when-past">ΠΑΛΑΙΟΤΕΡΕΣ</a>
           <a href={catalogListHref('events',data.scope,'all',data.eventType)} aria-current={data.when === 'all' ? 'page' : undefined} data-testid="filter-when-all">ΟΛΕΣ</a>
         </div>
         {#if data.eventTypes.length}
@@ -70,13 +72,7 @@
       <form method="GET"
       action={`/${data.kind}`}
       class="catalog-filters" aria-label="Φίλτρα ενότητας">
-      {#if data.fixedScope}
-        <p class="catalog-locked-scope" data-testid="catalog-locked-organization">
-          {data.fixedScope === 'academy' ? 'ΛΕΥΤΕΡΙΑ FC ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC · ΠΡΩΤΗ ΟΜΑΔΑ'}
-        </p>
-      {:else}
         <label>Ενότητα<select name="scope" value={data.scope ?? 'all'}><option value="all">Όλος ο σύλλογος</option><option value="first_team">Πρώτη ομάδα</option><option value="academy">Ακαδημία</option></select></label>
-      {/if}
       {#if data.kind === 'events'}<label>Πότε<select name="when" value={data.when}><option value="upcoming">Προσεχείς</option><option value="past">Παλαιότερες</option><option value="all">Όλες οι εκδηλώσεις</option></select></label><label>Τύπος<select name="type" value={data.eventType}><option value="all">Όλοι οι τύποι</option>{#each data.eventTypes as eventType}<option value={eventType}>{eventTypeLabel(eventType)}</option>{/each}</select></label>{/if}
         <button class="public-button" type="submit">Εφαρμογή φίλτρων</button>
       </form>
@@ -87,9 +83,18 @@
         {@render filterForm()}
       </details>
     {:else}
-      {@render filterForm()}
+      <nav class="archive-scope" aria-label="Αρχείο ανά ομάδα">
+        <a href={catalogListHref('seasons', null)} aria-current={data.scope === null ? 'page' : undefined}>Όλες οι σεζόν</a>
+        <a href={catalogListHref('seasons','first_team')} aria-current={data.scope === 'first_team' ? 'page' : undefined}>Πρώτη ομάδα</a>
+        <a href={catalogListHref('seasons','academy')} aria-current={data.scope === 'academy' ? 'page' : undefined}>Ακαδημία</a>
+      </nav>
     {/if}
-    <div class="catalog-results-heading"><p>{data.scope === 'academy' ? 'ΑΚΑΔΗΜΙΑ' : data.scope === 'first_team' ? 'ΠΡΩΤΗ ΟΜΑΔΑ' : 'ΟΛΟΣ Ο ΣΥΛΛΟΓΟΣ'}</p><span>{data.cards.length} {data.cards.length === 1 ? 'καταχώριση' : 'καταχωρίσεις'}</span></div>
+    <div class="directory-results">
+      <p role="status">{data.cards.length} {data.kind === 'events' ? data.cards.length === 1 ? 'εκδήλωση' : 'εκδηλώσεις' : 'σεζόν'}</p>
+      {#if filtered}
+        <a href={catalogListHref(data.kind, null, 'upcoming')} data-testid="directory-reset"><Icon name="close" size={16}/>Καθαρισμός φίλτρων</a>
+      {/if}
+    </div>
     {#if data.cards.length}
       <div class="catalog-grid">
         {#each data.cards as item (`${item.organization}:${item.id}`)}
@@ -103,9 +108,9 @@
               <div class="catalog-card-body">
                 <p class="public-eyebrow">{item.scopeLabel || catalogScopeLabel(item.organization)}</p>
                 <h2>{item.title}</h2>
-                <p class="directory-item-meta">{item.label}{item.meta ? ` · ${greekDate(item.meta)}` : ''}</p>
+                <p class="directory-item-meta">{item.label === 'First Team' ? 'Πρώτη ομάδα' : item.label === 'Academy' ? 'Ακαδημία' : item.label}{item.meta ? ` · ${greekDate(item.meta)}` : ''}</p>
                 {#if item.summary}<p class="catalog-card-summary">{item.summary}</p>{/if}
-                <span class="catalog-card-action">{data.kind === 'seasons' ? 'Προβολή σεζόν' : 'Προβολή προφίλ'} <Icon name="external" size={16} /></span>
+                <span class="catalog-card-action">{data.kind === 'seasons' ? 'Προβολή σεζόν' : 'Προβολή προφίλ'} <Icon name="arrow" size={16} /></span>
               </div>
             </a>
           {/if}
@@ -123,8 +128,18 @@
     padding:clamp(22px,4vw,48px) 0;
     border-block-start:3px solid var(--lf-color-accent);
     border-block-end:1px solid var(--lf-color-border);
-    background:transparent;
+    background:repeating-linear-gradient(110deg,transparent 0 32px,color-mix(in srgb,var(--lf-color-text) 3%,transparent) 32px 34px);
   }
+  .directory-label {display:flex;align-items:center;gap:8px;font:700 14px var(--club-display);letter-spacing:.06em;color:var(--lf-color-accent);margin-bottom:10px}
+  .directory-results,.directory-results a,.archive-scope,.archive-scope a {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:44px}
+  .directory-results {justify-content:space-between;margin:10px 0}
+  .directory-results p {color:var(--lf-color-muted);margin:0;font-size:16px}
+  .directory-results a {color:var(--lf-color-accent);text-decoration:none;font-weight:600}
+  .archive-scope {max-width:620px}
+  .archive-scope a {flex:1 1 auto;padding:10px;justify-content:center;text-decoration:none;background:var(--lf-color-surface);border:1px solid var(--lf-color-border);font-weight:700}
+  .archive-scope a[aria-current] {color:var(--lf-color-on-accent);background:var(--lf-color-accent);border-color:transparent}
+  .archive-scope a:hover {border-color:var(--lf-color-accent)}
+  :is(.directory-results,.archive-scope) a:focus-visible {outline:2px solid var(--lf-color-accent);outline-offset:3px}
   .directory-heading>div { min-width:0; }
   .directory-heading h1 { margin:0; line-height:1; text-wrap:balance; }
   .directory-heading p { max-width:52ch; margin-block:12px 0; }
@@ -156,15 +171,20 @@
   .club-directory[data-kind="seasons"] .catalog-card { display:grid;grid-template-columns:minmax(46px,6rem) minmax(0,1fr); }
   .club-directory[data-kind="seasons"] .catalog-card-image { height:100%;aspect-ratio:auto;border-inline-end:1px solid var(--lf-color-border); }
   .club-directory .catalog-card-image > :global(svg) { color:var(--lf-color-accent); margin:auto; }
-  .catalog-locked-scope {padding:10px 14px;border:1px solid var(--lf-color-accent,#a88935);color:var(--public-gold);font-weight:800;min-height:44px;display:flex;align-items:center;}
-  .event-chip-filters{display:grid;gap:7px;border-block:1px solid var(--lf-color-border);padding-block:10px;}
+  .club-directory .event-chip-filters {display:grid;gap:6px;padding:12px clamp(12px,2vw,24px);background:var(--lf-color-surface);border:1px solid var(--lf-color-border);border-radius:0}
+  .event-chip-row + .event-chip-row {border-top:1px solid var(--lf-color-border);padding-top:6px}
   .event-chip-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
   .event-chip-heading{min-width:88px;color:var(--lf-color-muted,#a9a9a9);letter-spacing:.07em;font-weight:800;font-size:12px}
-  .event-chip-row a{border-bottom:2px solid transparent;padding:8px 13px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--lf-color-text);text-decoration:none;font-size:13px;font-weight:700}
+  .event-chip-row a{border-bottom:2px solid transparent;padding:8px 12px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--lf-color-text);text-decoration:none;font-size:15px;font-weight:700;overflow-wrap:anywhere}
   .event-chip-row a:hover,.event-chip-row a:focus-visible{border-color:var(--public-gold);color:var(--public-gold)}
   .event-chip-row a:focus-visible{outline:3px solid var(--public-gold);outline-offset:2px}
-  .event-chip-row a[aria-current="page"]{border-color:var(--public-gold);color:var(--public-gold)}
+  .club-directory .event-chip-row a[aria-current="page"]{border-color:var(--lf-color-accent);background:var(--lf-color-accent);color:var(--lf-color-on-accent)}
   .directory-combined-filters { border-bottom:1px solid var(--lf-color-border); }
   .directory-combined-filters summary { padding:12px 4px;min-height:44px;color:var(--lf-color-link);cursor:pointer; }
-  @media(max-width:650px){.event-chip-row{gap:7px}.event-chip-heading{width:100%;min-width:unset}.event-chip-row a{font-size:12px;padding:9px 12px}}
+  @media(max-width:650px){
+    .event-chip-row{gap:4px}
+    .event-chip-heading{width:100%;min-width:unset}
+    .event-chip-row a{font-size:14px;padding:6px;flex:auto}
+    .archive-scope a{font-size:15px;padding-inline:6px}
+  }
 </style>

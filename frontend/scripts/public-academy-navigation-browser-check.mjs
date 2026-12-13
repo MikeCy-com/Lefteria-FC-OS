@@ -17,11 +17,54 @@ kickoff.setUTCHours(13,0,0,0);
 const sample={id:'match-test',organization_id:club,team_id:null,status:'Scheduled',home_team:'ΛΕΥΤΕΡΙΑ FC',
   away_team:'Ομάδα δοκιμής',competition:'Δοκιμαστικός αγώνας',match_date:kickoff.toISOString().slice(0,10),match_time:'15:00'};
 const later={...sample,id:'match-later',match_date:new Date(+kickoff+86400000).toISOString().slice(0,10),
-  match_time:null,away_team:'Δεύτερη ομάδα',public_slug:'later-fixture'};
+  match_time:null,away_team:'Δεύτερη ομάδα',competition:'Κύπελλο',public_slug:'later-fixture'};
 const other={...later,id:'match-academy',organization_id:academy,public_slug:'academy-fixture'};
 function homeMatches() {
-  return {generated_at:new Date().toISOString(),time_zone:'Asia/Nicosia',fixtures:[other,later,sample],
+  const past={...later,id:'past',match_date:'2024-01-02',away_team:'Παλαιός αγώνας',competition:'Πρωτάθλημα',public_slug:'past-fixture'};
+  const cancelled={...past,id:'cancelled',status:'Cancelled',match_date:sample.match_date,public_slug:'cancelled'};
+  const completed={...later,id:'played',match_date:'2025-11-15',status:'Completed',home_score:2,away_score:1,public_slug:'played'};
+  const previous={...completed,id:'previous',match_date:'2024-11-15',competition:'Πρωτάθλημα',public_slug:'previous'};
+  return {generated_at:new Date().toISOString(),time_zone:'Asia/Nicosia',fixtures:[other,later,past,cancelled,sample,previous,completed],
     fixture_clock:[{id:sample.id,kickoff_at:kickoff.toISOString()}]};
+}
+async function verifyTeamMatches(page,width) {
+  const test=id=>page.getByTestId(id);
+  await page.goto(origin+'/team',{waitUntil:'networkidle'});
+  const next=test('team-next-match-details');
+  assert.match(await next.innerText(),/Ομάδα δοκιμής/i);
+  assert.equal(await next.getAttribute('href'),'/team?tab=schedule');
+  if(width===390){
+    const menu=test('team-sections-toggle');
+    await menu.click();
+    assert.equal(await test('team-view-navigation').locator('a:visible').count(),9);
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'),'false');
+    assert.equal(await menu.evaluate(el=>document.activeElement===el),true);
+  }
+  await test('team-schedule-shortcut').click();
+  await page.waitForURL(origin+'/team?tab=schedule');
+  const rows=page.locator('.fixture-schedule-row');
+  const cup=test('match-cup-filter');
+  assert.equal(await test('team-featured-next-match').locator('a.match-detail').getAttribute('href'),'/team?tab=schedule#team-fixture-list');
+  await page.setViewportSize({width:1024,height:900});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.setViewportSize({width,height:900});
+  await cup.click();
+  assert.equal(await rows.count(),1);
+  assert.match(await rows.innerText(),/Δεύτερη ομάδα/i);
+  await test('team-switch-matches').click();
+  await page.waitForURL(origin+'/team?tab=results');
+  assert.equal(await cup.getAttribute('aria-pressed'),'false');
+  assert.equal(await rows.count(),2);
+  assert.equal(await rows.first().locator('time').getAttribute('datetime'),'2025-11-15');
+  await test('fixture-competition').selectOption({label:'Κύπελλο'});
+  await test('fixture-season').selectOption({label:'2024/25'});
+  assert.equal(await rows.count(),0);
+  await test('fixture-reset').click();
+  assert.equal(await rows.count(),2);
+  await cup.click();
+  assert.equal(await rows.count(),1);
+  assert.equal(await rows.locator('time').getAttribute('datetime'),'2025-11-15');
 }
 const site=owner=>({
   organization_id:owner,club:{organization_id:owner,name:'Λευτεριά FC',email:owner===academy?'academy@example.test':'club@example.test'},
@@ -117,6 +160,7 @@ try{
     assert.equal(await details.getAttribute('href'),'/match/later-fixture');
     await page.getByTestId('hero-fixture-prev').click();
     assert.equal(await countdown.count(),1);
+    await verifyTeamMatches(page,width);
     await page.emulateMedia({reducedMotion:'no-preference'});
     for(const state of ['current','legacy','unavailable']){
       mode=state;

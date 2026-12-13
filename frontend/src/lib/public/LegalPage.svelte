@@ -1,5 +1,24 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
+  let active = $state('');
+  let ready = $state(false);
+  let expanded = $state(false);
+  let contentsButton: HTMLButtonElement;
+  onMount(() => {
+    ready = true;
+    const sections = contents.map(([id]) => document.getElementById(id));
+    const update = () => {
+      const current = sections.findLast(section => section && section.getBoundingClientRect().top <= 148);
+      active = current?.id ?? '';
+    };
+    update();
+    window.addEventListener('scroll', update, {passive:true});
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  });
   import PublicShell from './PublicShell.svelte';
   import PublicIcon from './PublicIcon.svelte';
   import type { PublicIconName } from './icon-types';
@@ -26,11 +45,20 @@
       <p>Τελευταία ενημέρωση <time datetime="2026-02">Φεβρουάριος 2026</time></p>
     </header>
     <div class="policy-workspace">
-      <nav class="policy-outline" aria-label="Περιεχόμενα εγγράφου">
-        <h2 data-section-title>Περιεχόμενα</h2>
-        <ol>
+      <nav class="policy-outline" class:ready aria-label="Περιεχόμενα εγγράφου">
+        <div class="policy-index-title"><h2 data-section-title>Περιεχόμενα</h2></div>
+        <button type="button" bind:this={contentsButton} aria-controls="policy-index" aria-expanded={expanded}
+          aria-label={active ? 'Περιεχόμενα / ' + contents.find(([id]) => id === active)?.[1] : 'Περιεχόμενα'}
+          onclick={() => expanded = !expanded}>
+          <PublicIcon name="menu" size={18}/>{contents.find(([id]) => id === active)?.[1] ?? 'Περιεχόμενα'}
+          <span>{expanded ? '−' : '+'}</span>
+        </button>
+        <ol id="policy-index" class:expanded>
           {#each contents as [anchor, label] (anchor)}
-            <li><a href={'#'+anchor}>{label}</a></li>
+            <li><a href={'#'+anchor} aria-current={active === anchor ? 'location' : undefined}
+              onclick={() => expanded = false}
+              onkeydown={e => { if(e.key === 'Escape' && expanded) {expanded=false;contentsButton.focus();} }}
+            >{label}</a></li>
           {/each}
         </ol>
       </nav>
@@ -64,6 +92,9 @@
   .policy-outline { min-width:0;padding:13px 15px;border-inline-start:2px solid var(--policy-accent);background:var(--policy-surface); }
   .policy-outline h2 { margin:0 0 6px; color:var(--policy-accent); font-size:21px; }
   .policy-outline ol { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 17px; margin:0; padding-inline-start:22px; color:var(--policy-muted); font-size:14px; }
+  .policy-outline button {display:none}
+  .policy-outline a[aria-current] {color:var(--policy-accent);font-weight:700}
+  .policy-outline :is(a,button):focus-visible {outline:2px solid var(--policy-accent);outline-offset:2px}
   .policy-outline li::marker { color:var(--policy-accent); }
   .policy-outline a { display:flex;align-items:center;min-height:44px;padding:4px 0;color:inherit;line-height:1.25;text-decoration:none;overflow-wrap:anywhere; }
   .policy-outline a:hover { color:var(--policy-accent); text-decoration:underline; }
@@ -72,10 +103,26 @@
   .policy-intro :global(p) { margin:0; }
   .policy-body :global(.legal-other) { margin-top:22px; text-align:start; }
   .policy-body :global(.legal-other a) { display:inline-flex; align-items:center; min-height:44px; color:var(--policy-accent); font-weight:700; }
+  @media(max-width:849px) {
+    .policy-outline {
+      position:sticky;top:var(--public-header,64px);z-index:2;
+      max-height:calc(86dvh - var(--public-header,64px));overflow:auto;
+      padding:4px 12px;border-block-end:1px solid var(--policy-line)
+    }
+    .policy-outline.ready button {
+      display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;
+      background:none;border:0;color:var(--policy-accent);font:700 17px var(--club-display);cursor:pointer
+    }
+    .policy-outline button span {margin-inline-start:auto;font-size:24px}
+    .policy-outline ol {grid-template-columns:1fr}
+    .policy-outline.ready .policy-index-title,.policy-outline.ready ol:not(.expanded) {display:none}
+    .policy-outline:not(.ready) {position:static}
+    .policy-body :global(.policy-section) {scroll-margin-top:calc(var(--public-header,64px) + 72px)}
+  }
   @media(min-width:850px) {
     .policy-workspace { grid-template-columns:minmax(0,1fr) minmax(0,230px);grid-template-areas:"body outline"; }
     .policy-body { grid-area:body; }
-    .policy-outline { grid-area:outline;position:sticky;top:calc(var(--public-header,76px) + 18px); }
+    .policy-outline { grid-area:outline;position:sticky;top:calc(var(--public-header,76px) + 18px);max-height:calc(100dvh - var(--public-header,76px) - 36px);overflow:auto; }
     .policy-outline ol { grid-template-columns:1fr; }
   }
 </style>

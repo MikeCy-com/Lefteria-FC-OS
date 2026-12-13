@@ -25,6 +25,7 @@
   let counts=$state<{drafts:number;published:number}|null>(null);
   let loading=$state(false);
   let error=$state<string|null>(null);
+  let reload=$state(0);
 
   $effect(()=>{
     if(browser && $auth.status==='anonymous')void goto('/admin/login',{replace:true});
@@ -36,7 +37,7 @@
   $effect(()=>{
     const owner=organization,actor=$auth.session?.user.id;
     const grants=permitted.map(o=>o.id).join('|');
-    void grants;
+    void grants;void reload;
     counts=null;error=null;loading=false;
     if(!browser||!owner||!permitted.some(org=>org.id===owner))return;
     const controller=new AbortController();
@@ -112,8 +113,10 @@
           <span class="comms-small">ΕΝΕΡΓΟΣ ΟΡΓΑΝΙΣΜΟΣ</span>
           <strong>{organization==='lefteria_fc_academy'?'Ακαδημία':organization==='lefteria_fc'?'Πρώτη ομάδα':'Δεν επιλέχθηκε οργανισμός'}</strong>
         </div>
-        <p>Τα μέλη και οι ομάδες επαληθεύονται ξανά στο API. Τα δεδομένα της
-          Ακαδημίας και της Πρώτης ομάδας δεν αναμειγνύονται.</p>
+        <p>Η σύνοψη αφορά τον ενεργό οργανισμό. Τα δεδομένα της
+          Ακαδημίας και της Πρώτης ομάδας παραμένουν ξεχωριστά.</p>
+        <button class="admin-secondary" type="button" disabled={loading||!organization}
+          data-testid="communications-refresh" onclick={()=>reload++}>{error?'Δοκιμή ξανά':'Ανανέωση σύνοψης'}</button>
       </section>
 
       <div class="comms-grid" data-testid="communications-four-areas">
@@ -125,18 +128,32 @@
           {#if loading}
             <p class="comms-count" role="status">Φόρτωση πραγματικών στοιχείων…</p>
           {:else if counts}
-            <p class="comms-count" data-testid="communications-announcement-counts">
-              <strong>{counts.drafts}</strong> πρόχειρα <span aria-hidden="true">·</span>
-              <strong>{counts.published}</strong> δημοσιευμένες
+            <p class="comms-count comms-metrics" role="status" data-testid="communications-announcement-counts">
+              <span><strong>{counts.drafts}</strong> Πρόχειρα</span>
+              <span><strong>{counts.published}</strong> Δημοσιευμένες</span>
             </p>
           {:else if error}
             <p class="comms-count" role="status">{error}</p>
           {/if}
-          <a href="/admin/announcements" class="comms-link">Διαχείριση ανακοινώσεων <span aria-hidden="true">↗</span></a>
+          <a href="/admin/announcements" class="comms-link admin-primary">Διαχείριση ανακοινώσεων <span aria-hidden="true">→</span></a>
         </section>
 
+        <section class="comms-card" aria-labelledby="comms-attachments">
+          <p class="comms-index">02 / ΠΡΟΣΤΑΤΕΥΜΕΝΑ ΑΡΧΕΙΑ</p>
+          <h2 id="comms-attachments">Συνημμένα</h2>
+          <p>Ένα banner και έως τρία PDF ανά πρόχειρη ανακοίνωση, με
+            ελεγχόμενη λήψη μόνο για τα μέλη που δικαιούνται την ανακοίνωση.</p>
+          <p class="comms-note">Δεν υπάρχει γενική βιβλιοθήκη συνημμένων
+            συνομιλιών. Τα αρχεία δεν δημοσιεύονται στον δημόσιο ιστότοπο.</p>
+          <a href="/admin/announcements" class="comms-link admin-secondary">Αρχεία ανακοινώσεων <span aria-hidden="true">→</span></a>
+        </section>
+      </div>
+
+      <details class="admin-task-disclosure">
+        <summary>Μηνύματα & ειδοποιήσεις · δυνατότητες εφαρμογής</summary>
+        <div class="comms-grid">
         <section class="comms-card" aria-labelledby="comms-messages">
-          <p class="comms-index">02 / ΣΥΝΟΜΙΛΙΕΣ ΜΕΛΩΝ</p>
+          <p class="comms-index">03 / ΣΥΝΟΜΙΛΙΕΣ ΜΕΛΩΝ</p>
           <h2 id="comms-messages">Μηνύματα</h2>
           <p>Η εφαρμογή διαθέτει ομαδικές συνομιλίες και ιδιωτικά αιτήματα με αποδοχή.
             Ομαδικές αντιδράσεις και ανάγνωση ελέγχονται ανά ενεργό μέλος.</p>
@@ -146,7 +163,7 @@
         </section>
 
         <section class="comms-card" aria-labelledby="comms-notifications">
-          <p class="comms-index">03 / ΠΑΡΑΔΟΣΗ & ΕΝΗΜΕΡΩΣΕΙΣ</p>
+          <p class="comms-index">04 / ΠΑΡΑΔΟΣΗ & ΕΝΗΜΕΡΩΣΕΙΣ</p>
           <h2 id="comms-notifications">Ειδοποιήσεις</h2>
           <p>Υπάρχει ιδιωτικό inbox και υποδομή Web Push με ρητή συγκατάθεση
             συσκευής. Η αποστολή εξαρτάται από τη διαμόρφωση του παρόχου.</p>
@@ -155,16 +172,8 @@
           <span class="comms-limited">Διαχειριστικό API σε ανάπτυξη</span>
         </section>
 
-        <section class="comms-card" aria-labelledby="comms-attachments">
-          <p class="comms-index">04 / ΠΡΟΣΤΑΤΕΥΜΕΝΑ ΑΡΧΕΙΑ</p>
-          <h2 id="comms-attachments">Συνημμένα</h2>
-          <p>Ένα banner και έως τρία PDF ανά πρόχειρη ανακοίνωση, με
-            ελεγχόμενη λήψη μόνο για τα μέλη που δικαιούνται την ανακοίνωση.</p>
-          <p class="comms-note">Δεν υπάρχει γενική βιβλιοθήκη συνημμένων
-            συνομιλιών. Τα αρχεία δεν δημοσιεύονται στον δημόσιο ιστότοπο.</p>
-          <a href="/admin/announcements" class="comms-link">Αρχεία ανακοινώσεων <span aria-hidden="true">↗</span></a>
-        </section>
-      </div>
+        </div>
+      </details>
 
       <section class="comms-security" aria-labelledby="comms-security-heading">
         <h2 id="comms-security-heading">Προστασία επικοινωνίας</h2>
@@ -182,19 +191,19 @@
 {/if}
 
 <style>
-  .comms-intro{max-width:860px;margin-bottom:22px}
+  .comms-intro{margin-bottom:18px}
   .comms-intro h1{font:800 clamp(32px,4vw,50px)/1 'Fira Sans Extra Condensed',sans-serif;
     text-transform:uppercase;margin:7px 0 10px}
-  .comms-context{display:flex;align-items:center;justify-content:space-between;gap:20px;
-    padding:19px 22px;margin:0 0 18px;border:1px solid var(--admin-line);background:var(--admin-soft);
+  .comms-context{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:14px;margin:0 0 14px;border:1px solid var(--admin-line);background:var(--admin-soft);
     border-left:4px solid var(--admin-accent-border)}
   .comms-context div{display:grid;gap:6px}
   .comms-small,.comms-index{color:var(--admin-accent);letter-spacing:.12em;font-size:11px;font-weight:800}
   .comms-context strong{font-size:19px}
   .comms-context p{max-width:450px;margin:0;color:var(--admin-muted);font-size:13px;line-height:1.6}
-  .comms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
-  .comms-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:292px;
-    padding:25px;background:linear-gradient(145deg,var(--admin-soft),var(--admin-surface) 70%);border:1px solid var(--admin-line)}
+  .comms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+  .comms-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px;
+    padding:clamp(14px,2vw,24px);background:var(--admin-surface);border:1px solid var(--admin-line)}
   .comms-index,.comms-card h2,.comms-card p{margin:0}
   .comms-card h2{color:var(--admin-text);font:800 clamp(25px,3vw,33px)/1 'Fira Sans Extra Condensed',sans-serif;
     text-transform:uppercase}
@@ -202,16 +211,16 @@
     color:var(--admin-text);font-size:14px;line-height:1.6}
   .comms-note{color:var(--admin-muted);font-size:13px;line-height:1.55}
   .comms-count{font-size:14px;color:var(--admin-muted);line-height:1.6}
-  .comms-count strong{font-size:22px;color:var(--admin-accent)}
-  .comms-link{display:inline-flex;gap:16px;align-items:center;margin-top:auto;padding:12px 16px;
-    border:1px solid var(--admin-accent-border);background:var(--admin-tint);color:var(--admin-text);font-weight:750;text-decoration:none}
-  .comms-link:hover{background:var(--admin-tint);border-color:var(--admin-accent-border)}
+  .comms-metrics{display:flex;flex-wrap:wrap;width:100%;gap:8px}
+  .comms-metrics span{flex:1;padding:8px 12px;background:var(--admin-ink);font-size:.875rem}
+  .comms-count strong{display:block;font:700 1.65rem var(--admin-display);color:var(--admin-accent)}
+  .comms-link{margin-top:auto;max-width:100%;font-size:.9375rem;overflow-wrap:anywhere}
   .comms-link:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
   .comms-limited{margin-top:auto;border:1px solid var(--admin-line);padding:10px 12px;
     color:var(--admin-muted);font-size:12px;font-weight:700}
   .comms-security{margin-top:18px;padding:23px;background:var(--admin-surface);border:1px solid var(--admin-line)}
   .comms-security h2{margin:0 0 9px;text-transform:uppercase;font-size:19px}
   .comms-security p{margin:0;color:var(--admin-muted);line-height:1.7;font-size:14px}
-  @media(max-width:800px){.comms-grid{grid-template-columns:1fr}.comms-context{align-items:flex-start;flex-direction:column}.comms-card{min-height:unset}}
+  @media(max-width:800px){.comms-grid{grid-template-columns:minmax(0,1fr)}.comms-context{align-items:flex-start;flex-direction:column}}
   @media(prefers-reduced-motion:no-preference){.comms-link{transition:background .15s,border-color .15s}}
 </style>

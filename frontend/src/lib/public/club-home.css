@@ -584,7 +584,8 @@
 .public-site[data-experience="club"] .club-home-news .public-section-heading { margin-block-end: 16px; }
 .public-site[data-experience="club"] .club-home-news .public-news-filters {
   gap: 8px;
-  margin-block-end: 16px;
+  margin-block-end: 0;
+  order: 0;
 }
 .club-home-news .public-news-filters button {
   min-height: 44px;
@@ -650,6 +651,7 @@
 .public-site[data-experience="club"] .club-home-news .public-news-grid > .public-news-card:first-child .public-news-image {
   position: static;
   inset: auto;
+  z-index: auto;
 }
 .public-site[data-experience="club"] .club-home-news .public-news-grid > .public-news-card:first-child::after {
   content: none;

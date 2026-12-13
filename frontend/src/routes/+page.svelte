@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import PublicShell from '../lib/public/PublicShell.svelte';
+  import PublicSectionLinks from '../lib/public/PublicSectionLinks.svelte';
   import HomeHero from '../lib/public/HomeHero.svelte';
   import HomeDestinations from '../lib/public/HomeDestinations.svelte';
   import HomeNews from '../lib/public/HomeNews.svelte';
@@ -28,6 +29,14 @@
   const homePageRecord = $derived(websitePages?.lefteria_fc?.find(item=>item.slug==='canonical-home-sections'));
   const homeSections = $derived(resolveNativeSectionLayout('canonical-home-sections',homePageRecord?.page.native_sections)
     ?.placements.filter(item=>item.enabled&&item.id!=='hero').map(item=>item.id) ?? ['destinations','editorial','sideline-promo','news','match-center','standings','birthdays','player-of-the-month','academy-spotlight','reviews','sponsors']);
+  const jumpTargets = {
+    news: { href: '#club-news-heading', label: 'Νέα', icon: 'news' },
+    'match-center': { href: '#home-match-centre-title', label: 'Αγωνιστική δράση', icon: 'calendar' },
+    standings: { href: '#home-standings-title', label: 'Βαθμολογία', icon: 'trophy' }
+  } as const;
+  const sectionLinks = $derived(homeSections.flatMap(key =>
+    key === 'news' || key === 'match-center' || key === 'standings' ? [jumpTargets[key]] : []
+  ));
   const centreIndex = $derived(homeSections.indexOf('match-center'));
   const standingsBesideMatches = $derived(centreIndex >= 0 && homeSections[centreIndex + 1] === 'standings');
   const homeEditorialBlocks = $derived(nativeEditorialBlocks(websitePages?.lefteria_fc ?? [],'lefteria_fc','canonical-home-sections'));
@@ -55,7 +64,12 @@
     <div class="club-home-inner">
       {#each homeSections as section (section)}
         {#if section==='destinations'}
-          <div data-native-section="destinations"><HomeDestinations site={data.site} groups={data.navigationGroups} shopImage={data.homeProductImage} /></div>
+          <div data-native-section="destinations">
+            <HomeDestinations site={data.site} groups={data.navigationGroups} shopImage={data.homeProductImage} />
+            {#if sectionLinks.length > 1}
+              <PublicSectionLinks label="Ενότητες αρχικής σελίδας" links={sectionLinks} />
+            {/if}
+          </div>
         {:else if section==='editorial' && homeEditorialBlocks.length}
           <section aria-label="Δημοσιευμένες ενότητες αρχικής σελίδας" data-testid="native-home-editorial" data-native-section="editorial">
             <WebsitePageBlocks blocks={homeEditorialBlocks} pageLayout={homeEditorialLayout} editorial/>
@@ -64,7 +78,11 @@
           <div data-native-section="sideline-promo"><SidelineBanner /></div>
         {:else if section==='news'}
           {#if !data.available && data.newsAvailable}<div class="home-public-feed-unavailable" role="status" data-testid="home-source-unavailable"><Unavailable /></div>{/if}
-          <div data-native-section="news"><HomeNews articles={data.news?.items ?? []} available={data.newsAvailable} /></div>
+          <div data-native-section="news">
+            {#key data.news}
+              <HomeNews articles={data.news?.items ?? []} available={data.newsAvailable} />
+            {/key}
+          </div>
         {:else if section==='match-center'}
           <div data-native-section="match-center">
             {#snippet standings()}
@@ -92,3 +110,9 @@
     </div>
   </div>
 </PublicShell>
+
+<style>
+  .club-home :global(:is(#club-news-heading, #home-match-centre-title, #home-standings-title)) {
+    scroll-margin-top:calc(var(--public-header,64px) + 52px);
+  }
+</style>

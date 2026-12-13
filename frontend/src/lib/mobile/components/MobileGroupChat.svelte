@@ -25,6 +25,10 @@
   let {controller,actorId,role,initialOrganization=null,initialGroup=null,
     onOpenRoom,onCloseRecord,onPrivate,onReadConfirmed}:Props=$props();
   let rooms=$state.raw<GroupChatRoom[]>([]);
+  let roomQuery=$state('');
+  const normalizeRoom=(value:string)=>value.trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('el-GR').replace(/ς/g,'σ');
+  const roomFilter=$derived(normalizeRoom(roomQuery));
+  const matchingRooms=$derived(roomFilter ? rooms.filter(room=>normalizeRoom(room.name).includes(roomFilter)) : rooms);
   let selected=$state.raw<GroupChatRoom|null>(null);
   const threadOpen=$derived(!!selected && selected.organization_id===initialOrganization && selected.group_id===initialGroup);
   let messages=$state<GroupChatMessage[]>([]);
@@ -53,7 +57,7 @@
     if(sending||mutationBusy)return;
     const request=++requestNumber;
     directoryBusy=true;messageBusy=false;menuMessage=null;error=null;selected=null;messages=[];nextOffset=null;
-    rooms=[];draft='';sendError=null;
+    rooms=[];roomQuery='';draft='';sendError=null;
     try{
       const result=await controller.getChatRooms();
       if(!alive||request!==requestNumber)return;
@@ -193,26 +197,37 @@
     <div class="heading-copy"><h1 id="group-chat-title">Μηνύματα</h1><p>Συζητήσεις με την ομάδα</p></div>
     {#if onPrivate}<button type="button" class="new-conversation" aria-label="Νέα ιδιωτική συνομιλία" onclick={()=>onPrivate?.(true)}><MobileIcon name="plus" size={16}/></button>{/if}
   </header>
-  <div class="directory-actions" class:inside-thread={threadOpen}>
-    <button type="button" class="refresh" disabled={directoryBusy||sending||mutationBusy}
-      onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων"><MobileIcon name="refresh" size={15}/>Ανανέωση</button>
-  </div>
   <div class="app-split-pane chat-views" class:thread-open={threadOpen}>
     <aside class="chat-directory chat-list-view" aria-label="Ομάδες">
-      <h2 data-chat-list-heading tabindex="-1">Ομαδικές συζητήσεις</h2>
+      <div class="directory-actions">
+        <h2 data-chat-list-heading tabindex="-1">Ομαδικές συζητήσεις</h2>
+        <button type="button" class="refresh" disabled={directoryBusy||sending||mutationBusy}
+          onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων"><MobileIcon name="refresh" size={15}/>Ανανέωση</button>
+      </div>
   {#if directoryBusy}<p role="status">Φόρτωση ομάδων…</p>
   {:else if !rooms.length && !error}
     <p class="empty" role="status">Δεν βρέθηκαν ενεργές ομάδες για αυτόν τον ρόλο.</p>
   {/if}
   {#if rooms.length}
+    {#if rooms.length>1}
+      <label class="room-search">
+        <MobileIcon name="search" size={18}/>
+        <input type="search" placeholder="Αναζήτηση ομάδας" aria-label="Αναζήτηση ομάδας" maxlength="100"
+          autocomplete="off" bind:value={roomQuery} data-testid="chat-room-search"
+          onkeydown={event=>{if(event.key==='Escape' && roomQuery){event.preventDefault();roomQuery='';}}}/>
+      </label>
+    {/if}
     <div class="rooms" role="group" aria-label="Επιλογή ομάδας">
-      {#each rooms as room (room.organization_id+':'+room.group_id)}
+      {#each matchingRooms as room (room.organization_id+':'+room.group_id)}
         <button type="button" class:active={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           disabled={sending||mutationBusy} onclick={()=>void onOpenRoom(room)}>
           <span class="room-mark" aria-hidden="true"><MobileIcon name="crest" size={18}/></span>
           <span><strong>{room.name}</strong><small>{room.kind==='team'?'Πρώτη ομάδα':'Ακαδημία'}</small></span>
         </button>
+      {:else}
+        <p role="status">Δεν βρέθηκε ομάδα. Δοκίμασε άλλο όνομα.</p>
+        <button type="button" class="reset" onclick={()=>roomQuery=''}>Όλες οι ομάδες</button>
       {/each}
     </div>
   {/if}
@@ -289,16 +304,19 @@
 {/if}
 
 <style>
-  .new-conversation{display:grid;place-items:center;width:36px;height:44px;padding:0;border:0;border-radius:50%;background:var(--lf-accent);color:#080808;cursor:pointer}
+  .new-conversation{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--lf-radius);background:var(--lf-accent);color:var(--lf-on-accent);cursor:pointer}
+  .chat-layout .chat-heading {border-inline-start:3px solid var(--lf-accent);padding:12px;background:var(--lf-surface)}
+  .chat-layout .chat-heading h1 {font-size:var(--lf-workspace-title)}
+  .directory-actions {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+  .room-search{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 12px;background:var(--lf-surface);border:1px solid var(--lf-line);color:var(--lf-accent)}
+  .room-search input{flex:1;min-width:0;height:44px;border:0;outline:none;background:transparent;color:var(--lf-text);font-size:16px}
+  .room-search:focus-within{outline:2px solid var(--lf-accent);outline-offset:2px}
   .directory-actions .refresh,.open-inbox{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:transparent;color:var(--lf-accent);font-size:13px;cursor:pointer}
   .open-inbox{width:100%;margin-top:12px;border-top:1px solid var(--lf-line);text-align:start}
   .open-inbox span{flex:1}
   @media(min-width:780px){.open-inbox,.new-conversation{display:none}}
   @media(max-width:779px){
-    .chat-layout .chat-heading { padding-block-start:0; }
-    .directory-actions { margin:4px 0 -8px; }
-    .directory-actions.inside-thread,.desktop-chat-hint { display:none; }
-    .chat-directory .rooms button { padding:13px; box-shadow:inset 0 0 0 1px #151515; }
+    .desktop-chat-hint { display:none; }
   }
   .heading-copy{flex:1;min-width:0}
   .heading-copy p{margin:2px 0 0;color:var(--lf-muted);font-size:12px}
@@ -306,9 +324,15 @@
   .thread header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--lf-line)}
   .outline{border:1px solid var(--lf-brand-edge);border-radius:8px;background:transparent;color:var(--lf-gold-light);min-height:44px;padding:7px 12px;cursor:pointer}
   .rooms{display:grid;gap:6px;margin:8px 0 0}
-  .rooms button{display:flex;align-items:center;gap:12px;text-align:left;background:#0e0e0e;border:1px solid #151515;border-radius:12px;color:white;min-height:68px;padding:12px;cursor:pointer}
-  .rooms button.active{border-color:#10b98155}
-  .rooms strong{font-size:14px;font-weight:500}.room-mark{display:grid;place-items:center;flex:0 0 44px;height:44px;border-radius:50%;background:#10b98126;color:#34d399}
+  .rooms button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:var(--lf-radius);color:var(--lf-text);min-height:68px;padding:12px;cursor:pointer}
+  .rooms button.active,.rooms button:hover{border-color:var(--lf-accent)}
+  .rooms button.active{background:var(--lf-accent-wash)}
+  .rooms button.reset{color:var(--lf-accent);min-height:44px;justify-content:center}
+  .rooms strong{font-size:16px;font-weight:600}.room-mark{display:grid;place-items:center;flex:0 0 44px;height:44px;border-radius:50%;background:var(--lf-accent-wash);color:var(--lf-accent)}
+  .rooms .active .room-mark{background:var(--lf-accent);color:var(--lf-on-accent)}
+  .chat-layout .chat-composer input {font-size:16px}
+  .chat-layout .messages li p {font-size:16px;line-height:1.5}
+  .chat-layout .messages .message-head time {font-size:12px}
   .rooms strong,.rooms small{display:block;overflow-wrap:anywhere}.rooms small{color:var(--lf-muted);font-size:12px;margin-top:4px}
   .thread{min-width:0}
   h2{font:700 16px/1.2 var(--lf-heading);margin:0}

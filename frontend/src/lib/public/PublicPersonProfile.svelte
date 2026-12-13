@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SquadNumber from './SquadNumber.svelte';
+  import PublicDetailActions from './PublicDetailActions.svelte';
   import PublicSectionHeading from './PublicSectionHeading.svelte';
   import { onMount } from 'svelte';
   import { positionLabel } from '../player-position';
@@ -40,6 +42,7 @@
     (player?.organization_id === 'lefteria_fc' && player.team_id === returnTeamId ||
       staff?.organization_id === 'lefteria_fc' && staff.team_ids.includes(returnTeamId))
       ? '&team=' + encodeURIComponent(returnTeamSlug) : '');
+  const staffBack = $derived(isAcademyStaff ? '/academy/groups' : '/team?tab=staff' + teamQuery);
   const position = $derived(player?.position?.trim() ? positionLabel(player.position) : null);
   const facts = $derived(player
     ? [['ΘΕΣΗ', position], ['ΗΛΙΚΙΑ', player.age], ['ΕΘΝΙΚΟΤΗΤΑ', player.nationality], ['ΥΨΟΣ', player.height], ['ΒΑΡΟΣ', player.weight], ['ΠΟΔΙ', player.preferred_foot]]
@@ -100,10 +103,14 @@
 {/if}
 {#snippet portrait()}
   <div class="person-portrait" data-testid={player ? 'player-hero-photo' : undefined}>
-    <PublicImage src={person.image_url} alt={person.name} eager />
+    {#if player && !person.image_url && player.number != null && player.number !== ''}
+      <SquadNumber number={player.number}/>
+    {:else}
+      <PublicImage src={person.image_url} alt={person.name} eager />
+    {/if}
   </div>
 {/snippet}
-<section class="person-hero" class:player-profile-hero={!!player} data-testid={player ? "player-hero" : undefined}>
+<section class="person-hero" class:staff-hero={!!staff} class:player-profile-hero={!!player} data-testid={player ? "player-hero" : undefined}>
   {#if player}
     <div class="player-hero-inner">
     {@render portrait()}
@@ -138,10 +145,11 @@
     </div>
   {:else}
     <div class="person-identity">
-      <p class="public-eyebrow">ΛΕΥΤΕΡΙΑ FC · ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</p>
-      <h1>{person.name}</h1>
+      <a class="staff-back" href={staffBack}><PublicIcon name="back" size={18}/>{isAcademyStaff ? 'Τα τμήματα της Ακαδημίας' : 'Το επιτελείο'}</a>
+      <p class="public-eyebrow">{isAcademyStaff ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC'} · ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</p>
+      <h1>{nameParts.slice(0,-1).join(' ')} <span class="person-name-highlight">{nameParts.at(-1)}</span></h1>
       {#if staff?.role}<p class="person-role">{staff.role}</p>{/if}
-      <a class="public-button public-button-outline" href={isAcademyStaff ? '/academy/groups' : '/team?tab=staff' + teamQuery}>← {isAcademyStaff ? 'Τα τμήματα της Ακαδημίας' : 'Το επιτελείο'}</a>
+      {#if staff?.nationality}<p class="staff-country">{staff.nationality}</p>{/if}
     </div>
     {@render portrait()}
   {/if}
@@ -150,7 +158,7 @@
   <dl class="person-facts">{#each facts as [label, value]}{#if value !== null && value !== undefined && value !== ''}<div><dt>{label}</dt><dd>{value}</dd></div>{/if}{/each}</dl>
 {/snippet}
 {#if player}
-  <div class="player-detail">
+  <div class="player-detail" class:four-tabs={tabs.length === 4}>
     <nav class="profile-links player-sections" aria-label="Ενότητες προφίλ">
       {#each tabs as tab (tab.id)}
         <a data-sveltekit-reload href={'#' + tab.id} aria-current={currentPanel === tab.id ? 'location' : undefined}>{tab.label}</a>
@@ -201,13 +209,17 @@
     </div>
   </div>
 {:else}
-<section class="public-section person-content">
-  {@render personFacts()}
+<section class="public-section person-content staff-content">
+  <div class="staff-stories">
   {#if staff?.bio}<section class="person-story"><p class="public-eyebrow" data-section-eyebrow>ΤΟ ΠΡΟΦΙΛ</p><h2 data-section-title>ΓΝΩΡΙΣΕ ΤΟΝ ΑΝΘΡΩΠΟ</h2><p class="preserve-lines">{staff.bio}</p></section>{/if}
   {#if staff?.qualifications.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΠΡΟΣΟΝΤΑ" /><ul>{#each staff.qualifications as item}<li>{item}</li>{/each}</ul></section>{/if}
   {#if staff?.badges.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΔΙΠΛΩΜΑΤΑ" /><ul>{#each staff.badges as item}<li>{item}</li>{/each}</ul></section>{/if}
   {#if staff?.coaching_philosophy}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΦΙΛΟΣΟΦΙΑ" /><p class="preserve-lines">{staff.coaching_philosophy}</p></section>{/if}
   {#if staff?.previous_experience.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΕΜΠΕΙΡΙΑ" />{#each staff.previous_experience as item}<p>{[item.club,item.role,item.years].filter(Boolean).join(' · ')}</p>{/each}</section>{/if}
+  </div>
+  {#if staff}
+    <PublicDetailActions back={staffBack} label={isAcademyStaff ? 'Τμήματα Ακαδημίας' : 'Όλο το επιτελείο'} canonical={personPublicLink('staff',staff)} />
+  {/if}
 </section>
 {/if}
 
@@ -232,6 +244,7 @@
     font-size: 12px;
     color: var(--lf-color-muted);
   }
+  .person-breadcrumbs a {display:inline-flex;align-items:center;min-height:44px;font-size:14px}
   .person-breadcrumbs a, .player-return { color: inherit; text-decoration: none; }
   .person-breadcrumbs a:hover, .player-return:hover { color: var(--public-gold); }
   .person-breadcrumbs a:focus-visible, .player-return:focus-visible, .person-share:focus-visible {
@@ -249,7 +262,7 @@
   .player-hero-inner {
     display: grid;
     grid-template-columns: minmax(0, 280px) minmax(0, 1fr) minmax(0, 280px);
-    align-items: end;
+    align-items: center;
     gap: clamp(24px, 3vw, 42px);
     padding-block: clamp(34px, 5vw, 66px);
   }
@@ -342,11 +355,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0;
-    padding-block: 0;
-    border-block-end: 1px solid var(--lf-color-border);
+    position:sticky;top:var(--public-header,64px);z-index:4;
+    background:var(--lf-color-bg);padding-block:0;
+    border-block-end:1px solid var(--lf-color-border);
   }
   .player-sections a {
-    padding: 14px 18px;
+    display:inline-flex;align-items:center;justify-content:center;min-height:48px;
+    padding: 12px 18px;
     border-block-end: 3px solid transparent;
     color: var(--lf-color-text);
     font: 700 16px/1.2 var(--club-display);
@@ -354,7 +369,7 @@
   }
   .player-sections a:hover, .player-sections a:focus-visible { color: var(--public-gold); border-color: currentColor; }
   :global(.public-site) .player-content { padding-block: 36px 64px; }
-  .player-content, .player-content section[id] { scroll-margin-block-start: calc(var(--public-header, 72px) + 12px); }
+  .player-content section[id].profile-panel {scroll-margin-block-start:calc(var(--public-header,64px) + 68px)}
   .player-content .person-facts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
@@ -374,7 +389,7 @@
   /* Fragment navigation also selects the correct panel on first paint and without JavaScript. */
   .profile-panel:not(#player-overview):not(:target),
   .player-content:has(> .profile-panel:target:not(#player-overview)) > #player-overview { display: none; }
-  .profile-panel { scroll-margin-top: calc(var(--public-header) + 64px); }
+
   .profile-panel:focus { outline: none; }
   .profile-panel:focus-visible { outline: 2px solid var(--public-gold); outline-offset: 4px; }
   .profile-panel .public-section-heading { margin-block: 0 24px; }
@@ -387,6 +402,37 @@
   .previous-clubs { border-inline-start: 2px solid var(--public-gold); padding-inline-start: 18px; list-style: none; }
   .previous-clubs li + li { margin-top: 12px; }
 
+  .player-sections a:focus-visible,.staff-back:focus-visible {outline:2px solid var(--public-gold);outline-offset:-3px}
+  :global(.public-site) .player-profile-hero .person-portrait {
+    display:grid;place-items:center;
+    background:repeating-linear-gradient(115deg,var(--lf-color-bg) 0 16px,var(--lf-color-surface) 16px 32px)
+  }
+  .player-record .person-stat-label dd {font:800 22px/1 var(--club-display)}
+  .player-record .person-stat-label dt {font-size:14px;overflow-wrap:anywhere}
+  :global(.public-site[data-experience="club"]) .staff-hero {
+    display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:center;gap:24px;
+    min-height:0;padding:clamp(22px,4vw,48px) var(--club-page-padding);
+    background:linear-gradient(112deg,var(--lf-color-bg) 38%,transparent 80%),
+      repeating-linear-gradient(112deg,var(--lf-color-surface) 0 30px,var(--lf-color-bg) 30px 60px);
+    border-block-end:3px solid var(--lf-color-accent)
+  }
+  .staff-hero .staff-back {display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--lf-color-text);margin-bottom:20px}
+  .staff-hero .person-identity {min-width:0;padding:0;overflow-wrap:anywhere}
+  .staff-hero .person-identity h1 {margin-block:10px;font:800 clamp(38px,5vw,76px)/1 var(--club-display)}
+  .staff-hero .person-role {display:inline-block;background:var(--lf-color-accent);color:var(--lf-color-on-accent);font-weight:700;padding:6px 12px}
+  .staff-hero .staff-country {display:inline-block;margin-inline-start:10px;color:var(--lf-color-muted)}
+  .staff-hero .person-portrait {width:100%;height:clamp(190px,24vw,310px);display:grid;place-items:center;overflow:hidden;padding:0}
+  .staff-hero .person-portrait :global(img) {width:100%;height:100%;min-height:0;object-fit:contain}
+  .staff-hero .person-portrait :global(img[data-fallback="true"]) {width:65%;max-height:230px}
+  .staff-stories {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+  .staff-content .staff-stories .person-story {margin:0;min-width:0;padding:22px;border-top:2px solid var(--lf-color-accent);background:var(--lf-color-surface);overflow-wrap:anywhere}
+  .staff-stories .person-story p:not(.public-eyebrow),.staff-stories .person-story li {line-height:1.55}
+  @media(max-width:640px) {
+    :global(.public-site[data-experience="club"]) .staff-hero {grid-template-columns:1fr;gap:8px}
+    .staff-hero .person-portrait {grid-row:1;height:210px}
+    .staff-hero .person-portrait:has(:global(img[data-fallback="true"])) {display:none}
+    .staff-hero .staff-back {margin-bottom:10px}
+  }
   .player-hero-facts a { color: inherit; text-underline-offset: .22em; }
   @media (max-width: 1120px) {
     .player-hero-inner {
@@ -412,6 +458,10 @@
     .player-sections a { padding-inline: 10px; }
   }
   @media (max-width: 600px) {
+    :global(.public-site) .player-sections {padding-inline:6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
+    .player-sections a {min-width:0;overflow-wrap:anywhere;font-size:15px;padding-inline:3px}
+    .four-tabs .player-sections {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .four-tabs .player-content section[id].profile-panel {scroll-margin-block-start:calc(var(--public-header,64px) + 112px)}
     .player-hero-inner {
       grid-template-columns: minmax(76px,.55fr) minmax(0,1fr);
       align-items: center;
@@ -427,8 +477,11 @@
     .player-hero-facts { margin-block-start: 12px; gap: 8px 12px; }
     .player-hero-facts dd { font-size: .85rem; }
     .player-record { width: 100%; grid-column: 1 / -1; padding: 12px; }
-    .person-stat-line { grid-template-columns: repeat(auto-fit, minmax(55px,1fr)); gap: 8px; }
+    .person-stat-line { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
     .person-stat-label { flex-direction: column-reverse; gap: 4px; border: 0; }
     .person-stat-label dd { font: 800 1.5rem/1 var(--club-display); }
+  }
+  @media (max-width: 410px) {
+    .person-stat-line { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
   }
 </style>
