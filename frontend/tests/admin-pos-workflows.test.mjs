@@ -10,6 +10,15 @@ const receipt=source('routes/admin/pos/receipts/[receiptId]/+page.svelte');
 const checkout=source('lib/admin/AdminPosCashierCheckoutPanel.svelte');
 const shifts=source('lib/admin/AdminPosCashierShiftsPanel.svelte');
 
+test('opening and counted cash stay fixed while the shift request is unconfirmed',()=>{
+  for(const field of ['bind:value={opening}','bind:value={counted}','bind:checked={confirmedClose}']){
+    assert.ok(shifts.includes(field+' disabled={writing}'),field);
+  }
+  assert.ok(shifts.includes('pendingOpenId||crypto.randomUUID()'));
+  assert.ok(shifts.includes('pendingCloseId||crypto.randomUUID()'));
+  assert.ok(shifts.includes('finally{writing=false;}'));
+});
+
 test('prepared sales keep their register and organization until completion or cancellation',()=>{
   for(const panel of [checkout,shifts]){
     assert.deepEqual(compile(panel,{generate:'client'}).warnings,[]);

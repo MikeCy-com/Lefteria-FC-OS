@@ -255,11 +255,11 @@
             writePending={writing||catalogWriting} onLockChange={locked=>checkoutLocked=locked}
             {onExpired} onFinished={()=>{report=null;reportError='';}} />
           <label>Μετρημένα μετρητά κατά το κλείσιμο (€)
-            <input type="text" inputmode="decimal" bind:value={counted}
+            <input type="text" inputmode="decimal" bind:value={counted} disabled={writing}
               placeholder="0.00" maxlength="10" oninput={()=>pendingCloseId=''} />
           </label>
           <label class="pos-cashier-confirm">
-            <input type="checkbox" bind:checked={confirmedClose}/>
+            <input type="checkbox" bind:checked={confirmedClose} disabled={writing}/>
             Επιβεβαιώνω ότι καταμέτρησα το ταμείο.
           </label>
           <button type="button" class="admin-secondary"
@@ -267,7 +267,7 @@
             onclick={()=>void submitShift(true)}>Κλείσιμο βάρδιας</button>
         {:else}
           <label>Αρχικά μετρητά (€)
-            <input type="text" inputmode="decimal" bind:value={opening}
+            <input type="text" inputmode="decimal" bind:value={opening} disabled={writing}
               maxlength="10" oninput={()=>pendingOpenId=''}/>
           </label>
           <button type="button" class="admin-secondary"
