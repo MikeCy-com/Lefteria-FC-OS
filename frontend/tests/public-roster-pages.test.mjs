@@ -113,8 +113,18 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     const profile=render(Profile,{props:{player:loaded.player}}).body;
     assert.match(profile,/&lt;script>Recorded Player&lt;\/script>/);assert.doesNotMatch(profile,/<script>|sentinel-private|sentinel-academy/);
     assert.match(profile,/Recorded public biography/);assert.match(profile,/>0<\/dd>/);
-    assert.doesNotMatch(profile,/>—<\/dd>|<dt>ΑΣΙΣΤ<\/dt>|<dt>ΛΕΠΤΑ<\/dt>/);
+    assert.doesNotMatch(profile,/>—<\/dd>|<dt[^>]*>Ασίστ<\/dt>|<dt[^>]*>Λεπτά<\/dt>/);
     assert.match(profile,/href="\/team\?tab=roster"/);
+    const detailed=render(Profile,{props:{player:{
+      ...loaded.player,statistics:{...loaded.player.statistics,minutes_played:270}
+    },gallery:[{ id:'sample',title:'Προπόνηση',image_url:'/team.jpg' }]}}).body;
+    assert.match(detailed,/Λεπτά ανά αγώνα/);
+    assert.match(detailed,/>67,5<\/dd>/);
+    assert.match(detailed,/Μεγέθυνση φωτογραφίας 1/);
+    assert.doesNotMatch(profile,/Μεγέθυνση φωτογραφίας|Λεπτά ανά αγώνα/);
+    assert.doesNotMatch(render(Profile,{props:{player:{
+      ...loaded.player, statistics:{minutes_played:20, appearances:0, goals:0}
+    }}}).body,/ανά αγώνα|Infinity|NaN/);
     const academyProfile=render(Profile,{props:{player:academy.player}}).body;
     assert.ok(academyProfile.includes('href="/academy/groups"'));
     assert.match(academyProfile,/Τα τμήματα της Ακαδημίας/);
@@ -313,6 +323,14 @@ test('public roster routes use scoped recorded sections, preserve opaque IDs and
     assert.equal(womenCoach.returnTeamId,'women-id');
     const womenCoachHtml=render(Profile,{props:womenCoach}).body;
     assert.match(womenCoachHtml,/\/team\?tab=staff&amp;team=women-team/);
+    const withHistory=render(Profile,{props:{...womenCoach,staff:{
+      ...womenCoach.staff, badges:['UEFA B'], previous_experience:[{ club:'Recorded experience', years:'2022' }]
+    }}}).body;
+    assert.match(withHistory,/href="#staff-training"/);
+    assert.match(withHistory,/id="staff-training"/);
+    assert.match(withHistory,/href="#staff-history"/);
+    assert.match(withHistory,/id="staff-history"/);
+    assert.match(withHistory,/Recorded experience/);
     const forgedCoach=await loadStaffPage(new URL('https://preview.test/staff/recorded-women-coach--women-coach?team_id=first-team-id'),'recorded-women-coach--women-coach');
     assert.equal(forgedCoach.returnTeamId,null);
     sections.staff=originalStaff;

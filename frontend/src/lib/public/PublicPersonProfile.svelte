@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ProfileGallery from './ProfileGallery.svelte';
+  import PublicSectionLinks from './PublicSectionLinks.svelte';
+  import type { PublicIconName } from './icon-types';
   import SquadNumber from './SquadNumber.svelte';
   import PublicDetailActions from './PublicDetailActions.svelte';
   import PublicSectionHeading from './PublicSectionHeading.svelte';
@@ -47,6 +50,16 @@
   const facts = $derived(player
     ? [['ΘΕΣΗ', position], ['ΗΛΙΚΙΑ', player.age], ['ΕΘΝΙΚΟΤΗΤΑ', player.nationality], ['ΥΨΟΣ', player.height], ['ΒΑΡΟΣ', player.weight], ['ΠΟΔΙ', player.preferred_foot]]
     : [['ΡΟΛΟΣ', staff?.role], ['ΕΘΝΙΚΟΤΗΤΑ', staff?.nationality]]);
+  const hasFacts = $derived(facts.some(([,value]) => value != null && value !== ''));
+  const staffSections = $derived.by(() => {
+    const links: { label:string; href:string; icon:PublicIconName }[] = [];
+    if (staff?.bio) links.push({ label:'Προφίλ', href:'#staff-bio', icon:'user' });
+    if (staff?.qualifications.length || staff?.badges.length)
+      links.push({ label:'Κατάρτιση', href:'#staff-training', icon:'academy' });
+    if (staff?.coaching_philosophy) links.push({ label:'Φιλοσοφία', href:'#staff-approach', icon:'target' });
+    if (staff?.previous_experience.length) links.push({ label:'Εμπειρία', href:'#staff-history', icon:'clock' });
+    return links;
+  });
   const tabs = $derived([
     { id:'player-overview', label:'Επισκόπηση' },
     { id:'player-statistics', label:'Στατιστικά' },
@@ -129,7 +142,12 @@
       </dl>
     </div>
     <aside class="player-record">
-      <button class="person-share" type="button" onclick={() => void shareProfile()} aria-label={`Κοινοποίηση προφίλ ${person.name}`} data-testid="player-share"><PublicIcon name="external" size={16}/> Κοινοποίηση</button>
+      <div class="record-actions">
+        {#if publishedStats.length}
+          <a data-sveltekit-reload href="#player-statistics" aria-label="Αναλυτικά στατιστικά παίκτη">Αναλυτικά <PublicIcon name="arrow" size={16}/></a>
+        {/if}
+        <button class="person-share" type="button" onclick={() => void shareProfile()} aria-label={`Κοινοποίηση προφίλ ${person.name}`} data-testid="player-share"><PublicIcon name="external" size={16}/> Κοινοποίηση</button>
+      </div>
       {#if shareStatus}<p class="person-share-status" role="status">{shareStatus}</p>{/if}
       {#if manualShareUrl}<a class="person-share-fallback" href={manualShareUrl}>{manualShareUrl}</a>{/if}
       {#if publishedStats.length}
@@ -148,8 +166,10 @@
       <a class="staff-back" href={staffBack}><PublicIcon name="back" size={18}/>{isAcademyStaff ? 'Τα τμήματα της Ακαδημίας' : 'Το επιτελείο'}</a>
       <p class="public-eyebrow">{isAcademyStaff ? 'ΑΚΑΔΗΜΙΑ' : 'ΛΕΥΤΕΡΙΑ FC'} · ΤΕΧΝΙΚΟ ΕΠΙΤΕΛΕΙΟ</p>
       <h1>{nameParts.slice(0,-1).join(' ')} <span class="person-name-highlight">{nameParts.at(-1)}</span></h1>
-      {#if staff?.role}<p class="person-role">{staff.role}</p>{/if}
-      {#if staff?.nationality}<p class="staff-country">{staff.nationality}</p>{/if}
+      <div class="staff-meta">
+        {#if staff?.role}<p class="person-role">{staff.role}</p>{/if}
+        {#if staff?.nationality}<p class="staff-country">{staff.nationality}</p>{/if}
+      </div>
     </div>
     {@render portrait()}
   {/if}
@@ -169,7 +189,17 @@
         <div class="public-section-heading">
           <PublicSectionHeading id="profile-overview-title" eyebrow={group?.name ?? (isAcademyPlayer ? 'Ακαδημία Λευτεριά FC' : clubTeamLabel)} title="Προφίλ παίκτη" />
         </div>
-        {@render personFacts()}
+        {#if hasFacts}
+          {@render personFacts()}
+        {:else if !player.bio && !player.previous_clubs.length}
+          <p class="limited-profile">Δεν έχουν δημοσιευτεί άλλα στοιχεία προφίλ.</p>
+        {/if}
+        {#if player.bio || player.previous_clubs.length}
+          <div class="story-preview">
+            {#if player.bio}<p>{player.bio}</p>{/if}
+            <a data-sveltekit-reload href="#player-biography">Βιογραφικό <PublicIcon name="arrow" size={16}/></a>
+          </div>
+        {/if}
         <a class="player-return" href={rosterHref}>← {group ? group.name : (isAcademyPlayer ? 'Τα τμήματα της Ακαδημίας' : 'Όλο το ρόστερ')}</a>
       </section>
       <section id="player-statistics" class="profile-panel" tabindex="-1" aria-labelledby="profile-statistics-title">
@@ -182,7 +212,7 @@
           {#if isAcademyPlayer && player.statistics}<p class="record-scope">Δημοσιευμένα ιστορικά στοιχεία</p>{/if}
           <PlayerStatistics statistics={player.statistics} />
         {/if}
-        {#if !isAcademyPlayer}<a href={'/team?tab=statistics' + teamQuery}>Στατιστικά ομάδας →</a>{/if}
+        {#if !isAcademyPlayer}<a class="team-statistics-link" href={'/team?tab=statistics' + teamQuery}>Στατιστικά ομάδας <PublicIcon name="arrow" size={16}/></a>{/if}
       </section>
       {#if player.bio || player.previous_clubs.length}
         <section id="player-biography" class="profile-panel" tabindex="-1" aria-labelledby="profile-bio-title">
@@ -201,22 +231,63 @@
           <div class="public-section-heading">
             <PublicSectionHeading id="profile-gallery-title" eyebrow={player.name} title="Φωτογραφίες" />
           </div>
-          <div class="player-gallery">{#each gallery as photo (photo.id)}
-            <figure><PublicImage src={photo.image_url} alt={photo.title} /><figcaption>{photo.title}</figcaption></figure>
-          {/each}</div>
+          {#key gallery}<ProfileGallery {gallery}/>{/key}
         </section>
       {/if}
     </div>
   </div>
 {:else}
 <section class="public-section person-content staff-content">
-  <div class="staff-stories">
-  {#if staff?.bio}<section class="person-story"><p class="public-eyebrow" data-section-eyebrow>ΤΟ ΠΡΟΦΙΛ</p><h2 data-section-title>ΓΝΩΡΙΣΕ ΤΟΝ ΑΝΘΡΩΠΟ</h2><p class="preserve-lines">{staff.bio}</p></section>{/if}
-  {#if staff?.qualifications.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΠΡΟΣΟΝΤΑ" /><ul>{#each staff.qualifications as item}<li>{item}</li>{/each}</ul></section>{/if}
-  {#if staff?.badges.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΔΙΠΛΩΜΑΤΑ" /><ul>{#each staff.badges as item}<li>{item}</li>{/each}</ul></section>{/if}
-  {#if staff?.coaching_philosophy}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΦΙΛΟΣΟΦΙΑ" /><p class="preserve-lines">{staff.coaching_philosophy}</p></section>{/if}
-  {#if staff?.previous_experience.length}<section class="person-story"><PublicSectionHeading eyebrow={staff.name} title="ΕΜΠΕΙΡΙΑ" />{#each staff.previous_experience as item}<p>{[item.club,item.role,item.years].filter(Boolean).join(' · ')}</p>{/each}</section>{/if}
-  </div>
+  {#if staffSections.length > 1}
+    <PublicSectionLinks label="Ενότητες επιτελείου" links={staffSections}/>
+  {/if}
+  {#if staff && staffSections.length}
+    <div class="staff-stories">
+      {#if staff.bio}
+        <section class="person-story" id="staff-bio" tabindex="-1">
+          <PublicSectionHeading eyebrow={staff.name} title="ΒΙΟΓΡΑΦΙΚΟ"/>
+          <p class="preserve-lines">{staff.bio}</p>
+        </section>
+      {/if}
+      {#if staff.qualifications.length || staff.badges.length}
+        <section class="person-story" id="staff-training" tabindex="-1">
+          <PublicSectionHeading eyebrow={staff.name} title="ΚΑΤΑΡΤΙΣΗ"/>
+          {#if staff.qualifications.length}
+            <h3>Προσόντα</h3>
+            <ul>{#each staff.qualifications as item}<li>{item}</li>{/each}</ul>
+          {/if}
+          {#if staff.badges.length}
+            <h3>Διπλώματα</h3>
+            <ul class="staff-badges">
+              {#each staff.badges as item}<li><PublicIcon name="shield" size={18}/>{item}</li>{/each}
+            </ul>
+          {/if}
+        </section>
+      {/if}
+      {#if staff.coaching_philosophy}
+        <section class="person-story" id="staff-approach" tabindex="-1">
+          <PublicSectionHeading eyebrow={staff.name} title="ΦΙΛΟΣΟΦΙΑ"/>
+          <p class="preserve-lines">{staff.coaching_philosophy}</p>
+        </section>
+      {/if}
+      {#if staff.previous_experience.length}
+        <section class="person-story" id="staff-history" tabindex="-1">
+          <PublicSectionHeading eyebrow={staff.name} title="ΕΜΠΕΙΡΙΑ"/>
+          <ol class="career">
+            {#each staff.previous_experience as item}
+              <li>
+                {#if item.years}<span>{item.years}</span>{/if}
+                <strong>{item.club}</strong>
+                {#if item.role}<span>{item.role}</span>{/if}
+              </li>
+            {/each}
+          </ol>
+        </section>
+      {/if}
+    </div>
+  {:else}
+    <p class="limited-profile">Δεν έχουν δημοσιευτεί επιπλέον βιογραφικά στοιχεία.</p>
+  {/if}
   {#if staff}
     <PublicDetailActions back={staffBack} label={isAcademyStaff ? 'Τμήματα Ακαδημίας' : 'Όλο το επιτελείο'} canonical={personPublicLink('staff',staff)} />
   {/if}
@@ -264,7 +335,7 @@
     grid-template-columns: minmax(0, 280px) minmax(0, 1fr) minmax(0, 280px);
     align-items: center;
     gap: clamp(24px, 3vw, 42px);
-    padding-block: clamp(34px, 5vw, 66px);
+    padding-block: clamp(24px, 4vw, 48px);
   }
   :global(.public-site) .player-profile-hero .person-portrait {
     padding: 0;
@@ -323,13 +394,24 @@
   .player-hero-facts dt { color: var(--public-gold); }
   .player-hero-facts dd { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
   .player-record { min-width: 0; padding: 18px; border: 1px solid var(--lf-color-border); background: var(--lf-color-bg); }
+  .record-actions {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+  .record-actions a,.story-preview a,.team-statistics-link {
+    display:inline-flex;align-items:center;gap:6px;min-height:44px;
+    color:var(--lf-color-accent);font:700 17px/1.2 var(--club-display);text-decoration:none
+  }
+  .record-actions a:hover,.story-preview a:hover,.team-statistics-link:hover {text-decoration:underline}
+  .record-actions a :global(svg) {transform:rotate(90deg)}
+  .team-statistics-link {margin-top:16px}
+  .story-preview {margin-top:20px;max-width:70ch;border-inline-start:3px solid var(--lf-color-accent);padding-left:16px}
+  .story-preview p {margin:0;display:-webkit-box;line-clamp:2;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.55}
+  .limited-profile {margin:0;color:var(--lf-color-muted)}
   .person-share {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     min-height: 44px;
-    padding: 10px 24px;
+    padding: 10px 12px;
     border: 1px solid var(--lf-color-border);
     background: transparent;
     color: var(--lf-color-text);
@@ -367,7 +449,7 @@
     font: 700 16px/1.2 var(--club-display);
     text-decoration: none;
   }
-  .player-sections a:hover, .player-sections a:focus-visible { color: var(--public-gold); border-color: currentColor; }
+  .player-sections a:is(:hover,:focus-visible) {background:var(--lf-color-surface)}
   :global(.public-site) .player-content { padding-block: 36px 64px; }
   .player-content section[id].profile-panel {scroll-margin-block-start:calc(var(--public-header,64px) + 68px)}
   .player-content .person-facts {
@@ -420,11 +502,24 @@
   .staff-hero .person-identity {min-width:0;padding:0;overflow-wrap:anywhere}
   .staff-hero .person-identity h1 {margin-block:10px;font:800 clamp(38px,5vw,76px)/1 var(--club-display)}
   .staff-hero .person-role {display:inline-block;background:var(--lf-color-accent);color:var(--lf-color-on-accent);font-weight:700;padding:6px 12px}
-  .staff-hero .staff-country {display:inline-block;margin-inline-start:10px;color:var(--lf-color-muted)}
+  .staff-meta {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+  .staff-hero .staff-meta p {margin:0}
+  .staff-hero .staff-country {color:var(--lf-color-muted)}
   .staff-hero .person-portrait {width:100%;height:clamp(190px,24vw,310px);display:grid;place-items:center;overflow:hidden;padding:0}
   .staff-hero .person-portrait :global(img) {width:100%;height:100%;min-height:0;object-fit:contain}
   .staff-hero .person-portrait :global(img[data-fallback="true"]) {width:65%;max-height:230px}
-  .staff-stories {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+  .staff-stories {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
+  .staff-stories section {scroll-margin-top:100px}
+  .staff-stories section:last-child:nth-child(odd) {grid-column:1/-1}
+  .staff-stories h3 {margin:18px 0 8px;font:700 18px/1.2 var(--club-display)}
+  .staff-stories .person-story p.preserve-lines {margin:16px 0 0;max-width:66ch;font-size:17px}
+  .person-story .staff-badges,.career {list-style:none;padding:0;margin:0}
+  .staff-badges,.staff-badges li {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .staff-badges li {padding:6px 12px;color:var(--lf-color-accent);border:1px solid var(--lf-color-border)}
+  .career li {display:grid;gap:4px;padding-block:12px;border-bottom:1px solid var(--lf-color-border)}
+  .career li span {color:var(--lf-color-muted)}
+  .career li :first-child {color:var(--lf-color-accent)}
+  @media(max-width:850px) {.staff-stories {grid-template-columns:minmax(0,1fr)}}
   .staff-content .staff-stories .person-story {margin:0;min-width:0;padding:22px;border-top:2px solid var(--lf-color-accent);background:var(--lf-color-surface);overflow-wrap:anywhere}
   .staff-stories .person-story p:not(.public-eyebrow),.staff-stories .person-story li {line-height:1.55}
   @media(max-width:640px) {
@@ -442,19 +537,19 @@
   }
   @media (max-width: 850px) {
     .player-hero-inner {
-      grid-template-columns: minmax(0, 1fr);
-      justify-items: center;
-      gap: 22px;
-      padding-block: 28px 34px;
-      text-align: center;
+      grid-template-columns: minmax(0,224px) minmax(0,1fr);
+      gap: 20px;
+      padding-block: 22px;
     }
     :global(.public-site) .player-profile-hero .person-portrait { width: min(224px, 100%); height: 288px; }
     :global(.public-site) .player-profile-hero .person-identity { align-items: center; width: 100%; }
     :global(.public-site) .player-profile-hero .person-number { font-size: 56px; }
     :global(.public-site) .player-profile-hero .person-identity h1 { font-size: clamp(30px, 8.6vw, 40px); text-align: left; }
     .player-hero-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 440px; }
-    .player-record { width: min(100%, 440px); }
-    .person-stat-line { text-align: left; }
+    .player-record { grid-column:1/-1;width:100%;padding:12px }
+    .person-stat-line { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px;gap:8px }
+    .person-stat-label { flex-direction:column-reverse;gap:5px;border:0;text-align:left }
+    .player-record .person-stat-label dd {font-size:26px}
     .player-sections a { padding-inline: 10px; }
   }
   @media (max-width: 600px) {
@@ -476,12 +571,14 @@
     :global(.public-site) .player-profile-hero .person-identity h1 { font-size: clamp(25px,6.7vw,39px); }
     .player-hero-facts { margin-block-start: 12px; gap: 8px 12px; }
     .player-hero-facts dd { font-size: .85rem; }
-    .player-record { width: 100%; grid-column: 1 / -1; padding: 12px; }
-    .person-stat-line { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
-    .person-stat-label { flex-direction: column-reverse; gap: 4px; border: 0; }
-    .person-stat-label dd { font: 800 1.5rem/1 var(--club-display); }
+    .player-record .person-stat-label dt {font-size:12px}
+    .player-detail .player-sections a {min-height:44px}
+    :global(.public-site) .player-content {padding-block:24px 40px}
   }
-  @media (max-width: 410px) {
-    .person-stat-line { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+  @media(max-width:374px) {
+    .person-stat-line {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .person-stat-label {flex-direction:row-reverse;align-items:center;justify-content:flex-end;gap:8px}
+    .player-record .person-stat-label dd {font-size:21px}
+    .player-record .person-stat-label dt {font-size:12px}
   }
 </style>

@@ -24,6 +24,38 @@
   let loading=$state(true);
   let error=$state<string|null>(null);
   let alive=false;
+  let familyDirty=$state(false),familyPending=$state(false);
+  let discard:HTMLDialogElement;
+  let nextPlayer=$state<string|null>(null);
+
+  function reportState(playerKey:string,dirty:boolean,pending:boolean){
+    if(playerKey!==selectedKey||stage!=='edit')return;
+    familyDirty=dirty;
+    familyPending=pending;
+  }
+
+  function changePlayer(next:string,confirmed=false){
+    if(busy||familyPending||stage!=='edit'||next===selectedKey)return;
+    if(next&&!targets.some(item=>key(item)===next))return;
+    if(selectedKey){
+      if(!confirmed&&(familyDirty||observation.trim()||focusPoint.trim())){
+        nextPlayer=next;
+        discard.showModal();
+        return;
+      }
+      observation='';
+      focusPoint='';
+      familyDirty=false;
+    }
+    selectedKey=next;
+    error=null;
+  }
+
+  function confirmDiscard(){
+    discard.close();
+    if(nextPlayer===null)void createDraft(true);
+    else changePlayer(nextPlayer,true);
+  }
   const selected=$derived(targets.find(target=>key(target)===selectedKey));
   const steps=[['edit','Σύνταξη'],['draft','Έγκριση'],['approved','Αποστολή']] as const;
   const currentStep=$derived(stage==='sent'?steps.length:steps.findIndex(([value])=>value===stage));
@@ -50,9 +82,14 @@
       if(alive)error='Δεν ήταν δυνατή η επαλήθευση των παικτών που προπονείς.';
     }finally{if(alive)loading=false;}
   }
-  async function createDraft(){
-    if(!selected||busy||stage!=='edit'||
+  async function createDraft(confirmed=false){
+    if(!selected||busy||familyPending||stage!=='edit'||
       !validCoachText(observation,5,500)||!validCoachText(focusPoint,5,500))return;
+    if(familyDirty&&!confirmed){
+      nextPlayer=null;
+      discard.showModal();
+      return;
+    }
     busy=true;error=null;
     try{
       const result=await controller.createCoachFeedbackDraft(selected,observation,focusPoint,language);
@@ -62,6 +99,7 @@
       finalText=language==='el'
         ? `Γεια σου ${selected.name}! Παρατήρησα την πρόοδό σου: ${observation}. Ένα σημείο που θα ήθελα να δουλέψεις είναι: ${focusPoint}. Συνέχισε με προσπάθεια και χαρά!`
         : `Hello ${selected.name}! I have noticed your progress: ${observation}. One thing I'd like you to focus on is ${focusPoint}. Keep learning and enjoying football!`;
+      familyDirty=false;
       stage='draft';acknowledgeApproval=false;
     }catch{
       if(alive)error='Δεν αποθηκεύτηκε το προσχέδιο. Έλεγξε ότι είσαι ακόμη προπονητής του παίκτη.';
@@ -118,7 +156,12 @@
       <h2>Προσωπική ενθάρρυνση παίκτη</h2>
       <p class="explain">Γράψε τι παρατήρησες πραγματικά και ένα σημείο βελτίωσης. Το μήνυμα αποστέλλεται μόνο μετά τον έλεγχο και την έγκρισή σου.</p>
       <label for="coach-feedback-player">Παίκτης</label>
-      <select id="coach-feedback-player" bind:value={selectedKey} onchange={()=>{error=null;}} disabled={stage!=='edit'||busy}>
+      <select id="coach-feedback-player" value={selectedKey} disabled={stage!=='edit'||busy||familyPending}
+        onchange={event=>{
+          const next=event.currentTarget.value;
+          event.currentTarget.value=selectedKey;
+          changePlayer(next);
+        }}>
         <option value="">Επίλεξε παίκτη</option>
         {#each targets as item (key(item))}
           <option value={key(item)}>{item.name} · {item.organization_id==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</option>
@@ -140,7 +183,7 @@
         placeholder="Π.χ. Να κοιτάζει γύρω πριν δεχτεί μια πάσα."></textarea>
       {@render textLimit('focus-limit',focusPoint,5,500)}
     {#if stage==='edit'}
-      <button type="button" class="primary" disabled={busy||!selected||
+      <button type="button" class="primary" disabled={busy||familyPending||!selected||
         !validCoachText(observation,5,500)||!validCoachText(focusPoint,5,500)}
         onclick={()=>void createDraft()}>Αποθήκευση προσχεδίου</button>
     {/if}
@@ -186,8 +229,20 @@
     </div>
   {/if}
   {#if selected && stage==='edit'}
-    {#key key(selected)}<MobileFamilyReportComposer {controller} target={selected}/>{/key}
+    {#key key(selected)}<MobileFamilyReportComposer {controller} target={selected} locked={busy} onState={reportState}/>{/key}
   {/if}
+  <dialog bind:this={discard} aria-labelledby="coach-discard-title">
+    <h2 id="coach-discard-title">{nextPlayer===null?'Συνέχεια με το προσωπικό μήνυμα;':'Αλλαγή παίκτη;'}</h2>
+    <p>{nextPlayer===null
+      ? 'Αν αποθηκεύσεις το προσχέδιο του μηνύματος, η αναφορά προς την οικογένεια θα χαθεί χωρίς να κοινοποιηθεί.'
+      : 'Τα μη αποθηκευμένα κείμενα για τον τρέχοντα παίκτη θα χαθούν.'}</p>
+    <div>
+      <button type="button" class="primary" onclick={()=>discard.close()}>Συνέχεια επεξεργασίας</button>
+      <button type="button" disabled={busy||familyPending} onclick={confirmDiscard}>
+        {nextPlayer===null?'Αποθήκευση μηνύματος':'Απόρριψη και αλλαγή'}
+      </button>
+    </div>
+  </dialog>
   {#if error}
     <p class="error" role="alert">{error}</p>
     {#if !targets.length && !loading}
@@ -207,6 +262,14 @@
 {/snippet}
 
 <style>
+  dialog{width:min(92%,30rem);box-sizing:border-box;padding:20px;background:var(--lf-surface);color:var(--lf-text);border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);overflow-wrap:anywhere}
+  dialog::backdrop{background:var(--lf-bg);opacity:.8}
+  dialog h2{margin:0;font-size:22px}
+  dialog p{line-height:1.45}
+  dialog div{display:flex;flex-wrap:wrap;gap:8px}
+  dialog button{flex:auto;font:700 16px/1.2 var(--lf-heading);border-radius:0}
+  dialog button:not(.primary){border:1px solid var(--lf-line);background:var(--lf-bg);color:var(--lf-text)}
+  dialog button:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
   .progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0;margin:0;list-style:none}
   .progress li{padding:10px 4px;border-top:2px solid var(--lf-line);background:var(--lf-surface);color:var(--lf-muted);font:600 15px var(--lf-heading);text-align:center;overflow-wrap:anywhere}
   .progress li.done{border-color:var(--lf-accent);color:var(--lf-accent)}
