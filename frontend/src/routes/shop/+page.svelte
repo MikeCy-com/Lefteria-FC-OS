@@ -4,17 +4,38 @@
   import PublicImage from '../../lib/public/PublicImage.svelte';
   import Icon from '../../lib/public/PublicIcon.svelte';
   import Unavailable from '../../lib/public/Unavailable.svelte';
-  import { formatShopPrice, merchandiseFilter } from '../../lib/public/shop';
+  import { formatShopPrice, merchandiseFilter, ticketFilter } from '../../lib/public/shop';
   import type { PublicShopData } from '../../lib/server/public-shop';
 
   let { data }: { data: PublicShopData & {
     editorialLead:string|null;
+    ticketSelection?:ReturnType<typeof ticketFilter>|null;
     merchandise?:ReturnType<typeof merchandiseFilter>|null;
   } } = $props();
+  const tickets = $derived(data.ticketSelection ?? ticketFilter(data.tickets,new URLSearchParams()));
+  const ticketFilters = $derived(!!(tickets.team || tickets.type || tickets.available));
+  const teamLabel = (owner:string) => owner === 'lefteria_fc_academy' ? 'Ακαδημία' : 'Λευτεριά FC';
+  const typeLabel = (type:string) => type === 'seasonal' ? 'Εισιτήριο διαρκείας' : type === 'match' ? 'Εισιτήριο αγώνα' : type;
   const catalog = $derived(data.merchandise ?? merchandiseFilter(data.products,new URLSearchParams()));
-  const filtered = $derived(!!(catalog.search || catalog.category || catalog.size || catalog.stockOnly));
+  const choices = $derived([
+    catalog.search && '«' + catalog.search + '»', catalog.team && teamLabel(catalog.team),
+    catalog.category, catalog.size, catalog.stockOnly && 'Σε απόθεμα',
+    catalog.sort && (catalog.sort === 'low' ? 'Χαμηλότερη τιμή' : 'Υψηλότερη τιμή')
+  ].filter(Boolean));
+  const filtered = $derived(choices.length > 0);
   const enquiry = $derived(data.tab === 'tickets' ? '/contact?topic=tickets' : '/contact');
 </script>
+
+{#snippet teamChoice(teams:string[], selected:string)}
+  {#if teams.length > 1 || selected}
+    <label>Ομάδα
+      <select name="team" value={selected}>
+        <option value="">Όλες</option>
+        {#each teams as team}<option value={team}>{teamLabel(team)}</option>{/each}
+      </select>
+    </label>
+  {/if}
+{/snippet}
 
 <svelte:head>
   <title>ΕΠΙΣΗΜΟ ΚΑΤΑΣΤΗΜΑ | ΛΕΥΤΕΡΙΑ FC</title>
@@ -43,7 +64,7 @@
         {#if data.tab === 'tickets'}
           <section class="store-section" aria-labelledby="shop-tickets-heading" data-testid="tickets-section">
             <div class="store-section-heading">
-              <PublicSectionHeading id="shop-tickets-heading" eyebrow="{data.tickets.length} {data.tickets.length === 1 ? 'καταχώριση' : 'καταχωρίσεις'}" title="Εισιτήρια" />
+              <PublicSectionHeading id="shop-tickets-heading" eyebrow="{tickets.items.length} {ticketFilters ? 'από ' + data.tickets.length : ''} {data.tickets.length === 1 ? 'καταχώριση' : 'καταχωρίσεις'}" title="Εισιτήρια" />
             </div>
             {#if data.tickets.length === 0}
               <div class="store-empty" data-testid="shop-empty-tickets">
@@ -51,22 +72,49 @@
                 <a class="store-enquiry" href="/team?tab=schedule">Πρόγραμμα αγώνων <Icon name="arrow" size={16}/></a>
               </div>
             {:else}
+              {#if data.tickets.length > 1 || ticketFilters}
+                <form action="/shop" method="GET" class="store-filters ticket-filters" aria-label="Φίλτρα εισιτηρίων">
+                  {@render teamChoice(tickets.teams,tickets.team)}
+                  {#if tickets.types.length > 1 || tickets.type}
+                    <label>Τύπος
+                      <select name="type" value={tickets.type}>
+                        <option value="">Όλοι</option>
+                        {#each tickets.types as type}<option value={type}>{typeLabel(type)}</option>{/each}
+                      </select>
+                    </label>
+                  {/if}
+                  <label class="store-stock">
+                    <input type="checkbox" name="availability" value="available" checked={tickets.available}/>
+                    Μόνο διαθέσιμα
+                  </label>
+                  <button class="public-button" type="submit">Εφαρμογή φίλτρων</button>
+                  {#if ticketFilters}<a href="/shop"><Icon name="close" size={16}/>Καθαρισμός φίλτρων</a>{/if}
+                </form>
+              {/if}
               <div class="store-ticket-list">
-                {#each data.tickets as ticket (ticket.id)}
-                  <article class="store-ticket" data-testid={'ticket-' + ticket.id}>
+                {#each tickets.items as ticket (ticket.id)}
+                  <article class="store-ticket" data-testid={'ticket-' + ticket.id} class:sold={ticket.available === false}>
                     <div class="store-ticket-copy">
-                      <p class="store-meta">{ticket.ticket_type === 'seasonal' ? 'Εισιτήριο διαρκείας' : ticket.ticket_type === 'match' ? 'Εισιτήριο αγώνα' : ticket.ticket_type} · {ticket.organization_id === 'lefteria_fc_academy' ? 'Ακαδημία' : 'Λευτεριά FC'}</p>
-                      <h3>{ticket.name}</h3>
-                      {#if ticket.description}<p>{ticket.description}</p>{/if}
+                      <div class="ticket-mark"><Icon name={ticket.ticket_type === 'seasonal' ? 'star' : 'calendar'} size={22}/></div>
+                      <div>
+                        <p class="store-meta">{typeLabel(ticket.ticket_type)} · {teamLabel(ticket.organization_id)}</p>
+                        <h3>{ticket.name}</h3>
+                        {#if ticket.description}<p>{ticket.description}</p>{/if}
+                      </div>
                     </div>
                     <div class="store-ticket-value">
                       <strong>{formatShopPrice(ticket.price)}</strong>
                       {#if typeof ticket.available === 'boolean'}
                         <span class:unavailable={!ticket.available}>{ticket.available ? 'Διαθέσιμο' : 'Μη διαθέσιμο'}</span>
                       {/if}
-                      <a class="store-enquiry" href={'/contact?topic=tickets&organization_id=' + ticket.organization_id}>Πληροφορίες εισιτηρίου <Icon name="arrow" size={15} /></a>
+                      <a class="store-enquiry" aria-label={'Πληροφορίες εισιτηρίου · ' + ticket.name} href={'/contact?topic=tickets&organization_id=' + ticket.organization_id}>Πληροφορίες εισιτηρίου <Icon name="arrow" size={15} /></a>
                     </div>
                   </article>
+                {:else}
+                  <div class="store-empty" role="status" data-testid="tickets-no-results">
+                    <p>Δεν βρέθηκαν εισιτήρια για τα επιλεγμένα φίλτρα.</p>
+                    <a class="store-enquiry" href="/shop">Όλα τα εισιτήρια <Icon name="arrow" size={16}/></a>
+                  </div>
                 {/each}
               </div>
             {/if}
@@ -85,46 +133,71 @@
               </div>
             {:else}
               <div class="store-merchandising">
-                  <form action="/shop" method="GET" class="store-filters" aria-label="Φίλτρα προϊόντων">
-                    <input type="hidden" name="tab" value="merchandise" />
-                    <label class="store-search">Αναζήτηση προϊόντων
-                      <span>
-                        <Icon name="search" size={17}/>
-                        <input type="search" name="q" value={catalog.search} maxlength="80"
-                          data-testid="shop-search" placeholder="Όνομα ή κατηγορία" />
-                      </span>
-                    </label>
-                    {#if catalog.categories.length > 1 || catalog.category}
-                      <label>Κατηγορία
-                        <select name="category" value={catalog.category}>
-                          <option value="">Όλες</option>
-                          {#each catalog.categories as category (category)}<option value={category}>{category}</option>{/each}
+                {#key data.merchandise}
+                  <details class="product-search">
+                    <summary data-testid="shop-filter-toggle">
+                      <Icon name="search" size={18}/>Αναζήτηση, φίλτρα και ταξινόμηση
+                      <Icon name="chevron" size={16}/>
+                    </summary>
+                    <form action="/shop" method="GET" class="store-filters" aria-label="Φίλτρα προϊόντων">
+                      <input type="hidden" name="tab" value="merchandise" />
+                      <label class="store-search">Αναζήτηση προϊόντων
+                        <span>
+                          <Icon name="search" size={17}/>
+                          <input type="search" name="q" value={catalog.search} maxlength="80"
+                            data-testid="shop-search" placeholder="Όνομα ή κατηγορία" />
+                        </span>
+                      </label>
+                      {@render teamChoice(catalog.teams,catalog.team)}
+                      {#if catalog.categories.length > 1 || catalog.category}
+                        <label>Κατηγορία
+                          <select name="category" value={catalog.category}>
+                            <option value="">Όλες</option>
+                            {#each catalog.categories as category (category)}<option value={category}>{category}</option>{/each}
+                          </select>
+                        </label>
+                      {/if}
+                      {#if catalog.sizes.length > 1 || catalog.size}
+                        <label>Μέγεθος
+                          <select name="size" value={catalog.size}>
+                            <option value="">Όλα</option>
+                            {#each catalog.sizes as size (size)}<option value={size}>{size}</option>{/each}
+                          </select>
+                        </label>
+                      {/if}
+                      <label>Ταξινόμηση
+                        <select name="sort" value={catalog.sort}>
+                          <option value="">Προεπιλογή</option>
+                          <option value="low">Χαμηλότερη τιμή</option>
+                          <option value="high">Υψηλότερη τιμή</option>
                         </select>
                       </label>
-                    {/if}
-                    {#if catalog.sizes.length > 1 || catalog.size}
-                      <label>Μέγεθος
-                        <select name="size" value={catalog.size}>
-                          <option value="">Όλα</option>
-                          {#each catalog.sizes as size (size)}<option value={size}>{size}</option>{/each}
-                        </select>
+                      <label class="store-stock">
+                        <input type="checkbox" name="stock" value="available" checked={catalog.stockOnly} data-testid="shop-stock" />
+                        Μόνο σε απόθεμα
                       </label>
-                    {/if}
-                    <label class="store-stock">
-                      <input type="checkbox" name="stock" value="available" checked={catalog.stockOnly} data-testid="shop-stock" />
-                      Μόνο σε απόθεμα
-                    </label>
-                    <button class="public-button" type="submit" data-testid="shop-apply">Εφαρμογή φίλτρων</button>
-                    {#if filtered}
-                      <a href="/shop?tab=merchandise" data-testid="shop-clear"><Icon name="close" size={16}/>Καθαρισμός φίλτρων</a>
-                    {/if}
-                  </form>
+                      <button class="public-button" type="submit" data-testid="shop-apply">Εφαρμογή φίλτρων</button>
+                    </form>
+                  </details>
+                {/key}
+                {#if filtered}
+                  <div class="applied">
+                    <ul aria-label="Επιλεγμένα φίλτρα">
+                      {#each choices as item}<li>{item}</li>{/each}
+                    </ul>
+                    <a href="/shop?tab=merchandise" data-testid="shop-clear"><Icon name="close" size={16}/>Καθαρισμός φίλτρων</a>
+                  </div>
+                {/if}
                 <div class="store-products">
                 {#each catalog.items as product (product.id)}
                   <article class="store-product" data-testid={'product-' + product.id}>
-                    {#if product.image_url}<div class="store-product-image"><PublicImage src={product.image_url} alt={product.name} /></div>{/if}
+                    {#if product.image_url}
+                      <div class="store-product-image"><PublicImage src={product.image_url} alt={product.name} /></div>
+                    {:else}
+                      <div class="no-photo"><Icon name="bag" size={32}/>Χωρίς φωτογραφία</div>
+                    {/if}
                     <div class="store-product-copy">
-                      <p class="store-meta">{product.category} · {product.organization_id === 'lefteria_fc_academy' ? 'Ακαδημία' : 'Λευτεριά FC'}</p>
+                      <p class="store-meta">{product.category} · {teamLabel(product.organization_id)}</p>
                       <h3>{product.name}</h3>
                       <div class="store-product-value">
                         <strong>{formatShopPrice(product.price)}</strong>
@@ -226,6 +299,11 @@
   .store-ticket,.store-product { min-width:0;overflow-wrap:anywhere;border:1px solid var(--store-line); }
   .store-ticket-list { gap:10px;margin-top:14px; }
   .store-ticket { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:0 clamp(12px,2vw,24px);background:var(--store-surface);border-inline-start:3px solid var(--store-accent); }
+  .ticket-filters {margin-top:16px}
+  .store-ticket-copy {display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:14px}
+  .ticket-mark {display:grid;place-items:center;aspect-ratio:1;border:1px solid var(--store-line);color:var(--store-accent);background:var(--store-ink);border-radius:50%}
+  .store-ticket.sold {border-inline-start-color:var(--store-line)}
+  .sold .ticket-mark {color:var(--store-muted)}
   .store-ticket-copy,.store-ticket-value,.store-product-copy { min-width:0;padding:clamp(13px,2.4vw,20px) 0; }
   .store-ticket-value {
     display:grid;align-content:center;justify-items:end;gap:3px;
@@ -241,6 +319,23 @@
   .store-filters { display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:16px;background:var(--store-surface); }
   .store-filters label { display:grid;flex:1 1 9rem;gap:6px;min-width:0;font-size:.875rem;font-weight:700; }
   .store-filters .store-search { flex:2 1 14rem; }
+  .product-search {background:var(--store-surface);border:1px solid var(--store-line);min-width:0}
+  .product-search summary,.applied,.applied ul,.applied a {display:flex;align-items:center;gap:10px}
+  .product-search summary {min-height:50px;padding:12px 16px;cursor:pointer;font-weight:700;list-style:none}
+  .product-search summary::-webkit-details-marker {display:none}
+  .product-search summary :global(svg) {flex:none;color:var(--store-accent)}
+  .product-search summary :global(svg:last-child) {margin-inline-start:auto;transform:rotate(90deg)}
+  .product-search[open] summary {border-bottom:1px solid var(--store-line)}
+  .product-search[open] summary :global(svg:last-child) {transform:rotate(-90deg)}
+  .applied,.applied ul {flex-wrap:wrap}
+  .applied ul {padding:0;list-style:none;margin:0;gap:6px;min-width:0}
+  .applied li {padding:6px 12px;border:1px solid var(--store-line);background:var(--store-surface);overflow-wrap:anywhere}
+  .applied a {color:var(--store-accent);margin-inline-start:auto;min-height:44px;text-underline-offset:4px}
+  @media(min-width:768px){
+    .product-search .store-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+    .product-search .store-search {grid-column:1/-1}
+    .product-search .public-button {width:100%;white-space:normal;min-height:44px}
+  }
   .store-search span { display:flex;align-items:center;position:relative;min-width:0; }
   .store-search :global(svg) { position:absolute;inset-inline-start:12px;color:var(--store-muted);pointer-events:none; }
   .store-filters select,.store-search input {
@@ -259,6 +354,8 @@
   .store-products { grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:var(--lf-layout-card-gap,16px); }
   .store-product { display:flex;flex-direction:column;background:var(--store-surface); }
   .store-product:focus-within { border-color:var(--store-accent); }
+  .no-photo {display:grid;place-content:center;justify-items:center;gap:12px;aspect-ratio:1;color:var(--store-muted);background:linear-gradient(112deg,transparent 58%,var(--store-line) 58% 60%,transparent 60% 62%,var(--store-line) 62% 64%,transparent 64%),var(--store-ink)}
+  .no-photo :global(svg) {color:var(--store-accent)}
   .store-product-image { aspect-ratio:1;overflow:hidden;background:var(--store-text); }
   .store-product-image :global(img) { display:block;width:100%;height:100%;object-fit:contain; }
   .store-product-copy { display:flex;flex-direction:column;flex:1;padding:clamp(14px,1.5vw,22px); }
@@ -279,13 +376,16 @@
     .store-masthead { gap:8px; }
     .store-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px; }
     .store-filters .store-search,.store-filters a { grid-column:1/-1; }
-    .store-filters label:has(select):has(+ .store-stock):nth-of-type(2) { grid-column:1/-1; }
+    .ticket-filters label:first-child:has(select):has(+ .store-stock),
+    .store-merchandising label:nth-of-type(even):has(select):has(+ .store-stock) { grid-column:1/-1; }
     .store-filters a { justify-content:center; }
     .store-filters .store-stock { font-size:.875rem; }
     .store-filters .public-button { white-space:normal;min-width:0; }
     .store-stock input { flex:none; }
   }
   @media(max-width:580px) {
+    .store-ticket-copy {grid-template-columns:34px minmax(0,1fr);gap:10px}
+    .no-photo {aspect-ratio:auto;min-height:110px}
     .store-ticket { grid-template-columns:minmax(0,1fr);gap:0; }
     .store-ticket-value { display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-inline-start:0;border-top:1px dashed var(--store-line);padding-inline-start:0; }
     .store-ticket-value .store-enquiry { width:100%;justify-content:space-between; }

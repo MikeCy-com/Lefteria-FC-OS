@@ -429,7 +429,7 @@
       {/if}
 
       {#if liveIds.has('payabl')}
-        <details class="admin-nav-disclosure" open={active==='finance'}
+        <details class="admin-nav-disclosure" open={active==='finance'||isCurrentLink('/admin/settings/pos-vat')}
           data-testid="admin-commerce-navigation">
           <summary class="admin-nav-category" data-testid="admin-commerce-category">
             <PublicIcon name="scale" size={19}/><span>Οικονομικά</span><PublicIcon name="chevron" size={13}/>
@@ -449,7 +449,7 @@
       {/if}
 
       {#if liveIds.has('staff') || liveIds.has('users') || liveIds.has('club') || linksFor('management',['providers','onboarding']).length}
-        <details class="admin-nav-disclosure" open={['staff','users','club','onboarding','settings'].includes(active)}>
+        <details class="admin-nav-disclosure" open={['staff','users','club','onboarding','settings'].includes(active) && !isCurrentLink('/admin/settings/pos-vat')}>
           <summary class="admin-nav-category"><PublicIcon name="lock" size={19}/><span>Διαχείριση & ρυθμίσεις</span><PublicIcon name="chevron" size={13}/></summary>
           <div class="admin-nav-links">
             {#if liveIds.has('staff')}<a href="/admin/staff" aria-current={active==='staff'?'page':undefined}>Προσωπικό & προπονητές</a>{/if}
@@ -464,7 +464,7 @@
       {/if}
       <!-- Settings remains the entry point for infrastructure and configuration. -->
       <a class="admin-nav-settings-home" href="/admin/settings"
-        aria-current={active==='settings'?'page':undefined}
+        aria-current={isCurrentLink('/admin/settings')?'page':undefined}
         data-testid="admin-settings-link"><PublicIcon name="file" size={19}/> <span>Ρυθμίσεις & πρόσβαση</span></a>
       <div class="admin-site-links">
         <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Δημόσια ιστοσελίδα <PublicIcon name="external" size={15}/></a>

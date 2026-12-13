@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext, onMount } from 'svelte';
+  import { getContext, onMount, tick } from 'svelte';
   import { browser } from '$app/env';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -23,6 +23,7 @@
     active: boolean; version: number; variants: Variant[] };
   type Catalog = { organization_id: Organization; categories: Category[]; products: Product[] };
   const auth = getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
+  const actorId = $derived($auth.session?.user.id);
 
   const assignments = $derived(
     $auth.status === 'authenticated' && $auth.session &&
@@ -41,6 +42,35 @@
   );
   let owner = $state<Organization | null>(null);
   let catalog = $state<Catalog | null>(null);
+  let cashierView = $state<'shifts'|'install'>('shifts');
+  let registerLocked = $state(false);
+  let productQuery = $state('');
+  let categoryQuery = $state('');
+  let categoryFilter = $state('');
+  let productState = $state<'all'|'active'|'archived'>('all');
+  const normalize = (text:string) => text.normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().trim();
+  const keyword = $derived(normalize(productQuery));
+  const filteredCategories = $derived(catalog?.categories.filter(c =>
+    normalize(c.name).includes(normalize(categoryQuery))) ?? []);
+  const filteredProducts = $derived(catalog?.products.filter(p =>
+    (!categoryFilter || p.category_id===categoryFilter) &&
+    (productState==='all' || p.active===(productState==='active')) &&
+    (!keyword || normalize(p.name).includes(keyword) || p.variants.some(v =>
+      normalize(v.name).includes(keyword) || normalize(v.id).includes(keyword)))) ?? []);
+  function clearProducts(){
+    productQuery='';categoryFilter='';productState='all';
+  }
+  async function focusControl(id:string){
+    await tick();
+    document.getElementById(id)?.focus();
+  }
+  function browseCategory(id:string){
+    clearProducts();
+    categoryFilter=id;
+    window.location.hash='pos-products-heading';
+    sectionHash=window.location.hash;
+    void focusControl('pos-product-query');
+  }
   let busy = $state(false);
   let unavailable = $state(false);
   let retry = $state(0);
@@ -82,6 +112,8 @@
     // Native fragment history does not remount editors or discard drafts.
     window.location.hash=section;
     sectionHash=window.location.hash;
+    if(section==='pos-products-heading'&&showProductForm)void focusControl('pos-product-name');
+    if(section==='pos-categories-heading'&&showCategoryForm)void focusControl('pos-category-name');
   }
 
   let showCategoryForm = $state(false);
@@ -119,9 +151,10 @@
     productVariants = [newVariant(1)];
     productError = null;
     showProductForm = true;
+    void focusControl('pos-product-name');
   }
   function editProduct(product: Product) {
-    if (!canEdit || !catalog) return;
+    if (!canEdit || !catalog || showProductForm) return;
     editingProductId = product.id;
     productVersion = product.version;
     productCategory = product.category_id;
@@ -135,6 +168,7 @@
     }));
     productError = null;
     showProductForm = true;
+    void focusControl('pos-product-name');
   }
   function centsFromEuros(value: string): number | null {
     if (!/^\d{1,6}([.,]\d{1,2})?$/.test(value)) return null;
@@ -160,7 +194,7 @@
     }));
   }
   async function saveProduct() {
-    if (!browser || !canEdit || !owner || !showProductForm || productWriting ||
+    if (!browser || !canEdit || !owner || !showProductForm || productWriting || registerLocked ||
         !catalog || busy || writing) return;
     const selectedOwner = owner;
     const userId = $auth.session?.user.id;
@@ -270,6 +304,7 @@
 
   function createCategory() {
     showCategoryForm = true;
+    void focusControl('pos-category-name');
     editingId = null;
     expectedVersion = null;
     categoryName = '';
@@ -278,7 +313,9 @@
   }
 
   function editCategory(category: Category) {
+    if (!canEdit || showCategoryForm) return;
     showCategoryForm = true;
+    void focusControl('pos-category-name');
     editingId = category.id;
     expectedVersion = category.version;
     categoryName = category.name;
@@ -287,7 +324,7 @@
   }
 
   async function saveCategory() {
-    if (!browser || !canEdit || !owner || !showCategoryForm || writing) return;
+    if (!browser || !canEdit || !owner || !showCategoryForm || writing || registerLocked) return;
     const trimmed = categoryName.trim();
     if (!trimmed || trimmed.length > 100 || trimmed !== categoryName) {
       writeError = 'Εισαγάγετε όνομα χωρίς περιττά κενά (έως 100 χαρακτήρες).';
@@ -346,7 +383,8 @@
   $effect(() => {
     const selected = owner;
     const permission = canEdit;
-    void selected; void permission;
+    void selected; void permission; void actorId;
+    categoryQuery='';clearProducts();cashierView='shifts';
     showCategoryForm = false;
     editingId = null;
     expectedVersion = null;
@@ -419,38 +457,47 @@
 {#if $auth.status === 'authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="pos" busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if $auth.session.user.role === 'cashier'}
-      <section class="admin-panel" data-testid="admin-pos-cashier-only">
-        <p class="admin-eyebrow">POS · ΠΡΟΣΩΠΙΚΟ ΤΑΜΕΙΟΥ</p>
+      <header class="admin-workspace-intro" data-testid="admin-pos-cashier-only">
         <h1>Το ταμείο μου</h1>
-        <p class="admin-muted">Μόνο το ταμείο που σας ανέθεσε ο Super Admin.
-          Δεν παρέχονται δικαιώματα τιμολόγησης, αποθήκης, διαχείρισης παιδιών,
-          αλλαγής τοποθεσίας ή έγκρισης επιστροφών.</p>
-      </section>
-      {#if cashierOwner}
-        <AdminPosTerminalLink/>
-        <AdminPosCashierShiftsPanel owner={cashierOwner}
-          actorId={$auth.session.user.id}
-          onExpired={()=>void auth.bootstrap()} onRevoked={()=>void auth.bootstrap()}/>
+        <p>Διαχειριστείτε τη βάρδια σας στο ταμείο που σας έχει ανατεθεί.</p>
+      </header>
+      {#if cashierOwner&&hasAdminPermission($auth.session.user.permissions,'shop:operate')}
+        <span class="admin-organization-context-label">{$auth.session.user.organizations.find(org=>org.id===cashierOwner)?.name}</span>
+        <div class="admin-workspace-tabs" role="group" aria-label="Εργασίες ταμία">
+          <button type="button" aria-pressed={cashierView==='shifts'} onclick={()=>cashierView='shifts'}>Βάρδια ταμείου</button>
+          <button type="button" aria-pressed={cashierView==='install'} onclick={()=>cashierView='install'}>Εφαρμογή POS</button>
+        </div>
+        <div hidden={cashierView!=='shifts'}>
+          <AdminPosCashierShiftsPanel owner={cashierOwner}
+            actorId={$auth.session.user.id}
+            onExpired={()=>void auth.bootstrap()} onRevoked={()=>void auth.bootstrap()}/>
+        </div>
+        <div hidden={cashierView!=='install'}><AdminPosTerminalLink/></div>
       {:else}
         <section class="admin-panel" role="alert">Δεν υπάρχει ενεργή ανάθεση οργανισμού για ταμείο.</section>
       {/if}
     {:else if assignments.length}
       <div class="admin-pos" data-testid="admin-pos-catalog">
-        <p class="admin-eyebrow">POS & ΚΑΤΑΣΤΗΜΑ · ΙΔΙΩΤΙΚΟΣ ΚΑΤΑΛΟΓΟΣ</p>
-        <h1>POS & κατάστημα</h1>
-        {#if $auth.session.user.role==='super_admin'}<AdminPosTerminalLink/>{/if}
-        <p class="admin-muted">Διαχειριστείτε ταμεία, βάρδιες, προϊόντα και τιμές. Οι διαθέσιμες ενέργειες εξαρτώνται από τα δικαιώματά σας. Η παραγωγική διασύνδεση πληρωμών και οι ανεπαλήθευτες πωλήσεις παραμένουν ανενεργές.</p>
-        <section class="admin-panel admin-pos-owner" aria-label="Επιλογή οργανισμού καταλόγου">
-          <span class="admin-organization-context-label" data-testid="admin-pos-organization">{assignments.find(org => org.id === owner)?.name ?? 'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
+        <header class="admin-workspace-intro">
+          <h1>POS & κατάστημα</h1>
+          <p>Η παραγωγική διασύνδεση πληρωμών και οι ανεπαλήθευτες πωλήσεις παραμένουν ανενεργές.</p>
+        </header>
+        {#if $auth.session.user.role==='super_admin'}
+          <details class="install"><summary>Εφαρμογή ταμείου · Εγκατάσταση POS</summary><AdminPosTerminalLink/></details>
+        {/if}
+        <section class="admin-pos-owner" aria-label="Επιλογή οργανισμού καταλόγου">
+          <span class="admin-organization-context-label" data-testid="admin-pos-organization" hidden={assignments.length>1}>{assignments.find(org => org.id === owner)?.name ?? 'Δεν υπάρχει εξουσιοδοτημένος οργανισμός'}</span>
           {#if assignments.length>1}
-            <div class="admin-pos-owner-actions" role="group" aria-label="Κατάλογοι POS">
+            <fieldset class="admin-pos-owner-actions" disabled={registerLocked} aria-label="Κατάλογοι POS">
               {#each assignments as org (org.id)}
                 <button class="admin-secondary" type="button" aria-pressed={owner===org.id}
                   disabled={busy||writing||productWriting||showCategoryForm||showProductForm}
-                  onclick={()=>{if(assignments.some(item=>item.id===org.id))owner=org.id;}}>{org.name}</button>
+                  onclick={()=>{if(!registerLocked&&assignments.some(item=>item.id===org.id))owner=org.id;}}>{org.name}</button>
               {/each}
-            </div>
-            <p class="admin-muted">Επιλέξτε τον κατάλογο για τη συγκεκριμένη εργασία. Οι πωλήσεις και τα ταμεία παραμένουν ξεχωριστά ανά οργανισμό.</p>
+            </fieldset>
+            {#if showCategoryForm||showProductForm}
+              <p class="admin-muted">Για αλλαγή οργανισμού, αποθηκεύστε ή ακυρώστε τις ανοιχτές φόρμες.</p>
+            {/if}
           {/if}
         </section>
         {#if busy}
@@ -470,6 +517,17 @@
             {#if canEdit && owner && $auth.session.user.role==='super_admin' && hasAdminPermission($auth.session.user.permissions,'finance:read')}<a href="#pos-finance" aria-current={activeSection==='pos-finance'?'page':undefined} onclick={event=>selectSection(event,'pos-finance')}>Οικονομικές κινήσεις</a>{/if}
             {#if owner && $auth.session.user.role==='super_admin'}<a href="#pos-stock" aria-current={activeSection==='pos-stock'?'page':undefined} onclick={event=>selectSection(event,'pos-stock')}>Απόθεμα ανά τοποθεσία</a>{/if}
           </nav>
+          {#if registerLocked&&activeSection!=='pos-shifts'}
+            <a class="pending" href="#pos-shifts" onclick={event=>selectSection(event,'pos-shifts')}>
+              Ολοκληρώστε την εκκρεμή πράξη ταμείου πριν αλλάξετε οργανισμό ή αποθηκεύσετε τον κατάλογο →
+            </a>
+          {/if}
+          {#if showCategoryForm&&activeSection!=='pos-categories-heading'}
+            <a class="pending" href="#pos-categories-heading" onclick={event=>selectSection(event,'pos-categories-heading')}>Συνέχεια επεξεργασίας κατηγορίας →</a>
+          {/if}
+          {#if showProductForm&&activeSection!=='pos-products-heading'}
+            <a class="pending" href="#pos-products-heading" onclick={event=>selectSection(event,'pos-products-heading')}>Συνέχεια επεξεργασίας προϊόντος →</a>
+          {/if}
           <div class="admin-pos-stats" aria-label="Στοιχεία πραγματικού καταλόγου">
             <div><span>Κατηγορίες</span><strong>{catalog.categories.length}</strong></div>
             <div><span>Προϊόντα</span><strong>{catalog.products.length}</strong></div>
@@ -484,6 +542,7 @@
           {/if}
           {#if canEdit && $auth.session && ['manager','super_admin'].includes($auth.session.user.role) && owner}
             <div id="pos-shifts" data-workspace-panel hidden={activeSection!=='pos-shifts'}><AdminPosCashierShiftsPanel owner={owner as Organization} actorId={$auth.session.user.id}
+              catalogWriting={writing||productWriting} onLockChange={locked=>registerLocked=locked}
               onExpired={()=>void auth.bootstrap()} onRevoked={()=>void auth.bootstrap()}/></div>
           {/if}
           {#if canEdit && $auth.session && $auth.session.user.role==='super_admin' &&
@@ -496,8 +555,7 @@
             <section class="admin-panel admin-pos-editor" aria-labelledby="pos-editor-heading" data-workspace-panel hidden={activeSection!=='pos-categories-heading'} data-testid="admin-pos-category-editor">
               <div class="admin-pos-editor-heading">
                 <div>
-                  <p class="admin-eyebrow">ΔΙΑΧΕΙΡΙΣΗ ΚΑΤΗΓΟΡΙΩΝ</p>
-                  <h2 id="pos-editor-heading">Κατηγορίες καταλόγου</h2>
+                  <h2 id="pos-editor-heading">{showCategoryForm?(editingId?'Επεξεργασία κατηγορίας':'Νέα κατηγορία'):'Κατηγορίες καταλόγου'}</h2>
                 </div>
                 {#if !showCategoryForm}
                   <button type="button" class="admin-secondary" disabled={writing} onclick={createCategory}>Προσθήκη κατηγορίας</button>
@@ -512,7 +570,7 @@
                     Ενεργή
                   </label>
                   <div class="admin-pos-form-actions">
-                    <button type="submit" class="admin-secondary" disabled={writing}>{writing ? 'Αποθήκευση…' : 'Αποθήκευση'}</button>
+                    <button type="submit" class="admin-secondary" disabled={writing||registerLocked}>{writing ? 'Αποθήκευση…' : 'Αποθήκευση'}</button>
                     <button type="button" class="admin-secondary" disabled={writing}
                       onclick={() => {showCategoryForm=false;writeError=null;}}>Ακύρωση</button>
                   </div>
@@ -527,8 +585,7 @@
             <section class="admin-panel admin-pos-editor" aria-labelledby="pos-products-editor-heading" data-workspace-panel hidden={activeSection!=='pos-products-heading'} data-testid="admin-pos-product-editor">
               <div class="admin-pos-editor-heading">
                 <div>
-                  <p class="admin-eyebrow">ΔΙΑΧΕΙΡΙΣΗ ΠΡΟΪΟΝΤΩΝ · ΤΙΜΕΣ ΣΕ €</p>
-                  <h2 id="pos-products-editor-heading">Προϊόντα & παραλλαγές</h2>
+                  <h2 id="pos-products-editor-heading">{showProductForm?(editingProductId?'Επεξεργασία προϊόντος':'Νέο προϊόν'):'Προϊόντα & παραλλαγές'}</h2>
                 </div>
                 {#if !showProductForm}
                   <button type="button" class="admin-secondary" disabled={productWriting || writing || !catalog.categories.some(c => c.active)}
@@ -540,7 +597,7 @@
                   onsubmit={event => {event.preventDefault(); void saveProduct();}}>
                   <div class="admin-pos-product-fields">
                     <label>Όνομα προϊόντος
-                      <input type="text" maxlength="100" required bind:value={productName} disabled={productWriting}/>
+                      <input id="pos-product-name" type="text" maxlength="100" required bind:value={productName} disabled={productWriting}/>
                     </label>
                     <label>Κατηγορία
                       <select required bind:value={productCategory} disabled={productWriting}>
@@ -590,7 +647,7 @@
                       }}>Προσθήκη παραλλαγής</button>
                   </div>
                   <div class="admin-pos-form-actions">
-                    <button type="submit" class="admin-secondary" disabled={productWriting || writing}>{productWriting ? 'Αποθήκευση…' : 'Αποθήκευση προϊόντος'}</button>
+                    <button type="submit" class="admin-secondary" disabled={productWriting || writing || registerLocked}>{productWriting ? 'Αποθήκευση…' : 'Αποθήκευση προϊόντος'}</button>
                     <button type="button" class="admin-secondary" disabled={productWriting}
                       onclick={() => {showProductForm=false;productError=null;}}>Ακύρωση</button>
                   </div>
@@ -608,18 +665,28 @@
               {#if !catalog.categories.length}
                 <p class="admin-muted" data-testid="admin-pos-empty-categories">Δεν υπάρχουν καταχωρισμένες κατηγορίες.</p>
               {:else}
+                <div class="catalog-filter">
+                  <label>Αναζήτηση κατηγορίας<input type="search" bind:value={categoryQuery} /></label>
+                  {#if categoryQuery}<button type="button" class="admin-secondary" onclick={()=>categoryQuery=''}>Καθαρισμός</button>{/if}
+                </div>
+                <p class="catalog-results" role="status">{filteredCategories.length} από {catalog.categories.length} κατηγορίες</p>
                 <ul class="admin-pos-categories">
-                  {#each catalog.categories as category (category.id)}
+                  {#each filteredCategories as category (category.id)}
                     <li>
-                      <span>{category.name}</span>
+                      <strong>{category.name}</strong>
                       <div class="admin-pos-category-actions">
                         <span class:inactive={!category.active} class="admin-pos-state">{category.active ? 'Ενεργή' : 'Αρχειοθετημένη'}</span>
+                        <button type="button" class="admin-secondary" aria-label={'Προϊόντα · '+category.name}
+                          onclick={()=>browseCategory(category.id)}>Προϊόντα →</button>
                         {#if canEdit}
-                          <button type="button" class="admin-secondary" disabled={writing}
+                          <button type="button" class="admin-secondary" disabled={writing||showCategoryForm}
+                            aria-label={'Επεξεργασία · '+category.name}
                             onclick={() => editCategory(category)}>Επεξεργασία</button>
                         {/if}
                       </div>
                     </li>
+                  {:else}
+                    <li>Δεν βρέθηκε κατηγορία.</li>
                   {/each}
                 </ul>
               {/if}
@@ -629,25 +696,56 @@
               {#if !catalog.products.length}
                 <p class="admin-muted" data-testid="admin-pos-empty-products">Δεν υπάρχουν καταχωρισμένα προϊόντα.</p>
               {:else}
+                <div class="catalog-filter">
+                  <label>Αναζήτηση προϊόντος
+                    <input type="search" id="pos-product-query" bind:value={productQuery} placeholder="Όνομα, παραλλαγή ή κωδικός"/>
+                  </label>
+                  <label>Κατηγορία
+                    <select bind:value={categoryFilter}>
+                      <option value="">Όλες</option>
+                      {#each catalog.categories as category (category.id)}
+                        <option value={category.id}>{category.name}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  <label>Κατάσταση
+                    <select bind:value={productState}>
+                      <option value="all">Όλα</option>
+                      <option value="active">Ενεργά</option>
+                      <option value="archived">Αρχειοθετημένα</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="catalog-results">
+                  <span role="status">{filteredProducts.length} από {catalog.products.length} προϊόντα</span>
+                  {#if productQuery||categoryFilter||productState!=='all'}
+                    <button class="admin-secondary" type="button" onclick={clearProducts}>Καθαρισμός</button>
+                  {/if}
+                </div>
                 <ul class="admin-pos-products" data-testid="admin-pos-products">
-                  {#each catalog.products as product (product.id)}
+                  {#each filteredProducts as product (product.id)}
                     <li>
                       <div class="admin-pos-product-title">
                         <div><h3>{product.name}</h3><small>{catalog.categories.find(c => c.id === product.category_id)?.name ?? '—'}</small></div>
                         <div class="admin-pos-category-actions">
                           <span class:inactive={!product.active} class="admin-pos-state">{product.active ? 'Ενεργό' : 'Αρχειοθετημένο'}</span>
                           {#if canEdit}
-                            <button type="button" class="admin-secondary" disabled={productWriting || writing}
+                            <button type="button" class="admin-secondary" disabled={productWriting || writing || showProductForm}
+                              aria-label={'Επεξεργασία · '+product.name}
                               onclick={() => editProduct(product)}>Επεξεργασία</button>
                           {/if}
                         </div>
                       </div>
                       <ul class="admin-pos-variants">
                         {#each product.variants as variant (variant.id)}
-                          <li><div><strong>{variant.name}</strong><small>Κόστος {euro(variant.cost_cents)}</small></div><span>{euro(variant.price_cents)}</span></li>
+                          <li><div><strong>{variant.name}</strong><small>{variant.id} · Κόστος {euro(variant.cost_cents)}</small></div><span>{euro(variant.price_cents)}</span></li>
+                        {:else}
+                          <li>Δεν υπάρχουν παραλλαγές.</li>
                         {/each}
                       </ul>
                     </li>
+                  {:else}
+                    <li>Δεν βρέθηκε προϊόν με αυτά τα φίλτρα.</li>
                   {/each}
                 </ul>
               {/if}
@@ -673,16 +771,20 @@
 {/if}
 
 <style>
-  .admin-pos{width:100%;max-width:none;min-width:0}
+  .admin-pos{width:100%;max-width:none;min-width:0;overflow-wrap:anywhere}
+  .admin-pos-owner [hidden]{display:none}
+  .install summary,.pending{padding:10px 0;min-height:44px;color:var(--admin-accent);font-weight:600;cursor:pointer}
+  .pending{display:block}
+  .catalog-filter,.catalog-results{display:flex;align-items:end;flex-wrap:wrap;gap:10px}
+  .catalog-filter label{display:grid;min-width:0;flex:1 1 152px;gap:6px;color:var(--admin-muted);font-size:14px}
+  .catalog-filter label:first-child{flex:2 1 245px}
+  .catalog-filter :is(input,select){min-height:44px;min-width:0;width:100%;box-sizing:border-box}
+  .catalog-results{margin:12px 0;justify-content:space-between;align-items:center;font-size:14px;color:var(--admin-muted)}
   .admin-pos-grid.admin-pos-section-grid{grid-template-columns:minmax(0,1fr)}
-  .admin-pos-task-nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 20px}
-  .admin-pos-task-nav a{padding:10px 12px;border:1px solid var(--admin-line);border-radius:8px;color:inherit;text-decoration:none}
-  .admin-pos-task-nav a:is(:hover,:focus-visible){border-color:var(--admin-accent-border);color:var(--admin-accent)}
+  .admin-pos-task-nav{margin:12px 0}
   .admin-pos :is([id^="pos-"]){scroll-margin-top:100px}
-  .admin-pos-owner-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px}
+  .admin-pos-owner-actions{display:flex;flex-wrap:wrap;gap:8px;border:0;min-width:0;padding:0;margin:12px 0}
   .admin-pos-owner-actions button[aria-pressed=true]{border-color:var(--admin-accent-border);color:var(--admin-accent)}
-  .admin-pos>h1{margin:0 0 10px}
-  .admin-pos>.admin-muted{max-width:75ch;margin:0 0 20px}
   .admin-pos-owner{margin:0 0 15px}
   .admin-pos-editor{margin:0 0 15px}
   .admin-pos-editor-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -709,26 +811,35 @@
   .admin-pos-variant-row .admin-secondary{white-space:nowrap}
   @media(max-width:1050px){.admin-pos-variant-row{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-pos-variant-row .admin-secondary{justify-self:start}}
   @media(max-width:600px){.admin-pos-product-fields,.admin-pos-variant-row{grid-template-columns:minmax(0,1fr)}}
-  .admin-pos-owner label{display:block;color:var(--admin-muted);font-size:12px;margin-bottom:6px}
-  .admin-pos-owner select{width:min(100%,350px)}
   .admin-pos-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
-  .admin-pos-stats>div{display:flex;flex-direction:column;gap:5px;border:1px solid var(--admin-line);border-radius:12px;padding:15px;background:var(--admin-surface)}
-  .admin-pos-stats span{font-size:12px;color:var(--admin-muted)}
-  .admin-pos-stats strong{font-family:'Fira Sans Extra Condensed',sans-serif;font-size:29px;color:var(--admin-accent)}
+  .admin-pos-stats>div{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--admin-line);padding:6px}
+  .admin-pos-stats span{font-size:14px;color:var(--admin-muted)}
+  .admin-pos-stats strong{font-family:'Fira Sans Extra Condensed',sans-serif;font-size:22px;color:var(--admin-accent)}
   .admin-pos-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.8fr);align-items:start;gap:14px}
   .admin-pos-grid>section{min-width:0;margin:0}
   .admin-pos-categories,.admin-pos-products,.admin-pos-variants{padding:0;margin:0;list-style:none}
-  .admin-pos-categories>li{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:55px;border-top:1px solid var(--admin-line);padding:10px 0;font-size:13px}
-  .admin-pos-state{display:inline-flex;flex:0 0 auto;font-size:11px;color:var(--admin-accent);padding:5px 7px;border:1px solid var(--admin-line);border-radius:7px;background:var(--admin-tint)}
+  .admin-pos-categories>li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;min-height:55px;border-top:1px solid var(--admin-line);padding:10px 0;font-size:15px}
+  .admin-pos-state{display:inline-flex;flex:0 0 auto;font-size:13px;color:var(--admin-accent);padding:5px 7px;border-inline-start:2px solid currentColor;background:var(--admin-tint)}
   .admin-pos-state.inactive{background:var(--admin-soft);border-color:var(--admin-line);color:var(--admin-muted)}
-  .admin-pos-products>li{padding:15px 0;border-top:1px solid var(--admin-line)}
-  .admin-pos-product-title{display:flex;justify-content:space-between;align-items:start;gap:12px}
+  .admin-pos-products{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,385px),1fr));gap:12px}
+  .admin-pos-products>li{padding:14px;border:1px solid var(--admin-line);background:var(--admin-surface)}
+  .admin-pos-product-title{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:12px}
   .admin-pos-product-title h3{margin:0 0 4px;font-size:19px;overflow-wrap:anywhere}
-  .admin-pos-product-title small,.admin-pos-variants small{display:block;color:var(--admin-muted);font-size:11px}
+  .admin-pos-product-title small,.admin-pos-variants small{display:block;color:var(--admin-muted);font-size:13px}
   .admin-pos-variants{margin:12px 0 0 0;display:grid;gap:6px}
-  .admin-pos-variants li{display:flex;justify-content:space-between;gap:12px;padding:11px;border-radius:8px;background:var(--admin-surface)}
-  .admin-pos-variants strong{font-size:13px}
+  .admin-pos-variants li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--admin-line)}
+  .admin-pos-variants strong{font-size:15px}
   .admin-pos-variants>li>span{white-space:nowrap;color:var(--admin-accent);font-family:'Fira Sans Extra Condensed',sans-serif;font-size:19px}
   @media(max-width:800px){.admin-pos-grid{grid-template-columns:minmax(0,1fr)}}
-  @media(max-width:480px){.admin-pos-stats{gap:7px}.admin-pos-stats>div{padding:11px}.admin-pos-stats strong{font-size:25px}}
+  @media(max-width:620px){
+    .admin-pos-stats{gap:4px}
+    .admin-pos-stats>div{flex-direction:column;align-items:start;padding:4px}
+    .admin-pos-task-nav a,.admin-pos-owner-actions button{flex:auto}
+    .admin-pos-category-actions{justify-content:start}
+    .catalog-filter label{flex-basis:128px}
+  }
+  @media(max-width:375px){
+    .admin-pos .admin-pos-task-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .admin-pos-task-nav a{min-width:0;text-align:center}
+  }
 </style>

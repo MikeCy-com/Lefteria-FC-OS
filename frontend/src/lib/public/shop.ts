@@ -26,13 +26,37 @@ export function uniquePublishedItems<T extends { id: string; organization_id: st
   return [...byId.values()];
 }
 
-export function formatShopPrice(value: number | string): string {
-  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return '—';
+function priceValue(value: number | string): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
   const numeric = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 1_000_000) return '—';
+  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 1_000_000) return null;
+  return numeric;
+}
+
+export function formatShopPrice(value: number | string): string {
+  const numeric = priceValue(value);
+  if (numeric === null) return '—';
   return new Intl.NumberFormat('el-CY', {
     style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2
   }).format(numeric);
+}
+
+function teamFilter(rows: readonly {organization_id:string}[], query: URLSearchParams) {
+  const teams = [...new Set(rows.map(item => item.organization_id))];
+  const wanted = query.get('team') ?? '';
+  return { teams, team: teams.includes(wanted) ? wanted : '' };
+}
+
+export function ticketFilter(tickets: readonly ShopTicket[], query: URLSearchParams) {
+  const { teams, team } = teamFilter(tickets,query);
+  const types = [...new Set(tickets.map(ticket => ticket.ticket_type).filter(Boolean))];
+  const type = types.find(value => value === query.get('type')) ?? '';
+  const available = query.get('availability') === 'available';
+  return {
+    teams, team, types, type, available,
+    items: tickets.filter(ticket => (!team || team === ticket.organization_id) &&
+      (!type || type === ticket.ticket_type) && (!available || ticket.available === true))
+  };
 }
 
 export function merchandiseFilter(products: readonly ShopProduct[], query: URLSearchParams) {
@@ -47,16 +71,24 @@ export function merchandiseFilter(products: readonly ShopProduct[], query: URLSe
   const search = (query.get('q') ?? '').trim().slice(0, 80);
   const words = normalizeSearch(search).split(/\s+/).filter(Boolean);
   const stockOnly = query.get('stock') === 'available';
-  return {
-    categories, sizes, category, size, search, stockOnly,
-    items: products.filter(product => {
-      if (category && product.category !== category) return false;
-      if (size && !product.sizes.includes(size)) return false;
-      if (stockOnly && product.in_stock !== true) return false;
-      if (!words.length) return true;
-      const owner = product.organization_id === 'lefteria_fc_academy' ? 'Ακαδημία' : 'Λευτεριά FC';
-      const label = normalizeSearch([product.name,product.category,owner].join(' '));
-      return words.every(word => label.includes(word));
-    })
-  };
+  const { teams, team } = teamFilter(products, query);
+  const order = query.get('sort');
+  const sort = order === 'low' || order === 'high' ? order : '';
+  const items = products.filter(product => {
+    if (team && team !== product.organization_id) return false;
+    if (category && product.category !== category) return false;
+    if (size && !product.sizes.includes(size)) return false;
+    if (stockOnly && product.in_stock !== true) return false;
+    if (!words.length) return true;
+    const owner = product.organization_id === 'lefteria_fc_academy' ? 'Ακαδημία' : 'Λευτεριά FC';
+    const label = normalizeSearch([product.name,product.category,owner].join(' '));
+    return words.every(word => label.includes(word));
+  });
+  // Only sort the filtered copy. Missing prices follow known prices in either direction.
+  if (sort) items.sort((a,b) => {
+    const first = priceValue(a.price), second = priceValue(b.price);
+    if (first === null || second === null) return Number(first === null) - Number(second === null);
+    return sort === 'low' ? first - second : second - first;
+  });
+  return { categories, sizes, category, size, search, stockOnly, teams, team, sort, items };
 }

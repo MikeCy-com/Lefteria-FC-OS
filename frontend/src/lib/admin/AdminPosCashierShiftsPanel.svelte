@@ -8,13 +8,21 @@
     shift_id:string|null;opened_at:string|null;opening_cash_cents:number|null;
   };
   type Response={organization_id:Owner;total:number;registers:Register[]};
-  let {owner,actorId,onExpired,onRevoked}:{
+  let {owner,actorId,onExpired,onRevoked,catalogWriting=false,onLockChange}:{
     owner:Owner;actorId:string;onExpired:()=>void;onRevoked:()=>void
+    catalogWriting?:boolean;onLockChange?:(locked:boolean)=>void
   }=$props();
 
   let catalog=$state<Response|null>(null);
   let loading=$state(false);
   let writing=$state(false);
+  let checkoutLocked=$state(false);
+  const registerLocked=$derived(writing||checkoutLocked);
+  $effect(()=>{
+    const notify=onLockChange;
+    notify?.(registerLocked);
+    return ()=>notify?.(false);
+  });
   let error=$state('');
   let notice=$state('');
   let revision=$state(0);
@@ -144,7 +152,7 @@
     return()=>controller.abort();
   });
   async function submitShift(close:boolean){
-    if(!browser||writing||!selectedRegister||!catalog)return;
+    if(!browser||registerLocked||catalogWriting||!selectedRegister||!catalog)return;
     const register=selectedRegister,ownerAtStart=owner,actorAtStart=actorId;
     if(close&&!confirmedClose)return;
     const cents=money(close?counted:opening);
@@ -198,7 +206,9 @@
       <p class="admin-muted">Δεν υπάρχει ενεργό ταμείο ανατεθειμένο στον λογαριασμό σας.</p>
     {:else}
       <label>Ταμείο
-        <select bind:value={selected} onchange={()=>{
+        <select value={selected} disabled={registerLocked||catalogWriting} onchange={event=>{
+          if(registerLocked||catalogWriting){event.currentTarget.value=selected;return;}
+          selected=event.currentTarget.value;
           pendingOpenId='';pendingCloseId='';confirmedClose=false;counted='';
           report=null;reportError='';
         }}>
@@ -208,6 +218,9 @@
           {/each}
         </select>
       </label>
+      {#if registerLocked}
+        <p role="status" class="admin-muted">{writing?'Περιμένετε την επιβεβαίωση της βάρδιας.':'Ολοκληρώστε τη συναλλαγή πριν αλλάξετε ταμείο ή κλείσετε τη βάρδια.'}</p>
+      {/if}
       {#if selectedRegister}
         {#if selectedRegister.shift_id}
           <p>Ανοικτή βάρδια · {selectedRegister.opened_at
@@ -239,6 +252,7 @@
           {/if}
           <AdminPosCashierCheckoutPanel {owner} {actorId}
             registerId={selectedRegister.id} shiftId={selectedRegister.shift_id}
+            writePending={writing||catalogWriting} onLockChange={locked=>checkoutLocked=locked}
             {onExpired} onFinished={()=>{report=null;reportError='';}} />
           <label>Μετρημένα μετρητά κατά το κλείσιμο (€)
             <input type="text" inputmode="decimal" bind:value={counted}
@@ -249,7 +263,7 @@
             Επιβεβαιώνω ότι καταμέτρησα το ταμείο.
           </label>
           <button type="button" class="admin-secondary"
-            disabled={writing||!confirmedClose||money(counted)===null}
+            disabled={registerLocked||catalogWriting||!confirmedClose||money(counted)===null}
             onclick={()=>void submitShift(true)}>Κλείσιμο βάρδιας</button>
         {:else}
           <label>Αρχικά μετρητά (€)
@@ -257,7 +271,7 @@
               maxlength="10" oninput={()=>pendingOpenId=''}/>
           </label>
           <button type="button" class="admin-secondary"
-            disabled={writing||money(opening)===null}
+            disabled={registerLocked||catalogWriting||money(opening)===null}
             onclick={()=>void submitShift(false)}>Άνοιγμα βάρδιας</button>
         {/if}
       {/if}

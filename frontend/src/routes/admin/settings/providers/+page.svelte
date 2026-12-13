@@ -2,6 +2,7 @@
   import {getContext} from 'svelte';
   import {browser} from '$app/env';
   import {goto} from '$app/navigation';
+  import Icon from '../../../../lib/public/PublicIcon.svelte';
   import AdminFrame from '../../../../lib/admin/AdminFrame.svelte';
   import AdminSessionStatus from '../../../../lib/admin/AdminSessionStatus.svelte';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from '../../../../lib/admin/controller.ts';
@@ -20,11 +21,14 @@
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   let twilio=$state<TwilioStatus|null>(null);
   let payabl=$state<PayablStatus|null>(null);
-  let loading=$state(false),revision=$state(0);
+  let loading=$state(false),paymentLoading=$state(false),revision=$state(0);
   let error=$state(''),payablError=$state('');
   const isSuperAdmin=$derived($auth.session?.user.role==='super_admin');
-  const paymentOwner=$derived($auth.session?.user.organizations.find(
-    org=>org.id==='lefteria_fc_academy'||org.id==='lefteria_fc')?.id??null);
+  const organizations=$derived($auth.session?.user.organizations.filter(
+    org=>org.id==='lefteria_fc_academy'||org.id==='lefteria_fc')??[]);
+  let selection=$state<{actor:string;id:string}|null>(null);
+  const paymentOwner=$derived((selection?.actor===$auth.session?.user.id &&
+    organizations.find(org=>org.id===selection?.id)?.id)||organizations[0]?.id||null);
 
   function verifiedTwilio(raw:unknown):raw is TwilioStatus{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
@@ -49,9 +53,9 @@
     if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});
   });
   $effect(()=>{
-    const actor=$auth.session?.user.id,owner=paymentOwner,granted=isSuperAdmin;
+    const actor=$auth.session?.user.id,granted=isSuperAdmin;
     void revision;
-    twilio=null;payabl=null;error='';payablError='';loading=false;
+    twilio=null;error='';loading=false;
     if(!browser||!granted||!actor)return;
     const controller=new AbortController();
     loading=true;
@@ -63,7 +67,7 @@
         });
         if(controller.signal.aborted)return;
         if(response.status===401){auth.invalidateSession();return;}
-        if(response.status===403){void auth.bootstrap();return;}
+        if(response.status===403){error='Δεν υπάρχει πρόσβαση στις ρυθμίσεις SMS.';void auth.bootstrap();return;}
         if(!response.ok)throw Error('Δεν ήταν δυνατή η επιβεβαίωση των ρυθμίσεων Twilio.');
         const raw:unknown=await response.json();
         if(!verifiedTwilio(raw))throw Error('Η απάντηση Twilio δεν επαληθεύτηκε.');
@@ -74,7 +78,16 @@
         if(!controller.signal.aborted)loading=false;
       }
     })();
-    if(owner)void (async()=>{
+    return()=>controller.abort();
+  });
+  $effect(()=>{
+    const actor=$auth.session?.user.id,owner=paymentOwner;
+    void revision;
+    payabl=null;payablError='';paymentLoading=false;
+    if(!browser||!isSuperAdmin||!actor||!owner)return;
+    const controller=new AbortController();
+    paymentLoading=true;
+    void (async()=>{
       try{
         const response=await fetch('/api/admin/finance/payabl/status?organization_id='+
           encodeURIComponent(owner),{
@@ -83,7 +96,7 @@
           });
         if(controller.signal.aborted)return;
         if(response.status===401){auth.invalidateSession();return;}
-        if(response.status===403)return;
+        if(response.status===403){payablError='Δεν υπάρχει πρόσβαση στις πληρωμές αυτού του οργανισμού.';return;}
         if(!response.ok)throw Error('Η κατάσταση payabl. δεν είναι διαθέσιμη.');
         const raw:unknown=await response.json();
         if(!verifiedPayabl(raw))throw Error('Η απάντηση payabl. δεν επαληθεύτηκε.');
@@ -91,106 +104,96 @@
           payabl=raw;
       }catch(e){
         if(!controller.signal.aborted)payablError=e instanceof Error?e.message:'Η κατάσταση payabl. δεν είναι διαθέσιμη.';
+      }finally{
+        if(!controller.signal.aborted)paymentLoading=false;
       }
     })();
     return()=>controller.abort();
   });
 </script>
 
-<svelte:head><title>SMS / OTP & payabl. · Ρυθμίσεις | Λευτεριά FC OS</title></svelte:head>
+<svelte:head><title>Πάροχοι SMS και πληρωμών | Λευτεριά FC OS</title></svelte:head>
+
+{#snippet check(label:string, enabled:boolean)}
+  <div>
+    <dt>{label}</dt>
+    <dd class:ready={enabled}>{enabled?'Ναι':'Όχι'}</dd>
+  </div>
+{/snippet}
 
 {#if $auth.status==='authenticated' && $auth.session}
   <AdminFrame user={$auth.session.user} active="settings" busy={$auth.busy}
     onLogout={()=>void auth.logout()}>
     <div class="provider-settings" data-testid="admin-provider-settings">
-      <header class="provider-title admin-page-heading">
-        <div>
-          <h1>SMS / OTP & Πληρωμές</h1>
-          <p class="admin-muted">Κεντρικές διασυνδέσεις, επαληθευμένη κατάσταση και ασφαλής λειτουργία.</p>
-        </div>
-        {#if isSuperAdmin}
-          <button type="button" class="admin-secondary" disabled={loading}
-            data-testid="admin-provider-refresh" onclick={()=>revision++}>Ανανέωση κατάστασης</button>
-        {/if}
+      <header class="admin-workspace-intro">
+        <h1>Πάροχοι SMS και πληρωμών</h1>
+        <a href="/admin/settings#integration-settings"><Icon name="back" size={16}/> Ρυθμίσεις</a>
       </header>
       {#if !isSuperAdmin}
         <section class="admin-panel" role="alert">Οι ρυθμίσεις παρόχων είναι διαθέσιμες μόνο στον Super Admin.</section>
       {:else}
-        <section class="provider-card" aria-labelledby="twilio-heading" data-testid="admin-twilio-settings">
-          <div class="provider-row-heading">
-            <div><h2 id="twilio-heading">SMS / OTP (TWILIO)</h2>
-              <p>Διαμόρφωση αποστολής κωδικών OTP στην ιδιωτική εφαρμογή.</p></div>
-            <span class:ready={twilio?.ready} class="provider-state">
-              {twilio?.ready?'Ρυθμισμένο':loading?'Έλεγχος…':'Χρειάζεται έλεγχος'}
-            </span>
-          </div>
-          {#if twilio}
-            <div class="provider-health" role="status">
-              <strong>{twilio.ready?'Οι απαιτούμενες παράμετροι έχουν οριστεί':'Απαιτείται ολοκλήρωση διαμόρφωσης'}</strong>
-              <p>Ο έλεγχος αφορά τις παραμέτρους του διακομιστή, όχι επιτυχημένη παράδοση SMS.</p>
-              <div class="provider-checks">
-                <span>{twilio.account_sid_configured?'✓':'○'} Account SID</span>
-                <span>{twilio.auth_token_configured?'✓':'○'} Auth Token</span>
-                <span>{twilio.from_number_configured?'✓':'○'} Default From</span>
-                <span>Προαιρετικοί αποστολείς ρόλων: {twilio.role_senders_configured}</span>
-              </div>
-            </div>
-          {:else if error}
-            <p role="alert" class="provider-error">{error}</p>
+        <div class="toolbar">
+          {#if organizations.length}
+            <label>Οργανισμός πληρωμών
+              <select value={paymentOwner??''} onchange={event=>{
+                const id=event.currentTarget.value;
+                if($auth.session&&organizations.some(org=>org.id===id))selection={actor:$auth.session.user.id,id};
+              }}>
+                {#each organizations as org}<option value={org.id}>{org.name}</option>{/each}
+              </select>
+            </label>
           {/if}
-          <div class="provider-section">
-            <h3>ΔΙΑΠΙΣΤΕΥΤΗΡΙΑ TWILIO</h3>
-            <div class="provider-fields">
-              <div><span>ACCOUNT SID</span>
-                <strong>{twilio?.account_sid_configured?'Ρυθμισμένο · απόκρυψη τιμής':'Μη επιβεβαιωμένο'}</strong></div>
-              <div><span>AUTH TOKEN</span>
-                <strong>{twilio?.auth_token_configured?'•••••••••••• (κρυφό)':'Μη επιβεβαιωμένο'}</strong></div>
-              <div><span>DEFAULT FROM NUMBER</span>
-                <strong>{twilio?.from_number_configured?'Ρυθμισμένο · απόκρυψη αριθμού':'Μη επιβεβαιωμένο'}</strong></div>
+          <button type="button" class="admin-secondary" disabled={loading||paymentLoading}
+            data-testid="admin-provider-refresh" onclick={()=>revision++}>
+            {loading||paymentLoading?'Έλεγχος…':'Ανανέωση κατάστασης'}
+          </button>
+        </div>
+        <div class="services">
+          <section aria-labelledby="twilio-heading" data-testid="admin-twilio-settings" aria-busy={loading}>
+            <div class="title">
+              <h2 id="twilio-heading"><Icon name="phone" size={22}/> Twilio</h2>
+              <span class:ready={twilio?.ready} role="status">{loading?'Έλεγχος…':twilio?.ready?'Ρυθμισμένο':twilio?'Ελλιπείς ρυθμίσεις':'Χωρίς επαλήθευση'}</span>
             </div>
-            <p class="provider-note">Οι τιμές διατηρούνται στη διαμόρφωση του διακομιστή.
-              Η αλλαγή ή περιστροφή μυστικών δεν επιτρέπεται από αυτή τη σελίδα πριν ενεργοποιηθεί ελεγχόμενη, καταγεγραμμένη αποθήκευση.</p>
-          </div>
-          <div class="provider-section">
-            <h3>ΔΟΚΙΜΗ ΑΠΟΣΤΟΛΗΣ</h3>
-            <p>Δεν εκτελείται πραγματική αποστολή SMS από αυτόν τον πίνακα.
-              Η δοκιμή απαιτεί περιορισμό συχνότητας, ρητή εξουσιοδότηση και καταγραφή.</p>
-            <span class="provider-locked">Μη ενεργή · δεν αποστέλλεται SMS</span>
-          </div>
-        </section>
+            <p>Κωδικοί σύνδεσης μέσω SMS για την εφαρμογή μελών</p>
+            {#if error}<p role="alert">{error}</p>
+            {:else if twilio}
+              <dl>
+                {@render check('Αναγνωριστικό λογαριασμού (SID)',twilio.account_sid_configured)}
+                {@render check('Κλειδί πρόσβασης (Auth Token)',twilio.auth_token_configured)}
+                {@render check('Προεπιλεγμένος αριθμός',twilio.from_number_configured)}
+                <div><dt>Αποστολείς ανά ρόλο</dt><dd>{twilio.role_senders_configured}</dd></div>
+              </dl>
+            {/if}
+            <p class="guard"><Icon name="lock" size={18}/>Οι τιμές παραμένουν κρυφές. Ο έλεγχος ρυθμίσεων δεν αποστέλλει SMS και δεν επιβεβαιώνει παράδοση.</p>
+          </section>
 
-        <section class="provider-card" aria-labelledby="payabl-heading" data-testid="admin-payabl-settings">
-          <div class="provider-row-heading">
-            <div><h2 id="payabl-heading">PAYABL. · ΠΛΗΡΩΜΕΣ</h2>
-              <p>Επιβεβαιωμένη κατάσταση δοκιμαστικού περιβάλλοντος πληρωμών.</p></div>
-            <span class:ready={payabl?.configured} class="provider-state">
-              {payabl?.configured?'Sandbox ρυθμισμένο':'Χωρίς επαλήθευση'}
-            </span>
-          </div>
-          {#if payabl}
-            <div class="provider-health" role="status">
-              <strong>Περιβάλλον: SANDBOX</strong>
-              <div class="provider-checks">
-                <span>{payabl.payment_links?'✓':'○'} Δοκιμαστικοί σύνδεσμοι</span>
-                <span>Live συναλλαγές: ανενεργές</span>
-                <span>Συνδρομές: {payabl.subscriptions?'διαθέσιμες':'μη ενεργές'}</span>
-                <span>Επιστροφές: {payabl.refunds?'διαθέσιμες':'μη ενεργές'}</span>
-              </div>
+          <section aria-labelledby="payabl-heading" data-testid="admin-payabl-settings" aria-busy={paymentLoading}>
+            <div class="title">
+              <h2 id="payabl-heading"><Icon name="bag" size={22}/> payabl.</h2>
+              <span class:ready={payabl?.configured} role="status">{paymentLoading?'Έλεγχος…':payabl?.configured?'Ρυθμισμένο':payabl?'Χωρίς ρύθμιση':'Χωρίς επαλήθευση'}</span>
             </div>
-          {:else if payablError}
-            <p role="alert" class="provider-error">{payablError}</p>
-          {/if}
-          <div class="provider-section">
-            <h3>ΔΙΑΠΙΣΤΕΥΤΗΡΙΑ ΚΑΙ ΕΓΚΡΙΣΗ</h3>
-            <p>Τα μυστικά API, οι υπογραφές callback και τα στοιχεία merchant δεν επιστρέφονται στον browser.
-              Η πραγματική είσπραξη, οι επιστροφές και οι παραγωγικές συναλλαγές παραμένουν ξεχωριστά κλειδωμένες.</p>
-            <a class="provider-link" href={"/admin/finance?organization_id="+encodeURIComponent(paymentOwner??"lefteria_fc_academy")}
-              data-testid="admin-provider-payabl-finance">Άνοιγμα οικονομικών / payabl. sandbox ↗</a>
-            <a class="provider-link" href="/admin/settings/pos-vat"
-              data-testid="admin-provider-vat-settings">Ρυθμίσεις συντελεστών ΦΠΑ προϊόντων (προτάσεις)</a>
-          </div>
-        </section>
-        <p class="admin-muted provider-footnote">Αυτή η σελίδα δείχνει μόνο επαληθευμένη κατάσταση, χωρίς διαρροή διαπιστευτηρίων ή ενεργοποίηση παρόχου. Η αποθήκευση ρυθμίσεων απαιτεί ασφαλή διαχείριση μυστικών και έλεγχο αλλαγών.</p>
+            <p>Πληρωμές σε δοκιμαστικό περιβάλλον (sandbox)</p>
+            {#if !paymentOwner}<p>Δεν έχει εκχωρηθεί οργανισμός πληρωμών.</p>
+            {:else if payablError}<p role="alert">{payablError}</p>
+            {:else if payabl}
+              <dl>
+                {@render check('Δοκιμαστικοί σύνδεσμοι',payabl.payment_links)}
+                {@render check('Συνδρομές',payabl.subscriptions)}
+                {@render check('Επιστροφές',payabl.refunds)}
+                {@render check('Πληρωμές σε κάρτες προσωπικού',payabl.employee_card_payouts)}
+              </dl>
+            {/if}
+            <p class="guard"><Icon name="lock" size={18}/>Οι πραγματικές συναλλαγές είναι κλειδωμένες. Δεν εμφανίζονται στοιχεία πρόσβασης.</p>
+          </section>
+        </div>
+        {#if paymentOwner}
+          <nav aria-label="Οικονομικές ρυθμίσεις">
+            <a href={'/admin/finance?organization_id='+encodeURIComponent(paymentOwner)+'#finance-provider'}
+              data-testid="admin-provider-payabl-finance">Οικονομικά και δοκιμαστικές πληρωμές <Icon name="arrow" size={18}/></a>
+            <a href={'/admin/settings/pos-vat?organization_id='+encodeURIComponent(paymentOwner)}
+              data-testid="admin-provider-vat-settings">ΦΠΑ προϊόντων <Icon name="arrow" size={18}/></a>
+          </nav>
+        {/if}
       {/if}
     </div>
   </AdminFrame>
@@ -200,38 +203,29 @@
 {/if}
 
 <style>
-  .provider-settings{width:100%;min-width:0;display:grid;gap:15px}
-  .provider-title,.provider-row-heading{display:flex;justify-content:space-between;
-    gap:16px;align-items:center;flex-wrap:wrap}
-  .provider-title h1{margin:0 0 5px;font-size:clamp(22px,2vw,29px)}
-  .provider-title p,.provider-row-heading p{margin:0;font-size:12px;color:var(--admin-muted)}
-  .provider-card{border:1px solid var(--admin-line);background:var(--admin-surface);border-radius:8px;padding:17px;
-    display:grid;gap:15px;min-width:0}
-  .provider-row-heading h2{font:850 19px/1.2 'Fira Sans Extra Condensed',sans-serif;
-    margin:0 0 6px;color:var(--admin-text)}
-  .provider-state{border:1px solid var(--admin-line);background:var(--admin-tint);color:var(--admin-accent);border-radius:5px;
-    padding:6px 10px;font-size:12px;font-weight:700}
-  .provider-state.ready{border-color:var(--admin-success-border);background:var(--admin-soft);color:var(--admin-success-ink)}
-  .provider-health{background:var(--admin-soft);border:1px solid var(--admin-success-border);border-radius:6px;
-    padding:13px;color:var(--admin-success-ink)}
-  .provider-health strong{display:block;font-size:13px;margin-bottom:5px}
-  .provider-health p{font-size:11px;margin:0 0 12px;color:var(--admin-muted)}
-  .provider-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-    gap:10px;font-size:11.5px}
-  .provider-section{border-top:1px solid var(--admin-line);padding-top:14px;display:grid;gap:11px}
-  .provider-section h3{margin:0;font-size:13px;color:var(--admin-accent)}
-  .provider-section p{font-size:12px;color:var(--admin-muted);line-height:1.6;margin:0;max-width:100ch}
-  .provider-fields{display:grid;gap:10px}
-  .provider-fields>div{display:grid;gap:5px}
-  .provider-fields span{font-size:10px;font-weight:800;color:var(--admin-muted)}
-  .provider-fields strong{padding:10px 12px;min-height:40px;border:1px solid var(--admin-line);
-    border-radius:5px;background:var(--admin-surface);font-size:12px;font-weight:600;color:var(--admin-text)}
-  .provider-note{border-left:3px solid var(--admin-accent-border);padding:9px 11px;background:var(--admin-tint)}
-  .provider-locked{font-size:12px;color:var(--admin-accent)}
-  .provider-link{display:inline-flex;align-items:center;justify-self:start;min-height:44px;
-    border:1px solid var(--admin-accent-border);color:var(--admin-accent);padding:10px 13px;border-radius:5px;text-decoration:none}
-  .provider-link:focus-visible,.provider-settings button:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
-  .provider-error{color:var(--admin-error-ink);font-size:13px;border-left:3px solid var(--admin-error-border);padding:8px}
-  .provider-footnote{font-size:12px}
-  @media(max-width:650px){.provider-card{padding:13px}.provider-checks{grid-template-columns:1fr}}
+  .provider-settings {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0;overflow-wrap:anywhere}
+  .provider-settings header {margin:0;padding-bottom:12px}
+  .toolbar,.title,dl div,a,h2 {display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .title,.toolbar {flex-wrap:wrap}
+  .toolbar {align-items:end}
+  label {display:grid;gap:6px;min-width:0;flex:0 1 420px;font-weight:600}
+  select {width:100%;min-width:0;min-height:44px;background:var(--admin-surface);border:1px solid var(--admin-border);color:var(--admin-text);padding:8px;font:inherit}
+  .services,nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .services section {display:flex;flex-direction:column;gap:14px;border:1px solid var(--admin-line);border-top:3px solid var(--admin-accent);background:var(--admin-surface);padding:clamp(14px,2vw,24px)}
+  h2 {margin:0;font:800 26px/1.1 var(--admin-display)}
+  .provider-settings :global(svg) {flex:none}
+  .title span {padding:6px 10px;background:var(--admin-soft);font-weight:600}
+  .title span.ready,.ready {color:var(--admin-success-ink)}
+  .title span.ready {background:var(--admin-success-fill)}
+  dl,p,dd {margin:0}
+  dl div {min-height:48px;padding-block:10px;border-top:1px solid var(--admin-line)}
+  dd {font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+  p {color:var(--admin-muted);line-height:1.45}
+  p[role="alert"] {color:var(--admin-error-ink)}
+  .guard {display:flex;gap:10px;align-items:baseline;margin-top:auto;padding:12px;background:var(--admin-ink)}
+  .guard :global(svg),h2 :global(svg),a {color:var(--admin-accent)}
+  a {min-height:44px;width:fit-content;font-weight:600;text-underline-offset:4px}
+  nav a {width:100%;min-height:54px;border:1px solid var(--admin-accent-border);padding:12px 16px}
+  :is(a,select,button):focus-visible {outline:2px solid var(--admin-accent);outline-offset:3px}
+  @media(max-width:980px){.services,nav{grid-template-columns:minmax(0,1fr)}}
 </style>

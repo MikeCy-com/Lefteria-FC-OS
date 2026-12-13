@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
-import { formatShopPrice, merchandiseFilter, shopTab, uniquePublishedItems } from '../src/lib/public/shop.ts';
+import { formatShopPrice, merchandiseFilter, shopTab, ticketFilter, uniquePublishedItems } from '../src/lib/public/shop.ts';
 
 test('shop tab normalization and financial display reject malformed prices', () => {
   assert.equal(shopTab(new URL('https://fixture.test/shop')), 'tickets');
@@ -32,6 +32,30 @@ test('merchandise search handles Greek accents, owner, size and stock without hi
   assert.deepEqual(items({q:'Ακαδημια φανελα',stock:'available'}),[]);
   assert.deepEqual(items({q:'εμφανιση',size:'S',category:'Εμφάνιση'}),['junior']);
   assert.deepEqual(items({q:'τσαντα',size:'M'}),[]);
+});
+
+test('a ticket selection combines the published team, type and explicit availability',()=>{
+  const club={id:'match',organization_id:'lefteria_fc',ticket_type:'match',available:true};
+  const academy={...club,id:'academy',organization_id:'lefteria_fc_academy',available:false};
+  const rows=[club,academy,{...academy,id:'season',ticket_type:'seasonal',available:true},
+    {...club,id:'unknown',available:null}];
+  const ids=query=>ticketFilter(rows,new URLSearchParams(query)).items.map(item=>item.id);
+  assert.deepEqual(ids({team:academy.organization_id,type:'match'}),['academy']);
+  assert.deepEqual(ids({team:academy.organization_id,type:'match',availability:'available'}),[]);
+  assert.deepEqual(ids({availability:'available'}),['match','season']);
+  assert.deepEqual(ids({team:'private',type:'anything',availability:'unknown'}),rows.map(item=>item.id));
+});
+
+test('price order preserves the original catalog and keeps unknown prices last in both directions',()=>{
+  const prices=['12.00',null,0,9,'9',-1];
+  const rows=prices.map((price,id)=>({price,id,category:'Εμφάνιση',sizes:['M'],in_stock:true,
+    organization_id:id===0?'lefteria_fc_academy':'lefteria_fc'}));
+  const ids=query=>merchandiseFilter(rows,new URLSearchParams(query)).items.map(item=>item.id);
+  assert.deepEqual(ids({sort:'low'}),[2,3,4,0,1,5]);
+  assert.deepEqual(ids({sort:'high'}),[0,3,4,2,1,5]);
+  assert.deepEqual(ids({sort:'low',team:'lefteria_fc',size:'M'}),[2,3,4,1,5]);
+  assert.deepEqual(ids({sort:'unknown'}),[0,1,2,3,4,5]);
+  assert.deepEqual(rows.map(item=>item.price),prices);
 });
 
 test('shared catalog records appear once and cross-organization data is rejected', () => {
@@ -125,6 +149,11 @@ test('real SSR shop uses only safe public API and exposes tickets and merchandis
     assert.match(ticketsHTML, /Οι ηλεκτρονικές αγορές δεν είναι ακόμη διαθέσιμες/);
     assert.doesNotMatch(ticketsHTML, /data-testid="merchandise-section"|hidden-CRM-contact|<script>unsafe/);
 
+    const byTeam=await load({url:new URL('https://fixture.test/shop?team=lefteria_fc_academy&type=match')});
+    const teamHtml=render(Shop,{props:{data:byTeam}}).body;
+    assert.match(teamHtml,/data-testid="ticket-academy-ticket"/);
+    assert.doesNotMatch(teamHtml,/data-testid="ticket-match-ticket"/);
+    assert.match(teamHtml,/aria-label="Φίλτρα εισιτηρίων"/);
     const merchandise = await load({url:new URL('https://fixture.test/shop?tab=merchandise')});
     const html = render(Shop, {props:{data:merchandise}}).body;
     assert.match(html, /data-testid="merchandise-section"/);

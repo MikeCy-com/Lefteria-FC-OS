@@ -11,9 +11,10 @@
   type Done={receipt_id:string;receipt_number:number;total_cents:number;
     change_cents:number};
 
-  let {owner,actorId,registerId,shiftId,onExpired,onFinished}:{
+  let {owner,actorId,registerId,shiftId,onExpired,onFinished,writePending=false,onLockChange}:{
     owner:Owner;actorId:string;registerId:string;shiftId:string;
     onExpired:()=>void;onFinished:()=>void;
+    writePending?:boolean;onLockChange?:(locked:boolean)=>void;
   }=$props();
   let stock=$state<Stock|null>(null);
   let selected=$state<Record<string,number>>({});
@@ -54,7 +55,14 @@
   const changePreview=$derived(prepared&&cents(cashAmount)!==null&&
     (cents(cashAmount)??0)>=prepared.total_cents?(cents(cashAmount)??0)-prepared.total_cents:null);
   const canPrepare=$derived(!!stock?.fiscal_policies_approved&&validBasket&&
-    !prepared&&!complete&&!preparing);
+    !prepared&&!complete&&!preparing&&!writePending);
+  // A failed tender keeps the prepared sale and its retry ID until verified.
+  const checkoutLocked=$derived(preparing||!!prepared);
+  $effect(()=>{
+    const notify=onLockChange;
+    notify?.(checkoutLocked);
+    return ()=>notify?.(false);
+  });
   const stockResponse=(raw:unknown):raw is Stock=>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
     const v=raw as Record<string,unknown>;
