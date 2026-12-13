@@ -42,8 +42,8 @@
   let focusedStep: MobileLoginStep | null = null;
   let phoneInput = $state<HTMLInputElement>();
   let otpInput = $state<HTMLInputElement>();
-  let registrationHeading = $state<HTMLHeadingElement>();
-  let roleHeading = $state<HTMLHeadingElement>();
+  let heading = $state<HTMLHeadingElement>();
+  const titles = {phone:'Σύνδεση στην εφαρμογή', otp:'Κωδικός SMS', choose_role:'Επίλεξε ρόλο', fan_register:'Εγγραφή φιλάθλου'};
   const isBusy = $derived(busy || submitting);
   const returnLabel = $derived(returnMatch?.label ?? (returnChannel ? FAN_MEMBER_CHANNELS[returnChannel] : returnTab && returnTab !== 'home' ? TAB_NAMES[returnTab] : null));
 
@@ -53,12 +53,22 @@
     void tick().then(() => {
       if (current !== step || isBusy || focusedStep === current) return;
       const target = current === 'phone' ? phoneInput : current === 'otp' ? otpInput :
-        current === 'fan_register' ? registrationHeading : roleHeading;
+        heading;
       if (target) {
         target.focus({preventScroll:true});
+        const bounds=target.getBoundingClientRect();
+        if(bounds.top<0 || bounds.bottom>(window.visualViewport?.height??window.innerHeight))
+          target.scrollIntoView({block:'center'});
         focusedStep = current;
       }
     });
+  });
+
+  $effect(() => {
+    if (step === 'otp' && error && !isBusy) {
+      otpInput?.focus();
+      otpInput?.select();
+    }
   });
 
   async function run(action: () => UiAction) {
@@ -85,7 +95,7 @@
         onchange={event => { rememberDays = event.currentTarget.checked ? 30 : null; }} />
       Να θυμάσαι αυτή τη συσκευή
     </label>
-    <div class="remember-duration">
+    <div class="remember-duration" hidden={rememberDays===null}>
       <label for={`${id}-remember`}>Διάρκεια</label>
       <select id={`${id}-remember`} value={String(rememberDays ?? 30)}
         onchange={(event) => selectRemember(event.currentTarget.value)} disabled={isBusy || rememberDays === null} data-testid="remember-days">
@@ -111,18 +121,19 @@
       <p>ΛΕΥΤΕΡΙΑ FC</p>
       <span>Μία Ομάδα <b>•</b> Ένα Όνειρο</span>
     </div>
-    <aside class="login-welcome app-hero">
+    <aside class="login-welcome app-hero has-photo">
       <img src="/mobile/club-logo.png" alt="" width="120" height="120" />
       <h2>ΛΕΥΤΕΡΙΑ FC</h2>
-      <p>Πρόγραμμα, ενημερώσεις και νέα της Λευτεριάς FC.</p>
+      <p>Μία ομάδα. Ένα όνειρο.</p>
     </aside>
     <div class="login-form-panel app-surface">
-      <h1>Σύνδεση στην εφαρμογή</h1>
+      <h1 bind:this={heading} tabindex="-1">{titles[step]}</h1>
       {#if matchUnavailable}<p class="return-intent" role="status">Η συμμετοχή σε αυτόν τον αγώνα δεν είναι διαθέσιμη. Μετά τη σύνδεση θα ανοίξει η αρχική του ρόλου σου.</p>{/if}
       {#if returnLabel && step !== 'choose_role'}
         <p class="return-intent" data-testid="login-intended-tab">Συνδέσου για πρόσβαση στη σελίδα <strong>{returnLabel}</strong>.</p>
-      {:else if step === 'phone'}
-        <p class="intro phone-explanation">Θα λάβεις έναν κωδικό σύνδεσης με SMS.</p>
+      {/if}
+      {#if step === 'phone'}
+        <p class="intro phone-explanation">Θα λάβεις έναν εξαψήφιο κωδικό με SMS.</p>
       {/if}
 
       {#if error}<p class="error" role="alert" id={`${id}-error`} data-testid="login-error">{error}</p>{/if}
@@ -144,14 +155,13 @@
             </button>
           </fieldset>
           <div class="signup-prompt">
-            <p>Δεν είσαι μέλος της Λευτεριά FC;</p>
-            <button type="button" class="text-button accent" disabled={isBusy} onclick={() => changeStep('fan_register')} data-testid="fan-register-link" aria-label="Εγγράψου τώρα ως φίλαθλος">Εγγράψου Τώρα →</button>
+            <p>Θέλεις λογαριασμό φιλάθλου;</p>
+            <button type="button" class="text-button accent" disabled={isBusy} onclick={() => changeStep('fan_register')} data-testid="fan-register-link" aria-label="Εγγράψου τώρα ως φίλαθλος">Εγγράψου τώρα →</button>
           </div>
         </form>
       {:else if step === 'fan_register'}
         <form onsubmit={(event) => { event.preventDefault(); void run(() => onRegisterFan({ firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim(), birthday })); }} data-testid="fan-register-step">
-          <h2 bind:this={registrationHeading} tabindex="-1">Γίνε φίλος της Λευτεριάς</h2>
-          <p class="intro">Νέα, αγώνες, προβλέψεις &amp; περισσότερα</p>
+          <p class="intro">Για νέα, αγώνες και προβλέψεις. Θα επιβεβαιώσεις το τηλέφωνό σου με SMS.</p>
           <fieldset disabled={isBusy}>
             <label for={`${id}-first-name`}>Όνομα <span aria-hidden="true">*</span></label>
             <input id={`${id}-first-name`} autocomplete="given-name" placeholder="π.χ. Γιώργος" bind:value={firstName} required maxlength="100" data-testid="fan-first-name-input" />
@@ -169,12 +179,9 @@
         </form>
       {:else if step === 'otp'}
         <form onsubmit={(event) => { event.preventDefault(); void run(() => onVerifyOtp(code, rememberDays)); }} data-testid="otp-step">
-          <div class="step-icon"><MobileIcon name="crest" size={25} /></div>
-          <h2>Εισάγετε τον κωδικό</h2>
-          <p class="intro">Στάλθηκε στο <strong>{phone}</strong></p>
+          <p class="intro">Στείλαμε τον κωδικό στο <strong>{phone}</strong>.</p>
           {#if detectedRole}<span class="role-pill">{ROLE_NAMES[detectedRole]}</span>{/if}
           <fieldset disabled={isBusy}>
-            {@render rememberChoice()}
             <label class="code-label" for={`${id}-code`}>Εξαψήφιος κωδικός SMS</label>
             <div class="otp-entry">
             <input bind:this={otpInput} id={`${id}-code`} class="otp-code" type="text" inputmode="numeric" autocomplete="one-time-code"
@@ -184,34 +191,43 @@
               {#each Array(6) as _, i}<span class:current={i === Math.min(code.length, 5)}>{code[i] ?? ''}</span>{/each}
             </div>
             </div>
+            {@render rememberChoice()}
             <button class="primary verify-code" class:ready={code.length === 6} type="submit" disabled={code.length !== 6} data-testid="verify-otp-btn">{isBusy ? 'Επαλήθευση…' : 'Σύνδεση'}<MobileIcon name="arrow" size={20} /></button>
           </fieldset>
           <div class="otp-actions">
             <button type="button" class="text-button" disabled={isBusy} onclick={() => changeStep('phone')} data-testid="back-to-phone">Αλλαγή αριθμού</button>
-            {#if resendSeconds > 0}<span aria-live="polite">Νέος κωδικός σε {resendSeconds}s</span>
+            {#if resendSeconds > 0}<span role="timer">Επανάληψη σε {resendSeconds} δευτ.</span>
             {:else}<button type="button" class="text-button accent" disabled={isBusy} onclick={() => { code = ''; void run(() => onRequestOtp(phone.trim())); }} data-testid="resend-otp">Αποστολή ξανά</button>{/if}
           </div>
         </form>
       {:else}
         <div data-testid="choose-role-step">
-          <div class="step-icon"><MobileIcon name="crest" size={25} /></div>
-          <h2 bind:this={roleHeading} tabindex="-1">Πώς θέλεις να συνδεθείς;</h2>
-          <p class="intro">Επίλεξε έναν από τους διαθέσιμους ρόλους σου.</p>
+          {#if !returnLabel}<p class="intro">Με ποιον ρόλο θέλεις να συνεχίσεις;</p>{/if}
           {#if returnLabel}
             <p class="return-intent" data-testid="role-return-intent">Για να ανοίξεις τη σελίδα <strong>{returnLabel}</strong>, επίλεξε έναν ρόλο με πρόσβαση.</p>
           {/if}
-          {@render rememberChoice()}
           <div class="identity-options">
             {#each identities as identity (identity.role)}
-              <button class="identity-option" type="button" disabled={isBusy} onclick={() => void run(() => onChooseRole(identity.role, rememberDays))} data-testid={`choose-role-${identity.role}`}>
+              {@const resumes = returnMatch || returnChannel ? identity.role === 'fan' : roleCanResumeTab(returnTab, identity.role)}
+              <button class="identity-option" class:preferred={!!returnLabel && resumes} type="button" disabled={isBusy} onclick={() => void run(() => onChooseRole(identity.role, rememberDays))} data-testid={`choose-role-${identity.role}`}>
                 <span><strong>{ROLE_NAMES[identity.role]}</strong><small>{identity.name}</small>
-                  {#if returnLabel}<small class="intent-role-hint" data-testid={`role-intent-${identity.role}`}>{(returnMatch || returnChannel ? identity.role === 'fan' : roleCanResumeTab(returnTab, identity.role)) ? 'Πρόσβαση στη ζητούμενη σελίδα' : 'Μετάβαση στην αρχική του ρόλου'}</small>{/if}
+                  {#if returnLabel}<small class="intent-role-hint" data-testid={`role-intent-${identity.role}`}>{resumes ? 'Πρόσβαση στη ζητούμενη σελίδα' : 'Μετάβαση στην αρχική του ρόλου'}</small>{/if}
                 </span><MobileIcon name="arrow" size={19} />
               </button>
             {/each}
           </div>
+          {@render rememberChoice()}
           <button type="button" class="text-button back" disabled={isBusy} onclick={() => changeStep('otp')} data-testid="choose-role-back"><MobileIcon name="back" size={17} />Πίσω</button>
         </div>
+      {/if}
+      {#if step==='phone' || step==='otp'}
+        {#key step}
+          <details class="access-help">
+            <summary>{step==='phone'?'Χρειάζεσαι βοήθεια;':'Δεν έλαβες κωδικό;'}</summary>
+            <p>{step==='phone'?'Χρησιμοποίησε το κινητό που δήλωσες στον σύλλογο. Αν άλλαξες αριθμό, επικοινώνησε μαζί μας.':'Έλεγξε τον αριθμό σου και το σήμα του κινητού. Όταν λήξει η αντίστροφη μέτρηση, μπορείς να ζητήσεις νέο SMS.'}</p>
+            <a href={publicAppHref('contact')}>Επικοινωνία με τον σύλλογο <MobileIcon name="arrow" size={16}/></a>
+          </details>
+        {/key}
       {/if}
     </div>
   </main>
@@ -222,10 +238,28 @@
 </section>
 
 <style>
-  .phone-brand, .otp-cells { display:none; }
+  .phone-brand { display:none; }
   .remember-toggle, .remember-duration { display:flex; align-items:center; gap:12px; }
-  .remember-toggle input { width:18px; min-height:0; height:18px; flex:none; margin:0; accent-color:var(--lf-accent); }
-  .remember-duration select { min-height:40px; }
+  .remember-toggle input {padding:0;width:18px; min-height:0; height:18px; flex:none; margin:0; accent-color:var(--lf-accent); }
+  .remember-duration[hidden] {display:none}
+  .remember-duration select { min-height:44px; }
+  .remember-toggle {min-height:44px;cursor:pointer;margin:0}
+  .remember-choice {border-block:1px solid var(--lf-line);padding-block:3px 9px}
+  .remember-choice .remember-duration label {margin:0}
+  .access-help {margin-top:8px;border-top:1px solid var(--lf-line);font-size:14px}
+  .access-help summary,.access-help a{min-height:44px;align-content:center;cursor:pointer}
+  .access-help summary{font-weight:600}
+  .access-help p{margin:0}
+  .access-help a{display:inline-flex;gap:8px;align-items:center;color:var(--lf-accent-bright);text-underline-offset:3px}
+  .return-intent {padding:8px 12px;border-left:3px solid var(--lf-accent);background:var(--lf-accent-wash);font-size:14px}
+  .login-form-panel .return-intent{color:var(--lf-accent-bright)}
+  .login-form-panel h1:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  .login-form-panel h1::before {content:'';display:inline-block;width:.18em;height:.8em;margin-inline-end:.4em;transform:skewX(-18deg);background:var(--lf-accent)}
+  .identity-option.preferred{background:var(--lf-accent-wash);border-color:var(--lf-accent)}
+  .identity-option strong{font-size:20px}
+  .identity-option small{font-size:14px}
+  .identity-option :global(svg){flex:none}
+  .login-form-panel .primary:disabled{background:var(--lf-elevated);color:var(--lf-muted);opacity:1;border:1px solid var(--lf-line);cursor:default}
   .login-page { display:flex; flex-direction:column; min-height:100dvh; padding-bottom:env(safe-area-inset-bottom,0px); }
   .login-topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:calc(68px + env(safe-area-inset-top,0px)); padding:env(safe-area-inset-top,0px) clamp(14px,4vw,48px) 0; border-bottom:1px solid var(--lf-line); box-shadow:inset 0 2px var(--lf-accent); }
   .brand, .guest-login-link { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--lf-text); text-decoration:none; }
@@ -235,12 +269,13 @@
   .guest-login-link :global(svg) { flex-shrink:0; }
   .guest-login-link:hover { text-decoration:underline; }
   .login-content { display:grid; align-items:start; gap:0; width:min(100%,1120px); margin:auto; padding:clamp(13px,4vw,42px); }
-  .login-welcome { min-height:100%; align-content:center; justify-items:center; text-align:center; background:var(--lf-bg); border:1px solid var(--lf-line); }
+  .login-content .login-welcome.app-hero {min-height:100%;align-content:center;justify-items:center;text-align:center;border:1px solid var(--lf-line);border-bottom:4px solid var(--lf-accent);background:linear-gradient(112deg,transparent 71%,#ffb92722 71% 75%,transparent 75% 78%,#ffb92710 78% 86%,transparent 86%),linear-gradient(#080808ef,#080808d6 45%,#0808087a),url('/club/harbour.svg') center/cover}
+  .login-welcome img{width:148px;height:148px}
+  .login-welcome p{font:700 19px var(--lf-heading);letter-spacing:.08em;text-transform:uppercase;color:var(--lf-gold-light)}
   .login-welcome h2 { margin:18px 0 12px; font-size:clamp(2rem,4vw,3rem); line-height:1.05; }
   .login-welcome p:last-child { margin-bottom:0; }
   .login-form-panel { padding:clamp(20px,4vw,45px); border-top:3px solid var(--lf-accent); background:var(--lf-surface); }
   .login-form-panel h1 { font-size:clamp(1.75rem,2.4vw,2.25rem); line-height:1.12; overflow-wrap:anywhere; }
-  .login-form-panel h2 { margin:20px 0 6px; font-size:25px; font-weight:700; }
   .intro, .return-intent { margin:0 0 16px; }
   .intro strong, .return-intent strong { color:var(--lf-text); }
   fieldset { display:grid; gap:5px; min-width:0; margin:0; padding:0; border:0; }
@@ -261,9 +296,8 @@
   .signup-prompt { display:flex; flex-wrap:wrap; align-items:center; gap:0 10px; margin-top:18px; padding-top:9px; border-top:1px solid var(--lf-line); }
   .signup-prompt p { margin:0; font-size:14px; }
   .error { margin:0 0 16px; padding:10px 12px; border:1px solid #c26660; border-radius:var(--lf-radius); background:#44252a; color:#ffe4e1; overflow-wrap:anywhere; }
-  .step-icon { display:grid; place-items:center; width:45px; height:45px; margin-top:14px; border-radius:var(--lf-radius); background:var(--lf-accent-wash); color:var(--lf-accent); }
   .role-pill { display:block; width:fit-content; padding:4px 11px; border-radius:18px; background:var(--lf-accent-wash); color:var(--lf-accent-bright); font-family:var(--lf-heading); font-size:13px; font-weight:600; }
-  .otp-code { padding-inline-start:.34em; font-size:27px; letter-spacing:.34em; text-align:center; }
+
   .otp-actions { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin-top:8px; }
   .otp-actions > span { color:var(--lf-muted); font-size:13px; }
   .back { margin-top:8px; }
@@ -278,91 +312,41 @@
   .login-install :global(.public-app-open) { display:inline-flex; align-items:center; gap:9px; min-height:44px; padding:9px 12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-text); text-align:start; text-decoration:none; }
   .login-install :global(.public-app-open:hover) { border-color:var(--lf-brand-edge); }
   @media(min-width:840px) { .login-content { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); } }
+  .otp-entry { position:relative; margin:4px 0; }
+  .otp-entry input {position:absolute;z-index:1;inset:0;height:100%;opacity:0;cursor:text}
+  .otp-cells {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,1vw,8px)}
+  .otp-cells span {display:grid;place-items:center;height:54px;border:1px solid var(--lf-line);background:var(--lf-bg);font-size:22px;font-weight:700}
+  .otp-entry:focus-within .current {border-color:var(--lf-accent);outline:2px solid color-mix(in srgb,var(--lf-accent) 35%,transparent);outline-offset:2px}
+  @media(forced-colors:active){
+    .otp-cells{display:none}
+    .otp-entry input{position:static;opacity:1;font-size:20px}
+  }
   @media(max-width:839px) {
-    .login-page { display:grid; grid-template-columns:auto auto; grid-template-rows:1fr auto; justify-content:center; font-size:16px; line-height:1.6; min-height:100svh; position:relative; isolation:isolate; overflow:clip; background:#0a0a0a; }
-    .login-page::before { content:""; position:absolute; inset:0 0 auto; height:4px; background:linear-gradient(115deg,var(--lf-accent) 0 70%,transparent 70% 71%,var(--lf-accent) 71% 75%,transparent 75% 76%,var(--lf-accent) 76%); }
-    .login-topbar { grid-column:1; grid-row:2; justify-self:end; justify-content:center; min-height:44px; padding:0 16px; border:0; box-shadow:none; }
-    .login-topbar .brand, .login-welcome { display:none; }
-    .guest-login-link { font-size:13px; }
-    .login-content { grid-column:1/-1; grid-row:1; align-content:center; width:min(100vw,432px); padding:env(safe-area-inset-top,0px) 24px 28px; }
-    .login-content:has(.phone-step) { padding-bottom:29px; }
-    .phone-brand { display:grid; justify-items:center; gap:0; margin:16px 0 20px; text-align:center; }
-    .phone-brand img { width:100%; height:100%; object-fit:contain; }
-    .phone-brand a { display:block; width:clamp(76px,12dvh,108px); aspect-ratio:1; }
-    .phone-brand p { margin:8px 0 0; font:700 32px/36px var(--lf-heading); letter-spacing:.08em; }
-    .login-form-panel :is(label,p,select,button,input) { font-family:inherit; }
-    .login-install:has(:global(.public-app-open)) { padding-bottom:0; }
-    .login-install:empty { display:none; }
-    .login-topbar, .login-install { flex:none; }
-    .phone-brand span { margin-top:8px; line-height:16px; color:var(--lf-accent); font-size:12px; font-weight:600; letter-spacing:.21em; text-transform:uppercase; }
-    .phone-brand b { color:#52525b; font-weight:inherit; }
-    .login-form-panel.app-surface { padding:0; border:0; border-radius:0; background:none; }
-    .login-form-panel h1 { margin:0; font-size:1.375rem; text-align:center; }
-    fieldset { gap:8px; }
-    label { margin:0; color:#a1a1aa; font-weight:400; }
-    input, select { background:#161616; border:1px solid #2a2a2a; border-radius:var(--lf-radius); }
-    .phone-step .phone-field input { padding:14px 40px; line-height:28px; }
-    .phone-step .primary { gap:8px; }
-    .phone-field input { min-height:58px; font-size:18px; }
-    .phone-field :global(svg) { top:50%; transform:translateY(-50%); }
-    .hint, .remember-choice p { margin:0; color:var(--lf-muted); font-size:12px; }
-    .remember-choice { gap:12px; margin:12px 0; }
-    .remember-toggle { position:relative; min-height:20px; color:#d4d4d8; cursor:pointer; }
-    .remember-toggle::after { content:""; position:absolute; inset:-5px 0; }
-    .remember-toggle input { position:relative; z-index:1; appearance:none; box-sizing:border-box; width:16px; height:16px; padding:0; border:1px solid #71717a; border-radius:0; background:transparent; }
-    .remember-toggle input:checked { border-color:var(--lf-accent); background:var(--lf-accent); }
-    .remember-toggle input:checked::after { content:""; display:block; width:5px; height:9px; margin:0 auto; border:solid #080808; border-width:0 2px 2px 0; transform:rotate(45deg); }
-    .remember-duration label { font-size:12px; }
-    .remember-duration select { height:40px; padding-block:0; border-radius:0; font-size:14px; }
-    select:disabled { opacity:.5; }
-    .primary { justify-content:center; min-height:44px; padding:14px; border:0; margin:0; border-radius:var(--lf-radius); font-weight:600; line-height:1.6; color:#000; }
-    .signup-prompt { display:grid; justify-items:center; gap:0; margin-top:20px; padding-top:16px; border-color:#1a1a1a; text-align:center; }
-    .signup-prompt p { font-size:12px; line-height:16px; }
-    .signup-prompt button { font-size:14px; }
-    .login-form-panel h2 { margin:0; font:700 24px/1.2 var(--lf-heading); letter-spacing:.02em; text-align:center; text-transform:uppercase; }
-    .login-form-panel .intro { margin:6px 0 20px; color:#a1a1aa; text-align:center; font-size:14px; line-height:20px; }
-    .phone-field input:focus-visible, .login-form-panel input:focus-visible { border-color:var(--lf-accent); outline:1px solid var(--lf-accent); outline-offset:0; }
-    .phone-step .phone-field input:focus-visible { outline:2px solid transparent; box-shadow:0 0 0 2px color-mix(in srgb,var(--lf-accent) 20%,transparent); }
-    .phone-field input::placeholder { color:var(--lf-muted); }
-    label { line-height:20px; }
-    .hint, .remember-choice p { line-height:16px; }
-    .phone-step .signup-prompt .text-button { position:relative; padding:0; min-height:20px; margin:4px 0 2px; font-weight:600; line-height:20px; }
-    .signup-prompt button::after { content:""; position:absolute; inset:-12px 0; }
-    .remember-choice p { line-height:20px; }
-    .primary.verify-code:not(.ready) { display:none; }
-    .login-form-panel form:has(.registration-phone) fieldset { gap:6px; }
-    form:has(.registration-phone) fieldset > label { margin-top:14px; font-size:12px; line-height:16px; }
-    form:has(.registration-phone) h2:focus { outline:none; }
-    form:has(.registration-phone) fieldset > label:first-child { margin-top:0; }
-    form:has(.registration-phone) .intro { margin-top:4px; }
-    form:has(.registration-phone) fieldset input { min-height:50px; padding:12px 16px; font-size:16px; line-height:1.6; background:#1a1a1a; border-color:#262626; }
-    form:has(.registration-phone) .registration-phone input { padding-left:48px; }
-    .registration-phone :global(svg) { left:16px; }
-    form:has(.registration-phone) .primary { margin-top:14px; }
-    form:has(.registration-phone) .back { display:flex; width:100%; margin-top:8px; justify-content:center; color:#a1a1aa; font-size:14px; line-height:20px; }
-    .remember-choice p, .hint, .signup-prompt p { color:#a1a1aa; }
-    .phone-step .hint,.signup-prompt p { color:#87878f; }
-    .step-icon { background:color-mix(in srgb,var(--lf-accent) 10%,transparent); width:56px; height:56px; margin:0 auto 16px; border-radius:50%; }
-    .role-pill { margin:8px auto; }
-    .code-label { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
-    .otp-entry { position:relative; margin:8px 0; }
-    form:has(.otp-entry) .intro { margin-top:4px; }
-    form:has(.otp-entry) .intro strong { font-weight:500; }
-    form:has(.otp-entry) .remember-choice { margin:0 0 8px; }
-    form:has(.otp-entry) .otp-entry { margin:4px 0; }
-    .otp-actions { margin-top:16px; }
-    .otp-actions .text-button { position:relative; line-height:20px; min-height:20px; padding:0; color:#a1a1aa; font-size:14px; }
-    .otp-actions .text-button::after { content:""; position:absolute; inset:-10px 0; }
-    .otp-actions .text-button.accent { color:var(--lf-accent); }
-    .otp-entry input { position:absolute; z-index:1; inset:0; height:100%; opacity:0; cursor:text; }
-    .otp-cells { display:grid; grid-template-columns:repeat(6,minmax(0,48px)); justify-content:center; gap:8px; }
-    .otp-cells span { display:grid; place-items:center; height:56px; border:1px solid #2a2a2a; border-radius:var(--lf-radius); background:#161616; font-size:20px; font-weight:700; }
-    .otp-entry:focus-within .current { border-color:var(--lf-accent); outline:2px solid color-mix(in srgb,var(--lf-accent) 35%,transparent); outline-offset:2px; }
-    .login-install { grid-column:2; grid-row:2; justify-self:start; align-items:center; min-height:52px; padding:0 12px; }
-    .login-install :global(.public-app-open) { padding:4px 0; border:0; background:transparent; color:var(--lf-muted); font-size:12px; }
-    .guest-login-link { font-size:12px; }
-    .login-topbar { padding-inline:8px; }
-    .login-page:not(:has(.login-install)) .login-topbar { grid-column:1/-1; justify-self:center; }
-
+    .login-page {min-height:100svh;display:grid;grid-template-columns:auto auto;grid-template-rows:1fr auto;justify-content:center;min-width:0;background:#080808;border-top:3px solid var(--lf-accent)}
+    .login-topbar {grid-row:2;grid-column:1;justify-self:end;min-height:48px;box-shadow:none;padding:0 6px;border:0}
+    .login-topbar .brand,.login-content .login-welcome.app-hero{display:none}
+    .login-content{grid-column:1/-1;width:min(100vw,480px);padding:calc(16px + env(safe-area-inset-top,0px)) clamp(15px,4vw,25px) 16px}
+    .phone-brand{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:16px}
+    .phone-brand a,.phone-brand img{display:block;width:60px;height:60px;object-fit:contain}
+    .phone-brand p{margin:0;font:700 25px/1.1 var(--lf-heading);letter-spacing:.04em}
+    .phone-brand span{display:none}
+    .login-content:has(.phone-step) .phone-brand{display:grid;justify-items:center;gap:2px}
+    .login-content:has(.phone-step) .phone-brand :is(a,img){width:86px;height:86px}
+    .login-content:has(.phone-step) .phone-brand span{display:block;font:600 13px var(--lf-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--lf-accent)}
+    .login-form-panel.app-surface{padding:clamp(14px,4vw,22px);border-top:2px solid var(--lf-accent)}
+    .login-form-panel h1{font-size:24px;margin:0 0 8px}
+    .intro,.return-intent{font-size:14px;line-height:1.45;margin-bottom:10px}
+    label{margin-top:5px}
+    .primary{margin-top:7px;min-height:48px}
+    .signup-prompt{margin-top:12px;padding-top:10px;justify-content:space-between}
+    .remember-choice{gap:4px}
+    .remember-choice p,.hint{line-height:1.35}
+    .remember-toggle input{width:20px;height:20px;padding:0}
+    .identity-options{margin:10px 0 14px}
+    .otp-actions{margin-top:4px}
+    .login-install{grid-column:2;grid-row:2;justify-self:start;align-items:center;padding:0 6px}
+    .login-install :global(.public-app-open){padding:4px 0;background:none;color:var(--lf-text);border:0;font-size:13px}
+    .guest-login-link{font-size:13px}
+    .login-page:not(:has(.login-install)) .login-topbar{grid-column:1/-1;justify-self:center}
   }
 </style>

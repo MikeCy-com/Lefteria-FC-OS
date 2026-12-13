@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 import { verifyAdminMatchSeasons } from './admin-match-season-journey.mjs';
+import { verifyPublicAccess } from './public-account-journey.mjs';
 import { academyFixtures, publicSections, verifyAcademyJourney } from './public-academy-group-journey.mjs';
 
 const club='lefteria_fc', academy='lefteria_fc_academy';
@@ -161,6 +162,7 @@ try{
     await page.getByTestId('hero-fixture-prev').click();
     assert.equal(await countdown.count(),1);
     await verifyTeamMatches(page,width);
+    await verifyPublicAccess(page,origin,width);
     await page.emulateMedia({reducedMotion:'no-preference'});
     for(const state of ['current','legacy','unavailable']){
       mode=state;

@@ -16,7 +16,7 @@
     ['terms-section-contact','Επικοινωνία']
   ] as const;
 </script>
-<LegalPage {data} {contents} title="Όροι Χρήσης" description="Όροι Χρήσης της ιστοσελίδας, εφαρμογής και υπηρεσιών της Λευτεριά FC." icon="scale" testid="terms-page">
+<LegalPage kind="terms" {data} {contents} title="Όροι Χρήσης" description="Όροι Χρήσης της ιστοσελίδας, εφαρμογής και υπηρεσιών της Λευτεριά FC." icon="scale" testid="terms-page">
 {#snippet intro()}
 <p>
             Οι παρόντες Όροι Χρήσης διέπουν τη χρήση της ιστοσελίδας <strong>www.lefteriafc.cy</strong>,
