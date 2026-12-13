@@ -1,5 +1,6 @@
 <script lang="ts">
   import {flushSync,onMount,tick} from 'svelte';
+  import MobileIcon from './MobileIcon.svelte';
   import MobileAcademyReminderOptOut from './MobileAcademyReminderOptOut.svelte';
   import MobileFootballIqJourney from './MobileFootballIqJourney.svelte';
   import MobileFootballIqRecommendation from './MobileFootballIqRecommendation.svelte';
@@ -30,7 +31,14 @@
   let gameNow=$state(Date.now());
   const date=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const dates=(value:string)=>date.format(new Date(value));
-  const complete=$derived(questions.length>=3&&questions.every(q=>Object.hasOwn(answers,q.id)));
+  const answered=$derived(questions.filter(q=>Object.hasOwn(answers,q.id)).length);
+  const complete=$derived(questions.length>=3&&answered===questions.length);
+  function focusUnanswered(){
+    const index=questions.findIndex(q=>!Object.hasOwn(answers,q.id));
+    if(index<0||busy||pageIsHidden())return;
+    const groups=journey?.querySelectorAll<HTMLFieldSetElement>('fieldset.question');
+    groups?.[index]?.querySelector<HTMLInputElement>('input[data-training-choice]')?.focus();
+  }
   const holds:Record<TrainingHold,string>={
     not_released:'Η πρώτη ενότητα είναι έτοιμη για έλεγχο διαθεσιμότητας.',
     no_approved_unit:'Δεν υπάρχει ακόμη εγκεκριμένη πρώτη ενότητα για την κατηγορία και γλώσσα σου.',
@@ -317,7 +325,7 @@
   });
 </script>
 <section bind:this={journey} class="journey" data-testid="training-weekly-learning" aria-busy={busy}>
-  <h2>Η εβδομαδιαία μου διαδρομή</h2>
+  <h2><MobileIcon name="book" size={21}/> Η εβδομαδιαία μου διαδρομή</h2>
   {#if gameOpen&&unit}
     {#key unit.assignment_id+':'+unit.unit_version_id}
       <MobileFootballIqJourney {controller} assignmentId={unit.assignment_id} unitVersionId={unit.unit_version_id} {recommendedPractice} onClose={closeGame}/>
@@ -333,42 +341,99 @@
   {:else}
     {#if status}<p role="status">{holds[status]}</p>{/if}
     {#if status==='not_released'||status==='no_approved_unit'}
-      <label>Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
+      <label class="locale">Γλώσσα μαθήματος <select bind:value={locale}><option value="el">Ελληνικά</option><option value="en">English</option></select></label>
       <button class="primary" type="button" onclick={()=>void perform({operation:'release',locale})}>Έναρξη πρώτης ενότητας</button>
     {/if}
     {#if !unit&&(status==='classification_review_required'||status==='locked'||status==='no_approved_next_unit'||status==='unit_review_required')}
-      <fieldset>
+      <fieldset class="recovery">
         <legend>Συνέχεια στη γλώσσα του προηγούμενου μαθήματος</legend>
         <p>Διάλεξε την αρχική γλώσσα για να ελέγξεις αν υπάρχει εγκεκριμένο υλικό.</p>
         <button type="button" onclick={()=>void perform({operation:'release',locale:'el'})}>Ελληνικά</button>
         <button type="button" onclick={()=>void perform({operation:'release',locale:'en'})}><span lang="en">English</span></button>
       </fieldset>
     {/if}
-    {#if reminderPreference!==undefined&&!questions.length}
-      <button type="button" aria-pressed={reminderPreference} data-testid="training-reminder-preference"
-        onclick={()=>void perform({operation:'set_reminders',reminders_enabled:!reminderPreference})}>
-        Υπενθυμίσεις αξιολόγησης <span aria-hidden="true">· {reminderPreference ? 'Ενεργές' : 'Ανενεργές'}</span>
-      </button>
-      <p>Προαιρετική υπενθύμιση μέσα στην εφαρμογή, αν η αξιολόγηση εκκρεμεί μετά την Ημέρα 6.</p>
-    {:else if youthLesson&&(unit||status)&&!questions.length}
-      <MobileAcademyReminderOptOut access={youthLesson}/>
-    {/if}
     {#if unit}
       {#if unit.quiz_reminder}<p role="status" class="notice" data-testid="training-quiz-reminder">Μπορείς να συνεχίσεις το μάθημα ή την αξιολόγηση όποτε σε βολεύει.</p>
       {:else if unit.quiz_ready_notice}<p role="status" class="notice" data-testid="training-quiz-ready">Η αξιολόγησή σου είναι διαθέσιμη.</p>{/if}
       {#if unit.lesson_ready_notice}<p role="status" class="notice" data-testid="training-lesson-ready">Το μάθημά σου είναι διαθέσιμο.</p>{/if}
-      <p class="kicker">ΕΝΟΤΗΤΑ {unit.unit_number} · {unit.estimated_minutes} ΛΕΠΤΑ</p>
-      {#if youthLesson}<h3 bind:this={lessonHeading} tabindex="-1" lang={unit.locale}>{unit.lesson.title}</h3>
-      {:else}<h3 lang={unit.locale}>{unit.lesson.title}</h3>{/if}
-      <p><strong>Στόχος:</strong> <span lang={unit.locale}>{unit.objective}</span></p>
-      <div class="lesson-body" lang={unit.locale}>{unit.lesson.body}</div>
-      {#if unit.lesson_completed_at}<p role="status">✓ Μάθημα ολοκληρωμένο</p>
-      {:else}<button class="primary" type="button" onclick={()=>action('complete')}>Ολοκλήρωσα το μάθημα</button>{/if}
+      <article class="lesson">
+        <div class="meta">
+          <span>ΕΝΟΤΗΤΑ {unit.unit_number}</span>
+          <span><MobileIcon name="clock" size={15}/> {unit.estimated_minutes} λεπτά</span>
+        </div>
+        <h3 bind:this={lessonHeading} tabindex="-1" lang={unit.locale}>{unit.lesson.title}</h3>
+        <p class="objective"><strong>Στόχος:</strong> <span lang={unit.locale}>{unit.objective}</span></p>
+        <div class="lesson-body" lang={unit.locale}>{unit.lesson.body}</div>
+        {#if unit.lesson_completed_at}
+          <p role="status" class="done">✓ Μάθημα ολοκληρωμένο</p>
+        {:else}
+          <button class="primary" type="button" onclick={()=>action('complete')}>Ολοκλήρωσα το μάθημα</button>
+        {/if}
+      </article>
+      {#if unit.assessment}
+        <div class="grade">
+          <h3 bind:this={gradeHeading} tabindex="-1">Αποτέλεσμα: {unit.assessment.score}/{unit.assessment.total}</h3>
+          <p>Συνέχισε την προσπάθεια. Η βαθμολογία σε βοηθά να βελτιώνεσαι, δεν εμποδίζει την πρόοδό σου.</p>
+        </div>
+        {#if feedback.length}
+          <h4>Τι να κρατήσεις από την αξιολόγηση</h4>
+          <ol class="assessment-feedback">
+            {#each feedback as item (item.question_id)}
+              <li class:correct={item.correct}>
+                <strong lang={unit.locale}>{item.prompt}</strong>
+                <p class="verdict">{item.correct?'Σωστή απάντηση':'Λανθασμένη απάντηση'}</p>
+                {#if item.explanation.trim()}<p class="reviewed-explanation" lang={unit.locale}>{item.explanation}</p>{/if}
+              </li>
+            {/each}
+          </ol>
+        {/if}
+      {:else if unit.clock.quiz_ready&&!questions.length}
+        <button class="primary" type="button" onclick={event=>action('assessment',event.currentTarget)}>Άνοιγμα αξιολόγησης</button>
+      {:else if !unit.clock.quiz_ready}
+        <p>Η αξιολόγηση ανοίγει μετά την ολοκλήρωση του μαθήματος και την Ημέρα 4.</p>
+      {/if}
+      {#if questions.length}
+        <div class="quiz">
+          <div class="progress">
+            <h3 bind:this={assessmentHeading} tabindex="-1">Αξιολόγηση</h3>
+            <span role="status">{answered} από {questions.length} απαντήσεις</span>
+          </div>
+          <progress value={answered} max={questions.length} aria-label="Απαντημένες ερωτήσεις"></progress>
+          {#each questions as question (question.id)}
+            <fieldset class="question" lang={unit.locale}>
+              <legend>{question.sequence}. {question.prompt}</legend>
+              {#each question.choices as choice,i}
+                <label class="choice">
+                  <input type="radio" data-training-choice={i} name={'training-'+question.id}
+                    checked={answers[question.id]===i} onchange={()=>{answers={...answers,[question.id]:i};}}/>
+                  <span>{choice}</span>
+                </label>
+              {/each}
+            </fieldset>
+          {/each}
+          {#if !complete}
+            <button type="button" onclick={focusUnanswered}>Επόμενη αναπάντητη ερώτηση</button>
+          {/if}
+          <p>Μία αξιολογημένη υποβολή ανά ενότητα.</p>
+          <button class="primary" type="button" disabled={!complete} onclick={submit}>Υποβολή αξιολόγησης</button>
+        </div>
+      {/if}
+      {#if unit.clock.next_ready}<button class="primary" type="button" onclick={()=>action('advance')}>Επόμενη ενότητα</button>{/if}
+      {#if !questions.length}
+        <div class="schedule">
+          <h4><MobileIcon name="calendar" size={17}/> Πρόγραμμα ενότητας <span>Ώρες Κύπρου</span></h4>
+          <dl>
+            <div><dt>Football IQ</dt><dd>Από <time datetime={unit.clock.practice_at}>{dates(unit.clock.practice_at)}</time></dd></div>
+            <div><dt>Αξιολόγηση · Ημέρα 4</dt><dd>Από <time datetime={unit.clock.quiz_at}>{dates(unit.clock.quiz_at)}</time></dd></div>
+            <div><dt>Επόμενη ενότητα</dt><dd>Από <time datetime={unit.clock.next_at}>{dates(unit.clock.next_at)}</time></dd></div>
+          </dl>
+        </div>
+      {/if}
       {#if gameNow>=Date.parse(unit.clock.practice_at)&&!questions.length}
         <div class="game-entry">
-          <h3>Football IQ</h3>
+          <h3><MobileIcon name="gamepad" size={20}/> Football IQ</h3>
           <p>Δοκίμασε τις αποφάσεις σου στο γήπεδο με την εγκεκριμένη άσκηση της ενότητάς σου.</p>
-          <button class="primary" type="button" data-testid="training-football-iq-start" onclick={()=>{recommendedPractice=null;gameOpen=true;}}>Άνοιγμα άσκησης</button>
+          <button type="button" data-testid="training-football-iq-start" onclick={()=>{recommendedPractice=null;gameOpen=true;}}>Άνοιγμα άσκησης</button>
         </div>
         {#if unit.lesson_completed_at}
           {#key unit.assignment_id+':'+unit.unit_version_id}
@@ -378,63 +443,79 @@
           {/key}
         {/if}
       {/if}
-      <div class="steps">
-        <div><strong>Football IQ · όχι πριν από</strong><span>{dates(unit.clock.practice_at)}</span></div>
-        <div><strong>Αξιολόγηση · Ημέρα 4</strong><span>{dates(unit.clock.quiz_at)}</span></div>
-        <div><strong>Επόμενη ενότητα · όχι πριν από</strong><span>{dates(unit.clock.next_at)}</span></div>
+    {/if}
+    {#if reminderPreference!==undefined&&!questions.length}
+      <div class="reminders">
+        <button type="button" aria-pressed={reminderPreference} data-testid="training-reminder-preference"
+          onclick={()=>void perform({operation:'set_reminders',reminders_enabled:!reminderPreference})}>
+          <MobileIcon name="bell" size={17}/> Υπενθυμίσεις αξιολόγησης
+          <span aria-hidden="true">{reminderPreference ? 'Ενεργές' : 'Ανενεργές'}</span>
+        </button>
+        <p>Προαιρετική υπενθύμιση μέσα στην εφαρμογή, αν η αξιολόγηση εκκρεμεί μετά την Ημέρα 6.</p>
       </div>
-      {#if unit.assessment}
-        <h3 bind:this={gradeHeading} tabindex="-1">Αποτέλεσμα: {unit.assessment.score}/{unit.assessment.total}</h3>
-        <p>Συνέχισε την προσπάθεια. Η βαθμολογία σε βοηθά να βελτιώνεσαι, δεν εμποδίζει την πρόοδό σου.</p>
-        {#if feedback.length}
-          <h4>Τι να κρατήσεις από την αξιολόγηση</h4>
-          <ol class="assessment-feedback">
-            {#each feedback as item (item.question_id)}
-              <li>
-                <strong lang={unit.locale}>{item.prompt}</strong>
-                <p>{item.correct?'Σωστή απάντηση':'Λανθασμένη απάντηση'}</p>
-                {#if item.explanation.trim()}<p class="reviewed-explanation" lang={unit.locale}>{item.explanation}</p>{/if}
-              </li>
-            {/each}
-          </ol>
-        {/if}
-      {:else if unit.clock.quiz_ready&&!questions.length}
-        <button class="primary" type="button" onclick={event=>action('assessment',event.currentTarget)}>Άνοιγμα αξιολόγησης</button>
-      {:else if !unit.clock.quiz_ready}<p>Η αξιολόγηση ανοίγει μετά την ολοκλήρωση του μαθήματος και την Ημέρα 4.</p>{/if}
-      {#if questions.length}
-        <h3 bind:this={assessmentHeading} tabindex="-1">Αξιολόγηση</h3>
-        {#each questions as question (question.id)}
-          <fieldset lang={unit.locale}>
-            <legend>{question.sequence}. {question.prompt}</legend>
-            {#each question.choices as choice,i}
-              <label class="choice"><input type="radio" data-training-choice={i} name={'training-'+question.id} checked={answers[question.id]===i} onchange={()=>{answers={...answers,[question.id]:i};}}/>{choice}</label>
-            {/each}
-          </fieldset>
-        {/each}
-        <button class="primary" type="button" disabled={!complete} onclick={submit}>Υποβολή αξιολόγησης</button>
-        <p>Μία αξιολογημένη υποβολή ανά ενότητα.</p>
-      {/if}
-      {#if unit.clock.next_ready}<button class="primary" type="button" onclick={()=>action('advance')}>Επόμενη ενότητα</button>{/if}
+    {:else if youthLesson&&(unit||status)&&!questions.length}
+      <MobileAcademyReminderOptOut access={youthLesson}/>
     {/if}
   {/if}
-  {#if !gameOpen&&!offline}<button type="button" disabled={busy} onclick={()=>void perform({operation:'read'})}>Ανανέωση διαδρομής</button>{/if}
+  {#if !gameOpen&&!offline}
+    <button class="refresh" type="button" disabled={busy} onclick={()=>void perform({operation:'read'})}>Ανανέωση διαδρομής</button>
+  {/if}
 </section>
+
 <style>
-  .journey{border-top:1px solid var(--lf-brand-edge);padding-top:16px;min-width:0;margin-top:18px}
-  h2{font-size:20px}h3{font-size:18px}p,label{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-  .kicker{color:var(--lf-accent);font-size:12px;letter-spacing:.08em;font-weight:700}
-  .notice{border-inline-start:3px solid var(--lf-accent);padding-inline-start:10px;font-weight:600}
-  .assessment-feedback{padding-inline-start:24px}
-  .assessment-feedback li{margin-block:12px;overflow-wrap:anywhere}
-  .assessment-feedback p{margin-block:4px}
-  .reviewed-explanation{white-space:pre-wrap}
-  .lesson-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding:14px;border:1px solid #555;border-radius:10px}
-  .game-entry{margin-block:14px;padding:12px;border:1px solid var(--lf-brand-edge);border-radius:10px}
-  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin-block:14px}
-  .steps div{padding:10px;border:1px solid #555;border-radius:8px}.steps span,.steps strong{display:block;font-size:13px}
-  button,select{font:inherit;min-height:44px;max-width:100%;margin:6px 6px 6px 0;padding:10px 14px;border:1px solid #777;border-radius:8px;background:var(--lf-elevated);color:inherit;cursor:pointer}
-  .primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;border-color:var(--lf-accent)}
-  button:disabled{opacity:.5;cursor:default}
-  fieldset{margin:12px 0;padding:12px;border:1px solid #777;border-radius:8px;min-width:0}legend{font-weight:700;overflow-wrap:anywhere}
-  .choice{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 0}.choice input{flex-shrink:0;width:20px;height:20px}
+  .journey,.quiz,.lesson,.grade,.game-entry,.reminders{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+  .journey{container-type:inline-size;margin-top:8px;overflow-wrap:anywhere;line-height:1.55}
+  h2,h3,h4,p,ol,dl,dd{margin:0}
+  h2,h3,h4,legend{font:700 var(--lf-workspace-section)/1.2 var(--lf-heading)}
+  h2,h4,.game-entry h3,.done,.meta span,.progress{display:flex;align-items:center;gap:8px}
+  h2 :global(svg),h4 :global(svg),.game-entry :global(svg),.objective strong,.done,.meta span:first-child,.verdict{color:var(--lf-accent)}
+  p,.meta span:last-child,.schedule dd,.progress span,h4 span{color:var(--lf-muted)}
+  p{font-size:15px}
+  h3,button,input,select{scroll-margin-block:96px}
+  h3:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  .lesson,.game-entry,.grade,.recovery,.question,.assessment-feedback li{background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:var(--lf-radius);padding:16px;min-width:0}
+  .lesson,.grade{border-top:3px solid var(--lf-accent)}
+  .meta,.progress{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .meta{font:700 15px/1.2 var(--lf-heading)}
+  .lesson h3,.grade h3{font-size:clamp(23px,5cqi,30px)}
+  .lesson-body,.reviewed-explanation{white-space:pre-wrap}
+  .lesson-body{border-top:1px solid var(--lf-line);padding-top:12px;font-size:16px;line-height:1.65}
+  .notice,[role=alert]{padding:12px;border-inline-start:3px solid var(--lf-accent);background:var(--lf-accent-wash);color:var(--lf-text)}
+  .schedule{display:grid;gap:10px;padding-block:8px}
+  h4{font-size:18px;flex-wrap:wrap}
+  h4 span{margin-inline-start:auto;font:400 14px/1.4 var(--lf-body)}
+  dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:1px;background:var(--lf-line);border:1px solid var(--lf-line)}
+  dl div{background:var(--lf-bg);padding:12px}
+  dt{font:700 16px/1.25 var(--lf-heading)}
+  dd,.reminders p{font-size:14px}
+  .assessment-feedback{padding:0;display:grid;gap:10px;list-style-position:inside}
+  .assessment-feedback li::marker{font-weight:bold;color:var(--lf-accent)}
+  .assessment-feedback li p{margin-top:5px}
+  .correct .verdict{color:var(--lf-text)}
+  .correct .verdict::before{content:'✓ ';color:var(--lf-accent)}
+  .progress span{font-size:14px}
+  progress{accent-color:var(--lf-accent);width:100%;height:8px;display:block}
+  button,select{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:9px;min-height:44px;min-width:0;max-width:100%;padding:10px 14px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text);font:700 17px/1.2 var(--lf-heading);cursor:pointer}
+  .primary{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent)}
+  button:disabled{opacity:.55;cursor:default}
+  .reminders{border-top:1px solid var(--lf-line);padding-top:14px;gap:6px}
+  .reminders button,.game-entry button{background:var(--lf-bg)}
+  .reminders button span{color:var(--lf-muted)}
+  .reminders [aria-pressed=true] span{color:var(--lf-accent)}
+  .refresh{justify-self:start;background:transparent;color:var(--lf-muted)}
+  .locale{display:grid;gap:6px}
+  fieldset{margin:0}
+  legend{max-width:100%;padding-inline:6px;font-size:18px}
+  .recovery button{margin:10px 6px 0 0;background:var(--lf-bg)}
+  .choice{display:flex;align-items:center;gap:12px;background:var(--lf-bg);border:1px solid var(--lf-line);padding:9px 12px;min-height:46px;box-sizing:border-box;cursor:pointer;line-height:1.4}
+  .choice+.choice{margin-top:7px}
+  .choice:has(:checked){background:var(--lf-accent-wash);border-color:var(--lf-accent)}
+  .choice:has(:focus-visible){outline:2px solid var(--lf-accent);outline-offset:2px}
+  .choice input{margin:0;flex-shrink:0;width:19px;height:19px;accent-color:var(--lf-accent)}
+  @container(max-width:415px){
+    .lesson,.grade,.game-entry,.question,.recovery,.assessment-feedback li{padding:12px}
+    dl div{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+    dl{grid-template-columns:minmax(0,1fr)}
+    .reminders button{font-size:16px}
+  }
 </style>

@@ -179,9 +179,21 @@ try{
     assert.equal(await quiz(page).getAttribute('tabindex'),'-1');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('type')),'radio');
-    for(const q of ready.questions)
-      await page.getByRole('group',{name:q.sequence+'. '+q.prompt}).getByRole('radio',{name:'First'}).check();
+    const firstChoice=q=>page.getByRole('group',{name:q.sequence+'. '+q.prompt}).getByRole('radio',{name:'First'});
+    await firstChoice(ready.questions[0]).check();
+    await firstChoice(ready.questions[2]).check();
     const submit=page.getByRole('button',{name:'Υποβολή αξιολόγησης'});
+    const unanswered=page.getByRole('button',{name:'Επόμενη αναπάντητη ερώτηση'});
+    assert.equal(await unanswered.count(),1);
+    assert.ok(await submit.isDisabled());
+    await unanswered.focus();
+    await page.keyboard.press('Enter');
+    const remaining=firstChoice(ready.questions[1]);
+    assert.ok(await remaining.evaluate(input=>input===document.activeElement));
+    assert.ok(!await remaining.isChecked(),'Moving focus cannot choose an answer');
+    await page.keyboard.press('Space');
+    assert.equal(await unanswered.count(),0);
+    assert.ok(await submit.isEnabled());
     await submit.focus();
     await page.keyboard.press('Enter');
     await waitCall(page,1,{operation:'submit',...target,

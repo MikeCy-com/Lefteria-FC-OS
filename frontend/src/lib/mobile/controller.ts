@@ -257,6 +257,9 @@ export function createMobileAuthController(options: {
   let cohortSignalRevision=-1,cohortSignalAfter=0;
   let playerOptionsRevision = 0;
   let familyRevision = 0;
+  // Reopening a child profile creates a new family session. Only share the
+  // in-flight signal between sessions, never the consent or its receipt.
+  const sportingDecisions = new Map<string,Promise<void>>();
   let activeFamilyRevision = 0;
   let outgoingRevision = 0;
   let guardianRevision = 0;
@@ -2409,20 +2412,32 @@ export function createMobileAuthController(options: {
         familyRevision===verifiedFamilyRevision&&state.familyStatus==='ready'&&state.familyRevokingPlayerId===null&&
         !!state.family?.children.some(ch=>ch.id===playerId&&ch.organization_id==='lefteria_fc_academy'&&ch.team_type==='Academy');
       if(!isCurrent())return null;
+      const key=JSON.stringify([identityId,playerId]);
+      const visible=()=>isCurrent()&&(typeof document==='undefined'||document.visibilityState==='visible');
       return Object.freeze({isCurrent,async consent(decision?:SportingConsentDecision):Promise<SportingConsent|null>{
-        if(!isCurrent()||(typeof document!=='undefined'&&document.visibilityState!=='visible'))return null;
-        if(decision!==undefined&&!validSportingDecision(decision))return null;
+        if(!visible()||(decision!==undefined&&!validSportingDecision(decision)))return null;
+        const pending=sportingDecisions.get(key);
+        if(pending){
+          if(decision)return null;
+          await pending;
+          if(!visible()||sportingDecisions.has(key))return null;
+        }
+        let release:(()=>void)|undefined;
+        const saving=decision?new Promise<void>(resolve=>{release=resolve;}):null;
+        if(saving)sportingDecisions.set(key,saving);
         try{
           const body=decision?{player_id:playerId,operation:decision.operation,policy_version:decision.policy_version,
             revision:decision.revision,request_id:decision.request_id}:{player_id:playerId,operation:'read'};
           const data=await chatRequest('/api/mobile/family/sporting-publication/consent','POST',body);
-          if(!isCurrent()||(typeof document!=='undefined'&&document.visibilityState!=='visible')||
-            !validSportingConsent(data,playerId))return null;
+          if(!visible()||!validSportingConsent(data,playerId))return null;
           if(decision&&data.revision<=decision.revision)return null;
           return data;
         }catch(error){
           if(!isCurrent()||error instanceof ApiFailure&&(error.status===401||error.status===403||error.status===404||error.status===503))return null;
           throw error;
+        }finally{
+          if(saving&&sportingDecisions.get(key)===saving)sportingDecisions.delete(key);
+          release?.();
         }
       }});
     },
