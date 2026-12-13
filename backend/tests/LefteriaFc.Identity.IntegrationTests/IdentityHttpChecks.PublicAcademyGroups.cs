@@ -115,6 +115,11 @@ internal sealed partial class IdentityHttpChecks
             }
             await database.CleanupAcademyNavigationAsync(actor, first, second, hidden);
             await database.CleanupPublicContentAsync(plan);
+            await database.CleanupAsync();
+            Check.Equal(0L, Convert.ToInt64(await ScalarGroupsAsync(admin, "SELECT count(*) FROM identity.mobile_identities")),
+                "The academy groups session probe must not leave a mobile identity.");
+            Check.Equal(0L, Convert.ToInt64(await ScalarGroupsAsync(admin, "SELECT count(*) FROM identity.admin_accounts")),
+                "The academy groups session probe must not leave an admin account.");
         }
 
         async Task ExecuteGroupsAsync(NpgsqlConnection connection, string sql)
