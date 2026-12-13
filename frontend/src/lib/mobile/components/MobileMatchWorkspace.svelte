@@ -1,5 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import {normalizeSearch} from '../../public/navigation.ts';
+  import MobileIcon from './MobileIcon.svelte';
   import MobileRotationClock from './MobileRotationClock.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {MobileCalendarItem} from '../calendar.ts';
@@ -13,6 +15,8 @@
   let attendanceDraft=$state<string[]>([]),clockStarted=$state(false),automaticLineup=$state(true);
   let rotationNote=$state(''),reviewReason=$state(''),search=$state(''),startingCount=$state(0);
   let busy=$state(true),error=$state(''),notice=$state(''),reviewConfirmed=$state(false);
+  let clockWriting=$state(false),onlySelected=$state(false);
+  let searchBox=$state<HTMLInputElement>();
   let alive=false,request=0;
   const grassroots=$derived(workspace?.mode==='grassroots');
   const canEdit=$derived(role==='coach'&&workspace&&!workspace.completed&&['draft','selected'].includes(workspace.state)&&workspace.timing.attendance_ids===null);
@@ -24,6 +28,8 @@
   const canAttendance=$derived(!clockStarted&&role==='coach'&&grassroots&&gameDay&&workspace?.state==='selected'&&!workspace.completed&&
     !workspace.roster_stale&&workspace.timing.duration_minutes!==null&&configuredFormat!==null&&
     JSON.stringify(squad)===JSON.stringify(workspace.squad));
+  const attendancePending=$derived(canAttendance&&workspace?.timing.attendance_ids!==null&&
+    JSON.stringify(attendanceDraft)!==JSON.stringify(workspace?.timing.attendance_ids));
   const plan=$derived.by(()=>{
     if(!workspace||!grassroots||workspace.roster_stale)return null;
     const {attendance_ids,duration_minutes,players_on_field}=workspace.timing;
@@ -33,13 +39,19 @@
   const starters=$derived(squad.filter(p=>p.assignment==='starter').length);
   const reserves=$derived(squad.length-starters);
   const repeatReserve=$derived(grassroots&&workspace&&repeatedGrassrootsReserve(workspace.roster,squad));
+  const term=$derived(normalizeSearch(search));
+  const selectedIds=$derived(new Set(squad.map(row=>row.player_id)));
   const visible=$derived((workspace?.roster??[]).filter(p=>
-    !search.trim()||p.name.toLocaleLowerCase('el-CY').includes(search.trim().toLocaleLowerCase('el-CY'))||
-    String(p.number)===search.trim()));
+    (!onlySelected||selectedIds.has(p.player_id))&&(!term||normalizeSearch(p.name).includes(term)||
+      (p.number>0&&String(p.number)===term.replace(/^#/,'')))));
+  function resetSearch(){
+    search='';onlySelected=false;
+    searchBox?.focus();
+  }
   const states:Record<string,string>={draft:'Πρόχειρο',selected:'Επιβεβαιωμένη αποστολή',submitted:'Προς έλεγχο',approved:'Εγκρίθηκε',rejected:'Επιστροφή για διόρθωση'};
 
   function clear(){
-    workspace=null;squad=[];statDraft={};rotationNote='';reviewReason='';reviewConfirmed=false;startingCount=0;search='';attendanceDraft=[];
+    workspace=null;squad=[];statDraft={};rotationNote='';reviewReason='';reviewConfirmed=false;startingCount=0;search='';attendanceDraft=[];onlySelected=false;clockStarted=false;
   }
   function apply(value:MatchWorkspace){
     workspace=value;squad=value.squad.map(row=>({...row}));rotationNote=value.rotation_note;
@@ -54,7 +66,7 @@
     }));
   }
   async function load(){
-    if(!alive||busy&&workspace)return;
+    if(!alive||clockWriting||busy&&workspace)return;
     const marker=++request;clear();busy=true;error='';notice='';
     try{
       const data=await controller.getMatchWorkspace(item);
@@ -104,7 +116,7 @@
     }catch{error='Επίλεξε πρώτα την αποστολή και τον αριθμό παικτών που ξεκινούν (1–11).';}
   }
   function toggleAttendance(id:string,checked:boolean){
-    if(!canAttendance||busy||!workspace?.squad.some(p=>p.player_id===id))return;
+    if(!canAttendance||busy||clockWriting||!workspace?.squad.some(p=>p.player_id===id))return;
     attendanceDraft=checked?[...new Set([...attendanceDraft,id])]:attendanceDraft.filter(value=>value!==id);
   }
   async function applyApprovedMemberStats(){
@@ -166,7 +178,7 @@
     return command;
   }
   async function save(action:MatchAction){
-    if(busy||!alive)return;
+    if(busy||clockWriting||!alive)return;
     const command=build(action);if(!command)return;
     const marker=++request;busy=true;error='';notice='';
     try{
@@ -186,7 +198,7 @@
 <section class="workspace" aria-label="Αποστολή και στατιστικά αγώνα" data-testid="mobile-match-workspace">
   <header><div><h4>{grassroots?'Αποστολή & εναλλαγή παικτών':'Αποστολή & στατιστικά αγώνα'}</h4>
     {#if workspace}<p>{states[workspace.state]} · Έκδοση {workspace.version}</p>{/if}</div>
-    <button type="button" disabled={busy} onclick={()=>void load()}>Ανανέωση</button></header>
+    <button type="button" disabled={busy||clockWriting} onclick={()=>void load()}><MobileIcon name="refresh" size={16}/> Ανανέωση</button></header>
   {#if busy&&!workspace}<p role="status">Φόρτωση επαληθευμένης αποστολής…</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if notice}<p role="status">{notice}</p>{/if}
@@ -197,16 +209,25 @@
     {:else}
       <p role="status" class="hint">{workspace.timing.frozen?'Δεν υπάρχει ιστορική ρύθμιση διάρκειας για αυτόν τον αγώνα.':'Δεν έχουν οριστεί διάρκεια και μορφή στις ρυθμίσεις τμήματος.'}</p>
     {/if}
-    {#if grassroots}<p class="hint">Grassroots · Χωρίς μόνιμες θέσεις. Τα παιδιά που ξεκίνησαν στην εναλλαγή προηγούμενων αγώνων έχουν προτεραιότητα στην επόμενη αρχική ομάδα. Όταν έχουν καταχωριστεί παρουσίες, υπολογίζονται τα παιδιά που ήταν παρόντα και η αρχική ομάδα εκείνου του αγώνα.</p>
-    {:else}<p class="hint">Πρώτη Ομάδα · 11 βασικοί, αγωνιστικές θέσεις και αναπληρωματικοί.</p>{/if}
+    {#if plan&&role==='coach'}
+      {#key workspace.version}
+        <MobileRotationClock {controller} {item} canStart={gameDay&&!workspace.completed}
+          shortHanded={plan.short_handed} attendancePending={attendancePending||busy}
+          onStarted={value=>clockStarted=value} onWriting={value=>clockWriting=value}/>
+      {/key}
+    {/if}
+    {#if !grassroots}<p class="hint">Πρώτη Ομάδα · 11 βασικοί, αγωνιστικές θέσεις και αναπληρωματικοί.</p>{/if}
     {#if workspace.roster_stale}<p class="error" role="alert">Η προηγούμενη αποστολή περιέχει παίκτες εκτός του τρέχοντος καταλόγου. {canEdit?'Δημιούργησε νέα αποστολή από τους διαθέσιμους παίκτες.':'Απαιτείται ελεγχόμενη διόρθωση από τον σύλλογο.'}</p>{/if}
     {#if canEdit}
       <div class="totals"><span>Αποστολή <strong>{squad.length}</strong></span><span>{grassroots?'Αρχική ομάδα':'Βασικοί'} <strong>{starters}</strong></span><span>{grassroots?'Εναλλαγή':'Αναπληρωματικοί'} <strong>{reserves}</strong></span></div>
       {#if grassroots}
         <div class="rotation">
-          {#if configuredFormat!==null}
-            <p>Μορφή τμήματος: {configuredFormat} vs {configuredFormat} · {targetStarters} στην αρχική ομάδα της αποστολής</p>
-          {:else}
+          <details>
+            <summary>Πώς επιλέγεται η αρχική ομάδα</summary>
+            <p>Στην Ακαδημία δεν υπάρχουν μόνιμες θέσεις. Προηγούνται τα παιδιά που ξεκίνησαν στην εναλλαγή στους προηγούμενους αγώνες. Όπου υπάρχουν παρουσίες, μετρούν οι παρόντες και η τότε αρχική ομάδα.</p>
+            {#if configuredFormat!==null}<p>Με την τωρινή επιλογή ξεκινούν {targetStarters} παίκτες.</p>{/if}
+          </details>
+          {#if configuredFormat===null}
             <label>Παιδιά στην αρχική ομάδα (χωρίς ρυθμίσεις τμήματος)
               <input type="number" min="1" max="11" step="1" value={startingCount||''} disabled={busy}
                 oninput={e=>startingCount=Number(e.currentTarget.value)}/></label>
@@ -222,18 +243,31 @@
           {/if}
         </div>
       {/if}
-      <label>Αναζήτηση παικτών <input type="search" bind:value={search} maxlength="120"/></label>
-      <ul class="roster">
+      <div class="filters">
+        <label>Αναζήτηση παικτών
+          <input type="search" bind:this={searchBox} bind:value={search} maxlength="120" placeholder="Όνομα ή αριθμός φανέλας"/>
+        </label>
+        <div class="filter-row">
+          <button type="button" aria-pressed={onlySelected} onclick={()=>onlySelected=!onlySelected}>Μόνο αποστολή · {squad.length}</button>
+          {#if search||onlySelected}
+            <button type="button" aria-label="Καθαρισμός αναζήτησης" onclick={resetSearch}>Καθαρισμός</button>
+          {/if}
+        </div>
+        <p role="status" class="hint">{!workspace.roster.length?'Δεν υπάρχουν διαθέσιμοι παίκτες.':
+          !visible.length?'Δεν βρέθηκαν παίκτες.':visible.length+' από '+workspace.roster.length+' παίκτες'}</p>
+      </div>
+      <ul class="roster selection">
         {#each visible as player (player.player_id)}
           {@const selected=squad.find(p=>p.player_id===player.player_id)}
-          <li>
-            <div class="player"><strong>{player.name}</strong>
-              {#if grassroots}<small>Προηγούμενη επιλογή: {assignmentLabel(player.last_assignment)} · Αρχές {player.starts} · Εναλλαγές {player.reserves}</small>
-              {:else}<small>{player.number>0?'#'+player.number+' · ':''}{player.position??'Χωρίς θέση'}</small>{/if}</div>
+          <li class:chosen={!!selected}>
+            <div class="player"><strong>{#if player.number>0}<span class="shirt">#{player.number}</span> {/if}{player.name}</strong>
+              {#if grassroots}<small>Προηγούμενη επιλογή: {assignmentLabel(player.last_assignment)} · Βασικός {player.starts} · Εναλλαγή {player.reserves}</small>
+              {:else}<small>{player.position??'Χωρίς θέση'}</small>{/if}</div>
             {#if grassroots&&configuredFormat!==null&&automaticLineup}
               <label class="confirm"><input type="checkbox" checked={!!selected} disabled={busy}
+                aria-label={'Στην αποστολή · '+player.name+(player.number>0?' · #'+player.number:'')+(selected?' · '+assignmentLabel(selected.assignment):'')}
                 onchange={e=>selectParticipant(player.player_id,e.currentTarget.checked)}/>
-                Στην αποστολή · {player.name}{selected?' · '+assignmentLabel(selected.assignment):''}</label>
+                {selected?assignmentLabel(selected.assignment):'Στην αποστολή'}</label>
             {:else}
             <label class="sr">Επιλογή για {player.name}
               <select aria-label={'Επιλογή για '+player.name} value={selected?.assignment??'none'} disabled={busy}
@@ -261,35 +295,44 @@
         <button type="button" class="primary" disabled={busy||!starters} onclick={()=>void save('select_squad')}>Επιβεβαίωση αποστολής</button>
       </div>
     {:else if workspace.squad.length}
-      <ul class="roster">{#each workspace.squad as row (row.player_id)}
+      <details class="saved">
+        <summary>Αποστολή · {workspace.squad.length} παίκτες</summary>
+        <ul class="roster">{#each workspace.squad as row (row.player_id)}
         <li><div class="player"><strong>{name(row.player_id)}</strong><small>{assignmentLabel(row.assignment)}{!grassroots&&row.position?' · '+row.position:''}</small></div></li>
       {/each}</ul>
+      </details>
       {#if workspace.rotation_note}<p class="hint">Σημείωση εναλλαγής: {workspace.rotation_note}</p>{/if}
     {/if}
-    {#if grassroots&&workspace.state==='selected'&&!workspace.completed&&!workspace.roster_stale}
+    {#if grassroots&&workspace.state==='selected'&&!workspace.completed&&!workspace.roster_stale&&!clockStarted}
       <section class="rotation" aria-label="Παρουσίες αγώνα">
         <h5>Παρουσίες ημέρας αγώνα</h5>
         {#if canAttendance}
           <p class="hint">Σημείωσε μόνο τα παιδιά που είναι πραγματικά παρόντα. Οι δηλώσεις συμμετοχής δεν αποτελούν παρουσία.</p>
+          <div class="attendance">
           {#each workspace.squad as row (row.player_id)}
-            <label class="confirm"><input type="checkbox" checked={attendanceDraft.includes(row.player_id)} disabled={busy}
+            <label class="confirm"><input type="checkbox" checked={attendanceDraft.includes(row.player_id)} disabled={busy||clockWriting}
               onchange={e=>toggleAttendance(row.player_id,e.currentTarget.checked)}/> {name(row.player_id)}</label>
           {/each}
-          <p>Παρόντες: {attendanceDraft.length} / {workspace.squad.length}</p>
-          <button type="button" class="primary" disabled={busy||!attendanceDraft.length} onclick={()=>void save('confirm_attendance')}>Επιβεβαίωση παρουσιών & υπολογισμός εναλλαγών</button>
+          </div>
+          <div class="filter-row"><p>Παρόντες: {attendanceDraft.length} / {workspace.squad.length}</p>
+            {#if attendancePending}
+              <button type="button" disabled={busy||clockWriting}
+                onclick={()=>attendanceDraft=[...(workspace?.timing.attendance_ids??[])]}>Επαναφορά παρουσιών</button>
+            {/if}
+          </div>
+          <button type="button" class="primary" disabled={busy||clockWriting||!attendanceDraft.length} onclick={()=>void save('confirm_attendance')}>Επιβεβαίωση παρουσιών & υπολογισμός εναλλαγών</button>
         {:else if !workspace.timing.attendance_ids}
           <p class="hint">Ο υπολογισμός ενεργοποιείται για τον ανατεθειμένο προπονητή την ημέρα του αγώνα, αφού επιβεβαιωθούν η αποστολή και οι ρυθμίσεις τμήματος.</p>
         {/if}
       </section>
     {/if}
     {#if plan}
-      {#if role==='coach'}{#key item.id}<MobileRotationClock {controller} {item} canStart={gameDay&&!workspace.completed} onStarted={value=>clockStarted=value}/>{/key}{/if}
       <section class="rotation" aria-label="Πλάνο εναλλαγών" data-testid="grassroots-attendance-rotation-plan">
         <h5>Αυτόματο πλάνο εναλλαγών</h5>
-        {#if plan.short_handed}<p role="alert" class="error">Οι παρόντες είναι λιγότεροι από τη μορφή αγώνα. Απαιτείται απόφαση προπονητή πριν την έναρξη.</p>{/if}
+        {#if plan.short_handed&&role==='management'}<p class="hint">Οι παρουσίες ήταν λιγότερες από τη μορφή αγώνα.</p>{/if}
         <p>Παρόντες: {workspace.timing.attendance_ids?.length} · Στόχος ανά παιδί: {rotationClock(plan.target_seconds)}</p>
         <p class="hint">{plan.periods.length===1?'Δεν χρειάζεται προγραμματισμένη εναλλαγή.':'Διάστημα: '+rotationClock(plan.min_interval_seconds)+(plan.min_interval_seconds===plan.max_interval_seconds?'':'–'+rotationClock(plan.max_interval_seconds))}</p>
-        <ol class="roster">{#each plan.periods as period (period.start_seconds)}
+        <ol class="roster plan">{#each plan.periods as period (period.start_seconds)}
           <li><strong>{rotationClock(period.start_seconds)} – {rotationClock(period.end_seconds)}</strong>
             <span>Στο γήπεδο: {period.on_field.map(name).join(', ')}</span>
             {#if period.start_seconds>0}<small>Μπαίνουν: {period.enter.map(name).join(', ')||'—'} · Βγαίνουν: {period.leave.map(name).join(', ')||'—'}</small>{/if}
@@ -333,15 +376,59 @@
   {/if}
 </section>
 <style>
-  .workspace{display:grid;gap:12px;min-width:0;margin-top:12px;padding:14px;border:1px solid var(--lf-line);border-radius:8px;font-size:13px;color:var(--lf-text);background:var(--lf-surface)}
-  header,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-  h4{font-size:17px;margin:0}h5{font-size:15px;margin:4px 0}p{margin:0;line-height:1.55}.hint,small,header p{font-size:12px;color:var(--lf-muted)}
-  button,input,select,textarea{min-height:44px;box-sizing:border-box;font:inherit;border:1px solid var(--lf-line);border-radius:7px;background:var(--lf-surface);color:var(--lf-text);padding:8px}
-  button{cursor:pointer;color:var(--lf-gold-light)}button:disabled{opacity:.5;cursor:default}.primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700}
-  :is(button,input,select,textarea):focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}
-  label{display:grid;gap:5px;min-width:0}label input,label select,label textarea{width:100%;min-width:0}textarea{resize:vertical}
-  .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.totals span{display:grid;gap:4px;overflow-wrap:anywhere;border:1px solid var(--lf-line);padding:8px;border-radius:6px;color:var(--lf-muted);font-size:11px}.totals strong{color:var(--lf-accent);font-size:20px}
-  .rotation{display:grid;gap:8px}.roster{display:grid;gap:8px;list-style:none;padding:0;margin:0}.roster li{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--lf-line);min-width:0}.player{display:grid;gap:4px;overflow-wrap:anywhere}.sr{font-size:11px;color:var(--lf-muted)}
-  .error{color:#fca5a5}.stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}fieldset{min-width:0;margin:0;padding:8px;border:1px solid var(--lf-line);border-radius:6px}legend{overflow-wrap:anywhere;max-width:100%}.confirm{display:flex;align-items:center;gap:8px}.confirm input{width:20px;min-height:20px}
-  .stats-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}td,th{padding:7px 5px;border-bottom:1px solid var(--lf-line)}
+  .workspace{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;margin-top:12px;padding:clamp(8px,2vw,16px);border:1px solid var(--lf-line);border-radius:var(--lf-radius);font-size:15px;color:var(--lf-text);background:var(--lf-surface);overflow-wrap:anywhere}
+  header,.actions,.filter-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  header{padding-bottom:10px;border-bottom:1px solid var(--lf-line)}
+  header>div{flex:1 1 175px}
+  header button{display:inline-flex;align-items:center;gap:6px}
+  h4,h5{font:700 var(--lf-workspace-section)/1.15 var(--lf-heading);margin:0}
+  h5{margin-top:6px}
+  p{margin:0;line-height:1.45}
+  .hint,small,header p{font-size:14px;color:var(--lf-muted)}
+  header p{color:var(--lf-accent);margin-top:4px}
+  button,input,select,textarea{min-width:0;min-height:44px;box-sizing:border-box;font:inherit;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-bg);color:var(--lf-text);padding:8px}
+  button{font:700 16px/1.2 var(--lf-heading);cursor:pointer;padding-inline:12px}
+  button:disabled{opacity:.55;cursor:default}
+  .primary,button[aria-pressed=true]{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent)}
+  button:hover:enabled,summary:hover{border-color:var(--lf-brand-edge)}
+  .actions button,.filters button{flex:1 1 110px}
+  :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}
+  label{display:grid;gap:5px;min-width:0}
+  label input,label select,label textarea{width:100%;min-width:0;font-size:16px}
+  input::placeholder{color:var(--lf-muted);opacity:1}
+  textarea{resize:vertical}
+  .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+  .totals span{display:flex;flex-direction:column-reverse;justify-content:end;align-items:center;background:var(--lf-bg);padding:10px 4px;color:var(--lf-muted);font-size:14px;text-align:center;line-height:1.2}
+  .totals strong{color:var(--lf-accent);font:800 30px/1.15 var(--lf-heading);font-variant-numeric:tabular-nums}
+  .filters,.rotation{display:grid;gap:8px}
+  .filters{padding-block:10px;border-block:1px solid var(--lf-line)}
+  .roster,.attendance{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:start;gap:8px;list-style:none;padding:0;margin:0}
+  .roster li{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--lf-line);min-width:0}
+  .selection li,.plan li{padding:10px;background:var(--lf-bg);border:1px solid var(--lf-line)}
+  .selection li.chosen{border-color:var(--lf-brand-edge)}
+  .plan li{height:100%;box-sizing:border-box;align-content:start}
+  .plan strong,.shirt{color:var(--lf-accent);font-variant-numeric:tabular-nums}
+  .shirt{padding-inline-end:6px}
+  .player{display:grid;gap:4px}
+  .player strong{font:700 18px/1.2 var(--lf-heading)}
+  .sr{color:var(--lf-muted)}
+  .error{border-inline-start:3px solid var(--lf-accent);padding:10px;background:var(--lf-accent-wash)}
+  .stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  fieldset{min-width:0;margin:0;padding:8px;border:1px solid var(--lf-line);border-radius:var(--lf-radius)}
+  legend{overflow-wrap:anywhere;max-width:100%}
+  .confirm{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+  .confirm input{width:20px;min-height:20px;flex:none;accent-color:var(--lf-accent)}
+  .attendance .confirm,.chosen .confirm{background:var(--lf-elevated);padding:4px 10px}
+  .confirm:has(input:checked){color:var(--lf-accent-bright)}
+  .stats-scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px;text-align:left;font-variant-numeric:tabular-nums}
+  td,th{padding:8px 4px;border-bottom:1px solid var(--lf-line)}
+  summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
+  summary::marker{color:var(--lf-accent)}
+  .saved{padding:4px 10px;background:var(--lf-bg)}
+  @container (max-width:360px){
+    header button{padding-inline:6px}
+    .totals span{font-size:13px}
+    .actions button{flex-basis:100%}
+  }
 </style>

@@ -17,6 +17,12 @@
   let reviewing=$state(false);
   let controls:HTMLDivElement|undefined=$state();
   let completionHeading:HTMLHeadingElement|undefined=$state();
+  let reviewButton:HTMLButtonElement|undefined=$state();
+  async function returnToResult(){
+    reviewing=false;
+    await tick();
+    if(alive&&receipt&&!pageIsHidden()&&!isExpired())reviewButton?.focus();
+  }
   let busy=$state(false),cooldown=$state(false),failed=$state(false),expired=$state(false);
   let paused=$state(false);
   let pausedRun:PassingRun|null=null;
@@ -35,7 +41,7 @@
   }
   const canAct=$derived(!busy&&!cooldown&&!paused&&!expired&&!failed&&!receipt&&!frame.finished&&frame.carrier!==null);
   const elapsed=$derived(frame.tick/10);
-  const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.027));
+  const radius=$derived(Math.max(scenario.contact_radius,Math.min(scenario.width,scenario.height)*.034));
   function pageIsHidden():boolean{return document.visibilityState==='hidden';}
   function isExpired(){return Date.now()>=Date.parse(run.expires_at);}
   function stopTimer(){if(timer!==undefined){clearTimeout(timer);timer=undefined;}}
@@ -132,10 +138,13 @@
   {#if expired}
     <p role="status">Ο χρόνος της άσκησης έληξε. Άνοιξε νέα διαθέσιμη προσπάθεια.</p>
   {:else if reviewing&&receipt}
-    <MobileFootballIqReview {scenario} {replay} onBack={()=>{reviewing=false;}}/>
+    <MobileFootballIqReview {scenario} {replay} onBack={returnToResult}/>
   {:else}
     <p class="objective">{run.objective}</p>
+    <div class="workspace">
+    <div class="field">
     <div class="game-meta"><span>Χρόνος άσκησης <strong>{elapsed.toFixed(1)} / {(scenario.tick_limit/10).toFixed(1)}″</strong></span>
+      <span>Με την μπάλα <strong>{frame.carrier===null?'—':'#'+frame.carrier}</strong></span>
       <span>Πάσες <strong>{replay.evidence.filter(e=>e.outcome==='received').length}</strong></span></div>
     <div class="pitch" class:paused>
       <svg viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας">
@@ -158,13 +167,15 @@
             <text text-anchor="middle" dominant-baseline="central" fill={actor?.attacker?'#101c16':'#fff'} font-size={radius*1.05} font-weight="800">{player.id}</text>
           </g>
         {/each}
-        <circle class="ball" cx="0" cy="0" r={radius*.43} fill="#f8d76d" stroke="#171717" stroke-width={radius*.11}
-          style:transform={`translate(${frame.ball.x}px,${frame.ball.y}px)`}/>
+        {#if frame.carrier===null}<circle class="ball" cx="0" cy="0" r={radius*.38} fill="#f8d76d" stroke="#171717" stroke-width={radius*.11}
+          style:transform={`translate(${frame.ball.x}px,${frame.ball.y}px)`}/>{/if}
       </svg>
     </div>
     <div class="legend"><span>● Συμπαίκτες</span><span class="opponent">● Αντίπαλοι</span><span class="possession">● Μπάλα</span></div>
+    </div>
+    <div class="panel">
     {#if !frame.finished&&!failed}
-      <p class="hint">{frame.carrier===null?'Η μπάλα ταξιδεύει…':'Κινήσου για να δημιουργήσεις χώρο και διάλεξε συμπαίκτη.'}</p>
+      <p class="hint">{paused?'Συνέχισε όταν είσαι έτοιμος.':frame.carrier===null?'Η μπάλα ταξιδεύει…':'Κινήσου για να δημιουργήσεις χώρο και διάλεξε συμπαίκτη.'}</p>
       <div class="controls" bind:this={controls}>
         <div class="movement" role="group" aria-label="Κίνηση παίκτη">
           <button type="button" class="up" aria-disabled={!canAct} onclick={()=>move(0,-1)} onkeydown={key} aria-label="Πάνω">↑</button>
@@ -176,11 +187,11 @@
         <div class="targets" role="group" aria-label="Επιλογή πάσας">
           <span>ΠΑΣΑ ΠΡΟΣ</span>
           {#each attackers as actor (actor.id)}
-            <button type="button" class="pass" aria-disabled={!canAct||frame.carrier===actor.id}
+            <button type="button" class="pass" class:holder={frame.carrier===actor.id} aria-disabled={!canAct||frame.carrier===actor.id}
               onclick={()=>pass(actor.id)} aria-label={'Πάσα στον παίκτη '+actor.id}>#{actor.id}</button>
           {/each}
         </div>
-        <div class="pause-controls">
+        <div class="pause-controls" class:paused>
           <button type="button" onclick={togglePause} data-testid="football-iq-toggle-pause">
             {paused?'Συνέχεια άσκησης':'Παύση άσκησης'}
           </button>
@@ -208,7 +219,7 @@
         <h3>Μπράβο για την προσπάθειά σου!</h3>
         <p>Επιτυχημένες πάσες: <strong>{receipt.received}/{receipt.opportunities}</strong></p>
         <p>Πόντοι απόφασης: {receipt.decision_points} · Πόντοι εκτέλεσης: {receipt.execution_points}</p>
-        <button type="button" class="primary" data-testid="football-iq-review-open" onclick={()=>{reviewing=true;}}>Ανάλυση προσπάθειας</button>
+        <button type="button" class="primary" bind:this={reviewButton} data-testid="football-iq-review-open" onclick={()=>{reviewing=true;}}>Ανάλυση προσπάθειας</button>
         <button type="button" onclick={close}>Επιστροφή στο μάθημα</button>
       </div>
     {:else if frame.finished}
@@ -220,30 +231,58 @@
     {:else}
       <p role="alert">Η άσκηση δεν μπορεί να συνεχιστεί. Επίστρεψε στο μάθημα.</p>
     {/if}
+    </div>
+    </div>
     <p class="note">Προπόνηση αποφάσεων σε μικρό γήπεδο. Η τοπική προεπισκόπηση δεν είναι επίσημη βαθμολογία ή αξιολόγηση της πραγματικής ποδοσφαιρικής σου ικανότητας.</p>
   {/if}
 </section>
 <style>
-  .game{min-width:0;max-width:100%;padding:clamp(10px,3vw,20px);background:#151817;color:#f5f5f2;border:1px solid #444d46;border-radius:14px}
-  .heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.heading div{min-width:0}
-  h2{margin:4px 0;font-size:clamp(20px,5vw,29px);overflow-wrap:anywhere}h3{font-size:18px;margin:6px 0}
-  .eyebrow{font-size:11px;font-weight:800;letter-spacing:.1em;color:#e4bd67;margin:0}
-  p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}.objective{margin:8px 0 12px}
-  .game-meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:#c7cec9;margin-bottom:8px}.game-meta strong{display:block;color:white;font-size:17px}
-  .pitch{overflow:hidden;border:1px solid #739a80;border-radius:10px;background:#155c3d}.pitch svg{display:block;width:100%;height:auto;max-height:58vh}
+  .game{min-width:0;max-width:100%;background:var(--lf-bg);color:var(--lf-text);border:1px solid var(--lf-line);overflow-wrap:anywhere;container-type:inline-size}
+  .heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;background:var(--lf-surface);border-left:3px solid var(--lf-accent)}
+  h2,h3{margin:0;font:700 clamp(21px,4vw,27px)/1.15 var(--lf-heading)}
+  .eyebrow{font:700 13px/1.4 var(--lf-heading);letter-spacing:.06em;color:var(--lf-accent);margin:0}
+  p{font:400 15px/1.4 var(--lf-body);margin:10px 12px}
+  .workspace{display:grid;gap:12px;padding:0 10px}
+  .field,.panel,.controls>*{min-width:0}
+  .game-meta{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:14px;color:var(--lf-muted);margin-bottom:8px}
+  .game-meta strong{display:block;color:var(--lf-text);font:700 19px/1.3 var(--lf-heading);font-variant-numeric:tabular-nums}
+  .game-meta span:nth-child(2) strong,.possession{color:var(--lf-accent)}
+  .pitch{overflow:hidden;border:1px solid var(--lf-line);background:#155c3d}
+  .pitch svg{display:block;width:100%;height:auto;max-height:52vh}
   .player-dot,.ball{transition:transform 100ms linear}.pitch.paused .player-dot,.pitch.paused .ball{transition:none}
-  .legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11px}.opponent{color:#ffb5b5}.possession{color:#f8d76d}
-  .hint{min-height:1.55em;color:#e4e6e2}
-  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
-  .pause-controls{flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
-  .field-description{flex-basis:100%;min-width:0}.field-description p,.field-description ul{font-size:13px;margin:6px 0}.field-description ul{padding-inline-start:20px;line-height:1.55}
-  .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:190px;flex:0 1 190px}
-  button{font:inherit;min-height:44px;min-width:44px;max-width:100%;border:1px solid #768078;border-radius:8px;background:#282e2a;color:inherit;padding:8px;cursor:pointer;touch-action:manipulation}
-  button:focus-visible{outline:2px solid #f8d76d;outline-offset:3px}
-  button:disabled,.controls button[aria-disabled="true"]{opacity:.42;cursor:default}.movement button{font-size:23px;font-weight:700}
-  .up,.down{grid-column:2}.up{grid-row:1}.down{grid-row:3}
-  .targets{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 125px}.targets span{flex-basis:100%;font-size:11px;font-weight:700;color:#c6cfc8}
-  .pass,.primary{background:#e4bd67;color:#171717;border-color:#e4bd67;font-weight:800}
-  .result{border-top:1px solid #49554c;margin-top:12px;padding-top:12px}.note{font-size:11px;color:#b9c0ba}
+  .legend{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:14px}
+  .opponent{color:#ffb5b5}
+  .hint{min-height:2.8em;margin:0 0 8px}
+  .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px}
+  .pause-controls,.field-description{font-size:14px;line-height:1.45}
+  .pause-controls button,.field-description button{width:100%}
+  .field-description:has([aria-expanded=true]){grid-column:1/-1}
+  .field-description:has([aria-expanded=false]),.pause-controls:not(.paused){align-self:stretch}
+  .field-description button[aria-expanded=false],.pause-controls:not(.paused) button{height:100%}
+  .field-description p,.field-description ul{margin:8px 0}.field-description ul{padding-inline-start:20px}
+  .movement{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px;max-width:180px}
+  button{font:700 16px/1.2 var(--lf-heading);min-height:44px;min-width:44px;max-width:100%;padding:8px;border:1px solid var(--lf-brand-edge);background:var(--lf-elevated);color:inherit;cursor:pointer;touch-action:manipulation}
+  button:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}
+  button:hover{border-color:var(--lf-accent)}
+  button:disabled{opacity:.55;cursor:default}
+  .controls button[aria-disabled=true]{opacity:.55;cursor:default}
+  .movement button{font:700 22px/1 var(--lf-body);padding:4px;grid-row:2}
+  .movement .up,.movement .down{grid-column:2}.movement .up{grid-row:1}.movement .down{grid-row:3}
+  .targets{display:flex;flex-wrap:wrap;gap:6px}
+  .targets span{flex-basis:100%;font:700 14px/1.2 var(--lf-heading);color:var(--lf-muted)}
+  .pass,.primary,.paused button{background:var(--lf-accent);color:var(--lf-on-accent);border-color:var(--lf-accent)}
+  .controls .pass.holder{background:var(--lf-bg);color:var(--lf-accent);opacity:1;border-radius:50%}
+  .result{display:grid;gap:10px;border-left:3px solid var(--lf-accent);padding:14px;background:var(--lf-surface)}
+  .result p{margin:0}.note{font-size:14px;color:var(--lf-muted);border-top:1px solid var(--lf-line);padding-block:10px;margin-bottom:0}
+  @container(max-width:300px){
+    .controls{grid-template-columns:140px minmax(0,1fr);gap:8px}
+    .targets{gap:4px}
+    .game-meta{font-size:13px}.game-meta strong{font-size:17px}
+  }
+  @container(min-width:650px){
+    .workspace{grid-template-columns:minmax(0,1fr) 278px;gap:18px;padding:0 16px}
+    .controls{grid-template-columns:154px minmax(0,1fr)}
+    .objective{margin:14px 16px}
+  }
   @media(prefers-reduced-motion:reduce){.player-dot,.ball{transition:none}}
 </style>

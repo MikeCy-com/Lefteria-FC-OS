@@ -27,6 +27,7 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
     const actions = [], watchActions = [], pageErrors = [], unexpectedWrites = [];
     const typingWatchCode = Promise.withResolvers();
     let paired = false;
+    const finishing = Promise.withResolvers();
     let status = 'ready', version = 2, step = 0, elapsed = 0, runningSince = 0;
     const seconds = () => Math.min(60, elapsed + (status === 'running' ? Math.floor((Date.now() - runningSince) / 1000) : 0));
     try {
@@ -73,7 +74,10 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
               elapsed = periods[1].start_seconds - 1; status = 'running'; runningSince = Date.now();
             } else if (command.action === 'confirm' && status === 'running' && command.step === step + 1 &&
                        seconds() >= periods[step + 1].start_seconds) { step++; }
-            else if (command.action === 'finish' && status !== 'ready' && status !== 'finished') { elapsed = seconds(); status = 'finished'; }
+            else if (command.action === 'finish' && status !== 'ready' && status !== 'finished') {
+              await finishing.promise;
+              elapsed = seconds(); status = 'finished';
+            }
             else return route.fulfill({status: 409, json: {}});
             version++;
           }
@@ -93,9 +97,28 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
       const auto = page.getByRole('checkbox', {name:'Αυτόματη επιλογή αρχικής ομάδας'});
       await auto.waitFor();
       assert.equal(await auto.isChecked(), true);
+      const search = page.getByLabel('Αναζήτηση παικτών');
+      await search.fill('δοκιμη a');
+      assert.equal(await page.getByRole('checkbox', {name:/Στην αποστολή · /}).count(),1);
+      await search.fill('#2');
+      await page.getByRole('checkbox', {name:/Στην αποστολή · Δοκιμή B/}).waitFor();
+      await search.fill('xyz');
+      await page.getByText('Δεν βρέθηκαν παίκτες.').waitFor();
+      await page.getByRole('button',{name:'Καθαρισμός αναζήτησης',exact:true}).click();
+      assert.equal(await search.evaluate(el=>document.activeElement===el),true);
       for (const p of players) {
         await page.getByRole('checkbox',{name:new RegExp('Στην αποστολή · '+p.name)}).check();
       }
+      const onlySelected=page.getByRole('button',{name:/Μόνο αποστολή/});
+      await onlySelected.click();
+      const last=page.getByRole('checkbox',{name:/Στην αποστολή · Δοκιμή F/});
+      // Removing a player immediately removes the checkbox from the filtered list.
+      assert.equal(await last.isChecked(),true);
+      await last.click();
+      await last.waitFor({state:'detached'});
+      assert.equal(await last.count(),0);
+      await onlySelected.click();
+      await last.check();
       const selected = page.getByRole('button',{name:'Επιβεβαίωση αποστολής',exact:true});
       await selected.click();
       await page.getByText('Η ενέργεια αποθηκεύτηκε και επιβεβαιώθηκε από τον διακομιστή.').waitFor();
@@ -114,6 +137,10 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
         return heading && heading.top >= 0 && heading.bottom <= window.innerHeight;
       });
       await clock.getByText(/Αρχική ομάδα: Δοκιμή A, Δοκιμή B, Δοκιμή C, Δοκιμή D, Δοκιμή E/).waitFor();
+      const present=page.getByRole('region',{name:'Παρουσίες αγώνα'});
+      await present.getByRole('checkbox').first().uncheck();
+      assert.equal(await clock.getByRole('button',{name:'Έναρξη στη σέντρα'}).isDisabled(),true);
+      await present.getByRole('button',{name:'Επαναφορά παρουσιών'}).click();
       await clock.getByRole('button',{name:'Ρολόι προπονητή'}).click();
       await clock.getByLabel('Κωδικός από το ρολόι').fill('1A2B 3C4D 5E6F 7081 92A3 B4C5');
       typingWatchCode.resolve();
@@ -137,18 +164,34 @@ export async function verifyRotationClock(browser, origin, viewports, results, f
       await page.reload();
       await clock.getByText('Επόμενη αλλαγή · 0:20').waitFor();
       await clock.getByRole('button', {name: 'Λήξη αγώνα'}).click();
-      await clock.getByRole('button', {name: 'Επιβεβαίωση λήξης'}).click();
+      const finish = clock.getByRole('button', {name:'Επιβεβαίωση λήξης'});
+      const back = clock.getByRole('button', {name:'Επιστροφή',exact:true});
+      await back.waitFor();
+      assert.ok(await back.evaluate(el => document.activeElement===el));
+      // A paired watch confirms a substitution while the coach is deciding.
+      version++; step++; elapsed = periods[step].start_seconds; runningSince = Date.now();
+      await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+      await clock.getByText('Επόμενη αλλαγή · 0:30').waitFor();
+      assert.equal(await finish.count(),0,'A newer server version must dismiss the old confirmation');
+      await clock.getByRole('button', {name: 'Λήξη αγώνα'}).click();
+      await back.click();
+      assert.equal(await finish.count(),0);
+      await clock.getByRole('button', {name: 'Λήξη αγώνα'}).click();
+      await finish.click();
+      assert.ok(await back.isDisabled());
+      assert.ok(await finish.isDisabled());
+      finishing.resolve();
       await clock.getByText(/· Ολοκληρώθηκε/).waitFor();
       assert.equal(await clock.getByRole('button', {name: /σέντρα|Παύση χρονομέτρου|Έγινε η αλλαγή/}).count(), 0);
       assert.equal(await attendance.count(), 0);
       assert.deepEqual(actions, [{action:'start',version:2},{action:'pause',version:3},{action:'resume',version:4},
-        {action:'confirm',version:5,step:1},{action:'finish',version:6}]);
+        {action:'confirm',version:5,step:1},{action:'finish',version:7}]);
       assert.deepEqual(watchActions,[{action:'status'},{action:'pair',code:'1a2b3c4d5e6f708192a3b4c5'}]);
       assert.deepEqual(unexpectedWrites, []);
       assert.deepEqual(pageErrors, []);
       results.push({kind:'synthetic-coach-rotation-clock',viewport:viewport.name,route:'/app/match/'+match,
         actions:actions.map(c=>c.action),notificationOpenedClock:true,autoSelectedStarters:selection.filter(p=>p.assignment==='starter').length,confirmedSubstitutions:step});
     } catch (error) { failures.push('Rotation clock '+viewport.name+': '+(error.stack || error.message)); }
-    finally { await context.close(); }
+    finally { finishing.resolve(); typingWatchCode.resolve(); await context.close(); }
   }
 }
