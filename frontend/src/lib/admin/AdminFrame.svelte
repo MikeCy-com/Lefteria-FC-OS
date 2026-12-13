@@ -412,7 +412,7 @@
                 data-testid="admin-announcements-link">Ανακοινώσεις</a>
             {/if}
             {#if liveIds.has('hub_editorial')}
-              <a class="admin-nav-tool" href="/admin/hub" aria-current={active==='hub'?'page':undefined}
+              <a class="admin-nav-tool" href="/admin/hub" aria-current={isCurrentLink('/admin/hub')?'page':undefined}
                 data-testid="admin-hub-link">Εκπαιδευτικό HUB & εγκρίσεις</a>
             {/if}
             {#each linksFor('app',['fan_network','hub-quizzes','polls']) as link (link.id)}

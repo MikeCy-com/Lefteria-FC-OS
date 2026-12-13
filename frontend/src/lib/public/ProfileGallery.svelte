@@ -5,7 +5,7 @@
   import Icon from './PublicIcon.svelte';
   import PublicImage from './PublicImage.svelte';
 
-  let { gallery }: { gallery: PublicSections['gallery'] } = $props();
+  let { gallery, label = 'Φωτογραφίες παίκτη' }: { gallery: PublicSections['gallery']; label?: string } = $props();
   let dialog = $state<HTMLDialogElement>();
   let index = $state<number | null>(null);
   const photo = $derived(index === null ? null : gallery[index]);
@@ -53,7 +53,7 @@
   {/each}
 </div>
 
-<dialog bind:this={dialog} onclose={reset} aria-label="Φωτογραφίες παίκτη" data-testid="profile-viewer">
+<dialog bind:this={dialog} onclose={reset} aria-label={label} data-testid="profile-viewer">
   <header>
     <strong>Φωτογραφίες</strong>
     <button type="button" aria-label="Κλείσιμο φωτογραφίας" onclick={() => dialog?.close()}><Icon name="close"/></button>
