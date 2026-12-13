@@ -156,7 +156,40 @@ export function publicAppHref(tab:PublicAppTab,parameters:Record<string,string>=
     const value=parameters[key];
     if(typeof value==='string'&&value.length<=(key==='match'?400:210))query.set(key,value);
   }
+  if(tab==='news'&&query.has('article')&&parameters.list_scope==='all')query.set('list_scope','all');
   return '/app?'+query.toString();
+}
+
+function singleParam(query:URLSearchParams,key:string){
+  const values=query.getAll(key);
+  return values.length===1?values[0]:null;
+}
+
+// The original list is a return destination only. It never selects the article owner.
+export function publicNewsContext(query:URLSearchParams):Record<string,string>{
+  const context:Record<string,string>={};
+  const page=singleParam(query,'page');
+  if(page&&/^[1-9][0-9]{0,3}$/.test(page)&&Number(page)<=1667)context.page=page;
+  if(singleParam(query,'list_scope')==='all')context.list_scope='all';
+  return context;
+}
+
+export function publicRetryHref(tab:PublicAppTab,query:URLSearchParams):string{
+  const parameters:Record<string,string>={};
+  const owner=singleParam(query,'organization_id');
+  if(owner==='lefteria_fc'||owner==='lefteria_fc_academy')parameters.organization_id=owner;
+  else if(query.has('organization_id'))return publicAppHref(tab);
+  if(tab==='news'){
+    Object.assign(parameters,publicNewsContext(query));
+    const article=singleParam(query,'article');
+    if(article&&article.length<=210)parameters.article=article;
+  }else if(tab==='shop'&&singleParam(query,'catalog')==='merchandise'){
+    parameters.catalog='merchandise';
+  }else if(tab==='events'){
+    const when=singleParam(query,'when');
+    if(when==='past'||when==='all')parameters.when=when;
+  }
+  return publicAppHref(tab,parameters);
 }
 export function fanPublicDestination(tab: string, role: MobileRole | null): string | null {
   return role==='fan'&&isPublicAppTab(tab)&&tab!=='potm'?publicAppHref(tab):null;
