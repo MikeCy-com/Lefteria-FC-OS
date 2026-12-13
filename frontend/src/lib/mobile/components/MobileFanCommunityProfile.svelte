@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,tick} from 'svelte';
   import {TAB_NAMES} from '../navigation.ts';
   import MobileProfileCover from './MobileProfileCover.svelte';
   import MobileIcon from './MobileIcon.svelte';
@@ -13,7 +13,33 @@
   let file=$state<File|null>(null), picker=$state<HTMLInputElement>();
   let cover=$state(''), error=$state(''), status=$state('');
   let failedAvatar=$state<string|null>(null);
+  const dirty=$derived(editing&&profile&&(handle!==(profile.handle??'')||displayName!==profile.display_name||bio!==profile.bio||city!==profile.city));
+  let editor=$state<HTMLInputElement>(), editButton=$state<HTMLButtonElement>();
+  let discard=$state<HTMLDialogElement>();
+  let refreshing=$state(false);
   let alive=false;
+
+  async function edit(){
+    if(!profile)return;
+    handle=profile.handle??'';displayName=profile.display_name;bio=profile.bio;city=profile.city;editing=true;
+    await tick();
+    editor?.focus();
+  }
+  async function cancel(refresh=false){
+    if(dirty||file){
+      refreshing=refresh;
+      discard?.showModal();
+      return;
+    }
+    await discardChanges(refresh);
+  }
+  async function discardChanges(refresh:boolean){
+    discard?.close();
+    if(refresh){void reload();return;}
+    editing=false;
+    await tick();
+    editButton?.focus();
+  }
   const id=$props.id();
 
   function releaseCover(){
@@ -72,37 +98,42 @@
     {#if onOpenMore}<button type="button" aria-label={TAB_NAMES.more} title={TAB_NAMES.more} onclick={onOpenMore} data-testid="fan-profile-more"><MobileIcon name="grid" size={18}/><span>Ενότητες</span></button>{/if}
   </header>
   <MobileProfileCover image={cover}/>
-  <div class="content">
+  <div class="content" class:editing>
     {#if profile && !editing}
-      <div class="identity"><span aria-hidden="true">
-        {#if avatarUrl && avatarUrl!==failedAvatar}<img src={avatarUrl} alt="" onerror={()=>failedAvatar=avatarUrl??null}/>
-        {:else}{profile.display_name.trim().charAt(0)}{/if}</span>
-        <div><strong>{profile.display_name}</strong>{#if profile.handle}<p>@{profile.handle}</p>{/if}</div>
+      <div class="overview">
+        <div class="identity"><span aria-hidden="true">
+          {#if avatarUrl && avatarUrl!==failedAvatar}<img src={avatarUrl} alt="" onerror={()=>failedAvatar=avatarUrl??null}/>
+          {:else}{profile.display_name.trim().charAt(0)}{/if}</span>
+          <div><strong>{profile.display_name}</strong>{#if profile.city}<p>{profile.city}</p>{/if}</div>
+        </div>
+        {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}
+        <button class="primary edit" type="button" bind:this={editButton} disabled={busy||!!file} onclick={edit}>{profile.handle?'Επεξεργασία προφίλ':'Δημιουργία προφίλ φιλάθλου'}</button>
       </div>
-      {#if profile.bio}<p class="bio">{profile.bio}</p>{/if}{#if profile.city}<p>{profile.city}</p>{/if}
     {/if}
-    <nav aria-label="Δραστηριότητα φιλάθλου" class="profile-actions">
-      <a href="/app?tab=home&channel=mine"><MobileIcon name="grid" size={18}/>Οι αναρτήσεις μου</a>
-      <a href="/app?tab=home&channel=members&view=followers"><MobileIcon name="users" size={18}/>Με ακολουθούν</a>
-      <a href="/app?tab=home&channel=members&view=following"><MobileIcon name="messages" size={18}/>Επαφές &amp; μηνύματα</a>
-      <a href="/app?tab=predict"><MobileIcon name="gamepad" size={18}/>Οι προβλέψεις μου</a>
-    </nav>
-    <a class="network-settings"  href="/app?tab=home&channel=members&view=settings">Ορατότητα &amp; επικοινωνία</a>
+    {#if !editing}
+      <div class="links">
+        <nav aria-label="Δραστηριότητα φιλάθλου" class="profile-actions">
+          <a href="/app?tab=home&channel=mine"><MobileIcon name="grid" size={18}/>Οι αναρτήσεις μου</a>
+          <a href="/app?tab=home&channel=members&view=followers"><MobileIcon name="users" size={18}/>Με ακολουθούν</a>
+          <a href="/app?tab=home&channel=members&view=following"><MobileIcon name="messages" size={18}/>Επαφές &amp; μηνύματα</a>
+          <a href="/app?tab=predict"><MobileIcon name="gamepad" size={18}/>Οι προβλέψεις μου</a>
+        </nav>
+        <a class="network-settings"  href="/app?tab=home&channel=members&view=settings"><MobileIcon name="shield" size={18}/>Ορατότητα &amp; επικοινωνία</a>
+      </div>
+    {/if}
     {#if busy&&!profile}<p role="status">Φόρτωση προφίλ…</p>{/if}
     {#if profile}
       {#if editing}
         <form onsubmit={save}>
-          <label>Όνομα εμφάνισης<input bind:value={displayName} required maxlength="60" disabled={busy}/></label>
+          <div class="form-title"><strong>Επεξεργασία προφίλ</strong>{#if dirty}<span>Μη αποθηκευμένες αλλαγές</span>{/if}</div>
+          <label>Όνομα εμφάνισης<input bind:this={editor} bind:value={displayName} required maxlength="60" disabled={busy}/></label>
           <label>Όνομα χρήστη<input bind:value={handle} required minlength="3" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" disabled={busy}/></label>
-          <label>Βιογραφικό<textarea bind:value={bio} maxlength="240" rows="3" disabled={busy}></textarea></label>
+          <label class="wide">Βιογραφικό<textarea bind:value={bio} maxlength="240" rows="3" disabled={busy}></textarea><span aria-hidden="true">{bio.length} / 240</span></label>
           <label>Πόλη<input bind:value={city} maxlength="80" disabled={busy}/></label>
           <div class="actions"><button type="submit" class="primary" disabled={busy}>Αποθήκευση</button>
-            <button type="button" disabled={busy} onclick={()=>{editing=false;}}>Ακύρωση</button></div>
+            <button type="button" disabled={busy} onclick={()=>cancel()}>Ακύρωση</button></div>
         </form>
       {:else}
-        <button type="button" disabled={busy} onclick={()=>{
-          if(profile){handle=profile.handle??'';displayName=profile.display_name;bio=profile.bio;city=profile.city;editing=true;}
-        }}>{profile.handle?'Επεξεργασία προφίλ':'Δημιουργία προφίλ φιλάθλου'}</button>
         {#if profile.can_use_cover}
           <label class="picker">Εικόνα εξωφύλλου <span>JPG, PNG ή WebP · έως 5 MiB</span>
             <input bind:this={picker} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
@@ -110,39 +141,71 @@
           </label>
         {/if}
         <div class="actions">
-          {#if file}<button type="button" class="primary" disabled={busy} onclick={()=>changeCover(file)}>Αποθήκευση εξωφύλλου</button>{/if}
-          {#if profile.has_cover}<button type="button" disabled={busy} onclick={()=>changeCover(null)}>Αφαίρεση εξωφύλλου</button>{/if}
+          {#if file}<button type="button" class="primary" disabled={busy} onclick={()=>changeCover(file)}>Αποθήκευση εξωφύλλου</button>
+            <button type="button" disabled={busy} onclick={()=>{file=null;if(picker)picker.value='';}}>Ακύρωση επιλογής</button>{/if}
+          {#if profile.has_cover}<button type="button" disabled={busy||!!file} onclick={()=>changeCover(null)}>Αφαίρεση εξωφύλλου</button>{/if}
         </div>
       {/if}
     {/if}
     {#if status}<p role="status">{status}</p>{/if}
-    {#if error}<p role="alert">{error}</p><button disabled={busy} onclick={()=>void reload()}>Ανανέωση προφίλ</button>{/if}
+    {#if error}<p role="alert">{error}</p><button disabled={busy} onclick={()=>cancel(true)}>Ανανέωση προφίλ</button>{/if}
   </div>
+  {#if profile}
+    <dialog bind:this={discard} aria-labelledby={id+'-discard'}>
+      <h3 id={id+'-discard'}>Να απορριφθούν οι αλλαγές;</h3>
+      <p>Οι αλλαγές που δεν αποθήκευσες θα χαθούν.</p>
+      <div class="actions">
+        <button type="button" class="primary" onclick={()=>discard?.close()}>Συνέχεια επεξεργασίας</button>
+        <button type="button" onclick={()=>discardChanges(refreshing)}>{refreshing?'Απόρριψη και ανανέωση':'Απόρριψη'}</button>
+      </div>
+    </dialog>
+  {/if}
 </section>
 <style>
-  .community-profile { margin:0 0 16px; border-bottom:1px solid #292929; background:linear-gradient(180deg,#15110a,#0b0b0b 72%); color:var(--lf-text); }
-  .topbar { display:grid; grid-template-columns:52px minmax(0,1fr) 52px; align-items:center; min-height:48px; padding:0 12px; border-bottom:1px solid #292929; background:#080808; }
-  .topbar h2 { grid-column:2; margin:0; text-align:center; font:700 16px/1.2 var(--lf-heading); overflow-wrap:anywhere; }
-  .topbar button { display:grid; place-content:center; justify-items:center; gap:2px; min-height:44px; padding:0; border:0; color:var(--lf-accent); background:transparent; font:600 11px/1.2 var(--lf-body); cursor:pointer; }
-  .content { padding:0 14px 14px; }
-  .identity { position:relative; display:flex; align-items:flex-end; gap:10px; min-width:0; margin-top:-34px; padding:0 2px; }
-  .identity > span { display:grid; place-items:center; width:78px; height:78px; flex-shrink:0; border:3px solid var(--lf-accent); border-radius:50%; background:#171717; color:var(--lf-accent); box-shadow:0 4px 22px #000c; font:700 26px var(--lf-heading); }
+  .community-profile { margin-bottom:16px; border:1px solid var(--lf-line); background:var(--lf-surface); color:var(--lf-text); overflow-wrap:anywhere; }
+  .topbar,.form-title { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .topbar { padding:6px 14px; background:#080808; }
+  .topbar h2,.form-title strong,h3 { margin:0; font:700 21px/1.2 var(--lf-heading); }
+  .topbar button,.network-settings { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--lf-accent); text-decoration:none; }
+  .content { display:grid; gap:14px; padding:16px; grid-template-columns:minmax(0,1fr); }
+  .content > * { grid-column:1/-1; }
+  .identity { position:relative; display:flex; align-items:flex-start; gap:12px; }
+  .identity > span { display:grid; place-items:center; width:68px; height:68px; margin-top:-34px; flex-shrink:0; border:3px solid var(--lf-accent); border-radius:50%; background:#171717; color:var(--lf-accent); box-shadow:0 4px 22px #000c; font:700 26px var(--lf-heading); }
   .identity img {width:100%;height:100%;border-radius:inherit;object-fit:cover}
-  .profile-actions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:8px;margin:14px 0 4px}
-  .profile-actions a {display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;border:1px solid var(--lf-line);border-radius:6px;color:var(--lf-text);text-decoration:none;font:600 15px var(--lf-heading)}
-  .profile-actions a :global(svg) {flex:none;color:var(--lf-accent)}
-  .identity strong { font:700 16px/1.2 var(--lf-heading); }
-  .identity p { margin-bottom:2px; font-size:13px; }
-  .network-settings { display:inline-flex;align-items:center;min-height:44px;color:var(--lf-accent); }
+  .profile-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .profile-actions a { display:flex; align-items:center; gap:8px; min-height:48px; padding:8px; border:1px solid var(--lf-line); background:var(--lf-bg); color:var(--lf-text); text-decoration:none; font:600 16px/1.2 var(--lf-heading); }
+  .profile-actions a :global(svg) { flex:none; color:var(--lf-accent); }
+  .identity strong { font:700 22px/1.2 var(--lf-heading); }
+  .identity p { margin:2px 0; }
   p { color:var(--lf-muted); margin:4px 0 10px; overflow-wrap:anywhere; }
   .bio { white-space:pre-line; }
-  form,label { display:grid; gap:5px; }
+  form,label { display:grid; min-width:0; gap:5px; }
   form { gap:12px; }
   label { color:var(--lf-text); font-size:14px; }
   input,textarea,button { box-sizing:border-box; max-width:100%; min-height:44px; padding:8px 10px; border:1px solid var(--lf-brand-edge); border-radius:var(--lf-radius); background:var(--lf-bg); color:var(--lf-text); font:inherit; }
   textarea { resize:vertical; }
   .primary { background:var(--lf-accent); color:var(--lf-on-accent); }
-  .picker { margin:14px 0 6px; }
+  .picker { border-top:1px solid var(--lf-line); padding-top:14px; }
+  .form-title { flex-wrap:wrap; }
+  .form-title span,.wide span { color:var(--lf-accent); font-size:14px; }
+  .wide span { text-align:end; }
+  input,textarea { width:100%; min-width:0; font-size:16px; }
+  button { cursor:pointer; font:700 16px/1.2 var(--lf-heading); }
+  button:disabled { opacity:.55; cursor:default; }
+  .edit { width:100%; margin-top:6px; }
+  .actions:empty { display:none; }
+  dialog { width:min(92%,28rem); padding:22px; background:var(--lf-surface); color:var(--lf-text); border:1px solid var(--lf-line); border-top:3px solid var(--lf-accent); }
+  dialog::backdrop { background:#000c; }
+  :is(a,button):hover { border-color:var(--lf-accent); }
+  :focus-visible { outline:2px solid var(--lf-accent); outline-offset:3px; }
+  @media(min-width:768px){
+    .content:not(.editing) { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:22px; padding:22px; }
+    .content .overview { grid-column:1; }
+    .content .links { grid-column:2; }
+    form { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    form :is(.wide,.form-title,.actions) { grid-column:1/-1; }
+    .edit { width:auto; }
+  }
   .picker span { color:var(--lf-muted); font-size:12px; }
   .actions { display:flex; flex-wrap:wrap; gap:8px; }
 </style>

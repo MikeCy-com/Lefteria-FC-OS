@@ -11,7 +11,7 @@
   const zone = { timeZone: 'Asia/Nicosia' };
 </script>
 
-<a class="event-card" href={item.href}>
+<a class="event-card" class:highlight={event.is_featured} href={item.href}>
   <div class="event-cover" class:date-strip={!hasCover}>
     {#if item.image && failedCover !== item.image}
       <img src={item.image} alt="" loading="lazy" decoding="async" onerror={() => failedCover = item.image} />
@@ -88,4 +88,11 @@
   dd { margin: 0; }
   .event-action { align-items: center; flex-wrap: wrap; justify-content: space-between; margin-top: auto; border-top: 1px solid var(--lf-color-border); padding-top: 12px; font-size: .82rem; }
   .event-action span { align-items: center; margin-left: auto; color: var(--lf-color-link); }
+  .event-card.highlight {border-top:3px solid var(--lf-color-accent)}
+  @media(min-width:1024px) {
+    .event-card.highlight {grid-column:span 2}
+    .highlight .event-cover:not(.date-strip) {aspect-ratio:8/3}
+    .highlight h2 {font-size:clamp(24px,2.1vw,32px)}
+    .highlight .event-summary {-webkit-line-clamp:3;line-clamp:3}
+  }
 </style>

@@ -18,6 +18,14 @@
   const user=$derived($auth.status==='authenticated'?$auth.session?.user:null);
   const permitted=$derived(user?.role==='super_admin'&&user.organizations.some(org=>org.id==='lefteria_fc'));
   const actor=$derived(permitted?user?.id:null);
+  let search=$state('');
+  let searchInput=$state<HTMLInputElement>();
+  const normalize=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'').toLocaleUpperCase('el').trim();
+  const term=$derived(normalize(search));
+  const visible=$derived(rows.filter(row=>!term||normalize(row.display_name+' @'+row.handle).includes(term)));
+  function clearSearch(){
+    search='';verified=[];searchInput?.focus();
+  }
   function checked(row:unknown):row is Review {
     if(!row||typeof row!=='object')return false;
     const r=row as Record<string,unknown>;
@@ -34,7 +42,7 @@
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     const current=actor,selected=filter,start=offset,version=refresh;void version;
-    rows=[];verified=[];next=null;policy=null;error='';
+    rows=[];verified=[];next=null;policy=null;error='';search='';
     if(!browser||!current){loading=false;return;}
     const cancel=new AbortController();loading=true;
     const options={credentials:'same-origin',cache:'no-store',signal:cancel.signal} as const;
@@ -75,34 +83,54 @@
 {#if $auth.status==='authenticated'&&$auth.session}
   <AdminFrame user={$auth.session.user} active="communications" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="moderation" data-testid="admin-fan-network">
-      <h1>Κερκίδα φιλάθλων</h1>
+      <header class="admin-workspace-intro">
+        <p class="admin-eyebrow">ΠΡΩΤΗ ΟΜΑΔΑ · ΕΛΕΓΧΟΣ ΠΡΟΦΙΛ</p>
+        <h1>Κερκίδα φιλάθλων</h1>
+      </header>
       {#if !permitted}<p>Απαιτείται πρόσβαση Super Admin στην πρώτη ομάδα.</p>
       {:else}
-        <nav aria-label="Κατάσταση ελέγχου">{#each Object.entries(tabs) as [key,label]}
+        <nav class="admin-workspace-tabs" aria-label="Κατάσταση ελέγχου">{#each Object.entries(tabs) as [key,label]}
           <button type="button" aria-pressed={filter===key} disabled={busy} onclick={()=>{filter=key as Filter;offset=0;status='';}}>{label}</button>{/each}</nav>
         {#if error}<p role="alert">{error}</p><button disabled={busy} onclick={()=>refresh++}>Ανανέωση</button>{/if}
         {#if status}<p role="status">{status}</p>{/if}
         {#if loading}<p role="status">Φόρτωση…</p>
         {:else}
-          {#each rows as row (row.member_id)}
-            <article><h2>{row.display_name} <small>@{row.handle}</small></h2>
+          {#if rows.length}
+            <div class="review-tools">
+              <label>Αναζήτηση στη σελίδα
+                <input type="search" bind:this={searchInput} maxlength="100" placeholder="Όνομα ή @όνομα χρήστη"
+                  bind:value={search} disabled={busy} oninput={()=>verified=[]}/>
+              </label>
+              {#if search}<button type="button" class="admin-secondary" disabled={busy} onclick={clearSearch}>Καθαρισμός</button>{/if}
+              <p role="status">{visible.length} από {rows.length} · Σελίδα {Math.floor(offset/20)+1}</p>
+            </div>
+            {#if !visible.length}<p role="status">Δεν βρέθηκαν προφίλ με αυτό το όνομα σε αυτή τη σελίδα.</p>{/if}
+          {/if}
+          <div class="review-grid">
+          {#each visible as row (row.member_id)}
+            <article class="admin-panel">
+              <div class="review-title">
+                <h2>{row.display_name} <small>@{row.handle}</small></h2>
+                <span>{tabs[filter]}</span>
+              </div>
               {#if row.bio}<p>{row.bio}</p>{/if}
               <p class="reference">Αριθμός ελέγχου <code>{row.member_id}</code></p>
               {#if filter==='requested'}
-                {#if !row.current_version}<p>Το μέλος άλλαξε το προφίλ μετά το αίτημα.</p>{/if}
-                {#if !row.age_eligible}<p>Τα στοιχεία ηλικίας αποκλείουν την έγκριση.</p>{/if}
+                {#if !row.current_version}<p class="review-block">Το μέλος άλλαξε το προφίλ μετά το αίτημα.</p>{/if}
+                {#if !row.age_eligible}<p class="review-block">Τα στοιχεία ηλικίας αποκλείουν την έγκριση.</p>{/if}
                 <label><input type="checkbox" bind:group={verified} value={row.member_id} disabled={busy||!row.current_version||!row.age_eligible}/>
                   Επιβεβαίωσα την ενηλικίωση του συγκεκριμένου μέλους.</label>
-                <div class="actions"><button disabled={busy||!row.current_version||!row.age_eligible||!verified.includes(row.member_id)} onclick={()=>decide(row,'approve')}>Έγκριση</button>
+                <div class="actions"><button class="admin-primary" disabled={busy||!row.current_version||!row.age_eligible||!verified.includes(row.member_id)} onclick={()=>decide(row,'approve')}>Έγκριση</button>
                 <button disabled={busy} onclick={()=>decide(row,'decline')}>Απόρριψη</button></div>
               {:else if filter==='suspended'}<button disabled={busy} onclick={()=>decide(row,'release')}>Άρση αναστολής</button>
               {:else if filter==='listed'}<button disabled={busy} onclick={()=>decide(row,'suspend')}>Αναστολή προφίλ</button>{/if}
             </article>
           {/each}
-          {#if !rows.length&&!error}<p>Δεν υπάρχουν προφίλ σε αυτή την κατάσταση.</p>{/if}
+          </div>
+          {#if !rows.length&&!error}<p class="admin-panel" role="status">Δεν υπάρχουν προφίλ σε αυτή την κατάσταση.</p>{/if}
           <div class="actions">{#if offset>0}<button disabled={busy} onclick={()=>offset=Math.max(0,offset-20)}>Προηγούμενα</button>{/if}
             {#if next!==null}<button disabled={busy} onclick={()=>{if(next!==null)offset=next;}}>Επόμενα</button>{/if}</div>
-          {#if policy}<section><h2>Προσωπικά μηνύματα φιλάθλων</h2>
+          {#if policy}<section class="admin-panel policy"><h2>Προσωπικά μηνύματα φιλάθλων</h2>
             <p>{policy.messaging_enabled?'Ενεργά':'Ανενεργά'} · Απαιτείται αμοιβαία ακολούθηση και συναίνεση των δύο εγκεκριμένων μελών.</p>
             <button disabled={busy} onclick={()=>{if(policy)void change(endpoint+'/messaging','PUT',{enabled:!policy.messaging_enabled,expected_version:policy.version});}}>{policy.messaging_enabled?'Απενεργοποίηση μηνυμάτων':'Ενεργοποίηση μηνυμάτων'}</button>
           </section>{/if}
@@ -114,14 +142,28 @@
   <AdminSessionStatus unavailable={$auth.status==='unavailable'} busy={$auth.busy} error={$auth.error} onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
-  .moderation { max-width:1100px;margin:auto;color:var(--lf-text); }
-  h1 { font:800 clamp(32px,5vw,58px)/1 var(--lf-heading); }
-  h2 { font:700 clamp(21px,3vw,30px)/1.2 var(--lf-heading); }
-  small,.reference { color:var(--lf-muted);font:400 14px/1.5 var(--lf-body); }
-  nav,.actions,label { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
-  article,.moderation>section { padding:18px 0;border-top:1px solid var(--lf-line); }
-  p,h2,code { overflow-wrap:anywhere; }
-  label { margin:12px 0;min-height:44px; }
-  button { font:inherit;min-height:44px;padding:8px 14px;border:1px solid var(--lf-brand-edge);border-radius:var(--lf-radius);background:var(--lf-surface);color:var(--lf-text); }
-  button[aria-pressed=true] { border-color:var(--lf-accent);color:var(--lf-accent); }
+  .moderation{min-width:0;overflow-wrap:anywhere}
+  .review-tools,.review-title,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .review-tools{align-items:end;margin:16px 0}
+  .review-tools label{display:grid;gap:6px;flex:1 1 230px;max-width:28rem;min-width:0}
+  .review-tools p{margin:0 0 10px auto;color:var(--admin-muted);font-size:.875rem}
+  .review-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}
+  .moderation .review-grid article.admin-panel{margin:0;display:flex;flex-direction:column;align-items:start;gap:12px;min-width:0}
+  .review-title{width:100%;justify-content:space-between}
+  .review-title span{font-size:.8125rem;background:var(--admin-tint);color:var(--admin-accent);padding:4px 8px}
+  .review-title h2{font-size:1.375rem}
+  article :is(h2,p){margin:0}
+  .reference,small{font:400 .8125rem/1.5 var(--admin-display);color:var(--admin-muted)}
+  article label{display:flex;align-items:center;gap:10px;padding-block:12px;min-height:44px;border-top:1px solid var(--admin-line);width:100%;margin-top:auto}
+  input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:var(--admin-gold)}
+  .review-block{color:var(--admin-warning-ink)}
+  .actions button,.review-tools button,.policy button{min-height:44px}
+  .actions:not(:empty){width:100%}
+  article .actions button{flex-grow:1}
+  .moderation>.actions:not(:empty),.policy{margin-top:16px}
+  @media(max-width:620px){
+    .moderation .admin-workspace-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .review-tools label{flex-basis:100%}
+    .review-tools p{margin-left:0;margin-bottom:0;align-self:center}
+  }
 </style>

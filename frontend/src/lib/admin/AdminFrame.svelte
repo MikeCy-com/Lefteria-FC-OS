@@ -393,7 +393,7 @@
         </details>
       {/if}
 
-      {#if liveIds.has('hub_editorial') || liveIds.has('hub_subscriptions') || liveIds.has('announcements') || liveIds.has('communications') || liveIds.has('polls')}
+      {#if liveIds.has('hub_editorial') || liveIds.has('hub_subscriptions') || liveIds.has('announcements') || liveIds.has('communications') || liveIds.has('fan_network') || liveIds.has('polls')}
         <details class="admin-nav-disclosure"
           open={['communications','announcements','hub','hub-subscriptions','polls'].includes(active)}
           data-testid="admin-member-app-navigation">
@@ -403,7 +403,7 @@
           <div class="admin-nav-links">
             {#if liveIds.has('communications')}
               <a class="admin-nav-section" href="/admin/communications"
-                aria-current={active==='communications'?'page':undefined}
+                aria-current={active==='communications' && isCurrentLink('/admin/communications')?'page':undefined}
                 data-testid="admin-communications-link">Επικοινωνία</a>
             {/if}
             {#if liveIds.has('announcements')}
@@ -415,7 +415,7 @@
               <a class="admin-nav-tool" href="/admin/hub" aria-current={active==='hub'?'page':undefined}
                 data-testid="admin-hub-link">Εκπαιδευτικό HUB & εγκρίσεις</a>
             {/if}
-            {#each linksFor('app',['hub-quizzes','polls']) as link (link.id)}
+            {#each linksFor('app',['fan_network','hub-quizzes','polls']) as link (link.id)}
               <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
                 data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
