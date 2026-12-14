@@ -177,6 +177,7 @@ internal sealed partial class TestDatabase
         const string cadence="TrainingSchoolUnitCadence";
         const string assessment="TrainingSchoolAssessmentTiming";
         const string history="TrainingSchoolSettingsHistory";
+        const string groupCalendar="TrainingSchoolGroupCalendar";
         const string passing="hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)";
         const string recommendation="hub.read_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz)";
         const string learnerRead="hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)";
@@ -186,6 +187,9 @@ internal sealed partial class TestDatabase
         const string calendar="hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)";
         const string assessmentFacade="hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)";
         const string historyFacade="hub.admin_training_school_settings_history(text,text,text,integer)";
+        const string groupFacade="hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)";
+        const string groupPredicate="hub.training_school_group_release_permitted(uuid,boolean)";
+        const string calendarGuard="hub.enforce_training_school_calendar()";
         string[] assessmentRoutines=[
             "hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz)",
             "hub.training_queue_quiz_notice()",
@@ -204,6 +208,9 @@ internal sealed partial class TestDatabase
         Task<string> HistoryAcl()=>db.Database.SqlQuery<string>($"""
             SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={historyFacade}::regprocedure
             """).SingleAsync();
+        Task<string> GroupAcl()=>db.Database.SqlQuery<string>($"""
+            SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={groupFacade}::regprocedure
+            """).SingleAsync();
         var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
         var finalWorker=await Body();
         var finalLearner=await Definition(learnerRead);
@@ -216,6 +223,10 @@ internal sealed partial class TestDatabase
         var finalAssessmentAcl=await AssessmentAcl();
         var finalHistory=await Definition(historyFacade);
         var finalHistoryAcl=await HistoryAcl();
+        var finalGroup=await Definition(groupFacade);
+        var finalGroupPredicate=await Definition(groupPredicate);
+        var finalGuard=await Definition(calendarGuard);
+        var finalGroupAcl=await GroupAcl();
         var finalAssessmentBodies=new Dictionary<string,string>();
         foreach(var routine in assessmentRoutines)finalAssessmentBodies.Add(routine,await Definition(routine));
         Check.True(finalWorker.Contains("hub.training_school_release_permitted(v_next.age_band)",StringComparison.Ordinal)
@@ -229,6 +240,15 @@ internal sealed partial class TestDatabase
         await transaction.CreateSavepointAsync("school_day7_chain");
         try
         {
+            await ExecuteMigrationOperationsAsync(db,groupCalendar,true);
+            var preGroupWorker=await Body();
+            Check.True(!preGroupWorker.Contains("training_school_group_release_permitted",StringComparison.Ordinal)
+                &&!(await Definition(calendarGuard)).Contains("training_school_group_release_permitted",StringComparison.Ordinal)
+                &&await db.Database.SqlQuery<bool>($"""
+                    SELECT (to_regprocedure({groupFacade}) IS NULL AND to_regprocedure({groupPredicate}) IS NULL
+                      AND to_regclass('hub.training_school_group_calendar') IS NULL
+                      AND to_regclass('hub.training_school_group_calendar_events') IS NULL) AS "Value"
+                    """).SingleAsync(),"Group calendar rollback retained restrictions or schema.");
             await ExecuteMigrationOperationsAsync(db,history,true);
             Check.True(await db.Database.SqlQuery<bool>($"""
                 SELECT to_regprocedure({historyFacade}) IS NULL AS "Value"
@@ -282,7 +302,7 @@ internal sealed partial class TestDatabase
                   FROM hub.training_school_calendar
                 """).SingleAsync(),"Reapplied school migration changed default calendar rules.");
             await ExecuteMigrationOperationsAsync(db,cadence,false);
-            Check.Equal(finalWorker,await Body(),"Reapplied cadence changed the final worker body.");
+            Check.Equal(preGroupWorker,await Body(),"Reapplied cadence changed the pre-group worker body.");
             Check.Equal(finalLearner,await Definition(learnerRead),"Reapplied cadence changed learner timing.");
             Check.Equal(finalRecovery,await Definition(recovery),"Reapplied cadence changed recovery timing.");
             Check.Equal(finalReclassified,await Definition(reclassified),"Reapplied cadence changed reclassification timing.");
@@ -307,6 +327,21 @@ internal sealed partial class TestDatabase
                     coalesce(p.proacl,acldefault('f',p.proowner))) a
                     WHERE p.oid={historyFacade}::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
                 """).SingleAsync(),"History reapplication granted worker or public execution.");
+            await ExecuteMigrationOperationsAsync(db,groupCalendar,false);
+            Check.Equal(finalWorker,await Body(),"Reapplied group calendar changed the final worker body.");
+            Check.Equal(finalGuard,await Definition(calendarGuard),"Reapplied group calendar changed the insertion guard.");
+            Check.Equal(finalGroup,await Definition(groupFacade),"Reapplied group calendar changed the admin facade.");
+            Check.Equal(finalGroupPredicate,await Definition(groupPredicate),"Reapplied group calendar changed its private predicate.");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT NOT has_function_privilege({role},{groupFacade},'EXECUTE')
+                  AND NOT has_function_privilege({role},{groupPredicate},'EXECUTE')
+                  AND NOT EXISTS(SELECT 1 FROM hub.training_school_group_calendar)
+                  AND NOT EXISTS(SELECT 1 FROM hub.training_school_group_calendar_events)
+                  AND NOT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(
+                    coalesce(p.proacl,acldefault('f',p.proowner))) a
+                    WHERE p.oid IN ({groupFacade}::regprocedure,{groupPredicate}::regprocedure)
+                      AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
+                """).SingleAsync(),"Group reapplication seeded decisions or granted worker/public access.");
         }
         finally { await transaction.RollbackToSavepointAsync("school_day7_chain"); }
         Check.Equal(finalWorker,await Body(),"Recovery rehearsal failed to preserve the installed worker.");
@@ -317,6 +352,10 @@ internal sealed partial class TestDatabase
         Check.Equal(finalAssessmentAcl,await AssessmentAcl(),"Recovery rehearsal changed installed assessment privileges.");
         Check.Equal(finalHistory,await Definition(historyFacade),"Recovery rehearsal failed to preserve installed history reader.");
         Check.Equal(finalHistoryAcl,await HistoryAcl(),"Recovery rehearsal changed installed history privileges.");
+        Check.Equal(finalGroup,await Definition(groupFacade),"Recovery rehearsal failed to preserve the installed group facade.");
+        Check.Equal(finalGroupPredicate,await Definition(groupPredicate),"Recovery rehearsal failed to preserve the group predicate.");
+        Check.Equal(finalGuard,await Definition(calendarGuard),"Recovery rehearsal failed to preserve the insertion guard.");
+        Check.Equal(finalGroupAcl,await GroupAcl(),"Recovery rehearsal changed installed group-calendar privileges.");
         foreach(var routine in assessmentRoutines)
             Check.Equal(finalAssessmentBodies[routine],await Definition(routine),
                 "Recovery rehearsal failed to preserve installed assessment timing: "+routine);

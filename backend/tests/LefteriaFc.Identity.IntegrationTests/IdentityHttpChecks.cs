@@ -62,6 +62,7 @@ internal sealed partial class IdentityHttpChecks(IdentityApplicationFactory fact
         ("Academy exact reminders reject unstarted, held, and replaced pairs without claiming notices", TrainingAcademyExactReminderAcceptanceAsync),
         ("Training Hub original guardian read-only learning summary through HTTP", TrainingGuardianLearningSummaryAcceptanceAsync),
         ("Training Hub four complete Academy weeks through authenticated HTTP", TrainingAcademyFourWeekJourneyAcceptanceAsync),
+        ("Academy group calendar serializes decisions, roster changes and lesson release", AcademySchoolGroupCalendarBoundaryAsync),
         ("Training Hub four complete paid Fan weeks through authenticated HTTP", TrainingFanFourWeekJourneyAcceptanceAsync),
         ("Revoked formal role exposes no links and can recover only active fan", RevocationAsync),
         ("Fan registration changes remain staged until OTP verification", FanStagingAsync),

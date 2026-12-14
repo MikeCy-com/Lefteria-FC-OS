@@ -557,6 +557,7 @@ BEGIN
                   'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_settings_history(text,text,text,integer)'::regprocedure,
+                  'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
@@ -949,6 +950,19 @@ BEGIN
       WHERE p.oid='hub.admin_training_school_settings_history(text,text,text,integer)'::regprocedure
         AND a.grantee=0 AND a.privilege_type='EXECUTE')
     THEN RAISE EXCEPTION 'training_school_history_admin_runtime_boundary'; END IF;
+  IF NOT has_function_privilege(current_user,'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
+    OR has_function_privilege(current_user,'hub.training_school_group_release_permitted(uuid,boolean)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.training_school_group_release_permitted(uuid,boolean)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid IN ('hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
+        'hub.training_school_group_release_permitted(uuid,boolean)'::regprocedure)
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['hub.training_school_group_calendar','hub.training_school_group_calendar_events']) t(name)
+      WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
+    THEN RAISE EXCEPTION 'training_school_group_calendar_admin_runtime_boundary'; END IF;
   RAISE NOTICE 'Web-admin auth permission checks passed; all fictional probe writes will roll back';
 END
 $checks$;
