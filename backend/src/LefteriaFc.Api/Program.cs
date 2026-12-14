@@ -320,6 +320,7 @@ app.MapAdminTrainingSchoolSettingsHistory();
 app.MapAdminTrainingSchoolGroupCalendar();
 app.MapAdminTrainingSchoolGroupCalendarHistory();
 app.MapAdminTrainingSchoolPlayerCalendar();
+app.MapAdminTrainingSchoolPlayerCalendarHistory();
 app.MapAdminTrainingCohortQueue();
 app.MapAdminPlayerTrainingProgress();
 app.MapAdminPlayerTrainingUnitTiming();

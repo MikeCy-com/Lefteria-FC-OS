@@ -275,6 +275,7 @@ export const reviewedHiddenAdminEntries = [
   ['get','/api/admin/hub/players/{playerId}/training-unit-history'],
   ['get','/api/admin/hub/players/{playerId}/school-calendar'],
   ['post','/api/admin/hub/players/{playerId}/school-calendar'],
+  ['get','/api/admin/hub/players/{playerId}/school-calendar-history'],
   ['get','/api/admin/hub/groups/{groupId}/players/{playerId}/training-progress'],
   ['get','/api/admin/hub/classroom-curriculum'],
   ['put','/api/admin/hub/classroom-curriculum/{contentId}'],

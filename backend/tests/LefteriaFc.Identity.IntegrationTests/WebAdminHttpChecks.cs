@@ -93,6 +93,7 @@ internal sealed partial class WebAdminHttpChecks(WebAdminApplicationFactory fact
         ("School group calendar preserves exact Super Admin decisions and recovery", SchoolGroupCalendarBoundaryAsync),
         ("School group calendar history preserves exact evidence, privacy and populated recovery", SchoolGroupCalendarHistoryBoundaryAsync),
         ("School player calendar preserves exact Super Admin decisions before enrollment", SchoolPlayerCalendarBoundaryAsync),
+        ("School player calendar history preserves exact evidence, privacy and populated recovery", SchoolPlayerCalendarHistoryBoundaryAsync),
         ("Cohort editorial queue is Academy Super Admin only and default off", CohortQueueBoundaryAsync),
         ("Player 360 digital progress requires Academy Super Admin and an enabled release", PlayerTrainingProgressBoundaryAsync),
         ("Player 360 recorded unit timing preserves exact private pins and recovery", PlayerTrainingUnitTimingBoundaryAsync),
