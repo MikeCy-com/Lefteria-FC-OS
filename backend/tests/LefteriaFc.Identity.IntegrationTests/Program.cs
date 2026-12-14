@@ -87,7 +87,8 @@ internal static class TestRunner
         var sectionsOnly = args.Length == 2 && args[0] == "--public-sections-fixture";
         var changelogOnly = args.Length == 2 && args[0] == "--public-changelog-fixture";
         var clubOnly = args.Length == 2 && args[0] == "--public-club-fixture";
-        var fixturePath = args.Length == 2 && (args[0] == "--fixture" || sectionsOnly || changelogOnly || clubOnly)
+        var academyGroupsOnly = args.Length == 2 && args[0] == "--public-academy-groups-fixture";
+        var fixturePath = args.Length == 2 && (args[0] == "--fixture" || sectionsOnly || changelogOnly || clubOnly || academyGroupsOnly)
             ? args[1] : args.Length == 0 ? Environment.GetEnvironmentVariable("LEFTERIA_TEST_FIXTURE") : null;
         if (string.IsNullOrWhiteSpace(fixturePath))
         {
@@ -138,7 +139,9 @@ internal static class TestRunner
                 ? check.Name.StartsWith("Versioned public sections", StringComparison.Ordinal)
                 : changelogOnly
                     ? check.Name.StartsWith("Anonymous changelog", StringComparison.Ordinal)
-                    : !clubOnly || check.Name.StartsWith("Anonymous club profile", StringComparison.Ordinal)).ToArray();
+                    : academyGroupsOnly
+                        ? check.Name.StartsWith("Anonymous academy groups", StringComparison.Ordinal)
+                        : !clubOnly || check.Name.StartsWith("Anonymous club profile", StringComparison.Ordinal)).ToArray();
         try
         {
             // Validate the actual DI connection before any request can touch a database.
@@ -160,7 +163,7 @@ internal static class TestRunner
                     Console.Error.WriteLine($"FAIL {name}: {exception.GetType().Name}: {exception.Message}{reason}");
                 }
             }
-            try { if (!sectionsOnly && !changelogOnly && !clubOnly) await WebAdminHttpChecks.RunAsync(fixturePath, fixture, database.SnapshotFixtureAdminIds()); }
+            try { if (!sectionsOnly && !changelogOnly && !clubOnly && !academyGroupsOnly) await WebAdminHttpChecks.RunAsync(fixturePath, fixture, database.SnapshotFixtureAdminIds()); }
             catch (Exception error)
             {
                 failures++;

@@ -67,7 +67,7 @@ Operations: 0 (none) · screens: 39
 
 Club profile, teams, players, staff, seasons, standings, venues, academy, transfers.
 
-Operations: 24 (missing 11, partial 13) · screens: 0
+Operations: 24 (missing 10, partial 14) · screens: 0
 
 <details><summary>Operations</summary>
 
@@ -76,7 +76,7 @@ Operations: 24 (missing 11, partial 13) · screens: 0
 - `GET /api/players/birthdays` — partial (players)
 - `GET /api/staff/birthdays` — partial (staff)
 - `GET /api/players/{player_id}` — partial (players)
-- `GET /api/academy-groups` — missing (academy-groups)
+- `GET /api/academy-groups` — partial (academy-groups)
 - `GET /api/academy-groups/{group_id}` — missing (academy-groups)
 - `GET /api/academy-groups/{group_id}/players` — missing (academy-groups)
 - `GET /api/academy-groups/{group_id}/fixtures` — missing (academy-groups)

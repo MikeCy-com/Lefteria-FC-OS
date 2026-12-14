@@ -272,6 +272,7 @@ app.MapPublicAcademySportingProfile();
 app.MapPublicChangelog();
 app.MapPublicCurrentSeason();
 app.MapPublicClub();
+app.MapPublicAcademyGroups();
 app.MapPublicLiveStatus();
 app.MapPublicMedia();
 app.MapAcademyRegistration();

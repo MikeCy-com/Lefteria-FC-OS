@@ -472,9 +472,9 @@
     "db_writes": [],
     "external": []
    },
-   "os_status": "missing",
-   "os_endpoint": null,
-   "status_reason": "no OS endpoint yet",
+   "os_status": "partial",
+   "os_endpoint": "GET /api/academy-groups",
+   "status_reason": "legacy list alias of the published academy directory; the full AcademyGroup model and unscoped find are not ported",
    "target_phase": 3,
    "module_group": "academy-groups"
   },
