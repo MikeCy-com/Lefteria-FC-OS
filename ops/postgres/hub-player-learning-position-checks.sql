@@ -1595,6 +1595,186 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P7777' THEN
       IF SQLERRM<>'rollback player timing fixture' THEN RAISE; END IF;
     END;
+    -- Native unit history keeps every exact assignment, including replaced
+    -- work, with one bounded page snapshot and no learner operation.
+    DECLARE
+      v_page jsonb;v_saved jsonb;v_expected jsonb;v_before text;v_after text;
+      v_original uuid;v_previous uuid;v_next uuid;v_third uuid;v_fifth uuid;v_third_unit uuid;v_fifth_unit uuid;
+      v_release timestamptz:=date_trunc('second',clock_timestamp())-interval '2000 hours';
+      v_n integer;v_bad record;
+      v_state_sql text:=$unit_history_state$
+        SELECT md5(jsonb_build_array(
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_calendar r),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_cadence r),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_assessment r),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_calendar_events e),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_cadence_events e),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_assessment_events e),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY group_id) FROM hub.training_school_group_calendar r),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY group_id,revision) FROM hub.training_school_group_calendar_events e),
+          (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM hub.training_learner_units a),
+          (SELECT jsonb_agg(to_jsonb(c) ORDER BY assignment_id) FROM hub.training_unit_lesson_completions c),
+          (SELECT jsonb_agg(to_jsonb(g) ORDER BY assignment_id) FROM hub.training_unit_assessments g),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_lesson_ready_notices n),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_quiz_notice_queue n),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_quiz_reminders n),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_academy_auto_release n),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_delivery_release n),
+          (SELECT count(*) FROM audit.security_events))::text)
+      $unit_history_state$;
+    BEGIN
+      UPDATE club.players SET primary_academy_group_id=training_group WHERE id=defender_player;
+      v_page:=hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',defender_player,NULL,NULL);
+      IF v_page->>'status' IS DISTINCT FROM 'not_enrolled' OR v_page->'entries' IS DISTINCT FROM '[]'::jsonb
+        OR v_page->'next_before' IS DISTINCT FROM 'null'::jsonb
+        THEN RAISE EXCEPTION 'player_history_invented_enrollment'; END IF;
+      v_page:=hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL);
+      IF v_page->>'status' IS DISTINCT FROM 'not_assigned' OR v_page->'entries' IS DISTINCT FROM '[]'::jsonb
+        OR v_page->'next_before' IS DISTINCT FROM 'null'::jsonb
+        OR v_page->>'organization_id' IS DISTINCT FROM 'lefteria_fc_academy'
+        OR v_page->>'player_id' IS DISTINCT FROM forward_player OR (SELECT count(*) FROM jsonb_object_keys(v_page))<>6
+        OR NOT isfinite((v_page->>'evaluated_at')::timestamptz)
+        THEN RAISE EXCEPTION 'player_history_empty_projection_wrong'; END IF;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_history(manager_digest,'lefteria_fc_academy',forward_player,NULL,NULL);
+        RAISE EXCEPTION 'player_history_manager_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_history(other_digest,'lefteria_fc_academy',forward_player,NULL,NULL);
+        RAISE EXCEPTION 'player_history_other_owner_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc',forward_player,NULL,NULL);
+        RAISE EXCEPTION 'player_history_foreign_owner_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',' '||forward_player,NULL,NULL);
+        RAISE EXCEPTION 'player_history_bad_player_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy','missing-history-player',NULL,NULL);
+        RAISE EXCEPTION 'player_history_missing_player_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      FOR v_bad IN SELECT * FROM (VALUES(NULL::integer,0),(1,NULL::integer),(0,0),(521,0),(1,-1)) b(unit_number,attempt) LOOP
+        BEGIN
+          PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,v_bad.unit_number,v_bad.attempt);
+          RAISE EXCEPTION 'player_history_bad_cursor_accepted';
+        EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      END LOOP;
+      IF has_function_privilege('ci_training_passing_verifier','hub.read_admin_player_training_unit_history(text,text,text,integer,integer)','EXECUTE')
+        OR has_function_privilege('ci_training_cohort_scheduler','hub.read_admin_player_training_unit_history(text,text,text,integer,integer)','EXECUTE')
+        THEN RAISE EXCEPTION 'player_history_runtime_granted'; END IF;
+
+      INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+        VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_original;
+      INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+        VALUES(v_original,v_unit,v_release+interval '1 hour');
+      v_previous:=v_original;
+      FOR v_n IN 1..24 LOOP
+        INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,attempt,replaces_assignment_id,replacement_recorded_at)
+          VALUES(v_learner,v_unit,1,v_release,v_n,v_previous,clock_timestamp()) RETURNING id INTO v_next;
+        v_previous:=v_next;
+      END LOOP;
+      INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+        VALUES(v_previous,v_unit,v_release+interval '1 hour');
+      INSERT INTO hub.training_unit_assessments(assignment_id,unit_version_id,score,total,submitted_at,answer_digest)
+        VALUES(v_previous,v_unit,0,3,v_release+interval '96 hours',repeat('c',64));
+      v_page:=hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL);
+      IF v_page->>'status' IS DISTINCT FROM 'recorded' OR jsonb_array_length(v_page->'entries')<>25
+        OR v_page->'next_before' IS DISTINCT FROM 'null'::jsonb
+        OR v_page->'entries'->0->'assessment' IS DISTINCT FROM '{"score":0,"total":3}'::jsonb
+        OR v_page->'entries'->24->>'lesson_completed' IS DISTINCT FROM 'true'
+        OR v_page->'entries'->24->'assessment' IS DISTINCT FROM 'null'::jsonb
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_page->'entries') WITH ORDINALITY p(entry,n)
+          WHERE (entry->>'unit_number')::integer<>1 OR (entry->>'attempt')::integer<>25-n
+            OR (entry->>'released_at')::timestamptz<>v_release OR (SELECT count(*) FROM jsonb_object_keys(entry))<>5)
+        THEN RAISE EXCEPTION 'player_history_terminal_25_or_own_grade_wrong'; END IF;
+      IF hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,1,2147483647)->'entries'
+        IS DISTINCT FROM v_page->'entries' THEN RAISE EXCEPTION 'player_history_max_cursor_not_supported'; END IF;
+      v_page:=hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,1,0);
+      IF v_page->>'status' IS DISTINCT FROM 'recorded' OR v_page->'entries' IS DISTINCT FROM '[]'::jsonb
+        OR v_page->'next_before' IS DISTINCT FROM 'null'::jsonb
+        THEN RAISE EXCEPTION 'player_history_exhaustion_became_unassigned'; END IF;
+
+      -- Distinct actual unit versions retain legal gaps. A cursor need not
+      -- name an existing tuple, and an assignment's own version owns its grade.
+      FOR v_n IN SELECT n FROM (VALUES(3),(5)) numbers(n) LOOP
+        INSERT INTO hub.training_unit_versions(policy_version,age_band,locale,position,unit_number,version,action,
+          lesson_content_id,lesson_decision_version,quiz_id,quiz_fingerprint,objective,estimated_minutes,reviewed_by,review_reason)
+          SELECT policy_version,age_band,locale,position,v_n,1,action,lesson_content_id,lesson_decision_version,
+            quiz_id,quiz_fingerprint,objective,estimated_minutes,reviewed_by,'Synthetic bounded player history'
+          FROM hub.training_unit_versions WHERE id=v_unit RETURNING id INTO v_next;
+        INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+          VALUES(v_learner,v_next,v_n,v_release+make_interval(hours=>v_n*168)) RETURNING id INTO v_previous;
+        IF v_n=3 THEN v_third:=v_previous;v_third_unit:=v_next;
+        ELSE v_fifth:=v_previous;v_fifth_unit:=v_next; END IF;
+      END LOOP;
+      INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+        VALUES(v_third,v_third_unit,v_release+interval '505 hours');
+      -- The malformed record is SECOND, proving validation cannot be limited
+      -- to the latest assignment or silently discard a corrupt older record.
+      BEGIN
+        INSERT INTO hub.training_unit_assessments(assignment_id,unit_version_id,score,total,submitted_at,answer_digest)
+          VALUES(v_third,v_third_unit,20,20,v_release+interval '506 hours',repeat('d',64));
+        BEGIN
+          PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL);
+          RAISE EXCEPTION 'player_history_nonfirst_invalid_grade_returned';
+        EXCEPTION WHEN object_not_in_prerequisite_state THEN
+          IF SQLERRM<>'training_unit_history_unavailable' THEN RAISE; END IF;
+        END;
+        RAISE EXCEPTION USING ERRCODE='P7778',MESSAGE='rollback malformed history grade';
+      EXCEPTION WHEN SQLSTATE 'P7778' THEN
+        IF SQLERRM<>'rollback malformed history grade' THEN RAISE; END IF;
+      END;
+      INSERT INTO hub.training_unit_assessments(assignment_id,unit_version_id,score,total,submitted_at,answer_digest)
+        VALUES(v_third,v_third_unit,20,20,v_release+interval '600 hours',repeat('d',64));
+      v_page:=hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL);
+      IF jsonb_array_length(v_page->'entries')<>25 OR v_page->'next_before' IS DISTINCT FROM '{"unit_number":1,"attempt":2}'::jsonb
+        OR v_page->'entries'->1->'assessment' IS DISTINCT FROM '{"score":20,"total":20}'::jsonb
+        OR v_page->'entries'->0->'assessment' IS DISTINCT FROM 'null'::jsonb
+        OR v_page->'entries'->2->'assessment' IS DISTINCT FROM '{"score":0,"total":3}'::jsonb
+        THEN RAISE EXCEPTION 'player_history_bounded_tuple_page_wrong'; END IF;
+      v_saved:=hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,1,2)->'entries';
+      IF jsonb_array_length(v_saved)<>2 OR v_saved->0->>'attempt' IS DISTINCT FROM '1'
+        OR v_saved->1->>'attempt' IS DISTINCT FROM '0'
+        OR v_saved->0->>'lesson_completed' IS DISTINCT FROM 'false'
+        OR v_saved->1->>'lesson_completed' IS DISTINCT FROM 'true'
+        THEN RAISE EXCEPTION 'player_history_split_chain_inherited_evidence'; END IF;
+      IF hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,4,0)->'entries'->0->>'unit_number'
+        IS DISTINCT FROM '3' THEN RAISE EXCEPTION 'player_history_invented_unit_continuity'; END IF;
+      INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,attempt,replaces_assignment_id,replacement_recorded_at)
+        VALUES(v_learner,v_fifth_unit,5,v_release+interval '840 hours',1,v_fifth,clock_timestamp());
+      IF hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,1,2)->'entries' IS DISTINCT FROM v_saved
+        OR hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL)->'entries'->0->>'attempt'
+          IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'player_history_new_replacement_broke_older_cursor'; END IF;
+      v_expected:=hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL)->'entries';
+      PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,28,168,'Synthetic history later cadence',gen_random_uuid());
+      PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,672,'Synthetic history later assessment',gen_random_uuid());
+      UPDATE club.players SET position='Midfielder' WHERE id=forward_player;
+      PERFORM hub.admin_review_training_unit(super_digest,'withdraw',1,'U10','el','all',1,1,
+        NULL,NULL,NULL,NULL,NULL,NULL,'Synthetic withdrawn history source',true);
+      EXECUTE v_state_sql INTO v_before;
+      IF hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL)->'entries'
+        IS DISTINCT FROM v_expected THEN RAISE EXCEPTION 'player_history_recomputed_current_policy_or_source'; END IF;
+      PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,1,2);
+      PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,1,0);
+      EXECUTE v_state_sql INTO v_after;
+      IF v_before IS DISTINCT FROM v_after THEN RAISE EXCEPTION 'player_history_read_wrote_data'; END IF;
+      UPDATE club.football_locations SET is_active=false WHERE id=training_location;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL);
+        RAISE EXCEPTION 'player_history_inactive_geography_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      UPDATE club.football_locations SET is_active=true WHERE id=training_location;
+      UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=super_digest;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_history(super_digest,'lefteria_fc_academy',forward_player,NULL,NULL);
+        RAISE EXCEPTION 'player_history_revoked_session_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback player unit history fixture';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN
+      IF SQLERRM<>'rollback player unit history fixture' THEN RAISE; END IF;
+    END;
     -- Prospective cadence uses the real approved unit and authenticated
     -- learner path, with disposable historical anchors and no real player.
     DECLARE

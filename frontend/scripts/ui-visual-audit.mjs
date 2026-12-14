@@ -519,11 +519,12 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
   const firstActor='11111111-1111-4111-8111-111111111131',secondActor='11111111-1111-4111-8111-111111111132';
   const result=[],released='2026-03-27T09:10:11Z';
   const at=hours=>new Date(Date.parse(released)+hours*3600000).toISOString();
-  function fixture(playerId,variant){
+  function fixture(playerId,variant,latest){
     const root={organization_id:owner,player_id:playerId,evaluated_at:'2026-12-14T12:00:00Z',status:'recorded'};
     if(['not_enrolled','not_assigned'].includes(variant))return {...root,status:variant,unit:null};
-    const unit={unit_number:playerId===alpha.id?7:13,released_at:released,lesson_completed:true,assessment_completed:false,
-      practice_at:at(72),quiz_at:at(240),next_at:at(336),
+    const release=latest?.released_at??released,after=hours=>new Date(Date.parse(release)+hours*3600000).toISOString();
+    const unit={unit_number:latest?.unit_number??(playerId===alpha.id?60:13),released_at:release,lesson_completed:true,assessment_completed:false,
+      practice_at:after(72),quiz_at:after(240),next_at:after(336),
       cadence:{next_hours:336,practice_hours:72,band:'U10',all_revision:2,band_revision:4},
       assessment:{quiz_hours:240,band:'U12',all_revision:7,band_revision:1}};
     if(['baseline','reset','practice-later','assessment-later'].includes(variant)){
@@ -534,7 +535,7 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
         unit.assessment={...unit.assessment,band:'U14',band_revision:12};
       }else if(variant==='practice-later')unit.cadence={next_hours:168,practice_hours:168,band:'U12',all_revision:1,band_revision:0};
       else if(variant==='assessment-later')unit.assessment={quiz_hours:672,band:'U10',all_revision:0,band_revision:3};
-      unit.practice_at=at(unit.cadence.practice_hours);unit.quiz_at=at(unit.assessment.quiz_hours);unit.next_at=at(unit.cadence.next_hours);
+      unit.practice_at=after(unit.cadence.practice_hours);unit.quiz_at=after(unit.assessment.quiz_hours);unit.next_at=after(unit.cadence.next_hours);
     }
     if(variant==='replacement')unit.lesson_completed=false;
     return {...root,unit};
@@ -545,9 +546,37 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
     try{
       const page=await context.newPage();page.setDefaultTimeout(12000);
       await page.clock.install({time:new Date('2026-12-14T12:00:00Z')});
-      let actor=firstActor,role='super_admin',expired=false,academyGranted=true,variant='recorded',timingStatus=200,badgeStatus=200;
-      let timingGate=null,badgeGate=null,badgeReads=0;
-      const timingRequests=[],nonGetRequests=[],errors=[];
+      let actor=firstActor,role='super_admin',expired=false,academyGranted=true,variant='recorded',timingStatus=200,badgeStatus=200,historyStatus=200,historyState='compact';
+      let timingGate=null,badgeGate=null,historyGate=null,badgeReads=0;
+      const timingRequests=[],historyRequests=[],nonGetRequests=[],errors=[];
+      const historyRow=(playerId,unit_number,attempt=0,assessment=null,lesson_completed=assessment!==null)=>({unit_number,attempt,
+        released_at:unit_number===(playerId===alpha.id?60:13)?released:at((unit_number-(playerId===alpha.id?60:13))*168),lesson_completed,assessment});
+      const historyRecords=new Map([
+        [alpha.id,[...Array.from({length:23},(_,index)=>historyRow(alpha.id,60-index,0,index===0?null:index===1?{score:0,total:3}:{score:3,total:3},true)),
+          historyRow(alpha.id,37,3,{score:3,total:3}),historyRow(alpha.id,37,2),historyRow(alpha.id,37,1),historyRow(alpha.id,37,0,null,true),
+          historyRow(alpha.id,12,0,{score:0,total:3}),historyRow(alpha.id,4,0,{score:20,total:20})]],
+        [beta.id,[historyRow(beta.id,13,0,null,true),historyRow(beta.id,9,0,{score:2,total:3}),historyRow(beta.id,4,0,{score:3,total:3})]]
+      ]);
+      function historyFixture(playerId,url){
+        const query=url.searchParams,unit=query.get('before_unit_number'),attempt=query.get('before_attempt');
+        assert.deepEqual([...query.keys()].sort(),unit===null?[]:['before_attempt','before_unit_number']);
+        if(unit!==null){assert.match(unit,/^[1-9][0-9]*$/);assert.match(attempt,/^(0|[1-9][0-9]*)$/);assert.ok(Number(unit)<=520&&Number(attempt)<=2147483647);}
+        const root={organization_id:owner,player_id:playerId,evaluated_at:'2026-12-14T12:00:00Z',status:'recorded'};
+        if(['not_enrolled','not_assigned'].includes(historyState))return {...root,status:historyState,next_before:null,entries:[]};
+        // A short populated display fixture makes the complete card readable
+        // in screenshots; the full pagination journey follows separately.
+        if(historyState==='compact')return {...root,next_before:null,entries:[
+          historyRow(playerId,playerId===alpha.id?60:13,1,{score:0,total:3}),
+          historyRow(playerId,playerId===alpha.id?60:13,0,null,true)]};
+        // Exercise the permitted exhausted-cursor response shape. Actual
+        // append-only data/pagination semantics are covered by HTTP/SQL checks.
+        if(historyState==='exhausted-older'&&unit!==null)return {...root,next_before:null,entries:[]};
+        const older=historyRecords.get(playerId).filter(row=>unit===null||row.unit_number<Number(unit)||
+          row.unit_number===Number(unit)&&row.attempt<Number(attempt));
+        const entries=structuredClone(older.slice(0,25)),last=entries.at(-1);
+        if(historyState==='malformed-second')entries[1]={...entries[1],answer_digest:'private-history-fixture'};
+        return {...root,next_before:older.length>25?{unit_number:last.unit_number,attempt:last.attempt}:null,entries};
+      }
       const session=()=>({user:{id:actor,username:'qa-unit-'+actor.slice(-3),name:'Synthetic Unit '+role,role,
         permissions:role==='super_admin'?['*:*']:role==='manager'?['academy:read','academy:write','training:read']:['academy:read','training:read_assigned'],
         organizations:academyGranted?[{id:owner,name:'Synthetic Academy'}]:[{id:'lefteria_fc',name:'Synthetic First Team'}]},expires_at:'2090-01-01T00:00:00Z'});
@@ -574,10 +603,25 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
           if(role!=='super_admin'||!academyGranted)return send(403,{code:'training_unit_timing_denied'});
           if(timingStatus===401)expired=true;
           if(timingStatus!==200)return send(timingStatus,{code:timingStatus===401?'not_authenticated':timingStatus===403?'training_unit_timing_denied':'training_unit_timing_unavailable'});
-          const payload=fixture(playerId,variant),gate=timingGate;
+          const payload=fixture(playerId,variant,historyRecords.get(playerId)[0]),gate=timingGate;
           if(gate){
             timingGate=null;if(payload.unit)payload.unit.unit_number=499;gate.entered();
             try{await gate.wait;await send(200,payload);}catch{/* A cleared card may abort its held reply. */}finally{gate.finished();}
+            return;
+          }
+          return send(200,payload);
+        }
+        const historyMatch=/^\/api\/admin\/hub\/players\/([^/]+)\/training-unit-history$/.exec(pathname);
+        if(historyMatch){
+          const playerId=decodeURIComponent(historyMatch[1]);assert.ok(historyRecords.has(playerId));assert.equal(request.postData(),null);
+          historyRequests.push({actor,role,player_id:playerId,method:request.method(),query:url.search});
+          if(role!=='super_admin'||!academyGranted)return send(403,{code:'training_unit_history_denied'});
+          if(historyStatus===401)expired=true;
+          if(historyStatus!==200)return send(historyStatus,{code:historyStatus===401?'not_authenticated':historyStatus===403?'training_unit_history_denied':'training_unit_history_unavailable'});
+          const payload=historyFixture(playerId,url),gate=historyGate;
+          if(gate){
+            historyGate=null;if(payload.entries.length)payload.entries[0]={...payload.entries[0],unit_number:499};gate.entered();
+            try{await gate.wait;await send(200,payload);}catch{/* Context invalidation may abort a held history reply. */}finally{gate.finished();}
             return;
           }
           return send(200,payload);
@@ -600,6 +644,15 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
       const refreshCard=card.getByRole('button',{name:'Επανέλεγχος χρόνων ενότητας',exact:true});
       const refreshBadges=progress.getByRole('button',{name:'Ανανέωση',exact:true});
       const record=card.getByTestId('player-unit-timing-record');
+      const history=progress.getByTestId('admin-player-training-unit-history'),historyPage=history.getByTestId('player-unit-history-page');
+      const openHistory=history.getByRole('button',{name:'Προβολή ιστορικού μάθησης',exact:true});
+      const refreshHistory=history.getByRole('button',{name:'Νεότερες καταγραφές μάθησης',exact:true});
+      const olderHistory=history.getByRole('button',{name:'Παλαιότερες καταγραφές μάθησης',exact:true});
+      const historyEntries=history.getByTestId('player-unit-history-entries').locator('li');
+      const waitHistory=async(playerId=alpha.id,status='recorded',before=null)=>{
+        await history.locator('[data-testid="player-unit-history-page"][data-player-id="'+playerId+'"][data-status="'+status+
+          '"][data-before-unit="'+(before?.unit_number??'')+'"][data-before-attempt="'+(before?.attempt??'')+'"]').waitFor();
+      };
       const openPlayer=async player=>{
         await roster.getByRole('listitem').filter({hasText:player.name}).getByTestId('admin-open-player-360').click();
         await workspace.getByTestId('admin-player360-training-tab').click();await openCard.waitFor();
@@ -617,6 +670,13 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
         const held=gate();timingGate=held;await refreshCard.click();await held.started;
         return async()=>{await held.release();await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));};
       }
+      async function holdHistory(){
+        const held=gate();historyGate=held;await refreshHistory.click();await held.started;
+        return async()=>{await held.release();await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));};
+      }
+      async function holdBoth(){
+        const timing=await holdTiming(),history=await holdHistory();return async()=>{await timing();await history();};
+      }
       const refreshSession=async expected=>{
         const response=page.waitForResponse(async response=>{
           if(new URL(response.url()).pathname!=='/api/admin/auth/me'||response.status()!==200)return false;
@@ -628,8 +688,15 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
       };
       await page.goto(base+directory,{waitUntil:'domcontentloaded'});await roster.waitFor();
       await page.evaluate(()=>{window.__lfUnitTimingDocument='same-document';});
-      await openPlayer(alpha);assert.equal(timingRequests.length,0,'Timing must load only on demand');
+      await openPlayer(alpha);assert.equal(timingRequests.length,0,'Timing must load only on demand');assert.equal(historyRequests.length,0,'History must load only on demand');
       await openCard.click();await waitRecord();
+      await openHistory.click();await waitHistory();assert.equal(await historyEntries.count(),2);
+      assert.equal(await history.getByTestId('player-unit-history-entry-60-1').getByTestId('player-unit-history-score').innerText(),'0 / 3');
+      assert.equal(await history.getByTestId('player-unit-history-entry-60-0').getByTestId('player-unit-history-no-assessment').innerText(),'Δεν έχει καταγραφεί');
+      await history.screenshot({path:path.join(artifacts,'admin-player-training-unit-history-'+viewport.name+'.png'),animations:'disabled'});
+      historyState='recorded';await refreshHistory.click();await waitHistory();assert.equal(await historyEntries.count(),25);
+      assert.equal(await history.getByTestId('player-unit-history-entry-59-0').getByTestId('player-unit-history-score').innerText(),'0 / 3');
+      assert.match(await history.getByTestId('player-unit-history-replacement-note').innerText(),/δεν μετρά προσπάθειες αξιολόγησης/);
       const cyprus=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',dateStyle:'medium',timeStyle:'short'});
       for(const [field,hours] of [['practice',72],['quiz',240],['next',336]]){
         const time=card.getByTestId('player-unit-timing-'+field);
@@ -645,14 +712,17 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
       await card.screenshot({path:path.join(artifacts,'admin-player-training-unit-timing-'+viewport.name+'.png'),animations:'disabled'});
 
       // Run the real 30-second badge timer while its response is held. The
-      // open timing record must survive loading and success without any read.
+      // open timing and history records must survive loading and success.
       await record.evaluate(node=>{node.dataset.fixtureIdentity='preserved';});
-      const priorTiming=timingRequests.length,priorBadges=badgeReads,badges=gate();badgeGate=badges;
+      await historyPage.evaluate(node=>{node.dataset.fixtureIdentity='preserved';});
+      const priorTiming=timingRequests.length,priorHistory=historyRequests.length,priorBadges=badgeReads,badges=gate();badgeGate=badges;
       await page.clock.fastForward(30100);await badges.started;
       await progress.getByText('Επαλήθευση πρόσβασης…',{exact:true}).waitFor();
       assert.equal(await record.getAttribute('data-fixture-identity'),'preserved');
+      assert.equal(await historyPage.getAttribute('data-fixture-identity'),'preserved');
       await badges.release();await progress.getByTestId('admin-training-progress-count').waitFor();
       assert.equal(await record.getAttribute('data-fixture-identity'),'preserved');assert.equal(timingRequests.length,priorTiming);assert.ok(badgeReads>priorBadges);
+      assert.equal(await historyPage.getAttribute('data-fixture-identity'),'preserved');assert.equal(historyRequests.length,priorHistory);
 
       for(const state of ['not_enrolled','not_assigned']){
         variant=state;await refreshCard.click();await waitRecord(alpha.id,state);
@@ -677,74 +747,149 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
       variant='recorded';timingStatus=503;await refreshCard.click();await card.getByRole('alert').waitFor();assert.equal(await record.count(),0);
       timingStatus=200;await refreshCard.click();await waitRecord();
 
-      let releaseHeld=await holdTiming();await back();await openPlayer(beta);
-      assert.equal(await record.count(),0);await openCard.click();await waitRecord(beta.id);await releaseHeld();
+      const timingBeforeHistory=timingRequests.length;
+      for(const state of ['not_enrolled','not_assigned']){
+        historyState=state;await refreshHistory.click();await waitHistory(alpha.id,state);
+        assert.equal(await historyEntries.count(),0);assert.ok(await history.getByTestId('player-unit-history-empty').isVisible());
+      }
+      historyState='recorded';await refreshHistory.click();await waitHistory();assert.equal(await historyEntries.count(),25);
+      assert.equal(await historyEntries.last().getAttribute('data-testid'),'player-unit-history-entry-37-2');
+      historyRecords.get(alpha.id).unshift(historyRow(alpha.id,61));
+      await olderHistory.click();await waitHistory(alpha.id,'recorded',{unit_number:37,attempt:2});
+      assert.deepEqual(await historyEntries.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid'))),[
+        'player-unit-history-entry-37-1','player-unit-history-entry-37-0','player-unit-history-entry-12-0','player-unit-history-entry-4-0']);
+      const replacement=history.getByTestId('player-unit-history-entry-37-1'),original=history.getByTestId('player-unit-history-entry-37-0');
+      assert.equal(await replacement.locator('.kind').innerText(),'Αντικατάσταση ενότητας #1');
+      assert.equal(await original.locator('.kind').innerText(),'Αρχική ανάθεση');
+      assert.equal(await replacement.locator('time').getAttribute('datetime'),await original.locator('time').getAttribute('datetime'));
+      assert.equal(await original.getByTestId('player-unit-history-lesson').innerText(),'Έχει καταγραφεί');
+      assert.equal(await replacement.getByTestId('player-unit-history-lesson').innerText(),'Δεν έχει καταγραφεί');
+      assert.equal(await original.getByTestId('player-unit-history-no-assessment').innerText(),'Δεν έχει καταγραφεί');
+      assert.equal(await history.getByTestId('player-unit-history-entry-12-0').getByTestId('player-unit-history-score').innerText(),'0 / 3');
+      assert.equal(await history.getByTestId('player-unit-history-entry-4-0').getByTestId('player-unit-history-score').innerText(),'20 / 20');
+      assert.equal(await olderHistory.count(),0);
+      assert.ok(await history.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'History overflow '+viewport.name);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'History page overflow '+viewport.name);
+      await history.screenshot({path:path.join(artifacts,'admin-player-training-unit-history-older-'+viewport.name+'.png'),animations:'disabled'});
+      await refreshHistory.click();await waitHistory();assert.equal(await historyEntries.count(),25);
+      assert.equal(await historyEntries.first().getAttribute('data-testid'),'player-unit-history-entry-61-0');
+      assert.equal(await original.count(),0,'A new page must replace prior entries');
+      historyState='exhausted-older';await olderHistory.click();await waitHistory(alpha.id,'recorded',{unit_number:37,attempt:3});
+      assert.equal(await historyEntries.count(),0);assert.match(await history.getByTestId('player-unit-history-empty').innerText(),/Δεν υπάρχουν παλαιότερες καταγραφές/);
+      historyState='recorded';await refreshHistory.click();await waitHistory();
+      historyStatus=503;await refreshHistory.click();await history.getByRole('alert').waitFor();assert.equal(await historyEntries.count(),0);assert.equal(await record.count(),1);
+      historyStatus=200;await refreshHistory.click();await waitHistory();
+      historyState='malformed-second';await refreshHistory.click();await history.getByRole('alert').waitFor();assert.equal(await historyEntries.count(),0);
+      assert.doesNotMatch(await history.innerText(),/private-history-fixture/);
+      historyState='recorded';await refreshHistory.click();await waitHistory();
+      let releaseHistory=await holdHistory();await history.getByRole('button',{name:'Απόκρυψη ιστορικού μάθησης',exact:true}).click();
+      assert.equal(await historyPage.count(),0);await openHistory.click();await waitHistory();await releaseHistory();
+      assert.equal(await historyEntries.first().getAttribute('data-testid'),'player-unit-history-entry-61-0');
+      assert.equal(timingRequests.length,timingBeforeHistory,'History actions must not reload the timing sibling');
+
+      let releaseHeld=await holdBoth();await back();await openPlayer(beta);
+      assert.equal(await record.count(),0);assert.equal(await historyPage.count(),0);
+      await openCard.click();await waitRecord(beta.id);await openHistory.click();await waitHistory(beta.id);await releaseHeld();
       assert.equal(await card.getByTestId('player-unit-timing-number').innerText(),'Ενότητα 13');
+      assert.equal(await historyEntries.count(),3);assert.equal(await historyEntries.first().getAttribute('data-testid'),'player-unit-history-entry-13-0');
       assert.equal(await page.evaluate(()=>window.__lfUnitTimingDocument),'same-document');
 
       // A real auth/me refresh changes only the Super Admin identity in this
       // document. The old actor's private response must not restore any card.
-      releaseHeld=await holdTiming();const actorReads=timingRequests.length,actorUrl=page.url();actor=secondActor;
+      releaseHeld=await holdBoth();const actorReads=timingRequests.length,actorHistoryReads=historyRequests.length,actorUrl=page.url();actor=secondActor;
       await refreshSession({id:secondActor,role:'super_admin'});await card.waitFor({state:'hidden'});
       await releaseHeld();assert.equal(await record.count(),0);assert.equal(timingRequests.length,actorReads);
+      assert.equal(await historyPage.count(),0);assert.equal(historyRequests.length,actorHistoryReads);
       assert.equal(page.url(),actorUrl);assert.equal(await page.evaluate(()=>window.__lfUnitTimingDocument),'same-document');
       await openPlayer(alpha);assert.equal(await record.count(),0);await openCard.click();await waitRecord();
+      await openHistory.click();await waitHistory();
 
-      releaseHeld=await holdTiming();
+      releaseHeld=await holdBoth();
       await page.evaluate(()=>{
         Object.defineProperty(document,'hidden',{configurable:true,value:true});
         Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
         document.dispatchEvent(new Event('visibilitychange'));
       });
-      assert.equal(await record.count(),0);await releaseHeld();assert.equal(await record.count(),0);
+      assert.equal(await record.count(),0);assert.equal(await historyPage.count(),0);await releaseHeld();assert.equal(await record.count(),0);assert.equal(await historyPage.count(),0);
       await page.evaluate(()=>{delete document.hidden;delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
-      await openCard.waitFor();await openCard.click();await waitRecord();
-      releaseHeld=await holdTiming();await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
-      assert.equal(await record.count(),0);await releaseHeld();assert.equal(await record.count(),0);
-      await openCard.click();await waitRecord();
+      await openCard.waitFor();await openCard.click();await waitRecord();await openHistory.click();await waitHistory();
+      releaseHeld=await holdBoth();await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+      assert.equal(await record.count(),0);assert.equal(await historyPage.count(),0);await releaseHeld();assert.equal(await record.count(),0);assert.equal(await historyPage.count(),0);
+      await openCard.click();await waitRecord();await openHistory.click();await waitHistory();
 
-      releaseHeld=await holdTiming();const ownerReads=timingRequests.length;academyGranted=false;
+      releaseHeld=await holdBoth();const ownerReads=timingRequests.length,ownerHistoryReads=historyRequests.length;academyGranted=false;
       const ownerSession=await refreshSession({id:actor,role:'super_admin'});
       assert.deepEqual(ownerSession.user.organizations,[{id:'lefteria_fc',name:'Synthetic First Team'}]);
       await card.waitFor({state:'hidden'});await releaseHeld();assert.equal(await record.count(),0);assert.equal(timingRequests.length,ownerReads);
+      assert.equal(await historyPage.count(),0);assert.equal(historyRequests.length,ownerHistoryReads);
       academyGranted=true;await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);await openCard.click();await waitRecord();
+      await openHistory.click();await waitHistory();
 
       // An observed denial from the achievements endpoint invalidates an
-      // open/held timing card even when auth/me still says Super Admin.
-      releaseHeld=await holdTiming();badgeStatus=403;await refreshBadges.click();
+      // open/held detail siblings even when auth/me still says Super Admin.
+      releaseHeld=await holdBoth();badgeStatus=403;await refreshBadges.click();
       await progress.getByText('Δεν επιτρέπεται η προβολή της εκπαιδευτικής προόδου.',{exact:true}).waitFor();
       await card.waitFor({state:'hidden'});await releaseHeld();assert.equal(await record.count(),0);
+      assert.equal(await historyPage.count(),0);
       badgeStatus=200;await refreshBadges.click();await openCard.waitFor();await openCard.click();await waitRecord();
-      timingStatus=403;await refreshCard.click();await card.waitFor({state:'hidden'});
+      await openHistory.click();await waitHistory();
+      // A timing denial must discard a held history reply; a history denial
+      // must independently discard a held timing reply. No stale score returns.
+      releaseHistory=await holdHistory();timingStatus=403;await refreshCard.click();await card.waitFor({state:'hidden'});await releaseHistory();
       assert.equal(await progress.getByTestId('admin-training-progress-count').count(),0);
+      assert.equal(await historyPage.count(),0);assert.equal(await history.count(),0);
       timingStatus=200;await refreshBadges.click();await openCard.waitFor();await openCard.click();await waitRecord();
+      await openHistory.click();await waitHistory();
+      releaseHeld=await holdTiming();historyStatus=403;await refreshHistory.click();await history.waitFor({state:'hidden'});await releaseHeld();
+      assert.equal(await card.count(),0);assert.equal(await record.count(),0);assert.equal(await historyPage.count(),0);
+      historyStatus=200;await refreshBadges.click();await openCard.waitFor();await openCard.click();await waitRecord();await openHistory.click();await waitHistory();
 
-      releaseHeld=await holdTiming();const roleReads=timingRequests.length;role='manager';
+      releaseHeld=await holdBoth();const roleReads=timingRequests.length,roleHistoryReads=historyRequests.length;role='manager';
       await refreshSession({role:'manager'});await card.waitFor({state:'hidden'});await releaseHeld();
       assert.equal(await record.count(),0);assert.equal(timingRequests.length,roleReads);
+      assert.equal(await historyPage.count(),0);assert.equal(historyRequests.length,roleHistoryReads);
       await page.goto(base+groupDirectory,{waitUntil:'domcontentloaded'});await roster.waitFor();
       await roster.getByRole('listitem').filter({hasText:alpha.name}).getByTestId('admin-open-player-360').click();
       await workspace.getByTestId('admin-player360-training-tab').click();
       await workspace.getByTestId('admin-scoped-training-progress').locator('.metrics strong').first().waitFor();
       assert.equal(await page.getByTestId('admin-player-training-unit-timing').count(),0);
+      assert.equal(await page.getByTestId('admin-player-training-unit-history').count(),0);
       assert.equal(timingRequests.length,roleReads,'Manager requested Super Admin unit timing');
+      assert.equal(historyRequests.length,roleHistoryReads,'Manager requested Super Admin unit history');
       role='coach';await refreshSession({role:'coach'});
       await page.getByText('Δεν υπάρχουν διαθέσιμες ενέργειες για αυτό το τμήμα.',{exact:true}).waitFor();
       assert.equal(await page.getByTestId('admin-player-training-unit-timing').count(),0);assert.equal(timingRequests.length,roleReads,'Coach requested Super Admin unit timing');
+      assert.equal(await page.getByTestId('admin-player-training-unit-history').count(),0);assert.equal(historyRequests.length,roleHistoryReads,'Coach requested Super Admin unit history');
 
       // Cover both parent and child expiry through the actual login redirect.
       role='super_admin';await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);await openCard.click();await waitRecord();
-      releaseHeld=await holdTiming();badgeStatus=401;await refreshBadges.click();await page.waitForURL(url=>url.pathname==='/admin/login');
+      await openHistory.click();await waitHistory();
+      releaseHeld=await holdBoth();badgeStatus=401;await refreshBadges.click();await page.waitForURL(url=>url.pathname==='/admin/login');
       await releaseHeld();assert.equal(await page.getByTestId('player-unit-timing-record').count(),0);
+      assert.equal(await page.getByTestId('player-unit-history-page').count(),0);
       badgeStatus=200;expired=false;await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);await openCard.click();await waitRecord();
-      timingStatus=401;await refreshCard.click();await page.waitForURL(url=>url.pathname==='/admin/login');
+      await openHistory.click();await waitHistory();releaseHistory=await holdHistory();
+      timingStatus=401;await refreshCard.click();await page.waitForURL(url=>url.pathname==='/admin/login');await releaseHistory();
       assert.equal(await page.getByTestId('player-unit-timing-record').count(),0);
-      assert.deepEqual(timingRequests.filter(request=>request.role!=='super_admin'),[]);assert.deepEqual(nonGetRequests,[]);assert.deepEqual(errors,[]);
+      assert.equal(await page.getByTestId('player-unit-history-page').count(),0);
+      timingStatus=200;expired=false;await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);await openCard.click();await waitRecord();
+      await openHistory.click();await waitHistory();releaseHeld=await holdTiming();
+      historyStatus=401;await refreshHistory.click();await page.waitForURL(url=>url.pathname==='/admin/login');await releaseHeld();
+      assert.equal(await page.getByTestId('player-unit-timing-record').count(),0);assert.equal(await page.getByTestId('player-unit-history-page').count(),0);
+      assert.deepEqual(timingRequests.filter(request=>request.role!=='super_admin'),[]);assert.deepEqual(historyRequests.filter(request=>request.role!=='super_admin'),[]);
+      assert.deepEqual(nonGetRequests,[]);assert.deepEqual(errors,[]);
       result.push({viewport:viewport.name,route:'academy-player360-recorded-unit-timing',status:'passed',timingReads:timingRequests.length,badgeReads,
         requests:timingRequests,expectedStatuses:[401,403,503],checks:['on-demand','recorded-pins','both-empty-states','defaults-and-reset',
           'independent-thresholds','replacement-own-completion','badge-timer-preserves-card','unavailable-retry','held-player-change',
           'held-same-role-actor-change','visibility-clear','pagehide-clear','held-owner-revocation','parent-denial','child-denial','held-role-downgrade',
           'manager-scoped-progress-unchanged','zero-manager-coach-requests','parent-expiry','child-expiry','zero-writes']});
+      result.push({viewport:viewport.name,route:'academy-player360-recorded-unit-history',status:'passed',historyReads:historyRequests.length,
+        requests:historyRequests,expectedStatuses:[401,403,503],checks:['on-demand','original-and-replacement','zero-and-maximum-score',
+          'both-native-empty-states','split-replacement-chain','non-one-unit-gaps','exclusive-older-page-after-append','newest-refresh',
+          'page-replacement','older-empty-response','unavailable-retry','malformed-nonfirst-row','badge-timer-preserves-both',
+          'held-close-and-reopen','held-player-unmount','held-same-role-actor-change','visibility-clear','pagehide-clear','held-owner-revocation',
+          'parent-denial','timing-denial-clears-held-history','history-denial-clears-held-timing','held-role-downgrade',
+          'zero-manager-coach-requests','parent-expiry','either-sibling-expiry','zero-writes']});
     }finally{for(const release of releases)release();await context.close();}
   }
   return result;

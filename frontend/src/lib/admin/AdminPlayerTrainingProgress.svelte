@@ -3,6 +3,7 @@
   import {educationalCatalog} from '../mobile/training-achievements.ts';
   import {validPlayerTrainingProgress,type PlayerTrainingProgress} from './player-training-progress.ts';
   import AdminPlayerTrainingUnitTiming from './AdminPlayerTrainingUnitTiming.svelte';
+  import AdminPlayerTrainingUnitHistory from './AdminPlayerTrainingUnitHistory.svelte';
   let {playerId,actorId,onExpired}:{playerId:string;actorId:string;onExpired:()=>void}=$props();
   let progress=$state<PlayerTrainingProgress|null>(null),loading=$state(false),error=$state('');
   let timingAllowed=$state(false),timingContextRevision=$state(0);
@@ -62,6 +63,7 @@
   {/if}
   <p class="note">Μόνο επαληθευμένη ψηφιακή μάθηση. Δεν αποτελεί αγωνιστική αξιολόγηση ή τρόπαιο.</p>
   <AdminPlayerTrainingUnitTiming {playerId} {actorId} canView={timingAllowed} contextRevision={timingContextRevision} onExpired={expired} onRevoked={deny}/>
+  <AdminPlayerTrainingUnitHistory {playerId} {actorId} canView={timingAllowed} contextRevision={timingContextRevision} onExpired={expired} onRevoked={deny}/>
 </section>
 <style>
   .training-progress{min-width:0;margin-block:14px;padding:16px;border:1px solid var(--admin-line);border-radius:12px}
