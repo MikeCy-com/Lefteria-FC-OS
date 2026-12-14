@@ -1202,6 +1202,8 @@ BEGIN
       WHERE has_table_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
         OR has_any_column_privilege(current_user,t.name,'SELECT,INSERT,UPDATE,REFERENCES'))
     THEN RAISE EXCEPTION 'training_school_group_calendar_mobile_runtime_boundary'; END IF;
+  IF has_function_privilege(current_user,'hub.admin_training_school_group_calendar_history(text,text,integer)','EXECUTE')
+    THEN RAISE EXCEPTION 'training_school_group_history_mobile_runtime_boundary'; END IF;
   RAISE NOTICE 'Runtime permission checks passed; all probe writes will roll back';
 END
 $checks$;

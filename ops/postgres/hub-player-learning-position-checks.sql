@@ -1282,6 +1282,139 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P7777' THEN
       IF SQLERRM<>'rollback school group calendar fixture' THEN RAISE; END IF;
     END;
+    -- Read only one exact group's immutable decisions. The new reader must
+    -- neither manufacture a default event nor infer anything about delivery.
+    DECLARE
+      v_history jsonb;v_first jsonb;v_older jsonb;v_before jsonb;v_after jsonb;
+      v_initial jsonb:='{"mode":"normal","not_before":null}'::jsonb;
+      v_request uuid;v_index integer;v_reason text;v_mode text;
+      v_future timestamptz:=clock_timestamp()+interval '3 days';
+      v_recorded timestamptz:=clock_timestamp()-interval '10 days';
+      v_gap_group text:='ci-group-history-gap-'||gen_random_uuid()::text;
+    BEGIN
+      SELECT jsonb_build_array((SELECT count(*) FROM hub.training_school_group_calendar),
+        (SELECT count(*) FROM hub.training_school_group_calendar_events),(SELECT count(*) FROM audit.security_events)) INTO v_before;
+      v_history:=hub.admin_training_school_group_calendar_history(super_digest,training_group,NULL);
+      SELECT jsonb_build_array((SELECT count(*) FROM hub.training_school_group_calendar),
+        (SELECT count(*) FROM hub.training_school_group_calendar_events),(SELECT count(*) FROM audit.security_events)) INTO v_after;
+      IF (SELECT count(*) FROM jsonb_object_keys(v_history))<>7
+        OR v_history->>'organization_id' IS DISTINCT FROM 'lefteria_fc_academy'
+        OR v_history->>'can_view_reasons' IS DISTINCT FROM 'true' OR v_history->>'group_id' IS DISTINCT FROM training_group
+        OR v_history->>'latest_revision' IS DISTINCT FROM '0' OR v_history->'initial_values' IS DISTINCT FROM v_initial
+        OR v_history->'next_before_revision' IS DISTINCT FROM 'null'::jsonb OR v_history->'entries' IS DISTINCT FROM '[]'::jsonb
+        OR v_before IS DISTINCT FROM v_after
+        THEN RAISE EXCEPTION 'school_group_history_sparse_default_or_write'; END IF;
+      FOR v_index IN 1..27 LOOP
+        v_mode:=CASE WHEN v_index%2=1 THEN 'paused' ELSE 'not_before' END;
+        v_reason:='Synthetic group history decision '||v_index;
+        v_request:=gen_random_uuid();
+        PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,v_index-1,v_mode,
+          CASE WHEN v_mode='not_before' THEN v_future END,v_reason,v_request);
+      END LOOP;
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,26,'paused',NULL,v_reason,v_request);
+      v_first:=hub.admin_training_school_group_calendar_history(super_digest,training_group,NULL);
+      IF v_first->>'latest_revision' IS DISTINCT FROM '27' OR jsonb_array_length(v_first->'entries')<>25
+        OR v_first->>'next_before_revision' IS DISTINCT FROM '3'
+        OR v_first->'entries'->0->>'revision' IS DISTINCT FROM '27'
+        OR v_first->'entries'->24->>'revision' IS DISTINCT FROM '3'
+        OR v_first->'entries'->24->'before' IS DISTINCT FROM jsonb_build_object('mode','not_before','not_before',v_future)
+        OR (SELECT count(*) FROM hub.training_school_group_calendar_events WHERE group_id=training_group)<>27
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_first->'entries') e WHERE (SELECT count(*) FROM jsonb_object_keys(e))<>5
+          OR (SELECT count(*) FROM jsonb_object_keys(e->'before'))<>2 OR (SELECT count(*) FROM jsonb_object_keys(e->'after'))<>2)
+        THEN RAISE EXCEPTION 'school_group_history_page_predecessor_or_replay'; END IF;
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,27,'normal',NULL,
+        'Synthetic recorded group normal reset',gen_random_uuid());
+      v_older:=hub.admin_training_school_group_calendar_history(super_digest,training_group,3);
+      IF v_older->>'latest_revision' IS DISTINCT FROM '28' OR jsonb_array_length(v_older->'entries')<>2
+        OR v_older->'entries'->0->>'revision' IS DISTINCT FROM '2' OR v_older->'entries'->1->>'revision' IS DISTINCT FROM '1'
+        OR v_older->'entries'->1->'before' IS DISTINCT FROM v_initial
+        OR v_older->'entries'->0->'after' IS DISTINCT FROM v_first->'entries'->24->'before'
+        OR v_older->'next_before_revision' IS DISTINCT FROM 'null'::jsonb
+        OR jsonb_array_length(hub.admin_training_school_group_calendar_history(super_digest,training_group,1)->'entries')<>0
+        THEN RAISE EXCEPTION 'school_group_history_append_changed_older_page'; END IF;
+      v_history:=hub.admin_training_school_group_calendar_history(super_digest,training_group,NULL);
+      IF v_history->'entries'->0->>'revision' IS DISTINCT FROM '28' OR v_history->'entries'->0->'after' IS DISTINCT FROM v_initial
+        OR v_history->'entries'->0->'before' IS DISTINCT FROM '{"mode":"paused","not_before":null}'::jsonb
+        OR v_history IS DISTINCT FROM hub.admin_training_school_group_calendar_history(super_digest,training_group,2147483646)
+        THEN RAISE EXCEPTION 'school_group_history_reset_or_cursor'; END IF;
+      -- Another canonical group has equal and backward recorded timestamps,
+      -- plus a date that has expired. None is a reason to reorder its events.
+      INSERT INTO hub.training_school_group_calendar(group_id,revision,mode,reason,changed_by,changed_at)
+        VALUES(training_other_group,3,'normal','Synthetic historical group decision',super_id,v_recorded-interval '1 day');
+      INSERT INTO hub.training_school_group_calendar_events(request_id,group_id,revision,mode,not_before,reason,actor_id,recorded_at)
+        SELECT gen_random_uuid(),training_other_group,n,CASE n WHEN 1 THEN 'not_before' WHEN 2 THEN 'paused' ELSE 'normal' END,
+          CASE WHEN n=1 THEN v_recorded+interval '1 day' END,'Synthetic historical group decision',super_id,
+          CASE WHEN n=3 THEN v_recorded-interval '1 day' ELSE v_recorded END FROM generate_series(1,3) n;
+      v_history:=hub.admin_training_school_group_calendar_history(super_digest,training_other_group,NULL);
+      IF v_history->>'latest_revision' IS DISTINCT FROM '3' OR jsonb_array_length(v_history->'entries')<>3
+        OR v_history->'entries'->0->>'revision' IS DISTINCT FROM '3'
+        OR v_history->'entries'->2->>'revision' IS DISTINCT FROM '1'
+        OR (v_history->'entries'->2->'after'->>'not_before')::timestamptz<>v_recorded+interval '1 day'
+        OR (v_history->'entries'->0->>'recorded_at')::timestamptz<>v_recorded-interval '1 day'
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_history->'entries') e WHERE e->>'reason'<>'Synthetic historical group decision')
+        OR (hub.admin_training_school_group_calendar_history(super_digest,training_group,NULL)->>'latest_revision')<>'28'
+        THEN RAISE EXCEPTION 'school_group_history_cross_group_or_timestamp_order'; END IF;
+      BEGIN
+        UPDATE hub.training_school_group_calendar SET reason='Synthetic unmatched current reason'
+          WHERE group_id=training_group AND revision=28 AND changed_by=super_id;
+        BEGIN
+          PERFORM hub.admin_training_school_group_calendar_history(super_digest,training_group,NULL);
+          RAISE EXCEPTION 'school_group_history_mismatched_head_accepted';
+        EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+        RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback group history head mismatch';
+      EXCEPTION WHEN SQLSTATE 'P7777' THEN
+        IF SQLERRM<>'rollback group history head mismatch' THEN RAISE; END IF;
+      END;
+      -- A FULL page of revisions2..26 passes size/order checks but lacks the
+      -- real predecessor of its last row. Never substitute revision zero.
+      INSERT INTO club.academy_groups(id,organization_id,name)
+        VALUES(v_gap_group,'lefteria_fc_academy','Synthetic missing history predecessor');
+      INSERT INTO hub.training_school_group_calendar(group_id,revision,mode,reason,changed_by,changed_at)
+        VALUES(v_gap_group,26,'normal','Synthetic missing group predecessor',super_id,v_recorded);
+      INSERT INTO hub.training_school_group_calendar_events(request_id,group_id,revision,mode,reason,actor_id,recorded_at)
+        SELECT gen_random_uuid(),v_gap_group,n,'normal','Synthetic missing group predecessor',super_id,v_recorded
+          FROM generate_series(2,26) n;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar_history(super_digest,v_gap_group,27);
+        RAISE EXCEPTION 'school_group_history_missing_predecessor_accepted';
+      EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar_history(manager_digest,training_group,NULL);
+        RAISE EXCEPTION 'school_group_history_manager_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar_history(other_digest,training_group,NULL);
+        RAISE EXCEPTION 'school_group_history_other_owner_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar_history(super_digest,'missing-'||gen_random_uuid(),NULL);
+        RAISE EXCEPTION 'school_group_history_unknown_group_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar_history(super_digest,training_group,0);
+        RAISE EXCEPTION 'school_group_history_zero_cursor_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      IF has_function_privilege('ci_training_cohort_scheduler','hub.admin_training_school_group_calendar_history(text,text,integer)','EXECUTE')
+        OR has_function_privilege('ci_training_passing_verifier','hub.admin_training_school_group_calendar_history(text,text,integer)','EXECUTE')
+        THEN RAISE EXCEPTION 'school_group_history_runtime_granted'; END IF;
+      SELECT jsonb_build_array(
+        (SELECT jsonb_agg(to_jsonb(r) ORDER BY group_id) FROM hub.training_school_group_calendar r),
+        (SELECT jsonb_agg(to_jsonb(e) ORDER BY group_id,revision) FROM hub.training_school_group_calendar_events e),
+        (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM hub.training_learner_units a),
+        (SELECT count(*) FROM audit.security_events)) INTO v_before;
+      PERFORM hub.admin_training_school_group_calendar_history(super_digest,training_group,NULL);
+      PERFORM hub.admin_training_school_group_calendar_history(super_digest,training_group,3);
+      PERFORM hub.admin_training_school_group_calendar_history(super_digest,training_other_group,NULL);
+      SELECT jsonb_build_array(
+        (SELECT jsonb_agg(to_jsonb(r) ORDER BY group_id) FROM hub.training_school_group_calendar r),
+        (SELECT jsonb_agg(to_jsonb(e) ORDER BY group_id,revision) FROM hub.training_school_group_calendar_events e),
+        (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM hub.training_learner_units a),
+        (SELECT count(*) FROM audit.security_events)) INTO v_after;
+      IF v_before IS DISTINCT FROM v_after THEN RAISE EXCEPTION 'school_group_history_reader_wrote_data'; END IF;
+      RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school group history fixture';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN
+      IF SQLERRM<>'rollback school group history fixture' THEN RAISE; END IF;
+    END;
     -- Prospective cadence uses the real approved unit and authenticated
     -- learner path, with disposable historical anchors and no real player.
     DECLARE

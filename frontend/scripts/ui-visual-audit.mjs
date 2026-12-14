@@ -518,6 +518,25 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
   const schoolGroupIds=['11111111-1111-4111-8111-111111111119','synthetic-academy-secondary'];
   const schoolGroupChoices=schoolGroupIds.map((id,index)=>({id,name:index?'Synthetic Secondary Group':'Synthetic Group',kind:'academy_group',active_players:0}));
   const emptySchoolGroupRule=group_id=>({group_id,revision:0,mode:'normal',not_before:null,not_before_local:null,reason:null,changed_at:null});
+  function groupHistoryFixture(){
+    const streams=new Map(schoolGroupIds.map(id=>[id,[]]));
+    return {
+      append(groupId,after,reason,recorded_at='2026-12-14T12:00:00Z'){
+        const rows=streams.get(groupId);assert.ok(rows);
+        const entry={revision:rows.length+1,recorded_at,reason,before:structuredClone(rows.at(-1)?.after??{mode:'normal',not_before:null}),after:structuredClone(after)};
+        rows.push(entry);return entry;
+      },
+      response(url){
+        const query=new URL(url).searchParams,group_id=query.get('group_id'),cursor=query.get('before_revision');
+        assert.deepEqual([...query.keys()].sort(),cursor===null?['group_id']:['before_revision','group_id']);
+        if(cursor!==null)assert.match(cursor,/^[1-9][0-9]*$/);
+        const rows=streams.get(group_id);assert.ok(rows);
+        const entries=rows.filter(row=>cursor===null||row.revision<Number(cursor)).slice(-25).reverse().map(row=>structuredClone(row));
+        return {organization_id:'lefteria_fc_academy',can_view_reasons:true,group_id,latest_revision:rows.length,
+          initial_values:{mode:'normal',not_before:null},next_before_revision:entries.at(-1)?.revision>1?entries.at(-1).revision:null,entries};
+      }
+    };
+  }
   const historyDefaults={calendar:{mode:'normal',not_before:null},cadence:{next_days:7,practice_hours:48},assessment:{quiz_hours:96}};
   function historyFixture(){
     const streams=Object.fromEntries(historyKinds.map(kind=>[kind,Object.fromEntries(historyScopes.map(scope=>[scope,[]]))]));
@@ -570,6 +589,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
     try {
       const page = await context.newPage();
       let savedDrill=null;
+      let groupHistoryActorId=session.user.id;
       const editorialErrors=[];const editorialReads={news:0,drafts:0,hub:0};
       const schoolRules=['all','U6','U8','U10','U12','U14','U16','U18'].map(scope=>({
         scope,revision:0,mode:'normal',not_before:null,not_before_local:null,reason:null,changed_at:null
@@ -580,6 +600,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const schoolHistory=historyFixture();
       let historyReads=0,historyWrites=0,historyUnavailable=false,historyHold=false,releaseHistory=null;
       const schoolGroupRules=new Map(schoolGroupIds.map(id=>[id,emptySchoolGroupRule(id)]));
+      const schoolGroupHistory=groupHistoryFixture();
+      let groupHistoryReads=0,groupHistoryWrites=0,groupHistoryUnavailable=false,groupHistoryDenied=false,groupHistoryHold=false,releaseGroupHistory=null;
       let schoolGroupReads=0,schoolGroupWrites=0,schoolGroupDirectory='original',schoolGroupUnavailable=false,
         schoolGroupConflict=false,schoolGroupInvalidDate=false,schoolGroupDenied=false,schoolGroupExpired=false,schoolGroupHold=false,releaseSchoolGroup=null;
       for(let revision=1;revision<=28;revision++){
@@ -592,7 +614,19 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         const pathname = new URL(route.request().url()).pathname;
         if (pathname === '/api/admin/auth/me') {
           if(schoolGroupExpired)return route.fulfill({status:401,json:{code:'not_authenticated'}});
-          return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(session)});
+          return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(groupHistoryActorId===session.user.id?session:
+            {...session,user:{...session.user,id:groupHistoryActorId,username:'visual-admin-second',name:'Visual Audit Second'}})});
+        }
+        if(pathname==='/api/admin/hub/school-group-calendar-history'){
+          const request=route.request();if(request.method()!=='GET')groupHistoryWrites++;
+          assert.equal(request.method(),'GET');groupHistoryReads++;
+          if(schoolGroupExpired)return route.fulfill({status:401,json:{code:'not_authenticated'}});
+          if(groupHistoryDenied){groupHistoryDenied=false;return route.fulfill({status:403,json:{code:'training_school_group_history_denied'}});}
+          if(groupHistoryUnavailable)return route.fulfill({status:503,json:{code:'training_school_group_history_unavailable'}});
+          const payload=schoolGroupHistory.response(request.url());
+          if(groupHistoryHold){groupHistoryHold=false;
+            return new Promise(resolve=>{releaseGroupHistory=async()=>{try{await route.fulfill({json:payload});}catch{}finally{resolve();}};});}
+          return route.fulfill({json:payload});
         }
         if(pathname==='/api/admin/hub/school-group-calendar'){
           const request=route.request(),url=new URL(request.url());
@@ -613,6 +647,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             if(body.mode==='not_before')assert.equal(body.not_before_local,'2026-12-20T10:00');else assert.equal(body.not_before_local,null);
             Object.assign(row,{revision:row.revision+1,mode:body.mode,not_before:body.mode==='not_before'?'2026-12-20T08:00:00Z':null,
               not_before_local:body.not_before_local,reason:body.reason,changed_at:'2026-12-14T12:00:00Z'});schoolGroupWrites++;
+            assert.equal(schoolGroupHistory.append(row.group_id,{mode:row.mode,not_before:row.not_before},row.reason,row.changed_at).revision,row.revision);
           }else{
             assert.equal(request.method(),'GET');assert.deepEqual([...url.searchParams.keys()],['group_id']);
             row=schoolGroupRules.get(url.searchParams.get('group_id'));assert.ok(row);schoolGroupReads++;
@@ -1205,10 +1240,47 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         const refreshGroups=groupCalendar.getByRole('button',{name:'Επανέλεγχος τμημάτων',exact:true});
         const refreshGroupRule=groupCalendar.getByRole('button',{name:'Επανέλεγχος κανόνα τμήματος',exact:true});
         const savedGroup=groupCalendar.getByTestId('school-group-calendar-saved');
+        const groupHistory=groupCalendar.getByTestId('school-group-calendar-history');
+        const openGroupHistory=groupHistory.getByRole('button',{name:'Προβολή ιστορικού τμήματος',exact:true});
+        const refreshGroupHistory=groupHistory.getByRole('button',{name:'Επανέλεγχος ιστορικού τμήματος',exact:true});
         async function waitGroup(id,revision){
           await groupCalendar.locator('[data-testid="school-group-calendar-saved"][data-group-id="'+id+'"][data-revision="'+revision+'"]').waitFor();
         }
+        async function waitGroupHistory(id,revision){
+          await groupHistory.locator('[data-testid="school-group-history-page"][data-group-id="'+id+'"][data-latest="'+revision+'"]').waitFor();
+        }
+        async function groupDraft(){
+          const date=groupCalendar.getByLabel('Ημερομηνία μαθημάτων τμήματος',{exact:true});
+          return {mode:await groupMode.inputValue(),date:await date.count()?await date.inputValue():null,
+            reason:await groupReason.inputValue(),confirmed:await groupCalendar.getByRole('checkbox').isChecked()};
+        }
+        async function holdGroupHistory(){
+          groupHistoryHold=true;
+          const delayed=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/admin/hub/school-group-calendar-history');
+          await refreshGroupHistory.click();await delayed;await groupHistory.getByTestId('school-group-history-loading').waitFor();
+          assert.equal(await groupHistory.getByTestId('school-group-history-entries').count(),0);
+        }
+        async function releaseHeldGroupHistory(){
+          assert.equal(typeof releaseGroupHistory,'function');await releaseGroupHistory();
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        }
+        async function returnToAcademySettings(){
+          await page.goto(base+'/admin/hub#hub-settings',{waitUntil:'domcontentloaded'});
+          // A fresh multi-owner Hub defaults to the first granted owner. Use
+          // its real confirmed control; the query string does not select it.
+          await hubOrganization.waitFor();assert.equal(await hubOrganization.inputValue(),'lefteria_fc');
+          let returnedToAcademy=false;
+          page.once('dialog',async dialog=>{
+            returnedToAcademy=dialog.type()==='confirm'&&dialog.message().includes('Αλλαγή οργανισμού');
+            if(returnedToAcademy)await dialog.accept();else await dialog.dismiss();
+          });
+          await hubOrganization.selectOption('lefteria_fc_academy');
+          await page.waitForFunction(()=>document.querySelector('[data-testid="admin-hub-organization-select"]')?.value==='lefteria_fc_academy');
+          assert.ok(returnedToAcademy,'Returning after expiry must confirm the authorized Academy workspace');
+          await hubNav.locator('a[href="#hub-settings"]').click();await openGroup.waitFor();
+        }
         assert.equal(schoolGroupReads,0,'A collapsed group panel requested private rules');
+        assert.equal(groupHistoryReads,0,'A closed group panel requested decision history');
         assert.equal(await groupSelect.count(),0);
         schoolGroupDirectory='unavailable';await openGroup.click();await groupCalendar.getByRole('alert').waitFor();
         assert.equal(await groupSelect.count(),0);assert.equal(await savedGroup.count(),0);
@@ -1219,26 +1291,44 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.deepEqual(await groupSelect.locator('option').allTextContents(),['Επιλέξτε τμήμα','Synthetic Group','Synthetic Secondary Group']);
         await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],0);
         assert.equal(await groupCalendar.getByTestId('school-group-calendar-reason').count(),0);
+        assert.equal(groupHistoryReads,0,'Selecting a group must not automatically request its history');
+        await openGroupHistory.click();await groupHistory.getByTestId('school-group-history-empty').waitFor();
+        assert.equal(await groupHistory.getByTestId('school-group-history-revision-0').count(),0);
+        assert.equal(await groupHistory.locator('[data-testid="school-group-history-entries"]>li').count(),0);
         await groupMode.selectOption('paused');await groupReason.fill('Synthetic group pause');
         assert.equal(await saveGroup.isEnabled(),false,'Group decision needs explicit confirmation');
         await groupCalendar.getByRole('checkbox').check();await saveGroup.click();await waitGroup(schoolGroupIds[0],1);
         assert.match(await savedGroup.innerText(),/Παύση νέων ψηφιακών μαθημάτων/);
         assert.match(await groupCalendar.getByTestId('school-group-calendar-reason').innerText(),/Synthetic group pause/);
+        await openGroupHistory.waitFor();assert.equal(await groupHistory.getByTestId('school-group-history-page').count(),0,'Saving must discard open history');
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],1);
+        assert.match(await groupHistory.getByTestId('school-group-history-after').innerText(),/Παύση νέων ψηφιακών μαθημάτων/);
         await groupSelect.selectOption(schoolGroupIds[1]);await waitGroup(schoolGroupIds[1],0);
         assert.equal(await groupCalendar.getByTestId('school-group-calendar-reason').count(),0);
+        assert.equal(await groupHistory.getByTestId('school-group-history-reason').count(),0,'Switching groups retained prior history');
         await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],1);
         assert.equal(await groupMode.inputValue(),'paused','Changing groups lost the persisted rule');
         await groupMode.selectOption('not_before');await groupCalendar.getByLabel('Ημερομηνία μαθημάτων τμήματος',{exact:true}).fill('2026-12-20T10:00');
         await groupReason.fill('Synthetic group opening date');await groupCalendar.getByRole('checkbox').check();
+        const pendingDateDecision=await groupDraft();
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],1);
+        await refreshGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],1);
+        assert.deepEqual(await groupDraft(),pendingDateDecision,'Reading history changed an unsaved decision');
         await saveGroup.click();await waitGroup(schoolGroupIds[0],2);
+        await openGroupHistory.waitFor();assert.equal(await groupHistory.getByTestId('school-group-history-page').count(),0);
         assert.equal(await groupCalendar.getByLabel('Ημερομηνία μαθημάτων τμήματος',{exact:true}).inputValue(),'2026-12-20T10:00');
         const groupOpening=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',dateStyle:'medium',timeStyle:'short'}).format(new Date('2026-12-20T08:00:00Z'));
         assert.ok((await savedGroup.innerText()).includes(groupOpening));
         assert.match(await groupCalendar.getByTestId('school-group-calendar-boundary').innerText(),/κύριων ή πρόσθετων τμημάτων/);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'Group calendar horizontal overflow');
         await groupCalendar.screenshot({path:path.join(artifacts,'admin-training-school-group-calendar-'+viewport.name+'.png'),animations:'disabled',timeout:30000});
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],2);
         await groupMode.selectOption('normal');await groupReason.fill('Synthetic group restriction reset');await groupCalendar.getByRole('checkbox').check();
+        await holdGroupHistory();
         await saveGroup.click();await waitGroup(schoolGroupIds[0],3);
+        await releaseHeldGroupHistory();assert.equal(await groupHistory.getByTestId('school-group-history-page').count(),0,'Late history survived a confirmed rule save');
+        await openGroupHistory.waitFor();await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],3);
+        assert.match(await groupHistory.getByTestId('school-group-history-revision-3').getByTestId('school-group-history-after').innerText(),/Χωρίς πρόσθετο περιορισμό τμήματος/);
         assert.match(await savedGroup.innerText(),/Χωρίς πρόσθετο περιορισμό τμήματος/);
         assert.equal(await groupCalendar.getByLabel('Ημερομηνία μαθημάτων τμήματος',{exact:true}).count(),0);
         await groupReason.fill('Synthetic unchanged group decision');await groupCalendar.getByRole('checkbox').check();
@@ -1267,45 +1357,117 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         assert.equal(await savedGroup.getAttribute('data-group-id'),schoolGroupIds[1]);
         assert.equal(await groupCalendar.getByTestId('school-group-calendar-reason').count(),0,'A late response exposed the previous group reason');
+        await openGroupHistory.click();await groupHistory.getByTestId('school-group-history-empty').waitFor();
+        for(let revision=1;revision<=28;revision++){
+          const entry=schoolGroupHistory.append(schoolGroupIds[1],revision===1?{mode:'not_before',not_before:'2025-01-10T08:00:00Z'}:
+            {mode:revision%2===0?'normal':'paused',not_before:null},'Synthetic secondary group decision '+revision,
+            revision===28?'2024-12-01T10:00:00Z':'2025-01-01T10:00:00Z');
+          Object.assign(schoolGroupRules.get(schoolGroupIds[1]),entry.after,{revision:entry.revision,not_before_local:null,reason:entry.reason,changed_at:entry.recorded_at});
+        }
+        await refreshGroupRule.click();await waitGroup(schoolGroupIds[1],28);
+        assert.equal(await groupHistory.getByTestId('school-group-history-page').count(),0,'Current-rule refresh retained a history snapshot');
+        await groupMode.selectOption('not_before');await groupCalendar.getByLabel('Ημερομηνία μαθημάτων τμήματος',{exact:true}).fill('2026-12-20T10:00');
+        await groupReason.fill('Synthetic unsaved history comparison');await groupCalendar.getByRole('checkbox').check();
+        const historyDraft=await groupDraft();
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[1],28);
+        assert.equal(await groupHistory.locator('[data-testid="school-group-history-entries"]>li').count(),25);
+        await groupHistory.getByTestId('school-group-history-revision-4').locator('summary').click();
+        assert.match(await groupHistory.getByTestId('school-group-history-revision-4').getByTestId('school-group-history-before').innerText(),/Παύση νέων ψηφιακών μαθημάτων/);
+        const groupAppend=schoolGroupHistory.append(schoolGroupIds[1],{mode:'paused',not_before:null},'Synthetic concurrent group decision');
+        Object.assign(schoolGroupRules.get(schoolGroupIds[1]),groupAppend.after,{revision:groupAppend.revision,reason:groupAppend.reason,changed_at:groupAppend.recorded_at});
+        await groupHistory.getByRole('button',{name:'Παλαιότερες αποφάσεις τμήματος',exact:true}).click();
+        await groupHistory.getByTestId('school-group-history-revision-3').waitFor();
+        assert.equal(await groupHistory.locator('[data-testid="school-group-history-entries"]>li').count(),3,'Older group history must replace the first page');
+        assert.equal(await groupHistory.getByTestId('school-group-history-page').getAttribute('data-latest'),'29');
+        assert.equal(await groupHistory.getByTestId('school-group-history-revision-29').count(),0);
+        await groupHistory.getByTestId('school-group-history-revision-1').locator('summary').click();
+        assert.ok((await groupHistory.getByTestId('school-group-history-revision-1').getByTestId('school-group-history-after').innerText()).includes(historicalDate));
+        assert.equal(await groupHistory.getByRole('button',{name:'Παλαιότερες αποφάσεις τμήματος',exact:true}).count(),0);
+        assert.deepEqual(await groupDraft(),historyDraft,'Paging history changed an unsaved decision');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'Group history horizontal overflow');
+        await groupHistory.screenshot({path:path.join(artifacts,'admin-training-school-group-calendar-history-'+viewport.name+'.png'),animations:'disabled',timeout:30000});
+        await refreshGroupHistory.click();await groupHistory.getByTestId('school-group-history-revision-29').waitFor();
+        assert.equal(await groupHistory.locator('[data-testid="school-group-history-entries"]>li').count(),25);
+        groupHistoryUnavailable=true;await refreshGroupHistory.click();await groupHistory.getByRole('alert').waitFor();
+        assert.equal(await groupHistory.getByTestId('school-group-history-entries').count(),0);
+        assert.equal(await groupHistory.getByRole('button',{name:'Παλαιότερες αποφάσεις τμήματος',exact:true}).count(),0);
+        groupHistoryUnavailable=false;await refreshGroupHistory.click();await waitGroupHistory(schoolGroupIds[1],29);
+        assert.deepEqual(await groupDraft(),historyDraft,'History refresh/retry changed an unsaved decision');
+        assert.equal(schoolGroupWrites,3);assert.equal(groupHistoryWrites,0);
+        await holdGroupHistory();await refreshGroupRule.click();await waitGroup(schoolGroupIds[1],29);
+        await releaseHeldGroupHistory();assert.equal(await groupHistory.getByTestId('school-group-history-page').count(),0,'Late history survived a current-rule refresh');
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[1],29);
+        await holdGroupHistory();await refreshGroups.click();await groupSelect.waitFor();
+        await releaseHeldGroupHistory();assert.equal(await groupHistory.count(),0,'Late history survived directory refresh');
+        assert.equal(await groupSelect.inputValue(),'');
+        await groupSelect.selectOption(schoolGroupIds[1]);await waitGroup(schoolGroupIds[1],29);
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[1],29);
+        await holdGroupHistory();await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],3);
+        await releaseHeldGroupHistory();assert.equal(await groupHistory.getByTestId('school-group-history-revision-29').count(),0,'A previous group history response reappeared');
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],3);
+        assert.doesNotMatch(await groupHistory.innerText(),/Synthetic secondary|Synthetic concurrent group/);
+        // Change only the authenticated actor, keeping Super Admin authority.
+        // The layout's existing focus handler must recheck the session and
+        // discard an old actor's held response without a page navigation.
+        await holdGroupHistory();
+        const secondActor='11111111-1111-4111-8111-111111111121',actorHistoryReads=groupHistoryReads,actorUrl=page.url();
+        const actorRefresh=page.waitForResponse(async response=>new URL(response.url()).pathname==='/api/admin/auth/me'&&
+          response.status()===200&&(await response.json()).user?.id===secondActor);
+        groupHistoryActorId=secondActor;
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        const actorReply=await (await actorRefresh).json();
+        assert.equal(actorReply.user.role,'super_admin');assert.deepEqual(actorReply.user.permissions,session.user.permissions);
+        assert.deepEqual(actorReply.user.organizations,session.user.organizations);
+        await openGroup.waitFor();assert.equal(page.url(),actorUrl,'Actor clearing must happen in the same page');
+        assert.equal(await savedGroup.count(),0);assert.equal(await groupHistory.count(),0);assert.equal(await groupSelect.count(),0);
+        await releaseHeldGroupHistory();
+        assert.equal(await savedGroup.count(),0);assert.equal(await groupHistory.count(),0);assert.equal(await groupSelect.count(),0);
+        assert.equal(groupHistoryReads,actorHistoryReads,'An actor change automatically reloaded private group history');
+        await openGroup.click();await groupSelect.waitFor();await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],3);
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],3);
         await page.evaluate(()=>{
           Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});
           document.dispatchEvent(new Event('visibilitychange'));
         });
         assert.equal(await savedGroup.count(),0);assert.equal(await groupSelect.count(),0);
+        assert.equal(await page.getByTestId('school-group-history-entries').count(),0);
         await page.evaluate(()=>{delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
         await openGroup.waitFor();await openGroup.click();await groupSelect.waitFor();
         await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],3);
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],3);
         await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
         await groupCalendar.waitFor({state:'hidden'});assert.equal(await savedGroup.count(),0);
+        assert.equal(await page.getByTestId('school-group-history-entries').count(),0);
         await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
         await openGroup.waitFor();assert.equal(await groupSelect.count(),0);
         await openGroup.click();await groupSelect.waitFor();await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],3);
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],3);
+        groupHistoryDenied=true;await refreshGroupHistory.click();await openGroup.waitFor();
+        assert.equal(await savedGroup.count(),0);assert.equal(await groupHistory.count(),0);assert.equal(await groupSelect.count(),0);
+        await openGroup.click();await groupSelect.waitFor();await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],3);
         schoolGroupDenied=true;await refreshGroupRule.click();await openGroup.waitFor();
         assert.equal(await groupCalendar.getByTestId('school-group-calendar-reason').count(),0);assert.equal(await groupSelect.count(),0);
+        await openGroup.click();await groupSelect.waitFor();await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],3);
+        await openGroupHistory.click();await waitGroupHistory(schoolGroupIds[0],3);
+        schoolGroupExpired=true;await refreshGroupHistory.click();await page.waitForURL(url=>url.pathname==='/admin/login');
+        await page.getByTestId('admin-login-page').waitFor();assert.equal(await savedGroup.count(),0);assert.equal(await groupHistory.count(),0);
+        schoolGroupExpired=false;await returnToAcademySettings();
         await openGroup.click();await groupSelect.waitFor();await groupSelect.selectOption(schoolGroupIds[0]);await waitGroup(schoolGroupIds[0],3);
         schoolGroupExpired=true;await refreshGroupRule.click();await page.waitForURL(url=>url.pathname==='/admin/login');
         await page.getByTestId('admin-login-page').waitFor();
         assert.equal(await savedGroup.count(),0);assert.equal(await groupCalendar.count(),0);
         schoolGroupExpired=false;schoolGroupDirectory='original';
-        await page.goto(base+'/admin/hub#hub-settings',{waitUntil:'domcontentloaded'});
-        // A fresh multi-owner Hub defaults to the first granted organization;
-        // its query string does not select Academy. Re-enter through the same
-        // real, confirmed workspace control used before the expiry journey.
-        await hubOrganization.waitFor();assert.equal(await hubOrganization.inputValue(),'lefteria_fc');
-        let returnedToAcademy=false;
-        page.once('dialog',async dialog=>{
-          returnedToAcademy=dialog.type()==='confirm'&&dialog.message().includes('Αλλαγή οργανισμού');
-          if(returnedToAcademy)await dialog.accept();else await dialog.dismiss();
-        });
-        await hubOrganization.selectOption('lefteria_fc_academy');
-        await page.waitForFunction(()=>document.querySelector('[data-testid="admin-hub-organization-select"]')?.value==='lefteria_fc_academy');
-        assert.ok(returnedToAcademy,'Returning after expiry must confirm the authorized Academy workspace');
-        await hubNav.locator('a[href="#hub-settings"]').click();
+        await returnToAcademySettings();
         await openGroup.waitFor();assert.equal(await groupSelect.count(),0);assert.equal(schoolGroupWrites,3);
         assert.deepEqual(editorialErrors,[]);
         measurements.push({viewport:viewport.name,route:'admin-training-school-group-calendar',status:'passed',schoolGroupReads,schoolGroupWrites,
           expectedStatuses:[401,403,409,422,503],checks:['on-demand-directory','empty-directory','directory-retry','canonical-selection','confirmed-pause',
             'persisted-readback','cyprus-date','reset','invalid-time','conflict','unavailable-retry','late-response-discard','visibility-clear','pagehide-clear','denial-clear','expiry']});
+        assert.equal(groupHistoryWrites,0);assert.equal(schoolGroupWrites,3);
+        measurements.push({viewport:viewport.name,route:'admin-training-school-group-calendar-history',status:'passed',groupHistoryReads,groupHistoryWrites,
+          expectedStatuses:[401,403,503],checks:['on-demand','empty-baseline','recorded-pause-date-reset','true-predecessor','bounded-paging','concurrent-append',
+            'historical-date','draft-preservation','save-invalidation','unavailable-retry','late-rule-refresh','late-directory-refresh','late-group-switch',
+            'same-role-actor-change-held-response','visibility-clear','pagehide-clear','denial-clear','expiry','zero-writes']});
         measurements.push({viewport:viewport.name,route:'admin-training-school-settings',status:'passed'});
         const groupPath='/admin/groups?organization_id=lefteria_fc_academy&group_id=11111111-1111-4111-8111-111111111119';
         await page.goto(base+groupPath+'&tab=players',{waitUntil:'domcontentloaded'});
@@ -1366,6 +1528,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         organizations:[{id:'lefteria_fc_academy',name:'Lefteria FC Academy'}]}};
       const scopes=['all','U6','U8','U10','U12','U14','U16','U18'];
       const schoolHistory=historyFixture();
+      const privateGroupHistory=groupHistoryFixture();
+      privateGroupHistory.append(schoolGroupIds[0],{mode:'paused',not_before:null},'Synthetic private group decision');
       for(const scope of scopes)schoolHistory.append('assessment',scope,{quiz_hours:scope==='all'?240:96},'Synthetic private assessment decision');
       for(let revision=1;revision<=28;revision++)schoolHistory.append('calendar','U18',
         {mode:revision%2===0?'normal':'paused',not_before:null},'Synthetic private calendar decision','2026-12-09T12:00:00Z');
@@ -1373,7 +1537,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       await page.route('**/api/admin/**',route=>{
         const request=route.request(),pathname=new URL(request.url()).pathname;
         const canViewReasons=activeRole==='super_admin';
-        if(pathname==='/api/admin/hub/school-group-calendar'||pathname==='/api/admin/football/audiences')
+        if(pathname==='/api/admin/hub/school-group-calendar'||pathname==='/api/admin/hub/school-group-calendar-history'||pathname==='/api/admin/football/audiences')
           groupRequests.push({role:activeRole,method:request.method(),path:pathname});
         if(request.method()!=='GET'){
           const attribution={role:activeRole,method:request.method(),path:pathname};
@@ -1402,6 +1566,10 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           return route.fulfill({json:{organization_id:'lefteria_fc_academy',can_edit:true,evaluated_at:'2026-12-14T14:00:00Z',
             rule:{...emptySchoolGroupRule(schoolGroupIds[0]),revision:1,mode:'paused',reason:'Synthetic private group decision',changed_at:'2026-12-14T12:00:00Z'}}});
         }
+        if(pathname==='/api/admin/hub/school-group-calendar-history'){
+          assert.equal(canViewReasons,true,'Manager requested private group decision history');assert.equal(request.method(),'GET');
+          return route.fulfill({json:privateGroupHistory.response(request.url())});
+        }
         if(pathname==='/api/admin/hub/school-settings-history'){
           assert.equal(request.method(),'GET');historyReads++;
           if(expired)return route.fulfill({status:401,json:{code:'not_authenticated'}});
@@ -1423,6 +1591,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const assessment=page.getByTestId('school-assessment-settings');
       await assessment.getByTestId('school-assessment-scope-U10').waitFor();await assessment.getByTestId('school-assessment-scope-U10').click();
       assert.equal(await page.getByTestId('school-group-calendar').count(),0);assert.deepEqual(groupRequests,[]);
+      assert.equal(await page.getByTestId('school-group-calendar-history').count(),0);
       assert.match(await assessment.getByTestId('school-assessment-effective').innerText(),/Ερωτήσεις: μετά από 240 ώρες/);
       assert.equal(await assessment.getByRole('textbox').count(),0);
       assert.equal(await assessment.getByRole('spinbutton').count(),0);
@@ -1453,6 +1622,10 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       await privateGroup.getByLabel('Τμήμα ψηφιακών μαθημάτων',{exact:true}).selectOption(schoolGroupIds[0]);
       await privateGroup.getByTestId('school-group-calendar-reason').waitFor();
       assert.match(await privateGroup.getByTestId('school-group-calendar-reason').innerText(),/Synthetic private group decision/);
+      const privateHistory=privateGroup.getByTestId('school-group-calendar-history');
+      await privateHistory.getByRole('button',{name:'Προβολή ιστορικού τμήματος',exact:true}).click();
+      await privateHistory.getByTestId('school-group-history-reason').waitFor();
+      assert.match(await privateHistory.getByTestId('school-group-history-reason').innerText(),/Synthetic private group decision/);
       await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).click();
       await selectHistory(history,'assessment','all');
       await history.getByTestId('school-history-reason').waitFor();
@@ -1461,6 +1634,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       await history.getByRole('button',{name:'Επανέλεγχος νεότερων αποφάσεων',exact:true}).click();
       await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).waitFor();
       assert.equal(await privateGroup.count(),0);assert.equal(await page.getByTestId('school-group-calendar-reason').count(),0);
+      assert.equal(await page.getByTestId('school-group-history-reason').count(),0);
       assert.equal(await history.getByTestId('school-history-reason').count(),0);
       await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).click();
       await selectHistory(history,'assessment','all');
@@ -1488,12 +1662,16 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       assert.deepEqual(nonGetRequests,[{role:'super_admin',method:'POST',path:'/api/admin/hub/training-reviews',operation:'availability'}],
         'The role-change journey may only perform the existing Super Admin availability read');
       assert.deepEqual(groupRequests,[{role:'super_admin',method:'GET',path:'/api/admin/football/audiences'},
-        {role:'super_admin',method:'GET',path:'/api/admin/hub/school-group-calendar'}],
-        'Only the explicitly opened Super Admin panel may request the group directory and rule');
+        {role:'super_admin',method:'GET',path:'/api/admin/hub/school-group-calendar'},
+        {role:'super_admin',method:'GET',path:'/api/admin/hub/school-group-calendar-history'}],
+        'Only explicitly opened Super Admin panels may request the group directory, rule and history');
       assert.deepEqual(errors,[]);
       measurements.push({viewport:viewport.name,route:'manager-training-school-assessment',status:'passed',writes,expectedStatuses:[403]});
       measurements.push({viewport:viewport.name,route:'manager-training-school-group-calendar',status:'passed',groupRequests,
         checks:['no-manager-panel','zero-manager-requests','super-admin-private-read','role-downgrade-clears-group']});
+      measurements.push({viewport:viewport.name,route:'manager-training-school-group-calendar-history',status:'passed',
+        historyRequests:groupRequests.filter(request=>request.path.endsWith('/school-group-calendar-history')),
+        checks:['no-manager-history-panel','zero-manager-history-requests','super-admin-private-history-read','role-downgrade-clears-history']});
     }finally{await context.close();}
   }
   // The same controller must not expose unrelated modules to an Academy editor

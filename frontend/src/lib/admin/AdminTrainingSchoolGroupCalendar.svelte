@@ -1,6 +1,7 @@
 <script lang="ts">
   import {flushSync,onMount,untrack} from 'svelte';
   import {createApiClient} from '../api/client.ts';
+  import AdminTrainingSchoolGroupCalendarHistory from './AdminTrainingSchoolGroupCalendarHistory.svelte';
   import type {SchoolCalendarMode} from './training-school-calendar.ts';
   import {readSchoolCalendarGroups,readSchoolGroupCalendar,schoolGroupCalendarUrl,schoolGroupCalendarDecision,
     canSaveSchoolGroupCalendar,schoolGroupCalendarState,type SchoolCalendarGroup,type SchoolGroupCalendar} from './training-school-group-calendar.ts';
@@ -8,7 +9,8 @@
   let expanded=$state(false),groups=$state.raw<SchoolCalendarGroup[]|null>(null),selected=$state('');
   let calendar=$state.raw<SchoolGroupCalendar|null>(null),mode=$state<SchoolCalendarMode>('normal');
   let date=$state(''),reason=$state(''),confirmed=$state(false),busy=$state(false),error=$state(''),notice=$state('');
-  let alive=false,epoch=0,active:AbortController|null=null,loadedContext='';
+  let epoch=$state(0);
+  let alive=false,active:AbortController|null=null,loadedContext='';
   const api=createApiClient({baseUrl:''}),endpoint='/api/admin/hub/school-group-calendar';
   const group=$derived(groups?.find(item=>item.id===selected));
   const record=$derived(calendar?.rule);
@@ -116,6 +118,8 @@
           {#if record.reason}<p class="reason" data-testid="school-group-calendar-reason"><strong>Αιτιολογία τελευταίας αλλαγής:</strong> {record.reason}</p>{/if}
           <p class="admin-muted note">Έλεγχος στις {format.format(new Date(calendar.evaluated_at))} · Ώρα Κύπρου.</p>
         </section>
+        <AdminTrainingSchoolGroupCalendarHistory {actorId} canView={canEdit} groupId={selected} groupName={group.name} contextRevision={epoch}
+          onExpired={()=>{close();onExpired();}} onRevoked={()=>{close();onRevoked();}}/>
         <fieldset disabled={busy}>
           <legend>Νέα απόφαση για {group.name}</legend>
           <label>Πρόσθετος περιορισμός<select aria-label="Κανόνας ψηφιακών μαθημάτων τμήματος" bind:value={mode} onchange={()=>confirmed=false}>
