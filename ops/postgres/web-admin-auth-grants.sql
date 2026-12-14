@@ -698,6 +698,7 @@ BEGIN
                   'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)'::regprocedure,
                   'hub.admin_training_school_settings_history(text,text,text,integer)'::regprocedure,
                   'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
+                  'hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
                   'hub.admin_training_school_group_calendar_history(text,text,integer)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
@@ -877,6 +878,9 @@ GRANT EXECUTE ON FUNCTION hub.admin_training_school_settings_history(text,text,t
 REVOKE ALL ON TABLE hub.training_school_group_calendar,hub.training_school_group_calendar_events FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid),hub.training_school_group_release_permitted(uuid,boolean) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid) TO :"admin_auth_role";
+REVOKE ALL ON TABLE hub.training_school_player_calendar,hub.training_school_player_calendar_events FROM PUBLIC, :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid),hub.training_school_player_release_permitted(uuid,boolean) FROM PUBLIC, :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_training_school_group_calendar_history(text,text,integer) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_training_school_group_calendar_history(text,text,integer) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) FROM PUBLIC, :"admin_auth_role";

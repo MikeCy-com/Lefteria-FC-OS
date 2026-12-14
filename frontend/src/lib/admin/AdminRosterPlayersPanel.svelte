@@ -6,6 +6,7 @@
   import {beforeNavigate} from '$app/navigation';
   import AdminPlayerPrivateRecordsPanel from './AdminPlayerPrivateRecordsPanel.svelte';
   import AdminPlayerTrainingProgress from './AdminPlayerTrainingProgress.svelte';
+  import AdminTrainingSchoolPlayerCalendar from './AdminTrainingSchoolPlayerCalendar.svelte';
   import AdminScopedTrainingProgress from './AdminScopedTrainingProgress.svelte';
   import AdminPlayerDevelopmentGoals from './AdminPlayerDevelopmentGoals.svelte';
   import AdminPlayerPrivateProfilePanel from './AdminPlayerPrivateProfilePanel.svelte';
@@ -585,6 +586,9 @@
                   </div>
                 {/if}
                 {#if player360Tab==='training'&&allowTrainingProgress&&owner==='lefteria_fc_academy'}
+                  <AdminTrainingSchoolPlayerCalendar playerId={player.id} playerName={player.name} {actorId} canEdit={allowTrainingProgress}
+                    onEditState={state=>{if(selectedPlayer360===player.id&&player360Tab==='training')pendingProfileEdits=state;}}
+                    onExpired={sessionExpired} onRevoked={accessRevoked}/>
                   <AdminPlayerTrainingProgress playerId={player.id} {actorId} onExpired={sessionExpired}/>
                 {:else if player360Tab==='training'&&allowScopedTrainingProgress&&owner==='lefteria_fc_academy'&&currentGroup&&currentGroups(player).includes(currentGroup)}
                   {#key currentGroup+':'+actorId+':'+player.id}

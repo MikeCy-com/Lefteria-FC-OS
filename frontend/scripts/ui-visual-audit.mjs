@@ -895,6 +895,294 @@ async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
   return result;
 }
 
+async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
+  const owner='lefteria_fc_academy',group='11111111-1111-4111-8111-111111111149';
+  const alpha={id:'qa-calendar-alpha',name:'Synthetic Calendar Alpha',team_id:null,academy_group_ids:[group]};
+  const beta={id:'qa-calendar-beta',name:'Synthetic Calendar Beta',team_id:null,academy_group_ids:[]};
+  const directory='/admin/groups?organization_id='+owner+'&view=players';
+  const groupDirectory='/admin/groups?organization_id='+owner+'&group_id='+group+'&tab=players';
+  const firstActor='11111111-1111-4111-8111-111111111141',secondActor='11111111-1111-4111-8111-111111111142';
+  const evaluated='2026-12-14T12:00:00Z',released='2026-12-01T10:00:00Z',results=[];
+  const at=hours=>new Date(Date.parse(released)+hours*3600000).toISOString();
+  for(const viewport of [{name:'phone',width:390,height:844},{name:'desktop',width:1440,height:900}]){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
+    const releases=new Set();
+    try{
+      const page=await context.newPage();page.setDefaultTimeout(12000);
+      await page.clock.install({time:new Date(evaluated)});
+      let actor=firstActor,role='super_admin',expired=false,academyGranted=true,progressStatus=200,progressState='not_enrolled';
+      let calendarStatus=200,writeStatus=200,readVariant='valid',receiptVariant='valid',committedUnavailable=false,heldNext=null,badgeReads=0;
+      const requests=[],otherMutations=[],errors=[],detailReads={timing:0,history:0};
+      const initial=id=>({player_id:id,revision:0,mode:'normal',not_before:null,not_before_local:null,reason:null,changed_at:null});
+      const rules=new Map([[alpha.id,initial(alpha.id)],[beta.id,initial(beta.id)]]),requestIds=new Set();
+      const snapshot=id=>({organization_id:owner,can_edit:true,evaluated_at:evaluated,rule:structuredClone(rules.get(id))});
+      const session=()=>({user:{id:actor,username:'qa-player-calendar-'+actor.slice(-3),name:'Synthetic Calendar '+role,role,
+        permissions:role==='super_admin'?['*:*']:role==='manager'?['academy:read','academy:write','training:read']:['academy:read','training:read_assigned'],
+        organizations:academyGranted?[{id:owner,name:'Synthetic Academy'}]:[{id:'lefteria_fc',name:'Synthetic First Team'}]},expires_at:'2090-01-01T00:00:00Z'});
+      const progress=id=>({organization_id:owner,player_id:id,status:progressState,catalog_version:1,items:progressState==='not_enrolled'?[]:
+        educationalCatalog.map((item,index)=>({code:item.code,target:item.target,progress:index===0?1:0,earned:index===0}))});
+      page.on('pageerror',error=>errors.push(error.stack??error.message));
+      await context.route('**/*',route=>new URL(route.request().url()).origin===new URL(base).origin?route.continue():route.abort());
+      await page.route('**/api/admin/**',async route=>{
+        const request=route.request(),url=new URL(request.url()),pathname=url.pathname,method=request.method();
+        const send=(status,json)=>route.fulfill({status,json});
+        const match=/^\/api\/admin\/hub\/players\/([^/]+)\/school-calendar$/.exec(pathname);
+        if(match){
+          const playerId=decodeURIComponent(match[1]),trace={actor,role,player_id:playerId,method};requests.push(trace);
+          assert.ok(rules.has(playerId));assert.equal(url.search,'');assert.ok(['GET','POST'].includes(method));
+          if(method==='GET')assert.equal(request.postData(),null);
+          else{
+            trace.decision=request.postDataJSON();
+            assert.deepEqual(Object.keys(trace.decision).sort(),['confirmed','expected_revision','mode','not_before_local','reason','request_id']);
+            assert.equal(request.headers()['x-lefteria-admin'],'1');assert.equal(trace.decision.confirmed,true);
+            assert.ok(Number.isInteger(trace.decision.expected_revision)&&trace.decision.expected_revision>=0);
+            assert.ok(['normal','paused','not_before'].includes(trace.decision.mode));
+            assert.equal(trace.decision.reason,trace.decision.reason.trim());assert.ok(trace.decision.reason.length>=8&&trace.decision.reason.length<=250);
+            assert.match(trace.decision.request_id,/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);
+            assert.ok(!requestIds.has(trace.decision.request_id),'An unrelated save reused a request identifier');requestIds.add(trace.decision.request_id);
+          }
+          if(role!=='super_admin'||!academyGranted)return send(403,{code:'training_school_player_calendar_denied'});
+          const status=method==='POST'?writeStatus:calendarStatus;
+          if(status===401)expired=true;
+          if(status!==200)return send(status,{code:status===401?'not_authenticated':status===403?'training_school_player_calendar_denied':
+            status===409?'training_school_player_calendar_conflict':status===422?'training_school_player_calendar_invalid':'training_school_player_calendar_unavailable'});
+          if(method==='POST'){
+            const decision=trace.decision,prior=rules.get(playerId);
+            assert.equal(decision.expected_revision,prior.revision);
+            if(decision.mode==='not_before'&&['2027-03-28T03:30','2027-10-31T03:30'].includes(decision.not_before_local))
+              return send(422,{code:'training_school_player_calendar_invalid'});
+            const dates={'2026-12-20T10:00':'2026-12-20T08:00:00Z','2027-07-20T10:00':'2027-07-20T07:00:00Z'};
+            if(decision.mode==='not_before')assert.ok(Object.hasOwn(dates,decision.not_before_local));else assert.equal(decision.not_before_local,null);
+            rules.set(playerId,{player_id:playerId,revision:prior.revision+1,mode:decision.mode,
+              not_before:decision.mode==='not_before'?dates[decision.not_before_local]:null,not_before_local:decision.not_before_local,
+              reason:decision.reason,changed_at:evaluated});
+            if(committedUnavailable){committedUnavailable=false;return send(503,{code:'training_school_player_calendar_unavailable'});}
+          }
+          const payload=snapshot(playerId),held=heldNext;
+          if(method==='GET'&&readVariant==='wrong-player')payload.rule.player_id=playerId===alpha.id?beta.id:alpha.id;
+          if(method==='GET'&&readVariant==='extra-private-field')payload.rule.learner_id='must-not-be-projected';
+          if(method==='POST'&&receiptVariant==='wrong-revision')payload.rule.revision++;
+          if(method==='POST'&&receiptVariant==='wrong-reason')payload.rule.reason='Synthetic wrong saved receipt';
+          if(held){
+            assert.equal(method,held.method);heldNext=null;
+            // A held read stays a valid closed projection, so rejection must
+            // come from context disposal rather than malformed fixture data.
+            if(method==='GET')payload.rule={...initial(playerId),revision:999,mode:'paused',reason:'Synthetic private held read',changed_at:evaluated};
+            held.entered();try{await held.wait;await send(200,payload);}catch{/* Context disposal aborts a held reply. */}finally{held.finished();}
+            return;
+          }
+          return send(200,payload);
+        }
+        if(method!=='GET'){otherMutations.push({actor,role,method,pathname});return send(403,{});}
+        if(pathname==='/api/admin/auth/me')return send(expired?401:200,expired?{code:'not_authenticated'}:session());
+        const selectedOwner=url.searchParams.get('organization_id');
+        if(pathname==='/api/admin/football/audiences')return send(200,{organization_id:selectedOwner,ready:true,unassigned_players:1,
+          groups:selectedOwner===owner?[{id:group,name:'Synthetic Calendar Group',kind:'academy_group',active_players:1}]:[]});
+        if(pathname==='/api/admin/football/players'||pathname==='/api/admin/football/group-players')return send(200,{
+          organization_id:selectedOwner,ready:true,offset:0,limit:Number(url.searchParams.get('limit')??20),
+          total:selectedOwner===owner?(pathname.endsWith('group-players')?1:2):0,
+          players:selectedOwner===owner?(pathname.endsWith('group-players')?[alpha]:[alpha,beta]):[],
+          ...(pathname.endsWith('group-players')?{group_id:group}:{})});
+        const badgeMatch=/^\/api\/admin\/hub\/players\/([^/]+)\/training-progress$/.exec(pathname);
+        if(badgeMatch){badgeReads++;if(progressStatus===401)expired=true;return send(progressStatus,progressStatus===200?progress(decodeURIComponent(badgeMatch[1])):
+          {code:progressStatus===401?'not_authenticated':progressStatus===403?'training_progress_denied':'training_progress_disabled'});}
+        const timingMatch=/^\/api\/admin\/hub\/players\/([^/]+)\/training-unit-timing$/.exec(pathname);
+        if(timingMatch){detailReads.timing++;return send(200,{organization_id:owner,player_id:decodeURIComponent(timingMatch[1]),evaluated_at:evaluated,status:'recorded',unit:{
+          unit_number:3,released_at:released,lesson_completed:true,assessment_completed:false,practice_at:at(48),quiz_at:at(96),next_at:at(168),
+          cadence:{next_hours:168,practice_hours:48,band:null,all_revision:0,band_revision:0},assessment:{quiz_hours:96,band:null,all_revision:0,band_revision:0}}});}
+        const historyMatch=/^\/api\/admin\/hub\/players\/([^/]+)\/training-unit-history$/.exec(pathname);
+        if(historyMatch){detailReads.history++;return send(200,{organization_id:owner,player_id:decodeURIComponent(historyMatch[1]),evaluated_at:evaluated,
+          status:'recorded',next_before:null,entries:[{unit_number:3,attempt:0,released_at:released,lesson_completed:true,assessment:null}]});}
+        const scopedMatch=/^\/api\/admin\/hub\/groups\/[^/]+\/players\/([^/]+)\/training-progress$/.exec(pathname);
+        if(scopedMatch)return send(200,{organization_id:owner,player_id:decodeURIComponent(scopedMatch[1]),group_id:group,status:'available',scope:'location',
+          released_units:7,completed_lessons:5,assessed_units:3,practice_units:2});
+        return send(503,{code:'isolated_backend_unavailable'});
+      });
+      const roster=page.getByTestId('admin-players-list'),workspace=page.getByTestId('admin-player-360-workspace');
+      const panel=workspace.getByTestId('school-player-calendar'),saved=panel.getByTestId('school-player-calendar-saved');
+      const open=panel.getByRole('button',{name:'Ρύθμιση νέων ενοτήτων',exact:true});
+      const refresh=panel.getByRole('button',{name:'Επανέλεγχος ατομικού κανόνα',exact:true});
+      const mode=panel.getByLabel('Ατομικός κανόνας νέων ενοτήτων',{exact:true}),reason=panel.getByLabel('Αιτιολογία ατομικού κανόνα',{exact:true});
+      const save=panel.getByRole('button',{name:'Αποθήκευση ατομικού κανόνα',exact:true});
+      const progressPanel=workspace.getByTestId('admin-player-training-progress'),refreshProgress=progressPanel.getByRole('button',{name:'Ανανέωση',exact:true});
+      const back=workspace.getByRole('button',{name:'Πίσω στους παίκτες',exact:true});
+      const waitSaved=async(player=alpha,revision=rules.get(player.id).revision)=>{
+        await panel.locator('[data-testid="school-player-calendar-saved"][data-player-id="'+player.id+'"][data-revision="'+revision+'"]').waitFor();
+      };
+      const openPlayer=async player=>{
+        await roster.getByRole('listitem').filter({hasText:player.name}).getByTestId('admin-open-player-360').click();
+        await workspace.getByTestId('admin-player360-training-tab').click();await open.waitFor();
+      };
+      const reopen=async(player=alpha)=>{await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(player);await open.click();await waitSaved(player);};
+      let decisionNumber=0;
+      const draft=async(next='paused',date='')=>{
+        await mode.selectOption(next);
+        if(next==='not_before')await panel.getByLabel('Ημερομηνία ατομικού κανόνα',{exact:true}).fill(date);
+        await reason.fill('Synthetic personal decision '+(++decisionNumber));await panel.getByRole('checkbox').check();
+        assert.equal(await save.isEnabled(),true);
+      };
+      const nextMode=player=>rules.get(player.id).mode==='paused'?'normal':'paused';
+      const submit=async(next,date='',player=alpha)=>{
+        const revision=rules.get(player.id).revision+1;await draft(next,date);await save.click();await waitSaved(player,revision);
+      };
+      function gate(method){
+        let release,entered,finished;const wait=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;}),done=new Promise(resolve=>{finished=resolve;});
+        releases.add(release);return {method,wait,entered,finished,started,release:async()=>{release();await done;releases.delete(release);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));}};
+      }
+      const hold=async(method,player=alpha)=>{
+        const held=gate(method);heldNext=held;
+        if(method==='POST'){await draft(nextMode(player));await save.click();}else await refresh.click();
+        await held.started;return held;
+      };
+      const refreshSession=async expected=>{
+        const response=page.waitForResponse(async response=>{
+          if(new URL(response.url()).pathname!=='/api/admin/auth/me'||response.status()!==200)return false;
+          const value=await response.json();return Object.entries(expected).every(([key,wanted])=>value.user[key]===wanted);
+        });
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        const value=await(await response).json();for(const [key,wanted] of Object.entries(expected))assert.equal(value.user[key],wanted);return value;
+      };
+      const noPrivate=async()=>{
+        assert.equal(await page.getByTestId('school-player-calendar-saved').count(),0);
+        assert.equal(await page.getByTestId('school-player-calendar-reason').count(),0);
+        assert.equal(await page.getByTestId('school-player-calendar-notice').count(),0);
+      };
+
+      await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);
+      await page.evaluate(()=>{window.__lfPlayerCalendarDocument='same-document';});
+      assert.equal(requests.length,0,'The personal rule must load only on demand');
+      await progressPanel.getByText('Δεν έχει ξεκινήσει η εκπαιδευτική διαδρομή.',{exact:true}).waitFor();
+      await open.click();await waitSaved();assert.equal(requests.filter(row=>row.method==='POST').length,0);
+      assert.match(await saved.innerText(),/Δεν έχει καταγραφεί ατομική απόφαση/);
+      await draft();await workspace.getByTestId('player360-unsaved-status').waitFor();
+      page.once('dialog',dialog=>dialog.dismiss());await workspace.getByRole('button',{name:'Επισκόπηση',exact:true}).click();
+      assert.equal(await mode.inputValue(),'paused');assert.equal(await panel.isVisible(),true);
+      page.once('dialog',dialog=>dialog.dismiss());await refresh.click();assert.equal(await save.isEnabled(),true);
+      await save.click();await waitSaved(alpha,1);await panel.getByTestId('school-player-calendar-notice').waitFor();
+      assert.equal(await workspace.getByTestId('player360-unsaved-status').count(),0);
+      await refresh.click();await waitSaved(alpha,1);assert.equal(await reason.inputValue(),'');assert.equal(await panel.getByRole('checkbox').isChecked(),false);
+      await submit('not_before','2026-12-20T10:00');assert.match(await saved.innerText(),/20 Δεκ/);
+      await submit('not_before','2027-07-20T10:00');assert.equal(rules.get(alpha.id).not_before,'2027-07-20T07:00:00Z');
+      await submit('normal');assert.match(await saved.innerText(),/Χωρίς πρόσθετο ατομικό περιορισμό/);
+      assert.match(await panel.getByTestId('school-player-calendar-boundary').innerText(),/αφαιρεί μόνο τον προσωπικό περιορισμό/);
+      assert.match(await panel.getByTestId('school-player-calendar-existing').innerText(),/πριν από την εγγραφή/);
+      assert.match(await panel.getByTestId('school-player-calendar-existing').innerText(),/υπενθυμίσεις/);
+      assert.ok(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Personal calendar overflow '+viewport.name);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'Calendar page overflow '+viewport.name);
+      await panel.screenshot({path:path.join(artifacts,'admin-training-school-player-calendar-'+viewport.name+'.png'),animations:'disabled'});
+      await saved.screenshot({path:path.join(artifacts,'admin-training-school-player-calendar-saved-'+viewport.name+'.png'),animations:'disabled'});
+      await panel.locator('fieldset').screenshot({path:path.join(artifacts,'admin-training-school-player-calendar-form-'+viewport.name+'.png'),animations:'disabled'});
+
+      rules.set(alpha.id,{...rules.get(alpha.id),revision:5,mode:'not_before',not_before:'2025-07-20T08:00:00Z',not_before_local:'2025-07-20T11:00'});
+      const beforeHistorical=requests.filter(row=>row.method==='POST').length;
+      await refresh.click();await waitSaved(alpha,5);assert.match(await saved.innerText(),/έχει περάσει/);
+      assert.equal(requests.filter(row=>row.method==='POST').length,beforeHistorical,'Expiry must not fabricate a reset');
+      for(const variant of ['wrong-player','extra-private-field']){
+        readVariant=variant;await refresh.click();await panel.getByRole('alert').waitFor();await noPrivate();
+        readVariant='valid';await refresh.click();await waitSaved();
+      }
+      calendarStatus=503;await refresh.click();await panel.getByRole('alert').waitFor();await noPrivate();
+      calendarStatus=200;await refresh.click();await waitSaved();
+      writeStatus=409;await draft();await save.click();await panel.getByRole('alert').waitFor();await noPrivate();
+      writeStatus=200;await refresh.click();await waitSaved();
+      for(const date of ['2027-03-28T03:30','2027-10-31T03:30']){
+        const revision=rules.get(alpha.id).revision;await draft('not_before',date);await save.click();
+        await panel.getByRole('alert').waitFor();assert.match(await panel.getByRole('alert').innerText(),/έγκυρη ώρα Κύπρου/);await noPrivate();
+        assert.equal(rules.get(alpha.id).revision,revision);await refresh.click();await waitSaved();
+      }
+      committedUnavailable=true;const beforeLost=requests.filter(row=>row.method==='POST').length;
+      await draft();await save.click();await panel.getByRole('alert').waitFor();await noPrivate();
+      await refresh.click();await waitSaved();assert.equal(rules.get(alpha.id).mode,'paused');
+      assert.equal(requests.filter(row=>row.method==='POST').length,beforeLost+1,'An uncertain save must be read back before another decision');
+      for(const variant of ['wrong-revision','wrong-reason']){
+        receiptVariant=variant;await draft(nextMode(alpha));await save.click();await panel.getByRole('alert').waitFor();await noPrivate();
+        receiptVariant='valid';await refresh.click();await waitSaved();
+      }
+
+      // These actual UI states mirror the distinct API boundaries: feature or
+      // release disabled -> 503, unusable learning geography -> progress 403.
+      for(const status of [503,403]){
+        await saved.evaluate(node=>{node.dataset.fixtureIdentity='independent';});progressStatus=status;await refreshProgress.click();
+        await progressPanel.getByText(status===503?'Η εκπαιδευτική πρόοδος δεν είναι διαθέσιμη.':'Δεν επιτρέπεται η προβολή της εκπαιδευτικής προόδου.',{exact:true}).waitFor();
+        assert.equal(await saved.getAttribute('data-fixture-identity'),'independent');
+        await submit(nextMode(alpha));await refresh.click();await waitSaved();
+      }
+      progressStatus=200;progressState='available';await refreshProgress.click();await progressPanel.getByTestId('admin-training-progress-count').waitFor();
+      const timing=progressPanel.getByTestId('admin-player-training-unit-timing'),history=progressPanel.getByTestId('admin-player-training-unit-history');
+      await timing.getByRole('button',{name:'Προβολή χρόνων ενότητας',exact:true}).click();await timing.getByTestId('player-unit-timing-record').waitFor();
+      await history.getByRole('button',{name:'Προβολή ιστορικού μάθησης',exact:true}).click();await history.getByTestId('player-unit-history-page').waitFor();
+      const timingRecord=timing.getByTestId('player-unit-timing-record'),historyPage=history.getByTestId('player-unit-history-page');
+      await timingRecord.evaluate(node=>{node.dataset.fixtureIdentity='preserved';});await historyPage.evaluate(node=>{node.dataset.fixtureIdentity='preserved';});
+      const detailCounts={...detailReads};await refresh.click();await waitSaved();await submit(nextMode(alpha));
+      assert.equal(await timingRecord.getAttribute('data-fixture-identity'),'preserved');assert.equal(await historyPage.getAttribute('data-fixture-identity'),'preserved');
+      assert.deepEqual(detailReads,detailCounts,'Personal calendar actions must preserve the open recorded detail siblings');
+      await saved.evaluate(node=>{node.dataset.fixtureIdentity='badge-timer';});const timerRequests=requests.length,timerReads=badgeReads;
+      const badgeRequest=page.waitForRequest(request=>new URL(request.url()).pathname.endsWith('/training-progress'));
+      await page.clock.fastForward(30100);await badgeRequest;await progressPanel.getByTestId('admin-training-progress-count').waitFor();
+      assert.ok(badgeReads>timerReads);assert.equal(await saved.getAttribute('data-fixture-identity'),'badge-timer');assert.equal(requests.length,timerRequests);
+
+      await draft(nextMode(alpha));page.once('dialog',dialog=>dialog.accept());await workspace.getByRole('button',{name:'Επισκόπηση',exact:true}).click();
+      assert.equal(await panel.count(),0);await workspace.getByTestId('admin-player360-training-tab').click();await open.click();await waitSaved();
+      let held=await hold('GET');await back.click();await openPlayer(beta);await open.click();await waitSaved(beta);await held.release();
+      assert.equal(await saved.getAttribute('data-player-id'),beta.id);assert.doesNotMatch(await panel.innerText(),/Synthetic private held read/);
+      assert.equal(await saved.getAttribute('data-revision'),'0','An unassigned canonical player can have an independent baseline');
+      await submit('paused','',beta);assert.equal(rules.get(beta.id).mode,'paused');
+      await back.click();await openPlayer(alpha);await open.click();await waitSaved();
+      held=await hold('GET');await panel.getByRole('button',{name:'Απόκρυψη ατομικού κανόνα',exact:true}).click();await noPrivate();
+      await open.click();await waitSaved();await held.release();assert.notEqual(await saved.getAttribute('data-revision'),'999');
+
+      // Saving blocks ordinary tab/return navigation; authority and visibility
+      // changes still discard held mutation receipts without a discard prompt.
+      held=await hold('POST');assert.equal(await back.isDisabled(),true);
+      assert.equal(await workspace.getByRole('button',{name:'Επισκόπηση',exact:true}).isDisabled(),true);
+      assert.equal(await panel.getByRole('button',{name:'Απόκρυψη ατομικού κανόνα',exact:true}).isDisabled(),true);
+      const actorRequests=requests.length,actorUrl=page.url();actor=secondActor;
+      await refreshSession({id:secondActor,role:'super_admin'});await panel.waitFor({state:'hidden'});await noPrivate();await held.release();await noPrivate();
+      assert.equal(requests.length,actorRequests);assert.equal(page.url(),actorUrl);assert.equal(await page.evaluate(()=>window.__lfPlayerCalendarDocument),'same-document');
+      await openPlayer(alpha);await open.click();await waitSaved();assert.equal(await panel.getByTestId('school-player-calendar-notice').count(),0);
+      for(const boundary of ['visibility','pagehide']){
+        held=await hold('POST');
+        if(boundary==='visibility')await page.evaluate(()=>{
+          Object.defineProperty(document,'hidden',{configurable:true,value:true});Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+          document.dispatchEvent(new Event('visibilitychange'));
+        });else await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+        await noPrivate();await held.release();await noPrivate();
+        assert.equal(await workspace.getByTestId('player360-unsaved-status').count(),0);
+        if(boundary==='visibility')await page.evaluate(()=>{delete document.hidden;delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+        await open.click();await waitSaved();assert.equal(await reason.inputValue(),'');assert.equal(await panel.getByRole('checkbox').isChecked(),false);
+        assert.equal(await panel.getByTestId('school-player-calendar-notice').count(),0);
+      }
+      held=await hold('POST');const ownerRequests=requests.length;academyGranted=false;
+      const revokedOwner=await refreshSession({id:actor,role:'super_admin'});assert.deepEqual(revokedOwner.user.organizations,[{id:'lefteria_fc',name:'Synthetic First Team'}]);
+      await panel.waitFor({state:'hidden'});await held.release();await noPrivate();assert.equal(requests.length,ownerRequests);
+      academyGranted=true;await reopen();held=await hold('POST');const roleRequests=requests.length;role='manager';
+      await refreshSession({role:'manager'});await panel.waitFor({state:'hidden'});await held.release();await noPrivate();assert.equal(requests.length,roleRequests);
+      await page.goto(base+groupDirectory,{waitUntil:'domcontentloaded'});await roster.waitFor();
+      await roster.getByRole('listitem').filter({hasText:alpha.name}).getByTestId('admin-open-player-360').click();await workspace.getByTestId('admin-player360-training-tab').click();
+      await workspace.getByTestId('admin-scoped-training-progress').locator('.metrics strong').first().waitFor();assert.equal(await panel.count(),0);assert.equal(requests.length,roleRequests);
+      role='coach';await refreshSession({role:'coach'});await page.getByText('Δεν υπάρχουν διαθέσιμες ενέργειες για αυτό το τμήμα.',{exact:true}).waitFor();
+      assert.equal(await panel.count(),0);assert.equal(requests.length,roleRequests);
+
+      role='super_admin';await reopen();calendarStatus=403;await refresh.click();await panel.waitFor({state:'hidden'});await noPrivate();
+      assert.equal(await page.getByTestId('admin-player-360-workspace').count(),0,'Calendar denial must clear the parent player workspace');
+      calendarStatus=200;await reopen();writeStatus=403;await draft(nextMode(alpha));await save.click();await panel.waitFor({state:'hidden'});await noPrivate();
+      writeStatus=200;await reopen();held=await hold('GET');progressStatus=401;await refreshProgress.click();await page.waitForURL(url=>url.pathname==='/admin/login');
+      await held.release();await noPrivate();
+      expired=false;progressStatus=200;await reopen();writeStatus=401;await draft(nextMode(alpha));await save.click();await page.waitForURL(url=>url.pathname==='/admin/login');await noPrivate();
+      assert.deepEqual(requests.filter(row=>row.role!=='super_admin'),[]);assert.deepEqual(otherMutations,[]);assert.deepEqual(errors,[]);
+      results.push({viewport:viewport.name,route:'academy-player360-prospective-lesson-calendar',status:'passed',requests,
+        reads:requests.filter(row=>row.method==='GET').length,writes:requests.filter(row=>row.method==='POST').length,
+        expectedStatuses:[401,403,409,422,503],checks:['on-demand','pre-enrollment-default-and-save','unassigned-player','pause-date-reset-readback',
+          'Cyprus-winter-and-summer','DST-gap-and-fold-rejection','historical-expiry-no-write','closed-selected-player-projection','strict-save-receipts',
+          'unsaved-discard-guard','saving-navigation-guard','conflict-readback','unavailable-read-retry','uncertain-write-readback',
+          'progress-flags-off-503-independence','progress-geography-403-independence','preserved-progress-timing-history','badge-timer-preserves-calendar',
+          'held-player-read','held-close-reopen','held-mutation-same-role-actor','held-mutation-visibility','held-mutation-pagehide','held-mutation-owner',
+          'held-mutation-role','zero-manager-coach-requests','read-and-save-denial-clear-parent','parent-expiry-discards-held-read','save-expiry']});
+    }finally{for(const release of releases)release();await context.close();}
+  }
+  return results;
+}
+
 // The real admin layout + auth controller run in a browser against an isolated
 // Vite server. A synthetic authorized /auth/me response exercises the actual
 // authenticated rendering path, without credentials or production API access.
@@ -2496,7 +2784,7 @@ try {
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
   let player360Navigation=[];
   try { player360Navigation=[...await verifyPlayer360Navigation(browser,base),...await verifyLocationPlayer360Progress(browser,base),
-    ...await verifyPlayerTrainingUnitTiming(browser,base,artifacts)]; }
+    ...await verifyPlayerTrainingUnitTiming(browser,base,artifacts),...await verifyPlayerTrainingSchoolCalendar(browser,base,artifacts)]; }
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
   await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));

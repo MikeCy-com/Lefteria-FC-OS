@@ -1071,6 +1071,8 @@ REVOKE ALL ON FUNCTION hub.admin_training_school_settings_history(text,text,text
 -- Group scheduling decisions and membership release checks stay private.
 REVOKE ALL ON TABLE hub.training_school_group_calendar,hub.training_school_group_calendar_events FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid),hub.training_school_group_release_permitted(uuid,boolean) FROM PUBLIC, :"app_role";
+REVOKE ALL ON TABLE hub.training_school_player_calendar,hub.training_school_player_calendar_events FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid),hub.training_school_player_release_permitted(uuid,boolean) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.admin_training_school_group_calendar_history(text,text,integer) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_history(text,text,text,integer,integer) FROM PUBLIC, :"app_role";

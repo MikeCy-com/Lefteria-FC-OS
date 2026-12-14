@@ -319,6 +319,7 @@ app.MapAdminTrainingSchoolAssessment();
 app.MapAdminTrainingSchoolSettingsHistory();
 app.MapAdminTrainingSchoolGroupCalendar();
 app.MapAdminTrainingSchoolGroupCalendarHistory();
+app.MapAdminTrainingSchoolPlayerCalendar();
 app.MapAdminTrainingCohortQueue();
 app.MapAdminPlayerTrainingProgress();
 app.MapAdminPlayerTrainingUnitTiming();
