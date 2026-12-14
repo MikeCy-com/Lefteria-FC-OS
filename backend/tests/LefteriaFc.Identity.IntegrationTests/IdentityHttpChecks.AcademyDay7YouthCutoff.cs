@@ -180,6 +180,7 @@ internal sealed partial class TestDatabase
         const string groupCalendar="TrainingSchoolGroupCalendar";
         const string groupHistory="TrainingSchoolGroupCalendarHistory";
         const string playerTiming="TrainingHubPlayerUnitTiming";
+        const string playerHistory="TrainingHubPlayerUnitHistory";
         const string passing="hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)";
         const string recommendation="hub.read_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz)";
         const string learnerRead="hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)";
@@ -194,6 +195,7 @@ internal sealed partial class TestDatabase
         const string calendarGuard="hub.enforce_training_school_calendar()";
         const string groupHistoryFacade="hub.admin_training_school_group_calendar_history(text,text,integer)";
         const string playerTimingFacade="hub.read_admin_player_training_unit_timing(text,text,text)";
+        const string playerHistoryFacade="hub.read_admin_player_training_unit_history(text,text,text,integer,integer)";
         string[] assessmentRoutines=[
             "hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz)",
             "hub.training_queue_quiz_notice()",
@@ -221,6 +223,9 @@ internal sealed partial class TestDatabase
         Task<string> PlayerTimingAcl()=>db.Database.SqlQuery<string>($"""
             SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={playerTimingFacade}::regprocedure
             """).SingleAsync();
+        Task<string> PlayerHistoryAcl()=>db.Database.SqlQuery<string>($"""
+            SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={playerHistoryFacade}::regprocedure
+            """).SingleAsync();
         var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
         var finalWorker=await Body();
         var finalLearner=await Definition(learnerRead);
@@ -241,6 +246,8 @@ internal sealed partial class TestDatabase
         var finalGroupHistoryAcl=await GroupHistoryAcl();
         var finalPlayerTiming=await Definition(playerTimingFacade);
         var finalPlayerTimingAcl=await PlayerTimingAcl();
+        var finalPlayerHistory=await Definition(playerHistoryFacade);
+        var finalPlayerHistoryAcl=await PlayerHistoryAcl();
         var finalAssessmentBodies=new Dictionary<string,string>();
         foreach(var routine in assessmentRoutines)finalAssessmentBodies.Add(routine,await Definition(routine));
         Check.True(finalWorker.Contains("hub.training_school_release_permitted(v_next.age_band)",StringComparison.Ordinal)
@@ -254,6 +261,10 @@ internal sealed partial class TestDatabase
         await transaction.CreateSavepointAsync("school_day7_chain");
         try
         {
+            await ExecuteMigrationOperationsAsync(db,playerHistory,true);
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT to_regprocedure({playerHistoryFacade}) IS NULL AS "Value"
+                """).SingleAsync(),"Player unit history rollback retained its read facade.");
             await ExecuteMigrationOperationsAsync(db,playerTiming,true);
             Check.True(await db.Database.SqlQuery<bool>($"""
                 SELECT to_regprocedure({playerTimingFacade}) IS NULL AS "Value"
@@ -380,8 +391,18 @@ internal sealed partial class TestDatabase
                     coalesce(p.proacl,acldefault('f',p.proowner))) a
                     WHERE p.oid={playerTimingFacade}::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
                 """).SingleAsync(),"Player timing reapplication granted worker or public execution.");
+            await ExecuteMigrationOperationsAsync(db,playerHistory,false);
+            Check.Equal(finalPlayerHistory,await Definition(playerHistoryFacade),"Reapplied player unit history changed the read facade.");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT NOT has_function_privilege({role},{playerHistoryFacade},'EXECUTE')
+                  AND NOT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(
+                    coalesce(p.proacl,acldefault('f',p.proowner))) a
+                    WHERE p.oid={playerHistoryFacade}::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
+                """).SingleAsync(),"Player unit history reapplication granted worker or public execution.");
         }
         finally { await transaction.RollbackToSavepointAsync("school_day7_chain"); }
+        Check.Equal(finalPlayerHistory,await Definition(playerHistoryFacade),"Recovery rehearsal failed to preserve installed player unit history reader.");
+        Check.Equal(finalPlayerHistoryAcl,await PlayerHistoryAcl(),"Recovery rehearsal changed installed player unit history privileges.");
         Check.Equal(finalPlayerTiming,await Definition(playerTimingFacade),"Recovery rehearsal failed to preserve installed player timing reader.");
         Check.Equal(finalPlayerTimingAcl,await PlayerTimingAcl(),"Recovery rehearsal changed installed player timing privileges.");
         Check.Equal(finalWorker,await Body(),"Recovery rehearsal failed to preserve the installed worker.");

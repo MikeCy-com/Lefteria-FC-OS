@@ -121,7 +121,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,113);
+  assert.equal(reviewedHiddenAdminEntries.length,114);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -302,6 +302,22 @@ test('Player 360 recorded unit timing exposes only the exact private GET',async(
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/ExcludeFromDescription\(\)/);
   assert.match(source,/WithName\("ReadAdminPlayerTrainingUnitTiming"\)/);
+});
+
+test('Player 360 recorded learning history exposes only the exact private GET',async()=>{
+  const template='/api/admin/hub/players/{playerId}/training-unit-history';
+  const path='/api/admin/hub/players/ci-player/training-unit-history';
+  assert.equal(contract.paths[template],undefined);
+  assert.deepEqual(reviewedHiddenAdminEntries.filter(([,p])=>p===template),[['get',template]]);
+  for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']){
+    assert.equal(permitted(method,path),method==='GET');
+    assert.equal(permitted(method,path+'/extra'),false);
+  }
+  assert.equal(permitted('GET','/api/admin/hub/players//training-unit-history'),false);
+  const source=await repoFile('backend/src/LefteriaFc.Api/Hub/AdminPlayerTrainingUnitHistoryEndpoints.cs');
+  assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
+  assert.match(source,/ExcludeFromDescription\(\)/);
+  assert.match(source,/WithName\("ReadAdminPlayerTrainingUnitHistory"\)/);
 });
 
 test('delegated progress requires exact group and player private GET',async()=>{
