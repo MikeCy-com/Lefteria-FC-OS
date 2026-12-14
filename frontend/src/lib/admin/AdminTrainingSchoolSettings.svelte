@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import AdminTrainingSchoolCadence from './AdminTrainingSchoolCadence.svelte';
+  import AdminTrainingSchoolAssessment from './AdminTrainingSchoolAssessment.svelte';
   import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,effectiveSchoolCalendar,
     type SchoolCalendar,type SchoolCalendarMode,type SchoolCalendarScope,type SchoolCalendarRule} from './training-school-calendar.ts';
 
@@ -9,6 +10,7 @@
     onExpired:()=>void;onRevoked:()=>void;
   }=$props();
   let calendar=$state.raw<SchoolCalendar|null>(null);
+  let cadenceRevision=$state(0);
   let selected=$state<SchoolCalendarScope>('all'),mode=$state<SchoolCalendarMode>('normal');
   let date=$state(''),reason=$state(''),confirmed=$state(false);
   let busy=$state(false),notice=$state(''),error=$state('');
@@ -155,7 +157,8 @@
     {/if}
     <p class="admin-muted scope-note">Οι κανόνες αφορούν νέες εγγενείς αναθέσεις μαθημάτων στους παίκτες της Ακαδημίας, χειροκίνητες ή αυτόματες. Δεν αλλάζουν το ήδη παραδομένο μάθημα, την αξιολόγηση, τα αποτελέσματα, την παλαιά εκπαιδευτική ροή ή τη συνδρομή φιλάθλων.</p>
   </section>
-  <AdminTrainingSchoolCadence {actorId} {canEdit} {onExpired} {onRevoked}/>
+  <AdminTrainingSchoolCadence {actorId} {canEdit} {onExpired} {onRevoked} onSaved={()=>cadenceRevision++}/>
+  <AdminTrainingSchoolAssessment {actorId} {canEdit} {onExpired} {onRevoked} {cadenceRevision}/>
   <section class="settings-links" aria-labelledby="school-related-settings">
     <h3 id="school-related-settings">Υπόλοιπες ρυθμίσεις της σχολής</h3>
     <div class="link-grid">

@@ -541,8 +541,9 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       const schoolRules=['all','U6','U8','U10','U12','U14','U16','U18'].map(scope=>({
         scope,revision:0,mode:'normal',not_before:null,not_before_local:null,reason:null,changed_at:null
       }));
-      let schoolWrites=0,cadenceWrites=0;
+      let schoolWrites=0,cadenceWrites=0,assessmentWrites=0,assessmentConflict=false,assessmentUnavailable=false;
       const cadenceRules=schoolRules.map(r=>({scope:r.scope,revision:0,next_days:7,practice_hours:48,reason:null,changed_at:null}));
+      const assessmentRules=schoolRules.map(r=>({scope:r.scope,revision:0,quiz_hours:96,reason:null,changed_at:null}));
       page.on('pageerror',error=>editorialErrors.push(error.message));
       await page.route('**/api/admin/**',route => {
         const pathname = new URL(route.request().url()).pathname;
@@ -561,6 +562,22 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
           const query=new URL(route.request().url()).searchParams;
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
             organization_id:'lefteria_fc_academy',drills:savedDrill&&query.get('status')==='draft'?[savedDrill]:[],next_offset:null})});
+        }
+        if(pathname==='/api/admin/hub/school-assessment'){
+          assert.equal(new URL(route.request().url()).search,'');
+          if(assessmentUnavailable)return route.fulfill({status:503,json:{code:'training_school_assessment_unavailable'}});
+          if(route.request().method()==='POST'){
+            assert.equal(route.request().headers()['x-lefteria-admin'],'1');
+            const body=route.request().postDataJSON(),row=assessmentRules.find(r=>r.scope===body.scope);
+            assert.deepEqual(Object.keys(body).sort(),['confirmed','expected_revision','quiz_hours','reason','request_id','scope']);
+            assert.ok(row);assert.equal(body.expected_revision,row.revision);assert.equal(body.confirmed,true);
+            assert.ok(Number.isInteger(body.quiz_hours)&&body.quiz_hours>=96&&body.quiz_hours<=672);
+            assert.match(body.reason,/^Synthetic /);assert.match(body.request_id,/^[a-f0-9-]{36}$/);
+            if(assessmentConflict){assessmentConflict=false;return route.fulfill({status:409,json:{code:'training_school_assessment_conflict'}});}
+            Object.assign(row,{revision:row.revision+1,quiz_hours:body.quiz_hours,reason:body.reason,changed_at:'2026-12-14T12:00:00Z'});
+            assessmentWrites++;
+          }else assert.equal(route.request().method(),'GET');
+          return route.fulfill({status:200,json:{organization_id:'lefteria_fc_academy',can_edit:true,rules:assessmentRules}});
         }
         if(pathname==='/api/admin/hub/school-cadence'){
           assert.equal(new URL(route.request().url()).search,'');
@@ -957,6 +974,62 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'School cadence horizontal overflow');
         await page.screenshot({path:path.join(artifacts,'admin-training-school-cadence-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         measurements.push({viewport:viewport.name,route:'admin-training-school-cadence',status:'passed'});
+        const assessment=school.getByTestId('school-assessment-settings');
+        await assessment.getByTestId('school-assessment-scope-all').waitFor();
+        await assessment.getByTestId('school-assessment-scope-all').click();
+        const assessmentHours=assessment.getByLabel('Άνοιγμα αξιολόγησης (ώρες)',{exact:true});
+        const assessmentReason=assessment.getByLabel('Αιτιολογία αλλαγής αξιολόγησης',{exact:true});
+        const saveAssessment=assessment.getByRole('button',{name:'Αποθήκευση αξιολόγησης',exact:true});
+        const assessmentEffective=assessment.getByTestId('school-assessment-effective');
+        await assessmentHours.fill('240');await assessmentReason.fill('Synthetic school assessment opening');
+        assert.equal(await saveAssessment.isEnabled(),false,'Assessment save requires confirmation');
+        await assessment.getByRole('checkbox').check();await saveAssessment.click();
+        await assessment.getByText('Το άνοιγμα αξιολόγησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
+        assert.equal(assessmentWrites,1);
+        await assessment.getByTestId('school-assessment-scope-U10').click();
+        assert.match(await assessmentEffective.innerText(),/Ερωτήσεις: μετά από 240 ώρες/);
+        assert.equal(await assessmentHours.inputValue(),'96','The inherited school restriction must not overwrite the band rule');
+        await assessmentHours.fill('120');
+        assert.match(await assessment.getByTestId('school-assessment-preview').innerText(),/μετά από 240 ώρες/);
+        await assessmentHours.fill('336');await assessmentReason.fill('Synthetic category assessment opening');
+        await assessment.getByTestId('school-assessment-draft-warning').waitFor();
+        await assessment.getByRole('checkbox').check();await saveAssessment.click();
+        await assessment.getByText('Το άνοιγμα αξιολόγησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
+        assert.equal(assessmentWrites,2);
+        assert.match(await assessmentEffective.innerText(),/Ερωτήσεις: μετά από 336 ώρες/);
+        assert.match(await assessmentEffective.innerText(),/υπενθύμιση: μετά από 384 ώρες/);
+        await assessment.getByTestId('school-assessment-cadence-warning').waitFor();
+        // A successful save in the adjacent cadence panel must invalidate
+        // the comparison instead of retaining the old 336-hour warning.
+        await interval.fill('21');
+        await cadence.getByLabel('Αιτιολογία αλλαγής ρυθμού',{exact:true}).fill('Synthetic extended category pace');
+        await cadence.getByRole('checkbox').check();await saveCadence.click();
+        await cadence.getByText('Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
+        await page.waitForFunction(()=>document.querySelector('[data-testid="school-assessment-effective"]')?.textContent?.includes('Ελάχιστο διάστημα επόμενης ενότητας: 504 ώρες'));
+        assert.equal(await assessment.getByTestId('school-assessment-cadence-warning').count(),0,'Cadence save left a stale warning');
+        assert.equal(await assessmentHours.inputValue(),'336');
+        assert.equal(cadenceWrites,3);
+        // Boundary input and a stale server revision cannot silently save.
+        await assessmentHours.fill('673');await assessmentReason.fill('Synthetic outside range');
+        await assessment.getByRole('checkbox').check();assert.equal(await saveAssessment.isEnabled(),false);
+        await assessmentHours.fill('672');await assessmentReason.fill('Synthetic stale assessment request');
+        await assessment.getByRole('checkbox').check();assessmentConflict=true;await saveAssessment.click();
+        await assessment.getByRole('alert').waitFor();
+        assert.match(await assessment.getByRole('alert').innerText(),/Οι ρυθμίσεις άλλαξαν/);
+        assert.equal(await assessmentHours.count(),0,'Conflict must clear the unconfirmed settings');
+        assert.equal(assessmentWrites,2);
+        await assessment.getByRole('button',{name:'Επανέλεγχος αξιολόγησης',exact:true}).click();
+        await assessmentHours.waitFor();assert.equal(await assessmentHours.inputValue(),'336');
+        assessmentUnavailable=true;
+        await assessment.getByRole('button',{name:'Επανέλεγχος αξιολόγησης',exact:true}).click();
+        await assessment.getByRole('alert').waitFor();assert.equal(await assessmentEffective.count(),0);
+        assessmentUnavailable=false;
+        await assessment.getByRole('button',{name:'Επανέλεγχος αξιολόγησης',exact:true}).click();
+        await assessmentEffective.waitFor();assert.equal(await assessmentHours.inputValue(),'336');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'School assessment horizontal overflow');
+        await assessment.screenshot({path:path.join(artifacts,'admin-training-school-assessment-'+viewport.name+'.png'),animations:'disabled',timeout:30000});
+        measurements.push({viewport:viewport.name,route:'admin-training-school-assessment',status:'passed',assessmentWrites,
+          expectedStatuses:[409,503],checks:['confirmed-save','school-band-precedence','cadence-refresh','range','conflict','unavailable-retry']});
         measurements.push({viewport:viewport.name,route:'admin-training-school-settings',status:'passed'});
         const groupPath='/admin/groups?organization_id=lefteria_fc_academy&group_id=11111111-1111-4111-8111-111111111119';
         await page.goto(base+groupPath+'&tab=players',{waitUntil:'domcontentloaded'});
@@ -1006,6 +1079,47 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         measurements.push({viewport:viewport.name,route:'finance-and-pos-section-switching',status:'passed'});
       }
     } finally {await context.close();}
+  }
+  // Territory managers see structured school rules without global decision
+  // reasons or writable controls, on both supported application widths.
+  for(const viewport of [{name:'phone',width:390,height:844},{name:'desktop',width:1440,height:900}]){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
+    try{
+      let revoked=false,writes=0;const errors=[];
+      const manager={...session,user:{...session.user,role:'manager',permissions:['news:read','academy:read'],
+        organizations:[{id:'lefteria_fc_academy',name:'Lefteria FC Academy'}]}};
+      const scopes=['all','U6','U8','U10','U12','U14','U16','U18'];
+      const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+      await page.route('**/api/admin/**',route=>{
+        const request=route.request(),pathname=new URL(request.url()).pathname;
+        if(request.method()==='POST')writes++;
+        if(pathname==='/api/admin/auth/me')return route.fulfill({json:revoked?
+          {...manager,user:{...manager.user,permissions:['news:read']}}:manager});
+        if(pathname==='/api/admin/hub/editorial')return route.fulfill({json:{organization_id:'lefteria_fc_academy',items:[]}});
+        if(pathname==='/api/admin/hub/school-assessment')return route.fulfill(revoked?{status:403,json:{code:'training_school_assessment_denied'}}:
+          {json:{organization_id:'lefteria_fc_academy',can_edit:false,rules:scopes.map(scope=>({scope,revision:1,
+            quiz_hours:scope==='all'?240:96,reason:null,changed_at:'2026-12-14T12:00:00Z'}))}});
+        if(pathname==='/api/admin/hub/school-cadence')return route.fulfill({json:{organization_id:'lefteria_fc_academy',can_edit:false,
+          rules:scopes.map(scope=>({scope,revision:0,next_days:7,practice_hours:48,reason:null,changed_at:null}))}});
+        if(pathname==='/api/admin/hub/school-calendar')return route.fulfill({json:{organization_id:'lefteria_fc_academy',can_edit:false,
+          evaluated_at:'2026-12-14T14:00:00Z',rules:scopes.map(scope=>({scope,revision:0,mode:'normal',
+            not_before:null,not_before_local:null,reason:null,changed_at:null}))}});
+        return route.fulfill({status:503,json:{code:'isolated_private_api_unavailable'}});
+      });
+      await page.goto(base+'/admin/hub?organization_id=lefteria_fc_academy#hub-settings',{waitUntil:'domcontentloaded'});
+      const assessment=page.getByTestId('school-assessment-settings');
+      await assessment.getByTestId('school-assessment-scope-U10').waitFor();await assessment.getByTestId('school-assessment-scope-U10').click();
+      assert.match(await assessment.getByTestId('school-assessment-effective').innerText(),/Ερωτήσεις: μετά από 240 ώρες/);
+      assert.equal(await assessment.getByRole('textbox').count(),0);
+      assert.equal(await assessment.getByRole('spinbutton').count(),0);
+      assert.equal(await assessment.getByRole('button',{name:'Αποθήκευση αξιολόγησης',exact:true}).count(),0);
+      assert.doesNotMatch(await assessment.innerText(),/Αιτιολογία τελευταίας αλλαγής/);
+      await assessment.screenshot({path:path.join(artifacts,'manager-training-school-assessment-'+viewport.name+'.png'),animations:'disabled'});
+      revoked=true;await assessment.getByRole('button',{name:'Επανέλεγχος αξιολόγησης',exact:true}).click();
+      await assessment.waitFor({state:'hidden'});
+      assert.equal(writes,0,'Read-only manager sent a settings mutation');assert.deepEqual(errors,[]);
+      measurements.push({viewport:viewport.name,route:'manager-training-school-assessment',status:'passed',writes,expectedStatuses:[403]});
+    }finally{await context.close();}
   }
   // The same controller must not expose unrelated modules to an Academy editor
   // without the finance/club/football grants.

@@ -121,7 +121,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,106);
+  assert.equal(reviewedHiddenAdminEntries.length,108);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -391,4 +391,17 @@ test('recorded Player 360 attendance is one exact authenticated read only',async
   const source=await repoFile('backend/src/LefteriaFc.Api/Attendance/AdminAcademyAttendanceEndpoints.cs');
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/WithName\("ReadAdminAcademyPlayerAttendanceHistory"\)\.ExcludeFromDescription\(\)/);
+});
+
+test('school assessment allows only exact private read and save',async()=>{
+  const path='/api/admin/hub/school-assessment';
+  assert.equal(contract.paths[path],undefined);
+  assert.deepEqual(reviewedHiddenAdminEntries.filter(([,p])=>p===path),[['get',path],['post',path]]);
+  for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']){
+    assert.equal(permitted(method,path),['GET','POST'].includes(method));
+    assert.equal(permitted(method,path+'/extra'),false);
+  }
+  const source=await repoFile('backend/src/LefteriaFc.Api/Hub/AdminTrainingSchoolAssessmentEndpoints.cs');
+  assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
+  assert.match(source,/ExcludeFromDescription\(\)/);
 });

@@ -30,6 +30,11 @@ internal sealed partial class IdentityHttpChecks
               AND NOT has_function_privilege({workerRole},'hub.pin_training_school_cadence()','EXECUTE')
               AND NOT has_table_privilege({workerRole},'hub.training_school_cadence','SELECT,INSERT,UPDATE,DELETE')
               AND NOT has_table_privilege({workerRole},'hub.training_school_cadence_events','SELECT,INSERT,UPDATE,DELETE')
+              AND NOT has_function_privilege({workerRole},'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.pin_training_school_assessment()','EXECUTE')
+              AND NOT has_function_privilege({workerRole},'hub.training_school_assessment_at(uuid)','EXECUTE')
+              AND NOT has_table_privilege({workerRole},'hub.training_school_assessment','SELECT,INSERT,UPDATE,DELETE')
+              AND NOT has_table_privilege({workerRole},'hub.training_school_assessment_events','SELECT,INSERT,UPDATE,DELETE')
               AND NOT has_table_privilege({workerRole},'hub.training_academy_auto_release','SELECT,INSERT,UPDATE,DELETE')
               AND NOT has_any_column_privilege({workerRole},'club.academy_player_private_profiles','SELECT,UPDATE')
               AND NOT has_any_column_privilege({workerRole},'academy_intake.registrations','SELECT,UPDATE')) AS "Value"
@@ -140,6 +145,7 @@ internal sealed partial class IdentityHttpChecks
               WHERE singleton AND approved_by={owner}
             """);
         await TestDatabase.VerifyAcademyDay7DownUpAsync(db,workerRole);
+        await TestDatabase.VerifySchoolAssessmentDownBlockedAsync(db,owner);
         await test.RollbackAsync();
     }
 }
@@ -169,6 +175,7 @@ internal sealed partial class TestDatabase
             """).SingleAsync();
         const string school="TrainingSchoolReleaseCalendar";
         const string cadence="TrainingSchoolUnitCadence";
+        const string assessment="TrainingSchoolAssessmentTiming";
         const string passing="hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)";
         const string recommendation="hub.read_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz)";
         const string learnerRead="hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)";
@@ -176,11 +183,21 @@ internal sealed partial class TestDatabase
         const string reclassified="hub.release_training_reclassified_unit(uuid,bigint,uuid,text,text,timestamptz,text)";
         const string manual="hub.mobile_training_delivery(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb)";
         const string calendar="hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)";
+        const string assessmentFacade="hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)";
+        string[] assessmentRoutines=[
+            "hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz)",
+            "hub.training_queue_quiz_notice()",
+            "hub.prepare_training_quiz_notices(text,integer)",
+            "hub.prepare_training_academy_youth_quiz_notices(integer)",
+            "hub.mobile_training_delivery_with_reminders(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid,jsonb,boolean)"];
         Task<string> Definition(string routine)=>db.Database.SqlQuery<string>($"""
             SELECT pg_get_functiondef({routine}::regprocedure) AS "Value"
             """).SingleAsync();
         Task<string> CalendarAcl()=>db.Database.SqlQuery<string>($"""
             SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={calendar}::regprocedure
+            """).SingleAsync();
+        Task<string> AssessmentAcl()=>db.Database.SqlQuery<string>($"""
+            SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={assessmentFacade}::regprocedure
             """).SingleAsync();
         var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
         var finalWorker=await Body();
@@ -191,6 +208,9 @@ internal sealed partial class TestDatabase
         var finalRecommendation=await Definition(recommendation);
         var finalManual=await Definition(manual);
         var finalAcl=await CalendarAcl();
+        var finalAssessmentAcl=await AssessmentAcl();
+        var finalAssessmentBodies=new Dictionary<string,string>();
+        foreach(var routine in assessmentRoutines)finalAssessmentBodies.Add(routine,await Definition(routine));
         Check.True(finalWorker.Contains("hub.training_school_release_permitted(v_next.age_band)",StringComparison.Ordinal)
             &&finalManual.Contains("P1802",StringComparison.Ordinal),
             "The migrated school calendar must guard both release paths.");
@@ -202,6 +222,17 @@ internal sealed partial class TestDatabase
         await transaction.CreateSavepointAsync("school_day7_chain");
         try
         {
+            await ExecuteMigrationOperationsAsync(db,assessment,true);
+            Check.True(await db.Database.SqlQueryRaw<bool>("""
+                SELECT (to_regclass('hub.training_school_assessment') IS NULL
+                  AND to_regclass('hub.training_school_assessment_events') IS NULL
+                  AND to_regprocedure('hub.training_school_assessment_at(uuid)') IS NULL
+                  AND NOT EXISTS(SELECT 1 FROM pg_attribute
+                    WHERE attrelid='hub.training_learner_units'::regclass AND attname='school_assessment_hours' AND NOT attisdropped)) AS "Value"
+                """).SingleAsync(),"Assessment rollback retained prospective settings or timing pins.");
+            foreach(var routine in assessmentRoutines)
+                Check.True(!(await Definition(routine)).Contains("training_school_assessment_at",StringComparison.Ordinal),
+                    "Assessment rollback retained a configured timing helper: "+routine);
             await ExecuteMigrationOperationsAsync(db,cadence,true);
             var calendarWorker=await Body();
             Check.True(!calendarWorker.Contains("school_next_hours",StringComparison.Ordinal)
@@ -249,6 +280,14 @@ internal sealed partial class TestDatabase
             Check.True(await db.Database.SqlQueryRaw<bool>("""
                 SELECT count(*)=8 AND bool_and(revision=0 AND next_days=7 AND practice_hours=48) AS "Value" FROM hub.training_school_cadence
                 """).SingleAsync(),"Reapplied cadence changed the default rules.");
+            await ExecuteMigrationOperationsAsync(db,assessment,false);
+            foreach(var routine in assessmentRoutines)
+                Check.Equal(finalAssessmentBodies[routine],await Definition(routine),
+                    "Reapplied assessment migration changed the final routine: "+routine);
+            Check.True(await db.Database.SqlQueryRaw<bool>("""
+                SELECT count(*)=8 AND bool_and(revision=0 AND quiz_hours=96 AND reason IS NULL AND changed_at IS NULL) AS "Value"
+                  FROM hub.training_school_assessment
+                """).SingleAsync(),"Reapplied assessment migration changed default rules.");
         }
         finally { await transaction.RollbackToSavepointAsync("school_day7_chain"); }
         Check.Equal(finalWorker,await Body(),"Recovery rehearsal failed to preserve the installed worker.");
@@ -256,5 +295,33 @@ internal sealed partial class TestDatabase
         Check.Equal(finalPassing,await Definition(passing),"Recovery rehearsal failed to preserve practice run timing.");
         Check.Equal(finalRecommendation,await Definition(recommendation),"Recovery rehearsal failed to preserve recommendation timing.");
         Check.Equal(finalAcl,await CalendarAcl(),"Recovery rehearsal changed the installed calendar privileges.");
+        Check.Equal(finalAssessmentAcl,await AssessmentAcl(),"Recovery rehearsal changed installed assessment privileges.");
+        foreach(var routine in assessmentRoutines)
+            Check.Equal(finalAssessmentBodies[routine],await Definition(routine),
+                "Recovery rehearsal failed to preserve installed assessment timing: "+routine);
+    }
+
+    internal static async Task VerifySchoolAssessmentDownBlockedAsync(LefteriaDbContext db,Guid owner)
+    {
+        var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
+        await transaction.CreateSavepointAsync("school_assessment_history_guard");
+        try
+        {
+            // Use this tracked fixture's real scoped admin facade. A saved
+            // decision must prevent removal even before a learner receives it.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                SELECT hub.admin_training_school_assessment(
+                  (SELECT token_digest FROM identity.admin_sessions WHERE admin_account_id={owner}
+                    AND revoked_at IS NULL AND expires_at>clock_timestamp() ORDER BY created_at DESC LIMIT 1),
+                  'save','all',0,120,'Synthetic assessment recovery proof',{Guid.NewGuid()})
+                """);
+            try
+            {
+                await ExecuteMigrationOperationsAsync(db,"TrainingSchoolAssessmentTiming",true);
+                throw new InvalidOperationException("Saved assessment decision history was discarded by rollback.");
+            }
+            catch(PostgresException e) when(e.SqlState=="P0001"&&e.MessageText=="training_school_assessment_history_requires_forward_recovery") { }
+        }
+        finally { await transaction.RollbackToSavepointAsync("school_assessment_history_guard"); }
     }
 }

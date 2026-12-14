@@ -85,6 +85,11 @@ internal sealed partial class IdentityHttpChecks
                   AND NOT has_function_privilege({worker},{inner},'EXECUTE')
                   AND NOT has_function_privilege({worker},'hub.prepare_training_quiz_notices(text,integer)','EXECUTE')
                   AND NOT has_function_privilege({worker},'hub.process_due_training_fan_quiz_notices(integer)','EXECUTE')
+                  AND NOT has_function_privilege({worker},'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)','EXECUTE')
+                  AND NOT has_function_privilege({worker},'hub.training_school_assessment_at(uuid)','EXECUTE')
+                  AND NOT has_function_privilege({worker},'hub.pin_training_school_assessment()','EXECUTE')
+                  AND NOT has_table_privilege({worker},'hub.training_school_assessment','SELECT,INSERT,UPDATE,DELETE')
+                  AND NOT has_table_privilege({worker},'hub.training_school_assessment_events','SELECT,INSERT,UPDATE,DELETE')
                   AND NOT has_any_column_privilege({worker},{table},'SELECT,INSERT,UPDATE,REFERENCES')
                   AND NOT has_table_privilege({worker},{table},'DELETE,TRUNCATE')
                   AND NOT has_function_privilege('lefteria_identity_tests_app',{signature},'EXECUTE')
@@ -94,6 +99,15 @@ internal sealed partial class IdentityHttpChecks
             var completed=await complete();
             Check.True(completed.GetProperty("lesson_completed_at").ValueKind==JsonValueKind.String,
                 "The tracked Academy fixture did not create an authentic due-notice source.");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT n.next_check_at=greatest(a.released_at+interval '96 hours',c.completed_at)
+                  AND a.school_assessment_hours=96 AND a.school_assessment_band IS NULL
+                  AND a.school_assessment_all_revision=0 AND a.school_assessment_band_revision=0 AS "Value"
+                FROM hub.training_quiz_notice_queue n
+                  JOIN hub.training_learner_units a ON a.id=n.assignment_id AND a.unit_version_id=n.unit_version_id
+                  JOIN hub.training_unit_lesson_completions c ON c.assignment_id=a.id AND c.unit_version_id=a.unit_version_id
+                  WHERE a.id={assignment} AND a.unit_version_id={revision}
+                """).SingleAsync(),"Default assessment timing changed the existing completion queue.");
             // Force an early candidate so the original worker would reschedule,
             // not simply skip on next_check_at.
             await Exec($"""
