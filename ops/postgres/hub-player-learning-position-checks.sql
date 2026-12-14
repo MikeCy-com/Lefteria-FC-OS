@@ -1415,6 +1415,186 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P7777' THEN
       IF SQLERRM<>'rollback school group history fixture' THEN RAISE; END IF;
     END;
+    -- Selected-player timing is a read of recorded native evidence, not a
+    -- learner read, permission preview, or new delivery operation.
+    DECLARE
+      v_page jsonb;v_saved jsonb;v_before text;v_after text;v_assignment uuid;v_replacement uuid;
+      v_release timestamptz:=date_trunc('second',clock_timestamp())-interval '1000 hours';
+      v_case integer;v_quiz_hours integer;v_practice_hours integer;
+      v_state_sql text:=$timing_state$
+        SELECT md5(jsonb_build_array(
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_calendar r),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_cadence r),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_assessment r),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_calendar_events e),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_cadence_events e),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_assessment_events e),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY group_id) FROM hub.training_school_group_calendar r),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY group_id,revision) FROM hub.training_school_group_calendar_events e),
+          (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM hub.training_learner_units a),
+          (SELECT jsonb_agg(to_jsonb(c) ORDER BY assignment_id) FROM hub.training_unit_lesson_completions c),
+          (SELECT jsonb_agg(to_jsonb(g) ORDER BY assignment_id) FROM hub.training_unit_assessments g),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_lesson_ready_notices n),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_quiz_notice_queue n),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_quiz_reminders n),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_academy_auto_release n),
+          (SELECT jsonb_agg(to_jsonb(n) ORDER BY to_jsonb(n)::text) FROM hub.training_delivery_release n),
+          (SELECT count(*) FROM audit.security_events))::text)
+      $timing_state$;
+    BEGIN
+      -- A second existing synthetic player has no native enrollment. Give
+      -- it only this block's canonical active geography, then roll it back.
+      UPDATE club.players SET primary_academy_group_id=training_group WHERE id=defender_player;
+      v_page:=hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',defender_player);
+      IF v_page->>'status' IS DISTINCT FROM 'not_enrolled' OR v_page->'unit' IS DISTINCT FROM 'null'::jsonb
+        THEN RAISE EXCEPTION 'player_timing_invented_enrollment'; END IF;
+      v_page:=hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player);
+      IF v_page->>'status' IS DISTINCT FROM 'not_assigned' OR v_page->'unit' IS DISTINCT FROM 'null'::jsonb
+        OR v_page->>'player_id' IS DISTINCT FROM forward_player
+        OR v_page->>'organization_id' IS DISTINCT FROM 'lefteria_fc_academy'
+        OR (SELECT count(*) FROM jsonb_object_keys(v_page))<>5 OR NOT isfinite((v_page->>'evaluated_at')::timestamptz)
+        THEN RAISE EXCEPTION 'player_timing_empty_projection_changed'; END IF;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_timing(manager_digest,'lefteria_fc_academy',forward_player);
+        RAISE EXCEPTION 'player_timing_manager_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_timing(other_digest,'lefteria_fc_academy',forward_player);
+        RAISE EXCEPTION 'player_timing_other_owner_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc',forward_player);
+        RAISE EXCEPTION 'player_timing_foreign_scope_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',' '||forward_player);
+        RAISE EXCEPTION 'player_timing_bad_player_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy','missing-timing-player');
+        RAISE EXCEPTION 'player_timing_missing_player_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      IF has_function_privilege('ci_training_passing_verifier','hub.read_admin_player_training_unit_timing(text,text,text)','EXECUTE')
+        OR has_function_privilege('ci_training_cohort_scheduler','hub.read_admin_player_training_unit_timing(text,text,text)','EXECUTE')
+        THEN RAISE EXCEPTION 'player_timing_runtime_granted'; END IF;
+
+      FOR v_case IN 1..4 LOOP
+        BEGIN
+          IF v_case=2 THEN
+            PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,7,168,
+              'Synthetic later optional practice',gen_random_uuid());
+          ELSIF v_case=3 THEN
+            -- A numeric default saved at a positive revision is not initial
+            -- history; assessment remains a separate band-only decision.
+            PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,7,48,
+              'Synthetic recorded cadence defaults',gen_random_uuid());
+            PERFORM hub.admin_training_school_assessment(super_digest,'save','U10',0,672,
+              'Synthetic assessment beyond cadence',gen_random_uuid());
+          ELSIF v_case=4 THEN
+            PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',0,14,108,
+              'Synthetic separate category cadence',gen_random_uuid());
+            PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,96,
+              'Synthetic recorded assessment defaults',gen_random_uuid());
+          END IF;
+          v_quiz_hours:=CASE WHEN v_case=3 THEN 672 ELSE 96 END;
+          v_practice_hours:=CASE WHEN v_case=2 THEN 168 WHEN v_case=4 THEN 108 ELSE 48 END;
+          INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+            VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_assignment;
+          EXECUTE v_state_sql INTO v_before;
+          v_page:=hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player);
+          EXECUTE v_state_sql INTO v_after;
+          IF v_before IS DISTINCT FROM v_after OR v_page->>'status' IS DISTINCT FROM 'recorded'
+            OR (SELECT count(*) FROM jsonb_object_keys(v_page->'unit'))<>9
+            OR (SELECT count(*) FROM jsonb_object_keys(v_page->'unit'->'cadence'))<>5
+            OR (SELECT count(*) FROM jsonb_object_keys(v_page->'unit'->'assessment'))<>4
+            OR v_page->'unit'->>'unit_number' IS DISTINCT FROM '1'
+            OR v_page->'unit'->>'lesson_completed' IS DISTINCT FROM 'false'
+            OR v_page->'unit'->>'assessment_completed' IS DISTINCT FROM 'false'
+            OR (v_page->'unit'->>'released_at')::timestamptz IS DISTINCT FROM v_release
+            OR (v_page->'unit'->>'practice_at')::timestamptz IS DISTINCT FROM v_release+make_interval(hours=>v_practice_hours)
+            OR (v_page->'unit'->>'quiz_at')::timestamptz IS DISTINCT FROM v_release+make_interval(hours=>v_quiz_hours)
+            OR (v_page->'unit'->>'next_at')::timestamptz IS DISTINCT FROM v_release+make_interval(hours=>CASE WHEN v_case=4 THEN 336 ELSE 168 END)
+            OR (v_page->'unit'->'cadence'->>'practice_hours')::integer IS DISTINCT FROM v_practice_hours
+            OR (v_page->'unit'->'assessment'->>'quiz_hours')::integer IS DISTINCT FROM v_quiz_hours
+            THEN RAISE EXCEPTION 'player_timing_recorded_projection_wrong: %',v_case; END IF;
+          v_saved:=v_page->'unit';
+          IF v_case=1 AND (v_saved->'cadence' IS DISTINCT FROM
+              '{"next_hours":168,"practice_hours":48,"band":null,"all_revision":0,"band_revision":0}'::jsonb
+            OR v_saved->'assessment' IS DISTINCT FROM '{"quiz_hours":96,"band":null,"all_revision":0,"band_revision":0}'::jsonb)
+            THEN RAISE EXCEPTION 'player_timing_invented_default_band'; END IF;
+          IF v_case=3 AND (v_saved->'cadence' IS DISTINCT FROM
+              '{"next_hours":168,"practice_hours":48,"band":"U10","all_revision":1,"band_revision":0}'::jsonb
+            OR v_saved->'assessment' IS DISTINCT FROM '{"quiz_hours":672,"band":"U10","all_revision":0,"band_revision":1}'::jsonb)
+            THEN RAISE EXCEPTION 'player_timing_reset_or_independent_pin_lost'; END IF;
+          IF v_case=4 AND v_saved->'assessment' IS DISTINCT FROM
+            '{"quiz_hours":96,"band":"U10","all_revision":1,"band_revision":0}'::jsonb
+            THEN RAISE EXCEPTION 'player_timing_assessment_reset_became_default'; END IF;
+
+          IF v_case=1 THEN
+            PERFORM hub.admin_training_school_cadence(super_digest,'save','all',0,28,168,
+              'Synthetic future cadence must not retime',gen_random_uuid());
+            PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,672,
+              'Synthetic future assessment must not retime',gen_random_uuid());
+            IF hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player)->'unit' IS DISTINCT FROM v_saved
+              THEN RAISE EXCEPTION 'player_timing_read_current_rules'; END IF;
+            INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+              VALUES(v_assignment,v_unit,v_release+interval '1 hour');
+            INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,attempt,replaces_assignment_id,replacement_recorded_at)
+              VALUES(v_learner,v_unit,1,v_release,1,v_assignment,clock_timestamp()) RETURNING id INTO v_replacement;
+            IF hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player)->'unit' IS DISTINCT FROM v_saved
+              THEN RAISE EXCEPTION 'player_timing_replacement_inherited_completion_or_current_pins'; END IF;
+            -- Source-only evidence remains readable after classification or
+            -- approval changes; it never promises learner access.
+            UPDATE club.players SET position='Midfielder' WHERE id=forward_player;
+            PERFORM hub.admin_review_training_unit(super_digest,'withdraw',1,'U10','el','all',1,1,
+              NULL,NULL,NULL,NULL,NULL,NULL,'Synthetic withdrawn recorded timing',true);
+            IF hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player)->'unit' IS DISTINCT FROM v_saved
+              THEN RAISE EXCEPTION 'player_timing_recomputed_live_eligibility'; END IF;
+          ELSE
+            INSERT INTO hub.training_unit_lesson_completions(assignment_id,unit_version_id,completed_at)
+              VALUES(v_assignment,v_unit,v_release+interval '1 hour');
+            IF v_case=3 THEN
+              BEGIN
+                INSERT INTO hub.training_unit_assessments(assignment_id,unit_version_id,score,total,submitted_at,answer_digest)
+                  VALUES(v_assignment,v_unit,2,3,v_release+interval '100 hours',repeat('a',64));
+                BEGIN
+                  PERFORM hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player);
+                  RAISE EXCEPTION 'player_timing_invalid_grade_returned';
+                EXCEPTION WHEN object_not_in_prerequisite_state THEN
+                  IF SQLERRM<>'training_unit_timing_unavailable' THEN RAISE; END IF;
+                END;
+                RAISE EXCEPTION USING ERRCODE='P7778',MESSAGE='rollback malformed timing grade';
+              EXCEPTION WHEN SQLSTATE 'P7778' THEN
+                IF SQLERRM<>'rollback malformed timing grade' THEN RAISE; END IF;
+              END;
+            END IF;
+            INSERT INTO hub.training_unit_assessments(assignment_id,unit_version_id,score,total,submitted_at,answer_digest)
+              VALUES(v_assignment,v_unit,2,3,v_release+make_interval(hours=>v_quiz_hours),repeat('a',64));
+            v_page:=hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player);
+            IF v_page->'unit'->>'lesson_completed' IS DISTINCT FROM 'true'
+              OR v_page->'unit'->>'assessment_completed' IS DISTINCT FROM 'true'
+              THEN RAISE EXCEPTION 'player_timing_own_completion_lost'; END IF;
+          END IF;
+          RAISE EXCEPTION USING ERRCODE='P7778',MESSAGE='rollback timing variant';
+        EXCEPTION WHEN SQLSTATE 'P7778' THEN
+          IF SQLERRM<>'rollback timing variant' THEN RAISE; END IF;
+        END;
+      END LOOP;
+      UPDATE club.football_locations SET is_active=false WHERE id=training_location;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player);
+        RAISE EXCEPTION 'player_timing_inactive_geography_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      UPDATE club.football_locations SET is_active=true WHERE id=training_location;
+      UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=super_digest;
+      BEGIN
+        PERFORM hub.read_admin_player_training_unit_timing(super_digest,'lefteria_fc_academy',forward_player);
+        RAISE EXCEPTION 'player_timing_revoked_session_accepted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback player timing fixture';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN
+      IF SQLERRM<>'rollback player timing fixture' THEN RAISE; END IF;
+    END;
     -- Prospective cadence uses the real approved unit and authenticated
     -- learner path, with disposable historical anchors and no real player.
     DECLARE

@@ -271,6 +271,7 @@ export const reviewedHiddenAdminEntries = [
   ['get','/api/admin/hub/school-group-calendar-history'],
   ['post','/api/admin/hub/training-cohort-brief'],
   ['get','/api/admin/hub/players/{playerId}/training-progress'],
+  ['get','/api/admin/hub/players/{playerId}/training-unit-timing'],
   ['get','/api/admin/hub/groups/{groupId}/players/{playerId}/training-progress'],
   ['get','/api/admin/hub/classroom-curriculum'],
   ['put','/api/admin/hub/classroom-curriculum/{contentId}'],
