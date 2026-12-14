@@ -120,8 +120,8 @@ try{
         const page=await fixture(width);
         await start(page);await respond(page,0,ready);await quiz(page).waitFor();
         await page.goto(away.href);
-        await page.evaluate(()=>history.back());
-        await page.waitForURL(origin+path,{waitUntil:'commit'});
+        await page.goBack({waitUntil:'load'});
+        assert.equal(page.url(),origin+path);
         await page.waitForFunction(()=>window.restores?.length===1,undefined,{timeout:10000});
         const [restored]=await page.evaluate(()=>window.restores);
         assert.doesNotMatch(restored.text,new RegExp(secret),'BFCache must not restore private lesson or quiz text');
@@ -135,10 +135,13 @@ try{
         await page.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
         await blank(page);
         // A forward navigation followed by a second restore must also reauthorize.
-        await page.evaluate(()=>history.forward());
-        await page.waitForURL(away.href,{waitUntil:'commit'});
-        await page.evaluate(()=>history.back());
-        await page.waitForURL(origin+path,{waitUntil:'commit'});
+        // URL commit alone can precede replacement of the execution context.
+        // Await the destination document through browser history operations
+        // before starting another traversal, including a cold forward load.
+        await page.goForward({waitUntil:'load'});
+        assert.equal(page.url(),away.href);
+        await page.goBack({waitUntil:'load'});
+        assert.equal(page.url(),origin+path);
         await page.waitForFunction(()=>window.restores?.length===2,undefined,{timeout:10000});
         await page.waitForFunction(n=>window.fixture.calls.length>n,requests.length+1);
         await blank(page);
