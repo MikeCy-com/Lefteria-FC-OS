@@ -181,6 +181,7 @@ internal sealed partial class TestDatabase
         const string groupHistory="TrainingSchoolGroupCalendarHistory";
         const string playerTiming="TrainingHubPlayerUnitTiming";
         const string playerHistory="TrainingHubPlayerUnitHistory";
+        const string playerCalendar="TrainingSchoolPlayerCalendar";
         const string passing="hub.training_passing_run(uuid,bigint,uuid,text,text,timestamptz,text,uuid,uuid,uuid,uuid)";
         const string recommendation="hub.read_training_passing_recommendation(uuid,bigint,uuid,text,text,timestamptz)";
         const string learnerRead="hub.training_learner_unit(uuid,bigint,uuid,text,text,timestamptz,text,text,uuid,uuid)";
@@ -196,6 +197,8 @@ internal sealed partial class TestDatabase
         const string groupHistoryFacade="hub.admin_training_school_group_calendar_history(text,text,integer)";
         const string playerTimingFacade="hub.read_admin_player_training_unit_timing(text,text,text)";
         const string playerHistoryFacade="hub.read_admin_player_training_unit_history(text,text,text,integer,integer)";
+        const string playerCalendarFacade="hub.admin_training_school_player_calendar(text,text,text,integer,text,timestamptz,text,uuid)";
+        const string playerCalendarPredicate="hub.training_school_player_release_permitted(uuid,boolean)";
         string[] assessmentRoutines=[
             "hub.training_school_assignment_clock(uuid,timestamptz,timestamptz,timestamptz)",
             "hub.training_queue_quiz_notice()",
@@ -226,6 +229,9 @@ internal sealed partial class TestDatabase
         Task<string> PlayerHistoryAcl()=>db.Database.SqlQuery<string>($"""
             SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={playerHistoryFacade}::regprocedure
             """).SingleAsync();
+        Task<string> PlayerCalendarAcl()=>db.Database.SqlQuery<string>($"""
+            SELECT coalesce(proacl::text,'') AS "Value" FROM pg_proc WHERE oid={playerCalendarFacade}::regprocedure
+            """).SingleAsync();
         var transaction=db.Database.CurrentTransaction??throw new InvalidOperationException("Disposable migration transaction required.");
         var finalWorker=await Body();
         var finalLearner=await Definition(learnerRead);
@@ -248,9 +254,14 @@ internal sealed partial class TestDatabase
         var finalPlayerTimingAcl=await PlayerTimingAcl();
         var finalPlayerHistory=await Definition(playerHistoryFacade);
         var finalPlayerHistoryAcl=await PlayerHistoryAcl();
+        var finalPlayerCalendar=await Definition(playerCalendarFacade);
+        var finalPlayerCalendarPredicate=await Definition(playerCalendarPredicate);
+        var finalPlayerCalendarAcl=await PlayerCalendarAcl();
         var finalAssessmentBodies=new Dictionary<string,string>();
         foreach(var routine in assessmentRoutines)finalAssessmentBodies.Add(routine,await Definition(routine));
         Check.True(finalWorker.Contains("hub.training_school_release_permitted(v_next.age_band)",StringComparison.Ordinal)
+            &&finalWorker.Contains("hub.training_school_player_release_permitted(q.learner_id,true)",StringComparison.Ordinal)
+            &&finalGuard.Contains("hub.training_school_player_release_permitted(NEW.learner_id,false)",StringComparison.Ordinal)
             &&finalManual.Contains("P1802",StringComparison.Ordinal),
             "The migrated school calendar must guard both release paths.");
         // The school migration deliberately amends the Day 7 worker. Exercise
@@ -261,6 +272,18 @@ internal sealed partial class TestDatabase
         await transaction.CreateSavepointAsync("school_day7_chain");
         try
         {
+            await ExecuteMigrationOperationsAsync(db,playerCalendar,true);
+            var prePlayerWorker=await Body();
+            var prePlayerGuard=await Definition(calendarGuard);
+            Check.True(!prePlayerWorker.Contains("training_school_player_release_permitted",StringComparison.Ordinal)
+                &&!prePlayerGuard.Contains("training_school_player_release_permitted",StringComparison.Ordinal)
+                &&prePlayerWorker.Contains("training_school_group_release_permitted",StringComparison.Ordinal)
+                &&prePlayerGuard.Contains("training_school_group_release_permitted",StringComparison.Ordinal)
+                &&await db.Database.SqlQuery<bool>($"""
+                    SELECT (to_regprocedure({playerCalendarFacade}) IS NULL AND to_regprocedure({playerCalendarPredicate}) IS NULL
+                      AND to_regclass('hub.training_school_player_calendar') IS NULL
+                      AND to_regclass('hub.training_school_player_calendar_events') IS NULL) AS "Value"
+                    """).SingleAsync(),"Player calendar rollback did not restore the exact prior restriction boundary.");
             await ExecuteMigrationOperationsAsync(db,playerHistory,true);
             Check.True(await db.Database.SqlQuery<bool>($"""
                 SELECT to_regprocedure({playerHistoryFacade}) IS NULL AS "Value"
@@ -361,8 +384,8 @@ internal sealed partial class TestDatabase
                     WHERE p.oid={historyFacade}::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
                 """).SingleAsync(),"History reapplication granted worker or public execution.");
             await ExecuteMigrationOperationsAsync(db,groupCalendar,false);
-            Check.Equal(finalWorker,await Body(),"Reapplied group calendar changed the final worker body.");
-            Check.Equal(finalGuard,await Definition(calendarGuard),"Reapplied group calendar changed the insertion guard.");
+            Check.Equal(prePlayerWorker,await Body(),"Reapplied group calendar changed the pre-player worker body.");
+            Check.Equal(prePlayerGuard,await Definition(calendarGuard),"Reapplied group calendar changed the pre-player insertion guard.");
             Check.Equal(finalGroup,await Definition(groupFacade),"Reapplied group calendar changed the admin facade.");
             Check.Equal(finalGroupPredicate,await Definition(groupPredicate),"Reapplied group calendar changed its private predicate.");
             Check.True(await db.Database.SqlQuery<bool>($"""
@@ -399,8 +422,26 @@ internal sealed partial class TestDatabase
                     coalesce(p.proacl,acldefault('f',p.proowner))) a
                     WHERE p.oid={playerHistoryFacade}::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
                 """).SingleAsync(),"Player unit history reapplication granted worker or public execution.");
+            await ExecuteMigrationOperationsAsync(db,playerCalendar,false);
+            Check.Equal(finalWorker,await Body(),"Reapplied player calendar changed the final worker body.");
+            Check.Equal(finalGuard,await Definition(calendarGuard),"Reapplied player calendar changed the final insertion guard.");
+            Check.Equal(finalPlayerCalendar,await Definition(playerCalendarFacade),"Reapplied player calendar changed its admin facade.");
+            Check.Equal(finalPlayerCalendarPredicate,await Definition(playerCalendarPredicate),"Reapplied player calendar changed its private predicate.");
+            Check.True(await db.Database.SqlQuery<bool>($"""
+                SELECT NOT has_function_privilege({role},{playerCalendarFacade},'EXECUTE')
+                  AND NOT has_function_privilege({role},{playerCalendarPredicate},'EXECUTE')
+                  AND NOT EXISTS(SELECT 1 FROM hub.training_school_player_calendar)
+                  AND NOT EXISTS(SELECT 1 FROM hub.training_school_player_calendar_events)
+                  AND NOT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(
+                    coalesce(p.proacl,acldefault('f',p.proowner))) a
+                    WHERE p.oid IN ({playerCalendarFacade}::regprocedure,{playerCalendarPredicate}::regprocedure)
+                      AND a.grantee=0 AND a.privilege_type='EXECUTE') AS "Value"
+                """).SingleAsync(),"Player calendar reapplication seeded decisions or granted worker/public access.");
         }
         finally { await transaction.RollbackToSavepointAsync("school_day7_chain"); }
+        Check.Equal(finalPlayerCalendar,await Definition(playerCalendarFacade),"Recovery rehearsal failed to preserve installed player calendar facade.");
+        Check.Equal(finalPlayerCalendarPredicate,await Definition(playerCalendarPredicate),"Recovery rehearsal failed to preserve the player predicate.");
+        Check.Equal(finalPlayerCalendarAcl,await PlayerCalendarAcl(),"Recovery rehearsal changed installed player calendar privileges.");
         Check.Equal(finalPlayerHistory,await Definition(playerHistoryFacade),"Recovery rehearsal failed to preserve installed player unit history reader.");
         Check.Equal(finalPlayerHistoryAcl,await PlayerHistoryAcl(),"Recovery rehearsal changed installed player unit history privileges.");
         Check.Equal(finalPlayerTiming,await Definition(playerTimingFacade),"Recovery rehearsal failed to preserve installed player timing reader.");

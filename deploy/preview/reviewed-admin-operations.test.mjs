@@ -121,7 +121,7 @@ test('club administration operations are reached but never wrong verbs, trailing
       '/api/health/live','/api/openapi/v1.json'])
       assert.equal(permitted(method,path),false,method+' '+path);
   }
-  assert.equal(reviewedHiddenAdminEntries.length,114);
+  assert.equal(reviewedHiddenAdminEntries.length,116);
   for(const verb of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])
     assert.equal(permitted(verb,'/api/admin/access/users/password'),false);
 });
@@ -318,6 +318,23 @@ test('Player 360 recorded learning history exposes only the exact private GET',a
   assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
   assert.match(source,/ExcludeFromDescription\(\)/);
   assert.match(source,/WithName\("ReadAdminPlayerTrainingUnitHistory"\)/);
+});
+
+test('one player school calendar exposes only exact private read and save',async()=>{
+  const template='/api/admin/hub/players/{playerId}/school-calendar';
+  const path='/api/admin/hub/players/ci-player/school-calendar';
+  assert.equal(contract.paths[template],undefined);
+  assert.deepEqual(reviewedHiddenAdminEntries.filter(([,p])=>p===template),[['get',template],['post',template]]);
+  for(const method of ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']){
+    assert.equal(permitted(method,path),['GET','POST'].includes(method));
+    assert.equal(permitted(method,path+'/extra'),false);
+    assert.equal(permitted(method,'/api/admin/hub/players//school-calendar'),false);
+  }
+  const source=await repoFile('backend/src/LefteriaFc.Api/Hub/AdminTrainingSchoolPlayerCalendarEndpoints.cs');
+  assert.match(source,/RequireAuthorization\(WebAdminServices\.Policy\)/);
+  assert.match(source,/ExcludeFromDescription\(\)/);
+  assert.match(source,/WithName\("ReadAdminTrainingSchoolPlayerCalendar"\)/);
+  assert.match(source,/WithName\("SaveAdminTrainingSchoolPlayerCalendar"\)/);
 });
 
 test('delegated progress requires exact group and player private GET',async()=>{
