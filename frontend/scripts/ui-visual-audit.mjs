@@ -912,9 +912,22 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
       await page.clock.install({time:new Date(evaluated)});
       let actor=firstActor,role='super_admin',expired=false,academyGranted=true,progressStatus=200,progressState='not_enrolled';
       let calendarStatus=200,writeStatus=200,readVariant='valid',receiptVariant='valid',committedUnavailable=false,heldNext=null,badgeReads=0;
-      const requests=[],otherMutations=[],errors=[],detailReads={timing:0,history:0};
+      let personalHistoryStatus=200,personalHistoryVariant='valid',heldHistoryNext=null;
+      const requests=[],personalHistoryRequests=[],otherMutations=[],errors=[],detailReads={timing:0,history:0};
       const initial=id=>({player_id:id,revision:0,mode:'normal',not_before:null,not_before_local:null,reason:null,changed_at:null});
       const rules=new Map([[alpha.id,initial(alpha.id)],[beta.id,initial(beta.id)]]),requestIds=new Set();
+      const personalEvents=new Map([[alpha.id,[]],[beta.id,[]]]);
+      function recordRule(playerId,rule){
+        const events=personalEvents.get(playerId),previous=events.at(-1)?.after??{mode:'normal',not_before:null};
+        assert.equal(rule.revision,events.length+1);
+        events.push({revision:rule.revision,recorded_at:rule.changed_at,reason:rule.reason,before:structuredClone(previous),
+          after:{mode:rule.mode,not_before:rule.not_before}});rules.set(playerId,rule);
+      }
+      function personalHistoryFixture(playerId,cursor){
+        const events=personalEvents.get(playerId),entries=structuredClone(events.filter(row=>cursor===null||row.revision<cursor).slice(-25).reverse());
+        return {organization_id:owner,can_view_reasons:true,player_id:playerId,latest_revision:rules.get(playerId).revision,
+          initial_values:{mode:'normal',not_before:null},next_before_revision:entries.at(-1)?.revision>1?entries.at(-1).revision:null,entries};
+      }
       const snapshot=id=>({organization_id:owner,can_edit:true,evaluated_at:evaluated,rule:structuredClone(rules.get(id))});
       const session=()=>({user:{id:actor,username:'qa-player-calendar-'+actor.slice(-3),name:'Synthetic Calendar '+role,role,
         permissions:role==='super_admin'?['*:*']:role==='manager'?['academy:read','academy:write','training:read']:['academy:read','training:read_assigned'],
@@ -953,7 +966,7 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
               return send(422,{code:'training_school_player_calendar_invalid'});
             const dates={'2026-12-20T10:00':'2026-12-20T08:00:00Z','2027-07-20T10:00':'2027-07-20T07:00:00Z'};
             if(decision.mode==='not_before')assert.ok(Object.hasOwn(dates,decision.not_before_local));else assert.equal(decision.not_before_local,null);
-            rules.set(playerId,{player_id:playerId,revision:prior.revision+1,mode:decision.mode,
+            recordRule(playerId,{player_id:playerId,revision:prior.revision+1,mode:decision.mode,
               not_before:decision.mode==='not_before'?dates[decision.not_before_local]:null,not_before_local:decision.not_before_local,
               reason:decision.reason,changed_at:evaluated});
             if(committedUnavailable){committedUnavailable=false;return send(503,{code:'training_school_player_calendar_unavailable'});}
@@ -967,8 +980,30 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
             assert.equal(method,held.method);heldNext=null;
             // A held read stays a valid closed projection, so rejection must
             // come from context disposal rather than malformed fixture data.
-            if(method==='GET')payload.rule={...initial(playerId),revision:999,mode:'paused',reason:'Synthetic private held read',changed_at:evaluated};
+            if(method==='GET'&&!held.keepSnapshot)payload.rule={...initial(playerId),revision:999,mode:'paused',reason:'Synthetic private held read',changed_at:evaluated};
             held.entered();try{await held.wait;await send(200,payload);}catch{/* Context disposal aborts a held reply. */}finally{held.finished();}
+            return;
+          }
+          return send(200,payload);
+        }
+        const personalHistoryMatch=/^\/api\/admin\/hub\/players\/([^/]+)\/school-calendar-history$/.exec(pathname);
+        if(personalHistoryMatch){
+          const playerId=decodeURIComponent(personalHistoryMatch[1]),rawCursor=url.searchParams.get('before_revision');
+          personalHistoryRequests.push({actor,role,player_id:playerId,method,query:url.search});
+          assert.ok(rules.has(playerId));assert.equal(method,'GET');assert.equal(request.postData(),null);
+          assert.deepEqual([...url.searchParams.keys()],rawCursor===null?[]:['before_revision']);
+          if(rawCursor!==null){assert.match(rawCursor,/^[1-9][0-9]*$/);assert.ok(Number(rawCursor)<=2147483646);}
+          if(role!=='super_admin'||!academyGranted)return send(403,{code:'training_school_player_history_denied'});
+          if(personalHistoryStatus===401)expired=true;
+          if(personalHistoryStatus!==200)return send(personalHistoryStatus,{code:personalHistoryStatus===401?'not_authenticated':
+            personalHistoryStatus===403?'training_school_player_history_denied':'training_school_player_history_unavailable'});
+          const payload=personalHistoryFixture(playerId,rawCursor===null?null:Number(rawCursor)),held=heldHistoryNext;
+          if(personalHistoryVariant==='wrong-player')payload.player_id=playerId===alpha.id?beta.id:alpha.id;
+          if(personalHistoryVariant==='private-second-entry')payload.entries[1].actor_id='must-not-be-projected';
+          if(held){
+            heldHistoryNext=null;assert.ok(payload.entries.length>0);
+            payload.entries[0].reason='Synthetic private held history';
+            held.entered();try{await held.wait;await send(200,payload);}catch{/* An invalidated history may abort its held reply. */}finally{held.finished();}
             return;
           }
           return send(200,payload);
@@ -1004,6 +1039,15 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
       const refresh=panel.getByRole('button',{name:'Επανέλεγχος ατομικού κανόνα',exact:true});
       const mode=panel.getByLabel('Ατομικός κανόνας νέων ενοτήτων',{exact:true}),reason=panel.getByLabel('Αιτιολογία ατομικού κανόνα',{exact:true});
       const save=panel.getByRole('button',{name:'Αποθήκευση ατομικού κανόνα',exact:true});
+      const personalHistory=panel.getByTestId('school-player-calendar-history'),personalPage=personalHistory.getByTestId('school-player-history-page');
+      const personalRows=personalHistory.getByTestId('school-player-history-entries').locator('li');
+      const openPersonal=personalHistory.getByRole('button',{name:'Προβολή ατομικού ιστορικού',exact:true});
+      const refreshPersonal=personalHistory.getByRole('button',{name:'Νεότερες ατομικές αποφάσεις',exact:true});
+      const olderPersonal=personalHistory.getByRole('button',{name:'Παλαιότερες ατομικές αποφάσεις',exact:true});
+      const waitPersonal=async(player=alpha,before=null)=>{
+        await personalHistory.locator('[data-testid="school-player-history-page"][data-player-id="'+player.id+'"][data-latest="'+rules.get(player.id).revision+
+          '"][data-before="'+(before??'')+'"]').waitFor();
+      };
       const progressPanel=workspace.getByTestId('admin-player-training-progress'),refreshProgress=progressPanel.getByRole('button',{name:'Ανανέωση',exact:true});
       const back=workspace.getByRole('button',{name:'Πίσω στους παίκτες',exact:true});
       const waitSaved=async(player=alpha,revision=rules.get(player.id).revision)=>{
@@ -1034,6 +1078,9 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
         if(method==='POST'){await draft(nextMode(player));await save.click();}else await refresh.click();
         await held.started;return held;
       };
+      const holdPersonal=async()=>{
+        const held=gate('GET');heldHistoryNext=held;await refreshPersonal.click();await held.started;return held;
+      };
       const refreshSession=async expected=>{
         const response=page.waitForResponse(async response=>{
           if(new URL(response.url()).pathname!=='/api/admin/auth/me'||response.status()!==200)return false;
@@ -1046,6 +1093,8 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
         assert.equal(await page.getByTestId('school-player-calendar-saved').count(),0);
         assert.equal(await page.getByTestId('school-player-calendar-reason').count(),0);
         assert.equal(await page.getByTestId('school-player-calendar-notice').count(),0);
+        assert.equal(await page.getByTestId('school-player-history-page').count(),0);
+        assert.equal(await page.getByTestId('school-player-history-reason').count(),0);
       };
 
       await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);
@@ -1053,12 +1102,30 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
       assert.equal(requests.length,0,'The personal rule must load only on demand');
       await progressPanel.getByText('Δεν έχει ξεκινήσει η εκπαιδευτική διαδρομή.',{exact:true}).waitFor();
       await open.click();await waitSaved();assert.equal(requests.filter(row=>row.method==='POST').length,0);
+      assert.equal(personalHistoryRequests.length,0,'Decision history must load only on demand');
+      await openPersonal.click();await waitPersonal();assert.equal(await personalRows.count(),0);
+      assert.match(await personalHistory.getByTestId('school-player-history-empty').innerText(),/Δεν υπάρχουν καταγεγραμμένες ατομικές αποφάσεις/);
       assert.match(await saved.innerText(),/Δεν έχει καταγραφεί ατομική απόφαση/);
       await draft();await workspace.getByTestId('player360-unsaved-status').waitFor();
       page.once('dialog',dialog=>dialog.dismiss());await workspace.getByRole('button',{name:'Επισκόπηση',exact:true}).click();
       assert.equal(await mode.inputValue(),'paused');assert.equal(await panel.isVisible(),true);
       page.once('dialog',dialog=>dialog.dismiss());await refresh.click();assert.equal(await save.isEnabled(),true);
       await save.click();await waitSaved(alpha,1);await panel.getByTestId('school-player-calendar-notice').waitFor();
+      assert.equal(await personalPage.count(),0,'Saving must close history at the beginning of the operation');
+      await openPersonal.click();await waitPersonal();assert.equal(await personalRows.count(),1);
+      assert.match(await personalHistory.getByTestId('school-player-history-before').innerText(),/Χωρίς πρόσθετο ατομικό περιορισμό/);
+      assert.match(await personalHistory.getByTestId('school-player-history-after').innerText(),/Παύση νέων ψηφιακών ενοτήτων/);
+      assert.match(await personalHistory.getByTestId('school-player-history-reason').innerText(),/Synthetic personal decision 1/);
+      assert.ok(await personalHistory.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Personal history overflow '+viewport.name);
+      const historyViewport=await personalHistory.evaluate(node=>{
+        const header=document.querySelector('.admin-header');if(!header)throw Error('Missing admin header');
+        window.scrollBy({top:node.getBoundingClientRect().top-header.getBoundingClientRect().bottom-12,behavior:'instant'});
+        const box=node.getBoundingClientRect();return {top:box.top,bottom:box.bottom,height:box.height,
+          headerBottom:header.getBoundingClientRect().bottom,viewportHeight:window.innerHeight};
+      });
+      assert.ok(historyViewport.top>=historyViewport.headerBottom+11,'History title must clear the visible admin header: '+JSON.stringify(historyViewport));
+      assert.ok(historyViewport.bottom<=historyViewport.viewportHeight-1,'Compact history must fit the actual viewport: '+JSON.stringify(historyViewport));
+      await personalHistory.screenshot({path:path.join(artifacts,'admin-training-school-player-calendar-history-'+viewport.name+'.png'),animations:'disabled'});
       assert.equal(await workspace.getByTestId('player360-unsaved-status').count(),0);
       await refresh.click();await waitSaved(alpha,1);assert.equal(await reason.inputValue(),'');assert.equal(await panel.getByRole('checkbox').isChecked(),false);
       await submit('not_before','2026-12-20T10:00');assert.match(await saved.innerText(),/20 Δεκ/);
@@ -1073,7 +1140,7 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
       await saved.screenshot({path:path.join(artifacts,'admin-training-school-player-calendar-saved-'+viewport.name+'.png'),animations:'disabled'});
       await panel.locator('fieldset').screenshot({path:path.join(artifacts,'admin-training-school-player-calendar-form-'+viewport.name+'.png'),animations:'disabled'});
 
-      rules.set(alpha.id,{...rules.get(alpha.id),revision:5,mode:'not_before',not_before:'2025-07-20T08:00:00Z',not_before_local:'2025-07-20T11:00'});
+      recordRule(alpha.id,{...rules.get(alpha.id),revision:5,mode:'not_before',not_before:'2025-07-20T08:00:00Z',not_before_local:'2025-07-20T11:00'});
       const beforeHistorical=requests.filter(row=>row.method==='POST').length;
       await refresh.click();await waitSaved(alpha,5);assert.match(await saved.innerText(),/έχει περάσει/);
       assert.equal(requests.filter(row=>row.method==='POST').length,beforeHistorical,'Expiry must not fabricate a reset');
@@ -1082,6 +1149,7 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
         readVariant='valid';await refresh.click();await waitSaved();
       }
       calendarStatus=503;await refresh.click();await panel.getByRole('alert').waitFor();await noPrivate();
+      await openPersonal.click();await waitPersonal();assert.equal(await saved.count(),0,'History can load independently after a current-rule failure');
       calendarStatus=200;await refresh.click();await waitSaved();
       writeStatus=409;await draft();await save.click();await panel.getByRole('alert').waitFor();await noPrivate();
       writeStatus=200;await refresh.click();await waitSaved();
@@ -1102,9 +1170,11 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
       // These actual UI states mirror the distinct API boundaries: feature or
       // release disabled -> 503, unusable learning geography -> progress 403.
       for(const status of [503,403]){
+        await openPersonal.click();await waitPersonal();await personalPage.evaluate(node=>{node.dataset.fixtureIdentity='progress-independent';});
         await saved.evaluate(node=>{node.dataset.fixtureIdentity='independent';});progressStatus=status;await refreshProgress.click();
         await progressPanel.getByText(status===503?'Η εκπαιδευτική πρόοδος δεν είναι διαθέσιμη.':'Δεν επιτρέπεται η προβολή της εκπαιδευτικής προόδου.',{exact:true}).waitFor();
         assert.equal(await saved.getAttribute('data-fixture-identity'),'independent');
+        assert.equal(await personalPage.getAttribute('data-fixture-identity'),'progress-independent');
         await submit(nextMode(alpha));await refresh.click();await waitSaved();
       }
       progressStatus=200;progressState='available';await refreshProgress.click();await progressPanel.getByTestId('admin-training-progress-count').waitFor();
@@ -1116,10 +1186,68 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
       const detailCounts={...detailReads};await refresh.click();await waitSaved();await submit(nextMode(alpha));
       assert.equal(await timingRecord.getAttribute('data-fixture-identity'),'preserved');assert.equal(await historyPage.getAttribute('data-fixture-identity'),'preserved');
       assert.deepEqual(detailReads,detailCounts,'Personal calendar actions must preserve the open recorded detail siblings');
+      await openPersonal.click();await waitPersonal();await personalPage.evaluate(node=>{node.dataset.fixtureIdentity='badge-timer';});
+      const timerHistoryReads=personalHistoryRequests.length;
       await saved.evaluate(node=>{node.dataset.fixtureIdentity='badge-timer';});const timerRequests=requests.length,timerReads=badgeReads;
       const badgeRequest=page.waitForRequest(request=>new URL(request.url()).pathname.endsWith('/training-progress'));
       await page.clock.fastForward(30100);await badgeRequest;await progressPanel.getByTestId('admin-training-progress-count').waitFor();
       assert.ok(badgeReads>timerReads);assert.equal(await saved.getAttribute('data-fixture-identity'),'badge-timer');assert.equal(requests.length,timerRequests);
+      assert.equal(await personalPage.getAttribute('data-fixture-identity'),'badge-timer');assert.equal(personalHistoryRequests.length,timerHistoryReads);
+
+      // Extend the same synthetic immutable ledger for bounded history pages.
+      // The API/SQL suite separately proves persistence and snapshot isolation.
+      function appendHistory(){
+        const revision=rules.get(alpha.id).revision+1,mode=revision%3===0?'normal':revision%3===1?'paused':'not_before';
+        recordRule(alpha.id,{player_id:alpha.id,revision,mode,
+          not_before:mode==='not_before'?'2025-07-20T08:00:00Z':null,not_before_local:mode==='not_before'?'2025-07-20T11:00':null,
+          reason:'Synthetic recorded personal decision '+revision,changed_at:revision%2?'2026-12-12T12:00:00Z':evaluated});
+      }
+      while(rules.get(alpha.id).revision<30)appendHistory();
+      await refresh.click();await waitSaved(alpha,30);await openPersonal.click();await waitPersonal();
+      assert.equal(await personalRows.count(),25);assert.equal(await personalRows.first().getAttribute('data-testid'),'school-player-history-revision-30');
+      assert.equal(await personalRows.last().getAttribute('data-testid'),'school-player-history-revision-6');
+      await draft('not_before','2026-12-20T10:00');
+      const draftSnapshot=async()=>({mode:await mode.inputValue(),date:await panel.getByLabel('Ημερομηνία ατομικού κανόνα',{exact:true}).inputValue(),
+        reason:await reason.inputValue(),confirmed:await panel.getByRole('checkbox').isChecked(),guard:await workspace.getByTestId('player360-unsaved-status').innerText()});
+      const dirtySnapshot=await draftSnapshot(),historyOnlyWrites=requests.filter(row=>row.method==='POST').length;
+      appendHistory();await olderPersonal.click();await waitPersonal(alpha,6);
+      assert.deepEqual(await personalRows.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid'))),
+        [5,4,3,2,1].map(revision=>'school-player-history-revision-'+revision));
+      assert.equal(await olderPersonal.count(),0,'The oldest ordinary page must stop at revision1');
+      assert.match(await personalHistory.getByTestId('school-player-history-revision-5').getByTestId('school-player-history-after').innerText(),/2025/);
+      assert.deepEqual(await draftSnapshot(),dirtySnapshot);
+      await refreshPersonal.click();await waitPersonal();assert.equal(await personalRows.first().getAttribute('data-testid'),'school-player-history-revision-31');
+      assert.equal(await personalRows.first().locator('time').getAttribute('datetime'),'2026-12-12T12:00:00Z','Revision order must win over timestamp order');
+      assert.deepEqual(await draftSnapshot(),dirtySnapshot);assert.equal(await saved.getAttribute('data-revision'),'30','History cannot overwrite the current-rule snapshot');
+      page.once('dialog',dialog=>dialog.dismiss());await workspace.getByRole('button',{name:'Επισκόπηση',exact:true}).click();
+      assert.deepEqual(await draftSnapshot(),dirtySnapshot);assert.equal(await personalPage.count(),1);
+      for(const variant of ['wrong-player','private-second-entry']){
+        personalHistoryVariant=variant;await refreshPersonal.click();await personalHistory.getByRole('alert').waitFor();
+        assert.equal(await personalRows.count(),0);assert.doesNotMatch(await personalHistory.innerText(),/must-not-be-projected/);assert.deepEqual(await draftSnapshot(),dirtySnapshot);
+        personalHistoryVariant='valid';await refreshPersonal.click();await waitPersonal();
+      }
+      personalHistoryStatus=503;await refreshPersonal.click();await personalHistory.getByRole('alert').waitFor();assert.equal(await personalPage.count(),0);
+      assert.deepEqual(await draftSnapshot(),dirtySnapshot);personalHistoryStatus=200;await refreshPersonal.click();await waitPersonal();
+      assert.equal(requests.filter(row=>row.method==='POST').length,historyOnlyWrites,'History navigation or recovery must not submit a decision');
+
+      let heldPersonal=await holdPersonal();
+      page.once('dialog',dialog=>dialog.accept());await refresh.click();await waitSaved(alpha,31);assert.equal(await personalPage.count(),0);
+      await heldPersonal.release();assert.equal(await personalPage.count(),0);assert.doesNotMatch(await panel.innerText(),/Synthetic private held history/);
+      await openPersonal.click();await waitPersonal();
+      const pendingParent=gate('GET');pendingParent.keepSnapshot=true;heldNext=pendingParent;
+      await refresh.click();await pendingParent.started;const pendingHistoryReads=personalHistoryRequests.length;
+      assert.equal(await personalHistory.count(),0,'History must not reopen during a pending parent operation');
+      await pendingParent.release();await waitSaved(alpha,31);assert.equal(personalHistoryRequests.length,pendingHistoryReads);
+      await openPersonal.click();await waitPersonal();heldPersonal=await holdPersonal();
+      await submit(nextMode(alpha));assert.equal(await personalPage.count(),0);await heldPersonal.release();assert.equal(await personalPage.count(),0);
+      await openPersonal.click();await waitPersonal();heldPersonal=await holdPersonal();
+      committedUnavailable=true;await draft(nextMode(alpha));await save.click();await panel.getByRole('alert').waitFor();await noPrivate();
+      await heldPersonal.release();await noPrivate();await openPersonal.click();await waitPersonal();
+      assert.equal(await saved.count(),0,'History after an uncertain save must not recreate or overwrite form state');
+      assert.equal(await personalRows.first().getByTestId('school-player-history-reason').innerText(),'Αιτιολογία: '+rules.get(alpha.id).reason);
+      await refresh.click();await waitSaved();assert.equal(await personalPage.count(),0);
+      assert.equal(await timingRecord.getAttribute('data-fixture-identity'),'preserved');assert.equal(await historyPage.getAttribute('data-fixture-identity'),'preserved');
+      assert.deepEqual(detailReads,detailCounts);
 
       await draft(nextMode(alpha));page.once('dialog',dialog=>dialog.accept());await workspace.getByRole('button',{name:'Επισκόπηση',exact:true}).click();
       assert.equal(await panel.count(),0);await workspace.getByTestId('admin-player360-training-tab').click();await open.click();await waitSaved();
@@ -1140,6 +1268,57 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
       await refreshSession({id:secondActor,role:'super_admin'});await panel.waitFor({state:'hidden'});await noPrivate();await held.release();await noPrivate();
       assert.equal(requests.length,actorRequests);assert.equal(page.url(),actorUrl);assert.equal(await page.evaluate(()=>window.__lfPlayerCalendarDocument),'same-document');
       await openPlayer(alpha);await open.click();await waitSaved();assert.equal(await panel.getByTestId('school-player-calendar-notice').count(),0);
+
+      // Exercise the history response itself across actual context changes;
+      // a held parent mutation would already invalidate it at operation start.
+      await openPersonal.click();await waitPersonal();heldPersonal=await holdPersonal();
+      const historyActorReads=personalHistoryRequests.length,historyActorUrl=page.url();actor=firstActor;
+      await refreshSession({id:firstActor,role:'super_admin'});await panel.waitFor({state:'hidden'});await noPrivate();
+      await heldPersonal.release();await noPrivate();assert.equal(personalHistoryRequests.length,historyActorReads);
+      assert.equal(page.url(),historyActorUrl);assert.equal(await page.evaluate(()=>window.__lfPlayerCalendarDocument),'same-document');
+      await openPlayer(alpha);await open.click();await waitSaved();await openPersonal.click();await waitPersonal();
+      heldPersonal=await holdPersonal();await back.click();await openPlayer(beta);await open.click();await waitSaved(beta);
+      await openPersonal.click();await waitPersonal(beta);await heldPersonal.release();assert.equal(await personalPage.getAttribute('data-player-id'),beta.id);
+      assert.doesNotMatch(await personalHistory.innerText(),/Synthetic private held history/);
+      await back.click();await openPlayer(alpha);await open.click();await waitSaved();await openPersonal.click();await waitPersonal();
+      heldPersonal=await holdPersonal();await personalHistory.getByRole('button',{name:'Απόκρυψη ατομικού ιστορικού',exact:true}).click();
+      assert.equal(await personalPage.count(),0);await openPersonal.click();await waitPersonal();await heldPersonal.release();
+      assert.doesNotMatch(await personalHistory.innerText(),/Synthetic private held history/);
+      heldPersonal=await holdPersonal();await workspace.getByRole('button',{name:'Επισκόπηση',exact:true}).click();await noPrivate();
+      await heldPersonal.release();await noPrivate();await workspace.getByTestId('admin-player360-training-tab').click();await open.click();await waitSaved();
+      for(const boundary of ['visibility','pagehide']){
+        await openPersonal.click();await waitPersonal();heldPersonal=await holdPersonal();
+        if(boundary==='visibility')await page.evaluate(()=>{
+          Object.defineProperty(document,'hidden',{configurable:true,value:true});Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+          document.dispatchEvent(new Event('visibilitychange'));
+        });else await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+        await noPrivate();await heldPersonal.release();await noPrivate();
+        if(boundary==='visibility')await page.evaluate(()=>{delete document.hidden;delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+        await open.click();await waitSaved();assert.equal(await personalPage.count(),0);
+      }
+      await openPersonal.click();await waitPersonal();heldPersonal=await holdPersonal();const historyOwnerReads=personalHistoryRequests.length;
+      academyGranted=false;await refreshSession({id:actor,role:'super_admin'});await panel.waitFor({state:'hidden'});
+      await heldPersonal.release();await noPrivate();assert.equal(personalHistoryRequests.length,historyOwnerReads);
+      academyGranted=true;await reopen();await openPersonal.click();await waitPersonal();heldPersonal=await holdPersonal();
+      const historyRoleReads=personalHistoryRequests.length;role='manager';await refreshSession({role:'manager'});await panel.waitFor({state:'hidden'});
+      await heldPersonal.release();await noPrivate();
+      await page.goto(base+groupDirectory,{waitUntil:'domcontentloaded'});await roster.waitFor();
+      await roster.getByRole('listitem').filter({hasText:alpha.name}).getByTestId('admin-open-player-360').click();await workspace.getByTestId('admin-player360-training-tab').click();
+      await workspace.getByTestId('admin-scoped-training-progress').locator('.metrics strong').first().waitFor();
+      assert.equal(await personalHistory.count(),0);assert.equal(personalHistoryRequests.length,historyRoleReads);
+      role='coach';await refreshSession({role:'coach'});await page.getByText('Δεν υπάρχουν διαθέσιμες ενέργειες για αυτό το τμήμα.',{exact:true}).waitFor();
+      assert.equal(await personalHistory.count(),0);assert.equal(personalHistoryRequests.length,historyRoleReads);
+      role='super_admin';await reopen();
+
+      // A current history denial revokes the whole calendar family even while
+      // its parent has unsaved inputs. Progress-only denial remains local.
+      for(const status of [403,401]){
+        await openPersonal.click();await waitPersonal();await draft(nextMode(alpha));personalHistoryStatus=status;
+        await refreshPersonal.click();
+        if(status===401)await page.waitForURL(url=>url.pathname==='/admin/login');else await panel.waitFor({state:'hidden'});
+        await noPrivate();assert.equal(await page.getByTestId('admin-player-360-workspace').count(),0);
+        personalHistoryStatus=200;expired=false;await reopen();
+      }
       for(const boundary of ['visibility','pagehide']){
         held=await hold('POST');
         if(boundary==='visibility')await page.evaluate(()=>{
@@ -1163,13 +1342,15 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
       role='coach';await refreshSession({role:'coach'});await page.getByText('Δεν υπάρχουν διαθέσιμες ενέργειες για αυτό το τμήμα.',{exact:true}).waitFor();
       assert.equal(await panel.count(),0);assert.equal(requests.length,roleRequests);
 
-      role='super_admin';await reopen();calendarStatus=403;await refresh.click();await panel.waitFor({state:'hidden'});await noPrivate();
+      role='super_admin';await reopen();await openPersonal.click();await waitPersonal();heldPersonal=await holdPersonal();
+      calendarStatus=403;await refresh.click();await panel.waitFor({state:'hidden'});await noPrivate();await heldPersonal.release();await noPrivate();
       assert.equal(await page.getByTestId('admin-player-360-workspace').count(),0,'Calendar denial must clear the parent player workspace');
       calendarStatus=200;await reopen();writeStatus=403;await draft(nextMode(alpha));await save.click();await panel.waitFor({state:'hidden'});await noPrivate();
       writeStatus=200;await reopen();held=await hold('GET');progressStatus=401;await refreshProgress.click();await page.waitForURL(url=>url.pathname==='/admin/login');
       await held.release();await noPrivate();
       expired=false;progressStatus=200;await reopen();writeStatus=401;await draft(nextMode(alpha));await save.click();await page.waitForURL(url=>url.pathname==='/admin/login');await noPrivate();
       assert.deepEqual(requests.filter(row=>row.role!=='super_admin'),[]);assert.deepEqual(otherMutations,[]);assert.deepEqual(errors,[]);
+      assert.deepEqual(personalHistoryRequests.filter(row=>row.role!=='super_admin'||row.method!=='GET'),[]);
       results.push({viewport:viewport.name,route:'academy-player360-prospective-lesson-calendar',status:'passed',requests,
         reads:requests.filter(row=>row.method==='GET').length,writes:requests.filter(row=>row.method==='POST').length,
         expectedStatuses:[401,403,409,422,503],checks:['on-demand','pre-enrollment-default-and-save','unassigned-player','pause-date-reset-readback',
@@ -1178,6 +1359,15 @@ async function verifyPlayerTrainingSchoolCalendar(browser,base,artifacts){
           'progress-flags-off-503-independence','progress-geography-403-independence','preserved-progress-timing-history','badge-timer-preserves-calendar',
           'held-player-read','held-close-reopen','held-mutation-same-role-actor','held-mutation-visibility','held-mutation-pagehide','held-mutation-owner',
           'held-mutation-role','zero-manager-coach-requests','read-and-save-denial-clear-parent','parent-expiry-discards-held-read','save-expiry']});
+      results.push({viewport:viewport.name,route:'academy-player360-personal-calendar-history',status:'passed',requests:personalHistoryRequests,
+        reads:personalHistoryRequests.length,writes:personalHistoryRequests.filter(row=>row.method!=='GET').length,expectedStatuses:[401,403,503],
+        checks:['on-demand','baseline-empty','saved-before-after-reason','pre-enrollment','unassigned-player','fixed25-page-replacement','oldest-page-stops-at-revision1',
+          'append-between-pages','live-head-refresh','historical-dates','revision-order-with-backward-timestamps','closed-nonfirst-entry','unavailable-retry',
+          'draft-mode-date-reason-confirmation-preserved','dirty-navigation-guard-preserved','no-history-mutations','progress503-and403-independence',
+          'current-rule-failure-independent-history','parent-read-start-invalidates-history','parent-busy-blocks-history','confirmed-save-invalidates-held-history',
+          'committed503-save-history-recovery','adjacent-recorded-cards-preserved','badge-timer-preserves-history','held-same-role-actor','held-player',
+          'held-close-reopen','held-tab-unmount','held-visibility','held-pagehide','held-owner','held-role','zero-manager-coach-requests',
+          'history401-and403-clear-dirty-parent','parent403-discards-held-history']});
     }finally{for(const release of releases)release();await context.close();}
   }
   return results;

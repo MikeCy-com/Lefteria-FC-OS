@@ -1,5 +1,6 @@
 <script lang="ts">
   import {flushSync,onMount,untrack} from 'svelte';
+  import AdminTrainingSchoolPlayerCalendarHistory from './AdminTrainingSchoolPlayerCalendarHistory.svelte';
   import {mayLeaveProfile,profileEditState,type ProfileEditState} from './player360-edit-guard.ts';
   import type {SchoolCalendarMode} from './training-school-calendar.ts';
   import {readSchoolPlayerCalendar,schoolPlayerCalendarUrl,schoolPlayerCalendarDecision,schoolPlayerCalendarReceipt,
@@ -10,7 +11,8 @@
   }=$props();
   let expanded=$state(false),calendar=$state.raw<SchoolPlayerCalendar|null>(null),mode=$state<SchoolCalendarMode>('normal');
   let date=$state(''),reason=$state(''),confirmed=$state(false),busy=$state(false),saving=$state(false),error=$state(''),notice=$state('');
-  let alive=false,epoch=0,active:AbortController|null=null,loadedContext='';
+  let epoch=$state(0);
+  let alive=false,active:AbortController|null=null,loadedContext='';
   const record=$derived(calendar?.rule);
   const ready=$derived(canEdit&&!busy&&!!record&&canSaveSchoolPlayerCalendar(record,mode,date,reason.trim(),confirmed));
   const dirty=$derived(!!record&&(mode!==record.mode||(mode==='not_before'&&date!==record.not_before_local)||reason.length>0||confirmed));
@@ -112,6 +114,8 @@
           <button class="admin-primary" type="button" disabled={!ready} onclick={()=>void run(true)}>Αποθήκευση ατομικού κανόνα</button>
         </fieldset>
       {/if}
+      <AdminTrainingSchoolPlayerCalendarHistory {actorId} {playerId} {playerName} canView={canEdit&&!busy} contextRevision={epoch}
+        onExpired={()=>{close();onExpired();}} onRevoked={()=>{close();onRevoked();}}/>
       <p class="admin-muted note" data-testid="school-player-calendar-boundary">Οι περιορισμοί της σχολής, της ηλικιακής κατηγορίας, όλων των τρεχόντων κύριων ή πρόσθετων τμημάτων και του παίκτη ισχύουν μαζί. Η επιλογή «Χωρίς πρόσθετο ατομικό περιορισμό» αφαιρεί μόνο τον προσωπικό περιορισμό. Η παράδοση απαιτεί επίσης επιλεξιμότητα, εγκεκριμένο υλικό και την απαιτούμενη πρόοδο.</p>
       <p class="admin-muted note" data-testid="school-player-calendar-existing">Η απόφαση μπορεί να αποθηκευτεί πριν από την εγγραφή στη διαδρομή. Ο περιορισμός δεν αλλάζει την εγγραφή, τα ήδη παραδομένα μαθήματα, τις αξιολογήσεις, την εξάσκηση, τους αποθηκευμένους χρόνους, την πρόοδο ή τις υπενθυμίσεις.</p>
     {/if}

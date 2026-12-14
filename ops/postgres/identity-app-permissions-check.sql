@@ -1210,6 +1210,8 @@ BEGIN
     THEN RAISE EXCEPTION 'training_school_player_calendar_mobile_runtime_boundary'; END IF;
   IF has_function_privilege(current_user,'hub.admin_training_school_group_calendar_history(text,text,integer)','EXECUTE')
     THEN RAISE EXCEPTION 'training_school_group_history_mobile_runtime_boundary'; END IF;
+  IF has_function_privilege(current_user,'hub.admin_training_school_player_calendar_history(text,text,integer)','EXECUTE')
+    THEN RAISE EXCEPTION 'training_school_player_history_mobile_runtime_boundary'; END IF;
   IF has_function_privilege(current_user,'hub.read_admin_player_training_unit_timing(text,text,text)','EXECUTE')
     THEN RAISE EXCEPTION 'training_unit_timing_mobile_runtime_boundary'; END IF;
   IF has_function_privilege(current_user,'hub.read_admin_player_training_unit_history(text,text,text,integer,integer)','EXECUTE')
