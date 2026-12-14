@@ -537,6 +537,7 @@ BEGIN
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
                   'hub.read_admin_scoped_training_progress(text,text,text)'::regprocedure,
                   'hub.read_admin_player_training_progress(text,text,text)'::regprocedure,
+                  'hub.read_admin_player_training_unit_timing(text,text,text)'::regprocedure,
                   'hub.admin_queue_training_cohort_brief(text,text,text,text)'::regprocedure,
                   'hub.admin_manage_training_cohort_schedule(text,text,integer,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
@@ -971,6 +972,13 @@ BEGIN
       WHERE p.oid='hub.admin_training_school_group_calendar_history(text,text,integer)'::regprocedure
         AND a.grantee=0 AND a.privilege_type='EXECUTE')
     THEN RAISE EXCEPTION 'training_school_group_history_admin_runtime_boundary'; END IF;
+  IF NOT has_function_privilege(current_user,'hub.read_admin_player_training_unit_timing(text,text,text)','EXECUTE')
+    OR has_function_privilege(mobile_name,'hub.read_admin_player_training_unit_timing(text,text,text)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+      aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hub.read_admin_player_training_unit_timing(text,text,text)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+    THEN RAISE EXCEPTION 'training_unit_timing_admin_runtime_boundary'; END IF;
   RAISE NOTICE 'Web-admin auth permission checks passed; all fictional probe writes will roll back';
 END
 $checks$;

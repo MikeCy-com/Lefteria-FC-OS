@@ -14,6 +14,7 @@ import { chromium } from 'playwright';
 import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
+import { educationalCatalog } from '../src/lib/mobile/training-achievements.ts';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = process.env.LEFTERIA_UI_ARTIFACTS || await mkdtemp(path.join(os.tmpdir(), 'lefteria-ui-'));
@@ -505,6 +506,248 @@ function colorLuminance(cssColor) {
 function textContrast(foreground, background) {
   const a = colorLuminance(foreground), b = colorLuminance(background);
   return (Math.max(a,b) + .05) / (Math.min(a,b) + .05);
+}
+
+// This private Player 360 journey uses the real layout, roster and auth-refresh
+// lifecycle. Responses are synthetic; restricted HTTP/SQL checks are separate.
+async function verifyPlayerTrainingUnitTiming(browser,base,artifacts){
+  const owner='lefteria_fc_academy',group='11111111-1111-4111-8111-111111111119';
+  const alpha={id:'qa-unit-alpha',name:'Synthetic Unit Alpha',team_id:null,academy_group_ids:[group]};
+  const beta={id:'qa-unit-beta',name:'Synthetic Unit Beta',team_id:null,academy_group_ids:[group]};
+  const directory='/admin/groups?organization_id='+owner+'&view=players';
+  const groupDirectory='/admin/groups?organization_id='+owner+'&group_id='+group+'&tab=players';
+  const firstActor='11111111-1111-4111-8111-111111111131',secondActor='11111111-1111-4111-8111-111111111132';
+  const result=[],released='2026-03-27T09:10:11Z';
+  const at=hours=>new Date(Date.parse(released)+hours*3600000).toISOString();
+  function fixture(playerId,variant){
+    const root={organization_id:owner,player_id:playerId,evaluated_at:'2026-12-14T12:00:00Z',status:'recorded'};
+    if(['not_enrolled','not_assigned'].includes(variant))return {...root,status:variant,unit:null};
+    const unit={unit_number:playerId===alpha.id?7:13,released_at:released,lesson_completed:true,assessment_completed:false,
+      practice_at:at(72),quiz_at:at(240),next_at:at(336),
+      cadence:{next_hours:336,practice_hours:72,band:'U10',all_revision:2,band_revision:4},
+      assessment:{quiz_hours:240,band:'U12',all_revision:7,band_revision:1}};
+    if(['baseline','reset','practice-later','assessment-later'].includes(variant)){
+      unit.cadence={next_hours:168,practice_hours:48,band:null,all_revision:0,band_revision:0};
+      unit.assessment={quiz_hours:96,band:null,all_revision:0,band_revision:0};
+      if(variant==='reset'){
+        unit.cadence={...unit.cadence,band:'U10',all_revision:9};
+        unit.assessment={...unit.assessment,band:'U14',band_revision:12};
+      }else if(variant==='practice-later')unit.cadence={next_hours:168,practice_hours:168,band:'U12',all_revision:1,band_revision:0};
+      else if(variant==='assessment-later')unit.assessment={quiz_hours:672,band:'U10',all_revision:0,band_revision:3};
+      unit.practice_at=at(unit.cadence.practice_hours);unit.quiz_at=at(unit.assessment.quiz_hours);unit.next_at=at(unit.cadence.next_hours);
+    }
+    if(variant==='replacement')unit.lesson_completed=false;
+    return {...root,unit};
+  }
+  for(const viewport of [{name:'phone',width:390,height:844},{name:'desktop',width:1440,height:900}]){
+    const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR',reducedMotion:'reduce'});
+    const releases=new Set();
+    try{
+      const page=await context.newPage();page.setDefaultTimeout(12000);
+      await page.clock.install({time:new Date('2026-12-14T12:00:00Z')});
+      let actor=firstActor,role='super_admin',expired=false,academyGranted=true,variant='recorded',timingStatus=200,badgeStatus=200;
+      let timingGate=null,badgeGate=null,badgeReads=0;
+      const timingRequests=[],nonGetRequests=[],errors=[];
+      const session=()=>({user:{id:actor,username:'qa-unit-'+actor.slice(-3),name:'Synthetic Unit '+role,role,
+        permissions:role==='super_admin'?['*:*']:role==='manager'?['academy:read','academy:write','training:read']:['academy:read','training:read_assigned'],
+        organizations:academyGranted?[{id:owner,name:'Synthetic Academy'}]:[{id:'lefteria_fc',name:'Synthetic First Team'}]},expires_at:'2090-01-01T00:00:00Z'});
+      const achievements=playerId=>({organization_id:owner,player_id:playerId,status:'available',catalog_version:1,
+        items:educationalCatalog.map((item,index)=>({code:item.code,target:item.target,progress:index===0?1:0,earned:index===0}))});
+      page.on('pageerror',error=>errors.push(error.stack??error.message));
+      await context.route('**/*',route=>new URL(route.request().url()).origin===new URL(base).origin?route.continue():route.abort());
+      await page.route('**/api/admin/**',async route=>{
+        const request=route.request(),url=new URL(request.url()),pathname=url.pathname;
+        const send=(status,json)=>route.fulfill({status,json});
+        if(request.method()!=='GET'){nonGetRequests.push({role,method:request.method(),pathname});return send(403,{});}
+        if(pathname==='/api/admin/auth/me')return send(expired?401:200,expired?{code:'not_authenticated'}:session());
+        const selectedOwner=url.searchParams.get('organization_id');
+        if(pathname==='/api/admin/football/audiences')return send(200,{organization_id:selectedOwner,ready:true,unassigned_players:0,
+          groups:selectedOwner===owner?[{id:group,name:'Synthetic Unit Group',kind:'academy_group',active_players:2}]:[]});
+        if(pathname==='/api/admin/football/players'||pathname==='/api/admin/football/group-players')return send(200,{
+          organization_id:selectedOwner,ready:true,offset:0,limit:Number(url.searchParams.get('limit')??20),total:selectedOwner===owner?2:0,players:selectedOwner===owner?[alpha,beta]:[],
+          ...(pathname.endsWith('group-players')?{group_id:group}:{})});
+        const timingMatch=/^\/api\/admin\/hub\/players\/([^/]+)\/training-unit-timing$/.exec(pathname);
+        if(timingMatch){
+          const playerId=decodeURIComponent(timingMatch[1]);
+          assert.ok([alpha.id,beta.id].includes(playerId));assert.equal(url.search,'');assert.equal(request.postData(),null);
+          timingRequests.push({actor,role,player_id:playerId,method:request.method()});
+          if(role!=='super_admin'||!academyGranted)return send(403,{code:'training_unit_timing_denied'});
+          if(timingStatus===401)expired=true;
+          if(timingStatus!==200)return send(timingStatus,{code:timingStatus===401?'not_authenticated':timingStatus===403?'training_unit_timing_denied':'training_unit_timing_unavailable'});
+          const payload=fixture(playerId,variant),gate=timingGate;
+          if(gate){
+            timingGate=null;if(payload.unit)payload.unit.unit_number=499;gate.entered();
+            try{await gate.wait;await send(200,payload);}catch{/* A cleared card may abort its held reply. */}finally{gate.finished();}
+            return;
+          }
+          return send(200,payload);
+        }
+        const badgeMatch=/^\/api\/admin\/hub\/players\/([^/]+)\/training-progress$/.exec(pathname);
+        if(badgeMatch){
+          badgeReads++;const playerId=decodeURIComponent(badgeMatch[1]),status=badgeStatus,gate=badgeGate;if(status===401)expired=true;
+          if(gate){badgeGate=null;gate.entered();try{await gate.wait;return await send(status,status===200?achievements(playerId):{});}
+            catch{return;}finally{gate.finished();}}
+          return send(status,status===200?achievements(playerId):{code:status===401?'not_authenticated':'training_progress_denied'});
+        }
+        const scopedMatch=/^\/api\/admin\/hub\/groups\/[^/]+\/players\/([^/]+)\/training-progress$/.exec(pathname);
+        if(scopedMatch)return send(200,{organization_id:owner,player_id:decodeURIComponent(scopedMatch[1]),group_id:group,status:'available',scope:'location',
+          released_units:7,completed_lessons:5,assessed_units:3,practice_units:2});
+        return send(503,{code:'isolated_backend_unavailable'});
+      });
+      const roster=page.getByTestId('admin-players-list'),workspace=page.getByTestId('admin-player-360-workspace');
+      const progress=workspace.getByTestId('admin-player-training-progress'),card=progress.getByTestId('admin-player-training-unit-timing');
+      const openCard=card.getByRole('button',{name:'Προβολή χρόνων ενότητας',exact:true});
+      const refreshCard=card.getByRole('button',{name:'Επανέλεγχος χρόνων ενότητας',exact:true});
+      const refreshBadges=progress.getByRole('button',{name:'Ανανέωση',exact:true});
+      const record=card.getByTestId('player-unit-timing-record');
+      const openPlayer=async player=>{
+        await roster.getByRole('listitem').filter({hasText:player.name}).getByTestId('admin-open-player-360').click();
+        await workspace.getByTestId('admin-player360-training-tab').click();await openCard.waitFor();
+      };
+      const back=()=>workspace.getByRole('button',{name:'Πίσω στους παίκτες',exact:true}).click();
+      const waitRecord=async(playerId=alpha.id,status='recorded')=>{
+        await card.locator('[data-testid="player-unit-timing-record"][data-player-id="'+playerId+'"][data-status="'+status+'"]').waitFor();
+      };
+      function gate(){
+        let release,entered,finished;
+        const wait=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;}),done=new Promise(resolve=>{finished=resolve;});
+        releases.add(release);return {wait,entered,finished,started,release:async()=>{release();await done;releases.delete(release);}};
+      }
+      async function holdTiming(){
+        const held=gate();timingGate=held;await refreshCard.click();await held.started;
+        return async()=>{await held.release();await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));};
+      }
+      const refreshSession=async expected=>{
+        const response=page.waitForResponse(async response=>{
+          if(new URL(response.url()).pathname!=='/api/admin/auth/me'||response.status()!==200)return false;
+          const value=await response.json();return Object.entries(expected).every(([key,wanted])=>value.user[key]===wanted);
+        });
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        const value=await(await response).json();for(const [key,wanted] of Object.entries(expected))assert.equal(value.user[key],wanted);
+        return value;
+      };
+      await page.goto(base+directory,{waitUntil:'domcontentloaded'});await roster.waitFor();
+      await page.evaluate(()=>{window.__lfUnitTimingDocument='same-document';});
+      await openPlayer(alpha);assert.equal(timingRequests.length,0,'Timing must load only on demand');
+      await openCard.click();await waitRecord();
+      const cyprus=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',dateStyle:'medium',timeStyle:'short'});
+      for(const [field,hours] of [['practice',72],['quiz',240],['next',336]]){
+        const time=card.getByTestId('player-unit-timing-'+field);
+        assert.equal(await time.getAttribute('datetime'),at(hours));assert.equal(await time.innerText(),cyprus.format(new Date(at(hours))));
+      }
+      assert.equal(await card.getByTestId('player-unit-timing-released').getAttribute('datetime'),released);
+      assert.match(await card.getByTestId('player-unit-timing-cadence-pin').innerText(),/Σχολή #2 · U10 #4/);
+      assert.match(await card.getByTestId('player-unit-timing-assessment-pin').innerText(),/Σχολή #7 · U12 #1/);
+      assert.match(await card.getByTestId('player-unit-timing-boundary').innerText(),/δεν επιβεβαιώνουν σημερινή πρόσβαση ή παράδοση/);
+      assert.equal(await progress.getByTestId('admin-training-progress-count').locator('strong').innerText(),'1 / 7');
+      assert.ok(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Unit timing card overflow '+viewport.name);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'Player360 horizontal overflow '+viewport.name);
+      await card.screenshot({path:path.join(artifacts,'admin-player-training-unit-timing-'+viewport.name+'.png'),animations:'disabled'});
+
+      // Run the real 30-second badge timer while its response is held. The
+      // open timing record must survive loading and success without any read.
+      await record.evaluate(node=>{node.dataset.fixtureIdentity='preserved';});
+      const priorTiming=timingRequests.length,priorBadges=badgeReads,badges=gate();badgeGate=badges;
+      await page.clock.fastForward(30100);await badges.started;
+      await progress.getByText('Επαλήθευση πρόσβασης…',{exact:true}).waitFor();
+      assert.equal(await record.getAttribute('data-fixture-identity'),'preserved');
+      await badges.release();await progress.getByTestId('admin-training-progress-count').waitFor();
+      assert.equal(await record.getAttribute('data-fixture-identity'),'preserved');assert.equal(timingRequests.length,priorTiming);assert.ok(badgeReads>priorBadges);
+
+      for(const state of ['not_enrolled','not_assigned']){
+        variant=state;await refreshCard.click();await waitRecord(alpha.id,state);
+        assert.equal(await card.getByTestId('player-unit-timing-number').count(),0);assert.ok(await card.getByTestId('player-unit-timing-empty').isVisible());
+      }
+      variant='baseline';await refreshCard.click();await waitRecord();
+      assert.equal(await card.getByTestId('player-unit-timing-cadence-pin').innerText(),'Αρχικοί χρόνοι · εκδόσεις 0');
+      assert.equal(await card.getByTestId('player-unit-timing-assessment-pin').innerText(),'Αρχικοί χρόνοι · εκδόσεις 0');
+      variant='reset';await refreshCard.click();await waitRecord();
+      assert.match(await card.getByTestId('player-unit-timing-cadence-pin').innerText(),/Σχολή #9 · U10 #0/);
+      assert.match(await card.getByTestId('player-unit-timing-assessment-pin').innerText(),/Σχολή #0 · U14 #12/);
+      for(const state of ['practice-later','assessment-later']){
+        variant=state;await refreshCard.click();await waitRecord();
+        const expected=fixture(alpha.id,state).unit;
+        assert.equal(await card.getByTestId('player-unit-timing-practice').getAttribute('datetime'),expected.practice_at);
+        assert.equal(await card.getByTestId('player-unit-timing-quiz').getAttribute('datetime'),expected.quiz_at);
+        assert.equal(await card.getByTestId('player-unit-timing-next').getAttribute('datetime'),expected.next_at);
+      }
+      variant='replacement';await refreshCard.click();await waitRecord();
+      assert.equal(await card.getByTestId('player-unit-timing-lesson').innerText(),'Δεν έχει καταγραφεί');
+      assert.equal(await card.getByTestId('player-unit-timing-released').getAttribute('datetime'),released);
+      variant='recorded';timingStatus=503;await refreshCard.click();await card.getByRole('alert').waitFor();assert.equal(await record.count(),0);
+      timingStatus=200;await refreshCard.click();await waitRecord();
+
+      let releaseHeld=await holdTiming();await back();await openPlayer(beta);
+      assert.equal(await record.count(),0);await openCard.click();await waitRecord(beta.id);await releaseHeld();
+      assert.equal(await card.getByTestId('player-unit-timing-number').innerText(),'Ενότητα 13');
+      assert.equal(await page.evaluate(()=>window.__lfUnitTimingDocument),'same-document');
+
+      // A real auth/me refresh changes only the Super Admin identity in this
+      // document. The old actor's private response must not restore any card.
+      releaseHeld=await holdTiming();const actorReads=timingRequests.length,actorUrl=page.url();actor=secondActor;
+      await refreshSession({id:secondActor,role:'super_admin'});await card.waitFor({state:'hidden'});
+      await releaseHeld();assert.equal(await record.count(),0);assert.equal(timingRequests.length,actorReads);
+      assert.equal(page.url(),actorUrl);assert.equal(await page.evaluate(()=>window.__lfUnitTimingDocument),'same-document');
+      await openPlayer(alpha);assert.equal(await record.count(),0);await openCard.click();await waitRecord();
+
+      releaseHeld=await holdTiming();
+      await page.evaluate(()=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      assert.equal(await record.count(),0);await releaseHeld();assert.equal(await record.count(),0);
+      await page.evaluate(()=>{delete document.hidden;delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+      await openCard.waitFor();await openCard.click();await waitRecord();
+      releaseHeld=await holdTiming();await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+      assert.equal(await record.count(),0);await releaseHeld();assert.equal(await record.count(),0);
+      await openCard.click();await waitRecord();
+
+      releaseHeld=await holdTiming();const ownerReads=timingRequests.length;academyGranted=false;
+      const ownerSession=await refreshSession({id:actor,role:'super_admin'});
+      assert.deepEqual(ownerSession.user.organizations,[{id:'lefteria_fc',name:'Synthetic First Team'}]);
+      await card.waitFor({state:'hidden'});await releaseHeld();assert.equal(await record.count(),0);assert.equal(timingRequests.length,ownerReads);
+      academyGranted=true;await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);await openCard.click();await waitRecord();
+
+      // An observed denial from the achievements endpoint invalidates an
+      // open/held timing card even when auth/me still says Super Admin.
+      releaseHeld=await holdTiming();badgeStatus=403;await refreshBadges.click();
+      await progress.getByText('Δεν επιτρέπεται η προβολή της εκπαιδευτικής προόδου.',{exact:true}).waitFor();
+      await card.waitFor({state:'hidden'});await releaseHeld();assert.equal(await record.count(),0);
+      badgeStatus=200;await refreshBadges.click();await openCard.waitFor();await openCard.click();await waitRecord();
+      timingStatus=403;await refreshCard.click();await card.waitFor({state:'hidden'});
+      assert.equal(await progress.getByTestId('admin-training-progress-count').count(),0);
+      timingStatus=200;await refreshBadges.click();await openCard.waitFor();await openCard.click();await waitRecord();
+
+      releaseHeld=await holdTiming();const roleReads=timingRequests.length;role='manager';
+      await refreshSession({role:'manager'});await card.waitFor({state:'hidden'});await releaseHeld();
+      assert.equal(await record.count(),0);assert.equal(timingRequests.length,roleReads);
+      await page.goto(base+groupDirectory,{waitUntil:'domcontentloaded'});await roster.waitFor();
+      await roster.getByRole('listitem').filter({hasText:alpha.name}).getByTestId('admin-open-player-360').click();
+      await workspace.getByTestId('admin-player360-training-tab').click();
+      await workspace.getByTestId('admin-scoped-training-progress').locator('.metrics strong').first().waitFor();
+      assert.equal(await page.getByTestId('admin-player-training-unit-timing').count(),0);
+      assert.equal(timingRequests.length,roleReads,'Manager requested Super Admin unit timing');
+      role='coach';await refreshSession({role:'coach'});
+      await page.getByText('Δεν υπάρχουν διαθέσιμες ενέργειες για αυτό το τμήμα.',{exact:true}).waitFor();
+      assert.equal(await page.getByTestId('admin-player-training-unit-timing').count(),0);assert.equal(timingRequests.length,roleReads,'Coach requested Super Admin unit timing');
+
+      // Cover both parent and child expiry through the actual login redirect.
+      role='super_admin';await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);await openCard.click();await waitRecord();
+      releaseHeld=await holdTiming();badgeStatus=401;await refreshBadges.click();await page.waitForURL(url=>url.pathname==='/admin/login');
+      await releaseHeld();assert.equal(await page.getByTestId('player-unit-timing-record').count(),0);
+      badgeStatus=200;expired=false;await page.goto(base+directory,{waitUntil:'domcontentloaded'});await openPlayer(alpha);await openCard.click();await waitRecord();
+      timingStatus=401;await refreshCard.click();await page.waitForURL(url=>url.pathname==='/admin/login');
+      assert.equal(await page.getByTestId('player-unit-timing-record').count(),0);
+      assert.deepEqual(timingRequests.filter(request=>request.role!=='super_admin'),[]);assert.deepEqual(nonGetRequests,[]);assert.deepEqual(errors,[]);
+      result.push({viewport:viewport.name,route:'academy-player360-recorded-unit-timing',status:'passed',timingReads:timingRequests.length,badgeReads,
+        requests:timingRequests,expectedStatuses:[401,403,503],checks:['on-demand','recorded-pins','both-empty-states','defaults-and-reset',
+          'independent-thresholds','replacement-own-completion','badge-timer-preserves-card','unavailable-retry','held-player-change',
+          'held-same-role-actor-change','visibility-clear','pagehide-clear','held-owner-revocation','parent-denial','child-denial','held-role-downgrade',
+          'manager-scoped-progress-unchanged','zero-manager-coach-requests','parent-expiry','child-expiry','zero-writes']});
+    }finally{for(const release of releases)release();await context.close();}
+  }
+  return result;
 }
 
 // The real admin layout + auth controller run in a browser against an isolated
@@ -2107,7 +2350,8 @@ try {
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
   let player360Navigation=[];
-  try { player360Navigation=[...await verifyPlayer360Navigation(browser,base),...await verifyLocationPlayer360Progress(browser,base)]; }
+  try { player360Navigation=[...await verifyPlayer360Navigation(browser,base),...await verifyLocationPlayer360Progress(browser,base),
+    ...await verifyPlayerTrainingUnitTiming(browser,base,artifacts)]; }
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
   await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));

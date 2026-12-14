@@ -675,6 +675,7 @@ BEGIN
                   'identity.admin_academy_guardian_proof(text,text,jsonb)'::regprocedure,
                   'hub.read_admin_scoped_training_progress(text,text,text)'::regprocedure,
                   'hub.read_admin_player_training_progress(text,text,text)'::regprocedure,
+                  'hub.read_admin_player_training_unit_timing(text,text,text)'::regprocedure,
                   'hub.admin_queue_training_cohort_brief(text,text,text,text)'::regprocedure,
                   'hub.admin_manage_training_cohort_schedule(text,text,integer,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_cohort_release(text,text,integer,boolean,uuid,boolean)'::regprocedure,
@@ -877,4 +878,6 @@ REVOKE ALL ON FUNCTION hub.admin_training_school_group_calendar(text,text,text,i
 GRANT EXECUTE ON FUNCTION hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid) TO :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_training_school_group_calendar_history(text,text,integer) FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_training_school_group_calendar_history(text,text,integer) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) FROM PUBLIC, :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.read_admin_player_training_unit_timing(text,text,text) TO :"admin_auth_role";
 COMMIT;
