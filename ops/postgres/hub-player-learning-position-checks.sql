@@ -773,6 +773,22 @@ BEGIN
         'read',NULL,NULL,NULL,NULL)->>'status' IS DISTINCT FROM 'not_released'
         OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE learner_id=v_learner)
         THEN RAISE EXCEPTION 'academy_cutover_read_created_assignment'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,0,'paused',NULL,
+          'Synthetic first native cutover hold',gen_random_uuid());
+        IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'release','el',NULL,NULL,NULL) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+          OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE learner_id=v_learner)
+          OR EXISTS(SELECT 1 FROM hub.training_academy_legacy_cutovers WHERE learner_id=v_learner)
+          OR NOT EXISTS(SELECT 1 FROM hub.learning_schedules WHERE identity_id=learner
+            AND organization_id='lefteria_fc_academy' AND viewer_role='player' AND audience='player'
+            AND enabled AND started_at=training_legacy_start AND next_due_at=v_old_lesson_due)
+          OR NOT EXISTS(SELECT 1 FROM hub.player_quiz_tracks WHERE identity_id=learner AND started_at=v_old_quiz_start)
+          THEN RAISE EXCEPTION 'school_group_calendar_cutover_not_atomic'; END IF;
+        RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback group calendar cutover hold';
+      EXCEPTION WHEN SQLSTATE 'P7777' THEN
+        IF SQLERRM<>'rollback group calendar cutover hold' THEN RAISE; END IF;
+      END;
       v_body:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
         'release','el',NULL,NULL,NULL);
       v_assignment:=(v_body->>'assignment_id')::uuid;
@@ -1079,6 +1095,192 @@ BEGIN
       RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school calendar fixture';
     EXCEPTION WHEN SQLSTATE 'P7777' THEN
       IF SQLERRM<>'rollback school calendar fixture' THEN RAISE; END IF;
+    END;
+    -- Exact-group restrictions add to the existing school/band gate. Every
+    -- row below is synthetic, owned by this rollback-only fixture. Neither a
+    -- missing rule nor a reset changes the current canonical membership set.
+    DECLARE
+      v_rule jsonb;v_again jsonb;v_request uuid:=gen_random_uuid();v_before jsonb;v_after jsonb;
+      v_future timestamptz:=clock_timestamp()+interval '3 days';v_assignment uuid;v_replacement uuid;
+      v_release timestamptz:=clock_timestamp()-interval '170 hours';v_answers jsonb;v_saved jsonb;
+    BEGIN
+      SELECT jsonb_build_array((SELECT count(*) FROM hub.training_school_group_calendar),
+        (SELECT count(*) FROM hub.training_school_group_calendar_events),(SELECT count(*) FROM audit.security_events)) INTO v_before;
+      v_rule:=hub.admin_training_school_group_calendar(super_digest,'read',training_group,NULL,NULL,NULL,NULL,NULL);
+      SELECT jsonb_build_array((SELECT count(*) FROM hub.training_school_group_calendar),
+        (SELECT count(*) FROM hub.training_school_group_calendar_events),(SELECT count(*) FROM audit.security_events)) INTO v_after;
+      IF v_rule->>'organization_id' IS DISTINCT FROM 'lefteria_fc_academy' OR v_rule->>'can_edit' IS DISTINCT FROM 'true'
+        OR (SELECT count(*) FROM jsonb_object_keys(v_rule))<>4
+        OR v_rule->'rule' IS DISTINCT FROM jsonb_build_object('group_id',training_group,'revision',0,'mode','normal',
+          'not_before',NULL,'reason',NULL,'changed_at',NULL)
+        OR v_before IS DISTINCT FROM v_after OR NOT hub.training_school_group_release_permitted(v_learner,false)
+        OR hub.training_school_group_release_permitted(gen_random_uuid(),false)
+        THEN RAISE EXCEPTION 'school_group_calendar_default_or_read_write'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar(manager_digest,'read',training_group,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'school_group_calendar_manager_read';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar(manager_digest,'save',training_group,0,'paused',NULL,
+          'Synthetic manager group attempt',gen_random_uuid());
+        RAISE EXCEPTION 'school_group_calendar_manager_write';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar(other_digest,'read',training_group,NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'school_group_calendar_other_org';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar(super_digest,'read','missing-'||gen_random_uuid(),NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'school_group_calendar_unknown_group';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar(super_digest,'read',training_group,0,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'school_group_calendar_read_decision_value';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      v_rule:=hub.admin_training_school_group_calendar(super_digest,'save',training_group,0,'paused',NULL,
+        'Synthetic exact group holiday',v_request);
+      v_again:=hub.admin_training_school_group_calendar(super_digest,'save',training_group,0,'paused',NULL,
+        'Synthetic exact group holiday',v_request);
+      IF v_rule->'rule'->>'revision' IS DISTINCT FROM '1' OR v_rule->'rule'->>'mode' IS DISTINCT FROM 'paused'
+        OR (v_rule-'evaluated_at') IS DISTINCT FROM (v_again-'evaluated_at')
+        OR (SELECT count(*) FROM hub.training_school_group_calendar_events WHERE group_id=training_group)<>1
+        OR hub.training_school_group_release_permitted(v_learner,false)
+        OR hub.training_school_group_release_permitted(v_learner,true)
+        THEN RAISE EXCEPTION 'school_group_calendar_pause_or_replay'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,0,'normal',NULL,
+          'Synthetic exact group holiday',v_request);
+        RAISE EXCEPTION 'school_group_calendar_conflicting_replay';
+      EXCEPTION WHEN unique_violation THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,0,'normal',NULL,
+          'Synthetic stale group reset',gen_random_uuid());
+        RAISE EXCEPTION 'school_group_calendar_stale';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'release','el',NULL,NULL,NULL) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+        OR EXISTS(SELECT 1 FROM hub.training_learner_units WHERE learner_id=v_learner)
+        THEN RAISE EXCEPTION 'school_group_calendar_manual_first_bypass'; END IF;
+      BEGIN
+        INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+          VALUES(v_learner,v_unit,1,clock_timestamp());
+        RAISE EXCEPTION 'school_group_calendar_insert_bypass';
+      EXCEPTION WHEN SQLSTATE 'P1802' THEN NULL; END;
+      BEGIN
+        DELETE FROM hub.training_school_group_calendar_events WHERE request_id=v_request;
+        RAISE EXCEPTION 'school_group_calendar_evidence_deleted';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,1,'normal',NULL,
+        'Synthetic no additional group restriction',gen_random_uuid());
+      BEGIN
+        PERFORM hub.admin_training_school_calendar(super_digest,'save','all',0,'paused',NULL,
+          'Synthetic school remains paused',gen_random_uuid());
+        IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'release','el',NULL,NULL,NULL) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+          THEN RAISE EXCEPTION 'school_group_calendar_reset_overrode_school'; END IF;
+        PERFORM hub.admin_training_school_calendar(super_digest,'save','all',1,'normal',NULL,
+          'Synthetic school pause lifted',gen_random_uuid());
+        PERFORM hub.admin_training_school_calendar(super_digest,'save','U10',0,'not_before',v_future,
+          'Synthetic age band remains delayed',gen_random_uuid());
+        IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'release','el',NULL,NULL,NULL) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+          THEN RAISE EXCEPTION 'school_group_calendar_reset_overrode_band'; END IF;
+        RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback group school intersection';
+      EXCEPTION WHEN SQLSTATE 'P7777' THEN
+        IF SQLERRM<>'rollback group school intersection' THEN RAISE; END IF;
+      END;
+      INSERT INTO club.player_academy_groups(organization_id,player_id,academy_group_id)
+        VALUES('lefteria_fc_academy',forward_player,training_group),('lefteria_fc_academy',forward_player,training_other_group);
+      IF hub.training_school_group_release_permitted(v_learner,false)
+        THEN RAISE EXCEPTION 'school_group_calendar_unmapped_membership'; END IF;
+      INSERT INTO club.academy_group_location_assignments(organization_id,group_id,city_id,location_id,scope_id)
+        VALUES('lefteria_fc_academy',training_other_group,training_city,training_location,training_scope);
+      IF NOT hub.training_school_group_release_permitted(v_learner,false)
+        THEN RAISE EXCEPTION 'school_group_calendar_duplicate_membership'; END IF;
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_other_group,0,'paused',NULL,
+        'Synthetic secondary group pause',gen_random_uuid());
+      IF hub.training_school_group_release_permitted(v_learner,false)
+        OR hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'release','el',NULL,NULL,NULL) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+        THEN RAISE EXCEPTION 'school_group_calendar_secondary_bypass'; END IF;
+      UPDATE club.players SET primary_academy_group_id=NULL WHERE id=forward_player;
+      IF hub.training_school_group_release_permitted(v_learner,false)
+        THEN RAISE EXCEPTION 'school_group_calendar_secondary_only_bypass'; END IF;
+      DELETE FROM club.player_academy_groups WHERE organization_id='lefteria_fc_academy'
+        AND player_id=forward_player AND academy_group_id=training_other_group;
+      IF NOT hub.training_school_group_release_permitted(v_learner,false)
+        THEN RAISE EXCEPTION 'school_group_calendar_left_group_still_blocked'; END IF;
+      UPDATE club.players SET primary_academy_group_id=training_group WHERE id=forward_player;
+      INSERT INTO club.player_academy_groups(organization_id,player_id,academy_group_id)
+        VALUES('lefteria_fc_academy',forward_player,training_other_group);
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,2,'not_before',v_future,
+        'Synthetic first group delayed date',gen_random_uuid());
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_other_group,1,'not_before',v_future+interval '1 day',
+        'Synthetic later secondary group date',gen_random_uuid());
+      IF hub.training_school_group_release_permitted(v_learner,false)
+        THEN RAISE EXCEPTION 'school_group_calendar_before_date'; END IF;
+      -- Fixture-only clock anchors, scoped to these new exact rules; the
+      -- enclosing subtransaction removes them and all their evidence.
+      UPDATE hub.training_school_group_calendar SET not_before=clock_timestamp()
+        WHERE group_id=training_group AND revision=3 AND changed_by=super_id;
+      IF hub.training_school_group_release_permitted(v_learner,false)
+        THEN RAISE EXCEPTION 'school_group_calendar_earlier_date_overrode_later'; END IF;
+      UPDATE hub.training_school_group_calendar SET not_before=clock_timestamp()
+        WHERE group_id=training_other_group AND revision=2 AND changed_by=super_id;
+      IF NOT hub.training_school_group_release_permitted(v_learner,false)
+        THEN RAISE EXCEPTION 'school_group_calendar_at_date'; END IF;
+      UPDATE hub.training_school_group_calendar SET not_before=clock_timestamp()-interval '1 second'
+        WHERE group_id IN (training_group,training_other_group) AND changed_by=super_id;
+      IF NOT hub.training_school_group_release_permitted(v_learner,true)
+        OR (hub.admin_training_school_group_calendar(super_digest,'read',training_group,NULL,NULL,NULL,NULL,NULL)
+          ->'rule'->>'not_before')::timestamptz>=clock_timestamp()
+        THEN RAISE EXCEPTION 'school_group_calendar_historical_date'; END IF;
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,3,'normal',NULL,
+        'Synthetic first group normal reset',gen_random_uuid());
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_other_group,2,'normal',NULL,
+        'Synthetic second group normal reset',gen_random_uuid());
+      UPDATE club.academy_groups SET name='Synthetic renamed existing group' WHERE id=training_group;
+      UPDATE club.football_locations SET is_active=false WHERE id=training_location;
+      IF hub.training_school_group_release_permitted(v_learner,false)
+        OR hub.admin_training_school_group_calendar(super_digest,'read',training_group,NULL,NULL,NULL,NULL,NULL)
+          ->'rule'->>'revision' IS DISTINCT FROM '4'
+        THEN RAISE EXCEPTION 'school_group_calendar_inactive_geography'; END IF;
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,4,'normal',NULL,
+        'Synthetic inactive group reset remains available',gen_random_uuid());
+      UPDATE club.football_locations SET is_active=true WHERE id=training_location;
+      INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+        VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_assignment;
+      SELECT to_jsonb(a) INTO v_saved FROM hub.training_learner_units a WHERE a.id=v_assignment;
+      PERFORM hub.admin_training_school_group_calendar(super_digest,'save',training_group,5,'paused',NULL,
+        'Synthetic prospective pause after issue',gen_random_uuid());
+      IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'read',NULL,NULL,NULL,NULL)->>'assignment_id' IS DISTINCT FROM v_assignment::text
+        OR (SELECT to_jsonb(a) FROM hub.training_learner_units a WHERE a.id=v_assignment) IS DISTINCT FROM v_saved
+        THEN RAISE EXCEPTION 'school_group_calendar_changed_issued_work'; END IF;
+      INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,attempt,replaces_assignment_id,replacement_recorded_at)
+        VALUES(v_learner,v_unit,1,v_release,1,v_assignment,clock_timestamp()) RETURNING id INTO v_replacement;
+      IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units a JOIN hub.training_learner_units p ON p.id=a.replaces_assignment_id
+        WHERE a.id=v_replacement AND a.released_at=p.released_at AND a.school_next_hours=p.school_next_hours
+          AND a.school_practice_hours=p.school_practice_hours AND a.school_assessment_hours=p.school_assessment_hours
+          AND a.school_cadence_all_revision=p.school_cadence_all_revision AND a.school_cadence_band_revision=p.school_cadence_band_revision
+          AND a.school_assessment_all_revision=p.school_assessment_all_revision AND a.school_assessment_band_revision=p.school_assessment_band_revision)
+        THEN RAISE EXCEPTION 'school_group_calendar_replacement_changed_pin'; END IF;
+      PERFORM hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'complete',NULL,v_replacement,v_unit,NULL);
+      SELECT jsonb_agg(jsonb_build_object('question_id',id,'selected_index',0) ORDER BY sequence)
+        INTO v_answers FROM hub.player_quiz_questions WHERE quiz_id=v_quiz_id;
+      IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+        'submit',NULL,v_replacement,v_unit,v_answers)->>'status' IS DISTINCT FROM 'assessed'
+        THEN RAISE EXCEPTION 'school_group_calendar_blocked_existing_assessment'; END IF;
+      IF has_table_privilege('ci_training_cohort_scheduler','hub.training_school_group_calendar','SELECT,INSERT,UPDATE,DELETE')
+        OR has_table_privilege('ci_training_passing_verifier','hub.training_school_group_calendar_events','SELECT,INSERT,UPDATE,DELETE')
+        OR has_function_privilege('ci_training_cohort_scheduler',
+          'hub.admin_training_school_group_calendar(text,text,text,integer,text,timestamptz,text,uuid)','EXECUTE')
+        OR has_function_privilege('ci_training_passing_verifier','hub.training_school_group_release_permitted(uuid,boolean)','EXECUTE')
+        THEN RAISE EXCEPTION 'school_group_calendar_runtime_leak'; END IF;
+      RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school group calendar fixture';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN
+      IF SQLERRM<>'rollback school group calendar fixture' THEN RAISE; END IF;
     END;
     -- Prospective cadence uses the real approved unit and authenticated
     -- learner path, with disposable historical anchors and no real player.

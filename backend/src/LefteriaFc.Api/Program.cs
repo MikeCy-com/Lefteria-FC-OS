@@ -317,6 +317,7 @@ app.MapAdminTrainingSchoolCalendar();
 app.MapAdminTrainingSchoolCadence();
 app.MapAdminTrainingSchoolAssessment();
 app.MapAdminTrainingSchoolSettingsHistory();
+app.MapAdminTrainingSchoolGroupCalendar();
 app.MapAdminTrainingCohortQueue();
 app.MapAdminPlayerTrainingProgress();
 app.MapAdminScopedTrainingProgress();

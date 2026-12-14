@@ -3,6 +3,7 @@
   import AdminTrainingSchoolCadence from './AdminTrainingSchoolCadence.svelte';
   import AdminTrainingSchoolAssessment from './AdminTrainingSchoolAssessment.svelte';
   import AdminTrainingSchoolSettingsHistory from './AdminTrainingSchoolSettingsHistory.svelte';
+  import AdminTrainingSchoolGroupCalendar from './AdminTrainingSchoolGroupCalendar.svelte';
   import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,effectiveSchoolCalendar,
     type SchoolCalendar,type SchoolCalendarMode,type SchoolCalendarScope,type SchoolCalendarRule} from './training-school-calendar.ts';
 
@@ -96,7 +97,7 @@
     {#if error}<p role="alert">{error}</p>{/if}
     {#if notice}<p role="status">{notice}</p>{/if}
     {#if calendar}
-      <p class="admin-muted">Ο κανόνας της σχολής και ο κανόνας ηλικιακής κατηγορίας ισχύουν ταυτόχρονα. Κανένας δεν παρακάμπτει την έγκριση υλικού, την επιλεξιμότητα ή την απαιτούμενη πρόοδο του παίκτη.</p>
+      <p class="admin-muted">Ο κανόνας της σχολής και ο κανόνας ηλικιακής κατηγορίας ισχύουν ταυτόχρονα, μαζί με τους περιορισμούς των τμημάτων του παίκτη. Κανένας δεν παρακάμπτει την έγκριση υλικού, την επιλεξιμότητα ή την απαιτούμενη πρόοδο.</p>
       <div class="rule-grid" aria-label="Κανόνες παράδοσης">
         {#each calendar.rules as rule (rule.scope)}
           <button type="button" class="rule" class:selected={selected===rule.scope} aria-pressed={selected===rule.scope}
@@ -113,10 +114,10 @@
           <p>Έκδοση #{record.revision} · {status(record)}</p>
           {#if effective&&calendar}
             <section class="effective-calendar" aria-labelledby="school-effective-title" data-testid="school-calendar-effective">
-              <h4 id="school-effective-title">{selected==='all'?'Ισχύς γενικού κανόνα':'Πότε επιτρέπεται η παράδοση · '+selected}</h4>
+              <h4 id="school-effective-title">{selected==='all'?'Ισχύς γενικού κανόνα':'Κανόνες σχολής και ηλικίας · '+selected}</h4>
               <p><strong>{effective.state==='paused'?'Σε παύση — χωρίς εγγυημένη ημερομηνία':
                 effective.state==='delayed'&&effective.earliest?'Όχι πριν από '+format.format(new Date(effective.earliest)):
-                'Το ημερολόγιο επιτρέπει νέα ανάθεση'}</strong></p>
+                selected==='all'?'Ο γενικός κανόνας δεν προσθέτει περιορισμό':'Οι κανόνες σχολής και ηλικίας δεν προσθέτουν περιορισμό'}</strong></p>
               {#if effective.blockers.length}
                 <ul>
                   {#each effective.blockers as blocker (blocker.scope)}
@@ -126,7 +127,7 @@
                   {/each}
                 </ul>
               {/if}
-              <p class="admin-muted">Έλεγχος: {format.format(new Date(calendar.evaluated_at))} · ώρα Κύπρου. Αφορά αποθηκευμένες ρυθμίσεις. Η έγκριση υλικού, η επιλεξιμότητα και η πρόοδος του παίκτη εξακολουθούν να καθορίζουν την πραγματική παράδοση.</p>
+              <p class="admin-muted">Έλεγχος: {format.format(new Date(calendar.evaluated_at))} · ώρα Κύπρου. Αφορά τις αποθηκευμένες ρυθμίσεις σχολής και ηλικίας. Οι περιορισμοί των τμημάτων, η έγκριση υλικού, η επιλεξιμότητα και η πρόοδος του παίκτη εξακολουθούν να καθορίζουν την πραγματική παράδοση.</p>
             </section>
           {/if}
           {#if record.changed_at}<p class="admin-muted">Τελευταία αλλαγή: {format.format(new Date(record.changed_at))}</p>{/if}
@@ -159,6 +160,7 @@
     {/if}
     <p class="admin-muted scope-note">Οι κανόνες αφορούν νέες εγγενείς αναθέσεις μαθημάτων στους παίκτες της Ακαδημίας, χειροκίνητες ή αυτόματες. Δεν αλλάζουν το ήδη παραδομένο μάθημα, την αξιολόγηση, τα αποτελέσματα, την παλαιά εκπαιδευτική ροή ή τη συνδρομή φιλάθλων.</p>
   </section>
+  {#if canEdit}<AdminTrainingSchoolGroupCalendar {actorId} {canEdit} {onExpired} {onRevoked}/>{/if}
   <AdminTrainingSchoolCadence {actorId} {canEdit} {onExpired} {onRevoked} onSaved={()=>{cadenceRevision++;historyRevision++;}}/>
   <AdminTrainingSchoolAssessment {actorId} {canEdit} {onExpired} {onRevoked} {cadenceRevision} onSaved={()=>historyRevision++}/>
   <AdminTrainingSchoolSettingsHistory {actorId} canViewReasons={canEdit} refreshRevision={historyRevision} {onExpired} {onRevoked}/>
