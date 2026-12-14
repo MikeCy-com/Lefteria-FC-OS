@@ -715,7 +715,7 @@ try {
   finally{await ballotContext.close();}
   // Exercise the real Training Hub route and controls against a synthetic,
   // stateful server. Database/OTP authority is covered by separate HTTP CI.
-  for(const [role,viewport] of [['player',viewports[0]],['fan',viewports[1]]]){
+  for(const [role,viewport] of [['player',viewports[0]],['player',viewports[1]],['fan',viewports[1]]]){
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},
       locale:'el-GR',colorScheme:'dark',reducedMotion:'reduce'});
     try{
@@ -749,7 +749,8 @@ try {
       const answerSet=[1,2,3].map(n=>({id:fixtureId(10+n),sequence:n,prompt:'Fixture question '+n,
         choices:['First option','Second option','Third option','Fourth option']}));
       const grade={score:1,total:3,submitted_at:at};
-      let reminderOptIn=false,reminderDue=false,autoOptIn=false;
+      let reminderOptIn=false,reminderDue=false,autoOptIn=false,assessmentOpen=role==='fan',assessmentReads=0;
+      const quizAt=role==='player'?'2026-12-15T08:00:00Z':'2026-12-07T08:00:00Z';
       const currentUnit=()=>{
         const next=stage==='next';
         return {status:'released',assignment_id:fixtureId(next?6:replacement?20:3),unit_version_id:fixtureId(next?7:replacement?21:4),
@@ -758,11 +759,11 @@ try {
             body:next?'Follow-up passing practice.':replacement?'Protect the ball before the pass.':'Look up before sending the pass.',revision_id:fixtureId(next?8:replacement?22:5)},
           lesson_completed_at:stage==='completed'||stage==='assessed'?at:null,
           lesson_ready_notice:stage==='next'||(stage==='released'&&!replacement),
-          quiz_ready_notice:stage==='completed'&&!replacement,
+          quiz_ready_notice:stage==='completed'&&assessmentOpen&&!replacement,
           quiz_reminders_enabled:reminderOptIn,
           quiz_reminder:reminderOptIn&&reminderDue&&!next&&!replacement&&stage!=='assessed',
-          assessment:stage==='assessed'?grade:null,clock:{practice_at:at,quiz_at:at,next_at:at,
-            quiz_ready:stage==='completed'||stage==='assessed',next_ready:stage==='assessed'}};
+          assessment:stage==='assessed'?grade:null,clock:{practice_at:at,quiz_at:quizAt,next_at:'2026-12-10T08:00:00Z',
+            quiz_ready:stage==='completed'&&assessmentOpen,next_ready:stage==='assessed'}};
       };
       await context.addInitScript(({token,role})=>{
         localStorage.setItem('mobile_token',token);
@@ -937,6 +938,8 @@ try {
         }
         if(body.operation==='assessment'){
           assert.equal(stage,'completed');
+          assessmentReads++;
+          if(!assessmentOpen)return send(200,{status:'locked'});
           return send(200,{status:'ready',...target,questions:answerSet});
         }
         if(body.operation==='submit'){
@@ -997,7 +1000,7 @@ try {
       assert.equal(await reminders.getAttribute('aria-pressed'),'false');
       await reminders.click();
       await journey.locator('[data-testid="training-reminder-preference"][aria-pressed="true"]').waitFor();
-      assert.equal(await reminder.count(),0,'The reminder appeared before Day 6');
+      assert.equal(await reminder.count(),0,'The reminder appeared before its configured threshold');
       assert.equal(await quizNotice.count(),0);
       await deliveryNotice.waitFor();
       assert.equal(await deliveryNotice.innerText(),'Το μάθημά σου είναι διαθέσιμο.');
@@ -1007,6 +1010,27 @@ try {
       assert.equal(await deliveryNotice.count(),1,'Refreshing duplicated the in-app notice');
       assert.equal(await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης'}).count(),0);
       await journey.getByRole('button',{name:'Ολοκλήρωσα το μάθημα'}).click();
+      if(role==='player'){
+        // The completed lesson still has a server-locked assessment. Its
+        // pinned opening is later than the nominal next-unit interval.
+        // Only a fresh server readiness flag may expose the question action.
+        await journey.getByTestId('training-assessment-locked').waitFor();
+        const opening=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(quizAt));
+        assert.ok((await journey.getByTestId('training-assessment-opening').innerText()).includes(opening));
+        assert.ok((await journey.getByTestId('training-assessment-locked').innerText()).includes(opening));
+        assert.match(await journey.getByTestId('training-reminder-timing').innerText(),/48 ώρες μετά την παρακάτω ημερομηνία/);
+        assert.doesNotMatch(await journey.innerText(),/Ημέρα [46]/);
+        assert.equal(await journey.getByRole('button',{name:'Άνοιγμα αξιολόγησης',exact:true}).count(),0);
+        assert.equal(await journey.getByRole('button',{name:'Επόμενη ενότητα',exact:true}).count(),0);
+        assert.equal(await quizNotice.count(),0);assert.equal(await reminder.count(),0);assert.equal(assessmentReads,0);
+        assert.equal(await journey.getByText('Fixture question 1',{exact:true}).count(),0);
+        await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+        await journey.getByTestId('training-assessment-locked').waitFor();
+        assert.equal(assessmentReads,0,'A locked refresh must not request questions');
+        await page.screenshot({path:path.join(artifacts,'authenticated-delayed-assessment-'+viewport.name+'.png'),fullPage:true,animations:'disabled'});
+        assessmentOpen=true;
+        await journey.getByRole('button',{name:'Ανανέωση διαδρομής'}).click();
+      }
       await quizNotice.waitFor();
       assert.equal(await quizNotice.innerText(),'Η αξιολόγησή σου είναι διαθέσιμη.');
       const gameEntry=journey.getByTestId('training-football-iq-start');

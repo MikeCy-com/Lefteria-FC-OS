@@ -1173,6 +1173,254 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'P7777' THEN
       IF SQLERRM<>'rollback school cadence fixture' THEN RAISE; END IF;
     END;
+    -- Assessment settings are independent of cadence and apply at the
+    -- immutable native assignment boundary. Real authority, strict clocks,
+    -- questions and submissions are exercised with this enrolled learner.
+    DECLARE
+      v_settings jsonb;v_pinned uuid;v_replacement uuid;v_page jsonb;v_clock jsonb;v_answers jsonb;
+      v_request uuid:=gen_random_uuid();v_release timestamptz:=clock_timestamp()-interval '170 hours';
+      v_fan_learner uuid:=gen_random_uuid();v_fan_assignment uuid;v_fan_identity uuid:=gen_random_uuid();
+    BEGIN
+      v_settings:=hub.admin_training_school_assessment(super_digest,'read',NULL,NULL,NULL,NULL,NULL);
+      IF v_settings->>'can_edit' IS DISTINCT FROM 'true' OR jsonb_array_length(v_settings->'rules')<>8
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_settings->'rules') r
+          WHERE r->>'revision'<>'0' OR r->>'quiz_hours'<>'96' OR r->'reason' IS DISTINCT FROM 'null'::jsonb
+            OR r->'changed_at' IS DISTINCT FROM 'null'::jsonb)
+        THEN RAISE EXCEPTION 'school_assessment_default_changed'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_school_assessment(manager_digest,'save','all',0,120,'Synthetic manager school scope',gen_random_uuid());
+        RAISE EXCEPTION 'school_assessment_manager_write';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_assessment(other_digest,'read',NULL,NULL,NULL,NULL,NULL);
+        RAISE EXCEPTION 'school_assessment_other_owner';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,95,'Synthetic below policy floor',gen_random_uuid());
+        RAISE EXCEPTION 'school_assessment_shortened_floor';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,673,'Synthetic excessive assessment delay',gen_random_uuid());
+        RAISE EXCEPTION 'school_assessment_exceeds_limit';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      -- A later school decision must not relock already issued work or the
+      -- recovery of that same issued unit. No immutable row is edited here.
+      BEGIN
+        INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+          VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_pinned;
+        PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,672,'Synthetic later assessment decision',gen_random_uuid());
+        INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,attempt,replaces_assignment_id,replacement_recorded_at)
+          VALUES(v_learner,v_unit,1,v_release,1,v_pinned,clock_timestamp()) RETURNING id INTO v_replacement;
+        IF EXISTS(SELECT 1 FROM hub.training_learner_units WHERE id IN (v_pinned,v_replacement)
+          AND (school_assessment_hours<>96 OR school_assessment_band IS NOT NULL
+            OR school_assessment_all_revision<>0 OR school_assessment_band_revision<>0))
+          THEN RAISE EXCEPTION 'school_assessment_existing_assignment_retimed'; END IF;
+        v_page:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'complete',NULL,v_replacement,v_unit,NULL);
+        IF (v_page->'clock'->>'quiz_at')::timestamptz IS DISTINCT FROM v_release+interval '96 hours'
+          OR hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+            'read',v_replacement,v_unit,NULL)->>'status' IS DISTINCT FROM 'ready'
+          THEN RAISE EXCEPTION 'school_assessment_existing_questions_relocked'; END IF;
+        RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback existing assessment timing';
+      EXCEPTION WHEN SQLSTATE 'P7777' THEN
+        IF SQLERRM<>'rollback existing assessment timing' THEN RAISE; END IF;
+      END;
+      v_settings:=hub.admin_training_school_assessment(super_digest,'save','all',0,192,'Synthetic school assessment opening',v_request);
+      IF hub.admin_training_school_assessment(super_digest,'save','all',0,192,'Synthetic school assessment opening',v_request) IS DISTINCT FROM v_settings
+        OR (SELECT count(*) FROM hub.training_school_assessment_events WHERE scope='all')<>1
+        THEN RAISE EXCEPTION 'school_assessment_duplicate_request'; END IF;
+      BEGIN
+        PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,193,'Synthetic school assessment opening',v_request);
+        RAISE EXCEPTION 'school_assessment_replayed_different_timing';
+      EXCEPTION WHEN unique_violation THEN NULL; END;
+      BEGIN
+        PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,216,'Synthetic stale school setting',gen_random_uuid());
+        RAISE EXCEPTION 'school_assessment_stale_revision';
+      EXCEPTION WHEN serialization_failure THEN NULL; END;
+      PERFORM hub.admin_training_school_assessment(super_digest,'save','U10',0,240,'Synthetic category assessment opening',gen_random_uuid());
+      v_settings:=hub.admin_training_school_assessment(manager_digest,'read',NULL,NULL,NULL,NULL,NULL);
+      IF v_settings->>'can_edit' IS DISTINCT FROM 'false'
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_settings->'rules') r WHERE r->'reason' IS DISTINCT FROM 'null'::jsonb)
+        THEN RAISE EXCEPTION 'school_assessment_manager_private_reason'; END IF;
+      INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,
+        school_assessment_hours,school_assessment_all_revision)
+        VALUES(v_learner,v_unit,1,v_release,96,0) RETURNING id INTO v_pinned;
+      IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE id=v_pinned AND school_assessment_hours=240
+        AND school_assessment_band='U10' AND school_assessment_all_revision=1 AND school_assessment_band_revision=1)
+        THEN RAISE EXCEPTION 'school_assessment_assignment_pin'; END IF;
+      v_clock:=hub.training_school_assignment_clock(v_pinned,v_release,NULL,v_release+interval '239 hours 59 minutes 59 seconds');
+      IF (SELECT count(*) FROM jsonb_object_keys(v_clock))<>5 OR v_clock->>'quiz_ready' IS DISTINCT FROM 'false'
+        OR (v_clock->>'quiz_at')::timestamptz IS DISTINCT FROM v_release+interval '240 hours'
+        OR (v_clock->>'practice_at')::timestamptz IS DISTINCT FROM v_release+interval '48 hours'
+        OR (v_clock->>'next_at')::timestamptz IS DISTINCT FROM v_release+interval '168 hours'
+        OR hub.training_school_assignment_clock(v_pinned,v_release,NULL,v_release+interval '240 hours')->>'quiz_ready' IS DISTINCT FROM 'true'
+        OR hub.training_school_assignment_clock(v_pinned,v_release,NULL,v_release+interval '240 hours 1 second')->>'quiz_ready' IS DISTINCT FROM 'true'
+        OR hub.training_school_assignment_clock(v_pinned,NULL,NULL,v_release+interval '700 hours')->>'quiz_ready' IS DISTINCT FROM 'false'
+        THEN RAISE EXCEPTION 'school_assessment_elapsed_boundary_or_contract'; END IF;
+      BEGIN
+        PERFORM hub.training_school_assignment_clock(v_pinned,v_release,v_release+interval '96 hours',v_release+interval '700 hours');
+        RAISE EXCEPTION 'school_assessment_early_grade_accepted';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      BEGIN
+        PERFORM hub.training_school_assignment_clock(v_pinned,v_release+interval '241 hours',v_release+interval '240 hours',v_release+interval '700 hours');
+        RAISE EXCEPTION 'school_assessment_grade_before_completion';
+      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+      IF hub.training_school_assignment_clock(v_pinned,v_release,v_release+interval '240 hours',v_release+interval '240 hours')->>'next_ready' IS DISTINCT FROM 'true'
+        THEN RAISE EXCEPTION 'school_assessment_invented_successor_delay'; END IF;
+      PERFORM hub.training_learner_unit(training_sid,3,learner,'35799500451','player',training_exp,
+        'complete',NULL,v_pinned,v_unit);
+      SELECT jsonb_agg(jsonb_build_object('question_id',id,'selected_index',0) ORDER BY sequence)
+        INTO v_answers FROM hub.player_quiz_questions WHERE quiz_id=v_quiz_id;
+      IF hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+          'read',v_pinned,v_unit,NULL) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+        OR hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+          'submit',v_pinned,v_unit,v_answers) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+        OR hub.mobile_training_assessment_feedback(training_sid,3,learner,'35799500451','player',training_exp,
+          v_pinned,v_unit,v_answers) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+        OR EXISTS(SELECT 1 FROM hub.training_unit_assessments WHERE assignment_id=v_pinned)
+        THEN RAISE EXCEPTION 'school_assessment_early_question_or_submission'; END IF;
+      BEGIN
+        PERFORM hub.training_unit_assessment(training_sid,1,learner,'35799500451','player',training_exp,
+          'read',v_pinned,v_unit,NULL);
+        RAISE EXCEPTION 'school_assessment_stale_session';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      -- A native Fan assignment must ignore Academy rules and injected pins.
+      -- Fan subscription/assessment authorization is exercised separately by
+      -- the existing real Fan journey; this checks its canonical timing row.
+      INSERT INTO identity.mobile_identities(id,normalized_phone,role,display_name,is_active,platform,created_at)
+        VALUES(v_fan_identity,'35799500459','fan','Synthetic assessment Fan',true,'mobile',clock_timestamp());
+      INSERT INTO hub.training_learners(id,organization_id,kind,fan_identity_id)
+        VALUES(v_fan_learner,'lefteria_fc_academy','fan_player',v_fan_identity);
+      INSERT INTO hub.training_enrollments(learner_id,policy_version,age_band,position)
+        VALUES(v_fan_learner,1,'U10','all');
+      INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,
+        school_assessment_hours,school_assessment_band,school_assessment_all_revision)
+        VALUES(v_fan_learner,v_unit,1,v_release,672,'U10',1) RETURNING id INTO v_fan_assignment;
+      v_clock:=hub.training_school_assignment_clock(v_fan_assignment,v_release,NULL,v_release+interval '96 hours');
+      IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE id=v_fan_assignment AND school_assessment_hours=96
+        AND school_assessment_band IS NULL AND school_assessment_all_revision=0 AND school_assessment_band_revision=0)
+        OR v_clock->>'quiz_ready' IS DISTINCT FROM 'true'
+        OR (v_clock->>'quiz_at')::timestamptz IS DISTINCT FROM v_release+interval '96 hours'
+        THEN RAISE EXCEPTION 'school_assessment_changed_fan_clock'; END IF;
+      PERFORM hub.admin_training_school_assessment(super_digest,'save','all',1,96,'Synthetic future school reset',gen_random_uuid());
+      PERFORM hub.admin_training_school_assessment(super_digest,'save','U10',1,96,'Synthetic future category reset',gen_random_uuid());
+      INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at,attempt,replaces_assignment_id,replacement_recorded_at)
+        VALUES(v_learner,v_unit,1,v_release,1,v_pinned,clock_timestamp()) RETURNING id INTO v_replacement;
+      IF NOT EXISTS(SELECT 1 FROM hub.training_learner_units WHERE id=v_replacement AND school_assessment_hours=240
+        AND school_assessment_band='U10' AND school_assessment_all_revision=1 AND school_assessment_band_revision=1)
+        OR hub.training_school_assessment_at(v_replacement) IS DISTINCT FROM v_release+interval '240 hours'
+        THEN RAISE EXCEPTION 'school_assessment_recovery_pin'; END IF;
+      BEGIN
+        UPDATE hub.training_learner_units SET school_assessment_hours=96 WHERE id=v_replacement;
+        RAISE EXCEPTION 'school_assessment_pin_mutated';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      BEGIN
+        UPDATE hub.training_school_assessment_events SET quiz_hours=96 WHERE request_id=v_request;
+        RAISE EXCEPTION 'school_assessment_history_mutated';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school assessment settings';
+    EXCEPTION WHEN SQLSTATE 'P7777' THEN
+      IF SQLERRM<>'rollback school assessment settings' THEN RAISE; END IF;
+    END;
+    -- Real notice workers and authenticated reminders on either side of the
+    -- configured opening and its 48-hour reminder offset. Each candidate is
+    -- new, past-dated synthetic evidence; no clock or immutable row is edited.
+    FOR v_assessment_case IN 1..4 LOOP
+      DECLARE
+        v_pinned uuid;v_page jsonb;v_questions jsonb;v_grade jsonb;v_answers jsonb;v_done_at timestamptz;
+        v_release timestamptz:=clock_timestamp()-CASE v_assessment_case
+          WHEN 1 THEN interval '239 hours 50 minutes' WHEN 2 THEN interval '240 hours 10 minutes'
+          WHEN 3 THEN interval '287 hours 50 minutes' ELSE interval '288 hours 10 minutes' END;
+        v_notice_count integer;v_quiz_ready boolean:=v_assessment_case>1;v_reminder boolean:=v_assessment_case=4;
+        v_notice_body jsonb;
+      BEGIN
+        PERFORM hub.admin_training_school_assessment(super_digest,'save','all',0,240,'Synthetic whole-school opening',gen_random_uuid());
+        PERFORM hub.admin_training_school_assessment(super_digest,'save','U10',0,192,'Synthetic earlier category opening',gen_random_uuid());
+        INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
+          VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_pinned;
+        IF hub.training_school_assessment_at(v_pinned) IS DISTINCT FROM v_release+interval '240 hours'
+          THEN RAISE EXCEPTION 'school_assessment_global_precedence'; END IF;
+        UPDATE hub.training_delivery_release SET quiz_notices_enabled=true,quiz_reminders_enabled=true WHERE singleton;
+        v_page:=hub.mobile_training_delivery_with_reminders(training_sid,3,learner,'35799500451','player',training_exp,
+          'set_reminders',NULL,NULL,NULL,NULL,true);
+        IF (v_page->>'quiz_reminder')::boolean IS DISTINCT FROM v_reminder
+          OR v_page->'clock'->>'quiz_ready' IS DISTINCT FROM 'false'
+          OR hub.training_unit_assessment(training_sid,3,learner,'35799500451','player',training_exp,
+            'read',v_pinned,v_unit,NULL)->>'status' IS DISTINCT FROM 'locked'
+          THEN RAISE EXCEPTION 'school_assessment_incomplete_lesson_reminder'; END IF;
+        PERFORM hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'complete',NULL,v_pinned,v_unit,NULL);
+        SELECT completed_at INTO STRICT v_done_at FROM hub.training_unit_lesson_completions WHERE assignment_id=v_pinned;
+        IF NOT EXISTS(SELECT 1 FROM hub.training_quiz_notice_queue WHERE assignment_id=v_pinned
+          AND next_check_at=greatest(v_release+interval '240 hours',v_done_at) AND ready_at IS NULL AND surfaced_at IS NULL)
+          THEN RAISE EXCEPTION 'school_assessment_completion_queue_clock'; END IF;
+        FOR v_worker_case IN 0..1 LOOP
+          BEGIN
+            UPDATE hub.training_delivery_release SET academy_youth_cutoff_enabled=v_worker_case=1,
+              academy_youth_cutoff_approved_by=CASE WHEN v_worker_case=1 THEN super_id END,
+              academy_youth_cutoff_approved_at=CASE WHEN v_worker_case=1 THEN clock_timestamp() END WHERE singleton;
+            -- A due candidate must be checked against its pin even if the
+            -- queue was scheduled early; the queue date grants no readiness.
+            UPDATE hub.training_quiz_notice_queue SET next_check_at=clock_timestamp()-interval '1 minute'
+              WHERE assignment_id=v_pinned;
+            v_notice_count:=hub.process_due_training_academy_quiz_notices(50);
+            IF v_notice_count<>(CASE WHEN v_quiz_ready THEN 1 ELSE 0 END)
+              OR EXISTS(SELECT 1 FROM hub.training_quiz_notice_queue WHERE assignment_id=v_pinned
+                AND ((ready_at IS NOT NULL) IS DISTINCT FROM v_quiz_ready OR surfaced_at IS NOT NULL))
+              THEN RAISE EXCEPTION 'school_assessment_worker_pin_gate: % / %',v_assessment_case,v_worker_case; END IF;
+            v_notice_body:=hub.mobile_training_delivery_with_quiz_notice(training_sid,3,learner,'35799500451','player',training_exp,
+              'read',NULL,NULL,NULL,NULL);
+            IF (v_notice_body->>'quiz_ready_notice')::boolean IS DISTINCT FROM v_quiz_ready
+              OR hub.process_due_training_academy_quiz_notices(50)<>0
+              THEN RAISE EXCEPTION 'school_assessment_notice_delivery_or_repeat'; END IF;
+            RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school assessment worker branch';
+          EXCEPTION WHEN SQLSTATE 'P7777' THEN
+            IF SQLERRM<>'rollback school assessment worker branch' THEN RAISE; END IF;
+          END;
+        END LOOP;
+        v_page:=hub.mobile_training_delivery_with_reminders(training_sid,3,learner,'35799500451','player',training_exp,
+          'read',NULL,NULL,NULL,NULL,NULL);
+        IF (v_page->'clock'->>'quiz_ready')::boolean IS DISTINCT FROM v_quiz_ready
+          OR (v_page->>'quiz_reminder')::boolean IS DISTINCT FROM v_reminder
+          THEN RAISE EXCEPTION 'school_assessment_reminder_elapsed_boundary'; END IF;
+        PERFORM hub.mobile_training_delivery_with_reminders(training_sid,3,learner,'35799500451','player',training_exp,
+          'read',NULL,NULL,NULL,NULL,NULL);
+        IF (SELECT count(*) FROM hub.training_quiz_reminders WHERE learner_id=v_learner AND unit_number=1)
+          <>(CASE WHEN v_reminder THEN 1 ELSE 0 END)
+          THEN RAISE EXCEPTION 'school_assessment_reminder_duplicate'; END IF;
+        v_questions:=hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,
+          'assessment',NULL,v_pinned,v_unit,NULL);
+        SELECT jsonb_agg(jsonb_build_object('question_id',id,'selected_index',0) ORDER BY sequence)
+          INTO v_answers FROM hub.player_quiz_questions WHERE quiz_id=v_quiz_id;
+        IF NOT v_quiz_ready THEN
+          IF v_questions IS DISTINCT FROM '{"status":"locked"}'::jsonb
+            OR hub.mobile_training_assessment_feedback(training_sid,3,learner,'35799500451','player',training_exp,
+              v_pinned,v_unit,v_answers) IS DISTINCT FROM '{"status":"locked"}'::jsonb
+            THEN RAISE EXCEPTION 'school_assessment_early_api_payload'; END IF;
+        ELSE
+          IF v_questions->>'status' IS DISTINCT FROM 'ready' OR jsonb_array_length(v_questions->'questions')<>3
+            OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_questions->'questions') q WHERE q?'correct_index' OR q?'explanation')
+            THEN RAISE EXCEPTION 'school_assessment_question_disclosure'; END IF;
+          PERFORM hub.admin_training_school_assessment(super_digest,'save','all',1,672,'Synthetic future assessment delay',gen_random_uuid());
+          v_grade:=hub.mobile_training_assessment_feedback(training_sid,3,learner,'35799500451','player',training_exp,
+            v_pinned,v_unit,v_answers);
+          IF v_grade->>'status' IS DISTINCT FROM 'assessed' OR jsonb_array_length(v_grade->'feedback')<>3
+            OR (v_grade->>'submitted_at')::timestamptz<v_release+interval '240 hours'
+            OR hub.mobile_training_assessment_feedback(training_sid,3,learner,'35799500451','player',training_exp,
+              v_pinned,v_unit,v_answers) IS DISTINCT FROM v_grade
+            THEN RAISE EXCEPTION 'school_assessment_submit_or_replay'; END IF;
+          v_page:=hub.mobile_training_delivery_with_reminders(training_sid,3,learner,'35799500451','player',training_exp,
+            'read',NULL,NULL,NULL,NULL,NULL);
+          IF v_page->'clock'->>'next_ready' IS DISTINCT FROM 'true'
+            OR v_page->>'quiz_reminder' IS DISTINCT FROM 'false'
+            OR v_page->>'quiz_ready_notice' IS DISTINCT FROM 'false'
+            THEN RAISE EXCEPTION 'school_assessment_completed_progress_or_reminder'; END IF;
+        END IF;
+        RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school assessment boundary fixture';
+      EXCEPTION WHEN SQLSTATE 'P7777' THEN
+        IF SQLERRM<>'rollback school assessment boundary fixture' THEN RAISE; END IF;
+      END;
+    END LOOP;
     -- Separate optional practice availability from assessment/progression.
     -- Each synthetic case rolls back, so no artificial assignment or run
     -- survives to the original learning journey below. Test the real server

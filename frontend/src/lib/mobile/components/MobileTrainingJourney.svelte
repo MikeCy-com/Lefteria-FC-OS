@@ -349,7 +349,7 @@
         onclick={()=>void perform({operation:'set_reminders',reminders_enabled:!reminderPreference})}>
         Υπενθυμίσεις αξιολόγησης <span aria-hidden="true">· {reminderPreference ? 'Ενεργές' : 'Ανενεργές'}</span>
       </button>
-      <p>Προαιρετική υπενθύμιση μέσα στην εφαρμογή, αν η αξιολόγηση εκκρεμεί μετά την Ημέρα 6.</p>
+      <p data-testid="training-reminder-timing">{unit?'Προαιρετική υπενθύμιση μέσα στην εφαρμογή, από 48 ώρες μετά την παρακάτω ημερομηνία ανοίγματος αξιολόγησης, αν παραμένει σε εκκρεμότητα.':'Προαιρετική υπενθύμιση μέσα στην εφαρμογή, όταν υπάρχει εκκρεμής αξιολόγηση.'}</p>
     {:else if youthLesson&&(unit||status)&&!questions.length}
       <MobileAcademyReminderOptOut access={youthLesson}/>
     {/if}
@@ -380,9 +380,10 @@
       {/if}
       <div class="steps">
         <div><strong>Football IQ · όχι πριν από</strong><span>{dates(unit.clock.practice_at)}</span></div>
-        <div><strong>Αξιολόγηση · Ημέρα 4</strong><span>{dates(unit.clock.quiz_at)}</span></div>
+        <div data-testid="training-assessment-opening"><strong>Αξιολόγηση · όχι πριν από</strong><span>{dates(unit.clock.quiz_at)}</span></div>
         <div><strong>Επόμενη ενότητα · όχι πριν από</strong><span>{dates(unit.clock.next_at)}</span></div>
       </div>
+      <p>Η επόμενη ενότητα απαιτεί ολοκληρωμένη αξιολόγηση και εγκεκριμένο διαθέσιμο μάθημα.</p>
       {#if unit.assessment}
         <h3 bind:this={gradeHeading} tabindex="-1">Αποτέλεσμα: {unit.assessment.score}/{unit.assessment.total}</h3>
         <p>Συνέχισε την προσπάθεια. Η βαθμολογία σε βοηθά να βελτιώνεσαι, δεν εμποδίζει την πρόοδό σου.</p>
@@ -400,7 +401,7 @@
         {/if}
       {:else if unit.clock.quiz_ready&&!questions.length}
         <button class="primary" type="button" onclick={event=>action('assessment',event.currentTarget)}>Άνοιγμα αξιολόγησης</button>
-      {:else if !unit.clock.quiz_ready}<p>Η αξιολόγηση ανοίγει μετά την ολοκλήρωση του μαθήματος και την Ημέρα 4.</p>{/if}
+      {:else if !unit.clock.quiz_ready}<p data-testid="training-assessment-locked">Η αξιολόγηση ανοίγει μετά την ολοκλήρωση του μαθήματος, όχι πριν από {dates(unit.clock.quiz_at)}.</p>{/if}
       {#if questions.length}
         <h3 bind:this={assessmentHeading} tabindex="-1">Αξιολόγηση</h3>
         {#each questions as question (question.id)}

@@ -2,7 +2,7 @@
   import {onMount} from 'svelte';
   import {readSchoolCadence,schoolCadenceDecision,effectiveSchoolCadence,type SchoolCadence,type SchoolCadenceRule} from './training-school-cadence.ts';
   import type {SchoolCalendarScope} from './training-school-calendar.ts';
-  let {actorId,canEdit,onExpired,onRevoked}:{actorId:string;canEdit:boolean;onExpired:()=>void;onRevoked:()=>void}=$props();
+  let {actorId,canEdit,onExpired,onRevoked,onSaved}:{actorId:string;canEdit:boolean;onExpired:()=>void;onRevoked:()=>void;onSaved?:()=>void}=$props();
   let cadence=$state.raw<SchoolCadence|null>(null);
   let selected=$state<SchoolCalendarScope>('all'),days=$state<number|undefined>(7),practiceHours=$state<number|undefined>(48),reason=$state(''),confirmed=$state(false);
   let busy=$state(false),notice=$state(''),error=$state('');
@@ -46,7 +46,7 @@
       const next=readSchoolCadence(raw,edit),rule=next?.rules.find(r=>r.scope===selection);
       if(!next||!rule||(payload&&(rule.revision<=payload.expected_revision||rule.next_days!==payload.next_days||rule.practice_hours!==payload.practice_hours||rule.reason!==payload.reason)))throw Error();
       cadence=next;select(rule);
-      if(save)notice='Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.';
+      if(save){notice='Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.';onSaved?.();}
     }catch{if(current(id,actor,edit,request.signal))error='Η κατάσταση δεν επιβεβαιώθηκε. Ελέγξτε ξανά τις ρυθμίσεις.';}
     finally{if(current(id,actor,edit,request.signal)){active=null;busy=false;}}
   }
