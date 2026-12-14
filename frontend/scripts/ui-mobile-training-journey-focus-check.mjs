@@ -89,13 +89,16 @@ try{
     const page=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});
     if(clock)await page.clock.install();
     await page.addInitScript(value=>{window.fixtureLocale=value;},locale);
-    if(lifecycle)await page.addInitScript(()=>{
+    if(lifecycle)await page.addInitScript(journeyUrl=>{
       window.restores=[];
+      window.journeyFixtureShown=false;
+      window.addEventListener('pagehide',()=>{window.journeyFixtureShown=false;});
       window.addEventListener('pageshow',event=>{
-        if(event.persisted)window.restores.push({text:document.querySelector('main').textContent,
+        window.journeyFixtureShown=true;
+        if(event.persisted&&location.href===journeyUrl)window.restores.push({text:document.querySelector('main').textContent,
           controls:[...document.querySelectorAll('main button, main input, main select')].filter(el=>el.textContent.trim()!=='Ανανέωση διαδρομής').length});
       });
-    });
+    },origin+path);
     else await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.goto(origin+path);
     await openButton(page).waitFor();
@@ -109,6 +112,10 @@ try{
   }
   if(lifecycle){
     const secret='Fixture lesson|Fixture material|Fixture question';
+    // BFCache restores do not require a new load event. Wait in the current
+    // document for its actual pageshow after commit, including cold /other.
+    const shown=(page,url)=>page.waitForFunction(href=>location.href===href&&document.readyState==='complete'&&
+      window.journeyFixtureShown===true,url,{timeout:10000});
     async function blank(page){
       const privateUi=page.getByTestId('training-weekly-learning');
       assert.doesNotMatch(await privateUi.innerText(),new RegExp(secret));
@@ -120,7 +127,9 @@ try{
         const page=await fixture(width);
         await start(page);await respond(page,0,ready);await quiz(page).waitFor();
         await page.goto(away.href);
-        await page.goBack({waitUntil:'load'});
+        await shown(page,away.href);
+        await page.goBack({waitUntil:'commit'});
+        await shown(page,origin+path);
         assert.equal(page.url(),origin+path);
         await page.waitForFunction(()=>window.restores?.length===1,undefined,{timeout:10000});
         const [restored]=await page.evaluate(()=>window.restores);
@@ -135,15 +144,20 @@ try{
         await page.getByText('Η νέα εβδομαδιαία παράδοση δεν είναι ακόμη διαθέσιμη.').waitFor();
         await blank(page);
         // A forward navigation followed by a second restore must also reauthorize.
-        // URL commit alone can precede replacement of the execution context.
-        // Await the destination document through browser history operations
-        // before starting another traversal, including a cold forward load.
-        await page.goForward({waitUntil:'load'});
+        // A committed URL alone is not a destination-document readiness signal.
+        await page.goForward({waitUntil:'commit'});
+        await shown(page,away.href);
         assert.equal(page.url(),away.href);
-        await page.goBack({waitUntil:'load'});
+        await page.goBack({waitUntil:'commit'});
+        await shown(page,origin+path);
         assert.equal(page.url(),origin+path);
         await page.waitForFunction(()=>window.restores?.length===2,undefined,{timeout:10000});
+        const secondRestore=await page.evaluate(()=>window.restores[1]);
+        assert.doesNotMatch(secondRestore.text,new RegExp(secret),'The second BFCache restore must not flash private text');
+        assert.equal(secondRestore.controls,0,'The second BFCache restore must not flash old actions');
         await page.waitForFunction(n=>window.fixture.calls.length>n,requests.length+1);
+        const subsequent=await page.evaluate(n=>window.fixture.calls.slice(n).map(call=>call.request),requests.length+1);
+        assert.ok(subsequent.length>0&&subsequent.every(request=>request.operation==='read'),'The second restore must reauthorize without replaying a quiz or write');
         await blank(page);
         await page.evaluate(()=>window.fixture.calls.slice(1).forEach(call=>call.resolve(null)));
         await page.close();
