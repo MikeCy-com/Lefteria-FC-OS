@@ -2,6 +2,7 @@
   import {onMount} from 'svelte';
   import AdminTrainingSchoolCadence from './AdminTrainingSchoolCadence.svelte';
   import AdminTrainingSchoolAssessment from './AdminTrainingSchoolAssessment.svelte';
+  import AdminTrainingSchoolSettingsHistory from './AdminTrainingSchoolSettingsHistory.svelte';
   import {readSchoolCalendar,schoolCalendarDecision,schoolCalendarRestriction,effectiveSchoolCalendar,
     type SchoolCalendar,type SchoolCalendarMode,type SchoolCalendarScope,type SchoolCalendarRule} from './training-school-calendar.ts';
 
@@ -11,6 +12,7 @@
   }=$props();
   let calendar=$state.raw<SchoolCalendar|null>(null);
   let cadenceRevision=$state(0);
+  let historyRevision=$state(0);
   let selected=$state<SchoolCalendarScope>('all'),mode=$state<SchoolCalendarMode>('normal');
   let date=$state(''),reason=$state(''),confirmed=$state(false);
   let busy=$state(false),notice=$state(''),error=$state('');
@@ -60,7 +62,7 @@
       if(!rule||(payload&&(rule.revision<=payload.expected_revision||rule.mode!==payload.mode||
         rule.not_before_local!==payload.not_before_local||rule.reason!==payload.reason)))throw Error();
       calendar=next;select(rule);
-      if(save)notice='Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.';
+      if(save){notice='Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.';historyRevision++;}
     }catch{if(current(id,actor,edit,request.signal))error='Η κατάσταση δεν επιβεβαιώθηκε. Ελέγξτε ξανά τις ρυθμίσεις πριν από νέα αλλαγή.';}
     finally{if(current(id,actor,edit,request.signal)){active=null;busy=false;}}
   }
@@ -157,8 +159,9 @@
     {/if}
     <p class="admin-muted scope-note">Οι κανόνες αφορούν νέες εγγενείς αναθέσεις μαθημάτων στους παίκτες της Ακαδημίας, χειροκίνητες ή αυτόματες. Δεν αλλάζουν το ήδη παραδομένο μάθημα, την αξιολόγηση, τα αποτελέσματα, την παλαιά εκπαιδευτική ροή ή τη συνδρομή φιλάθλων.</p>
   </section>
-  <AdminTrainingSchoolCadence {actorId} {canEdit} {onExpired} {onRevoked} onSaved={()=>cadenceRevision++}/>
-  <AdminTrainingSchoolAssessment {actorId} {canEdit} {onExpired} {onRevoked} {cadenceRevision}/>
+  <AdminTrainingSchoolCadence {actorId} {canEdit} {onExpired} {onRevoked} onSaved={()=>{cadenceRevision++;historyRevision++;}}/>
+  <AdminTrainingSchoolAssessment {actorId} {canEdit} {onExpired} {onRevoked} {cadenceRevision} onSaved={()=>historyRevision++}/>
+  <AdminTrainingSchoolSettingsHistory {actorId} canViewReasons={canEdit} refreshRevision={historyRevision} {onExpired} {onRevoked}/>
   <section class="settings-links" aria-labelledby="school-related-settings">
     <h3 id="school-related-settings">Υπόλοιπες ρυθμίσεις της σχολής</h3>
     <div class="link-grid">
