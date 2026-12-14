@@ -106,12 +106,12 @@ internal sealed partial class WebAdminHttpChecks
             var extra=Body();extra["organization_id"]="lefteria_fc_academy";
             await Send(login.Cookie,extra,422,invalid);
             var duplicate=JsonSerializer.Serialize(Body());duplicate=duplicate[..^1]+",\"confirmed\":true}";
-            foreach(var content in new[]{new StringContent(duplicate,Encoding.UTF8,"application/json"),
-                new StringContent(new string('x',4096),Encoding.UTF8,"application/json"),
-                new StringContent("{}",Encoding.UTF8,"text/plain")})
+            foreach(var (content,status,code) in new[]{(new StringContent(duplicate,Encoding.UTF8,"application/json"),422,invalid),
+                (new StringContent(new string('x',4096),Encoding.UTF8,"application/json"),422,invalid),
+                (new StringContent("{}",Encoding.UTF8,"text/plain"),415,"json_required")})
             {
                 using var request=Mutation(path,content);request.Headers.Add("Cookie",login.Cookie);
-                using var response=await client.SendAsync(request);await ExpectJsonAsync(response,422,invalid);
+                using var response=await client.SendAsync(request);await ExpectJsonAsync(response,status,code);
             }
             Require(pristine==await database.SchoolGroupCalendarStateAsync(audience,admin),
                 "Reads or rejected group decisions wrote rule, evidence or audit state.");

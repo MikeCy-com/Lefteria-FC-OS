@@ -83,6 +83,14 @@ internal sealed partial class IdentityHttpChecks
             Status(value,"locked");
             Check.Equal(1,value.EnumerateObject().Count(),"A held lesson exposed a private group or lesson material.");
         }
+        static bool StaleGroupDecision(Exception error)
+        {
+            // EF classifies PostgreSQL 40001 as transient and may wrap it.
+            // Accept only this facade's explicit stale-decision exception.
+            for(Exception? current=error;current is not null;current=current.InnerException)
+                if(current is PostgresException {SqlState:"40001",MessageText:"training_school_group_calendar_conflict"})return true;
+            return false;
+        }
         Task<int> Worker(LefteriaDbContext context)=>context.Database.SqlQueryRaw<int>(
             "SELECT hub.process_due_training_academy_auto_release(20) AS \"Value\"").SingleAsync();
         Task<int> Pid(LefteriaDbContext context)=>context.Database.SqlQueryRaw<int>(
@@ -292,7 +300,7 @@ internal sealed partial class IdentityHttpChecks
                     await CommitAfterObservedBlock(pending,waiter,holder,winning);
                     throw new InvalidOperationException("Concurrent revision-zero saves both succeeded.");
                 }
-                catch(PostgresException e) when(e.SqlState=="40001") { }
+                catch(Exception e) when(StaleGroupDecision(e)) { }
                 await losing.RollbackAsync();
             }
             Check.Equal(1,await db.Database.SqlQuery<int>($"""
