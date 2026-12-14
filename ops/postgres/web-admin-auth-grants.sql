@@ -691,6 +691,10 @@ BEGIN
                   'hub.admin_manage_training_age_policy(text,text,integer,integer,date,date,date,jsonb,boolean,uuid,uuid,boolean)'::regprocedure,
                   'hub.admin_manage_training_lesson_band(text,text,uuid,integer,text,text,uuid,bigint,integer,text,text,boolean)'::regprocedure,
                   'hub.admin_training_curriculum(text,text,integer,text,text,text,integer,integer,uuid,integer,uuid,text,text,integer,text,boolean)'::regprocedure,
+                  'hub.admin_training_school_calendar(text,text,text,integer,text,timestamptz,text,uuid)'::regprocedure,
+                  'hub.admin_training_school_cadence(text,text,text,integer,integer,integer,text,uuid)'::regprocedure,
+                  'hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid)'::regprocedure,
+                  'hub.admin_training_school_settings_history(text,text,text,integer)'::regprocedure,
                   'identity.create_founding_admin(uuid,text,text,text)'::regprocedure,
                   'identity.create_managed_admin(text,uuid,text,text,text,text,text[])'::regprocedure,
                   'identity.set_managed_admin_status(text,uuid,text,boolean,boolean)'::regprocedure,
@@ -863,4 +867,6 @@ GRANT EXECUTE ON FUNCTION hub.admin_training_school_cadence(text,text,text,integ
 REVOKE ALL ON TABLE hub.training_school_assessment,hub.training_school_assessment_events FROM PUBLIC, :"admin_auth_role";
 REVOKE ALL ON FUNCTION hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid),hub.training_school_assessment_at(uuid),hub.pin_training_school_assessment() FROM PUBLIC, :"admin_auth_role";
 GRANT EXECUTE ON FUNCTION hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid) TO :"admin_auth_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_settings_history(text,text,text,integer) FROM PUBLIC, :"admin_auth_role";
+GRANT EXECUTE ON FUNCTION hub.admin_training_school_settings_history(text,text,text,integer) TO :"admin_auth_role";
 COMMIT;

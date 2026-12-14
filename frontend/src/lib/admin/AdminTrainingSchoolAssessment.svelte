@@ -4,8 +4,8 @@
     type SchoolAssessment,type SchoolAssessmentRule} from './training-school-assessment.ts';
   import {readSchoolCadence,effectiveSchoolCadence,type SchoolCadence} from './training-school-cadence.ts';
   import type {SchoolCalendarScope} from './training-school-calendar.ts';
-  let {actorId,canEdit,cadenceRevision=0,onExpired,onRevoked}:{actorId:string;canEdit:boolean;cadenceRevision?:number;
-    onExpired:()=>void;onRevoked:()=>void}=$props();
+  let {actorId,canEdit,cadenceRevision=0,onExpired,onRevoked,onSaved}:{actorId:string;canEdit:boolean;cadenceRevision?:number;
+    onExpired:()=>void;onRevoked:()=>void;onSaved?:()=>void}=$props();
   let assessment=$state.raw<SchoolAssessment|null>(null),cadence=$state.raw<SchoolCadence|null>(null);
   let selected=$state<SchoolCalendarScope>('all'),hours=$state<number|undefined>(96),reason=$state(''),confirmed=$state(false);
   let busy=$state(false),notice=$state(''),error=$state('');
@@ -58,7 +58,7 @@
       if(!next||!nextCadence||!rule||(payload&&(rule.revision!==payload.expected_revision+1
         ||rule.quiz_hours!==payload.quiz_hours||rule.reason!==payload.reason)))throw Error();
       assessment=next;cadence=nextCadence;select(rule);
-      if(save)notice='Το άνοιγμα αξιολόγησης αποθηκεύτηκε για νέες αναθέσεις.';
+      if(save){notice='Το άνοιγμα αξιολόγησης αποθηκεύτηκε για νέες αναθέσεις.';onSaved?.();}
     }catch{if(current(id,actor,edit,request.signal))error='Η κατάσταση δεν επιβεβαιώθηκε. Επανελέγξτε τις ρυθμίσεις αξιολόγησης και ρυθμού.';}
     finally{if(current(id,actor,edit,request.signal)){active=null;busy=false;}}
   }

@@ -1483,6 +1483,243 @@ BEGIN
     BEGIN
       INSERT INTO hub.training_learner_units(learner_id,unit_version_id,unit_number,released_at)
         VALUES(v_learner,v_unit,1,v_release) RETURNING id INTO v_old_assignment;
+      -- Read recorded decisions without changing the existing assignment or
+      -- any setting/evidence. All synthetic history, including deliberately
+      -- incomplete streams, is contained in this rollback-only subtransaction.
+      DECLARE
+        v_kind text;v_history jsonb;v_first_page jsonb;v_older jsonb;v_initial jsonb;
+        v_reason text;v_request uuid;v_index integer;v_cursor integer;
+        v_state_before jsonb;v_state_after jsonb;
+        v_recorded timestamptz:=date_trunc('second',clock_timestamp())-interval '60 days';
+      BEGIN
+        FOREACH v_kind IN ARRAY ARRAY['calendar','cadence','assessment'] LOOP
+          v_initial:=CASE v_kind
+            WHEN 'calendar' THEN '{"mode":"normal","not_before":null}'::jsonb
+            WHEN 'cadence' THEN '{"next_days":7,"practice_hours":48}'::jsonb
+            ELSE '{"quiz_hours":96}'::jsonb END;
+          v_history:=hub.admin_training_school_settings_history(super_digest,v_kind,'U10',NULL);
+          IF (SELECT count(*) FROM jsonb_object_keys(v_history))<>8
+            OR v_history->>'organization_id' IS DISTINCT FROM 'lefteria_fc_academy'
+            OR v_history->>'kind' IS DISTINCT FROM v_kind OR v_history->>'scope' IS DISTINCT FROM 'U10'
+            OR v_history->>'can_view_reasons' IS DISTINCT FROM 'true'
+            OR v_history->>'latest_revision' IS DISTINCT FROM '0'
+            OR v_history->'initial_values' IS DISTINCT FROM v_initial
+            OR v_history->'entries' IS DISTINCT FROM '[]'::jsonb
+            OR v_history->'next_before_revision' IS DISTINCT FROM 'null'::jsonb
+            THEN RAISE EXCEPTION 'school_history_default_projection: %',v_kind; END IF;
+
+          FOR v_index IN 1..27 LOOP
+            v_request:=gen_random_uuid();v_reason:='Synthetic school history decision '||v_index;
+            IF v_kind='calendar' THEN
+              PERFORM hub.admin_training_school_calendar(super_digest,'save','U10',v_index-1,
+                CASE WHEN v_index%2=1 THEN 'paused' ELSE 'normal' END,NULL,v_reason,v_request);
+            ELSIF v_kind='cadence' THEN
+              PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',v_index-1,
+                7+v_index%22,48+24*(v_index%6),v_reason,v_request);
+            ELSE
+              PERFORM hub.admin_training_school_assessment(super_digest,'save','U10',v_index-1,
+                96+4*v_index,v_reason,v_request);
+            END IF;
+          END LOOP;
+          -- Replay the actual last write. It must remain one recorded decision.
+          IF v_kind='calendar' THEN
+            PERFORM hub.admin_training_school_calendar(super_digest,'save','U10',26,'paused',NULL,v_reason,v_request);
+          ELSIF v_kind='cadence' THEN
+            PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',26,12,120,v_reason,v_request);
+          ELSE
+            PERFORM hub.admin_training_school_assessment(super_digest,'save','U10',26,204,v_reason,v_request);
+          END IF;
+          v_first_page:=hub.admin_training_school_settings_history(super_digest,v_kind,'U10',NULL);
+          IF v_first_page->>'latest_revision' IS DISTINCT FROM '27'
+            OR jsonb_array_length(v_first_page->'entries')<>25
+            OR v_first_page->>'next_before_revision' IS DISTINCT FROM '3'
+            OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_first_page->'entries') WITH ORDINALITY p(value,position)
+              WHERE (p.value->>'revision')::integer<>28-p.position
+                OR (SELECT count(*) FROM jsonb_object_keys(p.value))<>5
+                OR p.value->>'reason' IS DISTINCT FROM 'Synthetic school history decision '||(28-p.position))
+            THEN RAISE EXCEPTION 'school_history_revision_page_or_replay: %',v_kind; END IF;
+          v_cursor:=(v_first_page->>'next_before_revision')::integer;
+
+          -- A reset is a real new revision, even though its values equal the
+          -- initial baseline. It cannot enter a previously bounded older page.
+          IF v_kind='calendar' THEN
+            PERFORM hub.admin_training_school_calendar(super_digest,'save','U10',27,'normal',NULL,
+              'Synthetic history reset to initial values',gen_random_uuid());
+          ELSIF v_kind='cadence' THEN
+            PERFORM hub.admin_training_school_cadence(super_digest,'save','U10',27,7,48,
+              'Synthetic history reset to initial values',gen_random_uuid());
+          ELSE
+            PERFORM hub.admin_training_school_assessment(super_digest,'save','U10',27,96,
+              'Synthetic history reset to initial values',gen_random_uuid());
+          END IF;
+          v_older:=hub.admin_training_school_settings_history(super_digest,v_kind,'U10',v_cursor);
+          v_history:=hub.admin_training_school_settings_history(super_digest,v_kind,'U10',NULL);
+          IF v_older->>'latest_revision' IS DISTINCT FROM '28'
+            OR jsonb_array_length(v_older->'entries')<>2
+            OR v_older->'entries'->0->>'revision' IS DISTINCT FROM '2'
+            OR v_older->'entries'->1->>'revision' IS DISTINCT FROM '1'
+            OR v_older->'next_before_revision' IS DISTINCT FROM 'null'::jsonb
+            OR v_first_page->'entries'->24->'before' IS DISTINCT FROM v_older->'entries'->0->'after'
+            OR v_older->'entries'->0->'before' IS DISTINCT FROM v_older->'entries'->1->'after'
+            OR v_older->'entries'->1->'before' IS DISTINCT FROM v_initial
+            OR v_history->'entries'->0->>'revision' IS DISTINCT FROM '28'
+            OR v_history->'entries'->0->'after' IS DISTINCT FROM v_initial
+            OR v_history->'entries'->0->'before' IS DISTINCT FROM v_first_page->'entries'->0->'after'
+            THEN RAISE EXCEPTION 'school_history_page_predecessor_or_intervening_reset: %',v_kind; END IF;
+          IF hub.admin_training_school_settings_history(super_digest,v_kind,'U10',1)->'entries' IS DISTINCT FROM '[]'::jsonb
+            OR hub.admin_training_school_settings_history(super_digest,v_kind,'U10',2147483646) IS DISTINCT FROM v_history
+            OR hub.admin_training_school_settings_history(super_digest,v_kind,'all',NULL)->>'latest_revision' IS DISTINCT FROM '0'
+            THEN RAISE EXCEPTION 'school_history_cursor_or_scope_isolation: %',v_kind; END IF;
+          v_history:=hub.admin_training_school_settings_history(manager_digest,v_kind,'U10',NULL);
+          IF v_history->>'can_view_reasons' IS DISTINCT FROM 'false'
+            OR jsonb_array_length(v_history->'entries')<>25
+            OR EXISTS(SELECT 1 FROM jsonb_array_elements(v_history->'entries') e
+              WHERE e->'reason' IS DISTINCT FROM 'null'::jsonb OR (SELECT count(*) FROM jsonb_object_keys(e))<>5)
+            THEN RAISE EXCEPTION 'school_history_manager_private_reason: %',v_kind; END IF;
+        END LOOP;
+
+        -- Owner-only synthetic records exercise historical dates and equal or
+        -- backward wall-clock instants, without mutating immutable events or
+        -- weakening triggers. Ordering must use revision, not recorded_at.
+        INSERT INTO hub.training_school_calendar_events(request_id,scope,revision,mode,not_before,reason,actor_id,recorded_at)
+          SELECT gen_random_uuid(),'U12',n,CASE WHEN n=1 THEN 'not_before' ELSE 'normal' END,
+            CASE WHEN n=1 THEN v_recorded+interval '1 day' END,'Synthetic historical calendar decision',super_id,
+            v_recorded-CASE WHEN n=3 THEN interval '1 day' ELSE interval '0 days' END FROM generate_series(1,3) n;
+        UPDATE hub.training_school_calendar SET revision=3,mode='normal',not_before=NULL,
+          reason='Synthetic historical calendar decision',changed_by=super_id,changed_at=v_recorded-interval '1 day' WHERE scope='U12';
+        INSERT INTO hub.training_school_cadence_events(request_id,scope,revision,next_days,practice_hours,reason,actor_id,recorded_at)
+          SELECT gen_random_uuid(),'U12',n,7+n,48,'Synthetic historical cadence decision',super_id,
+            v_recorded-CASE WHEN n=3 THEN interval '1 day' ELSE interval '0 days' END FROM generate_series(1,3) n;
+        UPDATE hub.training_school_cadence SET revision=3,next_days=10,practice_hours=48,
+          reason='Synthetic historical cadence decision',changed_by=super_id,changed_at=v_recorded-interval '1 day' WHERE scope='U12';
+        INSERT INTO hub.training_school_assessment_events(request_id,scope,revision,quiz_hours,reason,actor_id,recorded_at)
+          SELECT gen_random_uuid(),'U12',n,96+24*n,'Synthetic historical assessment decision',super_id,
+            v_recorded-CASE WHEN n=3 THEN interval '1 day' ELSE interval '0 days' END FROM generate_series(1,3) n;
+        UPDATE hub.training_school_assessment SET revision=3,quiz_hours=168,
+          reason='Synthetic historical assessment decision',changed_by=super_id,changed_at=v_recorded-interval '1 day' WHERE scope='U12';
+        FOREACH v_kind IN ARRAY ARRAY['calendar','cadence','assessment'] LOOP
+          v_history:=hub.admin_training_school_settings_history(super_digest,v_kind,'U12',NULL);
+          IF jsonb_array_length(v_history->'entries')<>3
+            OR v_history->'entries'->0->>'revision' IS DISTINCT FROM '3'
+            OR v_history->'entries'->1->>'revision' IS DISTINCT FROM '2'
+            OR v_history->'entries'->2->>'revision' IS DISTINCT FROM '1'
+            OR (v_history->'entries'->0->>'recorded_at')::timestamptz<>v_recorded-interval '1 day'
+            OR v_history->'entries'->1->>'recorded_at' IS DISTINCT FROM v_history->'entries'->2->>'recorded_at'
+            OR (v_kind='calendar' AND (v_history->'entries'->2->'after'->>'not_before')::timestamptz<>v_recorded+interval '1 day')
+            THEN RAISE EXCEPTION 'school_history_used_wall_clock_order_or_rejected_past: %',v_kind; END IF;
+        END LOOP;
+
+        -- This full 25-row page is contiguous (26..2); only its last row's
+        -- predecessor is missing. Count/order checks alone cannot reject it,
+        -- and revision zero must never substitute for the missing revision 1.
+        -- No immutable event is deleted to create this synthetic corruption.
+        INSERT INTO hub.training_school_calendar_events(request_id,scope,revision,mode,reason,actor_id,recorded_at)
+          SELECT gen_random_uuid(),'U14',n,'normal','Synthetic missing calendar predecessor',super_id,v_recorded
+            FROM generate_series(2,26) n;
+        UPDATE hub.training_school_calendar SET revision=26,mode='normal',not_before=NULL,
+          reason='Synthetic missing calendar predecessor',changed_by=super_id,changed_at=v_recorded WHERE scope='U14';
+        INSERT INTO hub.training_school_cadence_events(request_id,scope,revision,next_days,practice_hours,reason,actor_id,recorded_at)
+          SELECT gen_random_uuid(),'U14',n,7,48,'Synthetic missing cadence predecessor',super_id,v_recorded
+            FROM generate_series(2,26) n;
+        UPDATE hub.training_school_cadence SET revision=26,next_days=7,practice_hours=48,
+          reason='Synthetic missing cadence predecessor',changed_by=super_id,changed_at=v_recorded WHERE scope='U14';
+        INSERT INTO hub.training_school_assessment_events(request_id,scope,revision,quiz_hours,reason,actor_id,recorded_at)
+          SELECT gen_random_uuid(),'U14',n,96,'Synthetic missing assessment predecessor',super_id,v_recorded
+            FROM generate_series(2,26) n;
+        UPDATE hub.training_school_assessment SET revision=26,quiz_hours=96,
+          reason='Synthetic missing assessment predecessor',changed_by=super_id,changed_at=v_recorded WHERE scope='U14';
+        FOREACH v_kind IN ARRAY ARRAY['calendar','cadence','assessment'] LOOP
+          BEGIN
+            PERFORM hub.admin_training_school_settings_history(super_digest,v_kind,'U14',27);
+            RAISE EXCEPTION 'school_history_fabricated_missing_predecessor: %',v_kind;
+          EXCEPTION WHEN object_not_in_prerequisite_state THEN
+            IF SQLERRM<>'training_school_settings_history_unavailable' THEN RAISE; END IF;
+          END;
+        END LOOP;
+        -- A matching page must also have a coherent current head. Read-only
+        -- validation must not repair or hide evidence with a mismatched head.
+        BEGIN
+          UPDATE hub.training_school_assessment SET quiz_hours=192 WHERE scope='U10';
+          BEGIN
+            PERFORM hub.admin_training_school_settings_history(super_digest,'assessment','U10',3);
+            RAISE EXCEPTION 'school_history_inconsistent_head_accepted';
+          EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
+          RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback inconsistent history head';
+        EXCEPTION WHEN SQLSTATE 'P7777' THEN
+          IF SQLERRM<>'rollback inconsistent history head' THEN RAISE; END IF;
+        END;
+
+        FOREACH v_cursor IN ARRAY ARRAY[-1,0,2147483647] LOOP
+          BEGIN
+            PERFORM hub.admin_training_school_settings_history(super_digest,'assessment','U10',v_cursor);
+            RAISE EXCEPTION 'school_history_invalid_cursor_accepted';
+          EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+        END LOOP;
+        BEGIN
+          PERFORM hub.admin_training_school_settings_history(super_digest,'Calendar','U10',NULL);
+          RAISE EXCEPTION 'school_history_noncanonical_kind_accepted';
+        EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+        BEGIN
+          PERFORM hub.admin_training_school_settings_history(super_digest,'calendar','u10',NULL);
+          RAISE EXCEPTION 'school_history_noncanonical_scope_accepted';
+        EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+        BEGIN
+          PERFORM hub.admin_training_school_settings_history(super_digest,NULL,'all',NULL);
+          RAISE EXCEPTION 'school_history_missing_kind_accepted';
+        EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+        BEGIN
+          PERFORM hub.admin_training_school_settings_history(other_digest,'calendar','all',NULL);
+          RAISE EXCEPTION 'school_history_other_organization_accepted';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN
+          PERFORM hub.admin_training_school_settings_history(repeat('0',64),'calendar','all',NULL);
+          RAISE EXCEPTION 'school_history_unknown_session_accepted';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        SET LOCAL ROLE ci_training_cohort_scheduler;
+        BEGIN
+          PERFORM hub.admin_training_school_settings_history(super_digest,'calendar','all',NULL);
+          RAISE EXCEPTION 'school_history_worker_granted_admin_reader';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        RESET ROLE;
+        BEGIN
+          UPDATE identity.admin_sessions SET revoked_at=clock_timestamp() WHERE token_digest=manager_digest;
+          BEGIN
+            PERFORM hub.admin_training_school_settings_history(manager_digest,'calendar','U10',3);
+            RAISE EXCEPTION 'school_history_revoked_session_read_older_page';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+          RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback history session revocation';
+        EXCEPTION WHEN SQLSTATE 'P7777' THEN
+          IF SQLERRM<>'rollback history session revocation' THEN RAISE; END IF;
+        END;
+
+        SELECT jsonb_build_array(
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_calendar r),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_cadence r),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_assessment r),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_calendar_events e),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_cadence_events e),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_assessment_events e),
+          (SELECT to_jsonb(a) FROM hub.training_learner_units a WHERE id=v_old_assignment),
+          (SELECT count(*) FROM audit.security_events)) INTO v_state_before;
+        FOREACH v_kind IN ARRAY ARRAY['calendar','cadence','assessment'] LOOP
+          PERFORM hub.admin_training_school_settings_history(super_digest,v_kind,'U10',NULL);
+          PERFORM hub.admin_training_school_settings_history(manager_digest,v_kind,'U12',2);
+        END LOOP;
+        SELECT jsonb_build_array(
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_calendar r),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_cadence r),
+          (SELECT jsonb_agg(to_jsonb(r) ORDER BY scope) FROM hub.training_school_assessment r),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_calendar_events e),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_cadence_events e),
+          (SELECT jsonb_agg(to_jsonb(e) ORDER BY scope,revision) FROM hub.training_school_assessment_events e),
+          (SELECT to_jsonb(a) FROM hub.training_learner_units a WHERE id=v_old_assignment),
+          (SELECT count(*) FROM audit.security_events)) INTO v_state_after;
+        IF v_state_after IS DISTINCT FROM v_state_before
+          THEN RAISE EXCEPTION 'school_history_reader_changed_evidence_or_assignment'; END IF;
+        RAISE EXCEPTION USING ERRCODE='P7777',MESSAGE='rollback school settings history';
+      EXCEPTION WHEN SQLSTATE 'P7777' THEN
+        IF SQLERRM<>'rollback school settings history' THEN RAISE; END IF;
+      END;
       BEGIN
         PERFORM hub.admin_training_school_calendar(super_digest,'save','all',0,'paused',NULL,'Synthetic pause after assignment',gen_random_uuid());
         IF hub.mobile_training_delivery(training_sid,3,learner,'35799500451','player',training_exp,

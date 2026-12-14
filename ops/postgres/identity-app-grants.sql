@@ -1067,4 +1067,5 @@ REVOKE ALL ON FUNCTION hub.admin_training_school_cadence(text,text,text,integer,
 -- Assessment configuration and pins remain private to the exact admin facade.
 REVOKE ALL ON TABLE hub.training_school_assessment,hub.training_school_assessment_events FROM PUBLIC, :"app_role";
 REVOKE ALL ON FUNCTION hub.admin_training_school_assessment(text,text,text,integer,integer,text,uuid),hub.training_school_assessment_at(uuid),hub.pin_training_school_assessment() FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION hub.admin_training_school_settings_history(text,text,text,integer) FROM PUBLIC, :"app_role";
 COMMIT;

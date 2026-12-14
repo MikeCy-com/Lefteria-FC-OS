@@ -513,6 +513,36 @@ function textContrast(foreground, background) {
 // This does not substitute for a real staging auth/session penetration test.
 async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
   const measurements = [];
+  const historyKinds=['calendar','cadence','assessment'];
+  const historyScopes=['all','U6','U8','U10','U12','U14','U16','U18'];
+  const historyDefaults={calendar:{mode:'normal',not_before:null},cadence:{next_days:7,practice_hours:48},assessment:{quiz_hours:96}};
+  function historyFixture(){
+    const streams=Object.fromEntries(historyKinds.map(kind=>[kind,Object.fromEntries(historyScopes.map(scope=>[scope,[]]))]));
+    return {
+      append(kind,scope,after,reason,recorded_at='2026-12-14T12:00:00Z'){
+        const rows=streams[kind][scope],previous=rows.at(-1);
+        const entry={revision:rows.length+1,recorded_at,reason,before:structuredClone(previous?.after??historyDefaults[kind]),after:structuredClone(after)};
+        rows.push(entry);return entry;
+      },
+      response(url,canViewReasons=true){
+        const query=new URL(url).searchParams,kind=query.get('kind'),scope=query.get('scope'),cursor=query.get('before_revision');
+        assert.deepEqual([...query.keys()].sort(),cursor===null?['kind','scope']:['before_revision','kind','scope']);
+        assert.ok(historyKinds.includes(kind));assert.ok(historyScopes.includes(scope));
+        if(cursor!==null)assert.match(cursor,/^[1-9][0-9]*$/);
+        const rows=streams[kind][scope];
+        const entries=rows.filter(row=>cursor===null||row.revision<Number(cursor)).slice(-25).reverse()
+          .map(row=>({...structuredClone(row),reason:canViewReasons?row.reason:null}));
+        return {organization_id:'lefteria_fc_academy',can_view_reasons:canViewReasons,kind,scope,latest_revision:rows.length,
+          initial_values:structuredClone(historyDefaults[kind]),next_before_revision:entries.at(-1)?.revision>1?entries.at(-1).revision:null,entries};
+      }
+    };
+  }
+  async function selectHistory(panel,kind,scope){
+    await panel.getByLabel('Είδος ρύθμισης ιστορικού',{exact:true}).selectOption(kind);
+    await panel.locator('[data-testid="school-history-page"][data-kind="'+kind+'"]').waitFor();
+    await panel.getByLabel('Πεδίο ιστορικού',{exact:true}).selectOption(scope);
+    await panel.locator('[data-testid="school-history-page"][data-kind="'+kind+'"][data-scope="'+scope+'"]').waitFor();
+  }
   const session = {
     user:{
       id:'11111111-1111-4111-8111-111111111111',username:'visual-admin',name:'Visual Audit',
@@ -544,11 +574,29 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       let schoolWrites=0,cadenceWrites=0,assessmentWrites=0,assessmentConflict=false,assessmentUnavailable=false;
       const cadenceRules=schoolRules.map(r=>({scope:r.scope,revision:0,next_days:7,practice_hours:48,reason:null,changed_at:null}));
       const assessmentRules=schoolRules.map(r=>({scope:r.scope,revision:0,quiz_hours:96,reason:null,changed_at:null}));
+      const schoolHistory=historyFixture();
+      let historyReads=0,historyWrites=0,historyUnavailable=false,historyHold=false,releaseHistory=null;
+      for(let revision=1;revision<=28;revision++){
+        const entry=schoolHistory.append('calendar','U18',revision===1?{mode:'not_before',not_before:'2025-01-10T08:00:00Z'}:
+          {mode:revision%2===0?'normal':'paused',not_before:null},'Synthetic calendar decision '+revision,'2025-01-01T10:00:00Z');
+        Object.assign(schoolRules.find(row=>row.scope==='U18'),entry.after,{revision:entry.revision,reason:entry.reason,changed_at:entry.recorded_at});
+      }
       page.on('pageerror',error=>editorialErrors.push(error.message));
       await page.route('**/api/admin/**',route => {
         const pathname = new URL(route.request().url()).pathname;
         if (pathname === '/api/admin/auth/me') {
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(session)});
+        }
+        if(pathname==='/api/admin/hub/school-settings-history'){
+          if(route.request().method()!=='GET')historyWrites++;
+          assert.equal(route.request().method(),'GET');historyReads++;
+          if(historyUnavailable)return route.fulfill({status:503,json:{code:'training_school_history_unavailable'}});
+          const payload=schoolHistory.response(route.request().url());
+          if(historyHold){
+            historyHold=false;
+            return new Promise(resolve=>{releaseHistory=async()=>{try{await route.fulfill({json:payload});}catch{}finally{resolve();}};});
+          }
+          return route.fulfill({json:payload});
         }
         if (pathname.replace(/\/$/,'') === '/api/admin/academy/drills') {
           if(route.request().method()==='POST'){
@@ -575,6 +623,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             assert.match(body.reason,/^Synthetic /);assert.match(body.request_id,/^[a-f0-9-]{36}$/);
             if(assessmentConflict){assessmentConflict=false;return route.fulfill({status:409,json:{code:'training_school_assessment_conflict'}});}
             Object.assign(row,{revision:row.revision+1,quiz_hours:body.quiz_hours,reason:body.reason,changed_at:'2026-12-14T12:00:00Z'});
+            assert.equal(schoolHistory.append('assessment',row.scope,{quiz_hours:row.quiz_hours},row.reason,row.changed_at).revision,row.revision);
             assessmentWrites++;
           }else assert.equal(route.request().method(),'GET');
           return route.fulfill({status:200,json:{organization_id:'lefteria_fc_academy',can_edit:true,rules:assessmentRules}});
@@ -589,6 +638,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             assert.ok(Number.isInteger(body.practice_hours)&&body.practice_hours>=48&&body.practice_hours<=168);
             assert.match(body.reason,/^Synthetic /);assert.match(body.request_id,/^[a-f0-9-]{36}$/);
             Object.assign(row,{revision:row.revision+1,next_days:body.next_days,practice_hours:body.practice_hours,reason:body.reason,changed_at:'2026-12-09T12:00:00Z'});
+            assert.equal(schoolHistory.append('cadence',row.scope,{next_days:row.next_days,practice_hours:row.practice_hours},row.reason,row.changed_at).revision,row.revision);
             cadenceWrites++;
           }else assert.equal(route.request().method(),'GET');
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
@@ -608,10 +658,11 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
             assert.match(body.reason,/^Synthetic /);
             assert.match(body.request_id,/^[a-f0-9-]{36}$/);
             Object.assign(row,{revision:row.revision+1,mode:body.mode,reason:body.reason,changed_at:'2026-12-09T12:00:00Z'});
+            assert.equal(schoolHistory.append('calendar',row.scope,{mode:row.mode,not_before:row.not_before},row.reason,row.changed_at).revision,row.revision);
             schoolWrites++;
           }else assert.equal(route.request().method(),'GET');
           return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
-            organization_id:'lefteria_fc_academy',can_edit:true,evaluated_at:'2026-12-09T14:00:00Z',rules:schoolRules})});
+            organization_id:'lefteria_fc_academy',can_edit:true,evaluated_at:'2026-12-14T14:00:00Z',rules:schoolRules})});
         }
         if(pathname==='/api/admin/website/news'||pathname==='/api/admin/website/news-drafts'||pathname==='/api/admin/hub/editorial'){
           const q=new URL(route.request().url()).searchParams,owner=q.get('organization_id');
@@ -916,6 +967,10 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         const calendarPanel=school.locator('section[aria-labelledby="school-calendar-title"]');
         await school.getByTestId('school-calendar-scope-U10').waitFor({state:'visible',timeout:20000});
         await school.getByTestId('school-calendar-scope-U10').click();
+        const history=school.getByTestId('school-settings-history');
+        await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).click();
+        await selectHistory(history,'calendar','U10');
+        await history.getByTestId('school-history-empty').waitFor();
         await school.getByLabel('Τρόπος παράδοσης',{exact:true}).selectOption('paused');
         await school.getByLabel('Αιτιολογία αλλαγής (χωρίς προσωπικά στοιχεία)',{exact:true}).fill('Synthetic holiday pause');
         const saveSchool=school.getByRole('button',{name:'Αποθήκευση ρύθμισης',exact:true});
@@ -925,6 +980,9 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await school.getByText('Η ρύθμιση αποθηκεύτηκε. Ισχύει για τις επόμενες νέες αναθέσεις μαθημάτων.',{exact:true}).waitFor();
         assert.equal(schoolWrites,1);
         assert.equal(schoolRules.find(r=>r.scope==='U10').mode,'paused');
+        await history.getByTestId('school-history-revision-1').waitFor();
+        assert.match(await history.getByTestId('school-history-after').innerText(),/Παύση νέων μαθημάτων/);
+        assert.match(await history.getByTestId('school-history-reason').innerText(),/Synthetic holiday pause/);
         const effective=school.getByTestId('school-calendar-effective');
         assert.match(await effective.innerText(),/Σε παύση — χωρίς εγγυημένη ημερομηνία/);
         assert.match(await effective.innerText(),/U10: Σε παύση/);
@@ -943,7 +1001,10 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.equal(schoolRules.find(r=>r.scope==='U10').revision,2);
         assert.equal(schoolRules.find(r=>r.scope==='U10').mode,'normal');
         assert.match(await effective.innerText(),/Το ημερολόγιο επιτρέπει νέα ανάθεση/);
+        await history.getByTestId('school-history-revision-2').waitFor();
+        assert.match(await history.getByTestId('school-history-revision-2').getByTestId('school-history-after').innerText(),/Κανονική ροή/);
         const cadence=school.getByTestId('school-lesson-cadence');
+        await selectHistory(history,'cadence','all');
         await cadence.getByTestId('school-cadence-scope-all').waitFor();
         await cadence.getByTestId('school-cadence-scope-all').click();
         const interval=cadence.getByLabel('Διάστημα σε ημέρες',{exact:true});
@@ -955,6 +1016,9 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.equal(await saveCadence.isEnabled(),false);
         await cadence.getByRole('checkbox').check();await saveCadence.click();
         await cadence.getByText('Ο κύκλος μάθησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
+        await history.getByTestId('school-history-revision-1').waitFor();
+        assert.match(await history.getByTestId('school-history-after').innerText(),/10 ημέρες.*72 ώρες/);
+        await selectHistory(history,'cadence','U10');
         await cadence.getByTestId('school-cadence-scope-U10').click();
         assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/10 ημέρες \(240 ώρες\)/);
         assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/Football IQ: μετά από 72 ώρες/);
@@ -966,6 +1030,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         assert.equal(cadenceWrites,2);
         assert.equal(cadenceRules.find(r=>r.scope==='U10').next_days,14);
         assert.equal(cadenceRules.find(r=>r.scope==='U10').practice_hours,108);
+        await history.getByTestId('school-history-revision-1').waitFor();
+        assert.match(await history.getByTestId('school-history-after').innerText(),/14 ημέρες.*108 ώρες/);
         assert.match(await cadence.getByTestId('school-cadence-effective').innerText(),/Football IQ: μετά από 108 ώρες/);
         await cadence.getByRole('button',{name:'Επανέλεγχος ρυθμού',exact:true}).click();
         await cadence.getByTestId('school-cadence-effective').waitFor({state:'visible'});
@@ -975,6 +1041,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await page.screenshot({path:path.join(artifacts,'admin-training-school-cadence-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         measurements.push({viewport:viewport.name,route:'admin-training-school-cadence',status:'passed'});
         const assessment=school.getByTestId('school-assessment-settings');
+        await selectHistory(history,'assessment','all');
         await assessment.getByTestId('school-assessment-scope-all').waitFor();
         await assessment.getByTestId('school-assessment-scope-all').click();
         const assessmentHours=assessment.getByLabel('Άνοιγμα αξιολόγησης (ώρες)',{exact:true});
@@ -986,6 +1053,9 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await assessment.getByRole('checkbox').check();await saveAssessment.click();
         await assessment.getByText('Το άνοιγμα αξιολόγησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
         assert.equal(assessmentWrites,1);
+        await history.getByTestId('school-history-revision-1').waitFor();
+        assert.match(await history.getByTestId('school-history-after').innerText(),/240 ώρες/);
+        await selectHistory(history,'assessment','U10');
         await assessment.getByTestId('school-assessment-scope-U10').click();
         assert.match(await assessmentEffective.innerText(),/Ερωτήσεις: μετά από 240 ώρες/);
         assert.equal(await assessmentHours.inputValue(),'96','The inherited school restriction must not overwrite the band rule');
@@ -996,6 +1066,8 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await assessment.getByRole('checkbox').check();await saveAssessment.click();
         await assessment.getByText('Το άνοιγμα αξιολόγησης αποθηκεύτηκε για νέες αναθέσεις.',{exact:true}).waitFor();
         assert.equal(assessmentWrites,2);
+        await history.getByTestId('school-history-revision-1').waitFor();
+        assert.match(await history.getByTestId('school-history-after').innerText(),/336 ώρες/);
         assert.match(await assessmentEffective.innerText(),/Ερωτήσεις: μετά από 336 ώρες/);
         assert.match(await assessmentEffective.innerText(),/υπενθύμιση: μετά από 384 ώρες/);
         await assessment.getByTestId('school-assessment-cadence-warning').waitFor();
@@ -1030,6 +1102,57 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await assessment.screenshot({path:path.join(artifacts,'admin-training-school-assessment-'+viewport.name+'.png'),animations:'disabled',timeout:30000});
         measurements.push({viewport:viewport.name,route:'admin-training-school-assessment',status:'passed',assessmentWrites,
           expectedStatuses:[409,503],checks:['confirmed-save','school-band-precedence','cadence-refresh','range','conflict','unavailable-retry']});
+        for(const kind of historyKinds)for(const scope of historyScopes){
+          await selectHistory(history,kind,scope);
+          assert.ok(await history.getByTestId('school-history-initial').isVisible());
+          assert.ok(await history.locator('[data-testid="school-history-entries"]>li').count()<=25);
+        }
+        await selectHistory(history,'calendar','all');await history.getByTestId('school-history-empty').waitFor();
+        assert.equal(await history.locator('[data-testid="school-history-entries"]>li').count(),0,'Defaults must not create a revision-zero event');
+        await selectHistory(history,'calendar','U18');
+        assert.equal(await history.locator('[data-testid="school-history-entries"]>li').count(),25);
+        await history.getByTestId('school-history-revision-4').locator('summary').click();
+        assert.match(await history.getByTestId('school-history-revision-4').getByTestId('school-history-before').innerText(),/Παύση νέων μαθημάτων/);
+        const intervening=schoolHistory.append('calendar','U18',{mode:'paused',not_before:null},'Synthetic concurrent calendar decision');
+        Object.assign(schoolRules.find(row=>row.scope==='U18'),intervening.after,{revision:intervening.revision,reason:intervening.reason,changed_at:intervening.recorded_at});
+        await history.getByRole('button',{name:'Παλαιότερες αποφάσεις',exact:true}).click();
+        await history.getByTestId('school-history-revision-3').waitFor();
+        assert.equal(await history.locator('[data-testid="school-history-entries"]>li').count(),3,'Older page must replace the first page');
+        assert.equal(await history.getByTestId('school-history-revision-29').count(),0,'A concurrent save entered an older revision page');
+        assert.equal(await history.getByTestId('school-history-page').getAttribute('data-latest'),'29');
+        await history.getByTestId('school-history-revision-1').locator('summary').click();
+        const historicalDate=new Intl.DateTimeFormat('el-CY',{timeZone:'Asia/Nicosia',dateStyle:'medium',timeStyle:'short'}).format(new Date('2025-01-10T08:00:00Z'));
+        assert.ok((await history.getByTestId('school-history-revision-1').getByTestId('school-history-after').innerText()).includes(historicalDate));
+        assert.equal(await history.getByRole('button',{name:'Παλαιότερες αποφάσεις',exact:true}).count(),0);
+        const refreshHistory=history.getByRole('button',{name:'Επανέλεγχος νεότερων αποφάσεων',exact:true});
+        await refreshHistory.click();await history.getByTestId('school-history-revision-29').waitFor();
+        assert.equal(await history.locator('[data-testid="school-history-entries"]>li').count(),25);
+        historyUnavailable=true;await refreshHistory.click();await history.getByRole('alert').waitFor();
+        assert.equal(await history.getByTestId('school-history-entries').count(),0);
+        assert.equal(await history.getByRole('button',{name:'Παλαιότερες αποφάσεις',exact:true}).count(),0);
+        historyUnavailable=false;await refreshHistory.click();await history.getByTestId('school-history-revision-29').waitFor();
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'School history horizontal overflow');
+        await history.screenshot({path:path.join(artifacts,'admin-training-school-settings-history-'+viewport.name+'.png'),animations:'disabled',timeout:30000});
+        historyHold=true;
+        const delayedHistory=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/admin/hub/school-settings-history'&&new URL(request.url()).searchParams.get('scope')==='U18');
+        await history.getByLabel('Πεδίο ιστορικού',{exact:true}).selectOption('U18');await delayedHistory;
+        await history.getByTestId('school-history-loading').waitFor();
+        assert.equal(await history.getByTestId('school-history-entries').count(),0,'A new request retained old reasons');
+        await history.getByLabel('Πεδίο ιστορικού',{exact:true}).selectOption('U8');
+        await history.locator('[data-testid="school-history-page"][data-scope="U8"]').waitFor();
+        assert.equal(typeof releaseHistory,'function');await releaseHistory();
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await history.getByTestId('school-history-revision-29').count(),0,'A late response repopulated a different scope');
+        await history.getByTestId('school-history-empty').waitFor();
+        await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+        await history.waitFor({state:'hidden'});
+        await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+        await school.getByTestId('school-settings-history').getByRole('button',{name:'Προβολή ιστορικού',exact:true}).waitFor();
+        assert.equal(await school.getByTestId('school-settings-history').getByTestId('school-history-entries').count(),0);
+        assert.equal(historyWrites,0);assert.deepEqual(editorialErrors,[]);
+        measurements.push({viewport:viewport.name,route:'admin-training-school-settings-history',status:'passed',historyReads,historyWrites,
+          expectedStatuses:[503],checks:['all-families-and-scopes','confirmed-save-refresh','empty-defaults','recorded-reset','bounded-paging','true-predecessor',
+            'concurrent-save','historical-date','unavailable-retry','late-response-discard','pagehide-clear']});
         measurements.push({viewport:viewport.name,route:'admin-training-school-settings',status:'passed'});
         const groupPath='/admin/groups?organization_id=lefteria_fc_academy&group_id=11111111-1111-4111-8111-111111111119';
         await page.goto(base+groupPath+'&tab=players',{waitUntil:'domcontentloaded'});
@@ -1085,25 +1208,49 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
   for(const viewport of [{name:'phone',width:390,height:844},{name:'desktop',width:1440,height:900}]){
     const context=await browser.newContext({viewport:{width:viewport.width,height:viewport.height},locale:'el-GR'});
     try{
-      let revoked=false,writes=0;const errors=[];
+      let revoked=false,expired=false,historyDeniedOnce=false,activeRole='manager',writes=0,historyReads=0;const errors=[],nonGetRequests=[];
       const manager={...session,user:{...session.user,role:'manager',permissions:['news:read','academy:read'],
         organizations:[{id:'lefteria_fc_academy',name:'Lefteria FC Academy'}]}};
       const scopes=['all','U6','U8','U10','U12','U14','U16','U18'];
+      const schoolHistory=historyFixture();
+      for(const scope of scopes)schoolHistory.append('assessment',scope,{quiz_hours:scope==='all'?240:96},'Synthetic private assessment decision');
+      for(let revision=1;revision<=28;revision++)schoolHistory.append('calendar','U18',
+        {mode:revision%2===0?'normal':'paused',not_before:null},'Synthetic private calendar decision','2026-12-09T12:00:00Z');
       const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/api/admin/**',route=>{
         const request=route.request(),pathname=new URL(request.url()).pathname;
-        if(request.method()==='POST')writes++;
-        if(pathname==='/api/admin/auth/me')return route.fulfill({json:revoked?
-          {...manager,user:{...manager.user,permissions:['news:read']}}:manager});
+        const canViewReasons=activeRole==='super_admin';
+        if(request.method()!=='GET'){
+          const attribution={role:activeRole,method:request.method(),path:pathname};
+          if(request.method()==='POST'&&pathname==='/api/admin/hub/training-reviews'){
+            // The existing Super Admin review panel performs this read on
+            // mount even while its workspace tab is hidden. Attribute its
+            // exact operation without exempting any manager or settings write.
+            assert.deepEqual(request.postDataJSON(),{operation:'availability'});
+            attribution.operation='availability';
+          }
+          nonGetRequests.push(attribution);
+          if(activeRole!=='super_admin')writes++;
+        }
+        if(pathname==='/api/admin/auth/me')return route.fulfill(expired?{status:401,json:{code:'not_authenticated'}}:
+          {json:revoked?{...manager,user:{...manager.user,permissions:['news:read']}}:
+            canViewReasons?{...session,user:{...session.user,organizations:manager.user.organizations}}:manager});
         if(pathname==='/api/admin/hub/editorial')return route.fulfill({json:{organization_id:'lefteria_fc_academy',items:[]}});
+        if(pathname==='/api/admin/hub/school-settings-history'){
+          assert.equal(request.method(),'GET');historyReads++;
+          if(expired)return route.fulfill({status:401,json:{code:'not_authenticated'}});
+          if(revoked||historyDeniedOnce){historyDeniedOnce=false;return route.fulfill({status:403,json:{code:'training_school_history_denied'}});}
+          return route.fulfill({json:schoolHistory.response(request.url(),canViewReasons)});
+        }
         if(pathname==='/api/admin/hub/school-assessment')return route.fulfill(revoked?{status:403,json:{code:'training_school_assessment_denied'}}:
-          {json:{organization_id:'lefteria_fc_academy',can_edit:false,rules:scopes.map(scope=>({scope,revision:1,
-            quiz_hours:scope==='all'?240:96,reason:null,changed_at:'2026-12-14T12:00:00Z'}))}});
-        if(pathname==='/api/admin/hub/school-cadence')return route.fulfill({json:{organization_id:'lefteria_fc_academy',can_edit:false,
+          {json:{organization_id:'lefteria_fc_academy',can_edit:canViewReasons,rules:scopes.map(scope=>({scope,revision:1,
+            quiz_hours:scope==='all'?240:96,reason:canViewReasons?'Synthetic private assessment decision':null,changed_at:'2026-12-14T12:00:00Z'}))}});
+        if(pathname==='/api/admin/hub/school-cadence')return route.fulfill({json:{organization_id:'lefteria_fc_academy',can_edit:canViewReasons,
           rules:scopes.map(scope=>({scope,revision:0,next_days:7,practice_hours:48,reason:null,changed_at:null}))}});
-        if(pathname==='/api/admin/hub/school-calendar')return route.fulfill({json:{organization_id:'lefteria_fc_academy',can_edit:false,
-          evaluated_at:'2026-12-14T14:00:00Z',rules:scopes.map(scope=>({scope,revision:0,mode:'normal',
-            not_before:null,not_before_local:null,reason:null,changed_at:null}))}});
+        if(pathname==='/api/admin/hub/school-calendar')return route.fulfill({json:{organization_id:'lefteria_fc_academy',can_edit:canViewReasons,
+          evaluated_at:'2026-12-14T14:00:00Z',rules:scopes.map(scope=>({scope,revision:scope==='U18'?28:0,mode:'normal',
+            not_before:null,not_before_local:null,reason:scope==='U18'&&canViewReasons?'Synthetic private calendar decision':null,
+            changed_at:scope==='U18'?'2026-12-09T12:00:00Z':null}))}});
         return route.fulfill({status:503,json:{code:'isolated_private_api_unavailable'}});
       });
       await page.goto(base+'/admin/hub?organization_id=lefteria_fc_academy#hub-settings',{waitUntil:'domcontentloaded'});
@@ -1115,9 +1262,59 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
       assert.equal(await assessment.getByRole('button',{name:'Αποθήκευση αξιολόγησης',exact:true}).count(),0);
       assert.doesNotMatch(await assessment.innerText(),/Αιτιολογία τελευταίας αλλαγής/);
       await assessment.screenshot({path:path.join(artifacts,'manager-training-school-assessment-'+viewport.name+'.png'),animations:'disabled'});
+      const history=page.getByTestId('school-settings-history');
+      await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).click();
+      for(const kind of historyKinds)for(const scope of historyScopes){
+        await selectHistory(history,kind,scope);
+        assert.equal(await history.getByTestId('school-history-reason').count(),0);
+        assert.doesNotMatch(await history.innerText(),/Synthetic private/);
+      }
+      await selectHistory(history,'calendar','U18');
+      assert.equal(await history.locator('[data-testid="school-history-entries"]>li').count(),25);
+      await history.getByRole('button',{name:'Παλαιότερες αποφάσεις',exact:true}).click();
+      await history.getByTestId('school-history-revision-3').waitFor();
+      assert.equal(await history.locator('[data-testid="school-history-entries"]>li').count(),3);
+      assert.equal(await history.getByRole('textbox').count(),0);assert.equal(await history.getByRole('spinbutton').count(),0);
+      assert.equal(await history.getByRole('button',{name:/Αποθήκευση/}).count(),0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'Manager school history horizontal overflow');
+      await history.screenshot({path:path.join(artifacts,'manager-training-school-settings-history-'+viewport.name+'.png'),animations:'disabled'});
+      // Reusing the actual auth controller must clear previously visible
+      // Super Admin reasons when a fresh session becomes a manager session.
+      activeRole='super_admin';await page.reload({waitUntil:'domcontentloaded'});
+      await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).click();
+      await selectHistory(history,'assessment','all');
+      await history.getByTestId('school-history-reason').waitFor();
+      assert.match(await history.getByTestId('school-history-reason').innerText(),/Synthetic private assessment decision/);
+      activeRole='manager';historyDeniedOnce=true;
+      await history.getByRole('button',{name:'Επανέλεγχος νεότερων αποφάσεων',exact:true}).click();
+      await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).waitFor();
+      assert.equal(await history.getByTestId('school-history-reason').count(),0);
+      await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).click();
+      await selectHistory(history,'assessment','all');
+      assert.equal(await history.getByTestId('school-history-reason').count(),0);
+      assert.equal(await page.getByRole('button',{name:'Αποθήκευση αξιολόγησης',exact:true}).count(),0);
+      revoked=true;await history.getByRole('button',{name:'Επανέλεγχος νεότερων αποφάσεων',exact:true}).click();
+      await history.waitFor({state:'hidden'});
+      assert.equal(await page.getByTestId('school-history-reason').count(),0);
+      revoked=false;await page.reload({waitUntil:'domcontentloaded'});
+      await history.getByRole('button',{name:'Προβολή ιστορικού',exact:true}).click();
+      await selectHistory(history,'assessment','all');
+      expired=true;await history.getByRole('button',{name:'Επανέλεγχος νεότερων αποφάσεων',exact:true}).click();
+      await history.waitFor({state:'hidden'});
+      await page.waitForURL(url=>url.pathname==='/admin/login');
+      assert.equal(await page.getByTestId('school-history-entries').count(),0);
+      measurements.push({viewport:viewport.name,route:'manager-training-school-settings-history',status:'passed',historyReads,writes,
+        nonGetRequests:structuredClone(nonGetRequests),expectedStatuses:[401,403,503],
+        checks:['all-families-and-scopes','redacted-reasons','bounded-paging','zero-writes','role-downgrade','revocation','expiry']});
+      expired=false;await page.goto(base+'/admin/hub?organization_id=lefteria_fc_academy#hub-settings',{waitUntil:'domcontentloaded'});
+      await assessment.getByTestId('school-assessment-scope-U10').waitFor();
       revoked=true;await assessment.getByRole('button',{name:'Επανέλεγχος αξιολόγησης',exact:true}).click();
       await assessment.waitFor({state:'hidden'});
-      assert.equal(writes,0,'Read-only manager sent a settings mutation');assert.deepEqual(errors,[]);
+      assert.equal(writes,0,'Read-only manager sent a settings mutation: '+JSON.stringify(nonGetRequests.filter(request=>request.role!=='super_admin')));
+      assert.deepEqual(nonGetRequests.filter(request=>request.path.startsWith('/api/admin/hub/school-')),[],'School Settings sent a mutation during read-only journeys');
+      assert.deepEqual(nonGetRequests,[{role:'super_admin',method:'POST',path:'/api/admin/hub/training-reviews',operation:'availability'}],
+        'The role-change journey may only perform the existing Super Admin availability read');
+      assert.deepEqual(errors,[]);
       measurements.push({viewport:viewport.name,route:'manager-training-school-assessment',status:'passed',writes,expectedStatuses:[403]});
     }finally{await context.close();}
   }
