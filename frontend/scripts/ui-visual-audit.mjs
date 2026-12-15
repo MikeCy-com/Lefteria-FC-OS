@@ -14,6 +14,7 @@ import { chromium } from 'playwright';
 import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
+import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
 import { educationalCatalog } from '../src/lib/mobile/training-achievements.ts';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
@@ -2973,10 +2974,13 @@ try {
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
   let player360Navigation=[];
-  try { player360Navigation=[...await verifyPlayer360Navigation(browser,base),...await verifyLocationPlayer360Progress(browser,base),
+  try { player360Navigation=[...await verifyPlayer360Navigation(browser,base,artifacts),...await verifyLocationPlayer360Progress(browser,base),
     ...await verifyPlayerTrainingUnitTiming(browser,base,artifacts),...await verifyPlayerTrainingSchoolCalendar(browser,base,artifacts)]; }
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
-  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, failures }, null, 2) + '\n');
+  let coachingOrganization=[];
+  try {coachingOrganization=await verifyAdminCoachingOrganization(browser,base,artifacts);}
+  catch(error) {failures.push('Admin coaching organization: '+(error.stack??error.message));}
+  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect results.json and screenshots');
 } finally {

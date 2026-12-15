@@ -2,7 +2,9 @@
   import {onMount,getContext} from 'svelte';
   import {emptyMemberBrief,buildMemberBrief} from './training-member-brief.ts';
   import AdminDrillAnimation from './AdminDrillAnimation.svelte';
+  import AdminDrillPreview from './AdminDrillPreview.svelte';
   import AdminInlineDrillCreate from './AdminInlineDrillCreate.svelte';
+  import {sessionMinuteTimeline} from './session-presentation.ts';
   import {ADMIN_AUTH_CONTEXT,type AdminAuthController} from './controller.ts';
   import {validDrillPage,drillCategories,drillAges,type Drill} from './central-academy-drills.ts';
   import {validTrainingDrillPlan,validTrainingDrillSequence,plannedMinutes,snapshotDrill,drillSelections,
@@ -28,6 +30,7 @@
   const categoryLabels:Record<string,string>={technical:'Τεχνική',tactical:'Τακτική',physical:'Φυσική κατάσταση',
     goalkeeping:'Τερματοφύλακες',warmup:'Προθέρμανση',game:'Παιχνίδι',recovery:'Αποκατάσταση',other:'Άλλο'};
   const total=$derived(plannedMinutes(sequence));
+  const timeline=$derived(sessionMinuteTimeline(sequence));
   const gameTotal=$derived(gameMinutes(sequence));
   const valid=$derived(deliveryMode?completeTrainingSession(sequence,plan.duration_minutes):validTrainingDrillSequence(sequence,plan.duration_minutes));
   let timerIndex=$state(-1),remaining=$state(0),deadline=$state<number|null>(null),dirty=$state(false);
@@ -141,20 +144,25 @@
 </script>
 
 <section class="builder" aria-label="Σχεδιασμός ασκήσεων" data-testid="academy-training-drill-builder">
-  <header><div><h3>{reviewMode?'Πλήρης έλεγχος προπόνησης':'Ασκήσεις προπόνησης'}</h3><p>{plan.title} · {deliveryMode?'Έκδοση προγράμματος':'Έκδοση'} {plan.version} {#if deliveryMode}· Σειρά {sequenceVersion}{/if} · {plan.duration_minutes}′</p></div>
+  <header class="builder-header"><div><p class="eyebrow">{reviewMode?'Πλήρης έλεγχος προπόνησης':'Σχεδιασμός προπόνησης'}</p><h3>{plan.title}</h3>
+      <p><time datetime={plan.day+'T'+plan.start_time}>{plan.day} · {plan.start_time}</time> · {plan.duration_minutes}′{plan.location?' · '+plan.location:''}</p>
+      <small>{deliveryMode?'Έκδοση προγράμματος':'Έκδοση'} {plan.version} {#if deliveryMode}· Σειρά {sequenceVersion}{/if}</small></div>
     <button type="button" disabled={saving||inlineBusy} onclick={onClose}>Κλείσιμο & ανανέωση</button></header>
-  <p class="hint">Οι ασκήσεις προέρχονται από την κοινή βιβλιοθήκη όλων των πόλεων και τοποθεσιών.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p role="status">Φόρτωση επαληθευμένης έκδοσης…</p>
   {:else if ready}
-    <div class="summary">
-      <strong>{total}′ / {plan.duration_minutes}′</strong>
-      <span>{sequence.length} ασκήσεις · {Math.max(0,plan.duration_minutes-total)}′ διαθέσιμα</span>
-      <progress max={plan.duration_minutes} value={Math.min(plan.duration_minutes,total)} aria-label="Κατανομή διάρκειας προπόνησης"></progress>
+    <div class="session-budget" data-testid="training-session-budget">
+      <div class="summary" class:over-budget={Number.isFinite(total)&&total>plan.duration_minutes}>
+        <div><span class="eyebrow">Χρόνος προπόνησης</span><strong>{Number.isFinite(total)?total:'—'}′ <span>/ {plan.duration_minutes}′</span></strong></div>
+        <span class="budget-remaining">{sequence.length} ασκήσεις · {Number.isFinite(total)?total>plan.duration_minutes?(total-plan.duration_minutes)+'′ επιπλέον':(plan.duration_minutes-total)+'′ διαθέσιμα':'Ελέγξτε τα λεπτά'}</span>
+        <progress max={plan.duration_minutes} value={Number.isFinite(total)?Math.max(0,Math.min(plan.duration_minutes,total)):0} aria-label="Κατανομή διάρκειας προπόνησης"></progress>
+      </div>
+      {#if deliveryMode}
+        <div class="game-quota" class:met={gameTotal>=20}><span class="eyebrow">Παιχνίδι</span><strong>{Number.isFinite(gameTotal)?gameTotal:'—'}′ <span>/ 20′ ελάχιστο</span></strong>
+          <progress value={Number.isFinite(gameTotal)?Math.max(0,Math.min(gameTotal,20)):0} max="20" aria-label="Ελάχιστος χρόνος παιχνιδιού"></progress></div>
+      {/if}
     </div>
     {#if deliveryMode}
-      <div class="game-quota" class:met={gameTotal>=20}><strong>Παιχνίδι: {gameTotal}′ / 20′ ελάχιστο</strong>
-        <progress value={Math.min(gameTotal,20)} max="20" aria-label="Ελάχιστος χρόνος παιχνιδιού"></progress></div>
       {#if !valid}<p class="error" role="alert">Το πλήρες πλάνο πρέπει να καλύπτει ακριβώς {plan.duration_minutes}′ και τουλάχιστον 20′ παιχνιδιού.</p>{/if}
       {#if valid&&dirty}<p class="hint">Αποθηκεύστε το πλήρες πλάνο για να ενεργοποιήσετε το χρονόμετρο.</p>{/if}
       {#if valid&&!dirty&&sequence.length}
@@ -174,28 +182,51 @@
         </section>
       {/if}
     {:else if !valid}<p class="error" role="alert">Ελέγξτε τη διάρκεια κάθε άσκησης και το συνολικό χρόνο.</p>{/if}
-    {#if !sequence.length}<p class="hint">Δεν έχουν προστεθεί ασκήσεις.</p>{/if}
-    <ol class="sequence">
-      {#each sequence as row,i (row.drill_id)}
-        <li><div><strong>{i+1}. {row.title}</strong><small>{categoryLabels[row.category]} · {row.age_band.toUpperCase()} · έκδοση {row.drill_version}</small>
-          {#if deliveryMode&&valid&&!dirty}<button type="button" onclick={()=>chooseTimer(i)} disabled={running}>Χρονόμετρο {row.duration_minutes}′</button>{/if}
-          <details open={reviewMode}><summary>Στόχος & οδηγίες</summary><p>{row.objective}</p><p>{row.instructions}</p>{#if row.animation}<AdminDrillAnimation animation={row.animation} readonly/>{/if}</details></div>
-          {#if canEdit}
-            <label>Λεπτά<input type="number" min="1" max="120" value={row.duration_minutes}
-              disabled={saving} oninput={e=>minutes(row.drill_id,e.currentTarget.valueAsNumber)}/></label>
-            <div class="actions"><button type="button" aria-label={'Μετακίνηση πάνω: '+row.title} disabled={saving||i===0} onclick={()=>move(i,-1)}>↑</button>
-              <button type="button" aria-label={'Μετακίνηση κάτω: '+row.title} disabled={saving||i===sequence.length-1} onclick={()=>move(i,1)}>↓</button>
-              <button type="button" disabled={saving} onclick={()=>remove(row.drill_id)}>Αφαίρεση</button></div>
-          {:else}<span>{row.duration_minutes}′</span>{/if}
-        </li>
-      {/each}
-    </ol>
-    {#if canEdit}
-      <div class="picker">
-        <h4>Επιλογή από την κεντρική βιβλιοθήκη</h4>
+    <div class="composer-workspace" class:with-library={canEdit}>
+      <section class="session-sequence" aria-label="Ροή προπόνησης">
+        <header class="section-heading"><h4>Ροή προπόνησης</h4><span class="hint">{sequence.length} / 24 ασκήσεις</span></header>
+        {#if !sequence.length}<p class="sequence-empty">Δεν έχουν προστεθεί ασκήσεις.{canEdit?' Επιλέξτε από τη βιβλιοθήκη για να οργανώσετε το πλάνο.':''}</p>{/if}
+        <ol class="sequence">
+          {#each sequence as row,i (row.drill_id)}
+            {@const range=timeline[i]}
+            <li class:timer-selected={deliveryMode&&timerIndex===i}>
+              <div class="sequence-heading">
+                <span class="sequence-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
+                <div><h5>{row.title}</h5><small>{categoryLabels[row.category]} · {row.age_band==='all'?'Κάθε ηλικία':row.age_band.toUpperCase()}</small></div>
+                <span class="minute-range" data-testid="training-drill-minute-range" aria-label="Χρονική θέση στην προπόνηση">{range&&range.start!==null&&range.end!==null?range.start+'–'+range.end+'′':'—'}</span>
+              </div>
+              <div class="sequence-overview">
+                <div class="sequence-preview"><AdminDrillPreview animation={row.animation} title={row.title} compact/></div>
+                <div class="sequence-copy"><p>{row.objective}</p><small>Έκδοση άσκησης {row.drill_version}</small></div>
+              </div>
+              <div class="sequence-controls">
+                {#if canEdit}
+                  <label>Λεπτά<input type="number" min="1" max="120" value={row.duration_minutes}
+                    disabled={saving} oninput={e=>minutes(row.drill_id,e.currentTarget.valueAsNumber)}/></label>
+                  <div class="actions"><button type="button" aria-label={'Μετακίνηση πάνω: '+row.title} disabled={saving||i===0} onclick={()=>move(i,-1)}>↑</button>
+                    <button type="button" aria-label={'Μετακίνηση κάτω: '+row.title} disabled={saving||i===sequence.length-1} onclick={()=>move(i,1)}>↓</button>
+                    <button type="button" disabled={saving} onclick={()=>remove(row.drill_id)}>Αφαίρεση</button></div>
+                {:else}<span class="duration">{row.duration_minutes}′</span>{/if}
+                {#if deliveryMode&&valid&&!dirty}<button type="button" onclick={()=>chooseTimer(i)} disabled={running}>Χρονόμετρο {row.duration_minutes}′</button>{/if}
+              </div>
+              <details open={reviewMode}><summary>Στόχος & οδηγίες</summary><p>{row.objective}</p><p>{row.instructions}</p>{#if row.animation}<AdminDrillAnimation animation={row.animation} readonly/>{/if}</details>
+            </li>
+          {/each}
+        </ol>
+        {#if canEdit}
+          <div class="session-save">
+            <p class="hint">{deliveryMode?'Οι εγκεκριμένες ασκήσεις αποθηκεύονται άμεσα για χρήση του προπονητή. Δεν απαιτείται έγκριση και δεν αλλάζει το δημοσιευμένο πρόγραμμα.':'Η προαιρετική περίληψη για τα μέλη χρειάζεται ξεχωριστό ανθρώπινο έλεγχο.'}</p>
+            <button type="button" class="save" disabled={saving||inlineBusy||!valid||running} onclick={()=>void save()}>{saving?'Αποθήκευση…':deliveryMode?'Αποθήκευση πλήρους πλάνου':'Αποθήκευση ιδιωτικής σειράς'}</button>
+          </div>
+        {/if}
+      </section>
+      {#if canEdit}
+      <aside class="picker library-picker" aria-label="Επιλογή ασκήσεων από τη βιβλιοθήκη">
+        <header class="section-heading"><h4>Βιβλιοθήκη ασκήσεων</h4><span class="hint">Εγκεκριμένες</span></header>
+        <p class="hint">Κοινές ασκήσεις για όλες τις πόλεις και τοποθεσίες.</p>
         <AdminInlineDrillCreate {actor} disabled={saving||running||sequence.length>=24} onApproved={add} onBusy={value=>inlineBusy=value}/>
         <form class="filters" onsubmit={e=>{e.preventDefault();void loadCatalogue(0);}}>
-          <label>Αναζήτηση<input bind:value={search} maxlength="100" disabled={saving}/></label>
+          <label class="search-field">Αναζήτηση<input type="search" bind:value={search} maxlength="100" disabled={saving} placeholder="Τίτλος ή στόχος"/></label>
           <label>Κατηγορία<select bind:value={category} disabled={saving}><option value="all">Όλες</option>
             {#each drillCategories as c}<option value={c}>{categoryLabels[c]}</option>{/each}</select></label>
           <label>Ηλικία<select bind:value={age} disabled={saving}><option value="any">Όλες</option>
@@ -206,18 +237,24 @@
         {:else if catalogueLoading}<p role="status">Φόρτωση βιβλιοθήκης…</p>
         {:else if !catalogue.length}<p class="hint">Δεν βρέθηκαν εγκεκριμένες ασκήσεις.</p>{/if}
         <ul class="catalogue">{#each catalogue as drill (drill.id)}
-          <li><div><strong>{drill.title}</strong><small>{drill.duration_minutes}′ · {drill.age_band.toUpperCase()} · {categoryLabels[drill.category]}{drill.difficulty?' · '+({beginner:'Αρχάριοι',intermediate:'Μεσαίο επίπεδο',advanced:'Προχωρημένοι'}[drill.difficulty]):''}</small></div>
-            <button type="button" disabled={saving||inlineBusy||sequence.length>=24||sequence.some(r=>r.drill_id===drill.id)}
-              onclick={()=>add(drill)}>Προσθήκη</button></li>
+          {@const selected=sequence.some(r=>r.drill_id===drill.id)}
+          <li class:selected>
+            <div class="catalogue-preview"><AdminDrillPreview animation={drill.coaching_content?.animation} title={drill.title} compact/></div>
+            <div class="catalogue-copy"><h5>{drill.title}</h5><small>{drill.duration_minutes}′ · {drill.age_band==='all'?'Κάθε ηλικία':drill.age_band.toUpperCase()}</small>
+              <small>{categoryLabels[drill.category]}{drill.difficulty?' · '+({beginner:'Αρχάριοι',intermediate:'Μεσαίο επίπεδο',advanced:'Προχωρημένοι'}[drill.difficulty]):''}</small>
+              <p>{drill.coaching_content?.summary||drill.objective}</p>
+              <button type="button" disabled={saving||inlineBusy||sequence.length>=24||sequence.some(r=>r.drill_id===drill.id)}
+                onclick={()=>add(drill)}>{selected?'Στο πλάνο':'Προσθήκη'}</button>
+            </div>
+          </li>
         {/each}</ul>
         <nav class="actions" aria-label="Σελίδες κεντρικής βιβλιοθήκης">
           <button type="button" disabled={saving||catalogueLoading||offset===0} onclick={()=>void loadCatalogue(Math.max(0,offset-30))}>Προηγούμενη</button>
           <button type="button" disabled={saving||catalogueLoading||nextOffset===null} onclick={()=>{if(nextOffset!==null)void loadCatalogue(nextOffset);}}>Επόμενη</button>
         </nav>
-      </div>
-      <p class="hint">{deliveryMode?'Οι εγκεκριμένες ασκήσεις αποθηκεύονται άμεσα για χρήση του προπονητή. Δεν απαιτείται έγκριση και δεν αλλάζει το δημοσιευμένο πρόγραμμα.':'Η προαιρετική περίληψη για τα μέλη χρειάζεται ξεχωριστό ανθρώπινο έλεγχο.'}</p>
-      <button type="button" class="save" disabled={saving||inlineBusy||!valid||running} onclick={()=>void save()}>{saving?'Αποθήκευση…':deliveryMode?'Αποθήκευση πλήρους πλάνου':'Αποθήκευση ιδιωτικής σειράς'}</button>
-    {/if}
+      </aside>
+      {/if}
+    </div>
     {#if reviewMode&&canWrite}
       <section class="picker" aria-label="Έλεγχος περιεχομένου και αποδεκτών">
         <h4>Έλεγχος ακριβούς έκδοσης {plan.version}</h4>
@@ -250,24 +287,48 @@
 </section>
 
 <style>
-  .member-brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;border:1px solid var(--admin-line);border-radius:6px;padding:12px;min-width:0}
-  .member-brief .hint{grid-column:1/-1}
-  .member-brief input,.member-brief select{width:100%;box-sizing:border-box}
-  .builder{margin:16px 0;border:1px solid var(--admin-line);background:var(--admin-surface);border-radius:10px;padding:16px;display:grid;gap:12px}
-  header,.summary,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
-  h3,h4,p{margin:0}h3{font-size:1.05rem;color:var(--admin-accent)}h4{font-size:.95rem}
+  .builder{margin:16px 0;min-width:0;border-top:1px solid var(--admin-line);padding:20px 0;display:grid;gap:20px;color:var(--admin-text)}
+  header,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+  .builder-header{align-items:flex-start}.builder-header>div{display:grid;gap:6px;min-width:0;flex:1 1 260px}
+  h3,h4,h5,p{margin:0}h3{font-size:1.4rem;line-height:1.25;overflow-wrap:anywhere}h4{font-size:1rem}h5{font-size:.95rem;line-height:1.4;overflow-wrap:anywhere}
   p,.hint,small{font-size:.8rem;color:var(--admin-muted);line-height:1.5}small{display:block}
-  .summary{border:1px solid var(--admin-line);padding:10px;border-radius:6px;color:var(--admin-accent)}
-  progress{width:100%;height:8px;accent-color:var(--admin-accent)}
-  ol,ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-  li{display:flex;align-items:start;flex-wrap:wrap;gap:10px;justify-content:space-between;border:1px solid var(--admin-line);padding:10px;border-radius:6px}
-  li>div:first-child{flex:1;min-width:min(100%,160px)}
-  details{margin-top:6px}details p{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer;color:var(--admin-accent);font-size:.8rem}
-  label{display:grid;gap:4px;font-size:.8rem;color:var(--admin-text)}input,select,button,textarea{min-height:42px;box-sizing:border-box;font:inherit;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:6px;padding:7px}
-  input[type=number]{width:76px}button{cursor:pointer;color:var(--admin-accent);border-color:var(--admin-line)}button:disabled{opacity:.5;cursor:not-allowed}
-  .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;align-items:end}
+  .eyebrow{display:block;font-size:.7rem;letter-spacing:.07em;color:var(--admin-accent)}
+  .session-budget{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px}
+  .summary,.game-quota{display:grid;gap:8px;border-block:1px solid var(--admin-line);padding:16px 0;min-width:0}
+  .summary>div{display:grid;gap:6px}.summary strong,.game-quota strong{font-size:1.7rem;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--admin-accent)}
+  .summary strong span,.game-quota strong span{font-size:.85rem;font-weight:400;color:var(--admin-muted)}
+  .budget-remaining{font-size:.8rem;color:var(--admin-muted)}.summary.over-budget strong,.summary.over-budget .budget-remaining{color:var(--admin-error-ink)}
+  .game-quota.met{border-bottom-color:var(--admin-accent-border)}
+  progress{display:block;width:100%;height:7px;accent-color:var(--admin-accent)}
+  .composer-workspace{display:grid;gap:24px;min-width:0;align-items:start}
+  .composer-workspace.with-library{grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}
+  .session-sequence{display:grid;gap:14px;min-width:0}.section-heading{min-height:32px;gap:8px}
+  .sequence,.catalogue{list-style:none;margin:0;padding:0;display:grid;min-width:0}
+  .sequence>li{display:grid;gap:12px;min-width:0;border-top:1px solid var(--admin-line);padding:16px 0}
+  .sequence>li.timer-selected{border-top-color:var(--admin-accent-border)}
+  .sequence-heading{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;align-items:start}
+  .sequence-number{font-variant-numeric:tabular-nums;color:var(--admin-accent);font-weight:700;font-size:1.1rem;padding-top:1px}
+  .sequence-heading small{margin-top:3px}.minute-range{color:var(--admin-accent);font-size:.8rem;font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:3px}
+  .sequence-overview{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;align-items:start}
+  .sequence-preview,.catalogue-preview{min-width:0}.sequence-copy{display:grid;gap:8px;min-width:0}.sequence-copy p{overflow-wrap:anywhere;white-space:pre-wrap}
+  .sequence-controls{display:flex;gap:10px;align-items:end;justify-content:space-between;flex-wrap:wrap}.sequence-controls .actions{justify-content:flex-start;gap:6px}
+  .duration{font-size:1rem;color:var(--admin-accent);font-variant-numeric:tabular-nums}
+  .sequence-empty{border-block:1px dashed var(--admin-line);padding:24px 0;line-height:1.7}
+  .session-save{display:grid;gap:12px;padding-top:16px;border-top:1px solid var(--admin-line)}.session-save button{justify-self:start}
+  details{min-width:0}details p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}summary{cursor:pointer;color:var(--admin-accent);font-size:.8rem;min-height:32px;align-content:center}
+  label{display:grid;gap:5px;min-width:0;font-size:.8rem;color:var(--admin-text)}input,select,button,textarea{min-height:44px;min-width:0;max-width:100%;box-sizing:border-box;font:inherit;background:var(--admin-soft);color:var(--admin-text);border:1px solid var(--admin-line);border-radius:6px;padding:8px 10px}
+  input[type=number]{width:76px}button{cursor:pointer;color:var(--admin-accent);border-color:var(--admin-line);overflow-wrap:anywhere}button:disabled{opacity:.5;cursor:not-allowed}
+  .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.search-field{grid-column:1/-1}.filters button{justify-self:start}
+  .picker{display:grid;gap:14px;min-width:0}.library-picker{border-top:1px solid var(--admin-line);padding-top:16px}
+  .catalogue>li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:start;border-top:1px solid var(--admin-line);padding:14px 0;min-width:0}
+  .catalogue>li.selected{border-top-color:var(--admin-accent-border)}.catalogue-copy{display:grid;gap:5px;min-width:0}
+  .catalogue-copy p{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+  .catalogue-copy button{justify-self:start;margin-top:4px}.catalogue>li.selected button{color:var(--admin-accent);opacity:1;background:var(--admin-tint)}
+  .member-brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;border:1px solid var(--admin-line);border-radius:6px;padding:12px;min-width:0}
+  .member-brief .hint{grid-column:1/-1}.member-brief input,.member-brief select{width:100%;box-sizing:border-box}
   .review{display:flex;align-items:center;gap:8px}.review input{min-height:18px;accent-color:var(--admin-accent)}textarea{width:100%;resize:vertical}
-  .picker{display:grid;gap:10px}.save{background:var(--admin-tint);color:white}.error{color:var(--admin-error-ink)}
+  .save{background:var(--admin-tint);color:var(--admin-text);border-color:var(--admin-accent-border);font-weight:700}.error{color:var(--admin-error-ink)}
   button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
-.game-quota,.timer{border:1px solid var(--admin-line);border-radius:8px;padding:1rem;display:grid;gap:.65rem}.game-quota.met{border-color:var(--admin-accent-border)}.clock{font-size:2.5rem;font-variant-numeric:tabular-nums;color:var(--admin-accent)}.timer button{min-height:44px}
+  .timer{border:1px solid var(--admin-line);border-radius:8px;padding:16px;display:grid;gap:10px}.timer .actions{justify-content:flex-start}.clock{font-size:2.5rem;font-variant-numeric:tabular-nums;color:var(--admin-accent)}
+  @media(max-width:600px){.sequence-overview{grid-template-columns:96px minmax(0,1fr);gap:10px}.catalogue>li{grid-template-columns:96px minmax(0,1fr);gap:10px}.sequence-heading{grid-template-columns:26px minmax(0,1fr);gap:8px}.minute-range{grid-column:2;padding-top:0}.builder-header>button,.session-save button{width:100%}.session-budget{gap:0}}
 </style>

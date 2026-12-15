@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {verifyPlayerEvaluationDraft} from './player360-evaluation-browser-check.mjs';
 
-export async function verifyPlayer360Navigation(browser,base) {
+export async function verifyPlayer360Navigation(browser,base,artifacts) {
   const owner='lefteria_fc_academy', club='lefteria_fc', id='qa-player';
   const group='11111111-1111-4111-8111-111111111119';
   const unrelated='11111111-1111-4111-8111-111111111129';
@@ -163,6 +164,10 @@ export async function verifyPlayer360Navigation(browser,base) {
 
       await open(directory+direct);
       await workspace.waitFor({state:'visible'});
+      if(artifacts){
+        await page.evaluate(()=>window.scrollTo(0,0));
+        await page.screenshot({path:path.join(artifacts,`player360-organization-${width}.png`),fullPage:true,animations:'disabled'});
+      }
       await workspace.getByRole('button',{name:'Παρουσίες',exact:true}).click();
       const attendance=page.getByTestId('player360-recorded-attendance');
       await attendance.getByTestId('player360-recorded-attendance-summary').waitFor();
