@@ -4,6 +4,7 @@
   import {goto} from '$app/navigation';
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import AdminDrillAnimation from '../../../lib/admin/AdminDrillAnimation.svelte';
+  import AdminDrillPreview from '../../../lib/admin/AdminDrillPreview.svelte';
   import AdminDrillImages from '../../../lib/admin/AdminDrillImages.svelte';
   import AdminDrillContentFields from '../../../lib/admin/AdminDrillContentFields.svelte';
   import {normalizeDrillContent,validDrillCoachingContent,validDrillMediaUrl,type DrillCoachingContent} from '../../../lib/admin/drill-coaching-content.ts';
@@ -28,8 +29,10 @@
   let view=$state<'catalogue'|'proposals'>('catalogue');
   const scope=$derived(allowed?$auth.session?.user.id+':'+$auth.session?.user.role:'');
   let search=$state(''),appliedSearch=$state(''),category=$state('all'),age=$state('any'),status=$state('approved');
+  let filtersExpanded=$state(false);
   let offset=$state(0),nextOffset=$state<number|null>(null),refresh=$state(0);
   let rows=$state<Drill[]>([]),loading=$state(false),saving=$state(false),loaded=$state(false);
+  let openedDetails=$state<Record<string,boolean>>({});
   let error=$state(''),writeError=$state(''),notice=$state('');
   let form=$state<DrillForm>(blank()),editing=$state<Drill|null>(null);
   let editorOpen=$state(false),coachingContent=$state<DrillCoachingContent>({});
@@ -40,16 +43,37 @@
   const contentValid=$derived(validDrillCoachingContent(normalizedContent));
   let source=$state<Drill|null>(null),proposalKind=$state<'revision'|'variant'>('variant'),difficulty=$state<DrillDifficulty>('intermediate');
   const base='/api/admin/academy/drills/';
+  const activeFilters=$derived(!!appliedSearch||category!=='all'||age!=='any'||(canWrite&&status!=='approved'));
+  const selectedFilterCount=$derived(Number(category!=='all')+Number(age!=='any')+Number(canWrite&&status!=='approved'));
+  const detailFields:{key:keyof DrillCoachingContent;label:string}[]=[
+    {key:'setup',label:'Οργάνωση'},{key:'equipment',label:'Εξοπλισμός'},
+    {key:'pitch_dimensions',label:'Διαστάσεις χώρου'},{key:'pitch_area',label:'Περιοχή γηπέδου'},
+    {key:'work_rest',label:'Εργασία / ανάπαυση'},{key:'phase',label:'Φάση προπόνησης'},
+    {key:'technical_principles',label:'Τεχνικές αρχές'},{key:'tactical_principles',label:'Τακτικές αρχές'},
+    {key:'key_points',label:'Σημεία καθοδήγησης'},{key:'common_errors',label:'Συνηθισμένα λάθη'},
+    {key:'success_criteria',label:'Κριτήρια επιτυχίας'},{key:'regressions',label:'Απλοποίηση'},
+    {key:'progressions',label:'Πρόοδος'},{key:'variations',label:'Παραλλαγές'},{key:'safety',label:'Ασφάλεια'}
+  ];
+  function topicTags(row:Drill){return [...new Set((row.coaching_content?.topic_tags??'').split(/[,;\n]+/).map(tag=>tag.trim()).filter(Boolean))];}
+  function playerLabel(row:Drill){
+    const content=row.coaching_content;
+    if(content?.recommended_players)return `${content.recommended_players} παίκτες`;
+    if(content?.min_players&&content?.max_players)return content.min_players===content.max_players?`${content.min_players} παίκτες`:`${content.min_players}–${content.max_players} παίκτες`;
+    if(content?.min_players)return `${content.min_players}+ παίκτες`;
+    if(content?.max_players)return `Έως ${content.max_players} παίκτες`;
+    return '';
+  }
+  function clearFilters(){search='';appliedSearch='';category='all';age='any';status='approved';offset=0;refresh++;}
   $effect(()=>{if(browser&&$auth.status==='anonymous')void goto('/admin/login',{replace:true});});
   $effect(()=>{
     void scope;
-    untrack(()=>{view='catalogue';search='';appliedSearch='';category='all';age='any';status='approved';offset=0;
+    untrack(()=>{view='catalogue';search='';appliedSearch='';category='all';age='any';status='approved';offset=0;filtersExpanded=false;
       form=blank();editing=null;source=null;editorOpen=false;editorTab='basic';coachingContent={};proposalKind='variant';difficulty='intermediate';notice='';writeError='';saving=false;});
   });
   $effect(()=>{
     const owner=scope,s=appliedSearch,c=category,a=age,st=canWrite?status:'approved',o=offset,proposals=view==='proposals';
     void refresh;
-    rows=[];nextOffset=null;loaded=false;error='';loading=false;
+    rows=[];nextOffset=null;loaded=false;error='';loading=false;openedDetails={};
     untrack(()=>{if(editing){editing=null;form=blank();}});
     if(!browser||!owner||(proposals&&!canSeeProposals))return;
     const controller=new AbortController();
@@ -172,17 +196,23 @@
   <AdminFrame user={$auth.session.user} active="drills" busy={$auth.busy} onLogout={()=>void auth.logout()}>
     <section class="library admin-route-workspace" aria-labelledby="library-title" data-testid="central-academy-drills">
       <header class="admin-workspace-intro library-header">
-        <h1 id="library-title">{editorOpen?(editing?.title??'Νέα άσκηση'):'Βιβλιοθήκη ασκήσεων'}</h1>
-        <details class="admin-page-help"><summary>Πληροφορίες &amp; δικαιώματα</summary><p class="admin-muted">Οι εγκεκριμένες ασκήσεις διατίθενται στα πλάνα προπόνησης. Οι προπονητές μπορούν να υποβάλουν προτάσεις για κεντρικό έλεγχο. Η έγκριση και η διαχείριση της βιβλιοθήκης απαιτούν τα αντίστοιχα δικαιώματα.</p></details>
+        <div class="library-heading"><p class="library-eyebrow">ΑΚΑΔΗΜΙΑ · ΠΡΟΠΟΝΗΤΙΚΗ</p>
+          <h1 id="library-title">{editorOpen?(editing?.title??'Νέα άσκηση'):'Βιβλιοθήκη ασκήσεων'}</h1>
+          {#if !editorOpen}<p class="library-description">Βρείτε την άσκηση, δείτε την οργάνωση και σχεδιάστε την προπόνησή σας.</p>{/if}
+        </div>
+        <div class="actions library-primary-actions">
+          {#if allowed&&!editorOpen}<a class="admin-secondary" href="/admin/schedule">Πλάνα προπόνησης</a>{/if}
         {#if !editorOpen&&(canWrite||canPropose)}
           <button type="button" class="admin-primary" data-testid="admin-new-drill" disabled={saving||loading} onclick={newDrill}>+ Νέα άσκηση</button>
         {:else if editorOpen}
           <button type="button" class="admin-secondary" disabled={saving} onclick={reset}>‹ Βιβλιοθήκη</button>
         {/if}
+        </div>
       </header>
       {#if !allowed}
         <p role="alert">Δεν έχετε δικαίωμα πρόσβασης στην κεντρική βιβλιοθήκη.</p>
       {:else}
+        <details class="admin-page-help"><summary>Πληροφορίες &amp; δικαιώματα</summary><p class="admin-muted">Οι εγκεκριμένες ασκήσεις διατίθενται στα πλάνα προπόνησης. Οι προπονητές μπορούν να υποβάλουν προτάσεις για κεντρικό έλεγχο. Η έγκριση και η διαχείριση της βιβλιοθήκης απαιτούν τα αντίστοιχα δικαιώματα.</p></details>
         {#if notice}<p role="status">{notice}</p>{/if}
         {#if writeError}<p role="alert">{writeError}</p>{/if}
         {#if !editorOpen}
@@ -192,7 +222,9 @@
         </nav>{/if}
         {#if view==='catalogue'}
         <form class="filters" onsubmit={e=>{e.preventDefault();searchNow();}}>
-          <label>Αναζήτηση<input bind:value={search} maxlength="100" disabled={saving} placeholder="Τίτλος ή στόχος"/></label>
+          <label class="search-field">Αναζήτηση<input type="search" bind:value={search} maxlength="100" disabled={saving} placeholder="Τίτλος ή στόχος άσκησης"/></label>
+          <button type="button" class="filter-toggle" aria-expanded={filtersExpanded} aria-controls="drill-library-filter-fields" disabled={saving} onclick={()=>filtersExpanded=!filtersExpanded}>Φίλτρα{selectedFilterCount?' · '+selectedFilterCount:''} <span aria-hidden="true">{filtersExpanded?'−':'+'}</span></button>
+          <div class="filter-options" class:expanded={filtersExpanded} id="drill-library-filter-fields">
           <label>Κατηγορία<select bind:value={category} disabled={saving} onchange={()=>{offset=0;}}>
             <option value="all">Όλες</option>{#each drillCategories as c}<option value={c}>{labels[c]}</option>{/each}
           </select></label>
@@ -203,23 +235,45 @@
             <option value="all">Όλες</option><option value="approved">Εγκεκριμένες</option>
             <option value="draft">Πρόχειρες</option><option value="archived">Αρχείο</option>
           </select></label>{/if}
-          <button type="submit" disabled={saving}>Αναζήτηση</button>
+          </div>
+          <div class="actions filter-actions"><button type="submit" disabled={saving}>Αναζήτηση</button>
+            {#if activeFilters}<button type="button" disabled={saving} onclick={clearFilters}>Καθαρισμός φίλτρων</button>{/if}
+          </div>
         </form>
         {:else}<p class="muted">{canPropose?'Παρακολουθήστε τις δικές σας προτάσεις. Μόνο οι εγκεκριμένες ασκήσεις προστίθενται στην κεντρική βιβλιοθήκη.':'Ελέγξτε τις προτάσεις των προπονητών και εγκρίνετε την ακριβή έκδοση ή αρχειοθετήστε την.'}</p>{/if}
         {#if loading}<p role="status">Φόρτωση βιβλιοθήκης…</p>
         {:else if error}<p role="alert">{error}</p><button type="button" disabled={saving} onclick={()=>refresh++}>Δοκιμή ξανά</button>
-        {:else if loaded&&!rows.length}<p>Δεν βρέθηκαν ασκήσεις.</p>
+        {:else if loaded&&!rows.length}<div class="library-empty"><h2>Δεν βρέθηκαν ασκήσεις.</h2><p class="muted">{view==='catalogue'?'Δοκιμάστε άλλη λέξη, κατηγορία ή ηλικία.':'Οι προτάσεις θα εμφανιστούν εδώ μετά την υποβολή τους.'}</p>
+          {#if view==='catalogue'&&activeFilters}<button type="button" disabled={saving} onclick={clearFilters}>Προβολή όλων των εγκεκριμένων</button>{/if}
+        </div>
           {#if offset>0}<button type="button" disabled={saving} onclick={()=>offset=Math.max(0,offset-30)}>Προηγούμενη σελίδα</button>{/if}
         {:else if loaded}
+          <div class="library-results" role="status"><span>{rows.length} {rows.length===1?'άσκηση':'ασκήσεις'} σε αυτή τη σελίδα</span>
+            <span>{view==='proposals'?'Προτάσεις':category==='all'?'Όλες οι κατηγορίες':labels[category]}{age!=='any'?' · '+(age==='all'?'Κάθε ηλικία':age.toUpperCase()):''}{appliedSearch&&view==='catalogue'?' · «'+appliedSearch+'»':''}</span>
+          </div>
           <div class="drill-grid">
             {#each rows as row (row.id)}
-              <article class="drill">
-                <div class="metadata">{labels[row.category]} · {row.age_band.toUpperCase()} · {row.duration_minutes}′</div>
+              {@const tags=topicTags(row)}
+              {@const players=playerLabel(row)}
+              <article class="drill" data-testid="drill-library-card">
+                <AdminDrillPreview animation={row.coaching_content?.animation} title={row.title}/>
+                <div class="drill-heading"><span class="metadata">{labels[row.category]}</span><span class="drill-status">{labels[row.status]}</span></div>
                 <h2>{row.title}</h2>
-                {#if row.difficulty}<p class="metadata">{labels[row.difficulty]}{row.variant_of?' · Παραλλαγή':''}</p>{/if}
+                <div class="drill-facts"><span>{row.duration_minutes}′</span><span>{row.age_band==='all'?'Κάθε ηλικία':row.age_band.toUpperCase()}</span>{#if players}<span>{players}</span>{/if}</div>
+                {#if row.difficulty||row.coaching_content?.intensity}<p class="muted">{row.difficulty?labels[row.difficulty]:''}{row.variant_of?' · Παραλλαγή':''}{row.coaching_content?.intensity?(row.difficulty?' · ':'')+({low:'Χαμηλή ένταση',medium:'Μέτρια ένταση',high:'Υψηλή ένταση'}[row.coaching_content.intensity]??''):''}</p>{/if}
                 {#if row.proposal_kind}<p class="muted">{row.proposal_kind==='revision'?'Προτεινόμενη αλλαγή':'Νέα παραλλαγή'} · Αρχική έκδοση {row.base_version}</p>{/if}
-                <p>{row.coaching_content?.summary||row.objective}</p>
-                <details><summary>Οδηγίες άσκησης</summary><p>{row.instructions}</p>
+                {#if tags.length}<ul class="drill-tags" aria-label="Θέματα άσκησης">{#each tags.slice(0,4) as tag}<li>{tag}</li>{/each}{#if tags.length>4}<li title={tags.slice(4).join(', ')}>+{tags.length-4}</li>{/if}</ul>{/if}
+                <p class="drill-summary">{row.coaching_content?.summary||row.objective}</p>
+                <details open={openedDetails[row.id]??false} ontoggle={event=>openedDetails={...openedDetails,[row.id]:event.currentTarget.open}}>
+                  <summary>Οδηγίες άσκησης</summary>
+                  {#if openedDetails[row.id]}
+                  {#if row.coaching_content?.summary}<h3>Περιγραφή</h3><p class="drill-detail-summary">{row.coaching_content.summary}</p>{/if}
+                  <h3>Στόχος</h3><p>{row.objective}</p>
+                  <h3>Οδηγίες</h3><p>{row.instructions}</p>
+                  {#if tags.length>4}<p class="muted">Θέματα: {tags.join(', ')}</p>{/if}
+                  <dl class="drill-detail-fields">{#each detailFields as field}
+                    {#if row.coaching_content?.[field.key]}<div><dt>{field.label}</dt><dd>{row.coaching_content[field.key]}</dd></div>{/if}
+                  {/each}</dl>
                   {#if row.coaching_content?.steps?.length}
                     <h3>Βήματα</h3>
                     <ol>{#each row.coaching_content.steps as step}
@@ -238,6 +292,7 @@
                   {/if}
                   {#if row.coaching_content?.animation}
                     <AdminDrillAnimation animation={row.coaching_content.animation} readonly/>
+                  {/if}
                   {/if}
                 </details>
                 {#if view==='proposals'&&canPropose}<p class="muted">{row.applied_version?'Εφαρμόστηκε στην αρχική άσκηση · έκδοση '+row.applied_version:row.status==='draft'?'Αναμένει έλεγχο':row.status==='approved'?'Εγκρίθηκε για κοινή χρήση':'Αρχειοθετήθηκε'} · Έκδοση {row.version}</p>{/if}
@@ -316,19 +371,34 @@
 <style>
   .library>*+*{margin-top:16px}
   .library-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .library-heading{min-width:0;flex:1 1 420px}.library-eyebrow{font-size:.75rem;color:var(--admin-accent);letter-spacing:.08em;margin:0 0 8px}
+  .library-description{margin:8px 0 0;color:var(--admin-muted);max-width:65ch}
+  .library-primary-actions a{display:inline-flex;align-items:center;padding:9px 14px;text-decoration:none;box-sizing:border-box}
   .basic-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
   .basic-fields[hidden]{display:none}
   .editor-actions{justify-content:flex-end;padding-top:12px;border-top:1px solid var(--admin-ui-line)}
   h2{margin:.35rem 0}
   p{overflow-wrap:anywhere}.muted{color:var(--admin-muted);font-size:.9rem;margin:0}
   .filters,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.75rem;align-items:end}
+  .filters{padding:16px 0;border-block:1px solid var(--admin-line)}.filters .search-field{grid-column:span 2}.filter-actions{grid-column:1/-1}
+  .filter-toggle{display:none}.filter-options{display:contents}
+  .library-results{display:flex;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;color:var(--admin-muted);font-size:.8125rem}
+  .library-empty{display:grid;gap:12px;padding:24px 0}.library-empty button{justify-self:start}
   label{display:grid;gap:.35rem;font-size:.85rem;color:var(--admin-text)}
   input,select,button,textarea{box-sizing:border-box;min-width:0;min-height:42px;border:1px solid var(--admin-line);background:var(--admin-soft);color:var(--admin-text);padding:.5rem .65rem;border-radius:6px;font:inherit}
   button{cursor:pointer;color:var(--admin-accent);border-color:var(--admin-line)}button[aria-pressed=true]{background:var(--admin-gold);color:#141414;border-color:var(--admin-accent-border)}button:disabled{opacity:.5;cursor:not-allowed}
   button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--admin-accent-border);outline-offset:3px}
-  .drill-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:.8rem}
-  .drill,.editor{background:var(--admin-ui-surface);border:1px solid var(--admin-ui-line);border-radius:var(--admin-ui-radius);padding:1rem;min-width:0}
+  .drill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:24px;align-items:start}
+  .drill{min-width:0;display:grid;gap:10px;padding-block-end:20px;border-block-end:1px solid var(--admin-ui-line)}
+  .drill h2{font-size:1.4rem;margin:0;overflow-wrap:anywhere}.drill-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .drill-status{font-size:.75rem;color:var(--admin-muted)}.drill-facts{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--admin-text);font-size:.8125rem;font-variant-numeric:tabular-nums}
+  .drill-facts span+span{border-inline-start:1px solid var(--admin-border);padding-inline-start:12px}
+  .drill-tags{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}.drill-tags li{max-width:100%;overflow-wrap:anywhere;font-size:.75rem;padding:3px 8px;background:var(--admin-tint);color:var(--admin-accent);border-radius:var(--admin-radius)}
+  .drill-summary{margin:0;color:var(--admin-muted);font-size:.875rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+  .drill-detail-fields{margin:12px 0;display:grid;gap:12px}.drill-detail-fields dt{font-weight:700;color:var(--admin-text)}.drill-detail-fields dd{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--admin-muted)}
+  .editor{background:var(--admin-ui-surface);border:1px solid var(--admin-ui-line);border-radius:var(--admin-ui-radius);padding:1rem;min-width:0}
   .drill details p{white-space:pre-wrap}.metadata{font-size:.8rem;color:var(--admin-accent)}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
   summary{cursor:pointer;color:var(--admin-accent)}.wide{grid-column:1/-1}
   [role=alert]{color:var(--admin-error-ink)}
+  @media(max-width:600px){.filters{grid-template-columns:1fr auto}.filters .search-field{grid-column:1/-1}.filter-toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;grid-column:1;grid-row:2}.filter-actions{grid-column:2;grid-row:2}.filter-options{display:none}.filter-options.expanded{display:grid;grid-template-columns:1fr;gap:12px;grid-column:1/-1}.library-primary-actions{width:100%}.library-primary-actions :is(a,button){flex:1;justify-content:center}.library-heading{flex-basis:100%}}
 </style>

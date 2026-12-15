@@ -383,15 +383,31 @@
     <ul class="plan-list">
       {#each workflow.rows as entry (entry.plan.id)}
         {@const plan=entry.plan}
-        <li class:archived={plan.status==='archived'}>
-          <span><strong>{plan.title}</strong><small>{plan.day} · {plan.start_time} · {plan.duration_minutes}′
-            {plan.location?' · '+plan.location:''}</small>
-          {#if plan.intensity||plan.arrival_time||plan.themes?.length}<small>{plan.intensity==='low'?'Χαμηλή ένταση':plan.intensity==='medium'?'Μέτρια ένταση':plan.intensity==='high'?'Υψηλή ένταση':''}{plan.arrival_time?' · Προσέλευση '+plan.arrival_time:''}{plan.themes?.length?' · '+plan.themes.join(', '):''}</small>{/if}
-            <small>Έκδοση {plan.version} · {workflowLabels[entry.status]}</small>
-            {#if publicationRows.find(p=>p.id===plan.id)?.is_cancelled}
-              <small data-testid="academy-native-training-cancel-reason">Λόγος ακύρωσης: {publicationRows.find(p=>p.id===plan.id)?.cancel_reason}</small>
-            {/if}</span>
-          {#if typeof plan.delivery_complete==='boolean'}<small class="delivery-status">{plan.delivery_complete?'Πλήρες πλάνο':'Ελλιπές πλάνο'} · Παιχνίδι {plan.delivery_game_minutes??0}/20′</small>{/if}
+        <li class:archived={plan.status==='archived'} data-status={entry.status}>
+          <div class="plan-overview">
+            <time class="plan-date" datetime={plan.day+'T'+plan.start_time}>
+              <strong>{plan.day.slice(8,10)}/{plan.day.slice(5,7)}</strong>
+              <small>{plan.day.slice(0,4)}</small>
+              <span>{plan.start_time}</span>
+            </time>
+            <div class="plan-description">
+              <div class="plan-title-row"><h3>{plan.title}</h3><span class="workflow-status">{workflowLabels[entry.status]}</span></div>
+              <dl class="plan-facts">
+                <div><dt>Διάρκεια</dt><dd>{plan.duration_minutes}′</dd></div>
+                {#if plan.location}<div><dt>Γήπεδο</dt><dd>{plan.location}</dd></div>{/if}
+                {#if plan.arrival_time}<div><dt>Προσέλευση</dt><dd>{plan.arrival_time}</dd></div>{/if}
+                {#if plan.intensity}<div><dt>Ένταση</dt><dd>{plan.intensity==='low'?'Χαμηλή':plan.intensity==='medium'?'Μέτρια':'Υψηλή'}</dd></div>{/if}
+                {#if allowed&&typeof plan.delivery_drill_count==='number'}<div><dt>Ασκήσεις</dt><dd>{plan.delivery_drill_count}</dd></div>{/if}
+              </dl>
+              {#if plan.themes?.length}<ul class="plan-themes" aria-label="Θέματα προπόνησης">{#each plan.themes as theme}<li>{theme}</li>{/each}</ul>{/if}
+              <small>Έκδοση {plan.version}</small>
+              {#if publicationRows.find(p=>p.id===plan.id)?.is_cancelled}
+                <small class="cancelled-reason" data-testid="academy-native-training-cancel-reason">Λόγος ακύρωσης: {publicationRows.find(p=>p.id===plan.id)?.cancel_reason}</small>
+              {/if}
+            </div>
+          </div>
+          {#if typeof plan.delivery_complete==='boolean'}<small class="delivery-status" class:complete={plan.delivery_complete}><strong>{plan.delivery_complete?'Πλήρες πλάνο':'Ελλιπές πλάνο'}</strong><span>Παιχνίδι {plan.delivery_game_minutes??0}/20′</span></small>{/if}
+          <div class="plan-actions">
           {#if allowed&&typeof plan.delivery_drill_count==='number'}
             <button type="button" disabled={saving||loading||previewing||!!drillTarget}
               onclick={()=>{drillTarget=plan;drillReviewMode=false;editing=null;preview=null;submitTarget=null;reviewConfirmed=null;publishConfirmed=false;}}>
@@ -429,6 +445,7 @@
                 onclick={()=>void inspect(plan)}>Προεπισκόπηση αποδεκτών</button>
             {/if}
           {/if}
+          </div>
         </li>
       {/each}
     </ul>
@@ -527,7 +544,7 @@
 </section>
 
 <style>
-  .plan-drafts{margin:25px 0;background:var(--admin-soft);border:1px solid var(--admin-line);border-radius:12px;padding:18px;color:var(--admin-text)}
+  .plan-drafts{margin:25px 0;min-width:0;border-top:1px solid var(--admin-line);padding:20px 0;color:var(--admin-text)}
   .plan-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .plan-toolbar{display:flex;gap:8px;flex-wrap:wrap}
   h2{font-size:22px;line-height:1.2;margin:6px 0}h3{font-size:17px;margin:0}
@@ -542,9 +559,26 @@
   .workflow-tabs small{font-variant-numeric:tabular-nums;margin-left:4px}
   .workflow-toolbar label{display:grid;gap:5px;font-size:12px;max-width:460px}
   .workflow-toolbar input{min-height:44px;background:var(--admin-surface);color:inherit;border:1px solid var(--admin-line);border-radius:7px;padding:8px;min-width:0;width:100%;box-sizing:border-box}
-  .plan-list{list-style:none;margin:16px 0;padding:0;display:grid;gap:8px}
-  .plan-list li{border:1px solid var(--admin-line);border-radius:9px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-  .plan-list li span{display:grid;gap:5px}.plan-list small{color:var(--admin-muted);font-size:11px}.archived{opacity:.65}
+  .plan-list{list-style:none;margin:20px 0;padding:0;display:grid;gap:0;min-width:0}
+  .plan-list>li{border-top:1px solid var(--admin-line);padding:20px 0;display:grid;gap:14px;min-width:0}
+  .plan-list>li:last-child{border-bottom:1px solid var(--admin-line)}
+  .plan-overview{display:grid;grid-template-columns:78px minmax(0,1fr);gap:20px;align-items:start;min-width:0}
+  .plan-date{display:grid;gap:4px;padding-right:14px;border-right:1px solid var(--admin-line);text-align:center;font-variant-numeric:tabular-nums;color:var(--admin-accent)}
+  .plan-date strong{font-size:22px;line-height:1.2;white-space:nowrap}.plan-date span{font-size:15px;font-weight:700;margin-top:4px}
+  .plan-description{display:grid;gap:10px;min-width:0}.plan-title-row{display:flex;align-items:start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .plan-title-row h3{line-height:1.35;overflow-wrap:anywhere;flex:1 1 200px}
+  .workflow-status{display:inline-flex;font-size:11px;line-height:1.5;color:var(--admin-accent);padding:4px 8px;border:1px solid var(--admin-line);border-radius:6px;max-width:100%;box-sizing:border-box}
+  .plan-list>li[data-status=published] .workflow-status{border-color:var(--admin-accent-border);background:var(--admin-tint)}
+  .plan-list>li[data-status=cancelled] .workflow-status{color:var(--admin-error-ink)}
+  .plan-facts{display:flex;flex-wrap:wrap;gap:10px 24px;margin:0;min-width:0}.plan-facts>div{display:grid;gap:3px;min-width:0;max-width:100%}
+  .plan-facts dt{color:var(--admin-muted);font-size:11px}.plan-facts dd{margin:0;font-size:13px;overflow-wrap:anywhere}
+  .plan-themes{list-style:none;display:flex;gap:6px;flex-wrap:wrap;margin:0;padding:0}
+  .plan-themes li{font-size:11px;color:var(--admin-muted);border:1px solid var(--admin-line);border-radius:6px;padding:3px 7px;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}
+  .plan-list small{color:var(--admin-muted);font-size:11px;line-height:1.5}.plan-list .cancelled-reason{color:var(--admin-error-ink);overflow-wrap:anywhere}
+  .delivery-status{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:4px}.delivery-status strong{font-weight:600}.delivery-status.complete strong{color:var(--admin-accent)}
+  .plan-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}.plan-actions:empty{display:none}
+  .plan-actions button{max-width:100%;overflow-wrap:anywhere}.plan-actions .review-confirm{flex:1 1 100%;margin:4px 0}.plan-actions>small{flex:1 1 100%}
+  .archived{opacity:.65}
   .plan-form{border-top:1px solid var(--admin-line);padding-top:18px;margin-top:16px}
   .plan-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
   .plan-fields label{display:grid;gap:6px;font-size:12px;color:var(--admin-accent)}
@@ -562,5 +596,5 @@
   .review-confirm input{accent-color:var(--admin-accent);min-width:18px;min-height:18px}
   .archive-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:15px}
   .archive-actions label{font-size:12px}.archive-actions input{accent-color:var(--admin-accent)}
-  @media(max-width:650px){.plan-fields{grid-template-columns:1fr}.plan-list li{align-items:start;flex-direction:column}}
+  @media(max-width:650px){.plan-fields{grid-template-columns:1fr}.plan-overview{grid-template-columns:76px minmax(0,1fr);gap:12px}.plan-date{padding-right:10px}.plan-date strong{font-size:19px}.plan-title-row{gap:7px}.plan-title-row h3{flex-basis:100%}.plan-facts{gap:10px 16px}.plan-actions>button{width:100%;text-align:left}.plan-actions .review-confirm{align-items:start}.plan-actions .review-confirm input{flex:0 0 18px}}
 </style>
