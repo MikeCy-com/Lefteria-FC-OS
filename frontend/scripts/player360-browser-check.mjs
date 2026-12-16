@@ -22,6 +22,7 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
         official_number:12,official_position:'Forward',biography:'Fixture biography',preferred_position:'',
         preferred_number:null,has_portrait:false,revision:0,updated_at:null};
       const errors=[], prompts=[];
+      const rosterSearchRequests=[];
       let accept=false, started, status=200, privateReads=0,historyReads=0;
       let recordedMark='present',attendanceVersion=4,attendanceWriteStatus=200,attendancePosts=0,registerReads=0;
       let attendanceScopeDenied=false,attendanceListReads=0,attendanceWriteGate=null;
@@ -55,6 +56,13 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
           case '/api/admin/football/group-players':
             return send(200,{organization_id:scope,ready:true,offset:0,limit:20,total:scope===owner?1:0,players:scope===owner?[player]:[],
               ...(url.searchParams.has('group_id')?{group_id:url.searchParams.get('group_id')}: {})});
+          case '/api/admin/football/players/search': {
+            assert.equal(request.method(),'POST');
+            const body=request.postDataJSON();rosterSearchRequests.push(body);
+            assert.equal(body.organizationId,owner);assert.equal(body.search,'QA');assert.equal(body.filterGroupId,group);
+            assert.equal(request.headers()['x-lefteria-admin'],'1');
+            return send(200,{organization_id:owner,ready:true,offset:body.offset,limit:20,total:21,players:[player]});
+          }
           case '/api/admin/academy/training/players/'+id+'/history': {
             assert.equal(request.method(),'GET');
             assert.equal(scope,owner);historyReads++;
@@ -142,12 +150,39 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       const back=page.getByTestId('admin-player360-return');
       const open=path=>page.goto(base+path,{waitUntil:'domcontentloaded'});
       const workspace=page.getByTestId('admin-player-360-workspace');
+      const assertFocused=async label=>{
+        await page.getByTestId('admin-unified-crm-tabs').waitFor({state:'hidden'});
+        assert.equal(await page.locator('.admin-directory-header').count(),0,label+': no outer CRM heading');
+        assert.equal(await page.getByTestId('admin-directory-teams').count(),0,label+': no directory switch');
+        assert.equal(await page.getByTestId('admin-directory-players').count(),0,label+': no duplicate player directory tab');
+        assert.equal(await page.getByTestId('admin-groups-organization').count(),0,label+': no organization picker');
+        assert.equal(await page.getByText('Πίσω στους παίκτες',{exact:true}).count(),1,label+': exactly one return control');
+        assert.equal(await back.isVisible(),true);
+        const layout=await workspace.evaluate(element=>{
+          const nav=element.querySelector('[data-testid="admin-player-context-navigation"]');
+          const content=element.querySelector('[data-testid="admin-player360-section-content"]');
+          const nr=nav.getBoundingClientRect(),cr=content.getBoundingClientRect();
+          const tops=[...nav.querySelectorAll('button')].map(button=>button.getBoundingClientRect().top);
+          const labelled=document.getElementById(element.closest('[data-testid="admin-private-player-directory"]').getAttribute('aria-labelledby'));
+          return {rowSpread:Math.max(...tops)-Math.min(...tops),navBottom:nr.bottom,contentTop:cr.top,
+            leftGap:Math.abs(nr.left-cr.left),rightGap:Math.abs(nr.right-cr.right),hasName:!!labelled?.textContent?.trim(),
+            overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+2,
+            scrollable:nav.scrollWidth>nav.clientWidth&&['auto','scroll'].includes(getComputedStyle(nav).overflowX)};
+        });
+        assert.ok(layout.hasName,label+': focused region has a valid accessible heading');
+        assert.ok(layout.rowSpread<=1.5,label+': sections remain in a single horizontal row');
+        assert.ok(layout.navBottom<=layout.contentTop+1,label+': player menu sits above content');
+        assert.ok(layout.leftGap<=2&&layout.rightGap<=2,label+': content uses the full workspace width');
+        assert.equal(layout.overflow,false,label+': no page overflow');
+        if(width===390)assert.equal(layout.scrollable,true,label+': phone can scroll through player sections');
+      };
       for(const groupId of [group,unrelated,unlisted,'malformed+group']){
         await open(directory+direct+'&group_id='+encodeURIComponent(groupId));
         try { await back.waitFor({state:'visible'}); }
         catch(error) {
           throw new Error(`Player 360 direct route ${width}px, group ${groupId}: ${page.url()}; ${(await page.locator('body').innerText()).slice(0,1200)}; ${errors.join(' | ')}`,{cause:error});
         }
+        await assertFocused('direct Player 360');
         const destination=new URL(await back.getAttribute('href'),base);
         assert.equal(destination.searchParams.get('organization_id'),owner);
         assert.equal(destination.searchParams.get('player_id'),null);
@@ -164,6 +199,42 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
 
       await open(directory+direct);
       await workspace.waitFor({state:'visible'});
+      await assertFocused('direct profile');
+      const sectionMenu=workspace.getByTestId('admin-player-context-navigation');
+      const sectionButtons=sectionMenu.getByRole('button');
+      await page.evaluate(()=>document.fonts.ready);
+      await sectionButtons.first().focus();
+      for(let index=1;index<await sectionButtons.count();index++)await page.keyboard.press('Tab');
+      assert.equal(await sectionButtons.last().evaluate(button=>button===document.activeElement),true,
+        'Keyboard can reach the last player section');
+      try { await page.waitForFunction(()=>{
+        const nav=document.querySelector('[data-testid="admin-player-context-navigation"]');
+        const button=nav?.querySelector('button:last-child');
+        if(!button||button!==document.activeElement)return false;
+        const bounds=button.getBoundingClientRect(),menu=nav.getBoundingClientRect();
+        return bounds.left>=menu.left-1&&bounds.right<=menu.right+1;
+      },null,{timeout:5000,polling:'raf'}); }
+      catch(error) {
+        const detail=await sectionButtons.last().evaluate(button=>{
+          const nav=button.parentElement;
+          return {button:button.getBoundingClientRect().toJSON(),menu:nav.getBoundingClientRect().toJSON(),
+            active:document.activeElement?.textContent,lastChild:nav.querySelector('button:last-child')?.textContent,
+            scrollLeft:nav.scrollLeft,scrollWidth:nav.scrollWidth,clientWidth:nav.clientWidth,
+            scrollBehavior:getComputedStyle(nav).scrollBehavior};
+        });
+        if(artifacts)await page.screenshot({path:path.join(artifacts,`keyboard-failure-${width}.png`),fullPage:true});
+        throw new Error('Keyboard section visibility failed: '+JSON.stringify(detail),{cause:error});
+      }
+      const focusedSectionBounds=await sectionButtons.last().evaluate(button=>{
+        const bounds=button.getBoundingClientRect(),menu=button.parentElement.getBoundingClientRect();
+        return {buttonLeft:bounds.left,buttonRight:bounds.right,menuLeft:menu.left,menuRight:menu.right,
+          scrollLeft:button.parentElement.scrollLeft,scrollWidth:button.parentElement.scrollWidth,
+          clientWidth:button.parentElement.clientWidth};
+      });
+      assert.ok(focusedSectionBounds.buttonLeft>=focusedSectionBounds.menuLeft-1&&
+        focusedSectionBounds.buttonRight<=focusedSectionBounds.menuRight+1,
+        'Keyboard focus scrolls the last player section fully into view: '+JSON.stringify(focusedSectionBounds));
+      await sectionMenu.getByRole('button',{name:'Προφίλ',exact:true}).click();
       if(artifacts){
         await page.evaluate(()=>window.scrollTo(0,0));
         await page.screenshot({path:path.join(artifacts,`player360-organization-${width}.png`),fullPage:true,animations:'disabled'});
@@ -339,6 +410,13 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       await register.getByText('Παρουσία: Παρόν',{exact:true}).waitFor();
       await back.click();
       await attendance.waitFor({state:'hidden'});
+      await page.getByTestId('admin-unified-crm-tabs').waitFor({state:'visible'});
+      await open(directory+'&player_id=missing-player');
+      await page.getByTestId('admin-players-error').waitFor();
+      assert.equal(await workspace.count(),0,'Failed direct lookup must not keep a previous player');
+      assert.equal(await page.getByTestId('admin-unified-crm-tabs').isVisible(),true,'Failed lookup retains directory navigation');
+      await page.getByRole('link',{name:'Επιστροφή στον κατάλογο',exact:true}).click();
+      await page.getByTestId('admin-players-list').waitFor();
       const priorHistoryReads=historyReads;
       const priorPrivateReads=privateReads;
       await open('/admin/groups?organization_id='+club+'&view=players'+direct+'&group_id='+group);
@@ -351,6 +429,7 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
         await page.getByTestId('admin-open-player-360').click();
         await page.getByTestId('admin-open-player-private-profile').click();
         await biography.waitFor({state:'visible'});
+        await assertFocused('inline Player 360');
       };
       const biography=page.getByLabel('Αθλητικό βιογραφικό');
       const save=page.getByTestId('admin-player-save-private-profile');
@@ -369,19 +448,35 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       await open('/admin/groups?view=players');
       const organization=page.getByTestId('admin-groups-organization');
       assert.equal(await organization.inputValue(),owner);
+      const rosterSearch=page.getByTestId('admin-player-search'),rosterGroup=page.getByTestId('admin-player-group-filter');
+      const rosterPaging=page.getByRole('navigation',{name:'Σελίδες ρόστερ'});
+      await rosterSearch.fill('QA');await rosterGroup.selectOption(group);
+      await page.getByRole('search',{name:'Αναζήτηση αθλητών'}).getByRole('button',{name:'Αναζήτηση',exact:true}).click();
+      await rosterPaging.getByText('1–20 / 21',{exact:true}).waitFor();
+      await rosterPaging.getByRole('button',{name:'Επόμενη',exact:true}).click();
+      await rosterPaging.getByText('21–21 / 21',{exact:true}).waitFor();
+      const searchReadsBeforeFocus=rosterSearchRequests.length;
       await choosePlayer();
       await biography.fill('Unsaved QA biography');
       await editStatus.waitFor({state:'visible'});
-      await organization.selectOption(club);
-      assert.equal(await organization.inputValue(),owner,'Cancel restores the Academy organization');
+      await back.click();
       assert.deepEqual(prompts,['confirm']);
-      await teams.click();
+      await workspace.getByRole('button',{name:'Έγγραφα',exact:true}).click();
       assert.deepEqual(prompts,['confirm','confirm']);
       assert.equal(await biography.inputValue(),'Unsaved QA biography');
+      await assertFocused('cancelled dirty navigation');
       accept=true;
-      await teams.click();
+      await back.click();
       assert.deepEqual(prompts,['confirm','confirm','confirm']);
       await workspace.waitFor({state:'hidden'});
+      await page.getByTestId('admin-unified-crm-tabs').waitFor({state:'visible'});
+      assert.equal(await organization.inputValue(),owner);
+      assert.equal(await rosterSearch.inputValue(),'QA','Inline return preserves search');
+      assert.equal(await rosterGroup.inputValue(),group,'Inline return preserves the group filter');
+      await rosterPaging.getByText('21–21 / 21',{exact:true}).waitFor();
+      assert.equal(rosterSearchRequests.length,searchReadsBeforeFocus,'Opening/closing must not remount or refetch the roster');
+      if(artifacts){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:path.join(artifacts,`player360-directory-restored-${width}.png`),fullPage:true,animations:'disabled'});}
+      await teams.click();
       assert.equal(await teams.getAttribute('aria-pressed'),'true');
       assert.equal(new URL(page.url()).searchParams.get('view'),'players','Expected a state-only transition');
 
@@ -390,11 +485,10 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       assert.equal(await biography.inputValue(),'Fixture biography');
       await biography.fill('Saving QA biography');
       await beginSave();
-      await teams.dispatchEvent('click');
+      assert.equal(await back.isDisabled(),true);
+      await back.dispatchEvent('click');
       assert.equal(await workspace.isVisible(),true);
-      assert.equal(await teams.getAttribute('aria-pressed'),'false');
-      await organization.selectOption(club);
-      assert.equal(await organization.inputValue(),owner,'Pending write holds the Academy organization');
+      await assertFocused('pending save');
       assert.equal(prompts.length,3);
       finish();
       await page.getByText('Το ιδιωτικό προφίλ αποθηκεύτηκε.',{exact:true}).waitFor();
@@ -410,7 +504,8 @@ export async function verifyPlayer360Navigation(browser,base,artifacts) {
       assert.equal(await biography.isVisible(),false);
       assert.equal(prompts.length,3,'Authorization loss must not prompt to keep private state');
       assert.deepEqual(errors,[]);
-      results.push({viewport:width,route:'academy-player360-return-and-edit-guard',authorizationLoss:status,status:'passed'});
+      results.push({viewport:width,route:'academy-player360-return-and-edit-guard',authorizationLoss:status,
+        focusedChrome:true,horizontalPlayerMenu:true,retainedRosterFiltersAndPage:true,status:'passed'});
     } finally {finish?.();await context.close();}
   }
   return [...results,...await verifyPlayerEvaluationDraft(browser,base)];
