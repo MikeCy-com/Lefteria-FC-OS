@@ -6,6 +6,7 @@
   import type {TrainingRole,TrainingEnrollment} from '../training-enrollment.ts';
   import {classroomLabels} from '../player-classrooms.ts';
   import MobileTrainingJourney from './MobileTrainingJourney.svelte';
+  import MobileIcon from './MobileIcon.svelte';
   import MobileFootballIqProgress from './MobileFootballIqProgress.svelte';
   import MobileTrainingAchievements from './MobileTrainingAchievements.svelte';
   import MobileEducationalCelebration from './MobileEducationalCelebration.svelte';
@@ -21,7 +22,11 @@
   let unavailable=$state(false),error=$state(false);
   let alive=false,epoch=0,checking=false;
   let progressOpen=$state(false),achievementsOpen=$state(false),achievementTarget=$state<EducationCode|undefined>(undefined);
-  function openAchievements(code?:EducationCode){progressOpen=false;achievementTarget=code;achievementsOpen=true;}
+  let playing=$state(false);
+  function setPlaying(active:boolean){playing=active;}
+  function openLearning(){playing=false;progressOpen=false;achievementsOpen=false;achievementTarget=undefined;}
+  function openProgress(){playing=false;achievementsOpen=false;achievementTarget=undefined;progressOpen=true;}
+  function openAchievements(code?:EducationCode){playing=false;progressOpen=false;achievementTarget=code;achievementsOpen=true;}
   let autoPreference=$state<TrainingAutoReleasePreference|null>(null),autoBusy=$state(false),autoError=$state(false);
   let preferenceEpoch=0;
   async function checkAutomaticRelease(wanted?:boolean){
@@ -54,7 +59,7 @@
     }catch{if(alive&&epoch===id){enrollment=null;error=true;}}
     finally{if(alive&&epoch===id){busy=false;checking=false;}}
   }
-  function invalidate(){progressOpen=false;achievementsOpen=false;epoch++;preferenceEpoch++;autoPreference=null;autoBusy=false;autoError=false;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
+  function invalidate(){playing=false;progressOpen=false;achievementsOpen=false;epoch++;preferenceEpoch++;autoPreference=null;autoBusy=false;autoError=false;checking=false;enrollment=null;busy=false;unavailable=false;error=false;}
   function visible(){if(document.visibilityState==='hidden')invalidate();else void refresh();}
   function focus(){if(document.visibilityState==='visible'&&!busy)void refresh(false,true);}
   onMount(()=>{
@@ -68,49 +73,79 @@
 
 {#if compact}
   {#if enrollment}
-    <section class="training-card app-surface" data-testid="training-hub-entry">
-      <h2>Training Hub</h2>
-      <p>{enrollment.status==='enrolled'?'Η προσωπική σου ποδοσφαιρική εκπαίδευση.':'Ξεκίνα τη δική σου διαδρομή μάθησης.'}</p>
-      <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen()}>Άνοιγμα Training Hub</button>
+    <section class="training-card school-entry app-surface" data-testid="training-hub-entry">
+      <span class="entry-icon" aria-hidden="true"><MobileIcon name="book" size={28}/></span>
+      <div>
+        <p class="eyebrow">TRAINING HUB</p>
+        <h2>Η ποδοσφαιρική σου σχολή</h2>
+        <p>{enrollment.status==='enrolled'?'Το επόμενο μάθημα. Η επόμενη καλή απόφαση.':'Ξεκίνα τη δική σου διαδρομή μάθησης.'}</p>
+        <button class="primary" type="button" disabled={busy} onclick={()=>void onOpen()}>Άνοιγμα Training Hub <MobileIcon name="arrow" size={18}/></button>
+      </div>
     </section>
   {/if}
 {:else}
-  <section class="training-main app-destination" data-testid="training-hub-workspace" aria-busy={busy}>
-    <header class="app-workspace-heading">
-      <h1>Training Hub</h1>
-      <p>Μαθήματα, ασκήσεις Football IQ και η πρόοδός σου.</p>
-    </header>
+  <section class="training-main app-destination" class:playing data-testid="training-hub-workspace" aria-busy={busy}>
+    {#if !playing}
+      <header class="school-heading" data-testid="training-school-welcome">
+        <div class="school-heading-copy">
+          <p class="eyebrow">LEFTERIA FC · TRAINING HUB</p>
+          <h1>{learnerName.trim()?'Πάμε, '+learnerName.trim()+'!':'Η σχολή σου'}</h1>
+          <p>Μάθε. Μπες στο γήπεδο. Εξελίξου.</p>
+        </div>
+        <div class="school-identity">
+          <img src="/mobile/club-logo.png" alt="" width="48" height="60"/>
+          {#if enrollment?.status==='enrolled'}<span class="age-band">{enrollment.age_band}</span>{/if}
+        </div>
+      </header>
+    {/if}
     {#if busy}
-      <p class="app-surface" role="status">Επαλήθευση πρόσβασης…</p>
+      <div class="training-card school-state" role="status">
+        <span class="state-icon" aria-hidden="true"><MobileIcon name="book" size={28}/></span>
+        <p>Επαλήθευση πρόσβασης…</p>
+        <div class="loading-lines" aria-hidden="true"><span></span><span></span></div>
+      </div>
     {:else if unavailable}
-      <div class="app-surface training-card">
-      <p role="status">Η προσωπική διαδρομή δεν είναι διαθέσιμη για τον τρέχοντα λογαριασμό.</p>
-      <button type="button" onclick={()=>void refresh()}>Έλεγχος πρόσβασης</button>
+      <div class="training-card school-state">
+        <span class="state-icon" aria-hidden="true"><MobileIcon name="shield" size={28}/></span>
+        <h2>Η σχολή σου</h2>
+        <p role="status">Η προσωπική διαδρομή δεν είναι διαθέσιμη για τον τρέχοντα λογαριασμό.</p>
+        <button type="button" onclick={()=>void refresh()}>Έλεγχος πρόσβασης <MobileIcon name="refresh" size={18}/></button>
       </div>
     {:else if error}
-      <div class="app-surface training-card">
-      <p role="alert">Δεν επιβεβαιώθηκε η κατάσταση. Δοκίμασε ξανά.</p>
-      <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
+      <div class="training-card school-state">
+        <h2>Ας δοκιμάσουμε ξανά</h2>
+        <p role="alert">Δεν επιβεβαιώθηκε η κατάσταση. Δοκίμασε ξανά.</p>
+        <button type="button" onclick={()=>void refresh()}>Ανανέωση <MobileIcon name="refresh" size={18}/></button>
       </div>
     {:else if enrollment?.status==='not_started'}
-      <div class="app-surface training-card">
-      <h2>Η δική σου διαδρομή</h2>
-      <p>Η έναρξη γίνεται μόνο όταν το επιλέξεις. Η ηλικιακή κατηγορία καθορίζεται από την εγκεκριμένη πολιτική.</p>
-      <button class="primary" type="button" onclick={()=>void refresh(true)}>Έναρξη μάθησης</button>
+      <div class="training-card school-state onboarding">
+        <span class="state-icon" aria-hidden="true"><MobileIcon name="book" size={32}/></span>
+        <p class="eyebrow">ΤΟ ΠΡΩΤΟ ΣΟΥ ΒΗΜΑ</p>
+        <h2>Μαθαίνεις. Δοκιμάζεις. Προχωράς.</h2>
+        <p>Μαθήματα για την ηλικία σου, ασκήσεις αποφάσεων στο γήπεδο και η δική σου συλλογή επιτευγμάτων.</p>
+        <button class="primary" type="button" onclick={()=>void refresh(true)}>Έναρξη μάθησης <MobileIcon name="arrow" size={18}/></button>
+        <p class="note">Ξεκίνα όταν είσαι έτοιμος. Το υλικό ακολουθεί την ηλικιακή σου κατηγορία.</p>
       </div>
     {:else if enrollment?.status==='legacy_review_required'}
-      <div class="app-surface training-card">
-      <h2>Προστασία του ιστορικού σου</h2>
-      <p>Η προηγούμενη εκπαιδευτική διαδρομή χρειάζεται επαλήθευση πριν από τη μεταφορά. Οι ολοκληρώσεις και οι βαθμοί σου δεν διαγράφονται.</p>
-      <button class="primary" type="button" onclick={()=>void refresh(true)}>Έλεγχος εγκεκριμένης μεταφοράς</button>
+      <div class="training-card school-state">
+        <span class="state-icon" aria-hidden="true"><MobileIcon name="shield" size={28}/></span>
+        <h2>Προστασία του ιστορικού σου</h2>
+        <p>Η προηγούμενη εκπαιδευτική διαδρομή χρειάζεται επαλήθευση πριν από τη μεταφορά. Οι ολοκληρώσεις και οι βαθμοί σου δεν διαγράφονται.</p>
+        <button class="primary" type="button" onclick={()=>void refresh(true)}>Έλεγχος εγκεκριμένης μεταφοράς</button>
       </div>
     {:else if enrollment?.status==='enrolled'}
-      <div class="summary">
-        <div><span>Ηλικιακή κατηγορία</span><strong>{enrollment.age_band}</strong></div>
-        <div><span>Έναρξη διαδρομής</span><strong>{date.format(new Date(enrollment.started_at))}</strong></div>
-      </div>
-      {#if enrollment.classification_changed}
-        <p role="status">Η τρέχουσα ταξινόμηση έχει αλλάξει. Το ιστορικό παραμένει στην αρχική εγκεκριμένη έκδοση.</p>
+      {#if !playing}
+        <nav class="school-nav" aria-label="Ενότητες σχολής">
+          <button type="button" class:active={!progressOpen&&!achievementsOpen} aria-pressed={!progressOpen&&!achievementsOpen}
+            data-testid="training-learning-open" onclick={openLearning}><MobileIcon name="book" size={21}/><span>Μάθηση</span></button>
+          <button type="button" class:active={progressOpen} aria-pressed={progressOpen}
+            data-testid="training-progress-open" onclick={openProgress}><MobileIcon name="chart" size={21}/><span>Πρόοδος</span></button>
+          <button type="button" class:active={achievementsOpen} aria-pressed={achievementsOpen}
+            data-testid="training-achievements-open" onclick={()=>openAchievements()}><MobileIcon name="trophy" size={21}/><span>Επιτεύγματα</span></button>
+        </nav>
+        {#if enrollment.classification_changed}
+          <p class="classification-note" role="status">Η τρέχουσα ταξινόμηση έχει αλλάξει. Το ιστορικό παραμένει στην αρχική εγκεκριμένη έκδοση.</p>
+        {/if}
       {/if}
       <MobileEducationalCelebration {controller} {learnerName} onAchievements={openAchievements}/>
       {#if achievementsOpen}
@@ -118,72 +153,85 @@
       {:else if progressOpen}
         <MobileFootballIqProgress {controller} onClose={()=>{progressOpen=false;}}/>
       {:else}
-      <div class="training-workspace">
-        <div class="training-tools">
-          <button type="button" data-testid="training-progress-open" onclick={()=>{progressOpen=true;}}>Η πρόοδός μου · Football IQ</button>
-          <button type="button" data-testid="training-achievements-open" onclick={()=>openAchievements()}>Τα εκπαιδευτικά μου επιτεύγματα</button>
-        </div>
-        <div class="current-lesson">
-          {#key enrollment.classification_changed}
-            <MobileTrainingJourney {controller} {youthLesson} onClassificationApplied={()=>void refresh(false,true)}/>
-          {/key}
-        </div>
-        <aside class="app-surface training-classroom" aria-label="Ποδοσφαιρική τάξη">
-      <h2>Ποδοσφαιρική τάξη</h2>
-      {#if enrollment.classification_changed}
-        <p>Η νέα ταξινόμηση θα εφαρμοστεί σε επόμενη εγκεκριμένη ενότητα.</p>
-      {:else if enrollment.classrooms?.length}
-        <div class="summary" data-testid="training-reviewed-classrooms">
-          {#each enrollment.classrooms as room (room.topic+':'+room.locale)}
-            <div><strong>{classroomLabels[room.topic].name}</strong>
-              <span>{room.locale==='el'?'Ελληνικά':'English'} · {room.reviewed_lessons} εγκεκριμένα μαθήματα</span>
+        <div class="training-workspace" class:game-workspace={playing}>
+          <div class="current-lesson">
+            {#key enrollment.classification_changed}
+              <MobileTrainingJourney {controller} {youthLesson} onGameActive={setPlaying} onClassificationApplied={()=>void refresh(false,true)}/>
+            {/key}
+          </div>
+          {#if !playing}
+            <div class="school-secondary">
+              <aside class="school-panel training-classroom" aria-label="Ποδοσφαιρική τάξη">
+                <header class="panel-heading"><MobileIcon name="book" size={22}/><h2>Η τάξη σου</h2></header>
+                {#if enrollment.classification_changed}
+                  <p>Η νέα ταξινόμηση θα εφαρμοστεί σε επόμενη εγκεκριμένη ενότητα.</p>
+                {:else if enrollment.classrooms?.length}
+                  <div class="classroom-list" data-testid="training-reviewed-classrooms">
+                    {#each enrollment.classrooms as room (room.topic+':'+room.locale)}
+                      <div class="classroom-row">
+                        <span class="topic-icon" aria-hidden="true"><MobileIcon name="target" size={21}/></span>
+                        <div><strong>{classroomLabels[room.topic].name}</strong><span>{room.locale==='el'?'Ελληνικά':'English'} · {room.reviewed_lessons} εγκεκριμένα μαθήματα</span></div>
+                      </div>
+                    {/each}
+                  </div>
+                  <p class="note">Το εγκεκριμένο υλικό εντάσσεται στη σειρά μάθησης. Η έγκριση περιεχομένου δεν ξεκλειδώνει αυτόματα μελλοντικές ενότητες.</p>
+                {:else}
+                  <p>Δεν έχει διατεθεί ακόμη εγκεκριμένο υλικό για την κατηγορία σου.</p>
+                {/if}
+              </aside>
+              <section class="school-panel training-preferences" aria-label="Ρυθμίσεις μάθησης">
+                <header class="panel-heading"><MobileIcon name="settings" size={22}/><h2>Ρυθμίσεις μάθησης</h2></header>
+                {#if role==='player'}<MobileTrainingPushPreference {controller}/>{:else if role==='fan'}<MobileFanTrainingPushPreference {controller}/>{/if}
+                {#if autoPreference?.available||autoPreference?.enabled}
+                  <button type="button" aria-pressed={autoPreference.enabled} disabled={autoBusy} data-testid="training-auto-release"
+                    onclick={()=>void checkAutomaticRelease(!autoPreference?.enabled)}>Αυτόματη διάθεση επόμενης ενότητας
+                    <span aria-hidden="true">· {autoPreference.enabled?'Ενεργή':'Ανενεργή'}</span>
+                  </button>
+                  <p class="note">Η επόμενη εγκεκριμένη ενότητα εμφανίζεται μετά την Ημέρα 7, αν έχεις ολοκληρώσει το μάθημα και την αξιολόγηση.</p>
+                {/if}
+                {#if autoError}<p role="alert">Δεν επιβεβαιώθηκε η ρύθμιση της αυτόματης διάθεσης.</p>{/if}
+                <p class="enrollment-date"><MobileIcon name="calendar" size={17}/><span>Η διαδρομή σου από {date.format(new Date(enrollment.started_at))}</span></p>
+                <button type="button" class="quiet" onclick={()=>void refresh()}><MobileIcon name="refresh" size={17}/> Ανανέωση</button>
+              </section>
             </div>
-          {/each}
+          {/if}
         </div>
-        <p class="note">Το εγκεκριμένο υλικό εντάσσεται στη σειρά μάθησης. Η έγκριση περιεχομένου δεν ξεκλειδώνει αυτόματα μελλοντικές ενότητες.</p>
-      {:else}
-        <p>Δεν έχει διατεθεί ακόμη εγκεκριμένο υλικό για την κατηγορία σου.</p>
-      {/if}
-        </aside>
-        <section class="app-surface training-preferences" aria-label="Ρυθμίσεις μάθησης">
-          <h2>Ρυθμίσεις μάθησης</h2>
-      {#if role==='player'}<MobileTrainingPushPreference {controller}/>{:else if role==='fan'}<MobileFanTrainingPushPreference {controller}/>{/if}
-      {#if autoPreference?.available||autoPreference?.enabled}
-        <button type="button" aria-pressed={autoPreference.enabled} disabled={autoBusy} data-testid="training-auto-release"
-          onclick={()=>void checkAutomaticRelease(!autoPreference?.enabled)}>Αυτόματη διάθεση επόμενης ενότητας
-          <span aria-hidden="true">· {autoPreference.enabled?'Ενεργή':'Ανενεργή'}</span>
-        </button>
-        <p class="note">Η επόμενη εγκεκριμένη ενότητα εμφανίζεται μετά την Ημέρα 7, αν έχεις ολοκληρώσει το μάθημα και την αξιολόγηση.</p>
-      {/if}
-      {#if autoError}<p role="alert">Δεν επιβεβαιώθηκε η ρύθμιση της αυτόματης διάθεσης.</p>{/if}
-      <button type="button" onclick={()=>void refresh()}>Ανανέωση</button>
-        </section>
-      </div>
       {/if}
     {/if}
-    <footer class="training-footer">
-      <button class="legacy" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB</button>
-    </footer>
+    {#if !playing}
+      <footer class="training-footer">
+        <button class="legacy quiet" type="button" disabled={busy} onclick={()=>void onLegacy()}>Προηγούμενο HUB <MobileIcon name="arrow" size={16}/></button>
+      </footer>
+    {/if}
   </section>
 {/if}
 <style>
-  .training-card{margin-block:14px;color:var(--lf-text);border-inline-start:3px solid var(--lf-accent)}
-  .training-main .training-card{margin:0}
-  h2{font-size:25px;margin:0 0 10px}
-  p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-  button{font:inherit;min-height:44px;max-width:100%;padding:8px 13px;border:1px solid var(--lf-line);border-radius:8px;background:var(--lf-elevated);color:var(--lf-text);cursor:pointer}
-  .primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;border-color:var(--lf-accent)}
-  .legacy{display:block}.note{font-size:13px;color:var(--lf-muted)}
-  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
-  .summary div{border:1px solid var(--lf-line);background:var(--lf-surface);padding:12px;border-radius:9px;min-width:0}
-  .summary span,.summary strong{display:block;overflow-wrap:anywhere}.summary span{font-size:13px;color:var(--lf-muted)}.summary strong{margin-top:5px;font-size:18px}
-  .training-workspace{display:grid;align-items:start;gap:14px;min-width:0}
-  .training-tools{display:flex;flex-wrap:wrap;gap:8px}
-  .current-lesson,.training-preferences,.training-tools{min-width:0}
-  .training-footer{padding-top:12px;border-top:1px solid var(--lf-line)}
-  @media(min-width:780px) and (max-width:1023px), (min-width:1180px){
-    .training-workspace{grid-template-columns:minmax(0,1.4fr) minmax(240px,.75fr)}
-    .training-tools{grid-column:1/-1}
-    .training-preferences{grid-column:1/-1}
-  }
+  .training-main{width:100%;gap:18px}
+  .training-main.playing{gap:0}
+  .school-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;padding:24px;border:1px solid var(--lf-line);border-top:3px solid var(--lf-accent);border-radius:var(--lf-radius);background:linear-gradient(112deg,var(--lf-elevated),var(--lf-surface) 66%);position:relative;overflow:hidden}
+  .school-heading::after{position:absolute;inset:0 -40% 0 auto;width:70%;border-inline-start:1px solid var(--lf-brand-edge);background:color-mix(in srgb,var(--lf-accent) 4%,transparent);transform:skewX(-25deg);content:'';pointer-events:none}
+  .school-heading-copy{position:relative;z-index:1;min-width:0}.school-heading h1{font-size:clamp(28px,4vw,48px);line-height:1.04;margin:7px 0 10px;overflow-wrap:anywhere;letter-spacing:-.02em}
+  .school-heading-copy>p:last-child{margin:0;color:var(--lf-muted)}
+  .eyebrow{font-size:10px;font-weight:700;letter-spacing:.11em;line-height:1.4;color:var(--lf-accent);margin:0}
+  .school-identity{position:relative;z-index:1;flex-shrink:0;display:grid;justify-items:center;gap:8px}.school-identity img{width:48px;height:60px;object-fit:contain}.age-band{font:700 13px/1.2 var(--lf-body);background:var(--lf-accent);color:var(--lf-on-accent);padding:4px 10px;border-radius:20px}
+  .school-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:var(--lf-radius)}
+  .school-nav button{display:flex;justify-content:center;align-items:center;gap:8px;min-width:0;min-height:48px;border-color:transparent;background:transparent;color:var(--lf-muted);font-size:13px;font-weight:600;padding:10px 6px;border-radius:4px}
+  .school-nav button.active{background:var(--lf-accent);color:var(--lf-on-accent)}.school-nav button:not(.active):hover{color:var(--lf-text);background:var(--lf-elevated)}
+  .training-card{color:var(--lf-text)}.school-entry{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;margin-block:14px;border-inline-start:3px solid var(--lf-accent)}.school-entry h2{margin:5px 0 8px;font-size:26px}.school-entry p:not(.eyebrow){margin:0 0 14px}
+  .entry-icon,.state-icon{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;background:var(--lf-accent-wash);color:var(--lf-accent);border:1px solid var(--lf-brand-edge);border-radius:12px;flex-shrink:0}
+  .school-state{padding:28px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface)}.school-state h2{font-size:28px;margin:16px 0 10px}.school-state>p{max-width:62ch}.school-state.onboarding{border-color:var(--lf-brand-edge);background:linear-gradient(120deg,var(--lf-elevated),var(--lf-surface))}.onboarding .eyebrow{margin-top:20px}
+  .loading-lines{display:grid;gap:10px;margin-top:20px}.loading-lines span{display:block;width:85%;height:12px;border-radius:4px;background:var(--lf-elevated)}.loading-lines span:last-child{width:60%}
+  h2{font-size:23px;margin:0}p{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+  button{display:inline-flex;justify-content:center;align-items:center;gap:9px;font:inherit;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-elevated);color:var(--lf-text);cursor:pointer}
+  .primary{background:var(--lf-accent);color:var(--lf-on-accent);font-weight:700;border-color:var(--lf-accent)}.primary:hover:not(:disabled){background:var(--lf-accent-bright)}
+  .note{font-size:12px;color:var(--lf-muted)}.quiet{padding-inline:0;border-color:transparent;background:transparent;color:var(--lf-muted);font-size:13px}.quiet:hover{color:var(--lf-text)}
+  .training-workspace{display:grid;gap:24px;min-width:0}.game-workspace{gap:0}.current-lesson{min-width:0}
+  .school-secondary{display:grid;gap:16px;align-items:start}.school-panel{min-width:0;padding:20px;border:1px solid var(--lf-line);border-radius:var(--lf-radius);background:var(--lf-surface)}
+  .panel-heading{display:flex;align-items:center;gap:10px;margin-bottom:16px;color:var(--lf-accent)}.panel-heading h2{color:var(--lf-text);font-size:23px}
+  .classroom-list{display:grid;gap:0}.classroom-row{display:flex;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--lf-line);min-width:0}.classroom-row:first-child{padding-top:0}.classroom-row:last-child{border-bottom:0}.classroom-row>div{min-width:0}.classroom-row strong,.classroom-row span{display:block;overflow-wrap:anywhere}.classroom-row strong{font-size:14px}.classroom-row div>span{font-size:12px;color:var(--lf-muted);margin-top:3px}.topic-icon{display:inline-flex!important;align-items:center;justify-content:center;flex-shrink:0;width:38px;height:38px;border-radius:8px;background:var(--lf-elevated);color:var(--lf-accent)}
+  .enrollment-date{display:flex;gap:8px;align-items:flex-start;color:var(--lf-muted);font-size:12px;border-top:1px solid var(--lf-line);padding-top:14px;margin-top:18px}.enrollment-date :global(svg){flex-shrink:0;margin-top:1px}
+  .classification-note{margin:0;border-inline-start:3px solid var(--lf-accent);padding:10px 14px;background:var(--lf-surface)}
+  .training-footer{display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--lf-line)}
+  @media(min-width:780px) and (max-width:1023px), (min-width:1180px){.school-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}.school-nav{max-width:600px}}
+  @media(max-width:767px){.training-main{gap:14px}.school-heading{padding:18px;gap:14px}.school-heading h1{font-size:30px}.school-heading-copy>p:last-child{font-size:13px}.school-identity img{width:38px;height:48px}.school-nav button{flex-direction:column;gap:5px;min-height:58px;font-size:12px}.school-nav :global(svg){width:20px;height:20px}.school-panel{padding:16px}.school-state{padding:22px}.eyebrow{font-size:9px}.school-entry{gap:12px}.school-entry h2{font-size:23px}.entry-icon{width:44px;height:44px}}
 </style>
