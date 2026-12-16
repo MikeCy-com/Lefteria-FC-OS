@@ -187,8 +187,33 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       assert.equal(await editor().getByLabel('X',{exact:true}).isDisabled(),true);
       const playingCoordinates=await coords();await tap(await screen({x:40,y:20}));
       assert.deepEqual(await coords(),playingCoordinates,'playback input must not edit a saved frame');
-      await editor().getByRole('button',{name:'Παύση',exact:true}).click();
+      const pauseButton=editor().getByRole('button',{name:'Παύση',exact:true});
+      // The canvas action scrolls the toolbar away. Expose Pause through normal
+      // scrolling before native activation, keeping it clear of the sticky header.
+      await pauseButton.evaluate(button=>button.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+      assert.equal(await pauseButton.isEnabled(),true,'Pause must still be enabled after normal scrolling');
+      const pauseProof=await pauseButton.evaluate(button=>{
+        const bounds=button.getBoundingClientRect(),centre={x:bounds.left+bounds.width/2,y:bounds.top+bounds.height/2};
+        const hit=document.elementFromPoint(centre.x,centre.y);
+        return {phase:'before-native-pause',enabled:!button.disabled,bounds:{left:bounds.left,top:bounds.top,right:bounds.right,bottom:bounds.bottom,width:bounds.width,height:bounds.height},
+          viewport:{width:innerWidth,height:innerHeight},centre,unobscured:hit===button||button.contains(hit)};
+      });
+      assert.equal(pauseProof.enabled,true);
+      assert.ok(pauseProof.bounds.width>0&&pauseProof.bounds.height>0&&pauseProof.bounds.left>=0&&pauseProof.bounds.top>=0&&
+        pauseProof.bounds.right<=pauseProof.viewport.width&&pauseProof.bounds.bottom<=pauseProof.viewport.height,'Pause must be inside the actual viewport');
+      assert.equal(pauseProof.unobscured,true,'Pause centre must receive native pointer input');
+      assert.equal(await pauseButton.isEnabled(),true,'Pause must remain enabled immediately before native activation');
+      await tap(pauseProof.centre);
+      const resumeButton=editor().getByRole('button',{name:'▶ Συνέχεια',exact:true});
+      await resumeButton.waitFor({state:'visible'});assert.equal(await resumeButton.isEnabled(),true);
+      assert.equal(await pauseButton.isDisabled(),true,'Successful Pause must disable its control');
       assert.equal(await editor().getByLabel('X',{exact:true}).isDisabled(),true);
+      // Capture evidence after successful native Pause so PNG processing cannot
+      // consume the unchanged six-second playback window before activation.
+      if(artifacts){
+        await page.screenshot({path:path.join(artifacts,`drill-graphics-paused-state-viewport-${viewport.name}.png`),fullPage:false,animations:'disabled'});
+        await writeFile(path.join(artifacts,`drill-graphics-pause-before-input-${viewport.name}.json`),JSON.stringify(pauseProof,null,2));
+      }
       await editor().getByTestId('drill-3d-canvas').scrollIntoViewIfNeeded();const paused=await idle();
       await editor().getByRole('button',{name:'↺ Αρχή',exact:true}).click();await select(0);
       assert.deepEqual(await coords(),initialPositions[0]);cases.push('Playback, pause and edit guards preserve frames');
@@ -246,7 +271,7 @@ export async function verifyDrillGraphics(browser,base,artifacts){
       cases.push('Read-only manager can inspect shared 3D without edit controls or writes');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),'drill editor overflow');
       assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);assert.deepEqual(warnings,[]);
-      results.push({viewport:viewport.name,status:'passed',cases,peak,repeated,paused,finalIdle,writes:writes.length});
+      results.push({viewport:viewport.name,status:'passed',cases,peak,repeated,pauseProof,paused,finalIdle,writes:writes.length});
       }catch(error){
         if(artifacts){
           await page.screenshot({path:path.join(artifacts,`drill-graphics-failure-${viewport.name}.png`),fullPage:true}).catch(()=>{});
