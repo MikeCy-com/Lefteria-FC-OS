@@ -3,6 +3,7 @@
   import MobileWebPushControls from './MobileWebPushControls.svelte';
   import type {MobileAuthController} from '../controller.ts';
   import type {AppNotification} from '../notification-inbox.ts';
+  import {ANNOUNCEMENT_AUDIENCE_LABELS} from '../app-announcements.ts';
 
   let {controller,onOpen,scopeKey,onUnreadChange}:{
     controller:MobileAuthController;
@@ -99,6 +100,7 @@
               {:else}<span class="seen-label">Διαβάστηκε</span>{/if}
             </span>
             <strong>{notice.title}</strong>
+            <span class="notice-audience">{ANNOUNCEMENT_AUDIENCE_LABELS[notice.audience]}</span>
             <time datetime={notice.published_at}>
               {new Date(notice.published_at).toLocaleString('el-CY',
                 {dateStyle:'medium',timeStyle:'short'})}
@@ -125,6 +127,7 @@
   {/if}
 </section>
 <style>
+  .notice-audience{font-size:11px;color:var(--lf-accent);line-height:1.5}
   .notification-layout{color:var(--lf-text);font-family:var(--lf-body);font-size:15px}
   .header{display:flex;justify-content:space-between;align-items:start;gap:8px 12px;flex-wrap:wrap}
   h2{font-size:25px;line-height:1.15;margin:0;font-family:var(--lf-heading)}

@@ -3,7 +3,7 @@
   import {SvelteSet} from 'svelte/reactivity';
   import type {MobileAuthController} from '../controller.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
-  import type {AppAnnouncement} from '../app-announcements.ts';
+  import {ANNOUNCEMENT_AUDIENCE_LABELS,type AppAnnouncement} from '../app-announcements.ts';
   import {CHAT_REACTION_EMOJIS,type ChatReaction} from '../chat-actions.ts';
   import MobileAnnouncementBanner from './MobileAnnouncementBanner.svelte';
   import type {AppAnnouncementMedia} from '../app-announcements.ts';
@@ -252,6 +252,7 @@
               </time>
             </div>
             <h3>{notice.title}</h3>
+            <p class="notice-audience">{ANNOUNCEMENT_AUDIENCE_LABELS[notice.audience]}</p>
             <p>{notice.body}</p>
             {#each notice.media??[] as media (media.id)}
               {#if media.kind==='banner'}
@@ -323,6 +324,7 @@
 </section>
 
 <style>
+  .feed .notice-audience{margin:0 0 12px;color:var(--lf-accent);font-size:12px;font-weight:600}
   .announcements-layout{font-family:var(--lf-body);font-size:15px;color:var(--lf-text)}
   .announcement-feed{min-width:0}
   h1,h2,h3{font-family:var(--lf-heading);line-height:1.15}

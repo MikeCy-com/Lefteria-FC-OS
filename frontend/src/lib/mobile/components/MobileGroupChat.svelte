@@ -1,8 +1,9 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import type {MobileAuthController} from '../controller.ts';
-  import type {GroupChatRoom,GroupChatMessage} from '../group-chat.ts';
-  import {validTextMessage} from '../group-chat.ts';
+  import type {GroupChatRoom,GroupChatMessage,GroupChatChannel} from '../group-chat.ts';
+  import {validTextMessage,canUsePlayersChannel,validGroupChatChannel} from '../group-chat.ts';
+  import {canStartPrivateChat} from '../invitation-actions.ts';
   import type {MobileRole} from '../navigation.ts';
   import MobileHoldAction from './MobileHoldAction.svelte';
   import MobileMessageActionMenu from './MobileMessageActionMenu.svelte';
@@ -17,13 +18,16 @@
     role: MobileRole;
     initialOrganization?: string | null;
     initialGroup?: string | null;
-    onOpenRoom: (room: GroupChatRoom) => Promise<void>;
+    initialChannel?: GroupChatChannel;
+    onOpenRoom: (room: GroupChatRoom,channel:GroupChatChannel) => Promise<void>;
+    onChangeChannel?: (channel:GroupChatChannel) => void | Promise<void>;
     onCloseRecord: () => Promise<void>;
     onPrivate?: (invite: boolean) => void;
     onReadConfirmed?: () => void;
   }
-  let {controller,actorId,role,initialOrganization=null,initialGroup=null,
-    onOpenRoom,onCloseRecord,onPrivate,onReadConfirmed}:Props=$props();
+  let {controller,actorId,role,initialOrganization=null,initialGroup=null,initialChannel='shared',
+    onOpenRoom,onChangeChannel,onCloseRecord,onPrivate,onReadConfirmed}:Props=$props();
+  const channelAllowed=$derived(validGroupChatChannel(initialChannel)&&(initialChannel==='shared'||canUsePlayersChannel(role)));
   let rooms=$state.raw<GroupChatRoom[]>([]);
   let selected=$state.raw<GroupChatRoom|null>(null);
   const threadOpen=$derived(!!selected && selected.organization_id===initialOrganization && selected.group_id===initialGroup);
@@ -54,6 +58,7 @@
     const request=++requestNumber;
     directoryBusy=true;messageBusy=false;menuMessage=null;error=null;selected=null;messages=[];nextOffset=null;
     rooms=[];draft='';sendError=null;
+    if(!channelAllowed){directoryBusy=false;error='Αυτό το κανάλι δεν είναι διαθέσιμο για τον ρόλο σου.';return;}
     try{
       const result=await controller.getChatRooms();
       if(!alive||request!==requestNumber)return;
@@ -67,12 +72,12 @@
     finally{if(alive&&request===requestNumber)directoryBusy=false;}
   }
   async function chooseRoom(room:GroupChatRoom){
-    if(sending||mutationBusy||directoryBusy||!rooms.includes(room))return;
+    if(sending||mutationBusy||directoryBusy||!channelAllowed||!rooms.includes(room))return;
     menuMessage=null;
     // Invalidate any in-flight read before changing rooms. A response from
     // the previous group must never appear in the newly selected room.
     ++requestNumber;messageBusy=false;
-    selected=room;messages=[];nextOffset=null;error=null;sendError=null;draft='';
+    selected={...room,channel:initialChannel};messages=[];nextOffset=null;error=null;sendError=null;draft='';
     await loadMessages(false);
   }
   async function loadMessages(more:boolean){
@@ -136,7 +141,7 @@
     let visible=false;
     function acknowledge(){
       const current=message;
-      const key=room!.organization_id+'/'+room!.group_id+'/'+current.id+':'+current.version;
+      const key=room!.organization_id+'/'+room!.group_id+'/'+room!.channel+'/'+current.id+':'+current.version;
       if(!alive||!visible||document.visibilityState!=='visible'||
          !document.hasFocus()||selected!==room||
          acknowledged.has(key)||acknowledgmentsInFlight.has(key)||
@@ -190,9 +195,18 @@
 
 <section class="chat-layout member-chat app-destination" aria-labelledby="group-chat-title" data-testid="mobile-group-chat">
   <header class="chat-heading" class:inside-thread={threadOpen}>
-    <div class="heading-copy"><h1 id="group-chat-title">Μηνύματα</h1><p>Συζητήσεις με την ομάδα</p></div>
-    {#if onPrivate}<button type="button" class="new-conversation" aria-label="Νέα ιδιωτική συνομιλία" onclick={()=>onPrivate?.(true)}><MobileIcon name="plus" size={16}/></button>{/if}
+    <div class="heading-copy"><h1 id="group-chat-title">Μηνύματα</h1><p>{initialChannel==='players'?'Το κανάλι των παικτών της ομάδας':'Συζητήσεις με την ομάδα'}</p></div>
+    {#if onPrivate&&canStartPrivateChat(role)}<button type="button" class="new-conversation" aria-label="Νέα ιδιωτική συνομιλία" onclick={()=>onPrivate?.(true)}><MobileIcon name="plus" size={16}/></button>{/if}
   </header>
+  <div class="channel-context">
+  {#if canUsePlayersChannel(role)&&onChangeChannel}
+    <div class="channel-selector" role="group" aria-label="Κανάλι ομάδας" data-testid="mobile-group-channel-selector">
+      <button type="button" aria-pressed={initialChannel==='players'} disabled={sending||mutationBusy} onclick={()=>onChangeChannel?.('players')}>Παίκτες</button>
+      <button type="button" aria-pressed={initialChannel==='shared'} disabled={sending||mutationBusy} onclick={()=>onChangeChannel?.('shared')}>Κοινή συζήτηση</button>
+    </div>
+  {/if}
+  {#if channelAllowed}<p class="channel-members" data-testid="mobile-group-channel-members">{initialChannel==='players'?'Παίκτες, προπονητές και επιτελείο ομάδας.':'Παίκτες, γονείς και επιτελείο ομάδας.'}</p>{/if}
+  </div>
   <div class="directory-actions" class:inside-thread={threadOpen}>
     <button type="button" class="refresh" disabled={directoryBusy||sending||mutationBusy}
       onclick={()=>void refreshRooms()} aria-label="Ανανέωση ομάδων"><MobileIcon name="refresh" size={15}/>Ανανέωση</button>
@@ -209,9 +223,9 @@
       {#each rooms as room (room.organization_id+':'+room.group_id)}
         <button type="button" class:active={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
           aria-pressed={selected?.organization_id===room.organization_id&&selected?.group_id===room.group_id}
-          disabled={sending||mutationBusy} onclick={()=>void onOpenRoom(room)}>
+          disabled={sending||mutationBusy} onclick={()=>void onOpenRoom({...room,channel:initialChannel},initialChannel)}>
           <span class="room-mark" aria-hidden="true"><MobileIcon name="crest" size={18}/></span>
-          <span><strong>{room.name}</strong><small>{room.kind==='team'?'Πρώτη ομάδα':'Ακαδημία'}</small></span>
+          <span><strong>{room.name}</strong><small>{room.kind==='team'?'Πρώτη ομάδα':'Ακαδημία'} · {initialChannel==='players'?'Παίκτες':'Κοινή συζήτηση'}</small></span>
         </button>
       {/each}
     </div>
@@ -289,6 +303,7 @@
 {/if}
 
 <style>
+  .chat-layout.member-chat{row-gap:12px}.channel-context{min-width:0}.channel-context:empty{display:none}.channel-selector{display:flex;gap:4px;padding:4px;margin:0;max-width:440px;background:var(--lf-surface);border:1px solid var(--lf-line);border-radius:8px}.channel-selector button{flex:1;min-width:0;min-height:44px;padding:9px 12px;border:0;border-radius:5px;background:transparent;color:var(--lf-muted);font:600 13px/1.3 var(--lf-body);cursor:pointer}.channel-selector button[aria-pressed='true']{background:var(--lf-accent);color:var(--lf-on-accent)}.channel-selector button:focus-visible{outline:2px solid var(--lf-accent);outline-offset:3px}.channel-selector button:disabled{opacity:.5;cursor:default}.channel-members{margin:8px 0 0;color:var(--lf-muted);font:400 12px/1.5 var(--lf-body)}
   .new-conversation{display:grid;place-items:center;width:36px;height:44px;padding:0;border:0;border-radius:50%;background:var(--lf-accent);color:#080808;cursor:pointer}
   .directory-actions .refresh,.open-inbox{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:transparent;color:var(--lf-accent);font-size:13px;cursor:pointer}
   .open-inbox{width:100%;margin-top:12px;border-top:1px solid var(--lf-line);text-align:start}

@@ -1,10 +1,12 @@
 // Private app-only official announcement alerts. No device push API or
 // third-party notification service is implied by this contract.
+import {validAnnouncementAudience,type AnnouncementAudience} from './app-announcements.ts';
 export type AppNotification={
   announcement_id:string;
   organization_id:'lefteria_fc'|'lefteria_fc_academy';
   group_id:string;group_name:string;title:string;
   published_at:string;seen:boolean;
+  audience:AnnouncementAudience;
 };
 export type AppNotificationInbox={
   notifications:AppNotification[];
@@ -23,6 +25,7 @@ export function validAppNotification(value:unknown):value is AppNotification {
     /^[A-Za-z0-9_-]{1,128}$/.test(value.group_id)&&
     typeof value.group_name==='string'&&value.group_name.length>0&&value.group_name.length<=200&&
     typeof value.title==='string'&&value.title.length>0&&value.title.length<=140&&
+    validAnnouncementAudience(value.audience)&&
     typeof value.published_at==='string'&&value.published_at.length<=64&&
     !Number.isNaN(Date.parse(value.published_at))&&typeof value.seen==='boolean';
 }

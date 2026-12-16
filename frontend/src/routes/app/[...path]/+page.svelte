@@ -21,7 +21,7 @@
   import type {AchievementCode,PlayerVerifiedMatchStatistics} from '../../../lib/mobile/matchday.ts';
   import MobileRecipientInvitations from '../../../lib/mobile/components/MobileRecipientInvitations.svelte';
   import MobileCalendar from '../../../lib/mobile/components/MobileCalendar.svelte';
-  import { isCalendarDate, isCalendarMonth } from '../../../lib/mobile/calendar.ts';
+  import { clubToday, isCalendarDate, isCalendarMonth } from '../../../lib/mobile/calendar.ts';
   import MobileGroupChat from '../../../lib/mobile/components/MobileGroupChat.svelte';
   import MobilePrivateChat from '../../../lib/mobile/components/MobilePrivateChat.svelte';
   import MobileAppAnnouncements from '../../../lib/mobile/components/MobileAppAnnouncements.svelte';
@@ -41,6 +41,9 @@
   import MobileAthleticGoals from '../../../lib/mobile/components/MobileAthleticGoals.svelte';
   import MobileParentChildProfile from '../../../lib/mobile/components/MobileParentChildProfile.svelte';
   import { childProfileHref } from '../../../lib/mobile/parent-child-progress.ts';
+  import MobilePlayerTeam from '../../../lib/mobile/components/MobilePlayerTeam.svelte';
+  import {playerActivityReturnHref} from '../../../lib/mobile/player-team.ts';
+  import type {GroupChatChannel} from '../../../lib/mobile/group-chat.ts';
   import { parentActivityReturnHref,parentTeamHref,teamKind } from '../../../lib/mobile/parent-team.ts';
   import MobileParentHome from '../../../lib/mobile/components/MobileParentHome.svelte';
   import MobileCoachReports from '../../../lib/mobile/components/MobileCoachReports.svelte';
@@ -99,7 +102,8 @@
     return isCalendarDate(date) && isCalendarMonth(date.slice(0,7)) ? date : null;
   });
   const calendarTeamReturn = $derived(role==='parent' && calendarDetail && calendarDetail.kind!=='event'
-    ? parentActivityReturnHref(page.url.searchParams) : null);
+    ? parentActivityReturnHref(page.url.searchParams) : role==='player'&&calendarDetail&&calendarDetail.kind!=='event'
+      ? playerActivityReturnHref(page.url.searchParams) : null);
   const calendarReturnHref = $derived.by(() => {
     if (calendarTeamReturn) return calendarTeamReturn;
     const query = new URLSearchParams({tab:calendarDetail?.kind === 'match' && !calendarDate ? 'matches' : 'calendar'});
@@ -163,12 +167,13 @@
     $controller.calendar?.identity_id===user?.id && $controller.calendar?.role==='parent' &&
     !!$controller.calendar.selected_player_id && $controller.calendar.selected_player_id===page.url.searchParams.get('player_id'));
   const inChatRecord=$derived(activeTab === 'chat' && hasChatRecord(page.url.searchParams));
-  const announcementSection=$derived(activeTab==='announcements' && (role==='parent'||role==='management') &&
+  const announcementSection=$derived(activeTab==='announcements' && !!role && role!=='fan' &&
     (page.url.searchParams.has('group')||page.url.searchParams.has('notice')||page.url.searchParams.get('view')==='groups'));
   const announcementBack=$derived(announcementSection?announcementArchiveHref(announcementOffset(page.url.searchParams.get('archive_offset'),20)):null);
   const fanPublicationBack = $derived(role==='fan' && activeTab==='home' ? fanPublicationBackHref(page.url.searchParams) : null);
   const hasBack = $derived(!!backScope && !!role && (announcementSection || memberCalendarDetail || scopedChildCalendar || familySettings || coachSquad || inChatRecord || !!fanPublicationBack || !primaryTabs(role).includes(activeTab)));
   const chatMode=$derived(privateChatMode(role,page.url.searchParams.get('chat_mode')));
+  const groupChannel=$derived((page.url.searchParams.get('channel')??(role==='player'&&!page.url.searchParams.has('group')&&!page.url.searchParams.has('organization_id')?'players':'shared')) as GroupChatChannel);
   function hasChatRecord(params: Pick<URLSearchParams,'get'|'has'>) {
     return params.has('group') || params.has('organization_id') || params.has('conversation') || params.get('compose') === 'invite';
   }
@@ -304,7 +309,7 @@
   async function openChatDestination(mode:ChatMode, record?:Record<string,string>){
     if(!role||role==='fan'||(mode==='private'&&!canOpenPrivateChat(role)))return;
     composing=false;
-    const query = new URLSearchParams({tab:'chat',chat_mode:mode,...record});
+    const query = new URLSearchParams({tab:'chat',chat_mode:mode,...(mode==='groups'?{channel:groupChannel}:{}),...record});
     const fromDirectory=record && activeTab==='chat' && !inChatRecord ? chatMode : undefined;
     await navigateFromApp('/app?'+query.toString(),fromDirectory);
   }
@@ -319,7 +324,7 @@
       window.history.back();
       return;
     }
-    const href=chatMode==='private' ? '/app?tab=chat&chat_mode=private' : '/app?tab=chat';
+    const href=chatMode==='private' ? '/app?tab=chat&chat_mode=private' : '/app?tab=chat&chat_mode=groups&channel='+encodeURIComponent(groupChannel);
     const hasOrigin=!!backScope && state.mobileBackScope===backScope;
     await goto(href,{replace:true,state:hasOrigin ? {mobileBackScope:backScope} : {},persistState:hasOrigin});
   }
@@ -440,6 +445,11 @@
       {:else if activeTab==='home' && role==='fan' && user.current_role_available && page.url.searchParams.get('channel')==='mine' && !composing}
         {#key user.id+':'+role+':'+page.url.search}
           <MobileFanPostTimeline {controller} onCloseComposer={closeFanComposer} tag={page.url.searchParams.get('tag')} postId={page.url.searchParams.get('post')} composing={page.url.searchParams.get('write')==='1'}/>
+        {/key}
+      {:else if activeTab==='team' && role==='player' && !composing}
+        {#key user.id+':'+role+':'+page.url.search+':'+clubToday()}
+          <MobilePlayerTeam {controller} identityId={user.id} initialKind={page.url.searchParams.get('kind')}
+            initialTeam={page.url.searchParams.get('team_id')} day={clubToday()} onNavigate={navigateFromApp}/>
         {/key}
       {:else if activeTab==='teams' && role==='management' && !composing}
         {#key user.id}<MobileManagementTeams context={$controller.organization} read={controller.getChatRooms}/>{/key}
@@ -650,7 +660,7 @@
           </section>
         {:else}
           {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')}
-            {@const archiveRole=role==='parent'||role==='management'}
+            {@const archiveRole=true}
             {@const archiveOffset=announcementOffset(page.url.searchParams.get('archive_offset'),20)}
             {#if archiveRole && !['organization_id','group','notice'].some(key=>page.url.searchParams.has(key)) && page.url.searchParams.get('view')!=='groups'}
               {#key archiveOffset}
@@ -710,7 +720,7 @@
         {#if role === 'management' && !managementReady($controller.organization)}
           <section class="app-surface content-card" data-testid="chat-organization-required"><h1>Μηνύματα</h1><p>Η πρόσβαση στα μηνύματα δεν έχει επιβεβαιωθεί.</p></section>
         {:else}
-          {#if role==='parent'||role==='coach'||role==='management'}
+          {#if canOpenPrivateChat(role)}
             <div class="chat-mode-tabs" role="group" aria-label="Τύπος συνομιλίας">
               <button type="button" class:current={chatMode==='groups'}
                 aria-pressed={chatMode==='groups'} onclick={()=>void openChatMode('groups')}>Ομάδες</button>
@@ -718,13 +728,15 @@
                 aria-pressed={chatMode==='private'} onclick={()=>void openChatMode('private')}>Ιδιωτικά</button>
             </div>
           {/if}
-          {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')+':'+chatMode+':'+JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('conversation'),page.url.searchParams.get('compose')])}
-            {#if chatMode==='private' && (role==='parent'||role==='coach'||role==='management')}
+          {#key user.id+':'+role+':'+(role==='management'?$controller.organization?.organization_id:'')+':'+chatMode+':'+JSON.stringify([page.url.searchParams.get('organization_id'),page.url.searchParams.get('group'),page.url.searchParams.get('conversation'),page.url.searchParams.get('compose'),groupChannel])}
+            {#if chatMode==='private' && canOpenPrivateChat(role)}
               <MobilePrivateChat {controller} actorId={user.id} {role} initialConversation={page.url.searchParams.get('conversation')} initialInvite={page.url.searchParams.get('compose') === 'invite'} onOpenConversation={conversation=>openChatDestination('private',{conversation})}
                 onOpenInvite={()=>openChatMode('private',true)} onCloseRecord={closeChatRecord}
                 onGroups={()=>openChatMode('groups')} onReadConfirmed={()=>refreshNotificationBadge()}/>
             {:else}
-              <MobileGroupChat {controller} actorId={user.id} {role} initialOrganization={page.url.searchParams.get('organization_id')} initialGroup={page.url.searchParams.get('group')} onOpenRoom={room=>openChatDestination('groups',{organization_id:room.organization_id,group:room.group_id})}
+              <MobileGroupChat {controller} actorId={user.id} {role} initialOrganization={page.url.searchParams.get('organization_id')} initialGroup={page.url.searchParams.get('group')} initialChannel={groupChannel}
+                onOpenRoom={(room,channel)=>openChatDestination('groups',{organization_id:room.organization_id,group:room.group_id,channel})}
+                onChangeChannel={channel=>openChatDestination('groups',{channel,...(page.url.searchParams.get('group')&&page.url.searchParams.get('organization_id')?{organization_id:page.url.searchParams.get('organization_id')!,group:page.url.searchParams.get('group')!}:{})})}
                 onCloseRecord={closeChatRecord} onPrivate={canOpenPrivateChat(role) ? (invite)=>openChatMode('private',invite) : undefined} onReadConfirmed={()=>refreshNotificationBadge()}/>
             {/if}
           {/key}

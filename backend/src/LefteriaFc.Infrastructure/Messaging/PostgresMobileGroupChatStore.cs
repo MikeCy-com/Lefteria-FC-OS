@@ -131,41 +131,44 @@ public sealed class PostgresMobileGroupChatStore(LefteriaDbContext database)
             """,actor,null,null,null,null,token);
 
     public Task<MobileChatPageDto> MessagesAsync(MobileSession actor,string organization,
-        string group,int offset,CancellationToken token)
+        string group,int offset,CancellationToken token,string channel="shared")
     {
         ValidateRoom(organization,group);
+        ValidateChannel(channel);
         if(offset is <0 or >100000)throw Invalid();
         return QueryAsync<MobileChatPageDto>("""
             SELECT club.read_mobile_chat_messages(@identity,@phone,@role,@expires,
-              @organization,@group,@offset)::text
-            """,actor,organization,group,offset,null,token);
+              @organization,@group,@offset,@channel)::text
+            """,actor,organization,group,offset,null,token,channel:channel);
     }
 
     public Task<MobileChatMessageDto> SendAsync(MobileSession actor,string organization,
-        string group,string? content,CancellationToken token)
+        string group,string? content,CancellationToken token,string channel="shared")
     {
         ValidateRoom(organization,group);
+        ValidateChannel(channel);
         if(content is null || content.Length is <1 or >10000 ||
            content!=content.Trim() || content.Any(char.IsControl))
             throw Invalid();
         return QueryAsync<MobileChatMessageDto>("""
             SELECT club.send_mobile_chat_message(@identity,@phone,@role,@expires,
-              @organization,@group,@content)::text
-            """,actor,organization,group,null,content,token);
+              @organization,@group,@content,@channel)::text
+            """,actor,organization,group,null,content,token,channel:channel);
     }
 
     public Task<MobileChatMessageDto> EditAsync(MobileSession actor,string organization,
-        string group,Guid messageId,long version,string? content,CancellationToken token) =>
-        MutateAsync(actor,organization,group,messageId,version,"edit",content,token);
+        string group,Guid messageId,long version,string? content,CancellationToken token,string channel="shared") =>
+        MutateAsync(actor,organization,group,messageId,version,"edit",content,token,channel);
 
     public Task<MobileChatMessageDto> DeleteAsync(MobileSession actor,string organization,
-        string group,Guid messageId,long version,CancellationToken token) =>
-        MutateAsync(actor,organization,group,messageId,version,"delete",null,token);
+        string group,Guid messageId,long version,CancellationToken token,string channel="shared") =>
+        MutateAsync(actor,organization,group,messageId,version,"delete",null,token,channel);
 
     private Task<MobileChatMessageDto> MutateAsync(MobileSession actor,string organization,
-        string group,Guid messageId,long version,string operation,string? content,CancellationToken token)
+        string group,Guid messageId,long version,string operation,string? content,CancellationToken token,string channel)
     {
         ValidateRoom(organization,group);
+        ValidateChannel(channel);
         if(messageId==Guid.Empty || version<1 ||
           (operation=="edit" && (content is null || content.Length is <1 or >10000 ||
              content!=content.Trim() || content.Any(char.IsControl))) ||
@@ -174,8 +177,8 @@ public sealed class PostgresMobileGroupChatStore(LefteriaDbContext database)
         return QueryAsync<MobileChatMessageDto>("""
             SELECT club.mutate_mobile_chat_message(
               @identity,@phone,@role,@expires,@organization,@group,
-              @message,@version,@operation,@content)::text
-            """,actor,organization,group,null,content,token,messageId,version,operation);
+              @message,@version,@operation,@content,@channel)::text
+            """,actor,organization,group,null,content,token,messageId,version,operation,channel:channel);
     }
 
     private static readonly HashSet<string> ReactionEmoji=
@@ -183,39 +186,47 @@ public sealed class PostgresMobileGroupChatStore(LefteriaDbContext database)
 
     public Task<MobileChatReactionSnapshotDto> SetReactionAsync(MobileSession actor,
         string organization,string group,Guid messageId,string? emoji,bool? active,
-        CancellationToken token)
+        CancellationToken token,string channel="shared")
     {
         ValidateRoom(organization,group);
+        ValidateChannel(channel);
         if(messageId==Guid.Empty || emoji is null || !ReactionEmoji.Contains(emoji) ||
            active is null) throw Invalid();
         return QueryAsync<MobileChatReactionSnapshotDto>("""
             SELECT club.set_mobile_chat_reaction(
               @identity,@phone,@role,@expires,@organization,@group,
-              @message,@emoji,@active)::text
+              @message,@emoji,@active,@channel)::text
             """,actor,organization,group,null,null,token,messageId,
-            null,null,emoji,active);
+            null,null,emoji,active,channel:channel);
     }
 
     public Task<MobileChatSeenAckDto> AcknowledgeReadAsync(MobileSession actor,
-        string organization,string group,Guid messageId,long version,CancellationToken token)
+        string organization,string group,Guid messageId,long version,CancellationToken token,string channel="shared")
     {
         ValidateRoom(organization,group);
+        ValidateChannel(channel);
         if(messageId==Guid.Empty||version<1)throw Invalid();
         return QueryAsync<MobileChatSeenAckDto>("""
             SELECT club.ack_mobile_chat_read(
-              @identity,@phone,@role,@expires,@organization,@group,@message,@version)::text
-            """,actor,organization,group,null,null,token,messageId,version);
+              @identity,@phone,@role,@expires,@organization,@group,@message,@version,@channel)::text
+            """,actor,organization,group,null,null,token,messageId,version,channel:channel);
     }
 
     public Task<MobileChatReadersDto> ReadersAsync(MobileSession actor,
-        string organization,string group,Guid messageId,CancellationToken token)
+        string organization,string group,Guid messageId,CancellationToken token,string channel="shared")
     {
         ValidateRoom(organization,group);
+        ValidateChannel(channel);
         if(messageId==Guid.Empty)throw Invalid();
         return QueryAsync<MobileChatReadersDto>("""
             SELECT club.read_mobile_chat_readers(
-              @identity,@phone,@role,@expires,@organization,@group,@message)::text
-            """,actor,organization,group,null,null,token,messageId);
+              @identity,@phone,@role,@expires,@organization,@group,@message,@channel)::text
+            """,actor,organization,group,null,null,token,messageId,channel:channel);
+    }
+
+    private static void ValidateChannel(string channel)
+    {
+        if(channel is not ("shared" or "players"))throw Invalid();
     }
 
     private static void ValidateRoom(string organization,string group)
@@ -229,7 +240,7 @@ public sealed class PostgresMobileGroupChatStore(LefteriaDbContext database)
     private async Task<T> QueryAsync<T>(string sql,MobileSession actor,string? organization,
         string? group,int? offset,string? content,CancellationToken token,
         Guid? messageId=null,long? version=null,string? operation=null,
-        string? emoji=null,bool? active=null,string? announcementId=null,Guid? fileId=null,string? activityKind=null)
+        string? emoji=null,bool? active=null,string? announcementId=null,Guid? fileId=null,string? activityKind=null,string? channel=null)
     {
         try
         {
@@ -248,6 +259,7 @@ public sealed class PostgresMobileGroupChatStore(LefteriaDbContext database)
                 if(group is not null)command.Parameters.AddWithValue("group",group);
                 if(offset is not null)command.Parameters.AddWithValue("offset",offset.Value);
                 if(activityKind is not null)command.Parameters.AddWithValue("activityKind",activityKind);
+                if(channel is not null)command.Parameters.AddWithValue("channel",channel);
                 if(emoji is not null && active is not null)
                 {
                     if(announcementId is null)command.Parameters.AddWithValue("message",messageId!.Value);

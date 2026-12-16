@@ -95,8 +95,10 @@ internal sealed partial class IdentityHttpChecks
                 "Guardian cannot read exactly their currently linked Academy notice.");
             Check.True(!academy.GetRawText().Contains("Internal unpublished secret",
                 StringComparison.Ordinal),"Unpublished admin draft leaked to the mobile app.");
-            Check.Equal(9,academy.GetProperty("announcements")[0].EnumerateObject().Count(),
+            Check.Equal(10,academy.GetProperty("announcements")[0].EnumerateObject().Count(),
                 "App notice included draft, author, contact details or hidden internal fields.");
+            Check.Equal("both",academy.GetProperty("announcements")[0].GetProperty("audience").GetString(),
+                "A legacy publication did not preserve its existing audience.");
             Check.Equal(0,academy.GetProperty("announcements")[0]
                 .GetProperty("reactions").GetArrayLength(),
                 "Fresh announcement unexpectedly has reaction participants.");
@@ -196,9 +198,8 @@ internal sealed partial class IdentityHttpChecks
                 !memberInbox.GetRawText().Contains("Private Academy only",StringComparison.Ordinal),
                 "Notification inbox leaked content, missed a published event or inferred a read.");
             await GetAsync(fan,inboxPath,403);
-            Check.True((await GetAsync(player,inboxPath,200))
-                .GetProperty("notifications")[0].GetProperty("announcement_id").GetString()==teamId,
-                "FC player saw another group's notification.");
+            Check.Equal("communication_session_required",(await GetAsync(player,inboxPath,403)).GetProperty("code").GetString(),
+                "Legacy player notification inbox did not require a tracked session.");
             await GetAsync(parent,inboxPath+"?offset=-1",422);
             await GetAsync(parent,inboxPath+"?offset=0&offset=1",422);
             var opted=await PutProfileDetailsAsync(parent,

@@ -268,6 +268,10 @@
   .bottom-items > button:hover:not(:disabled) { background:var(--lf-surface); }
   .bottom-items > button.active, .bottom-items > button.active .nav-label { color:var(--lf-accent); }
   .bottom-items > button.active::before { content:''; position:absolute; top:0; width:20px; height:2px; border-radius:2px; background:var(--lf-accent); }
+  @media(max-width:767px) {
+    [data-mobile-role='player'] .bottom-items { grid-template-columns:1fr 1.35fr .8fr 1fr 1fr; }
+    [data-mobile-role='player'] .bottom-items .nav-label { font-size:12px; }
+  }
   .fan-create-action .nav-icon { width:48px; height:48px; border-radius:50%; background:var(--lf-accent); color:#080808; }
   .desktop-composer-label { display:none; }
   .desktop-extra-nav, .desktop-website { display:none; }

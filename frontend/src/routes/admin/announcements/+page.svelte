@@ -8,15 +8,16 @@
   import AdminFrame from '../../../lib/admin/AdminFrame.svelte';
   import { scopedAdminOrganization } from '../../../lib/admin/admin-organization.ts';
   import AdminSessionStatus from '../../../lib/admin/AdminSessionStatus.svelte';
+  import {ANNOUNCEMENT_AUDIENCE_LABELS,validAnnouncementAudience,type AnnouncementAudience} from '../../../lib/mobile/app-announcements.ts';
 
   type Organization='lefteria_fc'|'lefteria_fc_academy';
   type Group={id:string;name:string;kind:string;active_players:number};
   type Directory={organization_id:Organization;ready:true;groups:Group[]};
   type Media={id:string;kind:'banner'|'attachment';file_name:string;content_type:string;size:number};
   type Draft={id:string;organization_id:Organization;group_id:string;title:string;body:string;
-    status:'draft';version:number;media?:Media[]};
+    status:'draft';version:number;audience:AnnouncementAudience;media?:Media[]};
   type Published={id:string;organization_id:Organization;group_id:string;title:string;body:string;
-    published_at:string;status:'published';version:number;media?:Media[]};
+    published_at:string;status:'published';version:number;audience:AnnouncementAudience;media?:Media[]};
   const auth=getContext<AdminAuthController>(ADMIN_AUTH_CONTEXT);
   const permitted=$derived($auth.status==='authenticated' && $auth.session &&
     ['manager','super_admin'].includes($auth.session.user.role)
@@ -32,13 +33,14 @@
   let originGroupId=$state('');
   let title=$state('');
   let body=$state('');
+  let audience=$state<AnnouncementAudience>('both');
   let busy=$state(false);
   let loading=$state(false);
   let error=$state<string|null>(null);
   let success=$state<string|null>(null);
   let reload=$state(0);
   type Reader={id:string;name:string};
-  let readerDialog:HTMLDialogElement;
+  let readerDialog=$state<HTMLDialogElement>();
   let readerItem=$state<Published|null>(null);
   let readerRows=$state<Reader[]>([]);
   let readerBusy=$state(false);
@@ -88,6 +90,7 @@
           typeof x.title==='string' && x.title.length<=140 &&
           typeof x.body==='string' && x.body.length<=4000 &&
           x.status==='draft' && Number.isSafeInteger(x.version) && (x.version as number)>=1 &&
+          validAnnouncementAudience(x.audience)&&
           (x.media===undefined||validMedia(x.media));
       });
   }
@@ -103,6 +106,7 @@
           typeof x.title==='string'&&x.title.length>0&&x.title.length<=140&&
           typeof x.body==='string'&&x.body.length>0&&x.body.length<=4000&&
           x.status==='published'&&Number.isSafeInteger(x.version)&&(x.version as number)>=1&&
+          validAnnouncementAudience(x.audience)&&
           typeof x.published_at==='string'&&!Number.isNaN(Date.parse(x.published_at))&&
           (x.media===undefined||validMedia(x.media));
       });
@@ -127,7 +131,7 @@
     const requestedGroup=page.url.searchParams.get('group_id');
     const requestedOwner=page.url.searchParams.get('organization_id');
     void actor;void grants;void generation;
-    groups=[];drafts=[];published=[];groupId='';originGroupId='';title='';body='';error=null;success=null;
+    groups=[];drafts=[];published=[];groupId='';originGroupId='';title='';body='';audience='both';error=null;success=null;
     readerItem=null;readerRows=[];
     if(readerDialog?.open)readerDialog.close();
     loading=false;
@@ -171,7 +175,7 @@
 
   async function saveDraft(){
     if(!browser || !organization || !permitted.some(o=>o.id===organization) ||
-      busy || loading || !groups.some(g=>g.id===groupId) ||
+      busy || loading || !groups.some(g=>g.id===groupId) || !validAnnouncementAudience(audience) ||
       !title.trim() || title.trim()!==title || title.length>140 ||
       !body.trim() || body.trim()!==body || body.length>4000){
       error='Επιλέξτε τμήμα και συμπληρώστε έγκυρο τίτλο και κείμενο.';
@@ -179,14 +183,14 @@
     }
     const owner=organization;
     const actor=$auth.session?.user.id;
-    const target=groupId,headline=title,message=body;
+    const target=groupId,headline=title,message=body,recipients=audience;
     busy=true;error=null;success=null;
     try{
       const query=new URLSearchParams({organization_id:owner});
       const response=await fetch('/api/admin/communications/announcement-drafts?'+query,{
         method:'POST',credentials:'same-origin',cache:'no-store',
         headers:{'Content-Type':'application/json','X-Lefteria-Admin':'1'},
-        body:JSON.stringify({group_id:target,title:headline,body:message})
+        body:JSON.stringify({group_id:target,title:headline,body:message,audience:recipients})
       });
       if(organization!==owner || actor!==$auth.session?.user.id)return;
       if(response.status===401){auth.invalidateSession();return;}
@@ -196,7 +200,7 @@
       if(!raw || typeof raw!=='object' || Array.isArray(raw))throw new Error('Μη επαληθευμένη αποθήκευση.');
       const saved=raw as Record<string,unknown>;
       if(saved.organization_id!==owner || saved.group_id!==target ||
-        saved.title!==headline || saved.body!==message ||
+        saved.title!==headline || saved.body!==message || saved.audience!==recipients ||
         saved.status!=='draft' || saved.version!==1 ||
         typeof saved.id!=='string' || !/^ann_[0-9a-f]{32}$/.test(saved.id))
         throw new Error('Μη επαληθευμένη αποθήκευση.');
@@ -211,8 +215,9 @@
   async function publishDraft(draft:Draft){
     const owner=organization,actor=$auth.session?.user.id;
     if(!browser||!owner||draft.organization_id!==owner||busy||loading||
-      !permitted.some(o=>o.id===owner)||!groups.some(g=>g.id===draft.group_id))return;
-    if(!window.confirm('Δημοσίευση αυτής της ανακοίνωσης στην επιλεγμένη ομάδα της εφαρμογής;'))return;
+      !permitted.some(o=>o.id===owner)||!groups.some(g=>g.id===draft.group_id)||!validAnnouncementAudience(draft.audience))return;
+    const groupName=groups.find(g=>g.id===draft.group_id)!.name;
+    if(!window.confirm('Δημοσίευση ανακοίνωσης στην ομάδα «'+groupName+'»; Παραλήπτες: '+ANNOUNCEMENT_AUDIENCE_LABELS[draft.audience]+'.'))return;
     busy=true;error=null;success=null;
     try{
       const query=new URLSearchParams({organization_id:owner});
@@ -229,13 +234,13 @@
       if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Μη επαληθευμένη δημοσίευση.');
       const item=raw as Record<string,unknown>;
       if(item.id!==draft.id||item.organization_id!==owner||item.group_id!==draft.group_id||
-        item.title!==draft.title||item.body!==draft.body||
+        item.title!==draft.title||item.body!==draft.body||item.audience!==draft.audience||
         item.status!=='published'||item.version!==1||
         typeof item.published_at!=='string'||Number.isNaN(Date.parse(item.published_at)))
         throw new Error('Μη επαληθευμένη δημοσίευση.');
       drafts=drafts.filter(row=>row.id!==draft.id);
       published=[{...(item as Published),media:draft.media??[]},...published].slice(0,100);
-      success='Η ανακοίνωση δημοσιεύτηκε μόνο στην επιλεγμένη ομάδα της εφαρμογής.';
+      success='Η ανακοίνωση δημοσιεύτηκε στην ομάδα «'+groupName+'» για: '+ANNOUNCEMENT_AUDIENCE_LABELS[draft.audience]+'.';
     }catch(e){
       if(organization===owner&&actor===$auth.session?.user.id)
         error=e instanceof Error?e.message:'Η δημοσίευση απέτυχε.';
@@ -418,11 +423,20 @@
           <p role="status">Φόρτωση…</p>
         {:else}
           <form onsubmit={e=>{e.preventDefault();void saveDraft();}} data-testid="announcement-draft-form">
-            <label for="announcement-group">Τμήμα παραληπτών (δυναμικό)</label>
+            <label for="announcement-group">Ομάδα ή τμήμα</label>
             <select id="announcement-group" bind:value={groupId} required disabled={busy}>
               <option value="">Επιλέξτε τμήμα</option>
               {#each groups as g (g.id)}<option value={g.id}>{g.name} · {g.active_players} ενεργοί παίκτες</option>{/each}
             </select>
+            <fieldset class="audience-choice" disabled={busy} data-testid="announcement-audience-choice">
+              <legend>Ποιοι θα δουν την ανακοίνωση;</legend>
+              <div class="audience-options">
+                {#each ['players','parents','both'] as option}
+                  <label><input type="radio" name="announcement-audience" value={option} bind:group={audience}/><span>{ANNOUNCEMENT_AUDIENCE_LABELS[option as AnnouncementAudience]}</span></label>
+                {/each}
+              </div>
+            </fieldset>
+            {#if groupId}<p class="audience-summary" data-testid="announcement-audience-summary"><strong>{groups.find(g=>g.id===groupId)?.name}</strong> · {ANNOUNCEMENT_AUDIENCE_LABELS[audience]}</p>{/if}
             <label for="announcement-title">Τίτλος (έως 140 χαρακτήρες)</label>
             <input id="announcement-title" bind:value={title} maxlength="140" required disabled={busy}/>
             <label for="announcement-body">Κείμενο (έως 4.000 χαρακτήρες)</label>
@@ -440,6 +454,7 @@
           {#each drafts as draft (draft.id)}
             <li><strong>{draft.title}</strong>
               <small>{groups.find(g=>g.id===draft.group_id)?.name??'Τμήμα μη διαθέσιμο'} · Πρόχειρο</small>
+              <span class="audience-badge">{ANNOUNCEMENT_AUDIENCE_LABELS[draft.audience]}</span>
               <p>{draft.body}</p>
               <div class="media-editor" data-testid="announcement-media">
                 <label>Εικόνα banner (έως 3 MB)
@@ -478,6 +493,7 @@
             <li><strong>{item.title}</strong>
               <small>{groups.find(g=>g.id===item.group_id)?.name??'Τμήμα μη διαθέσιμο'} · Δημοσιεύτηκε
                 {new Date(item.published_at).toLocaleString('el-CY')}</small>
+              <span class="audience-badge">{ANNOUNCEMENT_AUDIENCE_LABELS[item.audience]}</span>
               <p>{item.body}</p>
               {#if item.media?.length}
                 <div class="media-row">Υλικό εφαρμογής:
@@ -517,6 +533,7 @@
     onRetry={()=>void auth.bootstrap()} onLogout={()=>void auth.logout()}/>
 {/if}
 <style>
+  .audience-choice{margin:16px 0;padding:14px;border:1px solid var(--admin-line);border-radius:8px;min-width:0}.audience-choice legend{font-weight:700;font-size:14px;padding:0 6px}.audience-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.audience-options label{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;border:1px solid var(--admin-line);border-radius:6px;cursor:pointer;font-size:13px;margin:0}.audience-options label:has(input:checked){border-color:var(--admin-accent);background:color-mix(in srgb,var(--admin-accent) 9%,transparent)}.audience-options input{width:18px;height:18px;flex-shrink:0;margin:0;accent-color:var(--admin-accent)}.audience-options span{overflow-wrap:anywhere}.audience-summary{margin:8px 0 16px;font-size:13px;color:var(--admin-muted)}.audience-badge{display:inline-flex;align-items:center;min-height:26px;margin:6px 0;padding:3px 8px;border:1px solid var(--admin-line);border-radius:5px;color:var(--admin-accent);font-size:12px;font-weight:600}@media(max-width:600px){.audience-options{grid-template-columns:1fr}.audience-options label{min-height:48px}}
   .announcement-back-link{display:inline-block;margin:10px 0 14px;padding:9px 13px;color:var(--admin-accent);border:1px solid var(--admin-line);text-decoration:none;font-weight:700}
   .announcement-back-link:focus-visible{outline:3px solid var(--admin-accent-border);outline-offset:3px}
   .media-editor{display:grid;gap:9px;margin:14px 0;padding:12px;border:1px solid var(--admin-line);

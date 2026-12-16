@@ -26,6 +26,8 @@ import {verifyFanSubscriptions} from './ui-mobile-fan-subscription-check.mjs';
 import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
 import {verifyGuardianLearningSummary} from './ui-mobile-guardian-learning-check.mjs';
 import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs';
+import {verifyPlayerCommunication} from './player-communication-browser-check.mjs';
+import {verifyPlayerTeam} from './player-team-browser-check.mjs';
 import {verifyPlayerSchool3d} from './player-school-3d-browser-check.mjs';
 
 const frontend=fileURLToPath(new URL('../',import.meta.url));
@@ -81,8 +83,23 @@ try {
       results.push({kind:'synthetic-player-school-3d',checks:report.checks,screenshots:report.screenshots});
     }catch(error){failures.push('Player school 3D: '+(error.stack||error.message));}
   };
-  if(process.argv.includes('--player-school-3d-only')){
+  const playerTeam=async()=>{
+    try{
+      const report=await verifyPlayerTeam(browser,origin,artifacts);
+      results.push({kind:'synthetic-player-team',...report});
+    }catch(error){failures.push('Player Team: '+(error.stack||error.message));}
+  };
+  const playerCommunication=async()=>{
+    try{const report=await verifyPlayerCommunication(browser,origin,artifacts);results.push({kind:'synthetic-player-communication',...report});}
+    catch(error){failures.push('Player communications: '+(error.stack||error.message));}
+  };
+  if(process.argv.includes('--player-communication-only')){
+    await playerCommunication();
+  }else if(process.argv.includes('--player-team-only')){
+    await playerTeam();
+  }else if(process.argv.includes('--player-school-3d-only')){
     await school3d();
+  await playerTeam();
   }else if(process.argv.includes('--training-clock-only')){
     await verifyCoachTrainingClock(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--rotation-clock-only')){
@@ -1445,6 +1462,8 @@ try {
     finally{await context.close();}
   }
   await school3d();
+  await playerTeam();
+  await playerCommunication();
   await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
   await verifyMobileFanWorker(browser,origin,viewports,results,failures);
   await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);

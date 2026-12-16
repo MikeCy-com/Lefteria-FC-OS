@@ -388,6 +388,9 @@ GRANT EXECUTE ON FUNCTION pos.write_admin_category(text,text,text,text,boolean,b
 -- no direct table or sales privilege is added.
 REVOKE ALL ON FUNCTION pos.write_admin_product(text,text,text,text,text,text,boolean,bigint,jsonb) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION pos.write_admin_product(text,text,text,text,text,text,boolean,bigint,jsonb) TO :"admin_auth_role";
+-- Explicit announcement audience; no raw table or application-role draft access.
+REVOKE ALL ON FUNCTION club.create_admin_announcement_draft(text,text,text,text,text,text,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.create_admin_announcement_draft(text,text,text,text,text,text,text) TO :"admin_auth_role";
 -- Explicitly gated announcement drafts; no publish, delivery or raw draft SELECT.
 REVOKE ALL ON FUNCTION club.create_admin_announcement_draft(text,text,text,text,text,text) FROM PUBLIC, :"app_role";
 GRANT EXECUTE ON FUNCTION club.create_admin_announcement_draft(text,text,text,text,text,text) TO :"admin_auth_role";
@@ -782,6 +785,7 @@ BEGIN
                   'hub.publish_admin_player_quiz(text,text,uuid)'::regprocedure,
                   'hub.withdraw_admin_player_quiz(text,text,uuid)'::regprocedure,
                   'club.create_admin_announcement_draft(text,text,text,text,text,text)'::regprocedure,
+                  'club.create_admin_announcement_draft(text,text,text,text,text,text,text)'::regprocedure,
                   'club.read_admin_announcement_drafts(text,text)'::regprocedure,
                   'club.publish_admin_app_announcement(text,text,text,bigint)'::regprocedure,
                   'club.read_admin_app_announcements(text,text)'::regprocedure,

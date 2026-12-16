@@ -15,6 +15,18 @@ DECLARE
   training_probe_exp timestamptz := date_trunc('second',clock_timestamp())+interval '1 hour';
   probe_phone text := '999' || lpad(trunc(random() * 10000000000)::bigint::text, 10, '0');
 BEGIN
+  IF NOT has_function_privilege(current_user,'club.read_mobile_chat_messages(uuid,text,text,timestamptz,text,text,integer,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.send_mobile_chat_message(uuid,text,text,timestamptz,text,text,text,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.mutate_mobile_chat_message(uuid,text,text,timestamptz,text,text,uuid,bigint,text,text,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.set_mobile_chat_reaction(uuid,text,text,timestamptz,text,text,uuid,text,boolean,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.ack_mobile_chat_read(uuid,text,text,timestamptz,text,text,uuid,bigint,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.read_mobile_chat_readers(uuid,text,text,timestamptz,text,text,uuid,text)','EXECUTE')
+    OR NOT has_function_privilege(current_user,'club.read_mobile_player_team(uuid,bigint,uuid,text,text,timestamptz,text,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.mobile_announcement_audience_allowed(text,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.mobile_chat_channel_allowed(text,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.direct_mobile_own_player(uuid,text)','EXECUTE')
+    OR has_function_privilege(current_user,'club.mobile_own_player_teams(uuid,text)','EXECUTE')
+    THEN RAISE EXCEPTION 'Player communications execution boundary is unsafe'; END IF;
   IF has_column_privilege(current_user,'club.players','primary_academy_group_id','SELECT')
     OR NOT has_function_privilege(current_user,'club.mobile_management_roster_scope(uuid,text,timestamptz)','EXECUTE')
     THEN RAISE EXCEPTION 'Invalid restricted management roster permission'; END IF;

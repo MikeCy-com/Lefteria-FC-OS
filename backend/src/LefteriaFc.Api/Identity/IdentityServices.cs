@@ -2,7 +2,10 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using LefteriaFc.Application.MobileAuth;
+using LefteriaFc.Domain.Identity;
 using LefteriaFc.Infrastructure.Identity;
+using LefteriaFc.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
@@ -63,25 +66,65 @@ public static class IdentityServices
             {
                 OnTokenValidated = async context =>
                 {
-                    if(context.Principal?.FindFirst("role")?.Value!="management" ||
+                    var role=context.Principal?.FindFirst("role")?.Value;
+                    if(role is not ("management" or "player" or "coach") ||
                         !context.Request.Path.StartsWithSegments("/api/mobile") ||
                         context.Request.Path.StartsWithSegments("/api/mobile/auth"))return;
                     try
                     {
-                        var session=MobilePrincipal.Read(context.Principal);
-                        var store=context.HttpContext.RequestServices.GetRequiredService<LefteriaFc.Infrastructure.ClubCalendar.PostgresManagementTerritory>();
-                        if(!await store.SessionCurrentAsync(session,context.HttpContext.RequestAborted))context.Fail("Management session expired.");
+                        var session=MobilePrincipal.Read(context.Principal!);
+                        if(role is "player" or "coach")
+                        {
+                            // Existing Team and Training Hub endpoints enforce their own
+                            // tracked-session contracts. This guard covers communication only.
+                            if(!CommunicationPath(context.Request.Path))return;
+                            // Legacy JWTs also carry a device sid; only a positive training generation proves tracking.
+                            var tracked=session.TrainingGeneration>0;
+                            if(!tracked)
+                            {
+                                if(role=="player"&&PlayerCommunicationRequiresTrackedSession(context.Request))
+                                {
+                                    context.HttpContext.Items["PlayerCommunicationSessionRequired"]=true;
+                                    context.Fail("This communication feature requires a tracked player session.");
+                                }
+                                return; // Preserve legacy shared chat and other established member routes.
+                            }
+                            var database=context.HttpContext.RequestServices.GetRequiredService<LefteriaDbContext>();
+                            await database.Database.ExecuteSqlInterpolatedAsync($"""
+                                SELECT identity.assert_training_mobile_session({session.DeviceSessionId},{session.TrainingGeneration},
+                                  {session.IdentityId},{session.NormalizedPhone},{session.Role.ToWireValue()},{session.ExpiresAt.ToUniversalTime()})
+                                """,context.HttpContext.RequestAborted);
+                        }
+                        else
+                        {
+                            var store=context.HttpContext.RequestServices.GetRequiredService<LefteriaFc.Infrastructure.ClubCalendar.PostgresManagementTerritory>();
+                            if(!await store.SessionCurrentAsync(session,context.HttpContext.RequestAborted))context.Fail("Management session expired.");
+                        }
                     }
                     catch(MobileAuthException){context.Fail("Invalid mobile session.");}
+                    catch(Npgsql.PostgresException exception) when(exception.SqlState=="42501")
+                    {context.Fail("Invalid mobile session.");}
                     catch(System.Data.Common.DbException)
                     {
-                        context.HttpContext.Items["ManagementDatabaseUnavailable"]=true;
-                        context.Fail("Management access is temporarily unavailable.");
+                        context.HttpContext.Items[role is "player" or "coach"?"CommunicationDatabaseUnavailable":"ManagementDatabaseUnavailable"]=true;
+                        context.Fail("Mobile access is temporarily unavailable.");
                     }
                 },
                 OnChallenge = async context =>
                 {
                     context.HandleResponse();
+                    if(context.HttpContext.Items.ContainsKey("PlayerCommunicationSessionRequired"))
+                    {
+                        context.Response.StatusCode=StatusCodes.Status403Forbidden;
+                        await context.Response.WriteAsJsonAsync(new MobileAuthError("Sign in again to use player communication","communication_session_required"));
+                        return;
+                    }
+                    if(context.HttpContext.Items.ContainsKey("CommunicationDatabaseUnavailable"))
+                    {
+                        context.Response.StatusCode=StatusCodes.Status503ServiceUnavailable;
+                        await context.Response.WriteAsJsonAsync(new MobileAuthError("Mobile access unavailable","roster_unavailable"));
+                        return;
+                    }
                     if(context.HttpContext.Items.ContainsKey("ManagementDatabaseUnavailable"))
                     {
                         context.Response.StatusCode=StatusCodes.Status503ServiceUnavailable;
@@ -112,6 +155,16 @@ public static class IdentityServices
         });
         return services;
     }
+
+    private static bool CommunicationPath(PathString path) =>
+        path.StartsWithSegments("/api/mobile/private") || path.StartsWithSegments("/api/mobile/chat") ||
+        path.StartsWithSegments("/api/mobile/app/notifications") || path.StartsWithSegments("/api/mobile/app/announcements");
+
+    private static bool PlayerCommunicationRequiresTrackedSession(HttpRequest request) =>
+        request.Path.StartsWithSegments("/api/mobile/private") ||
+        request.Path.StartsWithSegments("/api/mobile/app/notifications") ||
+        request.Path.StartsWithSegments("/api/mobile/chat/unread-summary") ||
+        (request.Path.StartsWithSegments("/api/mobile/chat/groups") && request.Query["channel"].Any(value=>value=="players"));
 
     private static bool DistinctLegacyKeys(LegacyMobileBridgeOptions legacy,MobileAuthOptions mobile)
     {

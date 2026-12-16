@@ -311,6 +311,25 @@ REVOKE ALL ON FUNCTION club.os_native_match_primary_member(text,text,text),
 GRANT EXECUTE ON FUNCTION club.os_native_match_primary_member(text,text,text),
   club.native_match_management_allowed(uuid,text,timestamptz,text) TO :"app_role";
 GRANT SELECT (id) ON club.roster_import_state TO :"app_role";
+-- Audience/channel and own-player entry points; private helper execution stays denied.
+REVOKE ALL ON FUNCTION club.mobile_announcement_audience_allowed(text,text),
+  club.mobile_chat_channel_allowed(text,text),
+  club.direct_mobile_own_player(uuid,text),
+  club.mobile_own_player_teams(uuid,text) FROM PUBLIC, :"app_role";
+REVOKE ALL ON FUNCTION club.read_mobile_chat_messages(uuid,text,text,timestamptz,text,text,integer,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_mobile_chat_messages(uuid,text,text,timestamptz,text,text,integer,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.send_mobile_chat_message(uuid,text,text,timestamptz,text,text,text,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.send_mobile_chat_message(uuid,text,text,timestamptz,text,text,text,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.mutate_mobile_chat_message(uuid,text,text,timestamptz,text,text,uuid,bigint,text,text,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.mutate_mobile_chat_message(uuid,text,text,timestamptz,text,text,uuid,bigint,text,text,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.set_mobile_chat_reaction(uuid,text,text,timestamptz,text,text,uuid,text,boolean,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.set_mobile_chat_reaction(uuid,text,text,timestamptz,text,text,uuid,text,boolean,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.ack_mobile_chat_read(uuid,text,text,timestamptz,text,text,uuid,bigint,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.ack_mobile_chat_read(uuid,text,text,timestamptz,text,text,uuid,bigint,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.read_mobile_chat_readers(uuid,text,text,timestamptz,text,text,uuid,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_mobile_chat_readers(uuid,text,text,timestamptz,text,text,uuid,text) TO :"app_role";
+REVOKE ALL ON FUNCTION club.read_mobile_player_team(uuid,bigint,uuid,text,text,timestamptz,text,text) FROM PUBLIC, :"app_role";
+GRANT EXECUTE ON FUNCTION club.read_mobile_player_team(uuid,bigint,uuid,text,text,timestamptz,text,text) TO :"app_role";
 -- Chat is accessible only through current-role, current-roster functions.
 -- Direct reads/writes to the message table remain denied.
 REVOKE ALL ON TABLE club.app_chat_messages FROM PUBLIC, :"app_role";

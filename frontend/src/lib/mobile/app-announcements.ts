@@ -1,5 +1,16 @@
 import {validReactions,type GroupChatRoom,type GroupChatReaction} from './group-chat.ts';
 
+export type AnnouncementAudience='players'|'parents'|'both';
+export const ANNOUNCEMENT_AUDIENCE_LABELS={players:'Παίκτες',parents:'Γονείς',both:'Παίκτες και γονείς'} as const;
+export function validAnnouncementAudience(value:unknown):value is AnnouncementAudience {
+  return value==='players'||value==='parents'||value==='both';
+}
+export function announcementAudienceAllows(audience:AnnouncementAudience,role:unknown):boolean {
+  return role==='coach'||role==='management'||
+    (role==='player'&&(audience==='players'||audience==='both'))||
+    (role==='parent'&&(audience==='parents'||audience==='both'));
+}
+
 export type AppAnnouncementMedia={
   id:string;kind:'banner'|'attachment';file_name:string;
   content_type:'image/jpeg'|'application/pdf';size:number
@@ -35,6 +46,7 @@ export function validAppAnnouncementMediaDownload(raw:unknown,expected:AppAnnoun
 export type AppAnnouncement={
   id:string;organization_id:'lefteria_fc'|'lefteria_fc_academy';
   group_id:string;title:string;body:string;published_at:string;status:'published';
+  audience:AnnouncementAudience;
   reactions:GroupChatReaction[];media?:AppAnnouncementMedia[]
 };
 export type AppAnnouncementPage={announcements:AppAnnouncement[];next_offset:number|null};
@@ -45,6 +57,7 @@ export function validAppAnnouncement(raw:unknown,room:GroupChatRoom):raw is AppA
   return value(raw)&&typeof raw.id==='string'&&/^ann_[a-f0-9]{32}$/.test(raw.id)&&
     raw.organization_id===room.organization_id&&raw.group_id===room.group_id&&
     raw.status==='published'&&validReactions(raw.reactions)&&
+    validAnnouncementAudience(raw.audience)&&
     (raw.media===undefined||validAppAnnouncementMediaList(raw.media))&&
     typeof raw.title==='string'&&raw.title.length>0&&raw.title.length<=140&&
     typeof raw.body==='string'&&raw.body.length>0&&raw.body.length<=4000&&
@@ -69,7 +82,7 @@ export function validAppAnnouncementReactionSnapshot(raw:unknown,id:string):
 
 export type AnnouncementArchiveItem = {
   id:string;organization_id:'lefteria_fc'|'lefteria_fc_academy';group_id:string;group_name:string;
-  title:string;body:string;published_at:string
+  title:string;body:string;published_at:string;audience:AnnouncementAudience
 };
 export type AnnouncementArchivePage = { announcements:AnnouncementArchiveItem[];next_offset:number|null };
 
@@ -95,6 +108,7 @@ export function validAnnouncementArchive(raw:unknown,offset:number):raw is Annou
     typeof item.group_id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(item.group_id)&&
     typeof item.group_name==='string'&&item.group_name.length>0&&item.group_name.length<=200&&
     typeof item.title==='string'&&item.title.length>0&&item.title.length<=140&&
+    validAnnouncementAudience(item.audience)&&
     typeof item.body==='string'&&item.body.length>0&&Array.from(item.body).length<=240&&
     typeof item.published_at==='string'&&item.published_at.length<=64&&Number.isFinite(Date.parse(item.published_at)))&&
     new Set(rows.map(item=>item.id)).size===rows.length;

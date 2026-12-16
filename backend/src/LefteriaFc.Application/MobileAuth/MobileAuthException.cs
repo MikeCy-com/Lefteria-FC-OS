@@ -46,6 +46,7 @@ public enum MobileAuthErrorCode
     AvatarProcessingBusy,
     AvatarStorageUnavailable,
     RosterUnavailable,
+    TeamUnavailable,
     FamilyUnavailable,
     FamilyInvitationConflict,
     CalendarUnavailable,

@@ -3723,6 +3723,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mobile/player/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMobilePlayerTeams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mobile/player/teams/{kind}/{team_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMobilePlayerTeam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mobile/players-list": {
         parameters: {
             query?: never;
@@ -4371,11 +4403,14 @@ export interface components {
             keys: string[];
         };
         AdminAnnouncementDraftCommand: {
+            audience?: null | string;
             body: null | string;
             group_id: null | string;
             title: null | string;
         };
         AdminAnnouncementDraftDto: {
+            /** @default both */
+            audience: string;
             body: string;
             group_id: string;
             id: string;
@@ -4418,6 +4453,8 @@ export interface components {
             version: number | string;
         };
         AdminAppAnnouncementDto: {
+            /** @default both */
+            audience: string;
             body: string;
             group_id: string;
             id: string;
@@ -5517,6 +5554,8 @@ export interface components {
             player_id: string;
         };
         MobileAnnouncementArchiveItemDto: {
+            /** @default both */
+            audience: string;
             body: string;
             group_id: string;
             group_name: string;
@@ -5532,6 +5571,8 @@ export interface components {
             next_offset: null | number | string;
         };
         MobileAppAnnouncementDto: {
+            /** @default both */
+            audience: string;
             body: string;
             group_id: string;
             id: string;
@@ -5558,6 +5599,8 @@ export interface components {
         };
         MobileAppNotificationDto: {
             announcement_id: string;
+            /** @default both */
+            audience: string;
             group_id: string;
             group_name: string;
             organization_id: string;
@@ -5695,6 +5738,7 @@ export interface components {
             organization_id: string;
         };
         MobileChatMessageDto: {
+            channel: string;
             content: string;
             /** Format: date-time */
             created_at: string;
@@ -5717,6 +5761,7 @@ export interface components {
             version: number | string;
         };
         MobileChatPageDto: {
+            channel: string;
             messages: components["schemas"]["MobileChatMessageDto"][];
             /** Format: int32 */
             next_offset: null | number | string;
@@ -5979,6 +6024,7 @@ export interface components {
             version: number | string;
         };
         MobileNotificationActivityDto: {
+            channel?: null | string;
             /** Format: uuid */
             conversation_id: null | string;
             entity_id: string;
@@ -6338,6 +6384,55 @@ export interface components {
             /** Format: uuid */
             id: string;
             status: string;
+        };
+        PlayerTeamActivity: {
+            /** Format: date */
+            date: string;
+            /** Format: date */
+            end_date: string;
+            id: string;
+            is_cancelled: boolean;
+            kind: string;
+            location: null | string;
+            start_time: null | string;
+            title: string;
+        };
+        PlayerTeamDetail: {
+            activities: components["schemas"]["PlayerTeamActivity"][];
+            /** Format: uuid */
+            identity_id: string;
+            organization_id: string;
+            player_id: string;
+            roster: components["schemas"]["PlayerTeamMember"][];
+            staff: components["schemas"]["PlayerTeamStaff"][];
+            team: components["schemas"]["PlayerTeamSummary"];
+            /** Format: date */
+            today: string;
+            training_schedule: null | string;
+        };
+        PlayerTeamMember: {
+            id: string;
+            name: string;
+            /** Format: int32 */
+            number: number | string;
+            position: string;
+        };
+        PlayerTeamsResult: {
+            /** Format: uuid */
+            identity_id: string;
+            organization_id: string;
+            player_id: string;
+            teams: components["schemas"]["PlayerTeamSummary"][];
+        };
+        PlayerTeamStaff: {
+            name: string;
+            role: string;
+        };
+        PlayerTeamSummary: {
+            banner_url: null | string;
+            id: string;
+            kind: string;
+            name: string;
         };
         PlayerWeeklyQuiz: {
             /** Format: uuid */
@@ -17635,6 +17730,7 @@ export interface operations {
     GetMobileChatMessages: {
         parameters: {
             query?: {
+                channel?: string;
                 offset?: string;
             };
             header?: never;
@@ -17722,7 +17818,9 @@ export interface operations {
     };
     SendMobileChatMessage: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: string;
+            };
             header?: never;
             path: {
                 group: string;
@@ -17819,7 +17917,9 @@ export interface operations {
     };
     EditMobileChatMessage: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: string;
+            };
             header?: never;
             path: {
                 group: string;
@@ -17920,6 +18020,7 @@ export interface operations {
     DeleteMobileChatMessage: {
         parameters: {
             query?: {
+                channel?: string;
                 version?: string;
             };
             header?: never;
@@ -18017,7 +18118,9 @@ export interface operations {
     };
     SetMobileChatReaction: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: string;
+            };
             header?: never;
             path: {
                 group: string;
@@ -18108,7 +18211,9 @@ export interface operations {
     };
     GetMobileChatReaders: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: string;
+            };
             header?: never;
             path: {
                 group: string;
@@ -18195,7 +18300,9 @@ export interface operations {
     };
     AcknowledgeMobileChatRead: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: string;
+            };
             header?: never;
             path: {
                 group: string;
@@ -25007,6 +25114,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoachFeedbackInboxResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
+    GetMobilePlayerTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerTeamsResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MobileAuthError"];
+                };
+            };
+        };
+    };
+    GetMobilePlayerTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerTeamDetail"];
                 };
             };
             /** @description Bad Request */

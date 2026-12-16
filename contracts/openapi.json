@@ -290,6 +290,12 @@
       },
       "AdminAnnouncementDraftCommand": {
         "properties": {
+          "audience": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "body": {
             "type": [
               "null",
@@ -318,6 +324,10 @@
       },
       "AdminAnnouncementDraftDto": {
         "properties": {
+          "audience": {
+            "default": "both",
+            "type": "string"
+          },
           "body": {
             "type": "string"
           },
@@ -505,6 +515,10 @@
       },
       "AdminAppAnnouncementDto": {
         "properties": {
+          "audience": {
+            "default": "both",
+            "type": "string"
+          },
           "body": {
             "type": "string"
           },
@@ -5205,6 +5219,10 @@
       },
       "MobileAnnouncementArchiveItemDto": {
         "properties": {
+          "audience": {
+            "default": "both",
+            "type": "string"
+          },
           "body": {
             "type": "string"
           },
@@ -5265,6 +5283,10 @@
       },
       "MobileAppAnnouncementDto": {
         "properties": {
+          "audience": {
+            "default": "both",
+            "type": "string"
+          },
           "body": {
             "type": "string"
           },
@@ -5377,6 +5399,10 @@
       "MobileAppNotificationDto": {
         "properties": {
           "announcement_id": {
+            "type": "string"
+          },
+          "audience": {
+            "default": "both",
             "type": "string"
           },
           "group_id": {
@@ -5981,6 +6007,9 @@
       },
       "MobileChatMessageDto": {
         "properties": {
+          "channel": {
+            "type": "string"
+          },
           "content": {
             "type": "string"
           },
@@ -6042,12 +6071,16 @@
           "sender_id",
           "sender_name",
           "content",
-          "created_at"
+          "created_at",
+          "channel"
         ],
         "type": "object"
       },
       "MobileChatPageDto": {
         "properties": {
+          "channel": {
+            "type": "string"
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/MobileChatMessageDto"
@@ -6066,7 +6099,8 @@
         },
         "required": [
           "messages",
-          "next_offset"
+          "next_offset",
+          "channel"
         ],
         "type": "object"
       },
@@ -7103,6 +7137,12 @@
       },
       "MobileNotificationActivityDto": {
         "properties": {
+          "channel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "conversation_id": {
             "format": "uuid",
             "type": [
@@ -8671,6 +8711,206 @@
           "status",
           "created_at",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "PlayerTeamActivity": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "end_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_cancelled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "location": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "start_time": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "date",
+          "end_date",
+          "start_time",
+          "location",
+          "is_cancelled"
+        ],
+        "type": "object"
+      },
+      "PlayerTeamDetail": {
+        "properties": {
+          "activities": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerTeamActivity"
+            },
+            "type": "array"
+          },
+          "identity_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "player_id": {
+            "type": "string"
+          },
+          "roster": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerTeamMember"
+            },
+            "type": "array"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerTeamStaff"
+            },
+            "type": "array"
+          },
+          "team": {
+            "$ref": "#/components/schemas/PlayerTeamSummary"
+          },
+          "today": {
+            "format": "date",
+            "type": "string"
+          },
+          "training_schedule": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "identity_id",
+          "player_id",
+          "organization_id",
+          "team",
+          "today",
+          "training_schedule",
+          "roster",
+          "staff",
+          "activities"
+        ],
+        "type": "object"
+      },
+      "PlayerTeamMember": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "position": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "number",
+          "position"
+        ],
+        "type": "object"
+      },
+      "PlayerTeamStaff": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
+      "PlayerTeamSummary": {
+        "properties": {
+          "banner_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "banner_url"
+        ],
+        "type": "object"
+      },
+      "PlayerTeamsResult": {
+        "properties": {
+          "identity_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "player_id": {
+            "type": "string"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerTeamSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "identity_id",
+          "player_id",
+          "organization_id",
+          "teams"
         ],
         "type": "object"
       },
@@ -27980,6 +28220,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -28088,6 +28335,13 @@
             "in": "path",
             "name": "group",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
             "schema": {
               "type": "string"
             }
@@ -28233,6 +28487,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -28361,6 +28622,13 @@
             "required": true,
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "schema": {
               "type": "string"
             }
           }
@@ -28505,6 +28773,13 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -28637,6 +28912,13 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -28757,6 +29039,13 @@
             "required": true,
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "schema": {
               "type": "string"
             }
           }
@@ -37388,6 +37677,214 @@
         ]
       }
     },
+    "/api/mobile/player/teams": {
+      "get": {
+        "operationId": "GetMobilePlayerTeams",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerTeamsResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "Mobile": []
+          }
+        ],
+        "tags": [
+          "Mobile player teams"
+        ]
+      }
+    },
+    "/api/mobile/player/teams/{kind}/{team_id}": {
+      "get": {
+        "operationId": "GetMobilePlayerTeam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerTeamDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "Mobile": []
+          }
+        ],
+        "tags": [
+          "Mobile player teams"
+        ]
+      }
+    },
     "/api/mobile/players-list": {
       "get": {
         "operationId": "GetMobilePlayersList",
@@ -40762,6 +41259,9 @@
     },
     {
       "name": "Fan profile moderation"
+    },
+    {
+      "name": "Mobile player teams"
     },
     {
       "name": "Mobile match workspace"

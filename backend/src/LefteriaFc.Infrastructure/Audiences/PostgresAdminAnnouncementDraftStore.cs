@@ -29,7 +29,8 @@ public sealed class PostgresAdminAnnouncementDraftStore(
         static bool ValidId(string? value) =>
             value is {Length:>=1 and <=128} &&
             value.All(c=>char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
-        if(!ValidId(request.GroupId) ||
+        var audience=request.Audience??"both";
+        if(audience is not ("players" or "parents" or "both") || !ValidId(request.GroupId) ||
             request.Title is not {Length:>=1 and <=140} ||
             request.Title!=request.Title.Trim() ||
             request.Title.Any(char.IsControl) ||
@@ -43,7 +44,7 @@ public sealed class PostgresAdminAnnouncementDraftStore(
             await using var connection=await connections.OpenAsync(token);
             await using var command=new NpgsqlCommand("""
                 SELECT club.create_admin_announcement_draft(
-                  @digest,@owner,@id,@group,@title,@body)::text
+                  @digest,@owner,@id,@group,@title,@body,@audience)::text
                 """,connection);
             command.Parameters.AddWithValue("digest",secrets.TokenDigest(cookie));
             command.Parameters.AddWithValue("owner",owner);
@@ -51,11 +52,12 @@ public sealed class PostgresAdminAnnouncementDraftStore(
             command.Parameters.AddWithValue("group",request.GroupId!);
             command.Parameters.AddWithValue("title",request.Title!);
             command.Parameters.AddWithValue("body",request.Body!);
+            command.Parameters.AddWithValue("audience",audience);
             var raw=await command.ExecuteScalarAsync(token) as string;
             var result=raw is null?null:JsonSerializer.Deserialize<AdminAnnouncementDraftDto>(raw,Json);
             if(result is null || result.Id!=id || result.OrganizationId!=owner ||
                 result.GroupId!=request.GroupId || result.Title!=request.Title ||
-                result.Body!=request.Body || result.Status!="draft" || result.Version!=1)
+                result.Body!=request.Body || result.Audience!=audience || result.Status!="draft" || result.Version!=1)
                 throw new WebAdminException(503,"announcement_draft_unavailable","Draft verification failed.");
             return result;
         }
@@ -78,6 +80,7 @@ public sealed class PostgresAdminAnnouncementDraftStore(
             if(result is null || result.OrganizationId!=owner || result.Drafts is null ||
                 result.Drafts.Count>100 || result.Drafts.Any(d=>
                     d.OrganizationId!=owner || d.Status!="draft" || d.Version<1 ||
+                    d.Audience is not ("players" or "parents" or "both") ||
                     d.Id is null or {Length:0 or >128} ||
                     d.GroupId is null or {Length:0 or >128} ||
                     d.Title is null or {Length:0 or >140} ||
@@ -108,6 +111,7 @@ public sealed class PostgresAdminAnnouncementDraftStore(
             var item=raw is null?null:JsonSerializer.Deserialize<AdminAppAnnouncementDto>(raw,Json);
             if(item is null || item.Id!=id || item.OrganizationId!=owner ||
                item.Status!="published" || item.Version<1 ||
+               item.Audience is not ("players" or "parents" or "both") ||
                item.Title is null or {Length:0 or >140} ||
                item.Body is null or {Length:0 or >4000})
                 throw new WebAdminException(503,"app_announcement_unavailable",
@@ -134,6 +138,7 @@ public sealed class PostgresAdminAnnouncementDraftStore(
               data.Announcements.Count>100 || data.Announcements.Any(item=>
                 !ValidAnnouncementId(item.Id)||item.OrganizationId!=owner||
                 item.Status!="published"||item.Version<1||
+                item.Audience is not ("players" or "parents" or "both")||
                 item.Title is null or {Length:0 or >140}||
                 item.Body is null or {Length:0 or >4000}||
                 (item.Media is not null && !ValidMedia(item.Media))))

@@ -60,6 +60,7 @@ function harness(controller,initialOrganization=null,initialGroup=null){
     let requestNumber=0,alive=true,rooms=[],selected=null,messages=[],nextOffset=null;
     let directoryBusy=true,messageBusy=false,mutationBusy=false,sending=false;
     let menuMessage=null,error=null,sendError=null,draft='';
+    const channelAllowed=true,initialChannel='shared';
     const messageOf=e=>e.message;
     ${handlers}
     return {refreshRooms,chooseRoom,loadMessages,setDraft:value=>{draft=value;},
@@ -73,11 +74,11 @@ test('group change clears drafts, rejects unknown rooms and discards failed priv
   const h=harness({getChatRooms:async()=>[first,second],
     getChatMessages:async(room,offset)=>{
       if(denied)throw new Error('Denied');
-      return {messages:[{id:room.group_id}],next_offset:50};
+      return {channel:room.channel??'shared',messages:[{id:room.group_id}],next_offset:50};
     }});
   await h.refreshRooms();
   await h.chooseRoom(first);h.setDraft('Draft for A');
-  await h.chooseRoom({...second});assert.equal(h.snapshot().selected,first);
+  await h.chooseRoom({...second});assert.deepEqual(h.snapshot().selected,{...first,channel:'shared'});
   await h.chooseRoom(second);assert.equal(h.snapshot().draft,'');
   assert.deepEqual(h.snapshot().messages,[{id:'b'}]);
   await h.loadMessages(true);assert.deepEqual(h.snapshot().messages,[]);
@@ -92,17 +93,17 @@ test('older room response cannot overwrite current room after rapid selection',a
   let resolve;
   const pending=new Promise(yes=>{resolve=yes;});
   const h=harness({getChatRooms:async()=>[first,second],getChatMessages:room=>
-    room===first?pending:Promise.resolve({messages:[{id:'current'}],next_offset:null})});
+    room.organization_id===first.organization_id&&room.group_id===first.group_id?pending:Promise.resolve({channel:room.channel??'shared',messages:[{id:'current'}],next_offset:null})});
   await h.refreshRooms();
   const old=h.chooseRoom(first);await h.chooseRoom(second);
-  resolve({messages:[{id:'stale'}],next_offset:null});await old;
+  resolve({channel:'shared',messages:[{id:'stale'}],next_offset:null});await old;
   assert.deepEqual(h.snapshot().messages,[{id:'current'}]);
 });
 
 test('unavailable requested room never falls back to the only authorized room',async()=>{
   let calls=0;
   const h=harness({getChatRooms:async()=>[first],getChatMessages:async()=>{calls++;
-    return {messages:[],next_offset:null};}},second.organization_id,second.group_id);
+    return {channel:'shared',messages:[],next_offset:null};}},second.organization_id,second.group_id);
   await h.refreshRooms();
   assert.equal(calls,0);assert.equal(h.snapshot().selected,null);
   assert.ok(h.snapshot().error);

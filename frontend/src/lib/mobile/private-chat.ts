@@ -1,6 +1,9 @@
-// App-only, adult-role roster-scoped private conversations. Never put these
+// App-only, roster-scoped private conversations. Staff may invite players;
+// players can accept and reply, never discover contacts or initiate a pair.
+// Never put these
 // snapshots in localStorage/sessionStorage or treat guessed identifiers as grants.
-export type PrivateContact={id:string;name:string;role:'parent'|'coach'|'management'};
+import type {MobileRole} from './navigation.ts';
+export type PrivateContact={id:string;name:string;role:'parent'|'coach'|'management'|'player'};
 export type PrivateConversation={
   id:string;organization_id:'lefteria_fc'|'lefteria_fc_academy';group_id:string;
   partner_id:string;partner_name:string;partner_role:PrivateContact['role'];
@@ -20,11 +23,11 @@ export const validUuid=(v:unknown):v is string=>
 const name=(v:unknown):v is string=>
   typeof v==='string'&&v.length>0&&v.length<=200;
 const role=(v:unknown):v is PrivateContact['role']=>
-  v==='parent'||v==='coach'||v==='management';
+  v==='parent'||v==='coach'||v==='management'||v==='player';
 const timestamp=(v:unknown):v is string=>
   typeof v==='string'&&v.length<=64&&v.length>0&&!Number.isNaN(Date.parse(v));
 export const validPrivateContact=(v:unknown):v is PrivateContact=>
-  value(v)&&validUuid(v.id)&&name(v.name)&&role(v.role);
+  value(v)&&Object.keys(v).sort().join(',')==='id,name,role'&&validUuid(v.id)&&name(v.name)&&role(v.role);
 export function validPrivateContacts(v:unknown):v is {contacts:PrivateContact[]} {
   if(!value(v)||!Array.isArray(v.contacts)||v.contacts.length>100)return false;
   return v.contacts.every(validPrivateContact)&&
@@ -41,6 +44,19 @@ export function validPrivateInbox(v:unknown):v is {conversations:PrivateConversa
   if(!value(v)||!Array.isArray(v.conversations)||v.conversations.length>100)return false;
   return v.conversations.every(validPrivateConversation)&&
     new Set(v.conversations.map((c:PrivateConversation)=>c.id)).size===v.conversations.length;
+}
+export function validPrivateContactsForRole(v:unknown,actorRole:MobileRole):v is {contacts:PrivateContact[]} {
+  return actorRole!=='player'&&actorRole!=='fan'&&validPrivateContacts(v)&&
+    (actorRole!=='parent'||v.contacts.every(contact=>contact.role!=='player'));
+}
+export function validPrivateConversationForRole(v:unknown,actorRole:MobileRole):v is PrivateConversation {
+  if(actorRole==='fan'||!validPrivateConversation(v))return false;
+  if(actorRole==='player')return !v.is_initiator&&(v.partner_role==='coach'||v.partner_role==='management');
+  if(v.partner_role==='player')return (actorRole==='coach'||actorRole==='management')&&v.is_initiator;
+  return true;
+}
+export function validPrivateInboxForRole(v:unknown,actorRole:MobileRole):v is {conversations:PrivateConversation[]} {
+  return actorRole!=='fan'&&validPrivateInbox(v)&&v.conversations.every(item=>validPrivateConversationForRole(item,actorRole));
 }
 export function validPrivateMessage(v:unknown,id:string):v is PrivateMessage {
   return value(v)&&validUuid(v.id)&&v.conversation_id===id&&

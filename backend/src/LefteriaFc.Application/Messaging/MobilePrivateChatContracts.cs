@@ -1,7 +1,8 @@
 namespace LefteriaFc.Application.Messaging;
 
 // Isolated from public site, roster/phone search and team group chat.
-// Player and fan identities never become private chat participants.
+// Players can accept and reply to currently scoped staff invitations.
+// Discovery and initiation remain unavailable to players and fans.
 public sealed record MobilePrivateContactDto(Guid Id,string Name,string Role);
 public sealed record MobilePrivateContactDirectoryDto(IReadOnlyList<MobilePrivateContactDto> Contacts);
 public sealed record MobilePrivateConversationDto(Guid Id,string OrganizationId,string GroupId,

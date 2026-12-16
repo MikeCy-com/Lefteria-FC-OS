@@ -2,10 +2,11 @@
   import {onMount} from 'svelte';
   import {SvelteSet} from 'svelte/reactivity';
   import type {MobileAuthController} from '../controller.ts';
-  import type {MobileRole} from '../navigation.ts';
+  import {ROLE_NAMES,type MobileRole} from '../navigation.ts';
   import type {GroupChatRoom} from '../group-chat.ts';
   import {validPrivateText,type PrivateContact,type PrivateConversation,
     type PrivateMessage} from '../private-chat.ts';
+  import {canOpenPrivateChat,canStartPrivateChat} from '../invitation-actions.ts';
   import MobileHoldAction from './MobileHoldAction.svelte';
   import MobileMessageActionMenu from './MobileMessageActionMenu.svelte';
   import MobileIcon from './MobileIcon.svelte';
@@ -32,7 +33,8 @@
   let contactId=$state('');
   let conversations=$state<PrivateConversation[]>([]);
   let selected=$state<PrivateConversation|null>(null);
-  const composingInvitation=$derived(initialInvite && initialConversation===null);
+  const canInvite=$derived(canStartPrivateChat(role));
+  const composingInvitation=$derived(canInvite && initialInvite && initialConversation===null);
   let messages=$state<PrivateMessage[]>([]);
   let nextOffset=$state<number|null>(null);
   let draft=$state('');
@@ -45,7 +47,7 @@
   const receiptPending=new SvelteSet<string>();
   let receiptError=$state<string|null>(null);
   const chosenRoom=$derived(rooms.find(r=>r.organization_id+':'+r.group_id===roomKey));
-  const allowedRole=$derived(role==='parent'||role==='coach'||role==='management');
+  const allowedRole=$derived(canOpenPrivateChat(role));
 
   onMount(()=>{
     alive=true;void refresh();
@@ -60,6 +62,7 @@
     busy=false;loading=true;error=null;selected=null;messages=[];nextOffset=null;
     draft='';messageLoading=false;contactLoading=false;contacts=[];contactId='';conversations=[];rooms=[];
     menuConversation=null;menuMessage=null;
+    if(!allowedRole){loading=false;error='Η λειτουργία δεν είναι διαθέσιμη σε αυτόν τον ρόλο.';return;}
     try{
       const [inbox,directory]=await Promise.all([
         controller.getPrivateConversations(),composingInvitation ? controller.getChatRooms() : []
@@ -78,6 +81,7 @@
     finally{if(alive&&request===sequence)loading=false;}
   }
   async function loadContacts(room:GroupChatRoom){
+    if(!canInvite)return;
     const key=room.organization_id+':'+room.group_id,request=++contactSequence;
     contactLoading=true;contacts=[];contactId='';
     try{
@@ -93,7 +97,7 @@
   }
   async function invite(){
     const room=chosenRoom,target=contactId;
-    if(!room||!target||busy||contactLoading||!contacts.some(c=>c.id===target))return;
+    if(!canInvite||!room||!target||busy||contactLoading||!contacts.some(c=>c.id===target))return;
     busy=true;error=null;
     try{
       await controller.invitePrivateContact(room,target);
@@ -233,11 +237,11 @@
   <header class="chat-heading" class:inside-thread={!!selected}>
     {#if onGroups}<button class="to-groups" type="button" aria-label="Επιστροφή στις ομαδικές συζητήσεις" onclick={onGroups}><MobileIcon name="back" size={18}/></button>{/if}
     <h1 data-chat-list-heading tabindex="-1">Ιδιωτικές συνομιλίες</h1>
-    {#if allowedRole}<button type="button" class="new-private" aria-expanded={composingInvitation} aria-label={composingInvitation ? 'Κλείσιμο νέας πρόσκλησης' : 'Νέα ιδιωτική συνομιλία'} disabled={busy || loading} onclick={()=>void (composingInvitation ? onCloseRecord() : onOpenInvite())}>
+    {#if canInvite}<button type="button" class="new-private" aria-expanded={composingInvitation} aria-label={composingInvitation ? 'Κλείσιμο νέας πρόσκλησης' : 'Νέα ιδιωτική συνομιλία'} disabled={busy || loading} onclick={()=>void (composingInvitation ? onCloseRecord() : onOpenInvite())}>
       <MobileIcon name="plus" size={18}/>
     </button>{/if}
     <button type="button" class="outline" disabled={busy||loading} onclick={()=>void refresh()}>Ανανέωση</button>
-    <p>Για γονείς, προπονητές και υπεύθυνους με κοινή ομάδα. Κάθε συνομιλία ξεκινά μετά την αποδοχή πρόσκλησης.</p>
+    <p>{role==='player'?'Προσωπικά μηνύματα με τους προπονητές και το επιτελείο σου. Αποδέξου την πρόσκληση για να απαντήσεις.':'Ιδιωτικές συνομιλίες με μέλη της κοινής σου ομάδας. Κάθε συνομιλία ξεκινά μετά την αποδοχή πρόσκλησης.'}</p>
   </header>
   {#if !allowedRole}<p role="alert">Η λειτουργία δεν είναι διαθέσιμη σε αυτόν τον ρόλο.</p>
   {:else}
@@ -257,7 +261,7 @@
         <select id="private-contact" bind:value={contactId} disabled={busy||contactLoading||!contacts.length}>
           <option value="">Επιλογή επαφής</option>
           {#each contacts as contact (contact.id)}
-            <option value={contact.id}>{contact.name} · {contact.role==='parent'?'Γονέας':contact.role==='coach'?'Προπονητής':'Διοίκηση'}</option>
+            <option value={contact.id}>{contact.name} · {ROLE_NAMES[contact.role]}</option>
           {/each}
         </select>
         {#if contactLoading}<p class="hint" role="status">Έλεγχος διαθέσιμων επαφών…</p>{/if}
@@ -277,13 +281,13 @@
                   <div role="button" tabindex="0" class="conversation-target"
                     onclick={()=>void onOpenConversation(conv.id)}
                     onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();void onOpenConversation(conv.id);}}}>
-                    <span class="contact-avatar" aria-hidden="true">{conv.partner_name.trim().charAt(0)}</span><strong>{conv.partner_name}</strong><small>Αποδεκτή · Ιδιωτική</small>
+                    <span class="contact-avatar" aria-hidden="true">{conv.partner_name.trim().charAt(0)}</span><strong>{conv.partner_name}</strong><small>Αποδεκτή · Ιδιωτική · {ROLE_NAMES[conv.partner_role]}</small>
                   </div>
                 </MobileHoldAction>
               {:else}
                 <div class="conversation-target">
                   <span class="contact-avatar" aria-hidden="true">{conv.partner_name.trim().charAt(0)}</span><strong>{conv.partner_name}</strong>
-                  <small>{conv.is_initiator?'Αναμονή αποδοχής':'Νέα αίτηση συνομιλίας'}</small>
+                  <small>{ROLE_NAMES[conv.partner_role]} · {conv.is_initiator?'Αναμονή αποδοχής':'Νέα αίτηση συνομιλίας'}</small>
                 </div>
                 {#if !conv.is_initiator}
                   <div class="decisions">

@@ -33,7 +33,7 @@ test('private receipt storage requires current consent, peer version and visible
   assert.deepEqual(contract.paths['/api/mobile/private/unread-summary'].get.security,[{Mobile:[]}]);
   assert.deepEqual(contract.paths['/api/mobile/private/conversations/{conversationId}/messages/{messageId}/seen'].post.security,[{Mobile:[]}]);
 });
-test('private UI uses confirmed receipts and adult-only unread navigation',()=>{
+test('private UI uses confirmed receipts and currently eligible private navigation',()=>{
   compile(chat,{filename:'MobilePrivateChat.svelte',generate:'client'});
   compile(panel,{filename:'MobileGroupUnreadActions.svelte',generate:'client'});
   compile(route,{filename:'+page.svelte',generate:'client'});

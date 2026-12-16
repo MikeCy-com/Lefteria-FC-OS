@@ -24,20 +24,25 @@ test('only source-backed FC/Academy room shapes pass validation',()=>{
 
 test('message snapshots never accept a cross-room payload',()=>{
   const message={id:'b8e46f68-5b63-4b93-99d1-926c216c33fe',sender_id:'4cb93bfb-4108-4ac9-a67b-c35346f7bc1d',
-    sender_name:'Coach',organization_id:academy.organization_id,group_id:academy.group_id,
+    sender_name:'Coach',organization_id:academy.organization_id,group_id:academy.group_id,channel:'shared',
     content:'Training notice',created_at:'2026-11-08T14:20:00Z',
     edited_at:null,is_deleted:false,version:1,reactions:[]};
   assert.ok(validMessage(message,academy));
-  assert.ok(validPage({messages:[message],next_offset:null},academy));
-  assert.equal(validPage({messages:[message],next_offset:100001},academy),true);
-  assert.equal(validPage({messages:[message],next_offset:-1},academy),false);
+  assert.ok(validPage({channel:'shared',messages:[message],next_offset:null},academy));
+  assert.equal(validPage({channel:'shared',messages:[message],next_offset:100001},academy),true);
+  assert.equal(validPage({channel:'shared',messages:[message],next_offset:-1},academy),false);
   assert.equal(validMessage(message,team),false);
+  assert.equal(validMessage(message,{...academy,channel:'players'}),false);
+  assert.equal(validMessage({...message,channel:'players'},academy),false);
+  assert.equal(validMessage({...message,channel:'players'},{...academy,channel:'players'}),true);
+  assert.equal(validMessage({...message,channel:undefined},academy),false);
+  assert.equal(validMessage({...message,channel:'unknown'},academy),false);
   assert.equal(validMessage({...message,is_deleted:true,content:''},academy),true);
   assert.equal(validMessage({...message,is_deleted:true,content:'',reactions:[{emoji:'⚽',count:1,mine:true}]},academy),false);
   assert.equal(validMessage({...message,is_deleted:true},academy),false);
   assert.equal(validMessage({...message,version:0},academy),false);
   assert.equal(validMessage({...message,content:''},academy),false);
-  assert.equal(validPage({messages:Array(51).fill(message),next_offset:null},academy),false);
+  assert.equal(validPage({channel:'shared',messages:Array(51).fill(message),next_offset:null},academy),false);
 });
 
 test('text messages bound to one line, UTF-8-safe text limit and no control characters',()=>{

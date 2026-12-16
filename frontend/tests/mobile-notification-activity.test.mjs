@@ -12,11 +12,11 @@ const group=read('frontend/src/lib/mobile/components/MobileGroupChat.svelte');
 const privateChat=read('frontend/src/lib/mobile/components/MobilePrivateChat.svelte');
 const contract=JSON.parse(read('contracts/openapi.json'));
 const notice={kind:'announcement',entity_id:'ann_'+'a'.repeat(32),organization_id:'lefteria_fc_academy',
-  group_id:'academy-15',conversation_id:null,occurred_at:'2026-11-25T08:00:00Z',title:'Training',group_name:'U15'};
+  group_id:'academy-15',conversation_id:null,occurred_at:'2026-11-25T08:00:00Z',title:'Training',group_name:'U15',channel:null};
 const message={...notice,kind:'group_message',entity_id:'b8e46f68-5b63-4b93-99d1-926c216c33fe',title:null,
-  occurred_at:'2026-11-25T07:00:00Z'};
+  occurred_at:'2026-11-25T07:00:00Z',channel:'shared'};
 const peer={...message,kind:'private_message',conversation_id:'4cb93bfb-4108-4ac9-a67b-c35346f7bc1d',
-  group_name:null,occurred_at:'2026-11-25T06:00:00Z'};
+  group_name:null,occurred_at:'2026-11-25T06:00:00Z',channel:null};
 const page=(items,next_offset=null)=>({items,next_offset});
 
 test('chronological feed accepts scoped distinct rows and rejects leaked data or malformed pages',()=>{
@@ -37,9 +37,17 @@ test('destinations use exact room or conversation IDs without sending message co
   assert.equal(a.searchParams.get('notice'),notice.entity_id);
   assert.equal(g.searchParams.get('group'),message.group_id);
   assert.equal(g.searchParams.get('organization_id'),message.organization_id);
+  assert.equal(g.searchParams.get('channel'),'shared');
+  const players=new URL(activityDestination({...message,channel:'players'}),'https://example.test');
+  assert.equal(players.searchParams.get('channel'),'players');
   assert.equal(p.searchParams.get('conversation'),peer.conversation_id);
   assert.equal(p.searchParams.get('chat_mode'),'private');
   assert.equal(p.searchParams.has('title'),false);
+});
+test('activity requires explicit channel identity and rejects channels on other notification types',()=>{
+  assert.equal(validActivityPage(page([{...message,channel:'players'}]),'all',0,true),true);
+  for(const row of [{...message,channel:null},{...message,channel:undefined},{...message,channel:'parents'},
+    {...notice,channel:'players'},{...peer,channel:'shared'}])assert.equal(validActivityPage(page([row]),'all',0,true),false);
 });
 test('activity projection is read-only, preference scoped and excludes read or hidden versions',()=>{
   assert.match(sql,/club\.read_mobile_chat_groups\(_actor,_phone,_role,_expires\)/);
