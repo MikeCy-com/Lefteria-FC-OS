@@ -15,6 +15,7 @@ import { assertClubTypefaces } from './club-typeface-browser-check.mjs';
 import { verifyPublicPartnerDirectory } from './public-partner-directory-browser-check.mjs';
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
+import { verifyAdminFacilityDirectory } from './admin-facility-directory-browser-check.mjs';
 import { educationalCatalog } from '../src/lib/mobile/training-achievements.ts';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
@@ -2980,7 +2981,10 @@ try {
   let coachingOrganization=[];
   try {coachingOrganization=await verifyAdminCoachingOrganization(browser,base,artifacts);}
   catch(error) {failures.push('Admin coaching organization: '+(error.stack??error.message));}
-  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, failures }, null, 2) + '\n');
+  let facilityDirectory=[];
+  try {facilityDirectory=await verifyAdminFacilityDirectory(browser,base,artifacts);}
+  catch(error) {failures.push('Admin facility directory: '+(error.stack??error.message));}
+  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect results.json and screenshots');
 } finally {
