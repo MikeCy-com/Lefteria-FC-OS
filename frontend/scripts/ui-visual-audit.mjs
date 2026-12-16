@@ -16,6 +16,7 @@ import { verifyPublicPartnerDirectory } from './public-partner-directory-browser
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
 import { verifyAdminFacilityDirectory } from './admin-facility-directory-browser-check.mjs';
+import { verifyDrillGraphics } from './drill-graphics-browser-check.mjs';
 import { educationalCatalog } from '../src/lib/mobile/training-achievements.ts';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
@@ -1849,7 +1850,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await editor.getByRole('button',{name:'▶ Συνέχεια',exact:true}).waitFor({state:'visible'});
         await editor.getByRole('button',{name:'↺ Αρχή',exact:true}).click();
         await editor.getByRole('button',{name:'3D · Πλάγια',exact:true}).click();
-        await editor.getByTestId('drill-perspective-pitch').waitFor({state:'visible'});
+        await editor.locator('[data-testid="drill-perspective-pitch"][data-renderer="ready"]').waitFor({state:'visible',timeout:60000});
         await editor.getByRole('button',{name:'3D · Διαγώνια',exact:true}).click();
         await page.screenshot({path:path.join(artifacts,'admin-drill-perspective-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         await editor.getByRole('button',{name:'2D · Κάτοψη',exact:true}).click();
@@ -2597,7 +2598,7 @@ try {
     await delay(250);
   }
   assert.ok(ready, 'UI server did not start: ' + serverLogs);
-  browser = await chromium.launch({headless:true,
+  browser = await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader'],
     ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
       ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
   const results = [];
@@ -2984,7 +2985,10 @@ try {
   let facilityDirectory=[];
   try {facilityDirectory=await verifyAdminFacilityDirectory(browser,base,artifacts);}
   catch(error) {failures.push('Admin facility directory: '+(error.stack??error.message));}
-  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, failures }, null, 2) + '\n');
+  let drillGraphics=[];
+  try {drillGraphics=await verifyDrillGraphics(browser,base,artifacts);}
+  catch(error) {failures.push('Shared football drill graphics: '+(error.stack??error.message));}
+  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, drillGraphics, failures }, null, 2) + '\n');
   console.log(JSON.stringify({results:results.length,installation,failures},null,2));
   assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect results.json and screenshots');
 } finally {

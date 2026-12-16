@@ -1,0 +1,288 @@
+/** One academy ground for the school and coaching workspace. Dimensions are centimetres. */
+import * as THREE from 'three';
+import {FOOTBALL_COLOURS,type FootballResources,type MeshPiece} from './resources.ts';
+export type FootballPitchDimensions={width:number;height:number};
+
+function seeded(seed:number){return()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296;};}
+
+export function createFootballEnvironment(scene:THREE.Scene,r:FootballResources,scenario:FootballPitchDimensions){
+  const width=scenario.width/100,depth=scenario.height/100,scale=Math.max(width,depth);
+  const {gold,white,ink}=FOOTBALL_COLOURS;
+  const linePaint=r.paint('#e5e7d8',1),concrete=r.paint('#788482',1),steel=r.paint('#344147',.52,.38);
+  const darkSteel=r.paint('#202d32',.7,.22),seatSurface=r.standard('#ffffff',{roughness:.82});
+
+  const sky=r.canvasMap(1024,512,paint=>{
+    const gradient=paint.createLinearGradient(0,0,0,512);
+    gradient.addColorStop(0,'#426f99');gradient.addColorStop(.28,'#84b0cc');
+    gradient.addColorStop(.46,'#b6d2e1');gradient.addColorStop(.5,'#c9dce1');
+    gradient.addColorStop(.56,'#6e8360');gradient.addColorStop(1,'#243621');
+    paint.fillStyle=gradient;paint.fillRect(0,0,1024,512);
+    // A broad overcast band gives the fabric/skin a soft sky reflection.
+    const random=seeded(6104);
+    for(let i=0;i<34;i++){
+      const x=random()*1024,y=75+random()*135,w=35+random()*115;
+      const cloud=paint.createRadialGradient(x,y,0,x,y,w);
+      cloud.addColorStop(0,'rgba(239,243,235,.12)');cloud.addColorStop(1,'rgba(239,243,235,0)');
+      paint.fillStyle=cloud;paint.fillRect(x-w,y-w,w*2,w*2);
+    }
+  });
+  sky.map.mapping=THREE.EquirectangularReflectionMapping;
+  scene.background=sky.map;scene.environment=sky.map;scene.environmentIntensity=.4;
+  scene.fog=new THREE.Fog('#c8d6d8',scale*2.2,scale*5);
+  scene.add(new THREE.HemisphereLight('#d9e8f1','#3d4928',.85));
+  const sunlight=new THREE.DirectionalLight('#fff0d6',3.1);sunlight.position.set(-width*.45,26,-depth*.6);
+  sunlight.castShadow=true;sunlight.shadow.mapSize.set(2048,2048);sunlight.shadow.normalBias=.012;sunlight.shadow.bias=-.0001;
+  sunlight.shadow.radius=2;
+  sunlight.shadow.camera.left=-width*.68;sunlight.shadow.camera.right=width*.68;
+  sunlight.shadow.camera.top=depth*.8;sunlight.shadow.camera.bottom=-depth*.8;sunlight.shadow.camera.near=.5;sunlight.shadow.camera.far=120;
+  scene.add(sunlight,sunlight.target);
+
+  function turf(){
+    const random=seeded(71);
+    // These modest procedural canvases remain a valid offline/error fallback.
+    const base=r.canvasMap(256,256,paint=>{
+      const pixels=paint.createImageData(256,256);
+      for(let i=0;i<pixels.data.length;i+=4){
+        const grain=(random()-.5)*18;
+        pixels.data[i]=72+grain*.7;pixels.data[i+1]=91+grain;pixels.data[i+2]=47+grain*.4;pixels.data[i+3]=255;
+      }
+      paint.putImageData(pixels,0,0);
+    });
+    const flat=r.canvasMap(8,8,paint=>{paint.fillStyle='rgb(128,128,255)';paint.fillRect(0,0,8,8);},false);
+    const colour=r.imageMap('/football/pitch/grass_ground_diff_1k.jpg',base.canvas);
+    const normal=r.imageMap('/football/pitch/grass_ground_nor_gl_1k.jpg',flat.canvas,false);
+    for(const map of [colour,normal]){map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set((width+1.6)/4,(depth+1.6)/4);}
+    const grass=r.standard('#ffffff',{map:colour,normalMap:normal,normalScale:new THREE.Vector2(.36,.36),roughness:.98});
+    // Colour comes from photographed short turf; the mowing direction and wear
+    // are in world metres, so they do not stretch with camera or device size.
+    grass.onBeforeCompile=shader=>{
+      shader.uniforms.pitchWidth={value:width};shader.uniforms.pitchDepth={value:depth};
+      shader.vertexShader='varying vec3 vFootballGround;\n'+shader.vertexShader;
+      shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvFootballGround=(modelMatrix*vec4(transformed,1.0)).xyz;');
+      shader.fragmentShader='varying vec3 vFootballGround;\nuniform float pitchWidth;\nuniform float pitchDepth;\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        #ifdef USE_MAP
+          float turfLight=mix(.12,dot(sampledDiffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),.55);
+          float mowing=mix(0.86,1.11,smoothstep(-0.15,0.15,sin((vFootballGround.x+pitchWidth*.5)/pitchWidth*37.6991118)));
+          float goalWear=exp(-pow((abs(vFootballGround.x)-pitchWidth*.41)/1.9,2.0)-pow(vFootballGround.z/(pitchDepth*.13),2.0));
+          vec3 healthy=vec3(turfLight*.42,turfLight*1.05,turfLight*.26);
+          diffuseColor.rgb=mix(healthy,sampledDiffuseColor.rgb,.08+goalWear*.27)*mowing;
+        #endif`);
+    };
+    grass.customProgramCacheKey=()=>`academy-turf-v3-${width}-${depth}`;
+    const surrounding=r.mesh(r.geometry(new THREE.PlaneGeometry(width+60,depth+60)),r.paint('#52663c',1),scene);
+    surrounding.rotation.x=-Math.PI/2;surrounding.position.y=-.018;surrounding.receiveShadow=true;
+    const field=r.mesh(r.geometry(new THREE.PlaneGeometry(width+1.6,depth+1.6)),grass,scene);
+    field.rotation.x=-Math.PI/2;field.receiveShadow=true;
+
+    // Low grass tips give near-foot views a real silhouette without a
+    // transparent texture forest or a separate draw for every blade.
+    const vertices:number[]=[],normals:number[]=[],colours:number[]=[];
+    const blades=Math.min(16000,Math.round(width*depth*32));
+    const shade=new THREE.Color();
+    for(let i=0;i<blades;i++){
+      const x=(random()-.5)*(width+.7),z=(random()-.5)*(depth+.7),height=.012+random()*.014;
+      const angle=random()*Math.PI*2,dx=Math.cos(angle)*.004,dz=Math.sin(angle)*.004;
+      const leanX=Math.sin(angle)*height*.2,leanZ=Math.cos(angle)*height*.2;
+      shade.setHSL(.23+random()*.035,.35+random()*.12,.25+random()*.055);
+      const points=[[x-dx,.001,z-dz],[x+dx,.001,z+dz],[x+leanX,height,z+leanZ]];
+      for(const point of points){vertices.push(...point);normals.push(0,.82,.57);colours.push(shade.r,shade.g,shade.b);}
+    }
+    const bladeShape=r.geometry(new THREE.BufferGeometry());
+    bladeShape.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    bladeShape.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+    bladeShape.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
+    const tipSurface=r.standard('#ffffff',{vertexColors:true,side:THREE.DoubleSide,roughness:1,transparent:true,depthWrite:false,alphaTest:.05});
+    tipSurface.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 vFootballBlade;\n'+shader.vertexShader;
+      shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvFootballBlade=(modelMatrix*vec4(transformed,1.0)).xyz;');
+      shader.fragmentShader='varying vec3 vFootballBlade;\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>','diffuseColor.a*=1.0-smoothstep(3.0,7.0,distance(cameraPosition,vFootballBlade));\n#include <alphatest_fragment>');
+    };
+    tipSurface.customProgramCacheKey=()=> 'academy-grass-tips-v2';
+    const tips=r.mesh(bladeShape,tipSurface,scene);
+    tips.receiveShadow=true;
+    // Continuous access paths remain outside every editable/playable point.
+    const paths:MeshPiece[]=[];
+    for(const side of [-1,1]){
+      paths.push({shape:r.box,surface:r.paint('#8a8067',1),position:[0,-.045,side*(depth/2+3.4)],scale:[width+11,.08,2.1]});
+      paths.push({shape:r.box,surface:r.paint('#8a8067',1),position:[side*(width/2+3.4),-.045,0],scale:[2.1,.08,depth+7]});
+    }
+    r.batch(paths,scene,false);
+  }
+
+  function markings(){
+    const vertices:number[]=[],normals:number[]=[],uv:number[]=[];
+    function segment(x1:number,z1:number,x2:number,z2:number,line=.075){
+      const length=Math.hypot(x2-x1,z2-z1);if(length<.0001)return;
+      const dx=-(z2-z1)/length*line/2,dz=(x2-x1)/length*line/2;
+      const corners=[[x1+dx,.015,z1+dz],[x1-dx,.015,z1-dz],[x2+dx,.015,z2+dz],[x2-dx,.015,z2-dz]];
+      for(const i of [0,2,1,2,3,1]){vertices.push(...corners[i]);normals.push(0,1,0);uv.push(0,0);}
+    }
+    function rectangle(left:number,top:number,right:number,bottom:number){segment(left,top,right,top);segment(right,top,right,bottom);segment(right,bottom,left,bottom);segment(left,bottom,left,top);}
+    function arc(cx:number,cz:number,radius:number,start:number,end:number,parts=64){
+      for(let i=0;i<parts;i++){const a=start+(end-start)*i/parts,b=start+(end-start)*(i+1)/parts;segment(cx+Math.cos(a)*radius,cz+Math.sin(a)*radius,cx+Math.cos(b)*radius,cz+Math.sin(b)*radius);}
+    }
+    const x=width/2-.28,z=depth/2-.28,penalty=depth*.24,boxDepth=width*.16;
+    rectangle(-x,-z,x,z);segment(0,-z,0,z);arc(0,0,depth*.15,0,Math.PI*2);
+    for(const side of [-1,1]){
+      rectangle(side<0?-x:x-boxDepth,-penalty,side<0?-x+boxDepth:x,penalty);
+      rectangle(side<0?-x:x-boxDepth*.37,-penalty*.58,side<0?-x+boxDepth*.37:x,penalty*.58);
+      arc(side*(x-boxDepth),0,depth*.085,side<0?-Math.PI/2:Math.PI/2,side<0?Math.PI/2:Math.PI*1.5,32);
+      for(const end of [-1,1])arc(side*x,end*z,.45,side<0?(end<0?0:-Math.PI/2):(end<0?Math.PI/2:Math.PI),side<0?(end<0?Math.PI/2:0):(end<0?Math.PI:Math.PI*1.5),12);
+    }
+    const data=r.geometry(new THREE.BufferGeometry());data.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    data.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));data.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    const lines=r.mesh(data,linePaint,scene);lines.receiveShadow=true;
+    for(const x of [0,-width*.34,width*.34]){
+      const dot=r.mesh(r.geometry(new THREE.CircleGeometry(.075,20)),linePaint,scene);dot.rotation.x=-Math.PI/2;dot.position.set(x,.017,0);dot.receiveShadow=true;
+    }
+  }
+
+  function goals(){
+    const goalWidth=Math.min(5.2,depth*.33),height=2.05,netDepth=1.25;
+    for(const side of [-1,1]){
+      const goal=new THREE.Group();goal.position.x=side*(width/2-.27);scene.add(goal);
+      const pieces:MeshPiece[]=[];
+      for(const z of [-goalWidth/2,goalWidth/2]){
+        pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height/2,z],scale:[.045,height,.045]});
+        pieces.push({shape:r.cylinder,surface:steel,position:[side*netDepth,height*.43,z],scale:[.027,height*.86,.027],rotation:[0,0,-side*.1]});
+        pieces.push({shape:r.cylinder,surface:linePaint,position:[side*netDepth/2,.04,z],scale:[.027,netDepth,.027],rotation:[0,0,Math.PI/2]});
+      }
+      pieces.push({shape:r.cylinder,surface:linePaint,position:[0,height,0],scale:[.045,goalWidth,.045],rotation:[Math.PI/2,0,0]});
+      pieces.push({shape:r.cylinder,surface:steel,position:[side*netDepth,height*.86,0],scale:[.027,goalWidth,.027],rotation:[Math.PI/2,0,0]});
+      r.batch(pieces,goal);
+      const lines:number[]=[];const line=(a:number[],b:number[])=>lines.push(...a,...b);
+      const cells=Math.max(26,Math.round(goalWidth/.14));
+      for(let i=0;i<=cells;i++){
+        const z=-goalWidth/2+goalWidth*i/cells;
+        line([side*netDepth,0,z],[side*netDepth,height*.86,z]);line([0,height,z],[side*netDepth,height*.86,z]);
+      }
+      for(let i=0;i<=14;i++){
+        const y=height*.86*i/14;line([side*netDepth,y,-goalWidth/2],[side*netDepth,y,goalWidth/2]);
+        for(const z of [-goalWidth/2,goalWidth/2])line([0,y,z],[side*netDepth,y,z]);
+      }
+      for(let i=1;i<=8;i++)for(const z of [-goalWidth/2,goalWidth/2])line([side*netDepth*i/8,0,z],[side*netDepth*i/8,height-height*.14*i/8,z]);
+      const shape=r.geometry(new THREE.BufferGeometry());shape.setAttribute('position',new THREE.Float32BufferAttribute(lines,3));
+      goal.add(new THREE.LineSegments(shape,r.material(new THREE.LineBasicMaterial({color:'#e4e6dc',transparent:true,opacity:.58}))));
+    }
+  }
+
+  function advertising(text:string,boardWidth:number,x:number,z:number,rotation:number){
+    const board=r.canvasMap(1536,192,paint=>{
+      paint.fillStyle=ink;paint.fillRect(0,0,1536,192);paint.fillStyle=gold;paint.fillRect(0,176,1536,5);
+      paint.fillStyle=white;paint.font='800 79px sans-serif';paint.textBaseline='middle';paint.textAlign='center';paint.fillText(text,824,93,1260);
+    });
+    r.brand(image=>{board.context.drawImage(image,36,24,128,128);board.map.needsUpdate=true;});
+    const panel=r.mesh(r.geometry(new THREE.PlaneGeometry(boardWidth,.85)),r.standard('#ffffff',{map:board.map,roughness:1,side:THREE.DoubleSide}),scene);
+    panel.position.set(x,.47,z);panel.rotation.y=rotation;panel.receiveShadow=true;
+  }
+
+  function stadium(){
+    const rows=5,longColumns=Math.max(20,Math.floor((width+2)/.58)),endColumns=Math.max(16,Math.floor((depth+2)/.58));
+    type Seat={x:number;y:number;z:number;turn:number;colour:string};
+    // Independent bounds let a follow/eye camera reject stands behind it.
+    const sections=Array.from({length:4},()=>({seats:[] as Seat[],crowd:[] as Seat[]}));
+    const seatShape=r.geometry(new THREE.BoxGeometry(.46,.13,.42)),backShape=r.geometry(new THREE.BoxGeometry(.45,.32,.08));
+    const transform=new THREE.Object3D(),colour=new THREE.Color(),pieces:MeshPiece[]=[],random=seeded(1447);
+    function seating(section:number,x:number,y:number,z:number,turn:number,row:number,column:number){
+      sections[section].seats.push({x,y,z,turn,colour:(column+row*2)%9===0?gold:row%2?'#344247':'#b8c2bb'});
+      if(random()>.64)sections[section].crowd.push({x,y:y+.2,z:z-.02,turn,colour:[ink,'#cfcbc0','#a88c43','#52646c','#728078'][Math.floor(random()*5)]});
+    }
+    for(const side of [-1,1]){
+      const start=side*(depth/2+5.4);
+      for(let row=0;row<rows;row++){
+        const z=start+side*row*.7,y=.16+row*.36;
+        pieces.push({shape:r.box,surface:concrete,position:[0,y-.06,z],scale:[width+5,.3,.78]});
+        for(let column=0;column<longColumns;column++)seating(side<0?0:1,(column-(longColumns-1)/2)*.58,y+.27,z,side>0?0:Math.PI,row,column);
+      }
+      pieces.push({shape:r.box,surface:darkSteel,position:[0,4.35,start+side*1.2],scale:[width+7,.14,4.8],rotation:[-side*.065,0,0]});
+      pieces.push({shape:r.box,surface:steel,position:[0,4.22,start-side*1.18],scale:[width+7,.22,.11]});
+      for(const x of [-width/2-2,0,width/2+2])pieces.push({shape:r.cylinder,surface:steel,position:[x,2.05,start+side*2.7],scale:[.065,4.1,.065]});
+      pieces.push({shape:r.box,surface:darkSteel,position:[0,.43,side*(depth/2+2.1)],scale:[width+7,.86,.12]});
+      advertising('LEFTERIA FC',Math.min(width*.43,12),-width*.25,side*(depth/2+2.02),side<0?0:Math.PI);
+      advertising('ONE TEAM · ONE DREAM',Math.min(width*.48,14),width*.25,side*(depth/2+2.02),side<0?0:Math.PI);
+    }
+    for(const side of [-1,1]){
+      const start=side*(width/2+5.4);
+      for(let row=0;row<rows;row++){
+        const x=start+side*row*.7,y=.16+row*.36;
+        pieces.push({shape:r.box,surface:concrete,position:[x,y-.06,0],scale:[.78,.3,depth+5]});
+        for(let column=0;column<endColumns;column++)seating(side<0?2:3,x,y+.27,(column-(endColumns-1)/2)*.58,side>0?Math.PI/2:-Math.PI/2,row,column);
+      }
+      pieces.push({shape:r.box,surface:darkSteel,position:[start+side*1.2,4.35,0],scale:[4.8,.14,depth+7],rotation:[0,0,side*.065]});
+      pieces.push({shape:r.box,surface:steel,position:[start-side*1.18,4.22,0],scale:[.11,.22,depth+7]});
+      for(const z of [-depth/2-2,0,depth/2+2])pieces.push({shape:r.cylinder,surface:steel,position:[start+side*2.7,2.05,z],scale:[.065,4.1,.065]});
+      pieces.push({shape:r.box,surface:darkSteel,position:[side*(width/2+2.6),.43,0],scale:[.12,.86,depth+4]});
+      advertising('LEFTERIA · FOOTBALL SCHOOL',Math.min(depth+1,17),side*(width/2+2.52),0,side<0?Math.PI/2:-Math.PI/2);
+    }
+    r.batch(pieces,scene,false);
+    const crowdSurface=r.standard('#ffffff',{roughness:1});
+    const crowdUnit=r.geometry(new THREE.SphereGeometry(1,8,6));
+    const joint=r.geometry(new THREE.CylinderGeometry(1,1,1,6));
+    const crowdTemplate=new THREE.Group();
+    const crowdBody=r.batch([
+      {shape:crowdUnit,surface:crowdSurface,position:[0,.16,0],scale:[.145,.23,.105]},
+      {shape:joint,surface:crowdSurface,position:[-.155,.1,-.025],scale:[.047,.25,.047],rotation:[-.22,0,-.1]},
+      {shape:joint,surface:crowdSurface,position:[.155,.1,-.025],scale:[.047,.25,.047],rotation:[-.22,0,.1]},
+      {shape:joint,surface:crowdSurface,position:[-.14,-.025,-.105],scale:[.035,.2,.035],rotation:[-1.25,0,.1]},
+      {shape:joint,surface:crowdSurface,position:[.14,-.025,-.105],scale:[.035,.2,.035],rotation:[-1.25,0,-.1]}
+    ],crowdTemplate,false)[0].geometry;
+    const trousers=r.paint('#263038',1);
+    const crowdLegs=r.batch([-1,1].flatMap(sign=>([
+      {shape:joint,surface:trousers,position:[sign*.09,-.075,-.12],scale:[.066,.27,.066],rotation:[Math.PI/2,0,0]} as MeshPiece,
+      {shape:joint,surface:trousers,position:[sign*.09,-.24,-.255],scale:[.046,.3,.046]},
+      {shape:crowdUnit,surface:trousers,position:[sign*.09,-.39,-.29],scale:[.055,.035,.1]}
+    ])),crowdTemplate,false)[0].geometry;
+    const crowdHead=r.geometry(new THREE.SphereGeometry(1,8,6));
+    const crowdHair=r.geometry(new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI*.56));
+    for(const section of sections){
+      const seats=new THREE.InstancedMesh(seatShape,seatSurface,section.seats.length),backs=new THREE.InstancedMesh(backShape,seatSurface,section.seats.length);
+      scene.add(seats,backs);seats.receiveShadow=backs.receiveShadow=true;
+      section.seats.forEach((seat,index)=>{
+        transform.position.set(seat.x,seat.y,seat.z);transform.rotation.set(0,seat.turn,0);transform.scale.set(1,1,1);transform.updateMatrix();seats.setMatrixAt(index,transform.matrix);seats.setColorAt(index,colour.set(seat.colour));
+        transform.position.x+=Math.sin(seat.turn)*.18;transform.position.z+=Math.cos(seat.turn)*.18;transform.position.y+=.2;transform.updateMatrix();backs.setMatrixAt(index,transform.matrix);backs.setColorAt(index,colour);
+      });
+      for(const value of [seats,backs]){value.instanceMatrix.needsUpdate=true;value.computeBoundingSphere();}
+      if(section.crowd.length){
+        const bodies=new THREE.InstancedMesh(crowdBody,crowdSurface,section.crowd.length);
+        const legs=new THREE.InstancedMesh(crowdLegs,trousers,section.crowd.length);
+        const heads=new THREE.InstancedMesh(crowdHead,crowdSurface,section.crowd.length);
+        const hair=new THREE.InstancedMesh(crowdHair,r.paint('#28241f',1),section.crowd.length);
+        scene.add(bodies,legs,heads,hair);
+        section.crowd.forEach((person,i)=>{
+          transform.position.set(person.x,person.y,person.z);transform.rotation.set(.08,person.turn,0);transform.scale.set(1,1,1);transform.updateMatrix();
+          bodies.setMatrixAt(i,transform.matrix);legs.setMatrixAt(i,transform.matrix);bodies.setColorAt(i,colour.set(person.colour));
+          transform.position.y+=.49;transform.scale.set(.078,.106,.08);transform.updateMatrix();heads.setMatrixAt(i,transform.matrix);heads.setColorAt(i,colour.set(i%3?'#ac8666':'#6f5039'));
+          transform.position.y+=.006;transform.scale.set(.08,.107,.081);transform.updateMatrix();hair.setMatrixAt(i,transform.matrix);
+        });
+        for(const value of [bodies,legs,heads,hair]){value.instanceMatrix.needsUpdate=true;value.computeBoundingSphere();}
+      }
+    }
+
+    const fittings:MeshPiece[]=[];
+    const lamp=r.material(new THREE.MeshBasicMaterial({color:'#eee2bd',toneMapped:false}));
+    for(const x of [-width/2-3.7,width/2+3.7])for(const z of [-depth/2-3.7,depth/2+3.7]){
+      fittings.push({shape:r.cylinder,surface:steel,position:[x,5,z],scale:[.07,10,.07]});
+      fittings.push({shape:r.box,surface:darkSteel,position:[x,9.95,z],scale:[1.65,.58,.18]});
+      for(const offset of [-.54,0,.54])fittings.push({shape:r.box,surface:lamp,position:[x+offset,9.95,z+(z>0?-.1:.1)],scale:[.39,.35,.025]});
+    }
+    for(const x of [-width/2+.28,width/2-.28])for(const z of [-depth/2+.28,depth/2-.28]){
+      fittings.push({shape:r.cylinder,surface:linePaint,position:[x,.59,z],scale:[.012,1.18,.012]});
+      fittings.push({shape:r.box,surface:r.paint(gold),position:[x+.12,1.03,z],scale:[.24,.15,.008]});
+    }
+    r.batch(fittings,scene,false);
+    // Modest academy dugouts, kept outside every playable/pickable coordinate.
+    const dugouts:MeshPiece[]=[];
+    for(const side of [-1,1]){
+      const x=side*width*.27,z=-depth/2-3.5;
+      dugouts.push({shape:r.box,surface:steel,position:[x,1.65,z],scale:[3.4,.08,1.4]});
+      dugouts.push({shape:r.box,surface:r.paint('#50646b',.4,.15),position:[x,.94,z-.62],scale:[3.4,1.35,.055]});
+      dugouts.push({shape:r.box,surface:steel,position:[x,.42,z],scale:[3,.11,.44]});
+      for(const sign of [-1,1])dugouts.push({shape:r.cylinder,surface:steel,position:[x+sign*1.63,.8,z],scale:[.025,1.6,.025]});
+    }
+    r.batch(dugouts,scene,false);
+  }
+  turf();markings();goals();stadium();
+}

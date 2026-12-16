@@ -1,52 +1,71 @@
 <script lang="ts">
- import type {ObjectKind,Position} from './drill-animation.ts';
- import {projectPitch,pitchLine,groundCircle,cameraObjects,type TacticalCamera,type Point3} from './drill-perspective.ts';
- let {positions,objects,camera}:{positions:Position[];objects:ObjectKind[];camera:TacticalCamera}=$props();
- const colors:Record<ObjectKind,string>={player:'#f9c537',opponent:'#ef7070',keeper:'#55d8ee',ball:'#fff',cone:'#ff983a',mannequin:'#ad94ed',goal:'#ddd'};
- const ground=(x:number,y:number):Point3=>({x,y,z:0});
- const rectangle=(l:number,t:number,r:number,b:number)=>[ground(l,t),ground(r,t),ground(r,b),ground(l,b),ground(l,t)];
- const sorted=$derived(cameraObjects(positions,camera));
- function goal(p:Position){
-  const a={x:p.x,y:p.y-5,z:0},b={x:p.x,y:p.y+5,z:0},c={...b,z:2.4},d={...a,z:2.4};
-  return [a,d,c,b];
- }
+  import {onMount} from 'svelte';
+  import type {ObjectKind,Position} from './drill-animation.ts';
+  import type {TacticalCamera} from './drill-perspective.ts';
+  import type {DrillScene,DrillSceneState} from './drill-scene.ts';
+  let {positions,objects,camera,selected=0,editable=false,playing=false,focused=false,zoom=1,frameIndex=0,nextPositions,
+    onselect,onposition,onfallback}:{
+    positions:Position[];objects:ObjectKind[];camera:TacticalCamera;selected?:number;editable?:boolean;playing?:boolean;
+    focused?:boolean;zoom?:number;frameIndex?:number;nextPositions?:Position[];
+    onselect?:(index:number)=>void;onposition?:(index:number,point:Position)=>void;onfallback?:()=>void;
+  }=$props();
+  let canvas:HTMLCanvasElement,surface:HTMLDivElement,scene:DrillScene|null=null;
+  let status=$state<'loading'|'ready'|'failed'>('loading'),reducedMotion=$state(false);
+  const snapshot=():DrillSceneState=>({positions,objects,camera,selected,editable,playing,focused,zoom,frameIndex,nextPositions,reducedMotion});
+  $effect(()=>{const next=snapshot();scene?.update(next);});
+  function key(event:KeyboardEvent){
+    if(event.key==='Escape'){scene?.cancelDrag();return;}
+    if(status!=='ready'||event.target!==surface||!editable||event.altKey||event.ctrlKey||event.metaKey||!positions[selected])return;
+    const directions:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const direction=directions[event.key];if(!direction)return;
+    event.preventDefault();event.stopPropagation();
+    const amount=event.shiftKey?5:1,point=positions[selected];
+    onposition?.(selected,{x:Math.max(0,Math.min(100,point.x+direction[0]*amount)),y:Math.max(0,Math.min(100,point.y+direction[1]*amount))});
+  }
+  onMount(()=>{
+    let active=true;
+    const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const changeMotion=()=>reducedMotion=motion.matches;changeMotion();motion.addEventListener('change',changeMotion);
+    void import('./drill-scene.ts').then(module=>{
+      if(!active)return;
+      scene=module.createDrillScene(canvas,snapshot(),{
+        onSelect:index=>{if(active&&editable)onselect?.(index);},
+        onPosition:(index,point)=>{if(active&&editable)onposition?.(index,point);},
+        onFailure:()=>{if(active){status='failed';scene?.dispose();scene=null;}}
+      });
+      if(active){status='ready';scene.update(snapshot());}else{scene.dispose();scene=null;}
+    }).catch(()=>{if(active){status='failed';scene?.dispose();scene=null;}});
+    return()=>{active=false;motion.removeEventListener('change',changeMotion);scene?.dispose();scene=null;};
+  });
 </script>
-<svg viewBox="0 0 600 400" aria-label="Τρισδιάστατη προβολή γηπέδου" role="img" data-testid="drill-perspective-pitch">
- <rect width="600" height="400" fill="#192d23"/>
- <polygon points={pitchLine(rectangle(0,0,100,100),camera)} fill="#287748" stroke="#dbe8d6" stroke-width="1.5"/>
- {#each [0,20,40,60,80] as stripe}
-  <polygon points={pitchLine(rectangle(stripe,0,stripe+10,100),camera)} fill="#ffffff" opacity=".045"/>
- {/each}
- <g fill="none" stroke="#e9f2d5" stroke-width="1.5" opacity=".85">
-  <polyline points={pitchLine([ground(50,0),ground(50,100)],camera)}/>
-  <polyline points={pitchLine(groundCircle(50,50,9),camera)}/>
-  <polyline points={pitchLine(rectangle(0,25,15,75),camera)}/>
-  <polyline points={pitchLine(rectangle(85,25,100,75),camera)}/>
-  <polyline points={pitchLine(rectangle(0,38,5,62),camera)}/>
-  <polyline points={pitchLine(rectangle(95,38,100,62),camera)}/>
- </g>
- {#each sorted as item (item.index)}
-  {@const k=objects[item.index]}
-  {@const g=item.ground}
-  {@const p=item.position}
-  {@const top=projectPitch({...p,z:k==='mannequin'?1.8:1.55},camera)}
-  {@const head=projectPitch({...p,z:1.8},camera)}
-  <ellipse cx={g.x} cy={g.y+1} rx={10*g.scale} ry={4*g.scale} fill="#101a13" opacity=".45"/>
-  {#if k==='ball'}
-   {@const ball=projectPitch({...p,z:.15},camera)}
-   <circle cx={ball.x} cy={ball.y} r={5*g.scale} fill="#fff" stroke="#333"/>
-  {:else if k==='cone'}
-   {@const tip=projectPitch({...p,z:.65},camera)}
-   <path d={'M '+(g.x-7*g.scale)+' '+g.y+' L '+tip.x+' '+tip.y+' L '+(g.x+7*g.scale)+' '+g.y+' Z'} fill={colors[k]} stroke="#252525" stroke-width="1"/>
-  {:else if k==='goal'}
-   <polyline points={pitchLine(goal(p),camera)} fill="none" stroke="#f0f0f0" stroke-width="2.5" stroke-linejoin="round"/>
-  {:else}
-   <line x1={g.x-3*g.scale} y1={g.y} x2={top.x-3*g.scale} y2={top.y+8*g.scale} stroke="#20252a" stroke-width={5*g.scale} stroke-linecap="round"/>
-   <line x1={g.x+3*g.scale} y1={g.y} x2={top.x+3*g.scale} y2={top.y+8*g.scale} stroke="#20252a" stroke-width={5*g.scale} stroke-linecap="round"/>
-   <rect x={top.x-8*g.scale} y={top.y} width={16*g.scale} height={14*g.scale} rx={3*g.scale} fill={colors[k]} stroke="#252525" stroke-width=".7"/>
-   <circle cx={head.x} cy={head.y-3*g.scale} r={5*g.scale} fill={k==='mannequin'?colors[k]:'#e7b891'} stroke="#252525" stroke-width=".7"/>
-   {#if k!=='mannequin'}<text x={top.x} y={top.y+10*g.scale} text-anchor="middle" font-size={9*g.scale} font-weight="bold" fill="#171717">{item.index+1}</text>{/if}
-  {/if}
- {/each}
-</svg>
-<style>svg{display:block;width:100%;height:auto;aspect-ratio:3/2;border-radius:6px;overflow:hidden}</style>
+
+<div class="drill-scene" data-testid="drill-perspective-pitch" data-renderer={status} data-camera={camera} data-focused={focused}>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The diagram is an application region with equivalent object buttons and X/Y inputs immediately below.) -->
+  <div class="surface" bind:this={surface} role="application" aria-label="Τρισδιάστατο γήπεδο άσκησης. Επιλέξτε παίκτη και πατήστε θέση ή σύρετέ τον. Τα βέλη αλλάζουν τη θέση, Shift και βέλος κατά πέντε μονάδες."
+    aria-busy={status==='loading'} tabindex="0" onkeydown={key} onpointerdown={event=>{if(event.target===canvas)surface?.focus({preventScroll:true});}} data-testid="drill-3d-surface">
+    <canvas bind:this={canvas} aria-label="Παίκτες και εξοπλισμός άσκησης σε 3D" data-testid="drill-3d-canvas"></canvas>
+    {#if status==='loading'}
+      <div class="cover" role="status"><span class="mark" aria-hidden="true">LF</span><strong>Ετοιμάζουμε το γήπεδο…</strong></div>
+    {:else if status==='failed'}
+      <div class="cover failure" role="alert"><strong>Η 3D προβολή δεν είναι διαθέσιμη.</strong><p>Οι θέσεις και τα βήματά σας παραμένουν στο διάγραμμα.</p>
+        <button type="button" onclick={()=>onfallback?.()}>Συνέχεια στην κάτοψη 2D</button>
+      </div>
+    {:else if editable}
+      <span class="hint" aria-hidden="true">Επίλεξε · πάτησε θέση · σύρε</span>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .drill-scene{min-width:0;border:1px solid var(--admin-border);border-radius:var(--admin-radius);overflow:hidden;background:var(--admin-ink)}
+  .surface{position:relative;width:100%;height:clamp(360px,55svh,620px);min-width:0;isolation:isolate;overflow:hidden;touch-action:none}
+  .surface:focus-visible{outline:2px solid var(--admin-gold);outline-offset:-3px}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .cover{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:12px;padding:24px;box-sizing:border-box;background:var(--admin-soft);color:var(--admin-text)}
+  .mark{display:grid;place-items:center;width:56px;height:56px;border:1px solid var(--admin-border);color:var(--admin-gold);font-size:24px;font-weight:800;border-radius:var(--admin-radius)}
+  .cover strong{font-size:1rem}.cover p{font-size:.875rem;line-height:1.5;margin:0;color:var(--admin-muted);max-width:35ch}
+  .cover button{min-height:44px;background:var(--admin-gold);color:var(--admin-ink);border:0;border-radius:var(--admin-radius);padding:10px 14px;font:inherit;font-weight:700;cursor:pointer}
+  .cover button:focus-visible{outline:2px solid var(--admin-text);outline-offset:3px}
+  .hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;padding:6px 12px;border:1px solid var(--admin-border);border-radius:24px;background:var(--admin-soft);color:var(--admin-text);font-size:.75rem;line-height:1.4;text-align:center;pointer-events:none}
+  @media(max-width:600px){.surface{height:clamp(380px,56svh,520px)}.hint{font-size:.6875rem;padding:6px 10px}}
+</style>

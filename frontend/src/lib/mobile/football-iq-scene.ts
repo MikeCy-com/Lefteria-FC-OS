@@ -8,6 +8,8 @@ import type {PassingFrame,PassingScenario} from './football-iq-engine.ts';
 import type {FootballCamera,FootballScene,FootballSceneOptions,FootballSceneFailure,FootballViewBasis} from './football-iq-scene-types.ts';
 import {footballCameraPose,normalisedPitchPointer,scenarioToWorld,worldToScenario} from './football-iq-input.ts';
 import {createFootballResources,createFootballEnvironment,FOOTBALL_COLOURS} from './football-iq-environment.ts';
+import {createFootballBall} from '../football/equipment.ts';
+import {configureFootballRenderer,footballPixelRatio} from '../football/renderer.ts';
 import {createFootballAthletes,poseFootballAthlete,type FootballAthlete} from './football-iq-athlete.ts';
 import {footballSegmentProgress,footballDribbleTouch,FOOTBALL_KICK_MS,FOOTBALL_RECEIVE_MS} from './football-iq-motion.ts';
 
@@ -34,31 +36,6 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   let possession:THREE.Mesh,receiver:THREE.Mesh,targetMarker:THREE.Group,targetVisibleUntil=0;
   const previousTouchAction=canvas.style.touchAction,previousCursor=canvas.style.cursor;
 
-  function makeBall(){
-    const group=new THREE.Group();scene.add(group);
-    const texture=r.canvasMap(1024,512,paint=>{
-      paint.fillStyle='#eeeedd';paint.fillRect(0,0,1024,512);paint.fillStyle='#20272a';paint.strokeStyle='#7d857f';paint.lineWidth=2;
-      const phi=(1+Math.sqrt(5))/2;
-      const axes=[[0,1,phi],[0,-1,phi],[0,1,-phi],[0,-1,-phi],[1,phi,0],[-1,phi,0],[1,-phi,0],[-1,-phi,0],[phi,0,1],[phi,0,-1],[-phi,0,1],[-phi,0,-1]];
-      for(const axis of axes){
-        const centre=new THREE.Vector3(axis[0],axis[1],axis[2]).normalize();
-        const tangent=new THREE.Vector3(0,1,0).cross(centre).normalize(),other=centre.clone().cross(tangent).normalize();
-        const u=(Math.atan2(centre.z,-centre.x)/(2*Math.PI)+1)%1,vertices:{x:number;y:number}[]=[];
-        for(let n=0;n<5;n++){
-          const value=centre.clone().addScaledVector(tangent,Math.cos(n*Math.PI*2/5)*.36).addScaledVector(other,Math.sin(n*Math.PI*2/5)*.36).normalize();
-          let x=(Math.atan2(value.z,-value.x)/(2*Math.PI)+1)%1;
-          if(x-u>.5)x-=1;else if(x-u<-.5)x+=1;
-          vertices.push({x:x*1024,y:Math.acos(value.y)/Math.PI*512});
-        }
-        for(const offset of [-1024,0,1024]){
-          paint.beginPath();vertices.forEach((v,index)=>index?paint.lineTo(v.x+offset,v.y):paint.moveTo(v.x+offset,v.y));
-          paint.closePath();paint.fill();paint.stroke();
-        }
-      }
-    });
-    r.solid(r.geometry(new THREE.SphereGeometry(1,28,20)),r.standard('#ffffff',{map:texture.map,roughness:.72}),group,0,0,0,.116,.116,.116);
-    return group;
-  }
   function markers(){
     function ring(colour:string,inner:number,outer:number){
       const value=r.mesh(r.geometry(new THREE.RingGeometry(inner,outer,48)),r.material(new THREE.MeshBasicMaterial({color:colour,transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false,toneMapped:false})),scene);
@@ -192,8 +169,7 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
   function resize(){
     if(!alive||failed)return;
     const rect=canvas.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
-    const touchDisplay=window.matchMedia('(any-pointer: coarse)').matches||navigator.maxTouchPoints>0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,rect.width<768||touchDisplay?1.5:1.75));
+    renderer.setPixelRatio(footballPixelRatio(rect.width,rect.height,window.devicePixelRatio));
     renderer.setSize(Math.round(rect.width),Math.round(rect.height),false);camera.aspect=rect.width/rect.height;camera.updateProjectionMatrix();
     cameraSettled=false;cameraTarget();runLoop();
   }
@@ -248,18 +224,19 @@ export function createFootballScene(canvas:HTMLCanvasElement,scenario:PassingSce
       if(object instanceof THREE.InstancedMesh)object.dispose();
       if(object instanceof THREE.DirectionalLight)object.shadow.dispose();
     });
-    r.dispose();models.clear();scene.clear();renderer.renderLists.dispose();renderer.dispose();renderer.forceContextLoss();
+    r.dispose();models.clear();scene.clear();renderer.renderLists.dispose();renderer.dispose();
+    const context=renderer.getContext();
+    if(!context.isContextLost())context.getExtension('WEBGL_lose_context')?.loseContext();
   }
   try{
-    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.setClearColor('#c7d4d7');
+    configureFootballRenderer(renderer);
     createFootballEnvironment(scene,r,scenario);const makeAthlete=createFootballAthletes(r);
     for(const actor of scenario.actors){
       const model=makeAthlete(actor),pos=scenarioToWorld(actor.start,scenario);
       model.group.position.set(pos.x,0,pos.z);model.group.rotation.y=model.angle;model.origin.copy(model.group.position);model.destination.copy(model.group.position);
       scene.add(model.group);models.set(actor.id,model);
     }
-    ball=makeBall();markers();
+    ball=createFootballBall(r,scene);markers();
     const initial:PassingFrame={tick:0,carrier:scenario.initial_carrier,ball:{...scenario.actors.find(a=>a.id===scenario.initial_carrier)!.start},
       actors:scenario.actors.map(actor=>({id:actor.id,position:{...actor.start}})),finished:false};
     canvas.style.touchAction='none';canvas.style.cursor='crosshair';
