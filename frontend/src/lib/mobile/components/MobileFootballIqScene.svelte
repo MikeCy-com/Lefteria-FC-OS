@@ -1,26 +1,41 @@
 <script lang="ts">
-  import {onMount} from 'svelte';
+  import {onMount,type Snippet} from 'svelte';
   import type {PassingScenario,PassingFrame} from '../football-iq-engine.ts';
-  import type {FootballCamera,FootballScene,FootballPick} from '../football-iq-scene-types.ts';
+  import type {FootballCamera,FootballScene,FootballPick,FootballViewBasis} from '../football-iq-scene-types.ts';
 
-  let {scenario,frame,paused=false,interactive=false,onPick=()=>{},onFallback=()=>{},onKeyDown=()=>{}}:{
+  let {scenario,frame,paused=false,interactive=false,selectedTarget=null,controls,
+    onPick=()=>{},onFallback=()=>{},onKeyDown=()=>{},onKeyUp=()=>{},onFocusLeave=()=>{},
+    onCameraChange=()=>{},onViewBasis=()=>{}}:{
     scenario:PassingScenario;frame:PassingFrame;paused?:boolean;interactive?:boolean;
+    selectedTarget?:number|null;controls?:Snippet;
     onPick?:(pick:FootballPick)=>void;onFallback?:()=>void;onKeyDown?:(event:KeyboardEvent)=>void;
+    onKeyUp?:(event:KeyboardEvent)=>void;onFocusLeave?:()=>void;onCameraChange?:()=>void;
+    onViewBasis?:(basis:FootballViewBasis)=>void;
   }=$props();
   let canvas=$state<HTMLCanvasElement>();
   let scene:FootballScene|null=null;
   let renderState=$state<'loading'|'ready'|'fallback'>('loading');
-  let camera=$state<FootballCamera>('follow');
+  let camera=$state<FootballCamera>('broadcast');
   let alive=false;
   const cameraChoices:{id:FootballCamera;label:string;short:string}[]=[
+    {id:'broadcast',label:'Τηλεοπτική κάμερα',short:'TV'},
     {id:'tactical',label:'Τακτική κάμερα',short:'Γήπεδο'},
     {id:'follow',label:'Κάμερα πίσω από τον παίκτη',short:'Παίκτης'},
-    {id:'player',label:'Κάμερα από τα μάτια του παίκτη',short:'Μάτια παίκτη'}
+    {id:'player',label:'Κάμερα από τα μάτια του παίκτη',short:'Μάτια'}
   ];
   const markerSize=$derived(Math.max(66,Math.min(scenario.width,scenario.height)*.045));
   function unavailable(){
     if(!alive||renderState==='fallback')return;
-    const previous=scene;scene=null;camera='tactical';renderState='fallback';previous?.dispose();onFallback();
+    const previous=scene;scene=null;camera='tactical';renderState='fallback';previous?.dispose();
+    onCameraChange();onViewBasis({right:{x:1,y:0},forward:{x:0,y:-1}});onFallback();
+  }
+  function chooseCamera(mode:FootballCamera){if(camera!==mode){camera=mode;onCameraChange();}}
+  function fieldKey(event:KeyboardEvent){if(renderState!=='loading')onKeyDown(event);}
+  function leaveField(event:FocusEvent){
+    const target=event.relatedTarget;
+    if(target===event.currentTarget||target instanceof HTMLElement&&target.dataset.testid==='football-iq-stick'&&
+      event.currentTarget instanceof HTMLElement&&event.currentTarget.contains(target))return;
+    onFocusLeave();
   }
   function pick(value:FootballPick){if(alive&&interactive&&!paused)onPick(value);}
   function fallbackPick(event:PointerEvent){
@@ -36,9 +51,9 @@
     else pick({kind:'ground',point:{x:point.x,y:point.y}});
   }
   $effect(()=>{
-    const current=frame,held=paused,enabled=interactive,mode=camera,ready=renderState;
+    const current=frame,held=paused,enabled=interactive,mode=camera,ready=renderState,target=selectedTarget;
     if(ready!=='ready'||!scene)return;
-    scene.updateFrame(current);scene.setPaused(held);scene.setInteractive(enabled);scene.setCamera(mode);
+    scene.updateFrame(current);scene.setPaused(held);scene.setInteractive(enabled);scene.setCamera(mode);scene.setSelectedTarget(target);
   });
   onMount(()=>{
     alive=true;
@@ -48,7 +63,8 @@
       try{
         const target=canvas;
         if(!target){unavailable();return;}
-        const view=module.createFootballScene(target,scenario,{onPick:pick,onFailure:unavailable,reducedMotion:motion.matches});
+        const view=module.createFootballScene(target,scenario,{onPick:pick,onFailure:unavailable,
+          onViewBasis:basis=>{if(alive)onViewBasis(basis);},reducedMotion:motion.matches});
         if(!alive||renderState==='fallback'){view.dispose();return;}
         scene=view;renderState='ready';
       }catch{unavailable();}
@@ -63,12 +79,12 @@
     <div class="cameras" role="group" aria-label="Επιλογή κάμερας">
       {#each cameraChoices as choice}
         <button type="button" aria-label={choice.label} aria-pressed={camera===choice.id} disabled={renderState==='fallback'&&choice.id!=='tactical'}
-          data-testid={'football-iq-camera-'+choice.id} onclick={()=>{camera=choice.id;}}>{choice.short}</button>
+          data-testid={'football-iq-camera-'+choice.id} onclick={()=>chooseCamera(choice.id)}>{choice.short}</button>
       {/each}
     </div>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The game is a keyboard-operated application region. Equivalent labelled movement/pass controls and a text description are provided outside the canvas.) -->
-  <div class="surface" class:paused role="application" aria-label="Διαδραστικό γήπεδο Football IQ. Πάτησε χώρο για κίνηση ή συμπαίκτη για πάσα. Διαθέσιμα και χειριστήρια πληκτρολογίου." tabindex="0" onkeydown={onKeyDown} data-testid="football-iq-field">
+  <div class="surface" class:paused role="application" aria-label="Διαδραστικό γήπεδο Football IQ. Κράτησε τα βέλη ή W A S D για κίνηση, Space για πάσα και Q ή E για επιλογή συμπαίκτη. Πάτησε χώρο ή συμπαίκτη για άμεση ενέργεια." aria-busy={renderState==='loading'} tabindex="0" onkeydown={fieldKey} onkeyup={onKeyUp} onfocusout={leaveField} data-testid="football-iq-field">
     {#if renderState==='fallback'}
       <svg class="fallback-pitch" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας" onpointerup={fallbackPick}>
         <defs><pattern id="fallback-grass" width={scenario.width/8} height={scenario.height} patternUnits="userSpaceOnUse"><rect width={scenario.width/16} height={scenario.height} fill="white" opacity=".04"/></pattern></defs>
@@ -84,6 +100,7 @@
         {#each frame.actors as player (player.id)}
           {@const attacker=scenario.actors.some(a=>a.id===player.id&&a.attacker)}
           <g transform={`translate(${player.position.x},${player.position.y}) scale(${markerSize/60})`}>
+            {#if player.id===selectedTarget}<ellipse cy="39" rx="54" ry="23" fill="none" stroke="#f6bb38" stroke-width="5" stroke-dasharray="12 7"/>{/if}
             <ellipse cy="42" rx="41" ry="13" fill="#071710" opacity=".3"/>
             <path d="M-23 23v24m46-24v24" fill="none" stroke={attacker?'#f0f0ee':'#182129'} stroke-width="15"/>
             <path d="M-23-20-42 6l13 10 10-13v27h38V3l10 13L42 6 23-20Z" fill={attacker?'#f1f1ed':'#cb4552'} stroke={player.id===frame.carrier?'#f6bb38':'#122419'} stroke-width="4"/>
@@ -97,22 +114,23 @@
       <canvas bind:this={canvas} aria-label="Τρισδιάστατο γήπεδο με ποδοσφαιριστές" data-testid="football-iq-canvas"></canvas>
     {/if}
     {#if renderState==='loading'}<div class="scene-loading" role="status"><span class="loading-mark" aria-hidden="true">LF</span><strong>Ετοιμάζουμε το γήπεδο…</strong><span>Μπες στην άσκηση. Δες τον χώρο.</span></div>{/if}
+    {#if renderState!=='loading'&&controls}{@render controls()}{/if}
     {#if paused}<div class="pause-overlay" aria-hidden="true"><span>Ⅱ</span><strong>Σε παύση</strong></div>{/if}
-    {#if renderState==='ready'&&!paused}<span class="pitch-hint" aria-hidden="true">{camera==='tactical'?'Πάτησε χώρο · πάτησε συμπαίκτη':'Σύρε για να κοιτάξεις · πάτησε για να παίξεις'}</span>{/if}
+    {#if renderState==='ready'&&!paused}<span class="pitch-hint" aria-hidden="true">{camera==='tactical'||camera==='broadcast'?'Πάτησε χώρο ή συμπαίκτη':'Σύρε το γήπεδο για να κοιτάξεις'}</span>{/if}
   </div>
   {#if renderState==='fallback'}<p class="fallback-note" role="status">Η 3D προβολή δεν είναι διαθέσιμη σε αυτή τη συσκευή. Συνέχισε την ίδια άσκηση στην τακτική προβολή.</p>{/if}
 </div>
 
 <style>
   .scene-shell{min-width:0;border:1px solid var(--lf-line);border-radius:16px;overflow:hidden;background:var(--lf-bg)}
-  .view-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:var(--lf-surface);flex-wrap:wrap}
+  .view-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 12px;background:var(--lf-surface);flex-wrap:wrap}
   .scene-label{display:flex;align-items:center;gap:7px;font:700 10px/1.2 var(--lf-body);letter-spacing:.1em;color:var(--lf-accent)}
   .live-dot{width:5px;height:5px;border-radius:100%;background:var(--lf-accent);box-shadow:0 0 12px color-mix(in srgb,var(--lf-accent) 45%,transparent)}
   .cameras{display:flex;gap:4px;max-width:100%;min-width:0}
   .cameras button{min-height:44px;min-width:44px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--lf-muted);font:600 12px/1.2 var(--lf-body);padding:9px 11px;cursor:pointer}
   .cameras button[aria-pressed='true']{background:var(--lf-accent-wash);border-color:var(--lf-brand-edge);color:var(--lf-accent-bright)}
   .cameras button:disabled{opacity:.35;cursor:default}
-  .surface{position:relative;min-width:0;height:clamp(380px,62svh,700px);overflow:hidden;background:#14291f;isolation:isolate;touch-action:none}
+  .surface{position:relative;min-width:0;height:clamp(420px,65svh,760px);overflow:hidden;background:#14291f;isolation:isolate;touch-action:none}
   .surface:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:-3px}
   canvas,.fallback-pitch{display:block;width:100%;height:100%;touch-action:none}
   .fallback-pitch{background:#236542}
@@ -120,11 +138,12 @@
   .scene-loading strong{font:800 21px/1.2 var(--lf-heading)}
   .scene-loading>span:last-child{font-size:12px;color:var(--lf-muted)}
   .loading-mark{border:1px solid var(--lf-brand-edge);color:var(--lf-accent);font:800 30px var(--lf-heading);width:64px;height:64px;display:grid;place-items:center;transform:rotate(-5deg);border-radius:16px}
-  .pause-overlay{background:#08080888;backdrop-filter:blur(3px)}
+  .pause-overlay{background:#08080888;backdrop-filter:blur(3px);z-index:3}
   .pause-overlay span{font-size:32px;color:var(--lf-accent)}
   .pause-overlay strong{font:700 24px/1 var(--lf-heading)}
-  .pitch-hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:calc(100% - 24px);text-align:center;pointer-events:none;padding:7px 12px;border:1px solid #ffffff25;border-radius:20px;background:#080808b3;color:#fff;font:500 10px/1.4 var(--lf-body)}
+  .pitch-hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:calc(100% - 24px);text-align:center;pointer-events:none;padding:6px 11px;border:1px solid #ffffff25;border-radius:20px;background:#08080891;color:#fff;font:500 10px/1.4 var(--lf-body)}
   .fallback-note{margin:0;padding:12px;font-size:12px;color:var(--lf-muted)}
-  @media(max-width:600px){.view-bar{gap:7px;padding:6px}.scene-label{display:none}.cameras{width:100%}.cameras button{flex:1;padding:8px 7px}.surface{height:clamp(280px,calc(100svh - 410px),580px)}}
+  @media(max-width:600px){.view-bar{gap:7px;padding:3px 6px}.scene-label{display:none}.cameras{width:100%}.cameras button{flex:1;padding:8px 7px;font-size:11px}.surface{height:clamp(360px,calc(100svh - 330px),640px)}.pitch-hint{top:9px;font-size:9px;padding:5px 9px}}
+  @media(orientation:landscape) and (max-height:600px){.view-bar{padding:2px 10px}.surface{height:clamp(250px,calc(100svh - 120px),560px)}.pitch-hint{top:8px}}
   @media(prefers-reduced-motion:reduce){.surface *{scroll-behavior:auto}}
 </style>

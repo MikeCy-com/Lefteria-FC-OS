@@ -59,6 +59,21 @@ export function footballCameraPose(mode:FootballCamera,scenario:Pick<PassingScen
     const distance=radius/Math.sin(halfAngle)*1.04;
     return {fov,position:{x:0,y:distance*.86,z:distance*.51},target:{x:0,y:.25,z:0}};
   }
+  if(mode==='broadcast'){
+    // Keep active play in a stable television-style frame. A portrait display
+    // looks more along the field, leaving useful space ahead of the carrier;
+    // a wide display moves toward the touchline. Neither placement uses orbit
+    // input, so switching views cannot leave a hidden camera rotation behind.
+    const fov=49,ratio=Number.isFinite(aspect)&&aspect>0?aspect:1;
+    const radius=Math.min(11,Math.max(5.5,Math.min(scenario.width,scenario.height)/100*.47));
+    const halfAngle=Math.atan(Math.tan(fov*Math.PI/360)*Math.min(ratio,1));
+    const distance=radius/Math.sin(halfAngle);
+    const along=Math.max(.22,Math.min(.62,.62-(ratio-.65)*.34));
+    const across=Math.sqrt(1-along*along),horizontal=distance*Math.sqrt(1-.64*.64);
+    const target={x:centre.x+Math.max(-radius*.75,Math.min(radius*.75,-centre.x*.8)),y:.4,
+      z:centre.z+Math.max(-radius*.4,Math.min(radius*.4,-centre.z*.7))};
+    return {fov,position:{x:target.x-along*horizontal,y:target.y+distance*.64,z:target.z+across*horizontal},target};
+  }
   const angle=Number.isFinite(yaw)?yaw:0,tilt=Math.max(-.45,Math.min(.5,Number.isFinite(pitch)?pitch:0));
   const dx=Math.cos(angle),dz=Math.sin(angle);
   if(mode==='player')return {fov:72,

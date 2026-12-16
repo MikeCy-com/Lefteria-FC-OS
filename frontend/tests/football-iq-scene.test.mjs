@@ -25,7 +25,7 @@ test('tactical view fits every authorized pitch corner on portrait and desktop d
 
 test('real Three.js camera and raycaster project a visible pitch point back to the same engine centimetres',()=>{
  const target={x:700,y:800},world=scenarioToWorld(target,scenario);
- for(const mode of ['follow','player','tactical']){
+ for(const mode of ['broadcast','follow','player','tactical']){
   const camera=cameraFor(mode),ndc=new Vector3(world.x,0,world.z).project(camera);
   assert.ok(Math.abs(ndc.x)<1&&Math.abs(ndc.y)<1,'test uses a visible pitch point');
   const raycaster=new Raycaster();raycaster.setFromCamera(new Vector2(ndc.x,ndc.y),camera);
@@ -36,12 +36,43 @@ test('real Three.js camera and raycaster project a visible pitch point back to t
 
 test('camera look changes are bounded presentation values and leave the scenario/focus untouched',()=>{
  const focus={x:733,y:1227},before=structuredClone({scenario,focus});
- for(const mode of ['follow','player','tactical']){
+ for(const mode of ['broadcast','follow','player','tactical']){
   const normal=footballCameraPose(mode,scenario,focus,.6,0,0);
   const look=footballCameraPose(mode,scenario,focus,.6,Math.PI/2,1e9);
   assert.ok(Object.values(look.position).concat(Object.values(look.target)).every(Number.isFinite));
-  if(mode==='tactical')assert.deepEqual(normal,look);
+  if(mode==='tactical'||mode==='broadcast')assert.deepEqual(normal,look);
   else assert.notDeepEqual(normal.target,look.target);
  }
  assert.deepEqual({scenario,focus},before);
+});
+
+test('broadcast framing retains the carrier at field edges across phone, landscape and desktop layouts',()=>{
+ for(const s of [scenario,{...scenario,width:1200,height:800},{...scenario,width:6000,height:4000}]){
+  for(const aspect of [390/700,390/500,844/390,1440/800]){
+   for(const x of [s.contact_radius,s.width/2,s.width-s.contact_radius]){
+    for(const y of [s.contact_radius,s.height/2,s.height-s.contact_radius]){
+     const camera=cameraFor('broadcast',s,aspect,{x,y}),world=scenarioToWorld({x,y},s);
+     for(const height of [.1,1.8]){
+      const projection=new Vector3(world.x,height,world.z).project(camera);
+      assert.ok(Math.abs(projection.x)<.96&&Math.abs(projection.y)<.96,
+       `carrier remains visible on ${s.width}×${s.height}, aspect ${aspect}`);
+      assert.ok(projection.z>-1&&projection.z<1);
+     }
+    }
+   }
+  }
+ }
+});
+
+test('broadcast keeps the nearby passing choices visible without needing a look drag',()=>{
+ const focus={x:450,y:850};
+ for(const aspect of [390/700,390/500,844/390,1440/800]){
+  const camera=cameraFor('broadcast',scenario,aspect,focus);
+  for(const point of [focus,{x:1500,y:350},{x:800,y:1350}]){
+   const world=scenarioToWorld(point,scenario),projection=new Vector3(world.x,.8,world.z).project(camera);
+   assert.ok(Math.abs(projection.x)<.94&&Math.abs(projection.y)<.94,'carrier and two passing options remain readable');
+  }
+ }
+ const normal=footballCameraPose('broadcast',scenario,focus,1);
+ for(const aspect of [0,-1,NaN,Infinity])assert.deepEqual(footballCameraPose('broadcast',scenario,focus,aspect),normal);
 });
