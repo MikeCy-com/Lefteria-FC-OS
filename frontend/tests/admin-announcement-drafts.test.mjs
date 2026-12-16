@@ -409,7 +409,7 @@ test('archive pages and detail links preserve the published ID, organization, te
   const {validAnnouncementArchive,announcementArchiveHref,announcementDetailHref,announcementOffset}=
     await import('../src/lib/mobile/app-announcements.ts');
   const item={id:noticeId,organization_id:'lefteria_fc_academy',group_id:'lions',group_name:'Λέοντες',
-    title:'Αγώνας',body:'⚽'.repeat(240),published_at:'2026-12-07T12:00:00Z'};
+    title:'Αγώνας',body:'⚽'.repeat(240),published_at:'2026-12-07T12:00:00Z',audience:'both'};
   assert.ok(validAnnouncementArchive({announcements:[item],next_offset:null},0));
   assert.equal(validAnnouncementArchive({announcements:[{...item,body:'Α'.repeat(241)}],next_offset:null},0),false);
   assert.equal(validAnnouncementArchive({announcements:[{...item,organization_id:'unknown'}],next_offset:null},0),false);

@@ -7,10 +7,10 @@ public sealed record MobileChatReactionBody(string? Emoji,bool? Active);
 public sealed record MobileChatReactionSnapshotDto(Guid MessageId,IReadOnlyList<MobileChatReactionDto> Reactions);
 
 public sealed record MobileChatMessageDto(Guid Id,string OrganizationId,string GroupId,
-    Guid SenderId,string SenderName,string Content,DateTimeOffset CreatedAt,
+    Guid SenderId,string SenderName,string Content,DateTimeOffset CreatedAt,string Channel,
     DateTimeOffset? EditedAt=null,bool IsDeleted=false,long Version=1,
     IReadOnlyList<MobileChatReactionDto>? Reactions=null);
-public sealed record MobileChatPageDto(IReadOnlyList<MobileChatMessageDto> Messages,int? NextOffset);
+public sealed record MobileChatPageDto(IReadOnlyList<MobileChatMessageDto> Messages,int? NextOffset,string Channel);
 public sealed record MobileChatSendBody(string? Content);
 public sealed record MobileChatEditBody(string? Content,long Version);
 

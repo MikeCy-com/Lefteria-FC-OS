@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
 \ir family-team-messaging-checks.sql
+\ir player-team-directory-checks.sql
 \ir web-coach-family-report-checks.sql
 DO $family_teams$
 DECLARE
@@ -101,6 +102,7 @@ BEGIN
     result::text LIKE '%Other squad%' OR result::text LIKE '%Hidden staff title%' OR result::text LIKE '%ci-team-training-3%' OR
     NOT result->'today_rsvps' @> jsonb_build_array(jsonb_build_object('player_id',child,'status','going'))
     THEN RAISE EXCEPTION 'Wrong scoped projection %',result; END IF;
+  PERFORM pg_temp.verify_player_team_directory(player_actor,'35799500894',child,owner_id,team_group,'academy_group',remote_group,sibling);
   UPDATE club.calendar_responses SET actor_identity_id=NULL WHERE collection='availability' AND player_id=child;
   UPDATE club.calendar_responses SET actor_identity_id=coach WHERE collection='availability' AND player_id=sibling;
   result:=club.read_mobile_family_team(guardian_sid,1,guardian,parent_phone,'parent',expires,child,'academy_group',team_group);
@@ -153,6 +155,7 @@ BEGIN
     PERFORM club.read_mobile_family_team(guardian_sid,1,guardian,parent_phone,'parent',expires,'ci-team-first-player','academy_group',team_group);
     RAISE EXCEPTION 'First Team player matched Academy group via shared ID';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM pg_temp.verify_player_team_directory(player_actor,'35799500894','ci-team-first-player','lefteria_fc',team_group,'team',remote_group,NULL);
   PERFORM pg_temp.verify_web_family_reports(guardian,guardian_sid,parent_phone,expires,sibling,child,team_group,staff);
   UPDATE identity.training_mobile_sessions SET revoked_at=clock_timestamp() WHERE device_session_id=guardian_sid;
   BEGIN

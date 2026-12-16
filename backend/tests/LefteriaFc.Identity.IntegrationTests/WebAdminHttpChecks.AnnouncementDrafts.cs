@@ -55,14 +55,16 @@ internal sealed partial class WebAdminHttpChecks
                     draft.GetProperty("group_id").GetString()==roster.Team1 &&
                     draft.GetProperty("organization_id").GetString()=="lefteria_fc" &&
                     draft.GetProperty("status").GetString()=="draft" &&
+                    draft.GetProperty("audience").GetString()=="both" &&
                     draft.GetProperty("version").GetInt64()==1,
                     "FC announcement was not a private canonical draft.");
                 fcDraftId=draft.GetProperty("id").GetString()!;
             }
             using(var saved=await CreateDraft(client,login.Cookie,AcademyDraftsPath,
-                new{group_id=roster.Group2,title="Fixture Academy announcement",body="No notification delivered."}))
+                new{group_id=roster.Group2,title="Fixture Academy announcement",body="No notification delivered.",audience="players"}))
             {
                 var draft=await ExpectJsonAsync(saved,200);
+                Require(draft.GetProperty("audience").GetString()=="players","Explicit draft audience was not persisted.");
                 academyDraftId=draft.GetProperty("id").GetString()!;
             }
 
@@ -84,6 +86,7 @@ internal sealed partial class WebAdminHttpChecks
             {
                 var response=await ExpectJsonAsync(academy,200);
                 Require(response.GetProperty("drafts").GetArrayLength()==1 &&
+                    response.GetProperty("drafts")[0].GetProperty("audience").GetString()=="players" &&
                     !response.GetRawText().Contains(roster.Team1,StringComparison.Ordinal),
                     "Academy draft list leaked FC draft.");
             }
@@ -103,7 +106,9 @@ internal sealed partial class WebAdminHttpChecks
                 new{group_id=roster.Team1,title="",body="Invalid"},
                 new{group_id=roster.Team1,title=" padded ",body="Invalid"},
                 new{group_id=roster.Team1,title="Valid",body=" "},
-                new{group_id=roster.Team1,title="Valid",body=new string('a',4001)}
+                new{group_id=roster.Team1,title="Valid",body=new string('a',4001)},
+                new{group_id=roster.Team1,title="Valid",body="Invalid audience",audience="everyone"},
+                new{group_id=roster.Team1,title="Valid",body="Invalid audience",audience=" players "}
             })
                 using(var denied=await CreateDraft(client,login.Cookie,FcDraftsPath,invalid))
                     await ExpectJsonAsync(denied,422,"invalid_announcement_draft");
@@ -262,11 +267,13 @@ internal sealed partial class WebAdminHttpChecks
                     item.GetProperty("organization_id").GetString()=="lefteria_fc" &&
                     item.GetProperty("group_id").GetString()==roster.Team1 &&
                     item.GetProperty("status").GetString()=="published" &&
+                    item.GetProperty("audience").GetString()=="both" &&
                     item.GetProperty("version").GetInt64()==1,
                     "Published FC announcement had an invalid canonical target or version.");
             }
             using(var published=await CreateDraft(client,login.Cookie,academyPublish,new{version=2}))
-                await ExpectJsonAsync(published,200);
+                Require((await ExpectJsonAsync(published,200)).GetProperty("audience").GetString()=="players",
+                    "Publication widened the targeted draft audience.");
             Require(await database.AppAnnouncementCountAsync("lefteria_fc")==1 &&
                 await database.AppAnnouncementCountAsync("lefteria_fc_academy")==1 &&
                 await database.AppAnnouncementNotificationEventCountAsync("lefteria_fc")==1 &&

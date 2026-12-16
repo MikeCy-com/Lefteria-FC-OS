@@ -13,14 +13,16 @@ export async function verifyChatHistory(page, origin, bearer) {
       id:conversation,organization_id:org,group_id:group,status:'accepted',is_initiator:false,
       partner_id:'33333333-3333-4333-8333-333333333333',partner_role:'parent',partner_name:'Μέλος ελέγχου'
     }]}],
-    ...messages.map(path=>[path,{messages:[],next_offset:null}])
+    [messages[0],{channel:'shared',messages:[],next_offset:null}],
+    [messages[1],{messages:[],next_offset:null}]
   ]);
   const reads=[];
   await page.route('**/api/mobile/**',async route=>{
-    const request=route.request(), path=new URL(request.url()).pathname;
+    const request=route.request(), url=new URL(request.url()), path=url.pathname;
     if(!fixtures.has(path))return route.fallback();
     assert.equal(request.method(),'GET');
     assert.equal(request.headers().authorization,bearer);
+    if(path===messages[0])assert.equal(url.searchParams.get('channel'),'shared');
     reads.push(path);
     return route.fulfill({json:fixtures.get(path)});
   });
@@ -39,7 +41,10 @@ export async function verifyChatHistory(page, origin, bearer) {
     const heading=chat.getByRole('heading',{name,exact:true});
     await heading.waitFor();
     assert.equal(await page.getByTestId('bottom-tab-chat').getAttribute('aria-current'),'location');
-    if(mode==='groups')assert.equal(new URL(page.url()).searchParams.get('organization_id'),org);
+    if(mode==='groups'){
+      assert.equal(new URL(page.url()).searchParams.get('organization_id'),org);
+      assert.equal(new URL(page.url()).searchParams.get('channel'),'shared');
+    }
     await page.goBack();
     await row.waitFor();
     assert.equal(page.url(),directory);
@@ -66,7 +71,8 @@ export async function verifyChatHistory(page, origin, bearer) {
     await headerBack.waitFor({state:'visible'});
     await headerBack.click();
     await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='chat'&&
-      (mode==='groups'?!url.searchParams.has('chat_mode'):url.searchParams.get('chat_mode')==='private')&&
+      url.searchParams.get('chat_mode')===mode&&
+      (mode!=='groups'||url.searchParams.get('channel')==='shared')&&
       !url.searchParams.has(param));
     await row.waitFor();
     await page.reload();

@@ -4,12 +4,21 @@ import {CHAT_REACTION_EMOJIS,type ChatReaction} from './chat-actions.ts';
 
 export type GroupChatReaction={emoji:ChatReaction;count:number;mine:boolean};
 export type GroupChatReactionSnapshot={message_id:string;reactions:GroupChatReaction[]};
-export type GroupChatRoom = {organization_id:string;group_id:string;kind:'team'|'academy_group';name:string};
+export type GroupChatChannel='shared'|'players';
+export function validGroupChatChannel(value:unknown):value is GroupChatChannel {
+  return value==='shared'||value==='players';
+}
+export function canUsePlayersChannel(role:unknown):boolean {
+  return role==='player'||role==='coach'||role==='management';
+}
+export type GroupChatRoom = {organization_id:string;group_id:string;kind:'team'|'academy_group';name:string;channel?:GroupChatChannel};
+export function groupChatChannel(room:GroupChatRoom):GroupChatChannel {return room.channel??'shared';}
 export type GroupChatMessage = {id:string;organization_id:string;group_id:string;
+  channel:GroupChatChannel;
   sender_id:string;sender_name:string;content:string;created_at:string;
   edited_at:string|null;is_deleted:boolean;version:number;
   reactions:GroupChatReaction[]};
-export type GroupChatPage = {messages:GroupChatMessage[];next_offset:number|null};
+export type GroupChatPage = {channel:GroupChatChannel;messages:GroupChatMessage[];next_offset:number|null};
 
 const value=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,max:number):v is string=>typeof v==='string'&&v.length>0&&v.length<=max;
@@ -17,7 +26,8 @@ export function validRoom(v:unknown):v is GroupChatRoom {
   if(!value(v))return false;
   return (v.organization_id==='lefteria_fc'&&v.kind==='team'||
     v.organization_id==='lefteria_fc_academy'&&v.kind==='academy_group')&&
-    text(v.group_id,128)&&/^[a-zA-Z0-9_-]+$/.test(v.group_id)&&text(v.name,200);
+    text(v.group_id,128)&&/^[a-zA-Z0-9_-]+$/.test(v.group_id)&&text(v.name,200)&&
+    (v.channel===undefined||validGroupChatChannel(v.channel));
 }
 export function validChatDirectory(v:unknown):v is {ready:true;groups:{id:string;organization_id:string;kind:'team'|'academy_group';name:string}[]} {
   if(!value(v)||v.ready!==true||!Array.isArray(v.groups)||v.groups.length>150)return false;
@@ -46,6 +56,7 @@ export function validReactionSnapshot(v:unknown,messageId:string):v is GroupChat
 export function validMessage(v:unknown,room:GroupChatRoom):v is GroupChatMessage {
   return value(v)&&typeof v.id==='string'&&/^[a-f0-9-]{36}$/i.test(v.id)&&
     v.organization_id===room.organization_id&&v.group_id===room.group_id&&
+    validGroupChatChannel(v.channel)&&v.channel===groupChatChannel(room)&&
     text(v.sender_id,36)&&text(v.sender_name,200)&&
     typeof v.is_deleted==='boolean'&&Number.isSafeInteger(v.version)&&(v.version as number)>=1&&
     (v.edited_at===null||(text(v.edited_at,64)&&!Number.isNaN(Date.parse(v.edited_at))))&&
@@ -54,7 +65,8 @@ export function validMessage(v:unknown,room:GroupChatRoom):v is GroupChatMessage
     text(v.created_at,64)&&!Number.isNaN(Date.parse(v.created_at));
 }
 export function validPage(v:unknown,room:GroupChatRoom):v is GroupChatPage {
-  return value(v)&&Array.isArray(v.messages)&&v.messages.length<=50&&
+  return value(v)&&validGroupChatChannel(v.channel)&&v.channel===groupChatChannel(room)&&
+    Array.isArray(v.messages)&&v.messages.length<=50&&
     v.messages.every((m:unknown)=>validMessage(m,room))&&
     (v.next_offset===null||(Number.isInteger(v.next_offset)&&
       (v.next_offset as number)>=0&&(v.next_offset as number)<=100050));

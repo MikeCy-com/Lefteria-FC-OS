@@ -161,7 +161,7 @@ export async function verifyPlayerSchool3d(browser,base,artifacts){
     const value=await app.page.evaluate(()=>({viewport:innerWidth,width:document.documentElement.scrollWidth}));
     assert.ok(value.width<=value.viewport,`Page overflow: ${JSON.stringify(value)}`);
     const actual=await app.page.locator('[data-testid^="bottom-tab-"]').evaluateAll(nodes=>nodes.map(node=>({id:node.dataset.testid,width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height})));
-    assert.deepEqual(actual.map(item=>item.id),['home','traininghub','calendar','matches','profile'].map(tab=>'bottom-tab-'+tab));
+    assert.deepEqual(actual.map(item=>item.id),['home','calendar','traininghub','team','profile'].map(tab=>'bottom-tab-'+tab));
     assert.ok(actual.every(item=>item.width>=44&&item.height>=44),'Primary destinations retain 44px targets');
     assert.equal(await app.page.getByTestId('bottom-tab-traininghub').getAttribute('aria-current'),'page');
     assert.equal(await app.page.getByTestId('mobile-create-post').count(),0,'School has no sixth player action');

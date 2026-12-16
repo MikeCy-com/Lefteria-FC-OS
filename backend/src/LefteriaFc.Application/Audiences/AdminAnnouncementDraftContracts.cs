@@ -3,7 +3,7 @@ namespace LefteriaFc.Application.Audiences;
 // Drafts never enumerate player/guardian contacts or dispatch to anyone.
 // Target group remains a canonical ID, resolved again at eventual publish.
 public sealed record AdminAnnouncementDraftCommand(
-    string? GroupId,string? Title,string? Body);
+    string? GroupId,string? Title,string? Body,string? Audience=null);
 public sealed record AdminAnnouncementMediaDto(Guid Id,string Kind,string FileName,
     string ContentType,int Size);
 public sealed record AdminAnnouncementMediaUploadBody(string? Kind,string? FileName,
@@ -13,13 +13,13 @@ public sealed record AdminAnnouncementMediaMutationDto(string AnnouncementId,lon
 
 public sealed record AdminAnnouncementDraftDto(
     string Id,string OrganizationId,string GroupId,string Title,string Body,
-    string Status,long Version,IReadOnlyList<AdminAnnouncementMediaDto>? Media=null);
+    string Status,long Version,IReadOnlyList<AdminAnnouncementMediaDto>? Media=null,string Audience="both");
 public sealed record AdminAnnouncementDraftsDto(
     string OrganizationId,IReadOnlyList<AdminAnnouncementDraftDto> Drafts);
 public sealed record AdminAnnouncementPublishBody(long Version);
 public sealed record AdminAppAnnouncementDto(string Id,string OrganizationId,string GroupId,
     string Title,string Body,DateTimeOffset PublishedAt,string Status,long Version,
-    IReadOnlyList<AdminAnnouncementMediaDto>? Media=null);
+    IReadOnlyList<AdminAnnouncementMediaDto>? Media=null,string Audience="both");
 public sealed record AdminAppAnnouncementsDto(string OrganizationId,
     IReadOnlyList<AdminAppAnnouncementDto> Announcements);
 public sealed record AdminAppAnnouncementRemovedDto(string Id,bool Removed,long Version);

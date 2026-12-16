@@ -690,6 +690,7 @@ BEGIN
                   'hub.publish_admin_player_quiz(text,text,uuid)'::regprocedure,
                   'hub.withdraw_admin_player_quiz(text,text,uuid)'::regprocedure,
                   'club.create_admin_announcement_draft(text,text,text,text,text,text)'::regprocedure,
+                  'club.create_admin_announcement_draft(text,text,text,text,text,text,text)'::regprocedure,
                   'club.read_admin_announcement_drafts(text,text)'::regprocedure,
                   'club.publish_admin_app_announcement(text,text,text,bigint)'::regprocedure,
                   'club.read_admin_app_announcements(text,text)'::regprocedure,

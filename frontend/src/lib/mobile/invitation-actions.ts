@@ -1,7 +1,10 @@
-import type {PrivateConversation} from './private-chat.ts';
+import {validPrivateConversationForRole,type PrivateConversation} from './private-chat.ts';
 import type {MobileRole} from './navigation.ts';
 
-export function canOpenPrivateChat(role:unknown):role is 'parent'|'coach'|'management' {
+export function canOpenPrivateChat(role:unknown):role is 'parent'|'coach'|'management'|'player' {
+  return role==='parent'||role==='coach'||role==='management'||role==='player';
+}
+export function canStartPrivateChat(role:unknown):role is 'parent'|'coach'|'management' {
   return role==='parent'||role==='coach'||role==='management';
 }
 export function privateChatMode(role:MobileRole|null,requested:string|null):'groups'|'private' {
@@ -13,6 +16,7 @@ export function privateChatMode(role:MobileRole|null,requested:string|null):'gro
 export function pendingPrivateInvitations(rows:PrivateConversation[],role:MobileRole,
   organizationId:string|null):number {
   if(!canOpenPrivateChat(role))throw new Error('Private chat is unavailable.');
+  if(rows.some(row=>!validPrivateConversationForRole(row,role)))throw new Error('Unexpected private conversation role.');
   if(role==='management'&&!organizationId)throw new Error('Organization required.');
   if(role==='management'&&rows.some(row=>row.organization_id!==organizationId))
     throw new Error('Unexpected invitation organization.');

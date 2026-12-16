@@ -22,64 +22,64 @@ public static class MobileGroupChatEndpoints
             })
             .WithName("GetMobileChatUnreadSummary").Produces<MobileChatUnreadSummaryDto>().WithMobileErrors();
         chat.MapGet("/groups/{organization}/{group}/messages",(
-                string organization,string group,string? offset,HttpContext context,
+                string organization,string group,string? offset,string? channel,HttpContext context,
                 PostgresMobileGroupChatStore store,CancellationToken token)=>
             MobileIdentityEndpoints.Execute(
                 ()=>store.MessagesAsync(MobilePrincipal.Read(context.User),
-                    organization,group,ParseOffset(context,offset),token),context))
+                    organization,group,ParseOffset(context,offset),token,ParseChannel(context,channel)),context))
             .WithName("GetMobileChatMessages").Produces<MobileChatPageDto>().WithMobileErrors();
 
         chat.MapPost("/groups/{organization}/{group}/messages",(
-                string organization,string group,MobileChatSendBody body,HttpContext context,
+                string organization,string group,MobileChatSendBody body,string? channel,HttpContext context,
                 PostgresMobileGroupChatStore store,CancellationToken token)=>
             MobileIdentityEndpoints.Execute(
                 ()=>store.SendAsync(MobilePrincipal.Read(context.User),
-                    organization,group,body.Content,token),context))
+                    organization,group,body.Content,token,ParseChannel(context,channel)),context))
             .WithName("SendMobileChatMessage").Produces<MobileChatMessageDto>()
             .Produces(StatusCodes.Status413PayloadTooLarge).WithMobileErrors();
         chat.MapPut("/groups/{organization}/{group}/messages/{messageId:guid}",(
-                string organization,string group,Guid messageId,MobileChatEditBody body,
+                string organization,string group,Guid messageId,MobileChatEditBody body,string? channel,
                 HttpContext context,PostgresMobileGroupChatStore store,CancellationToken token)=>
             MobileIdentityEndpoints.Execute(
                 ()=>store.EditAsync(MobilePrincipal.Read(context.User),
-                    organization,group,messageId,body.Version,body.Content,token),context))
+                    organization,group,messageId,body.Version,body.Content,token,ParseChannel(context,channel)),context))
             .WithName("EditMobileChatMessage").Produces<MobileChatMessageDto>()
             .Produces<MobileAuthError>(StatusCodes.Status409Conflict).WithMobileErrors();
 
         chat.MapDelete("/groups/{organization}/{group}/messages/{messageId:guid}",(
-                string organization,string group,Guid messageId,string? version,HttpContext context,
+                string organization,string group,Guid messageId,string? version,string? channel,HttpContext context,
                 PostgresMobileGroupChatStore store,CancellationToken token)=>
             MobileIdentityEndpoints.Execute(
                 ()=>store.DeleteAsync(MobilePrincipal.Read(context.User),
-                    organization,group,messageId,ParseVersion(context,version),token),context))
+                    organization,group,messageId,ParseVersion(context,version),token,ParseChannel(context,channel)),context))
             .WithName("DeleteMobileChatMessage").Produces<MobileChatMessageDto>()
             .Produces<MobileAuthError>(StatusCodes.Status409Conflict).WithMobileErrors();
 
         chat.MapPost("/groups/{organization}/{group}/messages/{messageId:guid}/reactions",(
                 string organization,string group,Guid messageId,
-                MobileChatReactionBody body,HttpContext context,
+                MobileChatReactionBody body,string? channel,HttpContext context,
                 PostgresMobileGroupChatStore store,CancellationToken token)=>
             MobileIdentityEndpoints.Execute(
                 ()=>store.SetReactionAsync(MobilePrincipal.Read(context.User),
-                    organization,group,messageId,body.Emoji,body.Active,token),context))
+                    organization,group,messageId,body.Emoji,body.Active,token,ParseChannel(context,channel)),context))
             .WithName("SetMobileChatReaction")
             .Produces<MobileChatReactionSnapshotDto>().WithMobileErrors();
 
         chat.MapPost("/groups/{organization}/{group}/messages/{messageId:guid}/seen",(
-                string organization,string group,Guid messageId,MobileChatSeenBody body,
+                string organization,string group,Guid messageId,MobileChatSeenBody body,string? channel,
                 HttpContext context,PostgresMobileGroupChatStore store,CancellationToken token)=>
             MobileIdentityEndpoints.Execute(
                 ()=>store.AcknowledgeReadAsync(MobilePrincipal.Read(context.User),
-                    organization,group,messageId,body.Version,token),context))
+                    organization,group,messageId,body.Version,token,ParseChannel(context,channel)),context))
             .WithName("AcknowledgeMobileChatRead")
             .Produces<MobileChatSeenAckDto>().WithMobileErrors();
 
         chat.MapGet("/groups/{organization}/{group}/messages/{messageId:guid}/readers",(
-                string organization,string group,Guid messageId,HttpContext context,
+                string organization,string group,Guid messageId,string? channel,HttpContext context,
                 PostgresMobileGroupChatStore store,CancellationToken token)=>
             MobileIdentityEndpoints.Execute(
                 ()=>store.ReadersAsync(MobilePrincipal.Read(context.User),
-                    organization,group,messageId,token),context))
+                    organization,group,messageId,token,ParseChannel(context,channel)),context))
             .WithName("GetMobileChatReaders")
             .Produces<MobileChatReadersDto>().WithMobileErrors();
 
@@ -94,6 +94,15 @@ public static class MobileGroupChatEndpoints
             throw new MobileAuthException(MobileAuthFaultKind.Validation,
                 MobileAuthErrorCode.InvalidInput,"Invalid message version.");
         return number;
+    }
+
+    private static string ParseChannel(HttpContext context,string? raw)
+    {
+        if(context.Request.Query["channel"].Count>1 ||
+            (raw is not null && raw is not ("shared" or "players")))
+            throw new MobileAuthException(MobileAuthFaultKind.Validation,
+                MobileAuthErrorCode.InvalidInput,"Invalid message channel.");
+        return raw??"shared";
     }
 
     private static int ParseOffset(HttpContext context,string? raw)

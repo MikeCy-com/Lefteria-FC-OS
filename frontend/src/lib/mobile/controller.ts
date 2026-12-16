@@ -4,6 +4,7 @@ import {readMatchBallot} from './fan-match-ballot.ts';
 import { readPredictionBoard, readPredictionFixtures, validScore, type ScoreGuess } from './fan-predictions.ts';
 import {combinedManagement,managementReady,managementOwner,managementPollOwners} from './management-scope.ts';
 import { readGuardianOptions, readParentTeams, readParentTeamDetail, type TeamKind } from './parent-team.ts';
+import {readPlayerTeams,readPlayerTeamDetail,type PlayerTeamDirectory,type PlayerTeamDetail,type PlayerTeamKind,type PlayerTeamSession} from './player-team.ts';
 import { clubToday } from './calendar.ts';
 import { verifiedGuardianChildProgress } from './parent-child-progress.ts';
 import {networkId,networkOwner,networkPage,networkMail,type NetworkView,type NetworkAction} from './fan-community-network.ts';
@@ -67,11 +68,11 @@ import {validCelebrationKeys,validMatchdayAwards,type MatchdayAwardsPage,validMa
 import {validActivityFilter,validActivityPage,type ActivityFilter,type NotificationActivityPage} from './notification-activity.ts';
 import {validAppNotificationInbox,validNotificationUnreadSummary,type NotificationUnreadSummary,type AppNotificationInbox} from './notification-inbox.ts';
 import {validDevicePushConfig,type DevicePushConfig} from './web-push.ts';
-import {validAnnouncementArchive,type AnnouncementArchivePage,validAppAnnouncementPage,validAppAnnouncementReactionSnapshot,
+import {announcementAudienceAllows,validAnnouncementArchive,type AnnouncementArchivePage,validAppAnnouncementPage,validAppAnnouncementReactionSnapshot,
   validAppAnnouncementMedia,validAppAnnouncementMediaDownload,
   type AppAnnouncementPage,type AppAnnouncementReactionSnapshot,
   type AppAnnouncementMedia} from './app-announcements.ts';
-import {validPrivateContact,validPrivateContacts,validPrivateConversation,
+import {validPrivateContact,validPrivateContacts,validPrivateContactsForRole,validPrivateConversation,validPrivateConversationForRole,validPrivateInboxForRole,
   validPrivateInbox,validPrivateMessage,validPrivatePage,validPrivateText,validUuid,
   type PrivateContact,type PrivateConversation,type PrivateMessage,type PrivatePage
 } from './private-chat.ts';
@@ -82,7 +83,7 @@ import { isMobileRole, type MobileRole } from './navigation.ts';
 import type { FanRegistrationForm, MobileIdentityOption, MobileLoginStep, RememberDays } from './components/component-types.ts';
 import type { MobileSessionStorage } from './session.ts';
 import { calendarItemKey, isAvailabilityStatus, isCalendarDate, isCalendarKind, isCalendarMonth } from './calendar.ts';
-import {canOpenPrivateChat,pendingFamilyInvitationCount,pendingPrivateInvitations} from './invitation-actions.ts';
+import {canOpenPrivateChat,canStartPrivateChat,pendingFamilyInvitationCount,pendingPrivateInvitations} from './invitation-actions.ts';
 import type { AvailabilityStatus, CalendarLoadStatus, MobileCalendar, MobileCalendarItem, MobileCalendarResponses } from './calendar.ts';
 
 type User = components['schemas']['MobileUserDto'];
@@ -252,6 +253,7 @@ export function createMobileAuthController(options: {
   let token: string | null = null;
   let pendingCode: string | null = null;
   let revision = 0;
+  const verifiedPlayerChannels=new Map<string,{bearer:string|null;revision:number}>();
   // In-memory throttle only, scoped to the current authentication revision.
   // The database independently deduplicates per learner/week.
   let cohortSignalRevision=-1,cohortSignalAfter=0;
@@ -332,6 +334,7 @@ export function createMobileAuthController(options: {
   }
 
   function anonymous(error: string | null = null) {
+    verifiedPlayerChannels.clear();
     clearPlayerOptions();
     clearCalendar();
     clearFamily();
@@ -415,6 +418,13 @@ export function createMobileAuthController(options: {
     return '/api/mobile/chat/groups/'+encodeURIComponent(room.organization_id)+'/'+encodeURIComponent(room.group_id)+'/messages';
   }
 
+  function chatChannelQuery(room:GroupChatRoom, values:Record<string,string>={}) {
+    if(!validRoom(room))throw new Error('Invalid chat room.');
+    if(room.channel==='players'&&!['player','coach','management'].includes(state.user?.role??''))
+      throw new Error('Player channel scope required.');
+    return '?'+new URLSearchParams({...values,channel:room.channel??'shared'}).toString();
+  }
+
   function rememberValid(value: RememberDays) {
     return value === null || value === 30 || value === 60 || value === 90;
   }
@@ -429,6 +439,7 @@ export function createMobileAuthController(options: {
     validateUser(user);
     const roles = validRoles(user.available_roles);
     if (!user.current_role_available || state.user?.id !== user.id || state.user?.role !== user.role || state.user?.phone !== user.phone) {
+      verifiedPlayerChannels.clear();
       clearPlayerOptions();
       clearCalendar();
     }
@@ -2256,6 +2267,50 @@ export function createMobileAuthController(options: {
         }
       };
     },
+    playerTeamSession(identityId:string):PlayerTeamSession|null {
+      const actor=state.user,bearer=token,actorRevision=revision;
+      let directory:PlayerTeamDirectory|null=null;
+      const isCurrent=()=>!!actor&&!!bearer&&actor.id===identityId&&actor.role==='player'&&
+        calendarScopeCurrent(actor,bearer,null)&&!state.busy&&revision===actorRevision&&
+        state.user?.linked_player_id===actor.linked_player_id;
+      if(!isCurrent())return null;
+      const changed=()=>new Error('Η πρόσβαση στην ομάδα άλλαξε.');
+      async function request<T>(signal:AbortSignal,send:()=>Promise<{data?:unknown;error?:unknown;response:Response}>,read:(raw:unknown)=>T|null) {
+        if(!isCurrent()||signal.aborted)throw changed();
+        try {
+          const response=await send();
+          if(!isCurrent()||signal.aborted)throw changed();
+          return read(responseData(response));
+        } catch(error) {
+          if(!isCurrent()||signal.aborted)throw error;
+          if(error instanceof ApiFailure) {
+            if(error.status===401){endSession(error.message);return null;}
+            if(error.status===403&&error.code==='account_unavailable'){revokeCurrentRole(error.message);return null;}
+            if(error.status===403||error.status===404)return null;
+          }
+          throw error;
+        }
+      }
+      const options=(signal:AbortSignal)=>({headers:authorization(),cache:'no-store' as const,signal});
+      return {isCurrent,
+        async teams(signal:AbortSignal):Promise<PlayerTeamDirectory|null> {
+          directory=null;
+          const result=await request(signal,()=>api.GET('/api/mobile/player/teams',options(signal)),
+            raw=>readPlayerTeams(raw,identityId));
+          if(!isCurrent()||signal.aborted)throw changed();
+          if(result&&actor?.linked_player_id&&result.player_id!==actor.linked_player_id)return null;
+          directory=result;
+          return result;
+        },
+        detail(kind:PlayerTeamKind,teamId:string,signal:AbortSignal):Promise<PlayerTeamDetail|null> {
+          const verified=directory;
+          if(!verified||!verified.teams.some(team=>team.kind===kind&&team.id===teamId))return Promise.resolve(null);
+          return request(signal,()=>api.GET('/api/mobile/player/teams/{kind}/{team_id}',{
+            ...options(signal),params:{path:{kind,team_id:teamId}}
+          }),raw=>directory===verified?readPlayerTeamDetail(raw,verified,kind,teamId,clubToday()):null);
+        }
+      };
+    },
     guardianTeamSession(identityId:string, childId:string) {
       const actor=state.user, bearer=token, actorRevision=revision, linksRevision=familyRevision;
       const child=state.family?.children.find(item=>item.id===childId);
@@ -2985,7 +3040,8 @@ export function createMobileAuthController(options: {
       if(!calendarScopeCurrent(identity,bearer,owner)||
         (identity.role==='management'&&state.organization?.requires_organization_selection)||
         !validActivityPage(result,filter,offset,canOpenPrivateChat(identity.role),
-          identity.role==='management'?owner:null))
+          identity.role==='management'?owner:null)||
+        (identity.role==='parent'&&result.items.some(item=>item.channel==='players')))
         throw new Error('Unverified notification activity.');
       return result;
     },
@@ -3003,7 +3059,7 @@ export function createMobileAuthController(options: {
       if(!Number.isSafeInteger(offset)||offset<0||offset>100000)
         throw new Error('Invalid notification page.');
       const result=await chatRequest('/api/mobile/app/notifications?offset='+offset);
-      if(!validAppNotificationInbox(result))
+      if(!validAppNotificationInbox(result)||result.notifications.some(item=>!announcementAudienceAllows(item.audience,state.user?.role)))
         throw new Error('Unverified notification inbox.');
       return result;
     },
@@ -3011,7 +3067,7 @@ export function createMobileAuthController(options: {
       if(!Number.isSafeInteger(offset)||offset<0||offset>100000||offset%20!==0)
         throw new Error('Μη έγκυρη σελίδα ανακοινώσεων.');
       const result=await chatRequest('/api/mobile/app/announcements?offset='+offset);
-      if(!validAnnouncementArchive(result,offset))throw new Error('Μη έγκυρη λίστα ανακοινώσεων.');
+      if(!validAnnouncementArchive(result,offset)||result.announcements.some(item=>!announcementAudienceAllows(item.audience,state.user?.role)))throw new Error('Μη έγκυρη λίστα ανακοινώσεων.');
       return result;
     },
     async getAppAnnouncementById(room:GroupChatRoom,notice:string):Promise<AppAnnouncementPage> {
@@ -3019,7 +3075,7 @@ export function createMobileAuthController(options: {
       const result=await chatRequest('/api/mobile/app/announcements/'+encodeURIComponent(room.organization_id)+
         '/'+encodeURIComponent(room.group_id)+'?notice='+encodeURIComponent(notice));
       if(!validAppAnnouncementPage(result,room)||result.next_offset!==null||result.announcements.length!==1||
-          result.announcements[0].id!==notice)throw new Error('Η ανακοίνωση δεν είναι διαθέσιμη.');
+          result.announcements[0].id!==notice||!announcementAudienceAllows(result.announcements[0].audience,state.user?.role))throw new Error('Η ανακοίνωση δεν είναι διαθέσιμη.');
       return result;
     },
     async getAppAnnouncements(room:GroupChatRoom,offset=0):Promise<AppAnnouncementPage> {
@@ -3028,7 +3084,7 @@ export function createMobileAuthController(options: {
       const path='/api/mobile/app/announcements/'+encodeURIComponent(room.organization_id)+
         '/'+encodeURIComponent(room.group_id)+'?offset='+offset;
       const result=await chatRequest(path);
-      if(!validAppAnnouncementPage(result,room))
+      if(!validAppAnnouncementPage(result,room)||result.announcements.some(item=>!announcementAudienceAllows(item.audience,state.user?.role)))
         throw new Error('Unverified app announcement response.');
       return result;
     },
@@ -3101,20 +3157,25 @@ export function createMobileAuthController(options: {
     },
     async getChatMessages(room:GroupChatRoom,offset=0):Promise<GroupChatPage> {
       if(!Number.isInteger(offset)||offset<0||offset>100000)throw new Error('Invalid page.');
-      const result=await chatRequest(chatRoomPath(room)+'?offset='+offset);
+      const result=await chatRequest(chatRoomPath(room)+chatChannelQuery(room,{offset:String(offset)}));
       if(!validPage(result,room))throw new Error('Invalid chat messages response.');
+      if(room.channel==='players')verifiedPlayerChannels.set(chatRoomPath(room),{bearer:token,revision});
       return result;
     },
     async sendChatMessage(room:GroupChatRoom,content:string):Promise<GroupChatMessage> {
+      if(room.channel==='players'){
+        const proof=verifiedPlayerChannels.get(chatRoomPath(room));
+        if(!proof||proof.bearer!==token||proof.revision!==revision)throw new Error('Reload the verified players channel before sending.');
+      }
       if(!validTextMessage(content))throw new Error('Invalid chat message.');
-      const result=await chatRequest(chatRoomPath(room),'POST',{content});
+      const result=await chatRequest(chatRoomPath(room)+chatChannelQuery(room),'POST',{content});
       if(!validMessage(result,room))throw new Error('Server did not confirm message.');
       return result;
     },
     async editChatMessage(room:GroupChatRoom,messageId:string,version:number,content:string):Promise<GroupChatMessage> {
       if(!/^[a-f0-9-]{36}$/i.test(messageId)||!Number.isSafeInteger(version)||version<1||
          !validTextMessage(content))throw new Error('Invalid message edit.');
-      const result=await chatRequest(chatRoomPath(room)+'/'+encodeURIComponent(messageId),'PUT',{content,version});
+      const result=await chatRequest(chatRoomPath(room)+'/'+encodeURIComponent(messageId)+chatChannelQuery(room),'PUT',{content,version});
       if(!validMessage(result,room)||result.id!==messageId||
          result.version!==version+1||result.is_deleted||result.content!==content)
         throw new Error('Server did not confirm message edit.');
@@ -3124,7 +3185,7 @@ export function createMobileAuthController(options: {
       if(!/^[a-f0-9-]{36}$/i.test(messageId)||!Number.isSafeInteger(version)||version<1)
         throw new Error('Invalid message deletion.');
       const result=await chatRequest(chatRoomPath(room)+'/'+encodeURIComponent(messageId)+
-        '?version='+version,'DELETE');
+        chatChannelQuery(room,{version:String(version)}),'DELETE');
       if(!validMessage(result,room)||result.id!==messageId||
         result.version!==version+1||!result.is_deleted||result.content!=='')
         throw new Error('Server did not confirm message deletion.');
@@ -3136,7 +3197,7 @@ export function createMobileAuthController(options: {
          !['👍','❤️','😂','⚽','👏','🎉','🙏','🔥'].includes(emoji)||
          typeof active!=='boolean')throw new Error('Invalid reaction request.');
       const response=await chatRequest(
-        chatRoomPath(room)+'/'+encodeURIComponent(messageId)+'/reactions',
+        chatRoomPath(room)+'/'+encodeURIComponent(messageId)+'/reactions'+chatChannelQuery(room),
         'POST',{emoji,active});
       if(!validReactionSnapshot(response,messageId) ||
          response.reactions.some(r=>r.emoji===emoji && r.mine!==active) ||
@@ -3149,7 +3210,7 @@ export function createMobileAuthController(options: {
         throw new Error('Invalid receipt ID or version.');
       // Explicit POST after verified visibility; fetching a message never
       // creates a read receipt.
-      const result=await chatRequest(chatRoomPath(room)+'/'+encodeURIComponent(messageId)+'/seen','POST',{version});
+      const result=await chatRequest(chatRoomPath(room)+'/'+encodeURIComponent(messageId)+'/seen'+chatChannelQuery(room),'POST',{version});
       if(!result||typeof result!=='object'||Array.isArray(result)||
          !('message_id' in result)||result.message_id!==messageId||
          !('seen' in result)||result.seen!==true||
@@ -3159,33 +3220,41 @@ export function createMobileAuthController(options: {
     },
     async getChatReaders(room:GroupChatRoom,messageId:string):Promise<unknown> {
       if(!/^[a-f0-9-]{36}$/i.test(messageId))throw new Error('Invalid receipt ID.');
-      const result=await chatRequest(chatRoomPath(room)+'/'+encodeURIComponent(messageId)+'/readers');
+      const result=await chatRequest(chatRoomPath(room)+'/'+encodeURIComponent(messageId)+'/readers'+chatChannelQuery(room));
       if(!validReaders(result,150))throw new Error('Unexpected verified readers format.');
       return result;
     },
     async getPrivateContacts(room:GroupChatRoom):Promise<PrivateContact[]> {
+      const actor=state.user;
+      if(!actor||!canStartPrivateChat(actor.role))throw new Error('Private invitation scope required.');
       if(!validRoom(room))throw new Error('Invalid shared room.');
       const q=new URLSearchParams({organization:room.organization_id,group:room.group_id});
       const result=await chatRequest('/api/mobile/private/contacts?'+q.toString());
-      if(!validPrivateContacts(result))throw new Error('Invalid private contacts.');
+      if(!validPrivateContactsForRole(result,actor.role))throw new Error('Invalid private contacts.');
       return result.contacts;
     },
     async getPrivateConversations():Promise<PrivateConversation[]> {
+      const actor=state.user;
+      if(!actor||!canOpenPrivateChat(actor.role))throw new Error('Private inbox scope required.');
       const result=await chatRequest('/api/mobile/private/conversations');
-      if(!validPrivateInbox(result))throw new Error('Invalid private inbox.');
+      if(!validPrivateInboxForRole(result,actor.role))throw new Error('Invalid private inbox.');
       return result.conversations;
     },
     async invitePrivateContact(room:GroupChatRoom,recipientId:string):Promise<PrivateConversation> {
+      const actor=state.user;
+      if(!actor||!canStartPrivateChat(actor.role))throw new Error('Private invitation scope required.');
       if(!validRoom(room)||!validUuid(recipientId))throw new Error('Invalid invitation.');
       const result=await chatRequest('/api/mobile/private/invitations','POST',
         {organization_id:room.organization_id,group_id:room.group_id,recipient_id:recipientId});
-      if(!validPrivateConversation(result)||result.partner_id!==recipientId||
+      if(!validPrivateConversationForRole(result,actor.role)||result.partner_id!==recipientId||
         result.organization_id!==room.organization_id||result.group_id!==room.group_id||
         !result.is_initiator||result.status!=='pending')
         throw new Error('Invitation was not confirmed.');
       return result;
     },
     async respondPrivateInvitation(id:string,accept:boolean):Promise<PrivateConversation|null> {
+      const actor=state.user;
+      if(!actor||!canOpenPrivateChat(actor.role))throw new Error('Private inbox scope required.');
       if(!validUuid(id)||typeof accept!=='boolean')throw new Error('Invalid response.');
       const result=await chatRequest('/api/mobile/private/conversations/'+encodeURIComponent(id)+
         '/respond','POST',{accept});
@@ -3195,7 +3264,7 @@ export function createMobileAuthController(options: {
          !('is_initiator' in result)||result.is_initiator!==false)
         throw new Error('The recipient response was not confirmed.');
       if(!accept)return null;
-      if(!validPrivateConversation(result))throw new Error('Invalid private conversation.');
+      if(!validPrivateConversationForRole(result,actor.role))throw new Error('Invalid private conversation.');
       return result;
     },
     async getPrivateChatUnreadSummary():Promise<GroupChatUnreadSummary> {

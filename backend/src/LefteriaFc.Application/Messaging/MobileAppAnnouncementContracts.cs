@@ -9,9 +9,9 @@ public sealed record AppAnnouncementMediaDownloadDto(Guid Id,string Kind,string 
 public sealed record MobileAppAnnouncementDto(string Id,string OrganizationId,
     string GroupId,string Title,string Body,DateTimeOffset PublishedAt,string Status,
     IReadOnlyList<MobileChatReactionDto>? Reactions=null,
-    IReadOnlyList<AppAnnouncementMediaDto>? Media=null);
+    IReadOnlyList<AppAnnouncementMediaDto>? Media=null,string Audience="both");
 public sealed record MobileAnnouncementArchiveItemDto(string Id,string OrganizationId,string GroupId,
-    string GroupName,string Title,string Body,DateTimeOffset PublishedAt);
+    string GroupName,string Title,string Body,DateTimeOffset PublishedAt,string Audience="both");
 public sealed record MobileAnnouncementArchivePageDto(IReadOnlyList<MobileAnnouncementArchiveItemDto> Announcements,
     int? NextOffset);
 public sealed record MobileAppAnnouncementPageDto(
@@ -22,7 +22,7 @@ public sealed record MobileAppAnnouncementSeenAckDto(string AnnouncementId,bool 
 
  // One durable event per published notice. Mobile inbox is not a device push.
 public sealed record MobileAppNotificationDto(string AnnouncementId,string OrganizationId,
-    string GroupId,string GroupName,string Title,DateTimeOffset PublishedAt,bool Seen);
+    string GroupId,string GroupName,string Title,DateTimeOffset PublishedAt,bool Seen,string Audience="both");
 public sealed record MobileAppNotificationInboxDto(
     IReadOnlyList<MobileAppNotificationDto> Notifications,int UnreadCount,
     int? NextOffset,bool Enabled);
@@ -32,5 +32,5 @@ public sealed record MobileNotificationUnreadSummaryDto(MobileNotificationDestin
     MobileNotificationDestinationDto GroupMessages,MobileNotificationDestinationDto PrivateMessages,int UnreadCount);
 
 public sealed record MobileNotificationActivityDto(string Kind,string EntityId,string OrganizationId,
-    string GroupId,Guid? ConversationId,DateTimeOffset OccurredAt,string? Title,string? GroupName);
+    string GroupId,Guid? ConversationId,DateTimeOffset OccurredAt,string? Title,string? GroupName,string? Channel=null);
 public sealed record MobileNotificationActivityPageDto(IReadOnlyList<MobileNotificationActivityDto> Items,int? NextOffset);

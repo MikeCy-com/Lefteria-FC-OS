@@ -50,6 +50,22 @@ internal sealed partial class IdentityHttpChecks
             await GetAsync(parent,activityPath+"?kind=all&kind=announcement",422);
             await GetAsync(parent,activityPath+"?offset=-1",422);
             await GetAsync(fan,unreadPath,403);
+            var legacyClaims=Claims(player.DefaultRequestHeaders.Authorization!.Parameter!);
+            Check.True(legacyClaims.GetProperty("sid").GetGuid()!=Guid.Empty&&
+                (!legacyClaims.TryGetProperty("training_generation",out var generation)||generation.ToString()=="0"),
+                "Legacy player fixture must have its ordinary device ID without a tracked generation.");
+            foreach(var path in new[]{unreadPath,unreadPath+"/",activityPath+"?kind=group_message",
+                "/api/mobile/app/notifications/unread-summary",team+"?channel=players"})
+                Check.Equal("communication_session_required",(await GetAsync(player,path,403)).GetProperty("code").GetString(),
+                    "Legacy player communication must fail with a feature-specific tracked-session request.");
+            Check.Equal("communication_session_required",(await PostAsync(player,team+"?channel=players",
+                new{content="Legacy player channel denied"},403)).GetProperty("code").GetString(),
+                "Legacy player channel write did not require a tracked session.");
+            var legacyShared=await GetAsync(player,team+"?channel=shared",200);
+            Check.Equal("shared",legacyShared.GetProperty("channel").GetString(),
+                "Legacy player lost explicit shared-chat access after a communication feature denial.");
+            Check.Equal(0,legacyShared.GetProperty("messages").GetArrayLength(),
+                "Rejected legacy player-channel write changed shared history.");
             var unreadBefore=(await GetAsync(coach,unreadPath,200)).GetProperty("unread_count").GetInt32();
             var empty=await GetAsync(parent,academy,200);
             Check.Equal(0,empty.GetProperty("messages").GetArrayLength(),
@@ -74,6 +90,8 @@ internal sealed partial class IdentityHttpChecks
                 "Message sender was not the current authenticated identity.");
             var teamSent=await PostAsync(player,team,
                 new{content="First team member verification"},200);
+            Check.Equal("shared",teamSent.GetProperty("channel").GetString(),
+                "Legacy player shared send was blocked or redirected after feature denial.");
             var teamId=Guid.Parse(teamSent.GetProperty("id").GetString()!);
             Check.True(academyId!=teamId,"Independent member messages shared an ID.");
 

@@ -1,8 +1,10 @@
+import {validGroupChatChannel,type GroupChatChannel} from './group-chat.ts';
 export type ActivityKind='announcement'|'group_message'|'private_message';
 export type ActivityFilter='all'|ActivityKind;
 export type NotificationActivity={
   kind:ActivityKind;entity_id:string;organization_id:'lefteria_fc'|'lefteria_fc_academy';
   group_id:string;conversation_id:string|null;occurred_at:string;title:string|null;group_name:string|null;
+  channel:GroupChatChannel|null;
 };
 export type NotificationActivityPage={items:NotificationActivity[];next_offset:number|null};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,7 +19,7 @@ export function validActivityPage(raw:unknown,filter:ActivityFilter,offset:numbe
     !(raw.next_offset===null||(raw.items.length===30&&raw.next_offset===offset+30&&offset+30<=100000)))return false;
   const seen=new Set<string>();let previous=Infinity;
   return raw.items.every(row=>{
-    if(!plain(row)||Object.keys(row).sort().join(',')!=='conversation_id,entity_id,group_id,group_name,kind,occurred_at,organization_id,title'||
+    if(!plain(row)||Object.keys(row).sort().join(',')!=='channel,conversation_id,entity_id,group_id,group_name,kind,occurred_at,organization_id,title'||
       !validActivityFilter(row.kind)||row.kind==='all'||(filter!=='all'&&row.kind!==filter)||
       (row.organization_id!=='lefteria_fc'&&row.organization_id!=='lefteria_fc_academy')||
       (organization&&row.organization_id!==organization)||
@@ -28,10 +30,10 @@ export function validActivityPage(raw:unknown,filter:ActivityFilter,offset:numbe
     previous=time;seen.add(key);
     const group=typeof row.group_name==='string'&&row.group_name.length>0&&row.group_name.length<=200;
     if(row.kind==='announcement')return /^ann_[0-9a-f]{32}$/.test(row.entity_id)&&
-      row.conversation_id===null&&group&&typeof row.title==='string'&&row.title.length>0&&row.title.length<=140;
+      row.channel===null&&row.conversation_id===null&&group&&typeof row.title==='string'&&row.title.length>0&&row.title.length<=140;
     if(!uuid.test(row.entity_id)||row.title!==null)return false;
-    if(row.kind==='group_message')return row.conversation_id===null&&group;
-    return privateAllowed&&row.group_name===null&&typeof row.conversation_id==='string'&&uuid.test(row.conversation_id);
+    if(row.kind==='group_message')return validGroupChatChannel(row.channel)&&row.conversation_id===null&&group;
+    return privateAllowed&&row.channel===null&&row.group_name===null&&typeof row.conversation_id==='string'&&uuid.test(row.conversation_id);
   });
 }
 export function activityDestination(item:NotificationActivity):string {
@@ -42,6 +44,7 @@ export function activityDestination(item:NotificationActivity):string {
   }else if(item.kind==='group_message'){
     query.set('tab','chat');query.set('chat_mode','groups');
     query.set('organization_id',item.organization_id);query.set('group',item.group_id);
+    if(item.channel)query.set('channel',item.channel);
   }else{
     query.set('tab','chat');query.set('chat_mode','private');
     if(item.conversation_id)query.set('conversation',item.conversation_id);

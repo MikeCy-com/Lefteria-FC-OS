@@ -25,18 +25,21 @@ test('role and tab labels retain the Greek source navigation contract', () => {
   assert.equal(tabNameFor('squad', 'coach'), 'Καθοδήγηση');
   assert.equal(tabNameFor('squad', 'management'), 'Ρόστερ');
   assert.equal(tabNameFor('squad'), 'Ρόστερ');
-  assert.equal(tabNameFor('traininghub', 'player'), 'Σχολή');
+  assert.equal(tabNameFor('traininghub', 'player'), 'HUB');
+  assert.equal(tabNameFor('team', 'player'), 'Ομάδα');
+  assert.equal(tabNameFor('team', 'fan'), 'Ομάδα & Ακαδημία');
   assert.equal(tabNameFor('traininghub', 'fan'), 'Training Hub');
 });
 
-test('player primary tabs prioritize school and activity while other roles retain their order', () => {
+test('player primary tabs follow Home Schedule Hub Team Profile while other roles retain their order', () => {
   assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop']);
-  assert.deepEqual(primaryTabs('player'), ['home', 'traininghub', 'calendar', 'matches', 'profile']);
+  assert.deepEqual(primaryTabs('player'), ['home', 'calendar', 'traininghub', 'team', 'profile']);
+  assert.deepEqual(primaryTabs('player').map(tab => tabNameFor(tab, 'player')), ['Αρχική', 'Πρόγραμμα', 'HUB', 'Ομάδα', 'Προφίλ']);
   assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'announcements', 'chat', 'financials']);
   assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'matches']);
   assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'chat']);
   for (const role of roles) assert.equal(primaryTabs(role).length + Number(role === 'fan' && canComposePost(role)), 5);
-  for (const tab of ['shop', 'social', 'more', 'chat', 'announcements']) {
+  for (const tab of ['matches', 'shop', 'social', 'more', 'chat', 'announcements']) {
     assert.ok(allowedTabs('player').includes(tab), `Player secondary destination ${tab} remains accessible`);
     assert.ok(!primaryTabs('player').includes(tab));
   }
@@ -63,7 +66,8 @@ test('fan destinations retain the public football, game and shop menu', () => {
 test('member destinations retain calendar, matches, chat and social tabs', () => {
   for (const role of ['player', 'parent', 'coach', 'management']) {
     for (const tab of ['calendar', 'matches', 'chat', 'announcements', 'social']) assert.equal(normalizeTab(tab, role), tab);
-    for (const tab of ['gamehub', 'team', 'fixtures', 'standings', 'predict', 'potm']) assert.equal(normalizeTab(tab, role), 'home');
+    for (const tab of ['gamehub', 'fixtures', 'standings', 'predict', 'potm']) assert.equal(normalizeTab(tab, role), 'home');
+    assert.equal(normalizeTab('team', role), role === 'player' ? 'team' : 'home');
   }
 });
 
@@ -80,6 +84,8 @@ test('role-specific destinations stay within the selected role', () => {
   assert.equal(normalizeTab('children', 'coach'), 'home');
   assert.equal(normalizeTab('squad', 'management'), 'home');
   assert.equal(normalizeTab('financials', 'player'), 'home');
+  assert.equal(normalizeTab('team', 'player'), 'team');
+  assert.equal(normalizeTab('teams', 'player'), 'home');
 });
 
 test('schedule, training and event deep links resolve to the member calendar', () => {
@@ -152,6 +158,8 @@ test('direct destinations highlight their own primary tab and other header actio
   assert.equal(contextualBottomTabFor('social', 'player'), null);
   assert.equal(contextualBottomTabFor('profile', 'player'), 'profile');
   assert.equal(contextualBottomTabFor('traininghub', 'player'), 'traininghub');
+  assert.equal(contextualBottomTabFor('team', 'player'), 'team');
+  assert.equal(contextualBottomTabFor('matches', 'player'), null);
   assert.equal(bottomTabFor('financials', 'management'), 'financials');
   assert.equal(contextualBottomTabFor('financials', 'management'), 'financials');
   assert.equal(bottomTabFor('financials', 'parent'), 'financials');

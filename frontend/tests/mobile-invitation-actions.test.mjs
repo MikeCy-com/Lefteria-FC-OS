@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compile} from 'svelte/compiler';
 import {stripTypeScriptTypes} from 'node:module';
-import {privateChatMode,pendingPrivateInvitations,pendingFamilyInvitationCount} from '../src/lib/mobile/invitation-actions.ts';
+import {canOpenPrivateChat,canStartPrivateChat,privateChatMode,pendingPrivateInvitations,pendingFamilyInvitationCount} from '../src/lib/mobile/invitation-actions.ts';
 
 const read=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 const panel=read('lib/mobile/components/MobileInvitationActions.svelte');
@@ -13,26 +13,34 @@ const controller=read('lib/mobile/controller.ts');
 const owner='lefteria_fc_academy';
 
 test('incoming consent requests are not accepted conversations or outgoing requests',()=>{
+  const base={id:'b8e46f68-5b63-4b93-99d1-926c216c33fe',organization_id:owner,group_id:'u12',
+    partner_id:'4cb93bfb-4108-4ac9-a67b-c35346f7bc1d',partner_role:'coach',partner_name:'Coach'};
   const rows=[
-    {organization_id:owner,status:'pending',is_initiator:false},
-    {organization_id:owner,status:'pending',is_initiator:true},
-    {organization_id:owner,status:'accepted',is_initiator:false}
+    {...base,status:'pending',is_initiator:false},
+    {...base,status:'pending',is_initiator:true},
+    {...base,status:'accepted',is_initiator:false}
   ];
   assert.equal(pendingPrivateInvitations(rows,'parent',null),1);
   assert.equal(pendingPrivateInvitations(rows,'coach',null),1);
   assert.equal(pendingPrivateInvitations(rows,'management',owner),1);
   assert.throws(()=>pendingPrivateInvitations(rows,'management',null));
   assert.throws(()=>pendingPrivateInvitations(rows,'management','lefteria_fc'));
-  for(const role of ['fan','player'])assert.throws(()=>pendingPrivateInvitations(rows,role,null));
+  assert.throws(()=>pendingPrivateInvitations(rows,'fan',null));
+  assert.throws(()=>pendingPrivateInvitations(rows,'player',null));
+  assert.equal(pendingPrivateInvitations([rows[0],rows[2]],'player',null),1);
 });
 
-test('private chat URL mode cannot grant fan or player access',()=>{
-  for(const role of ['parent','coach','management']){
+test('private chat URL allows player inbox without granting invitation creation',()=>{
+  for(const role of ['parent','coach','management','player']){
     assert.equal(privateChatMode(role,'private'),'private');
     assert.equal(privateChatMode(role,'groups'),'groups');
   }
-  for(const role of ['fan','player',null])assert.equal(privateChatMode(role,'private'),'groups');
+  for(const role of ['fan',null])assert.equal(privateChatMode(role,'private'),'groups');
   assert.equal(privateChatMode('parent','invalid'),'groups');
+  assert.equal(canOpenPrivateChat('player'),true);
+  assert.equal(canStartPrivateChat('player'),false);
+  for(const role of ['parent','coach','management'])assert.equal(canStartPrivateChat(role),true);
+  assert.equal(canStartPrivateChat('fan'),false);
 });
 
 test('family invitation count validates live expiry and bounded recipient contract',()=>{
@@ -77,6 +85,7 @@ function chatHarness(controller){
   const handlers=stripTypeScriptTypes(range('  async function loadContacts(','  function changeRoom(')+
     range('  async function openConversation(','  async function send('));
   return new Function('controller',`
+    const canInvite=true;
     let alive=true,sequence=0,contactSequence=0,roomKey='',contactLoading=false;
     let contacts=[],contactId='',error=null,selected=null,messages=[],nextOffset=null;
     let messageError=null,menuMessage=null,menuConversation=null,messageLoading=false,busy=false,draft='';

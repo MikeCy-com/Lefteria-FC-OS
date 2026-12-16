@@ -30,11 +30,13 @@ internal sealed partial class IdentityHttpChecks
         {
             const string unreadPath=PrivateBase+"/unread-summary";
             await GetAsync(fan,unreadPath,403);
-            await GetAsync(player,unreadPath,403);
+            Check.Equal("communication_session_required",(await GetAsync(player,unreadPath,403)).GetProperty("code").GetString(),
+                "Legacy player private counts must request a tracked session without ending the shared-chat session.");
             var coachUnreadBefore=(await GetAsync(coach,unreadPath,200)).GetProperty("unread_count").GetInt32();
             var parentUnreadBefore=(await GetAsync(parent,unreadPath,200)).GetProperty("unread_count").GetInt32();
             await GetAsync(fan,PrivateBase+"/conversations",403);
-            await GetAsync(player,PrivateBase+"/conversations",403);
+            Check.Equal("communication_session_required",(await GetAsync(player,PrivateBase+"/conversations",403))
+                .GetProperty("code").GetString(),"Legacy player private inbox did not require a tracked session.");
             await GetAsync(fan,contactsPath,403);
             await GetAsync(player,contactsPath,403);
             await GetAsync(parent,PrivateBase+"/contacts?organization="+
@@ -127,8 +129,8 @@ internal sealed partial class IdentityHttpChecks
                 row.GetProperty("title").ValueKind==JsonValueKind.Null &&
                 row.GetProperty("group_name").ValueKind==JsonValueKind.Null),
                 "Private unread activity omitted authorized message or disclosed private text.");
-            var playerActivity=(await GetAsync(player,activityPath,200)).GetProperty("items");
-            Check.Equal(0,playerActivity.GetArrayLength(),"Player received private conversation activity.");
+            Check.Equal("communication_session_required",(await GetAsync(player,activityPath,403)).GetProperty("code").GetString(),
+                "Legacy player received private activity without a tracked session.");
             var fromCoach=(await GetAsync(coach,path+"/messages",200)).GetProperty("messages");
             Check.Equal(coachUnreadBefore+1,(await GetAsync(coach,unreadPath,200)).GetProperty("unread_count").GetInt32(),
                 "GET must not mark private messages read.");
@@ -267,5 +269,6 @@ internal sealed partial class IdentityHttpChecks
                     $"DELETE FROM club.app_private_conversations WHERE id={id}");
             }
         }
+        await PlayerCommunicationHttpChecksAsync(fixture,parent,player,coach,management,fan);
     }
 }

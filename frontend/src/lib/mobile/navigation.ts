@@ -21,7 +21,8 @@ export type MobileTab = keyof typeof TAB_NAMES;
 export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
   if (role === 'parent' && tab === 'hub') return 'Εκπαίδευση γονέων';
   if (role === 'parent' && tab === 'financials') return 'Πληρωμές';
-  if (role === 'player' && tab === 'traininghub') return 'Σχολή';
+  if (role === 'player' && tab === 'traininghub') return 'HUB';
+  if (role === 'player' && tab === 'team') return 'Ομάδα';
   return tab === 'squad' && role === 'coach' ? 'Καθοδήγηση' : TAB_NAMES[tab];
 }
 
@@ -47,8 +48,8 @@ export const MOBILE_ROLE_DEFINITIONS = {
   player: {
     label: ROLE_NAMES.player,
     defaultTab: 'home',
-    primaryTabs: ['home', 'traininghub', 'calendar', 'matches', 'profile'],
-    allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub', 'traininghub']
+    primaryTabs: ['home', 'calendar', 'traininghub', 'team', 'profile'],
+    allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub', 'traininghub', 'team']
   },
   parent: {
     label: ROLE_NAMES.parent,

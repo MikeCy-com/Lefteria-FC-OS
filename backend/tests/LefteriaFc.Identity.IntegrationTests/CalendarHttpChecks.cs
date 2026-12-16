@@ -67,6 +67,7 @@ internal sealed partial class IdentityHttpChecks
             foreach (var owner in new[]{OrganizationIds.Club,OrganizationIds.Academy})
                 await CalendarRequestAsync(management,HttpMethod.Get,"/api/mobile/polls?organization_id="+owner,null,200);
             await CalendarScopeChecksAsync(input,player,parent,coach,management,fan);
+            await PlayerTeamHttpChecksAsync(accounts,parent,player,coach,management,fan);
             await CalendarRoleSwitchBoundaryChecksAsync(input);
             await CalendarAvailabilityChecksAsync(input,player,parent,coach,management,fan);
             await CalendarFinalBindingChecksAsync(input,player,parent,coach,management);
