@@ -1,0 +1,147 @@
+{
+  "sourceCommit": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+  "sourcePack": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+  "sourceLicense": "https://www.makehumancommunity.org/about/license.html",
+  "sourceData": [
+    {
+      "name": "base.obj",
+      "source": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj",
+      "sha256": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c"
+    },
+    {
+      "name": "caucasian-male-young.target",
+      "source": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/caucasian-male-young.target",
+      "sha256": "70e228ba7164737dae664454394536fc5935fa48d333c1a97d77e2dc6eacc5f5"
+    },
+    {
+      "name": "universal-male-young-maxmuscle-averageweight.target",
+      "source": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/universal-male-young-maxmuscle-averageweight.target",
+      "sha256": "c171ff9cc95e96273beb3e3b1969a01988c2d4982ebc6fe04bf81cf72ee3b295"
+    },
+    {
+      "name": "default.mhskel",
+      "source": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/rigs/default.mhskel",
+      "sha256": "99f179bce0aa850b45d4191a1d0d234c5851f881c057439470ded3bddf729a24"
+    },
+    {
+      "name": "default_weights.mhw",
+      "source": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/rigs/default_weights.mhw",
+      "sha256": "0f3641d651ae3d00ad6b4ccee43142edb109d3bd909d27d9e4139ef1beed8625"
+    },
+    {
+      "name": "LICENSE.ASSETS.md",
+      "source": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.ASSETS.md",
+      "sha256": "f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c"
+    },
+    {
+      "name": "young_darkskinned_male_diffuse.png",
+      "source": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip#skins/young_african_male/young_darkskinned_male_diffuse.png",
+      "sha256": "e3f0dbb634e4c68561338f0087f7a122444e84ec56df102212f1222aa12e4d50"
+    },
+    {
+      "name": "young_lightskinned_male_diffuse.png",
+      "source": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip#skins/young_caucasian_male/young_lightskinned_male_diffuse.png",
+      "sha256": "862a26e335e958b70534cb5f0d7c47ef30ab148a56c42b3e9da969cf76f12963"
+    },
+    {
+      "name": "short04.obj",
+      "source": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip#hair/short04/short04.obj",
+      "sha256": "676964a133ee35ffcea1195382bf75542da7a298931e4001bc7b0d7b707225de"
+    },
+    {
+      "name": "short04.mhclo",
+      "source": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip#hair/short04/short04.mhclo",
+      "sha256": "d60640aa4c4ffce1aa269647ba436b6ee0bb21bb948f927b84e27a48d2107157"
+    },
+    {
+      "name": "short04_diffuse.png",
+      "source": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip#hair/short04/short04_diffuse.png",
+      "sha256": "0bef7fc0e403db5a40fabb2111ebfa6f7e8158e204c6e56b8da98e9ef527846e"
+    }
+  ],
+  "compiler": "Blender 4.3.2",
+  "vertices": 10702,
+  "triangles": 17751,
+  "bones": 14,
+  "distantVertices": 3509,
+  "distantTriangles": 5002,
+  "groups": [
+    {
+      "material": "skin",
+      "start": 0,
+      "count": 15879
+    },
+    {
+      "material": "hands",
+      "start": 15879,
+      "count": 11496
+    },
+    {
+      "material": "jersey",
+      "start": 27375,
+      "count": 5208
+    },
+    {
+      "material": "sleeves",
+      "start": 32583,
+      "count": 1188
+    },
+    {
+      "material": "shorts",
+      "start": 33771,
+      "count": 8076
+    },
+    {
+      "material": "socks",
+      "start": 41847,
+      "count": 1509
+    },
+    {
+      "material": "hair",
+      "start": 43356,
+      "count": 2673
+    },
+    {
+      "material": "boots",
+      "start": 46029,
+      "count": 1656
+    },
+    {
+      "material": "trim",
+      "start": 47685,
+      "count": 2688
+    },
+    {
+      "material": "eyes",
+      "start": 50373,
+      "count": 2880
+    }
+  ],
+  "files": [
+    {
+      "name": "player-mesh.json",
+      "bytes": 485951,
+      "sha256": "bbad46801918ab36623f936d55e8ae469d59957f12418ad29a28925538c118fe"
+    },
+    {
+      "name": "player-mesh-low.json",
+      "bytes": 153766,
+      "sha256": "0660a35ce5a013dc66e06e446eee98b581e1365c423426c48223acabe1a72f9e"
+    },
+    {
+      "name": "skin-light.jpg",
+      "bytes": 86876,
+      "sha256": "6a042c9f6dc561ba2ad61f8a289df5e5807ee02b8d757725cf1240fcf5bb01e4"
+    },
+    {
+      "name": "skin-dark.jpg",
+      "bytes": 69122,
+      "sha256": "f819d711e9f8604ea45060e9cd8a3c338e529394dfaef65ba2eee9d7ecacd41b"
+    },
+    {
+      "name": "hair-short.png",
+      "bytes": 77405,
+      "sha256": "3397eebd17ae50f9b98171f964dffabcb4dc707950d7c6803b114cbe00c3863f"
+    }
+  ]
+}

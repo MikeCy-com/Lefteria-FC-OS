@@ -16,8 +16,11 @@ import { verifyPublicPartnerDirectory } from './public-partner-directory-browser
 import { verifyPlayer360Navigation, verifyLocationPlayer360Progress } from './player360-browser-check.mjs';
 import { verifyAdminCoachingOrganization } from './admin-coaching-organization-browser-check.mjs';
 import { verifyAdminFacilityDirectory } from './admin-facility-directory-browser-check.mjs';
+import { verifyDrillGraphics } from './drill-graphics-browser-check.mjs';
+import { resolveVisualAuditScope, assertDrillGraphicsCoverage } from './ui-visual-audit-scope.mjs';
 import { educationalCatalog } from '../src/lib/mobile/training-achievements.ts';
 
+const {scope,runRoutes,runDrillGraphics,reportFile} = resolveVisualAuditScope(process.argv.slice(2));
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = process.env.LEFTERIA_UI_ARTIFACTS || await mkdtemp(path.join(os.tmpdir(), 'lefteria-ui-'));
 const routes = [
@@ -1849,7 +1852,7 @@ async function verifyAuthenticatedAdminNavigation(browser, base, artifacts) {
         await editor.getByRole('button',{name:'▶ Συνέχεια',exact:true}).waitFor({state:'visible'});
         await editor.getByRole('button',{name:'↺ Αρχή',exact:true}).click();
         await editor.getByRole('button',{name:'3D · Πλάγια',exact:true}).click();
-        await editor.getByTestId('drill-perspective-pitch').waitFor({state:'visible'});
+        await editor.locator('[data-testid="drill-perspective-pitch"][data-renderer="ready"]').waitFor({state:'visible',timeout:60000});
         await editor.getByRole('button',{name:'3D · Διαγώνια',exact:true}).click();
         await page.screenshot({path:path.join(artifacts,'admin-drill-perspective-'+viewport.name+'.png'),fullPage:true,animations:'disabled',timeout:30000});
         await editor.getByRole('button',{name:'2D · Κάτοψη',exact:true}).click();
@@ -2568,6 +2571,9 @@ let server;
 let browser;
 let ownArtifacts = !process.env.LEFTERIA_UI_ARTIFACTS;
 let failures = [];
+const auditStarted = performance.now();
+const elapsedSeconds = {bootstrap:0,routes:null,drillGraphics:null,total:0};
+const secondsSince = started => Math.round(performance.now()-started)/1000;
 try {
   await mkdir(artifacts, { recursive:true });
   const probe = createServer();
@@ -2589,7 +2595,7 @@ try {
   while (Date.now() < readyDeadline) {
     assert.equal(server.exitCode, null, 'Dev server exited: ' + serverLogs);
     try {
-      const response = await fetch(base + '/app/login', {
+      const response = await fetch(base + (runRoutes ? '/app/login' : '/admin/login'), {
         signal: AbortSignal.timeout(Math.max(1, Math.min(60000, readyDeadline - Date.now())))
       });
       if (response.ok) { ready = true; break; }
@@ -2597,10 +2603,14 @@ try {
     await delay(250);
   }
   assert.ok(ready, 'UI server did not start: ' + serverLogs);
-  browser = await chromium.launch({headless:true,
+  browser = await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader'],
     ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
       ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
+  elapsedSeconds.bootstrap = secondsSince(auditStarted);
   const results = [];
+  let publishedTheme={},nativeThemePages=[],installation=[],adminNavigation=[],player360Navigation=[],coachingOrganization=[],facilityDirectory=[];
+  if (runRoutes) {
+  const routesStarted = performance.now();
   for (const viewport of selectedViewports) {
     const context = await browser.newContext({
       viewport:{width:viewport.width,height:viewport.height},
@@ -2956,10 +2966,8 @@ try {
     }
     await context.close();
   }
-  let publishedTheme={};
   if (!routeFilter && !viewportFilter) try {publishedTheme=await verifyPublishedThemeControls(browser,base);}
   catch(error){failures.push('Published WYSIWYG theme override: '+(error.stack??error.message));}
-  let nativeThemePages=[];
   if (!routeFilter && !viewportFilter) try {nativeThemePages=await verifyNativeThemePages(browser,base);}
   catch(error){failures.push('Native WYSIWYG palette override: '+(error.stack??error.message));}
   if (!routeFilter && !viewportFilter) try {await verifyPublicNavigation(browser,base);}
@@ -2968,25 +2976,35 @@ try {
     const publicPartners = await verifyPublicPartnerDirectory(browser);
     await writeFile(path.join(artifacts,'public-partner-directory.json'),JSON.stringify(publicPartners,null,2)+'\n');
   } catch(error) { failures.push('Public partner directory browser check: '+(error.stack??error.message)); }
-  let installation = [];
   if (!routeFilter && !viewportFilter) try { installation = await verifyAppInstall(browser, base, artifacts); }
   catch (error) { failures.push('App installation: ' + (error.stack ?? error.message)); }
-  let adminNavigation=[];
   if (!routeFilter && !viewportFilter) try { adminNavigation=await verifyAuthenticatedAdminNavigation(browser,base,artifacts); }
   catch(error) { failures.push('Authenticated admin sidebar visual check: '+(error.stack ?? error.message)); }
-  let player360Navigation=[];
   try { player360Navigation=[...await verifyPlayer360Navigation(browser,base,artifacts),...await verifyLocationPlayer360Progress(browser,base),
     ...await verifyPlayerTrainingUnitTiming(browser,base,artifacts),...await verifyPlayerTrainingSchoolCalendar(browser,base,artifacts)]; }
   catch(error) { failures.push('Academy Player 360 browser check: '+(error.stack ?? error.message)); }
-  let coachingOrganization=[];
   try {coachingOrganization=await verifyAdminCoachingOrganization(browser,base,artifacts);}
   catch(error) {failures.push('Admin coaching organization: '+(error.stack??error.message));}
-  let facilityDirectory=[];
   try {facilityDirectory=await verifyAdminFacilityDirectory(browser,base,artifacts);}
   catch(error) {failures.push('Admin facility directory: '+(error.stack??error.message));}
-  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, failures }, null, 2) + '\n');
-  console.log(JSON.stringify({results:results.length,installation,failures},null,2));
-  assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect results.json and screenshots');
+  elapsedSeconds.routes = secondsSince(routesStarted);
+  }
+  let drillGraphics=[];
+  let drillCoverage=null;
+  if (runDrillGraphics) {
+    const drillStarted = performance.now();
+    try {
+      drillGraphics=await verifyDrillGraphics(browser,base,artifacts);
+      drillCoverage=assertDrillGraphicsCoverage(drillGraphics);
+    } catch(error) {failures.push('Shared football drill graphics: '+(error.stack??error.message));}
+    elapsedSeconds.drillGraphics = secondsSince(drillStarted);
+  }
+  elapsedSeconds.total = secondsSince(auditStarted);
+  const coverage = {routes:runRoutes,drillGraphics:drillCoverage};
+  const diagnostics = {routeFilter:routeFilter??null,viewportFilter:viewportFilter??null,skipScreenshots};
+  await writeFile(path.join(artifacts, reportFile), JSON.stringify({ scope, elapsedSeconds, coverage, diagnostics, results, publishedTheme, nativeThemePages, installation, adminNavigation, player360Navigation, coachingOrganization, facilityDirectory, drillGraphics, failures }, null, 2) + '\n');
+  console.log(JSON.stringify({scope,elapsedSeconds,coverage,results:results.length,installation,failures},null,2));
+  assert.equal(failures.length,0,'UI viewport smoke detected regressions; inspect '+reportFile+' and screenshots');
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

@@ -53,9 +53,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   visual-audit:
-    name: Browser screenshots and viewport overflow
+    name: Browser routes, roles and viewport checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +75,7 @@ jobs:
         working-directory: frontend
         env:
           LEFTERIA_UI_ARTIFACTS: ${{ runner.temp }}/lefteria-ui-screenshots
-        run: node scripts/ui-visual-audit.mjs
+        run: node scripts/ui-visual-audit.mjs --scope=routes
       - name: Capture five isolated role component layouts
         working-directory: frontend
         env:
@@ -223,3 +223,56 @@ jobs:
           path: ${{ runner.temp }}/lefteria-ui-screenshots/
           if-no-files-found: warn
           retention-days: 7
+  drill-graphics:
+    name: Shared football drill graphics
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install OS frontend and pinned browser tooling
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify the shared football drill graphics on desktop and phone
+        working-directory: frontend
+        env:
+          LEFTERIA_UI_ARTIFACTS: ${{ runner.temp }}/lefteria-drill-graphics
+        run: node scripts/ui-visual-audit.mjs --scope=drill-graphics
+      - name: Upload shared football graphics evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drill-graphics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lefteria-drill-graphics/
+          if-no-files-found: warn
+          retention-days: 7
+  browser-acceptance:
+    name: Browser screenshots and viewport overflow
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    needs: [visual-audit, drill-graphics, experience-navigation]
+    if: ${{ always() }}
+    steps:
+      - name: Require every browser worker to pass
+        shell: bash
+        env:
+          ROUTES_RESULT: ${{ needs.visual-audit.result }}
+          DRILLS_RESULT: ${{ needs.drill-graphics.result }}
+          NAVIGATION_RESULT: ${{ needs.experience-navigation.result }}
+        run: |
+          if [[ "$ROUTES_RESULT" != success ||
+                "$DRILLS_RESULT" != success ||
+                "$NAVIGATION_RESULT" != success ]]; then
+            printf 'Browser workers: routes=%s drills=%s navigation=%s\n' \
+              "$ROUTES_RESULT" "$DRILLS_RESULT" "$NAVIGATION_RESULT"
+            exit 1
+          fi
