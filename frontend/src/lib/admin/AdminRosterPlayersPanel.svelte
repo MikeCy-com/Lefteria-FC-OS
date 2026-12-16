@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {getContext,onMount} from 'svelte';
+  import {getContext,onMount,untrack} from 'svelte';
   import {mayLeaveProfile,player360ReturnHref,verifiedPlayer360ReturnGroup,PLAYER360_WORKSPACE_GUARDS,type Player360WorkspaceGuards,type ProfileEditState} from './player360-edit-guard.ts';
   import {player360GroupChoices,player360ActiveGroup} from './player360-group-context.ts';
   import { browser } from '$app/env';
@@ -20,12 +20,13 @@
   type Player = {id:string;name:string;team_id:string|null;academy_group_ids:string[]};
   type Page = {organization_id:Owner;group_id?:string;ready:true;offset:number;limit:number;total:number;players:Player[]};
 
-  let {owner,actorId,groups,focusGroupId=null,returnGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowFinanceWrite=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,allowTrainingProgress=false,allowScopedTrainingProgress=false,canReadAttendance=false,canWriteAttendance=false,allowAttendanceHistory=false,onExpired,onRevoked,onChanged}: {
+  let {owner,actorId,groups,focusGroupId=null,returnGroupId=null,requestedPlayerId=null,requestedSection=null,allowPrivate,allowEvaluationWrite,allowFinance=false,allowFinanceWrite=false,allowGuardianReview=false,allowAssignments=true,allowGoalManagement=false,allowGoalRead=false,allowTrainingProgress=false,allowScopedTrainingProgress=false,canReadAttendance=false,canWriteAttendance=false,allowAttendanceHistory=false,onExpired,onRevoked,onChanged,onFocusChange}: {
     owner:Owner;actorId:string;groups:Audience[];focusGroupId?:string|null;returnGroupId?:string|null;requestedPlayerId?:string|null;requestedSection?:string|null;
     allowPrivate:boolean;allowEvaluationWrite:boolean;allowFinance?:boolean;allowFinanceWrite?:boolean;allowGuardianReview?:boolean;allowAssignments?:boolean;allowGoalManagement?:boolean;
     allowGoalRead?:boolean;allowTrainingProgress?:boolean;allowScopedTrainingProgress?:boolean;
     canReadAttendance?:boolean;canWriteAttendance?:boolean;allowAttendanceHistory?:boolean;
     onExpired:()=>void;onRevoked:()=>void;onChanged:()=>void;
+    onFocusChange?:(focus:{owner:Owner;actorId:string;playerId:string|null})=>void;
   } = $props();
 
   const pageSize = 20;
@@ -100,6 +101,13 @@
   let inspectedProfile = $state<string|null>(null);
   let selectedPlayer360=$state<string|null>(null);
   const focusedPlayer360=$derived(page?.players.find(player=>player.id===selectedPlayer360)??null);
+  $effect(()=>{
+    const reportFocus=onFocusChange;
+    const focus={owner,actorId,playerId:focusedPlayer360?.id??null};
+    // Report verified focus without subscribing this effect to parent state.
+    untrack(()=>reportFocus?.(focus));
+    return ()=>{untrack(()=>reportFocus?.({...focus,playerId:null}));};
+  });
   type Player360Tab='overview'|'profile'|'guardians'|'registration'|'documents'|'development'|'goals'|'attendance'|'finance'|'training';
   const player360SectionLabels:Record<Player360Tab,string>={
     overview:'Επισκόπηση',profile:'Προφίλ',guardians:'Γονείς & κηδεμόνες',registration:'Εγγραφή',
@@ -153,6 +161,11 @@
     pendingProfileEdits='clean';
     selectedPlayer360=null;player360Tab='overview';attendanceGroupSelection=null;
     inspectedProfile=null;inspectedPlayer=null;inspectedGoals=null;
+  }
+  function showFocusedPlayerSection(event:FocusEvent){
+    const button=event.target;
+    if(!(button instanceof HTMLButtonElement)||button.parentElement!==event.currentTarget)return;
+    button.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   }
   function selectPlayer360Tab(player:Player,tab:Player360Tab){
     if(selectedPlayer360!==player.id)return;
@@ -369,7 +382,8 @@
 <svelte:window onbeforeunload={protectPageExit}/>
 
 <section class="admin-panel admin-player-directory" class:admin-player-directory-focused={focusedPlayer360!==null} data-testid="admin-private-player-directory"
-  aria-labelledby="admin-private-player-heading">
+  aria-labelledby={focusedPlayer360?'admin-player360-heading':requestedPlayerId===null?'admin-private-player-heading':undefined}
+  aria-label={!focusedPlayer360&&requestedPlayerId!==null?'Player 360':undefined}>
   {#if !focusedPlayer360 && requestedPlayerId===null}
   <div class="admin-player-heading">
     <div>
@@ -523,54 +537,39 @@
                   <div class="admin-player360-identity">
                     <span class="admin-player-avatar admin-player360-avatar" aria-hidden="true">{player.name.slice(0,1).toLocaleUpperCase('el-GR')}</span>
                     <div><p class="admin-eyebrow">PLAYER 360 · {owner==='lefteria_fc_academy'?'ΑΚΑΔΗΜΙΑ':'ΠΡΩΤΗ ΟΜΑΔΑ'}</p>
-                      <h3>{player.name}</h3><p class="admin-muted">{groupLabels(player)}</p>
+                      <svelte:element this={focusGroupId?'h3':'h1'} id="admin-player360-heading" class="admin-player360-heading">{player.name}</svelte:element><p class="admin-muted">{groupLabels(player)}</p>
                       <span class="admin-player360-roster-status">Ενεργός παίκτης</span></div>
                   </div>
-                  {#if requestedPlayerId}<a class="admin-secondary" data-sveltekit-reload href={returnHref} onclick={returnToDirectory} aria-disabled={pendingProfileEdits==='saving'} data-testid="admin-player360-return">Πίσω στους παίκτες</a>{:else}<button type="button" class="admin-secondary" disabled={pendingProfileEdits==='saving'} onclick={closePlayer360ByUser}>Πίσω στους παίκτες</button>{/if}
+                  {#if requestedPlayerId}<a class="admin-secondary" data-sveltekit-reload href={returnHref} onclick={returnToDirectory} aria-disabled={pendingProfileEdits==='saving'} data-testid="admin-player360-return">Πίσω στους παίκτες</a>{:else}<button type="button" class="admin-secondary" disabled={pendingProfileEdits==='saving'} onclick={closePlayer360ByUser} data-testid="admin-player360-return">Πίσω στους παίκτες</button>{/if}
                 </header>
                 {#if pendingProfileEdits!=='clean'}<p role="status" data-testid="player360-unsaved-status">{pendingProfileEdits==='saving'?'Αποθήκευση σε εξέλιξη…':'Υπάρχουν μη αποθηκευμένες αλλαγές.'}</p>{/if}
                 <div class="admin-player360-layout">
-                  <nav class="admin-player360-tabs admin-workspace-tabs" aria-label="Ενότητες αθλητή" data-testid="admin-player-context-navigation">
-                    <button type="button" class="admin-player360-overview-link" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='overview'} onclick={()=>selectPlayer360Tab(player,'overview')}>Επισκόπηση</button>
-                    {#if allowPrivate && (owner==='lefteria_fc_academy'||currentGroups(player).length>0)}
-                      <div class="admin-player360-nav-group" role="group" aria-label="Φάκελος αθλητή">
-                        <p class="admin-player360-nav-heading">Φάκελος αθλητή</p>
-                        {#if allowPrivate && owner==='lefteria_fc_academy'}
-                          <button type="button" data-testid="admin-open-player-private-profile" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='profile'} onclick={()=>selectPlayer360Tab(player,'profile')}>Προφίλ</button>
-                          <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='guardians'} onclick={()=>selectPlayer360Tab(player,'guardians')}>Γονείς & κηδεμόνες</button>
-                          <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='registration'} onclick={()=>selectPlayer360Tab(player,'registration')}>Εγγραφή</button>
-                        {/if}
-                        {#if allowPrivate && currentGroups(player).length>0}
-                          <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='documents'} onclick={()=>selectPlayer360Tab(player,'documents')}>Έγγραφα</button>
-                        {/if}
-                      </div>
+                  <nav class="admin-player360-tabs admin-workspace-tabs" aria-label="Ενότητες αθλητή" data-testid="admin-player-context-navigation" onfocusin={showFocusedPlayerSection}>
+                    <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='overview'} onclick={()=>selectPlayer360Tab(player,'overview')}>Επισκόπηση</button>
+                    {#if allowPrivate && owner==='lefteria_fc_academy'}
+                      <button type="button" data-testid="admin-open-player-private-profile" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='profile'} onclick={()=>selectPlayer360Tab(player,'profile')}>Προφίλ</button>
+                      <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='guardians'} onclick={()=>selectPlayer360Tab(player,'guardians')}>Γονείς & κηδεμόνες</button>
+                      <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='registration'} onclick={()=>selectPlayer360Tab(player,'registration')}>Εγγραφή</button>
                     {/if}
-                    {#if (allowPrivate&&currentGroups(player).length>0)||(owner==='lefteria_fc_academy'&&(allowTrainingProgress||(allowScopedTrainingProgress&&currentGroup&&currentGroups(player).includes(currentGroup))))||(allowGoalRead&&currentGroup&&currentGroups(player).includes(currentGroup))||(allowPrivate&&owner==='lefteria_fc_academy'&&(allowAttendanceHistory||(canReadAttendance&&attendanceGroupChoices.length>0)))}
-                      <div class="admin-player360-nav-group" role="group" aria-label="Ποδοσφαιρική εξέλιξη">
-                        <p class="admin-player360-nav-heading">Ποδοσφαιρική εξέλιξη</p>
-                        {#if allowPrivate && currentGroups(player).length>0}
-                          <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='development'} onclick={()=>selectPlayer360Tab(player,'development')}>Ανάπτυξη & αξιολογήσεις</button>
-                        {/if}
-                        {#if allowGoalRead && currentGroup && currentGroups(player).includes(currentGroup)}
-                          <button type="button" data-testid="admin-manager-goal-reader-toggle" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='goals'} onclick={()=>selectPlayer360Tab(player,'goals')}>Ατομικοί στόχοι</button>
-                        {/if}
-                        {#if allowPrivate && owner==='lefteria_fc_academy' && (allowAttendanceHistory||(canReadAttendance&&attendanceGroupChoices.length>0))}
-                          <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='attendance'} onclick={()=>selectPlayer360Tab(player,'attendance')}>Παρουσίες</button>
-                        {/if}
-                        {#if owner==='lefteria_fc_academy'&&(allowTrainingProgress||(allowScopedTrainingProgress&&currentGroup&&currentGroups(player).includes(currentGroup)))}
-                          <button type="button" data-testid="admin-player360-training-tab" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='training'} onclick={()=>selectPlayer360Tab(player,'training')}>Training Hub</button>
-                        {/if}
-                      </div>
+                    {#if allowPrivate && currentGroups(player).length>0}
+                      <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='documents'} onclick={()=>selectPlayer360Tab(player,'documents')}>Έγγραφα</button>
+                      <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='development'} onclick={()=>selectPlayer360Tab(player,'development')}>Ανάπτυξη & αξιολογήσεις</button>
+                    {/if}
+                    {#if allowGoalRead && currentGroup && currentGroups(player).includes(currentGroup)}
+                      <button type="button" data-testid="admin-manager-goal-reader-toggle" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='goals'} onclick={()=>selectPlayer360Tab(player,'goals')}>Ατομικοί στόχοι</button>
+                    {/if}
+                    {#if allowPrivate && owner==='lefteria_fc_academy' && (allowAttendanceHistory||(canReadAttendance&&attendanceGroupChoices.length>0))}
+                      <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='attendance'} onclick={()=>selectPlayer360Tab(player,'attendance')}>Παρουσίες</button>
+                    {/if}
+                    {#if owner==='lefteria_fc_academy'&&(allowTrainingProgress||(allowScopedTrainingProgress&&currentGroup&&currentGroups(player).includes(currentGroup)))}
+                      <button type="button" data-testid="admin-player360-training-tab" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='training'} onclick={()=>selectPlayer360Tab(player,'training')}>Training Hub</button>
                     {/if}
                     {#if allowFinance && owner === 'lefteria_fc_academy'}
-                      <div class="admin-player360-nav-group" role="group" aria-label="Διαχείριση">
-                        <p class="admin-player360-nav-heading">Διαχείριση</p>
-                        <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='finance'} onclick={()=>selectPlayer360Tab(player,'finance')}>Οικονομικά</button>
-                      </div>
+                      <button type="button" disabled={pendingProfileEdits==='saving'} aria-pressed={player360Tab==='finance'} onclick={()=>selectPlayer360Tab(player,'finance')}>Οικονομικά</button>
                     {/if}
                   </nav>
                   <div class="admin-player360-content" data-testid="admin-player360-section-content">
-                    <h4 class="admin-player360-section-heading">{player360SectionLabels[player360Tab]}</h4>
+                    <svelte:element this={focusGroupId?'h4':'h2'} class="admin-player360-section-heading">{player360SectionLabels[player360Tab]}</svelte:element>
                 {#if player360Tab==='overview'}
                   <div class="admin-player360-summary" data-testid="admin-player-360-overview">
                     <div><span>Οργανισμός</span><strong>{owner==='lefteria_fc_academy'?'Ακαδημία':'Πρώτη ομάδα'}</strong></div>
@@ -718,37 +717,26 @@
   .admin-player360-head{justify-content:space-between;flex-wrap:wrap;padding:16px 0 20px;border-block:1px solid var(--admin-line)}
   .admin-player360-identity{flex:1 1 280px}
   .admin-player360-identity>div{min-width:0;display:grid;gap:6px}
-  .admin-player360-head h3,.admin-player360-head p{margin:0;overflow-wrap:anywhere}
-  .admin-player360-head h3{font:800 clamp(26px,2.4vw,36px)/1.1 var(--admin-display);letter-spacing:-.02em}
+  .admin-player360-heading,.admin-player360-head p{margin:0;overflow-wrap:anywhere}
+  .admin-player360-heading{font:800 clamp(26px,2.4vw,36px)/1.1 var(--admin-display);letter-spacing:-.02em}
   .admin-player360 .admin-player360-avatar{width:64px;height:64px;border-radius:var(--admin-radius);background:var(--admin-tint);color:var(--admin-accent);font:800 32px/1 var(--admin-display)}
   .admin-player360 .admin-player360-roster-status{display:flex;align-items:center;gap:8px;color:var(--admin-muted);font-size:12px}
   .admin-player360-roster-status::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--admin-accent);flex:none}
   .admin-player360-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;min-width:0}
-  .admin-player360-layout .admin-player360-tabs{display:grid;align-content:start;align-items:stretch;gap:16px;min-width:0;margin:0;padding:4px 0 16px;border-block-end:1px solid var(--admin-line)}
-  .admin-player360-nav-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:4px;min-width:0}
-  .admin-player360-tabs .admin-player360-nav-heading{grid-column:1/-1;margin:0;padding:0 12px 4px;color:var(--admin-muted);font-size:12px;font-weight:700;letter-spacing:.04em}
-  .admin-player360-layout .admin-player360-tabs button{font:600 15px/1.35 var(--admin-display);color:var(--admin-text);background:transparent;border:0;border-inline-start:2px solid transparent;border-radius:0;min-height:44px;min-width:0;padding:8px 12px;text-align:start;display:flex;align-items:center;justify-content:flex-start;cursor:pointer;overflow-wrap:anywhere}
-  .admin-player360-layout .admin-player360-tabs .admin-player360-overview-link{font-weight:800;border-block:1px solid var(--admin-line)}
-  .admin-player360-layout .admin-player360-tabs button:not(:disabled):hover{background:var(--admin-soft)}
-  .admin-player360-layout .admin-player360-tabs button[aria-pressed=true]{color:var(--admin-accent);border-inline-start-color:var(--admin-accent);background:var(--admin-tint);box-shadow:none}
-  .admin-player360-layout .admin-player360-tabs button:focus-visible{outline:2px solid var(--admin-accent);outline-offset:2px}
+  .admin-player360-layout .admin-player360-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;margin:0;padding:4px 0;overscroll-behavior-inline:contain}
+  .admin-player360-layout .admin-player360-tabs button{flex:0 0 auto;white-space:nowrap}
+  .admin-player360-layout .admin-player360-tabs button:focus-visible{outline-offset:-3px}
   .admin-player360-content{display:grid;gap:16px;align-content:start;min-width:0}
-  .admin-player360-section-heading{font:700 22px/1.15 var(--admin-display);margin:0;padding-bottom:12px;border-bottom:1px solid var(--admin-line)}
+  .admin-player360 .admin-player360-section-heading{font:700 22px/1.15 var(--admin-display);margin:0;padding-bottom:12px;border-bottom:1px solid var(--admin-line)}
   .admin-player360-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px}
   .admin-player360-summary>div{display:grid;align-content:start;gap:8px;padding:8px 0 16px;border-bottom:1px solid var(--admin-line);min-width:0;overflow-wrap:anywhere}
   .admin-player360-summary span,.admin-player360-save-note{font-size:12px}
   .admin-player360-save-note{margin:0}
-  @media(min-width:1200px){
-    .admin-player360-layout{grid-template-columns:220px minmax(0,1fr)}
-    .admin-player360-layout .admin-player360-tabs{border-block-end:0;border-inline-end:1px solid var(--admin-line);padding:4px 16px 0 0}
-    .admin-player360-nav-group{grid-template-columns:minmax(0,1fr)}
-  }
   @media(max-width:767px){
     .admin-player360-head{gap:12px;padding:12px 0 16px}
     .admin-player360-identity{gap:12px}
     .admin-player360 .admin-player360-avatar{width:48px;height:48px;font-size:26px}
     .admin-player360-layout{gap:16px}
-    .admin-player360-layout .admin-player360-tabs{gap:12px}
   }
   .admin-player-attendance-group{display:grid;gap:6px;max-width:420px;margin-block:12px}.admin-player-attendance-group select{min-height:44px;width:100%}
   .admin-player360-open{min-height:44px}

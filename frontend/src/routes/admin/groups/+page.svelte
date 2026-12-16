@@ -17,6 +17,7 @@
   import AdminArchivedPlayersPanel from '../../../lib/admin/AdminArchivedPlayersPanel.svelte';
 
   type Organization = 'lefteria_fc' | 'lefteria_fc_academy';
+  type Player360Focus = {owner:Organization;actorId:string;playerId:string|null};
   type Audience = { id: string; name: string; kind: 'team' | 'academy_group'; active_players: number };
   type Directory = {organization_id: Organization; ready: true; unassigned_players: number; groups: Audience[]};
   type CreationLocation = {id:string;city_id:string;label:string};
@@ -72,6 +73,7 @@
   let cityFilter=$state('');
   let siteFilter=$state('');
   let directoryView=$state<'groups'|'players'>('groups');
+  let player360Focus=$state<Player360Focus|null>(null);
   const archiveRequested=$derived(academyArchiveRequested(page.url.searchParams.get('view'),browser?page.url.hash:''));
   const archiveAllowed=$derived(Boolean($auth.session&&canOpenAcademyArchive($auth.session.user,organization)));
   const requestedPlayerId=$derived(organization==='lefteria_fc_academy'?page.url.searchParams.get('player_id'):null);
@@ -191,6 +193,23 @@
       organization === 'lefteria_fc' ? 'teams:write' : 'academy:write') &&
     (organization !== 'lefteria_fc' || $auth.session.user.role==='super_admin')
   );
+
+  // The roster confirms the verified player in view. Keep it mounted while
+  // hiding the outer menus so returning preserves its search and paging state.
+  const playerRosterMounted=$derived(Boolean(canCreate && directoryView==='players' &&
+    !archiveRequested && !loading && !unavailable && directory?.organization_id===organization));
+  const player360Focused=$derived(Boolean(playerRosterMounted && player360Focus?.playerId &&
+    player360Focus.owner===organization && player360Focus.actorId===$auth.session?.user.id &&
+    (requestedPlayerId===null || player360Focus.playerId===requestedPlayerId)));
+  function receivePlayer360Focus(focus:Player360Focus){
+    if(focus.owner!==organization || focus.actorId!==$auth.session?.user.id)return;
+    if(focus.playerId===null){
+      if(player360Focus?.owner===focus.owner && player360Focus.actorId===focus.actorId)player360Focus=null;
+      return;
+    }
+    if(!playerRosterMounted || (requestedPlayerId!==null && focus.playerId!==requestedPlayerId))return;
+    player360Focus=focus;
+  }
 
   // The group directory exposes only names and counts. Optional card details
   // come from the existing private, group-specific and independently authorized
@@ -573,6 +592,7 @@
     const generation = retry;
     void sessionId; void role; void permissions; void grants; void generation;
 
+    player360Focus = null;
     directory = null;
     loading = false;
     unavailable = false;
@@ -642,7 +662,7 @@
   <AdminFrame user={signedInUser} active="groups" workspaceOwner={organization} playerView={directoryView==='players'||archiveRequested} archiveView={archiveRequested&&archiveAllowed} busy={$auth.busy} onLogout={() => void auth.logout()}>
     {#if assignments.length}
       <div class="admin-audiences" data-testid="admin-live-audiences">
-        {#if !focusedGroup||directoryView==='players'||archiveRequested}
+        {#if !player360Focused && (!focusedGroup||directoryView==='players'||archiveRequested)}
         <header class="admin-directory-header admin-page-heading">
           <h1>{archiveRequested?'CRM · Αρχείο αθλητών':directoryView==='players'?'CRM · Παίκτες & προφίλ':'Ομάδες & τμήματα'}</h1>
           {#if canCreate&&directoryView==='groups'&&!archiveRequested&&!showCreate}
@@ -724,7 +744,7 @@
             {/if}
           </div>
           {/if}
-          {#if canCreate&&!focusedGroup}
+          {#if canCreate&&!focusedGroup&&!player360Focused}
             <div class="admin-directory-switch admin-workspace-tabs" role="group" aria-label="Ενότητες διαχείρισης">
               <button type="button" aria-pressed={directoryView==='groups'}
                 data-testid="admin-directory-teams"
@@ -750,6 +770,7 @@
                 signedInUser.role==='super_admin' &&
                 hasAdminPermission(signedInUser.permissions,'finance:read') &&
                 hasAdminPermission(signedInUser.permissions,'finance:write')}
+              onFocusChange={receivePlayer360Focus}
               onExpired={()=>auth.invalidateSession()}
               onRevoked={()=>void auth.bootstrap()} onChanged={()=>retry++}/>
           {/if}
