@@ -25,15 +25,21 @@ test('role and tab labels retain the Greek source navigation contract', () => {
   assert.equal(tabNameFor('squad', 'coach'), 'Καθοδήγηση');
   assert.equal(tabNameFor('squad', 'management'), 'Ρόστερ');
   assert.equal(tabNameFor('squad'), 'Ρόστερ');
+  assert.equal(tabNameFor('traininghub', 'player'), 'Σχολή');
+  assert.equal(tabNameFor('traininghub', 'fan'), 'Training Hub');
 });
 
-test('primary tabs preserve the role-specific source order', () => {
+test('player primary tabs prioritize school and activity while other roles retain their order', () => {
   assert.deepEqual(primaryTabs('fan'), ['home', 'matches', 'gamehub', 'shop']);
-  assert.deepEqual(primaryTabs('player'), ['home', 'matches', 'social', 'shop']);
+  assert.deepEqual(primaryTabs('player'), ['home', 'traininghub', 'calendar', 'matches', 'profile']);
   assert.deepEqual(primaryTabs('parent'), ['home', 'calendar', 'announcements', 'chat', 'financials']);
   assert.deepEqual(primaryTabs('coach'), ['home', 'calendar', 'squad', 'chat', 'matches']);
   assert.deepEqual(primaryTabs('management'), ['home', 'calendar', 'teams', 'financials', 'chat']);
-  for (const role of roles) assert.equal(primaryTabs(role).length + Number(canComposePost(role)), 5);
+  for (const role of roles) assert.equal(primaryTabs(role).length + Number(role === 'fan' && canComposePost(role)), 5);
+  for (const tab of ['shop', 'social', 'more', 'chat', 'announcements']) {
+    assert.ok(allowedTabs('player').includes(tab), `Player secondary destination ${tab} remains accessible`);
+    assert.ok(!primaryTabs('player').includes(tab));
+  }
 });
 
 test('every role starts at home and each primary destination is allowed', () => {
@@ -141,14 +147,16 @@ test('only fan/player expose the composer; parent mode has no plus action', () =
   assert.equal(canComposePost('management'), false);
 });
 
-test('direct destinations and header actions retain their own selected states', () => {
+test('direct destinations highlight their own primary tab and other header actions remain unselected', () => {
   assert.equal(bottomTabFor('calendar', 'parent'), 'calendar');
-  assert.equal(contextualBottomTabFor('social', 'player'), 'social');
+  assert.equal(contextualBottomTabFor('social', 'player'), null);
+  assert.equal(contextualBottomTabFor('profile', 'player'), 'profile');
+  assert.equal(contextualBottomTabFor('traininghub', 'player'), 'traininghub');
   assert.equal(bottomTabFor('financials', 'management'), 'financials');
   assert.equal(contextualBottomTabFor('financials', 'management'), 'financials');
   assert.equal(bottomTabFor('financials', 'parent'), 'financials');
   for (const role of roles) {
-    assert.equal(bottomTabFor('profile', role), null);
+    assert.equal(bottomTabFor('profile', role), role === 'player' ? 'profile' : null);
     assert.equal(bottomTabFor('notifications', role), null);
     assert.equal(bottomTabFor('schedule', role), null);
   }
@@ -193,14 +201,17 @@ test('contextual destinations highlight only their own role-specific parent sect
   assert.equal(contextualBottomTabFor('announcements', 'management'), 'chat');
   for (const role of roles) {
     for (const tab of primaryTabs(role)) assert.equal(contextualBottomTabFor(tab, role), tab);
-    for (const tab of ['profile', 'notifications']) assert.equal(contextualBottomTabFor(tab, role), null);
+    assert.equal(contextualBottomTabFor('profile', role), role === 'player' ? 'profile' : null);
+    assert.equal(contextualBottomTabFor('notifications', role), null);
   }
   assert.equal(contextualBottomTabFor('financials', 'player'), null);
   assert.equal(contextualBottomTabFor('children', 'coach'), null);
   assert.equal(contextualBottomTabFor('announcements', 'fan'), null);
   assert.equal(contextualBottomTabFor('hub', 'fan'), null);
   assert.equal(contextualBottomTabFor('traininghub','fan'),'gamehub');
-  assert.equal(contextualBottomTabFor('traininghub','player'),null);
+  assert.equal(contextualBottomTabFor('traininghub','player'),'traininghub');
+  assert.equal(contextualBottomTabFor('hub','player'),'traininghub');
+  assert.equal(contextualBottomTabFor('shop','player'),null);
 });
 
 test('cross-role deep links never select or highlight a destination outside the active role', () => {

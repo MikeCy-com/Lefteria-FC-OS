@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PerspectiveCamera,Plane,Raycaster,Vector2,Vector3} from 'three';
+import {footballCameraPose,scenarioToWorld,worldToScenario} from '../src/lib/mobile/football-iq-input.ts';
+
+const scenario={width:2400,height:1600,contact_radius:40};
+function cameraFor(mode,s=scenario,aspect=430/600,focus={x:300,y:800},yaw=0,pitch=0){
+ const pose=footballCameraPose(mode,s,focus,aspect,yaw,pitch);
+ const camera=new PerspectiveCamera(pose.fov,aspect,.08,800);
+ camera.position.set(pose.position.x,pose.position.y,pose.position.z);
+ camera.lookAt(pose.target.x,pose.target.y,pose.target.z);camera.updateMatrixWorld();return camera;
+}
+test('tactical view fits every authorized pitch corner on portrait and desktop displays',()=>{
+ for(const s of [scenario,{...scenario,width:1200,height:800},{...scenario,width:6000,height:4000}]){
+  for(const aspect of [320/700,430/600,1440/800]){
+   const camera=cameraFor('tactical',s,aspect);
+   for(const x of [0,s.width])for(const y of [0,s.height]){
+    const world=scenarioToWorld({x,y},s),projection=new Vector3(world.x,0,world.z).project(camera);
+    assert.ok(Math.abs(projection.x)<1&&Math.abs(projection.y)<1,'field stays in view');
+    assert.ok(projection.z>-1&&projection.z<1,'field lies between clipping planes');
+   }
+  }
+ }
+});
+
+test('real Three.js camera and raycaster project a visible pitch point back to the same engine centimetres',()=>{
+ const target={x:700,y:800},world=scenarioToWorld(target,scenario);
+ for(const mode of ['follow','player','tactical']){
+  const camera=cameraFor(mode),ndc=new Vector3(world.x,0,world.z).project(camera);
+  assert.ok(Math.abs(ndc.x)<1&&Math.abs(ndc.y)<1,'test uses a visible pitch point');
+  const raycaster=new Raycaster();raycaster.setFromCamera(new Vector2(ndc.x,ndc.y),camera);
+  const hit=raycaster.ray.intersectPlane(new Plane(new Vector3(0,1,0),0),new Vector3());
+  assert.ok(hit);assert.deepEqual(worldToScenario(hit,scenario),target);
+ }
+});
+
+test('camera look changes are bounded presentation values and leave the scenario/focus untouched',()=>{
+ const focus={x:733,y:1227},before=structuredClone({scenario,focus});
+ for(const mode of ['follow','player','tactical']){
+  const normal=footballCameraPose(mode,scenario,focus,.6,0,0);
+  const look=footballCameraPose(mode,scenario,focus,.6,Math.PI/2,1e9);
+  assert.ok(Object.values(look.position).concat(Object.values(look.target)).every(Number.isFinite));
+  if(mode==='tactical')assert.deepEqual(normal,look);
+  else assert.notDeepEqual(normal.target,look.target);
+ }
+ assert.deepEqual({scenario,focus},before);
+});

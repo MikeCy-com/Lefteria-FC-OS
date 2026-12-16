@@ -24,12 +24,13 @@ test('training enrollment response validates server classification, role and sta
     {...sample,classification_changed:null},{...sample,answer_key:1},null,[],{}])
     assert.equal(validTrainingEnrollment(item,'player'),false);
 });
-test('training workspace is a private secondary tab only for player and Fan roles',()=>{
+test('school is primary for players and remains a private secondary workspace for Fans',()=>{
   for(const role of ['player','fan']){
     assert.ok(allowedTabs(role).includes('traininghub'));
     assert.equal(normalizeTab('traininghub',role),'traininghub');
-    assert.ok(!primaryTabs(role).includes('traininghub'));
   }
+  assert.ok(primaryTabs('player').includes('traininghub'));
+  assert.ok(!primaryTabs('fan').includes('traininghub'));
   for(const role of ['parent','coach','management'])
     assert.equal(normalizeTab('traininghub',role),'home');
   assert.equal(isGuestPublicTab('traininghub'),false);

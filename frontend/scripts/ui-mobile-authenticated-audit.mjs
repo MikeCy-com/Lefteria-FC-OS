@@ -26,6 +26,7 @@ import {verifyFanSubscriptions} from './ui-mobile-fan-subscription-check.mjs';
 import {verifyMobileFanWorker} from './ui-mobile-fan-worker-check.mjs';
 import {verifyGuardianLearningSummary} from './ui-mobile-guardian-learning-check.mjs';
 import {verifyMobilePushQuietHours} from './ui-mobile-push-quiet-hours-check.mjs';
+import {verifyPlayerSchool3d} from './player-school-3d-browser-check.mjs';
 
 const frontend=fileURLToPath(new URL('../',import.meta.url));
 const artifacts=process.env.LEFTERIA_UI_ARTIFACTS;
@@ -71,8 +72,18 @@ try {
     await delay(250);
   }
   assert.ok(ready,'Isolated app routes did not start: '+logs);
-  browser=await chromium.launch({headless:true});
-  if(process.argv.includes('--training-clock-only')){
+  browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader'],
+    ...(process.env.LEFTERIA_UI_BROWSER_EXECUTABLE
+      ? {executablePath:process.env.LEFTERIA_UI_BROWSER_EXECUTABLE} : {})});
+  const school3d=async()=>{
+    try{
+      const report=await verifyPlayerSchool3d(browser,origin,artifacts);
+      results.push({kind:'synthetic-player-school-3d',checks:report.checks,screenshots:report.screenshots});
+    }catch(error){failures.push('Player school 3D: '+(error.stack||error.message));}
+  };
+  if(process.argv.includes('--player-school-3d-only')){
+    await school3d();
+  }else if(process.argv.includes('--training-clock-only')){
     await verifyCoachTrainingClock(browser,origin,viewports,results,failures);
   }else if(process.argv.includes('--rotation-clock-only')){
     await verifyRotationClock(browser,origin,viewports,results,failures);
@@ -474,7 +485,8 @@ try {
         await back.focus();
         await page.keyboard.press('Enter');
         await page.waitForURL(url=>url.searchParams.get('tab')==='profile');
-        await back.click();
+        if(role==='player')await page.getByTestId('mobile-player-directory').click();
+        else await back.click();
         await page.waitForURL(url=>url.pathname==='/app'&&url.searchParams.get('tab')==='more');
         await page.getByTestId('bottom-tab-home').click();
         await page.waitForURL(url=>url.searchParams.get('tab')==='home');
@@ -1178,6 +1190,8 @@ try {
       assert.ok(gameWidth[0]<=gameWidth[1]+2,'Football IQ pitch overflows viewport');
       const gameScreenshot='authenticated-football-iq-'+role+'-'+viewport.name+'.png';
       await page.screenshot({path:path.join(artifacts,gameScreenshot),fullPage:true,animations:'disabled'});
+      const assistedControls=pitch.getByTestId('football-iq-assisted-controls');
+      if(!(await assistedControls.evaluate(node=>node.open)))await assistedControls.locator('summary').click();
       const right=pitch.getByRole('button',{name:'Δεξιά',exact:true});
       await right.focus();
       await page.keyboard.press('ArrowRight');
@@ -1430,6 +1444,7 @@ try {
     }catch(error){failures.push('Training Hub '+role+'/'+viewport.name+': '+(error.stack||error.message));}
     finally{await context.close();}
   }
+  await school3d();
   await verifyMobilePushQuietHours(browser,origin,viewports,results,failures);
   await verifyMobileFanWorker(browser,origin,viewports,results,failures);
   await verifyGuardianLearningSummary(browser,origin,viewports,results,failures);

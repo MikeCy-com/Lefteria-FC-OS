@@ -21,6 +21,7 @@ export type MobileTab = keyof typeof TAB_NAMES;
 export function tabNameFor(tab: MobileTab, role?: MobileRole | null): string {
   if (role === 'parent' && tab === 'hub') return 'Εκπαίδευση γονέων';
   if (role === 'parent' && tab === 'financials') return 'Πληρωμές';
+  if (role === 'player' && tab === 'traininghub') return 'Σχολή';
   return tab === 'squad' && role === 'coach' ? 'Καθοδήγηση' : TAB_NAMES[tab];
 }
 
@@ -46,7 +47,7 @@ export const MOBILE_ROLE_DEFINITIONS = {
   player: {
     label: ROLE_NAMES.player,
     defaultTab: 'home',
-    primaryTabs: ['home', 'matches', 'social', 'shop'],
+    primaryTabs: ['home', 'traininghub', 'calendar', 'matches', 'profile'],
     allowedTabs: [...commonTabs, ...memberTabs, 'shop', 'hub', 'traininghub']
   },
   parent: {
@@ -88,6 +89,7 @@ export function allowedTabs(role: MobileRole): readonly MobileTab[] {
 
 export function canComposePost(role: MobileRole): boolean {
   // Parent mode has no composer, even when a separate fan identity is available.
+  // This is a capability; the player's composer is contextual, not a primary tab.
   return role === 'fan' || role === 'player';
 }
 
@@ -163,9 +165,11 @@ export function fanPublicDestination(tab: string, role: MobileRole | null): stri
 }
 
 // A secondary destination may highlight its *own* parent section, but never
-// borrow another role's tab. Header destinations remain intentionally unselected.
+// borrow another role's tab. A header destination is selected only when the
+// active role explicitly includes it in primary navigation (the player profile).
 const CONTEXTUAL_PRIMARY_TABS: Readonly<Partial<Record<MobileRole, Partial<Record<MobileTab, MobileTab>>>>> = {
   fan: {team:'matches', fixtures:'matches', standings:'matches', traininghub:'gamehub', potm:'gamehub', predict:'gamehub'},
+  player: {hub:'traininghub'},
   parent: {children:'home', hub:'home'},
   coach: {announcements:'chat'},
   management: {matches:'calendar', announcements:'chat'}

@@ -1,0 +1,130 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import type {PassingScenario,PassingFrame} from '../football-iq-engine.ts';
+  import type {FootballCamera,FootballScene,FootballPick} from '../football-iq-scene-types.ts';
+
+  let {scenario,frame,paused=false,interactive=false,onPick=()=>{},onFallback=()=>{},onKeyDown=()=>{}}:{
+    scenario:PassingScenario;frame:PassingFrame;paused?:boolean;interactive?:boolean;
+    onPick?:(pick:FootballPick)=>void;onFallback?:()=>void;onKeyDown?:(event:KeyboardEvent)=>void;
+  }=$props();
+  let canvas=$state<HTMLCanvasElement>();
+  let scene:FootballScene|null=null;
+  let renderState=$state<'loading'|'ready'|'fallback'>('loading');
+  let camera=$state<FootballCamera>('follow');
+  let alive=false;
+  const cameraChoices:{id:FootballCamera;label:string;short:string}[]=[
+    {id:'tactical',label:'Τακτική κάμερα',short:'Γήπεδο'},
+    {id:'follow',label:'Κάμερα πίσω από τον παίκτη',short:'Παίκτης'},
+    {id:'player',label:'Κάμερα από τα μάτια του παίκτη',short:'Μάτια παίκτη'}
+  ];
+  const markerSize=$derived(Math.max(66,Math.min(scenario.width,scenario.height)*.045));
+  function unavailable(){
+    if(!alive||renderState==='fallback')return;
+    const previous=scene;scene=null;camera='tactical';renderState='fallback';previous?.dispose();onFallback();
+  }
+  function pick(value:FootballPick){if(alive&&interactive&&!paused)onPick(value);}
+  function fallbackPick(event:PointerEvent){
+    if(!interactive||paused||!event.isPrimary||event.button!==0)return;
+    const svg=event.currentTarget as SVGSVGElement;
+    const matrix=svg.getScreenCTM();
+    if(!matrix)return;
+    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+    const nearby=frame.actors.filter(a=>scenario.actors.some(s=>s.id===a.id&&s.attacker)&&a.id!==frame.carrier)
+      .map(a=>({id:a.id,distance:Math.hypot(a.position.x-point.x,a.position.y-point.y)}))
+      .sort((a,b)=>a.distance-b.distance)[0];
+    if(nearby&&nearby.distance<markerSize*1.35)pick({kind:'player',id:nearby.id});
+    else pick({kind:'ground',point:{x:point.x,y:point.y}});
+  }
+  $effect(()=>{
+    const current=frame,held=paused,enabled=interactive,mode=camera,ready=renderState;
+    if(ready!=='ready'||!scene)return;
+    scene.updateFrame(current);scene.setPaused(held);scene.setInteractive(enabled);scene.setCamera(mode);
+  });
+  onMount(()=>{
+    alive=true;
+    const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    void import('../football-iq-scene.ts').then(module=>{
+      if(!alive)return;
+      try{
+        const target=canvas;
+        if(!target){unavailable();return;}
+        const view=module.createFootballScene(target,scenario,{onPick:pick,onFailure:unavailable,reducedMotion:motion.matches});
+        if(!alive||renderState==='fallback'){view.dispose();return;}
+        scene=view;renderState='ready';
+      }catch{unavailable();}
+    }).catch(unavailable);
+    return()=>{alive=false;scene?.dispose();scene=null;};
+  });
+</script>
+
+<div class="scene-shell" data-testid="football-iq-scene" data-renderer={renderState} data-camera={camera}>
+  <div class="view-bar">
+    <span class="scene-label"><span class="live-dot" aria-hidden="true"></span>{renderState==='fallback'?'ΤΑΚΤΙΚΗ ΠΡΟΒΟΛΗ':'FOOTBALL IQ · 3D'}</span>
+    <div class="cameras" role="group" aria-label="Επιλογή κάμερας">
+      {#each cameraChoices as choice}
+        <button type="button" aria-label={choice.label} aria-pressed={camera===choice.id} disabled={renderState==='fallback'&&choice.id!=='tactical'}
+          data-testid={'football-iq-camera-'+choice.id} onclick={()=>{camera=choice.id;}}>{choice.short}</button>
+      {/each}
+    </div>
+  </div>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The game is a keyboard-operated application region. Equivalent labelled movement/pass controls and a text description are provided outside the canvas.) -->
+  <div class="surface" class:paused role="application" aria-label="Διαδραστικό γήπεδο Football IQ. Πάτησε χώρο για κίνηση ή συμπαίκτη για πάσα. Διαθέσιμα και χειριστήρια πληκτρολογίου." tabindex="0" onkeydown={onKeyDown} data-testid="football-iq-field">
+    {#if renderState==='fallback'}
+      <svg class="fallback-pitch" viewBox={`0 0 ${scenario.width} ${scenario.height}`} role="img" aria-label="Θέσεις παικτών και μπάλας" onpointerup={fallbackPick}>
+        <defs><pattern id="fallback-grass" width={scenario.width/8} height={scenario.height} patternUnits="userSpaceOnUse"><rect width={scenario.width/16} height={scenario.height} fill="white" opacity=".04"/></pattern></defs>
+        <rect width={scenario.width} height={scenario.height} fill="#236542"/>
+        <rect width={scenario.width} height={scenario.height} fill="url(#fallback-grass)"/>
+        <g fill="none" stroke="#d7e8d8" stroke-width={scenario.width/300} opacity=".7">
+          <rect x={scenario.width*.025} y={scenario.height*.035} width={scenario.width*.95} height={scenario.height*.93}/>
+          <path d={`M ${scenario.width/2} ${scenario.height*.035} V ${scenario.height*.965}`}/>
+          <circle cx={scenario.width/2} cy={scenario.height/2} r={scenario.height*.15}/>
+          <rect x={scenario.width*.025} y={scenario.height*.27} width={scenario.width*.16} height={scenario.height*.46}/>
+          <rect x={scenario.width*.815} y={scenario.height*.27} width={scenario.width*.16} height={scenario.height*.46}/>
+        </g>
+        {#each frame.actors as player (player.id)}
+          {@const attacker=scenario.actors.some(a=>a.id===player.id&&a.attacker)}
+          <g transform={`translate(${player.position.x},${player.position.y}) scale(${markerSize/60})`}>
+            <ellipse cy="42" rx="41" ry="13" fill="#071710" opacity=".3"/>
+            <path d="M-23 23v24m46-24v24" fill="none" stroke={attacker?'#f0f0ee':'#182129'} stroke-width="15"/>
+            <path d="M-23-20-42 6l13 10 10-13v27h38V3l10 13L42 6 23-20Z" fill={attacker?'#f1f1ed':'#cb4552'} stroke={player.id===frame.carrier?'#f6bb38':'#122419'} stroke-width="4"/>
+            <circle cy="-31" r="14" fill="#c79b75"/>
+            <text y="15" text-anchor="middle" fill={attacker?'#151515':'#fff'} font-size="25" font-weight="800">{player.id}</text>
+          </g>
+        {/each}
+        <circle cx={frame.ball.x+markerSize*.58} cy={frame.ball.y+markerSize*.48} r={markerSize*.25} fill="#fff" stroke="#222" stroke-width={markerSize*.08}/>
+      </svg>
+    {:else}
+      <canvas bind:this={canvas} aria-label="Τρισδιάστατο γήπεδο με ποδοσφαιριστές" data-testid="football-iq-canvas"></canvas>
+    {/if}
+    {#if renderState==='loading'}<div class="scene-loading" role="status"><span class="loading-mark" aria-hidden="true">LF</span><strong>Ετοιμάζουμε το γήπεδο…</strong><span>Μπες στην άσκηση. Δες τον χώρο.</span></div>{/if}
+    {#if paused}<div class="pause-overlay" aria-hidden="true"><span>Ⅱ</span><strong>Σε παύση</strong></div>{/if}
+    {#if renderState==='ready'&&!paused}<span class="pitch-hint" aria-hidden="true">{camera==='tactical'?'Πάτησε χώρο · πάτησε συμπαίκτη':'Σύρε για να κοιτάξεις · πάτησε για να παίξεις'}</span>{/if}
+  </div>
+  {#if renderState==='fallback'}<p class="fallback-note" role="status">Η 3D προβολή δεν είναι διαθέσιμη σε αυτή τη συσκευή. Συνέχισε την ίδια άσκηση στην τακτική προβολή.</p>{/if}
+</div>
+
+<style>
+  .scene-shell{min-width:0;border:1px solid var(--lf-line);border-radius:16px;overflow:hidden;background:var(--lf-bg)}
+  .view-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:var(--lf-surface);flex-wrap:wrap}
+  .scene-label{display:flex;align-items:center;gap:7px;font:700 10px/1.2 var(--lf-body);letter-spacing:.1em;color:var(--lf-accent)}
+  .live-dot{width:5px;height:5px;border-radius:100%;background:var(--lf-accent);box-shadow:0 0 12px color-mix(in srgb,var(--lf-accent) 45%,transparent)}
+  .cameras{display:flex;gap:4px;max-width:100%;min-width:0}
+  .cameras button{min-height:44px;min-width:44px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--lf-muted);font:600 12px/1.2 var(--lf-body);padding:9px 11px;cursor:pointer}
+  .cameras button[aria-pressed='true']{background:var(--lf-accent-wash);border-color:var(--lf-brand-edge);color:var(--lf-accent-bright)}
+  .cameras button:disabled{opacity:.35;cursor:default}
+  .surface{position:relative;min-width:0;height:clamp(380px,62svh,700px);overflow:hidden;background:#14291f;isolation:isolate;touch-action:none}
+  .surface:focus-visible{outline:2px solid var(--lf-accent-bright);outline-offset:-3px}
+  canvas,.fallback-pitch{display:block;width:100%;height:100%;touch-action:none}
+  .fallback-pitch{background:#236542}
+  .scene-loading,.pause-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(150deg,#111e18,#080c0a);color:var(--lf-text);pointer-events:none}
+  .scene-loading strong{font:800 21px/1.2 var(--lf-heading)}
+  .scene-loading>span:last-child{font-size:12px;color:var(--lf-muted)}
+  .loading-mark{border:1px solid var(--lf-brand-edge);color:var(--lf-accent);font:800 30px var(--lf-heading);width:64px;height:64px;display:grid;place-items:center;transform:rotate(-5deg);border-radius:16px}
+  .pause-overlay{background:#08080888;backdrop-filter:blur(3px)}
+  .pause-overlay span{font-size:32px;color:var(--lf-accent)}
+  .pause-overlay strong{font:700 24px/1 var(--lf-heading)}
+  .pitch-hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:calc(100% - 24px);text-align:center;pointer-events:none;padding:7px 12px;border:1px solid #ffffff25;border-radius:20px;background:#080808b3;color:#fff;font:500 10px/1.4 var(--lf-body)}
+  .fallback-note{margin:0;padding:12px;font-size:12px;color:var(--lf-muted)}
+  @media(max-width:600px){.view-bar{gap:7px;padding:6px}.scene-label{display:none}.cameras{width:100%}.cameras button{flex:1;padding:8px 7px}.surface{height:clamp(280px,calc(100svh - 410px),580px)}}
+  @media(prefers-reduced-motion:reduce){.surface *{scroll-behavior:auto}}
+</style>

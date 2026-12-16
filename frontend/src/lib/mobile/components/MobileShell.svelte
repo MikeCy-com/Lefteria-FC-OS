@@ -46,6 +46,7 @@
   const tabs = $derived(guest ? GUEST_PRIMARY_TABS : primaryTabs(role));
   const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!GUEST_PRIMARY_TABS.includes(tab)) : desktopSecondaryTabs(role));
   const hasComposer = $derived(!guest && canComposePost(role) && !!onCreatePost);
+  const playerCommunityAction = $derived(hasComposer && role === 'player' && (activeTab === 'home' || activeTab === 'social' || activeTab === 'more'));
   const selectedPrimaryTab = $derived(guest ? (GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab)?'more':null) : contextualBottomTabFor(activeTab, role));
   const initial = $derived(userName.trim().slice(0, 1).toLocaleUpperCase('el-GR') || '?');
 
@@ -129,6 +130,13 @@
             <MobileIcon name="users" size={21} />
           </button>
         {/if}
+        {#if !guest && role === 'player'}
+          <button type="button" class="header-action" disabled={busy} aria-label="Ενότητες συλλόγου" title="Ενότητες συλλόγου"
+            aria-current={activeTab === 'more' ? 'page' : selectedPrimaryTab === null && desktopTabs.includes(activeTab) ? 'location' : undefined}
+            onclick={(event) => void selectTab('more', event.detail === 0)} data-testid="mobile-player-directory">
+            <MobileIcon name="grid" size={21} />
+          </button>
+        {/if}
         <button type="button" class="header-action" disabled={busy} aria-current={activeTab === 'notifications' ? 'page' : undefined}
           aria-label={notificationCount > 0 ? `Ειδοποιήσεις: ${notificationCount} μη αναγνωσμένες` : 'Ειδοποιήσεις'}
           onclick={onNotifications} data-testid="mobile-notifications">
@@ -179,9 +187,9 @@
           aria-current={selectedPrimaryTab === tab ? (activeTab === tab && !primaryDetail ? 'page' : 'location') : undefined}
           disabled={busy} onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`bottom-tab-${tab}`}>
           <span class="nav-icon"><MobileIcon name={mobileTabIcon(guest && tab === 'more' ? 'team' : tab)} size={23} /></span>
-          <span class="nav-label">{guest && tab === 'more' ? 'Σύλλογος' : role === 'parent' ? tabNameFor(tab,role) : TAB_NAMES[tab]}</span>
+          <span class="nav-label">{guest && tab === 'more' ? 'Σύλλογος' : role === 'parent' || role === 'player' ? tabNameFor(tab,role) : TAB_NAMES[tab]}</span>
         </button>
-        {#if hasComposer && index === 1}
+        {#if hasComposer && role === 'fan' && index === 1}
           <button type="button" class="fan-create-action desktop-composer-action" aria-label="Δημιουργία ανάρτησης"
             title="Δημιουργία ανάρτησης" disabled={busy} onclick={() => void onCreatePost?.()}
             data-testid="mobile-create-post">
@@ -206,7 +214,17 @@
     <a class="desktop-website" href={guest || role === 'fan' ? '/app?tab=about' : '/app?tab=more#mobile-club-contact-heading'}>Πληροφορίες συλλόγου <MobileIcon name="arrow" size={17} /></a>
   </nav>
 
-  <main bind:this={mainContent} class="mobile-content" id={`${id}-content`} tabindex="-1">{@render children()}</main>
+  <main bind:this={mainContent} class="mobile-content" id={`${id}-content`} tabindex="-1">
+    {#if playerCommunityAction}
+      <div class="player-community-tools">
+        <button type="button" disabled={busy} onclick={() => void onCreatePost?.()}
+          aria-label="Δημιουργία ανάρτησης" data-testid="mobile-create-post">
+          <MobileIcon name="plus" size={18} /><span>Νέα ανάρτηση</span>
+        </button>
+      </div>
+    {/if}
+    {@render children()}
+  </main>
 </div>
 
 <style>
@@ -222,7 +240,7 @@
   .header-actions { display:flex; align-items:center; flex:none; gap:4px; }
   .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; border-radius:2px; background:transparent; color:var(--lf-accent); cursor:pointer; }
   .back-action { color:var(--lf-text); }
-  .header-action:hover:not(:disabled), .header-action[aria-current='page'] { background:var(--lf-elevated); }
+  .header-action:hover:not(:disabled), .header-action[aria-current='page'], .header-action[aria-current='location'] { background:var(--lf-elevated); }
   .profile-action { overflow:hidden; border:1px solid color-mix(in srgb,var(--lf-accent) 40%,transparent); border-radius:50%; background:var(--lf-elevated); color:var(--lf-text); font-size:18px; font-weight:600; }
   .profile-action[aria-current='page'] { border-color:var(--lf-accent); }
   .profile-action img { width:100%; height:100%; object-fit:cover; }
@@ -239,6 +257,9 @@
   @media(min-width:640px) { .role-sheet { inset:0; margin:auto; height:fit-content; } }
   .mobile-content { display:block; width:100%; min-width:0; min-height:calc(100dvh - var(--app-bar)); padding:clamp(13px,3vw,32px) clamp(13px,3vw,38px) calc(94px + env(safe-area-inset-bottom,0px)); outline:none; }
   .mobile-content:focus-visible { outline:2px solid var(--lf-accent); outline-offset:-2px; }
+  .player-community-tools { display:flex; justify-content:flex-end; margin-bottom:12px; }
+  .player-community-tools button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; max-width:100%; padding:8px 12px; border:1px solid var(--lf-line); border-radius:var(--lf-radius); background:var(--lf-surface); color:var(--lf-text); font:600 13px/1.3 var(--lf-body); cursor:pointer; }
+  .player-community-tools button:hover:not(:disabled) { color:var(--lf-accent); border-color:var(--lf-brand-edge); }
   .bottom-nav { position:fixed; z-index:40; inset:auto 0 0; padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--lf-line); background:var(--lf-bg); }
   .bottom-items { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); min-height:68px; padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px)); }
   .bottom-items > button { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; min-width:0; min-height:68px; padding:8px 0 5px; border:0; background:transparent; color:#d4d4d8; cursor:pointer; }
