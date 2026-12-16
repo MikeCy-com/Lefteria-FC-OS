@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte';
   import { ROLE_NAMES, TAB_NAMES, tabNameFor, primaryTabs, contextualBottomTabFor, desktopSecondaryTabs, canComposePost } from '../navigation.ts';
   import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../guest-navigation.ts';
+  import { guestSectionGroups, mobileSectionGroups, sectionLabelFor } from '../section-directory.ts';
   import type { MobileRole, MobileTab } from '../navigation.ts';
   import type { UiAction } from './component-types.ts';
   import MobileIcon from './MobileIcon.svelte';
@@ -45,6 +46,7 @@
   const roles = $derived(guest ? [] : [...new Set(availableRoles)]);
   const tabs = $derived(guest ? GUEST_PRIMARY_TABS : primaryTabs(role));
   const desktopTabs = $derived(guest ? GUEST_PUBLIC_LINKS.map(link=>link.tab).filter(tab=>!GUEST_PRIMARY_TABS.includes(tab)) : desktopSecondaryTabs(role));
+  const desktopGroups = $derived(guest ? guestSectionGroups() : mobileSectionGroups(role, 'desktop'));
   const hasComposer = $derived(!guest && canComposePost(role) && !!onCreatePost);
   const playerCommunityAction = $derived(hasComposer && role === 'player' && (activeTab === 'home' || activeTab === 'social' || activeTab === 'more'));
   const selectedPrimaryTab = $derived(guest ? (GUEST_PRIMARY_TABS.includes(activeTab) ? activeTab : desktopTabs.includes(activeTab)?'more':null) : contextualBottomTabFor(activeTab, role));
@@ -97,7 +99,7 @@
 
 {#snippet identity()}
   <span class="brand-lockup">
-    <span class="brand-role">{guest ? 'Επισκέπτης' : ROLE_NAMES[role]}</span>
+    <span class="brand-role">{guest ? 'Επισκέπτης' : ROLE_NAMES[role]}{#if !guest}<MobileIcon name="chevron" size={12}/>{/if}</span>
     <span class="brand-name" data-testid="mobile-club-brand-name">{locationTitle ?? (activeTab === 'home' ? clubName : tabNameFor(activeTab, role))}</span>
   </span>
 {/snippet}
@@ -113,27 +115,22 @@
         <img class="club-crest" src={crestUrl} onerror={() => { failedCrest = clubLogoUrl; }} alt="" width="35" height="44" data-testid="mobile-club-brand-logo" />
       {/if}
       <div class="brand">
-        {#if guest || roles.length > 1}
+        {#if guest}
           {@render identity()}
         {:else}
           <button type="button" class="role-trigger" disabled={busy}
-            aria-label={`${clubName} · ${ROLE_NAMES[role]} · Διαθέσιμοι ρόλοι`}
+            aria-label={roles.length > 1 ? 'Αλλαγή ρόλου' : `${clubName} · ${ROLE_NAMES[role]} · Διαθέσιμοι ρόλοι`}
             aria-haspopup="dialog" aria-expanded={roleMenuOpen} onclick={openRoles} data-testid="role-switcher">
             {@render identity()}
           </button>
         {/if}
       </div>
       <div class="header-actions">
-        {#if !guest && roles.length > 1}
-          <button type="button" class="header-action" disabled={busy} aria-label="Αλλαγή ρόλου"
-            aria-haspopup="dialog" aria-expanded={roleMenuOpen} onclick={openRoles} data-testid="role-switcher">
-            <MobileIcon name="users" size={21} />
-          </button>
-        {/if}
-        {#if !guest && role === 'player'}
+        {#if !guest}
           <button type="button" class="header-action" disabled={busy} aria-label="Ενότητες συλλόγου" title="Ενότητες συλλόγου"
             aria-current={activeTab === 'more' ? 'page' : selectedPrimaryTab === null && desktopTabs.includes(activeTab) ? 'location' : undefined}
-            onclick={(event) => void selectTab('more', event.detail === 0)} data-testid="mobile-player-directory">
+            onclick={(event) => void selectTab('more', event.detail === 0)} data-mobile-directory
+            data-testid={role === 'player' ? 'mobile-player-directory' : 'mobile-directory'}>
             <MobileIcon name="grid" size={21} />
           </button>
         {/if}
@@ -181,6 +178,7 @@
   {/if}
 
   <nav class="bottom-nav" aria-label="Κύρια πλοήγηση" data-testid="bottom-nav">
+    <p class="rail-heading">Η εφαρμογή σου</p>
     <div class="bottom-items">
       {#each tabs as tab, index (tab)}
         <button type="button" class:active={selectedPrimaryTab === tab}
@@ -201,13 +199,24 @@
     </div>
     {#if desktopTabs.length}
       <div class="desktop-extra-nav" data-testid="desktop-extra-nav">
-        <p>Ενότητες συλλόγου</p>
-        {#each desktopTabs as tab (tab)}
-          <button type="button" aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
-            onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`desktop-tab-${tab}`}>
-            <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={20} /></span>
-            <span class="nav-label">{tabNameFor(tab, role)}</span>
+        {#if !guest}
+          <button type="button" class="directory-launch" aria-current={activeTab === 'more' ? 'page' : undefined} disabled={busy}
+            onclick={(event) => void selectTab('more', event.detail === 0)} data-testid="desktop-tab-more">
+            <span class="nav-icon"><MobileIcon name="search" size={19}/></span>
+            <span class="nav-label">Όλες οι ενότητες</span>
           </button>
+        {/if}
+        {#each desktopGroups as group (group.id)}
+          <section class="rail-group" aria-labelledby={`${id}-rail-${group.id}`}>
+            <h2 id={`${id}-rail-${group.id}`}>{group.title}</h2>
+            {#each group.tabs as tab (tab)}
+              <button type="button" aria-current={activeTab === tab ? 'page' : undefined} disabled={busy}
+                onclick={(event) => void selectTab(tab, event.detail === 0)} data-testid={`desktop-tab-${tab}`}>
+                <span class="nav-icon"><MobileIcon name={mobileTabIcon(tab)} size={19} /></span>
+                <span class="nav-label">{sectionLabelFor(tab, guest ? undefined : role)}</span>
+              </button>
+            {/each}
+          </section>
         {/each}
       </div>
     {/if}
@@ -232,13 +241,14 @@
   .mobile-header { position:sticky; top:0; z-index:50; height:calc(var(--app-bar) + env(safe-area-inset-top,0px)); border-bottom:1px solid var(--lf-line); background:var(--lf-bg); }
   .header-inner { display:flex; align-items:center; gap:12px; height:100%; padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px)); }
   .brand { flex:1; min-width:0; }
-  .role-trigger { display:flex; align-items:center; max-width:100%; min-height:44px; padding:0; border:0; background:none; color:inherit; text-align:start; cursor:pointer; }
+  .role-trigger { display:flex; align-items:center; width:100%; max-width:100%; min-height:44px; padding:0; border:0; border-radius:4px; background:none; color:inherit; text-align:start; cursor:pointer; }
   .club-crest { flex:none; width:35px; height:44px; object-fit:contain; }
-  .brand-lockup { display:block; min-width:0; }
-  .brand-role { display:block; color:var(--lf-accent); font:600 13px/1.5 var(--lf-heading); }
+  .brand-lockup { display:block; width:100%; min-width:0; }
+  .brand-role { display:flex; align-items:center; gap:5px; color:var(--lf-accent); font:600 13px/1.5 var(--lf-heading); }
+  .brand-role :global(svg) { flex:none; }
   .brand-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:700 24px/1.1 var(--lf-heading); }
   .header-actions { display:flex; align-items:center; flex:none; gap:4px; }
-  .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; border-radius:2px; background:transparent; color:var(--lf-accent); cursor:pointer; }
+  .header-action, .profile-action { display:grid; position:relative; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--lf-accent); cursor:pointer; }
   .back-action { color:var(--lf-text); }
   .header-action:hover:not(:disabled), .header-action[aria-current='page'], .header-action[aria-current='location'] { background:var(--lf-elevated); }
   .profile-action { overflow:hidden; border:1px solid color-mix(in srgb,var(--lf-accent) 40%,transparent); border-radius:50%; background:var(--lf-elevated); color:var(--lf-text); font-size:18px; font-weight:600; }
@@ -262,11 +272,13 @@
   .player-community-tools button:hover:not(:disabled) { color:var(--lf-accent); border-color:var(--lf-brand-edge); }
   .bottom-nav { position:fixed; z-index:40; inset:auto 0 0; padding-bottom:env(safe-area-inset-bottom,0px); border-top:1px solid var(--lf-line); background:var(--lf-bg); }
   .bottom-items { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); min-height:68px; padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px)); }
-  .bottom-items > button { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; min-width:0; min-height:68px; padding:8px 0 5px; border:0; background:transparent; color:#d4d4d8; cursor:pointer; }
+  .bottom-items > button { position:relative; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; min-width:0; min-height:68px; padding:8px 0 5px; border:0; background:transparent; color:var(--lf-muted); cursor:pointer; }
   .nav-icon { display:grid; place-items:center; }
-  .nav-label { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 14px/1.15 var(--lf-heading); color:#b5b5b5; }
+  .bottom-items > button:not(.fan-create-action) .nav-icon { width:42px; height:30px; border-radius:8px; }
+  .nav-label { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 14px/1.15 var(--lf-heading); color:var(--lf-muted); }
   .bottom-items > button:hover:not(:disabled) { background:var(--lf-surface); }
   .bottom-items > button.active, .bottom-items > button.active .nav-label { color:var(--lf-accent); }
+  .bottom-items > button.active .nav-icon { background:var(--lf-accent-wash); }
   .bottom-items > button.active::before { content:''; position:absolute; top:0; width:20px; height:2px; border-radius:2px; background:var(--lf-accent); }
   @media(max-width:767px) {
     [data-mobile-role='player'] .bottom-items { grid-template-columns:1fr 1.35fr .8fr 1fr 1fr; }
@@ -274,12 +286,12 @@
   }
   .fan-create-action .nav-icon { width:48px; height:48px; border-radius:50%; background:var(--lf-accent); color:#080808; }
   .desktop-composer-label { display:none; }
-  .desktop-extra-nav, .desktop-website { display:none; }
+  .desktop-extra-nav, .desktop-website, .rail-heading { display:none; }
   .skip-link { position:fixed; z-index:100; top:8px; left:12px; padding:10px 14px; transform:translateY(-150%); border-radius:8px; background:var(--lf-accent); color:var(--lf-on-accent); font-weight:700; }
   .skip-link:focus { transform:none; }
   @media(max-width:1023px) {
     .brand-lockup { font-size:16px; line-height:1.5; }
-    .brand-role { display:inline; }
+    .brand-role { font-size:12px; }
     .brand-name { font-size:16px; }
     .profile-action span { color:var(--lf-accent); font:600 13px/28px var(--lf-body); }
     .mobile-content { padding:18px max(16px,env(safe-area-inset-right,0px)) calc(92px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); }
@@ -294,24 +306,33 @@
     .nav-label { font-size:13px; }
   }
   @media(min-width:1024px) {
-    .mobile-shell { --app-bar:72px; display:grid; grid-template-columns:220px minmax(0,1fr); grid-template-rows:auto 1fr; align-items:start; }
+    .mobile-shell { --app-bar:72px; display:grid; grid-template-columns:248px minmax(0,1fr); grid-template-rows:auto 1fr; align-items:start; }
     .mobile-header { grid-column:1/-1; }
     .mobile-content { grid-column:2; grid-row:2; padding-bottom:48px; }
-    .bottom-nav { position:sticky; grid-column:1; grid-row:2; inset:var(--app-bar) auto auto; top:calc(var(--app-bar) + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; min-height:calc(100dvh - var(--app-bar) - env(safe-area-inset-top,0px)); max-height:calc(100dvh - var(--app-bar) - env(safe-area-inset-top,0px)); overflow:auto; border-top:0; border-right:1px solid var(--lf-line); padding:22px 14px; }
+    .bottom-nav { position:sticky; grid-column:1; grid-row:2; inset:var(--app-bar) auto auto; top:calc(var(--app-bar) + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; min-height:calc(100dvh - var(--app-bar) - env(safe-area-inset-top,0px)); max-height:calc(100dvh - var(--app-bar) - env(safe-area-inset-top,0px)); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; border-top:0; border-right:1px solid var(--lf-line); padding:20px 14px; }
+    .rail-heading { display:block; margin:0 10px 12px; color:var(--lf-muted); font:600 12px/1.3 var(--lf-heading); }
     .bottom-items { display:flex; flex:none; flex-direction:column; gap:4px; padding:0; }
-    .bottom-items > button, .desktop-website { display:flex; flex-direction:row; justify-content:flex-start; align-items:center; gap:10px; min-height:48px; padding:7px 9px; }
-    .nav-icon { flex:0 0 36px; width:36px; height:34px; }
-    .nav-label { width:auto; font-size:14px; text-align:start; }
+    .bottom-items > button, .desktop-website { display:flex; flex-direction:row; justify-content:flex-start; align-items:center; gap:10px; min-height:48px; padding:7px 9px; border-radius:6px; }
+    .nav-icon { flex:0 0 32px; width:32px; height:32px; }
+    .bottom-items > button:not(.fan-create-action) .nav-icon { width:32px; height:32px; border-radius:6px; }
+    .nav-label { width:auto; font-size:16px; text-align:start; }
+    .bottom-items > button.active { background:var(--lf-surface); }
     .fan-create-action .nav-icon { width:36px; height:34px; border-radius:3px; }
-    .bottom-items > button.active::before { inset:0 auto 0 0; width:2px; height:auto; }
+    .bottom-items > button.active::before { inset:10px auto 10px 0; width:2px; height:auto; }
     .desktop-composer-action { display:flex; align-items:center; gap:10px; min-height:46px; margin:9px 0 0; padding:8px 10px; border:1px solid var(--lf-line); border-radius:3px; background:var(--lf-surface); color:var(--lf-accent-bright); font-weight:700; text-align:start; cursor:pointer; }
     .desktop-composer-label { display:inline; }
-    .desktop-extra-nav { display:grid; flex:none; gap:4px; margin-top:18px; padding-top:12px; border-top:1px solid var(--lf-line); }
-    .desktop-extra-nav > p { margin:2px 9px 5px; color:var(--lf-muted); font-weight:700; font-size:12px; }
-    .desktop-extra-nav > button { display:flex; align-items:center; gap:10px; min-height:44px; padding:7px 9px; border:0; border-radius:10px; background:transparent; color:var(--lf-muted); text-align:start; cursor:pointer; }
-    .desktop-extra-nav > button:hover:not(:disabled), .desktop-extra-nav > button[aria-current='page'] { background:var(--lf-surface); color:var(--lf-text); }
-    .desktop-extra-nav > button[aria-current='page'] .nav-icon { background:var(--lf-accent); color:var(--lf-on-accent); }
-    .desktop-website { flex:none; justify-content:space-between; margin-top:auto; color:var(--lf-muted); text-decoration:none; }
+    .desktop-extra-nav { display:grid; flex:none; gap:20px; margin-top:18px; padding-top:18px; border-top:1px solid var(--lf-line); }
+    .rail-group { display:grid; gap:3px; }
+    .rail-group h2 { margin:0 10px 6px; color:var(--lf-muted); font:600 12px/1.3 var(--lf-heading); }
+    .desktop-extra-nav button { display:flex; align-items:center; gap:10px; min-height:44px; min-width:0; padding:7px 9px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--lf-muted); text-align:start; cursor:pointer; }
+    .desktop-extra-nav .nav-label { font-size:15px; line-height:1.25; white-space:normal; overflow-wrap:anywhere; }
+    .desktop-extra-nav button:hover:not(:disabled), .desktop-extra-nav button[aria-current='page'] { background:var(--lf-surface); color:var(--lf-text); }
+    .desktop-extra-nav button[aria-current='page'] { border-color:var(--lf-brand-edge); }
+    .desktop-extra-nav button[aria-current='page'] .nav-icon { border-radius:6px; background:var(--lf-accent-wash); color:var(--lf-accent); }
+    .desktop-extra-nav button[aria-current='page'] .nav-label { color:var(--lf-accent); }
+    .desktop-extra-nav .directory-launch { border-color:var(--lf-line); background:var(--lf-surface); }
+    .desktop-extra-nav .directory-launch .nav-label { color:var(--lf-text); }
+    .desktop-website { flex:none; justify-content:space-between; gap:8px; margin-top:24px; padding-top:16px; border-top:1px solid var(--lf-line); border-radius:0; color:var(--lf-muted); font-size:12px; text-decoration:none; }
     .desktop-website:hover { color:var(--lf-accent); }
   }
 </style>

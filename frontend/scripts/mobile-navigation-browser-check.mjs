@@ -1,0 +1,292 @@
+/** Actual /app navigation with synthetic, loopback-only identity/API responses. */
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { allowedTabs, primaryTabs } from '../src/lib/mobile/navigation.ts';
+import { GUEST_PRIMARY_TABS, GUEST_PUBLIC_LINKS } from '../src/lib/mobile/guest-navigation.ts';
+import { achievementDefinitions } from '../src/lib/mobile/matchday.ts';
+
+const roles = ['player', 'parent', 'coach', 'management', 'fan'];
+const viewports = [
+  { name: 'small-phone', width: 320, height: 640 },
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'desktop', width: 1440, height: 1000 }
+];
+const bearer = 'synthetic-experience-navigation';
+const actorId = role => '44444444-4444-4444-8444-' + String(roles.indexOf(role) + 1).padStart(12, '0');
+const sorted = items => [...items].sort();
+
+async function createApp(browser, origin, viewport, role, options = {}) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname), 'Only loopback app verification is allowed');
+  const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height },
+    hasTouch: viewport.width < 1024, isMobile: viewport.width < 1024, deviceScaleFactor: 1,
+    locale: 'el-GR', timezoneId: 'Asia/Nicosia', colorScheme: 'dark', reducedMotion: 'reduce' });
+  const state = { role, actor: actorId(role), grants: options.grants ?? [role], errors: [], consoleErrors: [],
+    unhandled: [], failures: [], expectedFailures: [], requests: [], switches: 0, meReads: 0,
+    calendarFailure: false, holdCalendar: false, releaseCalendar: null };
+  const identity = () => ({ id: state.actor, role: state.role, name: state.role === 'player' ? 'Alex' : 'Μέλος Λευτερίας',
+    phone: '+35700000000', platform: 'Web/PWA', created_at: '2026-09-01T08:00:00Z', last_login: '2026-12-16T08:00:00Z',
+    available_roles: state.grants, current_role_available: true, avatar_url: null, linked_player_id: null,
+    team_id: null, academy_group_ids: [], linked_player_ids: [] });
+  if (!options.guest) await context.addInitScript(({ token }) => {
+    localStorage.setItem('mobile_token', token);
+    // Forged browser hints never add capabilities to the verified active role.
+    localStorage.setItem('mobile_available_roles', '["player","parent","coach","management","fan"]');
+  }, { token: bearer });
+  await context.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url()), endpoint = url.pathname;
+    const send = (status, body) => route.fulfill({ status, contentType: 'application/json',
+      headers: { 'Cache-Control': 'private, no-store' }, body: JSON.stringify(body) });
+    if (url.origin !== origin) return route.abort();
+    if (endpoint === '/api/public/site') {
+      const owner = url.searchParams.get('organization_id') ?? 'lefteria_fc';
+      return send(200, { organization_id: owner, club: { organization_id: owner,
+        name: owner === 'lefteria_fc_academy' ? 'ΛΕΥΤΕΡΙΑ FC ACADEMY' : 'ΛΕΥΤΕΡΙΑ FC', logo_url: '/mobile/club-logo.png' } });
+    }
+    if (endpoint === '/app/fan-feed.json') return send(200, { partial: false, items: [] });
+    if (!endpoint.startsWith('/api/mobile/')) return route.continue();
+    state.requests.push({ method: request.method(), endpoint });
+    if (options.guest || request.headers().authorization !== 'Bearer ' + bearer) return send(401, { code: 'invalid_bearer' });
+    if (endpoint === '/api/mobile/auth/me') { state.meReads++; return send(200, identity()); }
+    if (endpoint === '/api/mobile/auth/switch-role' && request.method() === 'POST') {
+      const next = request.postDataJSON().role;
+      assert.ok(state.grants.includes(next), 'Only a verified role may be selected');
+      state.role = next; state.actor = actorId(next); state.switches++;
+      return send(200, { token: bearer, user: identity(), role: next, available_roles: state.grants });
+    }
+    if (endpoint === '/api/mobile/management/workspace') return send(200, {
+      scope_mode: 'super_admin', organization_id: null, organization_name: null,
+      available_organizations: [{ id: 'lefteria_fc', name: 'Λευτεριά FC' }, { id: 'lefteria_fc_academy', name: 'Λευτεριά FC Academy' }],
+      requires_organization_selection: false, locations: []
+    });
+    if (endpoint === '/api/mobile/app/notifications/unread-summary') return send(200, { unread_count: 0,
+      announcements: { enabled: true, unread_count: 0 }, group_messages: { enabled: true, unread_count: 0 },
+      private_messages: { enabled: false, unread_count: 0 } });
+    if (endpoint === '/api/mobile/polls') return send(200, []);
+    if (endpoint === '/api/mobile/profile/matchday-awards') return send(200, {
+      offset: 0, has_more: false, items: [], attendance_achievements: [], celebrations: [],
+      collection: Object.entries(achievementDefinitions).map(([code, item]) => ({
+        organization_id: 'lefteria_fc_academy', player_id: 'alex-demo', player_name: 'Alex', code,
+        target: item.target, progress: 0, earned: false, match_evidence: null
+      })),
+      verified_statistics: [{ organization_id: 'lefteria_fc_academy', player_id: 'alex-demo', player_name: 'Alex',
+        statistics: { verified_matches: 0, appearances: 0, minutes_played: 0, goals: 0, assists: 0, first_match_date: null, last_match_date: null } }]
+    });
+    if (endpoint === '/api/mobile/calendar') {
+      if (state.holdCalendar) await new Promise(resolve => { state.releaseCalendar = resolve; });
+      if (state.calendarFailure) {
+        state.expectedFailures.push({ endpoint, status: 503 });
+        return send(503, { detail: 'Το πρόγραμμα δεν είναι διαθέσιμο αυτή τη στιγμή.' });
+      }
+      return send(200, { identity_id: state.actor, role: state.role, organization_id: null,
+        month: url.searchParams.get('month'), time_zone: 'Asia/Nicosia', players: [], selected_player_id: null, items: [], next_offset: null });
+    }
+    if (endpoint === '/api/mobile/coach/attendance/stats') return send(200, {
+      month: url.searchParams.get('month'), organization_id: 'lefteria_fc_academy', sessions_with_marks: 0, present: 0, absent: 0
+    });
+    if (endpoint === '/api/mobile/fan-reels') return send(200, { items: [], next_offset: null });
+    if (endpoint === '/api/mobile/auth/logout') return send(200, {});
+    state.unhandled.push({ method: request.method(), endpoint });
+    return send(503, { code: 'isolated_fixture_unavailable' });
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(30000);
+  page.on('pageerror', error => state.errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') state.consoleErrors.push(message.text()); });
+  page.on('response', response => {
+    if (response.status() >= 400) state.failures.push({ endpoint: new URL(response.url()).pathname, status: response.status() });
+  });
+  await page.goto(origin + '/app?tab=more', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId(options.guest ? 'mobile-guest-app' : 'mobile-app').waitFor();
+  if (!options.guest) await page.getByTestId('mobile-more-workspace').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  return { context, page, state, viewport };
+}
+
+async function capture(app, artifacts, name, fullPage = false) {
+  await app.page.evaluate(() => document.fonts.ready);
+  const file = path.join(artifacts, 'mobile-navigation-' + name + '.png');
+  await app.page.screenshot({ path: file, fullPage, animations: 'disabled' });
+  return file;
+}
+
+async function geometry(app, guest = false) {
+  const { page, viewport, state } = app;
+  const size = await page.evaluate(() => ({ viewport: innerWidth, width: document.documentElement.scrollWidth }));
+  assert.ok(size.width <= size.viewport, 'App overflow: ' + JSON.stringify(size));
+  const tabs = await page.locator('[data-testid^="bottom-tab-"]').evaluateAll(nodes => nodes.map(node => ({
+    id: node.dataset.testid.slice('bottom-tab-'.length), width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height
+  })));
+  assert.deepEqual(tabs.map(tab => tab.id), guest ? GUEST_PRIMARY_TABS : primaryTabs(state.role));
+  assert.ok(tabs.every(tab => tab.width >= 44 && tab.height >= 44), 'Primary touch targets are at least 44px');
+  const header = await page.locator('.header-inner').evaluate(node => {
+    const controls = [...node.querySelectorAll('button')].map(button => {
+      const rect = button.getBoundingClientRect();
+      return { label: button.getAttribute('aria-label'), x: rect.x, right: rect.right, width: rect.width, height: rect.height };
+    });
+    return { controls, width: innerWidth };
+  });
+  assert.ok(header.controls.every(control => control.x >= 0 && control.right <= header.width && control.width >= 44 && control.height >= 44),
+    'Header must fit without overlapping or undersized controls: ' + JSON.stringify(header));
+  for (let i = 1; i < header.controls.length; i++)
+    assert.ok(header.controls[i].x >= header.controls[i - 1].right - 1, 'Header controls must not overlap');
+  const extra = page.getByTestId('desktop-extra-nav');
+  assert.equal(await extra.isVisible(), viewport.width >= 1024);
+  const visibleSecondary = await extra.locator('[data-testid^="desktop-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('desktop-tab-'.length)));
+  const expectedSecondary = guest ? GUEST_PUBLIC_LINKS.map(link => link.tab).filter(tab => !GUEST_PRIMARY_TABS.includes(tab))
+    : allowedTabs(state.role).filter(tab => !primaryTabs(state.role).includes(tab) && tab !== 'profile' && tab !== 'notifications');
+  assert.deepEqual(sorted(visibleSecondary), sorted(expectedSecondary), 'Desktop hierarchy retains every allowed secondary destination');
+  assert.equal(new Set(visibleSecondary).size, visibleSecondary.length);
+  if (!guest) assert.equal(await page.locator('[data-mobile-directory]').count(), 1, 'Every signed-in role has one header directory entry');
+}
+
+function assertClean(state) {
+  assert.deepEqual(state.errors, [], 'No uncaught app errors');
+  assert.deepEqual(state.unhandled, [], 'Every API request has an explicit isolated fixture');
+  assert.deepEqual(state.failures.filter(failure => !state.expectedFailures.some(expected =>
+    expected.endpoint === failure.endpoint && expected.status === failure.status)), [], 'No unexpected API or asset failures');
+  assert.deepEqual(state.consoleErrors.filter(error => !state.expectedFailures.length || !/^Failed to load resource:.*503/.test(error)), [],
+    'No unexpected browser console errors');
+}
+
+/** Read-only comparison helper; run against the unchanged baseline checkout. */
+export async function captureMobileNavigationBaseline(browser, origin, artifacts) {
+  await mkdir(artifacts, { recursive: true });
+  const screenshots = [];
+  for (const viewport of viewports.filter(viewport => viewport.name !== 'small-phone')) {
+    for (const role of ['player', 'coach', 'parent']) {
+      const app = await createApp(browser, origin, viewport, role);
+      try { screenshots.push(await capture(app, artifacts, role + '-' + viewport.name, true)); assertClean(app.state); }
+      finally { await app.context.close(); }
+    }
+  }
+  return { kind: 'actual-app-synthetic-navigation-baseline', screenshots };
+}
+
+export async function verifyMobileNavigation(browser, origin, artifacts) {
+  await mkdir(artifacts, { recursive: true });
+  const report = { kind: 'actual-app-synthetic-navigation-api', checks: [], screenshots: [], failures: [], contexts: [] };
+  async function check(name, viewport, role, options, run) {
+    let app;
+    try {
+      app = await createApp(browser, origin, viewport, role, options);
+      await run(app); assertClean(app.state);
+      report.checks.push(name); console.log('Mobile navigation ' + name + ': passed');
+    } catch (error) {
+      report.failures.push({ name, error: error.stack || String(error) });
+      if (app) await capture(app, artifacts, name + '-failure', true).catch(() => {});
+    } finally {
+      if (app) {
+        app.state.releaseCalendar?.();
+        report.contexts.push({ name, errors: app.state.errors, consoleErrors: app.state.consoleErrors,
+          unhandled: app.state.unhandled, expectedFailures: app.state.expectedFailures, requests: app.state.requests });
+        await app.context.close();
+      }
+    }
+  }
+  for (const viewport of viewports) {
+    for (const role of roles) await check(role + '-' + viewport.name, viewport, role, {}, async app => {
+      const { page, state } = app;
+      await geometry(app);
+      const directory = page.getByTestId('mobile-more-workspace');
+      const search = page.getByTestId('mobile-directory-search');
+      const expected = allowedTabs(role).filter(tab => !['home', 'profile', 'more'].includes(tab));
+      const displayed = await directory.locator('[data-testid^="directory-tab-"]').evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice('directory-tab-'.length)));
+      assert.deepEqual(sorted(displayed), sorted(expected), 'Complete directory covers the active role only');
+      assert.equal(new Set(displayed).size, displayed.length);
+      assert.equal(await page.locator('[data-testid^="bottom-tab-"][aria-current="page"]').count(), 0, 'Directory does not highlight an unrelated primary destination');
+      report.screenshots.push(await capture(app, artifacts, role + '-' + viewport.name, true));
+      if (role === 'player') {
+        assert.equal(await directory.getByTestId('directory-tab-traininghub').getAttribute('aria-label'), 'HUB');
+        assert.equal(await directory.getByTestId('directory-tab-hub').getAttribute('aria-label'), 'Εκπαίδευση παίκτη');
+      }
+      await search.fill('no-such-navigation-section');
+      await page.getByTestId('mobile-directory-empty').waitFor();
+      assert.equal(await directory.locator('[data-testid^="directory-tab-"]').count(), 0);
+      await search.press('Escape');
+      assert.equal(await search.inputValue(), '');
+      assert.equal(await search.evaluate(node => node === document.activeElement), true, 'Escape clears search and keeps focus');
+      await search.fill('no-such-navigation-section');
+      await page.getByTestId('mobile-directory-empty').getByRole('button', { name: 'Όλες οι ενότητες' }).click();
+      assert.equal(await search.inputValue(), '');
+      assert.equal(await search.evaluate(node => node === document.activeElement), true, 'Empty state reset returns focus to search');
+      const destination = role === 'fan' ? 'gamehub' : 'calendar';
+      await search.fill(role === 'fan' ? 'ΠΑΙΧΝΙΔΙΑ' : 'ΠΡΟΓΡΑΜΜΑ');
+      await directory.getByTestId('directory-tab-' + destination).click();
+      await page.waitForURL(url => url.searchParams.get('tab') === destination);
+      if (role !== 'fan') await page.getByTestId('calendar-empty').waitFor();
+      assert.equal(await page.getByTestId('bottom-tab-' + destination).getAttribute('aria-current'), 'page');
+      const entry = page.locator('[data-mobile-directory]');
+      await entry.focus(); await page.keyboard.press('Enter');
+      await page.waitForURL(url => url.searchParams.get('tab') === 'more');
+      await page.waitForFunction(() => document.activeElement?.tagName === 'MAIN');
+      assert.equal(await search.inputValue(), '', 'Leaving and reentering the directory clears the old filter');
+      await page.goBack();
+      await page.waitForURL(url => url.searchParams.get('tab') === destination);
+      await page.goBack();
+      await page.waitForURL(url => url.searchParams.get('tab') === 'more');
+      assert.equal(await search.inputValue(), '', 'Back navigation does not restore stale search');
+      if (role === 'coach') {
+        await search.fill('αναφορες');
+        await directory.getByTestId('directory-tab-reports').click();
+        await page.waitForURL(url => url.searchParams.get('tab') === 'reports');
+        await page.getByTestId('coach-reports-page').getByText('Δεν υπάρχουν ολοκληρωμένοι αγώνες αυτόν τον μήνα.', { exact: true }).waitFor();
+        assert.equal(await page.locator('[data-testid^="bottom-tab-"][aria-current="page"]').count(), 0, 'A secondary page must not highlight an unrelated primary destination');
+        if (viewport.width >= 1024) assert.equal(await page.getByTestId('desktop-tab-reports').getAttribute('aria-current'), 'page');
+        await page.getByTestId('mobile-header-back').click();
+        await page.waitForURL(url => url.searchParams.get('tab') === 'more');
+        assert.equal(await search.inputValue(), '');
+      }
+      assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'), role);
+      assert.equal(state.switches, 0, 'Navigation must never change identity');
+    });
+  }
+  for (const viewport of viewports) await check('guest-' + viewport.name, viewport, 'fan', { guest: true }, async app => {
+    await geometry(app, true);
+    assert.equal(await app.page.locator('[data-mobile-directory]').count(), 0);
+    assert.equal(await app.page.getByTestId('mobile-directory-search').count(), 0);
+    assert.equal(app.state.requests.length, 0, 'Guest directory makes no private mobile requests');
+    report.screenshots.push(await capture(app, artifacts, 'guest-' + viewport.name));
+  });
+  await check('role-and-actor-reset', viewports[0], 'player', { grants: ['player', 'fan'] }, async app => {
+    const { page, state } = app;
+    await geometry(app);
+    const search = page.getByTestId('mobile-directory-search');
+    await search.fill('Εκπαίδευση παίκτη');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    assert.equal(await search.inputValue(), 'Εκπαίδευση παίκτη', 'Unrelated badge refresh must not clear the query');
+    await page.getByTestId('role-switcher').click();
+    await page.getByTestId('switch-role-fan').click();
+    await page.waitForURL(url => url.searchParams.get('tab') === 'home');
+    await page.locator('[data-mobile-directory]').click();
+    await page.waitForURL(url => url.searchParams.get('tab') === 'more');
+    assert.equal(await search.inputValue(), '', 'Role switch clears the query');
+    assert.equal(await page.getByTestId('mobile-app').getAttribute('data-mobile-role'), 'fan');
+    assert.equal(await page.getByTestId('directory-tab-chat').count(), 0, 'Player-only message tab does not leak to fan');
+    assert.equal(await page.getByTestId('directory-community-messages').count(), 1);
+    await search.fill('προσωπικη αναζητηση');
+    state.actor = '44444444-4444-4444-8444-999999999999';
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByTestId('mobile-more-workspace').waitFor();
+    assert.equal(await search.inputValue(), '', 'A new actor in the same role never receives a previous actor query');
+    const retained = await page.evaluate(() => Object.entries(localStorage).some(([key, value]) => /directory|section.*query/.test(key) || value.includes('προσωπικη αναζητηση')));
+    assert.equal(retained, false, 'Directory search must not persist to storage');
+    assert.equal(state.switches, 1);
+  });
+  await check('loading-error-recovery', viewports[1], 'coach', {}, async app => {
+    const { page, state } = app;
+    state.holdCalendar = true; state.calendarFailure = true;
+    await page.getByTestId('directory-tab-calendar').click();
+    await page.getByTestId('calendar-loading').waitFor();
+    assert.equal(await page.locator('[data-mobile-directory]').isEnabled(), true, 'Global navigation remains usable while a module loads');
+    state.releaseCalendar?.();
+    await page.getByTestId('calendar-unavailable').waitFor();
+    report.screenshots.push(await capture(app, artifacts, 'module-error-phone'));
+    await page.locator('[data-mobile-directory]').click();
+    await page.getByTestId('mobile-more-workspace').waitFor();
+    assert.equal(await page.getByTestId('directory-tab-reports').isVisible(), true);
+  });
+  await writeFile(path.join(artifacts, 'mobile-navigation-report.json'), JSON.stringify(report, null, 2));
+  assert.deepEqual(report.failures, [], 'Mobile navigation acceptance failed; see report');
+  return report;
+}

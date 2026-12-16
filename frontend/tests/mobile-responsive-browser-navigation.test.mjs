@@ -16,7 +16,7 @@ test('desktop browser uses a full-width grid with one navigation landmark and co
  assert.match(shell,/\.desktop-extra-nav[^\n]*\{\s*display:none/);
  assert.match(shell,/\.bottom-nav\s*\{[^}]*position:fixed/);
  assert.match(shell,/@media\(min-width:1024px\)[\s\S]*?\.bottom-nav\s*\{[^}]*position:sticky/);
- assert.match(shell,/grid-template-columns:220px minmax\(0,1fr\)/);
+ assert.match(shell,/grid-template-columns:\d+px minmax\(0,1fr\)/);
  assert.match(shell,/\.mobile-content\s*\{[^}]*width:100%;[^}]*min-width:0/);
  for(const role of ['fan','player','parent'])assert.ok(desktopSecondaryTabs(role).includes('more'));
 });

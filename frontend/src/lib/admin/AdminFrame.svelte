@@ -5,10 +5,12 @@
   import { footballNavigationFor } from './football-navigation.ts';
   import type { WebAdminSession } from './controller.ts';
   import AdminProfilePhoto from './AdminProfilePhoto.svelte';
+  import AdminToolSearch from './AdminToolSearch.svelte';
   import PublicIcon from '../public/PublicIcon.svelte';
   import { canViewFirstTeamTrials } from './trials-access.ts';
   import { adminSectionsFor } from './module-catalog.ts';
   import { workspaceDirectoryFor } from './workspace-directory.ts';
+  import { currentWorkspaceDestination, workspaceLinkCurrent } from './workspace-navigation.ts';
   import { ADMIN_ROLE_NAMES,isAdminRole,hasAdminPermission } from './permissions.ts';
   import { ADMIN_AREAS, type AdminWorkspaceId } from './workspace-areas.ts';
 
@@ -23,6 +25,7 @@
   let compactNavigation = $state(false);
   let releaseScroll: (() => void) | undefined;
   let profileMenu: HTMLDetailsElement;
+  let navigationHref=$state('');
 
   function releaseDrawer() {
     navigationOpen = false;
@@ -31,6 +34,10 @@
   }
 
   onMount(() => {
+    const syncLocation=()=>{navigationHref=window.location.href;};
+    syncLocation();
+    window.addEventListener('hashchange',syncLocation);
+    window.addEventListener('popstate',syncLocation);
     const compact = window.matchMedia('(max-width: 1023px)');
     function syncViewport() {
       if (!compact.matches) {
@@ -42,13 +49,15 @@
     syncViewport();
     compact.addEventListener('change', syncViewport);
     return () => {
+      window.removeEventListener('hashchange',syncLocation);
+      window.removeEventListener('popstate',syncLocation);
       compact.removeEventListener('change', syncViewport);
       releaseDrawer();
     };
   });
 
   $effect(() => {
-    void page.url.href;
+    navigationHref=page.url.href;
     if (drawer?.open) drawer.close();
   });
 
@@ -77,15 +86,19 @@
   const roleName=$derived(isAdminRole(user.role)?ADMIN_ROLE_NAMES[user.role]:'—');
   const sections=$derived(adminSectionsFor(user));
   const workspaceAreas=$derived(workspaceDirectoryFor(user));
+  const navigationLocation=$derived.by(()=>{
+    const url=new URL(navigationHref||page.url.href);
+    if(workspaceOwner&&['groups','territories'].includes(active)&&!url.searchParams.has('organization_id'))
+      url.searchParams.set('organization_id',workspaceOwner);
+    if(active==='groups'&&archiveView){url.searchParams.set('view','archive');if(url.hash==='#archived-players')url.hash='';}
+    return url;
+  });
+  const currentDestination=$derived(currentWorkspaceDestination(workspaceAreas,navigationLocation));
+  const searchContext=$derived(JSON.stringify([user.id,user.role,[...user.permissions].sort(),user.organizations.map(org=>org.id).sort()]));
   function linksFor(area:string,ids:string[]) {
     return workspaceAreas.find(item=>item.id===area)?.links.filter(link=>ids.includes(link.id))??[];
   }
-  function isCurrentLink(href:string) {
-    const target=new URL(href,page.url.toString());
-    if(target.pathname!==page.url.pathname)return false;
-    if(target.searchParams.toString()==='')return page.url.searchParams.toString()==='';
-    return [...target.searchParams].every(([key,value])=>page.url.searchParams.get(key)===value);
-  }
+  const currentLink=(href:string)=>workspaceLinkCurrent(href,navigationLocation,workspaceAreas);
   const liveIds=$derived(new Set(sections.flatMap(section=>section.modules)
     .filter(module=>module.status==='live').map(module=>module.id)));
   const initials=$derived((user.name || user.username).trim().split(/\s+/u)
@@ -122,10 +135,15 @@
       <PublicIcon name={navigationOpen ? 'close' : 'menu'} size={21}/><span>Μενού</span>
     </button>
     <div class="admin-header-context">
-      <span class="admin-header-title"><PublicIcon name={area.icon} size={19}/>{area.title}</span>
+      <span class="admin-header-title"><PublicIcon name={area.icon} size={20}/><span class="admin-location-copy">
+        {#if currentDestination}<small>{currentDestination.area.name}</small>{/if}
+        <strong data-testid="admin-current-location">{currentDestination?.link.name??area.title}</strong>
+      </span></span>
       {#if workspaceName}<span class="admin-header-scope">{workspaceName}</span>{/if}
     </div>
     <div class="admin-actions">
+      <AdminToolSearch areas={workspaceAreas} location={navigationLocation.href} contextKey={searchContext} {busy}
+        onOpen={()=>{profileMenu.open=false;}}/>
       <a class="admin-public-link" href="/" aria-label="Δημόσια ιστοσελίδα">Ιστοσελίδα <PublicIcon name="external" size={15}/></a>
       <a class="admin-public-link" href="/app" aria-label="Εφαρμογή μελών">Εφαρμογή <PublicIcon name="external" size={15}/></a>
       <details class="admin-profile-menu" data-testid="admin-profile-menu" bind:this={profileMenu}>
@@ -161,28 +179,14 @@
         <PublicIcon name="home" size={19}/> <span>Επισκόπηση</span>
       </a>
       {#if user.role==='coach' && hasAdminPermission(user.permissions,'messages:write_assigned') && user.organizations.some(o=>o.id==='lefteria_fc'||o.id==='lefteria_fc_academy')}
-        <a class="admin-nav-home" href="/admin/family-reports" aria-current={active==='evaluations'?'page':undefined}
+        <a class="admin-nav-home" href="/admin/family-reports" aria-current={currentLink('/admin/family-reports')}
           data-testid="admin-coach-family-reports-link"><PublicIcon name="users" size={19}/><span>Αναφορές προς οικογένειες</span></a>
       {/if}
-      {#if liveIds.has('products') || liveIds.has('registers')}
-        <details class="admin-nav-disclosure" open={active==='pos'} data-testid="admin-pos-navigation">
-          <summary class="admin-nav-category"><PublicIcon name="bag" size={19}/><span>POS & Κατάστημα</span><PublicIcon name="chevron" size={13}/></summary>
-          <div class="admin-nav-links">
-            <a class="admin-nav-section" href="/admin/pos" aria-current={active==='pos'?'page':undefined}
-              data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
-            {#each linksFor('pos',['pos-install','pos-catalog','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
-                data-testid={'workspace-link-'+link.id}>{link.name}</a>
-            {/each}
-          </div>
-        </details>
-      {/if}
-
       {#if canManagePlayerCrm || canManageFirstTeamPlayers || liveIds.has('registrations') || liveIds.has('leads')}
         <details class="admin-nav-disclosure" open={['academy-office','leads','referrals','campaigns'].includes(active)||(active==='groups'&&playerView)}
           data-testid="admin-crm-navigation">
           <summary class="admin-nav-category" data-testid="admin-crm-category">
-            <PublicIcon name="users" size={19}/><span>CRM · Παίκτες & εγγραφές</span><PublicIcon name="chevron" size={13}/>
+            <PublicIcon name="users" size={19}/><span>Παίκτες & εγγραφές</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
               {#if canManagePlayerCrm}
@@ -231,7 +235,7 @@
 
               {#if liveIds.has('territories')}
                 <a class="admin-nav-tool" href="/admin/territories?organization_id=lefteria_fc" data-sveltekit-reload
-                  aria-current={active==='territories'&&selectedOwner==='lefteria_fc'?'page':undefined}
+                  aria-current={active==='territories'&&selectedOwner==='lefteria_fc'?currentLink('/admin/territories?organization_id=lefteria_fc'):undefined}
                   data-testid="admin-first-team-territories-link">Αντίπαλοι & γήπεδα</a>
               {/if}
             {/if}
@@ -258,12 +262,12 @@
 
               {#if liveIds.has('territories')}
                 <a class="admin-nav-tool" href="/admin/territories?organization_id=lefteria_fc_academy" data-sveltekit-reload
-                  aria-current={active==='territories'&&selectedOwner==='lefteria_fc_academy'?'page':undefined}
+                  aria-current={active==='territories'&&selectedOwner==='lefteria_fc_academy'?currentLink('/admin/territories?organization_id=lefteria_fc_academy'):undefined}
                   data-testid="admin-territories-link">Πόλεις, τοποθεσίες & γήπεδα</a>
               {/if}
             {/if}
             {#each linksFor('finance',['site-finance']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+              <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
                 data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
             {#if academyCoachTools}
@@ -326,11 +330,11 @@
                 data-testid="admin-announcements-link">Ανακοινώσεις</a>
             {/if}
             {#if liveIds.has('hub_editorial')}
-              <a class="admin-nav-tool" href="/admin/hub" aria-current={active==='hub'?'page':undefined}
+              <a class="admin-nav-tool" href="/admin/hub" aria-current={currentLink('/admin/hub')}
                 data-testid="admin-hub-link">Εκπαιδευτικό HUB & εγκρίσεις</a>
             {/if}
             {#each linksFor('app',['hub-quizzes','polls']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+              <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
                 data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
             {#if liveIds.has('hub_subscriptions')}
@@ -343,17 +347,17 @@
       {/if}
 
       {#if liveIds.has('payabl')}
-        <details class="admin-nav-disclosure" open={active==='finance'}
+        <details class="admin-nav-disclosure" open={active==='finance'||currentDestination?.area.id==='finance'}
           data-testid="admin-commerce-navigation">
           <summary class="admin-nav-category" data-testid="admin-commerce-category">
             <PublicIcon name="scale" size={19}/><span>Οικονομικά</span><PublicIcon name="chevron" size={13}/>
           </summary>
           <div class="admin-nav-links">
             {#if liveIds.has('payabl')}
-              <a class="admin-nav-section" href="/admin/finance" aria-current={active==='finance'?'page':undefined}
+              <a class="admin-nav-section" href="/admin/finance" aria-current={currentLink('/admin/finance')}
                 data-testid="admin-payabl-link">Οικονομική επισκόπηση</a>
               {#each linksFor('finance',['academy-fees','supplier-bills','supplier-payments','vat','provider']) as link (link.id)}
-                <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+                <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
                   data-testid={'workspace-link-'+link.id}>{link.name}</a>
               {/each}
             {/if}
@@ -362,15 +366,29 @@
         </details>
       {/if}
 
+      {#if liveIds.has('products') || liveIds.has('registers')}
+        <details class="admin-nav-disclosure" open={active==='pos'} data-testid="admin-pos-navigation">
+          <summary class="admin-nav-category"><PublicIcon name="bag" size={19}/><span>POS & Κατάστημα</span><PublicIcon name="chevron" size={13}/></summary>
+          <div class="admin-nav-links">
+            <a class="admin-nav-section" href="/admin/pos" aria-current={currentLink('/admin/pos')}
+              data-testid="admin-pos-link">{user.role === 'cashier' ? 'Το ταμείο μου' : 'POS'}</a>
+            {#each linksFor('pos',['pos-install','pos-catalog','pos-sites','pos-shifts','pos-stock']) as link (link.id)}
+              <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
+                data-testid={'workspace-link-'+link.id}>{link.name}</a>
+            {/each}
+          </div>
+        </details>
+      {/if}
+
       {#if liveIds.has('staff') || liveIds.has('users') || liveIds.has('club') || linksFor('management',['providers','onboarding']).length}
-        <details class="admin-nav-disclosure" open={['staff','users','club','onboarding','settings'].includes(active)}>
+        <details class="admin-nav-disclosure" open={['staff','users','club','onboarding','settings'].includes(active)&&currentDestination?.area.id!=='finance'}>
           <summary class="admin-nav-category"><PublicIcon name="lock" size={19}/><span>Διαχείριση & ρυθμίσεις</span><PublicIcon name="chevron" size={13}/></summary>
           <div class="admin-nav-links">
             {#if liveIds.has('staff')}<a href="/admin/staff" aria-current={active==='staff'?'page':undefined}>Προσωπικό & προπονητές</a>{/if}
             {#if liveIds.has('users')}<a href="/admin/users" aria-current={active==='users'?'page':undefined}>Χρήστες & δικαιώματα</a>{/if}
             {#if liveIds.has('club')}<a href="/admin/club" aria-current={active==='club'?'page':undefined} data-testid="admin-club-link">Ταυτότητα συλλόγου</a>{/if}
             {#each linksFor('management',['providers','onboarding']) as link (link.id)}
-              <a class="admin-nav-tool" href={link.href} aria-current={isCurrentLink(link.href)?'page':undefined}
+              <a class="admin-nav-tool" href={link.href} aria-current={currentLink(link.href)}
                 data-testid={'workspace-link-'+link.id}>{link.name}</a>
             {/each}
           </div>
@@ -378,7 +396,7 @@
       {/if}
       <!-- Settings remains the entry point for infrastructure and configuration. -->
       <a class="admin-nav-settings-home" href="/admin/settings"
-        aria-current={active==='settings'?'page':undefined}
+        aria-current={currentLink('/admin/settings')}
         data-testid="admin-settings-link"><PublicIcon name="file" size={19}/> <span>Ρυθμίσεις & πρόσβαση</span></a>
     </nav>
     {/snippet}
@@ -389,7 +407,7 @@
           if (compactNavigation && document.activeElement === document.body) navigationToggle.focus();
         }}>
         <div class="admin-drawer-heading">
-          <h2 id="admin-drawer-title">Μενού</h2>
+          <div><h2 id="admin-drawer-title">Πλοήγηση</h2><p class="admin-drawer-location">{currentDestination?.link.name??area.title}</p></div>
           <button type="button" aria-label="Κλείσιμο μενού" onclick={() => drawer?.close()}>
             <PublicIcon name="close" size={20}/>
           </button>
