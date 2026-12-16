@@ -10,6 +10,7 @@
   import AcademyLocationFinancePanel from '../../../lib/admin/AcademyLocationFinancePanel.svelte';
   import AcademySupplierSiteTotals from '../../../lib/admin/AcademySupplierSiteTotals.svelte';
   import FootballTerritoryAccessPanel from '../../../lib/admin/FootballTerritoryAccessPanel.svelte';
+  import AdminFacilityDirectory from '../../../lib/admin/AdminFacilityDirectory.svelte';
   import { ADMIN_AUTH_CONTEXT, type AdminAuthController } from '../../../lib/admin/controller.ts';
   import { hasAdminPermission } from '../../../lib/admin/permissions.ts';
   import { territorySlug } from '../../../lib/admin/territory-slug.ts';
@@ -29,6 +30,7 @@
     organization_id:Owner; scope_id:string; is_active:boolean;
     address?:string|null; google_maps_url?:string|null; crest_url?:string|null;
     academy_location_id?:string|null; academy_city_id?:string|null;
+    playing_field_id?:string|null;
   };
   type MatchDraft = {
     id:string; scope_id:string; organization_id:Owner;
@@ -479,17 +481,13 @@
                   </ul>
                 </div>
                 {:else}
-                <div>
-                  {#if fields.length===0}<p class="admin-muted">Δεν έχουν καταχωριστεί γήπεδα σε αυτή την πόλη.</p>{/if}
-                  <ul class="territory-list" data-testid="academy-city-fields">
-                    {#each fields as item (item.id)}
-                      <li><span><strong>{item.name}</strong>{#if item.address}<small class="admin-muted">{item.address}</small>{/if}</span>
-                        {#if item.google_maps_url}
-                          <a href={item.google_maps_url} target="_blank" rel="noopener noreferrer">Google Maps</a>
-                        {/if}
-                      </li>
-                    {/each}
-                  </ul>
+                <div data-testid="academy-city-fields">
+                  {#key `${$auth.session.user.id}:${organization}:${selectedScope.id}:playing_field`}
+                    <AdminFacilityDirectory organizationId={organization} scopeId={selectedScope.id}
+                      cityId={selectedScope.academy_city_id} locationId={null} kind="playing_field"
+                      records={fields} playingFields={fields}
+                      contextItems={[{label:'Οργανισμός',value:'Ακαδημία'},{label:'Πόλη',value:cities.find(city=>city.id===cityId)?.name??''}]}/>
+                  {/key}
                 </div>
                 {/if}
               </div>
@@ -639,12 +637,11 @@
               </div>
               {:else}
               <div>
-                {#if fields.length===0}<p class="admin-muted">Δεν υπάρχουν αποθηκευμένα γήπεδα.</p>{/if}
-                <ul class="territory-list">{#each fields as item (item.id)}
-                  <li>{item.name}
-                    {#if item.google_maps_url}<a href={item.google_maps_url}
-                      target="_blank" rel="noopener noreferrer">Χάρτης</a>{/if}
-                  </li>{/each}</ul>
+                {#key `${$auth.session.user.id}:${organization}:${selectedScope.id}:playing_field`}
+                  <AdminFacilityDirectory organizationId={organization} scopeId={selectedScope.id}
+                    cityId={null} locationId={null} kind="playing_field" records={fields} playingFields={fields}
+                    contextItems={[{label:'Οργανισμός',value:'Πρώτη ομάδα'},{label:'Ομάδα',value:selectedScope.team_name??''}]}/>
+                {/key}
               </div>
               {/if}
             </div>
@@ -668,12 +665,14 @@
           <section class="admin-panel" aria-labelledby="base-heading">
             <h2 id="base-heading">Βάσεις προπονήσεων
               {organization==='lefteria_fc_academy'?'της τοποθεσίας':'της ομάδας'}</h2>
-            {#if bases.length===0}<p class="admin-muted">Δεν υπάρχουν αποθηκευμένες βάσεις.</p>{/if}
-            <ul class="territory-list">{#each bases as item (item.id)}
-              <li>{item.name}
-                {#if item.google_maps_url}<a href={item.google_maps_url}
-                  target="_blank" rel="noopener noreferrer">Χάρτης</a>{/if}
-              </li>{/each}</ul>
+            {#key `${$auth.session.user.id}:${organization}:${selectedScope.id}:training_base:${organization==='lefteria_fc_academy'?locationId:''}`}
+              <AdminFacilityDirectory organizationId={organization} scopeId={selectedScope.id}
+                cityId={selectedScope.academy_city_id} locationId={organization==='lefteria_fc_academy'?locationId:null}
+                kind="training_base" records={bases} playingFields={fields}
+                contextItems={organization==='lefteria_fc_academy'
+                  ?[{label:'Οργανισμός',value:'Ακαδημία'},{label:'Πόλη',value:cities.find(city=>city.id===cityId)?.name??''},{label:'Τοποθεσία',value:selectedLocation?.name??''}]
+                  :[{label:'Οργανισμός',value:'Πρώτη ομάδα'},{label:'Ομάδα',value:selectedScope.team_name??''}]}/>
+            {/key}
             {#if mayManageDraft}
               <form class="territory-form" onsubmit={e=>{
                 e.preventDefault(); if(selectedScope) void createResource('training_base',{
@@ -798,7 +797,6 @@
   .territory-page h3{margin:.7rem 0}
   .opponent-entry{align-items:center;justify-content:flex-start!important}
   .opponent-entry img,.crest-preview{object-fit:contain;flex:none}
-  .territory-list li small{display:block}
   .territory-page .admin-panel>button{margin-top:12px}
   .territory-row{display:flex;flex-wrap:wrap;align-items:end;gap:1.2rem}
   .territory-row>*{flex:1 1 250px;min-width:0}
